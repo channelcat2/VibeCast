@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.16
 - Leaving an HDR film no longer leaves the screen or the previews in the wrong colours
 - HDR always turns off again after a film, also when Windows refuses the first time
 
