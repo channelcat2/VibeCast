@@ -3,6 +3,14 @@
 // The website underneath still does all the playing. YouTube has its own version of this, in youtube.js and watch.js.
 function vibecastScreen(service) {
   const send = (vibecast, more) => window.chrome?.webview?.postMessage({ vibecast, ...more });
+  // How to move through a film. Most sites' players follow their video when its time is set, so that is the way unless a service
+  // brings its own (Netflix stops with an error otherwise), or says seek: false. Live streams have no length, so their own keys stay.
+  const seeker = service.seek === false ? null : service.seek || (service.film && {
+    at: () => service.film()?.currentTime,
+    length: () => { const v = service.film(); return v && !service.live?.() && Number.isFinite(v.duration) ? v.duration : NaN; },
+    to: s => { const v = service.film(); if (v) v.currentTime = s; },
+  }) || null;
+  const canSeek = () => !!seeker && seeker.length() > 0;
 
   // Sizes in page pixels. The app scales every page to 900 high.
   const big = 560, small = 352, gap = 22, left = 132, head = 50, side = 480, gold = '#E5A00D';
@@ -146,7 +154,7 @@ function vibecastScreen(service) {
     html[vibecast-banner], html[vibecast-banner] body { background: #000 !important }
     html[vibecast-banner] body * { visibility: hidden !important }
     ${service.banner?.looks || ''}
-    ${service.seek?.hides ? `html[vibecast-seek] :is(${service.seek.hides}) { opacity: 0 !important }` : ''}
+    ${seeker?.hides ? `html[vibecast-seek] :is(${seeker.hides}) { opacity: 0 !important }` : ''}
     html[vibecast-simple] { scrollbar-width: none !important }
     html[vibecast-side] video { transform-origin: 0 0 !important; transition: transform .35s cubic-bezier(.2, .8, .2, 1) !important; transform: var(--vibecast-film) !important }
   `);
@@ -805,7 +813,7 @@ function vibecastScreen(service) {
     unseek();
     const own = service.buttons(tools);
     // Starting over is one press down and one to the side from the film, beside the first button.
-    if (service.seek || service.restart) own.splice(1, 0, ['restart', 'Start over', startOver]);
+    if (canSeek() || service.restart) own.splice(1, 0, ['restart', 'Start over', startOver]);
     buttons = [...own, ['controls', "Player's own buttons", () => { leaveFilm(); site = performance.now() + 500; window.__vibecast?.controls(); }]]
       .map(([i, label, run]) => {
         // A label can be a function, for a button that says what is on now, such as the language.
@@ -865,7 +873,7 @@ function vibecastScreen(service) {
   }
   const tools = { el, say, openPanel, close: leaveFilm };
 
-  // ---- Moving through the film, for services that can be asked to (service.seek: at(), length() and to(), in seconds) ----
+  // ---- Moving through the film, for services that can be asked to (seeker: at(), length() and to(), in seconds) ----
 
   // A site's own Left and Right fetch the picture again at every press, so holding one crawls. Here the first press goes at once,
   // the ones that follow quickly only move the timeline, in larger steps the longer they go on, and the film goes there once at the end.
@@ -885,7 +893,7 @@ function vibecastScreen(service) {
     return (h ? `${h}:${two(m)}` : m) + ':' + two(s % 60);
   };
   function seekBy(sign) {
-    const s = service.seek, long = s.length(), now = performance.now();
+    const s = seeker, long = s.length(), now = performance.now();
     if (!(long > 0)) return;
     seekSteps = now - lastPress < 450 ? seekSteps + 1 : 0;
     lastPress = now;
@@ -894,7 +902,7 @@ function vibecastScreen(service) {
     if (first) s.to(sentTo = target);
     clearTimeout(seekSettle);
     seekSettle = setTimeout(() => {
-      if (target !== sentTo) service.seek.to(sentTo = target);
+      if (target !== sentTo) seeker.to(sentTo = target);
       seekSettle = setTimeout(() => { target = null; if (seekLine.classList.contains('in')) paintSeek(); }, 700);
     }, 350);
     bare(true);
@@ -903,7 +911,7 @@ function vibecastScreen(service) {
   // The line glides to each new place in about the time between two presses of a held key, so holding it moves it evenly.
   let lastPaint = 0, pictureShown = 0, pictureAsked = 0;
   function paintSeek() {
-    const s = service.seek, long = s.length() || 0, at = target ?? (s.at() || 0), from = s.at() || at, now = performance.now();
+    const s = seeker, long = s.length() || 0, at = target ?? (s.at() || 0), from = s.at() || at, now = performance.now();
     const ahead = target !== null ? Math.round(target - from) : 0, share = long > 0 ? clamp(at / long, 0, 1) : 0;
     lift();
     const width = seekRail.clientWidth, appearing = !seekLine.classList.contains('in'), x = share * width;
@@ -924,7 +932,7 @@ function vibecastScreen(service) {
   }
   /** The film's own small picture of that place. Until the next one is ready the previous one stays, so it never flashes empty. */
   function paintPicture(at) {
-    const p = service.seek.picture?.(at);
+    const p = seeker.picture?.(at);
     if (!p) return;
     if (p.url === seekStill.dataset.url) return;
     const n = ++pictureAsked, img = new Image();
@@ -941,10 +949,10 @@ function vibecastScreen(service) {
   /** Back to the very beginning, playing. The timeline shows where that is. */
   function startOver() {
     leaveFilm();
-    if (service.seek) {
+    if (canSeek()) {
       clearTimeout(seekSettle);
       target = 0;
-      service.seek.to(sentTo = 0);
+      seeker.to(sentTo = 0);
       seekSettle = setTimeout(() => { target = null; if (seekLine.classList.contains('in')) paintSeek(); }, 1000);
       bare(true);
       paintSeek();
@@ -959,8 +967,8 @@ function vibecastScreen(service) {
   /** Left and Right over a film, before the site's own player hears them. */
   addEventListener('keydown', e => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') unseek();
-    if (!service.seek || !e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || mode || isOver() || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-    if (!filmOn() || window.__vibecast?.controlsOpen?.() || service.blocked?.()) return;
+    if (!seeker || !e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || mode || isOver() || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    if (!filmOn() || window.__vibecast?.controlsOpen?.() || service.blocked?.() || !canSeek()) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     seekBy(e.key === 'ArrowRight' ? 1 : -1);
@@ -996,7 +1004,7 @@ function vibecastScreen(service) {
     const what = e.detail;
     if (!isOver()) {
       if (what === 'wake') check();
-      if (what === 'restart' && (service.seek || service.restart) && filmOn() && !service.blocked?.()) { startOver(); e.preventDefault(); }
+      if (what === 'restart' && (canSeek() || service.restart) && filmOn() && !service.blocked?.()) { startOver(); e.preventDefault(); }
       if (what === 'back' && mode) { if (mode === 'panel') openBar(); else leaveFilm(); e.preventDefault(); }
       return;
     }

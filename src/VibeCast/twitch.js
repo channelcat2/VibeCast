@@ -147,6 +147,7 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
       dispatchEvent(new PopStateEvent('popstate', { state: {} }));
     },
     film,
+    live: () => !/^\/videos\//.test(location.pathname), // Only past broadcasts can be skipped through.
     about: () => ({ title: words('stream-title') || document.title, by: [document.querySelector('h1.tw-title')?.innerText || login(), words('stream-game-link'), words('animated-channel-viewers-count') && words('animated-channel-viewers-count') + ' viewers'].filter(Boolean).join(' · ') }),
     buttons: tools => [['chat', 'Chat', () => chat(tools)], ['subtitles', 'Subtitles', () => subtitles(tools)], ['about', 'About', () => about(tools)], ['settings', 'Quality', () => quality(tools)]],
   });
