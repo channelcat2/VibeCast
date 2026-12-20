@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.19
 - New menus: Esc slides in a panel with what is playing, every app one press away, and the time
 - Lists inside menus, such as subtitles and audio, slide in, and Back returns to the menu
 - Settings are in groups, with switches and an explanation beside each one. OK shows all the choices
