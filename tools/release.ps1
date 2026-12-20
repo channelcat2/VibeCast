@@ -30,13 +30,18 @@ if ($LASTEXITCODE -ne 0) { throw 'GitHub has newer commits on main. Pull or reba
 $last = git ls-remote --tags origin | ForEach-Object { if ($_ -match 'refs/tags/v(\d+\.\d+\.\d+)$') { [version]$Matches[1] } } | Sort-Object | Select-Object -Last 1
 if ($LASTEXITCODE -ne 0) { throw 'Could not read the released versions.' }
 if (-not $last) { $last = [version]'0.0.0' }
+$list = Join-Path (Get-Location) 'CHANGES.md'
+$changes = [IO.File]::ReadAllText($list) -replace "`r`n", "`n"
+# A release puts its number in the list on main minutes before its tag exists. Until then that number is taken.
+$listed = [regex]::Matches($changes, '(?m)^## (\d+\.\d+\.\d+) *$') | ForEach-Object { [version]$_.Groups[1].Value } | Sort-Object | Select-Object -Last 1
+if ($listed -gt $last -and (-not $Version -or [version]$Version -le $listed)) {
+    throw "$listed is being published right now, or its upload failed. Look at $repo/releases, and try again once it is there. If it never comes, give a higher version yourself."
+}
 if (-not $Version) { $Version = "$($last.Major).$($last.Minor).$($last.Build + 1)" }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "'$Version' is not a version such as 0.2.0." }
 if ([version]$Version -le $last) { throw "$Version is not higher than the last release, $last." }
 Write-Host "VibeCast $Version, after $last"
 
-$list = Join-Path (Get-Location) 'CHANGES.md'
-$changes = [IO.File]::ReadAllText($list) -replace "`r`n", "`n"
 if ($changes -notmatch '(?ms)^## Next *\n(?:(?!^## ).)*?^- \S') {
     throw 'CHANGES.md has nothing under "## Next". Write what people will notice there, one line each starting with "- ", and commit it.'
 }
