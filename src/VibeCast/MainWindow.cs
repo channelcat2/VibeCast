@@ -238,7 +238,7 @@ public sealed class MainWindow : Window, IShell
             }
             if (!_restart && WindowState != WindowState.Minimized) await FadeOut();
             if (!_restart || updated is not null) Hide(); // Without the update screen, this one stays up for as long as it can.
-            _web.Shutdown();
+            await _web.Shutdown();
             await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
             await Task.WhenAll(Hdr.Off(), Atmos.Off()); // Last, so nothing is still drawing in HDR.
             Updates.ApplyAfterExit(_restart, updated);

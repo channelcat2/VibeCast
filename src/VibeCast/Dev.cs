@@ -107,6 +107,7 @@ internal static class Dev
                     case "home": w.GoHome(); await Task.Delay(300); break;
                     case "web": Out(w.Web.Describe()); break;
                     case "js": Out("js " + await w.Web.Evaluate(arg)); break;
+                    case "early": await w.Web.Call("Page.enable", new { }); await w.Web.Call("Page.addScriptToEvaluateOnNewDocument", new { source = File.ReadAllText(arg) }); break; // For later pages, before their own scripts.
                     case "jsfile": Out("js " + await w.Web.Evaluate(File.ReadAllText(arg))); break;
                     case "until":
                         // Waits for the page to reach a state, for at most 20 seconds.

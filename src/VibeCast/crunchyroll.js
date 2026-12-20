@@ -5,6 +5,14 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   const first = new Promise(r => arrived = r);
   const isToken = url => new URL(url, location.href).pathname === '/auth/v1/token';
   const realFetch = window.fetch;
+  // The site does not end its stream when the page of a film goes away, and then counts it as watched for minutes. A few films later it says
+  // "Stream Limit Reached". This ends it, with the request that the site has for that.
+  let stream = null;
+  addEventListener('pagehide', () => {
+    if (!stream || !pass) return;
+    realFetch(`/playback/v1/token/${stream.film}/${stream.token}`, { method: 'DELETE', keepalive: true, headers: { authorization: 'Bearer ' + pass.token } }).catch(() => {});
+    stream = null;
+  });
   function keepPass(t) {
     if (!t?.access_token) return;
     const before = pass?.profile;
@@ -20,6 +28,8 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
         const copy = what instanceof Request ? null : [what, options];
         answer.then(r => r.clone().json()).then(t => { if (copy) again = copy; keepPass(t); }).catch(() => {});
       }
+      const film = new URL(what?.url || what, location.href).pathname.match(/^\/playback\/v\d+\/(\w+)\/web\/\w+\/play$/)?.[1];
+      if (film) answer.then(r => r.ok ? r.clone().json() : null).then(t => { if (t?.token) stream = { film, token: t.token }; }).catch(() => {});
     } catch { /* Not an address. The page finds out by itself. */ }
     return answer;
   };
@@ -111,6 +121,34 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   }
   if (watched()) now().catch(() => {}); // Ready before the buttons are asked for.
 
+  // The first licence request after the browser starts takes Windows seconds, which is most of the wait for a film. So Windows gets ready
+  // while the person is still choosing, with a request that is never sent anywhere. Its name is the one that Crunchyroll's player asks for first.
+  let warm = null; // Kept, because Windows stops the part that does this when nobody needs it.
+  async function warmUp() {
+    if (warm || !navigator.requestMediaKeySystemAccess) return;
+    warm = {};
+    try {
+      const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+      const words = `<WRMHEADER xmlns="http://schemas.microsoft.com/DRM/2007/03/PlayReadyHeader" version="4.0.0.0"><DATA><PROTECTINFO><KEYLEN>16</KEYLEN><ALGID>AESCTR</ALGID></PROTECTINFO><KID>${key}</KID></DATA></WRMHEADER>`;
+      // A "pssh" box for PlayReady, holding one record with those words in UTF-16.
+      const size = words.length * 2, box = new DataView(new ArrayBuffer(42 + size));
+      box.setUint32(0, 42 + size);
+      box.setUint32(4, 0x70737368);
+      [0x9a04f079, 0x98404286, 0xab92e65b, 0xe0885f95].forEach((n, i) => box.setUint32(12 + i * 4, n));
+      box.setUint32(28, 10 + size);
+      box.setUint32(32, 10 + size, true);
+      box.setUint16(36, 1, true);
+      box.setUint16(38, 1, true);
+      box.setUint16(40, size, true);
+      [...words].forEach((c, i) => box.setUint16(42 + i * 2, c.charCodeAt(0), true));
+      const access = await navigator.requestMediaKeySystemAccess('com.microsoft.playready', [{ initDataTypes: ['cenc'], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.640028"' }] }]);
+      warm.keys = await access.createMediaKeys();
+      warm.session = warm.keys.createSession();
+      await warm.session.generateRequest('cenc', box.buffer);
+      warm.ready = true;
+    } catch (e) { console.warn('VibeCast', e); } // Then a film starts as slowly as before.
+  }
+
   async function about({ openPanel }) {
     openPanel('About', 'Loading…');
     try {
@@ -143,6 +181,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     mustSignIn: () => !!pass && !pass.account, // Nothing plays without an account.
     rows(screen, arg, { add, addRows }) {
       const popular = more => list({ type: 'series', sort_by: 'popularity', ...more });
+      warmUp();
       if (screen === 'home') {
         add('Continue watching', async () => { await ask('discover/categories'); return pass.account ? going() : { items: [] }; });
         add('Suggested for you', async () => { await ready(); return pass.account ? { items: ((await ask('discover/{account}/recommendations', { n: 50 })).data || []).map(o => any(o)) } : { items: [] }; });
@@ -177,8 +216,8 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     },
     go: url => location.assign(url),
     film,
-    /** The page asks for a sign-in or a subscription instead of playing. */
-    blocked: () => /\/(login|register|premium)/.test(location.pathname) || (document.readyState === 'complete' && !document.querySelector('video') && !!document.querySelector('[data-t="upsell-btn"], [data-t="player-upsell"], [class*="upsell-overlay"]')),
+    /** The page asks for a sign-in or a subscription instead of playing, or says why it can't, such as too many streams at once. */
+    blocked: () => /\/(login|register|premium)/.test(location.pathname) || !!document.querySelector('[data-testid="error-overlay"]') || (document.readyState === 'complete' && !document.querySelector('video') && !!document.querySelector('[data-t="upsell-btn"], [data-t="player-upsell"], [class*="upsell-overlay"]')),
     about: () => { const e = known?.id === watched() && episode(known); now().catch(() => {}); return { title: e ? e.title : document.title.replace(/ - Watch on Crunchyroll$/, ''), by: e ? e.about : '' }; },
     buttons: tools => [['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)]],
   });

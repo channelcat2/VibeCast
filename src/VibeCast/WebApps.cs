@@ -585,10 +585,29 @@ public sealed class WebHost : Grid
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.Runtime.InteropServices.COMException) { Debug.WriteLine(e); }
     }
 
+    /// <summary>
+    /// Leaves a film on Crunchyroll before the browser ends, because crunchyroll.js ends its stream as the page goes away. Otherwise the stream
+    /// counts as in use for minutes, and a later film can be refused with "Stream Limit Reached".
+    /// </summary>
+    private static async Task EndStream(WebView2 view)
+    {
+        try
+        {
+            if (view.CoreWebView2 is not { } core || !core.Source.Contains("/watch/", StringComparison.Ordinal)) return;
+            var left = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            core.NavigationCompleted += (_, _) => left.TrySetResult();
+            if (core.IsSuspended) core.Resume();
+            core.Navigate("about:blank");
+            if (await Task.WhenAny(left.Task, Task.Delay(1500)) == left.Task) await Task.Delay(300); // The message itself is still on its way.
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+    }
+
     /// <summary>Ends the browser cleanly, so sign-ins are written to disk.</summary>
-    public void Shutdown()
+    public async Task Shutdown()
     {
         App = null;
+        if (_views.GetValueOrDefault("crunchyroll") is { } v) await EndStream(v);
         foreach (var id in _views.Keys.ToList()) Remove(id);
     }
 
