@@ -96,14 +96,13 @@ A copy built this way does not update itself. It shares its settings with the in
 
 ### Publish a new version
 
-Push a tag with a higher number than the last release:
+Whoever makes the change also releases it, from their own PC. Commit it, then run:
 
 ```powershell
-git tag v0.2.0
-git push origin v0.2.0
+.\tools\release.ps1
 ```
 
-Or open **Actions > Release > Run workflow** on GitHub and type the number. `.github/workflows/release.yml` then runs the tests, builds the installer with [Velopack](https://velopack.io) and publishes the release. Installed copies download only what changed since the version before.
+That runs the tests, builds the installer with [Velopack](https://velopack.io), pushes main and publishes the release with the next number. If any step fails, nothing is published. Add a number such as `0.2.0` to choose it yourself, or `-DryRun` to stop before pushing and publishing. It uses your Git sign-in for GitHub. Installed copies download only what changed since the version before.
 
 Debug builds read `VIBECAST_SERVER` (a stand-in server's address), `VIBECAST_WINDOW` (such as `1280x720`) and `VIBECAST_SCRIPT` (see `Dev.cs`). Every build reads `VIBECAST_DATA` (settings folder), `VIBECAST_UPDATES` (a folder or address with releases, in place of GitHub) and `VIBECAST_LOG` (VLC log file, with tokens removed).
 
