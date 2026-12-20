@@ -26,6 +26,42 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   // Here both are asked for as soon as the page starts, with the sign-in of the page before it, and handed over when the page asks.
   const early = new Map(), lists = new Map(); // Addresses, with the answer to each.
   let played = null, listed = null; // What the page itself was told about its stream, and which list of pieces it then chose.
+
+  // Copy protection costs the player most of a second, often more: Windows makes its part ready, then the first request for a licence
+  // takes it half a second more. Both start here as the page does, and the player gets them when it asks.
+  const makeKeys = window.MediaKeySystemAccess?.prototype.createMediaKeys;
+  const shape = a => { const c = a.getConfiguration(); return JSON.stringify([a.keySystem, c.distinctiveIdentifier, c.persistentState, c.sessionTypes, [...new Set([...c.audioCapabilities, ...c.videoCapabilities].map(x => x.robustness))].sort()]); };
+  let keys = null; // Promise of { access, keys, warm }, until the player takes them.
+  if (makeKeys && /\/watch\//.test(location.pathname)) {
+    let wanted;
+    try { wanted = JSON.parse(localStorage.getItem('vibecast-drm')); } catch { /* As the player does it. */ }
+    if (wanted?.system) {
+      keys = navigator.requestMediaKeySystemAccess(wanted.system, [wanted.config]).then(async access => ({ access, keys: await makeKeys.call(access) }));
+      keys.catch(() => { keys = null; });
+    }
+  }
+  /** The first licence request on new keys takes the time, so one is made, with the episode's own header, and dropped. */
+  function warmKeys(header) {
+    keys?.then(k => {
+      if (k.warm) return;
+      const s = k.keys.createSession();
+      k.warm = s.generateRequest('cenc', header).then(() => s.close()).catch(() => {});
+    }).catch(() => {});
+  }
+  if (makeKeys) MediaKeySystemAccess.prototype.createMediaKeys = async function () {
+    try { localStorage.setItem('vibecast-drm', JSON.stringify({ system: this.keySystem, config: this.getConfiguration() })); } catch { /* Not early next time. */ }
+    // Windows can get stuck making them. Then the player makes its own, as before.
+    const late = ms => new Promise(r => setTimeout(r, ms, null));
+    const k = keys && await Promise.race([keys.catch(() => null), late(5000)]);
+    keys = null;
+    if (k && shape(k.access) === shape(this) && await Promise.race([(k.warm || Promise.resolve()).then(() => true), late(2500)])) return k.keys;
+    return makeKeys.apply(this, arguments);
+  };
+  /** The PlayReady header in a list of pieces, as the "pssh" box that the player hands over. */
+  function header(list) {
+    const b64 = list.match(/<ContentProtection[^>]*9a04f079-9840-4286-ab92-e65be0885f95[^>]*>[\s\S]*?<cenc:pssh[^>]*>([^<]+)<\/cenc:pssh>/i)?.[1];
+    try { return b64 && Uint8Array.from(atob(b64.trim()), c => c.charCodeAt(0)).buffer; } catch { return null; }
+  }
   (function begin() {
     const id = location.pathname.match(/\/watch\/(\w+)/)?.[1];
     let before, tab, play;
@@ -43,6 +79,8 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       if (!chosen) return;
       lists.set(new URL(chosen, location.href).href, list);
       realFetch(chosen, { headers: auth }).then(r => r.ok ? r.text() : null).then(x => {
+        const h = x && header(x);
+        if (h) warmKeys(h);
         // Handed over as a file of its own, which works because every piece in it has its full address.
         if (x && /<BaseURL>https:/.test(x) && !/<BaseURL>(?!https:)/.test(x)) list.file = URL.createObjectURL(new Blob([x], { type: 'application/dash+xml' }));
       }).catch(() => {});
@@ -114,8 +152,13 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
 
   async function ready() {
     if (!pass) await Promise.race([first, new Promise((_, no) => setTimeout(no, 12000, new Error('Crunchyroll did not start')))]);
-    if (Date.now() > pass.until && again) keepPass(await (await realFetch(...again)).json());
+    if (Date.now() > pass.until && again) await renew();
     return { authorization: 'Bearer ' + pass.token };
+  }
+  let renewing = null;
+  /** Asks for a new sign-in the way the page did, once at a time. */
+  function renew() {
+    return renewing ||= realFetch(...again).then(r => r.json()).then(keepPass).finally(() => { renewing = null; });
   }
   async function ask(path, query = {}) {
     const headers = await ready();
@@ -398,7 +441,9 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     async go(url) {
       // Subtitles as they were last time with this language, which the player reads from the profile as it starts.
       const want = prefs.subtitles[audioOf.get(url.match(/\/watch\/(\w+)/)?.[1])];
-      if (want) await Promise.race([setSubtitles(want).catch(() => {}), new Promise(r => setTimeout(r, 400))]);
+      // The film's page asks for its stream early only with a sign-in that still holds, which runs out after five minutes on this screen.
+      const fresh = pass && again && pass.until < Date.now() + 20000 && renew().catch(() => {});
+      if (want || fresh) await Promise.race([Promise.all([want && setSubtitles(want).catch(() => {}), fresh]), new Promise(r => setTimeout(r, 400))]);
       location.assign(url);
     },
     film,
