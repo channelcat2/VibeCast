@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.15
 - Netflix has its own TV screen: your rows, My List, search, seasons, and subtitles and audio while you watch
 - Crunchyroll's home page shows suggestions for your profile, your watchlist and collections
 - Switch Crunchyroll profiles from the side menu, which marks the one in use. This replaces the page that was missing
