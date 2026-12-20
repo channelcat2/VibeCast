@@ -1,0 +1,27 @@
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+*.local
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+out/
+target/
+bin/
+obj/
+.venv/
+__pycache__/
+
+# Logs and caches
+*.log
+.cache/
+
+# Editors and OS
+.idea/
+.vs/
+.vscode/
+.DS_Store
+Thumbs.db
