@@ -57,13 +57,37 @@ With a mouse: right-click a film for a menu of audio, subtitles and the rest, cl
 
 Any remote that Windows sees as a keyboard or media remote works: USB and Bluetooth remotes, air mice, MCE infrared remotes, or a FLIRC receiver with the TV's own remote.
 
+### Chromecast and Google TV remotes
+
+VibeCast pairs these Bluetooth remotes itself. The PC needs Bluetooth.
+
+1. Open **Settings > Remotes > Add a remote**.
+2. Hold **Back** and **Home** on the remote until its light blinks. VibeCast connects by itself.
+3. Press every button. Each one lights up on the drawing when it arrives.
+
+| Button | What it does |
+| --- | --- |
+| Ring, OK | Move and choose. Keep the ring pressed to go on. Hold OK for the menu of a title |
+| Back, Home | One step back, and the VibeCast home page |
+| Volume, Mute | The sound of the PC |
+| YouTube, Netflix | Open that app |
+| Input | The menu with all apps |
+| Power | Turns the screen off. Any button turns it on again |
+| Microphone | Voice search, once it is turned on under **Settings > Remotes** |
+
+The YouTube, Netflix, Input and Power buttons can be set to something else on the same page, which also shows each remote's battery and removes it.
+
+Hold the microphone button and say a title, "cats on YouTube", "open Netflix", "pause" or "go home". A title is searched in the app you are in, or in Plex from the home page. OpenAI's Whisper turns the words into text on the PC itself, so nothing you say is sent anywhere. It understands English and is downloaded once (190 MB).
+
+With some Bluetooth adapters and versions of the remote, Windows drops the presses of ordinary buttons. VibeCast also listens to a second channel that repeats them, which helps on some PCs but not on all.
+
 ### The TV's own remote (HDMI-CEC)
 
 PC graphics cards do not pass the TV remote's buttons on, so this needs a [Pulse-Eight USB-CEC adapter](https://www.pulse-eight.com/p/104/usb-hdmi-cec-adapter).
 
 1. Install the x64 version of [libCEC 8](https://github.com/Pulse-Eight/libcec/releases), which has the adapter's driver and `cec.dll`. Do not leave its CEC-Tray program running, because only one program can use the adapter.
 2. Connect the adapter to the PC by USB, and to the TV by HDMI. The adapter cannot carry 4K at 120 Hz, full 4K60 HDR or reliable Atmos. For those, keep the PC's own HDMI cable as it is and put the adapter on a spare HDMI input of the TV.
-3. If the adapter is on a spare input, set **Settings > TV remote (HDMI-CEC)** to the input that shows VibeCast. Otherwise leave it on Automatic.
+3. If the adapter is on a spare input, set **Settings > Remotes > TV remote (HDMI-CEC)** to the input that shows VibeCast. Otherwise leave it on Automatic.
 4. Turn on HDMI-CEC in the TV's settings. Samsung calls it Anynet+, LG Simplink, Sony Bravia Sync.
 
 VibeCast connects when it starts, or when the adapter is plugged in, and the TV switches to it. The arrows, OK, Back, playback, channel and menu buttons do what the table above says. Which buttons a TV passes on differs by brand. Volume and power stay with the TV.
@@ -116,7 +140,7 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 ## How it is built
 
 - `src/VibeCast.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
-- `src/VibeCast`: the WPF app. `Launcher` is the home page, `PopupMenu` the menus and `MenuList` their lines, `SettingsScreen` the settings, `Sounds` makes the menu sounds, `PlexPages` has the Plex pages, `Showcase` the artwork, previews and zoom, `Glide` moves and fades running video as a layer of its own, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote. For YouTube, `youtube.js` is the browsing screen and `watch.js` the one over a playing video. `tv.js` is the same for the other services, and `twitch.js` and `crunchyroll.js` say what is on it.
+- `src/VibeCast`: the WPF app. `Launcher` is the home page, `PopupMenu` the menus and `MenuList` their lines, `SettingsScreen` the settings, `Sounds` makes the menu sounds, `PlexPages` has the Plex pages, `Showcase` the artwork, previews and zoom, `Glide` moves and fades running video as a layer of its own, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `Remotes` pairs Bluetooth remotes and reads their buttons and microphone, `RemoteActions` says what the buttons do, `RemotesScreen` is their page, `VoiceSearch` follows what is said and `Speech` turns it into text. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote. For YouTube, `youtube.js` is the browsing screen and `watch.js` the one over a playing video. `tv.js` is the same for the other services, and `twitch.js` and `crunchyroll.js` say what is on it.
 - `src/VibeCast/Updates.cs`: finds, downloads and hands over new versions. `UpdateNotice` is the card that offers them.
 - `src/VibeCast.Updating`: the progress screen during an update, a small program of its own, because VibeCast is being replaced meanwhile. `Curtain.cs` opens and closes it.
 - `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server.
@@ -149,4 +173,4 @@ Settings are in `%LOCALAPPDATA%\VibeCast`. The Plex sign-in there is encrypted f
 
 ## Licence
 
-GNU General Public License, version 2 or any later version. See [LICENSE](LICENSE). VibeCast includes LibCecSharp (GPL-2.0-or-later), LibVLC and LibVLCSharp (LGPL-2.1-or-later), Velopack (MIT) and the Microsoft WebView2 SDK.
+GNU General Public License, version 2 or any later version. See [LICENSE](LICENSE). VibeCast includes LibCecSharp (GPL-2.0-or-later), LibVLC and LibVLCSharp (LGPL-2.1-or-later), Velopack (MIT), Whisper.net and whisper.cpp (MIT) and the Microsoft WebView2 SDK.

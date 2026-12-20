@@ -505,10 +505,13 @@ public sealed class Launcher : Grid
 
     // ---- Settings and messages, over the page ----
 
-    public void OpenSettings()
+    public void OpenSettings() => OpenPage("Settings", new SettingsScreen(_shell));
+    /// <summary>Back leads to the settings, which this is a part of.</summary>
+    public void OpenRemotes() => OpenPage("Remotes", new RemotesScreen(_shell));
+
+    private void OpenPage(string name, Screen settings)
     {
-        var title = Ui.Label("Settings", 50, bold: true).Margin(Side, 54, 0, 10);
-        var settings = new SettingsScreen(_shell);
+        var title = Ui.Label(name, 50, bold: true).Margin(Side, 54, 0, 10);
         settings.SetActive(true);
         var page = new Grid();
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -571,7 +574,7 @@ public sealed class Launcher : Grid
         if (_sheet is { } sheet)
         {
             if (sheet.OnNav(key)) return true;
-            if (key == Nav.Back) CloseSheet();
+            if (key == Nav.Back) { if (sheet is RemotesScreen) OpenPage("Settings", new SettingsScreen(_shell).At("Remotes")); else CloseSheet(); }
             return key != Nav.Menu;
         }
         switch (_area)

@@ -174,6 +174,30 @@ internal static class Dev
                         w.Cec.OnKey(Convert.ToInt32(arg.TrimStart('-'), 16), arg[0] == '-');
                         await Task.Delay(60);
                         break;
+                    case "remote": w.Remotes.Pretend(arg, 84, true); break;
+                    case "bluetooth": w.Remotes.Start(new WindowInteropHelper(w).Handle); await Task.Delay(3000); Out(w.Remotes.Check()); break; // Looks at what is really paired.
+                    case "nearby": w.Remotes.PretendNearby(arg); break;
+                    case "remotes": w.ShowRemotes(); await Task.Delay(500); break;
+                    case "rc" or "rcw": // A press of the remote, such as rc:Up or rc:Ok,700. With rcw Windows knows the button too.
+                        var button = Enum.Parse<VibeCast.Core.RemoteButton>(arg.Split(',')[0]);
+                        w.Remotes.PretendPress(button, true, name == "rcw");
+                        await Task.Delay(arg.Contains(',') ? int.Parse(arg.Split(',')[1]) : 60);
+                        w.Remotes.PretendPress(button, false, name == "rcw");
+                        await Task.Delay(60);
+                        break;
+                    case "say": // The sound of a 16 kHz mono wave file, as the remote would send it.
+                        var wave = File.ReadAllBytes(arg)[44..];
+                        w.Remotes.PretendVoice(MemoryMarshal.Cast<byte, short>(wave).ToArray());
+                        break;
+                    case "said":
+                        var thinking = Stopwatch.StartNew();
+                        w.Remotes.PretendVoiceEnd(VibeCast.Core.VoiceEnd.Finished);
+                        while (w.Voice.Describe().Contains("One moment") && thinking.ElapsedMilliseconds < 20000) await Task.Delay(10);
+                        Out($"understood after {thinking.ElapsedMilliseconds} ms");
+                        break;
+                    case "ask": await w.Voice.Follow(arg); break;
+                    case "voice": Out(w.Voice.Describe() + $", speech {w.Speech.Status}, trying={w.RemoteActions.Trying}"); break;
+                    case "where": Out($"app={w.Web.App?.Id ?? "none"} pages={w.PagesVisible} home={w.Home.IsVisible} playing={w.Playback.Active} paused={w.Playback.Paused} menu={w.Escape.IsOpen} typing={w.TypingInto ?? "no"}"); break;
                     case "cecstatus": w.Cec.Refresh(w.Settings.CecInput); await Task.Delay(1500); Out("cec " + w.CecStatus); break;
                     case "sounds": Out("sounds " + string.Join(' ', Sounds.Played)); Sounds.Played.Clear(); break;
                     case "wave": foreach (var c in Enum.GetValues<Cue>()) File.WriteAllBytes(Path.Combine(Settings.Folder, c + ".wav"), Sounds.Data(c)); break;
@@ -329,7 +353,7 @@ internal static class Dev
 
     private static void Shot(MainWindow w, string file)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())

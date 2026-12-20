@@ -56,6 +56,13 @@ public sealed class Settings
     public string? Display { get; set; }
     /// <summary>TV remote over HDMI-CEC: off, automatic, or the TV input this PC is on. See <see cref="Cec"/>.</summary>
     public int CecInput { get; set; }
+    /// <summary>What the buttons of a Bluetooth remote do that have no fixed meaning. See <see cref="RemoteActions"/>.</summary>
+    public ButtonAction YouTubeButton { get; set; } = ButtonAction.YouTube;
+    public ButtonAction NetflixButton { get; set; } = ButtonAction.Netflix;
+    public ButtonAction InputButton { get; set; } = ButtonAction.Apps;
+    public ButtonAction PowerButton { get; set; } = ButtonAction.ScreenOff;
+    /// <summary>The microphone of a Bluetooth remote. Off until somebody agrees to the download it needs.</summary>
+    public bool VoiceSearch { get; set; }
 
     public bool Fullscreen { get; set; } = true;
     /// <summary>Size of the window when not full screen, in screen pixels. 0 until it has been used.</summary>

@@ -17,6 +17,11 @@ public interface IShell
     void FocusContent();
     void SettingsChanged();
     string CecStatus { get; }
+    Remotes Remotes { get; }
+    RemoteActions RemoteActions { get; }
+    VoiceSearch Voice { get; }
+    Speech Speech { get; }
+    void ShowRemotes();
     Updates Updates { get; }
     void RestartToUpdate();
     void ShowChanges();

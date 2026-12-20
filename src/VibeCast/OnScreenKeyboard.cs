@@ -24,6 +24,8 @@ public sealed class OnScreenKeyboard
 
     public bool IsOpen { get; private set; }
     internal Window Window => _overlay;
+    /// <summary>What the field is for: email, password, code or nothing in particular.</summary>
+    public string Kind => _kind;
     public event Action? Closed;
 
     public OnScreenKeyboard(MainWindow window, WebHost web)

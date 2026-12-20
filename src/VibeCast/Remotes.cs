@@ -1,0 +1,521 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
+using System.Text.RegularExpressions;
+using System.Windows.Threading;
+using VibeCast.Core;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Bluetooth.Advertisement;
+using Windows.Devices.Bluetooth.GenericAttributeProfile;
+using Windows.Devices.Enumeration;
+using Windows.Devices.Radios;
+
+namespace VibeCast;
+
+/// <summary>A Bluetooth remote that is paired with this PC.</summary>
+public sealed class Remote(string id, string name, ulong address)
+{
+    public string Id => id;
+    public string Name => name;
+    public ulong Address => address;
+    public bool Connected { get; internal set; }
+    public int? Battery { get; internal set; }
+    /// <summary>It has a microphone VibeCast can listen to. Null until that is known.</summary>
+    public bool? HasVoice { get; internal set; }
+    /// <summary>A button press has arrived since VibeCast started.</summary>
+    public bool Pressed { get; internal set; }
+
+    public string Status => !Connected ? "Asleep. Press a button" : Battery is { } b ? $"Connected, battery {b}%" : "Connected";
+}
+
+/// <summary>A remote nearby that is waiting to be paired.</summary>
+public sealed record NearbyRemote(ulong Address, BluetoothAddressType Kind, string Name, int Signal, bool Known);
+
+/// <summary>
+/// Google's Bluetooth remotes, such as the one that comes with a Chromecast. Finds and pairs them, and passes on their buttons and microphone.
+/// Windows pairs such a remote as an input device but knows few of its buttons, and some versions of the remote send reports that Windows drops.
+/// So buttons are read in two ways: as raw input, and from a service of Google's own that repeats them.
+/// Everything happens on the thread that made this.
+/// </summary>
+public sealed partial class Remotes
+{
+    private static readonly Guid VoiceService = new("ab5e0001-5a21-4f05-bc7d-af01f617b664"), VoiceCommand = new("ab5e0002-5a21-4f05-bc7d-af01f617b664"),
+        VoiceSound = new("ab5e0003-5a21-4f05-bc7d-af01f617b664"), VoiceControl = new("ab5e0004-5a21-4f05-bc7d-af01f617b664"), KeyService = new("d343bfc0-5a21-4f05-bc7d-af01f617b664");
+    private const int RemoteKind = 6; // "Remote control", in the appearance a Bluetooth device gives itself.
+
+    private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
+    private readonly Dictionary<string, Link> _links = [];
+    private readonly Dictionary<ulong, NearbyRemote> _nearby = [];
+    private readonly HashSet<string> _others = []; // Paired devices that are not remotes.
+    private readonly List<Remote> _all = [];
+    private DeviceWatcher? _watcher;
+    private BluetoothLEAdvertisementWatcher? _scanner;
+    private nint _window;
+    private bool _closed;
+
+    public IReadOnlyList<Remote> All => _all;
+    /// <summary>Those that are surely Google's first, then the strongest.</summary>
+    public List<NearbyRemote> Nearby => [.. _nearby.Values.OrderByDescending(n => n.Known).ThenByDescending(n => n.Signal)];
+    public bool Scanning => _scanner is not null;
+
+    /// <summary>The list of remotes, or something about one, changed.</summary>
+    public event Action? Changed;
+    /// <summary>A button went down or up. The last part is true when Windows acts on this press by itself too.</summary>
+    public event Action<RemoteButton, bool, bool>? Button;
+    public event Action? VoiceStarted;
+    public event Action<short[]>? Heard;
+    public event Action<VoiceEnd>? VoiceEnded;
+
+    /// <summary>What Windows turns into media and browser keys. These reach the window in use by themselves.</summary>
+    private static bool WindowsKnows(RemoteButton b) => b is RemoteButton.Back or RemoteButton.Home or RemoteButton.Mute or RemoteButton.VolumeUp or RemoteButton.VolumeDown
+        or RemoteButton.PlayPause or RemoteButton.Play or RemoteButton.Pause or RemoteButton.Stop or RemoteButton.Next or RemoteButton.Previous or RemoteButton.Forward or RemoteButton.Rewind;
+
+    [GeneratedRegex(@"chromecast|google|android ?tv|\bonn\b|\bg[12]0s?\b|remote|\brc\b|\brcu\b", RegexOptions.IgnoreCase)] private static partial Regex RemoteName();
+    [GeneratedRegex(@"chromecast|google tv|^onn|android ?tv", RegexOptions.IgnoreCase)] private static partial Regex GoogleName();
+
+    private void Do(Action what) => _ui.BeginInvoke(DispatcherPriority.Input, () => { if (!_closed) what(); });
+    private static bool Expected(Exception e) => e is COMException or InvalidOperationException or UnauthorizedAccessException or ArgumentException or NotSupportedException
+        or OperationCanceledException or TimeoutException or System.IO.IOException;
+
+    // ---- The remotes that are paired ----
+
+    public void Start(nint window)
+    {
+        _window = window;
+        try
+        {
+            _watcher = DeviceInformation.CreateWatcher(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true), [], DeviceInformationKind.AssociationEndpoint);
+            _watcher.Added += (_, d) => Do(() => Add(d.Id));
+            _watcher.Removed += (_, d) => Do(() => Remove(d.Id));
+            _watcher.Updated += (_, _) => { }; // Windows only goes on reporting when somebody listens to all three.
+            _watcher.Start();
+        }
+        catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); } // No Bluetooth here.
+    }
+
+    private async void Add(string id)
+    {
+        if (_links.ContainsKey(id) || _others.Contains(id)) return;
+        BluetoothLEDevice? device = null;
+        try
+        {
+            device = await BluetoothLEDevice.FromIdAsync(id);
+            if (device is null) return;
+            var mine = RemoteName().IsMatch(device.Name) || device.Appearance.Category == RemoteKind;
+            if (!mine)
+            {
+                // Only what Windows remembers of it, so that nobody's watch or mouse is bothered.
+                var services = await device.GetGattServicesForUuidAsync(VoiceService, BluetoothCacheMode.Cached);
+                mine = services.Services.Count > 0;
+                foreach (var s in services.Services) s.Dispose();
+            }
+            if (!mine) _others.Add(id);
+            if (!mine || _closed || _links.ContainsKey(id)) { device.Dispose(); return; }
+            var remote = new Remote(id, device.Name is { Length: > 0 } n ? n : "Remote", device.BluetoothAddress);
+            _all.Add(remote);
+            if (_links.Count == 0) ListenToWindows(true);
+            _links[id] = new Link(this, remote, device);
+            Changed?.Invoke();
+        }
+        catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); device?.Dispose(); }
+    }
+
+    private void Remove(string id)
+    {
+        _others.Remove(id);
+        if (!_links.Remove(id, out var link)) return;
+        link.Close();
+        _all.Remove(link.Remote);
+        if (_links.Count == 0) ListenToWindows(false);
+        Changed?.Invoke();
+    }
+
+    public void Shutdown()
+    {
+        _closed = true;
+        StopScan();
+        try { if (_watcher?.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted) _watcher.Stop(); }
+        catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); }
+        foreach (var link in _links.Values) link.Close();
+        _links.Clear();
+    }
+
+    /// <summary>Closes the microphone. Without <paramref name="keep"/>, what was said is forgotten.</summary>
+    public void StopListening(bool keep) { foreach (var l in _links.Values) if (keep) l.Voice.Stop(); else l.Voice.Cancel(); }
+
+    // ---- Adding and removing one ----
+
+    /// <summary>Looks for remotes that are waiting to be paired. Says what is wrong if it cannot.</summary>
+    public async Task<string?> Scan()
+    {
+        StopScan();
+        try
+        {
+            if (await BluetoothAdapter.GetDefaultAsync() is not { IsLowEnergySupported: true } adapter) return "This PC has no Bluetooth that works with remotes. A small USB Bluetooth adapter adds it.";
+            if (await adapter.GetRadioAsync() is { State: not RadioState.On }) return "Bluetooth is turned off. Turn it on in Windows: Settings, Bluetooth & devices.";
+            _nearby.Clear();
+            var seen = new Dictionary<ulong, (string Name, bool Input, bool Remote)>();
+            var scanner = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
+            scanner.Received += (_, e) =>
+            {
+                var ad = e.Advertisement;
+                var input = ad.ServiceUuids.Contains(GattServiceUuids.HumanInterfaceDevice);
+                var kind = ad.GetSectionsByType(BluetoothLEAdvertisementDataTypes.Appearance).Select(s => s.Data.ToArray()).Any(d => d.Length == 2 && (d[0] | d[1] << 8) >> 6 == RemoteKind);
+                var (address, type, name, signal) = (e.BluetoothAddress, e.BluetoothAddressType, ad.LocalName, (int)e.RawSignalStrengthInDBm);
+                Do(() =>
+                {
+                    if (_scanner != scanner) return;
+                    // A name and the rest often come in separate messages.
+                    var was = seen.GetValueOrDefault(address, (Name: "", Input: false, Remote: false));
+                    var now = seen[address] = (name.Length > 0 ? name : was.Name, was.Input || input, was.Remote || kind);
+                    var google = GoogleName().IsMatch(now.Name);
+                    if (!now.Remote && !google && !(now.Input && RemoteName().IsMatch(now.Name))) return;
+                    if (_all.Any(r => r.Address == address)) return;
+                    var known = google && (now.Remote || now.Input); // A Chromecast itself also has "Chromecast" in its name.
+                    var fresh = !_nearby.TryGetValue(address, out var old) || old.Name != now.Name || old.Known != known;
+                    if (!known && google && !now.Name.Contains("remote", StringComparison.OrdinalIgnoreCase)) return;
+                    _nearby[address] = new(address, type, now.Name.Length > 0 ? now.Name : "Remote", signal, known);
+                    if (fresh) Changed?.Invoke();
+                });
+            };
+            scanner.Stopped += (_, _) => Do(() => { if (_scanner == scanner) { _scanner = null; Changed?.Invoke(); } });
+            _scanner = scanner;
+            scanner.Start();
+            return null;
+        }
+        catch (Exception e) when (Expected(e)) { _scanner = null; return "Bluetooth did not answer. " + e.Message; }
+    }
+
+    public void StopScan()
+    {
+        var scanner = _scanner;
+        _scanner = null;
+        try { scanner?.Stop(); }
+        catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); }
+    }
+
+    /// <summary>Pairs a remote with this PC. Says what went wrong, or nothing.</summary>
+    public async Task<string?> Pair(NearbyRemote found)
+    {
+        const string again = "Hold Back and Home again until its light blinks, then try once more.";
+        StopScan();
+        try
+        {
+            using var device = await BluetoothLEDevice.FromBluetoothAddressAsync(found.Address, found.Kind);
+            if (device is null) return "The remote went away. " + again;
+            var pairing = device.DeviceInformation.Pairing;
+            if (pairing.IsPaired) return null;
+            pairing.Custom.PairingRequested += (_, e) => { if (e.PairingKind == DevicePairingKinds.ConfirmOnly) e.Accept(); };
+            var result = await pairing.Custom.PairAsync(DevicePairingKinds.ConfirmOnly, DevicePairingProtectionLevel.Encryption);
+            return result.Status switch
+            {
+                DevicePairingResultStatus.Paired or DevicePairingResultStatus.AlreadyPaired => null,
+                DevicePairingResultStatus.AccessDenied or DevicePairingResultStatus.RejectedByHandler => "Windows did not allow it. Try pairing it in Windows: Settings, Bluetooth & devices, Add device.",
+                _ => "The remote did not accept. " + again,
+            };
+        }
+        catch (Exception e) when (Expected(e)) { return $"It did not work. {e.Message} {again}"; }
+    }
+
+    /// <summary>Removes the pairing from Windows.</summary>
+    public async Task<bool> Forget(Remote remote)
+    {
+        try
+        {
+            var device = await DeviceInformation.CreateFromIdAsync(remote.Id, [], DeviceInformationKind.AssociationEndpoint);
+            var result = await device.Pairing.UnpairAsync();
+            if (result.Status is not (DeviceUnpairingResultStatus.Unpaired or DeviceUnpairingResultStatus.AlreadyUnpaired)) return false;
+            Remove(remote.Id);
+            return true;
+        }
+        catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); return false; }
+    }
+
+    // ---- Buttons ----
+
+    private void Report(Link link, RemoteButton? button, bool fromWindows)
+    {
+        if (fromWindows) link.WindowsDelivers = true;
+        else if (link.WindowsDelivers) return; // The same press a second time.
+        if (button is not null && !link.Remote.Pressed) { link.Remote.Pressed = true; Changed?.Invoke(); }
+        if (button == link.Held) return;
+        if (link.Held is { } old) Button?.Invoke(old, false, fromWindows && WindowsKnows(old));
+        link.Held = button;
+        if (button is { } b) Button?.Invoke(b, true, fromWindows && WindowsKnows(b));
+    }
+
+    private bool ListenToWindows(bool on)
+    {
+        // The page of media and remote buttons, also while another window is in front.
+        var device = new RawDevice { Page = 0x0C, Usage = 1, Flags = on ? 0x100u : 1u, Window = on ? _window : 0 };
+        if (RegisterRawInputDevices([device], 1, (uint)Marshal.SizeOf<RawDevice>())) return true;
+        Debug.WriteLine($"Raw input: {Marshal.GetLastWin32Error()}");
+        return false;
+    }
+
+    /// <summary>The window got WM_INPUT. Ignores everything but the remotes in the list.</summary>
+    public unsafe void OnInput(nint input)
+    {
+        if (_links.Count == 0) return;
+        uint size = 0, head = (uint)sizeof(RawHeader);
+        if (GetRawInputData(input, 0x10000003, null, ref size, head) != 0 || size < head + 8 || size > 4096) return;
+        var data = new byte[size];
+        fixed (byte* p = data)
+        {
+            if (GetRawInputData(input, 0x10000003, p, ref size, head) != data.Length) return;
+            var header = *(RawHeader*)p;
+            if (header.Type != 2 || Find(header.Device) is not { } link) return;
+            var (each, count) = (*(int*)(p + head), *(int*)(p + head + 4));
+            if (each <= 0 || count <= 0 || head + 8 + (long)each * count > data.Length) return;
+            for (var i = 0; i < count; i++)
+                if (Read(header.Device, p + head + 8 + i * each, each, out var button)) Report(link, button, true);
+        }
+    }
+
+    private readonly Dictionary<nint, string> _paths = [];
+    private Link? Find(nint device)
+    {
+        if (!_paths.TryGetValue(device, out var path))
+        {
+            uint length = 0;
+            GetRawInputDeviceInfoW(device, 0x20000007, (char[]?)null, ref length);
+            var name = new char[length + 1];
+            GetRawInputDeviceInfoW(device, 0x20000007, name, ref length);
+            _paths[device] = path = new string(name).TrimEnd('\0').ToLowerInvariant();
+        }
+        // The path of a Bluetooth device contains its address.
+        return _links.Values.FirstOrDefault(l => path.Contains(l.Remote.Address.ToString("x12")));
+    }
+
+    private readonly Dictionary<nint, byte[]> _layouts = [];
+    private unsafe bool Read(nint device, byte* report, int length, out RemoteButton? button)
+    {
+        button = null;
+        if (!_layouts.TryGetValue(device, out var layout))
+        {
+            uint size = 0;
+            GetRawInputDeviceInfoW(device, 0x20000005, (byte[]?)null, ref size);
+            layout = new byte[size];
+            if (size > 0) GetRawInputDeviceInfoW(device, 0x20000005, layout, ref size);
+            _layouts[device] = layout;
+        }
+        if (layout.Length > 0)
+        {
+            var usages = stackalloc ushort[16];
+            uint count = 16;
+            if (HidP_GetUsages(0, 0x0C, 0, usages, ref count, layout, report, (uint)length) == 0x110000)
+            {
+                for (var i = 0; i < count && button is null; i++) button = RemoteButtons.FromUsage(usages[i]);
+                return count == 0 || button is not null;
+            }
+        }
+        return length > 1 && RemoteButtons.TryRead(new ReadOnlySpan<byte>(report + 1, length - 1), out button); // After the number of the report.
+    }
+
+    /// <summary>Devices get new handles when they come back.</summary>
+    public void DevicesChanged() { _paths.Clear(); _layouts.Clear(); }
+
+#if DEBUG
+    /// <summary>Scripted checks have no remote, so they pretend.</summary>
+    internal void Pretend(string name, int battery, bool connected) { _all.Add(new Remote(name, name, 1) { Connected = connected, Battery = battery, HasVoice = true }); Changed?.Invoke(); }
+    internal string Check() => $"{_all.Count} remotes, {_others.Count} other devices, watcher {_watcher?.Status}, raw input {ListenToWindows(true)}";
+    internal void PretendNearby(string name) { _nearby[2] = new(2, BluetoothAddressType.Public, name, -50, false); Changed?.Invoke(); }
+    internal void PretendPress(RemoteButton b, bool down, bool windows) => Button?.Invoke(b, down, windows && WindowsKnows(b));
+    internal void PretendVoice(short[] sound)
+    {
+        VoiceStarted?.Invoke();
+        foreach (var part in sound.Chunk(320)) Heard?.Invoke(part);
+    }
+    internal void PretendVoiceEnd(VoiceEnd end) => VoiceEnded?.Invoke(end);
+#endif
+
+    // ---- The connection to one remote ----
+
+    private sealed class Link
+    {
+        public Remote Remote { get; }
+        public RemoteVoice Voice { get; }
+        public RemoteButton? Held { get; set; }
+        public bool WindowsDelivers { get; set; }
+
+        private readonly Remotes _owner;
+        private readonly BluetoothLEDevice _device;
+        private readonly DispatcherTimer _clock = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(100) };
+        private readonly List<GattDeviceService> _services = []; // Kept, because Windows stops the messages of a service that is let go.
+        private readonly List<GattCharacteristic> _listening = [];
+        private GattSession? _session;
+        private GattCharacteristic? _command, _battery;
+        private Task _sending = Task.CompletedTask;
+        private bool _setting, _done, _closed;
+
+        public Link(Remotes owner, Remote remote, BluetoothLEDevice device)
+        {
+            (_owner, Remote, _device) = (owner, remote, device);
+            Voice = new RemoteVoice(Send);
+            Voice.Started += () => { _clock.Start(); _owner.VoiceStarted?.Invoke(); };
+            Voice.Sound += s => _owner.Heard?.Invoke(s);
+            Voice.Ended += how => _owner.VoiceEnded?.Invoke(how);
+            _clock.Tick += (_, _) => { if (Voice.Waiting) Voice.Tick(Environment.TickCount64); else _clock.Stop(); };
+            Remote.Connected = device.ConnectionStatus == BluetoothConnectionStatus.Connected;
+            device.ConnectionStatusChanged += OnConnection;
+            Begin();
+        }
+
+        private void OnConnection(BluetoothLEDevice d, object _) => _owner.Do(() =>
+        {
+            if (_closed) return;
+            Remote.Connected = d.ConnectionStatus == BluetoothConnectionStatus.Connected;
+            if (Remote.Connected) SetUp();
+            else
+            {
+                _owner.Report(this, null, WindowsDelivers); // Nothing stays held down.
+                Voice.Lost();
+            }
+            _owner.Changed?.Invoke();
+        });
+
+        private async void Begin()
+        {
+            try
+            {
+                var session = await GattSession.FromDeviceIdAsync(_device.BluetoothDeviceId);
+                if (_closed) { session?.Dispose(); return; }
+                _session = session;
+                if (session is not null) session.MaintainConnection = true; // Comes back by itself when a button wakes the remote.
+            }
+            catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); }
+            if (Remote.Connected) SetUp();
+        }
+
+        /// <summary>Subscribes to everything the remote has to say. After a reconnection only the greeting is needed.</summary>
+        private async void SetUp()
+        {
+            if (_setting || _closed) return;
+            _setting = true;
+            try
+            {
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    if (attempt > 0) await Task.Delay(1000 << attempt);
+                    if (_closed || !Remote.Connected) return;
+                    try
+                    {
+                        if (!_done) _done = await Subscribe(attempt > 0 ? BluetoothCacheMode.Uncached : BluetoothCacheMode.Cached);
+                        if (_closed) return;
+                        if (!_done) continue;
+                        if (_command is not null) Voice.Hello();
+                        await ReadBattery();
+                        return;
+                    }
+                    catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); }
+                }
+            }
+            finally { _setting = false; }
+        }
+
+        /// <summary>False when the remote did not answer in full, so that this has to be done again.</summary>
+        private async Task<bool> Subscribe(BluetoothCacheMode mode)
+        {
+            Drop();
+            var voice = await _device.GetGattServicesForUuidAsync(VoiceService, mode);
+            _services.AddRange(voice.Services);
+            if (voice.Services.Count > 0)
+            {
+                var parts = (await voice.Services[0].GetCharacteristicsAsync(mode)).Characteristics;
+                GattCharacteristic? Part(Guid id) => parts.FirstOrDefault(c => c.Uuid == id);
+                if (Part(VoiceCommand) is { } command && Part(VoiceSound) is { } sound && Part(VoiceControl) is { } control
+                    && await Listen(control, b => { Voice.OnControl(b, Environment.TickCount64); if (Voice.Waiting) _clock.Start(); })
+                    && await Listen(sound, b => Voice.OnSound(b, Environment.TickCount64))) (_command, Remote.HasVoice) = (command, true);
+            }
+            else if (voice.Status == GattCommunicationStatus.Success && mode == BluetoothCacheMode.Uncached) Remote.HasVoice = false;
+
+            var keys = await _device.GetGattServicesForUuidAsync(KeyService, mode);
+            foreach (var service in keys.Services)
+            {
+                _services.Add(service);
+                foreach (var c in (await service.GetCharacteristicsAsync(mode)).Characteristics)
+                    if (c.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify))
+                        await Listen(c, b => { if (RemoteButtons.TryRead(b, out var button)) _owner.Report(this, button, false); });
+            }
+
+            var power = await _device.GetGattServicesForUuidAsync(GattServiceUuids.Battery, mode);
+            foreach (var service in power.Services)
+            {
+                _services.Add(service);
+                if ((await service.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.BatteryLevel, mode)).Characteristics.FirstOrDefault() is not { } level) continue;
+                _battery = level;
+                if (level.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify)) await Listen(level, SetBattery);
+            }
+            _owner.Changed?.Invoke();
+            return _command is not null || Remote.HasVoice == false;
+        }
+
+        private async Task<bool> Listen(GattCharacteristic c, Action<byte[]> got)
+        {
+            c.ValueChanged += (sender, e) =>
+            {
+                var bytes = e.CharacteristicValue.ToArray();
+                _owner.Do(() => { if (!_closed && _listening.Contains(c)) got(bytes); });
+            };
+            _listening.Add(c);
+            var how = c.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify)
+                ? GattClientCharacteristicConfigurationDescriptorValue.Notify : GattClientCharacteristicConfigurationDescriptorValue.Indicate;
+            return await c.WriteClientCharacteristicConfigurationDescriptorAsync(how) == GattCommunicationStatus.Success;
+        }
+
+        private async Task ReadBattery()
+        {
+            if (_battery is null) return;
+            var r = await _battery.ReadValueAsync(BluetoothCacheMode.Uncached);
+            if (r.Status == GattCommunicationStatus.Success) SetBattery(r.Value.ToArray());
+        }
+
+        private void SetBattery(byte[] b)
+        {
+            if (b.Length == 0 || b[0] > 100 || Remote.Battery == b[0]) return;
+            Remote.Battery = b[0];
+            _owner.Changed?.Invoke();
+        }
+
+        /// <summary>One after the other, in order.</summary>
+        private void Send(byte[] command)
+        {
+            if (_command is not { } to) return;
+            _sending = Next(_sending);
+            async Task Next(Task before)
+            {
+                await before;
+                try { await to.WriteValueAsync(command.AsBuffer(), GattWriteOption.WriteWithoutResponse); }
+                catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); }
+            }
+        }
+
+        private void Drop()
+        {
+            _listening.Clear();
+            (_command, _battery) = (null, null);
+            foreach (var s in _services) s.Dispose();
+            _services.Clear();
+        }
+
+        public void Close()
+        {
+            Voice.Cancel();
+            _owner.Report(this, null, WindowsDelivers);
+            _closed = true;
+            _clock.Stop();
+            _device.ConnectionStatusChanged -= OnConnection;
+            Drop();
+            _session?.Dispose();
+            _device.Dispose();
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct RawDevice { public ushort Page, Usage; public uint Flags; public nint Window; }
+    [StructLayout(LayoutKind.Sequential)] private struct RawHeader { public uint Type, Size; public nint Device, Extra; }
+    [DllImport("user32", SetLastError = true)] private static extern bool RegisterRawInputDevices(RawDevice[] devices, uint count, uint size);
+    [DllImport("user32")] private static extern unsafe int GetRawInputData(nint input, uint what, byte* data, ref uint size, uint header);
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern uint GetRawInputDeviceInfoW(nint device, uint what, [Out] char[]? data, ref uint size);
+    [DllImport("user32")] private static extern uint GetRawInputDeviceInfoW(nint device, uint what, [Out] byte[]? data, ref uint size);
+    [DllImport("hid")] private static extern unsafe uint HidP_GetUsages(int kind, ushort page, ushort collection, ushort* usages, ref uint count, byte[] layout, byte* report, uint length);
+}

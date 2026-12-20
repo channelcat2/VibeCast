@@ -1,0 +1,163 @@
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using VibeCast.Core;
+
+namespace VibeCast;
+
+/// <summary>What a button of a Bluetooth remote can be set to do. The numbers are saved.</summary>
+public enum ButtonAction { Nothing = 0, Home = 1, Plex = 2, YouTube = 3, Netflix = 4, Crunchyroll = 5, Twitch = 6, Apps = 7, PlayPause = 8, ScreenOff = 9, Sleep = 10, Exit = 11 }
+
+/// <summary>Turns the buttons of a Bluetooth remote into what VibeCast does: moves, apps, volume and the screen.</summary>
+public sealed class RemoteActions
+{
+    public static readonly List<(ButtonAction Do, string Name)> Choices =
+    [
+        (ButtonAction.YouTube, "Open YouTube"), (ButtonAction.Netflix, "Open Netflix"), (ButtonAction.Plex, "Open Plex"), (ButtonAction.Crunchyroll, "Open Crunchyroll"), (ButtonAction.Twitch, "Open Twitch"),
+        (ButtonAction.Home, "VibeCast home"), (ButtonAction.Apps, "Menu with all apps"), (ButtonAction.PlayPause, "Play or pause"),
+        (ButtonAction.ScreenOff, "Screen off"), (ButtonAction.Sleep, "PC to sleep"), (ButtonAction.Exit, "Exit VibeCast"), (ButtonAction.Nothing, "Nothing"),
+    ];
+    private const int HoldMs = 550, RepeatAfterMs = 400, LongestHoldMs = 20000;
+
+    private readonly MainWindow _window;
+    private readonly DispatcherTimer _timer = new(DispatcherPriority.Input);
+    private RemoteButton? _held;
+    private long _since;
+    private bool _heldLong, _dark;
+
+    /// <summary>Every press and release, for the page that shows them.</summary>
+    public event Action<RemoteButton, bool>? Seen;
+    /// <summary>The buttons only light up on the Remotes page, and do nothing else.</summary>
+    public bool Trying { get; set; }
+
+    public RemoteActions(MainWindow window, Remotes remotes)
+    {
+        _window = window;
+        _timer.Tick += (_, _) => OnTimer();
+        remotes.Button += OnButton;
+    }
+
+    /// <summary>The microphone button reports by way of the sound.</summary>
+    public void Light(RemoteButton b, bool down) => Seen?.Invoke(b, down);
+
+    private void OnButton(RemoteButton b, bool down, bool windowsToo)
+    {
+        var trying = Trying; // Read first, because a press can end it.
+        Seen?.Invoke(b, down);
+        if (!down)
+        {
+            if (_held != b) return;
+            var tapped = b == RemoteButton.Ok && !_heldLong;
+            Release();
+            if (tapped && !trying) _window.Dispatch(Nav.Select); // On the way up, because holding it means something else.
+            return;
+        }
+        Release();
+        Pointer.Hide();
+        if (_dark) { WakeScreen(); return; }
+        if (trying || windowsToo || b == RemoteButton.Voice) return;
+        SetThreadExecutionState(3); // Windows does not count these as input, and would turn the screen off.
+        if (Volume(b) is { } key) { Tap(key); Hold(b, RepeatAfterMs); return; }
+        if (Assigned(b) is { } action)
+        {
+            // Turning the screen off or the PC to sleep needs no window.
+            if (action is not (ButtonAction.Nothing or ButtonAction.ScreenOff or ButtonAction.Sleep or ButtonAction.Exit)) _window.ComeForward(true);
+            Do(action);
+            return;
+        }
+        if (!_window.ComeForward(b == RemoteButton.Home)) return; // Minimized. Only Home and the app buttons bring it back.
+        if (b == RemoteButton.Home) { _window.GoHome(); return; }
+        if (b == RemoteButton.Ok) { Hold(b, HoldMs); return; }
+        if (Map(b) is not { } nav) return;
+        _window.Dispatch(nav);
+        if (nav is Nav.Up or Nav.Down or Nav.Left or Nav.Right or Nav.PageUp or Nav.PageDown or Nav.Forward or Nav.Rewind) Hold(b, RepeatAfterMs);
+    }
+
+    private void Hold(RemoteButton b, int ms)
+    {
+        (_held, _since, _heldLong) = (b, Environment.TickCount64, false);
+        _timer.Interval = TimeSpan.FromMilliseconds(ms);
+        _timer.Start();
+    }
+    private void Release() { _held = null; _timer.Stop(); }
+
+    private void OnTimer()
+    {
+        if (_held is not { } b || Environment.TickCount64 - _since > LongestHoldMs) { Release(); return; } // The remote may have gone without a word.
+        if (!_heldLong) _timer.Interval = TimeSpan.FromMilliseconds(90);
+        _heldLong = true;
+        if (b == RemoteButton.Ok) { _timer.Stop(); _window.Dispatch(Nav.Menu); }
+        else if (Volume(b) is { } key) Tap(key);
+        else if (Map(b) is { } nav) _window.Dispatch(nav);
+    }
+
+    private static Nav? Map(RemoteButton b) => b switch
+    {
+        RemoteButton.Up => Nav.Up, RemoteButton.Down => Nav.Down, RemoteButton.Left => Nav.Left, RemoteButton.Right => Nav.Right, RemoteButton.Back => Nav.Back, RemoteButton.Menu => Nav.Menu,
+        RemoteButton.PlayPause => Nav.PlayPause, RemoteButton.Play => Nav.Play, RemoteButton.Pause => Nav.Pause, RemoteButton.Stop => Nav.Stop, RemoteButton.Next => Nav.Next,
+        RemoteButton.Previous => Nav.Previous, RemoteButton.Forward => Nav.Forward, RemoteButton.Rewind => Nav.Rewind, RemoteButton.ChannelUp => Nav.PageUp, RemoteButton.ChannelDown => Nav.PageDown,
+        _ => null,
+    };
+
+    private static byte? Volume(RemoteButton b) => b switch { RemoteButton.VolumeUp => 0xAF, RemoteButton.VolumeDown => 0xAE, RemoteButton.Mute => 0xAD, _ => null };
+
+    private ButtonAction? Assigned(RemoteButton b) => b switch
+    {
+        RemoteButton.YouTube => _window.Settings.YouTubeButton, RemoteButton.Netflix => _window.Settings.NetflixButton,
+        RemoteButton.Input => _window.Settings.InputButton, RemoteButton.Power => _window.Settings.PowerButton, _ => null,
+    };
+
+    private void Do(ButtonAction action)
+    {
+        switch (action)
+        {
+            case ButtonAction.Home: _window.GoHome(); break;
+            case ButtonAction.Plex: _window.SwitchTo(null); break;
+            case ButtonAction.YouTube or ButtonAction.Netflix or ButtonAction.Crunchyroll or ButtonAction.Twitch: _window.SwitchTo(WebApp.All.First(a => a.Name == action.ToString())); break;
+            case ButtonAction.Apps: _window.Dispatch(Nav.Escape); break;
+            case ButtonAction.PlayPause: _window.Dispatch(Nav.PlayPause); break;
+            case ButtonAction.ScreenOff: Darken(); break;
+            case ButtonAction.Sleep:
+                _window.PauseAll();
+                if (!Scripted) SetSuspendState(false, false, false);
+                break;
+            case ButtonAction.Exit: _window.Close(); break;
+        }
+    }
+
+    private async void Darken()
+    {
+        _window.PauseAll(); // A film that plays would keep the screen on.
+        if (Scripted) return;
+        await Task.Delay(700); // Letting go of the button would light it again.
+        _dark = true;
+        PostMessageW(new WindowInteropHelper(_window).Handle, 0x112, 0xF170, 2);
+    }
+
+    private void WakeScreen()
+    {
+        _dark = false;
+        mouse_event(1, 1, 0, 0, 0); // Only real input lights a screen.
+        mouse_event(1, -1, 0, 0, 0);
+    }
+
+    private static void Tap(byte key)
+    {
+        if (Scripted) return;
+        keybd_event(key, 0, 1, 0);
+        keybd_event(key, 0, 3, 0);
+    }
+
+    /// <summary>Scripted checks must not touch the volume, the screen or the power of the PC they run on.</summary>
+#if DEBUG
+    private static bool Scripted => Dev.Size is not null;
+#else
+    private static bool Scripted => false;
+#endif
+
+    [DllImport("kernel32")] private static extern uint SetThreadExecutionState(uint flags);
+    [DllImport("user32")] private static extern void keybd_event(byte key, byte scan, uint flags, nint extra);
+    [DllImport("user32")] private static extern void mouse_event(uint flags, int x, int y, uint data, nint extra);
+    [DllImport("user32")] private static extern bool PostMessageW(nint window, uint message, nint w, nint l);
+    [DllImport("powrprof")] private static extern bool SetSuspendState(bool hibernate, bool force, bool noWake);
+}

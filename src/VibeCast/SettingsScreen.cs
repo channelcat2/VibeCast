@@ -76,6 +76,14 @@ public sealed class SettingsScreen : Screen
         SizeChanged += (_, e) => Arrange(e.NewSize);
         _list.Fill(items, 1);
         shell.Updates.Changed += _list.Refresh;
+        shell.Remotes.Changed += _list.Refresh;
+    }
+
+    /// <summary>Starts at this setting.</summary>
+    public SettingsScreen At(string name)
+    {
+        for (var i = 0; i < _list.Count; i++) if (_list[i].Label == name) _list.Focus(i, moving: false);
+        return this;
     }
 
     /// <summary>On a narrow screen the groups make way, and then the explanation gets smaller.</summary>
@@ -158,7 +166,11 @@ public sealed class SettingsScreen : Screen
 
     public override void OnShown() => _list.Arrive(-40, 40);
     public override void SetActive(bool active) => _list.Active = active;
-    public override void Close() => _shell.Updates.Changed -= _list.Refresh;
+    public override void Close()
+    {
+        _shell.Updates.Changed -= _list.Refresh;
+        _shell.Remotes.Changed -= _list.Refresh;
+    }
 
     /// <summary>Left and Right never leave the list, so a press too many does nothing.</summary>
     public override bool OnNav(Nav key) => _list.OnNav(key) || key is Nav.Left or Nav.Right;
@@ -210,9 +222,8 @@ public sealed class SettingsScreen : Screen
             new(apps, MenuIcons.Mail, "Sign-in email", () => "The address you last signed in with, offered as one button when you sign in to another service. It stays on this PC, encrypted. Passwords are never kept. Choose it to forget the address.")
                 { Value = () => Settings.Unprotect(s.ProtectedEmail) ?? "None yet", Do = Saved(() => s.ProtectedEmail = null) },
 
-            Pick(general, MenuIcons.Remote, "TV remote (HDMI-CEC)", "", [(Cec.Automatic, "Automatic"), (1, "HDMI 1"), (2, "HDMI 2"), (3, "HDMI 3"), (4, "HDMI 4"), (Cec.Off, "Off")],
-                () => s.CecInput < 0 ? Cec.Off : s.CecInput, v => s.CecInput = v)
-                with { Help = () => "Uses the TV's own remote. If the adapter is on a different TV input than the picture, choose the input that shows VibeCast. " + shell.CecStatus },
+            new(general, MenuIcons.Remote, "Remotes", () => "Add the remote of a Chromecast or Google TV, choose what its buttons do, and turn on voice search. The TV's own remote (HDMI-CEC) is there too.")
+                { Value = () => shell.Remotes.All switch { [] => "Add one", [var one] => one.Name, var all => $"{all.Count} remotes" }, Do = shell.ShowRemotes },
             Switch(general, MenuIcons.Update, "Automatic updates", "Fetches new versions of VibeCast when nothing is playing, and puts them in when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
                 { Value = () => shell.Updates.Status, Do = () => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(); } },

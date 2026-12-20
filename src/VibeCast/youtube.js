@@ -761,12 +761,20 @@
   // ---- Start ----
 
   let enabled = window.__vibecastSimple !== false;
+  const spoken = 'vibecast-search';
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     enable(on) { enabled = on; if (on) begin(); else hide(); window.__vibecastWatch?.follow(); },
     get enabled() { return enabled; },
     get open() { return open; },
     leave,
     shrink,
+    /** For words that were spoken. Says whether it is done, or will be once the first page is open. */
+    search(words) {
+      if (!enabled) return '';
+      if (open && !busy) { query = input.value = words; show('search'); return 'done'; }
+      try { sessionStorage.setItem(spoken, words); } catch { return ''; }
+      return 'home';
+    },
     kit: { el, set, text, find, read, post, icon, go, seenOf, startOf, signedIn, signIn }, // For watch.js, the screen over a playing film.
     describe: () => JSON.stringify({ open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, sound, busy, state }),
   }) });
@@ -776,7 +784,9 @@
     const start = () => {
       if (screen) return;
       home = location.pathname === '/' && window.ytInitialData ? read(window.ytInitialData) : null;
-      show('home');
+      let words = '';
+      try { words = sessionStorage.getItem(spoken) || ''; sessionStorage.removeItem(spoken); } catch { /* Starts at home. */ }
+      if (words) { query = input.value = words; show('search'); } else show('home');
     };
     if (document.readyState !== 'loading') start(); else addEventListener('DOMContentLoaded', start, { once: true });
   }

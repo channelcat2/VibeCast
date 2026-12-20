@@ -36,6 +36,7 @@ public sealed class MainWindow : Window, IShell
     private int _turn; // Counts changes of app, so that a slow one gives way to a newer one.
     private readonly OnScreenKeyboard _keyboard;
     private readonly Cec _cec;
+    private readonly Remotes _remotes = new();
     private readonly UpdateNotice _notice;
     private readonly ChangesPage _changes;
     private List<VersionChanges> _brought = []; // What the update that was just put in brought, until it has been shown.
@@ -62,6 +63,10 @@ public sealed class MainWindow : Window, IShell
     internal OnScreenKeyboard WebKeyboard => _keyboard;
     internal Cec Cec => _cec;
     public string CecStatus => _cec.Status;
+    public Remotes Remotes => _remotes;
+    public RemoteActions RemoteActions { get; }
+    public VoiceSearch Voice { get; }
+    public Speech Speech { get; }
     public Updates Updates { get; }
     internal UpdateNotice Notice => _notice;
     public bool Fullscreen { get; private set; }
@@ -126,6 +131,9 @@ public sealed class MainWindow : Window, IShell
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
         _web.MayFocus = () => !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen;
+        Speech = new Speech(_http);
+        RemoteActions = new RemoteActions(this, _remotes);
+        Voice = new VoiceSearch(this, _remotes, RemoteActions, Speech);
         _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
         _web.KeyboardWanted += (label, kind) => { if (_escape.IsOpen || _home.Covering) return; Keyboard.Focus(this); _keyboard.Open(label, kind, Settings.Unprotect(Settings.ProtectedEmail)); };
         _web.EmailUsed += email => { Settings.ProtectedEmail = Settings.Protect(email); Settings.Save(); };
@@ -164,7 +172,12 @@ public sealed class MainWindow : Window, IShell
         {
             _ = Hdr.Off(); // Left on only if the last run was cut short.
             Connect();
-            if (_devSize is null) _cec.Refresh(Settings.CecInput); // A scripted check must not switch the TV over.
+            if (_devSize is null) // A scripted check must not switch the TV over, or take somebody's remote.
+            {
+                _cec.Refresh(Settings.CecInput);
+                _remotes.Start(Handle);
+                if (Settings.VoiceSearch) Speech.Fetch();
+            }
             Task.Run(ImageLoader.TrimDisk);
         };
         ContentRendered += async (_, _) => // Not before, or the first frames of the movement are lost.
@@ -183,6 +196,8 @@ public sealed class MainWindow : Window, IShell
             Settings.Save();
             e.Cancel = true;
             _closing = true;
+            Voice.Cancel();
+            _remotes.Shutdown();
             _keyboard.Close();
             string[]? updated = null;
             if (_restart && Updates.ReadyVersion is { } version)
@@ -287,6 +302,7 @@ public sealed class MainWindow : Window, IShell
         _playback.Reposition();
         _escape.Reposition();
         _keyboard.Reposition();
+        Voice.Reposition();
     }
 
     /// <summary>A point in the window as a place for another window.</summary>
@@ -955,6 +971,95 @@ public sealed class MainWindow : Window, IShell
         _stack.Peek().OnShown();
     }
 
+    // ---- What a Bluetooth remote asks for ----
+
+    /// <summary>Brings the window to the front for a button press. False when it is minimized and stays so.</summary>
+    public bool ComeForward(bool restore)
+    {
+        if (_closing || (WindowState == WindowState.Minimized && !restore)) return false;
+        if (_devSize is not null) return true;
+        if (WindowState == WindowState.Minimized) WindowState = Fullscreen || !_wasMaximized ? WindowState.Normal : WindowState.Maximized;
+        if (!IsActive) Activate();
+        return true;
+    }
+
+    /// <summary>Pauses whatever plays.</summary>
+    public void PauseAll()
+    {
+        if (_playback.Active) _playback.SetPaused(true);
+        else if (_web.Active) _web.OnNav(Nav.Pause);
+    }
+
+    /// <summary>Pauses whatever plays, and gives back what makes it go on.</summary>
+    public Action? HoldAll()
+    {
+        if (_escape.IsOpen) return null; // It has paused everything already.
+        if (_playback.Active)
+        {
+            if (_playback.Paused) return null;
+            _playback.SetPaused(true);
+            return () => { if (_playback.Active) _playback.SetPaused(false); };
+        }
+        if (_web.App is not { } app) return null;
+        _web.SetPaused(true);
+        return () => { if (_web.App == app) _web.SetPaused(false); };
+    }
+
+    /// <summary>The kind of field the on-screen keyboard is open for, or null.</summary>
+    public string? TypingInto => _keyboard.IsOpen ? _keyboard.Kind : null;
+    public void TypeSearch(string words) { _keyboard.Close(); _web.Fill(words); }
+
+    /// <summary>Searches an app, or the one in use. From the home page that is Plex, or YouTube for somebody without Plex. Says what is wrong if it cannot.</summary>
+    public async Task<string?> Search(string words, string? id)
+    {
+        id ??= _web.App?.Id ?? (_connected ? "plex" : "youtube");
+        if (id != "plex")
+        {
+            var app = WebApp.All.First(a => a.Id == id);
+            SwitchTo(app);
+            for (var i = 0; i < 100 && _web.App != app; i++) await Task.Delay(50); // A film fades out first.
+            await _web.Search(app, words);
+            return null;
+        }
+        if (!_connected) return "VibeCast is not connected to Plex";
+        _escape.Close();
+        _notice.Close();
+        _changes.Close();
+        _keyboard.Close();
+        var turn = ++_turn;
+        if (_playback.Active) await _playback.Stop(!_atHome);
+        if (_closing || turn != _turn || !_connected) return null;
+        if (_web.App is not null) { _atHome = false; ShowPlex(); }
+        if (_atHome || _stack.Peek() is not SearchScreen) Open(new SearchScreen(this));
+        ((SearchScreen)_stack.Peek()).Search(words);
+        return null;
+    }
+
+    public void ShowRemotes()
+    {
+        if (_atHome) _home.OpenRemotes();
+        else Open(new RemotesScreen(this));
+    }
+
+    public void ShowSettings()
+    {
+        GoHome();
+        _home.OpenSettings();
+    }
+
+    /// <summary>The microphone button was pressed for the first time.</summary>
+    public void OfferVoiceSearch()
+    {
+        if (_escape.IsOpen) _escape.Close();
+        var resume = HoldAll();
+        _escape.Open(null, () => resume?.Invoke(), () =>
+        [
+            new("Turn on voice search", () => { Settings.VoiceSearch = true; Settings.Save(); Speech.Fetch(); })
+                { Icon = MenuIcons.Microphone, Help = "Downloads 190 MB once. What you say is then understood on this PC and never sent anywhere. English only." },
+            new("Not now", () => { }) { Icon = MenuIcons.Previous },
+        ], "Search with your voice");
+    }
+
     // ---- Remote, keyboard and mouse ----
 
     internal void Dispatch(Nav key)
@@ -963,6 +1068,7 @@ public sealed class MainWindow : Window, IShell
         if (_closing) return;
         Pointer.Hide();
         if (_opening.Arriving) { _opening.Skip(); return; }
+        if (Voice.OnNav(key)) return;
         if (_playback.Ending)
         {
             _cut?.TrySetResult();
@@ -1104,9 +1210,13 @@ public sealed class MainWindow : Window, IShell
         if (_opening.KeepStyle(msg, w, l)) { handled = true; return 0; }
         if (msg == 0x7E) Dispatcher.BeginInvoke(() => { if (Fullscreen) ApplyMode(true); }); // The display changed size, for example after a refresh rate switch.
         // A device came or went, or the PC woke up: the CEC adapter may have too.
+        if (msg == 0xFF) { _remotes.OnInput(l); return 0; }
+        if (msg == 0x219) _remotes.DevicesChanged();
         if (msg == 0x219 || (msg == 0x218 && w == 0x12)) { if (_devSize is null && !_closing) _cec.Refresh(Settings.CecInput, 2000); }
         if (msg != 0x319) return 0;
         // Media and TV remote buttons, whatever device they come from.
+        if (RemoteActions.Trying) { handled = true; return 1; }
+        if (((int)(l >> 16) & 0xFFF) == 5 && _remotes.All.Count > 0) { handled = true; return 1; } // The microphone button. Windows would open a search of its own.
         if (((int)(l >> 16) & 0xFFF) == 7) { handled = true; GoHome(); return 1; }
         Nav? nav = ((int)(l >> 16) & 0xFFF) switch
         {

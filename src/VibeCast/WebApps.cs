@@ -14,14 +14,14 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>A streaming service, shown as its own website.</summary>
-public sealed record WebApp(string Id, string Name, string Home, bool HasHdr = false, bool HasSimple = true)
+public sealed record WebApp(string Id, string Name, string Home, string Search, bool HasHdr = false, bool HasSimple = true)
 {
     public static readonly WebApp[] All =
     [
-        new("youtube", "YouTube", "https://www.youtube.com/", true),
-        new("netflix", "Netflix", "https://www.netflix.com/browse", true),
-        new("crunchyroll", "Crunchyroll", "https://www.crunchyroll.com/"),
-        new("twitch", "Twitch", "https://www.twitch.tv/"),
+        new("youtube", "YouTube", "https://www.youtube.com/", "https://www.youtube.com/results?search_query=", true),
+        new("netflix", "Netflix", "https://www.netflix.com/browse", "https://www.netflix.com/search?q=", true),
+        new("crunchyroll", "Crunchyroll", "https://www.crunchyroll.com/", "https://www.crunchyroll.com/search?q="),
+        new("twitch", "Twitch", "https://www.twitch.tv/", "https://www.twitch.tv/search?term="),
     ];
 }
 
@@ -569,6 +569,20 @@ public sealed class WebHost : Grid
         try { if (Core is { } c && await c.ExecuteScriptAsync("window.__vibecast?.typed()") == "true") return; }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { return; }
         OnNav(Nav.Select);
+    }
+
+    /// <summary>Shows what a service has for these words, in its simple screen or on its own page.</summary>
+    public async Task Search(WebApp app, string words)
+    {
+        await Task.WhenAny(Drawn(app), Task.Delay(15000));
+        if (App != app || Core is not { } core) return;
+        try
+        {
+            var how = await core.ExecuteScriptAsync($"window.__vibecastTv?.search?.({JsonSerializer.Serialize(words)}) ?? ''");
+            if (App != app || how == "\"done\"") return;
+            core.Navigate(how == "\"home\"" ? app.Home : app.Search + Uri.EscapeDataString(words));
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.Runtime.InteropServices.COMException) { Debug.WriteLine(e); }
     }
 
     /// <summary>Ends the browser cleanly, so sign-ins are written to disk.</summary>

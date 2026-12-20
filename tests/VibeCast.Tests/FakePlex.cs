@@ -77,6 +77,12 @@ public sealed class FakePlex : IDisposable
                     new { title = "Recently Added TV", hubIdentifier = "home.television.recent", Metadata = new object[] { Show(), Season(2) } },
                     new { title = "Playlists", hubIdentifier = "home.playlists", Metadata = new object[] { new { ratingKey = "900", type = "playlist", title = "Mix" } } } } });
                 return;
+            case "/hubs/search":
+                Container(c, new { size = 3, Hub = q["query"] == "nothing" ? [] : new object[] {
+                    new { title = "Movies", hubIdentifier = "movie", Metadata = Enumerable.Range(20, 5).Select(i => Movie(i)).ToArray() },
+                    new { title = "Actors", hubIdentifier = "actor", Directory = new[] { new { key = "/x", title = "Somebody" } } },
+                    new { title = "Shows", hubIdentifier = "show", Metadata = new[] { Show() } } } });
+                return;
             case "/library/sections/1/all":
                 int start = int.Parse(q["X-Plex-Container-Start"]!), size = int.Parse(q["X-Plex-Container-Size"]!);
                 Container(c, new { totalSize = Movies, Metadata = Enumerable.Range(start, Math.Max(0, Math.Min(size, Movies - start))).Select(i => Movie(i)).ToArray() });

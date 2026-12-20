@@ -71,6 +71,9 @@ public class CoreTests
         var libraries = await s.GetLibrariesAsync();
         Assert.Equal(["Films", "TV Shows"], libraries.Select(l => l.Title));
         Assert.DoesNotContain(await s.GetHomeAsync(), h => h.Title == "Playlists");
+        Assert.Equal(["Movies", "Shows"], (await s.SearchAsync("blade & runner?")).Select(h => h.Title));
+        Assert.Contains(f.Requests, r => r.Contains("query=blade%20%26%20runner%3F"));
+        Assert.Empty(await s.SearchAsync("nothing"));
         var (items, total) = await s.GetLibraryPageAsync(libraries[0], 2400, 120);
         Assert.Equal((100, 2500), (items.Count, total));
         Assert.Equal([1000, 1500], (await s.GetFirstCharactersAsync(libraries[0])).Select(l => l.Size));

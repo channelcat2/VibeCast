@@ -1,0 +1,201 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using VibeCast.Core;
+
+namespace VibeCast;
+
+/// <summary>
+/// The microphone button: listens, shows that it does, and then does what was asked. Searches in the app that is in use, unless another one is named.
+/// </summary>
+public sealed class VoiceSearch
+{
+    private const double Wide = 860, High = 150;
+    private readonly MainWindow _window;
+    private readonly Remotes _remotes;
+    private readonly RemoteActions _actions;
+    private readonly Speech _speech;
+    private readonly OverlayWindow _overlay;
+    private readonly TextBlock _title = Ui.Label("", 34, bold: true), _detail = Ui.Label("", 22, Ui.Dim);
+    private readonly ScaleTransform _pulse = new(1, 1);
+    private readonly DispatcherTimer _leave = new();
+    private readonly List<short> _sound = [];
+    private Action? _resume;
+    private bool _listening, _following;
+    private int _turn;
+
+    /// <summary>It is listening, thinking or saying something.</summary>
+    public bool IsOpen { get; private set; }
+    internal Window Window => _overlay;
+    /// <summary>How loud it is, from 0 to 1, for the page that tries the buttons.</summary>
+    public event Action<double>? Level;
+
+    public VoiceSearch(MainWindow window, Remotes remotes, RemoteActions actions, Speech speech)
+    {
+        (_window, _remotes, _actions, _speech) = (window, remotes, actions, speech);
+        var light = new Border { Width = 92, Height = 92, CornerRadius = new CornerRadius(46), Background = Ui.Accent, Opacity = 0.35, RenderTransform = _pulse, RenderTransformOrigin = new Point(0.5, 0.5) };
+        var icon = MenuIcons.Draw(MenuIcons.Microphone, 42, Ui.OnAccent);
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
+        var mark = new Grid { Width = 120, Children = { light, new Border { Width = 76, Height = 76, CornerRadius = new CornerRadius(38), Background = Ui.Accent, Child = icon } } };
+        var words = Ui.Stack(_title, _detail.Margin(0, 4, 0, 0)).Margin(20, 0, 10, 4);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        _title.TextWrapping = TextWrapping.NoWrap;
+        var row = new DockPanel { Children = { mark, words } };
+        _overlay = new OverlayWindow(window, new Border
+        {
+            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(75), Padding = new Thickness(14, 10, 34, 10), Width = Wide, Height = High, Child = row,
+        });
+        _leave.Tick += (_, _) => Close();
+        remotes.VoiceStarted += Start;
+        remotes.Heard += Hear;
+        remotes.VoiceEnded += end => _ = End(end);
+    }
+
+    // ---- Listening ----
+
+    private void Start()
+    {
+        _actions.Light(RemoteButton.Voice, true);
+        _turn++;
+        if (_actions.Trying) return; // The page shows how loud it is.
+        _window.ComeForward(true);
+        if (!_window.Settings.VoiceSearch)
+        {
+            _remotes.StopListening(false);
+            _window.OfferVoiceSearch();
+            return;
+        }
+        if (!_speech.Ready)
+        {
+            _remotes.StopListening(false);
+            _speech.Fetch();
+            Say("Voice search is not ready yet", _speech.Status, 3500);
+            return;
+        }
+        _sound.Clear();
+        _listening = true;
+        _resume ??= _window.HoldAll();
+        _speech.Warm();
+        Say("Listening…", "Say a title, or “open Netflix”, “pause”, “cats on YouTube”");
+    }
+
+    private void Hear(short[] part)
+    {
+        var level = Math.Clamp(Math.Log10(Math.Max(1, RemoteVoice.Level(part)) / 30) / 2, 0, 1);
+        Level?.Invoke(level);
+        if (!_listening) return;
+        _sound.AddRange(part);
+        Ui.Animate(_pulse, ScaleTransform.ScaleXProperty, 0.85 + level * 0.6, 120);
+        Ui.Animate(_pulse, ScaleTransform.ScaleYProperty, 0.85 + level * 0.6, 120);
+    }
+
+    private async Task End(VoiceEnd how)
+    {
+        _actions.Light(RemoteButton.Voice, false);
+        Level?.Invoke(0);
+        if (how == VoiceEnd.Refused && !_actions.Trying && !IsOpen) { Say("Hold the button while you talk", "Let go when you are done", 3000); return; }
+        if (!_listening) return;
+        _listening = false;
+        var turn = ++_turn;
+        if (how == VoiceEnd.Cancelled) { Close(); return; }
+        if (how == VoiceEnd.Refused || _sound.Count < RemoteVoice.Rate * 3 / 10) { Fail("Hold the button while you talk", "Let go when you are done"); return; }
+        Say("One moment…", "");
+        var heard = await _speech.Read([.. _sound]);
+        _sound.Clear();
+        if (turn != _turn || !IsOpen) return;
+        if (heard is null) { Fail("Voice search did not work", "Try once more. If it keeps happening, restart VibeCast"); return; }
+        await Follow(heard);
+    }
+
+    // ---- Doing what was asked ----
+
+    internal async Task Follow(string heard)
+    {
+        var asked = SpokenRequest.Read(heard);
+        if (asked.Kind == SpokenKind.Nothing) { Fail("I didn't hear anything", "Hold the button and talk into the top of the remote"); return; }
+        var kind = _window.TypingInto;
+        if (kind is "email" or "password" or "code") { Fail("This can't be filled in by voice", "Use the on-screen keyboard here"); return; }
+        Say(asked.Kind == SpokenKind.Search ? $"“{asked.Words}”" : heard.Trim(), asked.App is { } app ? AppLook.All.First(l => (l.App?.Id ?? "plex") == app).Name : "", 1800);
+        var resume = _resume;
+        _resume = null;
+        if (asked.Kind == SpokenKind.Search)
+        {
+            if (kind is not null && asked.App is null) { resume?.Invoke(); _window.TypeSearch(asked.Words); return; }
+            if (await _window.Search(asked.Words, asked.App) is { } wrong) { _resume = resume; Fail("That can't be searched now", wrong); }
+            return;
+        }
+        // A film that was paused to listen only goes on if nobody asked for something else.
+        if (asked.Kind is not (SpokenKind.Pause or SpokenKind.Stop or SpokenKind.Open or SpokenKind.Home or SpokenKind.Settings) || !_window.Playback.Active) resume?.Invoke();
+        switch (asked.Kind)
+        {
+            case SpokenKind.Open: _window.SwitchTo(WebApp.All.FirstOrDefault(a => a.Id == asked.App)); break;
+            case SpokenKind.Home: _window.GoHome(); break;
+            case SpokenKind.Settings: _window.ShowSettings(); break;
+            default:
+                _following = true; // This comes from here, so it does not close the message.
+                _window.Dispatch(asked.Kind switch
+                {
+                    SpokenKind.Menu => Nav.Escape, SpokenKind.Back => Nav.Back, SpokenKind.Play => Nav.Play, SpokenKind.Pause => Nav.Pause, SpokenKind.Stop => Nav.Stop, SpokenKind.Next => Nav.Next,
+                    SpokenKind.Previous => Nav.Previous, SpokenKind.Forward => Nav.Forward, _ => Nav.Rewind,
+                });
+                _following = false;
+                break;
+        }
+    }
+
+    // ---- What it shows ----
+
+    private void Fail(string title, string detail) => Say(title, detail, 3000);
+
+    private void Say(string title, string detail, int ms = 0)
+    {
+        (_title.Text, _detail.Text) = (title, detail);
+        _detail.Visibility = detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        IsOpen = true;
+        Reposition();
+        _leave.Stop();
+        if (ms == 0) return;
+        _leave.Interval = TimeSpan.FromMilliseconds(ms);
+        _leave.Start();
+    }
+
+    public void Reposition()
+    {
+        if (!IsOpen) return;
+        var (s, view) = (_window.UiScale, _window.ViewSize);
+        var (w, h) = (Wide * s, High * s);
+        _overlay.ShowAt(_window.PointAt((view.Width - w) / 2, Math.Max(0, view.Height - h - 60 * s)), w, h, s);
+        _overlay.Raise();
+    }
+
+    /// <summary>True when the button was meant for this: Back forgets what was said, and OK ends the listening.</summary>
+    public bool OnNav(Nav key)
+    {
+        if (!IsOpen || _following) return false;
+        if (_listening && key == Nav.Select) { _remotes.StopListening(true); return true; }
+        var busy = _listening || !_leave.IsEnabled;
+        Cancel();
+        return busy && key is Nav.Back or Nav.Escape or Nav.Select; // A message makes way for whatever was pressed.
+    }
+
+    public void Cancel()
+    {
+        _turn++;
+        if (_listening) { _listening = false; _remotes.StopListening(false); }
+        Close();
+    }
+
+    private void Close()
+    {
+        _leave.Stop();
+        if (!IsOpen) return;
+        IsOpen = false;
+        _overlay.Hide();
+        var resume = _resume;
+        _resume = null;
+        resume?.Invoke();
+    }
+
+    internal string Describe() => $"voice open={IsOpen} listening={_listening} says={_title.Text} / {_detail.Text}";
+}

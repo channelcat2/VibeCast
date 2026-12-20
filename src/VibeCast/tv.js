@@ -774,6 +774,14 @@ function vibecastScreen(service) {
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     enable(on) { enabled = on; document.documentElement.toggleAttribute('vibecast-simple', on); if (on) appear(); else { leaveFilm(); hide(); } },
     leave: () => false,
+    /** For words that were spoken. Says whether it is done, or will be once the first page is open. */
+    search(query) {
+      if (!enabled) return '';
+      if (service.searchUrl) { keep(); location.href = service.searchUrl(query); return 'done'; }
+      if (open && !covering && !busy) { trail = []; show('search', { query }); return 'done'; }
+      keep({ trail: [], now: { screen: 'search', arg: { query } } });
+      return 'home';
+    },
     describe: () => JSON.stringify({ open, covering, busy, screen, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing,
       mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
   }) });
