@@ -17,7 +17,7 @@ namespace VibeCast.RemoteHelper;
 public sealed class Server
 {
     /// <summary>Goes up when the lines change. VibeCast then offers to replace an older helper.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
     public const string Pipe = "VibeCast.Remote";
     private const int MostClients = 4, LongestLine = 100;
 

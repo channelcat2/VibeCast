@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- The press that wakes a sleeping Chromecast remote now counts, and its buttons keep working after it has slept
+- For this, open Settings > Remotes > Make every button work once and replace the helper
+- "Try the buttons" no longer disturbs the remote after ten seconds
+- Remotes come back by themselves after the Bluetooth adapter was unplugged
 
 ## 0.1.30
 - Chromecast remotes whose buttons did nothing can work now: Settings > Remotes > Make every button work

@@ -12,14 +12,19 @@ namespace VibeCast.RemoteHelper;
 public sealed class Packets
 {
     private const byte Events = 2, Received = 3; // The kinds of packets, as Windows numbers them.
-    private const long PatienceMs = 5000;
+    private const long PatienceMs = 5000, KeepMs = 2500;
+    private const int MostKept = 12;
 
     private readonly Action<string> _say;
     private readonly Dictionary<int, Remote> _remotes = new();
+    private readonly Dictionary<int, string> _addresses = new(); // Of connections that began while this listened.
+    private readonly Dictionary<string, Remote> _known = new(); // Remotes that answered before, by address.
+    private readonly List<(int Connection, long At, byte[] Value)> _kept = new();
+    private int _count;
     private int _first, _last;
     private long _asked = -PatienceMs - 1;
 
-    private sealed class Remote { public int First, Last; public bool Hidden; }
+    private sealed class Remote { public int Id, First, Last; public bool Hidden; }
 
     public Packets(Action<string> say) => _say = say;
 
@@ -27,9 +32,10 @@ public sealed class Packets
     public void Expect(int first, int last, long now) => (_first, _last, _asked) = (first, last, now);
 
     /// <summary>There is a remote, or there may be one in a moment.</summary>
-    public bool Busy(long now) => _remotes.Count > 0 || now - _asked <= PatienceMs;
+    public bool Busy(long now) => _remotes.Count > 0 || _known.Count > 0 || now - _asked <= PatienceMs;
 
-    public void Forget() { _remotes.Clear(); _asked = -PatienceMs - 1; }
+    /// <summary>Nobody listens any more. Who is connected is not followed from here on.</summary>
+    public void Forget() { _remotes.Clear(); _addresses.Clear(); _kept.Clear(); _asked = -PatienceMs - 1; }
 
     public void Read(byte kind, byte[] data, long now)
     {
@@ -40,11 +46,30 @@ public sealed class Packets
     /// <summary>The number of a connection is used again for another device, so it must be forgotten in time.</summary>
     private void ReadEvent(byte[] d)
     {
-        if (d.Length >= 5 && d[0] == 0x05) Lose(Number(d, 3)); // Ended.
-        else if (d.Length >= 6 && d[0] == 0x3E && d[2] is 0x01 or 0x0A or 0x29) Lose(Number(d, 4)); // Begun.
+        if (d.Length >= 5 && d[0] == 0x05 && d[2] == 0) Lose(Number(d, 3)); // Ended.
+        else if (d.Length >= 14 && d[0] == 0x3E && d[2] is 0x01 or 0x0A or 0x29 && d[3] == 0) // Begun, and not just tried.
+        {
+            var connection = Number(d, 4);
+            Lose(connection);
+            var address = _addresses[connection] = BitConverter.ToString(d, 7, 7);
+            // Back from its sleep. The press that woke it comes right after this, too soon for another greeting.
+            if (_known.TryGetValue(address, out var remote)) Follow(connection, remote);
+        }
     }
 
-    private void Lose(int connection) { if (_remotes.Remove(connection)) _say($"lost {connection:X3}"); }
+    private void Follow(int connection, Remote remote)
+    {
+        remote.Hidden = false;
+        _remotes[connection] = remote;
+        _say($"found {connection:X3} {remote.Id}");
+    }
+
+    private void Lose(int connection)
+    {
+        _addresses.Remove(connection);
+        _kept.RemoveAll(k => k.Connection == connection);
+        if (_remotes.Remove(connection)) _say($"lost {connection:X3}");
+    }
 
     private static int Number(byte[] d, int at) => (d[at] | d[at + 1] << 8) & 0xFFF;
 
@@ -68,16 +93,33 @@ public sealed class Packets
                 return;
             }
             var value = d.Skip(11).Take(length).ToArray();
-            if (IsButton(value)) _say($"button {connection:X3} {BitConverter.ToString(value).Replace("-", "")}");
+            if (IsButton(value)) Press(connection, value);
+            return;
+        }
+        // Maybe the press that woke a remote, which has not answered yet. Kept for a moment in memory, and only passed on if this connection answers.
+        if (remote is null && _first > 0 && attribute >= _first && attribute <= _last)
+        {
+            _kept.RemoveAll(k => now - k.At > KeepMs);
+            if (here < length || length > 8) return;
+            var value = d.Skip(11).Take(length).ToArray();
+            if (IsButton(value) && _kept.Count < MostKept) _kept.Add((connection, now, value));
             return;
         }
         // The answer of a remote's microphone to the greeting: what it can do, for version 1.0 or 0.4.
         if (now - _asked > PatienceMs || here < length || length < 9 || attribute >= _first && attribute <= _last) return;
         if (d[11] != 0x0B || !(d[12] == 1 && d[13] == 0 || d[12] == 0 && d[13] == 4)) return;
         _asked = now - PatienceMs - 1;
-        _remotes[connection] = new Remote { First = _first, Last = _last };
-        _say($"found {connection:X3}");
+        _addresses.TryGetValue(connection, out var at);
+        if (at is null || !_known.TryGetValue(at, out var known)) known = new Remote { Id = ++_count };
+        (known.First, known.Last) = (_first, _last);
+        if (at is not null) _known[at] = known;
+        if (_remotes.ContainsKey(connection)) return;
+        Follow(connection, known);
+        foreach (var k in _kept.Where(k => k.Connection == connection && now - k.At <= KeepMs)) Press(connection, k.Value);
+        _kept.RemoveAll(k => k.Connection == connection);
     }
+
+    private void Press(int connection, byte[] value) => _say($"button {connection:X3} {BitConverter.ToString(value).Replace("-", "")}");
 
     /// <summary>One or two numbers of buttons, or one usage of two bytes. The report of a keyboard has its keys from the third byte on, so it never passes.</summary>
     private static bool IsButton(byte[] v) => v.Length is 1 or 2 or 3 or 8 && v.Skip(2).All(b => b == 0) && (v[0] <= 0x11 || v.Length > 1 && v[1] <= 0x02);

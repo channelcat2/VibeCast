@@ -15,7 +15,7 @@ namespace VibeCast;
 /// </summary>
 public sealed class RemoteHelper
 {
-    private const int Version = 1;
+    private const int Version = 2; // Version 1 works too, but loses the press that wakes a remote.
     private const string Service = "VibeCastRemote", Pipe = "VibeCast.Remote", Program = "VibeCast.RemoteHelper.exe";
 
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
@@ -32,7 +32,7 @@ public sealed class RemoteHelper
     public bool Ready => _ready;
     public bool Old => _old;
 
-    public string Status => _busy ? "One moment…" : !Installed ? "Off" : _old ? "Needs an update" : NeedsRestart ? "One more step" : _error != 0 ? $"Error {_error}" : _wanted is not null && !_ready ? "Not answering" : "On";
+    public string Status => _busy ? "One moment…" : !Installed ? "Off" : NeedsRestart ? "One more step" : _error != 0 ? $"Error {_error}" : _wanted is not null && !_ready ? "Not answering" : _old ? "Update it" : "On";
 
     public event Action? Changed;
     /// <summary>Something it said, such as "button 010 07".</summary>
@@ -53,8 +53,9 @@ public sealed class RemoteHelper
         var update = Path.Combine(AppContext.BaseDirectory, "..", "Update.exe");
         var anchor = Path.GetFullPath(File.Exists(update) ? update : Environment.ProcessPath!);
         using var me = WindowsIdentity.GetCurrent();
+        var fresh = !Installed;
         var wrong = await Run(Path.Combine(AppContext.BaseDirectory, Program), $"install {me.User!.Value} \"{anchor}\"");
-        if (wrong is null) NeedsRestart = true; // Until the first press says otherwise.
+        if (wrong is null && fresh) NeedsRestart = true; // Until the first press says otherwise.
         Changed?.Invoke();
         return wrong;
     }
@@ -146,14 +147,22 @@ public sealed class RemoteHelper
         var words = line.Split(' ');
         switch (words[0])
         {
-            case "helper": _old = words.Length < 2 || !int.TryParse(words[1], out var v) || v != Version; break;
-            case "ready": (_ready, _error) = (!_old, 0); break;
+            case "helper": _old = words.Length < 2 || !int.TryParse(words[1], out var v) || v < Version; break;
+            case "ready": (_ready, _error) = (true, 0); break;
             case "error": _error = words.Length > 1 && int.TryParse(words[1], out var e) ? e : 1; _pipe?.Dispose(); break; // Tried again in a moment.
             case "hidden": NeedsRestart = true; break;
             case "button" when NeedsRestart: NeedsRestart = false; break;
             case "button": Said?.Invoke(line); return; // Nothing about the helper changed.
         }
         Said?.Invoke(line);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Windows has just read its settings again. If it still hides the presses, the first one will say so.</summary>
+    public void AdapterArrived()
+    {
+        if (!NeedsRestart) return;
+        NeedsRestart = false;
         Changed?.Invoke();
     }
 

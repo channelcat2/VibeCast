@@ -88,7 +88,8 @@ public sealed partial class Remotes
         Say($"{name}: page {page:X2} usage {usage:X2}, {length} bytes");
         if (page != 0x0C || length <= 0) return;
         // Asking keeps the remote busy, so first see what comes by itself.
-        if (end.WaitHandle.WaitOne(address == "" ? 0 : 10000)) return;
+        // With the helper there is nothing to find out, and asking could cost presses.
+        if (end.WaitHandle.WaitOne(address == "" ? 0 : 10000) || Helper.Ready) return;
         Say($"{name}: asking from now on");
         var last = "";
         for (byte id = 1; id <= 2; id++)

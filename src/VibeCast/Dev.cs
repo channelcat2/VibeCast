@@ -179,6 +179,7 @@ internal static class Dev
                     case "report": Out(w.Remotes.PretendReport()); await Task.Delay(1500); w.Remotes.Examine(false); Out(w.Remotes.Report()); break; // Of everything that is plugged in.
                     case "helper": w.Remotes.PretendHelper(); break; // Started beside this with: VibeCast.RemoteHelper.exe play packets.txt 20000
                     case "heard": Out(w.Remotes.Heard2 + "helper " + w.Remotes.Helper.Status); break;
+                    case "adapter": w.Remotes.Helper.AdapterArrived(); Out("helper " + w.Remotes.Helper.Status); break;
                     case "helperon": w.Remotes.Helper.Pretend(true, arg == "restart"); break; // Only how it looks.
                     case "nearby": w.Remotes.PretendNearby(arg); break;
                     case "remotes": w.ShowRemotes(); await Task.Delay(500); break;

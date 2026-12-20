@@ -48,10 +48,12 @@ public sealed partial class Remotes
     private readonly Dictionary<ulong, NearbyRemote> _nearby = [];
     private readonly HashSet<string> _others = []; // Paired devices that are not remotes.
     private readonly List<Remote> _all = [];
-    private DeviceWatcher? _watcher;
+    private DeviceWatcher? _watcher, _adapters;
+    private int _arrivals;
     private BluetoothLEAdvertisementWatcher? _scanner;
     private readonly Dictionary<string, Link> _traced = []; // By the numbers the helper gives to connections.
     private nint _window;
+    private readonly Dictionary<string, Link> _tracedBefore = []; // By the helper's numbers for remotes, which last longer than a connection.
     private Link? _greeted;
     private bool _closed;
 
@@ -94,8 +96,31 @@ public sealed partial class Remotes
             _watcher.Removed += (_, d) => Do(() => Remove(d.Id));
             _watcher.Updated += (_, _) => { }; // Windows only goes on reporting when somebody listens to all three.
             _watcher.Start();
+            _adapters = DeviceInformation.CreateWatcher(BluetoothAdapter.GetDeviceSelector());
+            var listed = false;
+            _adapters.Added += (_, _) => { if (Volatile.Read(ref listed)) Do(AdapterArrived); };
+            _adapters.EnumerationCompleted += (_, _) => Volatile.Write(ref listed, true);
+            _adapters.Removed += (_, _) => { };
+            _adapters.Updated += (_, _) => { };
+            _adapters.Start();
         }
         catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); } // No Bluetooth here.
+    }
+
+    /// <summary>The Bluetooth adapter was plugged in. Connections from before it was pulled out are dead and say nothing about it, so all are made anew.</summary>
+    private async void AdapterArrived()
+    {
+        var arrival = ++_arrivals;
+        Note("Bluetooth adapter plugged in");
+        Helper.AdapterArrived();
+        var ids = _links.Keys.ToList();
+        foreach (var id in ids) Remove(id);
+        foreach (var wait in new[] { 1000, 3000, 6000, 12000 }) // Windows needs a moment to know its devices again.
+        {
+            await Task.Delay(wait);
+            if (_closed || arrival != _arrivals) return;
+            foreach (var id in ids) Add(id); // Does nothing when it is there.
+        }
     }
 
     private async void Add(string id)
@@ -132,6 +157,7 @@ public sealed partial class Remotes
         link.Close();
         _all.Remove(link.Remote);
         Untrace(link);
+        foreach (var (number, l) in _tracedBefore.ToList()) if (l == link) _tracedBefore.Remove(number);
         if (_links.Count == 0) { ListenToWindows(false); Helper.Disconnect(); }
         Changed?.Invoke();
     }
@@ -142,6 +168,8 @@ public sealed partial class Remotes
         StopScan();
         Helper.Disconnect();
         try { if (_watcher?.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted) _watcher.Stop(); }
+        catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); }
+        try { if (_adapters?.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted) _adapters.Stop(); }
         catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); }
         foreach (var link in _links.Values) link.Close();
         _links.Clear();
@@ -259,8 +287,14 @@ public sealed partial class Remotes
         switch (words[0])
         {
             case "ready": foreach (var l in _links.Values) l.Greet(); break;
-            case "gone": foreach (var l in _traced.Values) Report(l, null, false); _traced.Clear(); break;
-            case "found" when words.Length == 2 && _greeted is { } greeted: Untrace(greeted); _traced[words[1]] = greeted; break;
+            case "gone": foreach (var l in _traced.Values) Report(l, null, false); _traced.Clear(); _tracedBefore.Clear(); break;
+            case "found" when words.Length >= 2:
+                var before = words.Length > 2 ? _tracedBefore.GetValueOrDefault(words[2]) : null;
+                if ((before ?? _greeted) is not { } found) break;
+                Untrace(found);
+                _traced[words[1]] = found;
+                if (words.Length > 2) _tracedBefore[words[2]] = found;
+                break;
             case "lost" when words.Length == 2 && _traced.Remove(words[1], out var lost): Report(lost, null, false); break;
             case "button" when words.Length == 3 && _traced.TryGetValue(words[1], out var link):
                 byte[] bytes;
@@ -407,6 +441,8 @@ public sealed partial class Remotes
             _clock.Tick += (_, _) => { if (Voice.Waiting) Voice.Tick(Environment.TickCount64); else _clock.Stop(); };
             Remote.Connected = device.ConnectionStatus == BluetoothConnectionStatus.Connected;
             device.ConnectionStatusChanged += OnConnection;
+            _care.Tick += (_, _) => Care();
+            _care.Start();
             Begin();
         }
 
@@ -415,7 +451,7 @@ public sealed partial class Remotes
             if (_closed) return;
             Remote.Connected = d.ConnectionStatus == BluetoothConnectionStatus.Connected;
             _owner.Note(Remote.Connected ? "connected" : "connection lost");
-            if (Remote.Connected) SetUp();
+            if (Remote.Connected) { _connection++; SetUp(); }
             else
             {
                 _owner.Report(this, null, WindowsDelivers); // Nothing stays held down.
@@ -442,6 +478,7 @@ public sealed partial class Remotes
         {
             if (_setting || _closed) return;
             _setting = true;
+            var connection = _connection;
             try
             {
                 for (var attempt = 0; attempt < 5; attempt++)
@@ -454,16 +491,41 @@ public sealed partial class Remotes
                         if (_closed) return;
                         if (!_done) continue;
                         if (_owner.Helper.Ready) Greet(); else if (_command is not null) Voice.Hello();
-                        await ReadBattery();
+                        ReadBattery();
                         return;
                     }
                     catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); }
                 }
             }
-            finally { _setting = false; }
+            finally
+            {
+                _setting = false;
+                if (connection != _connection && Remote.Connected) SetUp(); // It slept and came back meanwhile, and has forgotten the greeting.
+            }
         }
 
-        private bool _greeting;
+        private readonly DispatcherTimer _care = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(4) };
+        private int _failures;
+        private long _nextCare;
+
+        /// <summary>Notices when something went wrong on the way, such as a greeting nobody answered, and starts over. Otherwise the buttons would stay dead until the next sleep.</summary>
+        private void Care()
+        {
+            if (_closed || _setting || _greeting || Voice.Waiting) return;
+            var connected = _device.ConnectionStatus == BluetoothConnectionStatus.Connected;
+            if (connected != Remote.Connected) { OnConnection(_device, _device); return; } // Windows forgot to say so.
+            var followed = !_owner.Helper.Ready || _command is null || _noKeys || _owner._traced.ContainsValue(this);
+            if (!connected || _done && followed) { _failures = 0; return; }
+            if (Environment.TickCount64 < _nextCare) return;
+            _failures++;
+            _nextCare = Environment.TickCount64 + (_failures > 6 ? 30000 : 0); // It may be a remote that cannot do this.
+            _owner.Note("starting over");
+            if (_failures % 2 == 0) _done = false; // The greeting may go to something that is not there any more.
+            SetUp();
+        }
+
+        private bool _greeting, _noKeys;
+        private int _connection; // Counts how often it came back.
         /// <summary>
         /// Says hello to the microphone while the helper watches. The answer shows it which connection is this remote's, and no other device answers like that.
         /// </summary>
@@ -474,17 +536,23 @@ public sealed partial class Remotes
             try
             {
                 if (_keys == default) _keys = await FindKeys();
-                for (var attempt = 0; attempt < 4 && !_closed && Remote.Connected && _command is not null; attempt++)
+                var connection = _connection;
+                for (var attempt = 0; attempt < 3 && !_closed && Remote.Connected && _command is not null; attempt++)
                 {
+                    if (connection != _connection) (connection, attempt) = (_connection, 0);
                     if (_owner._greeted is { } other && other != this && other._greeting) { await Task.Delay(1500); continue; } // One at a time.
                     if (!Voice.Waiting)
                     {
                         if (_keys.First > 0) { _owner._greeted = this; await _owner.Helper.Expect(_keys.First, _keys.Last); }
                         Voice.Hello();
-                        if (_keys.First == 0) return;
+                        if (_noKeys = _keys.First == 0) return;
                     }
-                    await Task.Delay(1500);
-                    if (_owner._traced.ContainsValue(this) || !_owner.Helper.Ready) return;
+                    // Usually answers within a tenth of a second.
+                    for (var i = 0; i < 10 && connection == _connection; i++)
+                    {
+                        await Task.Delay(i < 5 ? 60 : 240);
+                        if (connection == _connection && _owner._traced.ContainsValue(this) && Voice.Version > 0 || !_owner.Helper.Ready) return;
+                    }
                 }
             }
             catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); }
@@ -554,11 +622,15 @@ public sealed partial class Remotes
             return await c.WriteClientCharacteristicConfigurationDescriptorAsync(how) == GattCommunicationStatus.Success;
         }
 
-        private async Task ReadBattery()
+        private async void ReadBattery()
         {
             if (_battery is null) return;
-            var r = await _battery.ReadValueAsync(BluetoothCacheMode.Uncached);
-            if (r.Status == GattCommunicationStatus.Success) SetBattery(r.Value.ToArray());
+            try
+            {
+                var r = await _battery.ReadValueAsync(BluetoothCacheMode.Uncached);
+                if (!_closed && r.Status == GattCommunicationStatus.Success) SetBattery(r.Value.ToArray());
+            }
+            catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); }
         }
 
         private void SetBattery(byte[] b)
@@ -595,6 +667,7 @@ public sealed partial class Remotes
             _owner.Report(this, null, WindowsDelivers);
             _closed = true;
             _clock.Stop();
+            _care.Stop();
             _device.ConnectionStatusChanged -= OnConnection;
             Drop();
             _session?.Dispose();
