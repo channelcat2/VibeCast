@@ -11,6 +11,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Connect to the Discord request bot on your NAS under Settings > Apps > Downloads, with a code from /pair
 - Once connected, Discover on the home page shows trending, new and recommended films and series, and what is downloading
 - Download a title, follow its progress, or get a better copy or missing episodes of what is in Plex
+- If the NAS gets a new address, VibeCast finds the request bot again by itself, and only that bot
 
 ## 0.1.46
 - Skipping through Netflix shows a small picture of the spot above the timeline, as Netflix itself does

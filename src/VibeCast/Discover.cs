@@ -128,7 +128,8 @@ public sealed class DiscoverScreen : BoardScreen
         if (_recommended.Count > 0) rows.Add(("Recommended for you", _recommended));
         rows.AddRange(_rows);
         // The same title keeps the focus when a row comes or goes above it.
-        var (selected, before) = (Board.Selected, _shown.ElementAtOrDefault(Board.Row).Title);
+        // Until the person moves, rows that come in late, such as Recommended for you, come in on top with the focus.
+        var (selected, before) = Board.Row == 0 && Board.Column == 0 ? (null, null) : (Board.Selected, _shown.ElementAtOrDefault(Board.Row).Title);
         var row = Math.Max(0, rows.FindIndex(r => r.Title == before));
         var column = rows.Count == 0 || selected is null ? Board.Column : rows[row].Items.FindIndex(i => i.RatingKey == selected.RatingKey) is >= 0 and var c ? c : Board.Column;
         _shown = rows;
