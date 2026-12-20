@@ -3,6 +3,11 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- New menus: Esc slides in a panel with what is playing, every app one press away, and the time
+- Lists inside menus, such as subtitles and audio, slide in, and Back returns to the menu
+- Settings are in groups, with switches and an explanation beside each one. OK shows all the choices
+- Right-click and Menu button menus have icons and show what is chosen
+- The side menus in the streaming apps have a highlight that glides
 
 ## 0.1.18
 - Plex films grow out of their picture and fade in softly, and a running preview grows along with them

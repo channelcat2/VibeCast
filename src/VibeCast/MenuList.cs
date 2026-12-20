@@ -1,0 +1,378 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+
+namespace VibeCast;
+
+public enum Then
+{
+    /// <summary>Close the menu, then act.</summary>
+    Close,
+    /// <summary>The same, but the film or page under the menu is going away, so do not return to it first.</summary>
+    Leave,
+    /// <summary>The action shows another menu in place of this one.</summary>
+    Open,
+    /// <summary>Act, and leave the menu where it is.</summary>
+    Stay,
+}
+
+/// <summary>One line of a menu. A current one is the choice in use.</summary>
+public sealed record MenuItem(string Label, Action Do, Then Then = Then.Close, bool Current = false)
+{
+    /// <summary>A drawing from <see cref="MenuIcons"/>.</summary>
+    public string? Icon { get; init; }
+    /// <summary>What it is set to now, shown at the right.</summary>
+    public Func<string>? Value { get; init; }
+    /// <summary>Makes it a switch.</summary>
+    public Func<bool>? On { get; init; }
+    /// <summary>A list this line leads to. Back returns from it.</summary>
+    public Func<IEnumerable<MenuItem>>? Sub { get; init; }
+    /// <summary>Left and Right change the value, with -1 and 1.</summary>
+    public Action<int>? Adjust { get; init; }
+    /// <summary>A sentence about it, shown while it is highlighted.</summary>
+    public string? Help { get; init; }
+    /// <summary>One of several choices. Choosing it takes the mark off its neighbours.</summary>
+    public bool Radio { get; init; }
+    public bool IsHeading { get; init; }
+
+    public static MenuItem Heading(string text) => new(text, () => { }) { IsHeading = true };
+}
+
+/// <summary>Line drawings on a 24 by 24 square.</summary>
+public static class MenuIcons
+{
+    public const string
+        Play = "M7 4.5L19 12 7 19.5Z", Pause = "M8 5V19M16 5V19", Stop = "M6 6H18V18H6Z", Restart = "M4 5V10H9M4.5 10A8 8 0 1 1 4.1 14",
+        Subtitles = "M3 5H21V19H3ZM7 12H11M14 12H17M7 15.5H14M17 15.5H17.01", Sound = "M4 9.5V14.5H8L13 19V5L8 9.5ZM16.5 9A4.2 4.2 0 0 1 16.5 15M19 6.5A8 8 0 0 1 19 17.5",
+        About = "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3M12 11V16.5M12 7.5V7.51", Next = "M5 5L14 12 5 19ZM18.5 5V19", Previous = "M19 5L10 12 19 19ZM5.5 5V19",
+        Full = "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15", Exit = "M12 3V11M7 6A8 8 0 1 0 17 6", Home = "M4 11L12 4 20 11V20H15V14H9V20H4Z",
+        Settings = "M4 7H13M18 7H20M15.5 4.7A2.3 2.3 0 1 0 15.5 9.3A2.3 2.3 0 1 0 15.5 4.7M4 17H6M11 17H20M8.5 14.7A2.3 2.3 0 1 0 8.5 19.3A2.3 2.3 0 1 0 8.5 14.7",
+        Reload = "M20 5V10H15M19.5 10A8 8 0 1 0 19.9 14", Rows = "M3 5H14V12H3ZM17 5H21V12H17M3 16H14M3 19.5H9", Update = "M12 4V15M7 10.5L12 15.5 17 10.5M5 20H19",
+        Sun = "M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8M12 2.5V4.5M12 19.5V21.5M2.5 12H4.5M19.5 12H21.5M5.3 5.3L6.7 6.7M17.3 17.3L18.7 18.7M5.3 18.7L6.7 17.3M17.3 6.7L18.7 5.3",
+        Clock = "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3M12 7V12L15.5 14", Episodes = "M4 6H4.01M8.5 6H20M4 12H4.01M8.5 12H20M4 18H4.01M8.5 18H20",
+        Check = "M5 12.5L10 17.5 19.5 7", Screen = "M3 5H21V16H3ZM9 20H15", Surround = "M12 10A2 2 0 1 0 12 14A2 2 0 1 0 12 10M8 8A5.6 5.6 0 0 0 8 16M16 8A5.6 5.6 0 0 1 16 16M5 5A10 10 0 0 0 5 19M19 5A10 10 0 0 1 19 19",
+        Chip = "M7 7H17V17H7ZM10 3.5V7M14 3.5V7M10 17V20.5M14 17V20.5M3.5 10H7M3.5 14H7M17 10H20.5M17 14H20.5", Wifi = "M3 9.5A13 13 0 0 1 21 9.5M6.2 13A8.5 8.5 0 0 1 17.8 13M9.4 16.3A4 4 0 0 1 14.6 16.3M12 19.5V19.51",
+        Skip = "M4 6L11 12 4 18ZM12.5 6L19.5 12 12.5 18Z", Remote = "M8 3H16V21H8ZM12 6.5V6.51M12 10A1.8 1.8 0 1 0 12 13.6A1.8 1.8 0 1 0 12 10M10.5 17.5H13.5", Mail = "M3 5.5H21V18.5H3ZM3.5 6.5L12 13 20.5 6.5",
+        Bell = "M6 16V11A6 6 0 0 1 18 11V16L20 18H4ZM10 21H14", Film = "M4 4H20V20H4ZM8 4V20M16 4V20M4 12H20", Leave = "M14 4H5V20H14M10 12H21M17 8L21 12 17 16",
+        Logo = "M6.9 12.4L12 20 17.1 12.4M7.24 8.22A12.7 12.7 0 0 1 16.76 8.22M6.01 5.16A16 16 0 0 1 17.99 5.16";
+
+    public static Path Draw(string data, double size, Brush colour, double thickness = 2) => new()
+    {
+        Data = Geometry.Parse(data), Stroke = colour, StrokeThickness = thickness, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        StrokeLineJoin = PenLineJoin.Round, Width = 24, Height = 24, LayoutTransform = new ScaleTransform(size / 24, size / 24), VerticalAlignment = VerticalAlignment.Center,
+    };
+}
+
+/// <summary>
+/// The lines of a menu, with one highlight that glides between them. The places are worked out here and everything that moves is a
+/// transform, so a held button costs no layout. Used by the menus, the settings and the panel beside a film.
+/// </summary>
+public sealed class MenuList : Canvas
+{
+    private const double Gap = 2, HeadingHeight = 54;
+    private static readonly Brush Highlight = Gradient(Color.FromRgb(0xF7, 0xBC, 0x35), Color.FromRgb(0xE2, 0x98, 0x08)), Soft = new SolidColorBrush(Color.FromArgb(0x1C, 255, 255, 255));
+
+    private readonly double _rowHeight, _size;
+    private readonly List<Row> _rows = [];
+    private readonly Grid _all = new();
+    private readonly StackPanel _lines = new();
+    private readonly Border _pill = new() { CornerRadius = new CornerRadius(14), VerticalAlignment = VerticalAlignment.Top, Background = Highlight };
+    private readonly TranslateTransform _pillMove = new(), _scroll = new();
+    private bool _active = true;
+    private double _scrolled;
+
+    public int Index { get; private set; }
+    public double ContentHeight { get; private set; }
+    /// <summary>A line was chosen, with OK or a click.</summary>
+    public event Action<MenuItem>? Chosen;
+    /// <summary>The highlight moved, or what it is on changed.</summary>
+    public event Action<MenuItem>? Highlighted;
+    /// <summary>The pointer went to a line.</summary>
+    public event Action? Pointed;
+
+    public MenuList(double rowHeight, double size)
+    {
+        (_rowHeight, _size) = (rowHeight, size);
+        ClipToBounds = true;
+        Background = Brushes.Transparent;
+        _pill.Height = rowHeight;
+        _pill.RenderTransform = _pillMove;
+        _all.RenderTransform = _scroll;
+        _all.Children.Add(_pill);
+        _all.Children.Add(_lines);
+        Children.Add(_all);
+        SizeChanged += (_, e) =>
+        {
+            _all.Width = e.NewSize.Width;
+            if (e.HeightChanged) Follow(false);
+        };
+        MouseWheel += (_, e) => { e.Handled = true; OnNav(e.Delta > 0 ? Nav.Up : Nav.Down); };
+    }
+
+    private static Brush Gradient(Color a, Color b)
+    {
+        var g = new LinearGradientBrush(a, b, 90);
+        g.Freeze();
+        return g;
+    }
+
+    public MenuItem? Selected => Index < _rows.Count ? _rows[Index].Item : null;
+    public int Count => _rows.Count;
+    public MenuItem this[int index] => _rows[index].Item;
+
+    /// <summary>Whether the highlight is here, rather than somewhere else on the page.</summary>
+    public bool Active
+    {
+        get => _active;
+        set
+        {
+            if (_active == value) return;
+            _active = value;
+            Ui.Animate(_pill, OpacityProperty, value ? 1 : 0, 140);
+            Paint();
+        }
+    }
+
+    /// <summary>Shows these lines. Starts at the choice in use, or at <paramref name="index"/>.</summary>
+    public void Fill(IEnumerable<MenuItem> items, int? index = null)
+    {
+        _rows.Clear();
+        _lines.Children.Clear();
+        double top = 0;
+        foreach (var item in items)
+        {
+            var row = new Row(item, item.IsHeading ? HeadingHeight : _rowHeight, _size) { Top = top };
+            top += row.Box.Height + Gap;
+            row.Box.Margin = new Thickness(0, 0, 0, Gap);
+            if (!item.IsHeading)
+            {
+                row.Box.MouseMove += (_, _) =>
+                {
+                    Pointed?.Invoke();
+                    if (_rows.IndexOf(row) is var i && i >= 0 && i != Index) Focus(i, scroll: false);
+                };
+                row.Box.MouseLeftButtonUp += (_, e) =>
+                {
+                    e.Handled = true;
+                    if (_rows.IndexOf(row) is not (>= 0 and var i)) return;
+                    Pointed?.Invoke();
+                    Focus(i, scroll: false);
+                    Choose();
+                };
+            }
+            _rows.Add(row);
+            _lines.Children.Add(row.Box);
+        }
+        ContentHeight = Math.Max(0, top - Gap);
+        _pill.Visibility = _rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _scrolled = 0;
+        Index = 0;
+        if (_rows.Count == 0) return;
+        var start = index ?? Math.Max(0, _rows.FindIndex(r => r.Current && !r.Item.IsHeading));
+        Focus(Math.Clamp(start, 0, _rows.Count - 1), moving: false);
+    }
+
+    /// <summary>The lines come in one after the other.</summary>
+    public void Arrive(double from, int delay)
+    {
+        var first = Math.Max(0, _rows.FindIndex(r => r.Top + r.Box.Height > _scrolled));
+        for (var i = first; i < Math.Min(_rows.Count, first + 12); i++)
+        {
+            var move = new TranslateTransform();
+            _rows[i].Box.RenderTransform = move;
+            Launcher.Move(move, TranslateTransform.XProperty, 0, 340, delay + (i - first) * 24, from: from);
+            Launcher.Move(_rows[i].Box, OpacityProperty, 1, 240, delay + (i - first) * 24, from: 0);
+        }
+        if (_active) Launcher.Move(_pill, OpacityProperty, 1, 240, delay + Math.Max(0, Index - first) * 24, from: 0);
+    }
+
+    /// <summary>Reads the values and switches again.</summary>
+    public void Refresh()
+    {
+        Paint();
+        if (Selected is { } item) Highlighted?.Invoke(item);
+    }
+
+    public void Focus(int index, bool moving = true, bool scroll = true)
+    {
+        if (_rows.Count == 0) return;
+        if (_rows[index].Item.IsHeading) index = Next(index, 1) ?? Next(index, -1) ?? index;
+        Index = index;
+        Glide(_pillMove, _rows[index].Top, moving, 170);
+        if (scroll) Follow(moving);
+        Paint();
+        Highlighted?.Invoke(_rows[index].Item);
+    }
+
+    private int? Next(int from, int by)
+    {
+        for (var i = from + by; i >= 0 && i < _rows.Count; i += by) if (!_rows[i].Item.IsHeading) return i;
+        return null;
+    }
+
+    /// <summary>Keeps the highlight in view, with the line after it.</summary>
+    private void Follow(bool moving)
+    {
+        var view = double.IsNaN(Height) ? ActualHeight : Height;
+        if (view <= 0 || Index >= _rows.Count) return;
+        var (top, bottom) = (_rows[Index].Top, _rows[Index].Top + _rowHeight);
+        var room = Math.Min(_rowHeight, Math.Max(0, (view - _rowHeight) / 2));
+        var to = _scrolled;
+        if (bottom + room > to + view) to = bottom + room - view;
+        // The heading over the first line of a group comes along.
+        var above = Index > 0 && _rows[Index - 1].Item.IsHeading ? HeadingHeight + Gap : room;
+        if (top - above < to) to = top - above;
+        _scrolled = Math.Clamp(to, 0, Math.Max(0, ContentHeight - view));
+        Glide(_scroll, -_scrolled, moving, 220);
+    }
+
+    private static void Glide(TranslateTransform t, double to, bool moving, int ms)
+    {
+        if (moving) { Ui.Animate(t, TranslateTransform.YProperty, to, ms); return; }
+        t.BeginAnimation(TranslateTransform.YProperty, null);
+        t.Y = to;
+    }
+
+    private void Paint()
+    {
+        for (var i = 0; i < _rows.Count; i++) _rows[i].Paint(_active && i == Index);
+    }
+
+    private void Choose()
+    {
+        var row = _rows[Index];
+        if (row.Item.Radio)
+        {
+            for (var i = Index; i >= 0 && _rows[i].Item.Radio; i--) _rows[i].Current = false;
+            for (var i = Index; i < _rows.Count && _rows[i].Item.Radio; i++) _rows[i].Current = false;
+            row.Current = true;
+        }
+        Chosen?.Invoke(row.Item);
+        Paint();
+    }
+
+    /// <summary>False when the key has no use here, such as Up on the first line.</summary>
+    public bool OnNav(Nav key)
+    {
+        if (_rows.Count == 0) return false;
+        switch (key)
+        {
+            case Nav.Up or Nav.Down:
+                if (Next(Index, key == Nav.Up ? -1 : 1) is not { } to) return false;
+                Focus(to);
+                Sounds.Play(Cue.Move);
+                return true;
+            case Nav.PageUp or Nav.PageDown:
+                // From one group to the next, or far down a long list.
+                var by = key == Nav.PageUp ? -1 : 1;
+                var headings = Enumerable.Range(0, _rows.Count).Where(i => _rows[i].Item.IsHeading).ToList();
+                var mine = headings.LastOrDefault(h => h < Index, -1);
+                var target = headings.Count == 0 ? Index + by * 6
+                    : by > 0 ? headings.FirstOrDefault(h => h > Index, _rows.Count - 2) + 1 : headings.LastOrDefault(h => h < mine, 0) + 1;
+                Focus(Math.Clamp(target, 0, _rows.Count - 1));
+                Sounds.Play(Cue.Move);
+                return true;
+            case Nav.Left or Nav.Right when _rows[Index].Item.Adjust is { } adjust:
+                adjust(key == Nav.Left ? -1 : 1);
+                _rows[Index].Nudge(key == Nav.Left ? -1 : 1);
+                Sounds.Play(Cue.Move);
+                Refresh();
+                return true;
+            case Nav.Right when _rows[Index].Item.Sub is not null:
+            case Nav.Select:
+                Choose();
+                return true;
+        }
+        return false;
+    }
+
+    private sealed class Row
+    {
+        public MenuItem Item { get; }
+        public Grid Box { get; } = new() { Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        public double Top { get; init; }
+        public bool Current { get; set; }
+
+        private readonly Path? _icon, _mark;
+        private readonly TextBlock _label;
+        private readonly TextBlock? _value;
+        private readonly Border? _track, _knob;
+        private readonly TranslateTransform _knobMove = new(), _valueMove = new();
+        private bool? _on;
+
+        public Row(MenuItem item, double height, double size)
+        {
+            Item = item;
+            Current = item.Current;
+            Box.Height = height;
+            _label = Ui.Label(item.Label, item.IsHeading ? size * 0.78 : size, item.IsHeading ? Ui.Dim : Ui.Text, true);
+            _label.TextWrapping = TextWrapping.NoWrap;
+            if (item.IsHeading)
+            {
+                _label.VerticalAlignment = VerticalAlignment.Bottom;
+                Box.Cursor = null;
+                Box.Children.Add(_label.Margin(18, 0, 0, 10));
+                return;
+            }
+            Box.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Box.ColumnDefinitions.Add(new ColumnDefinition());
+            Box.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Box.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            if (item.Icon is not null) Put(_icon = MenuIcons.Draw(item.Icon, size * 1.12, Ui.Dim).Margin(18, 0, 0, 0), 0);
+            _label.VerticalAlignment = VerticalAlignment.Center;
+            Put(_label.Margin(18, 0, 18, 3), 1);
+            if (item.Value is not null)
+            {
+                _value = Ui.Label("", size * 0.88, Ui.Dim, maxWidth: size * 15);
+                _value.TextWrapping = TextWrapping.NoWrap;
+                _value.VerticalAlignment = VerticalAlignment.Center;
+                _value.RenderTransform = _valueMove;
+                Put(_value.Margin(0, 0, 18, 3), 2);
+            }
+            if (item.On is not null)
+            {
+                var h = size * 1.12;
+                _knob = new Border { Width = h - 8, Height = h - 8, CornerRadius = new CornerRadius(h / 2), HorizontalAlignment = HorizontalAlignment.Left, RenderTransform = _knobMove, Margin = new Thickness(2, 0, 0, 0) };
+                _track = new Border { Width = h * 1.8, Height = h, CornerRadius = new CornerRadius(h / 2), BorderThickness = new Thickness(2), Child = _knob, VerticalAlignment = VerticalAlignment.Center };
+                Put(_track.Margin(0, 0, 18, 0), 3);
+            }
+            else Put(_mark = MenuIcons.Draw(item.Sub is not null ? "M9.5 6L15.5 12 9.5 18" : MenuIcons.Check, size, Ui.Dim, 2.4).Margin(0, 0, 14, 0), 3);
+
+            void Put(UIElement e, int column) { Grid.SetColumn(e, column); Box.Children.Add(e); }
+        }
+
+        public void Paint(bool focused)
+        {
+            if (Item.IsHeading) return;
+            _label.Foreground = focused ? Ui.OnAccent : Current ? Ui.Accent : Ui.Text;
+            if (_icon is not null) _icon.Stroke = focused ? Ui.OnAccent : Current ? Ui.Accent : Ui.Dim;
+            if (_value is not null)
+            {
+                var v = Item.Value!();
+                _value.Text = focused && Item.Adjust is not null ? $"‹  {v}  ›" : v;
+                _value.Foreground = focused ? Ui.OnAccent : Ui.Dim;
+            }
+            if (_mark is not null)
+            {
+                _mark.Visibility = Item.Sub is not null || Current ? Visibility.Visible : Visibility.Collapsed;
+                _mark.Stroke = focused ? Ui.OnAccent : Current ? Ui.Accent : Ui.Dim;
+            }
+            if (_track is null || _knob is null) return;
+            var on = Item.On!();
+            _track.Background = on ? focused ? Ui.OnAccent : Ui.Accent : focused ? Brushes.Transparent : Soft;
+            _track.BorderBrush = focused ? Ui.OnAccent : on ? Ui.Accent : Ui.Dim;
+            _knob.Background = on ? focused ? Ui.Accent : Ui.OnAccent : focused ? Ui.OnAccent : Ui.Dim;
+            if (_on == on) return;
+            var to = on ? _track.Width - _knob.Width - 8 : 0;
+            if (_on is null) _knobMove.X = to;
+            else Launcher.Move(_knobMove, TranslateTransform.XProperty, to, 260, ease: new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.5 });
+            _on = on;
+        }
+
+        /// <summary>The value gives way a little to the side it was pushed.</summary>
+        public void Nudge(int way) => Launcher.Move(_valueMove, TranslateTransform.XProperty, 0, 260, from: way * 14);
+    }
+}

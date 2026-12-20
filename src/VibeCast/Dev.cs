@@ -55,6 +55,14 @@ internal static class Dev
                     case "wait": await Task.Delay(int.Parse(arg)); break;
                     case "shot": Shot(w, arg); break;
                     case "state": Out(w.Playback.Describe() + "\n" + w.Preview.Describe()); break;
+                    case "playing":
+                        // Waits for the film's first picture, for at most 20 seconds.
+                        var starting = Stopwatch.StartNew();
+                        while (!w.Playback.Pictured && starting.ElapsedMilliseconds < 20000) await Task.Delay(50);
+                        Out($"playing after {starting.ElapsedMilliseconds} ms");
+                        break;
+                    case "uncovered": while (w.Home.Covering) await Task.Delay(50); break; // Until then, buttons do nothing.
+                    case "menu": Out(w.Escape.Describe()); break;
                     case "subs": w.Playback.ToggleSubtitles(); await Task.Delay(100); break;
                     case "about": w.Playback.OpenAbout(); await Task.Delay(100); break;
                     case "mode": w.ToggleFullscreen(); await Task.Delay(400); break;
@@ -236,7 +244,7 @@ internal static class Dev
         var dip = w.PointAt(double.Parse(a[1]) * w.ViewSize.Width, double.Parse(a[2]) * w.ViewSize.Height);
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         var p = new Pixel { X = (int)(dip.X * dpi), Y = (int)(dip.Y * dpi) };
-        var h = w.Playback.Overlays.Append(w).Select(o => new WindowInteropHelper(o).Handle)
+        var h = w.Playback.Overlays.Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Append(w).Select(o => new WindowInteropHelper(o).Handle)
             .First(o => GetWindowRect(o, out var r) && p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B);
         // Skips disabled and transparent children, as Windows does when it routes real clicks.
         for (var c = p; ; c = p)
@@ -269,12 +277,16 @@ internal static class Dev
 
     private static void Shot(MainWindow w, string file)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.IsOpen ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())
             foreach (var win in all)
+            {
+                // The window that darkens the page is not one of WPF's, so it is drawn here by hand.
+                if (win == w.Escape.Window) dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(w.Escape.Dim * 255), 0, 0, 0)), null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
                 dc.DrawImage(Capture(win), new Rect(win.Left - w.Left, win.Top - w.Top, win.ActualWidth, win.ActualHeight));
+            }
         var bmp = new RenderTargetBitmap((int)(w.ActualWidth * dpi), (int)(w.ActualHeight * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
         bmp.Render(dv);
         var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(bmp) } };

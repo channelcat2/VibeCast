@@ -169,9 +169,21 @@
     .item { position: relative; pointer-events: auto; display: flex; align-items: center; gap: 20px; width: 58px; height: 58px; padding: 0 16px; border-radius: 29px; overflow: hidden; white-space: nowrap; cursor: pointer; color: #aab1bc; font-weight: 600 }
     .rail.on .item { width: 256px }
     .item.here { color: #fff }
-    .item.on { background: #f3f4f6; color: #111 }
+    .item.on { color: #111 }
+    .item::before { content: ""; position: absolute; left: 0; top: 19px; width: 4px; height: 20px; border-radius: 2px; background: #FF1F3D; transform: scaleY(0); transition: transform .3s var(--ease) }
+    .item.here:not(.on)::before { transform: none }
+    .item svg, .item img { transition: transform .25s cubic-bezier(.3, 1.6, .5, 1) }
+    .item.on svg, .item.on img { transform: scale(1.14) }
+    .item span { transform: translateX(-14px) }
+    .rail.on .item span { transform: none }
+    .glide { position: absolute; left: 22px; top: 0; width: 58px; height: 58px; border-radius: 29px; background: linear-gradient(#fff, #dfe2e7); box-shadow: 0 8px 30px #000a; opacity: 0; transition: transform .26s var(--ease), width .3s var(--ease), opacity .18s }
+    .rail.on .glide { width: 256px; opacity: 1 }
+    .brand { position: absolute; left: 38px; top: 44px; display: flex; align-items: center; gap: 14px; font-size: 25px; font-weight: 700; white-space: nowrap; opacity: 0; transform: translateX(-20px); transition: opacity .25s, transform .35s var(--ease) }
+    .brand i { width: 12px; height: 12px; border-radius: 50%; background: #FF1F3D; box-shadow: 0 0 18px 3px #FF1F3D }
+    .rail.on .brand { opacity: 1; transform: none }
     .item svg { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
-    .item span { opacity: 0; transition: opacity .2s }
+    .item span { opacity: 0; transition: opacity .2s, transform .35s var(--ease); transition-delay: var(--wait, 0s) }
+    .rail:not(.on) .item span { transition-delay: 0s }
     .rail.on .item span { opacity: 1 }
     .find { position: absolute; left: ${left}px; top: 24px; display: none; transition: opacity .3s }
     .find.in { display: block }
@@ -196,7 +208,7 @@
   host.setAttribute('popover', 'manual');
   const root = host.attachShadow({ mode: 'open' });
   root.adoptedStyleSheets = [sheet];
-  const glows = [el('div', 'glow'), el('div', 'glow')], rowsBox = el('div', 'rows'), rail = el('div', 'rail'), finder = el('div', 'find'), input = el('input');
+  const glows = [el('div', 'glow'), el('div', 'glow')], rowsBox = el('div', 'rows'), glide = el('div', 'glide'), rail = el('div', 'rail', glide, el('div', 'brand', el('i'), 'YouTube')), finder = el('div', 'find'), input = el('input');
   const poster = el('img'), stage = el('div', 'stage', poster), all = el('div', 'all', ...glows, el('div', 'shade'), rowsBox, finder, rail, stage);
   stage.inert = true;
   input.placeholder = 'Search YouTube';
@@ -306,13 +318,19 @@
     let y = base - top * rowHeight(false);
     rows.forEach((r, i) => { place(r, y, i); y += rowHeight(i === at && choosing); });
     finder.classList.toggle('in', screen === 'search');
-    rail.classList.toggle('on', zone === 'rail');
     const here = shown();
     for (const m of menu) {
       set(m.e, 'display', here.includes(m) ? '' : 'none');
       m.e.classList.toggle('on', zone === 'rail' && here[railAt] === m);
       m.e.classList.toggle('here', m.id === screen);
     }
+    // One light glides to the chosen line, and the names come in one after the other.
+    here.forEach((m, i) => m.e.style.setProperty('--wait', i * 22 + 'ms'));
+    if (zone === 'rail' && here[railAt]) {
+      if (!rail.classList.contains('on')) { glide.style.transition = 'opacity .18s, width .3s'; } else set(glide, 'transition', '');
+      set(glide, 'transform', `translateY(${here[railAt].e.offsetTop}px)`);
+    }
+    rail.classList.toggle('on', zone === 'rail');
     if (zone === 'input') input.focus(); else input.blur();
     for (let i = top; i < top + 4; i++) need(rows[i]);
     extend(row());
@@ -398,6 +416,7 @@
     else if (what === 'search') { query = input.value = ''; show('search'); askForText(); }
     else if (what) show(what);
   }
+  addEventListener('resize', () => { if (open && zone === 'rail') paint(mouse); }); // The lines are around the middle of the screen.
   const askForText = () => send('keyboard', { label: 'Search YouTube' });
 
   // ---- The preview ----

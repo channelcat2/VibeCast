@@ -167,6 +167,10 @@ public sealed class OverlayWindow : Window
     /// <summary>How long it waits, in milliseconds, before it fades in the next time it is shown.</summary>
     public int AppearAfter { get; set; }
 
+    /// <summary>In front of the program's other windows, without taking the keyboard.</summary>
+    public void Raise() => SetWindowPos(new WindowInteropHelper(this).Handle, 0, 0, 0, 0, 0, 0x13);
+
+    [DllImport("user32")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
     [DllImport("user32")] private static extern nint GetWindowLongPtrW(nint hwnd, int index);
     [DllImport("user32")] private static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
 }

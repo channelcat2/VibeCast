@@ -16,45 +16,57 @@ public static class TitleMenus
         PlexItem full;
         try { full = item.IsPlayable ? await shell.Titles.Get(item.RatingKey) ?? item : item; }
         catch (Exception e) when (Errors.IsNetwork(e)) { full = item; }
-        var items = new List<MenuItem>();
-        if (item.IsPlayable)
+        shell.ShowMenu(at, Items, item.Type == "episode" ? "Episode" : item.Type == "movie" ? "Film" : "Series",
+            shell.Card(item, item.Type == "episode" ? item.DisplaySubtitle : Showcase.Meta(full), item.Progress));
+
+        IEnumerable<MenuItem> Items()
         {
-            items.Add(new(item.ViewOffset > 0 ? $"Resume from {Ui.Time(item.ViewOffset)}" : "Play", () => shell.Play(item), Then.Leave));
-            if (item.ViewOffset > 0) items.Add(new("Play from the start", () => shell.Play(item, true), Then.Leave));
-            if (MediaChoice.Best(full) is { } c)
+            if (item.IsPlayable)
             {
-                if (c.Subtitles.Count > 0) items.Add(new($"Subtitles: {Short(c.CurrentSubtitle?.Label ?? "Off")}  ›", () => Subtitles(shell, full, at, changed), Then.Open));
-                if (c.Audio.Count > 1) items.Add(new($"Audio: {Short(c.CurrentAudio?.Label)}  ›", () => Audio(shell, full, at, changed), Then.Open));
+                yield return new(item.ViewOffset > 0 ? $"Resume from {Ui.Time(item.ViewOffset)}" : "Play", () => shell.Play(item), Then.Leave) { Icon = MenuIcons.Play };
+                if (item.ViewOffset > 0) yield return new("Play from the start", () => shell.Play(item, true), Then.Leave) { Icon = MenuIcons.Restart };
+                if (MediaChoice.Best(full) is { } c)
+                {
+                    const string kept = "Plex remembers the choice for this title.";
+                    if (c.Subtitles.Count > 0)
+                        yield return new("Subtitles", () => { }) { Icon = MenuIcons.Subtitles, Value = () => Short(c.CurrentSubtitle?.Label ?? "Off"), Sub = () => SubtitleItems(shell, c, changed), Help = kept };
+                    if (c.Audio.Count > 1)
+                        yield return new("Audio", () => { }) { Icon = MenuIcons.Sound, Value = () => Short(c.CurrentAudio?.Label), Sub = () => AudioItems(shell, c, changed), Help = kept };
+                }
             }
+            if (item.Type == "episode" && item.GrandparentRatingKey is { } show)
+                yield return new("All episodes", () => shell.Open(new ShowScreen(shell, show, item.GrandparentTitle ?? "", item.ParentIndex)), Then.Leave) { Icon = MenuIcons.Episodes };
+            else if (item.Type != "episode")
+                yield return new(item.Type == "movie" ? "Details" : "Episodes", () => Details.Open(shell, item), Then.Leave) { Icon = item.Type == "movie" ? MenuIcons.About : MenuIcons.Episodes };
+            yield return new("Watched", async () =>
+            {
+                try { await shell.Server.SetWatchedAsync(item, !item.IsWatched); }
+                catch (Exception e) when (Errors.IsNetwork(e)) { return; }
+                shell.Titles.Forget(item.RatingKey);
+                changed();
+            }) { Icon = MenuIcons.Check, On = () => item.IsWatched, Help = item.IsWatched ? "Turn it off to see this as new again." : "Marks this as seen without playing it." };
+            yield return new("VibeCast menu", shell.OpenMenu, Then.Open) { Icon = MenuIcons.Logo, Help = "Other apps, settings and exit." };
         }
-        if (item.Type == "episode" && item.GrandparentRatingKey is { } show)
-            items.Add(new("All episodes", () => shell.Open(new ShowScreen(shell, show, item.GrandparentTitle ?? "", item.ParentIndex)), Then.Leave));
-        else if (item.Type != "episode") items.Add(new(item.Type == "movie" ? "Details" : "Episodes", () => Details.Open(shell, item), Then.Leave));
-        items.Add(new(item.IsWatched ? "Mark unwatched" : "Mark watched", async () =>
-        {
-            try { await shell.Server.SetWatchedAsync(item, !item.IsWatched); }
-            catch (Exception e) when (Errors.IsNetwork(e)) { return; }
-            shell.Titles.Forget(item.RatingKey);
-            changed();
-        }));
-        items.Add(new("VibeCast menu", shell.OpenMenu, Then.Open));
-        shell.ShowMenu(at, items, item.Type == "episode" ? item.Title : item.DisplayTitle);
     }
 
     public static string Short(string? label) => label is null ? "" : label.Length > 22 ? label[..21].TrimEnd() + "…" : label;
 
     public static void Audio(IShell shell, PlexItem full, Point? at, Action changed)
     {
-        if (MediaChoice.Best(full) is not { } c) return;
-        shell.ShowMenu(at, c.Audio.Select(s => new MenuItem(s.Label, () => Pick(shell, c, s.Id, null, changed), Current: s == c.CurrentAudio)), "Audio");
+        if (MediaChoice.Best(full) is { } c) shell.ShowMenu(at, () => AudioItems(shell, c, changed), "Audio");
     }
 
     public static void Subtitles(IShell shell, PlexItem full, Point? at, Action changed)
     {
-        if (MediaChoice.Best(full) is not { } c) return;
-        shell.ShowMenu(at, c.Subtitles.Select(s => new MenuItem(s.Label, () => Pick(shell, c, null, s.Id, changed), Current: s == c.CurrentSubtitle))
-            .Prepend(new("Off", () => Pick(shell, c, null, "0", changed), Current: c.CurrentSubtitle is null)), "Subtitles");
+        if (MediaChoice.Best(full) is { } c) shell.ShowMenu(at, () => SubtitleItems(shell, c, changed), "Subtitles");
     }
+
+    private static IEnumerable<MenuItem> AudioItems(IShell shell, MediaChoice c, Action changed) =>
+        c.Audio.Select(s => new MenuItem(s.Label, () => Pick(shell, c, s.Id, null, changed), Current: s == c.CurrentAudio) { Radio = true });
+
+    private static IEnumerable<MenuItem> SubtitleItems(IShell shell, MediaChoice c, Action changed) =>
+        c.Subtitles.Select(s => new MenuItem(s.Label, () => Pick(shell, c, null, s.Id, changed), Current: s == c.CurrentSubtitle) { Radio = true })
+            .Prepend(new("Off", () => Pick(shell, c, null, "0", changed), Current: c.CurrentSubtitle is null) { Radio = true });
 
     private static async void Pick(IShell shell, MediaChoice c, string? audio, string? subtitle, Action changed)
     {

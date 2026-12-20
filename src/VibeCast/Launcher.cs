@@ -490,13 +490,14 @@ public sealed class Launcher : Grid
         var title = Ui.Label("Settings", 50, bold: true).Margin(Side, 54, 0, 10);
         var settings = new SettingsScreen(_shell);
         settings.SetActive(true);
-        var page = new Grid { Width = 1180 + 2 * Side };
+        var page = new Grid();
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition());
         SetRow(settings, 1);
         page.Children.Add(title);
         page.Children.Add(settings);
         OpenSheet(settings, page);
+        settings.OnShown();
     }
 
     /// <summary>Leaves a way to update at the top of the page, for whoever chose to do it later.</summary>
@@ -517,7 +518,7 @@ public sealed class Launcher : Grid
     {
         CloseSheet();
         _sheet = screen;
-        _sheetBox.Background = Ui.Glass;
+        _sheetBox.Background = Ui.Background; // Solid, so that the words on the page never mix with those over it.
         _sheetBox.Children.Add(content);
         _sheetBox.Visibility = Visibility.Visible;
         var up = new TranslateTransform();

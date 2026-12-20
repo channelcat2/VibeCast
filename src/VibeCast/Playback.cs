@@ -46,10 +46,7 @@ public sealed class Playback
     private readonly TextBlock _now = Ui.Label("0:00", 22), _left = Ui.Label("", 22, Ui.Dim), _info = Ui.Label("", 18, Ui.Dim, maxWidth: 560);
     private readonly Border _track, _fill, _scrub, _hover;
     private readonly TextBlock _hoverTime = Ui.Label("", 20, bold: true);
-    private readonly ChipRow _audio = new(true), _subs = new(true), _timing = new(true);
-    private readonly TextBlock _audioHead = Heading("Audio"), _subsHead = Heading("Subtitles");
-    private ChipRow[] _groups = [];
-    private int _group;
+    private readonly MenuList _choices = new(54, 21);
 
     public bool Active { get; private set; }
     /// <summary>Playback has ended and the pages should come back. Carries a message when something failed.</summary>
@@ -99,19 +96,17 @@ public sealed class Playback
             Child = Ui.Stack(new Grid { Children = { _title, _state } }, _sub, new Canvas { Children = { _hover } }, _scrub, new Grid { Children = { _now, _left } }, _buttons),
         });
         _buttons.Clicked += () => FocusButtons(true);
-        _about = new OverlayWindow(window, new Border { Background = Ui.Glass, Padding = new Thickness(44, 44, 44, 20), Child = _aboutText });
+        _about = new OverlayWindow(window, Side(new Border { Padding = new Thickness(44, 44, 44, 20), Child = _aboutText }));
         _skipChip = new Chip("", () => SkipMarker(), 26) { Focused = true, Margin = new Thickness(0) };
         _skipChip.MouseLeftButtonUp += (_, _) => SkipMarker();
         _skip = new OverlayWindow(window, _skipChip);
-        _menu = new OverlayWindow(window, new Border
+        var head = Ui.Stack(Ui.Label("Audio and subtitles", 32, bold: true).Margin(0, 0, 0, 12), _info).Margin(18, 0, 0, 0);
+        DockPanel.SetDock(head, Dock.Top);
+        _menu = new OverlayWindow(window, Side(new Border { Padding = new Thickness(30, 36, 30, 24), Child = new DockPanel { Children = { head, _choices.Margin(0, 10, 0, 0) } } }));
+        _choices.Chosen += c =>
         {
-            Background = Ui.Glass, Padding = new Thickness(36, 36, 36, 20),
-            Child = new ScrollViewer
-            {
-                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false,
-                Content = Ui.Stack(_info, _audioHead, _audio, _subsHead, _subs, Heading("Timing"), _timing),
-            },
-        });
+            if (c.Adjust is null) c.Do();
+        };
         _bar.MouseRightButtonUp += (_, e) =>
         {
             var p = e.GetPosition(_bar);
@@ -119,10 +114,19 @@ public sealed class Playback
         };
         _bar.MouseMove += (_, _) => _hideAt = Environment.TickCount64 + HideAfterMs;
         host.MouseMoved += () => { if (Active) { host.PointerVisible = true; ShowBar(); } };
-        foreach (var g in new[] { _audio, _subs, _timing }) g.Clicked += () => FocusGroup(Array.IndexOf(_groups, g));
     }
 
-    private static TextBlock Heading(string t) => Ui.Label(t, 22, Ui.Dim, true).Margin(0, 22, 0, 10);
+    /// <summary>The looks of the panels beside the film, which slide in from the right.</summary>
+    private static Grid Side(FrameworkElement content)
+    {
+        var line = new LinearGradientBrush(Color.FromArgb(0x50, 255, 255, 255), Color.FromArgb(0x08, 255, 255, 255), 90);
+        line.Freeze();
+        return new Grid
+        {
+            RenderTransform = new TranslateTransform(),
+            Children = { new System.Windows.Shapes.Rectangle { Fill = Ui.Glass }, new System.Windows.Shapes.Rectangle { Fill = line, Width = 1.5, HorizontalAlignment = HorizontalAlignment.Left }, content },
+        };
+    }
 
     // ---- Engine ----
 
@@ -288,7 +292,11 @@ public sealed class Playback
     }
 
     public bool IsEpisode => _item?.Type == "episode";
+    public PlexItem? Item => _item;
+    /// <summary>Where the film is, and how long it is, in milliseconds.</summary>
+    public (long At, long Length) Time => (Position, Length);
     public bool Started => _started;
+    internal bool Pictured => _pictured;
 
     public void StartAgain()
     {
@@ -684,39 +692,34 @@ public sealed class Playback
         ClosePanels();
         _aboutText.Content = TitleMenus.About(item, 770);
         _aboutText.ScrollToTop();
-        PlacePanel(_about, 860);
+        SlideIn(_about, 860);
+    }
+
+    private void SlideIn(OverlayWindow panel, double width)
+    {
+        var content = (Grid)((Grid)panel.Content).Children[0];
+        Launcher.Move(content.RenderTransform, TranslateTransform.XProperty, 0, 340, from: width * 0.5);
+        Launcher.Move(content, UIElement.OpacityProperty, 1, 200, from: 0);
+        PlacePanel(panel, width);
     }
 
     public void OpenMenu()
     {
         if (!_started || Player is null || _choice is null) return;
         ClosePanels();
-        Fill(_audio, AudioChoices());
-        Fill(_subs, SubtitleChoices());
-        _audioHead.Visibility = _audio.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _subsHead.Visibility = _subs.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        BuildTiming();
-        _groups = new[] { _audio, _subs, _timing }.Where(g => g.Children.Count > 0).ToArray();
-        _group = 0;
-        foreach (var g in _groups) g.Active = g == _groups[0];
+        _choices.Fill(Group("Audio", AudioChoices()).Concat(Group("Subtitles", SubtitleChoices())).Concat(
+        [
+            MenuItem.Heading("Timing"),
+            new("Audio delay", () => { }) { Value = () => $"{_settings.AudioDelayMs} ms", Adjust = by => DelayAudio(by * 25) },
+            new("Subtitle delay", () => { }) { Value = () => $"{(Player?.SpuDelay ?? 0) / 1000} ms", Adjust = by => Player?.SetSpuDelay(Player.SpuDelay + by * 25_000L) },
+        ]));
         UpdateInfo();
         HideBar();
-        PlacePanel(_menu, 640);
-    }
+        SlideIn(_menu, 640);
+        _choices.Arrive(60, 80);
 
-    private static void Fill(ChipRow row, List<TrackChoice> choices)
-    {
-        row.Clear();
-        for (var i = 0; i < choices.Count; i++)
-        {
-            var c = choices[i];
-            row.Add(c.Label, () =>
-            {
-                c.Pick();
-                for (var n = 0; n < row.Children.Count; n++) ((Chip)row.Children[n]).Current = n == row.Index;
-            }, 21).Current = c.Current;
-            if (c.Current) row.Focus(i);
-        }
+        static IEnumerable<MenuItem> Group(string name, List<TrackChoice> all) => all.Count == 0 ? []
+            : all.Select(c => new MenuItem(c.Label, c.Pick, Then.Stay, c.Current) { Radio = true }).Prepend(MenuItem.Heading(name));
     }
 
     public sealed record TrackChoice(string Label, bool Current, Action Pick);
@@ -757,54 +760,24 @@ public sealed class Playback
         }
     }
 
-    private void BuildTiming()
-    {
-        var index = _timing.Index;
-        _timing.Clear();
-        _timing.Add($"‹  Audio delay  {_settings.AudioDelayMs} ms  ›", () => { }, 21);
-        _timing.Add($"‹  Subtitle delay  {(Player?.SpuDelay ?? 0) / 1000} ms  ›", () => { }, 21);
-        _timing.Focus(index);
-    }
-
     private bool MenuNav(Nav key)
     {
-        var g = _groups[_group];
         switch (key)
         {
             case Nav.Back or Nav.Menu: _menu.Hide(); break;
             case Nav.Stop: _ = Stop(); break;
             case Nav.PlayPause: TogglePause(); break;
-            case Nav.Left or Nav.Right when g == _timing: Delay(key == Nav.Left ? -25 : 25); break;
-            case Nav.Select: g.OnNav(key); break;
-            case Nav.Up or Nav.Down when !g.OnNav(key):
-                var next = _group + (key == Nav.Up ? -1 : 1);
-                if (next < 0 || next >= _groups.Length) break;
-                _groups[next].Focus(key == Nav.Up ? int.MaxValue : 0);
-                FocusGroup(next);
-                break;
+            default: _choices.OnNav(key); break;
         }
         return true;
     }
 
-    private void FocusGroup(int group)
+    /// <summary>Receivers add a fixed delay, so this one is kept for every film.</summary>
+    private void DelayAudio(int ms)
     {
-        if (group < 0) return;
-        _group = group;
-        foreach (var g in _groups) g.Active = g == _groups[group];
-    }
-
-    private void Delay(int ms)
-    {
-        if (Player is not { } p) return;
-        if (_timing.Index == 0)
-        {
-            // Receivers add a fixed delay, so this one is kept for every film.
-            _settings.AudioDelayMs += ms;
-            _settings.Save();
-            p.SetAudioDelay(_settings.AudioDelayMs * 1000L);
-        }
-        else p.SetSpuDelay(p.SpuDelay + ms * 1000L);
-        BuildTiming();
+        _settings.AudioDelayMs += ms;
+        _settings.Save();
+        Player?.SetAudioDelay(_settings.AudioDelayMs * 1000L);
     }
 
     private void UpdateInfo()

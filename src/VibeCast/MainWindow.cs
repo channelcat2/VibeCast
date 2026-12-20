@@ -201,7 +201,7 @@ public sealed class MainWindow : Window, IShell
     private async Task FadeOut()
     {
         var covered = _web.Active || _playback.Active;
-        if (_escape.IsOpen) _escape.Window.Hide();
+        _escape.Vanish();
         Preview.Stop();
         Uncover();
         _web.Leave();
@@ -304,18 +304,7 @@ public sealed class MainWindow : Window, IShell
             var resume = !_playback.Paused;
             _playback.SetPaused(true);
             _video.PointerVisible = true;
-            _escape.Open(null, () => { if (resume) _playback.SetPaused(false); },
-            [
-                new("Resume", () => _playback.SetPaused(false)),
-                new("Subtitles: " + (_playback.SubtitlesOn ? "On" : "Off"), _playback.ToggleSubtitles),
-                new("Audio and subtitles", _playback.OpenMenu),
-                new("Description", _playback.OpenAbout),
-                HomeItem,
-                SwitchItem,
-                ModeItem,
-                new("Stop watching", () => _ = _playback.Stop(), Then.Leave),
-                new("Exit VibeCast", Close, Then.Leave),
-            ]);
+            _escape.Open(null, () => { if (resume) _playback.SetPaused(false); }, () => FilmItems(false), card: FilmCard(), apps: MenuApps(), light: Look(null).Bright);
             return;
         }
         if (_web.App is { } app)
@@ -323,31 +312,101 @@ public sealed class MainWindow : Window, IShell
             _keyboard.Close();
             _web.SetPaused(true);
             Keyboard.Focus(this);
-            var list = new List<MenuItem> { new("Resume", () => { }), HomeItem, SwitchItem, new($"{app.Name} home", _web.GoHome), new("Reload the page", _web.Reload) };
-            if (app.HasSimple) list.Add(new(Settings.IsSimple(app.Id) ? $"Full {app.Name} website" : $"Simple {app.Name}", () => ToggleSimple(app)));
-            if (HdrItem is { } hdr) list.Add(hdr);
-            list.Add(ModeItem);
-            if (Updates.Ready) list.Add(new("Restart to update", RestartToUpdate, Then.Leave));
-            list.Add(new("Exit VibeCast", Close, Then.Leave));
-            _escape.Open(null, ResumeWeb, list);
+            var look = Look(app);
+            var title = _web.PageTitle is { Length: > 0 } page && !page.StartsWith(app.Name) ? page : app.Name; // The first page names the service and then praises it.
+            _escape.Open(null, ResumeWeb, () => WebItems(app), card: new(title, title == app.Name ? look.Tagline : app.Name, Fill: look.Fill(), Mark: look.Mark), apps: MenuApps(), light: look.Bright);
             return;
         }
-        var items = new List<MenuItem> { new("Continue", () => { }) };
-        if (_atHome) items.Add(new("Settings", _home.OpenSettings));
-        else
-        {
-            items.Add(HomeItem);
-            items.Add(SwitchItem);
-            if (_bar.Children.Count > 0 && _connected)
+        _escape.Open(null, () => { }, PageItems, apps: MenuApps(), light: _atHome ? null : Look(null).Bright);
+    }
+
+    private static AppLook Look(WebApp? app) => AppLook.All.First(l => l.App == app);
+
+    private IEnumerable<MenuItem> WebItems(WebApp app)
+    {
+        yield return new("Resume", () => { }) { Icon = MenuIcons.Play, Help = $"Back to {app.Name}, where you left it." };
+        yield return new($"{app.Name} home", _web.GoHome) { Icon = MenuIcons.Home, Help = $"The first page of {app.Name}." };
+        yield return new("Reload the page", _web.Reload) { Icon = MenuIcons.Reload, Help = "Helps when a page is stuck or looks wrong." };
+        if (app.HasSimple)
+            yield return new("Simple screen", () => ToggleSimple(app)) { Icon = MenuIcons.Rows, On = () => Settings.IsSimple(app.Id), Help = $"Large pictures made for a remote. Off shows {app.Name}'s own website." };
+        if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
+            yield return new("HDR", SwitchHdr, Then.Stay)
             {
-                items.Add(new("Plex home", ((Chip)_bar.Children[0]).Activate));
-                items.Add(new("Settings", ((Chip)_bar.Children[^1]).Activate));
-            }
+                Icon = MenuIcons.Sun, On = () => HdrWanted, Help = "Websites only offer HDR while the whole screen is in HDR.",
+            };
+        yield return ModeItem;
+        yield return new("Settings", () => { GoHome(); _home.OpenSettings(); }, Then.Leave) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote. Opens on the home page." };
+        foreach (var item in EndItems) yield return item;
+    }
+
+    /// <summary>On the home page and the Plex pages.</summary>
+    private IEnumerable<MenuItem> PageItems()
+    {
+        yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
+        var plex = !_atHome && _bar.Children.Count > 0 && _connected;
+        if (plex) yield return new("Plex home", ((Chip)_bar.Children[0]).Activate) { Icon = MenuIcons.Home, Help = "What to go on watching, and what is new." };
+        if (plex || _atHome) yield return new("Settings", plex ? ((Chip)_bar.Children[^1]).Activate : _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
+        yield return ModeItem;
+        foreach (var item in EndItems) yield return item;
+    }
+
+    private IEnumerable<MenuItem> EndItems
+    {
+        get
+        {
+            if (Updates.Ready) yield return new("Restart to update", RestartToUpdate, Then.Leave) { Icon = MenuIcons.Update, Value = () => Updates.ReadyVersion ?? "", Help = "Takes about ten seconds. VibeCast comes back by itself." };
+            yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
         }
-        items.Add(ModeItem);
-        if (Updates.Ready) items.Add(new("Restart to update", RestartToUpdate, Then.Leave));
-        items.Add(new("Exit VibeCast", Close, Then.Leave));
-        _escape.Open(null, () => { }, items);
+    }
+
+    /// <summary>The home page and the apps, for the line at the top of the menu.</summary>
+    private List<MenuApp> MenuApps()
+    {
+        var film = _playback.Active;
+        var all = new List<MenuApp> { new("VibeCast home", Ui.PanelHigh, Ui.Logo, GoHome, _atHome && !film) };
+        all.AddRange(AppLook.All.Select(l => new MenuApp(l.Name, l.Fill(), l.Mark, () => SwitchTo(l.App), film ? l.App is null : !_atHome && l.App == _web.App)));
+        return all;
+    }
+
+    private MenuCard? FilmCard()
+    {
+        if (_playback.Item is not { } item) return null;
+        var (at, length) = _playback.Time;
+        var time = length > 0 ? $"{Ui.Time(at)} of {Ui.Time(length)}, ends {DateTime.Now.AddMilliseconds(length - at):t}" : "";
+        return Card(item, item.Type == "episode" ? $"S{item.ParentIndex} E{item.Index}  ·  {time}" : time, length > 0 ? (double)at / length : 0);
+    }
+
+    /// <summary>A title with its picture, for the top of a menu.</summary>
+    public MenuCard Card(PlexItem item, string detail, double progress) => new(item.DisplayTitle, detail,
+        (item.Type == "episode" ? item.Thumb ?? item.Art : item.Art ?? item.Thumb) is { } art ? Images.LoadAsync(PlexServer.ImagePath(art, 1280, 720), 1280, CancellationToken.None) : null, progress);
+
+    /// <summary>What there is to do with the film that plays, for both its menus.</summary>
+    private IEnumerable<MenuItem> FilmItems(bool playing)
+    {
+        yield return !playing ? new("Resume", () => _playback.SetPaused(false)) { Icon = MenuIcons.Play }
+            : new(_playback.Paused ? "Play" : "Pause", () => _playback.SetPaused(!_playback.Paused)) { Icon = _playback.Paused ? MenuIcons.Play : MenuIcons.Pause };
+        if (_playback.Started)
+        {
+            if (_playback.SubtitleChoices().Count > 0) yield return Tracks("Subtitles", MenuIcons.Subtitles, _playback.SubtitleChoices, "S on a keyboard turns them on and off.");
+            if (_playback.AudioChoices().Count > 0) yield return Tracks("Audio", MenuIcons.Sound, _playback.AudioChoices, "The languages and sound formats in this file.");
+            yield return new("Timing and details", _playback.OpenMenu) { Icon = MenuIcons.Clock, Help = "Move sound or subtitles earlier or later, and see what the screen receives." };
+            yield return new("Description", _playback.OpenAbout) { Icon = MenuIcons.About, Help = "The story and the cast, beside the film." };
+            yield return new("Play from the start", _playback.StartAgain) { Icon = MenuIcons.Restart };
+        }
+        if (_playback.IsEpisode)
+        {
+            yield return new("Next episode", () => _playback.Jump(1)) { Icon = MenuIcons.Next };
+            yield return new("Previous episode", () => _playback.Jump(-1)) { Icon = MenuIcons.Previous };
+        }
+        yield return ModeItem;
+        yield return new("Stop watching", () => _ = _playback.Stop(), Then.Leave) { Icon = MenuIcons.Stop, Help = "Plex remembers the place." };
+        if (!playing) yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
+
+        static MenuItem Tracks(string name, string icon, Func<List<Playback.TrackChoice>> all, string help) => new(name, () => { })
+        {
+            Icon = icon, Help = help, Value = () => TitleMenus.Short(all().FirstOrDefault(t => t.Current)?.Label ?? "Off"),
+            Sub = () => all().Select(t => new MenuItem(t.Label, t.Pick, Current: t.Current) { Radio = true }),
+        };
     }
 
     /// <summary>Shows the notice once for each version, when nothing plays and nobody has pressed anything for a moment.</summary>
@@ -397,7 +456,7 @@ public sealed class MainWindow : Window, IShell
         Close();
     }
 
-    private MenuItem ModeItem => new(Fullscreen ? "Switch to a window" : "Switch to full screen", ToggleFullscreen);
+    private MenuItem ModeItem => new("Full screen", ToggleFullscreen, Then.Stay) { Icon = MenuIcons.Full, On = () => Fullscreen, Help = "F11 on a keyboard does the same." };
 
     private void ResumeWeb()
     {
@@ -406,18 +465,6 @@ public sealed class MainWindow : Window, IShell
     }
 
     // ---- The home page, and switching apps ----
-
-    private MenuItem HomeItem => new("VibeCast home", GoHome, Then.Leave);
-
-    private MenuItem SwitchItem => new("Switch app  ›", () =>
-    {
-        var now = _web.App;
-        var items = new List<MenuItem> { new("Plex", () => SwitchTo(null), Then.Leave, now is null) };
-        items.AddRange(WebApp.All.Select(a => new MenuItem(a.Name, () => SwitchTo(a), a == now ? Then.Close : Then.Leave, a == now)));
-        // The list took the place of a menu that had paused something. Closing it without a choice goes on.
-        var film = _playback.Active;
-        _escape.Open(null, () => { if (film) _playback.SetPaused(false); else if (_web.Active) ResumeWeb(); }, items);
-    }, Then.Open);
 
     /// <summary>Goes to a service, or to Plex with null. Whatever is playing stops or pauses first.</summary>
     internal async void SwitchTo(WebApp? app)
@@ -515,21 +562,26 @@ public sealed class MainWindow : Window, IShell
         if (_stack.Count > 0) _stack.Peek().OnShown();
     }
 
-    /// <summary>Websites only offer HDR while Windows has it on, and cannot turn it on themselves.</summary>
-    private MenuItem? HdrItem
-    {
-        get
-        {
-            if (Settings.HdrToRestore is not null) return new("Turn HDR off", () => _ = Hdr.Off());
-            return Displays.GetHdr(Display.Device) is { Supported: true, On: false } ? new("Turn HDR on", TurnHdrOn) : null;
-        }
-    }
-
     private void ToggleSimple(WebApp app)
     {
         Settings.SetSimple(app.Id, !Settings.IsSimple(app.Id));
         Settings.Save();
         _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
+    }
+
+    /// <summary>What the switch in the menu shows. The screen itself takes a few seconds to follow.</summary>
+    private bool HdrWanted => _hdrWish ?? Settings.HdrToRestore is not null;
+    private bool? _hdrWish;
+    private int _hdrAsked;
+
+    private async void SwitchHdr()
+    {
+        var asked = ++_hdrAsked;
+        _hdrWish = !HdrWanted;
+        await (_hdrWish == true ? Hdr.On(Display.Device) : Hdr.Off());
+        if (asked != _hdrAsked) return; // Pressed again meanwhile.
+        _hdrWish = null;
+        _escape.Refresh(); // Windows may have refused.
     }
 
     private void TurnHdrOn()
@@ -545,32 +597,9 @@ public sealed class MainWindow : Window, IShell
         if (!_playback.Active) return;
         if (_escape is { IsOpen: true, AtPointer: false }) { _escape.Close(); return; }
         _playback.CloseTracks();
-        var items = new List<MenuItem>();
-        if (_playback.Started)
-        {
-            items.Add(new(_playback.Paused ? "Play" : "Pause", () => _playback.SetPaused(!_playback.Paused)));
-            AddTracks("Audio", _playback.AudioChoices());
-            AddTracks("Subtitles", _playback.SubtitleChoices());
-            items.Add(new("Description", _playback.OpenAbout));
-            items.Add(new("Timing and details", _playback.OpenMenu));
-            items.Add(new("Play from the start", _playback.StartAgain));
-        }
-        if (_playback.IsEpisode)
-        {
-            items.Add(new("Next episode", () => _playback.Jump(1)));
-            items.Add(new("Previous episode", () => _playback.Jump(-1)));
-        }
-        items.Add(ModeItem);
-        items.Add(new("Stop watching", () => _ = _playback.Stop(), Then.Leave));
-        _escape.Open(at, () => { }, items);
-
-        void AddTracks(string name, List<Playback.TrackChoice> tracks)
-        {
-            if (tracks.Count == 0) return;
-            items.Add(new(name + "  ›", () => _escape.Open(at, () => { },
-                tracks.Select(t => new MenuItem(t.Label, t.Pick, Current: t.Current)).Prepend(new("‹  Back", () => OpenContext(at), Then.Open))), Then.Open));
-        }
+        _escape.Open(at, () => { }, () => FilmItems(true));
     }
+
     private bool _connected;
 
     // ---- Signing in and connecting ----
@@ -717,7 +746,7 @@ public sealed class MainWindow : Window, IShell
         Ui.Animate(scale, ScaleTransform.ScaleYProperty, 1, 260, from);
     }
 
-    public void ShowMenu(Point? at, IEnumerable<MenuItem> items, string title) => _escape.Open(at, () => { }, items, title);
+    public void ShowMenu(Point? at, Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null) => _escape.Open(at, () => { }, items, title, card);
     public void OpenMenu() => OpenEscape();
 
     private void Back()

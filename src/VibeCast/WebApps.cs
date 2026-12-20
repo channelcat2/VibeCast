@@ -65,6 +65,8 @@ public sealed class WebHost : Grid
 
     internal WebView2? View => App is { } a && _views.TryGetValue(a.Id, out var v) ? v : null;
     private CoreWebView2? Core => View?.CoreWebView2;
+    /// <summary>What the page calls itself.</summary>
+    public string? PageTitle => Core?.DocumentTitle;
 
     private static string Read(string name)
     {
