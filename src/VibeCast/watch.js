@@ -207,7 +207,7 @@
         title: text(a?.title), views: text(a?.viewCount?.videoViewCountRenderer?.viewCount), date: text(a?.dateText), rated: /\d/.test(likes) ? likes : '', likes: /\d/.test(likes) ? likes + ' likes' : '',
         channel: text(o?.title), picture: o?.thumbnail?.thumbnails?.at(-1)?.url, subscribers: text(o?.subscriberCountText),
         words: b?.attributedDescription?.content || text(b?.description), chapters: chapters.length > 1 ? chapters.sort((x, y) => x.at - y.at) : [], comments, said: /\d/.test(said) ? said : '',
-        next: read(n.contents?.twoColumnWatchNextResults?.secondaryResults || {}).items.filter(v => v.id !== f.id),
+        ...(r => ({ next: r.items.filter(v => v.id !== f.id), nextMore: r.more }))(read(n.contents?.twoColumnWatchNextResults?.secondaryResults || {})),
       };
     }).catch(e => { f.load = null; throw e; });
   }
@@ -287,33 +287,57 @@
   // ---- What is on screen ----
 
   // '' is only the film. "line" shows the bar while the arrows still move through the film. "bar" moves among its buttons, "panel" is beside the film.
-  let mode = '', pick = 0, until = 0, ticker = 0, lowering;
+  let mode = '', pick = 0, until = 0, ticker = 0, lowering, lineFrom = -1; // "lineFrom": the button Up left for the timeline.
   // "deep" while the row of recommended videos is up, with "pickNext" the one chosen in it.
   let deep = false, pickNext = 0, picks = [], picksOf = null;
   const pickStep = 344;
+  let pickMore = null, pickLoading = false; // "pickMore": where YouTube's next page of recommendations is.
   /** Fills the row with what YouTube recommends after this film, once per film. */
   function fillShelf() {
     const f = current;
     if (picksOf === f && picks.length) return;
     picksOf = f;
     picks = [];
+    pickNext = 0;
+    pickMore = null;
     strip.replaceChildren(el('div', 'heading', 'Loading…'));
     info().then(i => {
       if (current !== f) return;
-      picks = i.next.slice(0, 20).map((n, k) => {
-        const pic = el('div', 'thumb', Object.assign(el('img'), { src: n.image || `https://i.ytimg.com/vi/${n.id}/mqdefault.jpg`, decoding: 'async' }));
-        if (n.length) pic.append(el('i', '', n.length));
-        if (seenOf(n)) { const u = el('u'); u.style.width = seenOf(n) + '%'; pic.append(u); }
-        const e = el('div', 'pick', pic, el('b', '', n.title));
-        e.style.left = k * pickStep + 'px';
-        e.onclick = () => { hide(); go(n.id, startOf(n)); };
-        e.onpointermove = m => { if (m.movementX || m.movementY) { deep = true; pickNext = k; show('bar', 15000); } };
-        return { n, e };
-      });
-      strip.replaceChildren(...(picks.length ? picks.map(p => p.e) : [el('div', 'heading', 'Nothing recommended.')]));
-      pickNext = clamp(pickNext, 0, Math.max(0, picks.length - 1));
+      pickMore = i.nextMore;
+      strip.replaceChildren();
+      addPicks(i.next);
+      if (!picks.length) strip.replaceChildren(el('div', 'heading', 'Nothing recommended.'));
       if (mode) paint();
     }, e => { console.warn('VibeCast', e); picksOf = null; if (current === f) strip.replaceChildren(el('div', 'heading', 'This did not load.')); });
+  }
+  function addPicks(list) {
+    const known = new Set(picks.map(p => p.n.id));
+    for (const n of list) {
+      if (known.has(n.id) || n.id === current?.id || picks.length >= 100) continue;
+      known.add(n.id);
+      const k = picks.length, pic = el('div', 'thumb', Object.assign(el('img'), { src: n.image || `https://i.ytimg.com/vi/${n.id}/mqdefault.jpg`, decoding: 'async', loading: 'lazy' }));
+      if (n.length) pic.append(el('i', '', n.length));
+      if (seenOf(n)) { const u = el('u'); u.style.width = seenOf(n) + '%'; pic.append(u); }
+      const e = el('div', 'pick', pic, el('b', '', n.title));
+      e.style.left = k * pickStep + 'px';
+      e.onclick = () => { hide(); go(n.id, startOf(n)); };
+      e.onpointermove = m => { if (m.movementX || m.movementY) { deep = true; pickNext = k; show('bar', 15000); morePicks(); } };
+      picks.push({ n, e });
+      strip.append(e);
+    }
+  }
+  /** YouTube sends recommendations a page at a time. The next page comes while a few of this one are still ahead. */
+  function morePicks() {
+    const f = current;
+    if (!pickMore || pickLoading || pickNext < picks.length - 6) return;
+    pickLoading = true;
+    post('next', { continuation: pickMore }).then(r => {
+      if (current !== f) return;
+      const page = read(r);
+      pickMore = page.more !== pickMore ? page.more : null;
+      addPicks(page.items);
+      if (deep) paint();
+    }, e => console.warn('VibeCast', e)).finally(() => { pickLoading = false; });
   }
   const buttons = [];
   /** A round icon button. Its name shows only beneath it while it is chosen. */
@@ -368,6 +392,7 @@
     stopSoon();
     mode = '';
     deep = false;
+    lineFrom = -1;
     if (dragging) goal = null;
     dragging = pointed = false;
     over = null;
@@ -831,6 +856,7 @@
       if (k === 'Enter') { const p = picks[pickNext]; if (!repeat && p) { hide(); go(p.n.id, startOf(p.n)); } return; }
       if (along < 0) { deep = false; if (pick < 0) pick = 0; }
       pickNext = clamp(pickNext + across, 0, Math.max(0, picks.length - 1));
+      morePicks();
       show('bar', deep ? 15000 : 8000);
       return;
     }
@@ -842,7 +868,7 @@
         if (mode === 'bar') show('bar', 8000);
         return;
       }
-      if (along < 0) { if (!repeat) hide(); return; } // Up from the buttons puts the bar away.
+      if (along < 0) { if (!repeat) { lineFrom = pick; show('line', 8000); } return; } // Up from the buttons goes to the timeline; Up again puts the bar away.
       if (along > 0) { if (!repeat) { deep = true; fillShelf(); } show('bar', 15000); return; }
       pick = clamp(pick + across, 0, shown().length - 1);
       show('bar', 8000);
@@ -850,7 +876,7 @@
     }
     if (across) seekBy(across, repeat);
     else if (k === 'Enter') { if (!repeat) togglePlay(); }
-    else if (along > 0) { pick = 0; show('bar', 8000); }
+    else if (along > 0) { pick = mode === 'line' && lineFrom >= 0 ? lineFrom : 0; lineFrom = -1; show('bar', 8000); } // Back to the button Up left.
     else if (along < 0 && mode === 'line') { if (!repeat) hide(); }
     else show('line');
   }

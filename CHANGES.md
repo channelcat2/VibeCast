@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- YouTube: Up from the buttons moves to the timeline to skip around; Up again closes the bar
+- YouTube: the Recommended row under the player keeps loading more videos as you move along it
 
 ## 0.1.63
 - Down in the home rows, the top says what the title in focus is, its ratings and what it's about, as Search does
