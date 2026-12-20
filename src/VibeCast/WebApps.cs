@@ -32,7 +32,7 @@ public sealed record WebApp(string Id, string Name, string Home, string Search, 
 public sealed class WebHost : Grid
 {
     /// <summary>Pages are laid out for a screen this high, so text is readable from a sofa.</summary>
-    private const double PageHeight = 900, Away = 20000;
+    private const double PageHeight = 900;
     private static readonly string Script = Read("remote.js"), YouTube = $"(() => {{\n{Read("common.js")}\n{Read("youtube.js")}\n{Read("watch.js")}\n}})();", Preview = Read("preview.html");
     /// <summary>Where the page around the preview player lives. It is served from memory, under a name that nobody can register.</summary>
     private const string PreviewSite = "https://vibecast-preview.example/";
@@ -69,7 +69,7 @@ public sealed class WebHost : Grid
         Visibility = Visibility.Collapsed;
         Background = Ui.Background;
         Pointer.Changed += TellPointer;
-        SizeChanged += (_, _) => { foreach (var v in _views.Values) Zoom(v); };
+        SizeChanged += (_, _) => { if (Margin != default) Margin = Beside; foreach (var v in _views.Values) Zoom(v); };
     }
 
     internal WebView2? View => App is { } a && _views.TryGetValue(a.Id, out var v) ? v : null;
@@ -133,6 +133,19 @@ public sealed class WebHost : Grid
 
     /// <summary>The service is at work beside the window, where it draws but nobody sees it.</summary>
     private bool _aside;
+
+    /// <summary>
+    /// Out of sight, except for one column of pixels at the right edge. A browser that is wholly off the screen finds no screen to ask about protected 4K.
+    /// It answers no and keeps to that until it is started again, and Netflix then plays in 1080p.
+    /// </summary>
+    private Thickness Beside
+    {
+        get
+        {
+            var away = Math.Max(0, ((FrameworkElement)Parent).ActualWidth - 1 / VisualTreeHelper.GetDpi(this).DpiScaleX);
+            return new(away, 0, -away, 0);
+        }
+    }
 
     /// <summary>Shows a service that was opened aside.</summary>
     public void Reveal()
@@ -216,7 +229,7 @@ public sealed class WebHost : Grid
         _direct = url is not null && url != app.Home;
         App = app;
         _aside = aside;
-        Margin = aside ? new Thickness(Away, 0, -Away, 0) : default;
+        Margin = aside ? Beside : default;
         Visibility = Visibility.Visible;
         foreach (var (id, other) in _views) if (id != app.Id) other.Visibility = Visibility.Collapsed; // One may still be posing for its picture.
         if (_views.TryGetValue(app.Id, out var known))
@@ -371,7 +384,7 @@ public sealed class WebHost : Grid
         {
             EndDirect();
             App = null;
-            Margin = new Thickness(Away, 0, -Away, 0);
+            Margin = Beside;
             Rest(view, app!.Id);
             return;
         }

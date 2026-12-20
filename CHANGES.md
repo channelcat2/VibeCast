@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Netflix can play in 4K. It was held at 1080p, even on a PC, screen and plan that allow 4K
 
 ## 0.1.43
 - Netflix's banner clip is silent while you're on another row, also with the mouse and after coming back from a film
