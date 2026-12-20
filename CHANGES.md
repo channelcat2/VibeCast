@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Skipping through Netflix with Left and Right is much quicker: the timeline moves at once and the film jumps when you stop
+- Holding Left or Right goes in bigger steps the longer you hold, in Netflix and Plex alike
 
 ## 0.1.41
 - Quality in Netflix's player now also shows what Netflix finds missing for 4K, HDR and Dolby Vision

@@ -146,6 +146,7 @@ function vibecastScreen(service) {
     html[vibecast-banner], html[vibecast-banner] body { background: #000 !important }
     html[vibecast-banner] body * { visibility: hidden !important }
     ${service.banner?.looks || ''}
+    ${service.seek?.hides ? `html[vibecast-seek] :is(${service.seek.hides}) { opacity: 0 !important }` : ''}
     html[vibecast-simple] { scrollbar-width: none !important }
     html[vibecast-side] video { transform-origin: 0 0 !important; transition: transform .35s cubic-bezier(.2, .8, .2, 1) !important; transform: var(--vibecast-film) !important }
   `);
@@ -736,6 +737,12 @@ function vibecastScreen(service) {
     .line b { font-weight: 700 }
     .toast { position: absolute; left: 50%; top: 48px; transform: translate(-50%, -16px); padding: 14px 26px; border-radius: 30px; background: #14171cf0; font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .2s, transform .25s var(--ease) }
     .toast.in { opacity: 1; transform: translate(-50%, 0) }
+    .seek { position: absolute; left: 0; right: 0; bottom: 0; padding: 110px 64px 48px; background: linear-gradient(0deg, #000c, #0006 55%, transparent); opacity: 0; transition: opacity .15s }
+    .seek.in { opacity: 1 }
+    .when { margin-bottom: 14px; font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums }
+    .when small { margin-left: 16px; font-size: 22px; color: #c3c8d0 }
+    .track { height: 8px; border-radius: 4px; background: #ffffff38; overflow: hidden }
+    .fill { height: 100%; background: ${service.accent || gold}; transform-origin: left; transform: scaleX(0) }
   `);
   const glass = document.createElement('vibecast-watch');
   glass.setAttribute('popover', 'manual');
@@ -743,7 +750,8 @@ function vibecastScreen(service) {
   pane.adoptedStyleSheets = [watchSheet];
   const name = el('div', 'name'), by = el('div', 'by'), underBar = el('div', 'under'), bar = el('div', 'bar', name, by, underBar);
   const panelName = el('div', 'name2'), list = el('div', 'list'), body = el('div', 'body', list), panel = el('div', 'panel', panelName, body), toast = el('div', 'toast');
-  pane.append(bar, panel, toast);
+  const when = el('div', 'when'), seekFill = el('div', 'fill'), seekLine = el('div', 'seek', when, el('div', 'track', seekFill));
+  pane.append(bar, panel, toast, seekLine);
 
   let mode = '', pick = 0, until = 0, ticker, buttons = [], entries = [], chosen = 0, scroll = 0, leavePanel, toastTimer, lowering, site = 0, shift = [0, 0];
   const filmOn = () => {
@@ -760,7 +768,7 @@ function vibecastScreen(service) {
   }
   function lower() {
     clearTimeout(lowering);
-    lowering = setTimeout(() => { if (!mode && !toast.classList.contains('in') && glass.matches(':popover-open')) glass.hidePopover(); }, 400);
+    lowering = setTimeout(() => { if (!mode && !toast.classList.contains('in') && !seekLine.classList.contains('in') && glass.matches(':popover-open')) glass.hidePopover(); }, 400);
   }
   function say(words) {
     toast.textContent = words;
@@ -781,6 +789,7 @@ function vibecastScreen(service) {
   }
   function openBar() {
     if (mode === 'panel') { leavePanel?.(); leavePanel = null; entries = []; }
+    unseek();
     buttons = [...service.buttons(tools), ['controls', "Player's own buttons", () => { leaveFilm(); site = performance.now() + 500; window.__vibecast?.controls(); }]]
       .map(([i, label, run]) => ({ run, e: el('div', 'button', icon(icons[i]), label) }));
     underBar.replaceChildren(...buttons.map(b => b.e));
@@ -832,6 +841,62 @@ function vibecastScreen(service) {
     set(list, 'transform', `translateY(${-Math.round(scroll)}px)`);
   }
   const tools = { el, say, openPanel, close: leaveFilm };
+
+  // ---- Moving through the film, for services that can be asked to (service.seek: at(), length() and to(), in seconds) ----
+
+  // A site's own Left and Right fetch the picture again at every press, so holding one crawls. Here the first press goes at once,
+  // the ones that follow quickly only move the timeline, in larger steps the longer they go on, and the film goes there once at the end.
+  let target = null, sentTo = null, seekSteps = 0, lastPress = 0, seekSettle, seekHide, seekBare;
+  /** The player shows its own timeline after each jump. It stays out of sight until it has gone again, or something else is pressed. */
+  function bare(on) {
+    clearTimeout(seekBare);
+    document.documentElement.toggleAttribute('vibecast-seek', on);
+    if (on) seekBare = setTimeout(bare, 6000, false);
+  }
+  function endSeek() { clearTimeout(seekHide); seekLine.classList.remove('in'); lower(); }
+  /** Makes room for the bar or the player's own controls at once. The jump itself still happens. */
+  function unseek() { if (document.documentElement.hasAttribute('vibecast-seek')) { bare(false); endSeek(); } }
+  const clock = s => {
+    s = Math.max(0, Math.round(s || 0));
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = n => String(n).padStart(2, '0');
+    return (h ? `${h}:${two(m)}` : m) + ':' + two(s % 60);
+  };
+  function seekBy(sign) {
+    const s = service.seek, long = s.length(), now = performance.now();
+    if (!(long > 0)) return;
+    seekSteps = now - lastPress < 450 ? seekSteps + 1 : 0;
+    lastPress = now;
+    const first = target === null;
+    target = clamp((target ?? (s.at() || 0)) + sign * (seekSteps > 24 ? 60 : seekSteps > 8 ? 30 : 10), 0, Math.max(0, long - 3));
+    if (first) s.to(sentTo = target);
+    clearTimeout(seekSettle);
+    seekSettle = setTimeout(() => {
+      if (target !== sentTo) service.seek.to(sentTo = target);
+      seekSettle = setTimeout(() => { target = null; if (seekLine.classList.contains('in')) paintSeek(); }, 700);
+    }, 350);
+    bare(true);
+    paintSeek();
+  }
+  function paintSeek() {
+    const s = service.seek, long = s.length() || 0, at = target ?? (s.at() || 0), from = s.at() || at;
+    const ahead = target !== null ? Math.round(target - from) : 0;
+    when.replaceChildren(`${clock(at)} / ${clock(long)}`, ...(Math.abs(ahead) >= 5 ? [el('small', '', `${ahead > 0 ? '+' : '−'}${clock(Math.abs(ahead))}`)] : []));
+    set(seekFill, 'transform', `scaleX(${long > 0 ? clamp(at / long, 0, 1).toFixed(4) : 0})`);
+    lift();
+    seekLine.classList.add('in');
+    clearTimeout(seekHide);
+    seekHide = setTimeout(() => { if (target === null) endSeek(); }, 1800);
+  }
+  addEventListener('pointermove', e => { if (e.isTrusted && (e.movementX || e.movementY)) unseek(); }, { capture: true, passive: true });
+  /** Left and Right over a film, before the site's own player hears them. */
+  addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') unseek();
+    if (!service.seek || !e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || mode || isOver() || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    if (!filmOn() || window.__vibecast?.controlsOpen?.() || service.blocked?.()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    seekBy(e.key === 'ArrowRight' ? 1 : -1);
+  }, true);
 
   /** True when the button was for the bar or the panel. Everything else stays with the player. */
   function watchKey(e) {

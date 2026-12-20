@@ -381,6 +381,8 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     film: () => watched() ? document.querySelector('[data-uia="player"] video, .watch-video video') : null,
     isFilm: path => /^\/watch\//.test(path),
     blocked: () => !!document.querySelector('[data-uia*="error"], [data-uia*="maturity"], [data-uia*="interstitial"], [data-uia*="pin-"]'),
+    // Netflix's own player moves the film. Setting the time of its video directly stops it with an error.
+    seek: { at: () => player()?.getCurrentTime?.() / 1000, length: () => player()?.getDuration?.() / 1000, to: s => player()?.seek?.(Math.round(s * 1000)), hides: '[data-uia="controls-standard"], .watch-video--bottom-controls-container, .watch-video--back-container, .watch-video--flag-container' },
     about() {
       now().catch(() => {});
       const id = player()?.getMovieId?.() || watched(), v = facts?.id === id && facts.video;

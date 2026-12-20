@@ -32,7 +32,8 @@ public sealed class Playback
     private bool _onButtons;
     private bool _started, _paused, _buffering, _refreshChanged, _dragging;
     private long? _seekTarget;
-    private long _seekHoldUntil, _lastReport, _hideAt;
+    private long _seekHoldUntil, _lastReport, _hideAt, _lastSkip;
+    private int _skipRun;
     private string? _displayDevice;
 
     // Controls
@@ -526,11 +527,18 @@ public sealed class Playback
         else TogglePause();
     }
 
-    /// <summary>Quick presses add up and are sent to VLC once, so holding the key does not stutter.</summary>
+    /// <summary>
+    /// Quick presses add up and are sent to VLC once, so holding the key does not stutter. Held longer, the steps grow,
+    /// so that a remote crosses a film in seconds.
+    /// </summary>
     private void Skip(int seconds)
     {
         if (!_started) return;
-        _seekTarget = Math.Clamp(Position + seconds * 1000L, 0, Math.Max(0, Length - 3000));
+        var now = Environment.TickCount64;
+        _skipRun = now - _lastSkip < 450 ? _skipRun + 1 : 0;
+        _lastSkip = now;
+        var step = _skipRun > 24 ? Math.Max(Math.Abs(seconds), 60) : _skipRun > 8 ? Math.Max(Math.Abs(seconds), 30) : Math.Abs(seconds);
+        _seekTarget = Math.Clamp(Position + Math.Sign(seconds) * step * 1000L, 0, Math.Max(0, Length - 3000));
         _seek.Stop();
         _seek.Start();
         ShowBar();
