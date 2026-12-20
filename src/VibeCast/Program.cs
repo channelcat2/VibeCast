@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using Velopack;
 
@@ -8,8 +11,8 @@ public static class Program
     [STAThread]
     public static void Main()
     {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Crashed(e.ExceptionObject);
         VelopackApp.Build().Run(); // First: the installer also starts the app, to set it up or remove it.
-        using var single = new Mutex(true, "VibeCast.SingleInstance", out var first);
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
 #if DEBUG
         if (Dev.Size is { } size)
@@ -20,7 +23,41 @@ public static class Program
             return;
         }
 #endif
-        if (!first) return;
+        using var single = new Mutex(true, "VibeCast.SingleInstance", out var first);
+        if (!first) { ShowOther(); return; }
         app.Run(new MainWindow());
     }
+
+    /// <summary>Started twice: brings the one that is already open to the front.</summary>
+    private static void ShowOther()
+    {
+        foreach (var p in Process.GetProcessesByName("VibeCast"))
+        {
+            if (p.Id == Environment.ProcessId || p.MainWindowHandle == 0) continue;
+            if (IsIconic(p.MainWindowHandle)) ShowWindow(p.MainWindowHandle, 9);
+            SetForegroundWindow(p.MainWindowHandle);
+        }
+    }
+
+    /// <summary>Says why VibeCast stopped instead of just disappearing. Uses no WPF, which may be what failed.</summary>
+    private static void Crashed(object error)
+    {
+        var file = "";
+        try
+        {
+            Directory.CreateDirectory(Settings.Folder);
+            file = Path.Combine(Settings.Folder, "crash.txt");
+            File.WriteAllText(file, $"{DateTime.Now:u} VibeCast {Updates.Version}, {Environment.OSVersion}\n{error}\n");
+        }
+        catch (Exception) { file = ""; }
+#if DEBUG
+        if (Dev.Size is not null) return; // Nobody is there to close the message.
+#endif
+        MessageBoxW(0, $"{(error as Exception)?.Message}\n\n{(file == "" ? "" : "Details are in " + file)}", "VibeCast stopped working", 0x10);
+    }
+
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int MessageBoxW(nint owner, string text, string title, uint type);
+    [DllImport("user32")] private static extern bool IsIconic(nint hwnd);
+    [DllImport("user32")] private static extern bool ShowWindow(nint hwnd, int how);
+    [DllImport("user32")] private static extern bool SetForegroundWindow(nint hwnd);
 }

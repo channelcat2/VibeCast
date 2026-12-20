@@ -4,7 +4,7 @@ A Plex browser and player for a Windows PC on a TV. It plays the original files 
 
 ## Install it
 
-Needs Windows 10 or 11 (x64). Download `VibeCastApp-win-Setup.exe` from the [latest release](https://github.com/channelcat2/VibeCast/releases/latest) and run it. It adds the .NET 10 Desktop Runtime and the Microsoft Edge WebView2 Runtime if they are missing. VLC is built in. The installer is not signed, so Windows may show a warning: choose **More info**, then **Run anyway**.
+Needs Windows 10 or 11 (x64). Download `VibeCastApp-win-Setup.exe` from the [latest release](https://github.com/channelcat2/VibeCast/releases/latest) and run it. VLC and .NET are built in, and it adds the Microsoft Edge WebView2 Runtime if that is missing. The installer is not signed, so Windows may show a warning: choose **More info**, then **Run anyway**.
 
 The first start shows a code to enter at [plex.tv/link](https://plex.tv/link).
 
@@ -106,6 +106,8 @@ git push origin v0.2.0
 Or open **Actions > Release > Run workflow** on GitHub and type the number. `.github/workflows/release.yml` then runs the tests, builds the installer with [Velopack](https://velopack.io) and publishes the release. Installed copies download only what changed since the version before.
 
 Debug builds read `VIBECAST_SERVER` (a stand-in server's address), `VIBECAST_WINDOW` (such as `1280x720`) and `VIBECAST_SCRIPT` (see `Dev.cs`). Every build reads `VIBECAST_DATA` (settings folder), `VIBECAST_UPDATES` (a folder or address with releases, in place of GitHub) and `VIBECAST_LOG` (VLC log file, with tokens removed).
+
+If VibeCast stops unexpectedly, the reason is in `crash.txt` beside its settings. The installer and updater write their log to `%LOCALAPPDATA%\velopack`.
 
 Settings are in `%LOCALAPPDATA%\VibeCast`. The Plex sign-in there is encrypted for your Windows account.
 
