@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.54
 - The YouTube timeline glides when you skip, and quick presses of the remote go in bigger steps, as in Netflix
 - Crunchyroll and past Twitch broadcasts skip the Netflix way: the timeline moves at once and the video jumps when you stop
 
