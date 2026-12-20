@@ -3,7 +3,7 @@
 (() => {
   const tv = window.__vibecastTv;
   if (!tv || window.__vibecastWatch) return;
-  const { el, set, text, find, read, post, icon, go } = tv.kit;
+  const { el, set, text, find, read, post, icon, go, seenOf, startOf } = tv.kit;
 
   const side = 580, accent = '#E5A00D'; // Page pixels. The app scales every page to 900 high.
   const player = () => document.querySelector('#movie_player'), film = () => player()?.querySelector('video');
@@ -486,8 +486,8 @@
   function upNext(n) {
     const pic = el('div', 'thumb', Object.assign(el('img'), { src: n.image || `https://i.ytimg.com/vi/${n.id}/mqdefault.jpg` }));
     if (n.length) pic.append(el('i', '', n.length));
-    if (n.seen) { const u = el('u'); u.style.width = n.seen + '%'; pic.append(u); }
-    return entry('row next', () => { hide(); go(n.id, 0); }, pic, el('span', '', el('b', '', n.title), el('small', '', n.about)));
+    if (seenOf(n)) { const u = el('u'); u.style.width = seenOf(n) + '%'; pic.append(u); }
+    return entry('row next', () => { hide(); go(n.id, startOf(n)); }, pic, el('span', '', el('b', '', n.title), el('small', '', n.about)));
   }
 
   // ---- Comments ----
@@ -642,13 +642,13 @@
     if (mode !== 'panel' || tab !== 'next' || !film()?.ended || (f && f !== current)) return;
     const first = current.info?.next[0], words = items[0]?.e.querySelector('small');
     if (!first || !words) return;
-    soon = { id: first.id, at: performance.now() + 10000, words, was: words.textContent };
+    soon = { first, at: performance.now() + 10000, words, was: words.textContent };
     words.classList.add('soon');
     countDown();
   }
   function countDown() {
-    const left = Math.ceil((soon.at - performance.now()) / 1000), { id } = soon;
-    if (left <= 0) { hide(); go(id, 0); } else soon.words.textContent = `Plays in ${left}`;
+    const left = Math.ceil((soon.at - performance.now()) / 1000), { first } = soon;
+    if (left <= 0) { hide(); go(first.id, startOf(first)); } else soon.words.textContent = `Plays in ${left}`;
   }
   function stopSoon() {
     if (!soon) return;

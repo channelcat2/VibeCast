@@ -87,6 +87,46 @@
   const ask = async body => read(await post('search', body));
   const search = (query, params = 'EgIQAQ==') => ask({ query, params });
 
+  // ---- Where each film was left ----
+
+  // Kept on this PC, because YouTube itself only remembers for people who are signed in, and tells this screen late.
+  const shelf = 'vibecast-places', most = 400;
+  let places = {}, noted = 0, notedId = '';
+  const readPlaces = () => { try { places = JSON.parse(localStorage.getItem(shelf)) || {}; } catch { places = {}; } };
+  readPlaces();
+  addEventListener('storage', e => { if (e.key === shelf) readPlaces(); });
+
+  /** Notes how far the film on this page has played. Adverts and live films have no place to go back to. */
+  function remember() {
+    const p = document.querySelector('#movie_player'), film = p?.querySelector('video'), id = location.pathname === '/watch' && new URLSearchParams(location.search).get('v');
+    if (!id || !(film?.readyState > 1) || film.seeking || p.classList.contains('ad-showing')) return;
+    const about = p.getPlayerResponse?.()?.videoDetails, length = +about?.lengthSeconds;
+    if (about?.videoId !== id || about.isLive || !length || Math.abs(film.duration - length) > 5) return;
+    noted = performance.now();
+    places[id] = [Math.floor(film.currentTime), length, Date.now()];
+    const ids = Object.keys(places);
+    if (ids.length > most) for (const old of ids.sort((a, b) => places[a][2] - places[b][2]).slice(0, ids.length - most)) delete places[old];
+    try { localStorage.setItem(shelf, JSON.stringify(places)); } catch (e) { console.warn('VibeCast', e); }
+  }
+  document.addEventListener('timeupdate', e => {
+    if (!e.target.closest?.('#movie_player')) return;
+    const id = location.search;
+    if (id !== notedId) { notedId = id; noted = performance.now(); } // A film that only just opened may not have reached its place yet.
+    if (performance.now() - noted > 3000) remember();
+  }, true);
+  for (const what of ['pause', 'ended']) document.addEventListener(what, e => { if (e.target.closest?.('#movie_player') && location.search === notedId) remember(); }, true);
+  addEventListener('pagehide', () => { if (location.search === notedId) remember(); });
+
+  /** How much of a film has been watched, in percent. */
+  const seenOf = v => places[v.id] ? Math.min(100, places[v.id][0] / places[v.id][1] * 100) : v.seen;
+  /** Where a half-watched film goes on. One that was watched to its end starts over. */
+  function startOf(v) {
+    if (v.live) return 0;
+    if (places[v.id]) { const [at, length] = places[v.id]; return length - at > Math.min(30, length * .05) ? at : 0; }
+    if (!v.seen || v.seen > 95) return 0;
+    return Math.floor(v.length.split(':').reduce((sum, n) => sum * 60 + +n, 0) * v.seen / 100) || 0;
+  }
+
   // ---- The screen ----
 
   const sheet = new CSSStyleSheet();
@@ -208,16 +248,23 @@
       const i = r.items.length, img = el('img'), pic = el('div', 'pic', img);
       img.decoding = 'async';
       img.onload = () => img.classList.add('in');
-      if (v.seen) { const s = el('div', 'seen'); s.style.width = v.seen + '%'; pic.append(s); }
+      const seen = el('div', 'seen');
+      seen.style.width = seenOf(v) + '%';
+      pic.append(seen);
       if (v.length) pic.append(el('div', 'length', v.length));
       const card = el('div', 'card' + (v.live ? ' live' : ''), pic, el('div', 'words', el('div', 'title', v.title), el('div', 'about', v.about)));
       const here = () => { zone = 'rows'; at = rows.indexOf(r); r.index = i; paint(true); };
       card.onpointermove = e => { if (moved(e) && (row() !== r || r.index !== i || zone !== 'rows')) here(); };
       card.onclick = () => { if (!busy) { here(); play(); } };
       r.items.push(v);
-      r.cards.push({ card, img });
+      r.cards.push({ card, img, seen });
       r.track.append(card);
     }
+  }
+
+  /** The red lines follow what was just watched. */
+  function showSeen() {
+    for (const r of rows) r.cards.forEach((c, i) => { if (places[r.items[i].id]) set(c.seen, 'width', seenOf(r.items[i]) + '%'); });
   }
 
   async function need(r) {
@@ -387,11 +434,6 @@
     playing = false;
     seconds = 0;
   }
-  /** Where a half-watched film goes on. */
-  function startOf(v) {
-    if (v.live || !v.seen || v.seen > 95) return 0;
-    return Math.floor(v.length.split(':').reduce((sum, n) => sum * 60 + +n, 0) * v.seen / 100) || 0;
-  }
   function preview(v) {
     lit ^= 1;
     glows[lit].style.backgroundImage = `url("https://i.ytimg.com/vi/${v.id}/mqdefault.jpg")`;
@@ -444,6 +486,7 @@
   }
   /** After several films in a row, goes back to the page they started from. False when that is simply the page before. */
   function leave() {
+    if (enabled && !open) remember();
     const at = window.navigation?.currentEntry?.index;
     if (!enabled || !(at > 0) || location.pathname !== '/watch') return false;
     const start = navigation.entries().slice(0, at).findLast(e => e.url && new URL(e.url).pathname !== '/watch');
@@ -498,6 +541,8 @@
   function shrink(done) {
     const p = document.querySelector('#movie_player'), film = p?.querySelector('video');
     if (!enabled || open || busy || !opened || item() !== opened || !(film?.readyState > 1) || !p.matches('.ytp-fullscreen, :popover-open')) return false;
+    remember();
+    showSeen();
     const v = opened, muted = film.muted, before = p.getAttribute('style'), was = p.getAttribute('popover'), w = innerWidth, h = innerHeight;
     film.muted = true;
     opened = null;
@@ -547,6 +592,7 @@
     document.documentElement.setAttribute('vibecast-over', '');
     open = true;
     if (!screen) return;
+    showSeen();
     if (opened && item() === opened) {
       // The film shrinks back into its card.
       const v = last = opened;
@@ -659,7 +705,7 @@
     get open() { return open; },
     leave,
     shrink,
-    kit: { el, set, text, find, read, post, icon, go }, // For watch.js, the screen over a playing film.
+    kit: { el, set, text, find, read, post, icon, go, seenOf, startOf }, // For watch.js, the screen over a playing film.
     describe: () => JSON.stringify({ open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, sound, busy, state }),
   }) });
   function begin() {
