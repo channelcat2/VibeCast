@@ -361,6 +361,9 @@
     /** Pauses for the app's menu, and remembers whether to go on afterwards. */
     hold() { if (taken('hold')) return; const v = player(); held = v && !v.paused ? v : null; held?.pause(); inFrames('hold'); },
     release() { if (taken('release')) return; held?.play().catch(() => {}); held = null; inFrames('release'); },
+    /** Shows the player's own buttons and chooses the first one. */
+    controls() { remote = true; openControls(); firstControl(); },
+    controlsOpen,
     typed() { typed = true; inFrames('typed'); },
     back() {
       if (taken('back')) return;

@@ -493,6 +493,10 @@ public sealed class SettingsScreen : Screen
                 () => OnOff(s.StreamingHdr), Set(_ => s.StreamingHdr = !s.StreamingHdr)),
             new("Simple YouTube", "Shows YouTube as rows of large pictures, with a preview of the highlighted video. Off shows YouTube's own website.",
                 () => OnOff(s.SimpleYouTube), Set(_ => s.SimpleYouTube = !s.SimpleYouTube)),
+            new("Simple Crunchyroll", "Shows Crunchyroll as rows of large pictures, with a description of the highlighted series. Off shows Crunchyroll's own website.",
+                () => OnOff(s.SimpleCrunchyroll), Set(_ => s.SimpleCrunchyroll = !s.SimpleCrunchyroll)),
+            new("Simple Twitch", "Shows Twitch as rows of large pictures, with a preview of the highlighted stream. Off shows Twitch's own website.",
+                () => OnOff(s.SimpleTwitch), Set(_ => s.SimpleTwitch = !s.SimpleTwitch)),
             new("Match refresh rate", $"Switches the screen to a rate that shows each film frame evenly. It is at {Displays.CurrentHz(display.Device)} Hz now. "
                 + "The screen may go black for a moment when a film starts and ends.",
                 () => OnOff(s.MatchRefreshRate), Set(_ => s.MatchRefreshRate = !s.MatchRefreshRate)),

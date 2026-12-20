@@ -10,12 +10,12 @@ using Microsoft.Web.WebView2.Wpf;
 namespace VibeCast;
 
 /// <summary>A streaming service, shown as its own website.</summary>
-public sealed record WebApp(string Id, string Name, string Home, bool HasHdr = false)
+public sealed record WebApp(string Id, string Name, string Home, bool HasHdr = false, bool HasSimple = true)
 {
     public static readonly WebApp[] All =
     [
         new("youtube", "YouTube", "https://www.youtube.com/", true),
-        new("netflix", "Netflix", "https://www.netflix.com/browse", true),
+        new("netflix", "Netflix", "https://www.netflix.com/browse", true, false),
         new("crunchyroll", "Crunchyroll", "https://www.crunchyroll.com/"),
         new("twitch", "Twitch", "https://www.twitch.tv/"),
     ];
@@ -45,10 +45,11 @@ public sealed class WebHost : Grid
     /// <summary>Back was pressed with nowhere left to go.</summary>
     public event Action? BackAtStart;
     public event Action<string>? Failed;
-    /// <summary>The person asked for YouTube's own pages instead of the simple screen.</summary>
+    /// <summary>The person asked for the service's own pages instead of the simple screen.</summary>
     public event Action? FullSiteWanted;
-    private bool _simpleYouTube = true;
-    private string? _youTubeScript;
+    private readonly HashSet<string> _fullSites = [];
+    /// <summary>The living-room screen of each open service, as the browser knows it.</summary>
+    private readonly Dictionary<string, string> _screens = [];
 
     public WebHost()
     {
@@ -145,9 +146,9 @@ public sealed class WebHost : Grid
         Zoom(view);
         // Text from the on-screen keyboard must arrive while that keyboard, not the page, has the focus.
         await core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", """{"enabled":true}""");
+        if (app.HasSimple) await AddScreen(core, app.Id);
         if (app.Id == "youtube")
         {
-            await AddYouTube(core);
             core.AddWebResourceRequestedFilter(PreviewSite + "*", CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += (_, e) => e.Response = core.Environment.CreateWebResourceResponse(
                 new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Preview)), 200, "OK", "Content-Type: text/html; charset=utf-8");
@@ -172,19 +173,21 @@ public sealed class WebHost : Grid
         };
     }
 
-    private async Task AddYouTube(CoreWebView2 core) =>
-        _youTubeScript = await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.__vibecastSimple = {(_simpleYouTube ? "true" : "false")};\n{YouTube}");
-
-    /// <summary>Chooses between the simple screen and YouTube's own pages, now and for later pages.</summary>
-    public async void SetSimpleYouTube(bool on)
+    private async Task AddScreen(CoreWebView2 core, string id)
     {
-        if (_simpleYouTube == on) return;
-        _simpleYouTube = on;
-        if (!_views.TryGetValue("youtube", out var v) || v.CoreWebView2 is not { } core || _youTubeScript is null) return;
+        var script = id == "youtube" ? YouTube : $"(() => {{\n{Read("tv.js")}\n{Read(id + ".js")}\n}})();";
+        _screens[id] = await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.__vibecastSimple = {(_fullSites.Contains(id) ? "false" : "true")};\n{script}");
+    }
+
+    /// <summary>Chooses between the simple screen and a service's own pages, now and for later pages.</summary>
+    public async void SetSimple(string id, bool on)
+    {
+        if (on ? !_fullSites.Remove(id) : !_fullSites.Add(id)) return;
+        if (!_views.TryGetValue(id, out var v) || v.CoreWebView2 is not { } core || !_screens.TryGetValue(id, out var script)) return;
         try
         {
-            core.RemoveScriptToExecuteOnDocumentCreated(_youTubeScript);
-            await AddYouTube(core);
+            core.RemoveScriptToExecuteOnDocumentCreated(script);
+            await AddScreen(core, id);
             await core.ExecuteScriptAsync($"window.__vibecastTv?.enable({(on ? "true" : "false")})");
         }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
@@ -215,6 +218,7 @@ public sealed class WebHost : Grid
     private void Remove(string id)
     {
         if (_drawn.Remove(id, out var d)) d.TrySetResult();
+        _screens.Remove(id);
         if (!_views.Remove(id, out var v)) return;
         Children.Remove(v);
         v.Dispose();

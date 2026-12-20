@@ -88,8 +88,7 @@ public sealed class MainWindow : Window, IShell
         _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
         _web.KeyboardWanted += label => { if (_escape.IsOpen) return; Keyboard.Focus(this); _keyboard.Open(label); };
         _web.BackAtStart += GoHome;
-        _web.SetSimpleYouTube(Settings.SimpleYouTube);
-        _web.FullSiteWanted += ToggleYouTube;
+        _web.FullSiteWanted += () => { if (_web.App is { } a) ToggleSimple(a); };
         _web.Failed += why => { GoHome(); _home.ShowMessage("Can't open this app", why); };
         _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
         _video.DoubleClicked += ToggleFullscreen;
@@ -240,7 +239,7 @@ public sealed class MainWindow : Window, IShell
             _web.SetPaused(true);
             Keyboard.Focus(this);
             var list = new List<MenuItem> { new("Resume", () => { }), HomeItem, SwitchItem, new($"{app.Name} home", _web.GoHome), new("Reload the page", _web.Reload) };
-            if (app.Id == "youtube") list.Add(new(Settings.SimpleYouTube ? "Full YouTube website" : "Simple YouTube", ToggleYouTube));
+            if (app.HasSimple) list.Add(new(Settings.IsSimple(app.Id) ? $"Full {app.Name} website" : $"Simple {app.Name}", () => ToggleSimple(app)));
             if (HdrItem is { } hdr) list.Add(hdr);
             list.Add(ModeItem);
             list.Add(new("Exit VibeCast", Close, Then.Leave));
@@ -330,7 +329,7 @@ public sealed class MainWindow : Window, IShell
         Cursor = null;
         if (!app.HasHdr) Playback.RestoreHdr(Settings);
         else if (Settings.StreamingHdr) TurnHdrOn();
-        _web.SetSimpleYouTube(Settings.SimpleYouTube);
+        if (app.HasSimple) _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
         _web.Open(app, cover);
         if (cover)
         {
@@ -382,11 +381,11 @@ public sealed class MainWindow : Window, IShell
         }
     }
 
-    private void ToggleYouTube()
+    private void ToggleSimple(WebApp app)
     {
-        Settings.SimpleYouTube = !Settings.SimpleYouTube;
+        Settings.SetSimple(app.Id, !Settings.IsSimple(app.Id));
         Settings.Save();
-        _web.SetSimpleYouTube(Settings.SimpleYouTube);
+        _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
     }
 
     private void TurnHdrOn()

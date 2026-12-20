@@ -1,0 +1,147 @@
+// What the living-room screen shows for Crunchyroll: its catalogue as rows, with a description of the highlighted series, and its seasons.
+if (window === window.top && location.hostname === 'www.crunchyroll.com' && !window.__vibecastTv) {
+  // The page signs itself in to its own catalogue. This listens for that answer, and repeats the same request when it has run out.
+  let pass = null, again = null, arrived;
+  const first = new Promise(r => arrived = r);
+  const isToken = url => new URL(url, location.href).pathname === '/auth/v1/token';
+  const realFetch = window.fetch;
+  function keepPass(t) {
+    if (!t?.access_token) return;
+    pass = { token: t.access_token, account: t.account_id, until: Date.now() + (t.expires_in - 30) * 1000 };
+    arrived();
+  }
+  window.fetch = function (what, options) {
+    const answer = realFetch.apply(this, arguments);
+    try {
+      if (isToken(what?.url || what)) {
+        const copy = what instanceof Request ? null : [what, options];
+        answer.then(r => r.clone().json()).then(t => { if (copy) again = copy; keepPass(t); }).catch(() => {});
+      }
+    } catch { /* Not an address. The page finds out by itself. */ }
+    return answer;
+  };
+  const { open: realOpen, send: realSend, setRequestHeader: realHeader } = XMLHttpRequest.prototype, asked = new WeakMap();
+  XMLHttpRequest.prototype.open = function (method, url) {
+    try { if (isToken(url)) asked.set(this, { method, url: String(url), headers: {} }); } catch { /* As above. */ }
+    return realOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.setRequestHeader = function (k, v) {
+    const a = asked.get(this);
+    if (a) a.headers[k] = v;
+    return realHeader.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function (data) {
+    const a = asked.get(this);
+    if (a) this.addEventListener('load', () => {
+      try { keepPass(this.responseType === 'json' ? this.response : JSON.parse(this.responseText)); again = [a.url, { method: a.method, headers: a.headers, body: data }]; } catch { /* Refused. */ }
+    });
+    return realSend.apply(this, arguments);
+  };
+
+  async function ask(path, query = {}) {
+    if (!pass) await Promise.race([first, new Promise((_, no) => setTimeout(no, 12000, new Error('Crunchyroll did not start')))]);
+    if (Date.now() > pass.until && again) keepPass(await (await realFetch(...again)).json());
+    const r = await realFetch(`/content/v2/${path.replace('{account}', pass.account)}?${new URLSearchParams({ locale: navigator.language || 'en-US', ...query })}`, { headers: { authorization: 'Bearer ' + pass.token } });
+    if (!r.ok) throw new Error(`Crunchyroll answered ${r.status}`);
+    return r.json();
+  }
+
+  const picture = (o, width, ...kinds) => { for (const k of kinds) { const all = o.images?.[k]?.[0]; if (all) return (all.find(i => i.width >= width) || all.at(-1)).source; } };
+  function series(o) {
+    const m = o.series_metadata || o.movie_listing_metadata || {}, stars = o.rating?.average;
+    const title = o.title, words = o.description || m.extended_description || '';
+    return {
+      id: o.id, title, words, image: picture(o, 600, 'poster_wide', 'thumbnail'), wide: picture(o, 1600, 'poster_wide', 'thumbnail'),
+      about: [stars && `★ ${stars}`, m.series_launch_year, m.season_count && `${m.season_count} ${m.season_count === 1 ? 'season' : 'seasons'}`, m.maturity_ratings?.[0], m.tenant_categories?.slice(0, 2).join(', ')].filter(Boolean).join(' · '),
+      ...(o.type === 'series' ? { enter: 'series', arg: { id: o.id, title, words } } : { url: '/watch/' + o.id }),
+    };
+  }
+  function episode(o, named = true, more = {}) {
+    const m = o.episode_metadata || o, n = m.episode || m.episode_number, minutes = Math.round(m.duration_ms / 60000);
+    const about = [named && m.series_title, named && m.season_number && n ? `S${m.season_number} E${n}` : n && `Episode ${n}`].filter(Boolean).join(' · ');
+    return { id: o.id, title: o.title, words: o.description || '', about, image: picture(o, 600, 'thumbnail'), wide: picture(o, 1600, 'thumbnail'), length: minutes ? `${minutes} min` : '', url: '/watch/' + o.id, ...more };
+  }
+  const any = (o, more) => !o ? null : o.type === 'episode' || o.episode_metadata ? episode(o, true, more) : o.type === 'series' || o.type === 'movie_listing' ? { ...series(o), ...more } : null;
+
+  async function list(query, start = 0) {
+    const n = 30, a = await ask('discover/browse', { n, start, ...query });
+    // Every dub is an episode of its own. One of them is enough here.
+    const known = new Set(), once = o => { const m = o.episode_metadata, k = m ? `${m.series_id} ${m.season_number} ${m.episode}` : o.id; return !known.has(k) && known.add(k); };
+    return { items: (a.data || []).filter(once).map(o => any(o)), more: a.data?.length === n ? () => list(query, start + n) : null };
+  }
+  /** Lists that hold where the person stopped, beside the episode itself. */
+  const mine = async (path, query) => ({
+    items: ((await ask(path, query)).data || []).map(d => {
+      const seen = d.panel?.episode_metadata?.duration_ms ? d.playhead * 100000 / d.panel.episode_metadata.duration_ms : 0;
+      return any(d.panel, seen > 2 && !d.fully_watched ? { seen: Math.min(100, seen) } : {});
+    }),
+  });
+  const going = () => mine('discover/{account}/history', { n: 20 }), watchlist = () => mine('discover/{account}/watchlist', { n: 100, order: 'desc' });
+
+  const genres = [['Action', 'action'], ['Fantasy', 'fantasy'], ['Comedy', 'comedy'], ['Romance', 'romance'], ['Adventure', 'adventure'], ['Drama', 'drama'], ['Sci-fi', 'sci-fi'], ['Slice of life', 'slice of life'], ['Sports', 'sports'], ['Supernatural', 'supernatural'], ['Thriller', 'thriller']];
+  const film = () => [...document.querySelectorAll('video')].find(v => v.readyState > 0) || null;
+  const watched = () => location.pathname.match(/\/watch\/(\w+)/)?.[1];
+  let known = null; // The episode on screen.
+  async function now() {
+    if (known?.id !== watched()) known = (await ask('cms/objects/' + watched())).data?.[0] || null;
+    return known;
+  }
+
+  async function about({ openPanel }) {
+    openPanel('About', 'Loading…');
+    try {
+      const o = await now(), e = o && episode(o);
+      openPanel(o?.title || 'About', e ? [e.about, o.description, o.episode_metadata?.maturity_ratings?.join(', ')].filter(Boolean).join('\n\n') : 'Nothing is known about this one.');
+    } catch (e) { console.warn('VibeCast', e); openPanel('About', 'This did not load.'); }
+  }
+  async function episodes({ openPanel }) {
+    openPanel('Episodes', 'Loading…');
+    try {
+      const m = (await now())?.episode_metadata, all = m ? (await ask(`cms/seasons/${m.season_id}/episodes`)).data : [];
+      openPanel(m?.season_title || 'Episodes', all.map(o => ({ title: o.title, about: `Episode ${o.episode || o.episode_number}`, on: o.id === watched(), run: () => { location.href = '/watch/' + o.id; } })));
+    } catch (e) { console.warn('VibeCast', e); openPanel('Episodes', 'This did not load.'); }
+  }
+
+  vibecastScreen({
+    name: 'Crunchyroll', accent: '#FF5E00', described: true,
+    isHome: path => /^\/([a-z]{2}(-[a-z0-9]+)?\/)?(discover\/?)?$/i.test(path),
+    menu: [['watchlist', 'Watchlist', 'M6 4h12v16l-6-4.5L6 20z', true], ['simulcast', 'This season', 'M4 5v5h5M4.5 10a8 8 0 1 1-.4 4M12 8v5l3 2'], ['genres', 'Genres', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z']],
+    signedIn: () => !!pass?.account,
+    signInUrl: 'https://www.crunchyroll.com/login',
+    rows(screen, arg, { add, addRows }) {
+      const popular = more => list({ type: 'series', sort_by: 'popularity', ...more });
+      if (screen === 'home') {
+        add('Continue watching', async () => { await ask('discover/categories'); return pass.account ? going() : { items: [] }; });
+        add('Popular', () => popular());
+        add('New episodes', () => list({ type: 'episode', sort_by: 'newly_added' }));
+        add('My watchlist', () => pass?.account ? watchlist() : { items: [] });
+        add('This season', () => popular({ is_simulcast: true }));
+        add('New on Crunchyroll', () => list({ type: 'series', sort_by: 'newly_added' }));
+        for (const [name, id] of genres.slice(0, 6)) add(name, () => popular({ categories: id }));
+      }
+      if (screen === 'watchlist') addRows(watchlist(), 'My watchlist', 'More', 'And more');
+      if (screen === 'simulcast') addRows(popular({ is_simulcast: true }), 'This season', 'More', 'And more');
+      if (screen === 'genres') for (const [name, id] of genres) add(name, () => popular({ categories: id }));
+      if (screen === 'series') {
+        // The seasons are only known after asking, so each row waits for the same answer.
+        const seasons = ask(`cms/series/${arg.id}/seasons`).then(a => a.data || []);
+        seasons.catch(() => {});
+        for (let i = 0; i < 40; i++) add(`Season ${i + 1}`, async () => {
+          const s = (await seasons)[i];
+          return s ? { name: s.title, items: ((await ask(`cms/seasons/${s.id}/episodes`)).data || []).map(o => episode(o, false)) } : { items: [] };
+        });
+      }
+      if (screen === 'search') {
+        const found = ask('discover/search', { q: arg.query, n: 30, type: 'series,movie_listing,episode' });
+        found.catch(() => {});
+        for (const [name, type] of [['Series', 'series'], ['Films', 'movie_listing'], ['Episodes', 'episode']]) add(name, async () => ({ items: ((await found).data?.find(d => d.type === type)?.items || []).map(o => any(o)) }));
+      }
+    },
+    go: url => location.assign(url),
+    film,
+    /** The page asks for a sign-in or a subscription instead of playing. */
+    blocked: () => /\/(login|register|premium)/.test(location.pathname) || (document.readyState === 'complete' && !document.querySelector('video') && !!document.querySelector('[data-t="upsell-btn"], [data-t="player-upsell"], [class*="upsell-overlay"]')),
+    about: () => { const e = known?.id === watched() && episode(known); now().catch(() => {}); return { title: e ? e.title : document.title.replace(/ - Watch on Crunchyroll$/, ''), by: e ? e.about : '' }; },
+    buttons: tools => [['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)]],
+  });
+}

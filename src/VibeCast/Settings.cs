@@ -21,6 +21,17 @@ public sealed class Settings
     public bool StreamingHdr { get; set; }
     /// <summary>Large pictures and previews for YouTube, in place of its own pages.</summary>
     public bool SimpleYouTube { get; set; } = true;
+    /// <summary>The same for the other services that have such a screen.</summary>
+    public bool SimpleTwitch { get; set; } = true;
+    public bool SimpleCrunchyroll { get; set; } = true;
+
+    public bool IsSimple(string app) => app switch { "youtube" => SimpleYouTube, "twitch" => SimpleTwitch, "crunchyroll" => SimpleCrunchyroll, _ => false };
+    public void SetSimple(string app, bool on)
+    {
+        if (app == "youtube") SimpleYouTube = on;
+        else if (app == "twitch") SimpleTwitch = on;
+        else if (app == "crunchyroll") SimpleCrunchyroll = on;
+    }
     public bool MatchRefreshRate { get; set; }
     public bool HardwareDecoding { get; set; } = true;
     /// <summary>Quiet sounds while moving through the menus.</summary>

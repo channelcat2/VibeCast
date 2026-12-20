@@ -24,6 +24,9 @@
     <EmbeddedResource Include="remote.js" LogicalName="remote.js" />
     <EmbeddedResource Include="youtube.js" LogicalName="youtube.js" />
     <EmbeddedResource Include="watch.js" LogicalName="watch.js" />
+    <EmbeddedResource Include="tv.js" LogicalName="tv.js" />
+    <EmbeddedResource Include="twitch.js" LogicalName="twitch.js" />
+    <EmbeddedResource Include="crunchyroll.js" LogicalName="crunchyroll.js" />
     <EmbeddedResource Include="preview.html" LogicalName="preview.html" />
     <ProjectReference Include="..\VibeCast.Core\VibeCast.Core.csproj" />
   </ItemGroup>
