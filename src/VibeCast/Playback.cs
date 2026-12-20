@@ -305,6 +305,7 @@ public sealed class Playback
     {
         if (!_started) return;
         _seekTarget = 0;
+        _marker = _passed = null; // An intro at the start is offered again.
         ApplySeek();
         SetPaused(false);
         ShowBar();
@@ -497,7 +498,8 @@ public sealed class Playback
             case Nav.Down: ShowBar(); FocusButtons(true); break;
             case Nav.Menu: OpenMenu(); break;
             case Nav.Next: Jump(1); break;
-            case Nav.Previous: Jump(-1); break;
+            // As on most players: Previous starts this one over, and a second press soon after goes to the one before.
+            case Nav.Previous: if (Position > 10_000) StartAgain(); else Jump(-1); break;
             case Nav.Back when _bar.IsVisible && _started && !_paused: HideBar(); break;
             case Nav.Back or Nav.Stop: _ = Stop(); break;
         }
@@ -674,10 +676,10 @@ public sealed class Playback
         _subButton = null;
         var subtitles = SubtitleChoices().Count > 0;
         if (subtitles) _subButton = _buttons.Add(SubtitleLabel, ToggleSubtitles, 21);
+        _buttons.Add("Start over", StartAgain, 21); // Down, then one to the side.
         _pauseButton = _buttons.Add("Pause", () => SetPaused(!_paused), 21);
         _buttons.Add("Description", OpenAbout, 21);
         if (_pictured) _buttons.Add(subtitles ? "Audio and subtitles" : "Audio", OpenMenu, 21);
-        _buttons.Add("From the start", StartAgain, 21);
         if (IsEpisode) _buttons.Add("Next episode", () => Jump(1), 21);
         _buttons.Focus(index);
     }

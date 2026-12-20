@@ -563,6 +563,7 @@ public sealed class WebHost : Grid
             case Nav.Pause or Nav.Stop: Run("window.__vibecast?.toggle(false)"); break;
             case Nav.Forward: Press("ArrowRight", 0x27); break;
             case Nav.Rewind: Press("ArrowLeft", 0x25); break;
+            case Nav.Previous: Run("window.__vibecast?.restart()"); break;
         }
     }
 

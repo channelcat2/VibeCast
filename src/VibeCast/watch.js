@@ -138,7 +138,7 @@
     about: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 11v5.5M12 7.5v.01',
     comments: 'M4 4h16v12H11l-5 4.5V16H4zM8 8.5h8M8 11.8h5',
     chapters: 'M4 6h.01M8.5 6H20M4 12h.01M8.5 12H20M4 18h.01M8.5 18H20',
-    next: 'M5 5l9 7l-9 7zM18.5 5v14',
+    next: 'M5 5l9 7l-9 7zM18.5 5v14', restart: 'M4 12a8 8 0 1 0 2.4-5.7M4 4.5v5h5',
     settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6',
     like: 'M7 11v9H4v-9zM7 11l4-8c2 0 2.500 1.500 2 3l-.5 3H19l1.500 2l-2 8l-1.500 1H7',
     dislike: 'M7 13V4H4v9zM7 13l4 8c2 0 2.500-1.500 2-3l-.5-3H19l1.500-2l-2-8l-1.500-1H7',
@@ -267,10 +267,11 @@
     return b;
   }
   addButton('subtitles', toggleSubtitles);
+  addButton('restart', () => restart()).label.textContent = 'Start over';
   for (const id of ['like', 'dislike']) addButton(id, () => rate(id)).e.classList.add('rate');
   for (const id in names) addButton(id, () => openPanel(id));
   under.append(time);
-  const has = id => id !== 'chapters' || !!current?.info?.chapters.length;
+  const has = id => id === 'restart' ? !isLive() : id !== 'chapters' || !!current?.info?.chapters.length;
   const shown = () => buttons.filter(b => has(b.id));
 
   /** Over the film only while there is something to show, so a playing film keeps the screen to itself. */
@@ -345,7 +346,7 @@
     s.e.classList.toggle('lit', on);
     s.e.classList.toggle('off', !any);
     for (const b of buttons) if (b.id === 'like' || b.id === 'dislike') b.e.classList.toggle('lit', rated(b.id));
-    buttons[1].label.textContent = i?.rated || '';
+    buttons.find(b => b.id === 'like').label.textContent = i?.rated || '';
     if (mode === 'panel') placeFilm();
     paintTime();
   }
@@ -423,6 +424,13 @@
     if (!all.length) { seekTo(at + sign * 60); return; }
     const to = sign > 0 ? all.find(c => c.at > at + 1) : all.findLast(c => c.at < at - 4);
     if (to || sign < 0) seekTo(to?.at ?? 0);
+  }
+  /** Back to the very beginning, playing. Live videos have none. */
+  function restart() {
+    if (isLive()) return false;
+    seekTo(0);
+    if (film()?.paused) player().playVideo();
+    return true;
   }
   function togglePlay() {
     if (film()?.paused) player().playVideo(); else player().pauseVideo();
@@ -750,6 +758,7 @@
     e.stopImmediatePropagation();
   }, true);
 
+  addEventListener('vibecast', e => { if (e.detail === 'restart' && !e.defaultPrevented && active() && restart()) e.preventDefault(); });
   // Back leaves a list, then the panel or the bar, then the film.
   addEventListener('vibecast', e => {
     if (e.detail !== 'back' || e.defaultPrevented || !mode || !active()) return;

@@ -31,7 +31,7 @@ function vibecastScreen(service) {
     signin: 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6', site: 'M3 5h18v14H3zM3 9h18M6 7h.01', heart: 'M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z',
     grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', subtitles: 'M3 5h18v14H3zM7 12h4M14 12h3M7 15.5h7M17 15.5h.01',
     about: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 11v5.5M12 7.5v.01', chat: 'M4 4h16v12H11l-5 4.5V16H4zM8 8.5h8M8 11.8h5', episodes: 'M4 6h.01M8.5 6H20M4 12h.01M8.5 12H20M4 18h.01M8.5 18H20',
-    play: 'M7 4l13 8l-13 8z',
+    play: 'M7 4l13 8l-13 8z', restart: 'M4 12a8 8 0 1 0 2.4-5.7M4 4.5v5h5',
     quality: 'M4 20v-6M10 20V9M16 20v-9M21 20V4',
     audio: 'M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11',
     settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6', controls: 'M3 5h18v14H3zM10 9l5 3l-5 3z',
@@ -803,7 +803,10 @@ function vibecastScreen(service) {
   function openBar() {
     if (mode === 'panel') { leavePanel?.(); leavePanel = null; entries = []; }
     unseek();
-    buttons = [...service.buttons(tools), ['controls', "Player's own buttons", () => { leaveFilm(); site = performance.now() + 500; window.__vibecast?.controls(); }]]
+    const own = service.buttons(tools);
+    // Starting over is one press down and one to the side from the film, beside the first button.
+    if (service.seek || service.restart) own.splice(1, 0, ['restart', 'Start over', startOver]);
+    buttons = [...own, ['controls', "Player's own buttons", () => { leaveFilm(); site = performance.now() + 500; window.__vibecast?.controls(); }]]
       .map(([i, label, run]) => ({ run, e: el('div', 'button', icon(icons[i]), label) }));
     underBar.replaceChildren(...buttons.map(b => b.e));
     const tell = () => { const a = service.about(); if (name.textContent !== (a.title || '')) name.textContent = a.title || ''; if (by.textContent !== (a.by || '')) by.textContent = a.by || ''; }; // Some of it arrives later.
@@ -928,6 +931,23 @@ function vibecastScreen(service) {
       seekSpot.classList.add('pictured');
     }, () => {});
   }
+  /** Back to the very beginning, playing. The timeline shows where that is. */
+  function startOver() {
+    leaveFilm();
+    if (service.seek) {
+      clearTimeout(seekSettle);
+      target = 0;
+      service.seek.to(sentTo = 0);
+      seekSettle = setTimeout(() => { target = null; if (seekLine.classList.contains('in')) paintSeek(); }, 1000);
+      bare(true);
+      paintSeek();
+    } else {
+      service.restart();
+      say('From the start');
+    }
+    const v = service.film();
+    if (v?.paused) window.__vibecast?.toggle(true);
+  }
   addEventListener('pointermove', e => { if (e.isTrusted && (e.movementX || e.movementY)) unseek(); }, { capture: true, passive: true });
   /** Left and Right over a film, before the site's own player hears them. */
   addEventListener('keydown', e => {
@@ -969,6 +989,7 @@ function vibecastScreen(service) {
     const what = e.detail;
     if (!isOver()) {
       if (what === 'wake') check();
+      if (what === 'restart' && (service.seek || service.restart) && filmOn() && !service.blocked?.()) { startOver(); e.preventDefault(); }
       if (what === 'back' && mode) { if (mode === 'panel') openBar(); else leaveFilm(); e.preventDefault(); }
       return;
     }
