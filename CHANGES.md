@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Netflix's player has a Quality button. It shows the real resolution, HDR, sound format and what limits them
 
 ## 0.1.38
 - Crunchyroll videos start several seconds sooner, most of all the first one after opening it

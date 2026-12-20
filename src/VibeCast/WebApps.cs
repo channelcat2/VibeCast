@@ -465,6 +465,14 @@ public sealed class WebHost : Grid
             if (app is not null && source?.StartsWith($"https://www.{app}.com/", StringComparison.Ordinal) == true) _shelf.Take(app, doc.RootElement, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             return;
         }
+        if (kind.GetString() == "quality")
+        {
+            // What Netflix sends to this PC, without which film it was. Only the last one is kept.
+            if (app == "netflix" && source?.StartsWith("https://www.netflix.com/", StringComparison.Ordinal) == true && doc.RootElement.TryGetProperty("label", out var q) && q.ValueKind == JsonValueKind.String && q.GetString() is { Length: < 3000 } said)
+                try { File.WriteAllText(Path.Combine(Settings.Folder, "netflix-quality.txt"), $"{DateTime.Now:u}\n{said}\n"); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.WriteLine(e); }
+            return;
+        }
         if (View != view) return;
         switch (kind.GetString())
         {

@@ -243,6 +243,71 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     } catch (x) { console.warn('VibeCast', x); openPanel('Episodes', 'This did not load.'); }
   }
 
+  // ---- What Netflix really sends ----
+
+  /** Netflix's own statistics, which its player shows on Ctrl+Alt+Shift+D. They are read out of sight, and left alone when somebody has them open. */
+  async function statistics() {
+    const box = () => document.querySelector('.player-info textarea');
+    const press = () => {
+      for (const type of ['keydown', 'keyup']) {
+        const e = new KeyboardEvent(type, { key: 'D', code: 'KeyD', ctrlKey: true, altKey: true, shiftKey: true, bubbles: true, cancelable: true });
+        for (const n of ['keyCode', 'which']) Object.defineProperty(e, n, { get: () => 68 });
+        document.dispatchEvent(e);
+      }
+    };
+    if (box()) return box().value;
+    const hide = document.createElement('style');
+    hide.textContent = '.player-info { visibility: hidden !important }';
+    document.head.append(hide);
+    try {
+      press();
+      for (let i = 0; i < 30 && !/Playing bitrate/.test(box()?.value || ''); i++) await new Promise(r => setTimeout(r, 100));
+      const text = box()?.value || '';
+      if (box()) press();
+      return text;
+    } finally { setTimeout(() => hide.remove(), 300); }
+  }
+  /** Whether this PC may decode protected films in its graphics chip, which Netflix asks for above 1080p. */
+  const hardware = async () => {
+    for (const [system, robustness] of [['com.microsoft.playready.recommendation.3000', ''], ['com.microsoft.playready.recommendation', '3000'], ['com.microsoft.playready', '3000']]) {
+      try {
+        await navigator.requestMediaKeySystemAccess(system, [{ initDataTypes: ['cenc'], videoCapabilities: [{ contentType: 'video/mp4; codecs="hvc1.2.4.L153.B0"', robustness }] }]);
+        return `yes (${system.replace('com.microsoft.', '')}${robustness && ' ' + robustness})`;
+      } catch { /* The next one. */ }
+    }
+    return 'no';
+  };
+  async function quality() {
+    const text = await statistics(), v = document.querySelector('[data-uia="player"] video, .watch-video video') || document.querySelector('video');
+    if (!text) return null;
+    const line = n => text.match(new RegExp(`^${n}: *(.*)$`, 'm'))?.[1].trim() || '', codec = t => t.match(/codecs=(.*)$/)?.[1].trim() || t;
+    const link = await Promise.race([v?.mediaKeys?.getStatusForPolicy?.({ minHdcpVersion: '2.2' }).catch(e => e.name) ?? 'unknown', new Promise(r => setTimeout(r, 3000, 'no answer'))]);
+    return {
+      Picture: v ? `${v.videoWidth} × ${v.videoHeight}` : '', 'Picture format': codec(line('Video Track')), HDR: line('HDR support'),
+      'Bit rate, sound / picture': line('Playing bitrate \\(a/v\\)'), 'Sound format': codec(line('Audio Track')), Channels: line('Audio Track').match(/Channels: ([^,]*)/)?.[1] || '',
+      Protection: line('KeySystem').replace(/^com\./, ''), 'Hardware protection': await hardware(), 'HDCP 2.2 on the screen': link === 'usable' ? 'yes' : `no (${link})`,
+      'Screen in HDR': matchMedia('(dynamic-range: high)').matches ? 'yes' : 'no', 'Dropped frames': `${line('Total Dropped Frames')} of ${line('Total Frames')}`, Connection: line('Throughput'),
+    };
+  }
+  const note = q => q && send('quality', { label: Object.entries(q).map(([k, v]) => `${k}: ${v}`).join('\n') });
+  async function showQuality({ openPanel }) {
+    openPanel('Quality', 'Loading…');
+    try {
+      const q = await quality();
+      note(q);
+      openPanel('Quality', q ? Object.entries(q).filter(e => e[1]).map(([k, v]) => `${k}\n${v}`).join('\n\n') : 'Netflix does not show its statistics at the moment.');
+    } catch (x) { console.warn('VibeCast', x); openPanel('Quality', 'This did not load.'); }
+  }
+  // Written down once for each film, when its quality has had time to rise, so that a problem can be looked into later.
+  let noted, played = 0;
+  setInterval(() => {
+    const v = watched() && document.querySelector('video');
+    if (!v || v.paused || noted === watched()) { if (!v) played = 0; return; }
+    if ((played += 5) < 60) return;
+    (noted = watched(), played = 0);
+    quality().then(note).catch(x => console.warn('VibeCast', x));
+  }, 5000);
+
   // ---- The screen ----
 
   // "Who's watching?" can take the place of the home page, at the same address. It must stay in sight.
@@ -315,7 +380,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       const s = v && v.seasons?.find(s => s.episodes.some(e => (e.episodeId || e.id) === id)), e = s && s.episodes.find(e => (e.episodeId || e.id) === id);
       return { title: v ? v.title : '', by: e ? [v.seasons.length > 1 && s.longName, numbered(e)].filter(Boolean).join(' · ') : '' };
     },
-    buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ['audio', 'Audio', () => sound(tools)], ['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)]],
+    buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ['audio', 'Audio', () => sound(tools)], ['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)], ['quality', 'Quality', () => showQuality(tools)]],
   });
   // A profile chosen in the side menu is picked here. One with a PIN then asks for it.
   let picked;
