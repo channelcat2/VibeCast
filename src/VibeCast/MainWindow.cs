@@ -1027,7 +1027,15 @@ public sealed class MainWindow : Window, IShell
             Watch(new WebPlace("youtube", v, title, "", null, 0, 0, 0));
             return null;
         }
-        if (WebApp.All.FirstOrDefault(a => Domain(new Uri(a.Home).Host) == Domain(host)) is { } app)
+        // JustWatch sends Prime Video's titles through Amazon's own address, which Prime Video's page also takes.
+        if (host == "watch.amazon.com" && u.AbsolutePath == "/detail" && System.Web.HttpUtility.ParseQueryString(u.Query)["gti"] is { Length: < 100 } gti
+            && gti.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-') && WebApp.All.FirstOrDefault(a => a.Id == "prime") is { } prime)
+        {
+            SwitchTo(prime, null, "https://www.primevideo.com/detail?gti=" + gti);
+            return null;
+        }
+        // YouTube TV is a service of its own, not YouTube.
+        if (host != "tv.youtube.com" && WebApp.All.FirstOrDefault(a => Domain(new Uri(a.Home).Host) == Domain(host)) is { } app)
         {
             SwitchTo(app, null, u.AbsoluteUri);
             return null;

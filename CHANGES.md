@@ -7,6 +7,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Crunchyroll's player bar has an Audio button that swaps between Japanese and English, carrying on at the same spot
 - Crunchyroll's player bar has a Subtitles button that turns them on or off
 - Crunchyroll keeps the language you last chose for each series, and the subtitle choice for each language
+- Choosing Disney+, Hulu, HBO Max or Prime Video for a film in the search opens its page in VibeCast, not the web browser
 
 ## 0.1.52
 - Search at the top of the home page finds films, series and YouTube videos together, typed with the remote or a keyboard
