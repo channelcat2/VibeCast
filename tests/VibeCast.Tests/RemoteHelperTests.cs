@@ -67,6 +67,31 @@ public class RemoteHelperTests
         Assert.Equal(["found 010 1", "hidden 010", "button 010 07"], _said);
     }
 
+    [Fact]
+    public void Tells_the_next_VibeCast_which_remotes_it_follows()
+    {
+        Got(2, Begun("10-00", "01-02-03-04-05-06"));
+        Assert.Empty(_packets.Followed());
+        _packets.Expect(0x3B, 0x48, 900, "0a0b");
+        Got(3, Caps);
+        Assert.Equal(["found 010 1 0a0b"], _packets.Followed());
+        Got(2, Ended, 2000);
+        Assert.Empty(_packets.Followed());
+        Got(2, Begun("11-00", "01-02-03-04-05-06"), 3000);
+        Assert.Equal(["found 011 1 0a0b"], _packets.Followed());
+        _packets.Forget();
+        Assert.Empty(_packets.Followed());
+    }
+
+    [Fact]
+    public void Greeting_a_remote_that_is_followed_keeps_its_number()
+    {
+        Greet();
+        Greet();
+        Assert.Equal(["found 010 1"], _packets.Followed());
+        Assert.Equal(["found 010 1", "found 010 1"], _said);
+    }
+
     private const string Ended = "05-04-00-10-00-08";
     private static string Begun(string connection, string address) => $"3E-13-01-00-{connection}-00-00-{address}-18-00-00-00-48-00-00";
 

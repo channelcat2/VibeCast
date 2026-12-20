@@ -13,16 +13,17 @@ using System.Threading;
 
 namespace VibeCast.RemoteHelper;
 
-/// <summary>Talks to VibeCast, one short line at a time. Windows' Bluetooth is only listened to while VibeCast is there.</summary>
+/// <summary>Talks to VibeCast, one short line at a time. Windows' Bluetooth is only listened to while VibeCast is there, and for a moment after, because it may be restarting into a new version.</summary>
 public sealed class Server
 {
     /// <summary>Goes up when the lines change. VibeCast then offers to replace an older helper.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
     public const string Pipe = "VibeCast.Remote";
-    private const int MostClients = 4, LongestLine = 100;
+    private const int MostClients = 4, LongestLine = 100, LingerMs = 120000;
 
     private readonly SecurityIdentifier _user;
-    private readonly object _lock = new();
+    private readonly object _lock = new(), _changing = new(); // The second while listening begins or ends. Never taken inside the others.
+    private readonly Timer _leaving;
     private readonly List<BlockingCollection<string>> _clients = new();
     private readonly Packets _packets;
     private readonly Func<Action<byte, byte[]>, Func<bool>, IDisposable> _listen;
@@ -33,6 +34,7 @@ public sealed class Server
     {
         (_user, _listen) = (user, listen);
         _packets = new Packets(Say);
+        _leaving = new Timer(_ => End());
     }
 
     private static long Now => System.Diagnostics.Stopwatch.GetTimestamp() * 1000 / System.Diagnostics.Stopwatch.Frequency;
@@ -42,9 +44,7 @@ public sealed class Server
     public void Stop()
     {
         _closed = true;
-        IDisposable? trace;
-        lock (_lock) (trace, _trace) = (_trace, null);
-        trace?.Dispose();
+        End();
     }
 
     private void Accept()
@@ -106,36 +106,50 @@ public sealed class Server
 
     private void Join(BlockingCollection<string> lines)
     {
-        lock (_lock)
+        lock (_changing)
         {
-            _clients.Add(lines);
+            _leaving.Change(Timeout.Infinite, Timeout.Infinite);
             if (_trace is null && !_closed)
                 try { _trace = _listen((kind, data) => { lock (_packets) _packets.Read(kind, data, Now); }, () => { lock (_packets) return _packets.Busy(Now); }); }
                 catch (Win32Exception e) { lines.TryAdd($"error {e.NativeErrorCode}"); return; }
-            lines.TryAdd("ready");
+            lock (_packets) // So that nothing is said between the two.
+            {
+                lines.TryAdd("ready");
+                foreach (var line in _packets.Followed()) lines.TryAdd(line);
+                lock (_lock) _clients.Add(lines);
+            }
         }
     }
 
     private void Leave(BlockingCollection<string> lines)
     {
-        IDisposable? trace = null;
-        lock (_lock)
+        lock (_changing)
         {
-            _clients.Remove(lines);
-            if (_clients.Count == 0) (trace, _trace) = (_trace, null);
+            bool last;
+            lock (_lock) last = _clients.Remove(lines) && _clients.Count == 0;
+            if (last && !_closed) _leaving.Change(LingerMs, Timeout.Infinite);
         }
-        if (trace is null) return;
-        trace.Dispose(); // Outside the lock, because it waits for the last packet, which may want to say something.
-        lock (_packets) _packets.Forget();
+    }
+
+    /// <summary>Nobody came back, or the service ends.</summary>
+    private void End()
+    {
+        lock (_changing)
+        {
+            lock (_lock) if (_clients.Count > 0 && !_closed) return; // Came back just now.
+            _trace?.Dispose(); // Waits for the last packet, which may want to say something.
+            _trace = null;
+            lock (_packets) _packets.Forget();
+        }
     }
 
     private void Obey(string line)
     {
-        // The only thing it can be asked: "remote 003B 0048", the range of attributes with the buttons of the remote that is about to be greeted.
+        // The only thing it can be asked: "remote 003B 0048 label", the range of attributes with the buttons of the remote that is about to be greeted, and a name to say back.
         var words = line.Split(' ');
-        if (words.Length != 3 || words[0] != "remote") return;
+        if (words.Length is not (3 or 4) || words[0] != "remote") return;
         if (!int.TryParse(words[1], NumberStyles.HexNumber, null, out var first) || !int.TryParse(words[2], NumberStyles.HexNumber, null, out var last) || first < 1 || last < first) return;
-        lock (_packets) _packets.Expect(first, last, Now);
+        lock (_packets) _packets.Expect(first, last, Now, words.Length > 3 ? words[3] : "");
     }
 
     private void Say(string line)

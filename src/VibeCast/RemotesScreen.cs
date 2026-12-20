@@ -122,8 +122,8 @@ public sealed class RemotesScreen : Screen
     private string AboutHelper() => !Helper.Installed
         ? "Windows throws away the button presses of many Chromecast remotes, while the microphone works. A small helper can read them. Only turn it on if your buttons do nothing.\n\n"
             + "It adds a Windows service and makes Windows show the content of Bluetooth messages in its internal log. While it is on, other programs that run as administrator could read along, "
-            + "also what you type on a Bluetooth keyboard. VibeCast only uses the remote's presses and saves nothing. Turning it off undoes all of it."
-        : Helper.Old ? "A better helper came with this version of VibeCast. It keeps the press that wakes the remote. Press OK to replace the old one. Windows asks for your permission."
+            + "also what you type on a Bluetooth keyboard. VibeCast only uses the remote's presses and saves nothing. The helper stops listening two minutes after VibeCast closes. Turning it off undoes all of it."
+        : Helper.Old ? "A better helper came with this version of VibeCast. It keeps the press that wakes the remote, and the buttons work at once after an update. Press OK to replace the old one. Windows asks for your permission."
         : Helper.NeedsRestart ? Replug + " Windows then starts to show the presses. After that, try the buttons."
         : "The helper reads the presses that Windows throws away. Press OK to turn it off.";
 

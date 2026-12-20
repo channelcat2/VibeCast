@@ -24,12 +24,19 @@ public sealed class Packets
     private int _first, _last;
     private long _asked = -PatienceMs - 1;
 
-    private sealed class Remote { public int Id, First, Last; public bool Hidden; }
+    private sealed class Remote { public int Id, First, Last; public bool Hidden; public string Label = ""; }
+    private string _label = "";
 
     public Packets(Action<string> say) => _say = say;
 
     /// <summary>VibeCast is about to greet a remote whose buttons are in this range of attributes. The answer tells which connection it has.</summary>
-    public void Expect(int first, int last, long now) => (_first, _last, _asked) = (first, last, now);
+    /// <param name="label">VibeCast's name for the remote. It is only said back, and never decides what is followed.</param>
+    public void Expect(int first, int last, long now, string label = "") => (_first, _last, _asked, _label) = (first, last, now, label);
+
+    /// <summary>The remotes that are followed now, for a VibeCast that has just started and would have to greet them again.</summary>
+    public IEnumerable<string> Followed() => _remotes.Select(r => Found(r.Key, r.Value)).ToList();
+
+    private static string Found(int connection, Remote remote) => $"found {connection:X3} {remote.Id} {remote.Label}".TrimEnd();
 
     /// <summary>There is a remote, or there may be one in a moment.</summary>
     public bool Busy(long now) => _remotes.Count > 0 || _known.Count > 0 || now - _asked <= PatienceMs;
@@ -61,7 +68,7 @@ public sealed class Packets
     {
         remote.Hidden = false;
         _remotes[connection] = remote;
-        _say($"found {connection:X3} {remote.Id}");
+        _say(Found(connection, remote));
     }
 
     private void Lose(int connection)
@@ -110,10 +117,10 @@ public sealed class Packets
         if (d[11] != 0x0B || !(d[12] == 1 && d[13] == 0 || d[12] == 0 && d[13] == 4)) return;
         _asked = now - PatienceMs - 1;
         _addresses.TryGetValue(connection, out var at);
-        if (at is null || !_known.TryGetValue(at, out var known)) known = new Remote { Id = ++_count };
-        (known.First, known.Last) = (_first, _last);
+        if ((at is null || !_known.TryGetValue(at, out var known)) && !_remotes.TryGetValue(connection, out known)) known = new Remote { Id = ++_count };
+        (known.First, known.Last, known.Label) = (_first, _last, _label);
         if (at is not null) _known[at] = known;
-        if (_remotes.ContainsKey(connection)) return;
+        if (_remotes.ContainsKey(connection)) { _say(Found(connection, known)); return; } // Whoever asked may not know yet.
         Follow(connection, known);
         foreach (var k in _kept.Where(k => k.Connection == connection && now - k.At <= KeepMs)) Press(connection, k.Value);
         _kept.RemoveAll(k => k.Connection == connection);

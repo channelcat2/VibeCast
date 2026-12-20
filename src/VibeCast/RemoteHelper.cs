@@ -15,13 +15,13 @@ namespace VibeCast;
 /// </summary>
 public sealed class RemoteHelper
 {
-    private const int Version = 2; // Version 1 works too, but loses the press that wakes a remote.
+    private const int Version = 3; // Older ones work too. 1 loses the press that wakes a remote, and 2 forgets the remote when VibeCast restarts.
     private const string Service = "VibeCastRemote", Pipe = "VibeCast.Remote", Program = "VibeCast.RemoteHelper.exe";
 
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     private CancellationTokenSource? _wanted;
     private NamedPipeClientStream? _pipe;
-    private bool _ready, _old, _busy;
+    private bool _ready, _old, _labels, _busy;
     private int _error;
 
     /// <summary>It is on this PC.</summary>
@@ -120,7 +120,7 @@ public sealed class RemoteHelper
 
     private async Task Stay(CancellationToken end)
     {
-        while (!end.IsCancellationRequested)
+        for (var tries = 1; !end.IsCancellationRequested; tries++)
         {
 #if DEBUG
             if (Installed || Dev.Size is not null)
@@ -137,8 +137,8 @@ public sealed class RemoteHelper
                 }
                 catch (Exception e) when (e is IOException or TimeoutException or UnauthorizedAccessException or ObjectDisposedException or OperationCanceledException or InvalidOperationException) { Debug.WriteLine(e.Message); }
             if (end.IsCancellationRequested) return;
-            if (_ready) { _ready = false; Said?.Invoke("gone"); Changed?.Invoke(); }
-            try { await Task.Delay(3000, end); } catch (OperationCanceledException) { return; }
+            if (_ready) { _ready = false; tries = 0; Said?.Invoke("gone"); Changed?.Invoke(); }
+            try { await Task.Delay(tries < 6 ? 400 : 3000, end); } catch (OperationCanceledException) { return; }
         }
     }
 
@@ -147,7 +147,10 @@ public sealed class RemoteHelper
         var words = line.Split(' ');
         switch (words[0])
         {
-            case "helper": _old = words.Length < 2 || !int.TryParse(words[1], out var v) || v < Version; break;
+            case "helper":
+                var version = words.Length > 1 && int.TryParse(words[1], out var v) ? v : 0;
+                (_old, _labels) = (version < Version, version >= 3);
+                break;
             case "ready": (_ready, _error) = (true, 0); break;
             case "error": _error = words.Length > 1 && int.TryParse(words[1], out var e) ? e : 1; _pipe?.Dispose(); break; // Tried again in a moment.
             case "hidden": NeedsRestart = true; break;
@@ -166,11 +169,11 @@ public sealed class RemoteHelper
         Changed?.Invoke();
     }
 
-    /// <summary>Tells it which attributes have the buttons of the remote that is greeted next.</summary>
-    public async Task Expect(int first, int last)
+    /// <summary>Tells it which attributes have the buttons of the remote that is greeted next. It says the label back with that remote, also to the next VibeCast.</summary>
+    public async Task Expect(int first, int last, string label)
     {
         if (_pipe is not { } pipe || !_ready) return;
-        try { await pipe.WriteAsync(Encoding.ASCII.GetBytes($"remote {first:X4} {last:X4}\n")); }
+        try { await pipe.WriteAsync(Encoding.ASCII.GetBytes($"remote {first:X4} {last:X4}{(_labels ? " " + label : "")}\n")); }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { Debug.WriteLine(e.Message); }
     }
 

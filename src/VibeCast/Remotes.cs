@@ -55,6 +55,7 @@ public sealed partial class Remotes
     private nint _window;
     private readonly Dictionary<string, Link> _tracedBefore = []; // By the helper's numbers for remotes, which last longer than a connection.
     private Link? _greeted;
+    private readonly Dictionary<string, string[]> _followed = []; // What the helper said about remotes that are not in the list yet, by label.
     private bool _closed;
 
     public IReadOnlyList<Remote> All => _all;
@@ -88,6 +89,7 @@ public sealed partial class Remotes
     public void Start(nint window)
     {
         _window = window;
+        Note($"looking for remotes, {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds:0.0} s after the start");
         Helper.Said += OnHelper;
         try
         {
@@ -144,7 +146,9 @@ public sealed partial class Remotes
             var remote = new Remote(id, device.Name is { Length: > 0 } n ? n : "Remote", device.BluetoothAddress);
             _all.Add(remote);
             if (_links.Count == 0) { ListenToWindows(true); Helper.Connect(); }
-            _links[id] = new Link(this, remote, device);
+            var link = _links[id] = new Link(this, remote, device);
+            Note($"there is a remote, {(remote.Connected ? "connected" : "not connected")}");
+            if (_followed.Remove(link.Label, out var words)) Trace(link, words);
             Changed?.Invoke();
         }
         catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); device?.Dispose(); }
@@ -282,19 +286,23 @@ public sealed partial class Remotes
     private void OnHelper(string line)
     {
         if (_closed) return;
-        Note("helper: " + line);
         var words = line.Split(' ');
+        Note("helper: " + string.Join(' ', words.Take(3))); // The rest is the remote's address.
         switch (words[0])
         {
             case "ready": foreach (var l in _links.Values) l.Greet(); break;
-            case "gone": foreach (var l in _traced.Values) Report(l, null, false); _traced.Clear(); _tracedBefore.Clear(); break;
+            case "gone": foreach (var l in _traced.Values) Report(l, null, false); _traced.Clear(); _tracedBefore.Clear(); _followed.Clear(); break;
             case "found" when words.Length >= 2:
+                if (words.Length > 3) // It may be one that was greeted before VibeCast restarted.
+                {
+                    if (_links.Values.FirstOrDefault(l => l.Label == words[3]) is { } named) Trace(named, words); else _followed[words[3]] = words;
+                    break;
+                }
                 var before = words.Length > 2 ? _tracedBefore.GetValueOrDefault(words[2]) : null;
                 if ((before ?? _greeted) is not { } found) break;
-                Untrace(found);
-                _traced[words[1]] = found;
-                if (words.Length > 2) _tracedBefore[words[2]] = found;
+                Trace(found, words);
                 break;
+            case "lost" when words.Length == 2 && _followed.FirstOrDefault(f => f.Value[1] == words[1]).Key is { } label: _followed.Remove(label); break;
             case "lost" when words.Length == 2 && _traced.Remove(words[1], out var lost): Report(lost, null, false); break;
             case "button" when words.Length == 3 && _traced.TryGetValue(words[1], out var link):
                 byte[] bytes;
@@ -302,6 +310,14 @@ public sealed partial class Remotes
                 if (RemoteButtons.TryRead(bytes, out var button)) Report(link, button, false);
                 break;
         }
+    }
+
+    /// <summary>The helper follows this remote, as it said in these words.</summary>
+    private void Trace(Link link, string[] words)
+    {
+        Untrace(link);
+        _traced[words[1]] = link;
+        if (words.Length > 2) _tracedBefore[words[2]] = link;
     }
 
     private void Untrace(Link link) { foreach (var (number, l) in _traced.ToList()) if (l == link) _traced.Remove(number); }
@@ -395,7 +411,7 @@ public sealed partial class Remotes
         Helper.Said += async line =>
         {
             Heard2 += line + "\n";
-            if (line == "ready") await Helper.Expect(0x3B, 0x48);
+            if (line == "ready") await Helper.Expect(0x3B, 0x48, "0123");
             if (line.Split(' ') is not ["button", _, var hex] || !RemoteButtons.TryRead(Convert.FromHexString(hex), out var b)) return;
             if (held is { } old) Button?.Invoke(old, false, false);
             if ((held = b) is { } now) Button?.Invoke(now, true, false);
@@ -418,6 +434,8 @@ public sealed partial class Remotes
     {
         public Remote Remote { get; }
         public RemoteVoice Voice { get; }
+        /// <summary>The remote's name between VibeCast and the helper, also after a restart.</summary>
+        public string Label => Remote.Address.ToString("x12");
         public RemoteButton? Held { get; set; }
         public bool WindowsDelivers { get; set; }
 
@@ -483,14 +501,16 @@ public sealed partial class Remotes
             {
                 for (var attempt = 0; attempt < 5; attempt++)
                 {
-                    if (attempt > 0) await Task.Delay(1000 << attempt);
+                    if (attempt > 0) await Task.Delay(attempt switch { 1 => 300, 2 => 1000, 3 => 3000, _ => 8000 });
                     if (_closed || !Remote.Connected) return;
                     try
                     {
                         if (!_done) _done = await Subscribe(attempt > 0 ? BluetoothCacheMode.Uncached : BluetoothCacheMode.Cached);
                         if (_closed) return;
                         if (!_done) continue;
-                        if (_owner.Helper.Ready) Greet(); else if (_command is not null) Voice.Hello();
+                        if (!_owner.Helper.Ready) { if (_command is not null) Voice.Hello(); }
+                        else if (_answered != _connection || !_owner._traced.ContainsValue(this)) Greet();
+                        _owner.Note("set up");
                         ReadBattery();
                         return;
                     }
@@ -526,6 +546,7 @@ public sealed partial class Remotes
 
         private bool _greeting, _noKeys;
         private int _connection; // Counts how often it came back.
+        private int _answered = -1; // The connection on which it answered the last greeting.
         /// <summary>
         /// Says hello to the microphone while the helper watches. The answer shows it which connection is this remote's, and no other device answers like that.
         /// </summary>
@@ -543,7 +564,7 @@ public sealed partial class Remotes
                     if (_owner._greeted is { } other && other != this && other._greeting) { await Task.Delay(1500); continue; } // One at a time.
                     if (!Voice.Waiting)
                     {
-                        if (_keys.First > 0) { _owner._greeted = this; await _owner.Helper.Expect(_keys.First, _keys.Last); }
+                        if (_keys.First > 0) { _owner._greeted = this; await _owner.Helper.Expect(_keys.First, _keys.Last, Label); }
                         Voice.Hello();
                         if (_noKeys = _keys.First == 0) return;
                     }
@@ -551,7 +572,8 @@ public sealed partial class Remotes
                     for (var i = 0; i < 10 && connection == _connection; i++)
                     {
                         await Task.Delay(i < 5 ? 60 : 240);
-                        if (connection == _connection && _owner._traced.ContainsValue(this) && Voice.Version > 0 || !_owner.Helper.Ready) return;
+                        if (connection == _connection && _owner._traced.ContainsValue(this) && Voice.Version > 0) { _answered = connection; return; }
+                        if (!_owner.Helper.Ready) return;
                     }
                 }
             }
@@ -583,8 +605,12 @@ public sealed partial class Remotes
                 var parts = (await voice.Services[0].GetCharacteristicsAsync(mode)).Characteristics;
                 GattCharacteristic? Part(Guid id) => parts.FirstOrDefault(c => c.Uuid == id);
                 if (Part(VoiceCommand) is { } command && Part(VoiceSound) is { } sound && Part(VoiceControl) is { } control
-                    && await Listen(control, b => { _owner.Note("microphone: " + Convert.ToHexString(b)); Voice.OnControl(b, Environment.TickCount64); if (Voice.Waiting) _clock.Start(); })
-                    && await Listen(sound, b => { _owner._sounds++; Voice.OnSound(b, Environment.TickCount64); })) (_command, Remote.HasVoice) = (command, true);
+                    && await Listen(control, b => { _owner.Note("microphone: " + Convert.ToHexString(b)); Voice.OnControl(b, Environment.TickCount64); if (Voice.Waiting) _clock.Start(); }))
+                {
+                    _command = command;
+                    if (_owner.Helper.Ready) Greet(); // The buttons need no more than this, and each of the steps below takes the remote a while.
+                    if (await Listen(sound, b => { _owner._sounds++; Voice.OnSound(b, Environment.TickCount64); })) Remote.HasVoice = true; else _command = null;
+                }
             }
             else if (voice.Status == GattCommunicationStatus.Success && mode == BluetoothCacheMode.Uncached) Remote.HasVoice = false;
 

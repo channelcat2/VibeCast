@@ -19,6 +19,9 @@ public sealed partial class Remotes
     private const int MostNotes = 400;
     private readonly List<string> _notes = [];
     private readonly Stopwatch _noting = new();
+    private const int MostFirst = 80, FirstSeconds = 60;
+    private readonly List<string> _first = []; // From the first minute, to see what keeps the buttons waiting after a start.
+    private readonly Stopwatch _since = Stopwatch.StartNew();
     private CancellationTokenSource? _examining;
     private int _sounds;
 
@@ -27,6 +30,7 @@ public sealed partial class Remotes
 
     private void Note(string what)
     {
+        if (_first.Count < MostFirst && _since.Elapsed.TotalSeconds < FirstSeconds) _first.Add($"{_since.Elapsed.TotalSeconds,7:0.00} {what}");
         if (_examining is null || _notes.Count >= MostNotes) return;
         _notes.Add($"{_noting.Elapsed.TotalSeconds,7:0.00} {what}");
     }
@@ -54,6 +58,8 @@ public sealed partial class Remotes
     public string Report() => $"""
         VibeCast {Updates.Version}, Windows {Environment.OSVersion.Version}
         {string.Join(Environment.NewLine, _notes)}
+        The first minute after the start:
+        {string.Join(Environment.NewLine, _first)}
         """;
 
     private async Task Examine(Link link, CancellationToken end)
