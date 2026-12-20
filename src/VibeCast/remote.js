@@ -33,9 +33,12 @@
   // The page already covers the window, so when the browser refuses real full screen, the player can be laid over its page instead.
   let filled = null;
   const full = () => document.fullscreenElement || (filled?.isConnected && filled.matches(':popover-open') ? filled : null);
+  const playerBox = () => document.querySelector('#movie_player, .video-player__container, [class*="video-player-wrapper"]') || mainVideo()?.parentElement;
+  /** YouTube makes its whole page full screen. Pressed too early, the page does, but the player stays small in it. */
+  const covered = () => !!full() && (full() !== document.documentElement || area(playerBox()) > innerWidth * innerHeight * 0.9);
   function fill() {
-    const e = document.querySelector('#movie_player, .video-player__container, [class*="video-player-wrapper"]') || mainVideo()?.parentElement;
-    if (!e || full() || !watchPage()) return;
+    const e = playerBox();
+    if (!e || covered() || !watchPage()) return;
     filled = e;
     e.dataset.vibecastStyle = e.getAttribute('style') || '';
     e.setAttribute('popover', 'manual');
@@ -369,7 +372,7 @@
         if (close) { close.click(); return; }
       }
       unfill();
-      send('back');
+      if (!window.__vibecastTv?.leave()) send('back');
     },
     fullscreen() {
       if (full()) return;
@@ -393,13 +396,21 @@
   // Opening a video fills the screen, once for each video, so leaving full screen on purpose is respected.
   if (top) addEventListener('playing', check, true);
   if (top) addEventListener('timeupdate', check, true);
+  const idOf = () => location.pathname + (new URLSearchParams(location.search).get('v') || '');
+  /** A page that is still starting ignores its own button, so this asks again, and in the end fills the window without it. */
+  function askFull(id, tries = 3) {
+    if (covered() || idOf() !== id) return;
+    if (!tries || full()) { fill(); return; }
+    send('fullscreen');
+    setTimeout(askFull, 500, id, tries - 1);
+  }
   function check() {
-    const id = location.pathname + (new URLSearchParams(location.search).get('v') || '');
+    const id = idOf();
     if (filled && !watchPage()) unfill();
     if (asked === id || !watchPage()) return;
     const v = mainVideo();
     if (!v || v.paused || !(v.currentTime > 0) || area(v) < 40000) return;
     asked = id;
-    if (!full()) send('fullscreen');
+    askFull(id);
   }
 })();

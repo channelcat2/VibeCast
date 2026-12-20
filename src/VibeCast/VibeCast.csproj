@@ -23,6 +23,7 @@
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
     <EmbeddedResource Include="remote.js" LogicalName="remote.js" />
     <EmbeddedResource Include="youtube.js" LogicalName="youtube.js" />
+    <EmbeddedResource Include="watch.js" LogicalName="watch.js" />
     <EmbeddedResource Include="preview.html" LogicalName="preview.html" />
     <ProjectReference Include="..\VibeCast.Core\VibeCast.Core.csproj" />
   </ItemGroup>

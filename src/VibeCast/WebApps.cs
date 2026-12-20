@@ -29,7 +29,7 @@ public sealed class WebHost : Grid
 {
     /// <summary>Pages are laid out for a screen this high, so text is readable from a sofa.</summary>
     private const double PageHeight = 900;
-    private static readonly string Script = Read("remote.js"), YouTube = Read("youtube.js"), Preview = Read("preview.html");
+    private static readonly string Script = Read("remote.js"), YouTube = Read("youtube.js") + Read("watch.js"), Preview = Read("preview.html");
     /// <summary>Where the page around the preview player lives. It is served from memory, under a name that nobody can register.</summary>
     private const string PreviewSite = "https://vibecast-preview.example/";
 

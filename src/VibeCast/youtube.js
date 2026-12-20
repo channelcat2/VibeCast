@@ -77,13 +77,14 @@
     const found = (await (await fetch(path)).text()).match(/var ytInitialData = (\{.*?\});<\/script>/s);
     return read(found ? JSON.parse(found[1]) : {});
   }
-  async function ask(body) {
-    const r = await fetch('/youtubei/v1/search?prettyPrint=false', {
+  async function post(what, body) {
+    const r = await fetch(`/youtubei/v1/${what}?prettyPrint=false`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ context: config('INNERTUBE_CONTEXT'), ...body }),
     });
     if (!r.ok) throw new Error(`YouTube answered ${r.status}`);
-    return read(await r.json());
+    return r.json();
   }
+  const ask = async body => read(await post('search', body));
   const search = (query, params = 'EgIQAQ==') => ask({ query, params });
 
   // ---- The screen ----
@@ -420,6 +421,25 @@
 
   // ---- Opening a film, and coming back ----
 
+  /** Opens a film's page, without loading the whole site again. */
+  function go(id, from) {
+    const url = `/watch?v=${id}${from ? `&t=${from}s` : ''}`, app = document.querySelector('ytd-app');
+    if (app?.fire) app.fire('yt-navigate', { endpoint: {
+      commandMetadata: { webCommandMetadata: { url, webPageType: 'WEB_PAGE_TYPE_WATCH', rootVe: 3832 } },
+      watchEndpoint: { videoId: id, ...(from && { startTimeSeconds: from }) },
+    } });
+    else location.assign(url);
+  }
+  /** After several films in a row, goes back to the page they started from. False when that is simply the page before. */
+  function leave() {
+    const at = window.navigation?.currentEntry?.index;
+    if (!enabled || !(at > 0) || location.pathname !== '/watch') return false;
+    const start = navigation.entries().slice(0, at).findLast(e => e.url && new URL(e.url).pathname !== '/watch');
+    if (!start || start.index === at - 1) return false;
+    navigation.traverseTo(start.key);
+    return true;
+  }
+
   let began = 0, opened = null;
   function play() {
     const v = zone === 'rows' && item();
@@ -435,21 +455,17 @@
     stage.classList.add('moving');
     all.classList.add('away', 'still');
     stageAt(true);
-    const url = `/watch?v=${v.id}${from ? `&t=${from}s` : ''}`, app = document.querySelector('ytd-app');
-    const go = () => app?.fire ? app.fire('yt-navigate', { endpoint: {
-      commandMetadata: { webCommandMetadata: { url, webPageType: 'WEB_PAGE_TYPE_WATCH', rootVe: 3832 } },
-      watchEndpoint: { videoId: v.id, ...(from && { startTimeSeconds: from }) },
-    } }) : location.assign(url);
     // Building the next page keeps the browser busy for a moment, so let the zoom get going first.
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go)));
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go, 0, v.id, from)));
     let was;
     const wait = setInterval(() => {
-      // The zoomed preview stays until the real player moves.
+      // The zoomed preview stays until the real player moves and fills the screen.
       const film = document.querySelector('#movie_player video'), past = performance.now() - began;
       const there = location.pathname === '/watch' && new URLSearchParams(location.search).get('v') === v.id && film && !film.paused && film.readyState > 2;
       const runs = there && was !== undefined && film.currentTime > was && film.currentTime < was + 1;
       was = there ? film.currentTime : undefined;
-      if ((runs && past > 560) || past > 9000 || !busy) { clearInterval(wait); hide(); }
+      const fills = film?.closest('#movie_player').matches('.ytp-fullscreen, :popover-open');
+      if ((runs && past > 560 && (fills || past > 4000)) || past > 9000 || !busy) { clearInterval(wait); hide(); }
     }, 50);
   }
 
@@ -577,7 +593,11 @@
 
   let enabled = window.__vibecastSimple !== false;
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
-    enable(on) { enabled = on; if (on) begin(); else hide(); },
+    enable(on) { enabled = on; if (on) begin(); else hide(); window.__vibecastWatch?.follow(); },
+    get enabled() { return enabled; },
+    get open() { return open; },
+    leave,
+    kit: { el, set, text, find, read, post, icon, go }, // For watch.js, the screen over a playing film.
     describe: () => JSON.stringify({ open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, busy, state }),
   }) });
   function begin() {

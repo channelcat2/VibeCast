@@ -67,6 +67,18 @@ Open them from the home page, from **Switch app** in the Esc menu, or with Ctrl+
 
 YouTube opens as a simple screen made for a TV: rows of large pictures, search, and little else. Rest on a video and it plays a silent preview in place. Press OK and that picture grows to fill the screen and carries on from there. Back shrinks it into its row again. The mouse works too, and typing starts a search. The film itself still plays in YouTube's own player, so quality, adverts and watch history are the same as on the website. "Full YouTube website" in the Esc menu brings back the ordinary pages, and so does the "Simple YouTube" setting. Shorts are only on the full website.
 
+While a YouTube video plays:
+
+| Button | What it does |
+| --- | --- |
+| Down | Opens the buttons, starting on Subtitles. OK turns them on or off |
+| Left / Right | Skips 10 seconds, with a picture of where you are going. Hold to go faster |
+| Channel or Page up/down | Next or previous chapter, or 1 minute when there are none |
+| OK | Pause |
+| Back | Closes what is open, then the video |
+
+The other buttons are Description, Comments, Chapters, Up next and Settings. They open beside the video, which keeps playing in the space that is left. There, Left and Right change the page, Up and Down read on, and OK on a comment shows the rest of it and its replies. Settings has the subtitle language and size, speed, quality, and whether the next video plays by itself. On a keyboard, C turns subtitles on and off. Adverts keep YouTube's own controls, and OK skips one when YouTube offers that.
+
 Sign in once on each site. The sign-ins stay in `%LOCALAPPDATA%\VibeCast\Web` on this PC. Websites only offer HDR while Windows has HDR on. The setting "HDR in YouTube and Netflix" does that for you, and the Esc menu can do it once.
 
 The built-in browser is Edge itself, with the same hardware copy protection (PlayReady SL3000) and HEVC support. Netflix also wants its own conditions met for 4K: a plan with Ultra HD and a 4K, 60 Hz, HDCP 2.2 screen. Dolby Atmos needs a Dolby Digital Plus decoder in Windows, which many PCs do not have, in Edge or here.
@@ -80,7 +92,7 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 ## How it is built
 
 - `src/VibeCast.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
-- `src/VibeCast`: the WPF app. `Launcher` is the home page, `Sounds` makes the menu sounds, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote.
+- `src/VibeCast`: the WPF app. `Launcher` is the home page, `Sounds` makes the menu sounds, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote. For YouTube, `youtube.js` is the browsing screen and `watch.js` the one over a playing video.
 - `src/VibeCast/Updates.cs`: finds, downloads and hands over new versions.
 - `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server.
 - `tools/DemoServer`: runs that stand-in so the app can be tried without Plex. Make its artwork and film with `tools/make_demo_media.py`.
