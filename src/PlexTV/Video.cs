@@ -21,6 +21,8 @@ public sealed partial class VideoHost : HwndHost
     public event Action? MouseMoved;
     public event Action? Clicked;
     public event Action? DoubleClicked;
+    /// <summary>Carries the place, in units of the main window.</summary>
+    public event Action<Point>? RightClicked;
 
     private bool _pointer = true;
     /// <summary>Whether the mouse pointer shows over the video.</summary>
@@ -64,6 +66,11 @@ public sealed partial class VideoHost : HwndHost
             if (!first) MouseMoved?.Invoke();
         }
         else if (msg == 0x202) Clicked?.Invoke();
+        else if (msg == 0x205)
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            RightClicked?.Invoke(new Point((short)(l & 0xFFFF) / dpi.DpiScaleX, (short)((l >> 16) & 0xFFFF) / dpi.DpiScaleY));
+        }
         else if (msg == 0x203) DoubleClicked?.Invoke();
         else if (msg == 0x20)
         {

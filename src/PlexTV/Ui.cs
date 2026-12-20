@@ -108,6 +108,8 @@ public sealed class ChipRow : StackPanel
     private bool _active;
     public int Index { get; private set; }
     public event Action? Clicked;
+    /// <summary>The focus follows the pointer, as in an ordinary menu.</summary>
+    public bool HoverFocus { get; init; }
 
     public ChipRow(bool vertical = false) => Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
 
@@ -122,6 +124,7 @@ public sealed class ChipRow : StackPanel
             Focus(Children.IndexOf(chip));
             chip.Activate();
         };
+        if (HoverFocus) chip.MouseEnter += (_, _) => Focus(Children.IndexOf(chip));
         Children.Add(chip);
         Paint();
         return chip;

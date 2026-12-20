@@ -43,6 +43,8 @@ public sealed class Playback
     public bool Active { get; private set; }
     /// <summary>Playback has ended and the pages should come back. Carries a message when something failed.</summary>
     public event Action<string?>? Finished;
+    /// <summary>A right-click on the controls. Carries the place, in units of the main window.</summary>
+    public event Action<Point>? RightClicked;
 
     public Playback(MainWindow window, VideoHost host, Settings settings)
     {
@@ -81,6 +83,11 @@ public sealed class Playback
                 Content = Ui.Stack(_info, _audioHead, _audio, _subsHead, _subs, Heading("Timing"), _timing),
             },
         });
+        _bar.MouseRightButtonUp += (_, e) =>
+        {
+            var p = e.GetPosition(_bar);
+            RightClicked?.Invoke(new Point(p.X, p.Y + _window.ViewSize.Height - _bar.ActualHeight));
+        };
         _bar.MouseMove += (_, _) => _hideAt = Environment.TickCount64 + HideAfterMs;
         host.MouseMoved += () => { if (Active) { host.PointerVisible = true; ShowBar(); } };
         foreach (var g in new[] { _audio, _subs, _timing }) g.Clicked += () => FocusGroup(Array.IndexOf(_groups, g));
@@ -240,7 +247,19 @@ public sealed class Playback
         catch (Exception e) when (Errors.IsNetwork(e)) { return null; }
     }
 
-    private async void Jump(int by)
+    public bool IsEpisode => _item?.Type == "episode";
+    public bool Started => _started;
+
+    public void StartAgain()
+    {
+        if (!_started) return;
+        _seekTarget = 0;
+        ApplySeek();
+        SetPaused(false);
+        ShowBar();
+    }
+
+    public async void Jump(int by)
     {
         var run = _run;
         if (_item is null || await Neighbour(_item, by) is not { } next || run != _run) return;
@@ -459,15 +478,15 @@ public sealed class Playback
         _fill.Width = len > 0 ? Math.Clamp((double)pos / len, 0, 1) * _track.ActualWidth : 0;
     }
 
+    public void CloseTracks() => _menu.Hide();
+
     public bool TracksOpen => _menu.IsVisible;
 
     public void OpenMenu()
     {
-        if (!_started || Player is not { } p || _choice is not { } choice) return;
-        Tracks(_audio, p.AudioTrackDescription, p.AudioTrack, choice.Audio, false, p.SetAudioTrack,
-            s => _server.SelectStreamAsync(choice.Part, s.Id, null));
-        Tracks(_subs, p.SpuDescription, p.Spu, [.. choice.EmbeddedSubtitles, .. choice.ExternalSubtitles], true, p.SetSpu,
-            s => _server.SelectStreamAsync(choice.Part, null, s.Id));
+        if (!_started || Player is null || _choice is null) return;
+        Fill(_audio, AudioChoices());
+        Fill(_subs, SubtitleChoices());
         _audioHead.Visibility = _audio.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _subsHead.Visibility = _subs.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         BuildTiming();
@@ -479,29 +498,45 @@ public sealed class Playback
         PlaceMenu();
     }
 
+    private static void Fill(ChipRow row, List<TrackChoice> choices)
+    {
+        row.Clear();
+        for (var i = 0; i < choices.Count; i++)
+        {
+            var c = choices[i];
+            row.Add(c.Label, () =>
+            {
+                c.Pick();
+                for (var n = 0; n < row.Children.Count; n++) ((Chip)row.Children[n]).Current = n == row.Index;
+            }, 21).Current = c.Current;
+            if (c.Current) row.Focus(i);
+        }
+    }
+
+    public sealed record TrackChoice(string Label, bool Current, Action Pick);
+
+    public List<TrackChoice> AudioChoices() => !_started || Player is not { } p || _choice is not { } c ? []
+        : Tracks(p.AudioTrackDescription, p.AudioTrack, c.Audio, false, p.SetAudioTrack, s => _server.SelectStreamAsync(c.Part, s.Id, null));
+
+    public List<TrackChoice> SubtitleChoices() => !_started || Player is not { } p || _choice is not { } c ? []
+        : Tracks(p.SpuDescription, p.Spu, [.. c.EmbeddedSubtitles, .. c.ExternalSubtitles], true, p.SetSpu, s => _server.SelectStreamAsync(c.Part, null, s.Id));
+
     /// <summary>Uses Plex's fuller track names when both sides agree on how many tracks there are.</summary>
-    private void Tracks(ChipRow row, LibVLCSharp.Shared.Structures.TrackDescription[] vlc, int current,
+    private static List<TrackChoice> Tracks(LibVLCSharp.Shared.Structures.TrackDescription[] vlc, int current,
         IReadOnlyList<PlexStream> plex, bool canBeOff, Func<int, bool> select, Func<PlexStream, Task> remember)
     {
         var real = vlc.Where(t => t.Id != -1).ToList();
         var named = real.Count == plex.Count;
-        var count = 0;
-        row.Clear();
-        void Add(string label, int id, PlexStream? stream)
-        {
-            var chip = row.Add(label, () => Pick(id, stream), 21);
-            chip.Current = id == current;
-            count++;
-            if (id == current) row.Focus(count - 1);
-        }
+        var choices = new List<TrackChoice>();
         if (canBeOff && real.Count > 0) Add("Off", -1, named ? new PlexStream { Id = "0" } : null);
         for (var i = 0; i < real.Count; i++)
             Add(named ? plex[i].Label : real[i].Name ?? $"Track {i + 1}", real[i].Id, named ? plex[i] : null);
+        return choices;
 
+        void Add(string label, int id, PlexStream? stream) => choices.Add(new(label, id == current, () => Pick(id, stream)));
         async void Pick(int id, PlexStream? stream)
         {
             select(id);
-            for (var i = 0; i < row.Children.Count; i++) ((Chip)row.Children[i]).Current = i == row.Index;
             if (stream is null) return;
             try { await remember(stream); }
             catch (Exception e) when (Errors.IsNetwork(e)) { /* only the memory of the choice is lost */ }

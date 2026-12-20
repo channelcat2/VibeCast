@@ -24,7 +24,7 @@ public sealed class MainWindow : Window, IShell
     private bool _barFocused, _closing, _wasMaximized;
     private Rect? _windowRect; // In screen pixels.
     private readonly Grid _root;
-    private readonly EscapeMenu _escape;
+    private readonly PopupMenu _escape;
     private CancellationTokenSource _connecting = new();
 
     public Settings Settings { get; } = Settings.Load();
@@ -32,7 +32,7 @@ public sealed class MainWindow : Window, IShell
     public ImageLoader Images { get; private set; } = null!;
     public double UiScale => _scale.ScaleX;
     internal Playback Playback => _playback;
-    internal EscapeMenu Escape => _escape;
+    internal PopupMenu Escape => _escape;
     public bool Fullscreen { get; private set; }
     /// <summary>The area inside the window frame.</summary>
     public Size ViewSize => new(_root.ActualWidth, _root.ActualHeight);
@@ -65,9 +65,12 @@ public sealed class MainWindow : Window, IShell
 
         _playback = new Playback(this, _video, Settings);
         _playback.Finished += OnFinished;
-        _escape = new EscapeMenu(this);
+        _escape = new PopupMenu(this);
         _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
         _video.DoubleClicked += ToggleFullscreen;
+        _video.RightClicked += OpenContext;
+        _playback.RightClicked += OpenContext;
+        Deactivated += (_, _) => { if (_escape.AtPointer) _escape.Close(); };
 
         // Everything is laid out for a screen 1080 units high, then scaled. Wide screens get more columns, not bigger ones.
         _root.SizeChanged += (_, e) =>
@@ -182,29 +185,66 @@ public sealed class MainWindow : Window, IShell
     private void OpenEscape()
     {
         Cursor = null;
-        var mode = (Fullscreen ? "Switch to a window" : "Switch to full screen", false, (Action)ToggleFullscreen);
         if (_playback.Active)
         {
             var resume = !_playback.Paused;
             _playback.SetPaused(true);
             _video.PointerVisible = true;
-            _escape.Open(() => { if (resume) _playback.SetPaused(false); },
-                ("Resume", false, () => _playback.SetPaused(false)),
-                ("Audio and subtitles", false, _playback.OpenMenu),
-                mode,
-                ("Stop watching", true, () => _ = _playback.Stop()),
-                ("Exit PlexTV", true, Close));
+            _escape.Open(null, () => { if (resume) _playback.SetPaused(false); },
+            [
+                new("Resume", () => _playback.SetPaused(false)),
+                new("Audio and subtitles", _playback.OpenMenu),
+                ModeItem,
+                new("Stop watching", () => _ = _playback.Stop(), Then.Leave),
+                new("Exit PlexTV", Close, Then.Leave),
+            ]);
             return;
         }
-        var items = new List<(string, bool, Action)> { ("Continue", false, () => { }) };
+        var items = new List<MenuItem> { new("Continue", () => { }) };
         if (_bar.Children.Count > 0 && _connected)
         {
-            items.Add(("Home", false, ((Chip)_bar.Children[0]).Activate));
-            items.Add(("Settings", false, ((Chip)_bar.Children[^2]).Activate));
+            items.Add(new("Home", ((Chip)_bar.Children[0]).Activate));
+            items.Add(new("Settings", ((Chip)_bar.Children[^2]).Activate));
         }
-        items.Add(mode);
-        items.Add(("Exit PlexTV", true, Close));
-        _escape.Open(() => { }, [.. items]);
+        items.Add(ModeItem);
+        items.Add(new("Exit PlexTV", Close, Then.Leave));
+        _escape.Open(null, () => { }, items);
+    }
+
+    private MenuItem ModeItem => new(Fullscreen ? "Switch to a window" : "Switch to full screen", ToggleFullscreen);
+
+    // ---- Right-click menu ----
+
+    /// <summary>The film keeps playing under this one.</summary>
+    private void OpenContext(Point at)
+    {
+        if (!_playback.Active) return;
+        if (_escape is { IsOpen: true, AtPointer: false }) { _escape.Close(); return; }
+        _playback.CloseTracks();
+        var items = new List<MenuItem>();
+        if (_playback.Started)
+        {
+            items.Add(new(_playback.Paused ? "Play" : "Pause", () => _playback.SetPaused(!_playback.Paused)));
+            AddTracks("Audio", _playback.AudioChoices());
+            AddTracks("Subtitles", _playback.SubtitleChoices());
+            items.Add(new("Timing and details", _playback.OpenMenu));
+            items.Add(new("Play from the start", _playback.StartAgain));
+        }
+        if (_playback.IsEpisode)
+        {
+            items.Add(new("Next episode", () => _playback.Jump(1)));
+            items.Add(new("Previous episode", () => _playback.Jump(-1)));
+        }
+        items.Add(ModeItem);
+        items.Add(new("Stop watching", () => _ = _playback.Stop(), Then.Leave));
+        _escape.Open(at, () => { }, items);
+
+        void AddTracks(string name, List<Playback.TrackChoice> tracks)
+        {
+            if (tracks.Count == 0) return;
+            items.Add(new(name + "  ›", () => _escape.Open(at, () => { },
+                tracks.Select(t => new MenuItem(t.Label, t.Pick, Current: t.Current)).Prepend(new("‹  Back", () => OpenContext(at), Then.Open))), Then.Open));
+        }
     }
     private bool _connected;
 

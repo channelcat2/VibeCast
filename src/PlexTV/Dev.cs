@@ -120,8 +120,8 @@ internal static class Dev
         GetClassNameW(h, name, 80);
         Out($"mouse {arg} -> {name.ToString().Split('[')[0]}");
         var at = (nint)((p.Y << 16) | (p.X & 0xFFFF));
-        foreach (var m in a[0] switch { "move" => new[] { 0x200u }, "double" => [0x201, 0x202, 0x203, 0x202], _ => [0x201, 0x202] })
-            PostMessageW(h, m, m is 0x201 or 0x203 ? 1 : 0, at);
+        foreach (var m in a[0] switch { "move" => new[] { 0x200u }, "right" => [0x204, 0x205], "double" => [0x201, 0x202, 0x203, 0x202], _ => [0x201, 0x202] })
+            PostMessageW(h, m, m switch { 0x201 or 0x203 => 1, 0x204 => 2, _ => 0 }, at);
     }
     private struct Pixel { public int X, Y; }
     private struct Box { public int L, T, R, B; }
