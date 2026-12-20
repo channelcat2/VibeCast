@@ -230,7 +230,7 @@ public sealed class AddressPad : StackPanel
     private string _address = "";
     private bool _active, _atEnds, _asking;
 
-    public AddressPad(Func<string, Task<string?>> enter, Action cancel)
+    public AddressPad(Func<string, Task<string?>> enter, Action cancel, string title = "Address of the receiver")
     {
         _enter = enter;
         for (var i = 1; i <= 11; i++)
@@ -241,7 +241,7 @@ public sealed class AddressPad : StackPanel
         _ends.Add("Connect", Connect, 26);
         _ends.Add("Delete", () => { if (!_asking && _address.Length > 0) { _address = _address[..^1]; Paint(); } }, 26);
         _ends.Add("Cancel", cancel, 26);
-        Children.Add(Ui.Label("Address of the receiver", 34, bold: true));
+        Children.Add(Ui.Label(title, 34, bold: true));
         Children.Add(_typed.Margin(0, 14, 0, 18));
         Children.Add(_digits);
         Children.Add(_ends.Margin(0, 16, 0, 0));

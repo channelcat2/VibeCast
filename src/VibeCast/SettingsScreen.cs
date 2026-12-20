@@ -277,6 +277,11 @@ internal sealed class OptionsPage : Screen
             new(apps, MenuIcons.Mail, "Sign-in email", () => "The address you last signed in with, offered as one button when you sign in to another service. It stays on this PC, encrypted. Passwords are never kept. Choose it to forget the address.")
                 { Value = () => Settings.Unprotect(s.ProtectedEmail) ?? "None yet", Do = Saved(() => s.ProtectedEmail = null) },
 
+            new(apps, MenuIcons.Update, "Downloads", () => shell.Downloads is { } d
+                    ? $"Connected to the request bot at {d.Address}. Discover is on the home page, and films and series in Plex can be upgraded or completed. Choose this to disconnect."
+                    : "Connects VibeCast to the Discord request bot on your NAS. Then you can see new and trending films and series, download them, follow their progress and get better copies of what is in Plex. In Discord, type /pair for a code.")
+                { Value = () => shell.Downloads is null ? "Not connected" : "Connected", Do = () => { if (shell.Downloads is null) shell.Open(new PairScreen(shell)); else shell.UseDownloads(null); } },
+
             Switch(general, MenuIcons.Update, "Automatic updates", "Fetches new versions of VibeCast when nothing is playing, and puts them in when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
                 { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = () => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(); } },

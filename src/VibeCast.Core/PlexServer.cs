@@ -77,13 +77,29 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
         }
     }
 
+    /// <summary>What was watched last, newest first, with the numbers of TMDB and the like.</summary>
+    public async Task<List<PlexItem>> GetLatelyWatchedAsync(int count, CancellationToken ct = default)
+    {
+        var libraries = await GetLibrariesAsync(ct).ConfigureAwait(false);
+        var found = await Task.WhenAll(libraries.Select(async l =>
+        {
+            try
+            {
+                return (await Get($"/library/sections/{E(l.Key)}/all?type={(l.Type == "show" ? 2 : 1)}&sort=lastViewedAt:desc&includeGuids=1&excludeFields=summary"
+                    + $"&X-Plex-Container-Start=0&X-Plex-Container-Size={count}", ct).ConfigureAwait(false)).Metadata ?? [];
+            }
+            catch (HttpRequestException e) when (e.StatusCode is not null) { return []; }
+        })).ConfigureAwait(false);
+        return found.SelectMany(x => x).Where(i => i.LastViewedAt > 0).OrderByDescending(i => i.LastViewedAt).Take(count).ToList();
+    }
+
     /// <summary>How many titles start with each letter, in library order. Used to jump by letter.</summary>
     public async Task<List<PlexDirectory>> GetFirstCharactersAsync(PlexDirectory library, CancellationToken ct = default) =>
         (await Get($"/library/sections/{E(library.Key)}/firstCharacter?type={(library.Type == "show" ? 2 : 1)}", ct)
             .ConfigureAwait(false)).Directory ?? [];
 
     public async Task<PlexItem?> GetItemAsync(string ratingKey, CancellationToken ct = default) =>
-        (await Get($"/library/metadata/{E(ratingKey)}?includeMarkers=1", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault();
+        (await Get($"/library/metadata/{E(ratingKey)}?includeMarkers=1&includeGuids=1", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault();
 
     /// <summary>Films and series like this one, as the server sees it.</summary>
     public async Task<List<PlexItem>> GetRelatedAsync(string ratingKey, CancellationToken ct = default) =>

@@ -115,6 +115,11 @@ public sealed class PlexItem
     public long LastViewedAt { get; set; }
     /// <summary>Set for a title of a streaming service, which only looks like one of Plex in a row.</summary>
     [JsonIgnore] public WebPlace? Web { get; set; }
+    /// <summary>Set for a title of the request bot, which is not in Plex, or not as Plex sees it.</summary>
+    [JsonIgnore] public FoundTitle? Found { get; set; }
+    /// <summary>Such as "tmdb://603". Only there when asked for with includeGuids.</summary>
+    [JsonPropertyName("Guid")] public List<PlexGuid>? Guids { get; set; }
+    [JsonIgnore] public int? TmdbId => Guids?.Select(g => g.Id).FirstOrDefault(g => g.StartsWith("tmdb://")) is { } t && int.TryParse(t[7..], out var n) ? n : null;
     public int? LeafCount { get; set; }
     public int? ViewedLeafCount { get; set; }
     [JsonPropertyName("Media")] public List<PlexMedia>? Media { get; set; }
@@ -146,7 +151,7 @@ public sealed class PlexItem
 
     [JsonIgnore] public bool IsPlayable => Type is "movie" or "episode";
     [JsonIgnore] public bool IsWatched => LeafCount is > 0 ? ViewedLeafCount >= LeafCount : ViewCount > 0;
-    [JsonIgnore] public double Progress => Duration > 0 ? Math.Clamp((double)ViewOffset / Duration, 0, 1) : 0;
+    [JsonIgnore] public double Progress => Found?.Progress?.Percent is { } done ? Math.Clamp(done, 0.01, 1) : Duration > 0 ? Math.Clamp((double)ViewOffset / Duration, 0, 1) : 0;
     [JsonIgnore] public string? PosterThumb => Type switch
     {
         "episode" => GrandparentThumb ?? ParentThumb ?? Thumb,
@@ -157,12 +162,18 @@ public sealed class PlexItem
         : Type is "season" ? ParentTitle ?? Title : Title;
     [JsonIgnore] public string DisplaySubtitle => Type switch
     {
+        _ when Found is { } f => f.Note,
         "episode" => $"S{ParentIndex} · E{Index} · {Title}",
         "season" => Title,
         "web" => Tagline ?? "",
         "show" when LeafCount is > 0 => $"{LeafCount} episodes",
         _ => Year?.ToString() ?? "",
     };
+}
+
+public sealed class PlexGuid
+{
+    public string Id { get; set; } = "";
 }
 
 public sealed class PlexTag

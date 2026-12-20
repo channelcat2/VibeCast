@@ -16,6 +16,10 @@ public sealed class Settings
     public string? ServerId { get; set; }
     public string? ServerUri { get; set; }
     public string? ProtectedServerToken { get; set; }
+    /// <summary>The request bot on the NAS: its address, the SHA-256 of its certificate, and this PC's token for it.</summary>
+    public string? DownloadsAddress { get; set; }
+    public string? DownloadsPin { get; set; }
+    public string? ProtectedDownloadsToken { get; set; }
 
     /// <summary>Send Dolby and DTS to the receiver or TV undecoded. Needed for Atmos.</summary>
     public bool Passthrough { get; set; }

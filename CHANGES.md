@@ -8,6 +8,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - YouTube has a Library in its side menu when you're signed in: Watch later, Liked videos, your own videos and your playlists
 - YouTube's home page has a row of your Liked videos, after Subscriptions
 - Long YouTube lists such as Liked videos and Subscriptions keep going as you move right, instead of stopping at the first 100
+- Connect to the Discord request bot on your NAS under Settings > Apps > Downloads, with a code from /pair
+- Once connected, Discover on the home page shows trending, new and recommended films and series, and what is downloading
+- Download a title, follow its progress, or get a better copy or missing episodes of what is in Plex
 
 ## 0.1.46
 - Skipping through Netflix shows a small picture of the spot above the timeline, as Netflix itself does
@@ -18,7 +21,6 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## 0.1.44
 - Netflix can play in 4K. It was held at 1080p, even on a PC, screen and plan that allow 4K
-
 ## 0.1.43
 - Netflix's banner clip is silent while you're on another row, also with the mouse and after coming back from a film
 

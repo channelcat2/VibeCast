@@ -37,6 +37,14 @@ public interface IShell
     /// <summary>The app's own menu.</summary>
     void OpenMenu();
     List<(string Id, string Name)> AudioDevices();
+    /// <summary>The request bot on the NAS, or null when VibeCast is not connected to one.</summary>
+    Downloads? Downloads { get; }
+    /// <summary>Connects to a bot that was paired with this token, or disconnects with null.</summary>
+    void UseDownloads(Downloads? downloads, string? token = null);
+    /// <summary>What was begun on YouTube and Netflix.</summary>
+    WebShelf Shelf { get; }
+    /// <summary>Closes the page in front, as Back does.</summary>
+    void CloseScreen();
 }
 
 public static class Errors
@@ -73,7 +81,7 @@ public sealed class MessageScreen : Screen
 /// <summary>Four digits, with the arrows or with number buttons.</summary>
 public sealed class PinScreen : Screen
 {
-    private const int Length = 4;
+    private readonly int _length;
     private readonly TextBlock _dots = Ui.Label("", 90, Ui.Accent, true), _status = Ui.Label("", 24, Ui.Dim);
     private readonly ChipRow _keys = new() { Margin = new Thickness(0, 24, 0, 18), Active = true, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Func<string, Task<string?>> _enter;
@@ -81,18 +89,19 @@ public sealed class PinScreen : Screen
     private bool _asking;
 
     /// <summary>"enter" answers with what was wrong, or null when this page is done.</summary>
-    public PinScreen(string name, Func<string, Task<string?>> enter)
+    public PinScreen(string title, Func<string, Task<string?>> enter, int length = 4, string? help = null)
     {
-        _enter = enter;
-        var title = Ui.Label($"PIN for {name}", 42, bold: true);
-        foreach (var t in new[] { title, _dots, _status }) t.HorizontalAlignment = HorizontalAlignment.Center;
+        (_enter, _length) = (enter, length);
+        var heading = Ui.Label(title, 42, bold: true);
+        if (help is not null) _status.Text = help;
+        foreach (var t in new[] { heading, _dots, _status }) t.HorizontalAlignment = HorizontalAlignment.Center;
         for (var i = 1; i <= 10; i++)
         {
             var digit = (i % 10).ToString();
             _keys.Add(digit, () => OnText(digit), 28);
         }
         _keys.Add("Delete", () => { if (!_asking && _pin.Length > 0) { _pin = _pin[..^1]; Paint(); } }, 28);
-        var s = Ui.Stack(title, _dots, _keys, _status);
+        var s = Ui.Stack(heading, _dots, _keys, _status);
         s.VerticalAlignment = VerticalAlignment.Center;
         Children.Add(s);
         Paint();
@@ -106,7 +115,7 @@ public sealed class PinScreen : Screen
         _pin += text;
         _status.Text = "";
         Paint();
-        if (_pin.Length < Length) return;
+        if (_pin.Length < _length) return;
         _asking = true;
         _status.Text = "Checking…";
         _status.Text = await _enter(_pin) ?? "";
@@ -117,7 +126,7 @@ public sealed class PinScreen : Screen
     private void Paint()
     {
         _dots.Inlines.Clear();
-        for (var i = 0; i < Length; i++) _dots.Inlines.Add(new System.Windows.Documents.Run("● ") { Foreground = i < _pin.Length ? Ui.Accent : Ui.PanelHigh });
+        for (var i = 0; i < _length; i++) _dots.Inlines.Add(new System.Windows.Documents.Run("● ") { Foreground = i < _pin.Length ? Ui.Accent : Ui.PanelHigh });
     }
     public override bool OnNav(Nav key) => _keys.OnNav(key);
 }

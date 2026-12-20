@@ -52,6 +52,8 @@ public sealed class MainWindow : Window, IShell
     private CancellationTokenSource _connecting = new();
 
     public Settings Settings { get; } = Settings.Load();
+    public Downloads? Downloads { get; private set; }
+    public WebShelf Shelf => _shelf;
     public PlexServer Server { get; private set; } = null!;
     public ImageLoader Images { get; private set; } = null!;
     public Titles Titles { get; private set; } = null!;
@@ -124,6 +126,9 @@ public sealed class MainWindow : Window, IShell
         _ui.LayoutTransform = _scale;
         _ui.Visibility = Visibility.Collapsed;
         _home = new Launcher(this, a => SwitchTo(a), _shelf, p => SwitchTo(WebApp.All.First(a => a.Id == p.App), p)) { LayoutTransform = _scale };
+        if (Settings is { DownloadsAddress: { } address, DownloadsPin: { } pin } && Settings.Unprotect(Settings.ProtectedDownloadsToken) is { } paired)
+            Downloads = new Downloads(address, pin, paired);
+        _home.ShowDiscover(Downloads is not null);
         _notice = new UpdateNotice(RestartToUpdate, ShowChanges) { LayoutTransform = _scale };
         _changes = new ChangesPage { LayoutTransform = _scale };
         _opening = new Opening(this) { LayoutTransform = _scale, Visibility = Visibility.Collapsed };
@@ -853,7 +858,7 @@ public sealed class MainWindow : Window, IShell
     {
         if (user.Uuid == _who?.Uuid) return;
         FocusBar(false); // The buttons are for the page that opens now.
-        if (user.Protected) Open(new PinScreen(user.Name, pin => Change(user, pin)));
+        if (user.Protected) Open(new PinScreen($"PIN for {user.Name}", pin => Change(user, pin)));
         else if (await Change(user, null) is { } wrong) Open(new MessageScreen($"{user.Name} can't watch here", wrong, ("Back", Back)));
     }
 
@@ -961,6 +966,18 @@ public sealed class MainWindow : Window, IShell
     }
 
     public void FocusContent() => FocusBar(false);
+    public void UseDownloads(Downloads? downloads, string? token = null)
+    {
+        if (Downloads != downloads) Downloads?.Dispose();
+        Downloads = downloads;
+        (Settings.DownloadsAddress, Settings.DownloadsPin, Settings.ProtectedDownloadsToken) =
+            downloads is not null && token is not null ? (downloads.Address, downloads.Pin, Settings.Protect(token)) : (null, null, null);
+        Settings.Save();
+        _home.ShowDiscover(Downloads is not null);
+    }
+
+    public void CloseScreen() => Back();
+
     public void SettingsChanged() { HoldVolumeKeys(); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
 
     public List<(string Id, string Name)> AudioDevices()

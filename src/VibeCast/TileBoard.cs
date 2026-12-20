@@ -519,14 +519,14 @@ public sealed class TileBoard : FrameworkElement
             var art = item.Type == "episode" ? item.Thumb ?? item.Art : item.Art;
             if (art is null) { _large = _small; DrawWide(true, true); return; }
             var width = (int)Math.Ceiling(Wide.Width * _board.PixelScale() / 20) * 20;
-            var key = PlexServer.ImagePath(art, width, width * 9 / 16);
-            _large = _board._images.TryGet(key);
+            var (from, key) = ImageLoader.For(item, art, width, width * 9 / 16, _board._images);
+            _large = from.TryGet(key);
             if (_large is not null) { DrawWide(true, !_board._still); return; }
             try
             {
                 await Task.Delay(90, _cts.Token); // Running along a row loads nothing for the titles passed.
                 if (!_focused) return;
-                _large = await _board._images.LoadAsync(key, width, _cts.Token);
+                _large = await from.LoadAsync(key, width, _cts.Token);
                 if (_focused && !_cts.IsCancellationRequested) DrawWide(true, true);
             }
             catch (OperationCanceledException) { }
