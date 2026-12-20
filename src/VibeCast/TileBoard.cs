@@ -230,6 +230,25 @@ public sealed class TileBoard : FrameworkElement
 
         var top = animate ? Math.Min(from, _targetY) : _targetY;
         var bottom = (animate ? Math.Max(from, _targetY) : _targetY) + ActualHeight;
+        if (_view is { } view) (top, bottom) = view;
+        Keep(top, bottom, animate, false);
+        PaintFocus();
+        _still = false;
+    }
+
+    /// <summary>For a board taller than the screen, which a page around it scrolls: the part of it on the screen, from its top.
+    /// Only rows near there are drawn, so a long page costs no more than a short one.</summary>
+    public void See(double top, double bottom)
+    {
+        _view = (top, bottom);
+        if (IsEmpty || ActualWidth < 1 || !IsLoaded) return;
+        Keep(top, bottom, false, true);
+        PaintFocus();
+    }
+    private (double Top, double Bottom)? _view;
+
+    private void Keep(double top, double bottom, bool animate, bool onlyNew)
+    {
         // One extra row each way, so artwork is ready before it is needed.
         var first = Math.Max(0, RowAt(top) - 1);
         var last = Math.Min(_rows.Count - 1, RowAt(bottom) + 1);
@@ -241,16 +260,15 @@ public sealed class TileBoard : FrameworkElement
         }
         for (var i = first; i <= last; i++)
         {
-            if (!_live.TryGetValue(i, out var rv))
+            var made = !_live.TryGetValue(i, out var rv);
+            if (made)
             {
                 _live[i] = rv = new RowVisual(this, _rows[i]);
                 rv.Visual.Offset = new Vector(0, _tops[i]);
                 _canvas.Children.Add(rv.Visual);
             }
-            rv.Arrange(ActualWidth, animate && i == _row);
+            if (made || !onlyNew) rv!.Arrange(ActualWidth, animate && i == _row);
         }
-        PaintFocus();
-        _still = false;
     }
 
     private void PaintFocus()

@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Discover is part of the home page now: its rows run on under Continue watching, and load once the page is up
+- Only the rows on the screen are drawn, so a long home page scrolls as smoothly as a short one
+- The bar at the top fades away while you're down in the rows
 
 ## 0.1.61
 - Connecting Reelhound never asks for an address: only the code from /pair

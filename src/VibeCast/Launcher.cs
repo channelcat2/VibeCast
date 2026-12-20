@@ -94,6 +94,10 @@ public sealed class Launcher : Grid
     private TileBoard? _board;
     private List<PlexItem> _plexResume = [], _resume = [], _recommended = [];
     private readonly WebShelf _shelf;
+    private readonly DiscoverFeed _discover;
+    private List<string?> _rowTitles = [];
+    private double _seen;
+    private bool _topHidden;
     private readonly Action<WebPlace> _openWeb;
     private DateTime _chosen;
     private Screen? _sheet;
@@ -111,6 +115,8 @@ public sealed class Launcher : Grid
     {
         (_shell, _open, _shelf, _openWeb) = (shell, open, shelf, openWeb);
         shelf.Changed += () => { if (_board is { } b && IsVisible && !Covering) ShowRows(b); };
+        _discover = new DiscoverFeed(shell, () => IsVisible && !Covering && _sheet is null);
+        _discover.Changed += () => { if (_board is { } b && IsVisible && !Covering) ShowRows(b); };
         Background = Ui.Background;
         ClipToBounds = true;
 
@@ -199,7 +205,7 @@ public sealed class Launcher : Grid
         Visibility = Visibility.Visible;
         Tick();
         _tick.Start();
-        Move(_top, OpacityProperty, 1, 500, from: 0);
+        Move(_top, OpacityProperty, _topHidden ? 0 : 1, 500, from: 0);
         Move(_hero, OpacityProperty, 1, 450, 60, from: 0);
         for (var i = 0; i < _cards.Count; i++) _cards[i].Rise(80 + 55 * i);
         Move(_rowBox, OpacityProperty, 1, 500, 380, from: 0);
@@ -363,6 +369,7 @@ public sealed class Launcher : Grid
         {
             if (item.Web is { } web) _openWeb(web);
             else if (_resume.Contains(item)) _shell.Play(item);
+            else if (item.Found is not null) Discover.Open(_shell, item, _discover.SamePlex);
             else Details.Open(_shell, item);
         };
         Canvas.SetTop(_board, RowsTop);
@@ -384,6 +391,8 @@ public sealed class Launcher : Grid
         if (_board is not { } board || !IsVisible) return;
         var turn = ++_loadTurn;
         ShowRows(board);
+        // Discover's rows come once the page is up, so they never hold up what is above them.
+        _ = Dispatcher.InvokeAsync(_discover.Start, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         if (_plexNote is not null) return;
         try
         {
@@ -409,17 +418,25 @@ public sealed class Launcher : Grid
         var resume = _resume = WebShelf.Merge(_plexResume, _shelf.Places);
         var recommended = _recommended.Where(i => resume.All(r => r.RatingKey != i.RatingKey && r.GrandparentRatingKey != i.RatingKey)).ToList();
         var (selected, row, column) = (board.Selected, board.Row, board.Column);
-        var rows = new List<BoardRow>();
-        if (resume.Count > 0) rows.Add(new("Continue watching", TileShape.Wide, resume.Count, i => resume[i]));
-        if (recommended.Count > 0) rows.Add(new("Recommended for you", TileShape.Story, recommended.Count, i => recommended[i]));
+        var lists = new List<(string Title, TileShape Shape, List<PlexItem> Items)>();
+        if (resume.Count > 0) lists.Add(("Continue watching", TileShape.Wide, resume));
+        if (recommended.Count > 0) lists.Add(("Recommended for you", TileShape.Story, recommended));
+        lists.AddRange(_discover.Rows.Select(r => (r.Title, TileShape.Poster, r.Items)));
+        var rows = lists.Select(l => new BoardRow(l.Title, l.Shape, l.Items.Count, i => l.Items[i])).ToList();
         // Stay on the same title when a row comes or goes above it.
-        if (selected is not null)
+        if (selected is not null && _area == Area.Rows)
         {
-            var list = recommended.Contains(selected) ? recommended : resume;
-            var at = list.FindIndex(i => i.RatingKey == selected.RatingKey);
-            if (at >= 0) (row, column) = (list == recommended ? rows.Count - 1 : 0, at);
+            var was = _rowTitles.ElementAtOrDefault(row);
+            var at = lists.FindIndex(l => l.Title == was);
+            if (at >= 0)
+            {
+                var key = selected.RatingKey;
+                var c = string.IsNullOrEmpty(key) ? -1 : lists[at].Items.FindIndex(i => i.RatingKey == key);
+                (row, column) = (at, c >= 0 ? c : Math.Min(column, lists[at].Items.Count - 1));
+            }
         }
-        board.SetRows(rows, row, column);
+        _rowTitles = lists.Select(l => (string?)l.Title).ToList();
+        board.SetRows(rows, Math.Min(row, Math.Max(0, rows.Count - 1)), column);
         if (rows.Count == 0 && _area == Area.Rows) (_area, _index) = (Area.Apps, 0);
         PlaceRow();
         Settle();
@@ -455,7 +472,15 @@ public sealed class Launcher : Grid
         // Scrolls far enough to show all of the highlighted row. The words at the top make room for it.
         var down = _area == Area.Rows && _board is { } rows && ActualHeight > 0 ? Math.Max(0, RowsTop + rows.BottomOfRow + 8 - ActualHeight) : 0;
         Move(_pageMove, TranslateTransform.YProperty, -down, 420);
+        // Only the rows on the screen, and those it passes on the way, are drawn.
+        if (_board is { } board && ActualHeight > 0) board.See(Math.Min(_seen, down) - RowsTop, Math.Max(_seen, down) + ActualHeight - RowsTop);
+        _seen = down;
         Move(_heroFade, OpacityProperty, down > 0 ? 0 : 1, 260);
+        if (down > 0 != _topHidden) // The bar at the top gives way too, once the rows run under it.
+        {
+            _topHidden = down > 0;
+            Move(_top, OpacityProperty, _topHidden ? 0 : 1, 260);
+        }
 
         var item = _area == Area.Rows ? _board?.Selected : null;
         var look = _area != Area.Rows ? AppLook.All[_index] : AppLook.All.First(l => l.App?.Id == item?.Web?.App);
@@ -566,7 +591,6 @@ public sealed class Launcher : Grid
         var at = _topChips.Children.Count > 0 ? ((Chip)_topChips.Children[_topChips.Index]).Label : null;
         _topChips.Clear();
         _topChips.Add("Search", () => _shell.Open(new SearchScreen(_shell, true)), 22);
-        _topChips.Add("Discover", () => _shell.Open(new DiscoverScreen(_shell)), 22);
         _topChips.Add("Settings", OpenSettings, 22);
         if (_update is not null) _topChips.Add("Update now", _update, 22).Current = true;
         _topChips.Focus(Math.Max(0, _topChips.Children.Cast<Chip>().ToList().FindIndex(c => c.Label == at)));

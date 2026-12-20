@@ -292,7 +292,6 @@ internal static class Dev
                             Shot(w, $"{name}{at:0000}.png");
                         }
                         break;
-                    case "discover": w.Open(new DiscoverScreen(w)); await Task.Delay(300); break;
                     case "search": w.Open(new SearchScreen(w, true)); await Task.Delay(300); break;
                     case "type": // Letters typed on a real keyboard, to the page in front, such as type:dune.
                         foreach (var c in arg)

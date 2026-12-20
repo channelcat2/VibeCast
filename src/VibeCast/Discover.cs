@@ -27,57 +27,80 @@ public static class Discover
     public static PlexItem ConnectTile { get; } = new FoundTitle
     {
         Type = "link", Title = $"Connect {Downloads.Name}", Year = "For downloads",
-        Overview = $"{Downloads.Name} is a Discord bot for Overseerr. Connected, Discover can download films and series into Plex, show their progress, "
+        Overview = $"{Downloads.Name} is a Discord bot for Overseerr. Connected, the home page can download films and series into Plex, show their progress, "
                    + "and get better copies or missing episodes of what you have. VibeCast finds it on your network by itself. Choose this to connect.",
     }.ToItem();
 }
 
 /// <summary>
-/// New, trending and recommended films and series. From Plex's catalog online, which needs nothing more than the Plex sign-in,
-/// or from Reelhound once it is connected, which can also fetch them and shows what it is fetching now.
+/// New, trending and recommended films and series, as rows for the home page. From Plex's catalog online, which needs nothing more
+/// than the Plex sign-in, or from Reelhound once it is connected, which can also fetch them and shows what it is fetching now.
 /// </summary>
-public sealed class DiscoverScreen : BoardScreen
+public sealed class DiscoverFeed
 {
-    private readonly TextBlock _head = Ui.Label("Discover", 32, Ui.Accent, true, 1400).Margin(70, 54, 0, 0);
+    private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(10);
+    private readonly IShell _shell;
+    private readonly Func<bool> _shown;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
     private List<PlexItem> _downloading = [], _recommended = [];
-    private List<(string Title, List<PlexItem> Items)> _rows = [], _shown = [];
-    private string? _plexServer, _progressSeen, _problem;
+    private List<(string Title, List<PlexItem> Items)> _rows = [];
+    private string? _plexServer, _progressSeen;
+    private Downloads? _from;
+    private DateTime _loaded;
     private int _turn;
-    private bool _closed;
 
-    public DiscoverScreen(IShell shell) : base(shell, false, 108, 436, false)
+    /// <summary>Something new to show.</summary>
+    public event Action? Changed;
+
+    /// <summary>shown: whether the rows can be seen now. Downloads are followed only then.</summary>
+    public DiscoverFeed(IShell shell, Func<bool> shown)
     {
-        _head.VerticalAlignment = VerticalAlignment.Top;
-        Children.Add(_head);
-        Status.Margin = new Thickness(70, 460, 0, 0);
-        Board.Active = true;
-        Board.Activated += item => Discover.Open(shell, item, SamePlex);
-        _timer.Tick += async (_, _) => { if (IsVisible) await LoadProgress(); };
+        (_shell, _shown) = (shell, shown);
+        _timer.Tick += async (_, _) =>
+        {
+            if (_shell.Downloads is null) _timer.Stop();
+            else if (_shown()) await LoadProgress();
+        };
     }
+
+    /// <summary>Why Reelhound's rows are missing, when it is connected but did not answer.</summary>
+    public string? Problem { get; private set; }
 
     /// <summary>The bot's Overseerr uses the Plex server that VibeCast shows, so a title it has can be opened there.</summary>
-    private bool SamePlex => _plexServer is not null && _plexServer == Shell.Settings.ServerId && Shell.Server is not null;
+    public bool SamePlex => _plexServer is not null && _plexServer == _shell.Settings.ServerId && _shell.Server is not null;
 
-    public override void OnShown()
+    public List<(string Title, List<PlexItem> Items)> Rows
     {
-        Follow();
-        if (Shell.Downloads is not null) _timer.Start();
-        Load();
+        get
+        {
+            var rows = new List<(string Title, List<PlexItem> Items)>();
+            if (_downloading.Count > 0) rows.Add(("Downloading", _downloading));
+            if (_recommended.Count > 0) rows.Add(("More like what you watch", _recommended));
+            rows.AddRange(_rows);
+            if (_shell.Downloads is null && rows.Count > 0) rows.Add(("Downloads", [Discover.ConnectTile]));
+            return rows;
+        }
     }
 
-    public override void Close()
+    /// <summary>Loads the rows, unless they are fresh. Reelhound's progress follows while they are shown.</summary>
+    public async void Start()
     {
-        _closed = true;
-        _timer.Stop();
-    }
-
-    private async void Load()
-    {
+        if (_shell.Downloads is not null && !_timer.IsEnabled) _timer.Start();
+        if (_shell.Downloads == _from && DateTime.UtcNow - _loaded < Fresh)
+        {
+            await LoadProgress();
+            return;
+        }
+        if (_shell.Downloads != _from) (_downloading, _recommended, _rows, _progressSeen) = ([], [], [], null);
+        (_from, _loaded) = (_shell.Downloads, DateTime.UtcNow);
         var turn = ++_turn;
-        if (Board.IsEmpty) Status.Text = "Loading…";
-        if (Shell.Downloads is { } d && await LoadBot(d, turn)) return;
+        if (_shell.Downloads is { } d && await LoadBot(d, turn)) return;
         await LoadPlex(turn);
+    }
+
+    private void Say()
+    {
+        Changed?.Invoke();
     }
 
     /// <summary>The rows of Reelhound. False when it can't be reached, so Plex's own rows take their place.</summary>
@@ -87,25 +110,26 @@ public sealed class DiscoverScreen : BoardScreen
         try
         {
             var home = await d.HomeAsync();
-            if (turn != _turn || _closed) return true;
-            (_plexServer, _problem) = (home.PlexServer, null);
+            if (turn != _turn) return true;
+            (_plexServer, Problem) = (home.PlexServer, null);
             _rows = home.Rows.Where(r => r.Items.Count > 0).Select(r => (r.Title, r.Items.Select(i => i.ToItem()).ToList())).ToList();
-            Show();
+            Say();
         }
         catch (Exception e) when (Errors.IsNetwork(e))
         {
-            if (turn == _turn) _problem = Downloads.Why(e);
+            if (turn == _turn) Problem = Downloads.Why(e);
+            _loaded = default; // Try again next time.
             return false;
         }
         await progress;
         try
         {
             var seeds = await Seeds();
-            if (seeds.Count == 0 || turn != _turn || _closed) return true;
+            if (seeds.Count == 0 || turn != _turn) return true;
             var found = await d.RecommendAsync(seeds);
-            if (turn != _turn || _closed) return true;
+            if (turn != _turn) return true;
             _recommended = found.Select(i => i.ToItem()).ToList();
-            Show();
+            Say();
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { } // The other rows are still worth having.
         return true;
@@ -116,23 +140,23 @@ public sealed class DiscoverScreen : BoardScreen
     {
         try
         {
-            var rows = await Shell.Online.RowsAsync();
-            if (turn != _turn || _closed) return;
+            var rows = await _shell.Online.RowsAsync();
+            if (turn != _turn) return;
             _rows = rows.Select(r => (r.Title, r.Items.Select(i => i.ToItem()).ToList())).ToList();
-            Show();
+            Say();
         }
         catch (Exception e) when (Errors.IsNetwork(e))
         {
-            if (turn == _turn && Board.IsEmpty) Status.Text = _problem ?? "Can't reach Plex's catalog online. Check the internet connection.";
+            _loaded = default;
             return;
         }
         try
         {
-            if (Shell.Server is not { } plex) return;
-            var found = await Shell.Online.RecommendAsync(await plex.GetLatelyWatchedAsync(12));
-            if (turn != _turn || _closed) return;
+            if (_shell.Server is not { } plex) return;
+            var found = await _shell.Online.RecommendAsync(await plex.GetLatelyWatchedAsync(12));
+            if (turn != _turn) return;
             _recommended = found.Select(i => i.ToItem()).ToList();
-            Show();
+            Say();
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
     }
@@ -141,48 +165,30 @@ public sealed class DiscoverScreen : BoardScreen
     private async Task<List<Seed>> Seeds()
     {
         var seeds = new List<Seed>();
-        if (Shell.Server is { } plex)
+        if (_shell.Server is { } plex)
         {
             try { seeds.AddRange((await plex.GetLatelyWatchedAsync(12)).Where(i => i.TmdbId is not null).Select(i => new Seed(i.Type == "show" ? "tv" : "movie", i.TmdbId, null))); }
             catch (Exception e) when (Errors.IsNetwork(e)) { }
         }
-        seeds.AddRange(Shell.Shelf.Places.Where(p => p.App == "netflix").Take(6).Select(p => new Seed(null, null, p.Title)));
+        seeds.AddRange(_shell.Shelf.Places.Where(p => p.App == "netflix").Take(6).Select(p => new Seed(null, null, p.Title)));
         return seeds;
     }
 
     private async Task LoadProgress()
     {
-        if (Shell.Downloads is not { } d) return;
+        if (_shell.Downloads is not { } d) return;
         try
         {
             var items = await d.ProgressAsync();
-            if (_closed) return;
+            if (_shell.Downloads != d) return;
             // Drawn again only when something shows a difference.
             var seen = string.Join(";", items.Select(i => $"{i.Type}{i.Id}:{i.Stage}:{i.Queue}:{(int)((i.Percent ?? 0) * 100)}"));
             if (seen == _progressSeen) return;
             _progressSeen = seen;
             _downloading = items.Select(i => i.ToItem()).ToList();
-            if (_rows.Count > 0 || _downloading.Count > 0) Show();
+            Say();
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
-    }
-
-    private void Show()
-    {
-        var rows = new List<(string Title, List<PlexItem> Items)>();
-        if (_downloading.Count > 0) rows.Add(("Downloading", _downloading));
-        if (_recommended.Count > 0) rows.Add(("Recommended for you", _recommended));
-        rows.AddRange(_rows);
-        if (Shell.Downloads is null && rows.Count > 0) rows.Add(("Downloads", [Discover.ConnectTile]));
-        // The same title keeps the focus when a row comes or goes above it.
-        // Until the person moves, rows that come in late, such as Recommended for you, come in on top with the focus.
-        var (selected, before) = Board.Row == 0 && Board.Column == 0 ? (null, null) : (Board.Selected, _shown.ElementAtOrDefault(Board.Row).Title);
-        var row = Math.Max(0, rows.FindIndex(r => r.Title == before));
-        var column = rows.Count == 0 || selected is null ? Board.Column : rows[row].Items.FindIndex(i => i.RatingKey == selected.RatingKey) is >= 0 and var c ? c : Board.Column;
-        _shown = rows;
-        Board.SetRows(rows.Select(r => new BoardRow(r.Title, TileShape.Poster, r.Items.Count, i => r.Items[i])).ToList(), row, column);
-        Status.Text = rows.Count == 0 ? "Nothing to show yet." : "";
-        _head.Text = _problem is null ? "Discover" : $"Discover   ·   {_problem}";
     }
 }
 
@@ -482,7 +488,7 @@ public sealed class PairScreen : Screen
             _found.Remove(bot);
             _shell.UseDownloads(bot, token);
             Children.Clear();
-            var done = Ui.Stack(Ui.Label("Connected", 46, bold: true), Ui.Label("Discover can download films and series now, and shows what is downloading.", 26, Ui.Dim).Margin(0, 12, 0, 0), _end);
+            var done = Ui.Stack(Ui.Label("Connected", 46, bold: true), Ui.Label("The home page can download films and series now, and shows what is downloading.", 26, Ui.Dim).Margin(0, 12, 0, 0), _end);
             (done.HorizontalAlignment, done.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
             _end.Add("Done", _shell.CloseScreen, 26);
             Children.Add(done);

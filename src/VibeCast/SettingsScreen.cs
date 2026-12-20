@@ -346,8 +346,8 @@ internal sealed class OptionsPage : Screen
             Switch(apps, MenuIcons.Rows, "Simple HBO Max", "Shows HBO Max as rows of large pictures, read from your HBO Max home page. Off shows HBO Max's own website.", () => s.SimpleMax, v => s.SimpleMax = v),
             Switch(apps, MenuIcons.Rows, "Simple Prime Video", "Shows Prime Video as rows of large pictures, read from its home page. Off shows Prime Video's own website.", () => s.SimplePrime, v => s.SimplePrime = v),
             new(apps, MenuIcons.Update, VibeCast.Core.Downloads.Name, () => shell.Downloads is { } d
-                    ? $"Connected to {VibeCast.Core.Downloads.Name} at {d.Address}. Discover can download titles, and films and series in Plex can be upgraded or completed. Choose this to disconnect."
-                    : $"{VibeCast.Core.Downloads.Name} is a Discord bot for Overseerr. Connected, Discover can download films and series, follow their progress and get better copies of what is in Plex. "
+                    ? $"Connected to {VibeCast.Core.Downloads.Name} at {d.Address}. the home page can download titles, and films and series in Plex can be upgraded or completed. Choose this to disconnect."
+                    : $"{VibeCast.Core.Downloads.Name} is a Discord bot for Overseerr. Connected, the home page can download films and series, follow their progress and get better copies of what is in Plex. "
                       + "VibeCast finds it on your network by itself. In Discord, type /pair for a code.")
                 { Value = () => shell.Downloads is null ? "Not connected" : "Connected", Do = () => { if (shell.Downloads is null) shell.Open(new PairScreen(shell)); else shell.UseDownloads(null); } },
 
