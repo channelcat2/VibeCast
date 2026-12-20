@@ -39,6 +39,9 @@
     <!-- Not a library: the program that fills the screen during an update. Goes beside VibeCast.exe. -->
     <ProjectReference Include="..\VibeCast.Updating\VibeCast.Updating.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
                       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The same for the service that reads the buttons of some remotes. It is only set up when somebody turns it on. -->
+    <ProjectReference Include="..\VibeCast.RemoteHelper\VibeCast.RemoteHelper.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Whisper.net brings its library for other processors too. -->
   <Target Name="OnlyThisProcessor" AfterTargets="Publish">

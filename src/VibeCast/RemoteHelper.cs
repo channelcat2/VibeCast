@@ -1,0 +1,171 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
+using System.Security.Principal;
+using System.Text;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace VibeCast;
+
+/// <summary>
+/// The connection to the remote helper, a Windows service of VibeCast's own that sees the button presses Windows throws away (see src/VibeCast.RemoteHelper).
+/// It is only there when somebody turned it on. Everything happens on the thread that made this.
+/// </summary>
+public sealed class RemoteHelper
+{
+    private const int Version = 1;
+    private const string Service = "VibeCastRemote", Pipe = "VibeCast.Remote", Program = "VibeCast.RemoteHelper.exe";
+
+    private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
+    private CancellationTokenSource? _wanted;
+    private NamedPipeClientStream? _pipe;
+    private bool _ready, _old, _busy;
+    private int _error;
+
+    /// <summary>It is on this PC.</summary>
+    public bool Installed { get; private set; } = Find();
+    /// <summary>Windows still hides the presses. It reads its settings when the Bluetooth adapter is plugged in, or at a start.</summary>
+    public bool NeedsRestart { get; private set; }
+    /// <summary>It listens, and can be told about a remote.</summary>
+    public bool Ready => _ready;
+    public bool Old => _old;
+
+    public string Status => _busy ? "One moment…" : !Installed ? "Off" : _old ? "Needs an update" : NeedsRestart ? "One more step" : _error != 0 ? $"Error {_error}" : _wanted is not null && !_ready ? "Not answering" : "On";
+
+    public event Action? Changed;
+    /// <summary>Something it said, such as "button 010 07".</summary>
+    public event Action<string>? Said;
+
+    private static bool Find()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + Service);
+        return key is not null;
+    }
+
+    // ---- Turning it on and off ----
+
+    /// <summary>Sets it up. Windows asks for an administrator. Says what went wrong, or nothing.</summary>
+    public async Task<string?> TurnOn()
+    {
+        // Velopack keeps Update.exe as long as VibeCast is installed. The folder beside it is replaced with every update.
+        var update = Path.Combine(AppContext.BaseDirectory, "..", "Update.exe");
+        var anchor = Path.GetFullPath(File.Exists(update) ? update : Environment.ProcessPath!);
+        using var me = WindowsIdentity.GetCurrent();
+        var wrong = await Run(Path.Combine(AppContext.BaseDirectory, Program), $"install {me.User!.Value} \"{anchor}\"");
+        if (wrong is null) NeedsRestart = true; // Until the first press says otherwise.
+        Changed?.Invoke();
+        return wrong;
+    }
+
+    /// <summary>Takes it away, with everything it changed.</summary>
+    public async Task<string?> TurnOff()
+    {
+        var wrong = await Run(Placed, "remove");
+        if (wrong is null) (NeedsRestart, _old, _error) = (false, false, 0);
+        Changed?.Invoke();
+        return wrong;
+    }
+
+    /// <summary>VibeCast is being removed. The helper asks for an administrator by itself, and is gone later on even if nobody agrees.</summary>
+    public static void Leave()
+    {
+        if (!Find()) return;
+        try { Process.Start(new ProcessStartInfo(Placed, "remove") { UseShellExecute = true, Verb = "runas" })?.Dispose(); }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException) { /* It notices by itself that VibeCast is gone. */ }
+    }
+
+    private static string Placed => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VibeCast Remote Helper", Program);
+
+    private async Task<string?> Run(string program, string arguments)
+    {
+        if (_busy) return "It is being changed already.";
+        _busy = true;
+        Changed?.Invoke();
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = true, Verb = "runas" });
+            if (p is null) return "Windows did not start it.";
+            await p.WaitForExitAsync();
+            return p.ExitCode == 0 ? null : $"It ended with error {p.ExitCode}: {new Win32Exception(p.ExitCode).Message}";
+        }
+        catch (Win32Exception e) { return e.NativeErrorCode == 1223 ? "It needs an administrator's yes. Nothing was changed." : e.Message; }
+        finally
+        {
+            _busy = false;
+            Installed = Find();
+        }
+    }
+
+    // ---- Talking to it ----
+
+    /// <summary>Stays in touch with it as long as there is a remote. It listens to Bluetooth only during that time.</summary>
+    public void Connect()
+    {
+        if (_wanted is not null) return;
+        _wanted = new CancellationTokenSource();
+        _ = Stay(_wanted.Token);
+    }
+
+    public void Disconnect()
+    {
+        _wanted?.Cancel();
+        _wanted = null;
+        _pipe?.Dispose();
+        _pipe = null;
+        _ready = false;
+    }
+
+    private async Task Stay(CancellationToken end)
+    {
+        while (!end.IsCancellationRequested)
+        {
+#if DEBUG
+            if (Installed || Dev.Size is not null)
+#else
+            if (Installed)
+#endif
+                try
+                {
+                    using var pipe = new NamedPipeClientStream(".", Pipe, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Anonymous);
+                    await pipe.ConnectAsync(500, end);
+                    _pipe = pipe;
+                    using var reader = new StreamReader(pipe, Encoding.ASCII);
+                    while (await reader.ReadLineAsync(end) is { } line) if (_pipe == pipe) Hear(line);
+                }
+                catch (Exception e) when (e is IOException or TimeoutException or UnauthorizedAccessException or ObjectDisposedException or OperationCanceledException or InvalidOperationException) { Debug.WriteLine(e.Message); }
+            if (end.IsCancellationRequested) return;
+            if (_ready) { _ready = false; Said?.Invoke("gone"); Changed?.Invoke(); }
+            try { await Task.Delay(3000, end); } catch (OperationCanceledException) { return; }
+        }
+    }
+
+    private void Hear(string line)
+    {
+        var words = line.Split(' ');
+        switch (words[0])
+        {
+            case "helper": _old = words.Length < 2 || !int.TryParse(words[1], out var v) || v != Version; break;
+            case "ready": (_ready, _error) = (!_old, 0); break;
+            case "error": _error = words.Length > 1 && int.TryParse(words[1], out var e) ? e : 1; _pipe?.Dispose(); break; // Tried again in a moment.
+            case "hidden": NeedsRestart = true; break;
+            case "button" when NeedsRestart: NeedsRestart = false; break;
+            case "button": Said?.Invoke(line); return; // Nothing about the helper changed.
+        }
+        Said?.Invoke(line);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Tells it which attributes have the buttons of the remote that is greeted next.</summary>
+    public async Task Expect(int first, int last)
+    {
+        if (_pipe is not { } pipe || !_ready) return;
+        try { await pipe.WriteAsync(Encoding.ASCII.GetBytes($"remote {first:X4} {last:X4}\n")); }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { Debug.WriteLine(e.Message); }
+    }
+
+#if DEBUG
+    internal void Pretend(bool installed, bool restart) { (Installed, NeedsRestart) = (installed, restart); Changed?.Invoke(); }
+#endif
+}

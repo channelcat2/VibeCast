@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/VibeCast.Core/VibeCast.Core.csproj" />
     <Project Path="src/VibeCast/VibeCast.csproj" />
+    <Project Path="src/VibeCast.RemoteHelper/VibeCast.RemoteHelper.csproj" />
     <Project Path="src/VibeCast.Updating/VibeCast.Updating.csproj" />
   </Folder>
   <Folder Name="/tests/">

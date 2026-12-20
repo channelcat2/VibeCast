@@ -34,7 +34,7 @@ public sealed record NearbyRemote(ulong Address, BluetoothAddressType Kind, stri
 /// <summary>
 /// Google's Bluetooth remotes, such as the one that comes with a Chromecast. Finds and pairs them, and passes on their buttons and microphone.
 /// Windows pairs such a remote as an input device but knows few of its buttons, and some versions of the remote send reports that Windows drops.
-/// So buttons are read in two ways: as raw input, and from a service of Google's own, where a remote that controls a TV sends its volume, mute, power and input.
+/// So buttons are read in three ways: as raw input, from the helper that sees what Windows drops, and from a service of Google's own, where a remote that controls a TV sends its volume, mute, power and input.
 /// Everything happens on the thread that made this.
 /// </summary>
 public sealed partial class Remotes
@@ -50,12 +50,16 @@ public sealed partial class Remotes
     private readonly List<Remote> _all = [];
     private DeviceWatcher? _watcher;
     private BluetoothLEAdvertisementWatcher? _scanner;
+    private readonly Dictionary<string, Link> _traced = []; // By the numbers the helper gives to connections.
     private nint _window;
+    private Link? _greeted;
     private bool _closed;
 
     public IReadOnlyList<Remote> All => _all;
     /// <summary>Those that are surely Google's first, then the strongest.</summary>
     public List<NearbyRemote> Nearby => [.. _nearby.Values.OrderByDescending(n => n.Known).ThenByDescending(n => n.Signal)];
+    /// <summary>Reads the buttons that Windows throws away, if it was turned on.</summary>
+    public RemoteHelper Helper { get; } = new();
     public bool Scanning => _scanner is not null;
 
     /// <summary>The list of remotes, or something about one, changed.</summary>
@@ -82,6 +86,7 @@ public sealed partial class Remotes
     public void Start(nint window)
     {
         _window = window;
+        Helper.Said += OnHelper;
         try
         {
             _watcher = DeviceInformation.CreateWatcher(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true), [], DeviceInformationKind.AssociationEndpoint);
@@ -113,7 +118,7 @@ public sealed partial class Remotes
             if (!mine || _closed || _links.ContainsKey(id)) { device.Dispose(); return; }
             var remote = new Remote(id, device.Name is { Length: > 0 } n ? n : "Remote", device.BluetoothAddress);
             _all.Add(remote);
-            if (_links.Count == 0) ListenToWindows(true);
+            if (_links.Count == 0) { ListenToWindows(true); Helper.Connect(); }
             _links[id] = new Link(this, remote, device);
             Changed?.Invoke();
         }
@@ -126,7 +131,8 @@ public sealed partial class Remotes
         if (!_links.Remove(id, out var link)) return;
         link.Close();
         _all.Remove(link.Remote);
-        if (_links.Count == 0) ListenToWindows(false);
+        Untrace(link);
+        if (_links.Count == 0) { ListenToWindows(false); Helper.Disconnect(); }
         Changed?.Invoke();
     }
 
@@ -134,6 +140,7 @@ public sealed partial class Remotes
     {
         _closed = true;
         StopScan();
+        Helper.Disconnect();
         try { if (_watcher?.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted) _watcher.Stop(); }
         catch (Exception e) when (Expected(e)) { Debug.WriteLine(e); }
         foreach (var link in _links.Values) link.Close();
@@ -243,6 +250,28 @@ public sealed partial class Remotes
         if (button is { } b) Button?.Invoke(b, true, fromWindows && WindowsKnows(b));
     }
 
+    /// <summary>What the helper sees of the remote's buttons, by way of Windows' Bluetooth driver.</summary>
+    private void OnHelper(string line)
+    {
+        if (_closed) return;
+        Note("helper: " + line);
+        var words = line.Split(' ');
+        switch (words[0])
+        {
+            case "ready": foreach (var l in _links.Values) l.Greet(); break;
+            case "gone": foreach (var l in _traced.Values) Report(l, null, false); _traced.Clear(); break;
+            case "found" when words.Length == 2 && _greeted is { } greeted: Untrace(greeted); _traced[words[1]] = greeted; break;
+            case "lost" when words.Length == 2 && _traced.Remove(words[1], out var lost): Report(lost, null, false); break;
+            case "button" when words.Length == 3 && _traced.TryGetValue(words[1], out var link):
+                byte[] bytes;
+                try { bytes = Convert.FromHexString(words[2]); } catch (FormatException) { return; }
+                if (RemoteButtons.TryRead(bytes, out var button)) Report(link, button, false);
+                break;
+        }
+    }
+
+    private void Untrace(Link link) { foreach (var (number, l) in _traced.ToList()) if (l == link) _traced.Remove(number); }
+
     private bool ListenToWindows(bool on)
     {
         // The page of media and remote buttons, also while another window is in front.
@@ -325,6 +354,21 @@ public sealed partial class Remotes
     internal string Check() => $"{_all.Count} remotes, {_others.Count} other devices, watcher {_watcher?.Status}, raw input {ListenToWindows(true)}";
     internal void PretendNearby(string name) { _nearby[2] = new(2, BluetoothAddressType.Public, name, -50, false); Changed?.Invoke(); }
     internal string PretendReport() { Examine(true); foreach (var p in Inputs()) _ = Task.Run(() => Poll(p, "", _examining!.Token)); return $"{Inputs().Count} inputs"; }
+    /// <summary>Takes presses from a helper that only plays some packets.</summary>
+    internal void PretendHelper()
+    {
+        RemoteButton? held = null;
+        Helper.Said += async line =>
+        {
+            Heard2 += line + "\n";
+            if (line == "ready") await Helper.Expect(0x3B, 0x48);
+            if (line.Split(' ') is not ["button", _, var hex] || !RemoteButtons.TryRead(Convert.FromHexString(hex), out var b)) return;
+            if (held is { } old) Button?.Invoke(old, false, false);
+            if ((held = b) is { } now) Button?.Invoke(now, true, false);
+        };
+        Helper.Connect();
+    }
+    internal string Heard2 = "";
     internal void PretendPress(RemoteButton b, bool down, bool windows) => Button?.Invoke(b, down, windows && WindowsKnows(b));
     internal void PretendVoice(short[] sound)
     {
@@ -409,7 +453,7 @@ public sealed partial class Remotes
                         if (!_done) _done = await Subscribe(attempt > 0 ? BluetoothCacheMode.Uncached : BluetoothCacheMode.Cached);
                         if (_closed) return;
                         if (!_done) continue;
-                        if (_command is not null) Voice.Hello();
+                        if (_owner.Helper.Ready) Greet(); else if (_command is not null) Voice.Hello();
                         await ReadBattery();
                         return;
                     }
@@ -417,6 +461,47 @@ public sealed partial class Remotes
                 }
             }
             finally { _setting = false; }
+        }
+
+        private bool _greeting;
+        /// <summary>
+        /// Says hello to the microphone while the helper watches. The answer shows it which connection is this remote's, and no other device answers like that.
+        /// </summary>
+        public async void Greet()
+        {
+            if (_greeting || _closed || !Remote.Connected || _command is null) return;
+            _greeting = true;
+            try
+            {
+                if (_keys == default) _keys = await FindKeys();
+                for (var attempt = 0; attempt < 4 && !_closed && Remote.Connected && _command is not null; attempt++)
+                {
+                    if (_owner._greeted is { } other && other != this && other._greeting) { await Task.Delay(1500); continue; } // One at a time.
+                    if (!Voice.Waiting)
+                    {
+                        if (_keys.First > 0) { _owner._greeted = this; await _owner.Helper.Expect(_keys.First, _keys.Last); }
+                        Voice.Hello();
+                        if (_keys.First == 0) return;
+                    }
+                    await Task.Delay(1500);
+                    if (_owner._traced.ContainsValue(this) || !_owner.Helper.Ready) return;
+                }
+            }
+            catch (Exception e) when (Expected(e) || e is ObjectDisposedException) { Debug.WriteLine(e); }
+            finally { _greeting = false; }
+        }
+
+        private (int First, int Last) _keys;
+        /// <summary>Windows keeps the buttons' service to itself, but says where it begins. It ends where the next one begins.</summary>
+        private async Task<(int, int)> FindKeys()
+        {
+            var all = (await _device.GetGattServicesAsync(BluetoothCacheMode.Cached)).Services;
+            var places = all.Select(s => (s.Uuid, At: (int)s.AttributeHandle)).ToList();
+            foreach (var s in all) s.Dispose();
+            var first = places.FirstOrDefault(p => p.Uuid == GattServiceUuids.HumanInterfaceDevice).At;
+            var last = places.Where(p => p.At > first).Select(p => p.At - 1).DefaultIfEmpty(0xFFFF).Min();
+            _owner.Note(first == 0 ? "Windows does not say where the buttons are" : $"buttons are at {first:X4} to {last:X4}");
+            return (first, first == 0 ? 0 : last);
         }
 
         /// <summary>False when the remote did not answer in full, so that this has to be done again.</summary>

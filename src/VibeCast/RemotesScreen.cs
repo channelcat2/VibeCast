@@ -38,6 +38,7 @@ public sealed class RemotesScreen : Screen
         _list.Pointed += () => { if (!_list.Active) shell.FocusContent(); };
         _list.Chosen += item => { item.Do(); if (item.Then == Then.Stay) _list.Refresh(); };
         shell.Remotes.Changed += OnChanged;
+        shell.Remotes.Helper.Changed += _list.Refresh;
         shell.RemoteActions.Seen += OnButton;
         shell.Voice.Level += OnLevel;
         shell.Speech.Changed += _list.Refresh;
@@ -75,6 +76,7 @@ public sealed class RemotesScreen : Screen
         if (_shell.Remotes.All.Count > 0)
         {
             yield return new("Try the buttons", () => Try(true), Then.Open) { Icon = MenuIcons.Check, Help = "Press any button and see it light up here. Until you are done, the buttons do nothing else." };
+            yield return new(AllButtons, AskHelper, Then.Open) { Icon = MenuIcons.Chip, Value = () => Helper.Status, Help = AboutHelper() };
             if (_shell.Remotes.HasReport)
                 yield return new(CopyReport, Copy, Then.Open) { Icon = MenuIcons.About, Help = "For when some buttons don't work. Copies which signals came from the remote while you tried them, so that you can paste them into a message. It has no sound and nothing you typed." };
             yield return MenuItem.Heading("What the buttons do");
@@ -97,7 +99,7 @@ public sealed class RemotesScreen : Screen
     }
 
     private static string Heard(Remote r) => r.Pressed ? "Its buttons work." : r.Connected
-        ? "No button has arrived from it yet. If pressing some changes nothing here, Windows is not passing them on." : "It wakes up when you press a button.";
+        ? "No button has arrived from it yet. If pressing some changes nothing here, turn on “Make every button work”." : "It wakes up when you press a button.";
 
     private MenuItem Choice(string name, string icon, Func<ButtonAction> get, Action<ButtonAction> set) => Pick(name, icon, RemoteActions.Choices, get, set,
         "Left and Right change what it does, and OK shows all the choices.");
@@ -119,6 +121,46 @@ public sealed class RemotesScreen : Screen
         _shell.Settings.VoiceSearch = on;
         Save();
         if (on) _shell.Speech.Fetch();
+    }
+
+    // ---- The helper ----
+
+    private const string AllButtons = "Make every button work";
+    private RemoteHelper Helper => _shell.Remotes.Helper;
+    private const string Replug = "Unplug the PC's Bluetooth adapter and plug it back in. If it is built in, restart the PC.";
+
+    private string AboutHelper() => !Helper.Installed
+        ? "Windows throws away the button presses of many Chromecast remotes, while the microphone works. A small helper can read them. Only turn it on if your buttons do nothing.\n\n"
+            + "It adds a Windows service and makes Windows show the content of Bluetooth messages in its internal log. While it is on, other programs that run as administrator could read along, "
+            + "also what you type on a Bluetooth keyboard. VibeCast only uses the remote's presses and saves nothing. Turning it off undoes all of it."
+        : Helper.Old ? "The helper is from an older VibeCast. Press OK to replace it."
+        : Helper.NeedsRestart ? Replug + " Windows then starts to show the presses. After that, try the buttons."
+        : "The helper reads the presses that Windows throws away. Press OK to turn it off.";
+
+    private void AskHelper()
+    {
+        if (!Helper.Installed || Helper.Old)
+            _shell.ShowMenu(null, () =>
+            [
+                new("Not now", () => { }) { Icon = MenuIcons.Previous, Help = "Changes nothing." },
+                new(Helper.Old ? "Replace the helper" : "Turn it on", () => ChangeHelper(true)) { Icon = MenuIcons.Check, Help = "Administrator programs can then read Bluetooth typing. Windows asks for your permission." },
+            ], AllButtons);
+        else
+            _shell.ShowMenu(null, () =>
+            [
+                new("Keep it", () => { }) { Icon = MenuIcons.Check, Help = Helper.NeedsRestart ? Replug : "Closes this menu." },
+                new("Turn it off", () => ChangeHelper(false)) { Icon = MenuIcons.Leave, Help = "Removes the service and puts Windows' settings back as they were. Windows asks for your permission." },
+            ], AllButtons);
+    }
+
+    private async void ChangeHelper(bool on)
+    {
+        var wrong = on ? await Helper.TurnOn() : await Helper.TurnOff();
+        if (_closed) return;
+        Fill();
+        if (wrong is not null) Tell(on ? "It is not on" : "It could not be removed", wrong);
+        else if (on) Tell("One more step", Replug + "\n\nThen come back and try the buttons.");
+        else Tell("It is off", "The helper is gone. To make Windows hide Bluetooth messages again right away: " + Replug);
     }
 
     /// <summary>What there is to do with one remote.</summary>
@@ -250,7 +292,7 @@ public sealed class RemotesScreen : Screen
             return;
         }
         if (_list.Selected is not { } item) return;
-        Tell(item.Label, item.Label.StartsWith("TV remote") ? item.Help + " " + _shell.CecStatus : item.Help ?? "");
+        Tell(item.Label, item.Label.StartsWith("TV remote") ? item.Help + " " + _shell.CecStatus : item.Label == AllButtons ? AboutHelper() : item.Help ?? "");
         _drawing.Show(item.Label switch
         {
             "YouTube button" => [RemoteButton.YouTube], "Netflix button" => [RemoteButton.Netflix], "Input button" => [RemoteButton.Input], "Power button" => [RemoteButton.Power],
@@ -271,6 +313,7 @@ public sealed class RemotesScreen : Screen
         _shell.Remotes.StopScan();
         Try(false);
         _shell.Remotes.Changed -= OnChanged;
+        _shell.Remotes.Helper.Changed -= _list.Refresh;
         _shell.RemoteActions.Seen -= OnButton;
         _shell.Voice.Level -= OnLevel;
         _shell.Speech.Changed -= _list.Refresh;

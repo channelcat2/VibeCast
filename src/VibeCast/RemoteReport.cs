@@ -58,7 +58,7 @@ public sealed partial class Remotes
 
     private async Task Examine(Link link, CancellationToken end)
     {
-        Note($"{link.Remote.Name}, {(link.Remote.Connected ? "connected" : "not connected")}, battery {link.Remote.Battery?.ToString() ?? "?"}, microphone {link.Remote.HasVoice?.ToString() ?? "?"}");
+        Note($"{link.Remote.Name}, helper {Helper.Status}, {(link.Remote.Connected ? "connected" : "not connected")}, battery {link.Remote.Battery?.ToString() ?? "?"}, microphone {link.Remote.HasVoice?.ToString() ?? "?"}");
         var mine = link.Remote.Address.ToString("x12");
         var paths = Inputs().Where(p => p.Contains(mine)).ToList();
         if (paths.Count == 0) Note("Windows has no input device for it");

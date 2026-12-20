@@ -177,6 +177,9 @@ internal static class Dev
                     case "remote": w.Remotes.Pretend(arg, 84, true); break;
                     case "bluetooth": w.Remotes.Start(new WindowInteropHelper(w).Handle); await Task.Delay(3000); Out(w.Remotes.Check()); break; // Looks at what is really paired.
                     case "report": Out(w.Remotes.PretendReport()); await Task.Delay(1500); w.Remotes.Examine(false); Out(w.Remotes.Report()); break; // Of everything that is plugged in.
+                    case "helper": w.Remotes.PretendHelper(); break; // Started beside this with: VibeCast.RemoteHelper.exe play packets.txt 20000
+                    case "heard": Out(w.Remotes.Heard2 + "helper " + w.Remotes.Helper.Status); break;
+                    case "helperon": w.Remotes.Helper.Pretend(true, arg == "restart"); break; // Only how it looks.
                     case "nearby": w.Remotes.PretendNearby(arg); break;
                     case "remotes": w.ShowRemotes(); await Task.Delay(500); break;
                     case "rc" or "rcw": // A press of the remote, such as rc:Up or rc:Ok,700. With rcw Windows knows the button too.

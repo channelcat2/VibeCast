@@ -83,6 +83,12 @@ Hold the microphone button and say a title, "cats on YouTube", "open Netflix", "
 
 With some Bluetooth adapters and versions of the remote, Windows drops the presses of ordinary buttons. The microphone still works then. A remote that was set up to control a TV sends volume, mute, power and input in another way, which VibeCast reads too.
 
+For the other buttons there is **Settings > Remotes > Make every button work**, which is off at first. It needs an administrator's permission, and afterwards the Bluetooth adapter has to be unplugged and plugged back in, or the PC restarted. What it does:
+
+- It installs a small Windows service, `VibeCastRemote`, in `Program Files\VibeCast Remote Helper`. The service reads the Bluetooth driver's messages while VibeCast is running with a remote, passes on that remote's button presses, and saves nothing.
+- It sets `EtwLogSensitiveData`, `MaxEtwBytes` and `EtwDropLargeEvents` under `HKLM\SYSTEM\CurrentControlSet\Services\BthPort\Parameters`, so that Windows includes the content of Bluetooth messages. Microsoft does not document these settings. **While they are set, any program that runs as administrator can read that content, including what is typed on a Bluetooth keyboard.**
+- Turning it off removes the service and puts the settings back. Windows follows them after the adapter is plugged in again or the PC restarts. If VibeCast is uninstalled, the helper asks to be removed, and otherwise removes itself later.
+
 ### The TV's own remote (HDMI-CEC)
 
 PC graphics cards do not pass the TV remote's buttons on, so this needs a [Pulse-Eight USB-CEC adapter](https://www.pulse-eight.com/p/104/usb-hdmi-cec-adapter).
@@ -144,8 +150,9 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 ## How it is built
 
 - `src/VibeCast.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
-- `src/VibeCast`: the WPF app. `Launcher` is the home page, `PopupMenu` the menus and `MenuList` their lines, `SettingsScreen` the settings, `Sounds` makes the menu sounds, `PlexPages` has the Plex pages, `Showcase` the artwork, previews and zoom, `Glide` moves and fades running video as a layer of its own, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `Remotes` pairs Bluetooth remotes and reads their buttons and microphone, `RemoteActions` says what the buttons do, `RemotesScreen` is their page, `VoiceSearch` follows what is said and `Speech` turns it into text. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote. For YouTube, `youtube.js` is the browsing screen and `watch.js` the one over a playing video. `common.js` has the logo and the account menu of all of them. `tv.js` is the screen of the other services, and `twitch.js` and `crunchyroll.js` say what is on it.
+- `src/VibeCast`: the WPF app. `Launcher` is the home page, `PopupMenu` the menus and `MenuList` their lines, `SettingsScreen` the settings, `Sounds` makes the menu sounds, `PlexPages` has the Plex pages, `Showcase` the artwork, previews and zoom, `Glide` moves and fades running video as a layer of its own, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `Remotes` pairs Bluetooth remotes and reads their buttons and microphone, `RemoteActions` says what the buttons do, `RemotesScreen` is their page, `RemoteHelper` talks to the helper service, `VoiceSearch` follows what is said and `Speech` turns it into text. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote. For YouTube, `youtube.js` is the browsing screen and `watch.js` the one over a playing video. `common.js` has the logo and the account menu of all of them. `tv.js` is the screen of the other services, and `twitch.js` and `crunchyroll.js` say what is on it.
 - `src/VibeCast/Updates.cs`: finds, downloads and hands over new versions. `UpdateNotice` is the card that offers them.
+- `src/VibeCast.RemoteHelper`: the optional service that reads the button presses Windows drops. `Trace` listens to the Bluetooth driver, `Packets` picks out the remote, `Server` talks to VibeCast and `Setup` installs and removes it.
 - `src/VibeCast.Updating`: the progress screen during an update, a small program of its own, because VibeCast is being replaced meanwhile. `Curtain.cs` opens and closes it.
 - `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server.
 - `tools/DemoServer`: runs that stand-in so the app can be tried without Plex. Make its artwork and film with `tools/make_demo_media.py`.

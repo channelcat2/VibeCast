@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Chromecast remotes whose buttons did nothing can work now: Settings > Remotes > Make every button work
+- It is off at first, needs an administrator's yes, and says what it changes on your PC before you turn it on
 
 ## 0.1.29
 - If some buttons of a Chromecast remote don't work, Settings > Remotes can copy a report of what it sent
