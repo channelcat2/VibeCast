@@ -94,11 +94,13 @@ The other buttons are Description, Comments, Chapters, Up next and Settings. The
 Twitch and Crunchyroll open on the same kind of screen, with the same switch back to the full website in the Esc menu and the settings:
 
 - **Twitch** shows who is live, the categories, and the channels you follow once you are signed in. Rest on a stream for a silent preview, which can begin with one of Twitch's adverts. While you watch, Up or Down opens buttons for the chat beside the stream, subtitles (when the stream has them), what the stream is about, and the picture quality. Searching opens Twitch's own search page, because Twitch only lets that page search.
-- **Crunchyroll** shows popular and new series, this season, and genres, each with a description, and your watchlist and what you were watching once you are signed in. OK on a series shows its seasons. While you watch, Up or Down opens the episode list and the description. It has no previews to play, so the picture moves a little instead.
+- **Crunchyroll** shows popular and new series, this season, and genres, each with a description, and your watchlist and what you were watching once you are signed in. OK on a series shows its seasons. The menu at the left shows whose profile is in use. Choose it to change the profile, see the watch history, open the settings or membership, or log out. Those open on Crunchyroll's own pages. While you watch, Up or Down opens the episode list and the description. It has no previews to play, so the picture moves a little instead.
 
 In both, "Player's own buttons" reaches everything else the website's player offers. Netflix is still its ordinary website with the highlight.
 
-Sign in once on each site. The sign-ins stay in `%LOCALAPPDATA%\VibeCast\Web` on this PC. Websites only offer HDR while Windows has HDR on. The setting "HDR in YouTube and Netflix" does that for you, and the Esc menu can do it once.
+Sign in once on each site. On a sign-in page the on-screen keyboard opens by itself, with keys for common email endings. After the first service, your email is one button on the others. It is kept encrypted in VibeCast's settings, where "Sign-in email" forgets it. Passwords are never kept. Crunchyroll sends a code to your email, so no password is needed. To use the password instead, close the keyboard and choose "Log in with password". Netflix may send a code too. A code has a keyboard with only numbers. 
+
+The sign-ins stay in `%LOCALAPPDATA%\VibeCast\Web` on this PC. Websites only offer HDR while Windows has HDR on. The setting "HDR in YouTube and Netflix" does that for you, and the Esc menu can do it once.
 
 The built-in browser is Edge itself, with the same hardware copy protection (PlayReady SL3000) and HEVC support. Netflix also wants its own conditions met for 4K: a plan with Ultra HD and a 4K, 60 Hz, HDCP 2.2 screen. Dolby Atmos needs a Dolby Digital Plus decoder in Windows, which many PCs do not have, in Edge or here.
 

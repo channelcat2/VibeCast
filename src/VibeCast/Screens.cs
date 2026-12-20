@@ -158,6 +158,8 @@ public sealed class SettingsScreen : Screen
                 () => OnOff(s.SimpleCrunchyroll), Set(_ => s.SimpleCrunchyroll = !s.SimpleCrunchyroll)),
             new("Simple Twitch", "Shows Twitch as rows of large pictures, with a preview of the highlighted stream. Off shows Twitch's own website.",
                 () => OnOff(s.SimpleTwitch), Set(_ => s.SimpleTwitch = !s.SimpleTwitch)),
+            new("Sign-in email", "The address you last signed in with, offered as one button when you sign in to another service. It stays on this PC, encrypted. Passwords are never kept. Choose it to forget the address.",
+                () => Settings.Unprotect(s.ProtectedEmail) ?? "None yet", Set(_ => s.ProtectedEmail = null)),
             new("Match refresh rate", $"Switches the screen to a rate that shows each film frame evenly. It is at {Displays.CurrentHz(display.Device)} Hz now. "
                 + "The screen may go black for a moment when a film starts and ends.",
                 () => OnOff(s.MatchRefreshRate), Set(_ => s.MatchRefreshRate = !s.MatchRefreshRate)),

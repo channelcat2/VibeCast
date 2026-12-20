@@ -17,6 +17,10 @@ public sealed class OnScreenKeyboard
     private readonly Border _panel;
     private int _row, _column;
     private bool _shift, _symbols;
+    private string _kind = "";
+    private string? _email;
+    /// <summary>The last key came from a real keyboard, so Enter and Backspace mean what they say there.</summary>
+    private bool _real;
 
     public bool IsOpen { get; private set; }
     internal Window Window => _overlay;
@@ -34,10 +38,12 @@ public sealed class OnScreenKeyboard
         _overlay = new OverlayWindow(window, _panel);
     }
 
-    public void Open(string label)
+    /// <summary>Kind is email, password, code or nothing. The address is one used before, offered as a single key.</summary>
+    public void Open(string label, string kind = "", string? email = null)
     {
+        (_kind, _email, _real) = (kind, email, false);
         _title.Text = label.Length > 0 ? label : "Type with the arrows and OK";
-        (_row, _column, _shift, _symbols) = (1, 0, false, false);
+        (_row, _column, _shift, _symbols) = (kind == "code" || (kind == "email" && email is not null) ? 0 : kind == "email" ? 2 : 1, 0, false, false);
         Build();
         IsOpen = true;
         Reposition();
@@ -46,7 +52,13 @@ public sealed class OnScreenKeyboard
     private void Build()
     {
         _rows.Children.Clear();
-        foreach (var line in _symbols ? Symbols : Letters)
+        if (_kind == "email")
+        {
+            var quick = NewRow();
+            if (_email is { } known) Fit(Key(quick, "Use " + known, () => { Close(); _web.Fill(known); }, 72));
+            foreach (var end in (string[])["@gmail.com", "@outlook.com", ".com"]) Fit(Key(quick, end, () => _web.Type(end), 72));
+        }
+        foreach (var line in _kind == "code" ? Letters[..1] : _symbols ? Symbols : Letters)
         {
             var row = NewRow();
             foreach (var c in line)
@@ -62,9 +74,12 @@ public sealed class OnScreenKeyboard
             }
         }
         var last = NewRow();
-        Key(last, "Shift", () => { _shift = !_shift; Build(); }, 118).Current = _shift;
-        Key(last, _symbols ? "abc" : "#+=", () => { _symbols = !_symbols; _shift = false; Build(); }, 100);
-        Key(last, "Space", () => _web.Type(" "), 180);
+        if (_kind != "code")
+        {
+            Key(last, "Shift", () => { _shift = !_shift; Build(); }, 118).Current = _shift;
+            Key(last, _symbols ? "abc" : "#+=", () => { _symbols = !_symbols; _shift = false; Build(); }, 100);
+            Key(last, "Space", () => _web.Type(" "), 180);
+        }
         Key(last, "Delete", _web.Erase, 130);
         Key(last, "Enter", () => { Close(); _web.Submit(); }, 130);
         Key(last, "Close", Close, 112);
@@ -77,6 +92,15 @@ public sealed class OnScreenKeyboard
             _rows.Children.Add(row);
             return row;
         }
+    }
+
+    private static void Fit(Chip chip) => (chip.Width, chip.Padding) = (double.NaN, new Thickness(18, 10, 18, 12));
+
+    /// <summary>Text from a real keyboard, or the number buttons of a remote.</summary>
+    public void OnText(string text)
+    {
+        _real = true;
+        _web.Type(text);
     }
 
     private static Chip Key(ChipRow row, string label, Action act, double width)
@@ -99,6 +123,9 @@ public sealed class OnScreenKeyboard
 
     public void OnNav(Nav key)
     {
+        if (_real && key == Nav.Select) { Close(); _web.Submit(); return; }
+        if (_real && key == Nav.Back) { _web.Erase(); return; }
+        _real = false;
         var row = (ChipRow)_rows.Children[_row];
         switch (key)
         {

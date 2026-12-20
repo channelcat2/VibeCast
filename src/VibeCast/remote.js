@@ -331,9 +331,9 @@
     if (!active || active === document.body) { stop(e); move('ArrowDown'); return; }
     if (text) {
       // OK on a field opens the on-screen keyboard. Enter after typing on a real keyboard submits as usual.
-      if (typed) { typed = false; return; }
+      if (typed) { typed = false; tellEmail(active); return; }
       stop(e);
-      if (!e.repeat) send('keyboard', { label: active.getAttribute('aria-label') || active.labels?.[0]?.textContent?.trim() || active.placeholder || '' });
+      if (!e.repeat) askKeyboard(active);
       return;
     }
     // Links and buttons react to Enter by themselves. Other things only to a click.
@@ -350,6 +350,42 @@
   }, { capture: true, passive: true });
   for (const what of ['playing', 'focusout', 'fullscreenchange']) addEventListener(what, () => { if (remote) follow(); }, { capture: true, passive: true });
   addEventListener('scroll', () => { if (remote) follow(300); }, { capture: true, passive: true });
+
+  // ---- Signing in ----
+
+  const signInPage = () => top && (/^(sso\.crunchyroll|accounts\.google)\.com$/.test(location.hostname) || (/(^|\.)(netflix\.com|twitch\.tv)$/.test(location.hostname) && /\/login\b/i.test(location.pathname)));
+  /** What a field wants, so the on-screen keyboard can offer the right keys. */
+  function kindOf(e) {
+    if (!signInPage() || e?.tagName !== 'INPUT') return '';
+    const about = `${e.name} ${e.id} ${e.autocomplete}`;
+    return e.type === 'password' ? 'password' : /one-time|otp|code|pin\b/i.test(about) || e.inputMode === 'numeric' ? 'code' : e.type === 'email' || /mail|user|login|identifier/i.test(about) ? 'email' : '';
+  }
+  let asking = null; // The field the keyboard was opened for, until a key or a click reaches the page again.
+  function askKeyboard(e) {
+    const kind = kindOf(e);
+    asking = kind ? e : null;
+    send('keyboard', { kind, label: kind === 'email' && location.hostname === 'sso.crunchyroll.com' ? 'Your email. Crunchyroll sends a code to it.' : e.getAttribute('aria-label') || e.labels?.[0]?.textContent?.trim() || e.placeholder || '' });
+  }
+  for (const what of ['keydown', 'pointerdown']) addEventListener(what, () => { asking = null; }, true);
+  /** The address is only passed on when it is sent, so the app can offer it on the next service. */
+  const tellEmail = e => { if (kindOf(e) === 'email' && /^\S+@\S+\.\S+$/.test(e.value)) send('email', { label: e.value }); };
+  const offered = new Set();
+  /** Goes to the field that is waiting and opens the keyboard, once for each step. */
+  function offerField() {
+    if (!signInPage() || document.readyState !== 'complete' || document.hidden) return;
+    // A cookie notice that arrives late takes the focus. What is typed belongs in the field.
+    if (asking?.isConnected && !isText(deepActive())) focus(asking);
+    // Netflix keeps a password field behind its button until it wants one, so the field must really be in front.
+    const inFront = e => { const r = e.getBoundingClientRect(); return !!e.parentElement?.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); };
+    const fields = [...document.querySelectorAll('input')].filter(e => kindOf(e) && !e.disabled && !e.value && area(e) > 900 && !e.closest('[aria-hidden=true], [inert]') && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && inFront(e));
+    const e = fields.find(f => f === deepActive()) || fields[0], step = e && location.pathname + kindOf(e);
+    if (!e || offered.has(step)) return;
+    offered.add(step);
+    remote = true;
+    focus(e);
+    askKeyboard(e);
+  }
+  if (top) setInterval(offerField, 400);
 
   // ---- What the app may call ----
 
@@ -370,7 +406,22 @@
     /** Shows the player's own buttons and chooses the first one. */
     controls() { remote = true; openControls(); firstControl(); },
     controlsOpen,
-    typed() { typed = true; inFrames('typed'); },
+    /** Text from the on-screen keyboard is complete. True when this has already sent it. */
+    typed() {
+      typed = true;
+      asking = null;
+      inFrames('typed');
+      const e = deepActive();
+      if (location.hostname !== 'sso.crunchyroll.com' || kindOf(e) !== 'email') return false;
+      // A code by email saves typing a password with a remote.
+      const code = [...document.querySelectorAll('button')].find(b => /one-time|code/i.test(b.textContent) && !b.disabled);
+      if (!code) return false;
+      tellEmail(e);
+      code.click();
+      return true;
+    },
+    /** Makes the next text take the place of what is in the field. */
+    replace() { deepActive()?.select?.(); },
     back() {
       if (taken('back')) return;
       if (controlsOpen()) { closeControls(); return; }

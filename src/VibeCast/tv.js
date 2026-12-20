@@ -90,6 +90,9 @@ function vibecastScreen(service) {
     .item.on { background: #f3f4f6; color: #111 }
     .item span { opacity: 0; transition: opacity .2s }
     .rail.on .item span { opacity: 1 }
+    .item span { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+    .item small { display: block; font-size: 14px; font-weight: 400; line-height: 1.2; opacity: .7 }
+    .item img { width: 42px; height: 42px; margin: 0 -8px; border-radius: 50%; flex: none; object-fit: cover }
     .find { position: absolute; left: ${left}px; top: 24px; display: none; transition: opacity .3s }
     .find.in { display: block }
     .find input { all: unset; box-sizing: border-box; width: 760px; height: 60px; padding: 0 28px; border-radius: 30px; background: #1c2027; box-shadow: 0 0 0 2px #39404b; font-size: 24px; user-select: text }
@@ -141,10 +144,22 @@ function vibecastScreen(service) {
   const place = () => ({ screen, arg, at, places: Object.fromEntries(rows.filter(r => r.index > 0).map(r => [r.key, r.index])) });
   const keep = more => { saved = { trail, now: place(), ...more }; try { sessionStorage.setItem(store, JSON.stringify(saved)); } catch { /* Only the way back is lost. */ } };
 
-  const menu = [['search', 'Search', icons.search], ['home', 'Home', icons.home], ...service.menu, ['signin', 'Sign in', icons.signin], ['site', 'Full website', icons.site]]
-    .map(([id, name, d]) => ({ id, e: el('div', 'item', icon(d), el('span', '', name)) }));
-  const own = new Set(service.menu.filter(m => m[3]).map(m => m[0])); // Only for someone who is signed in.
-  const shown = () => menu.filter(m => service.signedIn() ? m.id !== 'signin' : !own.has(m.id));
+  // With an account, the first item says whose it is, and opens a menu of its own in the same place.
+  const account = service.account;
+  const menu = [...account ? [['account', 'Account', icons.signin]] : [], ['search', 'Search', icons.search], ['home', 'Home', icons.home], ...service.menu, ['signin', 'Sign in', icons.signin], ['site', 'Full website', icons.site], ...account?.menu || []]
+    .map(([id, name, d, , url]) => ({ id, name, url, e: el('div', 'item', icon(d), el('span', '', name)) }));
+  let inAccount = false, sure = false, asked = false;
+  const own = new Set(['account', ...service.menu.filter(m => m[3]).map(m => m[0])]); // Only for someone who is signed in.
+  const shown = () => inAccount ? menu.filter(m => m.url || m.id === 'account') : menu.filter(m => !m.url && (service.signedIn() ? m.id !== 'signin' : !own.has(m.id)));
+  async function whoIsIt() {
+    if (asked || !account || !service.signedIn()) return;
+    asked = true;
+    try {
+      const { name, picture } = await account.who(), e = menu[0].e;
+      if (name) e.lastChild.replaceChildren(name, el('small', '', 'Signed in'));
+      if (picture) { const i = el('img'); i.onload = () => e.firstChild.replaceWith(i); i.src = picture; }
+    } catch (e) { console.warn('VibeCast', e); }
+  }
   for (const m of menu) {
     rail.append(m.e);
     m.e.onclick = () => { railAt = shown().indexOf(m); choose(); };
@@ -225,8 +240,12 @@ function vibecastScreen(service) {
     rows.forEach((r, i) => { placeRow(r, y, i); y += rowHeight(i === at && choosing); });
     finder.classList.toggle('in', screen === 'search');
     rail.classList.toggle('on', zone === 'rail');
+    if (zone !== 'rail') inAccount = false;
+    whoIsIt();
     const here = shown();
+    if (here[railAt]?.id !== 'logout' || !inAccount) sure = false;
     for (const m of menu) {
+      if (m.id === 'logout') m.e.lastChild.textContent = sure ? 'Sure? Log out' : m.name;
       set(m.e, 'display', here.includes(m) ? '' : 'none');
       m.e.classList.toggle('on', zone === 'rail' && here[railAt] === m);
       m.e.classList.toggle('here', m.id === screen);
@@ -293,8 +312,11 @@ function vibecastScreen(service) {
   function enter(name, what) { trail.push(place()); show(name, what); }
 
   function choose() {
-    const what = shown()[railAt]?.id;
-    if (what === 'signin') location.href = service.signInUrl;
+    const m = shown()[railAt], what = m?.id;
+    if (what === 'account') { inAccount = !inAccount; railAt = inAccount ? 1 : 0; paint(); }
+    else if (what === 'logout' && !sure) { sure = true; paint(); }
+    else if (m?.url) { keep(); location.href = m.url; }
+    else if (what === 'signin') location.href = service.signInUrl;
     else if (what === 'site') send('site');
     else if (what === 'search') { input.value = ''; trail = []; show('search'); askForText(); }
     else if (what) { trail = []; show(what); }
@@ -364,6 +386,7 @@ function vibecastScreen(service) {
     if (!v || busy) return;
     if (v.enter) { enter(v.enter, v.arg); return; }
     if (!v.url) return;
+    if (service.mustSignIn?.()) { keep(); location.href = service.signInUrl; return; } // It comes back to this screen.
     clearTimeout(timer);
     if (!playing || wanted !== v) { stopPreview(); poster.src = v.wide || v.image || ''; stageAt(false); }
     opened = v;
@@ -459,7 +482,8 @@ function vibecastScreen(service) {
   function back() {
     if (covering) { hide(); return false; }
     if (busy) return true;
-    if (zone === 'rows' && row()?.index > 0) row().index = 0;
+    if (zone === 'rail' && inAccount) { inAccount = false; railAt = 0; }
+    else if (zone === 'rows' && row()?.index > 0) row().index = 0;
     else if (zone === 'rows' && at > 0) at = 0;
     else if (trail.length) { const t = trail.pop(); show(t.screen, t.arg, t); return true; }
     else if (screen !== 'home') { show('home'); return true; }
@@ -467,7 +491,7 @@ function vibecastScreen(service) {
     paint();
     return true;
   }
-  function toRail() { zone = 'rail'; railAt = Math.max(0, shown().findIndex(m => m.id === (trail[0]?.screen || screen))); }
+  function toRail() { zone = 'rail'; const list = shown(), find = id => list.findIndex(m => m.id === id); railAt = find(trail[0]?.screen || screen); if (railAt < 0) railAt = find('home'); }
 
   function key(k) {
     if (busy) return;

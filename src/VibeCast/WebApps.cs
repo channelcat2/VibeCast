@@ -41,8 +41,10 @@ public sealed class WebHost : Grid
 
     public WebApp? App { get; private set; }
     public bool Active => App is not null;
-    /// <summary>The page wants text. Carries what the field is for.</summary>
-    public event Action<string>? KeyboardWanted;
+    /// <summary>The page wants text. Carries what the field is for, and its kind on a sign-in page: email, password or code.</summary>
+    public event Action<string, string>? KeyboardWanted;
+    /// <summary>The person signed in somewhere with this address.</summary>
+    public event Action<string>? EmailUsed;
     /// <summary>Back was pressed with nowhere left to go.</summary>
     public event Action? BackAtStart;
     public event Action<string>? Failed;
@@ -301,7 +303,11 @@ public sealed class WebHost : Grid
         {
             case "keyboard":
                 var label = doc.RootElement.TryGetProperty("label", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString()! : "";
-                KeyboardWanted?.Invoke(label.Length > 60 ? label[..60] : label);
+                var what = doc.RootElement.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString()! : "";
+                KeyboardWanted?.Invoke(label.Length > 60 ? label[..60] : label, what);
+                break;
+            case "email":
+                if (doc.RootElement.TryGetProperty("label", out var m) && m.ValueKind == JsonValueKind.String && m.GetString() is { Length: > 4 and < 200 } email) EmailUsed?.Invoke(email);
                 break;
             case "back": GoBack(); break;
             case "site": FullSiteWanted?.Invoke(); break;
@@ -363,11 +369,21 @@ public sealed class WebHost : Grid
         await Call("Input.dispatchKeyEvent", new { type = "keyUp", key, code = key, windowsVirtualKeyCode = code });
     }
 
+    /// <summary>Puts text in the field in place of what is there, and sends it.</summary>
+    public async void Fill(string text)
+    {
+        try { if (Core is { } c) await c.ExecuteScriptAsync("window.__vibecast?.replace()"); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { return; }
+        await Call("Input.insertText", new { text });
+        await Task.Delay(150); // The page enables its button once it has seen the text.
+        Submit();
+    }
+
     public void Type(string text) => _ = Call("Input.insertText", new { text });
     /// <summary>Enter, after typing on the on-screen keyboard.</summary>
     public async void Submit()
     {
-        try { if (Core is { } c) await c.ExecuteScriptAsync("window.__vibecast?.typed()"); }
+        try { if (Core is { } c && await c.ExecuteScriptAsync("window.__vibecast?.typed()") == "true") return; }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { return; }
         OnNav(Nav.Select);
     }

@@ -7,7 +7,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   const realFetch = window.fetch;
   function keepPass(t) {
     if (!t?.access_token) return;
-    pass = { token: t.access_token, account: t.account_id, until: Date.now() + (t.expires_in - 30) * 1000 };
+    pass = { token: t.access_token, account: t.account_id, profile: t.profile_id, until: Date.now() + (t.expires_in - 30) * 1000 };
     arrived();
   }
   window.fetch = function (what, options) {
@@ -38,12 +38,23 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     return realSend.apply(this, arguments);
   };
 
-  async function ask(path, query = {}) {
+  async function ready() {
     if (!pass) await Promise.race([first, new Promise((_, no) => setTimeout(no, 12000, new Error('Crunchyroll did not start')))]);
     if (Date.now() > pass.until && again) keepPass(await (await realFetch(...again)).json());
-    const r = await realFetch(`/content/v2/${path.replace('{account}', pass.account)}?${new URLSearchParams({ locale: navigator.language || 'en-US', ...query })}`, { headers: { authorization: 'Bearer ' + pass.token } });
+    return { authorization: 'Bearer ' + pass.token };
+  }
+  async function ask(path, query = {}) {
+    const headers = await ready();
+    const r = await realFetch(`/content/v2/${path.replace('{account}', pass.account)}?${new URLSearchParams({ locale: navigator.language || 'en-US', ...query })}`, { headers });
     if (!r.ok) throw new Error(`Crunchyroll answered ${r.status}`);
     return r.json();
+  }
+  /** The profile in use, with its picture. An account can have several. */
+  async function who() {
+    const headers = await ready(), get = async path => { const r = await window.fetch('/accounts/v1/me/' + path, { headers }); return r.ok ? r.json() : null; };
+    const all = (await get('multiprofile'))?.profiles || [];
+    const p = all.find(p => p.is_selected) || all.find(p => p.profile_id === pass.profile) || await get('profile');
+    return { name: p?.profile_name || p?.username, picture: p?.avatar && 'https://static.crunchyroll.com/assets/avatar/170x170/' + encodeURIComponent(p.avatar) };
   }
 
   const picture = (o, width, ...kinds) => { for (const k of kinds) { const all = o.images?.[k]?.[0]; if (all) return (all.find(i => i.width >= width) || all.at(-1)).source; } };
@@ -107,7 +118,16 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     isHome: path => /^\/([a-z]{2}(-[a-z0-9]+)?\/)?(discover\/?)?$/i.test(path),
     menu: [['watchlist', 'Watchlist', 'M6 4h12v16l-6-4.5L6 20z', true], ['simulcast', 'This season', 'M4 5v5h5M4.5 10a8 8 0 1 1-.4 4M12 8v5l3 2'], ['genres', 'Genres', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z']],
     signedIn: () => !!pass?.account,
+    // Crunchyroll's own pages do these things, so its PIN questions and confirmations still apply.
+    account: { who, menu: [
+      ['profiles', 'Change profile', 'M8 5a3.200 3.200 0 1 0 0 6.400a3.200 3.200 0 0 0 0-6.400M2.500 19c0-3 2.500-5 5.500-5s5.500 2 5.500 5M16 6a2.700 2.700 0 1 0 0 5.400M17 14c2.500 .3 4.500 2 4.500 5', false, '/profiles'],
+      ['history', 'Watch history', 'M4 5v5h5M4.500 10a8 8 0 1 1-.4 4M12 8v5l3 2', false, '/history'],
+      ['settings', 'Settings', 'M4 7h9M18 7h2M15.500 4.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600M4 17h2M11 17h9M8.500 14.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600', false, '/account/preferences'],
+      ['membership', 'Membership', 'M3 6h18v12H3zM3 10h18M7 14.500h4', false, '/account/membership'],
+      ['logout', 'Log out', 'M14 4H5v16h9M10 12h11M17 8l4 4l-4 4', false, 'https://sso.crunchyroll.com/logout'],
+    ] },
     signInUrl: 'https://www.crunchyroll.com/login',
+    mustSignIn: () => !!pass && !pass.account, // Nothing plays without an account.
     rows(screen, arg, { add, addRows }) {
       const popular = more => list({ type: 'series', sort_by: 'popularity', ...more });
       if (screen === 'home') {

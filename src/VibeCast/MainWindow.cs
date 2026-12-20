@@ -114,7 +114,8 @@ public sealed class MainWindow : Window, IShell
         _keyboard.Closed += _web.FocusPage;
         _web.MayFocus = () => !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen;
         _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
-        _web.KeyboardWanted += label => { if (_escape.IsOpen) return; Keyboard.Focus(this); _keyboard.Open(label); };
+        _web.KeyboardWanted += (label, kind) => { if (_escape.IsOpen || _home.Covering) return; Keyboard.Focus(this); _keyboard.Open(label, kind, Settings.Unprotect(Settings.ProtectedEmail)); };
+        _web.EmailUsed += email => { Settings.ProtectedEmail = Settings.Protect(email); Settings.Save(); };
         _web.BackAtStart += GoHome;
         _web.FullSiteWanted += () => { if (_web.App is { } a) ToggleSimple(a); };
         _web.Failed += why => { GoHome(); _home.ShowMessage("Can't open this app", why); };
@@ -881,7 +882,7 @@ public sealed class MainWindow : Window, IShell
     {
         if (!_keyboard.IsOpen || e.Text.Length == 0 || char.IsControl(e.Text[0])) return;
         e.Handled = true;
-        _web.Type(e.Text);
+        _keyboard.OnText(e.Text);
     }
 
     protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
