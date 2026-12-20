@@ -132,13 +132,13 @@ While a YouTube video plays:
 
 | Button | What it does |
 | --- | --- |
-| Down | Opens the buttons, starting on Subtitles. OK turns them on or off |
+| Down | Opens the row of round buttons, starting on Play/Pause. The chosen one says its name beneath it |
 | Left / Right | Skips 10 seconds, with a picture of where you are going. Hold to go faster |
 | Channel or Page up/down | Next or previous chapter, or 1 minute when there are none |
 | OK | Pause |
 | Back | Closes what is open, then the video |
 
-With a mouse, hover over the timeline or drag along it to see the picture at that place. Above the timeline is the name of the current chapter, when a video has them. Like and Dislike are next to Subtitles, and filled in once chosen. OK again takes it back. They need you to be signed in to YouTube, and OK twice takes you to the sign-in. The other buttons are Description, Comments, Chapters, Up next and Settings. They open beside the video, which keeps playing in the space that is left. There, Left and Right change the page, Up and Down read on, and OK on a comment shows the rest of it and its replies. Settings has the subtitle language and size, speed, quality, and whether the next video plays by itself. On a keyboard, C turns subtitles on and off. Adverts keep YouTube's own controls, and OK skips one when YouTube offers that.
+With a mouse, hover over the timeline or drag along it to see the picture at that place. Above the timeline is the name of the current chapter, when a video has them. The buttons are icons, most used first: Play/Pause, back and ahead 10 seconds, Subtitles, Settings, Like, Up next, then Dislike, Start over and More (⋯). Like and Dislike are filled in once chosen. OK again takes it back. They need you to be signed in to YouTube, and OK twice takes you to the sign-in. Settings, Up next and More (Description, Comments and Chapters) open beside the video, which keeps playing in the space that is left. There, Left and Right change the page, Up and Down read on, and OK on a comment shows the rest of it and its replies. Settings has the subtitle language and size, speed, quality, and whether the next video plays by itself. On a keyboard, C turns subtitles on and off. Adverts keep YouTube's own controls, and OK skips one when YouTube offers that.
 
 In every app, the first line of the menu at the left shows who is signed in. Choose it to switch to another profile, with a mark at the one in use, open the settings, or log out. On YouTube these are the accounts and channels under "Switch account". Twitch has one account at a time. The settings open on the service's own website.
 

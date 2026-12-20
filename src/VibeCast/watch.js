@@ -1,4 +1,4 @@
-// The screen over a playing YouTube film: a timeline, one button for subtitles, and a panel beside the film with its description,
+// The screen over a playing YouTube film: a timeline, a row of round icon buttons, and a panel beside the film with its description,
 // comments, chapters and what to watch next. YouTube's own player still plays. This only calls it, and adverts keep YouTube's own controls.
 (() => {
   const tv = window.__vibecastTv;
@@ -29,7 +29,7 @@
     * { box-sizing: border-box }
     :host-context([vibecast-still]), :host-context([vibecast-still]) * { cursor: none !important }
     svg { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
-    .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 190px 64px 40px; background: linear-gradient(0deg, #000000f2, #000d 45%, #0008 68%, #0002 86%, transparent); opacity: 0; transform: translateY(24px); transition: opacity .2s, transform .25s var(--ease) }
+    .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 170px 64px 56px; background: linear-gradient(0deg, #000000f2, #000d 45%, #0008 68%, #0002 86%, transparent); opacity: 0; transform: translateY(24px); transition: opacity .2s, transform .25s var(--ease) }
     .bar.in { opacity: 1; transform: none }
     .bar.in .line, .bar.in .button { pointer-events: auto }
     .name { font-size: 30px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
@@ -53,15 +53,25 @@
     .name, .below { transition: opacity .15s }
     .still { width: 256px; height: 144px; border-radius: 12px; margin-bottom: 6px; box-shadow: 0 0 0 3px #fff, 0 10px 40px #000c; background-color: #111 }
     .spot small { display: block; font-size: 17px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-    .under { display: flex; align-items: center; gap: 12px; margin-top: 6px }
+    .under { display: flex; align-items: center; gap: 18px; height: 76px; margin-top: 8px }
     .time { margin-left: auto; font-size: 21px; font-variant-numeric: tabular-nums }
     .time.live::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 10px; background: #f03 }
-    .button { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 18px; border-radius: 28px; background: #ffffff1f; font-weight: 600; white-space: nowrap; cursor: pointer }
+    /* Round icon buttons, most used first. The focused one grows, turns white and says its name beneath it. */
+    .button { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: 50%; background: #ffffff1f; cursor: pointer;
+      transition: transform .2s cubic-bezier(.3, 1.5, .5, 1), background .15s, color .15s }
+    .button.main { width: 72px; height: 72px }
+    .button.main svg { width: 32px; height: 32px }
+    .button.solid svg { fill: currentColor; stroke: none }
+    .button.gap { margin-left: 22px }
+    .button b { position: absolute; left: 0; right: 0; top: 50%; margin-top: -7px; font-size: 9.5px; line-height: 14px; font-weight: 700; text-align: center }
+    .button.seek svg { width: 34px; height: 34px }
+    .button.dots svg { stroke-width: 3.6 }
+    .tip { position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%) scale(.87); transform-origin: 50% 0; font-size: 18px; font-weight: 600; white-space: nowrap; color: #f3f4f6; opacity: 0; transition: opacity .15s; pointer-events: none; text-shadow: 0 1px 6px #000 }
+    .button.on .tip { opacity: 1 }
     .button.lit svg { color: ${accent} }
     .button.lit.rate svg, .toast.lit svg { fill: currentColor }
-    .button span:empty { display: none }
     .button.off { opacity: .5 }
-    .button.on { background: #f3f4f6; color: #111; opacity: 1 }
+    .button.on { background: #f3f4f6; color: #111; opacity: 1; transform: scale(1.15); box-shadow: 0 6px 24px #000a }
     .button.on.lit svg { color: #b87900 }
     .panel { position: absolute; top: 0; right: 0; bottom: 0; width: ${side}px; background: #14171c; display: flex; flex-direction: column; transform: translateX(100%); transition: transform .35s var(--ease); pointer-events: auto }
     .panel.in { transform: none }
@@ -120,7 +130,7 @@
   below.replaceSync(`
     ${own} :is(.ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-fullscreen-grid, .ytp-pause-overlay, .ytp-bezel-text-wrapper, .ytp-bezel, .ytp-seek-overlay, .ytp-ce-element, .ytp-cards-teaser, .ytp-cards-button, .ytp-tooltip, .ytp-iv-player-content, .html5-endscreen, .ytp-autonav-endscreen-countdown-overlay, .ytp-suggested-action, .ytp-overlays-container > * > :not(.ytp-paid-content-overlay)) { display: none !important }
     ${own} :is(.html5-video-container, .ytp-caption-window-container) { transform-origin: 0 0 !important; transition: transform .35s cubic-bezier(.2, .8, .2, 1) !important }
-    html[vibecast-watch="bar"] #movie_player:not(.ad-showing) .ytp-caption-window-container { transform: translateY(-200px) !important }
+    html[vibecast-watch="bar"] #movie_player:not(.ad-showing) .ytp-caption-window-container { transform: translateY(-240px) !important }
     html[vibecast-watch="panel"] #movie_player:not(.ad-showing) :is(.html5-video-container, .ytp-caption-window-container) { transform: var(--vibecast-film) !important }
   `);
   document.adoptedStyleSheets.push(below);
@@ -140,7 +150,10 @@
     about: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 11v5.5M12 7.5v.01',
     comments: 'M4 4h16v12H11l-5 4.5V16H4zM8 8.5h8M8 11.8h5',
     chapters: 'M4 6h.01M8.5 6H20M4 12h.01M8.5 12H20M4 18h.01M8.5 18H20',
-    next: 'M5 5l9 7l-9 7zM18.5 5v14', restart: 'M4 12a8 8 0 1 0 2.4-5.7M4 4.5v5h5',
+    next: 'M5 5l9 7l-9 7zM18.5 5v14', restart: 'M6 5v14M19 5.5l-9.5 6.5l9.5 6.5z',
+    play: 'M8 4.5v15l12-7.5z', pause: 'M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z',
+    back: 'M4.6 15A8 8 0 1 0 6 6.3M5.5 2.5v4.2h4.2', ahead: 'M19.4 15A8 8 0 1 1 18 6.3M18.5 2.5v4.2h-4.2',
+    more: 'M5 12h.01M12 12h.01M19 12h.01',
     settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6',
     like: 'M7 11v9H4v-9zM7 11l4-8c2 0 2.500 1.500 2 3l-.5 3H19l1.500 2l-2 8l-1.500 1H7',
     dislike: 'M7 13V4H4v9zM7 13l4 8c2 0 2.500-1.500 2-3l-.5-3H19l1.500-2l-2-8l-1.500-1H7',
@@ -259,8 +272,9 @@
   // '' is only the film. "line" shows the bar while the arrows still move through the film. "bar" moves among its buttons, "panel" is beside the film.
   let mode = '', pick = 0, until = 0, ticker = 0, lowering;
   const buttons = [];
-  function addButton(id, run) {
-    const label = el('span', '', names[id] || ''), e = el('div', 'button', icon(icons[id]), label), b = { id, e, label, run };
+  /** A round icon button. Its name shows only beneath it while it is chosen. */
+  function addButton(id, tip, run, cls = '', ...inside) {
+    const label = el('div', 'tip', tip), e = el('div', 'button ' + cls, icon(icons[id]), ...inside, label), b = { id, e, label, run };
     e.onclick = run;
     e.onpointermove = m => { if (m.movementX || m.movementY) { pick = shown().indexOf(b); show('bar', 4000); } };
     e.onpointerleave = () => { if (mode === 'bar') { pick = -1; paint(); } };
@@ -268,10 +282,17 @@
     under.append(e);
     return b;
   }
-  addButton('subtitles', toggleSubtitles);
-  addButton('restart', () => restart()).label.textContent = 'Start over';
-  for (const id of ['like', 'dislike']) addButton(id, () => rate(id)).e.classList.add('rate');
-  for (const id in names) addButton(id, () => openPanel(id));
+  // Most used first, in the way Google TV lays out its player: play, a step back and ahead, subtitles, settings, then the rest.
+  addButton('play', 'Pause', togglePlay, 'main solid');
+  addButton('back', 'Back 10 seconds', () => seekBy(-1), 'seek', el('b', '', '10'));
+  addButton('ahead', 'Ahead 10 seconds', () => seekBy(1), 'seek', el('b', '', '10'));
+  addButton('subtitles', 'Subtitles', toggleSubtitles);
+  addButton('settings', 'Quality, speed and subtitles', () => openPanel('settings'));
+  addButton('like', 'Like', () => rate('like'), 'rate');
+  addButton('next', 'Up next', () => openPanel('next'));
+  addButton('dislike', 'Dislike', () => rate('dislike'), 'rate gap');
+  addButton('restart', 'Start over', () => restart());
+  addButton('more', 'Description, comments and chapters', () => openPanel('about'), 'dots');
   under.append(time);
   const has = id => id === 'restart' ? !isLive() : id !== 'chapters' || !!current?.info?.chapters.length;
   const shown = () => buttons.filter(b => has(b.id));
@@ -339,18 +360,22 @@
     bar.classList.toggle('line-on', mode === 'line');
     panel.classList.toggle('in', mode === 'panel');
     if (!mode) return;
-    const data = player()?.getVideoData?.() || {}, i = current?.info, here = shown(), on = subtitled(), any = tracks().length > 0, s = buttons[0];
+    const data = player()?.getVideoData?.() || {}, i = current?.info, here = shown(), on = subtitled(), any = tracks().length > 0, button = id => buttons.find(b => b.id === id);
     name.textContent = i?.title || data.title || '';
     by.textContent = [i?.channel || data.author, i?.views, i?.date].filter(Boolean).join(' · ');
     for (const b of buttons) {
       set(b.e, 'display', here.includes(b) ? '' : 'none');
       b.e.classList.toggle('on', mode === 'bar' && here[pick] === b);
     }
+    const paused = !!film()?.paused, p = button('play'), d = icons[paused ? 'play' : 'pause'];
+    if (p.e.firstChild.firstChild.getAttribute('d') !== d) p.e.firstChild.firstChild.setAttribute('d', d);
+    p.label.textContent = paused ? 'Play' : 'Pause';
+    const s = button('subtitles');
     s.label.textContent = !any ? 'No subtitles' : on ? 'Subtitles on' : 'Subtitles off';
     s.e.classList.toggle('lit', on);
     s.e.classList.toggle('off', !any);
     for (const b of buttons) if (b.id === 'like' || b.id === 'dislike') b.e.classList.toggle('lit', rated(b.id));
-    buttons.find(b => b.id === 'like').label.textContent = i?.rated || '';
+    button('like').label.textContent = i?.rated ? `Like · ${i.rated}` : 'Like';
     if (mode === 'panel') placeFilm();
     paintTime();
   }
@@ -435,7 +460,7 @@
       if (goal !== sent) player()?.seekTo(goal, true);
       settle = setTimeout(() => { goal = null; if (!pointed) spot.classList.remove('in'); }, 500);
     }, 350);
-    show('line');
+    if (mode === 'bar') show('bar', 8000); else show('line'); // The buttons keep their choice while one of them moves the film.
     paintSpot(goal);
   }
   function chapter(sign) {
@@ -829,8 +854,8 @@
 
   // Media buttons and clicks reach the player by themselves. The bar follows what it does.
   const main = e => e.target === film() && e.target.currentTime > 0 && active();
-  addEventListener('pause', e => { if (main(e) && !e.target.ended && mode !== 'panel' && mode !== 'bar' && goal === null) show('line'); }, true);
-  addEventListener('play', e => { if (main(e) && mode === 'line') show('line', 1500); }, true);
+  addEventListener('pause', e => { if (!main(e)) return; if (!e.target.ended && mode !== 'panel' && mode !== 'bar' && goal === null) show('line'); else if (mode) paint(); }, true);
+  addEventListener('play', e => { if (!main(e)) return; if (mode === 'line') show('line', 1500); else if (mode) paint(); }, true);
   addEventListener('ended', e => { if (main(e)) ended(); }, true);
   addEventListener('resize', () => { if (mode === 'panel') placeFilm(); });
 

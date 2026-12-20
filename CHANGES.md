@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- YouTube's player bar is a row of round icons, most used first: Play/Pause, back and ahead 10 seconds, subtitles, settings
 
 ## 0.1.56
 - Leaving a Netflix film shrinks it back into its tile and shows the Netflix screen at once, as on YouTube
