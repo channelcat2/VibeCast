@@ -226,6 +226,7 @@ public sealed class Playback
         var wantHdr = choice.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
         var run = _run;
         // VLC asks the display what it can show when it opens, so wait until the switch is real.
+        await _window.Atmos.Off(); // It would be in the way of Dolby and DTS that go to the receiver untouched.
         if (!wantHdr) await _window.Hdr.Off();
         else if (_settings.AutoHdr) await _window.Hdr.On(device);
         if (run != _run) return; // Stopped meanwhile, which has put the display back.

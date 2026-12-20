@@ -14,12 +14,12 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>A streaming service, shown as its own website.</summary>
-public sealed record WebApp(string Id, string Name, string Home, string Search, bool HasHdr = false, bool HasSimple = true)
+public sealed record WebApp(string Id, string Name, string Home, string Search, bool HasHdr = false, bool HasSimple = true, bool HasAtmos = false)
 {
     public static readonly WebApp[] All =
     [
         new("youtube", "YouTube", "https://www.youtube.com/", "https://www.youtube.com/results?search_query=", true),
-        new("netflix", "Netflix", "https://www.netflix.com/browse", "https://www.netflix.com/search?q=", true),
+        new("netflix", "Netflix", "https://www.netflix.com/browse", "https://www.netflix.com/search?q=", true, HasAtmos: true),
         new("crunchyroll", "Crunchyroll", "https://www.crunchyroll.com/", "https://www.crunchyroll.com/search?q="),
         new("twitch", "Twitch", "https://www.twitch.tv/", "https://www.twitch.tv/search?term="),
     ];

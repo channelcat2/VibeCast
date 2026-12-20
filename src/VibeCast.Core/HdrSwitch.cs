@@ -1,7 +1,7 @@
 namespace VibeCast.Core;
 
 /// <summary>
-/// Turns a display's HDR on for a while and off again. One change at a time, and each is checked: Windows can refuse one,
+/// Turns a display's HDR on for a while and off again. Also used for the Atmos setting of a sound output, which behaves the same. One change at a time, and each is checked: Windows can refuse one,
 /// and a screen needs a moment. Whatever draws video has to wait for that, because it looks at the screen only when it opens.
 /// </summary>
 /// <param name="read">Whether a display can do HDR, and whether it is on.</param>

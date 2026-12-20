@@ -19,6 +19,9 @@ internal static class Dev
     public static readonly FakeHdr? Hdr = Environment.GetEnvironmentVariable("VIBECAST_HDR")?.Split(',') is { } a
         ? new FakeHdr(int.Parse(a[0]), a.Length > 1 ? int.Parse(a[1]) : 0) : null;
 
+    /// <summary>The same for the Atmos setting of the sound output: VIBECAST_ATMOS=300.</summary>
+    public static readonly FakeHdr? Atmos = Environment.GetEnvironmentVariable("VIBECAST_ATMOS") is { } ms ? new FakeHdr(int.Parse(ms), 0) : null;
+
     internal sealed class FakeHdr(int ms, int ignored)
     {
         public volatile bool On;
@@ -160,6 +163,10 @@ internal static class Dev
                     case "noticed": Out($"notice open {w.Notice.IsOpen}, {w.Notice.Said}"); break;
                     case "restart": w.RestartToUpdate(); return;
                     case "mem": Out($"render tier {RenderCapability.Tier >> 16}, remote session {SystemParameters.IsRemoteSession}, memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
+                    case "atmos":
+                        var sink = SpatialSound.Output();
+                        Out($"atmos {(sink is null ? "no output" : SpatialSound.Read(sink))} owed={w.Settings.AtmosToRestore is not null}");
+                        break;
                     case "display":
                         // Writes back the state it read, which checks the call without changing the screen.
                         var d = Displays.Choose(null);

@@ -256,6 +256,9 @@ internal sealed class OptionsPage : Screen
                 [(false, "Decode on this PC"), (true, "Send to receiver")], () => s.Passthrough, v => s.Passthrough = v),
             Pick(sound, MenuIcons.Sound, "Sound output", "Where the sound goes. For Atmos, choose the HDMI output your TV or receiver is on.",
                 devices, () => s.AudioDevice ?? "", v => s.AudioDevice = v.Length > 0 ? v : null),
+            Switch(sound, MenuIcons.Surround, "Dolby Atmos in Netflix", "Sets Windows to Dolby Atmos for home theater while Netflix is open, and puts it back afterwards. A website cannot send Dolby untouched, so this is how its Atmos reaches a receiver. "
+                + (SpatialSound.Output() is { } output && SpatialSound.Read(output).Supported ? "The sound output Windows uses supports it." : "The sound output Windows uses does not offer it now. It needs a TV or receiver with Atmos on HDMI, and the Dolby Access app."),
+                () => s.StreamingAtmos, v => s.StreamingAtmos = v),
             Switch(sound, MenuIcons.Bell, "Menu sounds", "Plays quiet sounds as you move around the menus, through the sound output Windows uses. Films and websites are not affected.", () => s.Sounds, v => s.Sounds = v),
 
             Switch(playback, MenuIcons.Next, "Play next episode", "Starts the next episode when one ends.", () => s.AutoplayNext, v => s.AutoplayNext = v),

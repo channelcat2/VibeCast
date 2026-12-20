@@ -83,6 +83,8 @@ public sealed class MainWindow : Window, IShell
     public DisplayInfo Display => Displays.Of(Handle);
     /// <summary>Every change of Windows HDR goes through here.</summary>
     internal HdrSwitch Hdr { get; }
+    /// <summary>And every change of Windows' Atmos setting through here.</summary>
+    internal HdrSwitch Atmos { get; }
     private nint Handle => new WindowInteropHelper(this).Handle;
 
     public MainWindow(Size? devSize = null)
@@ -100,6 +102,7 @@ public sealed class MainWindow : Window, IShell
         _web = new WebHost(_shelf);
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); });
+        Atmos = new HdrSwitch(SpatialSound.Read, (o, on) => SpatialSound.Write(o, on, Settings), () => Settings.AtmosToRestore, o => { Settings.AtmosToRestore = o; Settings.Save(); }) { SettleMs = 200 };
 
         // Plex in its own colour, before the pages of the server.
         var mark = AppLook.All[0].Mark(40);
@@ -194,6 +197,7 @@ public sealed class MainWindow : Window, IShell
         Loaded += (_, _) =>
         {
             _ = Hdr.Off(); // Left on only if the last run was cut short.
+            _ = Atmos.Off();
             Connect();
             if (_devSize is null) // A scripted check must not switch the TV over, or take somebody's remote.
             {
@@ -236,7 +240,7 @@ public sealed class MainWindow : Window, IShell
             if (!_restart || updated is not null) Hide(); // Without the update screen, this one stays up for as long as it can.
             _web.Shutdown();
             await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
-            await Hdr.Off(); // Last, so nothing is still drawing in HDR.
+            await Task.WhenAll(Hdr.Off(), Atmos.Off()); // Last, so nothing is still drawing in HDR.
             Updates.ApplyAfterExit(_restart, updated);
             Close();
         };
@@ -575,6 +579,13 @@ public sealed class MainWindow : Window, IShell
         _ui.Visibility = Visibility.Collapsed;
         if (!app.HasHdr) _ = Hdr.Off();
         else if (Settings.StreamingHdr) TurnHdrOn();
+        if (!app.HasAtmos || !Settings.StreamingAtmos) _ = Atmos.Off();
+        else if (SpatialSound.Output() is { } output)
+        {
+            // Before the page, so that a film does not lose its sound halfway through its first second.
+            await Task.WhenAny(Atmos.On(output), Task.Delay(2500));
+            if (_closing || turn != _turn) return;
+        }
         if (app.HasSimple) _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
         _web.Open(app, fromHome || cover, title?.Url);
         if (title is not null)
@@ -622,6 +633,7 @@ public sealed class MainWindow : Window, IShell
         Sounds.Play(Cue.Home);
         _web.Leave();
         _ = Hdr.Off();
+        _ = Atmos.Off();
         Keyboard.Focus(this);
         Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
@@ -633,6 +645,7 @@ public sealed class MainWindow : Window, IShell
         _keyboard.Close();
         _web.Leave();
         _ = Hdr.Off();
+        _ = Atmos.Off();
         _ui.Visibility = Visibility.Visible;
         Keyboard.Focus(this);
         if (_stack.Count > 0) _stack.Peek().OnShown();

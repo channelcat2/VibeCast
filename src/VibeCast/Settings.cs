@@ -23,6 +23,8 @@ public sealed class Settings
     public bool AutoHdr { get; set; } = true;
     /// <summary>Keep Windows HDR on while YouTube or Netflix is open. Websites only offer HDR when it already is.</summary>
     public bool StreamingHdr { get; set; }
+    /// <summary>Switch Windows to Atmos while Netflix is open. See <see cref="SpatialSound"/>.</summary>
+    public bool StreamingAtmos { get; set; } = true;
     /// <summary>Large pictures and previews for YouTube, in place of its own pages.</summary>
     public bool SimpleYouTube { get; set; } = true;
     /// <summary>The same for the other services that have such a screen.</summary>
@@ -83,6 +85,9 @@ public sealed class Settings
 
     /// <summary>Set while we have Windows HDR switched on, so a crash does not leave it on for good.</summary>
     public string? HdrToRestore { get; set; }
+    /// <summary>The same for the sound output that is set to Atmos, and the format it had before.</summary>
+    public string? AtmosToRestore { get; set; }
+    public string? SoundFormatBefore { get; set; }
 
     public static string Folder { get; } = Environment.GetEnvironmentVariable("VIBECAST_DATA") ?? FindFolder();
 

@@ -148,7 +148,7 @@ Sign in once on each site. On a sign-in page the on-screen keyboard opens by its
 
 The sign-ins stay in `%LOCALAPPDATA%\VibeCast\Web` on this PC. Websites only offer HDR while Windows has HDR on. The setting "HDR in YouTube and Netflix" does that for you, and the Esc menu can do it once.
 
-The built-in browser is Edge itself, with the same hardware copy protection (PlayReady SL3000) and HEVC support. Netflix also wants its own conditions met for 4K: a plan with Ultra HD and a 4K, 60 Hz, HDCP 2.2 screen. Dolby Atmos needs a Dolby Digital Plus decoder in Windows, which many PCs do not have, in Edge or here.
+The built-in browser is Edge itself, with the same hardware copy protection (PlayReady SL3000) and HEVC support. Netflix also wants its own conditions met for 4K: a plan with Ultra HD and a 4K, 60 Hz, HDCP 2.2 screen. Dolby Atmos needs a Dolby Digital Plus decoder in Windows, which many PCs do not have, in Edge or here. A website cannot send Dolby to a receiver untouched, so VibeCast sets Windows to "Dolby Atmos for home theater" while Netflix is open and puts it back afterwards. That needs the Dolby Access app and a TV or receiver with Atmos.
 
 ## Picture and sound
 
