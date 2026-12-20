@@ -184,6 +184,7 @@ function vibecastShelfScreen(s) {
       choosePlay();
     },
     film,
+    seek: false, // Not tried yet with setting the film's time directly, so their players keep their own Left and Right.
     isFilm,
     /** The title's own page, or a question of the site such as a sign-in, rather than a film. */
     blocked: () => !isFilm(location.pathname) || asks(),
