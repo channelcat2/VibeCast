@@ -989,10 +989,15 @@ public sealed class MainWindow : Window, IShell
     }
 
     public void FocusContent() => FocusBar(false);
-    /// <summary>The computer of the bot can get a new address from the router. Plex finds its new one through plex.tv, and the bot is next to it.</summary>
+    /// <summary>
+    /// The computer of the bot can get a new address from the router, and VibeCast can be away from home. So the bot is also
+    /// looked for where Plex is now, beside which it often runs, and where it said it can be reached from outside.
+    /// The certificate is checked everywhere, so the token never goes to anything else.
+    /// </summary>
     private Downloads Follow(Downloads downloads)
     {
-        downloads.Elsewhere = () => Downloads.HostOf(Settings.ServerUri);
+        downloads.Elsewhere = () => new[] { Downloads.HostOf(Settings.ServerUri) }.OfType<string>().Concat(_plexAddresses).Concat(Settings.DownloadsOutside);
+        _ = Where(downloads);
         downloads.Moved += () => Dispatcher.BeginInvoke(() =>
         {
             if (Downloads != downloads) return;
@@ -1002,12 +1007,42 @@ public sealed class MainWindow : Window, IShell
         return downloads;
     }
 
+    /// <summary>Learns at each start where the bot can be reached from outside, in case its owner changed it.</summary>
+    private async Task Where(Downloads downloads)
+    {
+        try
+        {
+            var outside = downloads.Outside.Count > 0 ? downloads.Outside : await downloads.WhereAsync();
+            if (Downloads != downloads || outside.SequenceEqual(Settings.DownloadsOutside)) return;
+            Settings.DownloadsOutside = outside;
+            Settings.Save();
+        }
+        catch (Exception e) when (Errors.IsNetwork(e)) { }
+    }
+
+    private List<string> _plexAddresses = [];
+
+    public async Task<List<string>> PlexAddressesAsync()
+    {
+        if (_plexAddresses.Count > 0 || Token is not { } token) return _plexAddresses;
+        try
+        {
+            var servers = await _account.GetServersAsync(token);
+            var server = servers.FirstOrDefault(s => s.ClientIdentifier == Settings.ServerId);
+            _plexAddresses = server?.Connections.Where(c => !c.Relay && System.Net.IPAddress.TryParse(c.Address, out var ip)
+                    && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork).OrderByDescending(c => c.Local).Select(c => c.Address).Distinct().ToList() ?? [];
+        }
+        catch (Exception e) when (Errors.IsNetwork(e)) { }
+        return _plexAddresses;
+    }
+
     public void UseDownloads(Downloads? downloads, string? token = null)
     {
         if (Downloads != downloads) Downloads?.Dispose();
         Downloads = downloads is null ? null : Follow(downloads);
         (Settings.DownloadsAddress, Settings.DownloadsPin, Settings.ProtectedDownloadsToken) =
             downloads is not null && token is not null ? (downloads.Address, downloads.Pin, Settings.Protect(token)) : (null, null, null);
+        Settings.DownloadsOutside = downloads?.Outside ?? [];
         Settings.Save();
     }
 

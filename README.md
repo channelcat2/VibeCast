@@ -26,7 +26,7 @@ Below that, "Recommended for you" suggests films and series from your Plex libra
 
 **Discover**, at the top of the home page, has films and series that are trending, new, coming soon and most watchlisted, from Plex's own catalog online, and "Recommended for you" from what you watched in Plex lately. It needs only your Plex sign-in. A title's page says whether it is in your Plex, with **Watch in Plex** if it is, and can put it on your Plex watchlist.
 
-To download titles too, connect [Reelhound](https://github.com/channelcat2/overseerr-discord-bot), a Discord bot for Overseerr: choose **Connect Reelhound** at the end of Discover, or **Settings > Apps > Reelhound**. VibeCast finds the bot on your network by itself, also through a VPN such as WireGuard, then asks for the code that `/pair` shows in Discord. Discover then has a Downloading row, and a title's page offers Download, better copies and missing episodes.
+To download titles too, connect [Reelhound](https://github.com/channelcat2/overseerr-discord-bot), a Discord bot for Overseerr: choose **Connect Reelhound** at the end of Discover, or **Settings > Apps > Reelhound**. Type the 12-digit code that `/pair` shows in Discord. VibeCast looks for the bot beside your Plex server, on your network and through a VPN, and the last digits of the code, which come from the bot's certificate, tell it which one is yours. Away from home it works when the bot's owner allowed that (see Reelhound's README). Discover then has a Downloading row, and a title's page offers Download, better copies and missing episodes.
 
 Moving through the menus makes quiet sounds. They stay silent during films, and **Settings > Menu sounds** turns them off.
 

@@ -310,8 +310,8 @@ internal static class Dev
                         var (address, digits) = (arg.Split(',')[0], arg.Split(',')[1]);
                         var pairing = new PairScreen(w, address);
                         w.Open(pairing);
-                        for (var i = 0; i < 100 && !pairing.AsksCode; i++) await Task.Delay(50);
-                        foreach (var c in digits) { pairing.OnText(c.ToString()); await Task.Delay(40); }
+                        for (var i = 0; i < 200 && !pairing.AsksCode; i++) await Task.Delay(50);
+                        foreach (var c in digits + pairing.Check) { pairing.OnText(c.ToString()); await Task.Delay(40); } // The last four come from the bot's certificate.
                         await Task.Delay(1500);
                         Out($"paired={w.Downloads is not null} address={w.Downloads?.Address} pinned={w.Downloads?.Pin is not null}");
                         break;

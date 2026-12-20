@@ -115,8 +115,9 @@ public sealed record ProgressList(List<DownloadProgress> Items);
 public sealed record Seed(string? Type, int? Id, string? Title);
 public sealed record SeedList(List<Seed> Seeds);
 public sealed record Hello(string Name, int Api);
+public sealed record Where(List<string>? Addresses);
 public sealed record PairAsk(string Code, string Name);
-public sealed record PairAnswer(string Token);
+public sealed record PairAnswer(string Token, List<string>? Addresses);
 public sealed record ActAsk(string Option);
 public sealed record Problem(string? Error);
 
@@ -130,6 +131,7 @@ public sealed record Problem(string? Error);
 [JsonSerializable(typeof(Hello))]
 [JsonSerializable(typeof(PairAsk))]
 [JsonSerializable(typeof(PairAnswer))]
+[JsonSerializable(typeof(Where))]
 [JsonSerializable(typeof(ActAsk))]
 [JsonSerializable(typeof(Problem))]
 public sealed partial class DownloadsJson : JsonSerializerContext;
@@ -150,7 +152,7 @@ public sealed class Downloads : IDisposable
     /// <summary>Such as 192.168.1.20:30052.</summary>
     public string Address { get; private set; }
     /// <summary>Where else the bot may be now, such as where Plex was found. Asked when the address stops answering.</summary>
-    public Func<string?>? Elsewhere { get; set; }
+    public Func<IEnumerable<string>>? Elsewhere { get; set; }
     /// <summary>After the bot answered at another address, which is then Address.</summary>
     public event Action? Moved;
     /// <summary>The SHA-256 of the bot's certificate. Taken from the first answer when it was not known yet.</summary>
@@ -183,13 +185,13 @@ public sealed class Downloads : IDisposable
     /// <summary>Where the bot may be first: on the computer that has Plex, which is where both often live.</summary>
     public static List<string> Guess(string? plexAddress) => HostOf(plexAddress) is { } host ? [WithPort(host)] : [];
 
-    /// <summary>
-    /// Every computer of the home network that has the bot's port open, so nobody has to type an address: the neighbours of this PC
-    /// on each private network it is on, and the private networks it reaches through a tunnel such as WireGuard. At most a few thousand.
-    /// </summary>
-    public static async Task<List<string>> ScanAsync(CancellationToken ct = default)
+    /// <summary>The home networks to look on first: the neighbours of this PC, the networks a tunnel such as WireGuard leads to,
+    /// and those of the addresses given, such as where Plex says it is on its own network.</summary>
+    public static List<(uint Net, int Bits)> NearNetworks(IEnumerable<string> hints)
     {
         var nets = new List<(uint Net, int Bits)>();
+        foreach (var h in hints)
+            if (IPAddress.TryParse(h.Split(':')[0], out var ip) && ip.AddressFamily == AddressFamily.InterNetwork && IsPrivate(ip)) nets.Add((Number(ip) & 0xFFFFFF00, 24));
         foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
@@ -197,11 +199,33 @@ public sealed class Downloads : IDisposable
                 nets.Add((Number(a.Address) & 0xFFFFFF00, 24));
         }
         nets.AddRange(Routes().Where(r => r.Bits is >= 22 and <= 24 && IsPrivate(ToAddress(r.Net))));
-        var hosts = new List<IPAddress>();
+        return nets.Distinct().ToList();
+    }
+
+    /// <summary>The networks most home routers hand out. Worth a look only through a VPN that sends everything home,
+    /// which leaves no route to say where home is.</summary>
+    public static List<(uint Net, int Bits)> CommonNetworks() =>
+        new[] { "192.168.1.0", "192.168.0.0", "192.168.2.0", "10.0.0.0", "10.0.1.0", "192.168.10.0", "192.168.50.0", "192.168.86.0", "192.168.88.0", "10.1.1.0", "172.16.0.0" }
+        .Select(a => (Number(IPAddress.Parse(a)), 24)).ToList();
+
+    /// <summary>Whether a VPN is connected: WireGuard, OpenVPN, Tailscale and the like.</summary>
+    public static bool OnVpn() => NetworkInterface.GetAllNetworkInterfaces().Any(n => n.OperationalStatus == OperationalStatus.Up
+        && (n.NetworkInterfaceType is NetworkInterfaceType.Ppp or NetworkInterfaceType.Tunnel || (int)n.NetworkInterfaceType == 53
+            || new[] { "WireGuard", "VPN", "TAP-", "Tailscale", "ZeroTier", "OpenVPN", "Wintun" }.Any(w => n.Description.Contains(w, StringComparison.OrdinalIgnoreCase)))
+        && n.GetIPProperties().UnicastAddresses.Any(a => a.Address.AddressFamily == AddressFamily.InterNetwork));
+
+    /// <summary>
+    /// Every computer of these networks that has the bot's port open, so nobody has to type an address. At most 4096 of them.
+    /// A VPN can be slow to answer, so each gets a second.
+    /// </summary>
+    public static async Task<List<string>> ScanAsync(IEnumerable<(uint Net, int Bits)> nets, CancellationToken ct = default)
+    {
         var own = NetworkInterface.GetAllNetworkInterfaces().SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address).ToHashSet();
-        foreach (var (net, bits) in nets.Distinct())
-            for (uint i = 1; i < (1u << (32 - bits)) - 1 && hosts.Count < 4096; i++)
-                if (ToAddress(net + i) is var h && !own.Contains(h) && !hosts.Contains(h)) hosts.Add(h);
+        var seen = new HashSet<IPAddress>();
+        var hosts = new List<IPAddress>();
+        foreach (var (net, bits) in nets)
+            for (uint i = 1; i < (1u << (32 - Math.Max(bits, 20))) - 1 && hosts.Count < 4096; i++)
+                if (ToAddress(net + i) is var h && !own.Contains(h) && seen.Add(h)) hosts.Add(h);
         using var gate = new SemaphoreSlim(256);
         var open = await Task.WhenAll(hosts.Select(async h =>
         {
@@ -210,7 +234,7 @@ public sealed class Downloads : IDisposable
             {
                 using var s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
                 using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                wait.CancelAfter(TimeSpan.FromMilliseconds(600));
+                wait.CancelAfter(TimeSpan.FromMilliseconds(1000));
                 await s.ConnectAsync(h, Port, wait.Token).ConfigureAwait(false);
                 return h.ToString();
             }
@@ -299,14 +323,22 @@ public sealed class Downloads : IDisposable
             using var r = make(address);
             return await _http.SendAsync(r, ct).ConfigureAwait(false);
         }
-        catch (Exception e) when (!ct.IsCancellationRequested && Unreachable(e) && Pin is not null
-                                  && Elsewhere?.Invoke() is { } other && WithPort(other) is var moved && moved != address)
+        catch (Exception e) when (!ct.IsCancellationRequested && Unreachable(e) && Pin is not null && Elsewhere is not null)
         {
-            using var r = make(moved);
-            var res = await _http.SendAsync(r, ct).ConfigureAwait(false);
-            Address = moved;
-            Moved?.Invoke();
-            return res;
+            // Such as where Plex is now, or the address the bot gave for outside the home. Tried in turn, once each.
+            foreach (var moved in Elsewhere().Select(WithPort).Distinct().Where(a => a != address))
+            {
+                try
+                {
+                    using var r = make(moved);
+                    var res = await _http.SendAsync(r, ct).ConfigureAwait(false);
+                    Address = moved;
+                    Moved?.Invoke();
+                    return res;
+                }
+                catch (Exception again) when (!ct.IsCancellationRequested && Unreachable(again)) { }
+            }
+            throw;
         }
     }
 
@@ -341,10 +373,38 @@ public sealed class Downloads : IDisposable
         using var res = await Exchange(Ask(HttpMethod.Post, "v1/pair", Body(new PairAsk(code, name), DownloadsJson.Default.PairAsk)), ct).ConfigureAwait(false);
         if (res.StatusCode == HttpStatusCode.Forbidden) return null;
         res.EnsureSuccessStatusCode();
-        var token = (await res.Content.ReadFromJsonAsync(DownloadsJson.Default.PairAnswer, ct).ConfigureAwait(false))?.Token;
+        var answer = await res.Content.ReadFromJsonAsync(DownloadsJson.Default.PairAnswer, ct).ConfigureAwait(false);
+        var token = answer?.Token;
+        Outside = Clean(answer?.Addresses);
         if (token is not null) _token = token;
         return token;
     }
+
+    /// <summary>Where the bot said it can be reached from outside the home, when its owner allowed that.</summary>
+    public List<string> Outside { get; private set; } = [];
+
+    /// <summary>Asks the bot again where it can be reached from outside the home. Bots from before that know nothing of it say nothing.</summary>
+    public async Task<List<string>> WhereAsync(CancellationToken ct = default)
+    {
+        try { return Outside = Clean((await Send(Ask(HttpMethod.Get, "v1/info"), DownloadsJson.Default.Where, ct).ConfigureAwait(false)).Addresses); }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound) { return Outside = []; }
+    }
+
+    /// <summary>Only plain addresses such as "reelhound.example.com:30052", a few at most.</summary>
+    internal static List<string> Clean(List<string>? addresses) => (addresses ?? []).Select(ParseAddress).OfType<string>().Distinct().Take(4).ToList();
+
+    /// <summary>"host", "host:port" or "https://host:port/" as "host:port", or null when it is something else.</summary>
+    public static string? ParseAddress(string? typed)
+    {
+        var t = (typed ?? "").Trim();
+        if (!t.Contains("://")) t = "https://" + t;
+        if (!Uri.TryCreate(t, UriKind.Absolute, out var u) || u.Scheme != "https" || u.Host.Length == 0 || u.AbsolutePath != "/" || u.UserInfo.Length > 0 || u.Query.Length > 0) return null;
+        var portTyped = t[(t.IndexOf("://", StringComparison.Ordinal) + 3)..].Split('/')[0].Contains(':');
+        return $"{u.Host}:{(portTyped ? u.Port : typed!.Contains("://") ? 443 : Port)}";
+    }
+
+    /// <summary>The four digits that end the code of /pair: they come from the bot's certificate, so they tell whether VibeCast found that bot.</summary>
+    public static string? CheckDigits(string? pin) => pin is { Length: >= 8 } && uint.TryParse(pin[..8], System.Globalization.NumberStyles.HexNumber, null, out var n) ? (n % 10000).ToString("0000") : null;
 
     public Task<FoundHome> HomeAsync(CancellationToken ct = default) => Send(Ask(HttpMethod.Get, "v1/home"), DownloadsJson.Default.FoundHome, ct);
 

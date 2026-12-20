@@ -20,6 +20,8 @@ public sealed class Settings
     public string? DownloadsAddress { get; set; }
     public string? DownloadsPin { get; set; }
     public string? ProtectedDownloadsToken { get; set; }
+    /// <summary>Where Reelhound said it can be reached from outside the home, when its owner allowed that.</summary>
+    public List<string> DownloadsOutside { get; set; } = [];
 
     /// <summary>Send Dolby and DTS to the receiver or TV undecoded. Needed for Atmos.</summary>
     public bool Passthrough { get; set; }

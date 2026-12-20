@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -70,7 +70,7 @@ public class DownloadsTests
             var (status, json) = (method, path) switch
             {
                 ("GET", "/v1/hello") => (200, """{"name":"overseerr-discord-bot","api":1}"""),
-                ("POST", "/v1/pair") => Encoding.UTF8.GetString(body).Contains("\"12345678\"") ? (200, $$"""{"token":"{{Token}}"}""") : (403, """{"error":"Wrong or expired code"}"""),
+                ("POST", "/v1/pair") => Encoding.UTF8.GetString(body).Contains("\"12345678") ? (200, $$"""{"token":"{{Token}}","addresses":["reelhound.example.com:30052","https://elsewhere.example.com/path?x=1"]}""") : (403, """{"error":"Wrong or expired code"}"""),
                 _ when !authorized => (401, """{"error":"Not paired"}"""),
                 ("GET", "/v1/home") => (200, """{"plexServer":"machine-1","rows":[{"id":"trending","title":"Trending","items":[{"type":"movie","id":603,"title":"The Matrix","year":"1999","poster":"/m.jpg","backdrop":"/b.jpg","rating":8.2,"genres":["Action"],"state":"available","plexKey":"42"}]},{"id":"soon","title":"Coming soon","items":[]}]}"""),
                 ("GET", "/v1/progress") => (200, """{"items":[{"type":"tv","id":1399,"title":"Quiet Town","year":"2011","stage":"downloading","queue":"downloading","percent":0.42,"eta":4102444800,"quality":"WEBDL-1080p"}]}"""),
@@ -90,6 +90,45 @@ public class DownloadsTests
             _listener.Stop();
             _certificate.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task LearnsWhereTheBotIsOutsideTheHome()
+    {
+        using var bot = new FakeBot();
+        using var d = new Downloads(bot.Address, null);
+        await d.HelloAsync();
+        Assert.Equal(bot.Token, await d.PairAsync("123456780000", "Test"));
+        Assert.Equal(["reelhound.example.com:30052"], d.Outside); // Never an address with a path or a query.
+        Assert.Empty(await d.WhereAsync()); // A bot from before that has no /v1/info.
+    }
+
+    [Theory]
+    [InlineData("0000271A", "0010")]
+    [InlineData("FFFFFFFF00", "7295")]
+    [InlineData("12", null)]
+    [InlineData(null, null)]
+    public void ChecksTheDigitsOfTheCertificate(string? pin, string? digits) => Assert.Equal(digits, Downloads.CheckDigits(pin));
+
+    [Theory]
+    [InlineData("192.168.1.136", "192.168.1.136:30052")]
+    [InlineData("reelhound.example.com:443", "reelhound.example.com:443")]
+    [InlineData("https://reelhound.example.com", "reelhound.example.com:443")]
+    [InlineData("https://reelhound.example.com:8443/", "reelhound.example.com:8443")]
+    [InlineData("http://reelhound.example.com", null)]
+    [InlineData("https://user@reelhound.example.com", null)]
+    [InlineData("reelhound.example.com/v1", null)]
+    [InlineData("", null)]
+    public void ReadsAddresses(string typed, string? address) => Assert.Equal(address, Downloads.ParseAddress(typed));
+
+    [Fact]
+    public void LooksThroughTheVpnOnTheUsualHomeNetworks()
+    {
+        var nets = Downloads.CommonNetworks();
+        Assert.Contains(((uint)192 << 24 | 168 << 16 | 1 << 8, 24), nets);
+        Assert.All(nets, n => Assert.Equal(24, n.Bits));
+        Assert.Contains(Downloads.NearNetworks(["192.168.7.20:32400", "8.8.8.8"]), n => n == ((uint)192 << 24 | 168 << 16 | 7 << 8, 24));
+        Assert.DoesNotContain(Downloads.NearNetworks(["8.8.8.8"]), n => n.Net >> 24 == 8);
     }
 
     [Fact]
@@ -143,7 +182,7 @@ public class DownloadsTests
     public async Task FollowsTheNasToItsNewAddress()
     {
         using var bot = new FakeBot();
-        using var d = new Downloads("127.0.0.1:1", bot.Pin, bot.Token) { Elsewhere = () => bot.Address }; // The router gave the NAS another address.
+        using var d = new Downloads("127.0.0.1:1", bot.Pin, bot.Token) { Elsewhere = () => ["127.0.0.1:2", bot.Address] }; // The router gave the NAS another address.
         var moved = 0;
         d.Moved += () => moved++;
         Assert.Equal("The Matrix", (await d.HomeAsync()).Rows[0].Items[0].Title);
@@ -159,7 +198,7 @@ public class DownloadsTests
     {
         using var bot = new FakeBot();
         using var other = new FakeBot();
-        using var d = new Downloads("127.0.0.1:1", bot.Pin, bot.Token) { Elsewhere = () => other.Address };
+        using var d = new Downloads("127.0.0.1:1", bot.Pin, bot.Token) { Elsewhere = () => [other.Address] };
         var e = await Assert.ThrowsAsync<HttpRequestException>(() => d.HomeAsync());
         Assert.Contains("did not trust it", Downloads.Why(e));
         Assert.Empty(other.Asked);

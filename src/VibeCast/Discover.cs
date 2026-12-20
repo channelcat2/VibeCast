@@ -375,81 +375,128 @@ public sealed class FoundScreen : Screen
 }
 
 /// <summary>
-/// Connects VibeCast to Reelhound: finds it by itself, next to Plex or anywhere on the home network, then takes the code that /pair shows in Discord.
-/// An address can be typed only when it was not found.
+/// Connects VibeCast to Reelhound with the code that /pair shows in Discord, and no address. While the code is typed, VibeCast looks for
+/// every Reelhound it can reach: beside Plex at home and outside, where a paired one said it can be reached, on the home network,
+/// and through a VPN. The last four digits of the code come from the certificate of the Reelhound it is for, so the code picks the
+/// right one, and nothing in between ever sees the rest of it. An address can be typed only when none was found.
 /// </summary>
 public sealed class PairScreen : Screen
 {
     private readonly IShell _shell;
-    private readonly TextBlock _status = Ui.Label($"Looking for {Downloads.Name} on your network…", 30, Ui.Dim, maxWidth: 1200);
+    private readonly TextBlock _looking = Ui.Label($"Looking for {Downloads.Name}…", 22, Ui.Dim, maxWidth: 1400).Margin(0, 0, 0, 60);
     private readonly AddressPad _pad;
     private readonly ChipRow _end = new() { Active = true, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 34, 0, 0) };
-    private PinScreen? _code;
-    private Downloads? _found;
-    private bool _closed;
+    private readonly PinScreen _code;
+    private readonly List<Downloads> _found = [];
+    private readonly HashSet<string> _tried = [];
+    private readonly CancellationTokenSource _stop = new();
+    private Task _search = Task.CompletedTask;
+    private string? _typed;
+    private bool _closed, _wide;
 
-    /// <summary>True while it waits for the code.</summary>
-    internal bool AsksCode => _code is not null && _found is not null;
+    /// <summary>True while it waits for the code, and has found a Reelhound to give it to.</summary>
+    internal bool AsksCode => !_closed && _search.IsCompleted && _found.Count > 0 && !_pad.IsVisible;
+    /// <summary>The digits that end the code for the Reelhound that was found first.</summary>
+    internal string? Check => _found.Select(d => Downloads.CheckDigits(d.Pin)).FirstOrDefault();
 
     public PairScreen(IShell shell, string? address = null)
     {
         _shell = shell;
-        (_status.HorizontalAlignment, _status.VerticalAlignment, _status.TextAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center, TextAlignment.Center);
+        (_looking.HorizontalAlignment, _looking.VerticalAlignment, _looking.TextAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Bottom, TextAlignment.Center);
+        _code = new PinScreen("Code from Discord", Pair, 12, "In Discord, type /pair and enter the 12 digits it shows. It takes an administrator of the server.");
         _pad = new AddressPad(TryAddress, shell.CloseScreen, $"Address of the computer that runs {Downloads.Name}")
         {
             Visibility = Visibility.Collapsed, Margin = new Thickness(70, 64, 70, 0), Active = true, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
         };
-        Children.Add(_status);
-        Children.Add(_pad);
-        Find(address);
-    }
-
-    private async void Find(string? address)
-    {
-        foreach (var a in address is null ? Downloads.Guess(_shell.Settings.ServerUri) : [Downloads.WithPort(address)])
-            if (await Try(a) is null) return;
-        if (address is null && !_closed)
-        {
-            List<string> near;
-            try { near = await Downloads.ScanAsync(); }
-            catch (Exception e) when (e is System.Net.NetworkInformation.NetworkInformationException or System.Net.Sockets.SocketException) { near = []; }
-            foreach (var a in near.Except(Downloads.Guess(_shell.Settings.ServerUri)))
-                if (_closed || await Try(a) is null) return;
-        }
-        if (_closed) return;
-        _status.Visibility = Visibility.Collapsed;
-        _pad.Visibility = Visibility.Visible;
-        _pad.Open(Downloads.HostOf(_shell.Settings.ServerUri));
-    }
-
-    private Task<string?> TryAddress(string host) => Try(Downloads.WithPort(host));
-
-    /// <summary>Null when the bot answered there, or what went wrong.</summary>
-    private async Task<string?> Try(string address)
-    {
-        var d = new Downloads(address, null);
-        try { await d.HelloAsync(); }
-        catch (Exception e) when (Errors.IsNetwork(e))
-        {
-            d.Dispose();
-            return $"{Downloads.Name} did not answer at {address}. It needs API_PORT={Downloads.Port} and that port published.";
-        }
-        if (_closed) { d.Dispose(); return null; }
-        _found = d;
-        _pad.Visibility = _status.Visibility = Visibility.Collapsed;
-        _code = new PinScreen("Code from Discord", Pair, 8, "In Discord, type /pair and enter the code it shows. It takes an administrator of the server.");
         Children.Add(_code);
-        return null;
+        Children.Add(_looking);
+        Children.Add(_pad);
+        _search = address is null ? Search() : Try([Downloads.WithPort(address)]);
+    }
+
+    private async Task Search()
+    {
+        var plex = await _shell.PlexAddressesAsync();
+        // Straight to where it most likely is: beside Plex, at home or outside, and where it was before.
+        // The home network is looked over at the same time.
+        await Task.WhenAll(Try(Downloads.Guess(_shell.Settings.ServerUri).Concat(plex.Select(Downloads.WithPort)).Concat(_shell.Settings.DownloadsOutside)),
+            Scan(() => Downloads.NearNetworks(plex.Append(Downloads.HostOf(_shell.Settings.ServerUri) ?? ""))));
+        Say();
+    }
+
+    /// <summary>Looks on the networks home routers usually hand out. Only through a VPN, and only once: a VPN that sends everything
+    /// home leaves no route that says where home is.</summary>
+    private async Task SearchWider()
+    {
+        if (_wide || !Downloads.OnVpn()) return;
+        _wide = true;
+        _looking.Text = $"Looking for {Downloads.Name} further, through the VPN…";
+        await Scan(Downloads.CommonNetworks);
+        Say();
+    }
+
+    private async Task Scan(Func<List<(uint Net, int Bits)>> nets)
+    {
+        try { await Try(await Task.Run(() => Downloads.ScanAsync(nets(), _stop.Token))); }
+        catch (Exception e) when (e is System.Net.NetworkInformation.NetworkInformationException or System.Net.Sockets.SocketException or OperationCanceledException) { }
+    }
+
+    private void Say()
+    {
+        if (_closed) return;
+        _looking.Text = _found.Count switch
+        {
+            0 => $"{Downloads.Name} isn't on this network yet. The code tells VibeCast where to look further.",
+            1 => $"Found {Downloads.Name} at {_found[0].Address}.",
+            var n => $"Found {n} of them. The code picks the right one.",
+        };
+    }
+
+    /// <summary>Says hello at each address, all at once. Those that answer as Reelhound are kept, with the certificate each showed.</summary>
+    private async Task Try(IEnumerable<string> addresses)
+    {
+        var fresh = addresses.Where(a => a.Length > 0 && _tried.Add(a)).ToList();
+        var answered = await Task.WhenAll(fresh.Select(async a =>
+        {
+            var d = new Downloads(a, null);
+            try { await d.HelloAsync(_stop.Token); return d; }
+            catch (Exception e) when (Errors.IsNetwork(e)) { d.Dispose(); return null; }
+        }));
+        foreach (var d in answered.OfType<Downloads>())
+            if (_closed || _found.Any(f => f.Pin == d.Pin)) d.Dispose(); // The same one, by another way.
+            else _found.Add(d);
+    }
+
+    private async Task<string?> TryAddress(string host)
+    {
+        if (Downloads.ParseAddress(host) is not { } address) return "That is not an address.";
+        _tried.Remove(address);
+        await Try([address]);
+        if (_found.Count == 0) return $"{Downloads.Name} did not answer at {address}. It needs API_PORT={Downloads.Port}, and that port published.";
+        _pad.Visibility = Visibility.Collapsed;
+        _code.Visibility = Visibility.Visible;
+        return _typed is { } code ? await Pair(code) : null;
     }
 
     private async Task<string?> Pair(string code)
     {
+        _typed = code;
+        await _search;
+        if (Pick(code) is null) await SearchWider();
+        if (_closed) return null;
+        if (Pick(code) is not { } bot)
+        {
+            _code.Visibility = Visibility.Collapsed;
+            _pad.Visibility = Visibility.Visible;
+            _pad.Open(null);
+            return null;
+        }
         try
         {
-            if (await _found!.PairAsync(code, $"VibeCast on {Environment.MachineName}") is not { } token) return "That code is wrong or too old. Type /pair again for a new one.";
+            if (await bot.PairAsync(code, $"VibeCast on {Environment.MachineName}") is not { } token) return "That code is wrong or too old. Type /pair again for a new one.";
             if (_closed) return null;
-            _shell.UseDownloads(_found, token);
-            _found = null;
+            _found.Remove(bot);
+            _shell.UseDownloads(bot, token);
             Children.Clear();
             var done = Ui.Stack(Ui.Label("Connected", 46, bold: true), Ui.Label("Discover can download films and series now, and shows what is downloading.", 26, Ui.Dim).Margin(0, 12, 0, 0), _end);
             (done.HorizontalAlignment, done.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
@@ -460,18 +507,24 @@ public sealed class PairScreen : Screen
         catch (Exception e) when (Errors.IsNetwork(e)) { return Downloads.Why(e); }
     }
 
-    public override bool OnText(string text) => _code is not null && _found is not null ? _code.OnText(text) : _pad.IsVisible && _pad.OnText(text);
+    /// <summary>The Reelhound whose certificate the code ends with. A code of 8 digits, from a Reelhound before that, only fits when there is one.</summary>
+    private Downloads? Pick(string code) => code.Length == 12
+        ? _found.FirstOrDefault(d => Downloads.CheckDigits(d.Pin) == code[8..])
+        : _found.Count == 1 ? _found[0] : null;
+
+    public override bool OnText(string text) => _pad.IsVisible ? _pad.OnText(text) : _code.OnText(text);
 
     public override bool OnNav(Nav key)
     {
-        if (_found is not null && _code is not null) return _code.OnNav(key);
         if (_pad.IsVisible) return key != Nav.Back && (_pad.OnNav(key) || key is Nav.Up or Nav.Down);
+        if (_code.IsVisible || Children.Contains(_code)) return _code.OnNav(key);
         return _end.OnNav(key);
     }
 
     public override void Close()
     {
         _closed = true;
-        _found?.Dispose();
+        _stop.Cancel();
+        foreach (var d in _found) d.Dispose();
     }
 }

@@ -46,6 +46,8 @@ public interface IShell
     List<(string Id, string Name)> AudioDevices();
     /// <summary>Reelhound, the Discord bot for Overseerr, or null when VibeCast is not connected to one.</summary>
     Downloads? Downloads { get; }
+    /// <summary>Where the Plex server says it can be reached, at home and outside, as plain addresses: Reelhound often runs beside it.</summary>
+    Task<List<string>> PlexAddressesAsync();
     /// <summary>Plex's catalog online, for Discover.</summary>
     PlexOnline Online { get; }
     /// <summary>Connects to a bot that was paired with this token, or disconnects with null.</summary>
