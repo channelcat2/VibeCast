@@ -132,7 +132,8 @@ While a YouTube video plays:
 
 | Button | What it does |
 | --- | --- |
-| Down | Opens the row of round buttons, starting on Play/Pause. The chosen one says its name beneath it |
+| Down | Opens the row of round buttons, starting on Play/Pause. The chosen one says its name beneath it. Down again shows recommended videos, Left/Right to browse, OK to play |
+| Up | From the buttons, closes them again |
 | Left / Right | Skips 10 seconds, with a picture of where you are going. Hold to go faster |
 | Channel or Page up/down | Next or previous chapter, or 1 minute when there are none |
 | OK | Pause |

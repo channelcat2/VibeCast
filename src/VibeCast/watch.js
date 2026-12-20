@@ -31,7 +31,20 @@
     svg { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
     .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 170px 64px 56px; background: linear-gradient(0deg, #000000f2, #000d 45%, #0008 68%, #0002 86%, transparent); opacity: 0; transform: translateY(24px); transition: opacity .2s, transform .25s var(--ease) }
     .bar.in { opacity: 1; transform: none }
-    .bar.in .line, .bar.in .button { pointer-events: auto }
+    .bar.in .line, .bar.in .button, .bar.deep .pick { pointer-events: auto }
+    /* Below the buttons, a row of recommended videos. Down brings it up, as on Google TV; the rest of the bar rises with it. */
+    .shelf { height: 0; opacity: 0; overflow: hidden; margin: 0 -64px; padding: 0 64px; transition: height .35s var(--ease), opacity .25s }
+    .bar.deep .shelf { height: 336px; opacity: 1 }
+    .heading { margin: 18px 0 10px; font-size: 22px; font-weight: 600; color: #c3c8d0 }
+    .strip { position: relative; height: 270px; transition: transform .3s var(--ease) }
+    .pick { position: absolute; top: 8px; width: 320px; cursor: pointer; transition: transform .25s var(--ease), opacity .2s; transform-origin: 50% 0 }
+    .pick .thumb { width: 320px; height: 180px; border-radius: 14px; transition: box-shadow .2s }
+    .pick b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 10px; font-size: 18px; font-weight: 600; line-height: 1.3; opacity: .7 }
+    .pick.on { transform: scale(1.06) }
+    .pick.on .thumb { box-shadow: 0 0 0 4px ${accent}, 0 14px 40px #000b }
+    .pick.on b { opacity: 1 }
+    .bar.deep .button.on { transform: none; background: #ffffff1f; color: inherit; box-shadow: none }
+    .bar.deep .button .tip { opacity: 0 }
     .name { font-size: 30px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
     .below { display: flex; align-items: baseline; gap: 40px }
     .chapter { flex: none; max-width: 55%; margin-left: auto; font-size: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .15s }
@@ -131,6 +144,7 @@
     ${own} :is(.ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-fullscreen-grid, .ytp-pause-overlay, .ytp-bezel-text-wrapper, .ytp-bezel, .ytp-seek-overlay, .ytp-ce-element, .ytp-cards-teaser, .ytp-cards-button, .ytp-tooltip, .ytp-iv-player-content, .html5-endscreen, .ytp-autonav-endscreen-countdown-overlay, .ytp-suggested-action, .ytp-overlays-container > * > :not(.ytp-paid-content-overlay)) { display: none !important }
     ${own} :is(.html5-video-container, .ytp-caption-window-container) { transform-origin: 0 0 !important; transition: transform .35s cubic-bezier(.2, .8, .2, 1) !important }
     html[vibecast-watch="bar"] #movie_player:not(.ad-showing) .ytp-caption-window-container { transform: translateY(-240px) !important }
+    html[vibecast-watch="bar"][vibecast-deep] #movie_player:not(.ad-showing) .ytp-caption-window-container { transform: translateY(-560px) !important }
     html[vibecast-watch="panel"] #movie_player:not(.ad-showing) :is(.html5-video-container, .ytp-caption-window-container) { transform: var(--vibecast-film) !important }
   `);
   document.adoptedStyleSheets.push(below);
@@ -141,7 +155,8 @@
   root.adoptedStyleSheets = [sheet];
   const name = el('div', 'name'), by = el('div', 'by'), part = el('div', 'chapter'), loaded = el('div', 'loaded'), done = el('div', 'done'), cuts = el('div'), knob = el('div', 'knob');
   const still = el('div', 'still'), spotTime = el('div'), spotName = el('small'), spot = el('div', 'spot', still, spotTime, spotName), time = el('div', 'time');
-  const line = el('div', 'line', el('div', 'rest'), loaded, done, cuts, knob, spot), under = el('div', 'under'), bar = el('div', 'bar', name, el('div', 'below', by, part), line, under);
+  const strip = el('div', 'strip'), shelf = el('div', 'shelf', el('div', 'heading', 'Recommended'), strip);
+  const line = el('div', 'line', el('div', 'rest'), loaded, done, cuts, knob, spot), under = el('div', 'under'), bar = el('div', 'bar', name, el('div', 'below', by, part), line, under, shelf);
   const tabs = el('div', 'tabs'), list = el('div', 'list'), body = el('div', 'body', list), panel = el('div', 'panel', tabs, body), toast = el('div', 'toast');
   root.append(bar, panel, toast);
 
@@ -271,12 +286,39 @@
 
   // '' is only the film. "line" shows the bar while the arrows still move through the film. "bar" moves among its buttons, "panel" is beside the film.
   let mode = '', pick = 0, until = 0, ticker = 0, lowering;
+  // "deep" while the row of recommended videos is up, with "pickNext" the one chosen in it.
+  let deep = false, pickNext = 0, picks = [], picksOf = null;
+  const pickStep = 344;
+  /** Fills the row with what YouTube recommends after this film, once per film. */
+  function fillShelf() {
+    const f = current;
+    if (picksOf === f && picks.length) return;
+    picksOf = f;
+    picks = [];
+    strip.replaceChildren(el('div', 'heading', 'Loading…'));
+    info().then(i => {
+      if (current !== f) return;
+      picks = i.next.slice(0, 20).map((n, k) => {
+        const pic = el('div', 'thumb', Object.assign(el('img'), { src: n.image || `https://i.ytimg.com/vi/${n.id}/mqdefault.jpg`, decoding: 'async' }));
+        if (n.length) pic.append(el('i', '', n.length));
+        if (seenOf(n)) { const u = el('u'); u.style.width = seenOf(n) + '%'; pic.append(u); }
+        const e = el('div', 'pick', pic, el('b', '', n.title));
+        e.style.left = k * pickStep + 'px';
+        e.onclick = () => { hide(); go(n.id, startOf(n)); };
+        e.onpointermove = m => { if (m.movementX || m.movementY) { deep = true; pickNext = k; show('bar', 15000); } };
+        return { n, e };
+      });
+      strip.replaceChildren(...(picks.length ? picks.map(p => p.e) : [el('div', 'heading', 'Nothing recommended.')]));
+      pickNext = clamp(pickNext, 0, Math.max(0, picks.length - 1));
+      if (mode) paint();
+    }, e => { console.warn('VibeCast', e); picksOf = null; if (current === f) strip.replaceChildren(el('div', 'heading', 'This did not load.')); });
+  }
   const buttons = [];
   /** A round icon button. Its name shows only beneath it while it is chosen. */
   function addButton(id, tip, run, cls = '', ...inside) {
     const label = el('div', 'tip', tip), e = el('div', 'button ' + cls, icon(icons[id]), ...inside, label), b = { id, e, label, run };
     e.onclick = run;
-    e.onpointermove = m => { if (m.movementX || m.movementY) { pick = shown().indexOf(b); show('bar', 4000); } };
+    e.onpointermove = m => { if (m.movementX || m.movementY) { deep = false; pick = shown().indexOf(b); show('bar', 4000); } };
     e.onpointerleave = () => { if (mode === 'bar') { pick = -1; paint(); } };
     buttons.push(b);
     under.append(e);
@@ -324,6 +366,7 @@
   function hide() {
     stopSoon();
     mode = '';
+    deep = false;
     if (dragging) goal = null;
     dragging = pointed = false;
     over = null;
@@ -358,6 +401,13 @@
     if (document.documentElement.getAttribute('vibecast-watch') !== (barOn ? 'bar' : mode)) document.documentElement.setAttribute('vibecast-watch', barOn ? 'bar' : mode);
     bar.classList.toggle('in', barOn);
     bar.classList.toggle('line-on', mode === 'line');
+    if (mode !== 'bar') deep = false;
+    bar.classList.toggle('deep', deep);
+    document.documentElement.toggleAttribute('vibecast-deep', deep);
+    if (deep) {
+      picks.forEach((p, k) => p.e.classList.toggle('on', k === pickNext));
+      set(strip, 'transform', `translateX(${-Math.max(0, pickNext - 1) * pickStep}px)`);
+    }
     panel.classList.toggle('in', mode === 'panel');
     if (!mode) return;
     const data = player()?.getVideoData?.() || {}, i = current?.info, here = shown(), on = subtitled(), any = tracks().length > 0, button = id => buttons.find(b => b.id === id);
@@ -774,6 +824,14 @@
       return;
     }
     if (page) { if (!repeat) chapter(-page); return; } // Channel up goes forward.
+    if (mode === 'bar' && deep) {
+      // The row of recommended videos: Left and Right move along it, OK plays one, Up goes back to the buttons.
+      if (k === 'Enter') { const p = picks[pickNext]; if (!repeat && p) { hide(); go(p.n.id, startOf(p.n)); } return; }
+      if (along < 0) { deep = false; if (pick < 0) pick = 0; }
+      pickNext = clamp(pickNext + across, 0, Math.max(0, picks.length - 1));
+      show('bar', deep ? 15000 : 8000);
+      return;
+    }
     if (mode === 'bar') {
       if (k === 'Enter') {
         if (repeat) return;
@@ -782,13 +840,16 @@
         if (mode === 'bar') show('bar', 8000);
         return;
       }
+      if (along < 0) { if (!repeat) hide(); return; } // Up from the buttons puts the bar away.
+      if (along > 0) { if (!repeat) { deep = true; fillShelf(); } show('bar', 15000); return; }
       pick = clamp(pick + across, 0, shown().length - 1);
-      show(along < 0 ? 'line' : 'bar', 8000);
+      show('bar', 8000);
       return;
     }
     if (across) seekBy(across, repeat);
     else if (k === 'Enter') { if (!repeat) togglePlay(); }
     else if (along > 0) { pick = 0; show('bar', 8000); }
+    else if (along < 0 && mode === 'line') { if (!repeat) hide(); }
     else show('line');
   }
 
@@ -866,7 +927,7 @@
   }
   Object.defineProperty(window, '__vibecastWatch', { value: Object.freeze({
     follow,
-    describe: () => JSON.stringify({ active: active(), mode, button: shown()[pick]?.id, tab, over: !!over, chosen, items: items.length, scroll: Math.round(scroll), text: items[chosen]?.e.innerText.slice(0, 160), subtitles: subtitled(), liked: rated('like'), disliked: rated('dislike'), toast: toast.classList.contains('in') ? toast.textContent : '', track: trackName(captions('track')), tracks: tracks().length, goal, at: player()?.getProgressState?.().current, paused: film()?.paused, chapter: part.textContent, title: name.textContent, soon: !!soon }),
+    describe: () => JSON.stringify({ active: active(), mode, deep, pickNext, picks: picks.length, recommended: picks[pickNext]?.n.title, button: shown()[pick]?.id, tab, over: !!over, chosen, items: items.length, scroll: Math.round(scroll), text: items[chosen]?.e.innerText.slice(0, 160), subtitles: subtitled(), liked: rated('like'), disliked: rated('dislike'), toast: toast.classList.contains('in') ? toast.textContent : '', track: trackName(captions('track')), tracks: tracks().length, goal, at: player()?.getProgressState?.().current, paused: film()?.paused, chapter: part.textContent, title: name.textContent, soon: !!soon }),
   }) });
   if (document.documentElement) follow();
   else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); follow(); } }).observe(document, { childList: true });
