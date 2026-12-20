@@ -60,6 +60,8 @@ public sealed class PlexHub
     public string Title { get; set; } = "";
     public string HubIdentifier { get; set; } = "";
     [JsonPropertyName("Metadata")] public List<PlexItem>? Metadata { get; set; }
+    /// <summary>Holds films and episodes that were started but not finished.</summary>
+    [JsonIgnore] public bool IsResume => HubIdentifier.Contains("continue") || HubIdentifier.Contains("inprogress");
 }
 
 public sealed class PlexItem

@@ -132,8 +132,7 @@ public sealed class HomeScreen : Screen
         try
         {
             var hubs = await _shell.Server.GetHomeAsync();
-            _resume = hubs.Where(h => h.HubIdentifier.Contains("continue") || h.HubIdentifier.Contains("inprogress"))
-                .SelectMany(h => h.Metadata!).ToHashSet();
+            _resume = hubs.Where(h => h.IsResume).SelectMany(h => h.Metadata!).ToHashSet();
             _board.SetRows(hubs.Select(h => new BoardRow(h.Title, TileShape.Poster, h.Metadata!.Count, i => h.Metadata[i])).ToList(),
                 _board.Row, _board.Column);
             _failed = false;

@@ -46,6 +46,7 @@ internal static class Dev
                     case "release": w.Playback.EndScrub(); break;
                     case "mouse": MouseAt(w, arg); await Task.Delay(120); break;
                     case "app": w.SwitchTo(WebApp.All.FirstOrDefault(a => a.Id == arg)); await Task.Delay(300); break;
+                    case "home": w.GoHome(); await Task.Delay(300); break;
                     case "web": Out(w.Web.Describe()); break;
                     case "js": Out("js " + await w.Web.Evaluate(arg)); break;
                     case "jsfile": Out("js " + await w.Web.Evaluate(File.ReadAllText(arg))); break;
@@ -89,7 +90,7 @@ internal static class Dev
                     case "webshot": await w.Web.Shot(Path.Combine(Settings.Folder, arg)); break;
                     case "version": Out($"version {Updates.Version}, {w.Updates.Status}"); break;
                     case "restart": w.RestartToUpdate(); return;
-                    case "mem": Out($"memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
+                    case "mem": Out($"render tier {RenderCapability.Tier >> 16}, remote session {SystemParameters.IsRemoteSession}, memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
                     case "display":
                         // Writes back the state it read, which checks the call without changing the screen.
                         var d = Displays.Choose(null);
@@ -115,6 +116,12 @@ internal static class Dev
                         await Task.Delay(60);
                         break;
                     case "cecstatus": w.Cec.Refresh(w.Settings.CecInput); await Task.Delay(1500); Out("cec " + w.CecStatus); break;
+                    case "idle":
+                        // The processor time used while nothing is pressed.
+                        var before = Process.GetCurrentProcess().TotalProcessorTime;
+                        await Task.Delay(int.Parse(arg));
+                        Out($"idle: cpu {(Process.GetCurrentProcess().TotalProcessorTime - before).TotalMilliseconds / int.Parse(arg) * 100:0.0}% of one core");
+                        break;
                     case "hold": await Hold(w, arg); break;
                     case "quit": w.Close(); return;
                     default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;

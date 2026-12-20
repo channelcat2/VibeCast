@@ -4,21 +4,20 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
 namespace VibeCast;
 
 /// <summary>A streaming service, shown as its own website.</summary>
-public sealed record WebApp(string Id, string Name, string Home, string Color, bool HasHdr = false)
+public sealed record WebApp(string Id, string Name, string Home, bool HasHdr = false)
 {
     public static readonly WebApp[] All =
     [
-        new("youtube", "YouTube", "https://www.youtube.com/", "#FF0033", true),
-        new("netflix", "Netflix", "https://www.netflix.com/browse", "#E50914", true),
-        new("crunchyroll", "Crunchyroll", "https://www.crunchyroll.com/", "#F47521"),
-        new("twitch", "Twitch", "https://www.twitch.tv/", "#9146FF"),
+        new("youtube", "YouTube", "https://www.youtube.com/", true),
+        new("netflix", "Netflix", "https://www.netflix.com/browse", true),
+        new("crunchyroll", "Crunchyroll", "https://www.crunchyroll.com/"),
+        new("twitch", "Twitch", "https://www.twitch.tv/"),
     ];
 }
 
@@ -35,6 +34,7 @@ public sealed class WebHost : Grid
     private const string PreviewSite = "https://vibecast-preview.example/";
 
     private readonly Dictionary<string, WebView2> _views = [];
+    private readonly Dictionary<string, TaskCompletionSource> _drawn = [];
     private Task<CoreWebView2Environment>? _environment;
     private int _nudge = 8;
 
@@ -76,12 +76,23 @@ public sealed class WebHost : Grid
         });
     }
 
-    public async void Open(WebApp app)
+    /// <summary>Done once the service has a page to show, or has failed.</summary>
+    public Task Drawn(WebApp app) => _drawn.TryGetValue(app.Id, out var d) ? d.Task : Task.CompletedTask;
+    public bool HasDrawn(WebApp app) => _views.ContainsKey(app.Id) && Drawn(app).IsCompleted;
+
+    /// <summary>Shows a service that was opened hidden.</summary>
+    public void Reveal()
+    {
+        if (Active) Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Opens a service. Hidden, it loads out of sight until <see cref="Reveal"/>, because nothing can be drawn over a browser.</summary>
+    public async void Open(WebApp app, bool hidden = false)
     {
         if (App == app) { FocusPage(); return; }
         Suspend();
         App = app;
-        Visibility = Visibility.Visible;
+        Visibility = hidden ? Visibility.Hidden : Visibility.Visible;
         if (_views.TryGetValue(app.Id, out var known))
         {
             known.Visibility = Visibility.Visible;
@@ -96,18 +107,21 @@ public sealed class WebHost : Grid
         }
         var view = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(14, 16, 19) };
         _views[app.Id] = view;
+        var drawn = _drawn[app.Id] = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Children.Add(view);
         try
         {
             await view.EnsureCoreWebView2Async(await Environment());
+            if (App != app) { Discard(view); return; } // Left before it started.
             await SetUp(view, app);
+            view.CoreWebView2.DOMContentLoaded += (_, _) => drawn.TrySetResult();
             view.CoreWebView2.Navigate(app.Home);
             if (App == app) FocusPage();
             else Suspend(view);
         }
         catch (Exception e) when (e is WebView2RuntimeNotFoundException or System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException)
         {
-            Remove(app.Id);
+            if (!Discard(view)) return;
             if (App == app) Failed?.Invoke(e is WebView2RuntimeNotFoundException
                 ? "This needs the Microsoft Edge WebView2 Runtime, which is free from Microsoft and normally part of Windows."
                 : $"The built-in browser did not start. {e.Message}");
@@ -190,8 +204,17 @@ public sealed class WebHost : Grid
         if (shown) Failed?.Invoke("The page stopped working.");
     }
 
+    /// <summary>Removes one browser, unless the same service has a newer one.</summary>
+    private bool Discard(WebView2 view)
+    {
+        if (_views.FirstOrDefault(p => p.Value == view).Key is not { } id) return false;
+        Remove(id);
+        return true;
+    }
+
     private void Remove(string id)
     {
+        if (_drawn.Remove(id, out var d)) d.TrySetResult();
         if (!_views.Remove(id, out var v)) return;
         Children.Remove(v);
         v.Dispose();
@@ -212,7 +235,10 @@ public sealed class WebHost : Grid
 
     private void Suspend()
     {
-        if (View is { } v) Suspend(v);
+        if (View is not { } v) return;
+        // A browser that has never been on screen cannot be put to sleep, so one left while loading is closed.
+        if (Visibility != Visibility.Visible && v.CoreWebView2 is not null) Discard(v);
+        else Suspend(v);
     }
 
     private static async void Suspend(WebView2 view)
@@ -345,69 +371,7 @@ public sealed class WebHost : Grid
         await using var f = File.Create(file);
         await c.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, f);
     }
-    internal string Describe() => $"web app={App?.Id ?? "none"} open={string.Join(',', _views.Keys)} suspended={string.Join(',', _views.Where(v => v.Value.CoreWebView2?.IsSuspended == true).Select(v => v.Key))} "
+    internal string Describe() => $"web app={App?.Id ?? "none"} open={string.Join(',', _views.Select(v => v.Key + (v.Value.CoreWebView2 is null ? " (starting)" : HasDrawn(WebApp.All.First(a => a.Id == v.Key)) ? "" : " (loading)")))} suspended={string.Join(',', _views.Where(v => v.Value.CoreWebView2?.IsSuspended == true).Select(v => v.Key))} "
         + $"zoom={View?.ZoomFactor.ToString("0.00", CultureInfo.InvariantCulture)} url={Core?.Source}";
 #endif
-}
-
-/// <summary>The page with one large tile for each service.</summary>
-public sealed class AppsScreen : Screen
-{
-    private readonly List<Border> _tiles = [];
-    private readonly Action<WebApp> _open;
-    private int _index;
-    private bool _active;
-
-    public AppsScreen(IShell shell, Action<WebApp> open)
-    {
-        _open = open;
-        var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        for (var i = 0; i < WebApp.All.Length; i++)
-        {
-            var (index, app) = (i, WebApp.All[i]);
-            var name = Ui.Label(app.Name, 38, bold: true);
-            (name.HorizontalAlignment, name.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
-            var bar = new Border
-            {
-                Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(app.Color)!,
-                Height = 10, VerticalAlignment = VerticalAlignment.Bottom, CornerRadius = new CornerRadius(0, 0, 10, 10),
-            };
-            var tile = new Border
-            {
-                Width = 390, Height = 220, Margin = new Thickness(14), CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(5),
-                Cursor = Cursors.Hand, Child = new Grid { Children = { name, bar } },
-            };
-            tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; shell.FocusContent(); _index = index; Paint(); open(app); };
-            _tiles.Add(tile);
-            row.Children.Add(tile);
-        }
-        var help = Ui.Label("Esc or the Menu button switches apps at any time. On a keyboard, Ctrl+1 is Plex and Ctrl+2 to Ctrl+5 are these.", 22, Ui.Dim);
-        help.HorizontalAlignment = HorizontalAlignment.Center;
-        var s = Ui.Stack(row, help.Margin(0, 34, 0, 0));
-        s.VerticalAlignment = VerticalAlignment.Center;
-        Children.Add(s);
-        Paint();
-    }
-
-    private void Paint()
-    {
-        for (var i = 0; i < _tiles.Count; i++)
-        {
-            var on = _active && i == _index;
-            _tiles[i].Background = on ? Ui.PanelHigh : Ui.Panel;
-            _tiles[i].BorderBrush = on ? Ui.Accent : Ui.Panel;
-        }
-    }
-
-    public override void SetActive(bool active) { _active = active; Paint(); }
-
-    public override bool OnNav(Nav key)
-    {
-        if (key == Nav.Left && _index > 0) _index--;
-        else if (key == Nav.Right && _index < _tiles.Count - 1) _index++;
-        else if (key == Nav.Select) _open(WebApp.All[_index]);
-        else return key is Nav.Left or Nav.Right;
-        Paint();
-        return true;
-    }
 }

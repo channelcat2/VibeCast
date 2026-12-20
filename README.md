@@ -1,6 +1,6 @@
 # VibeCast
 
-A Plex browser and player for a Windows PC on a TV. It plays the original files through VLC, with HDR output and Dolby Atmos passthrough, and works entirely from a remote. YouTube, Netflix, Crunchyroll and Twitch are one menu away.
+A Plex browser and player for a Windows PC on a TV. It plays the original files through VLC, with HDR output and Dolby Atmos passthrough, and works entirely from a remote. YouTube, Netflix, Crunchyroll and Twitch are beside it on the home page.
 
 ## Install it
 
@@ -14,14 +14,20 @@ VibeCast looks for a new release shortly after it starts and every 6 hours, and 
 
 Updates come from this repository's GitHub releases, read without an account, so they only work while the repository is public.
 
+## Home page
+
+VibeCast opens on a page with every app, and under them the films and episodes you have started in Plex. Left and Right choose an app, OK opens it. Down reaches "Continue watching", where OK carries on from where you stopped, and Up reaches the settings.
+
+To come back, choose **VibeCast home** in the Esc menu, press Ctrl+0, or keep pressing Back. The background stands still after 3 minutes without a button press, and also when Windows has animations turned off or there is no graphics card to draw it, as over remote desktop.
+
 ## Remote and keyboard
 
 | Button | Browsing | Playing |
 | --- | --- | --- |
 | Arrows | Move | Left/Right skip, Up shows progress, Down opens audio and subtitles |
 | OK / Enter / Space | Open | Pause |
-| Back / Backspace | Back, then the top bar | Hide controls, then stop |
-| Esc | Menu: home, settings, window, exit | Pauses and opens a menu: audio, window, stop, exit |
+| Back / Backspace | Back, then the top bar, then the home page | Hide controls, then stop |
+| Esc | Menu: home, switch app, settings, window, exit | Pauses and opens a menu: audio, window, stop, exit |
 | F11 / Alt+Enter | Switch between full screen and a window | Same, and F |
 | Play, Pause, Stop | Play | Same |
 | Rewind / Fast forward | | 1 minute |
@@ -46,7 +52,7 @@ VibeCast connects when it starts, or when the adapter is plugged in, and the TV 
 
 ## YouTube, Netflix, Crunchyroll and Twitch
 
-Open them from **Apps** in the top bar, from **Switch app** in the Esc menu, or with Ctrl+2 to Ctrl+5 (Ctrl+1 is Plex). Each one is the service's own website and player in a built-in Edge browser, because their streams are copy protected or only offered to their own players, so VLC cannot play them. Switching pauses the one you leave and keeps its place.
+Open them from the home page, from **Switch app** in the Esc menu, or with Ctrl+2 to Ctrl+5 (Ctrl+1 is Plex). Each one is the service's own website and player in a built-in Edge browser, because their streams are copy protected or only offered to their own players, so VLC cannot play them. Switching pauses the one you leave and keeps its place.
 
 | Button | Browsing | Playing |
 | --- | --- | --- |
@@ -70,7 +76,7 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 ## How it is built
 
 - `src/VibeCast.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
-- `src/VibeCast`: the WPF app. `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote.
+- `src/VibeCast`: the WPF app. `Launcher` is the home page, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote.
 - `src/VibeCast/Updates.cs`: finds, downloads and hands over new versions.
 - `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server.
 - `tools/DemoServer`: runs that stand-in so the app can be tried without Plex. Make its artwork and film with `tools/make_demo_media.py`.

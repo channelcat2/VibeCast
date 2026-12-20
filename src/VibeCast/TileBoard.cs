@@ -8,7 +8,8 @@ using VibeCast.Core;
 
 namespace VibeCast;
 
-public enum TileShape { Poster, Landscape }
+/// <summary>Landscape is for the episodes of one show. Wide is the same size, for films and episodes of any show.</summary>
+public enum TileShape { Poster, Landscape, Wide }
 
 public sealed class BoardRow(string? title, TileShape shape, int count, Func<int, PlexItem?> get)
 {
@@ -348,7 +349,8 @@ public sealed class TileBoard : FrameworkElement
         {
             Item = item;
             DrawLabels(item);
-            var thumb = _shape == TileShape.Poster ? item.PosterThumb : item.Thumb ?? item.Art;
+            var thumb = _shape == TileShape.Poster ? item.PosterThumb
+                : _shape == TileShape.Wide && item.Type != "episode" ? item.Art ?? item.Thumb : item.Thumb ?? item.Art;
             if (thumb is null) { Draw(null, false); return; }
             var width = (int)Math.Ceiling(_size.Width * _board.PixelScale() / 20) * 20;
             var key = PlexServer.ImagePath(thumb, width, (int)(width * _size.Height / _size.Width));

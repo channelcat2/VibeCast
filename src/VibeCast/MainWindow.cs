@@ -26,6 +26,9 @@ public sealed class MainWindow : Window, IShell
     private readonly Grid _root;
     private readonly PopupMenu _escape;
     private readonly WebHost _web = new();
+    private readonly Launcher _home;
+    private bool _atHome = true;
+    private int _turn; // Counts changes of app, so that a slow one gives way to a newer one.
     private readonly OnScreenKeyboard _keyboard;
     private readonly Cec _cec;
     private bool _restart;
@@ -70,7 +73,9 @@ public sealed class MainWindow : Window, IShell
         Grid.SetRow(_pages, 1);
         _ui.Children.Add(_pages);
         _ui.LayoutTransform = _scale;
-        Content = _root = new Grid { Children = { _video, _ui, _web } };
+        _ui.Visibility = Visibility.Collapsed;
+        _home = new Launcher(this, SwitchTo) { LayoutTransform = _scale };
+        Content = _root = new Grid { Children = { _video, _ui, _home, _web } };
 
         _playback = new Playback(this, _video, Settings);
         _playback.Finished += OnFinished;
@@ -80,10 +85,10 @@ public sealed class MainWindow : Window, IShell
         _keyboard.Closed += _web.FocusPage;
         _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
         _web.KeyboardWanted += label => { if (_escape.IsOpen) return; Keyboard.Focus(this); _keyboard.Open(label); };
-        _web.BackAtStart += OpenEscape;
+        _web.BackAtStart += GoHome;
         _web.SetSimpleYouTube(Settings.SimpleYouTube);
         _web.FullSiteWanted += ToggleYouTube;
-        _web.Failed += why => { ShowPlex(); Open(new MessageScreen("Can't open this app", why, ("OK", Back))); };
+        _web.Failed += why => { GoHome(); _home.ShowMessage("Can't open this app", why); };
         _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
         _video.DoubleClicked += ToggleFullscreen;
         _video.RightClicked += OpenContext;
@@ -106,7 +111,7 @@ public sealed class MainWindow : Window, IShell
             SetWindowPos(Handle, 0, d.X, d.Y, d.Width / 2, d.Height / 2, 0x14); // Onto the chosen display first.
             ApplyMode(Settings.Fullscreen);
         };
-        Activated += (_, _) => { if (_web.Active && !_escape.IsOpen && !_keyboard.IsOpen) _web.FocusPage(); else Keyboard.Focus(this); };
+        Activated += (_, _) => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen) _web.FocusPage(); else Keyboard.Focus(this); };
         Loaded += (_, _) =>
         {
             Playback.RestoreHdr(Settings); // Left on only if the last run was cut short.
@@ -114,6 +119,7 @@ public sealed class MainWindow : Window, IShell
             if (_devSize is null) _cec.Refresh(Settings.CecInput); // A scripted check must not switch the TV over.
             Task.Run(ImageLoader.TrimDisk);
         };
+        ContentRendered += (_, _) => { if (_atHome && !_playback.Active) _home.Enter(); }; // Not before, or the first frames of the movement are lost.
         Closing += async (_, e) =>
         {
             if (_closing) return;
@@ -218,6 +224,7 @@ public sealed class MainWindow : Window, IShell
             [
                 new("Resume", () => _playback.SetPaused(false)),
                 new("Audio and subtitles", _playback.OpenMenu),
+                HomeItem,
                 SwitchItem,
                 ModeItem,
                 new("Stop watching", () => _ = _playback.Stop(), Then.Leave),
@@ -230,7 +237,7 @@ public sealed class MainWindow : Window, IShell
             _keyboard.Close();
             _web.SetPaused(true);
             Keyboard.Focus(this);
-            var list = new List<MenuItem> { new("Resume", () => { }), SwitchItem, new($"{app.Name} home", _web.GoHome), new("Reload the page", _web.Reload) };
+            var list = new List<MenuItem> { new("Resume", () => { }), HomeItem, SwitchItem, new($"{app.Name} home", _web.GoHome), new("Reload the page", _web.Reload) };
             if (app.Id == "youtube") list.Add(new(Settings.SimpleYouTube ? "Full YouTube website" : "Simple YouTube", ToggleYouTube));
             if (HdrItem is { } hdr) list.Add(hdr);
             list.Add(ModeItem);
@@ -238,11 +245,17 @@ public sealed class MainWindow : Window, IShell
             _escape.Open(null, ResumeWeb, list);
             return;
         }
-        var items = new List<MenuItem> { new("Continue", () => { }), SwitchItem };
-        if (_bar.Children.Count > 0 && _connected)
+        var items = new List<MenuItem> { new("Continue", () => { }) };
+        if (_atHome) items.Add(new("Settings", _home.OpenSettings));
+        else
         {
-            items.Add(new("Home", ((Chip)_bar.Children[0]).Activate));
-            items.Add(new("Settings", ((Chip)_bar.Children[^2]).Activate));
+            items.Add(HomeItem);
+            items.Add(SwitchItem);
+            if (_bar.Children.Count > 0 && _connected)
+            {
+                items.Add(new("Plex home", ((Chip)_bar.Children[0]).Activate));
+                items.Add(new("Settings", ((Chip)_bar.Children[^2]).Activate));
+            }
         }
         items.Add(ModeItem);
         if (Updates.Ready) items.Add(new("Restart to update", RestartToUpdate, Then.Leave));
@@ -264,7 +277,9 @@ public sealed class MainWindow : Window, IShell
         _web.FocusPage();
     }
 
-    // ---- Switching apps ----
+    // ---- The home page, and switching apps ----
+
+    private MenuItem HomeItem => new("VibeCast home", GoHome, Then.Leave);
 
     private MenuItem SwitchItem => new("Switch app  ›", () =>
     {
@@ -281,20 +296,65 @@ public sealed class MainWindow : Window, IShell
     {
         _escape.Close();
         _keyboard.Close();
-        if (app == _web.App)
+        if (app == _web.App && (!_atHome || _playback.Active))
         {
             if (_playback.Active) _playback.SetPaused(false);
             return;
         }
+        var turn = ++_turn;
         if (_playback.Active) await _playback.Stop();
-        if (_closing) return;
-        if (app is null) { ShowPlex(); return; }
+        if (_closing || turn != _turn) return;
+        var fromHome = _atHome;
+        _atHome = false;
+        if (app is null)
+        {
+            if (fromHome) await _home.Cover(null);
+            if (_closing || turn != _turn) return;
+            ShowPlex();
+            if (!fromHome) { _home.Hide(); return; }
+            await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background); // Lay the page out before it is uncovered.
+            if (turn == _turn) await _home.Dismiss();
+            return;
+        }
+        var cover = !_web.HasDrawn(app);
+        if (fromHome || cover)
+        {
+            _web.Leave();
+            await _home.Cover(app);
+            if (_closing || turn != _turn) return;
+        }
         _ui.Visibility = Visibility.Collapsed;
         Cursor = null;
         if (!app.HasHdr) Playback.RestoreHdr(Settings);
         else if (Settings.StreamingHdr) TurnHdrOn();
         _web.SetSimpleYouTube(Settings.SimpleYouTube);
-        _web.Open(app);
+        _web.Open(app, cover);
+        if (cover)
+        {
+            await Task.WhenAny(_web.Drawn(app), Task.Delay(8000));
+            if (!_closing && turn == _turn) await Task.Delay(350); // The page has its content now. Give it time to draw.
+            if (_closing || turn != _turn) return;
+            _web.Reveal();
+        }
+        _home.Hide();
+        if (!_escape.IsOpen) _web.FocusPage();
+    }
+
+    /// <summary>Shows the home page. Whatever is playing stops or pauses.</summary>
+    internal async void GoHome()
+    {
+        _escape.Close();
+        _keyboard.Close();
+        if (_atHome && !_playback.Active) return;
+        var turn = ++_turn;
+        if (_playback.Active) await _playback.Stop();
+        if (_closing || turn != _turn || _atHome) return; // A film started from the home page has already gone back to it.
+        _atHome = true;
+        _web.Leave();
+        Playback.RestoreHdr(Settings);
+        Keyboard.Focus(this);
+        _ui.Visibility = Visibility.Collapsed;
+        _home.Enter();
     }
 
     private void ShowPlex()
@@ -384,6 +444,7 @@ public sealed class MainWindow : Window, IShell
 #endif
         if (Settings.Unprotect(Settings.ProtectedToken) is not { } token)
         {
+            _home.PlexUnavailable("Open Plex to sign in");
             ShowRoot(new SignInScreen(_account, t =>
             {
                 Settings.ProtectedToken = Settings.Protect(t);
@@ -392,6 +453,7 @@ public sealed class MainWindow : Window, IShell
             }));
             return;
         }
+        _home.PlexUnavailable("Connecting…");
         ShowRoot(new MessageScreen("Connecting…"));
         try
         {
@@ -422,8 +484,11 @@ public sealed class MainWindow : Window, IShell
         }
     }
 
-    private void Problem(string title, string detail) => ShowRoot(new MessageScreen(title, detail,
-        ("Try again", Connect), ("Other apps", () => Open(new AppsScreen(this, SwitchTo))), ("Sign out", SignOut), ("Exit", Close)));
+    private void Problem(string title, string detail)
+    {
+        _home.PlexUnavailable(title);
+        ShowRoot(new MessageScreen(title, detail, ("Try again", Connect), ("Other apps", GoHome), ("Sign out", SignOut), ("Exit", Close)));
+    }
 
     public void SignOut()
     {
@@ -443,11 +508,12 @@ public sealed class MainWindow : Window, IShell
 
         _bar.Clear();
         AddTab("Home", () => new HomeScreen(this));
-        AddTab("Apps", () => new AppsScreen(this, SwitchTo));
+        _bar.Add("Apps", GoHome, 22);
         foreach (var l in libraries) AddTab(l.Title, () => new LibraryScreen(this, l));
         AddTab("Settings", () => new SettingsScreen(this));
         _bar.Add("Exit", Close, 22);
         _connected = true;
+        _home.PlexConnected();
         ((Chip)_bar.Children[0]).Activate();
         _ = _playback.Engine(); // Warm up VLC while the person is choosing.
     }
@@ -497,6 +563,7 @@ public sealed class MainWindow : Window, IShell
             _stack.Peek().OnShown();
         }
         else if (_barBox.IsVisible) FocusBar(true);
+        else GoHome();
     }
 
     private void FocusBar(bool on)
@@ -526,6 +593,7 @@ public sealed class MainWindow : Window, IShell
         if (_playback.Active) return;
         _video.Visibility = Visibility.Visible;
         _ui.Visibility = Visibility.Collapsed; // Nothing but video is drawn while a film plays.
+        _home.Hide();
         await _playback.Play(Server, item, fromStart);
     }
 
@@ -534,8 +602,14 @@ public sealed class MainWindow : Window, IShell
         if (_closing) return;
         _escape.Close();
         _video.Visibility = Visibility.Hidden;
-        _ui.Visibility = Visibility.Visible;
         Cursor = null;
+        if (_atHome)
+        {
+            _home.Enter();
+            if (error is not null) _home.ShowMessage("Can't play this", error);
+            return;
+        }
+        _ui.Visibility = Visibility.Visible;
         if (error is not null) Open(new MessageScreen("Can't play this", error, ("OK", Back)));
         else _stack.Peek().OnShown();
     }
@@ -554,6 +628,11 @@ public sealed class MainWindow : Window, IShell
         }
         if (_escape.IsOpen) { _escape.OnNav(key); return; }
         if (_keyboard.IsOpen) { _keyboard.OnNav(key); return; }
+        if (_home.Covering)
+        {
+            if (key == Nav.Back) GoHome(); // Changed their mind while it was loading.
+            return;
+        }
         if (_web.Active)
         {
             if (key == Nav.Menu) OpenEscape();
@@ -562,9 +641,17 @@ public sealed class MainWindow : Window, IShell
         }
         if (_playback.Active) { _playback.OnNav(key); return; }
         Cursor = Cursors.None;
+        if (_atHome)
+        {
+            if (!_home.OnNav(key) && key is Nav.Back or Nav.Menu) OpenEscape();
+            return;
+        }
         if (_barFocused)
         {
-            if (!_bar.OnNav(key) && key is Nav.Down or Nav.Back) FocusBar(false);
+            if (_bar.OnNav(key)) return;
+            if (key == Nav.Down) FocusBar(false);
+            else if (key == Nav.Back) GoHome();
+            else if (key == Nav.Menu) OpenEscape();
             return;
         }
         if (_stack.Count == 0 || _stack.Peek().OnNav(key)) return;
@@ -575,10 +662,12 @@ public sealed class MainWindow : Window, IShell
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D1 and <= Key.D5)
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D0 and <= Key.D5)
         {
             e.Handled = true;
-            if (!e.IsRepeat) SwitchTo(e.Key == Key.D1 ? null : WebApp.All[e.Key - Key.D2]);
+            if (e.IsRepeat) return;
+            if (e.Key == Key.D0) GoHome();
+            else SwitchTo(e.Key == Key.D1 ? null : WebApp.All[e.Key - Key.D2]);
             return;
         }
         // Arrows take the same path from a keyboard as from a remote, and never move the focus out of the page.
@@ -593,7 +682,7 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         // The page handles its other keys. Its script turns arrows, OK and Back into moves.
-        if (_web.Active && !_escape.IsOpen && !_keyboard.IsOpen && e.Key is not (Key.Escape or Key.Apps or Key.F1 or Key.F11)
+        if (_web.Active && !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen && e.Key is not (Key.Escape or Key.Apps or Key.F1 or Key.F11)
             && !(e.Key == Key.System && e.SystemKey == Key.Enter)) return;
         Nav? nav = e.Key switch
         {
@@ -614,7 +703,7 @@ public sealed class MainWindow : Window, IShell
             e.Handled = true;
             if (!e.IsRepeat) ToggleFullscreen();
         }
-        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_web.Active && !_escape.IsOpen && _stack.Count > 0)
+        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_web.Active && !_atHome && !_escape.IsOpen && _stack.Count > 0)
         {
             e.Handled = true;
             _stack.Peek().OnLetter((char)('A' + (e.Key - Key.A)));
@@ -652,6 +741,7 @@ public sealed class MainWindow : Window, IShell
         if (msg == 0x219 || (msg == 0x218 && w == 0x12)) { if (_devSize is null && !_closing) _cec.Refresh(Settings.CecInput, 2000); }
         if (msg != 0x319) return 0;
         // Media and TV remote buttons, whatever device they come from.
+        if (((int)(l >> 16) & 0xFFF) == 7) { handled = true; GoHome(); return 1; }
         Nav? nav = ((int)(l >> 16) & 0xFFF) switch
         {
             1 => Nav.Back, 11 => Nav.Next, 12 => Nav.Previous, 13 => Nav.Stop, 14 => Nav.PlayPause,
