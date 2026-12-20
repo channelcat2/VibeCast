@@ -26,6 +26,8 @@ public sealed record MenuItem(string Label, Action Do, Then Then = Then.Close, b
     public string? Icon { get; init; }
     /// <summary>What it is set to now, shown at the right.</summary>
     public Func<string>? Value { get; init; }
+    /// <summary>Draws a bar along the bottom, from 0 to 1. None while it is null.</summary>
+    public Func<double?>? Progress { get; init; }
     /// <summary>Makes it a switch.</summary>
     public Func<bool>? On { get; init; }
     /// <summary>A list this line leads to. Back returns from it.</summary>
@@ -191,7 +193,7 @@ public sealed class MenuList : Canvas
         if (_active) Launcher.Move(_pill, OpacityProperty, 1, 240, delay + Math.Max(0, Index - first) * 24, from: 0);
     }
 
-    /// <summary>Reads the values and switches again.</summary>
+    /// <summary>Reads the values and switches again, and what is said about the highlighted line.</summary>
     public void Refresh()
     {
         Paint();
@@ -238,7 +240,8 @@ public sealed class MenuList : Canvas
         t.Y = to;
     }
 
-    private void Paint()
+    /// <summary>Reads the values and switches again.</summary>
+    public void Paint()
     {
         for (var i = 0; i < _rows.Count; i++) _rows[i].Paint(_active && i == Index);
     }
@@ -304,6 +307,10 @@ public sealed class MenuList : Canvas
         private readonly Border? _track, _knob;
         private readonly TranslateTransform _knobMove = new(), _valueMove = new();
         private bool? _on;
+        private readonly Grid? _bar;
+        private readonly Rectangle? _barBack, _barFill;
+        private readonly ScaleTransform _barSize = new(0, 1);
+        private double _share;
 
         public Row(MenuItem item, double height, double size)
         {
@@ -343,6 +350,15 @@ public sealed class MenuList : Canvas
             }
             else Put(_mark = MenuIcons.Draw(item.Sub is not null ? "M9.5 6L15.5 12 9.5 18" : MenuIcons.Check, size, Ui.Dim, 2.4).Margin(0, 0, 14, 0), 3);
 
+            if (item.Progress is not null)
+            {
+                _barBack = new Rectangle { RadiusX = 2, RadiusY = 2, Opacity = 0.25 };
+                _barFill = new Rectangle { RadiusX = 2, RadiusY = 2, RenderTransform = _barSize };
+                _bar = new Grid { Height = 4, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed, IsHitTestVisible = false, Children = { _barBack, _barFill } };
+                Grid.SetColumnSpan(_bar, 4);
+                Put(_bar.Margin(20, 0, 20, 6), 0);
+            }
+
             void Put(UIElement e, int column) { Grid.SetColumn(e, column); Box.Children.Add(e); }
         }
 
@@ -362,6 +378,7 @@ public sealed class MenuList : Canvas
                 _mark.Visibility = Item.Sub is not null || Current ? Visibility.Visible : Visibility.Collapsed;
                 _mark.Stroke = focused ? Ui.OnAccent : Current ? Ui.Accent : Ui.Dim;
             }
+            PaintBar(focused);
             if (_track is null || _knob is null) return;
             var on = Item.On!();
             _track.Background = on ? focused ? Ui.OnAccent : Ui.Accent : focused ? Brushes.Transparent : Soft;
@@ -372,6 +389,34 @@ public sealed class MenuList : Canvas
             if (_on is null) _knobMove.X = to;
             else Launcher.Move(_knobMove, TranslateTransform.XProperty, to, 260, ease: new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.5 });
             _on = on;
+        }
+
+        private void PaintBar(bool focused)
+        {
+            if (_bar is null || _barFill is null || _barBack is null) return;
+            _barFill.Fill = _barBack.Fill = focused ? Ui.OnAccent : Ui.Accent;
+            var share = Item.Progress!();
+            var shown = _bar.Visibility == Visibility.Visible;
+            if (share is not { } to)
+            {
+                if (!shown) return;
+                _bar.Visibility = Visibility.Collapsed;
+                _barFill.BeginAnimation(OpacityProperty, null);
+                return;
+            }
+            if (!shown)
+            {
+                _bar.Visibility = Visibility.Visible;
+                (_share, _barSize.ScaleX) = (0, 0);
+                // Breathes, so it is seen to be alive where there is nothing to measure.
+                var breath = new DoubleAnimation(1, 0.55, TimeSpan.FromMilliseconds(900)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
+                Timeline.SetDesiredFrameRate(breath, 30);
+                if (SystemParameters.ClientAreaAnimation) _barFill.BeginAnimation(OpacityProperty, breath);
+            }
+            if (to == _share) return;
+            // At a steady pace until the next reading. A new start, with the whole version after the changes did not fit, does not run backwards.
+            _barSize.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(to < _share ? 0 : 300)));
+            _share = to;
         }
 
         /// <summary>The value gives way a little to the side it was pushed.</summary>

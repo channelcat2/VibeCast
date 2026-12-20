@@ -23,6 +23,7 @@ public sealed class SettingsScreen : Screen
         public Action<int>? Pick { get; init; }
         /// <summary>What OK does, when there is no choice to make.</summary>
         public Action? Do { get; init; }
+        public Func<double?>? Progress { get; init; }
     }
 
     private readonly IShell _shell;
@@ -39,6 +40,7 @@ public sealed class SettingsScreen : Screen
         CornerRadius = new CornerRadius(26), Background = Ui.Panel, Padding = new Thickness(34, 32, 34, 32), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
     };
     private Option? _shown;
+    private string? _updateHelp;
 
     public SettingsScreen(IShell shell)
     {
@@ -75,8 +77,15 @@ public sealed class SettingsScreen : Screen
         Children.Add(_detail);
         SizeChanged += (_, e) => Arrange(e.NewSize);
         _list.Fill(items, 1);
-        shell.Updates.Changed += _list.Refresh;
+        shell.Updates.Changed += Updated;
         shell.Remotes.Changed += _list.Refresh;
+    }
+
+    /// <summary>While an update arrives this comes several times a second, so the explanation is only drawn again when it changed.</summary>
+    private void Updated()
+    {
+        if (_updateHelp == (_updateHelp = _shell.Updates.Help)) _list.Paint();
+        else _list.Refresh();
     }
 
     /// <summary>Starts at this setting.</summary>
@@ -105,7 +114,7 @@ public sealed class SettingsScreen : Screen
         if (o.On is { } on) item = new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, On = on, Adjust = _ => o.Do!() };
         else if (o.Choices is { } choices)
             item = new(o.Name, () => { }, Then.Open) { Icon = o.Icon, Value = () => Now(o), Adjust = by => { var n = choices().Count; o.Pick!((o.At!() + by + n) % n); } };
-        else item = new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, Value = o.Value };
+        else item = new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, Value = o.Value, Progress = o.Progress };
         _byItem[item] = o;
         return item;
     }
@@ -168,7 +177,7 @@ public sealed class SettingsScreen : Screen
     public override void SetActive(bool active) => _list.Active = active;
     public override void Close()
     {
-        _shell.Updates.Changed -= _list.Refresh;
+        _shell.Updates.Changed -= Updated;
         _shell.Remotes.Changed -= _list.Refresh;
     }
 
@@ -226,7 +235,7 @@ public sealed class SettingsScreen : Screen
                 { Value = () => shell.Remotes.All switch { [] => "Add one", [var one] => one.Name, var all => $"{all.Count} remotes" }, Do = shell.ShowRemotes },
             Switch(general, MenuIcons.Update, "Automatic updates", "Fetches new versions of VibeCast when nothing is playing, and puts them in when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
-                { Value = () => shell.Updates.Status, Do = () => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(); } },
+                { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = () => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(); } },
             new(general, MenuIcons.Episodes, "What's new", () => "Shows what each version of VibeCast brought.") { Do = shell.ShowChanges },
             new(general, MenuIcons.Leave, "Sign out of Plex", () => "Removes your Plex sign-in from this PC.") { Do = shell.SignOut },
         ];

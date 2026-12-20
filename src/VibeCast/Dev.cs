@@ -145,6 +145,16 @@ internal static class Dev
                         break;
                     case "webshot": await w.Web.Shot(Path.Combine(Settings.Folder, arg)); break;
                     case "version": Out($"version {Updates.Version}, {w.Updates.Status}"); break;
+                    case "update":
+                        // Looks for an update and says everything the settings show until that is over.
+                        var (looked, told) = (Stopwatch.StartNew(), "");
+                        void Say() { if (w.Updates.Status != told) Out($"{looked.ElapsedMilliseconds,6} ms {told = w.Updates.Status}, bar {w.Updates.Share:0.000}"); }
+                        w.Updates.Changed += Say;
+                        w.Updates.Check();
+                        if (arg == "") while (w.Updates.Busy) await Task.Delay(50);
+                        w.Updates.Changed -= Say;
+                        break;
+                    case "settings": w.ShowSettings(); await Task.Delay(600); break;
                     case "notice": w.Notice.Offer(arg, ChangesPage.Own); break;
                     case "changes": w.ShowChanges(); break;
                     case "noticed": Out($"notice open {w.Notice.IsOpen}, {w.Notice.Said}"); break;
