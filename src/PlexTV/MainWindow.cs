@@ -21,7 +21,10 @@ public sealed class MainWindow : Window, IShell
     private readonly ScrollViewer _barBox;
     private readonly Stack<Screen> _stack = [];
     private readonly Size? _devSize;
-    private bool _barFocused, _closing;
+    private bool _barFocused, _closing, _wasMaximized;
+    private Rect? _windowRect; // In screen pixels.
+    private readonly Grid _root;
+    private readonly EscapeMenu _escape;
     private CancellationTokenSource _connecting = new();
 
     public Settings Settings { get; } = Settings.Load();
@@ -29,14 +32,19 @@ public sealed class MainWindow : Window, IShell
     public ImageLoader Images { get; private set; } = null!;
     public double UiScale => _scale.ScaleX;
     internal Playback Playback => _playback;
+    internal EscapeMenu Escape => _escape;
+    public bool Fullscreen { get; private set; }
+    /// <summary>The area inside the window frame.</summary>
+    public Size ViewSize => new(_root.ActualWidth, _root.ActualHeight);
+    public DisplayInfo Display => Displays.Of(Handle);
+    private nint Handle => new WindowInteropHelper(this).Handle;
 
     public MainWindow(Size? devSize = null)
     {
         _devSize = devSize;
         Title = "PlexTV";
         Background = Ui.Background;
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
+        (MinWidth, MinHeight) = (640, 360);
         FocusVisualStyle = null;
         UseLayoutRounding = true;
         _account = new PlexAccount(_http, Settings.ClientId);
@@ -53,17 +61,29 @@ public sealed class MainWindow : Window, IShell
         Grid.SetRow(_pages, 1);
         _ui.Children.Add(_pages);
         _ui.LayoutTransform = _scale;
-        Content = new Grid { Children = { _video, _ui } };
+        Content = _root = new Grid { Children = { _video, _ui } };
 
         _playback = new Playback(this, _video, Settings);
         _playback.Finished += OnFinished;
+        _escape = new EscapeMenu(this);
+        _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
+        _video.DoubleClicked += ToggleFullscreen;
 
         // Everything is laid out for a screen 1080 units high, then scaled. Wide screens get more columns, not bigger ones.
-        SizeChanged += (_, e) => _scale.ScaleX = _scale.ScaleY = Math.Max(0.2, e.NewSize.Height / 1080);
+        _root.SizeChanged += (_, e) =>
+        {
+            _scale.ScaleX = _scale.ScaleY = Math.Max(0.2, e.NewSize.Height / 1080);
+            Reposition();
+        };
+        LocationChanged += (_, _) => Reposition();
         SourceInitialized += (_, _) =>
         {
-            HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)!.AddHook(Hook);
-            Place();
+            HwndSource.FromHwnd(Handle)!.AddHook(Hook);
+            var dark = 1;
+            DwmSetWindowAttribute(Handle, 20, ref dark, 4);
+            var d = _devSize is null ? Displays.Choose(Settings.Display) : Displays.Choose(null);
+            SetWindowPos(Handle, 0, d.X, d.Y, d.Width / 2, d.Height / 2, 0x14); // Onto the chosen display first.
+            ApplyMode(Settings.Fullscreen);
         };
         Activated += (_, _) => Keyboard.Focus(this);
         Loaded += (_, _) =>
@@ -75,6 +95,8 @@ public sealed class MainWindow : Window, IShell
         Closing += async (_, e) =>
         {
             if (_closing) return;
+            RememberWindow();
+            Settings.Save();
             e.Cancel = true;
             _closing = true;
             Hide();
@@ -83,19 +105,114 @@ public sealed class MainWindow : Window, IShell
         };
     }
 
-    private void Place()
+    // ---- Full screen and window ----
+
+    /// <summary>The area full screen fills. Scripted checks use a smaller one, so they never cover the desktop.</summary>
+    private Rect FullArea()
     {
-        if (_devSize is { } d) { (Width, Height) = (d.Width, d.Height); return; }
-        var s = Displays.Choose(Settings.Display);
-        SetWindowPos(new WindowInteropHelper(this).Handle, 0, s.X, s.Y, s.Width, s.Height, 0x14);
+        var d = Display;
+        if (_devSize is not { } size) return new Rect(d.X, d.Y, d.Width, d.Height);
+        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var (w, h) = (size.Width * dpi, size.Height * dpi);
+        return new Rect(d.X + (d.Width - w) / 2, d.Y + (d.Height - h) / 2, w, h);
     }
 
-    public Point PointAt(double x, double y) => new(Left + x, Top + y);
+    public void ToggleFullscreen()
+    {
+        if (Fullscreen) ApplyMode(false);
+        else
+        {
+            RememberWindow();
+            ApplyMode(true);
+        }
+        Settings.Fullscreen = Fullscreen;
+        Settings.Save();
+    }
+
+    private void RememberWindow()
+    {
+        if (Fullscreen) return;
+        _wasMaximized = WindowState == WindowState.Maximized;
+        if (WindowState != WindowState.Normal || !GetWindowRect(Handle, out var r)) return;
+        _windowRect = new Rect(r.L, r.T, r.R - r.L, r.B - r.T);
+        (Settings.WindowWidth, Settings.WindowHeight) = (r.R - r.L, r.B - r.T);
+    }
+
+    private void ApplyMode(bool full)
+    {
+        var area = FullArea();
+        Fullscreen = full;
+        WindowState = WindowState.Normal;
+        WindowStyle = full ? WindowStyle.None : WindowStyle.SingleBorderWindow;
+        ResizeMode = full ? ResizeMode.NoResize : ResizeMode.CanResize;
+        var to = area;
+        if (!full)
+        {
+            // Two thirds of the screen's height, 16:9, until the person picks a size.
+            var h = Settings.WindowHeight > 0 ? Settings.WindowHeight : area.Height * 2 / 3;
+            var w = Settings.WindowWidth > 0 ? Settings.WindowWidth : h * 16 / 9;
+            (w, h) = (Math.Min(w, area.Width * 0.95), Math.Min(h, area.Height * 0.9));
+            to = _windowRect is { } last && last.IntersectsWith(area) ? last
+                : new Rect(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h);
+        }
+        // Twice, because the first move can change the scaling and with it the size.
+        for (var i = 0; i < 2; i++)
+            SetWindowPos(Handle, 0, (int)to.X, (int)to.Y, (int)to.Width, (int)to.Height, 0x34);
+        if (!full && _wasMaximized) WindowState = WindowState.Maximized;
+        Reposition();
+    }
+
+    private void Reposition()
+    {
+        if (!IsLoaded || WindowState == WindowState.Minimized) return;
+        _playback.Reposition();
+        _escape.Reposition();
+    }
+
+    /// <summary>A point in the window as a place for another window.</summary>
+    public Point PointAt(double x, double y)
+    {
+        var p = _root.PointToScreen(new Point(x, y));
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return new(p.X / dpi.DpiScaleX, p.Y / dpi.DpiScaleY);
+    }
+
+    // ---- Escape menu ----
+
+    private void OpenEscape()
+    {
+        Cursor = null;
+        var mode = (Fullscreen ? "Switch to a window" : "Switch to full screen", false, (Action)ToggleFullscreen);
+        if (_playback.Active)
+        {
+            var resume = !_playback.Paused;
+            _playback.SetPaused(true);
+            _video.PointerVisible = true;
+            _escape.Open(() => { if (resume) _playback.SetPaused(false); },
+                ("Resume", false, () => _playback.SetPaused(false)),
+                ("Audio and subtitles", false, _playback.OpenMenu),
+                mode,
+                ("Stop watching", true, () => _ = _playback.Stop()),
+                ("Exit PlexTV", true, Close));
+            return;
+        }
+        var items = new List<(string, bool, Action)> { ("Continue", false, () => { }) };
+        if (_bar.Children.Count > 0 && _connected)
+        {
+            items.Add(("Home", false, ((Chip)_bar.Children[0]).Activate));
+            items.Add(("Settings", false, ((Chip)_bar.Children[^2]).Activate));
+        }
+        items.Add(mode);
+        items.Add(("Exit PlexTV", true, Close));
+        _escape.Open(() => { }, [.. items]);
+    }
+    private bool _connected;
 
     // ---- Signing in and connecting ----
 
     private async void Connect()
     {
+        _connected = false;
         _connecting.Cancel();
         var ct = (_connecting = new CancellationTokenSource()).Token;
 #if DEBUG
@@ -169,6 +286,7 @@ public sealed class MainWindow : Window, IShell
         foreach (var l in libraries) AddTab(l.Title, () => new LibraryScreen(this, l));
         AddTab("Settings", () => new SettingsScreen(this));
         _bar.Add("Exit", Close, 22);
+        _connected = true;
         ((Chip)_bar.Children[0]).Activate();
         _ = _playback.Engine(); // Warm up VLC while the person is choosing.
     }
@@ -253,10 +371,10 @@ public sealed class MainWindow : Window, IShell
     private void OnFinished(string? error)
     {
         if (_closing) return;
+        _escape.Close();
         _video.Visibility = Visibility.Hidden;
         _ui.Visibility = Visibility.Visible;
         Cursor = null;
-        Activate();
         if (error is not null) Open(new MessageScreen("Can't play this", error, ("OK", Back)));
         else _stack.Peek().OnShown();
     }
@@ -265,6 +383,14 @@ public sealed class MainWindow : Window, IShell
 
     internal void Dispatch(Nav key)
     {
+        if (key == Nav.Escape)
+        {
+            if (_escape.IsOpen) _escape.Close();
+            else if (_playback.TracksOpen) _playback.OnNav(Nav.Back);
+            else OpenEscape();
+            return;
+        }
+        if (_escape.IsOpen) { _escape.OnNav(key); return; }
         if (_playback.Active) { _playback.OnNav(key); return; }
         Cursor = Cursors.None;
         if (_barFocused)
@@ -274,6 +400,7 @@ public sealed class MainWindow : Window, IShell
         }
         if (_stack.Count == 0 || _stack.Peek().OnNav(key)) return;
         if (key == Nav.Back) Back();
+        else if (key == Nav.Menu) OpenEscape();
         else if (key == Nav.Up) FocusBar(true);
     }
 
@@ -283,7 +410,7 @@ public sealed class MainWindow : Window, IShell
         {
             Key.Up => Nav.Up, Key.Down => Nav.Down, Key.Left => Nav.Left, Key.Right => Nav.Right,
             Key.Enter or Key.Space => Nav.Select,
-            Key.Escape or Key.Back => Nav.Back,
+            Key.Escape => Nav.Escape, Key.Back => Nav.Back,
             Key.PageUp => Nav.PageUp, Key.PageDown => Nav.PageDown,
             Key.Apps or Key.F1 => Nav.Menu,
             _ => null,
@@ -291,13 +418,25 @@ public sealed class MainWindow : Window, IShell
         if (nav is { } n)
         {
             e.Handled = true;
-            if (!e.IsRepeat || n is not (Nav.Select or Nav.Back or Nav.Menu)) Dispatch(n);
+            if (!e.IsRepeat || n is not (Nav.Select or Nav.Back or Nav.Menu or Nav.Escape)) Dispatch(n);
         }
-        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && _stack.Count > 0)
+        else if (e.Key == Key.F11 || (e.Key == Key.System && e.SystemKey == Key.Enter) || (e.Key == Key.F && _playback.Active))
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) ToggleFullscreen();
+        }
+        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_escape.IsOpen && _stack.Count > 0)
         {
             e.Handled = true;
             _stack.Peek().OnLetter((char)('A' + (e.Key - Key.A)));
         }
+    }
+
+    protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        if (!_escape.IsOpen) return;
+        _escape.Close(); // A click beside the menu closes it and does nothing else.
+        e.Handled = true;
     }
 
     protected override void OnPreviewMouseMove(MouseEventArgs e)
@@ -311,7 +450,7 @@ public sealed class MainWindow : Window, IShell
 
     private nint Hook(nint hwnd, int msg, nint w, nint l, ref bool handled)
     {
-        if (msg == 0x7E) Dispatcher.BeginInvoke(Place); // The display changed size, for example after a refresh rate switch.
+        if (msg == 0x7E) Dispatcher.BeginInvoke(() => { if (Fullscreen) ApplyMode(true); }); // The display changed size, for example after a refresh rate switch.
         if (msg != 0x319) return 0;
         // Media and TV remote buttons, whatever device they come from.
         Nav? nav = ((int)(l >> 16) & 0xFFF) switch
@@ -326,5 +465,8 @@ public sealed class MainWindow : Window, IShell
         return 1;
     }
 
+    private struct Box { public int L, T, R, B; }
+    [DllImport("user32")] private static extern bool GetWindowRect(nint hwnd, out Box r);
+    [DllImport("dwmapi")] private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
     [DllImport("user32")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
 }

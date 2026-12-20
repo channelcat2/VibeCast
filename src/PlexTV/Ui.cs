@@ -7,7 +7,7 @@ namespace PlexTV;
 
 public enum Nav
 {
-    Up, Down, Left, Right, Select, Back, PageUp, PageDown, Menu,
+    Up, Down, Left, Right, Select, Back, PageUp, PageDown, Menu, Escape,
     PlayPause, Play, Pause, Stop, Next, Previous, Forward, Rewind,
 }
 

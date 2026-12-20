@@ -13,16 +13,22 @@ public static unsafe partial class Displays
         var list = new List<DisplayInfo>();
         EnumDisplayMonitors(0, 0, (nint h, nint _, nint _, nint _) =>
         {
-            var mi = new MonitorInfoEx { Size = sizeof(MonitorInfoEx) };
-            if (GetMonitorInfoW(h, &mi))
-            {
-                var device = new string(mi.Device);
-                list.Add(new(device, FriendlyName(device) ?? device.TrimStart('\\', '.'), mi.L, mi.T, mi.R - mi.L, mi.B - mi.T, (mi.Flags & 1) != 0));
-            }
+            if (Read(h) is { } d) list.Add(d);
             return true;
         }, 0);
         return list;
     }
+
+    private static DisplayInfo? Read(nint monitor)
+    {
+        var mi = new MonitorInfoEx { Size = sizeof(MonitorInfoEx) };
+        if (!GetMonitorInfoW(monitor, &mi)) return null;
+        var device = new string(mi.Device);
+        return new(device, FriendlyName(device) ?? device.TrimStart('\\', '.'), mi.L, mi.T, mi.R - mi.L, mi.B - mi.T, (mi.Flags & 1) != 0);
+    }
+
+    /// <summary>The display most of a window is on.</summary>
+    public static DisplayInfo Of(nint hwnd) => Read(MonitorFromWindow(hwnd, 2)) ?? Choose(null);
 
     public static DisplayInfo Choose(string? device)
     {
@@ -143,6 +149,7 @@ public static unsafe partial class Displays
 
     private delegate bool MonitorProc(nint monitor, nint dc, nint rect, nint data);
     [DllImport("user32")] private static extern bool EnumDisplayMonitors(nint dc, nint clip, MonitorProc proc, nint data);
+    [DllImport("user32")] private static extern nint MonitorFromWindow(nint hwnd, uint flags);
     [DllImport("user32")] private static extern bool GetMonitorInfoW(nint monitor, MonitorInfoEx* info);
     [DllImport("user32")] private static extern int GetDisplayConfigBufferSizes(uint flags, uint* paths, uint* modes);
     [DllImport("user32")] private static extern int QueryDisplayConfig(uint flags, uint* np, PathInfo* p, uint* nm, ModeInfo* m, nint topology);

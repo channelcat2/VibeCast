@@ -26,6 +26,11 @@ public sealed class Settings
     public int AudioDelayMs { get; set; }
     public string? Display { get; set; }
 
+    public bool Fullscreen { get; set; } = true;
+    /// <summary>Size of the window when not full screen, in screen pixels. 0 until it has been used.</summary>
+    public int WindowWidth { get; set; }
+    public int WindowHeight { get; set; }
+
     /// <summary>Set while we have Windows HDR switched on, so a crash does not leave it on for good.</summary>
     public string? HdrToRestore { get; set; }
 

@@ -19,12 +19,16 @@ The first start shows a code to enter at [plex.tv/link](https://plex.tv/link).
 | --- | --- | --- |
 | Arrows | Move | Left/Right skip, Up shows progress, Down opens audio and subtitles |
 | OK / Enter / Space | Open | Pause |
-| Back / Esc / Backspace | Back, then the top bar | Hide controls, then stop |
+| Back / Backspace | Back, then the top bar | Hide controls, then stop |
+| Esc | Menu: home, settings, window, exit | Pauses and opens a menu: audio, window, stop, exit |
+| F11 / Alt+Enter | Switch between full screen and a window | Same, and F |
 | Play, Pause, Stop | Play | Same |
 | Rewind / Fast forward | | 1 minute |
 | Channel or Page up/down | One screen | 5 minutes |
 | Next / Previous | | Next or previous episode |
 | Letter keys | Jump to that letter in a film or TV library | |
+
+With a mouse: click or drag the timeline to move through a film, click the picture to pause, and double-click it to switch between full screen and a window. PlexTV remembers which one you used last.
 
 Any remote that Windows sees as a keyboard or media remote works: USB and Bluetooth remotes, air mice, MCE infrared remotes, or a FLIRC receiver with the TV's own remote. Most PC graphics cards do not pass TV remote buttons over HDMI (CEC), so the TV's remote needs an adapter such as FLIRC or Pulse-Eight.
 

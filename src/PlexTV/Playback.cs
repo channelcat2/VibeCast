@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using LibVLCSharp.Shared;
@@ -11,7 +12,7 @@ namespace PlexTV;
 /// <summary>Plays one title at a time: display setup, VLC, on-screen controls, and progress reports to Plex.</summary>
 public sealed class Playback
 {
-    private const long ReportEveryMs = 10_000;
+    private const long ReportEveryMs = 10_000, HideAfterMs = 3500;
 
     private readonly MainWindow _window;
     private readonly VideoHost _host;
@@ -23,7 +24,7 @@ public sealed class Playback
     private PlexItem? _item;
     private MediaChoice? _choice;
     private int _run;            // Goes up whenever the current title changes, so late answers are ignored.
-    private bool _started, _paused, _buffering, _refreshChanged;
+    private bool _started, _paused, _buffering, _refreshChanged, _dragging;
     private long? _seekTarget;
     private long _seekHoldUntil, _lastReport, _hideAt;
     private string? _displayDevice;
@@ -32,7 +33,8 @@ public sealed class Playback
     private readonly OverlayWindow _bar, _menu;
     private readonly TextBlock _title = Ui.Label("", 30, bold: true), _sub = Ui.Label("", 21, Ui.Dim), _state = Ui.Label("", 24, Ui.Accent, true);
     private readonly TextBlock _now = Ui.Label("0:00", 22), _left = Ui.Label("", 22, Ui.Dim), _info = Ui.Label("", 18, Ui.Dim, maxWidth: 560);
-    private readonly Border _track, _fill;
+    private readonly Border _track, _fill, _scrub, _hover;
+    private readonly TextBlock _hoverTime = Ui.Label("", 20, bold: true);
     private readonly ChipRow _audio = new(true), _subs = new(true), _timing = new(true);
     private readonly TextBlock _audioHead = Heading("Audio"), _subsHead = Heading("Subtitles");
     private ChipRow[] _groups = [];
@@ -49,14 +51,26 @@ public sealed class Playback
         _seek = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Normal, (_, _) => ApplySeek(), window.Dispatcher) { IsEnabled = false };
 
         _fill = new Border { Background = Ui.Accent, CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
-        _track = new Border { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(4), Height = 8, Child = _fill, Margin = new Thickness(0, 18, 0, 10) };
+        _track = new Border { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(4), Height = 8, Child = _fill, VerticalAlignment = VerticalAlignment.Center };
+        // Taller than the line it holds, so it is easy to hit. Not fully transparent: clicks fall through pixels that are.
+        _scrub = new Border { Background = new SolidColorBrush(Color.FromArgb(2, 0, 0, 0)), Height = 40, Child = _track, Cursor = Cursors.Hand };
+        _hover = new Border { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 3, 10, 5), Child = _hoverTime, Visibility = Visibility.Hidden };
+        _scrub.MouseLeftButtonDown += (_, e) => { if (_started && Length > 0 && _scrub.CaptureMouse()) { _dragging = true; Scrub(PointerFraction(e)); } };
+        _scrub.MouseMove += (_, e) =>
+        {
+            ShowHover(PointerFraction(e));
+            if (_dragging) Scrub(PointerFraction(e));
+        };
+        _scrub.MouseLeftButtonUp += (_, _) => _scrub.ReleaseMouseCapture();
+        _scrub.LostMouseCapture += (_, _) => EndScrub();
+        _scrub.MouseLeave += (_, _) => { if (!_dragging) _hover.Visibility = Visibility.Hidden; };
         _state.HorizontalAlignment = HorizontalAlignment.Right;
         _left.HorizontalAlignment = HorizontalAlignment.Right;
         _bar = new OverlayWindow(window, new Border
         {
             Background = new LinearGradientBrush(Color.FromArgb(0, 14, 16, 19), Color.FromArgb(240, 14, 16, 19), 90),
             Padding = new Thickness(70, 70, 70, 40),
-            Child = Ui.Stack(new Grid { Children = { _title, _state } }, _sub, _track, new Grid { Children = { _now, _left } }),
+            Child = Ui.Stack(new Grid { Children = { _title, _state } }, _sub, new Canvas { Children = { _hover } }, _scrub, new Grid { Children = { _now, _left } }),
         });
         _menu = new OverlayWindow(window, new Border
         {
@@ -67,8 +81,9 @@ public sealed class Playback
                 Content = Ui.Stack(_info, _audioHead, _audio, _subsHead, _subs, Heading("Timing"), _timing),
             },
         });
-        host.MouseMoved += () => { if (Active) ShowBar(); };
-        host.Clicked += () => { if (_menu.IsVisible) _menu.Hide(); else TogglePause(); };
+        _bar.MouseMove += (_, _) => _hideAt = Environment.TickCount64 + HideAfterMs;
+        host.MouseMoved += () => { if (Active) { host.PointerVisible = true; ShowBar(); } };
+        foreach (var g in new[] { _audio, _subs, _timing }) g.Clicked += () => FocusGroup(Array.IndexOf(_groups, g));
     }
 
     private static TextBlock Heading(string t) => Ui.Label(t, 22, Ui.Dim, true).Margin(0, 22, 0, 10);
@@ -115,7 +130,7 @@ public sealed class Playback
         var run = ++_run;
         _server = server;
         Active = true;
-        _started = _paused = false;
+        _started = _paused = _dragging = false;
         _buffering = true;
         _seekTarget = null;
         _item = item;
@@ -157,7 +172,7 @@ public sealed class Playback
 
     private async Task PrepareDisplay(MediaChoice choice)
     {
-        var device = _displayDevice = Displays.Choose(_settings.Display).Device;
+        var device = _displayDevice = _window.Display.Device;
         var wantHdr = choice.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
         if (wantHdr && _settings.AutoHdr && Displays.GetHdr(device) is { Supported: true, On: false })
         {
@@ -168,7 +183,8 @@ public sealed class Playback
                 for (var i = 0; i < 30 && !Displays.GetHdr(device).On; i++) await Task.Delay(100);
         }
         else if (!wantHdr) RestoreHdr(_settings);
-        if (_settings.MatchRefreshRate && choice.Video is { FrameRate: > 0 } v && Displays.MatchRefreshRate(device, v.FrameRate))
+        // In a window the rest of the desktop is in use too, so its refresh rate is left alone.
+        if (_settings.MatchRefreshRate && _window.Fullscreen && choice.Video is { FrameRate: > 0 } v && Displays.MatchRefreshRate(device, v.FrameRate))
         {
             _refreshChanged = true;
             await Task.Delay(800);
@@ -248,8 +264,9 @@ public sealed class Playback
         _run++;
         _tick.Stop();
         _seek.Stop();
-        _bar.Hide();
+        HideBar();
         _menu.Hide();
+        _host.PointerVisible = true;
         // Stopping waits for VLC's own window thread, so it must not hold up this one.
         if (Player is { } p) await Task.Run(p.Stop);
         RestoreHdr(_settings);
@@ -285,11 +302,11 @@ public sealed class Playback
     private void Tick()
     {
         var now = Environment.TickCount64;
-        if (_seekTarget is not null && !_seek.IsEnabled && now > _seekHoldUntil) _seekTarget = null;
+        if (_seekTarget is not null && !_dragging && !_seek.IsEnabled && now > _seekHoldUntil) _seekTarget = null;
         if (_started && !_paused && now - _lastReport > ReportEveryMs) Report("playing");
         if (_bar.IsVisible)
         {
-            if (_started && !_paused && !_buffering && now > _hideAt) _bar.Hide();
+            if (_started && !_paused && !_buffering && !_dragging && now > _hideAt) { HideBar(); _host.PointerVisible = false; }
             else UpdateBar();
         }
         if (_menu.IsVisible) UpdateInfo();
@@ -315,7 +332,7 @@ public sealed class Playback
             case Nav.Down or Nav.Menu: OpenMenu(); break;
             case Nav.Next: Jump(1); break;
             case Nav.Previous: Jump(-1); break;
-            case Nav.Back when _bar.IsVisible && _started && !_paused: _bar.Hide(); break;
+            case Nav.Back when _bar.IsVisible && _started && !_paused: HideBar(); break;
             case Nav.Back or Nav.Stop: _ = Stop(); break;
         }
         return true;
@@ -323,9 +340,26 @@ public sealed class Playback
 
     private void TogglePause()
     {
-        if (_started) Player?.SetPause(!_paused);
+        if (_started) SetPaused(!_paused);
         else ShowBar();
-        if (_paused) { _paused = false; ShowBar(); }
+    }
+
+    public bool Paused => _paused;
+
+    public void SetPaused(bool paused)
+    {
+        if (!_started || paused == _paused) return;
+        // Set now, not when VLC confirms, so quick presses never act on an old state.
+        _paused = paused;
+        Player?.SetPause(paused);
+        ShowBar();
+    }
+
+    /// <summary>A click on the picture.</summary>
+    public void OnClick()
+    {
+        if (_menu.IsVisible) _menu.Hide();
+        else TogglePause();
     }
 
     /// <summary>Quick presses add up and are sent to VLC once, so holding the key does not stutter.</summary>
@@ -347,15 +381,70 @@ public sealed class Playback
         _lastReport = 0;
     }
 
+    // ---- Timeline with the mouse ----
+
+    private double PointerFraction(MouseEventArgs e) => _track.ActualWidth > 0 ? Math.Clamp(e.GetPosition(_track).X / _track.ActualWidth, 0, 1) : 0;
+
+    /// <summary>Follows the pointer. The picture catches up a few times a second, so dragging stays smooth over a network.</summary>
+    internal void Scrub(double fraction)
+    {
+        if (!_started || Length <= 0) return;
+        _seekTarget = Math.Clamp((long)(fraction * Length), 0, Math.Max(0, Length - 3000));
+        if (!_seek.IsEnabled) _seek.Start();
+        ShowBar();
+    }
+
+    internal void EndScrub()
+    {
+        _dragging = false;
+        _hover.Visibility = Visibility.Hidden;
+        if (_started) ApplySeek();
+    }
+
+    internal void ShowHover(double fraction)
+    {
+        if (Length <= 0) return;
+        _hoverTime.Text = Ui.Time((long)(fraction * Length));
+        _hover.Visibility = Visibility.Visible;
+        _hover.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var width = _hover.DesiredSize.Width;
+        Canvas.SetLeft(_hover, Math.Clamp(fraction * _track.ActualWidth - width / 2, 0, Math.Max(0, _track.ActualWidth - width)));
+        Canvas.SetTop(_hover, -26);
+    }
+
     // ---- Controls ----
+
+    private void HideBar()
+    {
+        _bar.Hide();
+        _hover.Visibility = Visibility.Hidden;
+    }
+
+    /// <summary>The main window moved or changed size.</summary>
+    public void Reposition()
+    {
+        if (_bar.IsVisible) PlaceBar();
+        if (_menu.IsVisible) PlaceMenu();
+    }
+
+    private void PlaceBar()
+    {
+        var (s, view) = (_window.UiScale, _window.ViewSize);
+        _bar.ShowAt(_window.PointAt(0, view.Height - 270 * s), view.Width, 270 * s, s);
+    }
+
+    private void PlaceMenu()
+    {
+        var (s, view) = (_window.UiScale, _window.ViewSize);
+        _menu.ShowAt(_window.PointAt(view.Width - 640 * s, 0), 640 * s, view.Height, s);
+    }
 
     private void ShowBar()
     {
-        _hideAt = Environment.TickCount64 + 3500;
+        _hideAt = Environment.TickCount64 + HideAfterMs;
         UpdateBar();
         if (_menu.IsVisible || !Active) return;
-        var s = _window.UiScale;
-        _bar.ShowAt(_window.PointAt(0, _window.ActualHeight - 270 * s), _window.ActualWidth, 270 * s, s);
+        PlaceBar();
     }
 
     private void UpdateBar()
@@ -370,7 +459,9 @@ public sealed class Playback
         _fill.Width = len > 0 ? Math.Clamp((double)pos / len, 0, 1) * _track.ActualWidth : 0;
     }
 
-    private void OpenMenu()
+    public bool TracksOpen => _menu.IsVisible;
+
+    public void OpenMenu()
     {
         if (!_started || Player is not { } p || _choice is not { } choice) return;
         Tracks(_audio, p.AudioTrackDescription, p.AudioTrack, choice.Audio, false, p.SetAudioTrack,
@@ -384,9 +475,8 @@ public sealed class Playback
         _group = 0;
         foreach (var g in _groups) g.Active = g == _groups[0];
         UpdateInfo();
-        _bar.Hide();
-        var s = _window.UiScale;
-        _menu.ShowAt(_window.PointAt(_window.ActualWidth - 640 * s, 0), 640 * s, _window.ActualHeight, s);
+        HideBar();
+        PlaceMenu();
     }
 
     /// <summary>Uses Plex's fuller track names when both sides agree on how many tracks there are.</summary>
@@ -395,28 +485,28 @@ public sealed class Playback
     {
         var real = vlc.Where(t => t.Id != -1).ToList();
         var named = real.Count == plex.Count;
-        var choices = new List<(int Id, PlexStream? Stream)>();
+        var count = 0;
         row.Clear();
         void Add(string label, int id, PlexStream? stream)
         {
-            row.Add(label, () => { }, 21).Current = id == current;
-            choices.Add((id, stream));
-            if (id == current) row.Focus(choices.Count - 1);
+            var chip = row.Add(label, () => Pick(id, stream), 21);
+            chip.Current = id == current;
+            count++;
+            if (id == current) row.Focus(count - 1);
         }
         if (canBeOff && real.Count > 0) Add("Off", -1, named ? new PlexStream { Id = "0" } : null);
         for (var i = 0; i < real.Count; i++)
             Add(named ? plex[i].Label : real[i].Name ?? $"Track {i + 1}", real[i].Id, named ? plex[i] : null);
-        _ids[row] = choices;
-        _pick[row] = async (id, stream) =>
+
+        async void Pick(int id, PlexStream? stream)
         {
             select(id);
+            for (var i = 0; i < row.Children.Count; i++) ((Chip)row.Children[i]).Current = i == row.Index;
             if (stream is null) return;
             try { await remember(stream); }
             catch (Exception e) when (Errors.IsNetwork(e)) { /* only the memory of the choice is lost */ }
-        };
+        }
     }
-    private readonly Dictionary<ChipRow, List<(int Id, PlexStream? Stream)>> _ids = [];
-    private readonly Dictionary<ChipRow, Action<int, PlexStream?>> _pick = [];
 
     private void BuildTiming()
     {
@@ -436,21 +526,22 @@ public sealed class Playback
             case Nav.Stop: _ = Stop(); break;
             case Nav.PlayPause: TogglePause(); break;
             case Nav.Left or Nav.Right when g == _timing: Delay(key == Nav.Left ? -25 : 25); break;
-            case Nav.Select when g != _timing:
-                var (id, stream) = _ids[g][g.Index];
-                _pick[g](id, stream);
-                for (var i = 0; i < g.Children.Count; i++) ((Chip)g.Children[i]).Current = i == g.Index;
-                break;
+            case Nav.Select: g.OnNav(key); break;
             case Nav.Up or Nav.Down when !g.OnNav(key):
                 var next = _group + (key == Nav.Up ? -1 : 1);
                 if (next < 0 || next >= _groups.Length) break;
-                g.Active = false;
-                _group = next;
                 _groups[next].Focus(key == Nav.Up ? int.MaxValue : 0);
-                _groups[next].Active = true;
+                FocusGroup(next);
                 break;
         }
         return true;
+    }
+
+    private void FocusGroup(int group)
+    {
+        if (group < 0) return;
+        _group = group;
+        foreach (var g in _groups) g.Active = g == _groups[group];
     }
 
     private void Delay(int ms)
@@ -485,6 +576,19 @@ public sealed class Playback
         var s = media?.Statistics;
         return $"state={Player?.State} time={Player?.Time} len={Player?.Length} audio={Player?.AudioTrack} spu={Player?.Spu} "
             + $"shown={s?.DisplayedPictures} lost={s?.LostPictures} bar={_bar.IsVisible} menu={_menu.IsVisible}";
+    }
+
+    /// <summary>For checks: presses the timeline through the same events a mouse raises, and says what is at that point.</summary>
+    internal string PressTimeline(double x, double y)
+    {
+        var hit = _bar.InputHitTest(new Point(x * _bar.ActualWidth, y * _bar.ActualHeight)) as DependencyObject;
+        while (hit is not null && hit != _scrub) hit = VisualTreeHelper.GetParent(hit);
+        MouseButtonEventArgs Args(RoutedEvent e) => new(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = e };
+        _scrub.RaiseEvent(Args(UIElement.MouseLeftButtonDownEvent));
+        var held = _dragging;
+        var target = _seekTarget;
+        _scrub.RaiseEvent(Args(UIElement.MouseLeftButtonUpEvent));
+        return $"timeline under point={hit is not null}, held={held}, target={target}, released={!_dragging}";
     }
 
     internal IEnumerable<Window> Overlays => new Window[] { _bar, _menu }.Where(w => w.IsVisible);

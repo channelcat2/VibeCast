@@ -20,6 +20,21 @@ public sealed partial class VideoHost : HwndHost
 
     public event Action? MouseMoved;
     public event Action? Clicked;
+    public event Action? DoubleClicked;
+
+    private bool _pointer = true;
+    /// <summary>Whether the mouse pointer shows over the video.</summary>
+    public bool PointerVisible
+    {
+        get => _pointer;
+        set
+        {
+            if (_pointer == value) return;
+            _pointer = value;
+            if (GetCursorPos(out var p) && WindowFromPoint(p) == Handle) SetPointer();
+        }
+    }
+    private void SetPointer() => SetCursor(_pointer ? LoadCursorW(0, 32512) : 0);
 
     protected override unsafe HandleRef BuildWindowCore(HandleRef parent)
     {
@@ -29,7 +44,7 @@ public sealed partial class VideoHost : HwndHost
         {
             fixed (char* n = name)
             {
-                var wc = new WndClass { Proc = Marshal.GetFunctionPointerForDelegate(Proc), Instance = instance, Background = GetStockObject(4), Name = (nint)n };
+                var wc = new WndClass { Style = 8, Proc = Marshal.GetFunctionPointerForDelegate(Proc), Instance = instance, Background = GetStockObject(4), Name = (nint)n };
                 _registered = RegisterClassW(&wc) != 0;
             }
         }
@@ -49,11 +64,23 @@ public sealed partial class VideoHost : HwndHost
             if (!first) MouseMoved?.Invoke();
         }
         else if (msg == 0x202) Clicked?.Invoke();
+        else if (msg == 0x203) DoubleClicked?.Invoke();
+        else if (msg == 0x20)
+        {
+            SetPointer();
+            handled = true;
+            return 1;
+        }
         return 0;
     }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct WndClass { public uint Style; public nint Proc; public int Extra, WndExtra; public nint Instance, Icon, Cursor, Background, Menu, Name; }
+    private struct Pixel { public int X, Y; }
+    [DllImport("user32")] private static extern bool GetCursorPos(out Pixel p);
+    [DllImport("user32")] private static extern nint WindowFromPoint(Pixel p);
+    [DllImport("user32")] private static extern nint SetCursor(nint cursor);
+    [DllImport("user32")] private static extern nint LoadCursorW(nint instance, nint name);
     [DllImport("user32")] private static extern unsafe ushort RegisterClassW(WndClass* wc);
     [DllImport("user32", CharSet = CharSet.Unicode)]
     private static extern nint CreateWindowExW(uint ex, string cls, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);
@@ -91,7 +118,7 @@ public sealed class OverlayWindow : Window
         };
     }
 
-    /// <summary>Position in layout units of the main window.</summary>
+    /// <summary>Place and size in screen units. The scale matches the main window's.</summary>
     public void ShowAt(Point topLeft, double width, double height, double scale)
     {
         (_scale.ScaleX, _scale.ScaleY) = (scale, scale);

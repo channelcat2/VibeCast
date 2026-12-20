@@ -33,6 +33,18 @@ internal static class Dev
                     case "wait": await Task.Delay(int.Parse(arg)); break;
                     case "shot": Shot(w, arg); break;
                     case "state": Out(w.Playback.Describe()); break;
+                    case "mode": w.ToggleFullscreen(); await Task.Delay(400); break;
+                    case "window":
+                        Out($"full={w.Fullscreen} style={w.WindowStyle} at {w.Left:0},{w.Top:0} size {w.ActualWidth:0}x{w.ActualHeight:0} view {w.ViewSize.Width:0}x{w.ViewSize.Height:0} "
+                            + $"escape={w.Escape.IsOpen} " + string.Join(" ", w.Playback.Overlays.Select(o => $"overlay {o.Left:0},{o.Top:0} {o.ActualWidth:0}x{o.ActualHeight:0}")));
+                        break;
+                    case "move": (w.Left, w.Top) = (w.Left + 40, w.Top + 30); await Task.Delay(200); break;
+                    case "scrub":
+                        foreach (var f in arg.Split(',')) { w.Playback.ShowHover(double.Parse(f)); w.Playback.Scrub(double.Parse(f)); await Task.Delay(40); }
+                        break;
+                    case "press": Out(w.Playback.PressTimeline(double.Parse(arg.Split(',')[0]), double.Parse(arg.Split(',')[1]))); break;
+                    case "release": w.Playback.EndScrub(); break;
+                    case "mouse": MouseAt(w, arg); await Task.Delay(120); break;
                     case "mem": Out($"memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
                     case "display":
                         // Writes back the state it read, which checks the call without changing the screen.
@@ -87,12 +99,44 @@ internal static class Dev
         Out($"hold {arg}: {frames.Count} frames, median {frames[frames.Count / 2]:0.0} ms, 99% {frames[(int)(frames.Count * .99)]:0.0} ms, worst {frames[^1]:0.0} ms, cpu {used:0}% of one core");
     }
 
+    /// <summary>Delivers a click to whichever of our windows is really under that point. The pointer itself does not move.</summary>
+    private static void MouseAt(MainWindow w, string arg)
+    {
+        var a = arg.Split(',');
+        var dip = w.PointAt(double.Parse(a[1]) * w.ViewSize.Width, double.Parse(a[2]) * w.ViewSize.Height);
+        var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
+        var p = new Pixel { X = (int)(dip.X * dpi), Y = (int)(dip.Y * dpi) };
+        var h = w.Playback.Overlays.Append(w).Select(o => new WindowInteropHelper(o).Handle)
+            .First(o => GetWindowRect(o, out var r) && p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B);
+        // Skips disabled and transparent children, as Windows does when it routes real clicks.
+        for (var c = p; ; c = p)
+        {
+            ScreenToClient(h, ref c);
+            var child = ChildWindowFromPointEx(h, c, 1 | 2 | 4);
+            if (child == 0 || child == h) { p = c; break; }
+            h = child;
+        }
+        var name = new System.Text.StringBuilder(80);
+        GetClassNameW(h, name, 80);
+        Out($"mouse {arg} -> {name.ToString().Split('[')[0]}");
+        var at = (nint)((p.Y << 16) | (p.X & 0xFFFF));
+        foreach (var m in a[0] switch { "move" => new[] { 0x200u }, "double" => [0x201, 0x202, 0x203, 0x202], _ => [0x201, 0x202] })
+            PostMessageW(h, m, m is 0x201 or 0x203 ? 1 : 0, at);
+    }
+    private struct Pixel { public int X, Y; }
+    private struct Box { public int L, T, R, B; }
+    [DllImport("user32")] private static extern bool GetWindowRect(nint h, out Box r);
+    [DllImport("user32")] private static extern bool ScreenToClient(nint h, ref Pixel p);
+    [DllImport("user32")] private static extern nint ChildWindowFromPointEx(nint h, Pixel p, uint flags);
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint h, System.Text.StringBuilder s, int max);
+    [DllImport("user32")] private static extern bool PostMessageW(nint h, uint m, nint w, nint l);
+
     private static void Out(string s) =>
         File.AppendAllText(Path.Combine(Settings.Folder, "dev.txt"), s + "\n");
 
     private static void Shot(MainWindow w, string file)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.IsOpen ? [w.Escape.Window] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())
