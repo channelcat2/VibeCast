@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Back from a Twitch stream returns to VibeCast's screen, also after a raid moved you to another channel
+- A YouTube video or Twitch stream that doesn't start no longer drops you on the website. VibeCast tries again by itself
+- If it still doesn't start, you see why. OK tries again and Back returns
 
 ## 0.1.39
 - Netflix's player has a Quality button. It shows the real resolution, HDR, sound format and what limits them

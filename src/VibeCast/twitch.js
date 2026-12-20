@@ -107,6 +107,9 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
   vibecastScreen({
     name: 'Twitch', accent: '#9146FF', sameDocument: true,
     isHome: path => path === '/',
+    stays: true,
+    isFilm: path => /^\/(videos\/\d+|[^/]+)(\/home)?\/?$/.test(path) && !/^\/(directory|search|settings|subscriptions|drops|wallet|inventory|login|signup|logout|following|friends|messages|prime|turbo|store|jobs|downloads|privacy|products|bits|p|u|popout|moderator)(\/|$)/i.test(path),
+    blocked: () => !!document.querySelector('[data-a-target*="content-classification-gate"], [data-a-target*="mature-accept"]'), // It asks first whether to show this.
     menu: [['following', 'Following', 'M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z', true], ['categories', 'Categories', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z']],
     logo: () => document.querySelector('[data-a-target="home-link"] svg'),
     signedIn: () => !!cookie('auth-token'),

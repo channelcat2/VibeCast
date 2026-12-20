@@ -112,6 +112,7 @@ public sealed class WebHost : Grid
               const v = [...document.querySelectorAll('video')].filter(v => v.currentSrc || v.srcObject).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
               if (!v || v.paused || v.readyState < 3 || !(v.currentTime > 0)) return 'waits';
               window.__vibecast?.lay();
+              if (window.__vibecastTv?.covering) return 'waits'; // Its picture is still over the film.
               return 'plays';
             })()
             """;

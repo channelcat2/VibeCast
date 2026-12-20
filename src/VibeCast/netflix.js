@@ -373,6 +373,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     },
     go: url => location.assign(url),
     film: () => watched() ? document.querySelector('[data-uia="player"] video, .watch-video video') : null,
+    isFilm: path => /^\/watch\//.test(path),
     blocked: () => !!document.querySelector('[data-uia*="error"], [data-uia*="maturity"], [data-uia*="interstitial"], [data-uia*="pin-"]'),
     about() {
       now().catch(() => {});

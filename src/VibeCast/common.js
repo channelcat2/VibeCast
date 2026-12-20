@@ -107,3 +107,29 @@ function vibecastAccount({ el, icon, face, rail, account, signedIn, connect, rep
   }
   return a;
 }
+
+/** What is said over the picture of a film that takes long to start. */
+const vibecastLateLooks = `
+  .late { position: absolute; left: 0; right: 0; bottom: 84px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; opacity: 0; transition: opacity .4s; pointer-events: none }
+  .late.in { opacity: 1 }
+  .late b { max-width: 1000px; padding: 12px 28px; border-radius: 30px; background: #0b0d10e0; font-size: 26px; font-weight: 600 }
+  .late span { padding: 8px 22px; border-radius: 24px; background: #0b0d10e0; font-size: 20px; color: #c3c8d0 }
+  .late span:empty { display: none }`;
+
+/**
+ * Leaves a film for the page it was started from, past any other films in between, such as the next episode or the channel a raid led to.
+ * The browser's own Back would stop at those, and passes over pages that were opened without a click.
+ * Gives back whether the page itself stays, so that nothing has to cover its loading.
+ */
+function vibecastWayBack(isFilm, home) {
+  const at = window.navigation?.currentEntry?.index ?? 0;
+  const start = at > 0 && navigation.entries().slice(0, at).findLast(e => e.url && !isFilm(new URL(e.url).pathname));
+  if (!start) { location.assign(home); return false; }
+  const { committed, finished } = navigation.traverseTo(start.key);
+  for (const p of [committed, finished]) p?.catch(() => {});
+  setTimeout(() => { if (isFilm(location.pathname)) location.assign(home); }, 2500); // It did not go.
+  return start.sameDocument;
+}
+
+/** Whether the service can be reached. Loading a page without that would end on an error page of the browser. */
+const vibecastReachable = async url => { try { await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) }); return true; } catch { return false; } };

@@ -121,6 +121,7 @@ function vibecastScreen(service) {
     .rail.on .item span { opacity: 1 }
     .item span { min-width: 0; overflow: hidden; text-overflow: ellipsis }
     ${vibecastCommonLooks(left)}
+    ${vibecastLateLooks}
     .find { position: absolute; left: ${left}px; top: 24px; display: none; transition: opacity .3s }
     .find.in { display: block }
     .find input { all: unset; box-sizing: border-box; width: 760px; height: 60px; padding: 0 28px; border-radius: 30px; background: #1c2027; box-shadow: 0 0 0 2px #39404b; font-size: 24px; user-select: text }
@@ -461,6 +462,53 @@ function vibecastScreen(service) {
   // ---- Opening a film, and coming back ----
 
   let opened = null, waiting;
+  // For services that stay behind this screen also while a film does not start. What is being opened, and how that goes.
+  let goal = null, began = 0, failed = false, returning = false;
+  const lateWhat = el('b'), lateDo = el('span'), late = el('div', 'late', lateWhat, lateDo);
+  all.append(late);
+  function sayLate(what = '', does = '') { if (what) [lateWhat.textContent, lateDo.textContent] = [what, does]; late.classList.toggle('in', !!what); }
+  /** Opens the film anew, with a fresh page. */
+  async function again() {
+    clearInterval(waiting);
+    failed = false;
+    sayLate('Loading…');
+    const { url, image, tries } = goal;
+    if (!await vibecastReachable(url)) { if (busy && !returning) fail(`${service.name} can't be reached`); return; }
+    if (!busy || returning) return; // Left meanwhile.
+    Object.assign(saved, { opening: { url, image, when: Date.now(), tries: tries + 1, direct: !!window.__vibecastDirect } });
+    try { sessionStorage.setItem(store, JSON.stringify(saved)); } catch { /* It opens without its picture. */ }
+    location.assign(url);
+  }
+  function fail(what) {
+    clearInterval(waiting);
+    failed = true;
+    sayLate(what, 'OK tries again. Back returns.');
+    if (host.matches(':popover-open')) host.hidePopover();
+    raise(); // Over a player that fills the screen by now.
+    // It may only have been slow.
+    let was;
+    waiting = setInterval(() => { const film = service.film(), now = film && !film.paused && film.readyState > 2 ? film.currentTime : undefined; if (was !== undefined && now > was) hide(); was = now; }, 250);
+  }
+  /** Leaves a film for this screen, which shows itself again when its page is there. */
+  function goHome() {
+    clearInterval(waiting);
+    failed = false;
+    sayLate();
+    if (service.isHome(location.pathname)) { settle(); return; }
+    returning = busy = true;
+    if (!vibecastWayBack(service.isFilm, '/') && !isOver()) { raise(); covering = true; host.classList.add('cover'); all.classList.add('cover'); poster.src = ''; stage.classList.add('on'); stageAt(true); }
+  }
+  /** Back on the page of this screen, however that came about. */
+  function settle() {
+    clearInterval(waiting);
+    open = busy = covering = failed = returning = false;
+    host.classList.remove('cover');
+    all.classList.remove('away', 'cover');
+    sayLate();
+    stopPreview();
+    last = undefined;
+    appear();
+  }
   function play() {
     const v = zone === 'rows' && item();
     if (!v || busy) return;
@@ -470,6 +518,7 @@ function vibecastScreen(service) {
     clearTimeout(timer);
     if (!playing || wanted !== v) { stopPreview(); poster.src = v.wide || v.image || ''; stageAt(false); }
     opened = v;
+    goal = { url: v.url, image: v.wide || v.image, tries: 0 };
     keep({ opening: { url: v.url, image: v.wide || v.image, when: Date.now() } });
     busy = true;
     stage.classList.add('on');
@@ -484,21 +533,27 @@ function vibecastScreen(service) {
   }
   /** The zoomed picture stays until the real player moves, or it is clear that the page wants something else first. */
   function untilItPlays(least) {
-    const began = performance.now();
+    began = performance.now();
     let was;
+    failed = false;
     clearInterval(waiting);
     waiting = setInterval(() => {
       const there = !service.isHome(location.pathname), film = there && service.film(), past = performance.now() - began;
       if (film?.paused && film.readyState > 2 && past > 1500) film.play().catch(() => {});
       const runs = film && !film.paused && film.readyState > 2 && was !== undefined && film.currentTime > was;
       was = film ? film.currentTime : undefined;
-      if ((runs && past > least) || (there && past > 1200 && service.blocked?.()) || past > 12000 || !busy) hide();
+      if (!busy || (runs && past > least)) hide();
+      else if (there && past > 1200 && service.blocked?.()) { hide(); if (service.stays) window.__vibecast?.lay(); }
+      else if (!service.stays) { if (past > 12000) { if (there) hide(); else settle(); } }
+      else if (past > 12000 || (!there && past > 4000)) { if (goal.tries) fail('This did not start'); else again(); }
+      else if (past > 3000) sayLate('Loading…');
     }, 50);
   }
 
   function hide() {
     clearInterval(waiting);
-    open = busy = covering = false;
+    open = busy = covering = failed = returning = false;
+    sayLate();
     last = undefined;
     if (host.matches(':popover-open')) host.hidePopover();
     stopPreview();
@@ -514,14 +569,16 @@ function vibecastScreen(service) {
 
   /** On the page of a film that was just opened: goes on showing its picture while the player starts. */
   function cover() {
-    const o = saved.opening;
-    if (!o || Date.now() - o.when > 8000 || service.isHome(location.pathname)) return;
+    const o = saved.opening && Date.now() - saved.opening.when < 8000 ? saved.opening : null;
+    if (service.isHome(location.pathname) || !(o || (service.stays && service.isFilm(location.pathname)))) return;
     saved.opening = null;
+    goal = { url: location.pathname + location.search, image: o?.image, tries: o?.tries || 0 };
+    if (o?.direct) window.__vibecastDirect = true;
     raise();
     busy = covering = true;
     host.classList.add('cover');
     all.classList.add('cover');
-    poster.src = o.image || '';
+    poster.src = o?.image || '';
     stage.classList.add('on');
     stageAt(true);
     untilItPlays(0);
@@ -562,6 +619,11 @@ function vibecastScreen(service) {
 
   /** Goes one step back within this screen. False when there is nowhere left. */
   function back() {
+    if (service.stays && (covering || (busy && performance.now() - began > 1500))) {
+      if (window.__vibecastDirect) return false; // To VibeCast's home page.
+      if (!returning) goHome();
+      return true;
+    }
     if (covering) { hide(); return false; }
     if (busy) return true;
     if (zone === 'rail' && account.inside) { account.inside = false; railAt = 0; }
@@ -576,6 +638,7 @@ function vibecastScreen(service) {
   function toRail() { zone = 'rail'; const list = shown(), find = id => list.findIndex(m => m.id === id); railAt = find(trail[0]?.screen || screen); if (railAt < 0) railAt = find('home'); }
 
   function key(k) {
+    if (failed && k === 'Enter') { again(); return; }
     if (busy) return;
     all.classList.add('still');
     const r = row(), down = k === 'ArrowDown' || k === 'PageDown', up = k === 'ArrowUp' || k === 'PageUp';
@@ -799,6 +862,7 @@ function vibecastScreen(service) {
   addEventListener('vibecast', e => {
     const what = e.detail;
     if (!isOver()) {
+      if (what === 'wake') check();
       if (what === 'back' && mode) { if (mode === 'panel') openBar(); else leaveFilm(); e.preventDefault(); }
       return;
     }
@@ -806,14 +870,23 @@ function vibecastScreen(service) {
     e.preventDefault();
     if (what === 'hold' || what === 'pause') { held = true; if (!busy) { last = undefined; stopPreview(); bannerCheck(); } }
     if (what === 'release' || what === 'wake') { held = false; if (!busy) focused(); }
-    if (what === 'toggle') play();
+    if (what === 'toggle') { if (failed) again(); else play(); }
   });
 
   // ---- Start ----
 
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     enable(on) { enabled = on; document.documentElement.toggleAttribute('vibecast-simple', on); if (on) appear(); else { leaveFilm(); hide(); } },
-    leave: () => false,
+    get covering() { return covering; },
+    /** False when the browser's own way back is right. */
+    leave() {
+      const isFilm = service.isFilm;
+      if (!enabled || isOver() || !isFilm?.(location.pathname)) return false;
+      const before = window.navigation?.entries()[navigation.currentEntry.index - 1]?.url;
+      if (!service.stays && !(before && isFilm(new URL(before).pathname))) return false;
+      goHome();
+      return true;
+    },
     /** For words that were spoken. Says whether it is done, or will be once the first page is open. */
     search(query) {
       if (!enabled) return '';
@@ -822,13 +895,13 @@ function vibecastScreen(service) {
       keep({ trail: [], now: { screen: 'search', arg: { query } } });
       return 'home';
     },
-    describe: () => JSON.stringify({ open, covering, busy, screen, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },
+    describe: () => JSON.stringify({ open, covering, busy, late: late.classList.contains('in') ? late.innerText : '', screen, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },
       account: account.inside && account.shown().map(m => (m.person?.on ? '*' : '') + m.name),
       mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
   }) });
   const begin = () => { if (!document.documentElement) return false; document.documentElement.toggleAttribute('vibecast-simple', enabled); if (enabled) cover(); appear(); return true; };
   if (!begin()) new MutationObserver((_, o) => { if (begin()) o.disconnect(); }).observe(document, { childList: true });
-  const check = () => setTimeout(() => { if (service.isHome(location.pathname)) { if (!busy) appear(); } else if (open && !busy) hide(); });
+  const check = () => setTimeout(() => { if (service.isHome(location.pathname)) { if (returning) settle(); else if (!busy) appear(); } else if (open && !busy) hide(); });
   window.navigation?.addEventListener('currententrychange', check);
   for (const what of ['popstate', 'pageshow']) addEventListener(what, e => { if (e.persisted) hide(); check(); });
   return { check, forget: () => keep({ trail: [], now: null }) };
