@@ -44,6 +44,9 @@ public sealed partial class WebShelf
             Replace(app, list.EnumerateArray().Take(Most).Select(e => Read(app, e, 0)).OfType<WebPlace>().ToList(), now);
     }
 
+    /// <summary>Drops everything of one service, after signing out of it.</summary>
+    public void Forget(string app) => Set(_places.Where(p => p.App != app).ToList());
+
     /// <param name="done">Watched to its end, so there is nothing to go on with.</param>
     /// <param name="quiet">Something older that was found again. It never takes the place of what is known.</param>
     private void Put(WebPlace p, bool done, bool quiet)

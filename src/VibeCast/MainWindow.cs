@@ -772,7 +772,7 @@ public sealed class MainWindow : Window, IShell
     private void Problem(string title, string detail)
     {
         _home.PlexUnavailable(title);
-        ShowRoot(new MessageScreen(title, detail, ("Try again", Connect), ("Other apps", GoHome), ("Sign out", SignOut), ("Exit", Close)));
+        ShowRoot(new MessageScreen(title, detail, ("Try again", Connect), ("Other apps", GoHome), ("Exit", Close)));
     }
 
     public void SignOut()
@@ -780,6 +780,16 @@ public sealed class MainWindow : Window, IShell
         Settings.ProtectedToken = Settings.ProtectedHomeToken = Settings.ProtectedServerToken = Settings.ServerId = Settings.ServerUri = null;
         Settings.Save();
         Connect();
+    }
+
+    public string? PlexAccountName => Token is null ? null : _who?.Name ?? "";
+    public Task<Dictionary<string, SignInStatus>?> WebSignIns() => _web.SignIns();
+
+    public async Task<bool> SignOut(WebApp app)
+    {
+        var done = await _web.SignOut(app);
+        if (done) _shelf.Forget(app.Id);
+        return done;
     }
 
     private async void Use(string uri, string token, string id)
@@ -864,11 +874,7 @@ public sealed class MainWindow : Window, IShell
             yield return MenuItem.Heading("Account");
         }
         yield return new("Settings", _settingsChip!.Activate) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
-        yield return new("Sign out", () => { })
-        {
-            Icon = MenuIcons.Leave, Help = "Removes your Plex sign-in from this PC.",
-            Sub = () => [new("Sign out of Plex", SignOut) { Icon = MenuIcons.Leave, Help = "You sign in again with a code from plex.tv/link." }],
-        };
+        yield return new("Accounts", () => ShowSettings("Accounts")) { Icon = MenuIcons.Person, Help = "The services VibeCast is signed in to, and signing out of each." };
     }
 
     private async void ChangeTo(PlexUser user)

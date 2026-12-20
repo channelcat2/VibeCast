@@ -27,7 +27,14 @@ public interface IShell
     Updates Updates { get; }
     void RestartToUpdate();
     void ShowChanges();
+    /// <summary>Removes the Plex sign-in. Plex asks for a code again the next time it is opened.</summary>
     void SignOut();
+    /// <summary>The name of the Plex account, empty while it is not known yet, or null when Plex is not signed in.</summary>
+    string? PlexAccountName { get; }
+    /// <summary>Whether each streaming service is signed in, or null when the browser could not start.</summary>
+    Task<Dictionary<string, SignInStatus>?> WebSignIns();
+    /// <summary>Signs out of one streaming service only. Says whether it worked.</summary>
+    Task<bool> SignOut(WebApp app);
     Titles Titles { get; }
     Preview Preview { get; }
     /// <summary>A list over the page: at the side, or at a point of the window.</summary>

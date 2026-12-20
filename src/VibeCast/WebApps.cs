@@ -97,6 +97,56 @@ public sealed class WebHost : Grid
         });
     }
 
+    // ---- Sign-ins ----
+
+    /// <summary>A browser of the shared profile, to read and remove cookies with: one that is there already, or the one started ahead.</summary>
+    private async Task<CoreWebView2?> AnyBrowser()
+    {
+        if (_views.Values.Select(v => v.CoreWebView2).FirstOrDefault(c => c is not null) is { } open) return open;
+        if (_spare?.CoreWebView2 is { } spare) return spare;
+        await Prepare();
+        return _spare?.CoreWebView2 ?? _views.Values.Select(v => v.CoreWebView2).FirstOrDefault(c => c is not null);
+    }
+
+    /// <summary>Whether each service is signed in, or null when the browser could not start.</summary>
+    public async Task<Dictionary<string, SignInStatus>?> SignIns()
+    {
+        try
+        {
+            if (await AnyBrowser() is not { } core) return null;
+            var cookies = (await core.CookieManager.GetCookiesAsync(null)).Select(c => (c.Domain, c.Name, c.Value)).ToList();
+            return SignInSites.All.ToDictionary(s => s.App, s => s.Read(cookies));
+        }
+        catch (Exception e) when (e is WebView2RuntimeNotFoundException or System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException or ArgumentException)
+        {
+            Debug.WriteLine(e);
+            return null;
+        }
+    }
+
+    /// <summary>Signs out of one service: removes the cookies and stored data of its sites, and closes its page so it starts afresh.</summary>
+    public async Task<bool> SignOut(WebApp app)
+    {
+        if (SignInSites.Of(app.Id) is not { } sites) return false;
+        if (App == app) Leave();
+        Remove(app.Id);
+        _elsewhere.Remove(app.Id);
+        try
+        {
+            if (await AnyBrowser() is not { } core) return false;
+            var cookies = core.CookieManager;
+            foreach (var c in await cookies.GetCookiesAsync(null)) if (sites.Owns(c.Domain)) cookies.DeleteCookie(c);
+            foreach (var origin in sites.Origins(app.Home))
+                await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin", JsonSerializer.Serialize(new { origin, storageTypes = "all" }));
+            return true;
+        }
+        catch (Exception e) when (e is WebView2RuntimeNotFoundException or System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException or ArgumentException)
+        {
+            Debug.WriteLine(e);
+            return false;
+        }
+    }
+
     /// <summary>Done once the service has a page to show, or has failed.</summary>
     public Task Drawn(WebApp app) => _drawn.TryGetValue(app.Id, out var d) ? d.Task : Task.CompletedTask;
     public bool HasDrawn(WebApp app) => _views.ContainsKey(app.Id) && Drawn(app).IsCompleted && !_elsewhere.Contains(app.Id);

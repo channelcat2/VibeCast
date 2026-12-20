@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using VibeCast.Core;
 
 namespace VibeCast;
 
@@ -28,7 +29,8 @@ public sealed class SettingsScreen : Screen
         _sections =
         [
             ("Picture", MenuIcons.Sun, Options("Picture")), ("Sound", MenuIcons.Sound, Options("Sound")), ("Receivers", MenuIcons.Receiver, () => new ReceiversScreen(shell)),
-            ("Remotes", MenuIcons.Remote, () => new RemotesScreen(shell)), ("Playback", MenuIcons.Play, Options("Playback")), ("Apps", MenuIcons.Rows, Options("Apps")), ("VibeCast", MenuIcons.Logo, Options("VibeCast")),
+            ("Remotes", MenuIcons.Remote, () => new RemotesScreen(shell)), ("Playback", MenuIcons.Play, Options("Playback")), ("Apps", MenuIcons.Rows, Options("Apps")), ("Accounts", MenuIcons.Person, () => OptionsPage.Accounts(shell)),
+            ("VibeCast", MenuIcons.Logo, Options("VibeCast")),
         ];
         _side.Highlighted += _ => Show(_side.Index);
         _side.Chosen += _ => { shell.FocusContent(); Enter(true); };
@@ -222,10 +224,75 @@ internal sealed class OptionsPage : Screen
 
     // ---- The page ----
 
-    public override void OnShown() => _list.Arrive(-40, 40);
+    public override void OnShown() { _list.Arrive(-40, 40); _onShown?.Invoke(); }
     public override void SetActive(bool active) => _list.Active = active;
     public override void Close() => _shell.Updates.Changed -= Updated;
     public override bool OnNav(Nav key) => key is not (Nav.PageUp or Nav.PageDown) && _list.OnNav(key);
+
+    /// <summary>Draws the values again, after something outside the list changed them.</summary>
+    public void Refresh() => _list.Refresh();
+
+    // ---- Accounts ----
+
+    /// <summary>Plex and each streaming service, whether it is signed in, and signing out of each one alone. The services are asked each time the page appears.</summary>
+    internal static OptionsPage Accounts(IShell shell)
+    {
+        const string accounts = "Accounts";
+        Dictionary<string, SignInStatus>? web = null;
+        var (checking, failed) = (true, false);
+        OptionsPage page = null!;
+
+        string Plex() => shell.PlexAccountName switch { null => "Not signed in", "" => "Signed in", var name => name };
+        string State(WebApp app) => checking ? "Checking…" : failed || web is null || !web.TryGetValue(app.Id, out var st) ? "Unknown"
+            : st.State switch { SignInState.SignedIn => st.Account ?? "Signed in", SignInState.SignedOut => "Not signed in", _ => "Has saved data" };
+        bool Out(WebApp app) => !checking && web?.TryGetValue(app.Id, out var st) == true && st.State == SignInState.SignedOut;
+
+        void Confirm(string name, string detail, Action signOut) => shell.ShowMenu(null, () =>
+            [new MenuItem($"Sign out of {name}", signOut) { Icon = MenuIcons.Leave, Help = detail }, new MenuItem("Stay signed in", () => { }) { Icon = MenuIcons.Check }], name);
+
+        async void Check()
+        {
+            checking = true;
+            page.Refresh();
+            web = await shell.WebSignIns();
+            (checking, failed) = (false, web is null);
+            page.Refresh();
+        }
+
+        async void SignOutOf(WebApp app)
+        {
+            checking = true;
+            page.Refresh();
+            var done = await shell.SignOut(app);
+            Sounds.Play(done ? Cue.Select : Cue.Back);
+            Check();
+        }
+
+        List<Option> all =
+        [
+            new(accounts, MenuIcons.Person, "Plex", () => shell.PlexAccountName is null
+                    ? "Not signed in. Open Plex from the home page to sign in with a code from plex.tv/link."
+                    : $"Signed in{(shell.PlexAccountName is { Length: > 0 } n ? $" as {n}" : "")}. Choose this to sign out of Plex on this PC. Plex asks for a code from plex.tv/link the next time you open it.")
+            {
+                Value = Plex,
+                Do = () => { if (shell.PlexAccountName is not null) Confirm("Plex", "Removes your Plex sign-in from this PC.", () => { shell.SignOut(); page.Refresh(); }); },
+            },
+            .. WebApp.All.Select(app => new Option(accounts, MenuIcons.Person, app.Name, () => Out(app)
+                    ? $"Not signed in to {app.Name} on this PC. Open it from the home page to sign in."
+                    : $"Choose this to sign out of {app.Name} on this PC. Its cookies and saved pages are removed, and the other services stay signed in."
+                      + (app.Id == "youtube" ? " This also signs the built-in browser out of your Google account." : app.Id == "prime" ? " This also signs the built-in browser out of Amazon." : ""))
+            {
+                Value = () => State(app),
+                Do = () => { if (!checking && !Out(app)) Confirm(app.Name, $"Removes your {app.Name} sign-in from this PC.", () => SignOutOf(app)); },
+            }),
+            new(accounts, MenuIcons.Mail, "Sign-in email", () => "The address you last signed in with, offered as one button when you sign in to another service. It stays on this PC, encrypted. Passwords are never kept. Choose it to forget the address.")
+                { Value = () => Settings.Unprotect(shell.Settings.ProtectedEmail) ?? "None yet", Do = () => { shell.Settings.ProtectedEmail = null; shell.Settings.Save(); shell.SettingsChanged(); } },
+        ];
+        page = new OptionsPage(shell, all) { _onShown = Check };
+        return page;
+    }
+
+    private Action? _onShown;
 
     // ---- The settings themselves ----
 
@@ -278,9 +345,6 @@ internal sealed class OptionsPage : Screen
             Switch(apps, MenuIcons.Rows, "Simple Hulu", "Shows Hulu as rows of large pictures, read from your Hulu home page. Off shows Hulu's own website.", () => s.SimpleHulu, v => s.SimpleHulu = v),
             Switch(apps, MenuIcons.Rows, "Simple HBO Max", "Shows HBO Max as rows of large pictures, read from your HBO Max home page. Off shows HBO Max's own website.", () => s.SimpleMax, v => s.SimpleMax = v),
             Switch(apps, MenuIcons.Rows, "Simple Prime Video", "Shows Prime Video as rows of large pictures, read from its home page. Off shows Prime Video's own website.", () => s.SimplePrime, v => s.SimplePrime = v),
-            new(apps, MenuIcons.Mail, "Sign-in email", () => "The address you last signed in with, offered as one button when you sign in to another service. It stays on this PC, encrypted. Passwords are never kept. Choose it to forget the address.")
-                { Value = () => Settings.Unprotect(s.ProtectedEmail) ?? "None yet", Do = Saved(() => s.ProtectedEmail = null) },
-
             new(apps, MenuIcons.Update, VibeCast.Core.Downloads.Name, () => shell.Downloads is { } d
                     ? $"Connected to {VibeCast.Core.Downloads.Name} at {d.Address}. Discover can download titles, and films and series in Plex can be upgraded or completed. Choose this to disconnect."
                     : $"{VibeCast.Core.Downloads.Name} is a Discord bot for Overseerr. Connected, Discover can download films and series, follow their progress and get better copies of what is in Plex. "
@@ -291,7 +355,6 @@ internal sealed class OptionsPage : Screen
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
                 { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = () => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(); } },
             new(general, MenuIcons.Episodes, "What's new", () => "Shows what each version of VibeCast brought.") { Do = shell.ShowChanges },
-            new(general, MenuIcons.Leave, "Sign out of Plex", () => "Removes your Plex sign-in from this PC.") { Do = shell.SignOut },
         ];
 
         Action Saved(Action change) => () => { change(); s.Save(); shell.SettingsChanged(); };
