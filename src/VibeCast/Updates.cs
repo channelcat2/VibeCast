@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows;
 using System.Windows.Threading;
 using Velopack;
 using Velopack.Exceptions;
@@ -32,26 +33,49 @@ public sealed class Updates
     public Updates(Settings settings, Func<bool> busy)
     {
         (_settings, _busy) = (settings, busy);
-        if (!VelopackLocator.IsCurrentSet) return;
-        // VIBECAST_UPDATES, a folder or web address with releases, is for trying an update before publishing it.
-        var manager = Environment.GetEnvironmentVariable("VIBECAST_UPDATES") is { Length: > 0 } other
-            ? new UpdateManager(other) : new UpdateManager(new GithubSource(Repository, null, false));
-        if (!manager.IsInstalled) return;
-        _manager = manager;
-        _ready = manager.UpdatePendingRestart;
+        if ((_manager = Manager()) is null) return;
+        _ready = _manager.UpdatePendingRestart;
         if (_ready is not null) _state = State.Ready;
         _timer.Tick += (_, _) =>
         {
             // Soon after the start, then every few hours. While something plays, look again shortly.
-            if (_settings.AutoUpdate && _busy()) { _timer.Interval = TimeSpan.FromMinutes(5); return; }
+            if (_settings.AutoUpdate && _busy()) { _timer.Interval = TimeSpan.FromSeconds(30); return; }
             _timer.Interval = TimeSpan.FromHours(6);
             if (_settings.AutoUpdate) Check();
         };
         _timer.Start();
     }
 
+    /// <summary>Null when this copy was not installed, and so cannot update.</summary>
+    private static UpdateManager? Manager()
+    {
+        if (!VelopackLocator.IsCurrentSet) return null;
+        // VIBECAST_UPDATES, a folder or web address with releases, is for trying an update before publishing it.
+        var manager = Environment.GetEnvironmentVariable("VIBECAST_UPDATES") is { Length: > 0 } other
+            ? new UpdateManager(other) : new UpdateManager(new GithubSource(Repository, null, false));
+        return manager.IsInstalled ? manager : null;
+    }
+
+    /// <summary>
+    /// An update that was fetched but never put in, because the PC was switched off with VibeCast open. Puts it in before
+    /// anything else opens. Returns true when this process should end for it.
+    /// </summary>
+    public static bool ApplyAtStart(Func<Rect> area, bool front)
+    {
+        if (Curtain.JustUpdated) return false; // Never twice in a row, should it keep failing.
+        try
+        {
+            if (Manager() is not { UpdatePendingRestart: { } waiting } manager) return false;
+            var arguments = Curtain.Show(area(), front, waiting.Version.ToString()).GetAwaiter().GetResult();
+            manager.WaitExitThenApplyUpdates(waiting, silent: arguments is not null, restart: true, restartArgs: arguments ?? ["--updated", "none"]);
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
+
     public static string Version { get; } = typeof(Updates).Assembly.GetName().Version!.ToString(3);
     public bool Ready => _ready is not null;
+    public string? ReadyVersion => _ready?.Version.ToString();
 
     public string Status => _manager is null ? Version : _state switch
     {
@@ -97,10 +121,11 @@ public sealed class Updates
     }
 
     /// <summary>Hands the update to the installer, which waits for this process to end. Call as the last thing before exit.</summary>
-    public void ApplyAfterExit(bool restart)
+    /// <param name="arguments">For the new version, from <see cref="Curtain.Show"/>. Without them the updater shows its own window.</param>
+    public void ApplyAfterExit(bool restart, string[]? arguments)
     {
         if (_ready is null) return;
-        try { _manager!.WaitExitThenApplyUpdates(_ready, silent: true, restart: restart); }
+        try { _manager!.WaitExitThenApplyUpdates(_ready, silent: !restart || arguments is not null, restart: restart, restartArgs: arguments); }
         catch (Exception) { /* The next start tries again. */ }
     }
 

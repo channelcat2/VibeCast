@@ -91,6 +91,8 @@ internal static class Dev
                         break;
                     case "webshot": await w.Web.Shot(Path.Combine(Settings.Folder, arg)); break;
                     case "version": Out($"version {Updates.Version}, {w.Updates.Status}"); break;
+                    case "notice": w.Notice.Open(arg); break;
+                    case "noticed": Out($"notice open {w.Notice.IsOpen}"); break;
                     case "restart": w.RestartToUpdate(); return;
                     case "mem": Out($"render tier {RenderCapability.Tier >> 16}, remote session {SystemParameters.IsRemoteSession}, memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
                     case "display":

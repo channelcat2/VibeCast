@@ -12,11 +12,12 @@ public static class Program
     public static void Main()
     {
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Crashed(e.ExceptionObject);
-        VelopackApp.Build().Run(); // First: the installer also starts the app, to set it up or remove it.
+        VelopackApp.Build().SetAutoApplyOnStartup(false).Run(); // First: the installer also starts the app, to set it up or remove it.
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
 #if DEBUG
         if (Dev.Size is { } size)
         {
+            if (Updates.ApplyAtStart(() => MainWindow.StartArea(Settings.Load(), size), false)) return;
             var w = new MainWindow(size) { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.CenterScreen };
             w.Loaded += (_, _) => Dev.Run(w);
             app.Run(w);
@@ -25,6 +26,8 @@ public static class Program
 #endif
         using var single = new Mutex(true, "VibeCast.SingleInstance", out var first);
         if (!first) { ShowOther(); return; }
+        var settings = Settings.Load();
+        if (Updates.ApplyAtStart(() => MainWindow.StartArea(settings, null), settings.Fullscreen)) return;
         app.Run(new MainWindow());
     }
 
@@ -42,6 +45,7 @@ public static class Program
     /// <summary>Says why VibeCast stopped instead of just disappearing. Uses no WPF, which may be what failed.</summary>
     private static void Crashed(object error)
     {
+        Curtain.Leave(); // It would cover the message.
         var file = "";
         try
         {

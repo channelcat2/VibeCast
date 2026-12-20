@@ -438,6 +438,14 @@ public sealed class Launcher : Grid
         OpenSheet(settings, page);
     }
 
+    /// <summary>Leaves a way to update at the top of the page, for whoever chose to do it later.</summary>
+    public void OfferUpdate(Action update)
+    {
+        if (_topChips.Children.Count > 1) return;
+        _topChips.Add("Update now", update, 22).Current = true;
+        Move(_topChips.Children[1], OpacityProperty, 1, 600, from: 0);
+    }
+
     public void ShowMessage(string title, string detail)
     {
         var message = new MessageScreen(title, detail, ("OK", CloseSheet));

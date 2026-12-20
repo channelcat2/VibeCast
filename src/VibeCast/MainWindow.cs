@@ -34,6 +34,10 @@ public sealed class MainWindow : Window, IShell
     private int _turn; // Counts changes of app, so that a slow one gives way to a newer one.
     private readonly OnScreenKeyboard _keyboard;
     private readonly Cec _cec;
+    private readonly UpdateNotice _notice;
+    private readonly System.Windows.Threading.DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private string? _noticed;
+    private long _lastInput;
     private bool _restart;
     private CancellationTokenSource _connecting = new();
 
@@ -53,6 +57,7 @@ public sealed class MainWindow : Window, IShell
     internal Cec Cec => _cec;
     public string CecStatus => _cec.Status;
     public Updates Updates { get; }
+    internal UpdateNotice Notice => _notice;
     public bool Fullscreen { get; private set; }
     /// <summary>The area inside the window frame.</summary>
     public Size ViewSize => new(_root.ActualWidth, _root.ActualHeight);
@@ -83,7 +88,8 @@ public sealed class MainWindow : Window, IShell
         _ui.LayoutTransform = _scale;
         _ui.Visibility = Visibility.Collapsed;
         _home = new Launcher(this, SwitchTo) { LayoutTransform = _scale };
-        Content = _root = new Grid { Children = { _video, _ui, _home, _zoom, _small, _web } };
+        _notice = new UpdateNotice(RestartToUpdate) { LayoutTransform = _scale };
+        Content = _root = new Grid { Children = { _video, _ui, _home, _zoom, _small, _web, _notice } };
         Panel.SetZIndex(_barBox, 1); // Artwork of the page reaches up behind the bar.
         Preview = new Preview(this, _small);
         _small.Clicked += () =>
@@ -97,6 +103,9 @@ public sealed class MainWindow : Window, IShell
         _playback.PictureReady += () => { _video.Visibility = Visibility.Visible; _zoom.Hide(); };
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _web.Active);
+        Updates.Changed += () => _noticeTimer.IsEnabled = Updates.Ready;
+        _noticeTimer.IsEnabled = Updates.Ready;
+        _noticeTimer.Tick += (_, _) => OfferUpdate();
         _escape = new PopupMenu(this);
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
@@ -137,6 +146,7 @@ public sealed class MainWindow : Window, IShell
             Task.Run(ImageLoader.TrimDisk);
         };
         ContentRendered += (_, _) => { if (_atHome && !_playback.Active) _home.Enter(); }; // Not before, or the first frames of the movement are lost.
+        ContentRendered += (_, _) => Dispatcher.BeginInvoke(Curtain.Leave, System.Windows.Threading.DispatcherPriority.Background);
         Closing += async (_, e) =>
         {
             if (_closing) return;
@@ -145,11 +155,17 @@ public sealed class MainWindow : Window, IShell
             e.Cancel = true;
             _closing = true;
             _keyboard.Close();
-            Hide();
+            string[]? updated = null;
+            if (_restart && Updates.ReadyVersion is { } version)
+            {
+                GetWindowRect(Handle, out var r);
+                updated = await Curtain.Show(new Rect(r.L, r.T, r.R - r.L, r.B - r.T), Fullscreen && _devSize is null, version);
+            }
+            if (!_restart || updated is not null) Hide(); // Without the update screen, this one stays up for as long as it can.
             _web.Shutdown();
             Playback.RestoreHdr(Settings);
             await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
-            Updates.ApplyAfterExit(_restart);
+            Updates.ApplyAfterExit(_restart, updated);
             Close();
         };
     }
@@ -164,6 +180,17 @@ public sealed class MainWindow : Window, IShell
         var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         var (w, h) = (size.Width * dpi, size.Height * dpi);
         return new Rect(d.X + (d.Width - w) / 2, d.Y + (d.Height - h) / 2, w, h);
+    }
+
+    /// <summary>Where the window is going to be, in screen pixels, before there is one.</summary>
+    internal static Rect StartArea(Settings s, Size? devSize)
+    {
+        var d = devSize is null ? Displays.Choose(s.Display) : Displays.Choose(null);
+        var all = new Rect(d.X, d.Y, d.Width, d.Height);
+        if (devSize is null && s.Fullscreen) return all;
+        var h = devSize?.Height ?? (s.WindowHeight > 0 ? s.WindowHeight : all.Height * 2 / 3);
+        var w = devSize?.Width ?? (s.WindowWidth > 0 ? s.WindowWidth : h * 16 / 9);
+        return new Rect(all.X + (all.Width - w) / 2, all.Y + (all.Height - h) / 2, w, h);
     }
 
     public void ToggleFullscreen()
@@ -260,6 +287,7 @@ public sealed class MainWindow : Window, IShell
             if (app.HasSimple) list.Add(new(Settings.IsSimple(app.Id) ? $"Full {app.Name} website" : $"Simple {app.Name}", () => ToggleSimple(app)));
             if (HdrItem is { } hdr) list.Add(hdr);
             list.Add(ModeItem);
+            if (Updates.Ready) list.Add(new("Restart to update", RestartToUpdate, Then.Leave));
             list.Add(new("Exit VibeCast", Close, Then.Leave));
             _escape.Open(null, ResumeWeb, list);
             return;
@@ -282,8 +310,23 @@ public sealed class MainWindow : Window, IShell
         _escape.Open(null, () => { }, items);
     }
 
+    /// <summary>Shows the notice once for each version, when nothing plays and nobody has pressed anything for a moment.</summary>
+    private void OfferUpdate()
+    {
+        if (Updates.ReadyVersion is not { } version || version == _noticed) { _noticeTimer.Stop(); return; }
+        if (_closing || _playback.Active || _web.Active || _home.Covering || _escape.IsOpen || _keyboard.IsOpen
+            || WindowState == WindowState.Minimized || Environment.TickCount64 - _lastInput < 3000) return;
+        _noticed = version;
+        _noticeTimer.Stop();
+        Preview.Stop(); // A video window would lie over the card.
+        _home.OfferUpdate(RestartToUpdate);
+        _notice.Open(version);
+        Sounds.Play(Cue.Home);
+    }
+
     public void RestartToUpdate()
     {
+        if (_closing) return;
         _restart = true;
         Close();
     }
@@ -314,6 +357,7 @@ public sealed class MainWindow : Window, IShell
     internal async void SwitchTo(WebApp? app)
     {
         _escape.Close();
+        _notice.Close();
         _keyboard.Close();
         if (app == _web.App && (!_atHome || _playback.Active))
         {
@@ -697,6 +741,7 @@ public sealed class MainWindow : Window, IShell
 
     internal void Dispatch(Nav key)
     {
+        _lastInput = Environment.TickCount64;
         var inMenu = _escape.IsOpen || _keyboard.IsOpen || (!_web.Active && !_home.Covering);
         if (inMenu && key == Nav.Select) Sounds.Play(Cue.Select);
         else if (key == Nav.Escape || (inMenu && key == Nav.Back)) Sounds.Play(Cue.Back);
@@ -704,12 +749,14 @@ public sealed class MainWindow : Window, IShell
         {
             Preview.Stop();
             if (_escape.IsOpen) _escape.Close();
+            else if (_notice.IsOpen) _notice.Close();
             else if (_keyboard.IsOpen) _keyboard.Close();
             else if (_playback.TracksOpen) _playback.OnNav(Nav.Back);
             else OpenEscape();
             return;
         }
         if (_escape.IsOpen) { _escape.OnNav(key); return; }
+        if (_notice.IsOpen) { _notice.OnNav(key); return; }
         if (_keyboard.IsOpen) { _keyboard.OnNav(key); return; }
         if (_home.Covering)
         {
@@ -793,7 +840,7 @@ public sealed class MainWindow : Window, IShell
             if (e.Key == Key.I) _playback.OpenAbout();
             else _playback.ToggleSubtitles();
         }
-        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_web.Active && !_atHome && !_escape.IsOpen && _stack.Count > 0)
+        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_web.Active && !_atHome && !_escape.IsOpen && !_notice.IsOpen && _stack.Count > 0)
         {
             e.Handled = true;
             _stack.Peek().OnLetter((char)('A' + (e.Key - Key.A)));
@@ -817,9 +864,10 @@ public sealed class MainWindow : Window, IShell
 
     protected override void OnPreviewMouseMove(MouseEventArgs e)
     {
-        if (Cursor is null) return;
         var p = e.GetPosition(this);
-        if ((p - _mouse).Length > 4) Cursor = null;
+        if ((p - _mouse).Length <= 4) return;
+        if (Cursor is not null) Cursor = null;
+        _lastInput = Environment.TickCount64;
         _mouse = p;
     }
     private Point _mouse;

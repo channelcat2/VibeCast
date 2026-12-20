@@ -10,7 +10,7 @@ The first start shows a code to enter at [plex.tv/link](https://plex.tv/link).
 
 ### Updates
 
-VibeCast looks for a new release shortly after it starts and every 6 hours, and downloads it when nothing is playing. The new version goes in when you exit. To have it at once, choose **Restart to update** in the Esc menu. **Settings > Version** shows the version and looks for a new one, and **Settings > Automatic updates** turns the automatic part off.
+VibeCast looks for a new release shortly after it starts and every 6 hours, and downloads it when nothing is playing. When it is ready and nobody is pressing anything, a card offers **Update now** or **Later**. A screen with the progress stays up until the new version has opened. After **Later**, the update goes in when you exit, and **Update now** stays at the top of the home page. The Esc menu has **Restart to update**. **Settings > Version** shows the version and looks for a new one, and **Settings > Automatic updates** turns the automatic part off.
 
 Updates come from this repository's GitHub releases, read without an account, so they only work while the repository is public.
 
@@ -112,7 +112,8 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 
 - `src/VibeCast.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
 - `src/VibeCast`: the WPF app. `Launcher` is the home page, `Sounds` makes the menu sounds, `PlexPages` has the Plex pages, `Showcase` the artwork, previews and zoom, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote. For YouTube, `youtube.js` is the browsing screen and `watch.js` the one over a playing video. `tv.js` is the same for the other services, and `twitch.js` and `crunchyroll.js` say what is on it.
-- `src/VibeCast/Updates.cs`: finds, downloads and hands over new versions.
+- `src/VibeCast/Updates.cs`: finds, downloads and hands over new versions. `UpdateNotice` is the card that offers them.
+- `src/VibeCast.Updating`: the progress screen during an update, a small program of its own, because VibeCast is being replaced meanwhile. `Curtain.cs` opens and closes it.
 - `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server.
 - `tools/DemoServer`: runs that stand-in so the app can be tried without Plex. Make its artwork and film with `tools/make_demo_media.py`.
 - `tools/make_icon.py`: draws the app's icon.
