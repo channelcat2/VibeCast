@@ -17,7 +17,7 @@ public sealed class RemoteActions
         (ButtonAction.Home, "VibeCast home"), (ButtonAction.Apps, "Menu with all apps"), (ButtonAction.PlayPause, "Play or pause"),
         (ButtonAction.ScreenOff, "Screen off"), (ButtonAction.Sleep, "PC to sleep"), (ButtonAction.Exit, "Exit VibeCast"), (ButtonAction.Nothing, "Nothing"),
     ];
-    private const int HoldMs = 550, RepeatAfterMs = 400, LongestHoldMs = 20000;
+    private const int HoldMs = 550, RepeatAfterMs = 400, LongestHoldMs = 20000, LongestLouderMs = 4000;
 
     private readonly MainWindow _window;
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Input);
@@ -57,7 +57,7 @@ public sealed class RemoteActions
         if (_dark) { WakeScreen(); return; }
         if (trying || windowsToo || b == RemoteButton.Voice) return;
         SetThreadExecutionState(3); // Windows does not count these as input, and would turn the screen off.
-        if (Volume(b) is { } key) { Tap(key); Hold(b, RepeatAfterMs); return; }
+        if (Volume(b) is { } key) { Turn(b, key); Hold(b, RepeatAfterMs); return; }
         if (Assigned(b) is { } action)
         {
             // Turning the screen off or the PC to sleep needs no window.
@@ -83,11 +83,11 @@ public sealed class RemoteActions
 
     private void OnTimer()
     {
-        if (_held is not { } b || Environment.TickCount64 - _since > LongestHoldMs) { Release(); return; } // The remote may have gone without a word.
-        if (!_heldLong) _timer.Interval = TimeSpan.FromMilliseconds(90);
+        if (_held is not { } b || Environment.TickCount64 - _since > (ForReceiver(b) ? LongestLouderMs : LongestHoldMs)) { Release(); return; } // The remote may have gone without a word.
+        if (!_heldLong) _timer.Interval = TimeSpan.FromMilliseconds(ForReceiver(b) ? 130 : 90);
         _heldLong = true;
         if (b == RemoteButton.Ok) { _timer.Stop(); _window.Dispatch(Nav.Menu); }
-        else if (Volume(b) is { } key) Tap(key);
+        else if (Volume(b) is { } key) { if (b != RemoteButton.Mute || !ForReceiver(b)) Turn(b, key); }
         else if (Map(b) is { } nav) _window.Dispatch(nav);
     }
 
@@ -139,6 +139,16 @@ public sealed class RemoteActions
         _dark = false;
         mouse_event(1, 1, 0, 0, 0); // Only real input lights a screen.
         mouse_event(1, -1, 0, 0, 0);
+    }
+
+    private bool ForReceiver(RemoteButton b) => Volume(b) is not null && _window.Receivers.TakesVolume;
+
+    /// <summary>The volume of the receiver, or else of Windows.</summary>
+    private void Turn(RemoteButton b, byte key)
+    {
+        if (!ForReceiver(b)) Tap(key);
+        else if (b == RemoteButton.Mute) _window.Receivers.ToggleMute();
+        else _window.Receivers.Turn(b == RemoteButton.VolumeUp ? 1 : -1);
     }
 
     private static void Tap(byte key)

@@ -21,7 +21,9 @@ public interface IShell
     RemoteActions RemoteActions { get; }
     VoiceSearch Voice { get; }
     Speech Speech { get; }
-    void ShowRemotes();
+    Receivers Receivers { get; }
+    /// <summary>The settings, at one of their sections.</summary>
+    void ShowSettings(string section);
     Updates Updates { get; }
     void RestartToUpdate();
     void ShowChanges();
@@ -96,7 +98,9 @@ public sealed class PinScreen : Screen
         Paint();
     }
 
-    public async void OnText(string text)
+    public override bool OnText(string text) { Type(text); return true; }
+
+    private async void Type(string text)
     {
         if (_asking || text.Length != 1 || !char.IsAsciiDigit(text[0])) return;
         _pin += text;

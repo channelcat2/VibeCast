@@ -192,7 +192,11 @@ internal static class Dev
                     case "adapter": w.Remotes.Helper.AdapterArrived(); Out("helper " + w.Remotes.Helper.Status); break;
                     case "helperon": w.Remotes.Helper.Pretend(true, arg == "restart"); break; // Only how it looks.
                     case "nearby": w.Remotes.PretendNearby(arg); break;
-                    case "remotes": w.ShowRemotes(); await Task.Delay(500); break;
+                    case "section": w.ShowSettings(arg); await Task.Delay(500); break;
+                    case "volume": Out($"{w.VolumeView.Describe()}, status {w.Receivers.Status}, db {w.Receivers.Volume.Db}"); break;
+                    case "volkey": w.VolumeKeys.OnMessage(0x312, Convert.ToInt32(arg, 16), 0); await Task.Delay(100); break; // volkey:5601 is up, 5602 down, 5603 mute.
+                    case "text": w.Home.Sheet?.OnText(arg); break;
+                    case "remotes": w.ShowSettings("Remotes"); await Task.Delay(500); break;
                     case "rc" or "rcw": // A press of the remote, such as rc:Up or rc:Ok,700. With rcw Windows knows the button too.
                         var button = Enum.Parse<VibeCast.Core.RemoteButton>(arg.Split(',')[0]);
                         w.Remotes.PretendPress(button, true, name == "rcw");
@@ -368,7 +372,7 @@ internal static class Dev
 
     private static void Shot(MainWindow w, string file)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())

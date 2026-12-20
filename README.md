@@ -89,6 +89,15 @@ For the other buttons there is **Settings > Remotes > Make every button work**, 
 - It sets `EtwLogSensitiveData`, `MaxEtwBytes` and `EtwDropLargeEvents` under `HKLM\SYSTEM\CurrentControlSet\Services\BthPort\Parameters`, so that Windows includes the content of Bluetooth messages. Microsoft does not document these settings. **While they are set, any program that runs as administrator can read that content, including what is typed on a Bluetooth keyboard.**
 - Turning it off removes the service and puts the settings back. Windows follows them after the adapter is plugged in again or the PC restarts. If VibeCast is uninstalled, the helper asks to be removed, and otherwise removes itself later.
 
+### Audio receivers
+
+VibeCast can turn the volume of Emotiva processors over the network. It was tried with an XMC-2.
+
+1. Switch the receiver on, and open **Settings > Receivers > Add a receiver**. Choose it once it is found, or enter its address.
+2. The volume and mute buttons of a Chromecast remote now turn the receiver, and so do those of a keyboard while VibeCast is in front. The volume shows at the top of the screen, also when somebody turns the receiver itself. The Esc menu has it as well.
+
+The same page sets how far one press goes and how high VibeCast may turn it, which is 0 dB at first. VibeCast asks the receiver for its volume every 1.5 seconds from UDP port 7002, and looks for receivers from port 7001. Only answers come in, so Windows' firewall needs no change. Another program that controls the receiver from the same PC can be in the way, because the receiver always answers to those ports.
+
 ### The TV's own remote (HDMI-CEC)
 
 PC graphics cards do not pass the TV remote's buttons on, so this needs a [Pulse-Eight USB-CEC adapter](https://www.pulse-eight.com/p/104/usb-hdmi-cec-adapter).
@@ -150,7 +159,7 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 ## How it is built
 
 - `src/VibeCast.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
-- `src/VibeCast`: the WPF app. `Launcher` is the home page, `PopupMenu` the menus and `MenuList` their lines, `SettingsScreen` the settings, `Sounds` makes the menu sounds, `PlexPages` has the Plex pages, `Showcase` the artwork, previews and zoom, `Glide` moves and fades running video as a layer of its own, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `Remotes` pairs Bluetooth remotes and reads their buttons and microphone, `RemoteActions` says what the buttons do, `RemotesScreen` is their page, `RemoteHelper` talks to the helper service, `VoiceSearch` follows what is said and `Speech` turns it into text. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote. For YouTube, `youtube.js` is the browsing screen and `watch.js` the one over a playing video. `common.js` has the logo and the account menu of all of them. `tv.js` is the screen of the other services, and `twitch.js` and `crunchyroll.js` say what is on it.
+- `src/VibeCast`: the WPF app. `Launcher` is the home page, `PopupMenu` the menus and `MenuList` their lines, `SettingsScreen` the settings, where each section is a page of its own, `Sounds` makes the menu sounds, `PlexPages` has the Plex pages, `Showcase` the artwork, previews and zoom, `Glide` moves and fades running video as a layer of its own, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `Remotes` pairs Bluetooth remotes and reads their buttons and microphone, `RemoteActions` says what the buttons do, `RemotesScreen` is their page, `RemoteHelper` talks to the helper service, `Receivers` finds audio receivers and turns their volume, `ReceiversScreen` is their page, `VolumeView` shows the volume, `VoiceSearch` follows what is said and `Speech` turns it into text. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote. For YouTube, `youtube.js` is the browsing screen and `watch.js` the one over a playing video. `common.js` has the logo and the account menu of all of them. `tv.js` is the screen of the other services, and `twitch.js` and `crunchyroll.js` say what is on it.
 - `src/VibeCast/Updates.cs`: finds, downloads and hands over new versions. `UpdateNotice` is the card that offers them.
 - `src/VibeCast.RemoteHelper`: the optional service that reads the button presses Windows drops. `Trace` listens to the Bluetooth driver, `Packets` picks out the remote, `Server` talks to VibeCast and `Setup` installs and removes it.
 - `src/VibeCast.Updating`: the progress screen during an update, a small program of its own, because VibeCast is being replaced meanwhile. `Curtain.cs` opens and closes it.

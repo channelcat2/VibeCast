@@ -66,6 +66,16 @@ public sealed class Settings
     /// <summary>The microphone of a Bluetooth remote. Off until somebody agrees to the download it needs.</summary>
     public bool VoiceSearch { get; set; }
 
+    /// <summary>The audio receivers that were added. See <see cref="VibeCast.Receivers"/>.</summary>
+    public List<Core.ReceiverInfo> Receivers { get; set; } = [];
+    /// <summary>The address of the one in use.</summary>
+    public string? Receiver { get; set; }
+    /// <summary>The volume buttons turn the receiver, and not Windows.</summary>
+    public bool ReceiverVolume { get; set; } = true;
+    /// <summary>In decibels, as is the limit, which VibeCast never goes past.</summary>
+    public double VolumeStep { get; set; } = 1;
+    public double VolumeLimit { get; set; }
+
     public bool Fullscreen { get; set; } = true;
     /// <summary>Size of the window when not full screen, in screen pixels. 0 until it has been used.</summary>
     public int WindowWidth { get; set; }

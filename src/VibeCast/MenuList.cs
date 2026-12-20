@@ -61,6 +61,7 @@ public static class MenuIcons
         Skip = "M4 6L11 12 4 18ZM12.5 6L19.5 12 12.5 18Z", Remote = "M8 3H16V21H8ZM12 6.5V6.51M12 10A1.8 1.8 0 1 0 12 13.6A1.8 1.8 0 1 0 12 10M10.5 17.5H13.5", Mail = "M3 5.5H21V18.5H3ZM3.5 6.5L12 13 20.5 6.5",
         Bell = "M6 16V11A6 6 0 0 1 18 11V16L20 18H4ZM10 21H14", Film = "M4 4H20V20H4ZM8 4V20M16 4V20M4 12H20", Leave = "M14 4H5V20H14M10 12H21M17 8L21 12 17 16",
         Microphone = "M12 3A3 3 0 0 0 9 6V11A3 3 0 0 0 15 11V6A3 3 0 0 0 12 3M5.5 11A6.5 6.5 0 0 0 18.5 11M12 17.5V21", Plus = "M12 5V19M5 12H19",
+        Minus = "M5 12H19", Receiver = "M3 6H21V17H3ZM5.5 17V19.5M18.5 17V19.5M8 9A2.5 2.5 0 1 0 8 14A2.5 2.5 0 1 0 8 9M13.5 10H18M13.5 13H18",
         Logo = "M6.9 12.4L12 20 17.1 12.4M7.24 8.22A12.7 12.7 0 0 1 16.76 8.22M6.01 5.16A16 16 0 0 1 17.99 5.16";
 
     public static Path Draw(string data, double size, Brush colour, double thickness = 2) => new()
@@ -87,6 +88,11 @@ public sealed class MenuList : Canvas
     private readonly TranslateTransform _pillMove = new(), _scroll = new();
     private bool _active = true;
     private double _scrolled;
+
+    /// <summary>How much of the highlight stays while the focus is elsewhere on the page.</summary>
+    public double RestOpacity { get; init; }
+    /// <summary>The highlight follows the pointer. Otherwise it takes a click.</summary>
+    public bool FollowsPointer { get; init; } = true;
 
     public int Index { get; private set; }
     public double ContentHeight { get; private set; }
@@ -135,7 +141,7 @@ public sealed class MenuList : Canvas
         {
             if (_active == value) return;
             _active = value;
-            Ui.Animate(_pill, OpacityProperty, value ? 1 : 0, 140);
+            Ui.Animate(_pill, OpacityProperty, value ? 1 : RestOpacity, 140);
             Paint();
         }
     }
@@ -155,6 +161,7 @@ public sealed class MenuList : Canvas
             {
                 row.Box.MouseMove += (_, _) =>
                 {
+                    if (!FollowsPointer) return;
                     Pointed?.Invoke();
                     if (_rows.IndexOf(row) is var i && i >= 0 && i != Index) Focus(i, scroll: false);
                 };

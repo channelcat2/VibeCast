@@ -506,8 +506,9 @@ public sealed class Launcher : Grid
     // ---- Settings and messages, over the page ----
 
     public void OpenSettings() => OpenPage("Settings", new SettingsScreen(_shell));
-    /// <summary>Back leads to the settings, which this is a part of.</summary>
-    public void OpenRemotes() => OpenPage("Remotes", new RemotesScreen(_shell));
+    public void OpenSettings(string section) => OpenPage("Settings", new SettingsScreen(_shell).At(section));
+    /// <summary>The settings or a message, while they lie over the page.</summary>
+    public Screen? Sheet => _sheet;
 
     private void OpenPage(string name, Screen settings)
     {
@@ -574,7 +575,7 @@ public sealed class Launcher : Grid
         if (_sheet is { } sheet)
         {
             if (sheet.OnNav(key)) return true;
-            if (key == Nav.Back) { if (sheet is RemotesScreen) OpenPage("Settings", new SettingsScreen(_shell).At("Remotes")); else CloseSheet(); }
+            if (key == Nav.Back) CloseSheet();
             return key != Nav.Menu;
         }
         switch (_area)

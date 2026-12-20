@@ -10,8 +10,6 @@ namespace VibeCast;
 /// <summary>The remotes that are paired, a way to add one, what their buttons do, and a drawing that lights up as they are pressed.</summary>
 public sealed class RemotesScreen : Screen
 {
-    private const double Side = 70, ListWidth = 860, Between = 60;
-
     private readonly IShell _shell;
     private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly RemoteDrawing _drawing = new();
@@ -33,7 +31,7 @@ public sealed class RemotesScreen : Screen
         _detail.Child = new DockPanel { Children = { _drawing, text } };
         Children.Add(_list);
         Children.Add(_detail);
-        SizeChanged += (_, e) => Arrange(e.NewSize);
+        SizeChanged += (_, e) => SettingsScreen.Split(_list, _detail, e.NewSize);
         _list.Highlighted += _ => Explain();
         _list.Pointed += () => { if (!_list.Active) shell.FocusContent(); };
         _list.Chosen += item => { item.Do(); if (item.Then == Then.Stay) _list.Refresh(); };
@@ -44,14 +42,6 @@ public sealed class RemotesScreen : Screen
         shell.Speech.Changed += _list.Refresh;
         _tryEnds.Tick += (_, _) => Try(false);
         Fill(1);
-    }
-
-    private void Arrange(Size size)
-    {
-        _list.Width = Math.Max(400, Math.Min(ListWidth, size.Width - 2 * Side - Between - 480));
-        _list.Margin = new Thickness(Side, 10, 0, 24);
-        _detail.Margin = new Thickness(Side + _list.Width + Between, 64, 0, 0);
-        _detail.Width = Math.Clamp(size.Width - _detail.Margin.Left - Side, 200, 760);
     }
 
     // ---- The list ----
@@ -87,7 +77,7 @@ public sealed class RemotesScreen : Screen
             yield return MenuItem.Heading("Microphone");
             yield return new("Voice search", () => SetVoice(!s.VoiceSearch), Then.Stay)
             {
-                Icon = MenuIcons.Microphone, On = () => s.VoiceSearch, Adjust = _ => SetVoice(!s.VoiceSearch), Value = () => s.VoiceSearch && !_shell.Speech.Ready ? _shell.Speech.Status : "",
+                Icon = MenuIcons.Microphone, On = () => s.VoiceSearch, Value = () => s.VoiceSearch && !_shell.Speech.Ready ? _shell.Speech.Status : "",
                 Help = "Hold the microphone button and say a title, or “open Netflix”, “pause”, “cats on YouTube”. What you say is understood on this PC and never sent anywhere. "
                     + "Turning it on downloads 190 MB once. It understands English.",
             };
@@ -102,7 +92,7 @@ public sealed class RemotesScreen : Screen
         ? "No button has arrived from it yet. If pressing some changes nothing here, turn on “Make every button work”." : "It wakes up when you press a button.";
 
     private MenuItem Choice(string name, string icon, Func<ButtonAction> get, Action<ButtonAction> set) => Pick(name, icon, RemoteActions.Choices, get, set,
-        "Left and Right change what it does, and OK shows all the choices.");
+        "Press OK to choose what it does.");
 
     private MenuItem Pick<T>(string name, string icon, List<(T Value, string Name)> all, Func<T> get, Action<T> set, string help) where T : notnull
     {
@@ -110,7 +100,7 @@ public sealed class RemotesScreen : Screen
         void Set(int i) { set(all[i].Value); Save(); }
         return new(name, () => _shell.ShowMenu(null, () => all.Select((a, i) => new MenuItem(a.Name, () => { Set(i); _list.Refresh(); }, Current: i == At()) { Radio = true }), name), Then.Open)
         {
-            Icon = icon, Value = () => At() is >= 0 and var i ? all[i].Name : "", Adjust = by => Set((At() + by + all.Count) % all.Count), Help = help,
+            Icon = icon, Value = () => At() is >= 0 and var i ? all[i].Name : "", Help = help,
         };
     }
 
@@ -304,6 +294,7 @@ public sealed class RemotesScreen : Screen
     // ---- The page ----
 
     public override void OnShown() => _list.Arrive(-40, 40);
+    public override void OnHidden() { if (_adding) StopAdding(); if (Trying) Try(false); }
     public override void SetActive(bool active) => _list.Active = active;
 
     private bool _closed;
@@ -325,7 +316,7 @@ public sealed class RemotesScreen : Screen
         // A button Windows passes on by itself comes right with the press that was counted already. Anything else is a keyboard.
         if (Trying) { if (key is Nav.Back or Nav.Escape && Environment.TickCount64 - _pressed > 600) Try(false); return true; }
         if (_adding && key == Nav.Back) { StopAdding(); return true; }
-        return _list.OnNav(key) || key is Nav.Left or Nav.Right;
+        return key is not (Nav.PageUp or Nav.PageDown) && _list.OnNav(key); // Those go to the next section.
     }
 }
 

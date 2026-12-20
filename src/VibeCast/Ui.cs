@@ -19,6 +19,10 @@ public abstract class Screen : Grid
     public abstract bool OnNav(Nav key);
     public virtual void OnShown() { }
     public virtual void OnLetter(char c) { }
+    /// <summary>Digits and other characters from a real keyboard. True when the page has a use for them.</summary>
+    public virtual bool OnText(string text) => false;
+    /// <summary>Another section of the settings takes its place. It may come back.</summary>
+    public virtual void OnHidden() { }
     /// <summary>Called with false while the top bar has the focus.</summary>
     public virtual void SetActive(bool active) { }
     /// <summary>Where the title in focus has its picture on this page, and that picture. Films grow out of it and shrink back into it.</summary>

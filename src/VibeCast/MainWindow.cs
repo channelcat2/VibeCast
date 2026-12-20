@@ -40,6 +40,8 @@ public sealed class MainWindow : Window, IShell
     private readonly OnScreenKeyboard _keyboard;
     private readonly Cec _cec;
     private readonly Remotes _remotes = new();
+    private readonly VolumeView _volume;
+    private readonly VolumeKeys _volumeKeys;
     private readonly UpdateNotice _notice;
     private readonly ChangesPage _changes;
     private List<VersionChanges> _brought = []; // What the update that was just put in brought, until it has been shown.
@@ -67,6 +69,9 @@ public sealed class MainWindow : Window, IShell
     internal Cec Cec => _cec;
     public string CecStatus => _cec.Status;
     public Remotes Remotes => _remotes;
+    public Receivers Receivers { get; }
+    internal VolumeView VolumeView => _volume;
+    internal VolumeKeys VolumeKeys => _volumeKeys;
     public RemoteActions RemoteActions { get; }
     public VoiceSearch Voice { get; }
     public Speech Speech { get; }
@@ -144,6 +149,12 @@ public sealed class MainWindow : Window, IShell
         _keyboard.Closed += _web.FocusPage;
         _web.MayFocus = () => !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen;
         Speech = new Speech(_http);
+        Receivers = new Receivers(Settings) { Resting = () => WindowState == WindowState.Minimized };
+        Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
+        _volume = new VolumeView(this, Receivers);
+        _volumeKeys = new VolumeKeys(Receivers, () => _closing || RemoteActions!.Trying);
+        Application.Current.Activated += (_, _) => HoldVolumeKeys();
+        Application.Current.Deactivated += (_, _) => HoldVolumeKeys(false);
         RemoteActions = new RemoteActions(this, _remotes);
         Voice = new VoiceSearch(this, _remotes, RemoteActions, Speech);
         _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
@@ -190,6 +201,7 @@ public sealed class MainWindow : Window, IShell
                 _remotes.Start(Handle);
                 if (Settings.VoiceSearch) Speech.Fetch();
             }
+            Receivers.Start();
             Task.Run(ImageLoader.TrimDisk);
         };
         ContentRendered += async (_, _) => // Not before, or the first frames of the movement are lost.
@@ -209,6 +221,9 @@ public sealed class MainWindow : Window, IShell
             e.Cancel = true;
             _closing = true;
             Voice.Cancel();
+            HoldVolumeKeys(false);
+            _volume.Close();
+            Receivers.Stop();
             _remotes.Shutdown();
             _keyboard.Close();
             string[]? updated = null;
@@ -315,7 +330,24 @@ public sealed class MainWindow : Window, IShell
         _escape.Reposition();
         _keyboard.Reposition();
         Voice.Reposition();
+        _volume.Reposition();
     }
+
+    // ---- The volume of the receiver ----
+
+    /// <summary>Takes the volume keys while VibeCast is in front. Never in a scripted check, which would take them from whoever uses the PC.</summary>
+    private void HoldVolumeKeys(bool? front = null)
+    {
+        if (_devSize is null) _volumeKeys.Hold(Handle, !_closing && (front ?? InFront));
+    }
+
+    private static bool InFront => GetWindowThreadProcessId(GetForegroundWindow(), out var id) != 0 && id == Environment.ProcessId;
+    [DllImport("user32")] private static extern nint GetForegroundWindow();
+    [DllImport("user32")] private static extern uint GetWindowThreadProcessId(nint window, out int process);
+
+    /// <summary>For remotes without volume buttons, and to see where it is.</summary>
+    private IEnumerable<MenuItem> VolumeItem => Receivers.Current is null ? [] :
+        [new("Volume", Receivers.ToggleMute, Then.Stay) { Icon = MenuIcons.Sound, Value = () => Receivers.Status, Adjust = Receivers.Turn, Help = "Left and Right turn the receiver down and up. OK mutes it." }];
 
     /// <summary>A point in the window as a place for another window.</summary>
     public Point PointAt(double x, double y)
@@ -357,6 +389,7 @@ public sealed class MainWindow : Window, IShell
         yield return new("Resume", () => { }) { Icon = MenuIcons.Play, Help = $"Back to {app.Name}, where you left it." };
         yield return new($"{app.Name} home", _web.GoHome) { Icon = MenuIcons.Home, Help = $"The first page of {app.Name}." };
         yield return new("Reload the page", _web.Reload) { Icon = MenuIcons.Reload, Help = "Helps when a page is stuck or looks wrong." };
+        foreach (var item in VolumeItem) yield return item;
         if (app.HasSimple)
             yield return new("Simple screen", () => ToggleSimple(app)) { Icon = MenuIcons.Rows, On = () => Settings.IsSimple(app.Id), Help = $"Large pictures made for a remote. Off shows {app.Name}'s own website." };
         if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
@@ -376,6 +409,7 @@ public sealed class MainWindow : Window, IShell
         var plex = !_atHome && _bar.Children.Count > 0 && _connected;
         if (plex) yield return new("Plex home", ((Chip)_bar.Children[0]).Activate) { Icon = MenuIcons.Home, Help = "What to go on watching, and what is new." };
         if (plex || _atHome) yield return new("Settings", plex ? _settingsChip!.Activate : _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
+        foreach (var item in VolumeItem) yield return item;
         yield return ModeItem;
         foreach (var item in EndItems) yield return item;
     }
@@ -415,6 +449,7 @@ public sealed class MainWindow : Window, IShell
     {
         yield return !playing ? new("Resume", () => _playback.SetPaused(false)) { Icon = MenuIcons.Play }
             : new(_playback.Paused ? "Play" : "Pause", () => _playback.SetPaused(!_playback.Paused)) { Icon = _playback.Paused ? MenuIcons.Play : MenuIcons.Pause };
+        foreach (var item in VolumeItem) yield return item;
         if (_playback.Started)
         {
             if (_playback.SubtitleChoices().Count > 0) yield return Tracks("Subtitles", MenuIcons.Subtitles, _playback.SubtitleChoices, "S on a keyboard turns them on and off.");
@@ -913,7 +948,7 @@ public sealed class MainWindow : Window, IShell
     }
 
     public void FocusContent() => FocusBar(false);
-    public void SettingsChanged() { if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
+    public void SettingsChanged() { HoldVolumeKeys(); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
 
     public List<(string Id, string Name)> AudioDevices()
     {
@@ -1141,10 +1176,10 @@ public sealed class MainWindow : Window, IShell
         return null;
     }
 
-    public void ShowRemotes()
+    public void ShowSettings(string section)
     {
-        if (_atHome) _home.OpenRemotes();
-        else Open(new RemotesScreen(this));
+        if (_atHome) _home.OpenSettings(section);
+        else Open(new SettingsScreen(this).At(section));
     }
 
     public void ShowSettings()
@@ -1292,7 +1327,7 @@ public sealed class MainWindow : Window, IShell
     protected override void OnPreviewTextInput(TextCompositionEventArgs e)
     {
         if (e.Text.Length == 0 || char.IsControl(e.Text[0])) return;
-        if (PagesVisible && !_escape.IsOpen && _stack.Count > 0 && _stack.Peek() is PinScreen pin) { e.Handled = true; pin.OnText(e.Text); return; }
+        if (!_escape.IsOpen && !_playback.Active && (_atHome ? _home.Sheet : PagesVisible && _stack.Count > 0 ? _stack.Peek() : null)?.OnText(e.Text) == true) { e.Handled = true; return; }
         if (!_keyboard.IsOpen) return;
         e.Handled = true;
         _keyboard.OnText(e.Text);
@@ -1322,6 +1357,7 @@ public sealed class MainWindow : Window, IShell
         if (msg == 0xFF) { _remotes.OnInput(l); return 0; }
         if (msg == 0x219) _remotes.DevicesChanged();
         if (msg == 0x219 || (msg == 0x218 && w == 0x12)) { if (_devSize is null && !_closing) _cec.Refresh(Settings.CecInput, 2000); }
+        if (_volumeKeys.OnMessage(msg, w, l)) { handled = true; return 1; }
         if (msg != 0x319) return 0;
         // Media and TV remote buttons, whatever device they come from.
         if (RemoteActions.Trying) { handled = true; return 1; }

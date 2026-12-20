@@ -1,20 +1,122 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 
 namespace VibeCast;
 
 /// <summary>
-/// The settings, in groups, with an explanation of the highlighted one beside them. Left and Right change a setting at once.
-/// OK turns a switch, or shows all the choices. The page buttons go from group to group.
+/// The settings. At the left is the list of sections, and beside it the one that is highlighted there. Right or OK goes into a section, and
+/// Left or Back returns to the list. The page buttons go from section to section.
 /// </summary>
 public sealed class SettingsScreen : Screen
 {
-    private const double Side = 70, Groups = 250, ListWidth = 860, Between = 46;
+    public const double Side = 70;
+    private const double Sections = 270, Between = 46;
 
+    private readonly IShell _shell;
+    private readonly List<(string Name, string Icon, Func<Screen> Make)> _sections;
+    private readonly Dictionary<int, Screen> _pages = [];
+    private readonly MenuList _side = new(62, 24) { RestOpacity = 0.22, FollowsPointer = false, Active = false, HorizontalAlignment = HorizontalAlignment.Left };
+    private Screen? _page;
+    private bool _active, _inside;
+
+    public SettingsScreen(IShell shell)
+    {
+        _shell = shell;
+        var all = OptionsPage.Build(shell);
+        Func<Screen> Options(string group) => () => new OptionsPage(shell, all.Where(o => o.Group == group).ToList());
+        _sections =
+        [
+            ("Picture", MenuIcons.Sun, Options("Picture")), ("Sound", MenuIcons.Sound, Options("Sound")), ("Receivers", MenuIcons.Receiver, () => new ReceiversScreen(shell)),
+            ("Remotes", MenuIcons.Remote, () => new RemotesScreen(shell)), ("Playback", MenuIcons.Play, Options("Playback")), ("Apps", MenuIcons.Rows, Options("Apps")), ("VibeCast", MenuIcons.Logo, Options("VibeCast")),
+        ];
+        _side.Highlighted += _ => Show(_side.Index);
+        _side.Chosen += _ => { shell.FocusContent(); Enter(true); };
+        _side.Margin = new Thickness(Side, 64, 0, 24);
+        Children.Add(_side);
+        SizeChanged += (_, e) => Arrange(e.NewSize.Width);
+        _side.Fill(_sections.Select(s => new MenuItem(s.Name, () => { }, Then.Stay) { Icon = s.Icon }), 0);
+    }
+
+    /// <summary>Starts in this section.</summary>
+    public SettingsScreen At(string section)
+    {
+        _side.Focus(Math.Max(0, _sections.FindIndex(s => s.Name == section)), moving: false);
+        Enter(true);
+        return this;
+    }
+
+    private void Arrange(double width)
+    {
+        _side.Width = width < 1500 ? 220 : Sections;
+        foreach (var p in _pages.Values) p.Margin = new Thickness(Side + _side.Width + Between, 0, 0, 0);
+    }
+
+    /// <summary>Puts a list and its explanation beside each other, in what is left of the page.</summary>
+    internal static void Split(MenuList list, FrameworkElement detail, Size size)
+    {
+        list.Width = Math.Max(360, Math.Min(760, (size.Width - Side - Between) * 0.54));
+        list.Margin = new Thickness(0, 10, 0, 24);
+        detail.Margin = new Thickness(list.Width + Between, 64, 0, 0);
+        detail.Width = Math.Clamp(size.Width - detail.Margin.Left - Side, 200, 760);
+    }
+
+    private void Show(int index)
+    {
+        if (!_pages.TryGetValue(index, out var page))
+        {
+            _pages[index] = page = _sections[index].Make();
+            page.Visibility = Visibility.Collapsed;
+            page.PreviewMouseMove += (_, _) => { if (!_inside && !Pointer.Hidden) Enter(true); };
+            Children.Add(page);
+            if (ActualWidth > 0) Arrange(ActualWidth);
+        }
+        if (page == _page) return;
+        if (_page is { } before)
+        {
+            before.Visibility = Visibility.Collapsed;
+            before.SetActive(false);
+            before.OnHidden();
+        }
+        _page = page;
+        page.Visibility = Visibility.Visible;
+        page.SetActive(_active && _inside);
+        Ui.Animate(page, OpacityProperty, 1, 200, 0);
+        page.OnShown();
+    }
+
+    /// <summary>Moves the focus into the section, or back to the list of them.</summary>
+    private void Enter(bool inside)
+    {
+        _inside = inside;
+        _side.Active = _active && !inside;
+        _page?.SetActive(_active && inside);
+    }
+
+    public override void SetActive(bool active) { _active = active; Enter(_inside); }
+    public override void OnShown() { _side.Arrive(-40, 0); _page?.OnShown(); }
+    public override bool OnText(string text) => _inside && _page?.OnText(text) == true;
+    public override void Close() { foreach (var p in _pages.Values) p.Close(); }
+
+    public override bool OnNav(Nav key)
+    {
+        if (_inside)
+        {
+            if (_page!.OnNav(key)) return true;
+            if (key is Nav.Left or Nav.Back) { Enter(false); Sounds.Play(Cue.Move); return true; }
+            if (key is Nav.Right) return true;
+        }
+        else if (key == Nav.Right) { Enter(true); Sounds.Play(Cue.Move); return true; }
+        if (key is Nav.PageUp or Nav.PageDown) { _side.OnNav(key == Nav.PageUp ? Nav.Up : Nav.Down); return true; }
+        return !_inside && _side.OnNav(key);
+    }
+}
+
+/// <summary>The settings of one section, with an explanation of the highlighted one beside them. OK turns a switch, or shows all the choices.</summary>
+internal sealed class OptionsPage : Screen
+{
     /// <summary>One setting. It is a switch, a choice from a list, or a button.</summary>
-    private sealed record Option(string Group, string Icon, string Name, Func<string> Help)
+    internal sealed record Option(string Group, string Icon, string Name, Func<string> Help)
     {
         public Func<bool>? On { get; init; }
         public Func<string>? Value { get; init; }
@@ -27,14 +129,8 @@ public sealed class SettingsScreen : Screen
     }
 
     private readonly IShell _shell;
-    private readonly List<Option> _options;
     private readonly Dictionary<MenuItem, Option> _byItem = new(ReferenceEqualityComparer.Instance);
-    private readonly MenuList _list = new(62, 24) { Active = false };
-    private readonly StackPanel _groups = new() { Width = Groups, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-    private readonly List<(string Name, int First, TextBlock Text)> _groupNames = [];
-    private readonly Border _mark = new() { Width = 5, Height = 30, CornerRadius = new CornerRadius(2.5), Background = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-    private readonly TranslateTransform _markMove = new();
-    private readonly Grid _groupBox;
+    private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Border _detail = new()
     {
         CornerRadius = new CornerRadius(26), Background = Ui.Panel, Padding = new Thickness(34, 32, 34, 32), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
@@ -42,28 +138,9 @@ public sealed class SettingsScreen : Screen
     private Option? _shown;
     private string? _updateHelp;
 
-    public SettingsScreen(IShell shell)
+    public OptionsPage(IShell shell, List<Option> options)
     {
         _shell = shell;
-        _options = Build(shell);
-
-        var items = new List<MenuItem>();
-        foreach (var group in _options.GroupBy(o => o.Group))
-        {
-            var name = Ui.Label(group.Key, 23, Ui.Dim, true);
-            name.Height = 50;
-            name.Cursor = Cursors.Hand;
-            var first = items.Count;
-            name.MouseLeftButtonUp += (_, _) => { shell.FocusContent(); _list.Focus(first); };
-            _groupNames.Add((group.Key, first, name));
-            _groups.Children.Add(name.Margin(24, 0, 0, 0));
-            items.Add(MenuItem.Heading(group.Key));
-            foreach (var o in group) items.Add(Line(o));
-        }
-        _mark.RenderTransform = _markMove;
-        _groupBox = new Grid { Children = { _mark, _groups }, Margin = new Thickness(Side, 54, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-        _list.HorizontalAlignment = HorizontalAlignment.Left;
-        _list.Width = ListWidth;
         _list.Highlighted += item => { if (_byItem.TryGetValue(item, out var o)) Explain(o); };
         _list.Pointed += () => { if (!_list.Active) shell.FocusContent(); };
         _list.Chosen += item =>
@@ -72,13 +149,11 @@ public sealed class SettingsScreen : Screen
             item.Do();
             _list.Refresh();
         };
-        Children.Add(_groupBox);
         Children.Add(_list);
         Children.Add(_detail);
-        SizeChanged += (_, e) => Arrange(e.NewSize);
-        _list.Fill(items, 1);
+        SizeChanged += (_, e) => SettingsScreen.Split(_list, _detail, e.NewSize);
+        _list.Fill([MenuItem.Heading(options[0].Group), .. options.Select(Line)], 1);
         shell.Updates.Changed += Updated;
-        shell.Remotes.Changed += _list.Refresh;
     }
 
     /// <summary>While an update arrives this comes several times a second, so the explanation is only drawn again when it changed.</summary>
@@ -88,33 +163,11 @@ public sealed class SettingsScreen : Screen
         else _list.Refresh();
     }
 
-    /// <summary>Starts at this setting.</summary>
-    public SettingsScreen At(string name)
-    {
-        for (var i = 0; i < _list.Count; i++) if (_list[i].Label == name) _list.Focus(i, moving: false);
-        return this;
-    }
-
-    /// <summary>On a narrow screen the groups make way, and then the explanation gets smaller.</summary>
-    private void Arrange(Size size)
-    {
-        var groups = size.Width >= 1700;
-        _groupBox.Visibility = groups ? Visibility.Visible : Visibility.Collapsed;
-        var left = Side + (groups ? Groups : 0);
-        var width = Math.Min(ListWidth, size.Width - left - Side - 360 - Between);
-        _list.Width = Math.Max(400, width);
-        _list.Margin = new Thickness(left, 10, 0, 24);
-        _detail.Margin = new Thickness(left + _list.Width + Between, 64, 0, 0);
-        _detail.Width = Math.Clamp(size.Width - _detail.Margin.Left - Side, 200, 640);
-    }
-
     private MenuItem Line(Option o)
     {
-        MenuItem item;
-        if (o.On is { } on) item = new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, On = on, Adjust = _ => o.Do!() };
-        else if (o.Choices is { } choices)
-            item = new(o.Name, () => { }, Then.Open) { Icon = o.Icon, Value = () => Now(o), Adjust = by => { var n = choices().Count; o.Pick!((o.At!() + by + n) % n); } };
-        else item = new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, Value = o.Value, Progress = o.Progress };
+        MenuItem item = o.On is { } on ? new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, On = on }
+            : o.Choices is not null ? new(o.Name, () => { }, Then.Open) { Icon = o.Icon, Value = () => Now(o) }
+            : new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, Value = o.Value, Progress = o.Progress };
         _byItem[item] = o;
         return item;
     }
@@ -132,10 +185,6 @@ public sealed class SettingsScreen : Screen
 
     private void Explain(Option o)
     {
-        var group = _groupNames.FindIndex(g => g.Name == o.Group);
-        Ui.Animate(_markMove, TranslateTransform.YProperty, group * 50 + 2, 220);
-        for (var i = 0; i < _groupNames.Count; i++) _groupNames[i].Text.Foreground = i == group ? Ui.Text : Ui.Dim;
-
         var fresh = o != _shown;
         _shown = o;
         var icon = MenuIcons.Draw(o.Icon, 38, Ui.Accent);
@@ -171,22 +220,16 @@ public sealed class SettingsScreen : Screen
     }
     private static readonly Brush Tint = new SolidColorBrush(Color.FromArgb(0x26, 0xE5, 0xA0, 0x0D));
 
-    // ---- The remote ----
+    // ---- The page ----
 
     public override void OnShown() => _list.Arrive(-40, 40);
     public override void SetActive(bool active) => _list.Active = active;
-    public override void Close()
-    {
-        _shell.Updates.Changed -= Updated;
-        _shell.Remotes.Changed -= _list.Refresh;
-    }
-
-    /// <summary>Left and Right never leave the list, so a press too many does nothing.</summary>
-    public override bool OnNav(Nav key) => _list.OnNav(key) || key is Nav.Left or Nav.Right;
+    public override void Close() => _shell.Updates.Changed -= Updated;
+    public override bool OnNav(Nav key) => key is not (Nav.PageUp or Nav.PageDown) && _list.OnNav(key);
 
     // ---- The settings themselves ----
 
-    private static List<Option> Build(IShell shell)
+    internal static List<Option> Build(IShell shell)
     {
         var s = shell.Settings;
         var devices = shell.AudioDevices();
@@ -209,7 +252,7 @@ public sealed class SettingsScreen : Screen
                 displays.Select(d => (d.Device, $"{d.Name} ({d.Width}×{d.Height})")).ToList(), () => Displays.Choose(s.Display).Device, v => s.Display = v),
 
             Pick(sound, MenuIcons.Surround, "Dolby Atmos and surround", "Sends Dolby and DTS sound untouched to a TV, soundbar or receiver over HDMI. Choose that for Atmos. "
-                + "Decode on this PC for headphones, a DAC or PC speakers. While sound goes to a receiver, set the volume there.",
+                + "Decode on this PC for headphones, a DAC or PC speakers. While sound goes to a receiver, its own volume counts. Add it under Receivers to turn it from here.",
                 [(false, "Decode on this PC"), (true, "Send to receiver")], () => s.Passthrough, v => s.Passthrough = v),
             Pick(sound, MenuIcons.Sound, "Sound output", "Where the sound goes. For Atmos, choose the HDMI output your TV or receiver is on.",
                 devices, () => s.AudioDevice ?? "", v => s.AudioDevice = v.Length > 0 ? v : null),
@@ -231,8 +274,6 @@ public sealed class SettingsScreen : Screen
             new(apps, MenuIcons.Mail, "Sign-in email", () => "The address you last signed in with, offered as one button when you sign in to another service. It stays on this PC, encrypted. Passwords are never kept. Choose it to forget the address.")
                 { Value = () => Settings.Unprotect(s.ProtectedEmail) ?? "None yet", Do = Saved(() => s.ProtectedEmail = null) },
 
-            new(general, MenuIcons.Remote, "Remotes", () => "Add the remote of a Chromecast or Google TV, choose what its buttons do, and turn on voice search. The TV's own remote (HDMI-CEC) is there too.")
-                { Value = () => shell.Remotes.All switch { [] => "Add one", [var one] => one.Name, var all => $"{all.Count} remotes" }, Do = shell.ShowRemotes },
             Switch(general, MenuIcons.Update, "Automatic updates", "Fetches new versions of VibeCast when nothing is playing, and puts them in when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
                 { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = () => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(); } },

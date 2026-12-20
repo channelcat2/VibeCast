@@ -3,6 +3,11 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Add an Emotiva receiver such as the XMC-2 under Settings > Receivers. VibeCast finds it on your network
+- The volume and mute buttons of your remote or keyboard then turn the receiver, and its volume shows on the screen
+- The Esc menu has the receiver's volume too, for remotes without volume buttons
+- Settings has a list of sections at the left, with Remotes and Receivers in it. Right or OK goes in, Left or Back returns
+- Left and Right no longer change a setting by accident. OK does
 
 ## 0.1.34
 - Getting a new version shows megabytes and a moving bar all the way, and no longer sits at 70%
