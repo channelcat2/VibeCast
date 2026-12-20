@@ -534,7 +534,7 @@ public sealed class Launcher : Grid
         OpenSheet(message, message);
     }
 
-    private void OpenSheet(Screen screen, UIElement content)
+    private async void OpenSheet(Screen screen, UIElement content)
     {
         CloseSheet();
         _sheet = screen;
@@ -545,7 +545,11 @@ public sealed class Launcher : Grid
         content.RenderTransform = up;
         Move(up, TranslateTransform.YProperty, 0, 320, from: 70);
         Move(_sheetBox, OpacityProperty, 1, 240, from: 0);
-        Drift(false); // Nobody sees the background now.
+        Drift(false);
+        await Task.Delay(260);
+        if (_sheet != screen) return;
+        foreach (var a in _art) // Covered by now, so the slow zoom may as well be over.
+            foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) ((ScaleTransform)a.RenderTransform).BeginAnimation(p, null);
     }
 
     private void CloseSheet()

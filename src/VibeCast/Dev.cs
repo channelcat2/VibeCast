@@ -168,7 +168,7 @@ internal static class Dev
                         GetWindowRect(new WindowInteropHelper(w).Handle, out var now);
                         SetWindowPos(new WindowInteropHelper(w).Handle, -1, 3 - (now.R - now.L), 3 - (now.B - now.T), 0, 0, 0x11);
                         // Deaf to the mouse and the keyboard of whoever is using the PC.
-                        SetWindowLongPtrW(new WindowInteropHelper(w).Handle, -20, GetWindowLongPtrW(new WindowInteropHelper(w).Handle, -20) | 0x08000000 | 0x80000 | 0x20);
+                        EnableWindow(new WindowInteropHelper(w).Handle, false);
                         await Task.Delay(300);
                         break;
                     case "meter":
@@ -361,8 +361,7 @@ internal static class Dev
     }
 
     [DllImport("user32")] private static extern bool SetWindowPos(nint h, nint after, int x, int y, int cx, int cy, uint flags);
-    [DllImport("user32")] private static extern nint GetWindowLongPtrW(nint h, int index);
-    [DllImport("user32")] private static extern nint SetWindowLongPtrW(nint h, int index, nint value);
+    [DllImport("user32")] private static extern bool EnableWindow(nint h, bool on);
     private struct LastInput { public uint Size, Time; }
     [DllImport("user32")] private static extern bool GetLastInputInfo(ref LastInput i);
     [DllImport("user32")] private static extern nint GetForegroundWindow();
