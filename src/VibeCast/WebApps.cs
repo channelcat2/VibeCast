@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -263,8 +264,21 @@ public sealed class WebHost : Grid
         }
     }
 
-    public void FocusPage()
+    /// <summary>Whether the page may have the keyboard now, as opposed to a menu over it.</summary>
+    public Func<bool> MayFocus { get; set; } = () => true;
+    private bool _waiting;
+
+    public async void FocusPage()
     {
+        if (_waiting) return;
+        if (Keyboard.IsKeyDown(Key.Escape))
+        {
+            // The Esc that closed a menu is still down. The browser would take its release as leaving full screen.
+            _waiting = true;
+            while (Keyboard.IsKeyDown(Key.Escape)) await Task.Delay(15);
+            _waiting = false;
+            if (!MayFocus()) return;
+        }
         if (View is { CoreWebView2: not null } v && Window.GetWindow(this) is { IsActive: true }) v.Focus();
     }
 

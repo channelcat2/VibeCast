@@ -352,7 +352,7 @@
   // ---- The preview ----
 
   const previewSite = 'https://vibecast-preview.example';
-  let frame, ready = false, wanted = null, playing = false, seconds = 0, state = -1, loaded = '', timer, held = false, last, lit = 0;
+  let frame, ready = false, wanted = null, playing = false, seconds = 0, state = -1, loaded = '', timer, held = false, last, lit = 0, fading, sound = '';
   const command = (func, ...args) => { if (ready) frame.contentWindow?.postMessage({ func, args }, previewSite); };
 
   /** Lays the stage over the chosen card, or over everything. It is always drawn at full size, so a zoom is only a transform. */
@@ -369,8 +369,18 @@
     stopPreview();
     if (v) timer = setTimeout(() => preview(v), 600);
   }
+  /** The sound comes up with the picture, not before it, and gently while moving past many films. */
+  function soundOn() {
+    let level = 0;
+    command('setVolume', 0);
+    command('unMute');
+    clearInterval(fading);
+    fading = setInterval(() => { command('setVolume', level += 10); if (level >= 100) clearInterval(fading); }, 60);
+  }
+  function soundOff() { clearInterval(fading); command('mute'); }
   function stopPreview() {
     clearTimeout(timer);
+    soundOff();
     stage.classList.remove('on', 'film', 'moving');
     if (wanted) command('pauseVideo');
     wanted = null;
@@ -406,6 +416,7 @@
       loaded = m.info.videoData?.video_id || loaded;
       state = m.info.playerState ?? state;
       seconds = m.info.currentTime ?? seconds;
+      if (m.info.volume !== undefined) sound = m.info.muted ? 'off' : m.info.volume;
     }
     if (m.event === 'onError' || (state === 0 && playing)) {
       // Some films may not be shown outside YouTube's own page. Their picture stays.
@@ -416,6 +427,7 @@
       playing = true;
       if (!busy) { stage.classList.remove('moving'); stageAt(false); }
       stage.classList.add('on', 'film');
+      soundOn();
     }
   }, true);
 
@@ -464,6 +476,7 @@
       const there = location.pathname === '/watch' && new URLSearchParams(location.search).get('v') === v.id && film && !film.paused && film.readyState > 2;
       const runs = there && was !== undefined && film.currentTime > was && film.currentTime < was + 1;
       was = there ? film.currentTime : undefined;
+      if (runs) soundOff(); // The film's own sound takes over.
       const fills = film?.closest('#movie_player').matches('.ytp-fullscreen, :popover-open');
       if ((runs && past > 560 && (fills || past > 4000)) || past > 9000 || !busy) { clearInterval(wait); hide(); }
     }, 50);
@@ -598,7 +611,7 @@
     get open() { return open; },
     leave,
     kit: { el, set, text, find, read, post, icon, go }, // For watch.js, the screen over a playing film.
-    describe: () => JSON.stringify({ open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, busy, state }),
+    describe: () => JSON.stringify({ open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, sound, busy, state }),
   }) });
   function begin() {
     appear();

@@ -109,6 +109,7 @@ public sealed class MainWindow : Window, IShell
         _escape = new PopupMenu(this);
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
+        _web.MayFocus = () => !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen;
         _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
         _web.KeyboardWanted += label => { if (_escape.IsOpen) return; Keyboard.Focus(this); _keyboard.Open(label); };
         _web.BackAtStart += GoHome;

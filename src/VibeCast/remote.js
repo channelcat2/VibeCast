@@ -40,7 +40,7 @@
     const e = playerBox();
     if (!e || covered() || !watchPage()) return;
     filled = e;
-    e.dataset.vibecastStyle = e.getAttribute('style') || '';
+    e.dataset.vibecastStyle ??= e.getAttribute('style') || '';
     e.setAttribute('popover', 'manual');
     for (const [k, v] of Object.entries({ position: 'fixed', inset: '0', width: '100vw', height: '100vh', 'max-width': 'none', 'max-height': 'none', margin: '0', padding: '0', border: '0', background: '#000', overflow: 'hidden' })) e.style.setProperty(k, v, 'important');
     e.showPopover();
@@ -59,7 +59,13 @@
     dispatchEvent(new Event('resize'));
   }
   if (top) document.addEventListener('fullscreenerror', fill);
-  if (top) document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) unfill(); });
+  let left = -1e9; // When Back last left a film.
+  const keep = () => { if (performance.now() - left > 1500) fill(); }; // More than once, because YouTube moves its player about as full screen ends.
+  if (top) document.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement) unfill();
+    // The simple YouTube screen has no page around a film to go back to, so the film keeps the window however full screen ended.
+    else if (window.__vibecastWatch && window.__vibecastTv.enabled && performance.now() - left > 1500) for (const ms of [0, 100, 400, 1000]) setTimeout(keep, ms);
+  });
 
   const videos = () => [...document.querySelectorAll('video')];
   const area = e => { const r = e.getBoundingClientRect(); return Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)); };
@@ -75,7 +81,7 @@
   let mine, mineAt = '', pressed = -1e9; // The choice the person made, and the page it was made on.
   const opened = new Map(); // The last choice on each page, to return to it after Back.
   // Not on every address change: sites also rewrite the address of the page you are on.
-  window.navigation?.addEventListener('currententrychange', e => { if (e.navigationType !== 'replace') mineAt = ''; });
+  window.navigation?.addEventListener('currententrychange', e => { if (e.navigationType !== 'replace') mineAt = ''; if (!watchPage()) asked = ''; }); // The same film may be opened again later.
   let remote = false, controlsUntil = 0, typed = false;
   let ring;
 
@@ -368,6 +374,7 @@
     back() {
       if (taken('back')) return;
       if (controlsOpen()) { closeControls(); return; }
+      left = performance.now();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); // Leaving the film leaves its page too, as on a TV.
       const modal = scope();
       if (modal !== document && !full()) {

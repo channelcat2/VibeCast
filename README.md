@@ -77,7 +77,7 @@ Open them from the home page, from **Switch app** in the Esc menu, or with Ctrl+
 | Back / Backspace | Previous page | Leave the controls, then the video |
 | Esc / Menu | Pause and open the menu: switch app, home, HDR, window | Same |
 
-YouTube opens as a simple screen made for a TV: rows of large pictures, search, and little else. Rest on a video and it plays a silent preview in place. Press OK and that picture grows to fill the screen and carries on from there. Back shrinks it into its row again. The mouse works too, and typing starts a search. The film itself still plays in YouTube's own player, so quality, adverts and watch history are the same as on the website. "Full YouTube website" in the Esc menu brings back the ordinary pages, and so does the "Simple YouTube" setting. Shorts are only on the full website.
+YouTube opens as a simple screen made for a TV: rows of large pictures, search, and little else. Rest on a video and it plays a preview in place, with sound. Press OK and that picture grows to fill the screen and carries on from there. Back shrinks it into its row again. The mouse works too, and typing starts a search. The film itself still plays in YouTube's own player, so quality, adverts and watch history are the same as on the website. "Full YouTube website" in the Esc menu brings back the ordinary pages, and so does the "Simple YouTube" setting. Shorts are only on the full website.
 
 While a YouTube video plays:
 
