@@ -50,11 +50,11 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   }
   if (makeKeys) MediaKeySystemAccess.prototype.createMediaKeys = async function () {
     try { localStorage.setItem('vibecast-drm', JSON.stringify({ system: this.keySystem, config: this.getConfiguration() })); } catch { /* Not early next time. */ }
-    // Windows can get stuck making them. Then the player makes its own, as before.
+    // Whichever asks first waits for Windows, so these are waited for, unless Windows got stuck making them.
     const late = ms => new Promise(r => setTimeout(r, ms, null));
-    const k = keys && await Promise.race([keys.catch(() => null), late(5000)]);
+    const k = keys && await Promise.race([keys.catch(() => null), late(8000)]);
     keys = null;
-    if (k && shape(k.access) === shape(this) && await Promise.race([(k.warm || Promise.resolve()).then(() => true), late(2500)])) return k.keys;
+    if (k && shape(k.access) === shape(this) && await Promise.race([(k.warm || Promise.resolve()).then(() => true), late(8000)])) return k.keys;
     return makeKeys.apply(this, arguments);
   };
   /** The PlayReady header in a list of pieces, as the "pssh" box that the player hands over. */
@@ -64,11 +64,17 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   }
   (function begin() {
     const id = location.pathname.match(/\/watch\/(\w+)/)?.[1];
-    let before, tab, play;
-    try { before = JSON.parse(sessionStorage.getItem('vibecast-pass')); tab = JSON.parse(sessionStorage.getItem('cx-tab-id')); play = localStorage.getItem('vibecast-play'); } catch { return; }
+    let before, tab, play, given;
+    try {
+      before = JSON.parse(sessionStorage.getItem('vibecast-pass')); tab = JSON.parse(sessionStorage.getItem('cx-tab-id')); play = localStorage.getItem('vibecast-play');
+      given = JSON.parse(sessionStorage.getItem('vibecast-stream'));
+      sessionStorage.removeItem('vibecast-stream');
+    } catch { return; }
     if (!id || !before?.token || before.until < Date.now() + 15000 || !tab || !play) return;
     const url = new URL(play.replace('{id}', id), location.href).href, auth = { authorization: 'Bearer ' + before.token };
-    const answer = realFetch(url, { headers: { ...auth, 'x-cr-tab-id': tab } });
+    // Asked for already on the way here, by prepare().
+    if (given?.url !== url || Date.now() - given.when > 15000) given = null;
+    const answer = given ? Promise.resolve(new Response(given.body, { headers: { 'content-type': 'application/json' } })) : realFetch(url, { headers: { ...auth, 'x-cr-tab-id': tab } });
     early.set(url, answer);
     answer.then(r => r.ok ? r.clone().json() : null).then(a => {
       if (!a?.token) return;
@@ -78,7 +84,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       const chosen = a.hardSubs?.[localStorage.getItem('vibecast-hardsub')]?.url || a.url, list = {};
       if (!chosen) return;
       lists.set(new URL(chosen, location.href).href, list);
-      realFetch(chosen, { headers: auth }).then(r => r.ok ? r.text() : null).then(x => {
+      (given?.list && given.chosen === chosen ? Promise.resolve(given.list) : realFetch(chosen, { headers: auth }).then(r => r.ok ? r.text() : null)).then(x => {
         const h = x && header(x);
         if (h) warmKeys(h);
         // Handed over as a file of its own, which works because every piece in it has its full address.
@@ -86,6 +92,24 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       }).catch(() => {});
     }).catch(() => {});
   })();
+  /**
+   * On the way to a film: asks for its stream and the list of its pieces here, while the picture zooms, and leaves them for its page.
+   * That page can then make the copy protection ready as soon as it starts, which is what takes longest.
+   */
+  async function prepare(id) {
+    let tab, play;
+    try { tab = JSON.parse(sessionStorage.getItem('cx-tab-id')); play = localStorage.getItem('vibecast-play'); } catch { return; }
+    if (!id || !tab || !play || !pass?.token || pass.until < Date.now() + 15000) return;
+    const url = new URL(play.replace('{id}', id), location.href).href, auth = { authorization: 'Bearer ' + pass.token };
+    const r = await realFetch(url, { headers: { ...auth, 'x-cr-tab-id': tab } });
+    const body = r.ok ? await r.text() : null, a = body && JSON.parse(body);
+    if (!a?.token) return;
+    const keep = more => { try { sessionStorage.setItem('vibecast-stream', JSON.stringify({ url, body, when: Date.now(), ...more })); } catch { /* Its page asks again. */ } };
+    keep(); // The stream is the page's to end, even if the list is late.
+    const chosen = a.hardSubs?.[localStorage.getItem('vibecast-hardsub')]?.url || a.url;
+    const list = chosen && await realFetch(chosen, { headers: auth }).then(r => r.ok ? r.text() : null).catch(() => null);
+    if (list) keep({ chosen, list });
+  }
   /** Remembers which list of pieces the player takes, so that the next film can ask for the same one early. */
   function learn() {
     const kind = drawnIn();
@@ -344,7 +368,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   }, true);
 
   // The first licence request after the browser starts takes Windows seconds, which is most of the wait for a film. So Windows gets ready
-  // while the person is still choosing, with a request that is never sent anywhere. Its name is the one that Crunchyroll's player asks for first.
+  // while the person is still choosing, with a request that is never sent anywhere. Its header is one the player could ask for.
   let warm = null; // Kept, because Windows stops the part that does this when nobody needs it.
   async function warmUp() {
     if (warm || !navigator.requestMediaKeySystemAccess) return;
@@ -363,8 +387,12 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       box.setUint16(38, 1, true);
       box.setUint16(40, size, true);
       [...words].forEach((c, i) => box.setUint16(42 + i * 2, c.charCodeAt(0), true));
-      const access = await navigator.requestMediaKeySystemAccess('com.microsoft.playready', [{ initDataTypes: ['cenc'], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.640028"' }] }]);
-      warm.keys = await access.createMediaKeys();
+      // The same kind of protection as the player used last time, which can differ between PCs.
+      let wanted;
+      try { wanted = JSON.parse(localStorage.getItem('vibecast-drm')); } catch { /* The usual one. */ }
+      const access = await navigator.requestMediaKeySystemAccess(wanted?.system || 'com.microsoft.playready', [wanted?.config || { initDataTypes: ['cenc'], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.640028"' }] }])
+        .catch(() => navigator.requestMediaKeySystemAccess('com.microsoft.playready', [{ initDataTypes: ['cenc'], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.640028"' }] }]));
+      warm.keys = await makeKeys.call(access);
       warm.session = warm.keys.createSession();
       await warm.session.generateRequest('cenc', box.buffer);
       warm.ready = true;
@@ -437,13 +465,16 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
         for (const [name, type] of [['Series', 'series'], ['Films', 'movie_listing'], ['Episodes', 'episode']]) add(name, async () => ({ items: ((await found).data?.find(d => d.type === type)?.items || []).map(o => any(o)) }));
       }
     },
-    leadIn: 250, // The film's page starts sooner. The zoom is mostly done by then, and its picture stays while the player starts.
+    leadIn: 0, // go() waits for the zoom itself, while it asks for the stream. The picture stays while the player starts.
     async go(url) {
       // Subtitles as they were last time with this language, which the player reads from the profile as it starts.
       const want = prefs.subtitles[audioOf.get(url.match(/\/watch\/(\w+)/)?.[1])];
       // The film's page asks for its stream early only with a sign-in that still holds, which runs out after five minutes on this screen.
       const fresh = pass && again && pass.until < Date.now() + 20000 && renew().catch(() => {});
-      if (want || fresh) await Promise.race([Promise.all([want && setSubtitles(want).catch(() => {}), fresh]), new Promise(r => setTimeout(r, 400))]);
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const subtitled = Promise.race([Promise.all([want && setSubtitles(want).catch(() => {}), fresh]), wait(400)]);
+      // The zoom gets going first. Waiting for the stream here costs nothing: the film's page would wait for the same answers.
+      await Promise.all([wait(250), subtitled.then(() => Promise.race([prepare(url.match(/\/watch\/(\w+)/)?.[1]).catch(() => {}), wait(1500)]))]);
       location.assign(url);
     },
     film,
