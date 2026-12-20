@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.47
 - YouTube has a Library in its side menu when you're signed in: Watch later, Liked videos, your own videos and your playlists
 - YouTube's home page has a row of your Liked videos, after Subscriptions
 - Long YouTube lists such as Liked videos and Subscriptions keep going as you move right, instead of stopping at the first 100
