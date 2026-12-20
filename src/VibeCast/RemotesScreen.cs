@@ -400,7 +400,20 @@ public sealed class RemoteDrawing : Viewbox
 
     public void Light(RemoteButton b, bool down)
     {
-        if (down) { _down.Add(b); _seen.Add(b); } else _down.Remove(b);
+        if (down) { _down.Add(b); _seen.Add(b); _lit[b] = Environment.TickCount64; }
+        else if (_lit.GetValueOrDefault(b) is var since && Environment.TickCount64 - since is >= 0 and < ShortestMs and var lit) { Dim(b, since, (int)(ShortestMs - lit)); return; }
+        else _down.Remove(b);
+        Paint();
+    }
+
+    private const int ShortestMs = 250;
+    private readonly Dictionary<RemoteButton, long> _lit = [];
+    /// <summary>Some buttons, such as Back, say that they were let go in the same moment, too short to see.</summary>
+    private async void Dim(RemoteButton b, long since, int ms)
+    {
+        await Task.Delay(ms);
+        if (_lit.GetValueOrDefault(b) != since) return; // Pressed again.
+        _down.Remove(b);
         Paint();
     }
 
