@@ -215,7 +215,7 @@ public sealed class MainWindow : Window, IShell
         };
         ContentRendered += async (_, _) => // Not before, or the first frames of the movement are lost.
         {
-            void Enter() { if (_atHome && !_playback.Active && !_closing) _home.Enter(); }
+            void Enter() { if (_atHome && !_playback.Active && !_closing) { _home.Enter(); PrepareWeb(); } }
             if (!_opening.Arriving) { Enter(); return; }
             _home.ShowsLogo = false; // Until the flying one lands on it.
             await _opening.Arrive(() => _home.LogoOn(_opening), Enter);
@@ -572,25 +572,26 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         var cover = !_web.HasDrawn(app);
+        var moved = Task.CompletedTask;
         if (fromHome || cover)
         {
             _web.Leave();
-            var moved = _home.Cover(app, title is not null);
-            // Starting a browser keeps this thread busy, which would make the movement stutter. One that is there only has to wake up.
-            if (cover && !(title is not null && _web.IsRunning(app))) await moved;
-            if (_closing || turn != _turn) return;
+            moved = _home.Cover(app, title is not null);
         }
-        Preview.Stop();
-        _ui.Visibility = Visibility.Collapsed;
+        // The screen and the sound switch over while the card grows.
         if (!app.HasHdr) _ = Hdr.Off();
         else if (Settings.StreamingHdr) TurnHdrOn();
+        var sound = Task.CompletedTask;
         if (!app.HasAtmos || !Settings.StreamingAtmos) _ = Atmos.Off();
-        else if (SpatialSound.Output() is { } output)
-        {
-            // Before the page, so that a film does not lose its sound halfway through its first second.
-            await Task.WhenAny(Atmos.On(output), Task.Delay(2500));
-            if (_closing || turn != _turn) return;
-        }
+        else if (SpatialSound.Output() is { } output) sound = Task.WhenAny(Atmos.On(output), Task.Delay(2500));
+        // Starting a browser keeps this thread busy, which would make the movement stutter. One that is there, or was started ahead, only has to wake up.
+        if (cover && !_web.StartsQuickly(app)) await moved;
+        if (_closing || turn != _turn) return;
+        Preview.Stop();
+        _ui.Visibility = Visibility.Collapsed;
+        // Before the page, so that a film does not lose its sound halfway through its first second.
+        await sound;
+        if (_closing || turn != _turn) return;
         if (app.HasSimple) _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
         _web.Open(app, fromHome || cover, title?.Url);
         if (title is not null)
@@ -643,6 +644,19 @@ public sealed class MainWindow : Window, IShell
         Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
         _home.Enter();
+        PrepareWeb();
+    }
+
+    /// <summary>Starts a browser ahead once the home page has settled, so that the next service opens sooner.</summary>
+    private async void PrepareWeb()
+    {
+        await Task.Delay(1200); // After the apps have risen into place, which it would hold up.
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if (!_atHome || _closing || _playback.Active || _home.Covering) return;
+        var had = Keyboard.FocusedElement;
+        await _web.Prepare();
+        // The remote must go on moving through the home page, not into the empty browser.
+        if (Keyboard.FocusedElement is Microsoft.Web.WebView2.Wpf.WebView2 && _atHome && !_home.Covering) Keyboard.Focus(had as IInputElement ?? this);
     }
 
     private void ShowPlex()

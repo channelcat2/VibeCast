@@ -98,6 +98,52 @@ public sealed class WebHost : Grid
     public bool HasDrawn(WebApp app) => _views.ContainsKey(app.Id) && Drawn(app).IsCompleted && !_elsewhere.Contains(app.Id);
     /// <summary>Its browser is there already, so opening it costs little.</summary>
     public bool IsRunning(WebApp app) => _views.TryGetValue(app.Id, out var v) && v.CoreWebView2 is not null;
+    /// <summary>Opening it starts no browser now: its own is there, or the one started ahead is.</summary>
+    public bool StartsQuickly(WebApp app) => IsRunning(app) || (!_views.ContainsKey(app.Id) && _spare?.CoreWebView2 is not null);
+
+    /// <summary>
+    /// A browser started ahead with an empty page, for the next service that is opened for the first time. Starting one takes a moment and
+    /// holds up this thread, so the card would have to finish growing first. With this one the service starts loading at once.
+    /// </summary>
+    private WebView2? _spare;
+
+    /// <summary>Starts a browser ahead, while nothing else is going on, unless every service has its own already.</summary>
+    public async Task Prepare()
+    {
+        if (_spare is not null || App is not null || WebApp.All.All(a => _views.ContainsKey(a.Id)) || Parent is not FrameworkElement { ActualWidth: > 0 }) return;
+        var view = _spare = new WebView2 { DefaultBackgroundColor = Blank };
+        Children.Add(view);
+        if (Visibility != Visibility.Visible)
+        {
+            Margin = Beside; // It needs a place on the screen to start, and its empty page is the colour of the screen behind it.
+            Visibility = Visibility.Visible;
+        }
+        try
+        {
+            await view.EnsureCoreWebView2Async(await Environment());
+            if (_spare != view) return; // Already taken by a service.
+            view.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
+            view.CoreWebView2.ProcessFailed += (_, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Dispatcher.BeginInvoke(DropSpare); };
+        }
+        catch (Exception e) when (e is WebView2RuntimeNotFoundException or System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException)
+        {
+            if (_spare != view) return;
+            DropSpare();
+        }
+        view.Visibility = Visibility.Collapsed;
+        if (App is null && !_views.Values.Any(v => v.Visibility == Visibility.Visible)) Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>Closes the browser started ahead, unless a service has taken it.</summary>
+    private void DropSpare()
+    {
+        if (_spare is not { } view) return;
+        _spare = null;
+        Children.Remove(view);
+        view.Dispose();
+    }
+
+    private static readonly System.Drawing.Color Blank = System.Drawing.Color.FromArgb(14, 16, 19);
 
     /// <summary>
     /// Waits until a title opened aside plays and fills its page, or the page clearly wants something else first, such as a sign-in or a profile.
@@ -181,10 +227,10 @@ public sealed class WebHost : Grid
 
     /// <summary>What a service looked like when it was last left, or null if that no longer fits. A suspended page has not changed since.</summary>
     public async Task<ImageSource?> LastPicture(WebApp app) =>
-        _pictures.TryGetValue(app.Id, out var p) && p.Size == RenderSize ? await Decode(p.Png) : null;
+        _pictures.TryGetValue(app.Id, out var p) && p.Size == RenderSize ? await Decode(p.Packed) : null;
 
     /// <summary>Kept packed, because an open picture of a 4K screen takes 33 MB.</summary>
-    private readonly Dictionary<string, (byte[] Png, Size Size)> _pictures = [];
+    private readonly Dictionary<string, (byte[] Packed, Size Size)> _pictures = [];
 
     private static async Task<byte[]?> Capture(WebView2 view)
     {
@@ -192,7 +238,8 @@ public sealed class WebHost : Grid
         {
             if (view.CoreWebView2 is not { } core) return null;
             var data = new MemoryStream();
-            var capture = core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, data);
+            // JPEG, which the browser packs and this unpacks many times faster than PNG. The picture is on screen for a fraction of a second.
+            var capture = core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, data);
             if (await Task.WhenAny(capture, Task.Delay(1500)) != capture)
             {
                 _ = capture.ContinueWith(t => t.Exception, TaskScheduler.Default);
@@ -204,14 +251,14 @@ public sealed class WebHost : Grid
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return null; }
     }
 
-    private static Task<ImageSource?> Decode(byte[] png) => Task.Run<ImageSource?>(() =>
+    private static Task<ImageSource?> Decode(byte[] packed) => Task.Run<ImageSource?>(() =>
     {
         try
         {
             var image = new BitmapImage();
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
-            image.StreamSource = new MemoryStream(png);
+            image.StreamSource = new MemoryStream(packed);
             image.EndInit();
             image.Freeze();
             return image;
@@ -251,13 +298,19 @@ public sealed class WebHost : Grid
             FocusPage();
             return;
         }
-        var view = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(14, 16, 19) };
+        var view = _spare ?? new WebView2 { DefaultBackgroundColor = Blank };
+        if (view == _spare)
+        {
+            _spare = null;
+            view.Visibility = Visibility.Visible;
+        }
+        else Children.Add(view);
         _views[app.Id] = view;
         _drawn[app.Id] = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Children.Add(view);
         try
         {
-            await view.EnsureCoreWebView2Async(await Environment());
+            if (view.CoreWebView2 is { } ready) ready.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; // Started ahead.
+            else await view.EnsureCoreWebView2Async(await Environment());
             if (App != app) { Discard(view); return; } // Left before it started.
             await SetUp(view, app);
             view.CoreWebView2.DOMContentLoaded += (_, _) => { if (_drawn.TryGetValue(app.Id, out var d)) d.TrySetResult(); };
@@ -402,7 +455,7 @@ public sealed class WebHost : Grid
         try { if (view.CoreWebView2 is { } core) await core.ExecuteScriptAsync("window.__vibecast?.pause()"); }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return; }
         var size = RenderSize;
-        if (App is null && await Capture(view) is { } png && App is null && size == RenderSize) _pictures[id] = (png, size);
+        if (App is null && await Capture(view) is { } packed && App is null && size == RenderSize) _pictures[id] = (packed, size);
         if (App is null) Visibility = Visibility.Collapsed;
         if (App?.Id != id) Suspend(view);
     }
@@ -631,6 +684,7 @@ public sealed class WebHost : Grid
     {
         App = null;
         if (_views.GetValueOrDefault("crunchyroll") is { } v) await EndStream(v);
+        DropSpare();
         foreach (var id in _views.Keys.ToList()) Remove(id);
     }
 

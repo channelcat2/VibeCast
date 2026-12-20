@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- YouTube, Netflix, Crunchyroll and Twitch open up to a second sooner the first time
+- VibeCast gets their browser ready while you're on the home screen, so an app starts loading as soon as you choose it
 
 ## 0.1.49
 - Start over is a button in the player bar of Netflix, Plex, YouTube and Crunchyroll, next to the first one
