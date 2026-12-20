@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.18
 - Plex films grow out of their picture and fade in softly, and a running preview grows along with them
 - When you stop a Plex film, it keeps moving while it shrinks back into its place, and the sound stops at once
 - An HDR film fades out softly instead, and the page comes back once the screen has left HDR
