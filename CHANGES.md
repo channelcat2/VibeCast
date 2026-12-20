@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.38
 - Crunchyroll videos start several seconds sooner, most of all the first one after opening it
 - Opening a few Crunchyroll videos in a row no longer ends in "Stream Limit Reached"
 - When Crunchyroll can't play something, its message shows at once instead of after twelve seconds
