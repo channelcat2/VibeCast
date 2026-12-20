@@ -54,6 +54,8 @@ Open them from **Apps** in the top bar, from **Switch app** in the Esc menu, or 
 | Back / Backspace | Previous page | Leave the controls, then the video |
 | Esc / Menu | Pause and open the menu: switch app, home, HDR, window | Same |
 
+YouTube opens as a simple screen made for a TV: rows of large pictures, search, and little else. Rest on a video and it plays a silent preview in place. Press OK and that picture grows to fill the screen and carries on from there. Back shrinks it into its row again. The mouse works too, and typing starts a search. The film itself still plays in YouTube's own player, so quality, adverts and watch history are the same as on the website. "Full YouTube website" in the Esc menu brings back the ordinary pages, and so does the "Simple YouTube" setting. Shorts are only on the full website.
+
 Sign in once on each site. The sign-ins stay in `%LOCALAPPDATA%\PlexTV\Web` on this PC. Websites only offer HDR while Windows has HDR on. The setting "HDR in YouTube and Netflix" does that for you, and the Esc menu can do it once.
 
 The built-in browser is Edge itself, with the same hardware copy protection (PlayReady SL3000) and HEVC support. Netflix also wants its own conditions met for 4K: a plan with Ultra HD and a 4K, 60 Hz, HDCP 2.2 screen. Dolby Atmos needs a Dolby Digital Plus decoder in Windows, which many PCs do not have, in Edge or here.

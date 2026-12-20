@@ -19,6 +19,8 @@ public sealed class Settings
     public bool AutoHdr { get; set; } = true;
     /// <summary>Keep Windows HDR on while YouTube or Netflix is open. Websites only offer HDR when it already is.</summary>
     public bool StreamingHdr { get; set; }
+    /// <summary>Large pictures and previews for YouTube, in place of its own pages.</summary>
+    public bool SimpleYouTube { get; set; } = true;
     public bool MatchRefreshRate { get; set; }
     public bool HardwareDecoding { get; set; } = true;
     public bool AutoplayNext { get; set; } = true;

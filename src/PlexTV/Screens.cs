@@ -489,6 +489,8 @@ public sealed class SettingsScreen : Screen
             new("HDR in YouTube and Netflix", "Turns Windows HDR on while YouTube or Netflix is open, because they only offer HDR films when it is already on. "
                 + "The whole screen changes to HDR, so menus and ordinary videos can look a little different.",
                 () => OnOff(s.StreamingHdr), Set(_ => s.StreamingHdr = !s.StreamingHdr)),
+            new("Simple YouTube", "Shows YouTube as rows of large pictures, with a preview of the highlighted video. Off shows YouTube's own website.",
+                () => OnOff(s.SimpleYouTube), Set(_ => s.SimpleYouTube = !s.SimpleYouTube)),
             new("Match refresh rate", $"Switches the screen to a rate that shows each film frame evenly. It is at {Displays.CurrentHz(display.Device)} Hz now. "
                 + "The screen may go black for a moment when a film starts and ends.",
                 () => OnOff(s.MatchRefreshRate), Set(_ => s.MatchRefreshRate = !s.MatchRefreshRate)),

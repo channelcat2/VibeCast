@@ -1,0 +1,596 @@
+// A simple living-room screen for YouTube, laid over the website: rows of large pictures, a preview of the highlighted one,
+// and a zoom to full screen when it is opened. The website underneath still plays every film, so quality, adverts and history are its own.
+(() => {
+  if (window !== window.top || location.hostname !== 'www.youtube.com' || window.__plextvTv) return;
+  const send = (plextv, more) => window.chrome?.webview?.postMessage({ plextv, ...more });
+
+  // Rows under the recommendations: the heading, what is searched for, and YouTube's code for "uploaded this month".
+  const month = 'EgQIBBAB';
+  const topics = [
+    ['Music', 'official music video'], ['New trailers', 'official trailer', month], ['Gaming', 'gaming', month], ['Nature in 4K', 'nature 4k hdr'],
+    ['Science', 'science documentary'], ['Comedy', 'stand up comedy'], ['Technology', 'technology review', month], ['Cooking', 'cooking recipe'],
+  ];
+
+  // Sizes in page pixels. The app scales every page to 900 high.
+  const big = 560, small = 352, gap = 22, left = 132, head = 50;
+  const high = w => w * 9 / 16, step = small + gap, extra = big - small;
+  const rowHeight = open => head + high(open ? big : small) + 92;
+
+  const el = (tag, cls, ...inside) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    e.append(...inside);
+    return e;
+  };
+  // Only real changes, so the browser has nothing to do for the rest.
+  const set = (e, what, value) => { if (e.style[what] !== value) e.style[what] = value; };
+
+  // ---- What YouTube offers ----
+
+  const text = t => t?.simpleText ?? t?.content ?? t?.runs?.map(r => r.text).join('') ?? '';
+  function find(o, key) {
+    if (!o || typeof o !== 'object') return;
+    if (o[key] !== undefined) return o[key];
+    for (const k in o) { const r = find(o[k], key); if (r !== undefined) return r; }
+  }
+
+  function fromLockup(v) {
+    const m = v.metadata?.lockupMetadataViewModel;
+    if (v.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO' || !m) return;
+    const lines = (m.metadata?.contentMetadataViewModel?.metadataRows || []).map(r => (r.metadataParts || []).map(p => text(p.text)).filter(Boolean)).filter(r => r.length);
+    const length = find(v.contentImage, 'thumbnailBadgeViewModel')?.text || '';
+    return {
+      id: v.contentId, title: text(m.title), about: lines.flat().join(' · '), image: v.contentImage?.thumbnailViewModel?.image?.sources?.at(-1)?.url,
+      length, live: !!length && !/\d/.test(length), seen: find(v.contentImage, 'startPercent') || 0,
+    };
+  }
+  function fromRenderer(v) {
+    if (!v.videoId || v.upcomingEventData) return;
+    const live = JSON.stringify(v.badges || '').includes('LIVE_NOW');
+    return {
+      id: v.videoId, title: text(v.title), about: [v.longBylineText || v.shortBylineText, v.shortViewCountText || v.viewCountText, v.publishedTimeText].map(text).filter(Boolean).join(' · '),
+      image: v.thumbnail?.thumbnails?.at(-1)?.url, length: live ? 'LIVE' : text(v.lengthText), live, seen: find(v.thumbnailOverlays, 'percentDurationWatched') || 0,
+    };
+  }
+  /** Every ordinary video in an answer, in order. Adverts and Shorts are left out. */
+  function read(data) {
+    const items = [], known = new Set();
+    let more;
+    (function walk(o) {
+      if (!o || typeof o !== 'object') return;
+      for (const k in o) {
+        if (/^(adSlotRenderer|reelShelfRenderer|topbar|responseContext|frameworkUpdates)$/.test(k)) continue;
+        const v = o[k];
+        if (k === 'continuationItemRenderer') { more = find(v, 'continuationCommand')?.token || more; continue; }
+        const video = k === 'lockupViewModel' ? fromLockup(v) : /^(video|gridVideo|compactVideo|playlistVideo)Renderer$/.test(k) ? fromRenderer(v) : null;
+        if (!video) walk(v);
+        else if (video.id && video.title && !known.has(video.id)) { known.add(video.id); items.push(video); }
+      }
+    })(data);
+    return { items, more };
+  }
+
+  const config = k => window.ytcfg?.get?.(k);
+  const signedIn = () => !!config('LOGGED_IN');
+  /** A page of the site, as it arrives for the person who is signed in. */
+  async function page(path) {
+    const found = (await (await fetch(path)).text()).match(/var ytInitialData = (\{.*?\});<\/script>/s);
+    return read(found ? JSON.parse(found[1]) : {});
+  }
+  async function ask(body) {
+    const r = await fetch('/youtubei/v1/search?prettyPrint=false', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ context: config('INNERTUBE_CONTEXT'), ...body }),
+    });
+    if (!r.ok) throw new Error(`YouTube answered ${r.status}`);
+    return read(await r.json());
+  }
+  const search = (query, params = 'EgIQAQ==') => ask({ query, params });
+
+  // ---- The screen ----
+
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(`
+    :host { all: initial; position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden;
+      background: #0b0d10; color: #f3f4f6; font: 20px/1.3 "Segoe UI Variable Display", "Segoe UI", Roboto, sans-serif; user-select: none; --ease: cubic-bezier(.2, .8, .2, 1) }
+    :host(:not(:popover-open)) { display: none }
+    * { box-sizing: border-box }
+    .still, .still * { cursor: none !important }
+    .all { position: absolute; inset: 0; overflow: hidden }
+    .glow { position: absolute; inset: -60px; opacity: 0; transition: opacity .7s; background-size: cover; background-position: center; filter: blur(50px) saturate(1.3) }
+    .glow.on { opacity: .34 }
+    .shade { position: absolute; inset: 0; background: linear-gradient(90deg, #0b0d10 4%, #0b0d1066 45%, #0b0d1022), linear-gradient(0deg, #0b0d10 6%, transparent 60%) }
+    .rows { position: absolute; inset: 0; transition: opacity .3s, transform .45s var(--ease) }
+    .row { position: absolute; left: 0; top: 0; width: 100%; transition: transform .38s var(--ease), opacity .3s }
+    h2 { margin: 0 0 0 ${left}px; height: ${head}px; font-size: 25px; font-weight: 600; opacity: .6; transition: opacity .3s }
+    .row.on h2 { opacity: 1 }
+    .track { position: absolute; left: ${left}px; top: ${head}px; transition: transform .38s var(--ease) }
+    .card { position: absolute; left: 0; top: 0; width: ${small}px; transition: transform .38s var(--ease), opacity .25s; cursor: pointer }
+    .pic { position: absolute; width: ${big}px; height: ${high(big)}px; transform: scale(${small / big}); transform-origin: 0 0; transition: transform .38s var(--ease), box-shadow .2s; border-radius: 16px; overflow: hidden; background: #1c2027 }
+    .pic img { position: absolute; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .35s }
+    .pic img.in { opacity: 1 }
+    .length { position: absolute; right: 12px; bottom: 14px; padding: 2px 9px; border-radius: 7px; background: #000c; font-size: 22px; font-weight: 600 }
+    .live .length { background: #d8121f }
+    .seen { position: absolute; left: 0; bottom: 0; height: 7px; background: #ff0033 }
+    .words { position: absolute; width: ${small}px; top: ${high(small) + 10}px; transition: transform .38s var(--ease); opacity: .75 }
+    .title { font-size: 19px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+    .about { font-size: 16px; color: #aab1bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px }
+    .card.on { z-index: 1 }
+    .card.on .pic { transform: none; box-shadow: 0 0 0 4px #E5A00D, 0 18px 50px #000b }
+    .card.on .words { width: ${big}px; transform: translateY(${high(big) - high(small) + 4}px); opacity: 1 }
+    .card.on .title { font-size: 24px; -webkit-line-clamp: 1 }
+    .card.on .about { font-size: 18px }
+    .blank .pic { animation: wait 1.2s infinite alternate }
+    @keyframes wait { to { opacity: .45 } }
+    .note { position: absolute; left: ${left}px; top: 60px; font-size: 21px; color: #aab1bc }
+    .rail { position: absolute; left: 0; top: 0; bottom: 0; width: 300px; padding: 0 22px; display: flex; flex-direction: column; justify-content: center; gap: 8px; pointer-events: none; transition: opacity .3s }
+    .rail::before { content: ""; position: absolute; inset: 0 -160px 0 0; background: linear-gradient(90deg, #0b0d10 50%, transparent); opacity: 0; transition: opacity .25s }
+    .rail.on::before { opacity: 1 }
+    .item { position: relative; pointer-events: auto; display: flex; align-items: center; gap: 20px; width: 58px; height: 58px; padding: 0 16px; border-radius: 29px; overflow: hidden; white-space: nowrap; cursor: pointer; color: #aab1bc; font-weight: 600 }
+    .rail.on .item { width: 256px }
+    .item.here { color: #fff }
+    .item.on { background: #f3f4f6; color: #111 }
+    .item svg { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+    .item span { opacity: 0; transition: opacity .2s }
+    .rail.on .item span { opacity: 1 }
+    .find { position: absolute; left: ${left}px; top: 24px; display: none; transition: opacity .3s }
+    .find.in { display: block }
+    .find input { all: unset; box-sizing: border-box; width: 760px; height: 60px; padding: 0 28px; border-radius: 30px; background: #1c2027; box-shadow: 0 0 0 2px #39404b; font-size: 24px; user-select: text }
+    .find input:focus { box-shadow: 0 0 0 4px #E5A00D }
+    .find input::placeholder { color: #8a929e }
+    .stage { position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; transform-origin: 0 0; overflow: hidden; background: #000; opacity: 0; pointer-events: none; transition: opacity .2s }
+    .stage.on { opacity: 1 }
+    .stage.moving { transition: transform .55s cubic-bezier(.3, .7, .1, 1), border-radius .55s, opacity .2s }
+    .stage img, .stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover }
+    .stage iframe { opacity: 0; transition: opacity .3s }
+    .stage.film iframe { opacity: 1 }
+    .away .rows { opacity: 0; transform: scale(1.06) }
+    .away .rail, .away .find, .away .glow { opacity: 0 }
+  `);
+
+  const below = new CSSStyleSheet();
+  below.replaceSync('html[plextv-over] { overflow: hidden !important }'); // No scroll bar of the page below.
+  document.adoptedStyleSheets.push(below);
+
+  const host = document.createElement('plextv-youtube');
+  host.setAttribute('popover', 'manual');
+  const root = host.attachShadow({ mode: 'open' });
+  root.adoptedStyleSheets = [sheet];
+  const glows = [el('div', 'glow'), el('div', 'glow')], rowsBox = el('div', 'rows'), rail = el('div', 'rail'), finder = el('div', 'find'), input = el('input');
+  const poster = el('img'), stage = el('div', 'stage', poster), all = el('div', 'all', ...glows, el('div', 'shade'), rowsBox, finder, rail, stage);
+  stage.inert = true;
+  input.placeholder = 'Search YouTube';
+  input.spellcheck = false;
+  finder.append(input);
+  root.append(all);
+
+  const icon = d => {
+    const [s, p] = ['svg', 'path'].map(t => document.createElementNS('http://www.w3.org/2000/svg', t));
+    s.setAttribute('viewBox', '0 0 24 24');
+    p.setAttribute('d', d);
+    s.append(p);
+    return s;
+  };
+  const menu = [
+    ['search', 'Search', 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l5 5'],
+    ['home', 'Home', 'M4 11l8-7l8 7v9h-5v-6h-6v6H4z'],
+    ['subs', 'Subscriptions', 'M4 9h16v11H4zM6 5.5h12M8 2.5h8M10.5 12v5l4-2.5z'],
+    ['history', 'History', 'M4 5v5h5M4.5 10a8 8 0 1 1-.4 4M12 8v5l3 2'],
+    ['signin', 'Sign in', 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6'],
+    ['site', 'Full website', 'M3 5h18v14H3zM3 9h18M6 7h.01'],
+  ].map(([id, name, d]) => ({ id, e: el('div', 'item', icon(d), el('span', '', name)) }));
+  const shown = () => menu.filter(m => signedIn() ? m.id !== 'signin' : m.id !== 'subs' && m.id !== 'history');
+  for (const m of menu) {
+    rail.append(m.e);
+    m.e.onclick = () => { railAt = shown().indexOf(m); choose(); };
+    m.e.onpointermove = e => { if (moved(e) && (zone !== 'rail' || shown()[railAt] !== m)) { zone = 'rail'; railAt = shown().indexOf(m); paint(true); } };
+  }
+
+  // Where the person is. "top" is the row at the top of the screen, which a mouse can leave without scrolling.
+  let rows = [], at = 0, top = 0, zone = 'rows', screen = '', railAt = 0, query = '';
+  let open = false, busy = false, mouse = false, home = null, kept = null;
+  const row = () => rows[at], item = () => row()?.items[row().index];
+  const moved = e => e.isTrusted && !busy && (e.movementX || e.movementY);
+
+  function addRow(name, load) {
+    const r = { load, items: [], cards: [], index: 0, offset: 0, y: 0, track: el('div', 'track'), state: 'new', name, list: rows };
+    r.box = el('div', 'row', el('h2', '', name), r.track);
+    for (let i = 0; i < 5; i++) { const c = el('div', 'card blank', el('div', 'pic')); c.style.transform = `translateX(${i * step}px)`; r.track.append(c); }
+    rows.push(r);
+    rowsBox.append(r.box);
+  }
+
+  function fill(r, found) {
+    if (r.state !== 'ready') { r.track.replaceChildren(); r.state = 'ready'; }
+    r.more = found.more;
+    for (const v of found.items) {
+      if (r.items.some(o => o.id === v.id)) continue;
+      const i = r.items.length, img = el('img'), pic = el('div', 'pic', img);
+      img.decoding = 'async';
+      img.onload = () => img.classList.add('in');
+      if (v.seen) { const s = el('div', 'seen'); s.style.width = v.seen + '%'; pic.append(s); }
+      if (v.length) pic.append(el('div', 'length', v.length));
+      const card = el('div', 'card' + (v.live ? ' live' : ''), pic, el('div', 'words', el('div', 'title', v.title), el('div', 'about', v.about)));
+      const here = () => { zone = 'rows'; at = rows.indexOf(r); r.index = i; paint(true); };
+      card.onpointermove = e => { if (moved(e) && (row() !== r || r.index !== i || zone !== 'rows')) here(); };
+      card.onclick = () => { if (!busy) { here(); play(); } };
+      r.items.push(v);
+      r.cards.push({ card, img });
+      r.track.append(card);
+    }
+  }
+
+  async function need(r) {
+    if (r?.state !== 'new') return;
+    r.state = 'loading';
+    const list = r.list;
+    let found = { items: [] };
+    try { found = await r.load(); } catch (e) { console.warn('PlexTV', e); }
+    const i = list.indexOf(r), shows = list === rows;
+    if (found.items.length) fill(r, found);
+    else if (list.length > 1) {
+      // An empty row goes away, and the choice stays where it was.
+      list.splice(i, 1);
+      r.box.remove();
+      if (!shows) return;
+      if (at > i || at >= rows.length) at = Math.max(0, at - 1);
+      top = Math.min(top, at);
+    } else {
+      r.state = 'empty';
+      r.track.replaceChildren();
+      r.box.append(el('div', 'note', screen === 'search' ? 'Nothing found.' : 'Nothing here yet.'));
+    }
+    if (shows) paint(mouse);
+  }
+  /** More results, shortly before the last one is reached. */
+  async function extend(r) {
+    if (screen !== 'search' || !r?.more || r.index < r.items.length - 6) return;
+    const continuation = r.more;
+    r.more = null;
+    try { const found = await ask({ continuation }); fill(r, found); if (r.list === rows) paint(mouse); } catch (e) { console.warn('PlexTV', e); }
+  }
+
+  /** Puts everything where it belongs. The browser animates what changed, without further work for this script. */
+  function paint(byMouse = false) {
+    mouse = byMouse;
+    const choosing = zone === 'rows' && !!item(), base = screen === 'search' ? 112 : 80;
+    if (!mouse) top = at;
+    else if (base + (at - top) * rowHeight(false) + rowHeight(true) > innerHeight + 60) top = at - 1;
+    let y = base - top * rowHeight(false);
+    rows.forEach((r, i) => { place(r, y, i); y += rowHeight(i === at && choosing); });
+    finder.classList.toggle('in', screen === 'search');
+    rail.classList.toggle('on', zone === 'rail');
+    const here = shown();
+    for (const m of menu) {
+      set(m.e, 'display', here.includes(m) ? '' : 'none');
+      m.e.classList.toggle('on', zone === 'rail' && here[railAt] === m);
+      m.e.classList.toggle('here', m.id === screen);
+    }
+    if (zone === 'input') input.focus(); else input.blur();
+    for (let i = top; i < top + 4; i++) need(rows[i]);
+    extend(row());
+    focused();
+  }
+
+  function place(r, y, i) {
+    const on = i === at && zone === 'rows';
+    r.y = y;
+    set(r.box, 'transform', `translateY(${y}px)`);
+    set(r.box, 'opacity', i < top ? '0' : '1');
+    set(r.box, 'visibility', i < top - 1 || i > top + 3 ? 'hidden' : 'visible');
+    r.box.classList.toggle('on', on);
+    if (i === at) {
+      // Buttons keep the choice at the left. The picture under a mouse must not slide away from it.
+      const x = r.offset + r.index * step, room = innerWidth - left - 24;
+      if (!mouse) r.offset = -r.index * step;
+      else if (x + big > room) r.offset += room - x - big;
+      else if (x < 0) r.offset -= x;
+    }
+    set(r.track, 'transform', `translateX(${r.offset}px)`);
+    const near = i >= top - 1 && i < top + 4;
+    r.cards.forEach(({ card, img }, n) => {
+      set(card, 'transform', `translateX(${n * step + (on && n > r.index ? extra : 0)}px)`);
+      card.classList.toggle('on', on && n === r.index);
+      const gone = n * step + r.offset < -10; // The side menu is there.
+      set(card, 'opacity', gone ? '0' : '1');
+      set(card, 'pointerEvents', gone ? 'none' : '');
+      if (near && !img.src && Math.abs(n - r.index) < 9) img.src = r.items[n].image || `https://i.ytimg.com/vi/${r.items[n].id}/hqdefault.jpg`;
+    });
+  }
+
+  /** One long list as several rows, so that more of it is in view. The last row takes the rest. */
+  function addRows(loading, ...names) {
+    loading.catch(() => {}); // Each row reports it when its turn comes.
+    names.forEach((name, i) => addRow(name, () => loading.then(f => i < names.length - 1 ? { items: f.items.slice(i * 10, i * 10 + 10) } : { items: f.items.slice(i * 10), more: f.more })));
+  }
+
+  function clear(name) {
+    if (screen === 'home') kept = { rows, at, top, when: Date.now() };
+    screen = name;
+    rows = [];
+    at = top = 0;
+    zone = 'rows';
+    rowsBox.replaceChildren();
+  }
+
+  function show(name) {
+    const again = name === 'home' && screen !== 'home' && kept && Date.now() - kept.when < 1200000;
+    clear(name);
+    if (again) {
+      // Home is as it was left, without loading it again.
+      ({ rows, at, top } = kept);
+      rowsBox.append(...rows.map(r => r.box));
+    } else if (name === 'home') {
+      const start = home ? Promise.resolve(home) : page('/');
+      home = null;
+      addRow('Recommended', () => start.then(f => ({ items: f.items.slice(0, 12) })));
+      if (signedIn()) {
+        addRow('Continue watching', () => page('/feed/history').then(f => ({ items: f.items.filter(v => v.seen > 3 && v.seen < 92).slice(0, 20) })));
+        addRow('Subscriptions', () => page('/feed/subscriptions'));
+      }
+      addRow('More for you', () => start.then(f => ({ items: f.items.slice(12) })));
+      for (const [title, words, kind] of topics) addRow(title, () => search(words, kind));
+    }
+    if (name === 'subs') addRows(page('/feed/subscriptions'), 'Subscriptions', 'Earlier', 'Before that', 'Older');
+    if (name === 'history') addRows(page('/feed/history'), 'History', 'Earlier', 'Before that', 'Older');
+    if (name === 'search') {
+      if (query) addRows(search(query), `Results for “${query}”`, 'More results', 'And more');
+      else zone = 'input';
+    }
+    paint();
+  }
+
+  function choose() {
+    const what = shown()[railAt]?.id;
+    if (what === 'signin') location.href = document.querySelector('a[href*="ServiceLogin"]')?.href || 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F';
+    else if (what === 'site') send('site');
+    else if (what === 'search') { query = input.value = ''; show('search'); askForText(); }
+    else if (what) show(what);
+  }
+  const askForText = () => send('keyboard', { label: 'Search YouTube' });
+
+  // ---- The preview ----
+
+  const previewSite = 'https://plextv-preview.example';
+  let frame, ready = false, wanted = null, playing = false, seconds = 0, state = -1, loaded = '', timer, held = false, last, lit = 0;
+  const command = (func, ...args) => { if (ready) frame.contentWindow?.postMessage({ func, args }, previewSite); };
+
+  /** Lays the stage over the chosen card, or over everything. It is always drawn at full size, so a zoom is only a transform. */
+  function stageAt(full) {
+    const r = row(), s = big / innerWidth;
+    set(stage, 'transform', full || !r ? 'none' : `translate(${left + r.offset + r.index * step}px, ${r.y + head}px) scale(${s}, ${high(big) / innerHeight})`);
+    set(stage, 'borderRadius', full ? '0px' : 16 / s + 'px');
+  }
+
+  function focused() {
+    const v = open && zone === 'rows' && item() || null;
+    if (v === last) { if (v && playing && !busy) stageAt(false); return; }
+    last = v;
+    stopPreview();
+    if (v) timer = setTimeout(() => preview(v), 600);
+  }
+  function stopPreview() {
+    clearTimeout(timer);
+    stage.classList.remove('on', 'film', 'moving');
+    if (wanted) command('pauseVideo');
+    wanted = null;
+    playing = false;
+    seconds = 0;
+  }
+  /** Where a half-watched film goes on. */
+  function startOf(v) {
+    if (v.live || !v.seen || v.seen > 95) return 0;
+    return Math.floor(v.length.split(':').reduce((sum, n) => sum * 60 + +n, 0) * v.seen / 100) || 0;
+  }
+  function preview(v) {
+    lit ^= 1;
+    glows[lit].style.backgroundImage = `url("https://i.ytimg.com/vi/${v.id}/mqdefault.jpg")`;
+    glows.forEach((g, i) => g.classList.toggle('on', i === lit));
+    poster.src = v.image || '';
+    if (held) return;
+    wanted = v.id;
+    if (ready) { command('loadVideoById', v.id, startOf(v)); return; }
+    frame?.remove();
+    frame = el('iframe');
+    frame.allow = 'autoplay; encrypted-media';
+    frame.src = `${previewSite}/preview.html?v=${v.id}&t=${startOf(v)}`;
+    stage.append(frame);
+  }
+  addEventListener('message', e => {
+    if (!frame || e.source !== frame.contentWindow || e.origin !== previewSite) return;
+    e.stopImmediatePropagation();
+    let m;
+    try { m = JSON.parse(e.data.plextvPreview); } catch { return; }
+    if (m.event === 'onReady') { ready = true; if (!wanted) command('pauseVideo'); }
+    if (typeof m.info === 'object' && m.info) {
+      loaded = m.info.videoData?.video_id || loaded;
+      state = m.info.playerState ?? state;
+      seconds = m.info.currentTime ?? seconds;
+    }
+    if (m.event === 'onError' || (state === 0 && playing)) {
+      // Some films may not be shown outside YouTube's own page. Their picture stays.
+      playing = false;
+      stage.classList.remove('film');
+      if (!busy) stage.classList.remove('on');
+    } else if (wanted && state === 1 && loaded === wanted && seconds > 0 && !playing) {
+      playing = true;
+      if (!busy) { stage.classList.remove('moving'); stageAt(false); }
+      stage.classList.add('on', 'film');
+    }
+  }, true);
+
+  // ---- Opening a film, and coming back ----
+
+  let began = 0, opened = null;
+  function play() {
+    const v = zone === 'rows' && item();
+    if (!v || busy) return;
+    clearTimeout(timer);
+    if (!playing || wanted !== v.id) { stopPreview(); poster.src = v.image || ''; stageAt(false); }
+    busy = true;
+    opened = v;
+    began = performance.now();
+    const from = playing && !v.live ? Math.floor(seconds + 1) : startOf(v);
+    stage.classList.add('on');
+    stage.getBoundingClientRect(); // The zoom starts from the card.
+    stage.classList.add('moving');
+    all.classList.add('away', 'still');
+    stageAt(true);
+    const url = `/watch?v=${v.id}${from ? `&t=${from}s` : ''}`, app = document.querySelector('ytd-app');
+    const go = () => app?.fire ? app.fire('yt-navigate', { endpoint: {
+      commandMetadata: { webCommandMetadata: { url, webPageType: 'WEB_PAGE_TYPE_WATCH', rootVe: 3832 } },
+      watchEndpoint: { videoId: v.id, ...(from && { startTimeSeconds: from }) },
+    } }) : location.assign(url);
+    // Building the next page keeps the browser busy for a moment, so let the zoom get going first.
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go)));
+    let was;
+    const wait = setInterval(() => {
+      // The zoomed preview stays until the real player moves.
+      const film = document.querySelector('#movie_player video'), past = performance.now() - began;
+      const there = location.pathname === '/watch' && new URLSearchParams(location.search).get('v') === v.id && film && !film.paused && film.readyState > 2;
+      const runs = there && was !== undefined && film.currentTime > was && film.currentTime < was + 1;
+      was = there ? film.currentTime : undefined;
+      if ((runs && past > 560) || past > 9000 || !busy) { clearInterval(wait); hide(); }
+    }, 50);
+  }
+
+  function hide() {
+    open = busy = false;
+    last = undefined;
+    if (host.matches(':popover-open')) host.hidePopover();
+    stopPreview();
+    document.documentElement.removeAttribute('plextv-over');
+    all.classList.remove('away');
+  }
+
+  function appear() {
+    if (open || !enabled || /^\/(watch|shorts|live|signin|account|embed)/.test(location.pathname)) return;
+    if (!host.isConnected) document.documentElement.append(host);
+    document.activeElement?.blur?.();
+    host.showPopover();
+    document.documentElement.setAttribute('plextv-over', '');
+    open = true;
+    if (!screen) return;
+    if (opened && item() === opened) {
+      // The film shrinks back into its card.
+      const v = last = opened;
+      poster.src = v.image || '';
+      stage.classList.remove('moving', 'film');
+      stageAt(true);
+      stage.classList.add('on');
+      all.classList.add('away');
+      stage.getBoundingClientRect();
+      stage.classList.add('moving');
+      all.classList.remove('away');
+      stageAt(false);
+      timer = setTimeout(() => { if (last === v && !busy) { last = undefined; focused(); } }, 600);
+    } else paint();
+    opened = null;
+  }
+
+  // ---- Buttons and mouse ----
+
+  /** Goes one step back within this screen. False when there is nowhere left. */
+  function back() {
+    if (busy) return true;
+    if (zone === 'rows' && row()?.index > 0) row().index = 0;
+    else if (zone === 'rows' && at > 0) at = 0;
+    else if (screen !== 'home') { show('home'); return true; }
+    else return false;
+    paint();
+    return true;
+  }
+
+  function toRail() { zone = 'rail'; railAt = Math.max(0, shown().findIndex(m => m.id === screen)); }
+
+  function key(k) {
+    if (busy) return;
+    all.classList.add('still');
+    const r = row(), down = k === 'ArrowDown' || k === 'PageDown', up = k === 'ArrowUp' || k === 'PageUp';
+    if (zone === 'rail') {
+      if (k === 'Enter') { choose(); return; }
+      if (up) railAt = Math.max(0, railAt - 1);
+      if (down) railAt = Math.min(shown().length - 1, railAt + 1);
+      if (k === 'ArrowRight') zone = rows.length ? 'rows' : 'input';
+    } else if (zone === 'input') {
+      const words = input.value.trim();
+      if (k === 'Enter') { if (words && words !== query) { query = words; show('search'); } else askForText(); return; }
+      if (down && rows.length) zone = 'rows';
+      if (k === 'ArrowLeft') toRail();
+    } else {
+      if (k === 'Enter') { play(); return; }
+      if (k === 'ArrowRight' && r) r.index = Math.max(0, Math.min(r.items.length - 1, r.index + 1));
+      if (k === 'ArrowLeft') { if (r?.index > 0) r.index--; else toRail(); }
+      if (down) at = Math.max(0, Math.min(rows.length - 1, at + 1));
+      if (up) { if (at > 0) at--; else if (screen === 'search') zone = 'input'; }
+    }
+    paint();
+  }
+
+  // This script is added before the one for other pages, so it sees each button first.
+  addEventListener('keydown', e => {
+    if (!open) return;
+    e.stopImmediatePropagation();
+    const typing = root.activeElement === input, goBack = /^(Backspace|BrowserBack|GoBack)$/.test(e.key);
+    if (typing && ((e.key === 'Backspace' && input.value) || (e.key === 'ArrowLeft' && input.selectionStart > 0) || (e.key === 'ArrowRight' && input.selectionEnd < input.value.length))) return;
+    if (goBack) { e.preventDefault(); if (!e.repeat && !back()) send('back'); }
+    else if (/^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Enter)$/.test(e.key)) { e.preventDefault(); if (e.key !== 'Enter' || !e.repeat) key(e.key); }
+    else if (!typing && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.altKey && !e.metaKey && !busy) {
+      // Typing anywhere starts a search. The letter itself lands in the field, which has the focus by then.
+      query = input.value = '';
+      show('search');
+    }
+  }, true);
+  for (const what of ['keyup', 'keypress']) addEventListener(what, e => { if (open) e.stopImmediatePropagation(); }, true);
+
+  let idle, wheeled = 0;
+  host.addEventListener('pointermove', e => {
+    if (!moved(e)) return;
+    all.classList.remove('still');
+    clearTimeout(idle);
+    idle = setTimeout(() => all.classList.add('still'), 3000);
+    if (zone === 'rail' && e.clientX > 330) { zone = 'rows'; paint(true); }
+  });
+  input.onpointerdown = () => { zone = 'input'; paint(true); };
+  host.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (performance.now() - wheeled < 160 || busy) return;
+    wheeled = performance.now();
+    zone = 'rows';
+    const by = e.deltaY || e.deltaX;
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { const r = row(); if (r) r.index = Math.max(0, Math.min(r.items.length - 1, r.index + Math.sign(by))); }
+    else at = Math.max(0, Math.min(rows.length - 1, at + Math.sign(by)));
+    paint();
+  }, { passive: false });
+
+  // What the app asks of the page comes here first while this screen is open.
+  addEventListener('plextv', e => {
+    if (!open) return;
+    const what = e.detail;
+    if (what === 'back' && !back()) return;
+    e.preventDefault();
+    if (what === 'hold' || what === 'pause') { held = true; if (!busy) { last = undefined; stopPreview(); } }
+    if (what === 'release' || what === 'wake') { held = false; if (!busy) focused(); }
+    if (what === 'toggle') play();
+  });
+
+  // ---- Start ----
+
+  let enabled = window.__plextvSimple !== false;
+  Object.defineProperty(window, '__plextvTv', { value: Object.freeze({
+    enable(on) { enabled = on; if (on) begin(); else hide(); },
+    describe: () => JSON.stringify({ open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, busy, state }),
+  }) });
+  function begin() {
+    appear();
+    if (!open || screen) return;
+    const start = () => {
+      if (screen) return;
+      home = location.pathname === '/' && window.ytInitialData ? read(window.ytInitialData) : null;
+      show('home');
+    };
+    if (document.readyState !== 'loading') start(); else addEventListener('DOMContentLoaded', start, { once: true });
+  }
+  if (document.documentElement) begin();
+  else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); begin(); } }).observe(document, { childList: true });
+  for (const what of ['yt-navigate-finish', 'popstate']) addEventListener(what, () => setTimeout(() => { if (!open && !busy) begin(); }), true);
+})();

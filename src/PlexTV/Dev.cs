@@ -76,6 +76,16 @@ internal static class Dev
                         await Task.Delay(300);
                         break;
                     case "webkey": w.Web.Press(arg, char.ToUpperInvariant(arg[0]), arg); await Task.Delay(100); break;
+                    case "webmouse":
+                        // webmouse:400,300 moves over the page, in page pixels. A third value clicks.
+                        var m = arg.Split(',');
+                        var (px, py) = (double.Parse(m[0]), double.Parse(m[1]));
+                        await w.Web.Call("Input.dispatchMouseEvent", new { type = "mouseMoved", x = px, y = py });
+                        if (m.Length > 2)
+                            foreach (var type in new[] { "mousePressed", "mouseReleased" })
+                                await w.Web.Call("Input.dispatchMouseEvent", new { type, x = px, y = py, button = "left", clickCount = 1 });
+                        await Task.Delay(60);
+                        break;
                     case "webshot": await w.Web.Shot(Path.Combine(Settings.Folder, arg)); break;
                     case "mem": Out($"memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
                     case "display":

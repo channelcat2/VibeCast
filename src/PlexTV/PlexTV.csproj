@@ -20,6 +20,8 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
     <EmbeddedResource Include="remote.js" LogicalName="remote.js" />
+    <EmbeddedResource Include="youtube.js" LogicalName="youtube.js" />
+    <EmbeddedResource Include="preview.html" LogicalName="preview.html" />
     <ProjectReference Include="..\PlexTV.Core\PlexTV.Core.csproj" />
   </ItemGroup>
 </Project>

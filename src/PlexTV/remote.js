@@ -345,18 +345,22 @@
   // ---- What the app may call ----
 
   let held = null, asked = '';
+  /** Lets a screen that lies over the page, such as the one for YouTube, answer first. */
+  const taken = what => !dispatchEvent(new CustomEvent('plextv', { cancelable: true, detail: what }));
   const api = {
     toggle(play) {
+      if (taken('toggle')) return;
       const v = player() || mainVideo();
       if (v) { if (play ?? v.paused) v.play().catch(() => {}); else v.pause(); }
       else inFrames('toggle', play);
     },
-    pause() { for (const v of videos()) if (!v.paused) v.pause(); inFrames('pause'); },
+    pause() { if (taken('pause')) return; for (const v of videos()) if (!v.paused) v.pause(); inFrames('pause'); },
     /** Pauses for the app's menu, and remembers whether to go on afterwards. */
-    hold() { const v = player(); held = v && !v.paused ? v : null; held?.pause(); inFrames('hold'); },
-    release() { held?.play().catch(() => {}); held = null; inFrames('release'); },
+    hold() { if (taken('hold')) return; const v = player(); held = v && !v.paused ? v : null; held?.pause(); inFrames('hold'); },
+    release() { if (taken('release')) return; held?.play().catch(() => {}); held = null; inFrames('release'); },
     typed() { typed = true; inFrames('typed'); },
     back() {
+      if (taken('back')) return;
       if (controlsOpen()) { closeControls(); return; }
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); // Leaving the film leaves its page too, as on a TV.
       const modal = scope();

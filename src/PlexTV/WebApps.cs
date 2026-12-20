@@ -30,7 +30,9 @@ public sealed class WebHost : Grid
 {
     /// <summary>Pages are laid out for a screen this high, so text is readable from a sofa.</summary>
     private const double PageHeight = 900;
-    private static readonly string Script = ReadScript();
+    private static readonly string Script = Read("remote.js"), YouTube = Read("youtube.js"), Preview = Read("preview.html");
+    /// <summary>Where the page around the preview player lives. It is served from memory, under a name that nobody can register.</summary>
+    private const string PreviewSite = "https://plextv-preview.example/";
 
     private readonly Dictionary<string, WebView2> _views = [];
     private Task<CoreWebView2Environment>? _environment;
@@ -43,6 +45,10 @@ public sealed class WebHost : Grid
     /// <summary>Back was pressed with nowhere left to go.</summary>
     public event Action? BackAtStart;
     public event Action<string>? Failed;
+    /// <summary>The person asked for YouTube's own pages instead of the simple screen.</summary>
+    public event Action? FullSiteWanted;
+    private bool _simpleYouTube = true;
+    private string? _youTubeScript;
 
     public WebHost()
     {
@@ -54,9 +60,9 @@ public sealed class WebHost : Grid
     internal WebView2? View => App is { } a && _views.TryGetValue(a.Id, out var v) ? v : null;
     private CoreWebView2? Core => View?.CoreWebView2;
 
-    private static string ReadScript()
+    private static string Read(string name)
     {
-        using var s = typeof(WebHost).Assembly.GetManifestResourceStream("remote.js")!;
+        using var s = typeof(WebHost).Assembly.GetManifestResourceStream(name)!;
         return new StreamReader(s).ReadToEnd();
     }
 
@@ -82,6 +88,7 @@ public sealed class WebHost : Grid
             if (known.CoreWebView2 is { } core)
             {
                 core.Resume();
+                Run("dispatchEvent(new CustomEvent('plextv', { cancelable: true, detail: 'wake' }))");
                 core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
             }
             FocusPage();
@@ -93,7 +100,7 @@ public sealed class WebHost : Grid
         try
         {
             await view.EnsureCoreWebView2Async(await Environment());
-            await SetUp(view);
+            await SetUp(view, app);
             view.CoreWebView2.Navigate(app.Home);
             if (App == app) FocusPage();
             else Suspend(view);
@@ -107,7 +114,7 @@ public sealed class WebHost : Grid
         }
     }
 
-    private async Task SetUp(WebView2 view)
+    private async Task SetUp(WebView2 view, WebApp app)
     {
         var core = view.CoreWebView2;
         var s = core.Settings;
@@ -124,6 +131,13 @@ public sealed class WebHost : Grid
         Zoom(view);
         // Text from the on-screen keyboard must arrive while that keyboard, not the page, has the focus.
         await core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", """{"enabled":true}""");
+        if (app.Id == "youtube")
+        {
+            await AddYouTube(core);
+            core.AddWebResourceRequestedFilter(PreviewSite + "*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += (_, e) => e.Response = core.Environment.CreateWebResourceResponse(
+                new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Preview)), 200, "OK", "Content-Type: text/html; charset=utf-8");
+        }
         await core.AddScriptToExecuteOnDocumentCreatedAsync(Script);
         core.WebMessageReceived += (_, e) => OnMessage(view, e.WebMessageAsJson);
         core.FrameCreated += (_, e) => Listen(view, e.Frame);
@@ -142,6 +156,24 @@ public sealed class WebHost : Grid
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Dispatcher.BeginInvoke(() => Crashed(view));
             else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) Dispatcher.BeginInvoke(core.Reload);
         };
+    }
+
+    private async Task AddYouTube(CoreWebView2 core) =>
+        _youTubeScript = await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.__plextvSimple = {(_simpleYouTube ? "true" : "false")};\n{YouTube}");
+
+    /// <summary>Chooses between the simple screen and YouTube's own pages, now and for later pages.</summary>
+    public async void SetSimpleYouTube(bool on)
+    {
+        if (_simpleYouTube == on) return;
+        _simpleYouTube = on;
+        if (!_views.TryGetValue("youtube", out var v) || v.CoreWebView2 is not { } core || _youTubeScript is null) return;
+        try
+        {
+            core.RemoveScriptToExecuteOnDocumentCreated(_youTubeScript);
+            await AddYouTube(core);
+            await core.ExecuteScriptAsync($"window.__plextvTv?.enable({(on ? "true" : "false")})");
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
     }
 
     private void Listen(WebView2 view, CoreWebView2Frame frame)
@@ -228,6 +260,7 @@ public sealed class WebHost : Grid
                 KeyboardWanted?.Invoke(label.Length > 60 ? label[..60] : label);
                 break;
             case "back": GoBack(); break;
+            case "site": FullSiteWanted?.Invoke(); break;
             case "fullscreen": FillScreen(); break;
             case "wake":
                 var zoom = view.ZoomFactor;
@@ -251,7 +284,7 @@ public sealed class WebHost : Grid
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { Debug.WriteLine(e); }
     }
 
-    private async Task Call(string method, object args)
+    internal async Task Call(string method, object args)
     {
         try { if (Core is { } c) await c.CallDevToolsProtocolMethodAsync(method, JsonSerializer.Serialize(args)); }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.Runtime.InteropServices.COMException) { Debug.WriteLine(e); }

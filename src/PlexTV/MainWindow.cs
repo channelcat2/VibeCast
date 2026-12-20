@@ -78,6 +78,8 @@ public sealed class MainWindow : Window, IShell
         _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
         _web.KeyboardWanted += label => { if (_escape.IsOpen) return; Keyboard.Focus(this); _keyboard.Open(label); };
         _web.BackAtStart += OpenEscape;
+        _web.SetSimpleYouTube(Settings.SimpleYouTube);
+        _web.FullSiteWanted += ToggleYouTube;
         _web.Failed += why => { ShowPlex(); Open(new MessageScreen("Can't open this app", why, ("OK", Back))); };
         _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
         _video.DoubleClicked += ToggleFullscreen;
@@ -225,6 +227,7 @@ public sealed class MainWindow : Window, IShell
             _web.SetPaused(true);
             Keyboard.Focus(this);
             var list = new List<MenuItem> { new("Resume", () => { }), SwitchItem, new($"{app.Name} home", _web.GoHome), new("Reload the page", _web.Reload) };
+            if (app.Id == "youtube") list.Add(new(Settings.SimpleYouTube ? "Full YouTube website" : "Simple YouTube", ToggleYouTube));
             if (HdrItem is { } hdr) list.Add(hdr);
             list.Add(ModeItem);
             list.Add(new("Exit PlexTV", Close, Then.Leave));
@@ -279,6 +282,7 @@ public sealed class MainWindow : Window, IShell
         Cursor = null;
         if (!app.HasHdr) Playback.RestoreHdr(Settings);
         else if (Settings.StreamingHdr) TurnHdrOn();
+        _web.SetSimpleYouTube(Settings.SimpleYouTube);
         _web.Open(app);
     }
 
@@ -300,6 +304,13 @@ public sealed class MainWindow : Window, IShell
             if (Settings.HdrToRestore is not null) return new("Turn HDR off", () => Playback.RestoreHdr(Settings));
             return Displays.GetHdr(Display.Device) is { Supported: true, On: false } ? new("Turn HDR on", TurnHdrOn) : null;
         }
+    }
+
+    private void ToggleYouTube()
+    {
+        Settings.SimpleYouTube = !Settings.SimpleYouTube;
+        Settings.Save();
+        _web.SetSimpleYouTube(Settings.SimpleYouTube);
     }
 
     private void TurnHdrOn()
