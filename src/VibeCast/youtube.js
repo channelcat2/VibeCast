@@ -48,9 +48,14 @@
     if (!v.videoId || v.upcomingEventData) return;
     const live = JSON.stringify(v.badges || '').includes('LIVE_NOW');
     return {
-      id: v.videoId, title: text(v.title), about: [v.longBylineText || v.shortBylineText, v.shortViewCountText || v.viewCountText, v.publishedTimeText].map(text).filter(Boolean).join(' · '),
+      id: v.videoId, title: text(v.title), about: [v.longBylineText || v.shortBylineText, v.shortViewCountText || v.viewCountText || v.videoInfo, v.publishedTimeText].map(text).filter(Boolean).join(' · '),
       image: v.thumbnail?.thumbnails?.at(-1)?.url, length: live ? 'LIVE' : text(v.lengthText), live, seen: find(v.thumbnailOverlays, 'percentDurationWatched') || 0,
     };
+  }
+  /** What asks for the next part of a long list. Newer lists keep it one step further in. */
+  function tokenOf(v) {
+    const c = find(v, 'continuationCommand');
+    return c?.token || find(c, 'continuationCommand')?.token;
   }
   /** Every ordinary video in an answer, in order. Adverts and Shorts are left out. */
   function read(data) {
@@ -61,7 +66,7 @@
       for (const k in o) {
         if (/^(adSlotRenderer|reelShelfRenderer|topbar|responseContext|frameworkUpdates)$/.test(k)) continue;
         const v = o[k];
-        if (k === 'continuationItemRenderer') { more = find(v, 'continuationCommand')?.token || more; continue; }
+        if (/^continuationItem(Renderer|ViewModel)$/.test(k)) { more = tokenOf(v) || more; continue; }
         const video = k === 'lockupViewModel' ? fromLockup(v) : /^(video|gridVideo|compactVideo|playlistVideo)Renderer$/.test(k) ? fromRenderer(v) : null;
         if (!video) walk(v);
         else if (video.id && video.title && !known.has(video.id)) { known.add(video.id); items.push(video); }
@@ -73,13 +78,43 @@
   const config = k => window.ytcfg?.get?.(k);
   const signedIn = () => !!config('LOGGED_IN');
   /** A page of the site, as it arrives for the person who is signed in. */
-  async function page(path) {
+  async function page(path) { return read(await raw(path)); }
+  async function raw(path) {
     const found = (await (await fetch(path)).text()).match(/var ytInitialData = (\{.*?\});<\/script>/s);
-    return read(found ? JSON.parse(found[1]) : {});
+    return found ? JSON.parse(found[1]) : {};
+  }
+
+  /** The person's own channel and playlists. Watch later and Liked videos have rows of their own, so they are left out here. */
+  async function library() {
+    const [you, lists] = await Promise.all([raw('/feed/you'), raw('/feed/playlists')]), playlists = [];
+    (function walk(o) {
+      if (!o || typeof o !== 'object') return;
+      for (const k in o) {
+        const v = o[k];
+        if (k === 'lockupViewModel' && v.contentType === 'LOCKUP_CONTENT_TYPE_PLAYLIST') {
+          const name = text(v.metadata?.lockupMetadataViewModel?.title);
+          if (name && !/^(WL|LL)$/.test(v.contentId) && !playlists.some(p => p.id === v.contentId)) playlists.push({ id: v.contentId, name });
+        } else walk(v);
+      }
+    })(lists);
+    // The page's heading links to the channel, when there is one.
+    const channel = find(find(you, 'pageHeaderViewModel'), 'browseId');
+    return { channel: /^UC[\w-]{22}$/.test(channel) ? channel : null, playlists };
+  }
+  /** How the site itself says who asks, so that the person's own lists, such as Liked videos, go on past their first part. */
+  async function signature() {
+    const key = document.cookie.match(/(?:^|; )(?:SAPISID|__Secure-3PAPISID)=([^;]+)/)?.[1];
+    if (!signedIn() || !key) return {};
+    const now = Math.floor(Date.now() / 1000), hash = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(`${now} ${key} ${location.origin}`));
+    const page = config('DELEGATED_SESSION_ID'); // A channel of its own under the Google account.
+    return {
+      authorization: `SAPISIDHASH ${now}_${[...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('')}`,
+      'x-goog-authuser': String(config('SESSION_INDEX') ?? 0), 'x-origin': location.origin, ...(page && { 'x-goog-pageid': page }),
+    };
   }
   async function post(what, body) {
     const r = await fetch(`/youtubei/v1/${what}?prettyPrint=false`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ context: config('INNERTUBE_CONTEXT'), ...body }),
+      method: 'POST', headers: { 'content-type': 'application/json', ...await signature() }, body: JSON.stringify({ context: config('INNERTUBE_CONTEXT'), ...body }),
     });
     if (!r.ok) throw new Error(`YouTube answered ${r.status}`);
     return r.json();
@@ -257,6 +292,7 @@
     ['home', 'Home', 'M4 11l8-7l8 7v9h-5v-6h-6v6H4z'],
     ['subs', 'Subscriptions', 'M4 9h16v11H4zM6 5.5h12M8 2.5h8M10.5 12v5l4-2.5z'],
     ['history', 'History', 'M4 5v5h5M4.5 10a8 8 0 1 1-.4 4M12 8v5l3 2'],
+    ['library', 'Library', 'M5 4v16M9.5 4v16M14 5l5 14.5M3 20h18'],
     ['signin', 'Sign in', 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6'],
     ['site', 'Full website', 'M3 5h18v14H3zM3 9h18M6 7h.01'],
   ].map(([id, name, d]) => ({ id, e: el('div', 'item', icon(d), el('span', '', name)) }));
@@ -283,7 +319,7 @@
       ['logout', 'Log out', 'M14 4H5v16h9M10 12h11M17 8l4 4l-4 4', '/logout'],
     ] },
   });
-  const shown = () => account.inside ? account.shown() : signedIn() ? [account.first, ...menu.filter(m => m.id !== 'signin')] : menu.filter(m => m.id !== 'subs' && m.id !== 'history');
+  const shown = () => account.inside ? account.shown() : signedIn() ? [account.first, ...menu.filter(m => m.id !== 'signin')] : menu.filter(m => !/^(subs|history|library)$/.test(m.id));
   for (const m of [account.first, ...menu, ...account.lines]) { rail.append(m.e); connect(m); }
 
   // Where the person is. "top" is the row at the top of the screen, which a mouse can leave without scrolling.
@@ -349,12 +385,16 @@
     }
     if (shows) paint(mouse);
   }
-  /** More results, shortly before the last one is reached. */
+  /** More of a long list, shortly before its last film is reached. Search results come from search, the rest from the site's pages. */
   async function extend(r) {
-    if (screen !== 'search' || !r?.more || r.index < r.items.length - 6) return;
+    if (!r?.more || r.index < r.items.length - 6) return;
     const continuation = r.more;
     r.more = null;
-    try { const found = await ask({ continuation }); fill(r, found); if (r.list === rows) paint(mouse); } catch (e) { console.warn('VibeCast', e); }
+    try {
+      const found = screen === 'search' ? await ask({ continuation }) : read(await post('browse', { continuation }));
+      fill(r, found);
+      if (r.list === rows) paint(mouse);
+    } catch (e) { console.warn('VibeCast', e); }
   }
 
   /** Puts everything where it belongs. The browser animates what changed, without further work for this script. */
@@ -443,12 +483,27 @@
       if (signedIn()) {
         addRow('Continue watching', () => page('/feed/history').then(f => ({ items: f.items.filter(v => v.seen > 3 && v.seen < 92).slice(0, 20) })));
         addRow('Subscriptions', () => page('/feed/subscriptions'));
+        addRow('Liked videos', () => page('/playlist?list=LL'));
       }
       addRow('More for you', () => start.then(f => ({ items: f.items.slice(12) })));
       for (const [title, words, kind] of topics) addRow(title, () => search(words, kind));
     }
     if (name === 'subs') addRows(page('/feed/subscriptions'), 'Subscriptions', 'Earlier', 'Before that', 'Older');
     if (name === 'history') addRows(page('/feed/history'), 'History', 'Earlier', 'Before that', 'Older');
+    if (name === 'library') {
+      const mine = library(), list = rows;
+      mine.catch(e => console.warn('VibeCast', e));
+      addRow('Watch later', () => page('/playlist?list=WL'));
+      addRow('Liked videos', () => page('/playlist?list=LL'));
+      // A channel's uploads are a playlist of their own, which starts with UU in place of UC.
+      addRow('Your videos', () => mine.then(m => m.channel ? page(`/playlist?list=UU${m.channel.slice(2)}`) : { items: [] }));
+      // Then a row for each playlist, which loads when it comes into view.
+      mine.then(m => {
+        if (rows !== list) return; // Left meanwhile.
+        for (const p of m.playlists.slice(0, 10)) addRow(p.name, () => page(`/playlist?list=${encodeURIComponent(p.id)}`));
+        paint(mouse);
+      }, () => {});
+    }
     if (name === 'search') {
       if (query) addRows(search(query), `Results for “${query}”`, 'More results', 'And more');
       else zone = 'input';
