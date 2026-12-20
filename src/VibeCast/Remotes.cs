@@ -267,7 +267,12 @@ public sealed partial class Remotes
             var (each, count) = (*(int*)(p + head), *(int*)(p + head + 4));
             if (each <= 0 || count <= 0 || head + 8 + (long)each * count > data.Length) return;
             for (var i = 0; i < count; i++)
-                if (Read(header.Device, p + head + 8 + i * each, each, out var button)) Report(link, button, true);
+            {
+                var report = p + head + 8 + i * each;
+                var known = Read(header.Device, report, each, out var button);
+                Note($"Windows: {Convert.ToHexString(new ReadOnlySpan<byte>(report, Math.Min(each, 16)))} = {(known ? button?.ToString() ?? "let go" : "unknown")}");
+                if (known) Report(link, button, true);
+            }
         }
     }
 
@@ -319,6 +324,7 @@ public sealed partial class Remotes
     internal void Pretend(string name, int battery, bool connected) { _all.Add(new Remote(name, name, 1) { Connected = connected, Battery = battery, HasVoice = true }); Changed?.Invoke(); }
     internal string Check() => $"{_all.Count} remotes, {_others.Count} other devices, watcher {_watcher?.Status}, raw input {ListenToWindows(true)}";
     internal void PretendNearby(string name) { _nearby[2] = new(2, BluetoothAddressType.Public, name, -50, false); Changed?.Invoke(); }
+    internal string PretendReport() { Examine(true); foreach (var p in Inputs()) _ = Task.Run(() => Poll(p, "", _examining!.Token)); return $"{Inputs().Count} inputs"; }
     internal void PretendPress(RemoteButton b, bool down, bool windows) => Button?.Invoke(b, down, windows && WindowsKnows(b));
     internal void PretendVoice(short[] sound)
     {
@@ -330,7 +336,7 @@ public sealed partial class Remotes
 
     // ---- The connection to one remote ----
 
-    private sealed class Link
+    private sealed partial class Link
     {
         public Remote Remote { get; }
         public RemoteVoice Voice { get; }
@@ -364,6 +370,7 @@ public sealed partial class Remotes
         {
             if (_closed) return;
             Remote.Connected = d.ConnectionStatus == BluetoothConnectionStatus.Connected;
+            _owner.Note(Remote.Connected ? "connected" : "connection lost");
             if (Remote.Connected) SetUp();
             else
             {
@@ -423,8 +430,8 @@ public sealed partial class Remotes
                 var parts = (await voice.Services[0].GetCharacteristicsAsync(mode)).Characteristics;
                 GattCharacteristic? Part(Guid id) => parts.FirstOrDefault(c => c.Uuid == id);
                 if (Part(VoiceCommand) is { } command && Part(VoiceSound) is { } sound && Part(VoiceControl) is { } control
-                    && await Listen(control, b => { Voice.OnControl(b, Environment.TickCount64); if (Voice.Waiting) _clock.Start(); })
-                    && await Listen(sound, b => Voice.OnSound(b, Environment.TickCount64))) (_command, Remote.HasVoice) = (command, true);
+                    && await Listen(control, b => { _owner.Note("microphone: " + Convert.ToHexString(b)); Voice.OnControl(b, Environment.TickCount64); if (Voice.Waiting) _clock.Start(); })
+                    && await Listen(sound, b => { _owner._sounds++; Voice.OnSound(b, Environment.TickCount64); })) (_command, Remote.HasVoice) = (command, true);
             }
             else if (voice.Status == GattCommunicationStatus.Success && mode == BluetoothCacheMode.Uncached) Remote.HasVoice = false;
 
@@ -434,7 +441,7 @@ public sealed partial class Remotes
                 _services.Add(service);
                 foreach (var c in (await service.GetCharacteristicsAsync(mode)).Characteristics)
                     if (c.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify))
-                        await Listen(c, b => { if (RemoteButtons.TryReadTvKey(b, out var button)) _owner.Report(this, button, false); });
+                        await Listen(c, b => { _owner.Note("key service: " + Convert.ToHexString(b)); if (RemoteButtons.TryReadTvKey(b, out var button)) _owner.Report(this, button, false); });
             }
 
             var power = await _device.GetGattServicesForUuidAsync(GattServiceUuids.Battery, mode);

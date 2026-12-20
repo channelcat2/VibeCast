@@ -23,6 +23,7 @@ public sealed class RemotesScreen : Screen
     private string? _problem;
     private RemoteButton? _before;
     private bool _twice;
+    private long _pressed;
 
     public RemotesScreen(IShell shell)
     {
@@ -74,6 +75,8 @@ public sealed class RemotesScreen : Screen
         if (_shell.Remotes.All.Count > 0)
         {
             yield return new("Try the buttons", () => Try(true), Then.Open) { Icon = MenuIcons.Check, Help = "Press any button and see it light up here. Until you are done, the buttons do nothing else." };
+            if (_shell.Remotes.HasReport)
+                yield return new(CopyReport, Copy, Then.Open) { Icon = MenuIcons.About, Help = "For when some buttons don't work. Copies which signals came from the remote while you tried them, so that you can paste them into a message. It has no sound and nothing you typed." };
             yield return MenuItem.Heading("What the buttons do");
             yield return Choice("YouTube button", MenuIcons.Play, () => s.YouTubeButton, v => s.YouTubeButton = v);
             yield return Choice("Netflix button", MenuIcons.Film, () => s.NetflixButton, v => s.NetflixButton = v);
@@ -180,13 +183,24 @@ public sealed class RemotesScreen : Screen
 
     // ---- Trying the buttons ----
 
+    private const string CopyReport = "Copy a button report";
+
+    private void Copy()
+    {
+        try { Clipboard.SetText(_shell.Remotes.Report()); Tell("Copied", "Paste it into a message with Ctrl+V."); }
+        catch (System.Runtime.InteropServices.COMException) { Tell("Not copied", "Another program is using the clipboard. Try once more."); }
+    }
+
     private void Try(bool on)
     {
+        var was = Trying;
         _shell.RemoteActions.Trying = on;
+        _shell.Remotes.Examine(on);
         _tryEnds.Stop();
         (_before, _problem, _twice) = (null, null, false);
         if (on) { _tried.Clear(); _tryEnds.Start(); }
         _drawing.Show();
+        if (was && !on && !_closed) Fill(); // With the report.
         Explain();
     }
 
@@ -201,6 +215,7 @@ public sealed class RemotesScreen : Screen
         _tryEnds.Stop();
         _tryEnds.Start();
         _tried.Add(b);
+        _pressed = Environment.TickCount64;
         _twice = b == RemoteButton.Back && _before == RemoteButton.Back;
         _before = b;
         Explain();
@@ -223,8 +238,8 @@ public sealed class RemotesScreen : Screen
     {
         if (Trying)
         {
-            Tell("Try the buttons", _tried.Count == 0 ? "Press every button, and talk into the microphone. Each one lights up when it arrives.\n\nPress Back twice when you are done."
-                : $"{_tried.Count} {(_tried.Count == 1 ? "button works" : "buttons work")}.\n\nPress Back twice when you are done.");
+            Tell("Try the buttons", _tried.Count == 0 ? "Press every button, and talk into the microphone. Each one lights up when it arrives.\n\nPress Back twice when you are done, or Esc on a keyboard."
+                : $"{_tried.Count} {(_tried.Count == 1 ? "button works" : "buttons work")}.\n\nPress Back twice when you are done, or Esc on a keyboard.");
             return;
         }
         if (_adding)
@@ -263,8 +278,8 @@ public sealed class RemotesScreen : Screen
 
     public override bool OnNav(Nav key)
     {
-        // From a keyboard, or a button Windows passes on by itself. Those count as presses already.
-        if (Trying) { if (key == Nav.Back && _tried.Count == 0) Try(false); return true; }
+        // A button Windows passes on by itself comes right with the press that was counted already. Anything else is a keyboard.
+        if (Trying) { if (key is Nav.Back or Nav.Escape && Environment.TickCount64 - _pressed > 600) Try(false); return true; }
         if (_adding && key == Nav.Back) { StopAdding(); return true; }
         return _list.OnNav(key) || key is Nav.Left or Nav.Right;
     }

@@ -1175,6 +1175,7 @@ public sealed class MainWindow : Window, IShell
         Pointer.Hide();
         if (_opening.Arriving) { _opening.Skip(); return; }
         if (Voice.OnNav(key)) return;
+        if (key == Nav.Escape && RemoteActions.Trying) key = Nav.Back; // Ends the trying, and opens no menu.
         if (_playback.Ending)
         {
             _cut?.TrySetResult();
