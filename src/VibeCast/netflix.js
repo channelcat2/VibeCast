@@ -408,23 +408,40 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   });
   // A profile chosen in the side menu is picked here. One with a PIN then asks for it.
   let picked;
-  const wish = sessionStorage.getItem('vibecast-profile');
-  sessionStorage.removeItem('vibecast-profile');
-  if (wish) {
-    const end = Date.now() + 15000, look = setInterval(() => {
-      const tile = document.querySelector(`[data-uia="profile-selector+tile-${wish}"]`);
-      if (tile || Date.now() > end) clearInterval(look);
+  const tileOf = id => id && document.querySelector(`[data-uia="profile-selector+tile-${CSS.escape(id)}"]`);
+  /** Clicks the tile of a profile once it is there. Calls back with false when it never comes, as when that profile is gone. */
+  const pick = (id, ms, done) => {
+    const end = Date.now() + ms, look = setInterval(() => {
+      const tile = tileOf(id);
+      if (tile || Date.now() > end) { clearInterval(look); done?.(!!tile); }
       tile?.click();
     }, 200);
-  }
+  };
+  const wish = sessionStorage.getItem('vibecast-profile');
+  sessionStorage.removeItem('vibecast-profile');
+  if (wish) pick(wish, 15000);
+  // The profile watched last time. "Who's watching?" goes straight on to it once each time Netflix opens;
+  // a profile is changed from the side menu, which shows the page as it is.
+  const lastKey = 'vibecast-netflix-last-profile';
+  const last = () => { try { return localStorage.getItem(lastKey); } catch { return null; } };
+  const keep = id => { try { if (id && id !== last()) localStorage.setItem(lastKey, id); } catch { /* Kept next time. */ } };
+  let skipped = !!wish;
   const used = () => { const d = window.netflix?.reactContext?.models?.graphql?.data; return d?.[d.ROOT_QUERY?.currentProfile?.__ref]?.guid; };
   addEventListener('click', e => { picked = e.target.closest?.('[data-uia^="profile-selector+tile-"]')?.dataset.uia.slice(22) || picked; }, true);
-  setInterval(() => { if (/^\/browse\/?$/.test(location.pathname) && gate() !== gated) {
-    gated = !gated;
-    // Netflix only changes the page, which still holds the rows of the profile before.
-    if (!gated && picked && used() && picked !== used()) { tv.forget(); location.reload(); return; }
-    tv.check();
-    // The profile that was used last is already chosen, so that one press is enough.
-    if (gated && used()) document.querySelector(`[data-uia="profile-selector+tile-${used()}"]`)?.focus();
-  } }, 300);
+  setInterval(() => {
+    if (!/^\/browse\/?$/.test(location.pathname)) return;
+    if (gate() !== gated) {
+      gated = !gated;
+      // Netflix only changes the page, which still holds the rows of the profile before.
+      if (!gated && picked && used() && picked !== used()) { keep(picked); tv.forget(); location.reload(); return; }
+      tv.check();
+      if (gated && !skipped) {
+        skipped = true;
+        const id = last() || used();
+        if (id) { pick(id, 5000, found => { if (!found) tileOf(used())?.focus(); }); return; }
+      }
+      // The profile that was used last is already chosen, so that one press is enough.
+      if (gated && used()) tileOf(used())?.focus();
+    } else if (!gated) keep(picked || used());
+  }, 300);
 }
