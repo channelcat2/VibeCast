@@ -119,6 +119,9 @@ public sealed class Launcher : Grid
         _top.Margin = new Thickness(Side, 44, Side, 0);
         _top.VerticalAlignment = VerticalAlignment.Top;
         var word = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Logo(50).Margin(-8, 0, 10, 0), Ui.Label("VibeCast", 34, bold: true) } };
+        var version = Ui.Label(Updates.Version, 18, Ui.Dim).Margin(12, 0, 0, 7);
+        (version.VerticalAlignment, version.Opacity) = (VerticalAlignment.Bottom, 0.6);
+        word.Children.Add(version);
         _topChips.Add("Settings", OpenSettings, 22);
         _topChips.Clicked += () => Focus(Area.Top, 0);
         word.VerticalAlignment = _topChips.VerticalAlignment = _date.VerticalAlignment = _clock.VerticalAlignment = VerticalAlignment.Center;
