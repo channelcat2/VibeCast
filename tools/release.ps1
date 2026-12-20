@@ -62,6 +62,8 @@ $changes = $changes -replace '(?m)^## Next *\n', "## Next`n`n## $Version`n"
 [IO.File]::WriteAllText($list, $changes)
 $committed = $false
 try {
+# A merge that was not finished must never go out. The pages' scripts are only text to the compiler, so it would not notice.
+if (git grep -lE '^(<{7}|>{7}) ') { throw 'A file still has the marks of an unfinished merge.' }
 Invoke-Step 'Test' { dotnet test tests/VibeCast.Tests -c Release }
 # Self-contained: brings .NET along, so a PC without it works too.
 Invoke-Step 'Build' { dotnet publish src/VibeCast -c Release --self-contained -o "$out\app" "-p:Version=$Version" }

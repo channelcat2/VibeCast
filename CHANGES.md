@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Fixes 0.1.25, in which the screens for Netflix, Crunchyroll and Twitch did not open
 
 ## 0.1.25
 - Netflix opens with its big banner and plays the clip there. Before, it played out of sight

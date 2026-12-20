@@ -813,7 +813,6 @@ function vibecastScreen(service) {
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     enable(on) { enabled = on; document.documentElement.toggleAttribute('vibecast-simple', on); if (on) appear(); else { leaveFilm(); hide(); } },
     leave: () => false,
-<<<<<<< Updated upstream
     /** For words that were spoken. Says whether it is done, or will be once the first page is open. */
     search(query) {
       if (!enabled) return '';
@@ -822,11 +821,8 @@ function vibecastScreen(service) {
       keep({ trail: [], now: { screen: 'search', arg: { query } } });
       return 'home';
     },
-    describe: () => JSON.stringify({ open, covering, busy, screen, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing,
-=======
     describe: () => JSON.stringify({ open, covering, busy, screen, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },
       account: account.inside && account.shown().map(m => (m.person?.on ? '*' : '') + m.name),
->>>>>>> Stashed changes
       mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
   }) });
   const begin = () => { if (!document.documentElement) return false; document.documentElement.toggleAttribute('vibecast-simple', enabled); if (enabled) cover(); appear(); return true; };
