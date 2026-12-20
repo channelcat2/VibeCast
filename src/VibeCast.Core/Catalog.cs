@@ -237,6 +237,16 @@ public sealed class Catalog
     private static readonly HashSet<string> Majors =
         ["netflix", "disneyplus", "hbomax", "max", "hulu", "amazonprimevideo", "primevideo", "appletvplus", "peacock", "peacockpremium", "peacockpremiumplus", "paramountplus", "crunchyroll", "youtubepremium"];
 
+    /// <summary>The title of JustWatch that is this one: by its TMDB number, or by name and year.</summary>
+    public static CatalogTitle? Same(IEnumerable<CatalogTitle> found, string type, string title, int? year, int? tmdb)
+    {
+        var kind = type == "tv" ? "show" : type;
+        var same = found.Where(t => t.Type == kind).ToList();
+        if (tmdb is > 0 && same.FirstOrDefault(t => t.TmdbId == tmdb) is { } byId) return byId;
+        var name = Plain(title);
+        return same.FirstOrDefault(t => Plain(t.Title) == name && (year is null || t.Year is null || Math.Abs(t.Year.Value - year.Value) <= 1));
+    }
+
     /// <summary>The cheapest of these that says what it costs.</summary>
     public static CatalogOffer? Cheapest(IEnumerable<CatalogOffer> offers) =>
         offers.Where(o => o.Price is { Length: > 0 } && o.PriceValue is > 0).MinBy(o => o.PriceValue);

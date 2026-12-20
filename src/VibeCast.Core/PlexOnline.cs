@@ -26,6 +26,14 @@ public sealed class PlexOnline(HttpClient http, string clientId, Func<string?> t
         return body?.MediaContainer?.Metadata ?? [];
     }
 
+    /// <summary>For looking into the catalog while working on VibeCast.</summary>
+    public async Task<string> RawAsync(string path, CancellationToken ct = default)
+    {
+        using var req = PlexAccount.Request(HttpMethod.Get, discover + path, clientId, token());
+        using var res = await http.SendAsync(req, ct).ConfigureAwait(false);
+        return $"{(int)res.StatusCode} {await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false)}";
+    }
+
     /// <summary>Films and series only: no trailers, nor the empty places that some lists keep for later.</summary>
     internal static List<FoundTitle> Titles(IEnumerable<PlexItem> items) =>
         items.Where(i => i.Type is "movie" or "show" && i.RatingKey.Length > 0 && i.Title.Length > 0).DistinctBy(i => i.RatingKey).Select(From).ToList();
@@ -83,6 +91,55 @@ public sealed class PlexOnline(HttpClient http, string clientId, Func<string?> t
     /// <summary>Everything about one title, with its TMDB number, which is how Reelhound knows it.</summary>
     public async Task<FoundTitle?> TitleAsync(string plexId, CancellationToken ct = default) =>
         (await Get($"/library/metadata/{E(plexId)}?includeGuids=1", ct).ConfigureAwait(false)).Where(i => i.Type is "movie" or "show").Select(From).FirstOrDefault();
+
+    private readonly Dictionary<string, TitleDetails> _details = [];
+
+    /// <summary>Scores, critics, director and cast of a title. Kept, as they hardly change.</summary>
+    public async Task<TitleDetails?> DetailsAsync(string plexId, CancellationToken ct = default)
+    {
+        lock (_details) if (_details.TryGetValue(plexId, out var kept)) return kept;
+        using var req = PlexAccount.Request(HttpMethod.Get, $"{discover}/library/metadata/{E(plexId)}?includeGuids=1&includeReviews=1", clientId, token());
+        using var res = await http.SendAsync(req, ct).ConfigureAwait(false);
+        res.EnsureSuccessStatusCode();
+        using var doc = await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
+        if (!doc.RootElement.TryGetProperty("MediaContainer", out var mc) || !mc.TryGetProperty("Metadata", out var list) || list.ValueKind != JsonValueKind.Array
+            || list.GetArrayLength() == 0) return null;
+        var details = TitleDetails.Parse(list[0]);
+        lock (_details) _details[plexId] = details;
+        return details;
+    }
+
+    /// <summary>The number in Plex's catalog of a film or series known by its name and year, such as one found on JustWatch.</summary>
+    public async Task<string?> FindAsync(string title, int? year, bool series, CancellationToken ct = default)
+    {
+        using var req = PlexAccount.Request(HttpMethod.Get,
+            $"{discover}/library/search?query={E(title)}&searchTypes={(series ? "tv" : "movies")}&searchProviders=discover&limit=10", clientId, token());
+        using var res = await http.SendAsync(req, ct).ConfigureAwait(false);
+        res.EnsureSuccessStatusCode();
+        using var doc = await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
+        return Match(doc.RootElement, title, year, series);
+    }
+
+    /// <summary>The same name, and the same year give or take one, as years differ between countries.</summary>
+    public static string? Match(JsonElement root, string title, int? year, bool series)
+    {
+        if (!root.TryGetProperty("MediaContainer", out var mc) || !mc.TryGetProperty("SearchResults", out var groups) || groups.ValueKind != JsonValueKind.Array) return null;
+        var name = Catalog.Plain(title);
+        foreach (var g in groups.EnumerateArray())
+        {
+            if (!g.TryGetProperty("SearchResult", out var results) || results.ValueKind != JsonValueKind.Array) continue;
+            foreach (var r in results.EnumerateArray())
+            {
+                if (!r.TryGetProperty("Metadata", out var m) || m.ValueKind != JsonValueKind.Object) continue;
+                var type = m.TryGetProperty("type", out var t) ? t.GetString() : null;
+                var their = m.TryGetProperty("title", out var n) ? n.GetString() ?? "" : "";
+                int? y = m.TryGetProperty("year", out var yy) && yy.ValueKind == JsonValueKind.Number ? yy.GetInt32() : null;
+                if (type != (series ? "show" : "movie") || Catalog.Plain(their) != name || (year is { } a && y is { } b && Math.Abs(a - b) > 1)) continue;
+                if (IdOf(m.TryGetProperty("guid", out var guid) ? guid.GetString() : null) is { } id) return id;
+            }
+        }
+        return null;
+    }
 
     /// <summary>Whether the title is on the Plex watchlist of whoever is signed in.</summary>
     public async Task<bool> OnWatchlistAsync(string plexId, CancellationToken ct = default)

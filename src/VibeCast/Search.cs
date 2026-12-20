@@ -256,11 +256,15 @@ public sealed class SearchScreen : BoardScreen
     private void Open(PlexItem item)
     {
         if (item.Web is { } video) Shell.Watch(video);
-        else if (item.Catalog is { } c) Shell.Open(new WhereScreen(Shell, c, null));
+        else if (item.Catalog is { } c) Shell.Open(Page(c, null));
         else if (item.Type == "episode") Shell.Play(item);
-        else if (_matched.TryGetValue(item.RatingKey, out var known)) Shell.Open(new WhereScreen(Shell, known, item));
+        else if (_matched.TryGetValue(item.RatingKey, out var known)) Shell.Open(Page(known, item));
         else Details.Open(Shell, item);
     }
+
+    /// <summary>The same page as a title of Discover: where to watch or buy it, what critics say, and Download with Reelhound.</summary>
+    private FoundScreen Page(CatalogTitle c, PlexItem? owned) =>
+        new(Shell, c.Type == "show" ? "tv" : "movie", c.TmdbId ?? 0, null, owned ?? c.ToItem(), false, c, owned);
 
     public override void OnShown() => Follow();
 
@@ -275,66 +279,4 @@ public sealed class SearchScreen : BoardScreen
         _wait.Stop();
         _cts?.Cancel();
     }
-}
-
-/// <summary>A film or series: what it is, and the services it can be watched on, with what each one costs. Plex comes first when it is there.</summary>
-public sealed class WhereScreen : Screen
-{
-    private const double Words = 1050;
-    private readonly IShell _shell;
-    private readonly ChipRow _chips = new(true) { Active = true, HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly TextBlock _note = Ui.Label("", 21, Ui.Dim, maxWidth: Words).Margin(0, 8, 0, 14);
-
-    public WhereScreen(IShell shell, CatalogTitle t, PlexItem? plex)
-    {
-        _shell = shell;
-        var back = new Showcase(shell, 0, false);
-        Children.Add(back);
-        var title = Ui.Label(t.Title, t.Title.Length > 28 ? 44 : 56, bold: true, maxWidth: Words);
-        title.MaxHeight = 140;
-        var meta = Ui.Label(string.Join("   ·   ", new[]
-        {
-            t.Year?.ToString() ?? "", t.Seasons > 0 ? $"{t.Seasons} season{(t.Seasons == 1 ? "" : "s")}" : t.Minutes > 0 && t.Type == "movie" ? Ui.Duration(t.Minutes * 60_000L) : "",
-            string.Join(", ", t.Genres), t.Imdb is { } r ? $"IMDb {r:0.0}" : "",
-        }.Where(s => s.Length > 0)), 22, Ui.Dim, maxWidth: Words).Margin(0, 8, 0, 0);
-        var about = Ui.Label(t.Description.Length > 0 ? t.Description : plex?.Summary ?? "", 23, maxWidth: Words).Margin(0, 18, 0, 0);
-        about.MaxHeight = 190;
-        about.TextTrimming = TextTrimming.WordEllipsis;
-        var heading = Ui.Label("Where to watch", 28, Ui.Accent, true).Margin(0, 30, 0, 0);
-        var list = new ScrollViewer
-        {
-            Content = _chips, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, MaxHeight = 470,
-        };
-        var words = Ui.Stack(title, meta, about, heading, _note, list).Margin(70, 62, 0, 0);
-        (words.HorizontalAlignment, words.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
-        Children.Add(words);
-        Loaded += (_, _) => back.Show(t.ToItem(), null);
-
-        if (plex is not null) Add("Plex", "In your library", () => Details.Open(shell, plex));
-        var platforms = t.Platforms;
-        foreach (var p in platforms) Add(p.Service == "Plex" && p.Costs ? "Plex Store" : p.Service, p.Detail, () => Open(p.Url, t.Title));
-        var country = new System.Globalization.RegionInfo(shell.Catalog.Country).EnglishName;
-        _note.Text = plex is null && platforms.Count == 0 ? $"It isn't on any service in {country} right now."
-            : platforms.Any(p => p.Costs) ? $"Prices are for {country}, from JustWatch. VibeCast can't see what you have bought already, so something you own may still show a price."
-            : "";
-        _note.Visibility = _note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void Add(string service, string detail, Action act)
-    {
-        var chip = _chips.Add(service, act, 24);
-        chip.HorizontalAlignment = HorizontalAlignment.Left;
-        chip.MinWidth = 620;
-        var text = (TextBlock)chip.Child;
-        text.Inlines.Clear();
-        text.Inlines.Add(new Run(service));
-        text.Inlines.Add(new Run("     " + detail) { FontWeight = FontWeights.Normal, FontSize = 22 });
-    }
-
-    private void Open(string url, string title)
-    {
-        if (_shell.OpenOffer(url, title) is { } said) { _note.Text = said; _note.Visibility = Visibility.Visible; }
-    }
-
-    public override bool OnNav(Nav key) => _chips.OnNav(key) || key is Nav.Up or Nav.Down or Nav.Left or Nav.Right;
 }

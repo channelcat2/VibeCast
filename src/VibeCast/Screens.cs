@@ -62,6 +62,8 @@ public interface IShell
     string? OpenOffer(string url, string title);
     /// <summary>Films and series of every service, and where to watch them.</summary>
     Catalog Catalog { get; }
+    /// <summary>What people say about titles online.</summary>
+    TitleTalk Talk { get; }
 }
 
 public static class Errors

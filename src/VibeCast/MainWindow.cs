@@ -54,6 +54,7 @@ public sealed class MainWindow : Window, IShell
     public Settings Settings { get; } = Settings.Load();
     public Downloads? Downloads { get; private set; }
     public Catalog Catalog { get; } = new();
+    public TitleTalk Talk { get; } = new(new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(6) }) { Timeout = TimeSpan.FromSeconds(20), DefaultRequestHeaders = { { "User-Agent", "VibeCast/1.0" } } });
     public PlexOnline Online { get; private set; } = null!;
     public WebShelf Shelf => _shelf;
     public PlexServer Server { get; private set; } = null!;

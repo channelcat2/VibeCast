@@ -293,6 +293,7 @@ internal static class Dev
                         }
                         break;
                     case "search": w.Open(new SearchScreen(w, true)); await Task.Delay(300); break;
+                    case "online": Out(await w.Online.RawAsync(arg)); break; // The JSON of Plex's catalog online, such as online:/library/metadata/5d77...
                     case "type": // Letters typed on a real keyboard, to the page in front, such as type:dune.
                         foreach (var c in arg)
                         {

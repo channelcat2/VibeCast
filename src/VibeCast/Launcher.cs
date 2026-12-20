@@ -181,6 +181,7 @@ public sealed class Launcher : Grid
         _page.RenderTransform = _pageMove;
         _content.Children.Add(_page);
         _content.Children.Add(_top);
+        _content.Children.Add(BuildInfo());
         _content.Opacity = 0;
         Children.Add(_content);
         Children.Add(_sheetBox);
@@ -189,6 +190,49 @@ public sealed class Launcher : Grid
         SizeChanged += (_, _) => { PlaceBlobs(); PlaceRow(); Paint(0); };
         _tick.Tick += (_, _) => Tick();
         Paint(0);
+    }
+
+    // ---- What the title in focus is, over the rows ----
+
+    private readonly TextBlock _infoTitle = Ui.Label("", 44, bold: true), _infoMeta = Ui.Label("", 22, Ui.Dim).Margin(0, 8, 0, 0), _infoAbout = Ui.Label("", 22).Margin(0, 12, 0, 0);
+    private readonly Grid _info = new() { VerticalAlignment = VerticalAlignment.Top, Height = 330, Opacity = 0, IsHitTestVisible = false };
+    private string? _infoShown;
+    private int _infoTurn;
+
+    /// <summary>Like Search: down in the rows, the top of the page says what the title in focus is, how it is rated, and what it is about.</summary>
+    private Grid BuildInfo()
+    {
+        var page = ((SolidColorBrush)Ui.Background).Color;
+        var fade = new LinearGradientBrush(Color.FromArgb(0xF4, page.R, page.G, page.B), Color.FromArgb(0, page.R, page.G, page.B), 90);
+        fade.GradientStops[0].Offset = 0.62;
+        fade.Freeze();
+        _info.Children.Add(new Rectangle { Fill = fade });
+        (_infoTitle.TextWrapping, _infoTitle.TextTrimming, _infoMeta.TextWrapping, _infoMeta.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+        (_infoAbout.MaxHeight, _infoAbout.TextTrimming) = (62, TextTrimming.WordEllipsis);
+        var words = Ui.Stack(_infoTitle, _infoMeta, _infoAbout);
+        (words.Width, words.HorizontalAlignment, words.Margin) = (PageWidth - 2 * Side, HorizontalAlignment.Center, new Thickness(0, 46, 0, 0));
+        words.MaxWidth = 1500;
+        _info.Children.Add(new Grid { Width = PageWidth, HorizontalAlignment = HorizontalAlignment.Center, Children = { words } });
+        return _info;
+    }
+
+    private async void ShowInfo(PlexItem? item, bool on)
+    {
+        Move(_info, OpacityProperty, on && item is not null ? 1 : 0, 220);
+        if (!on || item is null || item.RatingKey == _infoShown && item.RatingKey.Length > 0) return;
+        var turn = ++_infoTurn;
+        _infoShown = item.RatingKey;
+        _infoTitle.Text = item.Type == "episode" ? item.GrandparentTitle ?? item.Title : item.DisplayTitle;
+        _infoMeta.Text = item.Web is not null ? item.DisplaySubtitle : Showcase.Meta(item);
+        _infoAbout.Text = item.Found?.Overview ?? item.Summary ?? "";
+        if (item.Web is not null || item.Found is not null || item.Catalog is not null || !string.IsNullOrEmpty(item.Summary) || _shell.Server is null) return;
+        await Task.Delay(150); // Running along a row asks Plex nothing.
+        if (turn != _infoTurn) return;
+        try
+        {
+            if (await _shell.Titles.Get(item.RatingKey) is { } full && turn == _infoTurn) (_infoMeta.Text, _infoAbout.Text) = (Showcase.Meta(full), full.Summary ?? "");
+        }
+        catch (Exception e) when (Errors.IsNetwork(e)) { }
     }
 
     // ---- Coming and going ----
@@ -420,8 +464,11 @@ public sealed class Launcher : Grid
         var (selected, row, column) = (board.Selected, board.Row, board.Column);
         var lists = new List<(string Title, TileShape Shape, List<PlexItem> Items)>();
         if (resume.Count > 0) lists.Add(("Continue watching", TileShape.Wide, resume));
-        if (recommended.Count > 0) lists.Add(("Recommended for you", TileShape.Story, recommended));
-        lists.AddRange(_discover.Rows.Select(r => (r.Title, TileShape.Poster, r.Items)));
+        // Plex's own picks from the library are one more row of Discover, after what is like what was watched.
+        var discover = _discover.Rows.Select(r => (r.Title, Shape: TileShape.Poster, r.Items)).ToList();
+        if (recommended.Count > 0)
+            discover.Insert(Math.Max(0, discover.FindLastIndex(r => r.Title is "Downloading" or "More like what you watch") + 1), ("From your Plex", TileShape.Poster, recommended));
+        lists.AddRange(discover);
         var rows = lists.Select(l => new BoardRow(l.Title, l.Shape, l.Items.Count, i => l.Items[i])).ToList();
         // Stay on the same title when a row comes or goes above it.
         if (selected is not null && _area == Area.Rows)
@@ -483,6 +530,7 @@ public sealed class Launcher : Grid
         }
 
         var item = _area == Area.Rows ? _board?.Selected : null;
+        ShowInfo(item, down > 0);
         var look = _area != Area.Rows ? AppLook.All[_index] : AppLook.All.First(l => l.App?.Id == item?.Web?.App);
         var (title, subtitle) = item is null ? (look.Name, look.App is null && _plexNote is { } note ? note : look.Tagline)
             : (item.DisplayTitle, string.Join("   ·   ", new[] { item.DisplaySubtitle, TimeLeft(item) }.Where(t => t.Length > 0)));

@@ -193,50 +193,78 @@ public sealed class DiscoverFeed
 }
 
 /// <summary>
-/// One film or series of Discover: what it is and whether it is in Plex. From Plex's catalog online, Reelhound, or both:
-/// with Reelhound connected, it also says what can be fetched, and how far that has come.
+/// One film or series, from Discover or from Search: what it is, what critics and people online make of it, whether it is in Plex,
+/// where else it can be watched or bought, and with Reelhound connected, what can be fetched and how far that has come.
+/// Plex's catalog online, JustWatch, Reelhound and Reddit's archive are asked at once, and each part shows as soon as it is known.
 /// </summary>
 public sealed class FoundScreen : Screen
 {
     private const double Words = 1000;
     private readonly IShell _shell;
     private readonly string _type;
-    private readonly string? _plexId;
+    private string? _plexId;
     private readonly bool _samePlex;
     private readonly Showcase _back;
+    private readonly ScrollViewer _page;
     private readonly TextBlock _title, _meta = Ui.Label("", 22, Ui.Dim, maxWidth: Words).Margin(0, 8, 0, 0), _tagline = Ui.Label("", 24, Ui.Accent, maxWidth: Words).Margin(0, 10, 0, 0);
-    private readonly TextBlock _summary = Ui.Label("", 23, maxWidth: Words).Margin(0, 18, 0, 0), _state = Ui.Label("", 25, Ui.Accent, true, Words).Margin(0, 26, 0, 0);
-    private readonly TextBlock _note = Ui.Label("", 21, Ui.Dim, maxWidth: Words).Margin(0, 14, 0, 0);
+    private readonly TextBlock _scores = Ui.Label("", 24, Ui.Accent, true, Words).Margin(0, 14, 0, 0), _people = Ui.Label("", 21, Ui.Dim, maxWidth: Words).Margin(0, 14, 0, 0);
+    private readonly TextBlock _summary = Ui.Label("", 23, maxWidth: Words).Margin(0, 16, 0, 0), _state = Ui.Label("", 25, Ui.Accent, true, Words).Margin(0, 26, 0, 0);
+    private readonly TextBlock _note = Ui.Label("", 21, Ui.Dim, maxWidth: Words).Margin(0, 14, 0, 0), _whereNote = Ui.Label("", 21, Ui.Dim, maxWidth: Words).Margin(0, 6, 0, 12);
+    private readonly TextBlock _whereHead = Heading("Where to watch"), _criticsHead = Heading("What critics say"), _talkHead = Heading("Talked about on Reddit");
+    private readonly StackPanel _critics = new(), _talk = new();
     private readonly Rectangle _done = new() { Fill = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Left, RadiusX = 4, RadiusY = 4 };
     private readonly Grid _bar;
     private readonly ChipRow _chips = new() { Active = true, Margin = new Thickness(0, 30, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly ChipRow _where = new(true) { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
-    /// <summary>Its TMDB number, which is how Reelhound knows it. 0 until Plex's catalog has told it.</summary>
+    /// <summary>Its TMDB number, which is how Reelhound knows it. 0 until Plex's catalog or JustWatch has told it.</summary>
     private int _id;
     /// <summary>What Plex's catalog online says, and where it is in the Plex server of VibeCast.</summary>
     private FoundTitle? _online;
+    private CatalogTitle? _catalog;
+    private readonly PlexItem? _owned, _from;
     private string? _plexKey, _options = "";
     private bool? _watchlisted;
     private bool _asking, _closed, _art, _looked;
     private int _turn;
 
-    public FoundScreen(IShell shell, string type, int id, string? plexId, PlexItem? from, bool samePlex)
+    /// <param name="catalog">The title as JustWatch knows it, from Search.</param>
+    /// <param name="owned">The title in the Plex server of VibeCast, when Search found it there.</param>
+    public FoundScreen(IShell shell, string type, int id, string? plexId, PlexItem? from, bool samePlex, CatalogTitle? catalog = null, PlexItem? owned = null)
     {
-        (_shell, _type, _id, _plexId, _samePlex) = (shell, type, id, plexId, samePlex);
+        (_shell, _type, _id, _plexId, _samePlex, _catalog, _owned, _from) = (shell, type, id, plexId, samePlex, catalog, owned, from);
+        _plexKey = owned?.RatingKey;
         Children.Add(_back = new Showcase(shell, 0, false));
-        _title = Ui.Label(from?.DisplayTitle ?? "", 54, bold: true, maxWidth: Words);
+        _title = Ui.Label(from?.DisplayTitle ?? catalog?.Title ?? "", 54, bold: true, maxWidth: Words);
         _title.MaxHeight = 140;
-        _summary.MaxHeight = 170;
+        _summary.MaxHeight = 200;
+        _summary.TextTrimming = TextTrimming.WordEllipsis;
         _bar = new Grid { Width = 560, Height = 8, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Collapsed,
             Children = { new Rectangle { Fill = Ui.PanelHigh, RadiusX = 4, RadiusY = 4 }, _done } };
-        var words = Ui.Stack(_title, _tagline, _meta, _summary, _state, _bar, _note, _chips).Margin(70, 62, 0, 0);
+        var words = Ui.Stack(_title, _tagline, _meta, _scores, _summary, _people, _state, _bar, _note, _chips, _whereHead, _whereNote, _where, _criticsHead, _critics, _talkHead, _talk)
+            .Margin(70, 62, 0, 120);
         (words.HorizontalAlignment, words.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
-        Children.Add(words);
-        _tagline.Visibility = Visibility.Collapsed;
+        _page = new ScrollViewer { Content = words, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+        Children.Add(_page);
+        foreach (var e in new UIElement[] { _tagline, _scores, _people, _whereHead, _whereNote, _criticsHead, _talkHead }) e.Visibility = Visibility.Collapsed;
         _timer.Tick += (_, _) => { if (IsVisible && !_asking) Load(); };
         if (from is not null) Loaded += (_, _) => { if (!_art) { _art = from.Art is not null; _back.Show(from, null); } };
         if (from?.Found is { PlexId: not null } f) Paint(f); // What the row knew already, at once.
+        else if (catalog is not null) Paint(FromCatalog(catalog));
+        if (catalog is not null) ShowWhere();
     }
+
+    private static TextBlock Heading(string text) => Ui.Label(text, 28, Ui.Accent, true).Margin(0, 36, 0, 0);
+
+    private static FoundTitle FromCatalog(CatalogTitle c) => new()
+    {
+        Type = c.Type == "show" ? "tv" : "movie", Id = c.TmdbId ?? 0, Title = c.Title, Year = c.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "",
+        Overview = c.Description, PosterUrl = c.Poster, BackdropUrl = c.Backdrop, Rating = c.Imdb ?? 0, RatingImage = c.Imdb is null ? null : "imdb://image.rating",
+        Genres = c.Genres.Take(3).ToList(), Minutes = c.Type == "movie" ? c.Minutes : 0, Seasons = c.Seasons,
+    };
+
+    private string TitleName => _online?.Title ?? _catalog?.Title ?? _from?.Title ?? _title.Text;
+    private int? Year => int.TryParse(_online?.Year ?? _from?.Year?.ToString(), out var y) ? y : _catalog?.Year;
 
     public override void OnShown() => Load();
 
@@ -249,7 +277,7 @@ public sealed class FoundScreen : Screen
     private async void Load()
     {
         var turn = ++_turn;
-        if (_plexId is not null && !_looked)
+        if (!_looked)
         {
             _looked = true;
             await LookUp();
@@ -269,31 +297,125 @@ public sealed class FoundScreen : Screen
             if (_plexKey is null || t.State == "partial") o.State = t.State;
             t = o;
         }
-        if ((t ?? _online) is { } shown) Paint(shown);
-        else if (_plexId is not null && _note.Text.Length == 0) _note.Text = "Can't reach Plex's catalog online. Check the internet connection.";
+        if ((t ?? _online ?? (_catalog is { } c ? FromCatalog(c) : null)) is { } shown) Paint(shown, t?.Options);
+        else if (_note.Text.Length == 0) _note.Text = "Can't reach Plex's catalog online. Check the internet connection.";
     }
 
-    /// <summary>Asks Plex's catalog about it, whether this Plex server has it, and whether it is on the watchlist. All at once.</summary>
+    /// <summary>Asks everyone at once: Plex's catalog about the title, this Plex server whether it has it, the watchlist, JustWatch where it is,
+    /// and Reddit what people say. The page fills in as the answers come.</summary>
     private async Task LookUp()
     {
-        var id = _plexId!;
+        var series = _type == "tv";
+        if (_plexId is null) _plexId = await Quietly(() => _shell.Online.FindAsync(TitleName, Year, series));
+        var where = _catalog is null ? FindWhere() : Task.CompletedTask;
+        var talk = Talk();
+        if (_plexId is not { } id)
+        {
+            await where;
+            return;
+        }
         var title = Quietly(() => _shell.Online.TitleAsync(id));
-        var owned = Quietly(async () => _shell.Server is { } s ? (await s.FindByGuidAsync($"plex://{(_type == "tv" ? "show" : "movie")}/{id}")).FirstOrDefault()?.RatingKey : null);
+        var owned = _plexKey is not null ? Task.FromResult<string?>(_plexKey) : Quietly(async () => _shell.Server is { } s ? (await s.FindByGuidAsync($"plex://{(series ? "show" : "movie")}/{id}")).FirstOrDefault()?.RatingKey : null);
         var listed = Quietly<bool?>(async () => await _shell.Online.OnWatchlistAsync(id));
+        var details = Details(id);
         _online = await title;
         _plexKey = await owned;
         _watchlisted = await listed;
         if (_online is { Id: > 0 } o && _id == 0) _id = o.Id;
         if (_online is not null && _plexKey is not null) _online.State = "available";
+        await details;
     }
 
-    private static async Task<T?> Quietly<T>(Func<Task<T?>> ask)
+    private async Task Details(string id)
+    {
+        if (await Quietly(() => _shell.Online.DetailsAsync(id)) is not { } d || _closed) return;
+        if (_id == 0 && d.Tmdb is { } tmdb) _id = tmdb;
+        _scores.Text = string.Join("     ", d.Scores.Select(s => $"{s.Source} {s.Value}"));
+        _scores.Visibility = _scores.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _people.Text = string.Join("\n", new[]
+        {
+            d.Directors.Count > 0 ? $"Directed by {string.Join(" and ", d.Directors)}" : "",
+            d.Cast.Count > 0 ? $"With {string.Join(", ", d.Cast)}" : "",
+            d.ForParents is { } p ? $"For parents: {p}{(d.AgeFrom is { } a ? $" Age {a}+." : "")}" : "",
+        }.Where(s => s.Length > 0));
+        _people.Visibility = _people.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _critics.Children.Clear();
+        foreach (var r in d.Reviews.Take(4))
+        {
+            var line = Ui.Label("", 22, maxWidth: Words).Margin(0, 14, 0, 0);
+            if (r.Fresh is { } fresh) line.Inlines.Add(new System.Windows.Documents.Run(fresh ? "Fresh   " : "Rotten   ") { Foreground = fresh ? Ui.Accent : Ui.Dim, FontWeight = FontWeights.SemiBold });
+            line.Inlines.Add(new System.Windows.Documents.Run($"“{r.Text}”"));
+            line.Inlines.Add(new System.Windows.Documents.Run($"   {string.Join(", ", new[] { r.Author, r.Source }.Where(s => s.Length > 0))}") { Foreground = Ui.Dim, FontSize = 20 });
+            _critics.Children.Add(line);
+        }
+        _criticsHead.Visibility = _critics.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>JustWatch knows where it is on, and what it costs to buy or rent.</summary>
+    private async Task FindWhere()
+    {
+        var found = await Quietly(() => _shell.Catalog.SearchAsync(TitleName));
+        if (_closed || found is null) return;
+        _catalog = Catalog.Same(found, _type, TitleName, Year, _id > 0 ? _id : null);
+        if (_id == 0 && _catalog?.TmdbId is { } tmdb) _id = tmdb;
+        ShowWhere();
+    }
+
+    private void ShowWhere()
+    {
+        var index = _where.Index;
+        _where.Clear();
+        var platforms = _catalog?.Platforms ?? [];
+        foreach (var p in platforms) Offer(p.Service == "Plex" && p.Costs ? "Plex Store" : p.Service, p.Detail, () => Open(p.Url));
+        _where.Focus(index);
+        var country = new System.Globalization.RegionInfo(_shell.Catalog.Country).EnglishName;
+        _whereNote.Text = _catalog is null ? "" : platforms.Count == 0 ? $"It isn't on any service in {country} right now."
+            : platforms.Any(p => p.Costs) ? $"Prices are for {country}, from JustWatch. Something you bought already may still show a price." : "";
+        _whereHead.Visibility = _catalog is null ? Visibility.Collapsed : Visibility.Visible;
+        _whereNote.Visibility = _whereNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Offer(string service, string detail, Action act)
+    {
+        var chip = _where.Add(service, act, 24);
+        chip.HorizontalAlignment = HorizontalAlignment.Left;
+        chip.MinWidth = 620;
+        var text = (TextBlock)chip.Child;
+        text.Inlines.Clear();
+        text.Inlines.Add(new System.Windows.Documents.Run(service));
+        text.Inlines.Add(new System.Windows.Documents.Run("     " + detail) { FontWeight = FontWeights.Normal, FontSize = 22 });
+    }
+
+    private void Open(string url)
+    {
+        if (_shell.OpenOffer(url, TitleName) is { } said) { _whereNote.Text = said; _whereNote.Visibility = Visibility.Visible; }
+    }
+
+    /// <summary>Reddit's threads about it. Slow at times, so it comes last and never holds up the rest.</summary>
+    private async Task Talk()
+    {
+        var threads = await Quietly(() => _shell.Talk.ThreadsAsync(TitleName, Year?.ToString(System.Globalization.CultureInfo.InvariantCulture), _type == "tv"));
+        if (_closed || threads is null) return;
+        _talk.Children.Clear();
+        foreach (var t in threads)
+        {
+            var line = Ui.Label("", 22, maxWidth: Words).Margin(0, 14, 0, 0);
+            line.Inlines.Add(new System.Windows.Documents.Run(t.Title));
+            line.Inlines.Add(new System.Windows.Documents.Run($"   {t.Place} · {Count(t.Points)} points · {Count(t.Comments)} comments · {t.When:MMM yyyy}") { Foreground = Ui.Dim, FontSize = 20 });
+            _talk.Children.Add(line);
+        }
+        _talkHead.Visibility = _talk.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static string Count(int n) => n >= 1000 ? $"{n / 1000.0:0.#}k" : n.ToString(System.Globalization.CultureInfo.CurrentCulture);
+
+    private static async Task<T?> Quietly<T>(Func<Task<T>> ask)
     {
         try { return await ask(); }
-        catch (Exception e) when (Errors.IsNetwork(e)) { return default; }
+        catch (Exception e) when (Errors.IsNetwork(e) || e is System.Text.Json.JsonException) { return default; }
     }
 
-    private void Paint(FoundTitle t)
+    private void Paint(FoundTitle t, List<DownloadOption>? fetchable = null)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         _title.Text = t.Title;
@@ -301,11 +423,11 @@ public sealed class FoundScreen : Screen
         _meta.Text = string.Join("   ·   ", new[]
         {
             t.Year, t.Minutes > 0 ? Ui.Duration(t.Minutes * 60_000L) : t.Seasons > 0 ? $"{t.Seasons} season{(t.Seasons == 1 ? "" : "s")}" : "",
-            string.Join(", ", t.Genres), t.ToItem().Ratings.FirstOrDefault() ?? "",
+            string.Join(", ", t.Genres), _scores.Text.Length > 0 ? "" : t.ToItem().Ratings.FirstOrDefault() ?? "",
         }.Where(s => s.Length > 0));
         _tagline.Text = t.Tagline ?? "";
         _tagline.Visibility = string.IsNullOrEmpty(t.Tagline) ? Visibility.Collapsed : Visibility.Visible;
-        if (t.Overview.Length > 0 || _summary.Text.Length == 0) _summary.Text = t.Overview.Length > 0 ? t.Overview : _online?.Overview ?? "";
+        if (t.Overview.Length > 0 || _summary.Text.Length == 0) _summary.Text = t.Overview.Length > 0 ? t.Overview : _online?.Overview ?? _catalog?.Description ?? "";
         var plexKey = _plexKey ?? (_samePlex && t.State is "available" or "partial" ? t.PlexKey : null);
         _state.Text = t.Progress is { } p ? p.Describe(now) : t.State switch
         {
@@ -318,7 +440,7 @@ public sealed class FoundScreen : Screen
         if (t.Progress?.Percent is { } done) Launcher.Move(_done, WidthProperty, Math.Max(8, 560 * done), 600);
         if (!_art && t.ToItem() is { Art: not null } art) { _art = true; _back.Show(art, null); }
 
-        var options = t.Options ?? [];
+        var options = t.Options ?? fetchable ?? [];
         // Built again only when the choice changed, so the focus stays where it was.
         var key = string.Join("|", options.Select(o => o.Id)) + plexKey + _watchlisted;
         if (key != _options)
@@ -330,10 +452,12 @@ public sealed class FoundScreen : Screen
             foreach (var o in options) _chips.Add(o.Label, () => Act(o), 22);
             if (_plexId is not null && _watchlisted is { } on) _chips.Add(on ? "Remove from watchlist" : "Add to watchlist", Watchlist, 22);
             _chips.Focus(index);
+            _chips.Visibility = _chips.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_chips.Children.Count == 0 && _group == 0 && _where.Children.Count > 0) Into(1);
         }
         if (!_asking)
             _note.Text = options.Count > 0 ? "" : _shell.Downloads is null ? plexKey is null ? $"Connect {Downloads.Name} under Settings > Apps to download it." : ""
-                : t.State == "available" ? "Nothing better to fetch right now." : _note.Text;
+                : _id == 0 ? "" : t.State == "available" ? "Nothing better to fetch right now." : _note.Text;
         // With Reelhound, follows a download closely, and anything else now and then. Plex's catalog is only asked once.
         if (_shell.Downloads is null || t.Options is null) return;
         _timer.Interval = TimeSpan.FromSeconds(t.Progress is not null || t.State == "requested" ? 5 : 30);
@@ -342,8 +466,9 @@ public sealed class FoundScreen : Screen
 
     private void OpenInPlex(FoundTitle t, string key)
     {
-        if (t.Type == "tv") _shell.Open(new ShowScreen(_shell, key, t.Title, null));
-        else Details.Open(_shell, new PlexItem { RatingKey = key, Key = $"/library/metadata/{key}", Type = "movie", Title = t.Title });
+        if (_owned is not null) VibeCast.Details.Open(_shell, _owned);
+        else if (t.Type == "tv") _shell.Open(new ShowScreen(_shell, key, t.Title, null));
+        else VibeCast.Details.Open(_shell, new PlexItem { RatingKey = key, Key = $"/library/metadata/{key}", Type = "movie", Title = t.Title });
     }
 
     private async void Watchlist()
@@ -376,8 +501,44 @@ public sealed class FoundScreen : Screen
         if (!_closed) Load();
     }
 
+    // ---- Remote: the buttons, then the places to watch it, then the page scrolls on through what critics and people say ----
+
+    private int _group;
+
+    private void Into(int group)
+    {
+        _group = group;
+        _chips.Active = group == 0;
+        _where.Active = group == 1;
+        if (group == 0) _page.ScrollToTop();
+    }
+
     public override (Rect Area, ImageSource? Image)? Picture => null;
-    public override bool OnNav(Nav key) => _chips.OnNav(key);
+
+    public override bool OnNav(Nav key)
+    {
+        var row = _group == 0 ? _chips : _where;
+        if (_page.VerticalOffset > Reach() + 1 && key == Nav.Up) { _page.ScrollToVerticalOffset(Math.Max(Reach(), _page.VerticalOffset - 320)); return true; }
+        if (row.OnNav(key)) return true;
+        switch (key)
+        {
+            case Nav.Down when _group == 0 && _where.Children.Count > 0: Into(1); Sounds.Play(Cue.Move); return true;
+            case Nav.Up when _group == 1 && _chips.Children.Count > 0: Into(0); Sounds.Play(Cue.Move); return true;
+            case Nav.Up when _group == 1: _page.ScrollToTop(); return true;
+            case Nav.Down: _page.ScrollToVerticalOffset(_page.VerticalOffset + 320); return true;
+            default: return key is Nav.Up or Nav.Left or Nav.Right;
+        }
+    }
+
+    /// <summary>How far down the page the focused button is in view: scrolling further only reads on.</summary>
+    private double Reach()
+    {
+        var row = _group == 0 ? _chips : _where;
+        if (row.Children.Count == 0 || row.Index >= row.Children.Count || _page.Content is not UIElement content) return 0;
+        var chip = (FrameworkElement)row.Children[row.Index];
+        var bottom = chip.TransformToAncestor(content).Transform(new Point(0, chip.ActualHeight)).Y;
+        return Math.Max(0, bottom + 40 - _page.ViewportHeight);
+    }
 }
 
 /// <summary>
