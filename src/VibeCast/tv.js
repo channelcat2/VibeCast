@@ -741,12 +741,20 @@ function vibecastScreen(service) {
     .line b { font-weight: 700 }
     .toast { position: absolute; left: 50%; top: 48px; transform: translate(-50%, -16px); padding: 14px 26px; border-radius: 30px; background: #14171cf0; font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .2s, transform .25s var(--ease) }
     .toast.in { opacity: 1; transform: translate(-50%, 0) }
-    .seek { position: absolute; left: 0; right: 0; bottom: 0; padding: 110px 64px 48px; background: linear-gradient(0deg, #000c, #0006 55%, transparent); opacity: 0; transition: opacity .15s }
-    .seek.in { opacity: 1 }
-    .when { margin-bottom: 14px; font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums }
-    .when small { margin-left: 16px; font-size: 22px; color: #c3c8d0 }
-    .track { height: 8px; border-radius: 4px; background: #ffffff38; overflow: hidden }
+    .seek { position: absolute; left: 0; right: 0; bottom: 0; padding: 300px 64px 40px; background: linear-gradient(0deg, #000d, #0008 30%, #0003 62%, transparent); opacity: 0; transform: translateY(28px); transition: opacity .22s, transform .3s var(--ease) }
+    .seek.in { opacity: 1; transform: none }
+    .rail { position: relative; height: 8px }
+    .track { position: absolute; inset: 0; border-radius: 4px; background: #ffffff38; overflow: hidden }
     .fill { height: 100%; background: ${service.accent || gold}; transform-origin: left; transform: scaleX(0) }
+    :is(.fill, .knob, .spot) { will-change: transform; transition: transform var(--glide, .12s) linear }
+    .seek.jump :is(.fill, .knob, .spot) { transition: none }
+    .knob { position: absolute; left: -12px; top: -8px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px ${service.accent || gold}88, 0 2px 10px #000a }
+    .spot { position: absolute; left: -160px; bottom: 34px; width: 320px; text-align: center; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px #000 }
+    .still { width: 320px; aspect-ratio: 16 / 9; margin-bottom: 8px; border-radius: 12px; overflow: hidden; background: #111; box-shadow: 0 0 0 3px #fff, 0 10px 40px #000c }
+    .still img { display: block; width: 100%; height: 100% }
+    .spot:not(.pictured) .still { display: none }
+    .when { margin-top: 18px; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; color: #dfe2e7 }
+    .when small { margin-left: 16px; font-size: 20px; color: #c3c8d0 }
   `);
   const glass = document.createElement('vibecast-watch');
   glass.setAttribute('popover', 'manual');
@@ -754,7 +762,8 @@ function vibecastScreen(service) {
   pane.adoptedStyleSheets = [watchSheet];
   const name = el('div', 'name'), by = el('div', 'by'), underBar = el('div', 'under'), bar = el('div', 'bar', name, by, underBar);
   const panelName = el('div', 'name2'), list = el('div', 'list'), body = el('div', 'body', list), panel = el('div', 'panel', panelName, body), toast = el('div', 'toast');
-  const when = el('div', 'when'), seekFill = el('div', 'fill'), seekLine = el('div', 'seek', when, el('div', 'track', seekFill));
+  const when = el('div', 'when'), seekFill = el('div', 'fill'), seekKnob = el('div', 'knob'), seekStill = el('div', 'still'), seekSpotTime = el('div'), seekSpot = el('div', 'spot', seekStill, seekSpotTime);
+  const seekRail = el('div', 'rail', el('div', 'track', seekFill), seekKnob, seekSpot), seekLine = el('div', 'seek', seekRail, when);
   pane.append(bar, panel, toast, seekLine);
 
   let mode = '', pick = 0, until = 0, ticker, buttons = [], entries = [], chosen = 0, scroll = 0, leavePanel, toastTimer, lowering, site = 0, shift = [0, 0];
@@ -881,15 +890,43 @@ function vibecastScreen(service) {
     bare(true);
     paintSeek();
   }
+  // The line glides to each new place in about the time between two presses of a held key, so holding it moves it evenly.
+  let lastPaint = 0, pictureShown = 0, pictureAsked = 0;
   function paintSeek() {
-    const s = service.seek, long = s.length() || 0, at = target ?? (s.at() || 0), from = s.at() || at;
-    const ahead = target !== null ? Math.round(target - from) : 0;
-    when.replaceChildren(`${clock(at)} / ${clock(long)}`, ...(Math.abs(ahead) >= 5 ? [el('small', '', `${ahead > 0 ? '+' : '−'}${clock(Math.abs(ahead))}`)] : []));
-    set(seekFill, 'transform', `scaleX(${long > 0 ? clamp(at / long, 0, 1).toFixed(4) : 0})`);
+    const s = service.seek, long = s.length() || 0, at = target ?? (s.at() || 0), from = s.at() || at, now = performance.now();
+    const ahead = target !== null ? Math.round(target - from) : 0, share = long > 0 ? clamp(at / long, 0, 1) : 0;
     lift();
+    const width = seekRail.clientWidth, appearing = !seekLine.classList.contains('in'), x = share * width;
+    seekLine.style.setProperty('--glide', `${clamp(now - lastPaint, 90, 160).toFixed(0)}ms`);
+    lastPaint = now;
+    if (appearing) seekLine.classList.add('jump');
+    set(seekFill, 'transform', `scaleX(${share.toFixed(5)})`);
+    set(seekKnob, 'transform', `translateX(${x.toFixed(1)}px)`);
+    // Kept 16 px inside the screen at both ends.
+    set(seekSpot, 'transform', `translateX(${clamp(x, 112, width - 112).toFixed(1)}px)`);
+    when.replaceChildren(`${clock(at)} / ${clock(long)}`, ...(Math.abs(ahead) >= 5 ? [el('small', '', `${ahead > 0 ? '+' : '−'}${clock(Math.abs(ahead))}`)] : []));
+    seekSpotTime.textContent = clock(at);
+    paintPicture(at);
+    if (appearing) { seekLine.offsetWidth; seekLine.classList.remove('jump'); } // Starts in place, then slides in.
     seekLine.classList.add('in');
     clearTimeout(seekHide);
     seekHide = setTimeout(() => { if (target === null) endSeek(); }, 1800);
+  }
+  /** The film's own small picture of that place. Until the next one is ready the previous one stays, so it never flashes empty. */
+  function paintPicture(at) {
+    const p = service.seek.picture?.(at);
+    if (!p) return;
+    if (p.url === seekStill.dataset.url) return;
+    const n = ++pictureAsked, img = new Image();
+    img.src = p.url;
+    img.decode().then(() => {
+      if (n < pictureShown) return;
+      pictureShown = n;
+      seekStill.dataset.url = p.url;
+      if (p.width && p.height) set(seekStill, 'aspectRatio', `${p.width} / ${p.height}`);
+      seekStill.replaceChildren(img);
+      seekSpot.classList.add('pictured');
+    }, () => {});
   }
   addEventListener('pointermove', e => { if (e.isTrusted && (e.movementX || e.movementY)) unseek(); }, { capture: true, passive: true });
   /** Left and Right over a film, before the site's own player hears them. */

@@ -191,6 +191,21 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       return id ? all.getVideoPlayerBySessionId(id) : null;
     } catch { return null; }
   }
+  // Netflix's player keeps a small picture of every few seconds of the film, as JPEG bytes, for its own timeline.
+  const frames = new Map();
+  /** The picture nearest a place in the film, or null while the player has not loaded those yet. */
+  function picture(seconds) {
+    const p = player(), f = p?.getTrickPlayFrame?.(Math.round(seconds * 1000));
+    if (!f?.image?.length) return null;
+    const key = `${p.getMovieId?.()}:${f.time}`;
+    let url = frames.get(key);
+    if (!url) {
+      frames.set(key, url = URL.createObjectURL(new Blob([f.image], { type: 'image/jpeg' })));
+      // The oldest go. One already on the screen stays there.
+      for (const [k, u] of frames) { if (frames.size <= 80) break; frames.delete(k); URL.revokeObjectURL(u); }
+    }
+    return { url, width: f.width * (f.pixelAspectWidth || 1) / (f.pixelAspectHeight || 1), height: f.height };
+  }
   let facts = null, loading = null;
   /** Title, description and episodes, as Netflix's player gets them. */
   async function now() {
@@ -382,7 +397,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     isFilm: path => /^\/watch\//.test(path),
     blocked: () => !!document.querySelector('[data-uia*="error"], [data-uia*="maturity"], [data-uia*="interstitial"], [data-uia*="pin-"]'),
     // Netflix's own player moves the film. Setting the time of its video directly stops it with an error.
-    seek: { at: () => player()?.getCurrentTime?.() / 1000, length: () => player()?.getDuration?.() / 1000, to: s => player()?.seek?.(Math.round(s * 1000)), hides: '[data-uia="controls-standard"], .watch-video--bottom-controls-container, .watch-video--back-container, .watch-video--flag-container' },
+    seek: { at: () => player()?.getCurrentTime?.() / 1000, length: () => player()?.getDuration?.() / 1000, to: s => player()?.seek?.(Math.round(s * 1000)), picture, hides: '[data-uia="controls-standard"], .watch-video--bottom-controls-container, .watch-video--back-container, .watch-video--flag-container' },
     about() {
       now().catch(() => {});
       const id = player()?.getMovieId?.() || watched(), v = facts?.id === id && facts.video;

@@ -32,7 +32,8 @@ public sealed class Playback
     private bool _onButtons;
     private bool _started, _paused, _buffering, _refreshChanged, _dragging;
     private long? _seekTarget;
-    private long _seekHoldUntil, _lastReport, _hideAt, _lastSkip;
+    private long _seekHoldUntil, _lastReport, _hideAt, _lastSkip, _lastFill;
+    private double _fillTo = -1;
     private int _skipRun;
     private string? _displayDevice;
 
@@ -632,7 +633,26 @@ public sealed class Playback
         _now.Text = Ui.Time(pos);
         _left.Text = len > 0 ? $"-{Ui.Time(len - pos)}   ·   ends {DateTime.Now.AddMilliseconds(len - pos):t}" : "";
         if (_pauseButton is not null) _pauseButton.Label = _paused ? "Play" : "Pause";
-        _fill.Width = len > 0 ? Math.Clamp((double)pos / len, 0, 1) * _track.ActualWidth : 0;
+        PlaceFill(len > 0 ? Math.Clamp((double)pos / len, 0, 1) * _track.ActualWidth : 0);
+    }
+
+    /// <summary>
+    /// While the bar is up the line glides to each new place, in about the time between two presses of a held key, so skipping moves
+    /// it evenly instead of in jumps. It appears in place, and follows a dragged pointer at once.
+    /// </summary>
+    private void PlaceFill(double width)
+    {
+        if (Math.Abs(width - _fillTo) < 0.5) return;
+        _fillTo = width;
+        var now = Environment.TickCount64;
+        var ms = Math.Clamp(now - _lastFill, 90, 160);
+        _lastFill = now;
+        if (!_bar.IsVisible || _dragging)
+        {
+            _fill.BeginAnimation(FrameworkElement.WidthProperty, null);
+            _fill.Width = width;
+        }
+        else _fill.BeginAnimation(FrameworkElement.WidthProperty, new System.Windows.Media.Animation.DoubleAnimation(width, TimeSpan.FromMilliseconds(ms)));
     }
 
     public void CloseTracks() => ClosePanels();
@@ -806,7 +826,7 @@ public sealed class Playback
         using var media = Player?.Media;
         var s = media?.Statistics;
         return $"state={Player?.State} time={Player?.Time} len={Player?.Length} audio={Player?.AudioTrack} spu={Player?.Spu} "
-            + $"shown={s?.DisplayedPictures} lost={s?.LostPictures} bar={_bar.IsVisible} menu={_menu.IsVisible} about={_about.IsVisible} skip={(_skip.IsVisible ? _skipChip.Label : "no")} buttons={(_onButtons ? ((Chip)_buttons.Children[_buttons.Index]).Label : "no")} host={_host.IsVisible}";
+            + $"shown={s?.DisplayedPictures} lost={s?.LostPictures} bar={_bar.IsVisible} fill={_fill.ActualWidth:0}/{_track.ActualWidth:0} menu={_menu.IsVisible} about={_about.IsVisible} skip={(_skip.IsVisible ? _skipChip.Label : "no")} buttons={(_onButtons ? ((Chip)_buttons.Children[_buttons.Index]).Label : "no")} host={_host.IsVisible}";
     }
 
     /// <summary>For checks: presses the timeline through the same events a mouse raises, and says what is at that point.</summary>

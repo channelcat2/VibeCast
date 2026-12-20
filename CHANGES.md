@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Skipping through Netflix shows a small picture of the spot above the timeline, as Netflix itself does
+- The timeline glides when you skip, in Netflix and Plex, and comes up smoothly instead of popping in
 
 ## 0.1.45
 - The microphone button of a Chromecast remote comes back by itself when the remote stopped answering after a sleep
