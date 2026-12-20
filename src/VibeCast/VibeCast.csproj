@@ -21,6 +21,7 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
+    <EmbeddedResource Include="..\..\CHANGES.md" LogicalName="CHANGES.md" />
     <EmbeddedResource Include="remote.js" LogicalName="remote.js" />
     <EmbeddedResource Include="youtube.js" LogicalName="youtube.js" />
     <EmbeddedResource Include="watch.js" LogicalName="watch.js" />

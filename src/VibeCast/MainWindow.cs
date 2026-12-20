@@ -36,6 +36,8 @@ public sealed class MainWindow : Window, IShell
     private readonly OnScreenKeyboard _keyboard;
     private readonly Cec _cec;
     private readonly UpdateNotice _notice;
+    private readonly ChangesPage _changes;
+    private List<VersionChanges> _brought = []; // What the update that was just put in brought, until it has been shown.
     private readonly System.Windows.Threading.DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string? _noticed;
     private long _lastInput;
@@ -90,9 +92,10 @@ public sealed class MainWindow : Window, IShell
         _ui.LayoutTransform = _scale;
         _ui.Visibility = Visibility.Collapsed;
         _home = new Launcher(this, SwitchTo) { LayoutTransform = _scale };
-        _notice = new UpdateNotice(RestartToUpdate) { LayoutTransform = _scale };
+        _notice = new UpdateNotice(RestartToUpdate, ShowChanges) { LayoutTransform = _scale };
+        _changes = new ChangesPage { LayoutTransform = _scale };
         _opening = new Opening(this) { LayoutTransform = _scale, Visibility = Visibility.Collapsed };
-        Content = _root = new Grid { Children = { _video, _ui, _home, _zoom, _small, _web, _notice, _opening } };
+        Content = _root = new Grid { Children = { _video, _ui, _home, _zoom, _small, _web, _notice, _changes, _opening } };
         Panel.SetZIndex(_barBox, 1); // Artwork of the page reaches up behind the bar.
         Preview = new Preview(this, _small);
         _small.Clicked += () =>
@@ -106,8 +109,9 @@ public sealed class MainWindow : Window, IShell
         _playback.PictureReady += () => { _video.Visibility = Visibility.Visible; _zoom.Hide(); };
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _web.Active);
-        Updates.Changed += () => _noticeTimer.IsEnabled = Updates.Ready;
-        _noticeTimer.IsEnabled = Updates.Ready;
+        _brought = Brought();
+        Updates.Changed += () => { if (Updates.Ready) _noticeTimer.Start(); };
+        _noticeTimer.IsEnabled = Updates.Ready || _brought.Count > 0;
         _noticeTimer.Tick += (_, _) => OfferUpdate();
         _escape = new PopupMenu(this);
         _keyboard = new OnScreenKeyboard(this, _web);
@@ -341,15 +345,41 @@ public sealed class MainWindow : Window, IShell
     /// <summary>Shows the notice once for each version, when nothing plays and nobody has pressed anything for a moment.</summary>
     private void OfferUpdate()
     {
-        if (Updates.ReadyVersion is not { } version || version == _noticed) { _noticeTimer.Stop(); return; }
-        if (_closing || _opening.Arriving || _playback.Active || _web.Active || _home.Covering || _escape.IsOpen || _keyboard.IsOpen
+        var version = Updates.ReadyVersion == _noticed ? null : Updates.ReadyVersion;
+        if (version is null && _brought.Count == 0) { _noticeTimer.Stop(); return; }
+        if (_notice.IsOpen || _changes.IsOpen || _closing || _opening.Arriving || _playback.Active || _web.Active || _home.Covering || _escape.IsOpen || _keyboard.IsOpen
             || WindowState == WindowState.Minimized || Environment.TickCount64 - _lastInput < 3000) return;
-        _noticed = version;
-        _noticeTimer.Stop();
         Preview.Stop(); // A video window would lie over the card.
-        _home.OfferUpdate(RestartToUpdate);
-        _notice.Open(version);
         Sounds.Play(Cue.Home);
+        if (_brought.Count > 0)
+        {
+            _notice.Tell(Updates.Version, _brought);
+            _brought = [];
+            return;
+        }
+        _noticed = version;
+        _home.OfferUpdate(RestartToUpdate);
+        _notice.Offer(version!, Updates.ReadyChanges);
+    }
+
+    /// <summary>What is new since the version that ran last. Empty when that was this one, and at the very first start.</summary>
+    private List<VersionChanges> Brought()
+    {
+        var last = Settings.LastVersion;
+        if (last == Updates.Version) return [];
+        Settings.LastVersion = Updates.Version;
+        if (!Settings.Existed) return []; // Saved with the first real setting, or on exit.
+        Settings.Save();
+        var now = Version.Parse(Updates.Version);
+        // Versions before 0.1.13 did not write down their number.
+        return Version.TryParse(last, out var before) ? Changes.Between(ChangesPage.Own, before, now) : ChangesPage.Own.Where(v => v.Number == now).ToList();
+    }
+
+    /// <summary>The whole list, with what a waiting update brings on top.</summary>
+    public void ShowChanges()
+    {
+        Preview.Stop();
+        _changes.Open([.. Updates.ReadyChanges, .. ChangesPage.Own], Updates.Version);
     }
 
     public void RestartToUpdate()
@@ -386,6 +416,7 @@ public sealed class MainWindow : Window, IShell
     {
         _escape.Close();
         _notice.Close();
+        _changes.Close();
         _keyboard.Close();
         if (app == _web.App && (!_atHome || _playback.Active))
         {
@@ -779,6 +810,7 @@ public sealed class MainWindow : Window, IShell
         {
             Preview.Stop();
             if (_escape.IsOpen) _escape.Close();
+            else if (_changes.IsOpen) _changes.Close();
             else if (_notice.IsOpen) _notice.Close();
             else if (_keyboard.IsOpen) _keyboard.Close();
             else if (_playback.TracksOpen) _playback.OnNav(Nav.Back);
@@ -786,6 +818,7 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         if (_escape.IsOpen) { _escape.OnNav(key); return; }
+        if (_changes.IsOpen) { _changes.OnNav(key); return; }
         if (_notice.IsOpen) { _notice.OnNav(key); return; }
         if (_keyboard.IsOpen) { _keyboard.OnNav(key); return; }
         if (_home.Covering)
@@ -870,7 +903,7 @@ public sealed class MainWindow : Window, IShell
             if (e.Key == Key.I) _playback.OpenAbout();
             else _playback.ToggleSubtitles();
         }
-        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_web.Active && !_atHome && !_escape.IsOpen && !_notice.IsOpen && _stack.Count > 0)
+        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_web.Active && !_atHome && !_escape.IsOpen && !_notice.IsOpen && !_changes.IsOpen && _stack.Count > 0)
         {
             e.Handled = true;
             _stack.Peek().OnLetter((char)('A' + (e.Key - Key.A)));

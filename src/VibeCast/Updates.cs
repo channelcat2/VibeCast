@@ -5,6 +5,7 @@ using Velopack;
 using Velopack.Exceptions;
 using Velopack.Locators;
 using Velopack.Sources;
+using VibeCast.Core;
 
 namespace VibeCast;
 
@@ -75,6 +76,9 @@ public sealed class Updates
 
     public static string Version { get; } = typeof(Updates).Assembly.GetName().Version!.ToString(3);
     public bool Ready => _ready is not null;
+    /// <summary>What the waiting update brings, from every version since this one. It travels with the update.</summary>
+    public List<VersionChanges> ReadyChanges => _ready is null ? []
+        : Changes.Between(Changes.Parse(_ready.NotesMarkdown), System.Version.Parse(Version), new(_ready.Version.Major, _ready.Version.Minor, _ready.Version.Patch));
     public string? ReadyVersion => _ready?.Version.ToString();
 
     public string Status => _manager is null ? Version : _state switch

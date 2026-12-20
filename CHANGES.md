@@ -1,0 +1,53 @@
+# What's new in VibeCast
+
+The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
+
+## Next
+- See what is new before you update, right after it, and any time under Settings
+
+## 0.1.12
+- YouTube videos carry on where you left them
+
+## 0.1.11
+- Signing in is easier: the keyboard opens by itself, remembers your email and has a number pad for codes
+- Crunchyroll can sign you in with a code instead of a password
+- Crunchyroll's side menu shows whose profile is in use, with profiles, history, settings and log out
+
+## 0.1.10
+- VibeCast opens and closes with an animation. Any button skips the opening
+
+## 0.1.9
+- Back shrinks a YouTube video into its row, and it keeps playing there
+- YouTube previews have sound
+- Esc no longer drops a YouTube video out of full screen
+
+## 0.1.8
+- A card tells you when an update is ready, and one press starts it
+- The screen shows progress for the whole update
+
+## 0.1.7
+- Plex shows a wide picture, a description and a silent preview of the title you are on
+- Plex films grow out of their picture and shrink back into it
+- One-press subtitles, descriptions and intro skipping while a Plex film plays
+
+## 0.1.6
+- The home page shows the version
+
+## 0.1.5
+- Twitch and Crunchyroll have simple TV screens with large pictures and previews
+- Twitch chat can sit beside the stream
+
+## 0.1.4
+- YouTube has a watch screen with subtitles, the description, comments and chapters
+
+## 0.1.3
+- The Plex bar is tidier. Choose apps on the home page, and exit from the Esc menu
+
+## 0.1.1
+- A home page with every app, what to go on watching, and suggestions with ratings
+- An icon, and quiet menu sounds that you can turn off
+- The installer works on a PC without .NET
+- If VibeCast stops unexpectedly, it says why
+
+## 0.1.0
+- The first release, which updates itself

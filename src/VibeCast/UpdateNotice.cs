@@ -3,35 +3,46 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using System.Windows.Threading;
+using VibeCast.Core;
 
 namespace VibeCast;
 
 /// <summary>
-/// The card that says a new version is ready. It slides in over the pages, lit like the home page, and has the buttons to act on it.
+/// The card that says a new version is ready, or has just been put in, and what it brings. It slides in over the pages, lit like the home page, and has the buttons to act on it.
 /// It only comes while nobody is pressing anything and nothing plays; see <see cref="MainWindow"/>.
 /// </summary>
 internal sealed class UpdateNotice : Grid
 {
-    private const double CardWidth = 700, CardHeight = 300, Edge = 70;
+    private const double CardWidth = 860, Edge = 70, TextWidth = 600;
+    private const int MostLines = 4;
     private static readonly IEasingFunction Spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 },
         Out = new CubicEase { EasingMode = EasingMode.EaseOut }, In = new CubicEase { EasingMode = EasingMode.EaseIn }, Swing = new SineEase { EasingMode = EasingMode.EaseInOut };
 
     private readonly Rectangle _scrim = new() { Fill = Ui.Background, Opacity = 0 };
-    private readonly Grid _card = new() { Width = CardWidth, Height = CardHeight, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly Grid _card = new() { Width = CardWidth, MinHeight = 300, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly TranslateTransform _slide = new(), _sheen = new(-400, 0), _lightMove = new();
     private readonly ScaleTransform _size = new(1, 1), _markSize = new(1, 1);
     private readonly Rectangle _halo;
-    private readonly UIElement[] _words;
+    private readonly StackPanel _words = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(206, 34, 24, 34) };
+    private readonly DispatcherTimer _enough = new() { Interval = TimeSpan.FromSeconds(25) };
+    private readonly Action _update, _all;
     private readonly UIElement[] _waves;
-    private readonly TextBlock _detail = Ui.Label("", 23, Ui.Dim, maxWidth: 470);
     private readonly ChipRow _buttons = new() { HoverFocus = true };
     private long _opened;
     private int _turn;
 
     public bool IsOpen { get; private set; }
 
-    public UpdateNotice(Action update)
+    /// <summary>What the card says, for scripted checks.</summary>
+    internal string Said { get; private set; } = "";
+
+    /// <param name="update">Starts the update.</param>
+    /// <param name="all">Opens the whole list of changes, over the card.</param>
+    public UpdateNotice(Action update, Action all)
     {
+        (_update, _all) = (update, all);
+        _enough.Tick += (_, _) => Close();
         Visibility = Visibility.Collapsed;
         ClipToBounds = true;
         var light = new RadialGradientBrush(Color.FromArgb(0x90, 0xE5, 0xA0, 0x0D), Color.FromArgb(0, 0xE5, 0xA0, 0x0D));
@@ -47,29 +58,18 @@ internal sealed class UpdateNotice : Grid
         var parts = ((Canvas)mark.Child).Children;
         _waves = [parts[1], parts[2]];
 
-        var title = Ui.Label("A new VibeCast is ready", 38, bold: true, maxWidth: 480);
-        _buttons.Add("Update now", () => { Leave(true); update(); });
-        _buttons.Add("Later", Close);
         _buttons.Active = true;
-        _words = [title, _detail.Margin(0, 8, 0, 26), _buttons];
-        foreach (var w in _words) w.RenderTransform = new TranslateTransform();
-        var text = Ui.Stack(_words);
-        text.VerticalAlignment = VerticalAlignment.Center;
-        text.Margin(206, 0, 24, 0);
-
-        var round = new RectangleGeometry(new Rect(0, 0, CardWidth, CardHeight), 26, 26);
-        round.Freeze();
         var body = new Grid
         {
-            Clip = round,
             Children =
             {
                 new Rectangle { Fill = new SolidColorBrush(Color.FromRgb(0x16, 0x19, 0x1F)) },
-                new Canvas { Children = { Light(0xD8, 0xE5, 0xA0, 0x0D, -260, -330, 760), Light(0x90, 0xB0, 0x20, 0x8A, 330, 40, 620) }, RenderTransform = _lightMove },
-                mark, text,
+                new Canvas { Children = { Light(0xD8, 0xE5, 0xA0, 0x0D, -260, -330, 760), Light(0x90, 0xB0, 0x20, 0x8A, 490, 60, 620) }, RenderTransform = _lightMove },
+                mark, _words,
                 new Canvas { Children = { Sheen() }, IsHitTestVisible = false },
             },
         };
+        body.SizeChanged += (_, e) => body.Clip = new RectangleGeometry(new Rect(e.NewSize), 26, 26); // As high as the list needs.
         var edge = new LinearGradientBrush(Color.FromArgb(0x70, 255, 255, 255), Color.FromArgb(0x14, 255, 255, 255), new Point(0, 0), new Point(1, 1));
         edge.Freeze();
         _card.Children.Add(_halo);
@@ -102,16 +102,51 @@ internal sealed class UpdateNotice : Grid
             GradientStops = { new(Color.FromArgb(0, 255, 255, 255), 0), new(Color.FromArgb(0x38, 255, 255, 255), 0.5), new(Color.FromArgb(0, 255, 255, 255), 1) },
         };
         shine.Freeze();
-        return new Rectangle { Width = 230, Height = CardHeight, Fill = shine, RenderTransform = new TransformGroup { Children = { new SkewTransform(-18, 0), _sheen } } };
+        return new Rectangle { Width = 230, Height = 700, Fill = shine, RenderTransform = new TransformGroup { Children = { new SkewTransform(-18, 0), _sheen } } };
     }
 
-    public void Open(string version)
+    /// <summary>A new version is ready.</summary>
+    public void Offer(string version, IReadOnlyList<VersionChanges> changes)
     {
         if (IsOpen) return;
+        Fill("A new VibeCast is ready", $"Version {version}. VibeCast restarts by itself, in about ten seconds.", changes,
+            ("Update now", () => { Leave(true); _update(); }), ("Later", Close));
+        Open();
+    }
+
+    /// <summary>A new version has just been put in. This one leaves by itself after a while.</summary>
+    public void Tell(string version, IReadOnlyList<VersionChanges> changes)
+    {
+        if (IsOpen) return;
+        Fill("VibeCast is updated", $"What's new in version {version}", changes, ("OK", Close), null);
+        Open();
+        _enough.Start();
+    }
+
+    private void Fill(string title, string detail, IReadOnlyList<VersionChanges> changes, (string Label, Action Do) first, (string Label, Action Do)? last)
+    {
+        var items = changes.SelectMany(v => v.Items).ToList();
+        // One line too many is as long as saying that there is one more.
+        var shown = items.Count <= MostLines + 1 ? items.Count : MostLines;
+        _words.Children.Clear();
+        _words.Children.Add(Ui.Label(title, 38, bold: true, maxWidth: TextWidth));
+        _words.Children.Add(Ui.Label(detail, 22, Ui.Dim, maxWidth: TextWidth).Margin(0, 6, 0, 14));
+        foreach (var item in items.Take(shown)) _words.Children.Add(ChangesPage.Line(item, 21, TextWidth).Margin(0, 4, 0, 4));
+        if (items.Count > shown) _words.Children.Add(Ui.Label($"And {items.Count - shown} more", 21, Ui.Dim).Margin(24, 4, 0, 4));
+        _buttons.Clear();
+        _buttons.Add(first.Label, first.Do);
+        if (items.Count > 0) _buttons.Add("See all changes", () => { _enough.Stop(); _all(); });
+        if (last is { } l) _buttons.Add(l.Label, l.Do);
+        _words.Children.Add(_buttons.Margin(0, 20, 0, 0));
+        foreach (UIElement w in _words.Children) w.RenderTransform = new TranslateTransform();
+        Said = $"{title}: {string.Join(" | ", items.Take(shown))}";
+    }
+
+    private void Open()
+    {
         IsOpen = true;
         _turn++;
         _opened = Environment.TickCount64;
-        _detail.Text = $"Version {version}. VibeCast restarts by itself, in about ten seconds.";
         _buttons.Focus(0);
         IsHitTestVisible = true;
         Visibility = Visibility.Visible;
@@ -123,10 +158,10 @@ internal sealed class UpdateNotice : Grid
         Move(_halo, OpacityProperty, 0.7, 900, 350, from: 0);
         Move(_markSize, ScaleTransform.ScaleXProperty, 1, 700, 260, from: 0.4, ease: Spring);
         Move(_markSize, ScaleTransform.ScaleYProperty, 1, 700, 260, from: 0.4, ease: Spring);
-        for (var i = 0; i < _words.Length; i++)
+        for (var i = 0; i < _words.Children.Count; i++)
         {
-            Move(_words[i], OpacityProperty, 1, 420, 260 + 90 * i, from: 0);
-            Move(_words[i].RenderTransform, TranslateTransform.YProperty, 0, 560, 260 + 90 * i, from: 34);
+            Move(_words.Children[i], OpacityProperty, 1, 420, 260 + 70 * i, from: 0);
+            Move(_words.Children[i].RenderTransform, TranslateTransform.YProperty, 0, 560, 260 + 70 * i, from: 34);
         }
         Move(_sheen, TranslateTransform.XProperty, CardWidth + 260, 1100, 700, from: -400);
         // The waves leave the mark one after the other, as if it were sending, and the light wanders. Both come to rest after a while.
@@ -153,6 +188,7 @@ internal sealed class UpdateNotice : Grid
     {
         if (!IsOpen) return;
         IsOpen = false;
+        _enough.Stop();
         IsHitTestVisible = false;
         var turn = ++_turn;
         if (updating)

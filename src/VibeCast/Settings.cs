@@ -47,6 +47,10 @@ public sealed class Settings
     public int AudioDelayMs { get; set; }
     /// <summary>Fetch new versions without being asked. See <see cref="Updates"/>.</summary>
     public bool AutoUpdate { get; set; } = true;
+    /// <summary>The version that ran last, to show what is new after an update.</summary>
+    public string? LastVersion { get; set; }
+    /// <summary>There were settings to load, so this is not the first start.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Existed { get; private set; }
     public string? Display { get; set; }
     /// <summary>TV remote over HDMI-CEC: off, automatic, or the TV input this PC is on. See <see cref="Cec"/>.</summary>
     public int CecInput { get; set; }
@@ -76,7 +80,12 @@ public sealed class Settings
 
     public static Settings Load()
     {
-        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new(); }
+        try
+        {
+            var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new();
+            s.Existed = true;
+            return s;
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
     }
 

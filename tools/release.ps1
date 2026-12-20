@@ -5,6 +5,7 @@ Tests, builds and publishes a VibeCast release from this PC. Installed copies th
   .\tools\release.ps1 0.2.0        this version
   .\tools\release.ps1 -DryRun      everything except pushing and publishing
 
+Write what people will notice under "## Next" in CHANGES.md first. The app shows it, and so does the release page.
 Needs the .NET 10 SDK, and a Git sign-in that may write to the repository (or a token in GITHUB_TOKEN).
 #>
 param([string]$Version, [switch]$DryRun)
@@ -25,7 +26,6 @@ if (git status --porcelain) { throw 'There are changes that are not committed. C
 Invoke-Step 'Read GitHub' { git fetch --quiet --tags origin main }
 git merge-base --is-ancestor origin/main HEAD
 if ($LASTEXITCODE -ne 0) { throw 'GitHub has newer commits on main. Pull or rebase first.' }
-$commit = git rev-parse HEAD
 
 $last = git ls-remote --tags origin | ForEach-Object { if ($_ -match 'refs/tags/v(\d+\.\d+\.\d+)$') { [version]$Matches[1] } } | Sort-Object | Select-Object -Last 1
 if ($LASTEXITCODE -ne 0) { throw 'Could not read the released versions.' }
@@ -34,6 +34,12 @@ if (-not $Version) { $Version = "$($last.Major).$($last.Minor).$($last.Build + 1
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "'$Version' is not a version such as 0.2.0." }
 if ([version]$Version -le $last) { throw "$Version is not higher than the last release, $last." }
 Write-Host "VibeCast $Version, after $last"
+
+$list = Join-Path (Get-Location) 'CHANGES.md'
+$changes = [IO.File]::ReadAllText($list) -replace "`r`n", "`n"
+if ($changes -notmatch '(?ms)^## Next *\n(?:(?!^## ).)*?^- \S') {
+    throw 'CHANGES.md has nothing under "## Next". Write what people will notice there, one line each starting with "- ", and commit it.'
+}
 
 # Asked for now, so a missing sign-in shows before the long part. Handed to the upload through the environment, never printed.
 $token = $env:GITHUB_TOKEN
@@ -46,6 +52,11 @@ if (-not $token -and -not $DryRun) {
 $out = Join-Path (Get-Location) 'build\release'
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
+# What was Next is this version from here on. Put back below if anything fails.
+$changes = $changes -replace '(?m)^## Next *\n', "## Next`n`n## $Version`n"
+[IO.File]::WriteAllText($list, $changes)
+$committed = $false
+try {
 Invoke-Step 'Test' { dotnet test tests/VibeCast.Tests -c Release }
 # Self-contained: brings .NET along, so a PC without it works too.
 Invoke-Step 'Build' { dotnet publish src/VibeCast -c Release --self-contained -o "$out\app" "-p:Version=$Version" }
@@ -54,16 +65,30 @@ if ($last -gt [version]'0.0.0') {
     # With the last release at hand, the new one includes a small update holding only what changed.
     Invoke-Step 'Download the last release' { dotnet vpk download github --repoUrl $repo -o "$out\packages" }
 }
+# The last ten versions, because someone may have skipped a few.
+$notes = [regex]::Matches($changes, '(?ms)^## \d.*?(?=^## |\z)') | Select-Object -First 10 | ForEach-Object { $_.Value.TrimEnd() }
+[IO.File]::WriteAllText("$out\notes.md", ($notes -join "`n`n") + "`n")
 Invoke-Step 'Build the installer' {
     # The id names the install folder. It must differ from the settings folder, VibeCast, which removal would delete.
     dotnet vpk pack --packId VibeCastApp --packTitle VibeCast --packVersion $Version --packDir "$out\app" --mainExe VibeCast.exe `
-        --icon src/VibeCast/VibeCast.ico --framework webview2 --noPortable -o "$out\packages"
+        --icon src/VibeCast/VibeCast.ico --framework webview2 --noPortable --releaseNotes "$out\notes.md" -o "$out\packages"
 }
 
 if ($DryRun) { Write-Host "Dry run: VibeCast $Version is in $out\packages. Nothing was published." -ForegroundColor Green; return }
 
+Invoke-Step 'Commit the list of changes' { git commit --quiet -m "Release $Version" -- CHANGES.md }
+$commit = git rev-parse HEAD
 # Fails if someone pushed in the meantime, before anything is published.
-Invoke-Step 'Push to main' { git push --quiet origin "${commit}:refs/heads/main" }
+git push --quiet origin "${commit}:refs/heads/main"
+if ($LASTEXITCODE -ne 0) {
+    git reset --quiet --soft HEAD~1
+    throw 'Push to main failed. Nothing was published.'
+}
+$committed = $true
+}
+finally {
+    if (-not $committed) { git reset --quiet -- CHANGES.md; git checkout --quiet -- CHANGES.md }
+}
 try {
     $env:VPK_TOKEN = $token
     Invoke-Step 'Publish' {

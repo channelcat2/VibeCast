@@ -10,7 +10,9 @@ The first start shows a code to enter at [plex.tv/link](https://plex.tv/link).
 
 ### Updates
 
-VibeCast looks for a new release shortly after it starts and every 6 hours, and downloads it when nothing is playing. When it is ready and nobody is pressing anything, a card offers **Update now** or **Later**. A screen with the progress stays up until the new version has opened. After **Later**, the update goes in when you exit, and **Update now** stays at the top of the home page. The Esc menu has **Restart to update**. **Settings > Version** shows the version and looks for a new one, and **Settings > Automatic updates** turns the automatic part off.
+VibeCast looks for a new release shortly after it starts and every 6 hours, and downloads it when nothing is playing. When it is ready and nobody is pressing anything, a card offers **Update now** or **Later**. A screen with the progress stays up until the new version has opened. After **Later**, the update goes in when you exit, and **Update now** stays at the top of the home page. The Esc menu has **Restart to update**.
+
+The card lists what the new version brings, and shows it once more after the update. **Settings > What's new** has the whole list. **Settings > Version** shows the version and looks for a new one, and **Settings > Automatic updates** turns the automatic part off.
 
 Updates come from this repository's GitHub releases, read without an account, so they only work while the repository is public.
 
@@ -130,7 +132,7 @@ A copy built this way does not update itself. It shares its settings with the in
 
 ### Publish a new version
 
-Whoever makes the change also releases it, from their own PC. Commit it, then run:
+Whoever makes the change also releases it, from their own PC. Write what people will notice under **Next** in [CHANGES.md](CHANGES.md), which the app shows as what's new. Commit it all, then run:
 
 ```powershell
 .\tools\release.ps1

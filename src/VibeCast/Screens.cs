@@ -19,6 +19,7 @@ public interface IShell
     string CecStatus { get; }
     Updates Updates { get; }
     void RestartToUpdate();
+    void ShowChanges();
     void SignOut();
     Titles Titles { get; }
     Preview Preview { get; }
@@ -187,6 +188,7 @@ public sealed class SettingsScreen : Screen
                 () => OnOff(s.AutoUpdate), Set(_ => s.AutoUpdate = !s.AutoUpdate)),
             new("Version", "", () => shell.Updates.Status,
                 _ => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(); }, true, () => shell.Updates.Help),
+            new("What's new", "Shows what each version of VibeCast brought.", null, _ => shell.ShowChanges()),
             new("Sign out", "Removes your Plex sign-in from this PC.", null, _ => shell.SignOut()),
         ];
 
