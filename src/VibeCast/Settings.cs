@@ -9,6 +9,8 @@ public sealed class Settings
 {
     public string ClientId { get; set; } = Guid.NewGuid().ToString();
     public string? ProtectedToken { get; set; }
+    /// <summary>The sign-in that was entered here, while another person of the Plex Home is watching. It is what changes back.</summary>
+    public string? ProtectedHomeToken { get; set; }
     /// <summary>The address last used to sign in to a streaming service, offered on the next one. Never a password.</summary>
     public string? ProtectedEmail { get; set; }
     public string? ServerId { get; set; }

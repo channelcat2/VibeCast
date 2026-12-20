@@ -68,6 +68,56 @@ public sealed class MessageScreen : Screen
     public override bool OnNav(Nav key) => _chips.OnNav(key);
 }
 
+/// <summary>Four digits, with the arrows or with number buttons.</summary>
+public sealed class PinScreen : Screen
+{
+    private const int Length = 4;
+    private readonly TextBlock _dots = Ui.Label("", 90, Ui.Accent, true), _status = Ui.Label("", 24, Ui.Dim);
+    private readonly ChipRow _keys = new() { Margin = new Thickness(0, 24, 0, 18), Active = true, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Func<string, Task<string?>> _enter;
+    private string _pin = "";
+    private bool _asking;
+
+    /// <summary>"enter" answers with what was wrong, or null when this page is done.</summary>
+    public PinScreen(string name, Func<string, Task<string?>> enter)
+    {
+        _enter = enter;
+        var title = Ui.Label($"PIN for {name}", 42, bold: true);
+        foreach (var t in new[] { title, _dots, _status }) t.HorizontalAlignment = HorizontalAlignment.Center;
+        for (var i = 1; i <= 10; i++)
+        {
+            var digit = (i % 10).ToString();
+            _keys.Add(digit, () => OnText(digit), 28);
+        }
+        _keys.Add("Delete", () => { if (!_asking && _pin.Length > 0) { _pin = _pin[..^1]; Paint(); } }, 28);
+        var s = Ui.Stack(title, _dots, _keys, _status);
+        s.VerticalAlignment = VerticalAlignment.Center;
+        Children.Add(s);
+        Paint();
+    }
+
+    public async void OnText(string text)
+    {
+        if (_asking || text.Length != 1 || !char.IsAsciiDigit(text[0])) return;
+        _pin += text;
+        _status.Text = "";
+        Paint();
+        if (_pin.Length < Length) return;
+        _asking = true;
+        _status.Text = "Checking…";
+        _status.Text = await _enter(_pin) ?? "";
+        (_pin, _asking) = ("", false);
+        Paint();
+    }
+
+    private void Paint()
+    {
+        _dots.Inlines.Clear();
+        for (var i = 0; i < Length; i++) _dots.Inlines.Add(new System.Windows.Documents.Run("● ") { Foreground = i < _pin.Length ? Ui.Accent : Ui.PanelHigh });
+    }
+    public override bool OnNav(Nav key) => _keys.OnNav(key);
+}
+
 public sealed class SignInScreen : Screen
 {
     private readonly TextBlock _code = Ui.Label("····", 130, Ui.Accent, true);

@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Netflix opens with its big banner and plays the clip there. Before, it played out of sight
+- YouTube, Netflix and Twitch show who is signed in, with profiles to switch to, settings and log out, as Crunchyroll does
+- Plex shows your name at the top. Choose it to change to someone else in your Plex Home, with their PIN if they have one
+- Every app has its logo at the top of its home page
 
 ## 0.1.24
 - Pair a Chromecast or Google TV remote under Settings > Remotes: hold Back and Home until its light blinks

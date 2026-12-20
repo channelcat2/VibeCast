@@ -10,6 +10,26 @@ public sealed class PlexPin
     public string? AuthToken { get; set; }
 }
 
+/// <summary>A person of a Plex Home. With the answer to a change of person comes their own sign-in.</summary>
+public sealed class PlexUser
+{
+    public long Id { get; set; }
+    public string Uuid { get; set; } = "";
+    public string? Title { get; set; }
+    public string? FriendlyName { get; set; }
+    public string? Username { get; set; }
+    public string? Thumb { get; set; }
+    /// <summary>Asks for a PIN.</summary>
+    public bool Protected { get; set; }
+    public string? AuthToken { get; set; }
+    [JsonIgnore] public string Name => new[] { FriendlyName, Title, Username }.FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "Plex account";
+}
+
+public sealed class PlexHome
+{
+    public List<PlexUser> Users { get; set; } = [];
+}
+
 public sealed class PlexResource
 {
     public string Name { get; set; } = "";

@@ -130,13 +130,14 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     name: 'Crunchyroll', accent: '#FF5E00', described: true,
     isHome: path => /^\/([a-z]{2}(-[a-z0-9]+)?\/)?(discover\/?)?$/i.test(path),
     menu: [['watchlist', 'Watchlist', 'M6 4h12v16l-6-4.5L6 20z', true], ['simulcast', 'This season', 'M4 5v5h5M4.5 10a8 8 0 1 1-.4 4M12 8v5l3 2'], ['genres', 'Genres', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z']],
+    logo: () => document.querySelector('.erc-logo svg'),
     signedIn: () => !!pass?.account,
     // Crunchyroll's own pages do these things, so its PIN questions and confirmations still apply.
     account: { who, change, menu: [
-      ['history', 'Watch history', 'M4 5v5h5M4.500 10a8 8 0 1 1-.4 4M12 8v5l3 2', false, '/history'],
-      ['settings', 'Settings', 'M4 7h9M18 7h2M15.500 4.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600M4 17h2M11 17h9M8.500 14.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600', false, '/account/preferences'],
-      ['membership', 'Membership', 'M3 6h18v12H3zM3 10h18M7 14.500h4', false, '/account/membership'],
-      ['logout', 'Log out', 'M14 4H5v16h9M10 12h11M17 8l4 4l-4 4', false, 'https://sso.crunchyroll.com/logout'],
+      ['history', 'Watch history', 'M4 5v5h5M4.500 10a8 8 0 1 1-.4 4M12 8v5l3 2', '/history'],
+      ['settings', 'Settings', 'M4 7h9M18 7h2M15.500 4.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600M4 17h2M11 17h9M8.500 14.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600', '/account/preferences'],
+      ['membership', 'Membership', 'M3 6h18v12H3zM3 10h18M7 14.500h4', '/account/membership'],
+      ['logout', 'Log out', 'M14 4H5v16h9M10 12h11M17 8l4 4l-4 4', 'https://sso.crunchyroll.com/logout'],
     ] },
     signInUrl: 'https://www.crunchyroll.com/login',
     mustSignIn: () => !!pass && !pass.account, // Nothing plays without an account.

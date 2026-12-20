@@ -26,6 +26,21 @@ public class CoreTests
         Assert.Null(await account.WaitForTokenAsync(new PlexPin { Id = 42, ExpiresIn = 0 }, TimeSpan.FromMilliseconds(5)));
     }
 
+    [Fact]
+    public async Task Another_person_of_the_home_gets_a_sign_in_of_their_own()
+    {
+        using var f = new FakePlex();
+        var account = new PlexAccount(Http, "test", f.Url);
+        var people = await account.GetHomeUsersAsync("main");
+        Assert.Equal(["Alex", "Sam", "Robin"], people.Select(p => p.Name));
+        Assert.Equal("Alex", (await account.GetUserAsync("main")).Name);
+        var sam = await account.SwitchUserAsync("main", people[1], null);
+        Assert.Equal("Sam", (await account.GetUserAsync(sam!)).Name);
+        Assert.True(people[2].Protected);
+        Assert.Null(await account.SwitchUserAsync("main", people[2], "0000"));
+        Assert.NotNull(await account.SwitchUserAsync("main", people[2], "1234"));
+    }
+
     private static PlexConnection Conn(string uri, bool local = false, bool relay = false, string address = "", int port = 0) =>
         new() { Uri = uri, Local = local, Relay = relay, Address = address, Port = port };
 

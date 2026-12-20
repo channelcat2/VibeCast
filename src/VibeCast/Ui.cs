@@ -120,6 +120,19 @@ public sealed class Chip : Border
         Paint();
     }
 
+    /// <summary>A round picture before the words.</summary>
+    public void Show(System.Windows.Media.ImageSource picture)
+    {
+        Child = null;
+        _text.VerticalAlignment = VerticalAlignment.Center;
+        Padding = new Thickness(14, 7, 24, 8);
+        Child = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children = { new System.Windows.Shapes.Ellipse { Width = 38, Height = 38, Margin = new Thickness(0, 0, 12, 0), Fill = new ImageBrush(picture) { Stretch = Stretch.UniformToFill } }, _text },
+        };
+    }
+
     public string Label { get => _text.Text; set { if (_text.Text != value) _text.Text = value; } }
     public bool Focused { get => _focused; set { _focused = value; Paint(); } }
     /// <summary>Marks the page that is open, or the choice in use, when the focus is elsewhere.</summary>

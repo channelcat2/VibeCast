@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Net.Http;
 using System.Windows;
@@ -5,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using VibeCast.Core;
 
 namespace VibeCast;
@@ -20,7 +22,8 @@ public sealed class MainWindow : Window, IShell
     private readonly Grid _ui = new(), _pages = new(), _plex = new();
     private readonly ScaleTransform _scale = new(1, 1);
     private readonly ChipRow _bar = new();
-    private readonly ScrollViewer _barBox;
+    private readonly FrameworkElement _barBox;
+    private Chip? _settingsChip, _whoChip;
     private readonly Stack<Screen> _stack = [];
     private readonly Size? _devSize;
     private bool _barFocused, _closing, _wasMaximized;
@@ -86,15 +89,24 @@ public sealed class MainWindow : Window, IShell
         FocusVisualStyle = null;
         UseLayoutRounding = true;
         _account = new PlexAccount(_http, Settings.ClientId);
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
+#endif
         _web = new WebHost(_shelf);
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); });
 
-        _barBox = new ScrollViewer
+        // Plex in its own colour, before the pages of the server.
+        var mark = AppLook.All[0].Mark(40);
+        foreach (var part in ((Canvas)mark.Child).Children.OfType<System.Windows.Shapes.Path>()) part.Fill = Ui.Accent;
+        var plex = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 34, 0), IsHitTestVisible = false, Children = { mark, Ui.Label("Plex", 34, bold: true).Margin(4, 0, 0, 4) } };
+        var tabs = new ScrollViewer
         {
-            Content = _bar, Margin = new Thickness(70, 34, 70, 12), Focusable = false, Visibility = Visibility.Collapsed,
+            Content = _bar, Focusable = false,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
         };
+        DockPanel.SetDock(plex, Dock.Left);
+        _barBox = new DockPanel { Margin = new Thickness(70, 34, 70, 12), Visibility = Visibility.Collapsed, Children = { plex, tabs } };
         _bar.Clicked += () => FocusBar(true);
         _ui.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _ui.RowDefinitions.Add(new RowDefinition());
@@ -363,7 +375,7 @@ public sealed class MainWindow : Window, IShell
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
         var plex = !_atHome && _bar.Children.Count > 0 && _connected;
         if (plex) yield return new("Plex home", ((Chip)_bar.Children[0]).Activate) { Icon = MenuIcons.Home, Help = "What to go on watching, and what is new." };
-        if (plex || _atHome) yield return new("Settings", plex ? ((Chip)_bar.Children[^1]).Activate : _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
+        if (plex || _atHome) yield return new("Settings", plex ? _settingsChip!.Activate : _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
         yield return ModeItem;
         foreach (var item in EndItems) yield return item;
     }
@@ -695,7 +707,7 @@ public sealed class MainWindow : Window, IShell
 
     public void SignOut()
     {
-        Settings.ProtectedToken = Settings.ProtectedServerToken = Settings.ServerId = Settings.ServerUri = null;
+        Settings.ProtectedToken = Settings.ProtectedHomeToken = Settings.ProtectedServerToken = Settings.ServerId = Settings.ServerUri = null;
         Settings.Save();
         Connect();
     }
@@ -713,14 +725,107 @@ public sealed class MainWindow : Window, IShell
         _bar.Clear();
         AddTab("Home", () => new HomeScreen(this));
         foreach (var l in libraries) AddTab(l.Title, () => new LibraryScreen(this, l));
-        AddTab("Settings", () => new SettingsScreen(this));
+        _settingsChip = AddTab("Settings", () => new SettingsScreen(this));
+        _whoChip = _bar.Add("Account", OpenWho, 22);
+        WhoIsIt(_connecting.Token);
         _connected = true;
         _home.PlexConnected();
         ((Chip)_bar.Children[0]).Activate();
         _ = _playback.Engine(); // Warm up VLC while the person is choosing.
     }
 
-    private void AddTab(string name, Func<Screen> make)
+    // ---- Who is watching Plex ----
+
+    private PlexUser? _who;
+    private List<PlexUser> _people = [];
+    private Task<BitmapSource?>? _face;
+    private string? Token => Settings.Unprotect(Settings.ProtectedToken)
+#if DEBUG
+        ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null ? null : "dev")
+#endif
+        ;
+
+    private async void WhoIsIt(CancellationToken ct)
+    {
+        (_who, _people, _face) = (null, [], null);
+        if (Token is not { } token) return;
+        try
+        {
+            _who = await _account.GetUserAsync(token, ct);
+            _whoChip!.Label = _who.Name;
+            _face = Face(_who, ct);
+            _people = await _account.GetHomeUsersAsync(Settings.Unprotect(Settings.ProtectedHomeToken) ?? token, ct);
+            if (await _face is { } face && !ct.IsCancellationRequested) _whoChip.Show(face);
+        }
+        catch (Exception e) when (Errors.IsNetwork(e)) { } // The menu still has the rest.
+    }
+
+    private async Task<BitmapSource?> Face(PlexUser user, CancellationToken ct)
+    {
+        if (!Uri.TryCreate(user.Thumb, UriKind.Absolute, out var at) || at.Scheme is not ("https" or "http")) return null;
+        try
+        {
+            var b = new BitmapImage();
+            b.BeginInit();
+            (b.CacheOption, b.DecodePixelWidth, b.StreamSource) = (BitmapCacheOption.OnLoad, 160, new MemoryStream(await _http.GetByteArrayAsync(at, ct)));
+            b.EndInit();
+            b.Freeze();
+            return b;
+        }
+        catch (Exception e) when (Errors.IsNetwork(e) || e is NotSupportedException or FileFormatException) { return null; }
+    }
+
+    private void OpenWho()
+    {
+        Preview.Stop();
+        _escape.Open(null, () => { }, WhoItems, _who?.Name ?? "Account");
+    }
+
+    private IEnumerable<MenuItem> WhoItems()
+    {
+        if (_people.Count > 1)
+        {
+            yield return MenuItem.Heading("Who's watching?");
+            foreach (var p in _people)
+                yield return new(p.Name, () => ChangeTo(p), Current: p.Uuid == _who?.Uuid)
+                {
+                    Icon = MenuIcons.Person, Help = p.Uuid == _who?.Uuid ? "Watching now." : p.Protected ? "Asks for their PIN." : "Changes to their own lists and what they were watching.",
+                };
+            yield return MenuItem.Heading("Account");
+        }
+        yield return new("Settings", _settingsChip!.Activate) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
+        yield return new("Sign out", () => { })
+        {
+            Icon = MenuIcons.Leave, Help = "Removes your Plex sign-in from this PC.",
+            Sub = () => [new("Sign out of Plex", SignOut) { Icon = MenuIcons.Leave, Help = "You sign in again with a code from plex.tv/link." }],
+        };
+    }
+
+    private async void ChangeTo(PlexUser user)
+    {
+        if (user.Uuid == _who?.Uuid) return;
+        FocusBar(false); // The buttons are for the page that opens now.
+        if (user.Protected) Open(new PinScreen(user.Name, pin => Change(user, pin)));
+        else if (await Change(user, null) is { } wrong) Open(new MessageScreen($"{user.Name} can't watch here", wrong, ("Back", Back)));
+    }
+
+    /// <summary>Says what was wrong, or nothing when the other person's pages are opening.</summary>
+    private async Task<string?> Change(PlexUser user, string? pin)
+    {
+        var main = Settings.Unprotect(Settings.ProtectedHomeToken) ?? Token;
+        if (main is null) return "Sign in to Plex again.";
+        try
+        {
+            if (await _account.SwitchUserAsync(main, user, pin) is not { } token) return pin is null ? "Plex did not allow it." : "That is not the PIN.";
+            (Settings.ProtectedHomeToken, Settings.ProtectedToken, Settings.ProtectedServerToken) = (Settings.Protect(main), Settings.Protect(token), null);
+            Settings.Save();
+            Connect();
+            return null;
+        }
+        catch (Exception e) when (Errors.IsNetwork(e)) { return "Plex did not answer. Check the internet connection."; }
+    }
+
+    private Chip AddTab(string name, Func<Screen> make)
     {
         Chip chip = null!;
         chip = _bar.Add(name, () =>
@@ -728,6 +833,7 @@ public sealed class MainWindow : Window, IShell
             ShowRoot(make(), true);
             foreach (Chip c in _bar.Children) c.Current = c == chip;
         }, 22);
+        return chip;
     }
 
     // ---- Pages ----
@@ -1184,7 +1290,9 @@ public sealed class MainWindow : Window, IShell
     /// <summary>Typing on a real keyboard while the on-screen one is open goes to the page too.</summary>
     protected override void OnPreviewTextInput(TextCompositionEventArgs e)
     {
-        if (!_keyboard.IsOpen || e.Text.Length == 0 || char.IsControl(e.Text[0])) return;
+        if (e.Text.Length == 0 || char.IsControl(e.Text[0])) return;
+        if (PagesVisible && !_escape.IsOpen && _stack.Count > 0 && _stack.Peek() is PinScreen pin) { e.Handled = true; pin.OnText(e.Text); return; }
+        if (!_keyboard.IsOpen) return;
         e.Handled = true;
         _keyboard.OnText(e.Text);
     }

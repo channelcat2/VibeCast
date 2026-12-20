@@ -60,6 +60,26 @@ public sealed class PlexAccount(HttpClient http, string clientId, string baseUrl
         return null;
     }
 
+    /// <summary>Who this sign-in belongs to.</summary>
+    public Task<PlexUser> GetUserAsync(string token, CancellationToken ct = default) =>
+        Send(HttpMethod.Get, "/api/v2/user", token, PlexJson.Default.PlexUser, ct);
+
+    /// <summary>Everyone in the Plex Home. An account without one has nobody else.</summary>
+    public async Task<List<PlexUser>> GetHomeUsersAsync(string token, CancellationToken ct = default) =>
+        (await Send(HttpMethod.Get, "/api/v2/home/users", token, PlexJson.Default.PlexHome, ct).ConfigureAwait(false)).Users;
+
+    /// <summary>The sign-in of another person in the Plex Home. Null when Plex refuses, which a wrong PIN does.</summary>
+    public async Task<string?> SwitchUserAsync(string token, PlexUser user, string? pin, CancellationToken ct = default)
+    {
+        try
+        {
+            var to = await Send(HttpMethod.Post, $"/api/v2/home/users/{Uri.EscapeDataString(user.Uuid)}/switch{(pin is null ? "" : "?pin=" + Uri.EscapeDataString(pin))}",
+                token, PlexJson.Default.PlexUser, ct).ConfigureAwait(false);
+            return string.IsNullOrEmpty(to.AuthToken) ? null : to.AuthToken;
+        }
+        catch (HttpRequestException e) when (e.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.UnprocessableEntity or System.Net.HttpStatusCode.BadRequest) { return null; }
+    }
+
     public async Task<List<PlexResource>> GetServersAsync(string token, CancellationToken ct = default)
     {
         var all = await Send(HttpMethod.Get, "/api/v2/resources?includeHttps=1&includeRelay=1&includeIPv6=1",

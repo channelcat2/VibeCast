@@ -134,6 +134,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   async function sectionsQuestion() {
     try { asked.FetchMoreSections ??= JSON.parse(localStorage.getItem(store + '-rows')); } catch { /* Seen again below. */ }
     for (let i = 0; i < 60 && !asked.FetchMoreSections; i++) { scrollTo(0, document.documentElement.scrollHeight); await new Promise(r => setTimeout(r, 150)); }
+    scrollTo(0, 0); // Where the clip of the banner is.
     if (!asked.FetchMoreSections) throw new Error('Netflix did not ask for more rows');
     const q = asked.FetchMoreSections;
     // Its number belongs to this version of the site, so only the rest is kept.
@@ -249,26 +250,47 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   const gate = () => !!document.querySelector('.profiles-gate-container, .list-profiles, [data-uia="profile-choices-page"], [data-uia^="profile-gate"]');
   const browse = (path, add, going) => { const p = page(path, going); for (let i = 0; i < 40; i++) add(`#${i + 1}`, () => p.row(i)); };
 
+  /** The title at the top of Netflix's own page. */
+  async function banner() {
+    const d = await table('/browse'), id = +(JSON.stringify(Object.values(d).filter(o => o?.__typename === 'PinotSingleItemSection')).match(/Billboard[^"]*?Video:(\d+)/)?.[1] || 0);
+    const v = id && (await films([{ id }]))[0];
+    if (!v) return { items: [] };
+    return { title: v.title, about: v.about, words: v.words, image: v.wide, items: [
+      { id: 'play', icon: 'play', title: 'Play', image: v.image, wide: v.wide, url: '/watch/' + id }, ...v.enter ? [{ id: 'more', icon: 'episodes', title: 'Episodes', enter: v.enter, arg: v.arg }] : [],
+    ] };
+  }
+
   const tv = vibecastScreen({
     name: 'Netflix', accent: '#E50914', described: true,
     isHome: path => /^\/browse\/?$/.test(path) && !gated,
     menu: [['list', 'My List', 'M12 5v14M5 12h14'], ['shows', 'Series', 'M3 7h18v12H3zM8 3l4 4l4-4'], ['movies', 'Films', 'M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4']],
+    logo: () => document.querySelector('[data-uia="navigation+logo"] :is(img, svg)'),
+    // The clip at the top of Netflix's own page. Only that film of the page is let through, over the whole screen.
+    banner: {
+      film: () => document.querySelector('[data-uia="billboard"] video'),
+      mark: () => document.querySelector('[data-uia="billboard-logo"]')?.src,
+      looks: `
+        html[vibecast-banner] [data-uia="billboard"], html[vibecast-banner] [data-uia="billboard"] * { overflow: visible !important; transform: none !important; filter: none !important; contain: none !important; will-change: auto !important }
+        html[vibecast-banner] [data-uia="billboard"] video { visibility: visible !important; position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; max-width: none !important; max-height: none !important; object-fit: cover !important }`,
+    },
     signedIn: () => true, // Without a sign-in, Netflix goes to its sign-in page by itself.
     signInUrl: 'https://www.netflix.com/login',
     account: {
       async who() {
         const d = await table('/browse'), at = o => o?.__ref ? d[o.__ref] : o, p = at(d.ROOT_QUERY?.currentProfile);
-        return { name: p?.name, picture: part(at(p?.icon), 'image')?.url };
+        const card = o => ({ id: o.guid, name: o.name, picture: part(at(o.icon), 'image')?.url, on: o === p });
+        return { ...p && card(p), all: (d.ROOT_QUERY?.account?.profiles || at(d.ROOT_QUERY?.account)?.profiles || []).map(at).filter(Boolean).map(card) };
       },
+      // Netflix changes it on its own page "Who's watching?", which also asks for a PIN when there is one.
+      change({ id }) { sessionStorage.setItem('vibecast-profile', id); location.href = '/ProfilesGate'; },
       menu: [
-        ['profiles', 'Change profile', 'M8 5a3.200 3.200 0 1 0 0 6.400a3.200 3.200 0 0 0 0-6.400M2.500 19c0-3 2.500-5 5.500-5s5.500 2 5.500 5M16 6a2.700 2.700 0 1 0 0 5.400M17 14c2.500 .3 4.500 2 4.500 5', false, '/ProfilesGate'],
-        ['settings', 'Profile settings', 'M4 7h9M18 7h2M15.500 4.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600M4 17h2M11 17h9M8.500 14.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600', false, '/account/profiles'],
-        ['membership', 'Account', 'M3 6h18v12H3zM3 10h18M7 14.500h4', false, '/account'],
-        ['logout', 'Log out', 'M14 4H5v16h9M10 12h11M17 8l4 4l-4 4', false, '/SignOut'],
+        ['settings', 'Profile settings', 'M4 7h9M18 7h2M15.500 4.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600M4 17h2M11 17h9M8.500 14.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600', '/account/profiles'],
+        ['membership', 'Account', 'M3 6h18v12H3zM3 10h18M7 14.500h4', '/account'],
+        ['logout', 'Log out', 'M14 4H5v16h9M10 12h11M17 8l4 4l-4 4', '/SignOut'],
       ],
     },
-    rows(screen, arg, { add }) {
-      if (screen === 'home') browse('/browse', add);
+    rows(screen, arg, { add, addBanner }) {
+      if (screen === 'home') { addBanner(banner); browse('/browse', add); }
       if (screen === 'list') browse('/browse/my-list', add, false);
       if (screen === 'shows') browse('/browse/genre/83', add);
       if (screen === 'movies') browse('/browse/genre/34399', add);
@@ -295,7 +317,17 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     },
     buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ['audio', 'Audio', () => sound(tools)], ['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)]],
   });
+  // A profile chosen in the side menu is picked here. One with a PIN then asks for it.
   let picked;
+  const wish = sessionStorage.getItem('vibecast-profile');
+  sessionStorage.removeItem('vibecast-profile');
+  if (wish) {
+    const end = Date.now() + 15000, look = setInterval(() => {
+      const tile = document.querySelector(`[data-uia="profile-selector+tile-${wish}"]`);
+      if (tile || Date.now() > end) clearInterval(look);
+      tile?.click();
+    }, 200);
+  }
   const used = () => { const d = window.netflix?.reactContext?.models?.graphql?.data; return d?.[d.ROOT_QUERY?.currentProfile?.__ref]?.guid; };
   addEventListener('click', e => { picked = e.target.closest?.('[data-uia^="profile-selector+tile-"]')?.dataset.uia.slice(22) || picked; }, true);
   setInterval(() => { if (/^\/browse\/?$/.test(location.pathname) && gate() !== gated) {

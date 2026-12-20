@@ -96,11 +96,28 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
     } catch (e) { console.warn('VibeCast', e); openPanel('About', title || 'This did not load.'); }
   }
 
+  /** Twitch has no address for this, so it is chosen in the menu of its own page. */
+  async function logOut() {
+    const last = () => document.querySelector('[data-a-target="logout-dropdown-button"]');
+    if (!last()) document.querySelector('[data-a-target="user-menu-toggle"]')?.click();
+    for (let i = 0; i < 60 && !last(); i++) await new Promise(r => setTimeout(r, 50));
+    last()?.click();
+  }
+
   vibecastScreen({
     name: 'Twitch', accent: '#9146FF', sameDocument: true,
     isHome: path => path === '/',
     menu: [['following', 'Following', 'M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z', true], ['categories', 'Categories', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z']],
+    logo: () => document.querySelector('[data-a-target="home-link"] svg'),
     signedIn: () => !!cookie('auth-token'),
+    account: {
+      async who() { const u = (await ask('{ currentUser { displayName profileImageURL(width: 150) } }')).currentUser; return { name: u?.displayName, picture: u?.profileImageURL }; },
+      menu: [
+        ['subscriptions', 'Subscriptions', 'M12 4l2.5 5.2l5.5.8l-4 4l1 5.7l-5-2.7l-5 2.7l1-5.7l-4-4l5.5-.8z', '/subscriptions'],
+        ['settings', 'Settings', 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6', '/settings/profile'],
+        ['logout', 'Log out', 'M14 4H5v16h9M10 12h11M17 8l4 4l-4 4', logOut],
+      ],
+    },
     signInUrl: 'https://www.twitch.tv/login',
     searchUrl: q => '/search?term=' + encodeURIComponent(q), // Twitch only lets its own page search.
     rows(screen, arg, { add, addRows }) {

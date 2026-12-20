@@ -43,6 +43,8 @@ public sealed class LooseString : JsonConverter<string>
     NumberHandling = JsonNumberHandling.AllowReadingFromString,
     Converters = [typeof(LooseBool), typeof(LooseString)])]
 [JsonSerializable(typeof(PlexPin))]
+[JsonSerializable(typeof(PlexUser))]
+[JsonSerializable(typeof(PlexHome))]
 [JsonSerializable(typeof(List<PlexResource>))]
 [JsonSerializable(typeof(PlexResponse))]
 public sealed partial class PlexJson : JsonSerializerContext;

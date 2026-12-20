@@ -204,6 +204,8 @@
     .brand i { width: 12px; height: 12px; border-radius: 50%; background: #FF1F3D; box-shadow: 0 0 18px 3px #FF1F3D }
     .rail.on .brand { opacity: 1; transform: none }
     .item svg { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+    ${vibecastCommonLooks(left)}
+    .item span { min-width: 0; overflow: hidden; text-overflow: ellipsis }
     .item span { opacity: 0; transition: opacity .2s, transform .35s var(--ease); transition-delay: var(--wait, 0s) }
     .rail:not(.on) .item span { transition-delay: 0s }
     .rail.on .item span { opacity: 1 }
@@ -231,7 +233,8 @@
   const root = host.attachShadow({ mode: 'open' });
   root.adoptedStyleSheets = [sheet];
   const glows = [el('div', 'glow'), el('div', 'glow')], rowsBox = el('div', 'rows'), glide = el('div', 'glide'), rail = el('div', 'rail', glide, el('div', 'brand', el('i'), 'YouTube')), finder = el('div', 'find'), input = el('input');
-  const poster = el('img'), stage = el('div', 'stage', poster), all = el('div', 'all', ...glows, el('div', 'shade'), rowsBox, finder, rail, stage);
+  const logo = vibecastLogo({ el, name: 'YouTube', find: () => document.querySelector('ytd-topbar-logo-renderer svg[viewBox]') });
+  const poster = el('img'), stage = el('div', 'stage', poster), all = el('div', 'all', ...glows, el('div', 'shade'), rowsBox, logo, finder, rail, stage);
   stage.inert = true;
   input.placeholder = 'Search YouTube';
   input.spellcheck = false;
@@ -253,12 +256,31 @@
     ['signin', 'Sign in', 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6'],
     ['site', 'Full website', 'M3 5h18v14H3zM3 9h18M6 7h.01'],
   ].map(([id, name, d]) => ({ id, e: el('div', 'item', icon(d), el('span', '', name)) }));
-  const shown = () => menu.filter(m => signedIn() ? m.id !== 'signin' : m.id !== 'subs' && m.id !== 'history');
-  for (const m of menu) {
-    rail.append(m.e);
+  function connect(m) {
     m.e.onclick = () => { railAt = shown().indexOf(m); choose(); };
     m.e.onpointermove = e => { if (moved(e) && (zone !== 'rail' || shown()[railAt] !== m)) { zone = 'rail'; railAt = shown().indexOf(m); paint(true); } };
   }
+  /** Every account and channel that is signed in here, as YouTube's own "Switch account" lists them. */
+  async function who() {
+    const a = JSON.parse((await (await fetch('/getAccountSwitcherEndpoint')).text()).replace(/^\)\]\}'/, '')), all = [];
+    (function walk(o) {
+      if (!o || typeof o !== 'object') return;
+      const i = o.accountItem, to = i && find(i.serviceEndpoint, 'signinUrl');
+      if (to?.startsWith('/signin') && !i.isDisabled) all.push({ id: to, name: text(i.accountName), picture: i.accountPhoto?.thumbnails?.at(-1)?.url, on: !!i.isSelected });
+      for (const k in o) walk(o[k]);
+    })(a.data);
+    return { ...all.find(p => p.on), all };
+  }
+  const account = vibecastAccount({
+    el, icon, rail, connect, signedIn, keep() {}, hide: () => hide(), face: 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6',
+    repaint(line) { if (line !== undefined) railAt = line; paint(mouse); },
+    account: { who, change: p => { location.href = p.id; }, menu: [
+      ['settings', 'Settings', 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6', '/account'],
+      ['logout', 'Log out', 'M14 4H5v16h9M10 12h11M17 8l4 4l-4 4', '/logout'],
+    ] },
+  });
+  const shown = () => account.inside ? account.shown() : signedIn() ? [account.first, ...menu.filter(m => m.id !== 'signin')] : menu.filter(m => m.id !== 'subs' && m.id !== 'history');
+  for (const m of [account.first, ...menu, ...account.lines]) { rail.append(m.e); connect(m); }
 
   // Where the person is. "top" is the row at the top of the screen, which a mouse can leave without scrolling.
   let rows = [], at = 0, top = 0, zone = 'rows', screen = '', railAt = 0, query = '';
@@ -334,14 +356,17 @@
   /** Puts everything where it belongs. The browser animates what changed, without further work for this script. */
   function paint(byMouse = false) {
     mouse = byMouse;
-    const choosing = zone === 'rows' && !!item(), base = screen === 'search' ? 112 : 80;
+    const choosing = zone === 'rows' && !!item(), base = screen === 'search' ? 112 : screen === 'home' ? 104 : 80;
     if (!mouse) top = at;
     else if (base + (at - top) * rowHeight(false) + rowHeight(true) > innerHeight + 60) top = at - 1;
-    let y = base - top * rowHeight(false);
+    let y = (top > 0 ? 80 : base) - top * rowHeight(false);
+    logo.classList.toggle('in', screen === 'home' && top === 0 && zone !== 'rail');
     rows.forEach((r, i) => { place(r, y, i); y += rowHeight(i === at && choosing); });
     finder.classList.toggle('in', screen === 'search');
+    if (zone !== 'rail') account.inside = false;
     const here = shown();
-    for (const m of menu) {
+    account.paint(here[railAt]);
+    for (const m of [...menu, ...account.shown()]) {
       set(m.e, 'display', here.includes(m) ? '' : 'none');
       m.e.classList.toggle('on', zone === 'rail' && here[railAt] === m);
       m.e.classList.toggle('here', m.id === screen);
@@ -432,7 +457,8 @@
     location.href = document.querySelector('a[href*="ServiceLogin"]')?.href || 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F';
   }
   function choose() {
-    const what = shown()[railAt]?.id;
+    const m = shown()[railAt], what = m?.id;
+    if (account.press(m)) return;
     if (what === 'signin') signIn();
     else if (what === 'site') send('site');
     else if (what === 'search') { query = input.value = ''; show('search'); askForText(); }
@@ -677,7 +703,8 @@
   /** Goes one step back within this screen. False when there is nowhere left. */
   function back() {
     if (busy) return true;
-    if (zone === 'rows' && row()?.index > 0) row().index = 0;
+    if (zone === 'rail' && account.inside) { account.inside = false; railAt = 0; }
+    else if (zone === 'rows' && row()?.index > 0) row().index = 0;
     else if (zone === 'rows' && at > 0) at = 0;
     else if (screen !== 'home') { show('home'); return true; }
     else return false;

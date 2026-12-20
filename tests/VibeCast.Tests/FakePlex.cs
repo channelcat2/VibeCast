@@ -65,6 +65,13 @@ public sealed class FakePlex : IDisposable
         {
             case "/api/v2/pins": Json(c, new { id = 42, code = "AB12", expiresIn = 900, authToken = (string?)null }); return;
             case "/api/v2/pins/42": Json(c, new { id = 42, code = "AB12", expiresIn = 900, authToken = PinPollsBeforeToken-- > 0 ? null : "account-token" }); return;
+            case "/api/v2/user": Json(c, User(token!.StartsWith("switched-") ? token[9..] : "u1")); return;
+            case "/api/v2/home/users": Json(c, new { id = 1, name = "Home", users = new[] { User("u1"), User("u2"), User("u3") } }); return;
+            case "/api/v2/home/users/u1/switch" or "/api/v2/home/users/u2/switch" or "/api/v2/home/users/u3/switch":
+                var id = path.Split('/')[5];
+                if (c.Request.HttpMethod != "POST" || (id == "u3" && q["pin"] != "1234")) { c.Response.StatusCode = 401; c.Response.Close(); return; }
+                Json(c, User(id, "switched-" + id));
+                return;
             case "/identity": Container(c, new { size = 0, machineIdentifier = MachineId }); return;
             case "/library/sections":
                 Container(c, new { size = 3, Directory = new object[] {
@@ -123,6 +130,9 @@ public sealed class FakePlex : IDisposable
         c.Response.StatusCode = 404;
         c.Response.Close();
     }
+
+    private static object User(string id, string? token = null) =>
+        new { id = id[1] - '0', uuid = id, title = id == "u1" ? "Alex" : id == "u2" ? "Sam" : "Robin", thumb = "", @protected = id == "u3", admin = id == "u1", authToken = token };
 
     private static object Movie(int i, long offset = 0) => new
     {

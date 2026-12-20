@@ -6,8 +6,9 @@ function vibecastScreen(service) {
 
   // Sizes in page pixels. The app scales every page to 900 high.
   const big = 560, small = 352, gap = 22, left = 132, head = 50, side = 480, gold = '#E5A00D';
-  const high = w => w * 9 / 16, step = small + gap, extra = big - small, under = service.described ? 142 : 92;
+  const high = w => w * 9 / 16, step = small + gap, extra = big - small, under = service.described ? 142 : 92, bannerHigh = 560;
   const rowHeight = open => head + high(open ? big : small) + (open ? under : 92);
+  const heightOf = (r, open) => r?.banner ? bannerHigh : rowHeight(open);
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
   const el = (tag, cls, ...inside) => {
@@ -30,6 +31,7 @@ function vibecastScreen(service) {
     signin: 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6', site: 'M3 5h18v14H3zM3 9h18M6 7h.01', heart: 'M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z',
     grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', subtitles: 'M3 5h18v14H3zM7 12h4M14 12h3M7 15.5h7M17 15.5h.01',
     about: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 11v5.5M12 7.5v.01', chat: 'M4 4h16v12H11l-5 4.5V16H4zM8 8.5h8M8 11.8h5', episodes: 'M4 6h.01M8.5 6H20M4 12h.01M8.5 12H20M4 18h.01M8.5 18H20',
+    play: 'M7 4l13 8l-13 8z',
     audio: 'M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11',
     settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6', controls: 'M3 5h18v14H3zM10 9l5 3l-5 3z',
   };
@@ -46,7 +48,19 @@ function vibecastScreen(service) {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(base + `
     :host { background: #0b0d10 }
-    :host(.cover) { background: transparent }
+    :host(:is(.cover, .clear)) { background: transparent }
+    .backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .6s; pointer-events: none }
+    .banner-on .backdrop.in { opacity: 1 }
+    .banner-on :is(.backdrop.behind, .glow) { opacity: 0 }
+    .banner-on .shade { background: linear-gradient(90deg, #0b0d10e6, #0b0d1080 32%, transparent 62%), linear-gradient(0deg, #0b0d10 4%, #0b0d10cc 20%, transparent 48%), linear-gradient(180deg, #0b0d1099, transparent 16%) }
+    .banner { position: absolute; left: ${left}px; top: 0; width: 720px; height: ${bannerHigh}px; padding-bottom: 44px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start }
+    .banner .name { font-size: 54px; font-weight: 700; line-height: 1.1 }
+    .banner .mark { max-width: 480px; max-height: 190px; object-fit: contain; object-position: left bottom }
+    .banner .facts { margin-top: 16px; font-size: 19px; font-weight: 600 }
+    .banner .story { margin-top: 10px; font-size: 20px; line-height: 1.4; color: #dde0e5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+    .banner .does { display: flex; gap: 16px; margin-top: 22px }
+    .banner .does div { display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 26px; border-radius: 29px; background: #3a3f48cc; font-weight: 600; cursor: pointer; transition: transform .25s var(--ease), background .2s }
+    .banner .does .on { background: #f3f4f6; color: #111; transform: scale(1.06); box-shadow: 0 0 0 4px ${gold} }
     .still, .still * { cursor: none !important }
     .all { position: absolute; inset: 0; overflow: hidden }
     .glow { position: absolute; inset: -60px; opacity: 0; transition: opacity .7s; background-size: cover; background-position: center; filter: blur(50px) saturate(1.3) }
@@ -105,11 +119,7 @@ function vibecastScreen(service) {
     .rail:not(.on) .item span { transition-delay: 0s }
     .rail.on .item span { opacity: 1 }
     .item span { min-width: 0; overflow: hidden; text-overflow: ellipsis }
-    .item small { display: block; font-size: 14px; font-weight: 400; line-height: 1.2; opacity: .7 }
-    .item img { width: 42px; height: 42px; margin: 0 -8px; border-radius: 50%; flex: none; object-fit: cover }
-    .me { position: relative; width: 102px; margin: -6px 0 4px -22px; padding: 0 6px; box-sizing: border-box; text-align: center; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s }
-    .rail.on .me { opacity: 0 }
-    .item b { margin-left: auto; font-size: 20px }
+    ${vibecastCommonLooks(left)}
     .find { position: absolute; left: ${left}px; top: 24px; display: none; transition: opacity .3s }
     .find.in { display: block }
     .find input { all: unset; box-sizing: border-box; width: 760px; height: 60px; padding: 0 28px; border-radius: 30px; background: #1c2027; box-shadow: 0 0 0 2px #39404b; font-size: 24px; user-select: text }
@@ -131,6 +141,9 @@ function vibecastScreen(service) {
   const below = new CSSStyleSheet();
   below.replaceSync(`
     html[vibecast-over] { overflow: hidden !important }
+    html[vibecast-banner], html[vibecast-banner] body { background: #000 !important }
+    html[vibecast-banner] body * { visibility: hidden !important }
+    ${service.banner?.looks || ''}
     html[vibecast-simple] { scrollbar-width: none !important }
     html[vibecast-side] video { transform-origin: 0 0 !important; transition: transform .35s cubic-bezier(.2, .8, .2, 1) !important; transform: var(--vibecast-film) !important }
   `);
@@ -142,7 +155,8 @@ function vibecastScreen(service) {
   root.adoptedStyleSheets = [sheet];
   const glows = [el('div', 'glow'), el('div', 'glow')], rowsBox = el('div', 'rows'), glide = el('div', 'glide'), rail = el('div', 'rail', glide, el('div', 'brand', el('i'), service.name)), finder = el('div', 'find'), input = el('input');
   const heroName = el('b'), heroWords = el('span'), hero = el('div', 'hero', heroName, heroWords);
-  const poster = el('img'), stage = el('div', 'stage', poster), all = el('div', 'all', ...glows, el('div', 'shade'), hero, rowsBox, finder, rail, stage);
+  const logo = vibecastLogo({ el, name: service.name, find: service.logo }), backdrop = el('img', 'backdrop');
+  const poster = el('img'), stage = el('div', 'stage', poster), all = el('div', 'all', backdrop, ...glows, el('div', 'shade'), hero, rowsBox, logo, finder, rail, stage);
   stage.inert = true;
   input.placeholder = `Search ${service.name}`;
   input.spellcheck = false;
@@ -162,35 +176,20 @@ function vibecastScreen(service) {
   const place = () => ({ screen, arg, at, key: row()?.key, places: Object.fromEntries(rows.filter(r => r.index > 0).map(r => [r.key, r.index])) });
   const keep = more => { saved = { trail, now: place(), ...more }; try { sessionStorage.setItem(store, JSON.stringify(saved)); } catch { /* Only the way back is lost. */ } };
 
-  // With an account, the first item says whose it is, and opens a menu of its own in the same place.
-  const account = service.account;
-  const menu = [...account ? [['account', 'Account', icons.signin]] : [], ['search', 'Search', icons.search], ['home', 'Home', icons.home], ...service.menu, ['signin', 'Sign in', icons.signin], ['site', 'Full website', icons.site], ...account?.menu || []]
-    .map(([id, name, d, , url]) => ({ id, name, url, e: el('div', 'item', icon(d), el('span', '', name)) }));
-  let inAccount = false, sure = false, asked = false;
-  const own = new Set(['account', ...service.menu.filter(m => m[3]).map(m => m[0])]); // Only for someone who is signed in.
-  const shown = () => inAccount ? menu.filter(m => m.url || m.person || m.id === 'account') : menu.filter(m => !m.url && !m.person && (service.signedIn() ? m.id !== 'signin' : !own.has(m.id)));
-  async function whoIsIt() {
-    if (asked || !account || !service.signedIn()) return;
-    asked = true;
-    try {
-      const { name, picture, all = [] } = await account.who();
-      const look = (e, p) => { if (p) { const i = el('img'); i.onload = () => e.firstChild.replaceWith(i); i.src = p; } };
-      look(menu[0].e, picture);
-      if (name) { menu[0].e.lastChild.replaceChildren(name, el('small', '', 'Profile and account')); menu[0].e.after(el('div', 'me', name)); }
-      // Every profile of the account, with a mark at the one in use.
-      const people = all.length < 2 ? [] : all.map(p => ({ id: 'person', person: p, name: p.name, e: el('div', 'item', icon(icons.signin), el('span', '', p.name, el('small', '', p.on ? 'Watching now' : 'Switch to this profile')), ...(p.on ? [el('b', '', '✓')] : [])) }));
-      for (const m of people) { look(m.e, m.person.picture); connect(m); }
-      const next = menu.find(m => m.url)?.e;
-      for (const m of people) rail.insertBefore(m.e, next || null);
-      menu.splice(1, 0, ...people);
-      if (people.length) paint(mouse);
-    } catch (e) { console.warn('VibeCast', e); }
-  }
+  const menu = [['search', 'Search', icons.search], ['home', 'Home', icons.home], ...service.menu, ['signin', 'Sign in', icons.signin], ['site', 'Full website', icons.site]]
+    .map(([id, name, d]) => ({ id, name, e: el('div', 'item', icon(d), el('span', '', name)) }));
   function connect(m) {
     m.e.onclick = () => { railAt = shown().indexOf(m); choose(); };
     m.e.onpointermove = e => { if (moved(e) && (zone !== 'rail' || shown()[railAt] !== m)) { zone = 'rail'; railAt = shown().indexOf(m); paint(true); } };
   }
-  for (const m of menu) { rail.append(m.e); connect(m); }
+  const account = vibecastAccount({
+    el, icon, rail, connect, account: service.account, face: icons.signin, signedIn: () => service.signedIn(), hide: () => hide(),
+    repaint(line) { if (line !== undefined) railAt = line; paint(mouse); },
+    keep: afresh => keep(afresh ? { trail: [], now: null } : undefined),
+  });
+  const own = new Set(service.menu.filter(m => m[3]).map(m => m[0])); // Only for someone who is signed in.
+  const shown = () => account.inside ? account.shown() : service.signedIn() ? [account.first, ...menu.filter(m => m.id !== 'signin')] : menu.filter(m => !own.has(m.id));
+  for (const m of [account.first, ...menu, ...account.lines]) { rail.append(m.e); connect(m); }
 
   // ---- Rows ----
 
@@ -203,7 +202,32 @@ function vibecastScreen(service) {
     rowsBox.append(r.box);
   }
 
+  /** One title over the whole width, with buttons. Its film is the page's own, which shows through behind it. */
+  function addBannerRow(load) {
+    const r = { banner: true, load, items: [], cards: [], buttons: [], index: 0, want: places['#banner'] || 0, offset: 0, y: 0, track: el('div'), state: 'new', key: '#banner', title: el('div'), list: rows };
+    r.box = el('div', 'row', r.track);
+    rows.push(r);
+    rowsBox.append(r.box);
+  }
+  function fillBanner(r, v) {
+    r.state = 'ready';
+    r.items = v.items;
+    r.index = Math.min(r.want, v.items.length - 1);
+    r.name = el('div', 'name', v.title);
+    r.title.textContent = v.title;
+    backdrop.onload = () => backdrop.classList.add('in');
+    backdrop.src = v.image || '';
+    r.buttons = v.items.map((o, i) => {
+      const b = el('div', '', icon(icons[o.icon]), o.title), here = () => { zone = 'rows'; at = rows.indexOf(r); r.index = i; paint(true); };
+      b.onpointermove = e => { if (moved(e) && (row() !== r || r.index !== i || zone !== 'rows')) here(); };
+      b.onclick = () => { if (!busy) { here(); play(); } };
+      return b;
+    });
+    r.track.replaceChildren(el('div', 'banner', r.name, el('div', 'facts', v.about || ''), el('div', 'story', v.words || ''), el('div', 'does', ...r.buttons)));
+  }
+
   function fill(r, found) {
+    if (r.banner) { fillBanner(r, found); return; }
     if (r.state !== 'ready') { r.track.replaceChildren(); r.state = 'ready'; }
     if (found.name) r.title.textContent = found.name;
     r.more = found.more;
@@ -258,20 +282,20 @@ function vibecastScreen(service) {
   /** Puts everything where it belongs. The browser animates what changed, without further work for this script. */
   function paint(byMouse = false) {
     mouse = byMouse;
-    const choosing = zone === 'rows' && !!item(), from = screen === 'search' ? 112 : !heroName.textContent ? 80 : heroWords.textContent ? 232 : 124;
+    const choosing = zone === 'rows' && !!item(), from = screen === 'search' ? 112 : screen === 'home' ? (rows[0]?.banner ? 80 : 104) : !heroName.textContent ? 80 : heroWords.textContent ? 232 : 124;
+    const span = (a, b) => rows.slice(a, b).reduce((sum, r) => sum + heightOf(r, false), 0);
     if (!mouse) top = at;
-    else if (from + (at - top) * rowHeight(false) + rowHeight(true) > innerHeight + 60) top = at - 1;
+    else if (from + span(top, at) + heightOf(row(), true) > innerHeight + 60) top = at - 1;
     // Below the first row, the heading makes room for the pictures.
-    let y = (top > 0 ? 80 : from) - top * rowHeight(false);
+    let y = (top > 0 ? 80 : from) - span(0, top);
+    logo.classList.toggle('in', screen === 'home' && top === 0 && zone !== 'rail');
     hero.classList.toggle('in', !!heroName.textContent && top === 0);
-    rows.forEach((r, i) => { placeRow(r, y, i); y += rowHeight(i === at && choosing); });
+    rows.forEach((r, i) => { placeRow(r, y, i); y += heightOf(r, i === at && choosing); });
     finder.classList.toggle('in', screen === 'search');
-    if (zone !== 'rail') inAccount = false;
-    whoIsIt();
+    if (zone !== 'rail') account.inside = false;
     const here = shown();
-    if (here[railAt]?.id !== 'logout' || !inAccount) sure = false;
-    for (const m of menu) {
-      if (m.id === 'logout') m.e.lastChild.textContent = sure ? 'Sure? Log out' : m.name;
+    account.paint(here[railAt]);
+    for (const m of [...menu, ...account.shown()]) {
       set(m.e, 'display', here.includes(m) ? '' : 'none');
       m.e.classList.toggle('on', zone === 'rail' && here[railAt] === m);
       m.e.classList.toggle('here', m.id === screen);
@@ -296,6 +320,7 @@ function vibecastScreen(service) {
     set(r.box, 'opacity', i < top ? '0' : '1');
     set(r.box, 'visibility', i < top - 1 || i > top + 3 ? 'hidden' : 'visible');
     r.box.classList.toggle('on', on);
+    if (r.banner) { r.buttons.forEach((b, n) => b.classList.toggle('on', on && n === r.index)); return; }
     if (i === at || !r.placed) {
       // Buttons keep the choice at the left. The picture under a mouse must not slide away from it.
       const x = r.offset + r.index * step, room = innerWidth - left - 24;
@@ -336,7 +361,7 @@ function vibecastScreen(service) {
     heroWords.textContent = what?.words || '';
     if (name === 'search' && !what?.query) zone = 'input';
     else if (name === 'search') { input.value = what.query; heroName.textContent = ''; }
-    if (zone !== 'input') service.rows(name, what, { add, addRows });
+    if (zone !== 'input') service.rows(name, what, { add, addRows, addBanner: addBannerRow });
     // Rows that turned out empty were gone by then, so the name counts before the number.
     at = rows.findIndex(r => r.key === back?.key);
     if (at < 0) at = clamp(back?.at || 0, 0, Math.max(0, rows.length - 1));
@@ -348,17 +373,8 @@ function vibecastScreen(service) {
 
   function choose() {
     const m = shown()[railAt], what = m?.id;
-    if (what === 'account') { inAccount = !inAccount; railAt = inAccount ? 1 : 0; paint(); }
-    else if (what === 'person') {
-      if (m.person.on) { inAccount = false; railAt = 0; paint(); return; }
-      m.e.querySelector('small').textContent = 'Changing…';
-      keep({ trail: [], now: null });
-      // When the site has a question first, such as a PIN, it gets the screen.
-      account.change(m.person).catch(e => { console.warn('VibeCast', e); hide(); });
-    }
-    else if (what === 'logout' && !sure) { sure = true; paint(); }
-    else if (m?.url) { keep(); location.href = m.url; }
-    else if (what === 'signin') location.href = service.signInUrl;
+    if (account.press(m)) return;
+    if (what === 'signin') location.href = service.signInUrl;
     else if (what === 'site') send('site');
     else if (what === 'search') { input.value = ''; trail = []; show('search'); askForText(); }
     else if (what) { trail = []; show(what); }
@@ -372,15 +388,36 @@ function vibecastScreen(service) {
   /** Lays the stage over the chosen card, or over everything. It is always drawn at full size, so a zoom is only a transform. */
   function stageAt(full) {
     const r = row(), s = big / innerWidth;
-    set(stage, 'transform', full || !r ? 'none' : `translate(${left + r.offset + r.index * step}px, ${r.y + head}px) scale(${s}, ${high(big) / innerHeight})`);
+    full ||= !r || r.banner;
+    set(stage, 'transform', full ? 'none' : `translate(${left + r.offset + r.index * step}px, ${r.y + head}px) scale(${s}, ${high(big) / innerHeight})`);
     set(stage, 'borderRadius', full ? '0px' : 16 / s + 'px');
   }
+  // The film behind the banner runs while the banner is on the screen, and at no other time.
+  let bannerOn = false, bannerTimer;
+  function bannerCheck() {
+    const b = service.banner, r = rows[0], v = b?.film(), show = !!b && open && !busy && screen === 'home' && top === 0 && !!r?.banner && r.state === 'ready', runs = show && !held;
+    if (show !== bannerOn) {
+      bannerOn = show;
+      all.classList.toggle('banner-on', show);
+      clearInterval(bannerTimer);
+      if (show) { scrollTo(0, 0); bannerTimer = setInterval(bannerCheck, 400); }
+    }
+    const mark = show && !r.marked && b.mark();
+    if (mark) { r.marked = true; const i = el('img', 'mark'); i.onload = () => r.name.replaceWith(i); i.src = mark; }
+    if (runs && v?.paused && !v.ended && v.readyState > 1) v.play().catch(() => {});
+    else if (!runs && v && !v.paused && open && !busy) v.pause();
+    const seen = show && !!v && !v.ended && v.readyState > 1 && v.currentTime > 0;
+    backdrop.classList.toggle('behind', seen);
+    host.classList.toggle('clear', seen);
+    document.documentElement.toggleAttribute('vibecast-banner', seen);
+  }
   function focused() {
+    bannerCheck();
     const v = open && zone === 'rows' && item() || null;
     if (v === last) { if (v && playing && !busy) stageAt(false); return; }
     last = v;
     stopPreview();
-    if (v) timer = setTimeout(() => preview(v), 600);
+    if (v && !row().banner) timer = setTimeout(() => preview(v), 600);
   }
   function stopPreview() {
     clearTimeout(timer);
@@ -439,6 +476,7 @@ function vibecastScreen(service) {
     stage.classList.add('moving');
     all.classList.add('away', 'still');
     stageAt(true);
+    service.banner?.film()?.pause();
     // Building the next page keeps the browser busy for a moment, so let the zoom get going first.
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => service.go(v.url), service.sameDocument ? 0 : 420)));
     untilItPlays(service.sameDocument ? 560 : 1e9);
@@ -466,6 +504,7 @@ function vibecastScreen(service) {
     document.documentElement.removeAttribute('vibecast-over');
     host.classList.remove('cover');
     all.classList.remove('away', 'cover');
+    bannerCheck();
   }
   function raise() {
     if (!host.isConnected) document.documentElement.append(host);
@@ -494,7 +533,7 @@ function vibecastScreen(service) {
     document.activeElement?.blur?.();
     document.documentElement.setAttribute('vibecast-over', '');
     open = true;
-    for (const v of document.querySelectorAll('video')) v.pause();
+    for (const v of document.querySelectorAll('video')) if (v !== service.banner?.film()) v.pause();
     if (!screen) {
       trail = saved.trail || [];
       const now = saved.now?.screen ? saved.now : { screen: 'home' };
@@ -516,7 +555,7 @@ function vibecastScreen(service) {
     opened = null;
   }
   // What the page below starts by itself stays quiet while this screen covers it.
-  addEventListener('playing', e => { if (open && !busy && e.target.tagName === 'VIDEO') e.target.pause(); }, true);
+  addEventListener('playing', e => { if (open && !busy && e.target.tagName === 'VIDEO') { if (e.target === service.banner?.film()) bannerCheck(); else e.target.pause(); } }, true);
 
   // ---- Buttons and mouse while browsing ----
 
@@ -524,7 +563,7 @@ function vibecastScreen(service) {
   function back() {
     if (covering) { hide(); return false; }
     if (busy) return true;
-    if (zone === 'rail' && inAccount) { inAccount = false; railAt = 0; }
+    if (zone === 'rail' && account.inside) { account.inside = false; railAt = 0; }
     else if (zone === 'rows' && row()?.index > 0) row().index = 0;
     else if (zone === 'rows' && at > 0) at = 0;
     else if (trail.length) { const t = trail.pop(); show(t.screen, t.arg, t); return true; }
@@ -764,7 +803,7 @@ function vibecastScreen(service) {
     }
     if (what === 'back' && !back()) return;
     e.preventDefault();
-    if (what === 'hold' || what === 'pause') { held = true; if (!busy) { last = undefined; stopPreview(); } }
+    if (what === 'hold' || what === 'pause') { held = true; if (!busy) { last = undefined; stopPreview(); bannerCheck(); } }
     if (what === 'release' || what === 'wake') { held = false; if (!busy) focused(); }
     if (what === 'toggle') play();
   });
@@ -774,6 +813,7 @@ function vibecastScreen(service) {
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     enable(on) { enabled = on; document.documentElement.toggleAttribute('vibecast-simple', on); if (on) appear(); else { leaveFilm(); hide(); } },
     leave: () => false,
+<<<<<<< Updated upstream
     /** For words that were spoken. Says whether it is done, or will be once the first page is open. */
     search(query) {
       if (!enabled) return '';
@@ -783,6 +823,10 @@ function vibecastScreen(service) {
       return 'home';
     },
     describe: () => JSON.stringify({ open, covering, busy, screen, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing,
+=======
+    describe: () => JSON.stringify({ open, covering, busy, screen, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },
+      account: account.inside && account.shown().map(m => (m.person?.on ? '*' : '') + m.name),
+>>>>>>> Stashed changes
       mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
   }) });
   const begin = () => { if (!document.documentElement) return false; document.documentElement.toggleAttribute('vibecast-simple', enabled); if (enabled) cover(); appear(); return true; };
