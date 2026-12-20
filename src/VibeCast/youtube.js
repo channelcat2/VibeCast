@@ -470,7 +470,7 @@
   // ---- The preview ----
 
   const previewSite = 'https://vibecast-preview.example';
-  let frame, ready = false, wanted = null, playing = false, seconds = 0, state = -1, loaded = '', timer, held = false, last, lit = 0, fading, sound = '';
+  let frame, ready = false, wanted = null, playing = false, seconds = 0, heard = 0, state = -1, loaded = '', timer, held = false, last, lit = 0, fading, sound = '';
   const command = (func, ...args) => { if (ready) frame.contentWindow?.postMessage({ func, args }, previewSite); };
 
   /** Lays the stage over the chosen card, or over everything. It is always drawn at full size, so a zoom is only a transform. */
@@ -496,6 +496,8 @@
     fading = setInterval(() => { command('setVolume', level += 10); if (level >= 100) clearInterval(fading); }, 60);
   }
   function soundOff() { clearInterval(fading); command('mute'); }
+  /** Where the preview is at this moment. It only says so now and then. */
+  const previewAt = () => seconds + (state === 1 ? Math.min(2, (performance.now() - heard) / 1000) : 0);
   function stopPreview() {
     clearTimeout(timer);
     soundOff();
@@ -528,7 +530,7 @@
     if (typeof m.info === 'object' && m.info) {
       loaded = m.info.videoData?.video_id || loaded;
       state = m.info.playerState ?? state;
-      seconds = m.info.currentTime ?? seconds;
+      if (m.info.currentTime !== undefined) { seconds = m.info.currentTime; heard = performance.now(); }
       if (m.info.volume !== undefined) sound = m.info.muted ? 'off' : m.info.volume;
     }
     if (m.event === 'onError' || (state === 0 && playing)) {
@@ -575,7 +577,7 @@
     busy = true;
     opened = v;
     began = performance.now();
-    const from = playing && !v.live ? Math.floor(seconds + 1) : startOf(v);
+    const from = playing && !v.live ? Math.ceil(previewAt()) : startOf(v);
     stage.classList.add('on');
     stage.getBoundingClientRect(); // The zoom starts from the card.
     stage.classList.add('moving');
@@ -583,16 +585,31 @@
     stageAt(true);
     // Building the next page keeps the browser busy for a moment, so let the zoom get going first.
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go, 0, v.id, from)));
-    let was;
+    // The preview goes on while the player loads, so the film starts behind it. Muted, it catches up before it takes over.
+    let was, lead = .2, tries = 0, loud;
+    const reveal = () => { clearInterval(wait); loud?.(); hide(); };
     const wait = setInterval(() => {
       // The zoomed preview stays until the real player moves and fills the screen.
       const film = document.querySelector('#movie_player video'), past = performance.now() - began;
       const there = location.pathname === '/watch' && new URLSearchParams(location.search).get('v') === v.id && film && !film.paused && film.readyState > 2;
       const runs = there && was !== undefined && film.currentTime > was && film.currentTime < was + 1;
       was = there ? film.currentTime : undefined;
-      if (runs) soundOff(); // The film's own sound takes over.
-      const fills = film?.closest('#movie_player').matches('.ytp-fullscreen, :popover-open');
-      if ((runs && past > 560 && (fills || past > 4000)) || past > 9000 || !busy) { clearInterval(wait); hide(); }
+      if (there && playing) {
+        if (!loud) { const { muted } = film; loud = () => { film.muted = muted; }; }
+        if (!film.muted) film.muted = true; // The player turns its sound on by itself when it starts.
+      }
+      const p = film?.closest('#movie_player');
+      if (runs && busy && playing && !v.live && tries < 4 && !p.classList.contains('ad-showing')) {
+        const behind = previewAt() - film.currentTime;
+        if (behind > .06 && behind < 12) {
+          if (tries++) lead = Math.min(1.5, lead + behind);
+          p.seekTo(previewAt() + lead, true);
+          was = undefined;
+          return;
+        }
+      }
+      const fills = p?.matches('.ytp-fullscreen, :popover-open');
+      if ((runs && past > 560 && (fills || past > 4000)) || past > 9000 || !busy) reveal();
     }, 50);
   }
 
@@ -803,7 +820,7 @@
       return 'home';
     },
     kit: { el, set, text, find, read, post, icon, go, seenOf, startOf, signedIn, signIn }, // For watch.js, the screen over a playing film.
-    describe: () => JSON.stringify({ open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, sound, busy, state }),
+    describe: () => JSON.stringify({ open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, previewAt: previewAt(), sound, busy, state }),
   }) });
   function begin() {
     appear();
