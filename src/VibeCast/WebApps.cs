@@ -5,6 +5,8 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -29,7 +31,7 @@ public sealed record WebApp(string Id, string Name, string Home, bool HasHdr = f
 public sealed class WebHost : Grid
 {
     /// <summary>Pages are laid out for a screen this high, so text is readable from a sofa.</summary>
-    private const double PageHeight = 900;
+    private const double PageHeight = 900, Away = 20000;
     private static readonly string Script = Read("remote.js"), YouTube = Read("youtube.js") + Read("watch.js"), Preview = Read("preview.html");
     /// <summary>Where the page around the preview player lives. It is served from memory, under a name that nobody can register.</summary>
     private const string PreviewSite = "https://vibecast-preview.example/";
@@ -84,19 +86,91 @@ public sealed class WebHost : Grid
     public Task Drawn(WebApp app) => _drawn.TryGetValue(app.Id, out var d) ? d.Task : Task.CompletedTask;
     public bool HasDrawn(WebApp app) => _views.ContainsKey(app.Id) && Drawn(app).IsCompleted;
 
-    /// <summary>Shows a service that was opened hidden.</summary>
+    /// <summary>The service is at work beside the window, where it draws but nobody sees it.</summary>
+    private bool _aside;
+
+    /// <summary>Shows a service that was opened aside.</summary>
     public void Reveal()
     {
-        if (Active) Visibility = Visibility.Visible;
+        _aside = false;
+        Margin = default;
     }
 
-    /// <summary>Opens a service. Hidden, it loads out of sight until <see cref="Reveal"/>, because nothing can be drawn over a browser.</summary>
-    public async void Open(WebApp app, bool hidden = false)
+    /// <summary>
+    /// Waits, though not for long, until a page that has just loaded has its pictures. Otherwise empty frames fade in and fill up with a jolt.
+    /// </summary>
+    public async Task Filled()
+    {
+        const string waiting = """
+            (() => {
+              const seen = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
+              const screen = [...document.documentElement.children, ...(document.body?.children ?? [])].map(e => e.shadowRoot).find(s => s?.querySelector('.card'));
+              if (!screen) return false;
+              return [...screen.querySelectorAll('.card')].some(c => seen(c) && (c.matches('.blank') || [...c.querySelectorAll('img')].some(i => i.src && !i.complete)));
+            })()
+            """;
+        try
+        {
+            for (var since = Stopwatch.StartNew(); since.ElapsedMilliseconds < 2000; await Task.Delay(60))
+                if (Core is not { } core || await core.ExecuteScriptAsync(waiting) != "true") break;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { }
+        await Task.Delay(250); // Time to draw them.
+    }
+
+    /// <summary>What the page of a service opened aside looks like now, or null if it has nothing to show in time.</summary>
+    public async Task<ImageSource?> Picture() => View is { } v && await Capture(v) is { } p ? await Decode(p) : null;
+
+    /// <summary>What a service looked like when it was last left, or null if that no longer fits. A suspended page has not changed since.</summary>
+    public async Task<ImageSource?> LastPicture(WebApp app) =>
+        _pictures.TryGetValue(app.Id, out var p) && p.Size == RenderSize ? await Decode(p.Png) : null;
+
+    /// <summary>Kept packed, because an open picture of a 4K screen takes 33 MB.</summary>
+    private readonly Dictionary<string, (byte[] Png, Size Size)> _pictures = [];
+
+    private static async Task<byte[]?> Capture(WebView2 view)
+    {
+        try
+        {
+            if (view.CoreWebView2 is not { } core) return null;
+            var data = new MemoryStream();
+            var capture = core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, data);
+            if (await Task.WhenAny(capture, Task.Delay(1500)) != capture)
+            {
+                _ = capture.ContinueWith(t => t.Exception, TaskScheduler.Default);
+                return null;
+            }
+            await capture;
+            return data.ToArray();
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return null; }
+    }
+
+    private static Task<ImageSource?> Decode(byte[] png) => Task.Run<ImageSource?>(() =>
+    {
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = new MemoryStream(png);
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception e) when (e is NotSupportedException or IOException) { return null; }
+    });
+
+    /// <summary>Opens a service. Aside, it stays out of sight until <see cref="Reveal"/>, because nothing can be drawn over a browser.</summary>
+    public async void Open(WebApp app, bool aside = false)
     {
         if (App == app) { FocusPage(); return; }
         Suspend();
         App = app;
-        Visibility = hidden ? Visibility.Hidden : Visibility.Visible;
+        _aside = aside;
+        Margin = aside ? new Thickness(Away, 0, -Away, 0) : default;
+        Visibility = Visibility.Visible;
+        foreach (var (id, other) in _views) if (id != app.Id) other.Visibility = Visibility.Collapsed; // One may still be posing for its picture.
         if (_views.TryGetValue(app.Id, out var known))
         {
             known.Visibility = Visibility.Visible;
@@ -186,6 +260,7 @@ public sealed class WebHost : Grid
     public async void SetSimple(string id, bool on)
     {
         if (on ? !_fullSites.Remove(id) : !_fullSites.Add(id)) return;
+        _pictures.Remove(id);
         if (!_views.TryGetValue(id, out var v) || v.CoreWebView2 is not { } core || !_screens.TryGetValue(id, out var script)) return;
         try
         {
@@ -222,6 +297,7 @@ public sealed class WebHost : Grid
     {
         if (_drawn.Remove(id, out var d)) d.TrySetResult();
         _screens.Remove(id);
+        _pictures.Remove(id);
         if (!_views.Remove(id, out var v)) return;
         Children.Remove(v);
         v.Dispose();
@@ -235,16 +311,38 @@ public sealed class WebHost : Grid
     /// <summary>Hides the service on screen. It stops using the processor and keeps its place.</summary>
     public void Leave()
     {
+        var (view, app) = (View, App);
+        if (view is not null && !_aside && HasDrawn(app!))
+        {
+            App = null;
+            Margin = new Thickness(Away, 0, -Away, 0);
+            Rest(view, app!.Id);
+            return;
+        }
         Suspend();
+        if (app is null) return; // Already left. The last one may still be posing for its picture.
         App = null;
+        _aside = false;
         Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>Takes the picture that fades in when the service is opened again, out of sight, and then puts the page to sleep.</summary>
+    private async void Rest(WebView2 view, string id)
+    {
+        _pictures.Remove(id);
+        try { if (view.CoreWebView2 is { } core) await core.ExecuteScriptAsync("window.__vibecast?.pause()"); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return; }
+        var size = RenderSize;
+        if (App is null && await Capture(view) is { } png && App is null && size == RenderSize) _pictures[id] = (png, size);
+        if (App is null) Visibility = Visibility.Collapsed;
+        if (App?.Id != id) Suspend(view);
     }
 
     private void Suspend()
     {
         if (View is not { } v) return;
-        // A browser that has never been on screen cannot be put to sleep, so one left while loading is closed.
-        if (Visibility != Visibility.Visible && v.CoreWebView2 is not null) Discard(v);
+        // A page that has not drawn yet cannot be put to sleep, so one left while loading is closed.
+        if (_aside && !HasDrawn(App!) && v.CoreWebView2 is not null) Discard(v);
         else Suspend(v);
     }
 
@@ -272,7 +370,7 @@ public sealed class WebHost : Grid
 
     public async void FocusPage()
     {
-        if (_waiting) return;
+        if (_waiting || _aside) return;
         if (Keyboard.IsKeyDown(Key.Escape))
         {
             // The Esc that closed a menu is still down. The browser would take its release as leaving full screen.

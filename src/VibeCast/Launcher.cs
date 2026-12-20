@@ -212,9 +212,17 @@ public sealed class Launcher : Grid
         if (_leaving) Hide();
     }
 
-    /// <summary>The chosen card grows until it fills the screen. Its mark then stays, breathing slowly, until the app has something to show.</summary>
-    public async Task Cover(WebApp? app)
+    /// <summary>
+    /// The chosen card grows until it fills the screen. Its mark stays, breathing slowly, until the app has something to show:
+    /// <see cref="FadeIn"/> may come at any time, also while the card still grows. Done when the movement is.
+    /// </summary>
+    public Task Cover(WebApp? app) => _growing = Grow(app);
+
+    private async Task Grow(WebApp? app)
     {
+#if DEBUG
+        (_covered, Timing) = (DateTime.UtcNow, "no picture");
+#endif
         var card = _cards.First(c => c.Look.App == app);
         var fromCard = IsVisible && !Covering && ActualWidth > 0;
         _leaving = false;
@@ -231,11 +239,24 @@ public sealed class Launcher : Grid
         _splash.Children.Add(fill);
         _splash.Children.Add(dark);
         _splash.Children.Add(mark);
+        _app = new Border { Background = Ui.Background, Child = new Rectangle(), Opacity = 0, RenderTransformOrigin = new Point(0.5, 0.5) };
+        var window = new Grid { Children = { _app } };
+        _splash.Children.Add(window);
         _splash.Visibility = Visibility.Visible;
         if (fromCard)
         {
             var r = card.TransformToAncestor(this).TransformBounds(new Rect(0, 0, CardWidth, CardHeight));
             var m = card.MarkCentre(this);
+            // The app keeps its proportions, so the growing card is a window onto the middle of it.
+            var (near, aside, edge) = (new ScaleTransform(), new TranslateTransform(), new RectangleGeometry());
+            var least = Math.Max(r.Width / ActualWidth, r.Height / ActualHeight);
+            _app.RenderTransform = new TransformGroup { Children = { near, aside } };
+            window.Clip = edge;
+            Move(near, ScaleTransform.ScaleXProperty, 1, 380, from: least);
+            Move(near, ScaleTransform.ScaleYProperty, 1, 380, from: least);
+            Move(aside, TranslateTransform.XProperty, 0, 380, from: r.X + r.Width / 2 - ActualWidth / 2);
+            Move(aside, TranslateTransform.YProperty, 0, 380, from: r.Y + r.Height / 2 - ActualHeight / 2);
+            edge.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(r, new Rect(0, 0, ActualWidth, ActualHeight), TimeSpan.FromMilliseconds(380)) { EasingFunction = Out });
             var (size, slide) = (new ScaleTransform(), new TranslateTransform());
             fill.RenderTransform = new TransformGroup { Children = { size, slide } };
             Move(size, ScaleTransform.ScaleXProperty, 1, 380, from: r.Width / ActualWidth);
@@ -256,13 +277,31 @@ public sealed class Launcher : Grid
         {
             AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = Swing, BeginTime = TimeSpan.FromMilliseconds(900),
         });
-        // Starting an app keeps this thread busy, which would make the movement stutter. So finish moving first.
         await Task.Delay(fromCard ? 470 : 60);
+    }
+    private Task _growing = Task.CompletedTask;
+#if DEBUG
+    private DateTime _covered;
+    internal string Timing { get; private set; } = "";
+#endif
+    private Border? _app;
+
+    /// <summary>Fades a picture of the app in over the card, wherever its movement is. Done when the picture fills the screen.</summary>
+    public async Task FadeIn(Brush picture)
+    {
+        if (_app is not { } app) return;
+        ((Rectangle)app.Child).Fill = picture;
+#if DEBUG
+        Timing = $"app fades in {(DateTime.UtcNow - _covered).TotalMilliseconds:0} ms after the choice";
+#endif
+        Move(app, OpacityProperty, 1, 280, from: 0);
+        await Task.WhenAll(_growing, Task.Delay(300));
     }
 
     private void EndSplash()
     {
         _splash.Children.Clear();
+        _app = null;
         _splash.Visibility = Visibility.Collapsed;
     }
 

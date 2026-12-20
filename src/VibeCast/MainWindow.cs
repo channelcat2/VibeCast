@@ -17,7 +17,7 @@ public sealed class MainWindow : Window, IShell
     private readonly VideoHost _video = new() { Visibility = Visibility.Hidden };
     private readonly VideoHost _small = new() { Visibility = Visibility.Hidden, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly Zoom _zoom = new();
-    private readonly Grid _ui = new(), _pages = new();
+    private readonly Grid _ui = new(), _pages = new(), _plex = new();
     private readonly ScaleTransform _scale = new(1, 1);
     private readonly ChipRow _bar = new();
     private readonly ScrollViewer _barBox;
@@ -57,6 +57,7 @@ public sealed class MainWindow : Window, IShell
     internal PopupMenu Escape => _escape;
     internal WebHost Web => _web;
     internal Opening Opening => _opening;
+    internal Launcher Home => _home;
     internal OnScreenKeyboard WebKeyboard => _keyboard;
     internal Cec Cec => _cec;
     public string CecStatus => _cec.Status;
@@ -95,7 +96,8 @@ public sealed class MainWindow : Window, IShell
         _notice = new UpdateNotice(RestartToUpdate, ShowChanges) { LayoutTransform = _scale };
         _changes = new ChangesPage { LayoutTransform = _scale };
         _opening = new Opening(this) { LayoutTransform = _scale, Visibility = Visibility.Collapsed };
-        Content = _root = new Grid { Children = { _video, _ui, _home, _zoom, _small, _web, _notice, _changes, _opening } };
+        _plex.Children.Add(_ui);
+        Content = _root = new Grid { Children = { _video, _plex, _home, _zoom, _small, _web, _notice, _changes, _opening } };
         Panel.SetZIndex(_barBox, 1); // Artwork of the page reaches up behind the bar.
         Preview = new Preview(this, _small);
         _small.Clicked += () =>
@@ -431,19 +433,23 @@ public sealed class MainWindow : Window, IShell
         Sounds.Play(Cue.Open);
         if (app is null)
         {
-            if (fromHome) await _home.Cover(null);
-            if (_closing || turn != _turn) return;
             ShowPlex();
-            if (!fromHome) { _home.Hide(); return; }
-            await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background); // Lay the page out before it is uncovered.
-            if (turn == _turn) await _home.Dismiss();
+            if (fromHome)
+            {
+                _plex.UpdateLayout(); // Before the movement, which it would hold up.
+                _ = _home.Cover(null);
+                await _home.FadeIn(new VisualBrush(_plex) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(ViewSize) });
+            }
+            if (turn == _turn) _home.Hide();
             return;
         }
         var cover = !_web.HasDrawn(app);
         if (fromHome || cover)
         {
             _web.Leave();
-            await _home.Cover(app);
+            var moved = _home.Cover(app);
+            // Starting a browser keeps this thread busy, which would make the movement stutter. One that is there only has to wake up.
+            if (cover) await moved;
             if (_closing || turn != _turn) return;
         }
         Preview.Stop();
@@ -452,13 +458,22 @@ public sealed class MainWindow : Window, IShell
         if (!app.HasHdr) Playback.RestoreHdr(Settings);
         else if (Settings.StreamingHdr) TurnHdrOn();
         if (app.HasSimple) _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
-        _web.Open(app, cover);
-        if (cover)
+        _web.Open(app, fromHome || cover);
+        if (fromHome || cover)
         {
-            await Task.WhenAny(_web.Drawn(app), Task.Delay(8000));
-            if (!_closing && turn == _turn) await Task.Delay(350); // The page has its content now. Give it time to draw.
+            if (cover)
+            {
+                await Task.WhenAny(_web.Drawn(app), Task.Delay(8000));
+                if (!_closing && turn == _turn) await _web.Filled();
+            }
+            // Nothing can be drawn over a browser, nor can it fade. So a picture of the page fades in, and the page then takes its place.
+            // One that was open before has a picture ready, so it fades in while the card still grows and the page wakes up.
+            if (!_closing && turn == _turn && ((cover ? null : await _web.LastPicture(app)) ?? await _web.Picture()) is { } picture && !_closing && turn == _turn)
+                await _home.FadeIn(new ImageBrush(picture) { Stretch = Stretch.Fill });
             if (_closing || turn != _turn) return;
             _web.Reveal();
+            await Task.Delay(50); // It is in front now. What is behind it can go.
+            if (_closing || turn != _turn) return;
         }
         _home.Hide();
         if (!_escape.IsOpen) _web.FocusPage();

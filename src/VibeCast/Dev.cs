@@ -130,6 +130,24 @@ internal static class Dev
                         Out($"idle: cpu {(Process.GetCurrentProcess().TotalProcessorTime - before).TotalMilliseconds / int.Parse(arg) * 100:0.0}% of one core");
                         break;
                     case "hold": await Hold(w, arg); break;
+                    case "open":
+                        // open:youtube,100,300 chooses an app and takes pictures after so many milliseconds. open:youtube only measures.
+                        var parts = arg.Split(',');
+                        var (opened, last, gaps) = (Stopwatch.StartNew(), 0.0, new List<(double At, double Gap)>());
+                        void Frame(object? s, EventArgs e) { var t = opened.Elapsed.TotalMilliseconds; gaps.Add((t, t - last)); last = t; }
+                        CompositionTarget.Rendering += Frame;
+                        w.SwitchTo(WebApp.All.FirstOrDefault(a => a.Id == parts[0]));
+                        foreach (var at in parts.Skip(1).Select(int.Parse))
+                        {
+                            await Task.Delay(Math.Max(0, at - (int)opened.ElapsedMilliseconds));
+                            Out($"{arg} taken at {opened.ElapsedMilliseconds} ms");
+                            Shot(w, $"open{at}.png");
+                        }
+                        while (w.Home.IsVisible && opened.ElapsedMilliseconds < 20000) await Task.Delay(10);
+                        CompositionTarget.Rendering -= Frame;
+                        Out($"{parts[0]} {w.Home.Timing}, uncovered at {opened.ElapsedMilliseconds} ms, {gaps.Count} frames, longest gaps "
+                            + string.Join(", ", gaps.OrderByDescending(g => g.Gap).Take(4).Select(g => $"{g.Gap:0} ms at {g.At:0}")));
+                        break;
                     case "opening":
                     case "closing":
                         // closing:100,300 closes and takes pictures after so many milliseconds. opening: only takes them.
