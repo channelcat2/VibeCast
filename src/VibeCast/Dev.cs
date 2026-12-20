@@ -292,6 +292,20 @@ internal static class Dev
                             Shot(w, $"{name}{at:0000}.png");
                         }
                         break;
+                    case "discover": w.Open(new DiscoverScreen(w)); await Task.Delay(300); break;
+                    case "found": w.Open(new FoundScreen(w, arg.Split(',')[0], int.Parse(arg.Split(',')[1]), null, false)); await Task.Delay(300); break;
+                    case "pair":
+                    {
+                        // pair:127.0.0.1:30152,12345678 connects with the code, as the person would at the pad.
+                        var (address, digits) = (arg.Split(',')[0], arg.Split(',')[1]);
+                        var pairing = new PairScreen(w, address);
+                        w.Open(pairing);
+                        for (var i = 0; i < 100 && !pairing.AsksCode; i++) await Task.Delay(50);
+                        foreach (var c in digits) { pairing.OnText(c.ToString()); await Task.Delay(40); }
+                        await Task.Delay(1500);
+                        Out($"paired={w.Downloads is not null} address={w.Downloads?.Address} pinned={w.Downloads?.Pin is not null}");
+                        break;
+                    }
                     case "quit": w.Close(); return;
                     default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;
                 }
@@ -428,7 +442,7 @@ internal static class Dev
     {
         var dpi = VisualTreeHelper.GetDpi(win).DpiScaleX;
         var (cx, cy) = ((int)(win.ActualWidth * dpi), (int)(win.ActualHeight * dpi));
-        if (win.AllowsTransparency)
+        if (win.AllowsTransparency || Environment.GetEnvironmentVariable("VIBECAST_WPFSHOT") == "1") // The second while the screen sleeps, when Windows draws no window.
         {
             var r = new RenderTargetBitmap(cx, cy, 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
             r.Render(win);

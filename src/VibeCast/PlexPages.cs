@@ -378,6 +378,7 @@ public sealed class MovieScreen : Screen
             if (c.Audio.Count > 1) _chips.Add("Audio: " + TitleMenus.Short(c.CurrentAudio?.Label), () => TitleMenus.Audio(_shell, _item, null, BuildChips), 22);
         }
         _chips.Add("About", () => _shell.Open(new AboutScreen(_shell, _item)), 22);
+        if (_shell.Downloads is not null && _item.TmdbId is not null) _chips.Add("Downloads and quality", () => Discover.OpenFor(_shell, _item), 22);
         _chips.Add(_item.ViewCount > 0 ? "Mark unwatched" : "Mark watched", ToggleWatched, 22);
         _chips.Focus(index);
     }
@@ -473,6 +474,7 @@ public sealed class ShowScreen : BoardScreen
         if (_show is { } show)
         {
             _chips.Add("About the series", () => Shell.Open(new AboutScreen(Shell, show)), 22);
+            if (Shell.Downloads is not null && show.TmdbId is not null) _chips.Add("Downloads and quality", () => Discover.OpenFor(Shell, show), 22);
             _chips.Add(show.IsWatched ? "Mark all unwatched" : "Mark all watched", async () =>
             {
                 try { await Shell.Server.SetWatchedAsync(show, !show.IsWatched); }

@@ -129,7 +129,7 @@ public sealed class Launcher : Grid
         var version = Ui.Label(Updates.Version, 18, Ui.Dim).Margin(12, 0, 0, 7);
         (version.VerticalAlignment, version.Opacity) = (VerticalAlignment.Bottom, 0.6);
         word.Children.Add(version);
-        _topChips.Add("Settings", OpenSettings, 22);
+        BuildChips();
         _topChips.Clicked += () => Focus(Area.Top, 0);
         word.VerticalAlignment = _topChips.VerticalAlignment = _date.VerticalAlignment = _clock.VerticalAlignment = VerticalAlignment.Center;
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -527,9 +527,30 @@ public sealed class Launcher : Grid
     /// <summary>Leaves a way to update at the top of the page, for whoever chose to do it later.</summary>
     public void OfferUpdate(Action update)
     {
-        if (_topChips.Children.Count > 1) return;
-        _topChips.Add("Update now", update, 22).Current = true;
-        Move(_topChips.Children[1], OpacityProperty, 1, 600, from: 0);
+        if (_update is not null) return;
+        _update = update;
+        BuildChips();
+        Move(_topChips.Children[^1], OpacityProperty, 1, 600, from: 0);
+    }
+    private Action? _update;
+    private bool _discover;
+
+    /// <summary>Discover is there only while VibeCast is connected to the request bot.</summary>
+    public void ShowDiscover(bool on)
+    {
+        if (_discover == on) return;
+        _discover = on;
+        BuildChips();
+    }
+
+    private void BuildChips()
+    {
+        var at = _topChips.Children.Count > 0 ? ((Chip)_topChips.Children[_topChips.Index]).Label : null;
+        _topChips.Clear();
+        if (_discover) _topChips.Add("Discover", () => _shell.Open(new DiscoverScreen(_shell)), 22);
+        _topChips.Add("Settings", OpenSettings, 22);
+        if (_update is not null) _topChips.Add("Update now", _update, 22).Current = true;
+        _topChips.Focus(Math.Max(0, _topChips.Children.Cast<Chip>().ToList().FindIndex(c => c.Label == at)));
     }
 
     public void ShowMessage(string title, string detail)

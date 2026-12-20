@@ -96,7 +96,13 @@ public sealed class Showcase : Canvas
             _summary.Text = "";
             Ui.Animate(_title, OpacityProperty, 1, 260, 0.2);
             Ui.Animate(_meta, OpacityProperty, 1, 260, 0);
-            ShowArt(item.Art ?? item.Thumb, turn);
+            ShowArt(item, item.Art ?? item.Thumb, turn);
+        }
+        if (item.Found is { } found)
+        {
+            // All there is to know came with it, and there is no file to preview.
+            if (_summary.Text != found.Overview) { _summary.Text = found.Overview; Ui.Animate(_summary, OpacityProperty, 1, 260, 0); }
+            return;
         }
         if (!IsVisible) return; // Loaded behind another page. Shown again when this one comes back.
         PlexItem? full;
@@ -115,10 +121,10 @@ public sealed class Showcase : Canvas
         if (preview is not null) _shell.Preview.Start(full, item.ViewOffset, preview);
     }
 
-    private async void ShowArt(string? art, int turn)
+    private async void ShowArt(PlexItem item, string? art, int turn)
     {
         if (art == _artShown) return;
-        var image = art is null ? null : await _shell.Images.LoadAsync(PlexServer.ImagePath(art, 1920, 1080), 1920, CancellationToken.None);
+        var image = art is null ? null : ImageLoader.For(item, art, 1920, 1080, _shell.Images) is var (from, key) ? await from.LoadAsync(key, 1920, CancellationToken.None) : null;
         if (turn != _turn) return;
         _artShown = art;
         Ui.Animate(_art[_front], OpacityProperty, 0, 500);

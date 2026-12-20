@@ -13,6 +13,7 @@ public static class TitleMenus
 
     public static async void Open(IShell shell, PlexItem item, Point? at, Action changed)
     {
+        if (item.Found is not null) { Discover.Open(shell, item, false); return; } // Not in Plex: it has a page of its own.
         PlexItem full;
         try { full = item.IsPlayable ? await shell.Titles.Get(item.RatingKey) ?? item : item; }
         catch (Exception e) when (Errors.IsNetwork(e)) { full = item; }

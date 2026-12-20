@@ -142,6 +142,7 @@ public sealed class FakePlex : IDisposable
         viewCount = i % 5 == 0 ? 1 : 0, contentRating = "PG-13", audienceRating = 5 + i * 7 % 50 / 10.0, audienceRatingImage = "imdb://image.rating",
         rating = i % 3 == 0 ? 9.3 : (double?)null, ratingImage = "rottentomatoes://image.rating.ripe",
         Genre = new[] { new { tag = i % 2 == 0 ? "Drama" : "Comedy" }, new { tag = "Mystery" } }, Media = Media(), tagline = "Every clock tells the same lie.",
+        guid = $"plex://movie/{i}", Guid = new[] { new { id = $"imdb://tt{i}" }, new { id = $"tmdb://{i}" } },
         Director = new[] { new { tag = "Ines Moreau" } },
         Role = new[] { new { tag = "Clara Vance", role = "Edith" }, new { tag = "Tom Okafor", role = "The harbour master" }, new { tag = "June Park", role = "Nell" } },
     };
@@ -161,7 +162,7 @@ public sealed class FakePlex : IDisposable
 
     private static object Show() => new
     {
-        ratingKey = "5000", key = "/library/metadata/5000/children", type = "show", title = "The Long Signal", leafCount = 30, viewedLeafCount = 11, audienceRating = "8.4", audienceRatingImage = "themoviedb://image.rating",
+        ratingKey = "5000", key = "/library/metadata/5000/children", type = "show", title = "The Long Signal", Guid = new[] { new { id = "tmdb://1399" } }, leafCount = 30, viewedLeafCount = 11, audienceRating = "8.4", audienceRatingImage = "themoviedb://image.rating",
         thumb = "/library/metadata/5000/thumb/1", art = "/library/metadata/5000/art/1", summary = "A radio crew follows a message that has been repeating since 1962.",
     };
 
