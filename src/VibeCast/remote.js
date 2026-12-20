@@ -5,6 +5,24 @@
   const top = window === window.top;
   const send = (vibecast, more) => window.chrome?.webview?.postMessage({ vibecast, ...more });
 
+  // ---- The mouse pointer ----
+
+  // It is hidden from a key until the mouse moves. The app decides for all pages and windows, and knows whether the mouse really moved.
+  let still = false;
+  const unseen = new CSSStyleSheet();
+  unseen.replaceSync('html[vibecast-still], html[vibecast-still] * { cursor: none !important }');
+  function setStill(on) {
+    still = on;
+    if (!document.documentElement) { new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); setStill(still); } }).observe(document, { childList: true }); return; }
+    if (!document.adoptedStyleSheets.includes(unseen)) document.adoptedStyleSheets.push(unseen);
+    document.documentElement.toggleAttribute('vibecast-still', on);
+  }
+  setStill(true); // Until the app answers.
+  send('pointer');
+  addEventListener('keydown', e => { if (e.isTrusted && !still && !e.ctrlKey && !e.altKey && !e.metaKey && e.key !== 'Shift' && e.key !== 'Control' && e.key !== 'Alt') send('pointer', { what: 'key' }); }, { capture: true, passive: true });
+  addEventListener('pointerdown', e => { if (e.isTrusted && still) send('pointer', { what: 'click' }); }, { capture: true, passive: true });
+  addEventListener('pointermove', e => { if (e.isTrusted && still) send('pointer', { what: 'move' }); }, { capture: true, passive: true });
+
   // The player's own buttons, for the services that have a page around the player.
   const fullscreenButton = '.ytp-fullscreen-button, [data-a-target="player-fullscreen-button"], [data-testid="fullscreen-button"], [data-testid="vilos-fullscreen_button"]';
   const skipButton = '.ytp-skip-ad-button, .ytp-ad-skip-button-modern, [data-uia^="player-skip"], [data-uia^="next-episode-seamless"], [data-testid="skipButton"], [data-testid="skipIntroIcon"]';
@@ -393,6 +411,7 @@
   /** Lets a screen that lies over the page, such as the one for YouTube, answer first. */
   const taken = what => !dispatchEvent(new CustomEvent('vibecast', { cancelable: true, detail: what }));
   const api = {
+    still(on) { setStill(!!on); inFrames('still', on); },
     toggle(play) {
       if (taken('toggle')) return;
       const v = player() || mainVideo();
@@ -453,7 +472,7 @@
   Object.defineProperty(window, '__vibecast', { value: Object.freeze(api) });
 
   // Players in a frame of another site cannot be called directly.
-  const words = ['toggle', 'pause', 'hold', 'release', 'typed'];
+  const words = ['toggle', 'pause', 'hold', 'release', 'typed', 'still'];
   function inFrames(what, arg) { for (const f of document.querySelectorAll('iframe')) f.contentWindow?.postMessage({ vibecastCall: what, arg }, '*'); }
   if (!top) addEventListener('message', e => {
     if (e.source === window.parent && words.includes(e.data?.vibecastCall)) api[e.data.vibecastCall](e.data.arg);

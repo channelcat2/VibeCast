@@ -1,0 +1,69 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Input;
+
+namespace VibeCast;
+
+/// <summary>
+/// Hides the mouse pointer in the whole app while it is used with buttons, until the mouse really moves. Windows also reports
+/// movement when something slides under a pointer that is lying still, so the place on the screen decides.
+/// </summary>
+public static class Pointer
+{
+    private const int Slack = 4; // Screen pixels. A mouse on a shaky table stays hidden.
+    private static Spot _at;
+
+    public static bool Hidden { get; private set; }
+    public static event Action? Changed;
+
+#if DEBUG
+    /// <summary>A scripted check moves this, and not the pointer of whoever is using the PC.</summary>
+    internal static (int X, int Y)? Pretend { get; set; }
+#endif
+
+    /// <summary>Watches the mouse over every window of the app. Windows that are not WPF's report to <see cref="Moved"/> themselves.</summary>
+    public static void Watch() => InputManager.Current.PreProcessInput += (_, e) =>
+    {
+        if (!Hidden) return;
+        var input = e.StagingItem.Input;
+        if (input.RoutedEvent == Mouse.PreviewMouseDownEvent) Show();
+        else if (input.RoutedEvent == Mouse.PreviewMouseMoveEvent && !Moved()) e.Cancel(); // Or it would choose whatever slid under it.
+    };
+
+    /// <summary>A button was pressed.</summary>
+    public static void Hide()
+    {
+        _at = Now();
+        if (Hidden) return;
+        Hidden = true;
+        Mouse.OverrideCursor = Cursors.None;
+        Changed?.Invoke();
+    }
+
+    public static void Show()
+    {
+        if (!Hidden) return;
+        Hidden = false;
+        Mouse.OverrideCursor = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>The mouse seems to have moved. Shows the pointer if that is so, and says whether it shows.</summary>
+    public static bool Moved()
+    {
+        var now = Now();
+        if (Hidden && Math.Abs(now.X - _at.X) + Math.Abs(now.Y - _at.Y) > Slack) Show();
+        return !Hidden;
+    }
+
+    private static Spot Now()
+    {
+#if DEBUG
+        if (Pretend is { } p) return new Spot { X = p.X, Y = p.Y };
+#endif
+        return GetCursorPos(out var s) ? s : _at;
+    }
+
+    private struct Spot { public int X, Y; }
+    [DllImport("user32")] private static extern bool GetCursorPos(out Spot p);
+}

@@ -41,6 +41,7 @@ function vibecastScreen(service) {
       color: #f3f4f6; font: 20px/1.3 "Segoe UI Variable Display", "Segoe UI", Roboto, sans-serif; user-select: none; --ease: cubic-bezier(.2, .8, .2, 1) }
     :host(:not(:popover-open)) { display: none }
     * { box-sizing: border-box }
+    :host-context([vibecast-still]), :host-context([vibecast-still]) * { cursor: none !important }
     svg { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }`;
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(base + `

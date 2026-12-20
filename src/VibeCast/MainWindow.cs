@@ -82,6 +82,7 @@ public sealed class MainWindow : Window, IShell
         UseLayoutRounding = true;
         _account = new PlexAccount(_http, Settings.ClientId);
         _web = new WebHost(_shelf);
+        Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); });
 
         _barBox = new ScrollViewer
@@ -300,7 +301,6 @@ public sealed class MainWindow : Window, IShell
 
     private void OpenEscape()
     {
-        Cursor = null;
         if (_playback.Active)
         {
             var resume = !_playback.Paused;
@@ -510,7 +510,6 @@ public sealed class MainWindow : Window, IShell
         }
         Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
-        Cursor = null;
         if (!app.HasHdr) _ = Hdr.Off();
         else if (Settings.StreamingHdr) TurnHdrOn();
         if (app.HasSimple) _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
@@ -881,7 +880,6 @@ public sealed class MainWindow : Window, IShell
         var full = new Glide.Look(all, all, 0, 1);
         using var glide = Glide.Take(Handle, _video.Handle, full);
         if (glide is null) return;
-        Cursor = null;
         if (Settings.HdrToRestore is not null)
         {
             // The pages wait until the screen is out of HDR. The film goes out softly, and its artwork brings the page back.
@@ -938,7 +936,6 @@ public sealed class MainWindow : Window, IShell
         Preview.Stop();
         Uncover();
         _video.Visibility = Visibility.Hidden;
-        Cursor = null;
         if (_atHome)
         {
             _zoom.Clear();
@@ -964,6 +961,7 @@ public sealed class MainWindow : Window, IShell
     {
         _lastInput = Environment.TickCount64;
         if (_closing) return;
+        Pointer.Hide();
         if (_opening.Arriving) { _opening.Skip(); return; }
         if (_playback.Ending)
         {
@@ -1000,7 +998,6 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         if (_playback.Active) { _playback.OnNav(key); return; }
-        Cursor = Cursors.None;
         if (_atHome)
         {
             if (!_home.OnNav(key) && key is Nav.Back or Nav.Menu) OpenEscape();
@@ -1073,6 +1070,7 @@ public sealed class MainWindow : Window, IShell
         else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_web.Active && !_atHome && !_escape.IsOpen && !_notice.IsOpen && !_changes.IsOpen && _stack.Count > 0)
         {
             e.Handled = true;
+            Pointer.Hide();
             _stack.Peek().OnLetter((char)('A' + (e.Key - Key.A)));
         }
     }
@@ -1096,7 +1094,6 @@ public sealed class MainWindow : Window, IShell
     {
         var p = e.GetPosition(this);
         if ((p - _mouse).Length <= 4) return;
-        if (Cursor is not null) Cursor = null;
         _lastInput = Environment.TickCount64;
         _mouse = p;
     }

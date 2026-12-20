@@ -157,6 +157,7 @@
     :host(:not(:popover-open)) { display: none }
     * { box-sizing: border-box }
     .still, .still * { cursor: none !important }
+    :host-context([vibecast-still]), :host-context([vibecast-still]) * { cursor: none !important }
     .all { position: absolute; inset: 0; overflow: hidden }
     .glow { position: absolute; inset: -60px; opacity: 0; transition: opacity .7s; background-size: cover; background-position: center; filter: blur(50px) saturate(1.3) }
     .glow.on { opacity: .34 }

@@ -24,6 +24,8 @@ public sealed partial class VideoHost : HwndHost
     /// <summary>Carries the place, in units of the main window.</summary>
     public event Action<Point>? RightClicked;
 
+    public VideoHost() => Pointer.Changed += Repoint;
+
     private bool _pointer = true;
     /// <summary>Whether the mouse pointer shows over the video.</summary>
     public bool PointerVisible
@@ -33,9 +35,11 @@ public sealed partial class VideoHost : HwndHost
         {
             if (_pointer == value) return;
             _pointer = value;
-            if (GetCursorPos(out var p) && WindowFromPoint(p) == Handle) SetPointer();
+            Repoint();
         }
     }
+
+    private void Repoint() { if (GetCursorPos(out var p) && WindowFromPoint(p) == Handle) SetPointer(); }
 
     /// <summary>Rounds the corners, in screen pixels. 0 for a plain rectangle.</summary>
     public int Corner
@@ -56,7 +60,7 @@ public sealed partial class VideoHost : HwndHost
         if (Corner > 0) SetWindowRgn(Handle, CreateRoundRectRgn(0, 0, (int)box.Width + 1, (int)box.Height + 1, Corner * 2, Corner * 2), true);
     }
 
-    private void SetPointer() => SetCursor(_pointer ? LoadCursorW(0, 32512) : 0);
+    private void SetPointer() => SetCursor(_pointer && !Pointer.Hidden ? LoadCursorW(0, 32512) : 0);
 
     protected override unsafe HandleRef BuildWindowCore(HandleRef parent)
     {
@@ -83,8 +87,9 @@ public sealed partial class VideoHost : HwndHost
         {
             var first = _lastMouse == 0;
             _lastMouse = l;
-            if (!first) MouseMoved?.Invoke();
+            if (Pointer.Moved() && !first) MouseMoved?.Invoke(); // The film itself may have moved.
         }
+        else if (msg is 0x201 or 0x204) Pointer.Show();
         else if (msg == 0x202) Clicked?.Invoke();
         else if (msg == 0x205)
         {

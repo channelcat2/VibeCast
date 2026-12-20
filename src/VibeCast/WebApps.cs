@@ -68,6 +68,7 @@ public sealed class WebHost : Grid
         _shelf = shelf;
         Visibility = Visibility.Collapsed;
         Background = Ui.Background;
+        Pointer.Changed += TellPointer;
         SizeChanged += (_, _) => { foreach (var v in _views.Values) Zoom(v); };
     }
 
@@ -224,6 +225,7 @@ public sealed class WebHost : Grid
             {
                 core.Resume();
                 Run("dispatchEvent(new CustomEvent('vibecast', { cancelable: true, detail: 'wake' }))");
+                TellPointer();
                 core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
                 if (url is not null)
                 {
@@ -477,6 +479,14 @@ public sealed class WebHost : Grid
             case "back": GoBack(); break;
             case "site": FullSiteWanted?.Invoke(); break;
             case "fullscreen": FillScreen(); break;
+            case "pointer":
+                // A page says what it noticed: a key, a click, or that the mouse seems to have moved. A new page asks.
+                var noticed = doc.RootElement.TryGetProperty("what", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "";
+                if (noticed == "key") Pointer.Hide();
+                else if (noticed == "click") Pointer.Show();
+                else if (noticed == "move") Pointer.Moved();
+                else TellPointer();
+                break;
             case "wake":
                 var zoom = view.ZoomFactor;
                 _ = Call("Input.dispatchMouseEvent", new { type = "mouseMoved", x = ActualWidth / zoom / 2 + (_nudge = -_nudge), y = ActualHeight / zoom / 2 });
@@ -497,6 +507,9 @@ public sealed class WebHost : Grid
 
     /// <summary>Presses the player's own full screen button. Browsers only allow that for something a person did, as opening a video is.</summary>
     private void FillScreen() => _ = Call("Runtime.evaluate", new { expression = "window.__vibecast?.fullscreen()", userGesture = true });
+
+    /// <summary>The browser sets the pointer over its pages itself, so they have to hide it.</summary>
+    private void TellPointer() => Run($"window.__vibecast?.still({(Pointer.Hidden ? "true" : "false")})");
 
     private async void Run(string script)
     {

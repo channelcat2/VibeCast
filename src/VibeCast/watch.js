@@ -27,6 +27,7 @@
       color: #f3f4f6; font: 20px/1.4 "Segoe UI Variable Display", "Segoe UI", Roboto, sans-serif; user-select: none; --ease: cubic-bezier(.2, .8, .2, 1) }
     :host(:not(:popover-open)) { display: none }
     * { box-sizing: border-box }
+    :host-context([vibecast-still]), :host-context([vibecast-still]) * { cursor: none !important }
     svg { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
     .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 190px 64px 40px; background: linear-gradient(0deg, #000000f2, #000d 45%, #0008 68%, #0002 86%, transparent); opacity: 0; transform: translateY(24px); transition: opacity .2s, transform .25s var(--ease) }
     .bar.in { opacity: 1; transform: none }

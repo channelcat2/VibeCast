@@ -65,6 +65,26 @@ internal static class Dev
                         Out($"playing after {starting.ElapsedMilliseconds} ms");
                         break;
                     case "uncovered": while (w.Home.Covering) await Task.Delay(50); break; // Until then, buttons do nothing.
+                    case "realmouse":
+                        // realmouse:0.5,0.4 moves the real pointer, only when nobody is using the PC. It goes back at the end. realmouse alone says what Windows shows.
+                        if (arg != "")
+                        {
+                            var touched = new LastInput { Size = 8 };
+                            GetLastInputInfo(ref touched);
+                            if (((uint)Environment.TickCount - touched.Time) / 1000 is < 180 and var s) { Out($"realmouse skipped, PC idle for {s} s"); break; }
+                            if (_was is null && GetCursorPos(out var was)) { _was = was; w.Closed += (_, _) => SetCursorPos(was.X, was.Y); }
+                            var to = w.PointAt(double.Parse(arg.Split(',')[0]) * w.ViewSize.Width, double.Parse(arg.Split(',')[1]) * w.ViewSize.Height);
+                            var dots = VisualTreeHelper.GetDpi(w).DpiScaleX;
+                            SetCursorPos((int)(to.X * dots), (int)(to.Y * dots));
+                            await Task.Delay(250);
+                        }
+                        var info = new CursorInfo { Size = Marshal.SizeOf<CursorInfo>() };
+                        GetCursorInfo(ref info);
+                        var under = new System.Text.StringBuilder(80);
+                        GetClassNameW(WindowFromPoint(info.At), under, 80);
+                        Out($"real pointer {(info.Flags == 1 && info.Cursor != 0 ? "shows" : "hidden")} (flags {info.Flags}) over {under.ToString().Split('[')[0]}{(GetAncestor(WindowFromPoint(info.At), 3) == new WindowInteropHelper(w).Handle ? "" : ", NOT OURS")}");
+                        break;
+                    case "pointer": Out($"pointer {(Pointer.Hidden ? "hidden" : "shows")}, WPF {System.Windows.Input.Mouse.OverrideCursor?.ToString() ?? "own"}, page {(w.Web.Active ? await w.Web.Evaluate(PageCursor) : "-")}"); break;
                     case "menu": Out(w.Escape.Describe()); break;
                     case "subs": w.Playback.ToggleSubtitles(); await Task.Delay(100); break;
                     case "about": w.Playback.OpenAbout(); await Task.Delay(100); break;
@@ -116,6 +136,7 @@ internal static class Dev
                         // webmouse:400,300 moves over the page, in page pixels. A third value clicks, or is "down", "drag" or "up" for a drag.
                         var m = arg.Split(',');
                         var (px, py) = (double.Parse(m[0]), double.Parse(m[1]));
+                        Pointer.Pretend = ((int)px, (int)py);
                         await w.Web.Call("Input.dispatchMouseEvent", new { type = "mouseMoved", x = px, y = py, button = m.Length > 2 && m[2] is ("drag" or "up") ? "left" : "none", buttons = m.Length > 2 && m[2] is ("drag" or "up") ? 1 : 0 });
                         if (m.Length > 2 && m[2] != "drag")
                             foreach (var type in m[2] == "down" ? ["mousePressed"] : m[2] == "up" ? ["mouseReleased"] : new[] { "mousePressed", "mouseReleased" })
@@ -253,6 +274,12 @@ internal static class Dev
         Out($"hold {arg}: {frames.Count} frames, median {frames[frames.Count / 2]:0.0} ms, 99% {frames[(int)(frames.Count * .99)]:0.0} ms, worst {frames[^1]:0.0} ms, cpu {used:0}% of one core");
     }
 
+    /// <summary>What the pointer looks like over every part of a page, the service's own and VibeCast's.</summary>
+    private const string PageCursor = """
+        (() => { const seen = {}, look = r => { for (const e of r.querySelectorAll('*')) { const c = getComputedStyle(e).cursor; seen[c] = (seen[c] || 0) + 1; if (e.shadowRoot) look(e.shadowRoot); } };
+        look(document); return JSON.stringify(seen); })()
+        """;
+
     /// <summary>Delivers a click to whichever of our windows is really under that point. The pointer itself does not move.</summary>
     private static void MouseAt(MainWindow w, string arg)
     {
@@ -274,13 +301,22 @@ internal static class Dev
         GetClassNameW(h, name, 80);
         Out($"mouse {arg} -> {name.ToString().Split('[')[0]}");
         var at = (nint)((p.Y << 16) | (p.X & 0xFFFF));
-        foreach (var m in a[0] switch { "move" => new[] { 0x200u }, "right" => [0x204, 0x205], "double" => [0x201, 0x202, 0x203, 0x202], _ => [0x201, 0x202] })
+        // "still" is what Windows reports when something slides under a pointer that nobody moved.
+        if (a[0] != "still") Pointer.Pretend = ((int)(dip.X * dpi), (int)(dip.Y * dpi));
+        foreach (var m in a[0] switch { "move" or "still" => new[] { 0x200u }, "right" => [0x204, 0x205], "double" => [0x201, 0x202, 0x203, 0x202], _ => [0x201, 0x202] })
             PostMessageW(h, m, m switch { 0x201 or 0x203 => 1, 0x204 => 2, _ => 0 }, at);
     }
     private delegate bool EachWindow(nint h, nint l);
     [DllImport("user32")] private static extern bool EnumChildWindows(nint h, EachWindow each, nint l);
     [DllImport("user32")] private static extern bool IsWindowVisible(nint h);
     private struct Pixel { public int X, Y; }
+    private static Pixel? _was;
+    [DllImport("user32")] private static extern nint GetAncestor(nint h, uint what); // 3 is the owner of all.
+    private struct CursorInfo { public int Size, Flags; public nint Cursor; public Pixel At; }
+    [DllImport("user32")] private static extern bool GetCursorInfo(ref CursorInfo i);
+    [DllImport("user32")] private static extern bool GetCursorPos(out Pixel p);
+    [DllImport("user32")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32")] private static extern nint WindowFromPoint(Pixel p);
     private struct Box { public int L, T, R, B; }
     [DllImport("user32")] private static extern bool GetWindowRect(nint h, out Box r);
     [DllImport("user32")] private static extern bool ScreenToClient(nint h, ref Pixel p);

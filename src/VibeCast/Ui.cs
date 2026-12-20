@@ -154,7 +154,7 @@ public sealed class ChipRow : StackPanel
             Focus(Children.IndexOf(chip));
             chip.Activate();
         };
-        if (HoverFocus) chip.MouseEnter += (_, _) => Focus(Children.IndexOf(chip));
+        if (HoverFocus) chip.MouseEnter += (_, _) => { if (!Pointer.Hidden) Focus(Children.IndexOf(chip)); };
         Children.Add(chip);
         Paint();
         return chip;
