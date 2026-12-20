@@ -25,6 +25,8 @@ public sealed class Settings
     /// <summary>Makes up for a receiver that plays sound late.</summary>
     public int AudioDelayMs { get; set; }
     public string? Display { get; set; }
+    /// <summary>TV remote over HDMI-CEC: off, automatic, or the TV input this PC is on. See <see cref="Cec"/>.</summary>
+    public int CecInput { get; set; }
 
     public bool Fullscreen { get; set; } = true;
     /// <summary>Size of the window when not full screen, in screen pixels. 0 until it has been used.</summary>

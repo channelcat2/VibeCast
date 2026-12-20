@@ -16,6 +16,7 @@ public interface IShell
     void Play(PlexItem item, bool fromStart = false);
     void FocusContent();
     void SettingsChanged();
+    string CecStatus { get; }
     void SignOut();
     List<(string Id, string Name)> AudioDevices();
 }
@@ -500,6 +501,10 @@ public sealed class SettingsScreen : Screen
             new("Screen", "Which display PlexTV uses. Takes effect the next time PlexTV starts.",
                 () => Displays.Choose(s.Display) is var d ? $"{d.Name} ({d.Width}×{d.Height})" : "",
                 Set(by => s.Display = Step(displays.Select(d => d.Device).ToList(), Displays.Choose(s.Display).Device, by))),
+            new("TV remote (HDMI-CEC)", "Uses the TV's own remote. If the adapter is on a different TV input than the picture, choose the input that shows PlexTV. "
+                + shell.CecStatus,
+                () => s.CecInput switch { < 0 => "Off", 0 => "Automatic", var n => $"HDMI {n}" },
+                Set(by => s.CecInput = Step([Cec.Off, Cec.Automatic, 1, 2, 3, 4], s.CecInput, by))),
             new("Sign out", "Removes your Plex sign-in from this PC.", null, _ => shell.SignOut()),
         ];
 

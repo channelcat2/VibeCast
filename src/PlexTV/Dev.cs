@@ -77,6 +77,12 @@ internal static class Dev
                         keybd_event(vk, 0, 3, 0);
                         await Task.Delay(150);
                         break;
+                    case "cec":
+                        // Button codes as the TV sends them, such as cec:01. A minus lets go: cec:-01.
+                        w.Cec.OnKey(Convert.ToInt32(arg.TrimStart('-'), 16), arg[0] == '-');
+                        await Task.Delay(60);
+                        break;
+                    case "cecstatus": w.Cec.Refresh(w.Settings.CecInput); await Task.Delay(1500); Out("cec " + w.CecStatus); break;
                     case "hold": await Hold(w, arg); break;
                     case "quit": w.Close(); return;
                     default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;

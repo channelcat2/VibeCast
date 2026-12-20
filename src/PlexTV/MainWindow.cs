@@ -27,6 +27,7 @@ public sealed class MainWindow : Window, IShell
     private readonly PopupMenu _escape;
     private readonly WebHost _web = new();
     private readonly OnScreenKeyboard _keyboard;
+    private readonly Cec _cec;
     private CancellationTokenSource _connecting = new();
 
     public Settings Settings { get; } = Settings.Load();
@@ -37,6 +38,8 @@ public sealed class MainWindow : Window, IShell
     internal PopupMenu Escape => _escape;
     internal WebHost Web => _web;
     internal OnScreenKeyboard WebKeyboard => _keyboard;
+    internal Cec Cec => _cec;
+    public string CecStatus => _cec.Status;
     public bool Fullscreen { get; private set; }
     /// <summary>The area inside the window frame.</summary>
     public Size ViewSize => new(_root.ActualWidth, _root.ActualHeight);
@@ -72,6 +75,7 @@ public sealed class MainWindow : Window, IShell
         _escape = new PopupMenu(this);
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
+        _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
         _web.KeyboardWanted += label => { if (_escape.IsOpen) return; Keyboard.Focus(this); _keyboard.Open(label); };
         _web.BackAtStart += OpenEscape;
         _web.Failed += why => { ShowPlex(); Open(new MessageScreen("Can't open this app", why, ("OK", Back))); };
@@ -102,6 +106,7 @@ public sealed class MainWindow : Window, IShell
         {
             Playback.RestoreHdr(Settings); // Left on only if the last run was cut short.
             Connect();
+            if (_devSize is null) _cec.Refresh(Settings.CecInput); // A scripted check must not switch the TV over.
             Task.Run(ImageLoader.TrimDisk);
         };
         Closing += async (_, e) =>
@@ -115,7 +120,7 @@ public sealed class MainWindow : Window, IShell
             Hide();
             _web.Shutdown();
             Playback.RestoreHdr(Settings);
-            await _playback.Shutdown();
+            await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
             Close();
         };
     }
@@ -475,7 +480,7 @@ public sealed class MainWindow : Window, IShell
     }
 
     public void FocusContent() => FocusBar(false);
-    public void SettingsChanged() { }
+    public void SettingsChanged() { if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
 
     public List<(string Id, string Name)> AudioDevices()
     {
@@ -605,6 +610,8 @@ public sealed class MainWindow : Window, IShell
     private nint Hook(nint hwnd, int msg, nint w, nint l, ref bool handled)
     {
         if (msg == 0x7E) Dispatcher.BeginInvoke(() => { if (Fullscreen) ApplyMode(true); }); // The display changed size, for example after a refresh rate switch.
+        // A device came or went, or the PC woke up: the CEC adapter may have too.
+        if (msg == 0x219 || (msg == 0x218 && w == 0x12)) { if (_devSize is null && !_closing) _cec.Refresh(Settings.CecInput, 2000); }
         if (msg != 0x319) return 0;
         // Media and TV remote buttons, whatever device they come from.
         Nav? nav = ((int)(l >> 16) & 0xFFF) switch
