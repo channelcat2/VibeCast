@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Leaving a Netflix film shrinks it back into its tile and shows the Netflix screen at once, as on YouTube
 
 ## 0.1.55
 - Discover is always on the home page: trending, new films and series, coming soon, and picks from what you watched in Plex

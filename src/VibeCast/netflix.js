@@ -346,6 +346,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     ] };
   }
 
+  const router = () => window.netflix?.appContext?.state?.history;
   const tv = vibecastScreen({
     name: 'Netflix', accent: '#E50914', described: true,
     isHome: path => /^\/browse\/?$/.test(path) && !gated,
@@ -392,7 +393,12 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
         for (let i = 0; i < 40; i++) add(`#${i + 1}`, async () => { const s = (await seasons)[i]; return s ? { name: s.title, items: (await episodesOf(s.videoId)).map(episode) } : { items: [] }; });
       }
     },
-    go: url => location.assign(url),
+    // Netflix's own router opens the player in the same page, as its own tiles do. Back then returns to this screen as it was, at once.
+    get sameDocument() { return !!router()?.pushState; },
+    go(url) {
+      try { if (router()?.pushState) { router().pushState(url, {}); return; } } catch (e) { console.warn('VibeCast', e); }
+      location.assign(url);
+    },
     film: () => watched() ? document.querySelector('[data-uia="player"] video, .watch-video video') : null,
     isFilm: path => /^\/watch\//.test(path),
     blocked: () => !!document.querySelector('[data-uia*="error"], [data-uia*="maturity"], [data-uia*="interstitial"], [data-uia*="pin-"]'),
