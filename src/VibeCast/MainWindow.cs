@@ -256,7 +256,7 @@ public sealed class MainWindow : Window, IShell
             if (_bar.Children.Count > 0 && _connected)
             {
                 items.Add(new("Plex home", ((Chip)_bar.Children[0]).Activate));
-                items.Add(new("Settings", ((Chip)_bar.Children[^2]).Activate));
+                items.Add(new("Settings", ((Chip)_bar.Children[^1]).Activate));
             }
         }
         items.Add(ModeItem);
@@ -513,10 +513,8 @@ public sealed class MainWindow : Window, IShell
 
         _bar.Clear();
         AddTab("Home", () => new HomeScreen(this));
-        _bar.Add("Apps", GoHome, 22);
         foreach (var l in libraries) AddTab(l.Title, () => new LibraryScreen(this, l));
         AddTab("Settings", () => new SettingsScreen(this));
-        _bar.Add("Exit", Close, 22);
         _connected = true;
         _home.PlexConnected();
         ((Chip)_bar.Children[0]).Activate();
