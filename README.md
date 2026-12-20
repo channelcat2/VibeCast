@@ -97,3 +97,7 @@ Or open **Actions > Release > Run workflow** on GitHub and type the number. `.gi
 Debug builds read `VIBECAST_SERVER` (a stand-in server's address), `VIBECAST_WINDOW` (such as `1280x720`) and `VIBECAST_SCRIPT` (see `Dev.cs`). Every build reads `VIBECAST_DATA` (settings folder), `VIBECAST_UPDATES` (a folder or address with releases, in place of GitHub) and `VIBECAST_LOG` (VLC log file, with tokens removed).
 
 Settings are in `%LOCALAPPDATA%\VibeCast`. The Plex sign-in there is encrypted for your Windows account.
+
+## Licence
+
+GNU General Public License, version 2 or any later version. See [LICENSE](LICENSE). VibeCast includes LibCecSharp (GPL-2.0-or-later), LibVLC and LibVLCSharp (LGPL-2.1-or-later), Velopack (MIT) and the Microsoft WebView2 SDK.
