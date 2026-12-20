@@ -45,6 +45,12 @@ public interface IShell
     WebShelf Shelf { get; }
     /// <summary>Closes the page in front, as Back does.</summary>
     void CloseScreen();
+    /// <summary>Plays a video of YouTube or a title of Netflix in that service.</summary>
+    void Watch(WebPlace place);
+    /// <summary>Opens a title on a service, from an address of the catalogue: in its page in VibeCast, or else in the web browser. Says what happened when that is not obvious.</summary>
+    string? OpenOffer(string url, string title);
+    /// <summary>Films and series of every service, and where to watch them.</summary>
+    Catalog Catalog { get; }
 }
 
 public static class Errors

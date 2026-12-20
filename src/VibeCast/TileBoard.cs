@@ -630,7 +630,7 @@ public sealed class TileBoard : FrameworkElement
         private void DrawLabels(PlexItem item)
         {
             if (_shape == TileShape.Story) { DrawStory(item); return; }
-            var episodeRow = _shape == TileShape.Landscape;
+            var episodeRow = _shape == TileShape.Landscape && item.Web is null;
             var sub = episodeRow
                 ? $"Episode {item.Index}{(item.Duration > 0 ? " · " + Ui.Duration(item.Duration) : "")}"
                 : item.DisplaySubtitle;

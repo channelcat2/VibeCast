@@ -547,6 +547,7 @@ public sealed class Launcher : Grid
     {
         var at = _topChips.Children.Count > 0 ? ((Chip)_topChips.Children[_topChips.Index]).Label : null;
         _topChips.Clear();
+        _topChips.Add("Search", () => _shell.Open(new SearchScreen(_shell, true)), 22);
         if (_discover) _topChips.Add("Discover", () => _shell.Open(new DiscoverScreen(_shell)), 22);
         _topChips.Add("Settings", OpenSettings, 22);
         if (_update is not null) _topChips.Add("Update now", _update, 22).Current = true;

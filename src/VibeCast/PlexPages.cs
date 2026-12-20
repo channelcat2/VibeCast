@@ -94,40 +94,6 @@ public sealed class HomeScreen : BoardScreen
     }
 }
 
-/// <summary>What the libraries have for the words somebody spoke.</summary>
-public sealed class SearchScreen : BoardScreen
-{
-    private readonly TextBlock _head = Ui.Label("", 32, Ui.Accent, true, 1400).Margin(70, 54, 0, 0);
-    private string _words = "";
-
-    public SearchScreen(IShell shell) : base(shell, false, 108, 436, false)
-    {
-        _head.VerticalAlignment = VerticalAlignment.Top;
-        Children.Add(_head);
-        Status.Margin = new Thickness(70, 130, 0, 0);
-        Board.Active = true;
-        Board.Activated += item => { if (item.Type == "episode") shell.Play(item); else Details.Open(shell, item); };
-    }
-
-    public async void Search(string words)
-    {
-        _words = words;
-        _head.Text = $"Plex: “{words}”";
-        Status.Text = "Searching…";
-        Board.SetRows([], 0, 0);
-        try
-        {
-            var found = await Shell.Server.SearchAsync(words);
-            if (words != _words) return; // Something else was asked for since.
-            Board.SetRows([.. found.Select(h => new BoardRow(h.Title, TileShape.Poster, h.Metadata!.Count, i => h.Metadata[i]))], 0, 0);
-            Status.Text = found.Count == 0 ? "Nothing found in your Plex libraries. Say “… on YouTube” to look there." : "";
-        }
-        catch (Exception e) when (Errors.IsNetwork(e)) { if (words == _words) Status.Text = "Can't reach the server."; }
-    }
-
-    public override void OnShown() => Follow();
-}
-
 public sealed class LibraryScreen : BoardScreen
 {
     private const int PageSize = 120;

@@ -117,6 +117,8 @@ public sealed class PlexItem
     [JsonIgnore] public WebPlace? Web { get; set; }
     /// <summary>Set for a title of the request bot, which is not in Plex, or not as Plex sees it.</summary>
     [JsonIgnore] public FoundTitle? Found { get; set; }
+    /// <summary>Set for a film or series of the catalogue of every service, which is not in Plex.</summary>
+    [JsonIgnore] public CatalogTitle? Catalog { get; set; }
     /// <summary>Such as "tmdb://603". Only there when asked for with includeGuids.</summary>
     [JsonPropertyName("Guid")] public List<PlexGuid>? Guids { get; set; }
     [JsonIgnore] public int? TmdbId => Guids?.Select(g => g.Id).FirstOrDefault(g => g.StartsWith("tmdb://")) is { } t && int.TryParse(t[7..], out var n) ? n : null;
@@ -163,6 +165,7 @@ public sealed class PlexItem
     [JsonIgnore] public string DisplaySubtitle => Type switch
     {
         _ when Found is { } f => f.Note,
+        _ when Catalog is { } c => c.Note,
         "episode" => $"S{ParentIndex} · E{Index} · {Title}",
         "season" => Title,
         "web" => Tagline ?? "",

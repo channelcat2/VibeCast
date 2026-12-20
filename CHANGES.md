@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Search at the top of the home page finds films, series and YouTube videos together, typed with the remote or a keyboard
+- A film or series in the search shows its description and every service it's on, with Plex first when it's in your library
+- Where a service charges to rent or buy, its price shows. Choose a service to watch there: Netflix and YouTube open in VibeCast
 
 ## 0.1.51
 - Netflix goes straight into the profile you watched last time instead of asking who's watching; switch from the side menu

@@ -22,6 +22,8 @@ VibeCast opens on a page with every app, and under them the films and episodes y
 
 Below that, "Recommended for you" suggests films and series from your Plex libraries that you have not started, with their ratings and a description. It prefers high ratings and the genres you watched lately, and changes every day. The ratings are the ones your Plex server has, such as IMDb or Rotten Tomatoes.
 
+**Search**, at the top of the page, finds films, series and YouTube videos at once. Type with the arrows and OK on the letters, or on a keyboard, and the rows fill in as you type. A film or series opens a page with its description and every service it can be watched on: Plex first when it is in your library, then the services it comes with, then the stores with their prices to rent or buy. The prices are those of the country Windows is set to, from [JustWatch](https://www.justwatch.com). VibeCast cannot see what was bought in a store already, so a film you own there may still show a price. Choosing Netflix or YouTube opens the title in VibeCast; another service opens in the web browser until VibeCast has a page for it.
+
 Moving through the menus makes quiet sounds. They stay silent during films, and **Settings > Menu sounds** turns them off.
 
 To come back, choose the VibeCast mark at the top of the Esc menu, press Ctrl+0, or keep pressing Back. The background stands still after 3 minutes without a button press, and also when Windows has animations turned off or there is no graphics card to draw it, as over remote desktop.

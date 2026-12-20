@@ -293,6 +293,14 @@ internal static class Dev
                         }
                         break;
                     case "discover": w.Open(new DiscoverScreen(w)); await Task.Delay(300); break;
+                    case "search": w.Open(new SearchScreen(w, true)); await Task.Delay(300); break;
+                    case "type": // Letters typed on a real keyboard, to the page in front, such as type:dune.
+                        foreach (var c in arg)
+                        {
+                            if (w.Page is { } page && !(char.IsAsciiLetter(c) ? Do(() => page.OnLetter(char.ToUpperInvariant(c))) : page.OnText(c.ToString()))) Out($"type: {c} not taken");
+                            await Task.Delay(40);
+                        }
+                        break;
                     case "found": w.Open(new FoundScreen(w, arg.Split(',')[0], int.Parse(arg.Split(',')[1]), null, false)); await Task.Delay(300); break;
                     case "pair":
                     {
@@ -388,6 +396,8 @@ internal static class Dev
     [DllImport("user32")] private static extern nint ChildWindowFromPointEx(nint h, Pixel p, uint flags);
     [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint h, System.Text.StringBuilder s, int max);
     [DllImport("user32")] private static extern bool PostMessageW(nint h, uint m, nint w, nint l);
+
+    private static bool Do(Action a) { a(); return true; }
 
     private static void Out(string s) =>
         File.AppendAllText(Path.Combine(Settings.Folder, "dev.txt"), s + "\n");

@@ -53,6 +53,7 @@ public sealed class MainWindow : Window, IShell
 
     public Settings Settings { get; } = Settings.Load();
     public Downloads? Downloads { get; private set; }
+    public Catalog Catalog { get; } = new();
     public WebShelf Shelf => _shelf;
     public PlexServer Server { get; private set; } = null!;
     public ImageLoader Images { get; private set; } = null!;
@@ -542,13 +543,14 @@ public sealed class MainWindow : Window, IShell
 
     /// <summary>Goes to a service, or to Plex with null. Whatever is playing stops or pauses first.</summary>
     /// <param name="title">Something to go on watching there, chosen in the rows of the home page.</param>
-    internal async void SwitchTo(WebApp? app, WebPlace? title = null)
+    /// <param name="url">A page of that service to open, such as a film chosen in the search.</param>
+    internal async void SwitchTo(WebApp? app, WebPlace? title = null, string? url = null)
     {
         _escape.Close();
         _notice.Close();
         _changes.Close();
         _keyboard.Close();
-        if (app == _web.App && (!_atHome || _playback.Active))
+        if (app == _web.App && url is null && title is null && (!_atHome || _playback.Active))
         {
             if (_playback.Active) _playback.SetPaused(false);
             return;
@@ -593,7 +595,7 @@ public sealed class MainWindow : Window, IShell
         await sound;
         if (_closing || turn != _turn) return;
         if (app.HasSimple) _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
-        _web.Open(app, fromHome || cover, title?.Url);
+        _web.Open(app, fromHome || cover, title?.Url ?? url);
         if (title is not null)
         {
             // The picture stays until the film moves. A picture of a protected film would be black, so only YouTube's fades in.
@@ -1004,6 +1006,39 @@ public sealed class MainWindow : Window, IShell
     }
 
     public void CloseScreen() => Back();
+    /// <summary>The page in front, when no app or film is.</summary>
+    internal Screen? Page => _atHome || _stack.Count == 0 ? null : _stack.Peek();
+
+    public void Watch(WebPlace place) => SwitchTo(WebApp.All.First(a => a.Id == place.App), place);
+
+    public string? OpenOffer(string url, string title)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != "https") return "That address can't be opened.";
+        var host = u.Host.ToLowerInvariant();
+        // Netflix and YouTube go straight to the film, which then plays.
+        if ((host == "netflix.com" || host.EndsWith(".netflix.com")) && System.Text.RegularExpressions.Regex.Match(u.AbsolutePath, @"^/(?:[a-z-]+/)?(?:title|watch)/(\d{1,12})$") is { Success: true } n)
+        {
+            Watch(new WebPlace("netflix", n.Groups[1].Value, title, "", null, 0, 0, 0));
+            return null;
+        }
+        if ((host == "youtube.com" || host.EndsWith(".youtube.com")) && u.AbsolutePath == "/watch"
+            && System.Web.HttpUtility.ParseQueryString(u.Query)["v"] is { Length: 11 } v && v.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+        {
+            Watch(new WebPlace("youtube", v, title, "", null, 0, 0, 0));
+            return null;
+        }
+        if (WebApp.All.FirstOrDefault(a => Domain(new Uri(a.Home).Host) == Domain(host)) is { } app)
+        {
+            SwitchTo(app, null, u.AbsoluteUri);
+            return null;
+        }
+        // A service VibeCast has no page for yet.
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); }
+        catch (System.ComponentModel.Win32Exception) { return "No web browser could open it."; }
+        return "Opened in your web browser.";
+
+        static string Domain(string host) => string.Join('.', host.ToLowerInvariant().Split('.').TakeLast(2));
+    }
 
     public void SettingsChanged() { HoldVolumeKeys(); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
 
@@ -1228,7 +1263,7 @@ public sealed class MainWindow : Window, IShell
         if (_playback.Active) await _playback.Stop(!_atHome);
         if (_closing || turn != _turn || !_connected) return null;
         if (_web.App is not null) { _atHome = false; ShowPlex(); }
-        if (_atHome || _stack.Peek() is not SearchScreen) Open(new SearchScreen(this));
+        if (_atHome || _stack.Peek() is not SearchScreen) Open(new SearchScreen(this, false));
         ((SearchScreen)_stack.Peek()).Search(words);
         return null;
     }

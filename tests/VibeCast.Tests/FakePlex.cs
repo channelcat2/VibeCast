@@ -86,7 +86,7 @@ public sealed class FakePlex : IDisposable
                 return;
             case "/hubs/search":
                 Container(c, new { size = 3, Hub = q["query"] == "nothing" ? [] : new object[] {
-                    new { title = "Movies", hubIdentifier = "movie", Metadata = Enumerable.Range(20, 5).Select(i => Movie(i)).ToArray() },
+                    new { title = "Movies", hubIdentifier = "movie", Metadata = q["query"]!.Contains("dune") ? [Dune()] : Enumerable.Range(20, 5).Select(i => Movie(i)).ToArray() },
                     new { title = "Actors", hubIdentifier = "actor", Directory = new[] { new { key = "/x", title = "Somebody" } } },
                     new { title = "Shows", hubIdentifier = "show", Metadata = new[] { Show() } } } });
                 return;
@@ -133,6 +133,13 @@ public sealed class FakePlex : IDisposable
 
     private static object User(string id, string? token = null) =>
         new { id = id[1] - '0', uuid = id, title = id == "u1" ? "Alex" : id == "u2" ? "Sam" : "Robin", thumb = "", @protected = id == "u3", admin = id == "u1", authToken = token };
+
+    /// <summary>A film that is also in the catalogue of the services, as the search of the home page finds it.</summary>
+    private static object Dune() => new
+    {
+        ratingKey = "20", key = "/library/metadata/20", type = "movie", title = "Dune", year = 2021, thumb = "/library/metadata/20/thumb/1", art = "/library/metadata/20/art/1",
+        duration = 9_300_000, Guid = new[] { new { id = "tmdb://438631" } },
+    };
 
     private static object Movie(int i, long offset = 0) => new
     {

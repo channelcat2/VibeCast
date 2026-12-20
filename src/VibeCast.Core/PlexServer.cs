@@ -43,7 +43,7 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
     /// <summary>Films, series and episodes that fit these words, in groups, the best group first.</summary>
     public async Task<List<PlexHub>> SearchAsync(string words, CancellationToken ct = default)
     {
-        var hubs = (await Get($"/hubs/search?query={E(words)}&limit=30&excludeFields=summary", ct).ConfigureAwait(false)).Hub ?? [];
+        var hubs = (await Get($"/hubs/search?query={E(words)}&limit=30&excludeFields=summary&includeGuids=1", ct).ConfigureAwait(false)).Hub ?? [];
         foreach (var h in hubs) h.Metadata = h.Metadata?.Where(m => m.Type is "movie" or "show" or "episode").ToList();
         return hubs.Where(h => h.Metadata is { Count: > 0 }).ToList();
     }

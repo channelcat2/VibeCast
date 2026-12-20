@@ -98,10 +98,11 @@ public sealed class Showcase : Canvas
             Ui.Animate(_meta, OpacityProperty, 1, 260, 0);
             ShowArt(item, item.Art ?? item.Thumb, turn);
         }
-        if (item.Found is { } found)
+        if (item.Found is not null || item.Catalog is not null || item.Web is not null)
         {
             // All there is to know came with it, and there is no file to preview.
-            if (_summary.Text != found.Overview) { _summary.Text = found.Overview; Ui.Animate(_summary, OpacityProperty, 1, 260, 0); }
+            var about = item.Found?.Overview ?? item.Summary ?? item.Tagline ?? "";
+            if (_summary.Text != about) { _summary.Text = about; Ui.Animate(_summary, OpacityProperty, 1, 260, 0); }
             return;
         }
         if (!IsVisible) return; // Loaded behind another page. Shown again when this one comes back.
