@@ -76,8 +76,6 @@
     .button.main svg { width: 32px; height: 32px }
     .button.solid svg { fill: currentColor; stroke: none }
     .button.gap { margin-left: 22px }
-    .button b { position: absolute; left: 0; right: 0; top: 50%; margin-top: -7px; font-size: 9.5px; line-height: 14px; font-weight: 700; text-align: center }
-    .button.seek svg { width: 34px; height: 34px }
     .button.dots svg { stroke-width: 3.6 }
     .tip { position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%) scale(.87); transform-origin: 50% 0; font-size: 18px; font-weight: 600; white-space: nowrap; color: #f3f4f6; opacity: 0; transition: opacity .15s; pointer-events: none; text-shadow: 0 1px 6px #000 }
     .button.on .tip { opacity: 1 }
@@ -167,7 +165,6 @@
     chapters: 'M4 6h.01M8.5 6H20M4 12h.01M8.5 12H20M4 18h.01M8.5 18H20',
     next: 'M5 5l9 7l-9 7zM18.5 5v14', restart: 'M6 5v14M19 5.5l-9.5 6.5l9.5 6.5z',
     play: 'M8 4.5v15l12-7.5z', pause: 'M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z',
-    back: 'M4.6 15A8 8 0 1 0 6 6.3M5.5 2.5v4.2h4.2', ahead: 'M19.4 15A8 8 0 1 1 18 6.3M18.5 2.5v4.2h-4.2',
     more: 'M5 12h.01M12 12h.01M19 12h.01',
     settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6',
     like: 'M7 11v9H4v-9zM7 11l4-8c2 0 2.500 1.500 2 3l-.5 3H19l1.500 2l-2 8l-1.500 1H7',
@@ -199,12 +196,17 @@
           if (!chapters.some(o => o.at === at)) chapters.push({ at, title: text(c.title) });
         });
       }
-      let comments;
+      let comments, said = '';
       each(n.contents, 'itemSectionRenderer', s => { if (s.sectionIdentifier === 'comment-item-section') comments = find(s, 'continuationCommand')?.token; });
+      // How many comments, from the heading of YouTube's own comments panel, so the button can say it before they load.
+      for (const e of n.engagementPanels || []) {
+        const p = e.engagementPanelSectionListRenderer;
+        if (p?.panelIdentifier === 'engagement-panel-comments-section' || p?.targetId === 'engagement-panel-comments-section') said = text(p.header?.engagementPanelTitleHeaderRenderer?.contextualInfo);
+      }
       return f.info = {
         title: text(a?.title), views: text(a?.viewCount?.videoViewCountRenderer?.viewCount), date: text(a?.dateText), rated: /\d/.test(likes) ? likes : '', likes: /\d/.test(likes) ? likes + ' likes' : '',
         channel: text(o?.title), picture: o?.thumbnail?.thumbnails?.at(-1)?.url, subscribers: text(o?.subscriberCountText),
-        words: b?.attributedDescription?.content || text(b?.description), chapters: chapters.length > 1 ? chapters.sort((x, y) => x.at - y.at) : [], comments,
+        words: b?.attributedDescription?.content || text(b?.description), chapters: chapters.length > 1 ? chapters.sort((x, y) => x.at - y.at) : [], comments, said: /\d/.test(said) ? said : '',
         next: read(n.contents?.twoColumnWatchNextResults?.secondaryResults || {}).items.filter(v => v.id !== f.id),
       };
     }).catch(e => { f.load = null; throw e; });
@@ -324,17 +326,16 @@
     under.append(e);
     return b;
   }
-  // Most used first, in the way Google TV lays out its player: play, a step back and ahead, subtitles, settings, then the rest.
+  // Most used first: play, the comments one press away, subtitles, settings, then the rest. Left and Right on the film already step back and ahead.
   addButton('play', 'Pause', togglePlay, 'main solid');
-  addButton('back', 'Back 10 seconds', () => seekBy(-1), 'seek', el('b', '', '10'));
-  addButton('ahead', 'Ahead 10 seconds', () => seekBy(1), 'seek', el('b', '', '10'));
+  addButton('comments', 'Comments', () => openPanel('comments'));
   addButton('subtitles', 'Subtitles', toggleSubtitles);
   addButton('settings', 'Quality, speed and subtitles', () => openPanel('settings'));
   addButton('like', 'Like', () => rate('like'), 'rate');
   addButton('next', 'Up next', () => openPanel('next'));
   addButton('dislike', 'Dislike', () => rate('dislike'), 'rate gap');
   addButton('restart', 'Start over', () => restart());
-  addButton('more', 'Description, comments and chapters', () => openPanel('about'), 'dots');
+  addButton('more', 'Description and chapters', () => openPanel('about'), 'dots');
   under.append(time);
   const has = id => id === 'restart' ? !isLive() : id !== 'chapters' || !!current?.info?.chapters.length;
   const shown = () => buttons.filter(b => has(b.id));
@@ -426,6 +427,7 @@
     s.e.classList.toggle('off', !any);
     for (const b of buttons) if (b.id === 'like' || b.id === 'dislike') b.e.classList.toggle('lit', rated(b.id));
     button('like').label.textContent = i?.rated ? `Like · ${i.rated}` : 'Like';
+    button('comments').label.textContent = i?.said ? `Comments · ${i.said}` : 'Comments';
     if (mode === 'panel') placeFilm();
     paintTime();
   }
