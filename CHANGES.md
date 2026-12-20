@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.53
 - Crunchyroll episodes start about half a second sooner, now in about 2 seconds
 - Crunchyroll's player bar has an Audio button that swaps between Japanese and English, carrying on at the same spot
 - Crunchyroll's player bar has a Subtitles button that turns them on or off
