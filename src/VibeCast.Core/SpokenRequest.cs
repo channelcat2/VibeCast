@@ -8,7 +8,8 @@ public enum SpokenKind { Nothing, Search, Open, Home, Back, Play, Pause, Stop, N
 public sealed partial record SpokenRequest(SpokenKind Kind, string Words = "", string? App = null)
 {
     private static readonly (string Id, string Names)[] Apps =
-        [("youtube", "you ?tube"), ("netflix", "net ?fli(?:x|cks)"), ("crunchyroll", "crunchy ?rolls?"), ("twitch", "twitch"), ("plex", "plex|flex|plecks")];
+        [("youtube", "you ?tube"), ("netflix", "net ?fli(?:x|cks)"), ("crunchyroll", "crunchy ?rolls?"), ("twitch", "twitch"),
+         ("disney", "disney(?: ?(?:\\+|plus))?"), ("hulu", "hulu|who lou"), ("max", "(?:hbo|h b o)(?: ?max)?"), ("prime", "(?:amazon )?prime(?: video)?"), ("plex", "plex|flex|plecks")];
 
     /// <summary>Sorts a sentence into a command or a search. Only a whole sentence is a command, so films called "Home" or "Play Misty for Me" can be found.</summary>
     public static SpokenRequest Read(string? heard)

@@ -34,6 +34,11 @@
     <EmbeddedResource Include="twitch.js" LogicalName="twitch.js" />
     <EmbeddedResource Include="crunchyroll.js" LogicalName="crunchyroll.js" />
     <EmbeddedResource Include="netflix.js" LogicalName="netflix.js" />
+    <EmbeddedResource Include="shelves.js" LogicalName="shelves.js" />
+    <EmbeddedResource Include="disney.js" LogicalName="disney.js" />
+    <EmbeddedResource Include="hulu.js" LogicalName="hulu.js" />
+    <EmbeddedResource Include="max.js" LogicalName="max.js" />
+    <EmbeddedResource Include="prime.js" LogicalName="prime.js" />
     <EmbeddedResource Include="preview.html" LogicalName="preview.html" />
     <ProjectReference Include="..\VibeCast.Core\VibeCast.Core.csproj" />
     <!-- Not a library: the program that fills the screen during an update. Goes beside VibeCast.exe. -->

@@ -24,12 +24,18 @@
   addEventListener('pointermove', e => { if (e.isTrusted && still) send('pointer', { what: 'move' }); }, { capture: true, passive: true });
 
   // The player's own buttons, for the services that have a page around the player.
-  const fullscreenButton = '.ytp-fullscreen-button, [data-a-target="player-fullscreen-button"], [data-testid="fullscreen-button"], [data-testid="vilos-fullscreen_button"]';
-  const skipButton = '.ytp-skip-ad-button, .ytp-ad-skip-button-modern, [data-uia^="player-skip"], [data-uia^="next-episode-seamless"], [data-testid="skipButton"], [data-testid="skipIntroIcon"]';
+  const fullscreenButton = '.ytp-fullscreen-button, [data-a-target="player-fullscreen-button"], [data-testid="fullscreen-button"], [data-testid="vilos-fullscreen_button"], '
+    + 'button[aria-label="Full screen" i], button[aria-label="Fullscreen" i], button[aria-label="Enter full screen" i], button[aria-label="Enter fullscreen" i], .fullscreen-icon, [data-testid="player-ux-fullscreen-button"], [class*="atvwebplayersdk-fullscreen-button"]';
+  const skipButton = '.ytp-skip-ad-button, .ytp-ad-skip-button-modern, [data-uia^="player-skip"], [data-uia^="next-episode-seamless"], [data-testid="skipButton"], [data-testid="skipIntroIcon"], '
+    + '.skip__button, [data-testid="player-ux-skip-button"], [class*="atvwebplayersdk-skipelement-button"], .SkipButton, [aria-label^="Skip intro" i], [aria-label^="Skip recap" i], [aria-label^="Skip credits" i]';
   const watchPage = () =>
     /youtube\.com$/.test(location.hostname) ? location.pathname === '/watch' || location.pathname.startsWith('/live/')
     : /twitch\.tv$/.test(location.hostname) ? !!document.querySelector(fullscreenButton) && /^\/(videos\/\d+|[^/]+)\/?$/.test(location.pathname) && !/^\/(directory|search|settings)/.test(location.pathname)
     : /crunchyroll\.com$/.test(location.hostname) ? /\/watch\//.test(location.pathname)
+    : /disneyplus\.com$/.test(location.hostname) ? /\/(video|play)\//.test(location.pathname)
+    : /hulu\.com$/.test(location.hostname) ? /^\/watch\//.test(location.pathname)
+    : /(hbo)?max\.com$/.test(location.hostname) ? /^\/video\/watch\//.test(location.pathname)
+    : /primevideo\.com$/.test(location.hostname) ? !!document.querySelector('#dv-web-player video, [class*="webPlayerSDKContainer"] video')
     : false;
 
   const selector = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [contenteditable=true], [role=button], [role=link], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=tab], [role=option], [role=slider], [tabindex]:not([tabindex="-1"]), iframe';
@@ -371,7 +377,10 @@
 
   // ---- Signing in ----
 
-  const signInPage = () => top && (/^(sso\.crunchyroll|accounts\.google)\.com$/.test(location.hostname) || (/(^|\.)(netflix\.com|twitch\.tv)$/.test(location.hostname) && /\/login\b/i.test(location.pathname)));
+  const signInPage = () => top && (/^(sso\.crunchyroll|accounts\.google|auth\.(hbo)?max|auth\.hulu)\.com$/.test(location.hostname)
+    || (/(^|\.)(netflix\.com|twitch\.tv)$/.test(location.hostname) && /\/login\b/i.test(location.pathname))
+    || (/(^|\.)(disneyplus\.com|hulu\.com|(hbo)?max\.com)$/.test(location.hostname) && /\/(identity|login|sign-?in|enter-password|enter-email|welcome)\b/i.test(location.pathname))
+    || (/(^|\.)amazon\.[a-z.]+$/.test(location.hostname) && /\/ap\/(signin|mfa|cvf)/.test(location.pathname)));
   /** What a field wants, so the on-screen keyboard can offer the right keys. */
   function kindOf(e) {
     if (!signInPage() || e?.tagName !== 'INPUT') return '';
@@ -427,6 +436,8 @@
     /** Shows the player's own buttons and chooses the first one. */
     controls() { remote = true; openControls(); firstControl(); },
     controlsOpen,
+    /** Puts the highlight on something the page offers first, such as Play on the page of a title. */
+    choose(e) { if (!e?.isConnected) return; remote = true; focus(e); },
     /** Text from the on-screen keyboard is complete. True when this has already sent it. */
     typed() {
       typed = true;

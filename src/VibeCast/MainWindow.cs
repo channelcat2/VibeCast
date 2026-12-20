@@ -1359,7 +1359,7 @@ public sealed class MainWindow : Window, IShell
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D0 and <= Key.D5)
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D0 and <= Key.D9 && (e.Key - Key.D2) < WebApp.All.Length)
         {
             e.Handled = true;
             if (e.IsRepeat) return;

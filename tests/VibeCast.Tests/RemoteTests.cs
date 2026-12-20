@@ -211,6 +211,7 @@ public class SpokenRequestTests
 {
     [Theory]
     [InlineData("Open YouTube.", "youtube")] [InlineData("netflix", "netflix")] [InlineData("Go to Plex", "plex")] [InlineData("Start Crunchy Roll, please.", "crunchyroll")]
+    [InlineData("Open Disney Plus", "disney")] [InlineData("Disney+", "disney")] [InlineData("Hulu.", "hulu")] [InlineData("Open HBO Max", "max")] [InlineData("Amazon Prime Video", "prime")] [InlineData("prime video", "prime")]
     public void Apps_open(string heard, string app) => Assert.Equal(new(SpokenKind.Open, "", app), SpokenRequest.Read(heard));
 
     [Theory]
@@ -221,6 +222,6 @@ public class SpokenRequestTests
     [Theory]
     [InlineData("The Matrix.", "The Matrix", null)] [InlineData("Search for cooking videos on YouTube.", "cooking videos", "youtube")] [InlineData("Search YouTube for lo-fi beats", "lo-fi beats", "youtube")]
     [InlineData("Home Alone", "Home Alone", null)] [InlineData("Play Misty for Me", "Play Misty for Me", null)] [InlineData("Find Nemo in Plex", "Nemo", "plex")] [InlineData("Lost in Space", "Lost in Space", null)]
-    [InlineData("Dune, please.", "Dune", null)]
+    [InlineData("Dune, please.", "Dune", null)] [InlineData("Mad Max", "Mad Max", null)] [InlineData("The Mandalorian on Disney Plus", "The Mandalorian", "disney")]
     public void Everything_else_is_a_search(string heard, string words, string? app) => Assert.Equal(new(SpokenKind.Search, words, app), SpokenRequest.Read(heard));
 }

@@ -274,6 +274,10 @@ internal sealed class OptionsPage : Screen
             Switch(apps, MenuIcons.Rows, "Simple Crunchyroll", "Shows Crunchyroll as rows of large pictures, with a description of the highlighted series. Off shows Crunchyroll's own website.",
                 () => s.SimpleCrunchyroll, v => s.SimpleCrunchyroll = v),
             Switch(apps, MenuIcons.Rows, "Simple Twitch", "Shows Twitch as rows of large pictures, with a preview of the highlighted stream. Off shows Twitch's own website.", () => s.SimpleTwitch, v => s.SimpleTwitch = v),
+            Switch(apps, MenuIcons.Rows, "Simple Disney+", "Shows Disney+ as rows of large pictures, read from your Disney+ home page. Off shows Disney+'s own website.", () => s.SimpleDisney, v => s.SimpleDisney = v),
+            Switch(apps, MenuIcons.Rows, "Simple Hulu", "Shows Hulu as rows of large pictures, read from your Hulu home page. Off shows Hulu's own website.", () => s.SimpleHulu, v => s.SimpleHulu = v),
+            Switch(apps, MenuIcons.Rows, "Simple HBO Max", "Shows HBO Max as rows of large pictures, read from your HBO Max home page. Off shows HBO Max's own website.", () => s.SimpleMax, v => s.SimpleMax = v),
+            Switch(apps, MenuIcons.Rows, "Simple Prime Video", "Shows Prime Video as rows of large pictures, read from its home page. Off shows Prime Video's own website.", () => s.SimplePrime, v => s.SimplePrime = v),
             new(apps, MenuIcons.Mail, "Sign-in email", () => "The address you last signed in with, offered as one button when you sign in to another service. It stays on this PC, encrypted. Passwords are never kept. Choose it to forget the address.")
                 { Value = () => Settings.Unprotect(s.ProtectedEmail) ?? "None yet", Do = Saved(() => s.ProtectedEmail = null) },
 

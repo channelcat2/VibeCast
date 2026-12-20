@@ -22,6 +22,10 @@ public sealed record WebApp(string Id, string Name, string Home, string Search, 
         new("netflix", "Netflix", "https://www.netflix.com/browse", "https://www.netflix.com/search?q=", true, HasAtmos: true),
         new("crunchyroll", "Crunchyroll", "https://www.crunchyroll.com/", "https://www.crunchyroll.com/search?q="),
         new("twitch", "Twitch", "https://www.twitch.tv/", "https://www.twitch.tv/search?term="),
+        new("disney", "Disney+", "https://www.disneyplus.com/home", "https://www.disneyplus.com/search?q=", true),
+        new("hulu", "Hulu", "https://www.hulu.com/hub/home", "https://www.hulu.com/search?q=", true),
+        new("max", "HBO Max", "https://play.hbomax.com/", "https://play.hbomax.com/search?q=", true),
+        new("prime", "Prime Video", "https://www.primevideo.com/storefront", "https://www.primevideo.com/search?phrase=", true),
     ];
 }
 
@@ -373,7 +377,7 @@ public sealed class WebHost : Grid
 
     private async Task AddScreen(CoreWebView2 core, string id)
     {
-        var script = id == "youtube" ? YouTube : $"(() => {{\n{Read("common.js")}\n{Read("tv.js")}\n{Read(id + ".js")}\n}})();";
+        var script = id == "youtube" ? YouTube : $"(() => {{\n{Read("common.js")}\n{Read("tv.js")}\n{Read("shelves.js")}\n{Read(id + ".js")}\n}})();";
         _screens[id] = await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.__vibecastSimple = {(_fullSites.Contains(id) ? "false" : "true")};\n{script}");
     }
 

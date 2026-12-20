@@ -6,7 +6,7 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>What a button of a Bluetooth remote can be set to do. The numbers are saved.</summary>
-public enum ButtonAction { Nothing = 0, Home = 1, Plex = 2, YouTube = 3, Netflix = 4, Crunchyroll = 5, Twitch = 6, Apps = 7, PlayPause = 8, ScreenOff = 9, Sleep = 10, Exit = 11 }
+public enum ButtonAction { Nothing = 0, Home = 1, Plex = 2, YouTube = 3, Netflix = 4, Crunchyroll = 5, Twitch = 6, Apps = 7, PlayPause = 8, ScreenOff = 9, Sleep = 10, Exit = 11, Disney = 12, Hulu = 13, Max = 14, Prime = 15 }
 
 /// <summary>Turns the buttons of a Bluetooth remote into what VibeCast does: moves, apps, volume and the screen.</summary>
 public sealed class RemoteActions
@@ -14,6 +14,7 @@ public sealed class RemoteActions
     public static readonly List<(ButtonAction Do, string Name)> Choices =
     [
         (ButtonAction.YouTube, "Open YouTube"), (ButtonAction.Netflix, "Open Netflix"), (ButtonAction.Plex, "Open Plex"), (ButtonAction.Crunchyroll, "Open Crunchyroll"), (ButtonAction.Twitch, "Open Twitch"),
+        (ButtonAction.Disney, "Open Disney+"), (ButtonAction.Hulu, "Open Hulu"), (ButtonAction.Max, "Open HBO Max"), (ButtonAction.Prime, "Open Prime Video"),
         (ButtonAction.Home, "VibeCast home"), (ButtonAction.Apps, "Menu with all apps"), (ButtonAction.PlayPause, "Play or pause"),
         (ButtonAction.ScreenOff, "Screen off"), (ButtonAction.Sleep, "PC to sleep"), (ButtonAction.Exit, "Exit VibeCast"), (ButtonAction.Nothing, "Nothing"),
     ];
@@ -113,7 +114,8 @@ public sealed class RemoteActions
         {
             case ButtonAction.Home: _window.GoHome(); break;
             case ButtonAction.Plex: _window.SwitchTo(null); break;
-            case ButtonAction.YouTube or ButtonAction.Netflix or ButtonAction.Crunchyroll or ButtonAction.Twitch: _window.SwitchTo(WebApp.All.First(a => a.Name == action.ToString())); break;
+            case ButtonAction.YouTube or ButtonAction.Netflix or ButtonAction.Crunchyroll or ButtonAction.Twitch or ButtonAction.Disney or ButtonAction.Hulu or ButtonAction.Max or ButtonAction.Prime:
+                _window.SwitchTo(WebApp.All.First(a => a.Id == action.ToString().ToLowerInvariant())); break;
             case ButtonAction.Apps: _window.Dispatch(Nav.Escape); break;
             case ButtonAction.PlayPause: _window.Dispatch(Nav.PlayPause); break;
             case ButtonAction.ScreenOff: Darken(); break;

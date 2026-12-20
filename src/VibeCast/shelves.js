@@ -1,0 +1,195 @@
+// For services whose catalogue is only known to their own pages: reads the rows of pictures that the page underneath has drawn, so the
+// living-room screen can show them. It reads what any such page has, a heading over a line of linked pictures, so it is not tied to how
+// a service writes its page, and it lets the page go on loading rows (by scrolling it, unseen) while the person looks at the first ones.
+function vibecastShelves({ titles, skip, clean = s => s, picture }) {
+  const words = s => (s || '').replace(/\s+/g, ' ').trim();
+  const roots = (scope = document) => { const found = [scope]; for (const e of scope.querySelectorAll('*')) if (e.shadowRoot) found.push(...roots(e.shadowRoot)); return found; };
+  const links = () => roots().flatMap(r => [...r.querySelectorAll('a[href]')]).filter(a => titles.test(new URL(a.href, location.href).pathname) && !skip?.(a));
+  const keyOf = a => { const u = new URL(a.href, location.href); return u.pathname.replace(/\/$/, ''); };
+  const imageOf = e => {
+    let best = null, size = 0;
+    for (const i of [e, ...e.querySelectorAll('img, picture source, [style*="background-image"]')]) {
+      let src = i.tagName === 'IMG' ? i.currentSrc || i.src : i.tagName === 'SOURCE' ? i.srcset?.split(',').at(-1)?.trim().split(' ')[0] : i.style?.backgroundImage?.match(/url\(["']?([^"')]+)/)?.[1];
+      if (!src || src.startsWith('data:')) continue;
+      const r = i.getBoundingClientRect(), s = i.tagName === 'SOURCE' ? 1 : r.width * r.height || i.naturalWidth * i.naturalHeight || 1;
+      if (s >= size) [best, size] = [{ src, tall: r.height > r.width * 1.2, alt: i.alt }, s];
+    }
+    return best && { ...best, src: picture ? picture(best.src) : best.src };
+  };
+  const heading = 'h1, h2, h3, h4, h5, [role=heading]';
+  /** The box of one title: the largest thing around the link that holds no other title. */
+  function cardOf(a, key) {
+    let c = a;
+    while (c.parentElement && c.parentElement !== document.body) {
+      const up = c.parentElement, inside = [...up.querySelectorAll('a[href]')].filter(o => titles.test(new URL(o.href, location.href).pathname) && keyOf(o) !== key);
+      if (inside.length) break;
+      c = up;
+    }
+    return c;
+  }
+  /** The name over a line: the nearest heading before it, or in it, that is not inside one of its cards. */
+  function nameOf(shelf, cards) {
+    const before = h => shelf.contains(h) || !!(h.compareDocumentPosition(shelf) & Node.DOCUMENT_POSITION_FOLLOWING);
+    for (let s = shelf; s && s !== document.body; s = s.parentElement) {
+      const own = [...s.querySelectorAll(heading)].filter(h => before(h) && !cards.some(c => c.contains(h)) && words(h.innerText).length > 1).at(-1);
+      if (own) return words(own.innerText);
+      const label = s.getAttribute('aria-label');
+      if (label && words(label).length > 2 && !/^(carousel|list|slider)$/i.test(label)) return words(label);
+      if (s.parentElement && [...s.parentElement.querySelectorAll('a[href]')].filter(o => titles.test(new URL(o.href, location.href).pathname)).length > cards.length * 3) break; // Already in the next line.
+    }
+    return '';
+  }
+
+  /** Every line of titles on the page, top to bottom: { name, items }. */
+  function read() {
+    const seen = new Map();
+    for (const a of links()) {
+      const key = keyOf(a);
+      const card = cardOf(a, key), img = imageOf(card) || imageOf(a);
+      if (!img) continue;
+      const known = seen.get(card);
+      if (!known) seen.set(card, { a, key, card, img });
+    }
+    // A line is the closest box around a card that holds two or more of them.
+    const lines = new Map();
+    for (const c of seen.values()) {
+      let s = c.card.parentElement;
+      while (s && s !== document.body && [...seen.keys()].filter(k => s.contains(k)).length < 2) s = s.parentElement;
+      if (!s || s === document.body) continue;
+      if (!lines.has(s)) lines.set(s, []);
+      lines.get(s).push(c);
+    }
+    const rows = [];
+    for (const [shelf, cards] of lines) {
+      const known = new Set(), items = [];
+      for (const c of cards) {
+        if (known.has(c.key)) continue;
+        known.add(c.key);
+        const named = c.card.querySelector(heading), label = c.a.getAttribute('aria-label') || c.card.getAttribute('aria-label');
+        const title = clean(words(named?.innerText) || words(label) || words(c.img.alt) || words(c.a.innerText).split(' · ')[0]);
+        if (!title) continue;
+        const r = c.card.getBoundingClientRect();
+        items.push({ id: c.key, title, image: c.img.src, wide: c.img.tall ? '' : c.img.src, tall: c.img.tall, url: c.a.href, x: r.left, link: c.a });
+      }
+      // One picture alone, or the numbered slides of a banner, is not a row to choose from.
+      if (items.length > 1) rows.push({ name: nameOf(shelf, cards.map(c => c.card)), items, y: shelf.getBoundingClientRect().top + scrollY, shelf });
+    }
+    return rows.sort((a, b) => a.y - b.y);
+  }
+
+  // The page loads its lines as they come into view. It is scrolled along underneath, unseen, a screen at a time.
+  let grown = 0, scrolling = false;
+  async function grow(times = 8) {
+    if (scrolling) return;
+    scrolling = true;
+    try {
+      const box = [document.scrollingElement, ...document.querySelectorAll('main, [role=main], #root > div, #app > div')].find(e => e && e.scrollHeight > e.clientHeight + 200) || document.scrollingElement;
+      for (let i = 0; i < times; i++) {
+        box.scrollTop += innerHeight * 1.5;
+        grown++;
+        await new Promise(r => setTimeout(r, 450));
+      }
+    } finally { scrolling = false; }
+  }
+
+  /** Waits until the page has drawn some lines, at most a while. */
+  async function ready(ms = 15000) {
+    for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 250))) if (read().length) return true;
+    return false;
+  }
+
+  /** Rows for the living-room screen: as many as asked, each one read when its turn comes. */
+  function rows(add, count = 24) {
+    let known = null;
+    // Lines already read keep their place, also when the page drops them again as it scrolls on.
+    const take = () => {
+      for (const r of read()) {
+        const same = known.find(k => k.shelf === r.shelf || (k.name === r.name && k.items[0]?.id === r.items[0]?.id));
+        if (same) { if (r.items.length > same.items.length) same.items = r.items; same.shelf = r.shelf; } else known.push(r);
+      }
+      return known;
+    };
+    const now = async () => {
+      if (!known) { await ready(); known = []; take(); grow(); }
+      return known;
+    };
+    for (let i = 0; i < count; i++) add(`#${i + 1}`, async () => {
+      let all = await now();
+      // Further lines arrive while the page is scrolled underneath.
+      for (let t = 0; t < 20 && !all[i] && (scrolling || grown < 40); t++) { if (!scrolling) grow(4); await new Promise(r => setTimeout(r, 400)); all = take(); }
+      const r = all[i];
+      return r ? { name: !r.name || /^(title|slide|item) (number )?\d+/i.test(r.name) ? (i ? 'More' : 'Featured') : r.name, items: r.items.map(({ x, link, ...v }) => v) } : { items: [] };
+    });
+  }
+
+  return { read, rows, ready, grow, imageOf };
+}
+
+/**
+ * The living-room screen for a service whose rows are read from its own home page (see vibecastShelves). Its titles open on the service's own
+ * page of that title, chosen with the remote, with Play already chosen, and the film plays in the service's own player, under the same bar
+ * of buttons as the other services. "s" says where things are on that site:
+ * { name, accent, home: path test, titles: path test of a title's page, film: path test of a playing film, signInUrl, search(words),
+ *   logo(), account: [[id, name, icon, address]], who(), picture(url), clean(title), closePlayer() }
+ */
+function vibecastShelfScreen(s) {
+  const shelves = vibecastShelves({ titles: s.titles, picture: s.picture, clean: s.clean });
+  const area = v => { const r = v.getBoundingClientRect(); return r.width * r.height; };
+  const film = () => [...document.querySelectorAll('video')].filter(v => v.readyState > 0 || v.currentSrc).sort((a, b) => area(b) - area(a))[0] || null;
+  const isFilm = path => !!s.film?.(path);
+  const words = t => (t || '').replace(/\s+/g, ' ').trim();
+  // A home page that shows no titles, but a sign-in or a welcome, belongs to the site itself.
+  let gaveUp = '';
+  const asks = () => !!document.querySelector('input[type=password], input[type=email], input[autocomplete=username]');
+  const isHome = path => s.home(path) && gaveUp !== path;
+
+  // The page that lists a title: Play is chosen at once, so OK starts it.
+  function choosePlay(tries = 30) {
+    if (isFilm(location.pathname) || s.home(location.pathname) || film()?.currentTime > 0) return;
+    const seen = b => { const r = b.getBoundingClientRect(); return r.width > 20 && r.height > 20 && r.top >= 0 && r.bottom <= innerHeight; };
+    const play = [...document.querySelectorAll('button, a[href], [role=button]')].filter(seen)
+      .find(b => /^(play|resume|continue|watch|start|restart|play episode|play movie|watch now|continue watching)\b/i.test(words(b.innerText || b.getAttribute('aria-label'))));
+    if (play) window.__vibecast?.choose?.(play);
+    else if (tries > 0) setTimeout(choosePlay, 200, tries - 1);
+  }
+
+  const screen = vibecastScreen({
+    name: s.name, accent: s.accent, sameDocument: true,
+    isHome,
+    menu: [],
+    logo: s.logo,
+    signedIn: () => !gaveUp && (s.signedIn?.() ?? true),
+    account: { who: s.who || (async () => ({})), menu: s.account || [] },
+    get signInUrl() { return typeof s.signInUrl === 'function' ? s.signInUrl() : s.signInUrl; },
+    searchUrl: s.search,
+    rows(name, arg, { add }) {
+      if (name !== 'home') return;
+      shelves.rows(add);
+      // Nothing to show: the site's own page takes over, for its sign-in or its profiles.
+      shelves.ready(20000).then(found => {
+        if (found || !s.home(location.pathname)) return;
+        gaveUp = location.pathname;
+        screen.check();
+      });
+    },
+    /** Lets the site open the title itself, as a click would, so its own page is there at once. */
+    go(url) {
+      const want = new URL(url, location.href).pathname.replace(/\/$/, '');
+      const link = [...document.querySelectorAll('a[href]')].find(a => a.isConnected && new URL(a.href, location.href).pathname.replace(/\/$/, '') === want);
+      if (link) link.click(); else location.assign(url);
+      choosePlay();
+    },
+    film,
+    isFilm,
+    /** The title's own page, or a question of the site such as a sign-in, rather than a film. */
+    blocked: () => !isFilm(location.pathname) && !(film()?.currentTime > 0) || asks(),
+    about: () => ({ title: s.title?.() || words(document.title.replace(s.titleEnd || / [|\-–] .*$/, '')), by: s.name }),
+    buttons: () => [],
+  });
+  if (!s.home(location.pathname)) addEventListener('load', () => choosePlay());
+  // Back to the home page from a film or a title: forget that the home page was given up, in case the person has signed in meanwhile.
+  window.navigation?.addEventListener('currententrychange', () => { if (gaveUp && gaveUp !== location.pathname) gaveUp = ''; if (!s.home(location.pathname)) choosePlay(); });
+  // Back in a player that lies over the page of its title closes the player, and leaves the page.
+  addEventListener('vibecast', e => { if (e.detail === 'back' && !e.defaultPrevented && s.closePlayer?.()) e.preventDefault(); });
+  return screen;
+}

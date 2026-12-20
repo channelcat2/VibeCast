@@ -6,6 +6,11 @@ The app shows this list when a new version is ready, after an update, and under 
 - Search at the top of the home page finds films, series and YouTube videos together, typed with the remote or a keyboard
 - A film or series in the search shows its description and every service it's on, with Plex first when it's in your library
 - Where a service charges to rent or buy, its price shows. Choose a service to watch there: Netflix and YouTube open in VibeCast
+- Disney+, Hulu, HBO Max and Prime Video are on the home page, beside the other apps, and in the Esc menu
+- They open on the same simple TV screen: the rows of their own home page as large pictures, made for the remote
+- OK on a title opens its page with Play already chosen. Films fill the screen, and Back returns to the rows
+- More apps than fit on the home page slide along as you move right. Ctrl+6 to Ctrl+9 open the new ones
+- Remote buttons and voice can open Disney+, Hulu, HBO Max and Prime Video too
 
 ## 0.1.51
 - Netflix goes straight into the profile you watched last time instead of asking who's watching; switch from the side menu
