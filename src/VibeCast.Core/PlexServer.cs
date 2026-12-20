@@ -101,6 +101,10 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
     public async Task<PlexItem?> GetItemAsync(string ratingKey, CancellationToken ct = default) =>
         (await Get($"/library/metadata/{E(ratingKey)}?includeMarkers=1&includeGuids=1", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault();
 
+    /// <summary>The titles of this server that are the one Plex knows by this name, such as "plex://movie/5d77…".</summary>
+    public async Task<List<PlexItem>> FindByGuidAsync(string guid, CancellationToken ct = default) =>
+        (await Get($"/library/all?guid={E(guid)}", ct).ConfigureAwait(false)).Metadata?.Where(i => i.Type is "movie" or "show").ToList() ?? [];
+
     /// <summary>Films and series like this one, as the server sees it.</summary>
     public async Task<List<PlexItem>> GetRelatedAsync(string ratingKey, CancellationToken ct = default) =>
         (await Get($"/library/metadata/{E(ratingKey)}/related?count=20&excludeFields=summary", ct).ConfigureAwait(false)).Hub?

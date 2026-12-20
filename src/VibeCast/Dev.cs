@@ -301,7 +301,9 @@ internal static class Dev
                             await Task.Delay(40);
                         }
                         break;
-                    case "found": w.Open(new FoundScreen(w, arg.Split(',')[0], int.Parse(arg.Split(',')[1]), null, false)); await Task.Delay(300); break;
+                    // found:movie,603 is a title of Reelhound by its TMDB number, found:movie,plex:5d77… one of Plex's catalog online.
+                    case "found": w.Open(arg.Split(',')[1] is var n && n.StartsWith("plex:") ? new FoundScreen(w, arg.Split(',')[0], 0, n[5..], null, false)
+                        : new FoundScreen(w, arg.Split(',')[0], int.Parse(n), null, null, false)); await Task.Delay(300); break;
                     case "pair":
                     {
                         // pair:127.0.0.1:30152,12345678 connects with the code, as the person would at the pad.

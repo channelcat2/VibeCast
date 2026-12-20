@@ -54,6 +54,7 @@ public sealed class MainWindow : Window, IShell
     public Settings Settings { get; } = Settings.Load();
     public Downloads? Downloads { get; private set; }
     public Catalog Catalog { get; } = new();
+    public PlexOnline Online { get; private set; } = null!;
     public WebShelf Shelf => _shelf;
     public PlexServer Server { get; private set; } = null!;
     public ImageLoader Images { get; private set; } = null!;
@@ -99,6 +100,7 @@ public sealed class MainWindow : Window, IShell
         FocusVisualStyle = null;
         UseLayoutRounding = true;
         _account = new PlexAccount(_http, Settings.ClientId);
+        Online = new PlexOnline(_http, Settings.ClientId, () => Token);
 #if DEBUG
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
@@ -129,7 +131,6 @@ public sealed class MainWindow : Window, IShell
         _home = new Launcher(this, a => SwitchTo(a), _shelf, p => SwitchTo(WebApp.All.First(a => a.Id == p.App), p)) { LayoutTransform = _scale };
         if (Settings is { DownloadsAddress: { } address, DownloadsPin: { } pin } && Settings.Unprotect(Settings.ProtectedDownloadsToken) is { } paired)
             Downloads = Follow(new Downloads(address, pin, paired));
-        _home.ShowDiscover(Downloads is not null);
         _notice = new UpdateNotice(RestartToUpdate, ShowChanges) { LayoutTransform = _scale };
         _changes = new ChangesPage { LayoutTransform = _scale };
         _opening = new Opening(this) { LayoutTransform = _scale, Visibility = Visibility.Collapsed };
@@ -982,7 +983,7 @@ public sealed class MainWindow : Window, IShell
     }
 
     public void FocusContent() => FocusBar(false);
-    /// <summary>The NAS can get a new address from the router. Plex finds its new one through plex.tv, and the bot is next to it.</summary>
+    /// <summary>The computer of the bot can get a new address from the router. Plex finds its new one through plex.tv, and the bot is next to it.</summary>
     private Downloads Follow(Downloads downloads)
     {
         downloads.Elsewhere = () => Downloads.HostOf(Settings.ServerUri);
@@ -1002,7 +1003,6 @@ public sealed class MainWindow : Window, IShell
         (Settings.DownloadsAddress, Settings.DownloadsPin, Settings.ProtectedDownloadsToken) =
             downloads is not null && token is not null ? (downloads.Address, downloads.Pin, Settings.Protect(token)) : (null, null, null);
         Settings.Save();
-        _home.ShowDiscover(Downloads is not null);
     }
 
     public void CloseScreen() => Back();

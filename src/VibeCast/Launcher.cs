@@ -560,22 +560,13 @@ public sealed class Launcher : Grid
         Move(_topChips.Children[^1], OpacityProperty, 1, 600, from: 0);
     }
     private Action? _update;
-    private bool _discover;
-
-    /// <summary>Discover is there only while VibeCast is connected to the request bot.</summary>
-    public void ShowDiscover(bool on)
-    {
-        if (_discover == on) return;
-        _discover = on;
-        BuildChips();
-    }
 
     private void BuildChips()
     {
         var at = _topChips.Children.Count > 0 ? ((Chip)_topChips.Children[_topChips.Index]).Label : null;
         _topChips.Clear();
         _topChips.Add("Search", () => _shell.Open(new SearchScreen(_shell, true)), 22);
-        if (_discover) _topChips.Add("Discover", () => _shell.Open(new DiscoverScreen(_shell)), 22);
+        _topChips.Add("Discover", () => _shell.Open(new DiscoverScreen(_shell)), 22);
         _topChips.Add("Settings", OpenSettings, 22);
         if (_update is not null) _topChips.Add("Update now", _update, 22).Current = true;
         _topChips.Focus(Math.Max(0, _topChips.Children.Cast<Chip>().ToList().FindIndex(c => c.Label == at)));

@@ -37,8 +37,10 @@ public interface IShell
     /// <summary>The app's own menu.</summary>
     void OpenMenu();
     List<(string Id, string Name)> AudioDevices();
-    /// <summary>The request bot on the NAS, or null when VibeCast is not connected to one.</summary>
+    /// <summary>Reelhound, the Discord bot for Overseerr, or null when VibeCast is not connected to one.</summary>
     Downloads? Downloads { get; }
+    /// <summary>Plex's catalog online, for Discover.</summary>
+    PlexOnline Online { get; }
     /// <summary>Connects to a bot that was paired with this token, or disconnects with null.</summary>
     void UseDownloads(Downloads? downloads, string? token = null);
     /// <summary>What was begun on YouTube and Netflix.</summary>

@@ -1,12 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Serialization;
 
 namespace VibeCast.Core;
 
-/// <summary>A film or series of the request bot, from TMDB through Overseerr. Type is "movie" or "tv".</summary>
+/// <summary>A film or series of Reelhound, from TMDB through Overseerr, or of Plex's catalog online. Type is "movie" or "tv".</summary>
 public sealed class FoundTitle
 {
     public string Type { get; set; } = "";
@@ -29,18 +31,35 @@ public sealed class FoundTitle
     public List<DownloadOption>? Options { get; set; }
     public DownloadProgress? Progress { get; set; }
 
+    // Set for a title of Plex's own catalog online, which needs no Reelhound.
+    /// <summary>Its number in Plex's catalog online, such as "5d7768d37a53e9001e6da007".</summary>
+    [JsonIgnore] public string? PlexId { get; set; }
+    /// <summary>Whole addresses of its pictures, instead of TMDB file names.</summary>
+    [JsonIgnore] public string? PosterUrl { get; set; }
+    [JsonIgnore] public string? BackdropUrl { get; set; }
+    /// <summary>Who rated it, such as "rottentomatoes://image.rating.upright".</summary>
+    [JsonIgnore] public string? RatingImage { get; set; }
+    /// <summary>Its first day out, such as "2026-12-23".</summary>
+    [JsonIgnore] public string? Released { get; set; }
+    /// <summary>Not a title but the way to connect Reelhound, in the rows of Discover.</summary>
+    [JsonIgnore] public bool IsLink => Type == "link";
+
+    /// <summary>The day it comes out, such as "Dec 23", while that is still to come.</summary>
+    [JsonIgnore] public string? Coming => DateTime.TryParseExact(Released, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+        && d.Date > DateTime.Today ? d.ToString(d.Year == DateTime.Today.Year ? "MMM d" : "MMM d, yyyy", System.Globalization.CultureInfo.CurrentCulture) : null;
+
     /// <summary>The line under its name in a row.</summary>
     [JsonIgnore] public string Note => Progress is { } p ? p.Short : State switch
     {
-        "available" => "In your Plex", "partial" => "Partly in your Plex", "requested" => "Requested", _ => Year,
+        "available" => "In your Plex", "partial" => "Partly in your Plex", "requested" => "Requested", _ => Coming ?? Year,
     };
 
     /// <summary>Looks like a title of Plex, so the rows and pages can show it.</summary>
     public PlexItem ToItem() => new()
     {
-        RatingKey = $"tmdb:{Type}:{Id}", Type = Type == "tv" ? "show" : "movie", Title = Title, Year = int.TryParse(Year, out var y) ? y : null,
-        Summary = Overview, Thumb = Picture(Poster, "w500"), Art = Picture(Backdrop, "w1280"), AudienceRating = Rating > 0 ? Rating : null,
-        AudienceRatingImage = "themoviedb://image.rating", Genre = Genres.Select(g => new PlexTag { Tag = g }).ToList(), Found = this,
+        RatingKey = PlexId is not null ? $"plex:{PlexId}" : $"tmdb:{Type}:{Id}", Type = Type == "tv" ? "show" : "movie", Title = Title, Year = int.TryParse(Year, out var y) ? y : null,
+        Summary = Overview, Thumb = PosterUrl ?? Picture(Poster, "w500"), Art = BackdropUrl ?? Picture(Backdrop, "w1280"), AudienceRating = Rating > 0 ? Rating : null,
+        AudienceRatingImage = RatingImage ?? "themoviedb://image.rating", Genre = Genres.Select(g => new PlexTag { Tag = g }).ToList(), Found = this,
     };
 
     /// <summary>A picture of TMDB. The bot only names the file, so it can never send VibeCast elsewhere.</summary>
@@ -116,12 +135,14 @@ public sealed record Problem(string? Error);
 public sealed partial class DownloadsJson : JsonSerializerContext;
 
 /// <summary>
-/// The request bot on the NAS (overseerr-discord-bot), which finds new films and series and fetches them into Plex.
+/// Reelhound, the Discord bot for Overseerr (github.com/channelcat2/overseerr-discord-bot), which finds new films and series and fetches them into Plex.
 /// The connection is encrypted, and only goes to the certificate seen when it was paired. The token is only sent there.
-/// When the NAS gets a new address, it is looked for where Plex is now, and kept only if it shows that same certificate.
+/// When its computer gets a new address, it is looked for where Plex is now, and kept only if it shows that same certificate.
 /// </summary>
 public sealed class Downloads : IDisposable
 {
+    /// <summary>What the bot is called on the screen.</summary>
+    public const string Name = "Reelhound";
     public const int Port = 30052;
     private readonly HttpClient _http;
     private string? _token;
@@ -159,8 +180,87 @@ public sealed class Downloads : IDisposable
 
     public void Authorize(string token) => _token = token;
 
-    /// <summary>Where the bot may be: on the computer that has Plex, which is where both live on a NAS.</summary>
+    /// <summary>Where the bot may be first: on the computer that has Plex, which is where both often live.</summary>
     public static List<string> Guess(string? plexAddress) => HostOf(plexAddress) is { } host ? [WithPort(host)] : [];
+
+    /// <summary>
+    /// Every computer of the home network that has the bot's port open, so nobody has to type an address: the neighbours of this PC
+    /// on each private network it is on, and the private networks it reaches through a tunnel such as WireGuard. At most a few thousand.
+    /// </summary>
+    public static async Task<List<string>> ScanAsync(CancellationToken ct = default)
+    {
+        var nets = new List<(uint Net, int Bits)>();
+        foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+            foreach (var a in n.GetIPProperties().UnicastAddresses.Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && IsPrivate(a.Address)))
+                nets.Add((Number(a.Address) & 0xFFFFFF00, 24));
+        }
+        nets.AddRange(Routes().Where(r => r.Bits is >= 22 and <= 24 && IsPrivate(ToAddress(r.Net))));
+        var hosts = new List<IPAddress>();
+        var own = NetworkInterface.GetAllNetworkInterfaces().SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address).ToHashSet();
+        foreach (var (net, bits) in nets.Distinct())
+            for (uint i = 1; i < (1u << (32 - bits)) - 1 && hosts.Count < 4096; i++)
+                if (ToAddress(net + i) is var h && !own.Contains(h) && !hosts.Contains(h)) hosts.Add(h);
+        using var gate = new SemaphoreSlim(256);
+        var open = await Task.WhenAll(hosts.Select(async h =>
+        {
+            await gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                using var s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                wait.CancelAfter(TimeSpan.FromMilliseconds(600));
+                await s.ConnectAsync(h, Port, wait.Token).ConfigureAwait(false);
+                return h.ToString();
+            }
+            catch (Exception e) when (e is SocketException || e is OperationCanceledException && !ct.IsCancellationRequested) { return null; }
+            finally { gate.Release(); }
+        })).ConfigureAwait(false);
+        return open.OfType<string>().Select(WithPort).ToList();
+    }
+
+    private static uint Number(IPAddress a) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(a.GetAddressBytes());
+    private static IPAddress ToAddress(uint n)
+    {
+        var b = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(b, n);
+        return new IPAddress(b);
+    }
+
+    /// <summary>The networks of Windows' routing table, such as 192.168.1.0/24 through a tunnel. Empty elsewhere.</summary>
+    private static List<(uint Net, int Bits)> Routes()
+    {
+        if (!OperatingSystem.IsWindows()) return [];
+        var size = 0;
+        if (GetIpForwardTable(0, ref size, false) != 122 || size <= 0) return []; // 122: the buffer is too small, which tells its size.
+        var table = System.Runtime.InteropServices.Marshal.AllocHGlobal(size);
+        try
+        {
+            if (GetIpForwardTable(table, ref size, false) != 0) return [];
+            var count = System.Runtime.InteropServices.Marshal.ReadInt32(table);
+            var routes = new List<(uint, int)>();
+            for (var i = 0; i < count; i++)
+            {
+                var row = table + 4 + i * 56; // MIB_IPFORWARDROW: 14 numbers of 4 bytes, the first two the network and its mask.
+                var net = (uint)IPAddress.NetworkToHostOrder(System.Runtime.InteropServices.Marshal.ReadInt32(row));
+                var mask = (uint)IPAddress.NetworkToHostOrder(System.Runtime.InteropServices.Marshal.ReadInt32(row + 4));
+                routes.Add((net & mask, System.Numerics.BitOperations.PopCount(mask)));
+            }
+            return routes;
+        }
+        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(table); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("iphlpapi.dll")]
+    private static extern int GetIpForwardTable(nint table, ref int size, bool order);
+
+    internal static bool IsPrivate(IPAddress a) => a.GetAddressBytes() switch
+    {
+        [10, ..] or [192, 168, ..] => true,
+        [172, var s, ..] => s is >= 16 and < 32,
+        _ => false,
+    };
 
     /// <summary>The address of the Plex server, also from one of plex.direct, such as 192-168-1-20.abc.plex.direct.</summary>
     public static string? HostOf(string? plexAddress)
@@ -264,8 +364,8 @@ public sealed class Downloads : IDisposable
         if (res.IsSuccessStatusCode) return null;
         if (res.StatusCode == HttpStatusCode.Conflict) return "That is no longer on offer. Somebody may have asked for it already.";
         if (res.StatusCode == HttpStatusCode.Unauthorized) throw new HttpRequestException("Not paired", null, res.StatusCode);
-        try { return (await res.Content.ReadFromJsonAsync(DownloadsJson.Default.Problem, ct).ConfigureAwait(false))?.Error ?? "The NAS said no."; }
-        catch (System.Text.Json.JsonException) { return "The NAS said no."; }
+        try { return (await res.Content.ReadFromJsonAsync(DownloadsJson.Default.Problem, ct).ConfigureAwait(false))?.Error ?? $"{Name} said no."; }
+        catch (System.Text.Json.JsonException) { return $"{Name} said no."; }
     }
 
     private static string Kind(string type) => type is "tv" or "show" ? "tv" : "movie";
@@ -273,10 +373,10 @@ public sealed class Downloads : IDisposable
     /// <summary>What went wrong, in words for the screen.</summary>
     public static string Why(Exception e) => e switch
     {
-        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "The NAS no longer knows this PC. Connect again under Settings > Apps > Downloads.",
-        HttpRequestException { InnerException: System.Security.Authentication.AuthenticationException } => "Something else answered at the NAS's address, so VibeCast did not trust it.",
-        HttpRequestException { StatusCode: HttpStatusCode.BadGateway } => "The NAS answered, but Overseerr, Sonarr or Radarr did not.",
-        _ => "Can't reach the NAS. Check that it is on.",
+        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => $"{Name} no longer knows this PC. Connect it again under Settings > Apps > {Name}.",
+        HttpRequestException { InnerException: System.Security.Authentication.AuthenticationException } => $"Something else answered at {Name}'s address, so VibeCast did not trust it.",
+        HttpRequestException { StatusCode: HttpStatusCode.BadGateway } => $"{Name} answered, but Overseerr, Sonarr or Radarr did not.",
+        _ => $"Can't reach {Name}. Check that the computer it runs on is on.",
     };
 
     public void Dispose() => _http.Dispose();

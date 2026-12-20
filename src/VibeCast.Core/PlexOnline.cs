@@ -1,0 +1,124 @@
+using System.Globalization;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace VibeCast.Core;
+
+/// <summary>
+/// Plex's own catalog online (discover.provider.plex.tv): what is trending, new and coming, and titles like the ones that were watched.
+/// It needs only the Plex sign-in, so Discover works for everyone, with or without Reelhound.
+/// </summary>
+public sealed class PlexOnline(HttpClient http, string clientId, Func<string?> token, string discover = "https://discover.provider.plex.tv")
+{
+    /// <summary>Recently released titles are listed by kind, so a few broad ones together make the lists of new films and series.</summary>
+    private static readonly string[] Kinds = ["drama", "comedy", "action", "thriller", "crime", "documentary", "animation", "horror"];
+    private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(20);
+    private (DateTime At, List<FoundRow> Rows)? _rows;
+
+    private static string E(string s) => Uri.EscapeDataString(s);
+
+    private async Task<List<PlexItem>> Get(string path, CancellationToken ct)
+    {
+        using var req = PlexAccount.Request(HttpMethod.Get, discover + path, clientId, token());
+        using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        res.EnsureSuccessStatusCode();
+        var body = await res.Content.ReadFromJsonAsync(PlexJson.Default.PlexResponse, ct).ConfigureAwait(false);
+        return body?.MediaContainer?.Metadata ?? [];
+    }
+
+    /// <summary>Films and series only: no trailers, nor the empty places that some lists keep for later.</summary>
+    internal static List<FoundTitle> Titles(IEnumerable<PlexItem> items) =>
+        items.Where(i => i.Type is "movie" or "show" && i.RatingKey.Length > 0 && i.Title.Length > 0).DistinctBy(i => i.RatingKey).Select(From).ToList();
+
+    /// <summary>The rows of Discover. Kept for a while, so going back to Discover is instant.</summary>
+    public async Task<List<FoundRow>> RowsAsync(CancellationToken ct = default)
+    {
+        if (_rows is { } kept && DateTime.UtcNow - kept.At < Fresh) return kept.Rows;
+        async Task<List<PlexItem>> Quietly(string path)
+        {
+            try { return await Get(path, ct).ConfigureAwait(false); }
+            catch (HttpRequestException e) when (e.StatusCode is not null) { return []; } // One list that went away leaves the others.
+        }
+        var trending = Quietly("/hubs/sections/home/trending-plex");
+        var coming = Quietly("/hubs/sections/home/coming-soon");
+        var watchlisted = Quietly("/hubs/sections/home/top_watchlisted");
+        var recent = Task.WhenAll(Kinds.Select(k => Quietly($"/library/categories/{k}/recently-released")));
+        await Task.WhenAll(trending, coming, watchlisted, recent).ConfigureAwait(false);
+
+        var today = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        // Out already, newest first, and the same title only once although it is of several kinds.
+        var released = Titles((await recent.ConfigureAwait(false)).SelectMany(x => x))
+            .Where(t => t.Released is { } r && string.CompareOrdinal(r, today) <= 0).OrderByDescending(t => t.Released, StringComparer.Ordinal).ToList();
+        var rows = new List<FoundRow>
+        {
+            new("trending", "Trending", Titles(await trending.ConfigureAwait(false))),
+            new("new-movies", "New films", released.Where(t => t.Type == "movie").Take(40).ToList()),
+            new("new-shows", "New series", released.Where(t => t.Type == "tv").Take(40).ToList()),
+            new("coming", "Coming soon", Titles(await coming.ConfigureAwait(false)).OrderBy(t => t.Released ?? "9", StringComparer.Ordinal).ToList()),
+            new("watchlisted", "Most watchlisted this week", Titles(await watchlisted.ConfigureAwait(false))),
+        };
+        rows.RemoveAll(r => r.Items.Count == 0);
+        if (rows.Count > 0) _rows = (DateTime.UtcNow, rows);
+        return rows;
+    }
+
+    /// <summary>Films and series like the ones that were watched, taking turns between them so no single one fills the row.</summary>
+    public async Task<List<FoundTitle>> RecommendAsync(IEnumerable<PlexItem> watched, CancellationToken ct = default)
+    {
+        var seeds = watched.Select(i => IdOf(i.GuidUri)).OfType<string>().Distinct().Take(5).ToList();
+        if (seeds.Count == 0) return [];
+        var lists = await Task.WhenAll(seeds.Select(async id =>
+        {
+            try { return Titles(await Get($"/library/metadata/{E(id)}/similarTitles", ct).ConfigureAwait(false)); }
+            catch (HttpRequestException e) when (e.StatusCode is not null) { return []; }
+        })).ConfigureAwait(false);
+        var seen = new HashSet<string>(seeds);
+        var mixed = new List<FoundTitle>();
+        for (var i = 0; mixed.Count < 40 && lists.Any(l => l.Count > i); i++)
+            foreach (var l in lists)
+                if (i < l.Count && seen.Add(l[i].PlexId!)) mixed.Add(l[i]);
+        return mixed;
+    }
+
+    /// <summary>Everything about one title, with its TMDB number, which is how Reelhound knows it.</summary>
+    public async Task<FoundTitle?> TitleAsync(string plexId, CancellationToken ct = default) =>
+        (await Get($"/library/metadata/{E(plexId)}?includeGuids=1", ct).ConfigureAwait(false)).Where(i => i.Type is "movie" or "show").Select(From).FirstOrDefault();
+
+    /// <summary>Whether the title is on the Plex watchlist of whoever is signed in.</summary>
+    public async Task<bool> OnWatchlistAsync(string plexId, CancellationToken ct = default)
+    {
+        using var req = PlexAccount.Request(HttpMethod.Get, $"{discover}/library/metadata/{E(plexId)}/userState", clientId, token());
+        using var res = await http.SendAsync(req, ct).ConfigureAwait(false);
+        res.EnsureSuccessStatusCode();
+        using var doc = await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
+        if (!doc.RootElement.TryGetProperty("MediaContainer", out var mc) || !mc.TryGetProperty("UserState", out var us)) return false;
+        var state = us.ValueKind == JsonValueKind.Array ? us.EnumerateArray().FirstOrDefault() : us;
+        return state.ValueKind == JsonValueKind.Object && state.TryGetProperty("watchlistedAt", out var at) && at.ValueKind == JsonValueKind.Number;
+    }
+
+    public async Task SetWatchlistAsync(string plexId, bool on, CancellationToken ct = default)
+    {
+        using var req = PlexAccount.Request(HttpMethod.Put, $"{discover}/actions/{(on ? "addToWatchlist" : "removeFromWatchlist")}?ratingKey={E(plexId)}", clientId, token());
+        using var res = await http.SendAsync(req, ct).ConfigureAwait(false);
+        res.EnsureSuccessStatusCode();
+    }
+
+    /// <summary>The number in "plex://movie/5d77…", or null for a name that is not Plex's own.</summary>
+    public static string? IdOf(string? guid) =>
+        guid is not null && guid.StartsWith("plex://", StringComparison.Ordinal) && guid[7..].Split('/') is [{ Length: > 0 } kind, { Length: > 0 and < 64 } id] && kind.All(char.IsAsciiLetter)
+        && id.All(char.IsAsciiLetterOrDigit) ? id : null;
+
+    /// <summary>A smaller copy of a picture of Plex's catalog, made by Plex, so a row loads quickly. Only for pictures on the web.</summary>
+    public static string? Picture(string? url, int width, int height) =>
+        url is not null && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            ? $"https://images.plex.tv/photo?width={width}&height={height}&minSize=1&upscale=1&url={E(url)}" : null;
+
+    internal static FoundTitle From(PlexItem i) => new()
+    {
+        Type = i.Type == "show" ? "tv" : "movie", Id = i.TmdbId ?? 0, PlexId = IdOf(i.GuidUri) ?? i.RatingKey, Title = i.Title,
+        Year = i.Year?.ToString(CultureInfo.InvariantCulture) ?? "", Overview = i.Summary ?? "", Tagline = string.IsNullOrWhiteSpace(i.Tagline) ? null : i.Tagline,
+        PosterUrl = Picture(i.Thumb, 300, 450), BackdropUrl = Picture(i.Art, 1280, 720),
+        Rating = i.AudienceRating ?? i.Rating ?? 0, RatingImage = i.AudienceRating is > 0 ? i.AudienceRatingImage : i.RatingImage,
+        Genres = i.Genres.Take(3).ToList(), Released = i.OriginallyAvailableAt, Minutes = i.Type == "movie" ? (int)(i.Duration / 60_000) : 0,
+    };
+}

@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Discover is always on the home page: trending, new films and series, coming soon, and picks from what you watched in Plex
+- Discover needs only your Plex sign-in. A title's page has Watch in Plex when you have it, and adds it to your Plex watchlist
+- Downloads come from Reelhound, the Discord bot for Overseerr. Connect it at the end of Discover or in Settings > Apps
+- VibeCast finds Reelhound on your network by itself, also through WireGuard, so there is no address to type
 
 ## 0.1.54
 - The YouTube timeline glides when you skip, and quick presses of the remote go in bigger steps, as in Netflix

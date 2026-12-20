@@ -115,12 +115,16 @@ public sealed class PlexItem
     public long LastViewedAt { get; set; }
     /// <summary>Set for a title of a streaming service, which only looks like one of Plex in a row.</summary>
     [JsonIgnore] public WebPlace? Web { get; set; }
-    /// <summary>Set for a title of the request bot, which is not in Plex, or not as Plex sees it.</summary>
+    /// <summary>Set for a title of Discover, from Reelhound or Plex's catalog online, which is not in Plex, or not as Plex sees it.</summary>
     [JsonIgnore] public FoundTitle? Found { get; set; }
     /// <summary>Set for a film or series of the catalogue of every service, which is not in Plex.</summary>
     [JsonIgnore] public CatalogTitle? Catalog { get; set; }
     /// <summary>Such as "tmdb://603". Only there when asked for with includeGuids.</summary>
     [JsonPropertyName("Guid")] public List<PlexGuid>? Guids { get; set; }
+    /// <summary>Plex's own name for the title, such as "plex://movie/5d77…", which is the same on every server and on plex.tv.</summary>
+    [JsonPropertyName("guid")] public string? GuidUri { get; set; }
+    /// <summary>Such as "2026-12-23".</summary>
+    public string? OriginallyAvailableAt { get; set; }
     [JsonIgnore] public int? TmdbId => Guids?.Select(g => g.Id).FirstOrDefault(g => g.StartsWith("tmdb://")) is { } t && int.TryParse(t[7..], out var n) ? n : null;
     public int? LeafCount { get; set; }
     public int? ViewedLeafCount { get; set; }

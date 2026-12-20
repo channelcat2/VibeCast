@@ -24,6 +24,10 @@ Below that, "Recommended for you" suggests films and series from your Plex libra
 
 **Search**, at the top of the page, finds films, series and YouTube videos at once. Type with the arrows and OK on the letters, or on a keyboard, and the rows fill in as you type. A film or series opens a page with its description and every service it can be watched on: Plex first when it is in your library, then the services it comes with, then the stores with their prices to rent or buy. The prices are those of the country Windows is set to, from [JustWatch](https://www.justwatch.com). VibeCast cannot see what was bought in a store already, so a film you own there may still show a price. Choosing Netflix, YouTube, Disney+, Hulu, HBO Max or Prime Video opens the title in VibeCast; another service opens in the web browser.
 
+**Discover**, at the top of the home page, has films and series that are trending, new, coming soon and most watchlisted, from Plex's own catalog online, and "Recommended for you" from what you watched in Plex lately. It needs only your Plex sign-in. A title's page says whether it is in your Plex, with **Watch in Plex** if it is, and can put it on your Plex watchlist.
+
+To download titles too, connect [Reelhound](https://github.com/channelcat2/overseerr-discord-bot), a Discord bot for Overseerr: choose **Connect Reelhound** at the end of Discover, or **Settings > Apps > Reelhound**. VibeCast finds the bot on your network by itself, also through a VPN such as WireGuard, then asks for the code that `/pair` shows in Discord. Discover then has a Downloading row, and a title's page offers Download, better copies and missing episodes.
+
 Moving through the menus makes quiet sounds. They stay silent during films, and **Settings > Menu sounds** turns them off.
 
 To come back, choose the VibeCast mark at the top of the Esc menu, press Ctrl+0, or keep pressing Back. The background stands still after 3 minutes without a button press, and also when Windows has animations turned off or there is no graphics card to draw it, as over remote desktop.
