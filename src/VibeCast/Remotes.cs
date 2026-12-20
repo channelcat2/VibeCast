@@ -447,15 +447,20 @@ public sealed partial class Remotes
         private GattSession? _session;
         private GattCharacteristic? _command, _battery;
         private Task _sending = Task.CompletedTask;
-        private bool _setting, _done, _closed;
+        private bool _setting, _done, _closed, _silent;
 
         public Link(Remotes owner, Remote remote, BluetoothLEDevice device)
         {
             (_owner, Remote, _device) = (owner, remote, device);
             Voice = new RemoteVoice(Send);
-            Voice.Started += () => { _clock.Start(); _owner.VoiceStarted?.Invoke(); };
-            Voice.Sound += s => _owner.Heard?.Invoke(s);
-            Voice.Ended += how => _owner.VoiceEnded?.Invoke(how);
+            Voice.Started += () => { _clock.Start(); _silent = true; _owner.VoiceStarted?.Invoke(); };
+            Voice.Sound += s => { _silent = false; _owner.Heard?.Invoke(s); };
+            Voice.Ended += how =>
+            {
+                if (_silent && how == VoiceEnd.Finished) { _done = false; _owner.Note("no sound came"); } // Its sound goes nowhere. Subscribes again in a moment.
+                _silent = false;
+                _owner.VoiceEnded?.Invoke(how);
+            };
             _clock.Tick += (_, _) => { if (Voice.Waiting) Voice.Tick(Environment.TickCount64); else _clock.Stop(); };
             Remote.Connected = device.ConnectionStatus == BluetoothConnectionStatus.Connected;
             device.ConnectionStatusChanged += OnConnection;
@@ -525,21 +530,25 @@ public sealed partial class Remotes
         }
 
         private readonly DispatcherTimer _care = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(4) };
+        private const int MostGreetings = 12;
         private int _failures;
         private long _nextCare;
 
-        /// <summary>Notices when something went wrong on the way, such as a greeting nobody answered, and starts over. Otherwise the buttons would stay dead until the next sleep.</summary>
+        /// <summary>Notices when something went wrong on the way, such as a greeting nobody answered, and starts over. Otherwise the buttons or the microphone would stay dead until the next sleep.</summary>
         private void Care()
         {
             if (_closed || _setting || _greeting || Voice.Waiting) return;
             var connected = _device.ConnectionStatus == BluetoothConnectionStatus.Connected;
             if (connected != Remote.Connected) { OnConnection(_device, _device); return; } // Windows forgot to say so.
             var followed = !_owner.Helper.Ready || _command is null || _noKeys || _owner._traced.ContainsValue(this);
-            if (!connected || _done && followed) { _failures = 0; return; }
+            // The helper knows the remote by its address, so working buttons say nothing about the microphone. Only an answer does.
+            var answers = _command is null || Voice.Version > 0;
+            if (!connected || _done && followed && answers) { _failures = 0; return; }
+            if (_done && followed && _failures >= MostGreetings) return; // Every greeting keeps it awake, and it doesn't seem to have one.
             if (Environment.TickCount64 < _nextCare) return;
             _failures++;
             _nextCare = Environment.TickCount64 + (_failures > 6 ? 30000 : 0); // It may be a remote that cannot do this.
-            _owner.Note("starting over");
+            _owner.Note($"starting over, {(followed ? "microphone" : "buttons")}");
             if (_failures % 2 == 0) _done = false; // The greeting may go to something that is not there any more.
             SetUp();
         }
@@ -612,7 +621,7 @@ public sealed partial class Remotes
                     if (await Listen(sound, b => { _owner._sounds++; Voice.OnSound(b, Environment.TickCount64); })) Remote.HasVoice = true; else _command = null;
                 }
             }
-            else if (voice.Status == GattCommunicationStatus.Success && mode == BluetoothCacheMode.Uncached) Remote.HasVoice = false;
+            else if (voice.Status == GattCommunicationStatus.Success && mode == BluetoothCacheMode.Uncached && Remote.HasVoice != true) Remote.HasVoice = false;
 
             var keys = await _device.GetGattServicesForUuidAsync(KeyService, mode);
             foreach (var service in keys.Services)

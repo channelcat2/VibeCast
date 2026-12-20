@@ -22,6 +22,8 @@ public sealed partial class Remotes
     private const int MostFirst = 80, FirstSeconds = 60;
     private readonly List<string> _first = []; // From the first minute, to see what keeps the buttons waiting after a start.
     private readonly Stopwatch _since = Stopwatch.StartNew();
+    private const int MostLately = 80;
+    private readonly Queue<string> _lately = []; // About the connection and the microphone only. Which buttons were pressed is nobody's business.
     private CancellationTokenSource? _examining;
     private int _sounds;
 
@@ -31,6 +33,11 @@ public sealed partial class Remotes
     private void Note(string what)
     {
         if (_first.Count < MostFirst && _since.Elapsed.TotalSeconds < FirstSeconds) _first.Add($"{_since.Elapsed.TotalSeconds,7:0.00} {what}");
+        else if (!what.StartsWith("helper: button") && !what.StartsWith("Windows: ") && !what.StartsWith("key service: "))
+        {
+            _lately.Enqueue($"{DateTime.Now:HH:mm:ss} {what}");
+            if (_lately.Count > MostLately) _lately.Dequeue();
+        }
         if (_examining is null || _notes.Count >= MostNotes) return;
         _notes.Add($"{_noting.Elapsed.TotalSeconds,7:0.00} {what}");
     }
@@ -60,6 +67,8 @@ public sealed partial class Remotes
         {string.Join(Environment.NewLine, _notes)}
         The first minute after the start:
         {string.Join(Environment.NewLine, _first)}
+        Lately, without the buttons, until {DateTime.Now:HH:mm:ss}:
+        {string.Join(Environment.NewLine, _lately)}
         """;
 
     private async Task Examine(Link link, CancellationToken end)
