@@ -252,7 +252,7 @@ public sealed class MainWindow : Window, IShell
 
     // ---- Switching apps ----
 
-    private MenuItem SwitchItem => new("Switch app  ›", () =>
+    private MenuItem SwitchItem => new("Switch app  â€º", () =>
     {
         var now = _web.App;
         var items = new List<MenuItem> { new("Plex", () => SwitchTo(null), Then.Leave, now is null) };
@@ -277,6 +277,8 @@ public sealed class MainWindow : Window, IShell
         if (app is null) { ShowPlex(); return; }
         _ui.Visibility = Visibility.Collapsed;
         Cursor = null;
+        if (!app.HasHdr) Playback.RestoreHdr(Settings);
+        else if (Settings.StreamingHdr) TurnHdrOn();
         _web.Open(app);
     }
 
@@ -296,14 +298,17 @@ public sealed class MainWindow : Window, IShell
         get
         {
             if (Settings.HdrToRestore is not null) return new("Turn HDR off", () => Playback.RestoreHdr(Settings));
-            var device = Display.Device;
-            return Displays.GetHdr(device) is not { Supported: true, On: false } ? null : new("Turn HDR on", () =>
-            {
-                Settings.HdrToRestore = device;
-                Settings.Save();
-                Displays.SetHdr(device, true);
-            });
+            return Displays.GetHdr(Display.Device) is { Supported: true, On: false } ? new("Turn HDR on", TurnHdrOn) : null;
         }
+    }
+
+    private void TurnHdrOn()
+    {
+        var device = Display.Device;
+        if (Displays.GetHdr(device) is not { Supported: true, On: false }) return;
+        Settings.HdrToRestore = device;
+        Settings.Save();
+        Displays.SetHdr(device, true);
     }
 
     // ---- Right-click menu ----
@@ -554,7 +559,18 @@ public sealed class MainWindow : Window, IShell
             if (!e.IsRepeat) SwitchTo(e.Key == Key.D1 ? null : WebApp.All[e.Key - Key.D2]);
             return;
         }
-        // The page handles its own keys. Its script turns arrows, OK and Back into moves.
+        // Arrows take the same path from a keyboard as from a remote, and never move the focus out of the page.
+        if (_web.Active && !_escape.IsOpen && !_keyboard.IsOpen && Keyboard.Modifiers == ModifierKeys.None
+            && e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.PageUp or Key.PageDown)
+        {
+            e.Handled = true;
+            Dispatch(e.Key switch
+            {
+                Key.Up => Nav.Up, Key.Down => Nav.Down, Key.Left => Nav.Left, Key.Right => Nav.Right, Key.PageUp => Nav.PageUp, _ => Nav.PageDown,
+            });
+            return;
+        }
+        // The page handles its other keys. Its script turns arrows, OK and Back into moves.
         if (_web.Active && !_escape.IsOpen && !_keyboard.IsOpen && e.Key is not (Key.Escape or Key.Apps or Key.F1 or Key.F11)
             && !(e.Key == Key.System && e.SystemKey == Key.Enter)) return;
         Nav? nav = e.Key switch

@@ -18,6 +18,16 @@
   const textTypes = /^(text|search|email|password|tel|url|number|)$/;
   const isText = e => !!e && (e.tagName === 'TEXTAREA' || e.isContentEditable || (e.tagName === 'INPUT' && textTypes.test(e.getAttribute('type') || '')));
 
+  // One choice for each video: these boxes hold a picture, a title, a channel and a menu that all belong together.
+  const cards = /youtube\.com$/.test(location.hostname)
+    ? 'ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, ytd-playlist-renderer, ytd-playlist-video-renderer, ytd-channel-renderer, ytd-ad-slot-renderer, ytm-shorts-lockup-view-model, yt-lockup-view-model'
+    : /twitch\.tv$/.test(location.hostname) ? 'article' : null;
+  function cardOf(e) {
+    let card = null;
+    for (let c = cards && e?.closest?.(cards); c; c = c.parentElement?.closest(cards)) card = c;
+    return card;
+  }
+
   // ---- Video ----
 
   // The page already covers the window, so when the browser refuses real full screen, the player can be laid over its page instead.
@@ -60,6 +70,9 @@
   // ---- Moving the focus ----
 
   let mine, mineAt = '', pressed = -1e9; // The choice the person made, and the page it was made on.
+  const opened = new Map(); // The last choice on each page, to return to it after Back.
+  // Not on every address change: sites also rewrite the address of the page you are on.
+  window.navigation?.addEventListener('currententrychange', e => { if (e.navigationType !== 'replace') mineAt = ''; });
   let remote = false, controlsUntil = 0, typed = false;
   let ring;
 
@@ -70,11 +83,11 @@
     if (!ring?.isConnected) {
       ring = document.createElement('div');
       ring.setAttribute('popover', 'manual');
-      ring.style.cssText = 'all:initial;position:fixed;margin:0;padding:0;border:4px solid #E5A00D;border-radius:10px;background:transparent;pointer-events:none;box-sizing:border-box;box-shadow:0 0 0 2px rgba(0,0,0,.6);overflow:visible';
+      ring.style.cssText = 'all:initial;position:fixed;margin:0;padding:0;border:5px solid #E5A00D;border-radius:14px;background:transparent;pointer-events:none;box-sizing:border-box;box-shadow:0 0 0 2px rgba(0,0,0,.7),0 0 26px rgba(229,160,13,.55);overflow:visible';
       document.documentElement.append(ring);
     }
     if (!ring.matches(':popover-open')) { ring.style.display = 'block'; ring.showPopover(); }
-    const r = box(e);
+    const r = place(e);
     ring.style.left = r.left - 6 + 'px'; ring.style.top = r.top - 6 + 'px';
     ring.style.width = r.width + 12 + 'px'; ring.style.height = r.height + 12 + 'px';
   }
@@ -98,6 +111,12 @@
     return r;
   }
 
+  /** Where a choice is on screen: the whole video box for anything in one. */
+  function place(e) {
+    const r = cardOf(e)?.getBoundingClientRect();
+    return r && r.width > 8 && r.height > 8 ? r : box(e);
+  }
+
   function roots(scope) {
     const found = [scope];
     for (const e of scope.querySelectorAll('*')) if (e.shadowRoot) found.push(...roots(e.shadowRoot));
@@ -111,7 +130,7 @@
   }
 
   function candidates() {
-    const links = new Map(), list = [];
+    const links = new Map(), inCard = new Map(), list = [];
     for (const root of roots(scope())) for (const e of root.querySelectorAll(selector)) {
       if (e.disabled || e.getAttribute('aria-disabled') === 'true' || (e.tagName === 'A' ? e.parentElement : e)?.closest('[inert], [aria-hidden=true]')) continue; // Picture links are often hidden from screen readers, because the title repeats them.
       const r = box(e);
@@ -122,6 +141,19 @@
       if (!e.checkVisibility({ opacityProperty: e.tagName !== 'INPUT', visibilityProperty: true })) continue;
       if (e.tagName === 'IFRAME' && r.width * r.height < 40000) continue;
       const c = { e, r, size: r.width * r.height };
+      const card = cardOf(e);
+      if (card) {
+        // The largest link opens the video. The small ones beside it only get in the way of the arrows.
+        if (e.tagName !== 'A') continue;
+        const other = inCard.get(card);
+        if (other && other.size >= c.size) continue;
+        if (other) list.splice(list.indexOf(other), 1);
+        c.r = place(e);
+        c.card = card;
+        inCard.set(card, c);
+        list.push(c);
+        continue;
+      }
       // Picture and title often link to the same page. Keep the larger one.
       const key = e.tagName === 'A' && !/#$/.test(e.href) ? e.href.split('&')[0] : null;
       const twin = key && links.get(key);
@@ -133,36 +165,43 @@
       list.push(c);
     }
     // A box that only wraps another choice is not a choice of its own.
-    return list.filter(c => c.e.tagName === 'A' || c.e.tagName === 'BUTTON' || !list.some(o => o !== c && c.e.contains(o.e) && o.size > c.size * 0.6));
+    return list.filter(c => c.card || c.e.tagName === 'A' || c.e.tagName === 'BUTTON' || !list.some(o => o !== c && c.e.contains(o.e) && o.size > c.size * 0.6));
   }
 
   const onTop = c => {
-    const x = Math.min(innerWidth - 1, Math.max(0, (c.r.left + c.r.right) / 2)), y = (c.r.top + c.r.bottom) / 2;
+    // A bar fixed to the top can cover part of it, so one visible spot is enough.
+    return [0.5, 0.85, 0.15].some(part => seen(c, c.r.top + (c.r.bottom - c.r.top) * part));
+  };
+  const seen = (c, y) => {
+    const x = Math.min(innerWidth - 1, Math.max(0, (c.r.left + c.r.right) / 2));
     if (y < 0 || y >= innerHeight) return true; // Not in view yet.
     let hit = document.elementFromPoint(x, y);
     while (hit?.shadowRoot) { const inner = hit.shadowRoot.elementFromPoint(x, y); if (!inner || inner === hit) break; hit = inner; }
-    if (!hit || c.e.contains(hit) || hit.contains(c.e)) return true;
+    if (!hit || (c.card || c.e).contains(hit) || hit.contains(c.e)) return true;
     const near = c.e.parentElement?.parentElement;
     return !!near && near !== document.body && near.contains(hit);
   };
 
   function move(dir) {
     const now = deepActive();
-    const all = candidates().filter(c => c.e !== now);
+    const here = cardOf(now);
+    const all = candidates().filter(c => c.e !== now && !(here && c.card === here));
     // Sites put the focus on some button of their own when a page opens. That is not where the person was.
     const chosen = now === mine || location.href === mineAt || isText(now);
-    const inPlace = chosen && now && now !== document.body && now.isConnected ? box(now) : null;
+    const inPlace = chosen && now && now !== document.body && now.isConnected ? place(now) : null;
     const visible = inPlace && inPlace.width > 0 && inPlace.bottom > -innerHeight && inPlace.top < innerHeight * 2;
     let from = inPlace;
-    if (!visible) {
-      // Nothing chosen yet: take the first thing in the main part of the page.
+    // Nothing chosen yet: take the last choice on this page, or the first thing in its main part.
+    const start = () => {
       const main = document.querySelector('ytd-page-manager') || document.querySelector('main, [role=main]');
       const first = all.filter(c => c.r.top >= 0 && c.r.bottom <= innerHeight + 200 && onTop(c));
       const inside = first.filter(c => main?.contains(c.e));
-      const pick = inside.filter(c => c.size > 12000).sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left)[0] || inside[0] || first[0];
+      const before = all.find(c => c.e.href && c.e.href === opened.get(location.href));
+      const byPlace = (a, b) => Math.round((a.r.top - b.r.top) / 40) || a.r.left - b.r.left;
+      const pick = before || inside.filter(c => c.card && !c.card.matches('ytd-ad-slot-renderer') && !c.card.querySelector('ytd-ad-slot-renderer')).sort(byPlace)[0] || inside.filter(c => c.size > 12000).sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left)[0] || inside[0] || first[0];
       if (pick) focus(pick.e); else scrollPage(dir);
-      return;
-    }
+    };
+    if (!visible) { start(); return; }
     const sideways = dir === 'ArrowLeft' || dir === 'ArrowRight', sign = dir === 'ArrowRight' || dir === 'ArrowDown' ? 1 : -1;
     const [lo, hi, side1, side2] = sideways ? ['left', 'right', 'top', 'bottom'] : ['top', 'bottom', 'left', 'right'];
     const scored = [];
@@ -178,7 +217,14 @@
     }
     scored.sort((a, b) => a.score - b.score);
     const best = scored.slice(0, 12).find(s => onTop(s.c));
-    if (best) focus(best.c.e, sideways); else if (!sideways) scrollPage(dir);
+    if (best) { focus(best.c.e, sideways); return; }
+    if (!sideways) { scrollPage(dir); return; }
+    // The side menu is often shorter than the page, so it need not be level with the choice.
+    const menu = 'ytd-guide-renderer, ytd-mini-guide-renderer, nav, aside, [role=navigation]';
+    if (now.closest(menu)) { if (dir === 'ArrowRight') start(); return; }
+    const side = dir === 'ArrowLeft' && all.filter(c => c.e.closest(menu) && c.r.right <= from.left && c.r.top >= 0 && c.r.bottom <= innerHeight && onTop(c))
+      .sort((a, b) => Math.abs(a.r.top - from.top) - Math.abs(b.r.top - from.top))[0];
+    if (side) focus(side.e, true);
   }
 
   function scrollPage(dir) {
@@ -194,10 +240,11 @@
     if (!e.matches('a[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable]')) e.tabIndex = 0;
     typed = false;
     [mine, mineAt] = [e, location.href];
+    if (e.href) opened.set(location.href, e.href);
     e.focus({ preventScroll: true });
     // Sites show previews and hidden buttons on hover.
-    const r = box(e), at = { bubbles: true, composed: true, clientX: (r.left + r.right) / 2, clientY: (r.top + r.bottom) / 2 };
-    if (!sideways || r.top < 0 || r.bottom > innerHeight) e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+    const r = place(e), at = { bubbles: true, composed: true, clientX: (r.left + r.right) / 2, clientY: (r.top + r.bottom) / 2 };
+    if (!sideways || r.top < 0 || r.bottom > innerHeight) (cardOf(e) || e).scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
     if (controlsOpen()) { e.dispatchEvent(new MouseEvent('mousemove', at)); }
     follow();
   }

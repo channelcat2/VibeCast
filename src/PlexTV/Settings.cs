@@ -17,6 +17,8 @@ public sealed class Settings
     public bool Passthrough { get; set; }
     public string? AudioDevice { get; set; }
     public bool AutoHdr { get; set; } = true;
+    /// <summary>Keep Windows HDR on while YouTube or Netflix is open. Websites only offer HDR when it already is.</summary>
+    public bool StreamingHdr { get; set; }
     public bool MatchRefreshRate { get; set; }
     public bool HardwareDecoding { get; set; } = true;
     public bool AutoplayNext { get; set; } = true;

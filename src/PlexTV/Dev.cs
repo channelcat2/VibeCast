@@ -55,6 +55,26 @@ internal static class Dev
                         while (await w.Web.Evaluate($"!!({arg})") != "true" && since.ElapsedMilliseconds < 20000) await Task.Delay(100);
                         Out($"until {arg}: {since.ElapsedMilliseconds} ms");
                         break;
+                    case "webpost":
+                        // A key message to the browser's own window: the path a real key takes, without needing the focus.
+                        // Gives the page the focus inside this program only. The window in use on the desktop keeps the keyboard.
+                        w.Web.View?.Focus();
+                        var child = nint.Zero;
+                        var seen = "";
+                        EnumChildWindows(new WindowInteropHelper(w).Handle, (h, _) =>
+                        {
+                            var cls = new System.Text.StringBuilder(80);
+                            GetClassNameW(h, cls, 80);
+                            seen += $"{cls}{(IsWindowVisible(h) ? "+" : "-")} ";
+                            if (cls.ToString() == "Chrome_WidgetWin_1" && IsWindowVisible(h)) child = h;
+                            return true;
+                        }, 0);
+                        if (child == 0) Out("no page window in: " + seen);
+                        var code = Convert.ToInt32(arg, 16);
+                        PostMessageW(child, 0x100, code, 1 | (1 << 24));
+                        PostMessageW(child, 0x101, code, unchecked((nint)0xC1000001));
+                        await Task.Delay(300);
+                        break;
                     case "webkey": w.Web.Press(arg, char.ToUpperInvariant(arg[0]), arg); await Task.Delay(100); break;
                     case "webshot": await w.Web.Shot(Path.Combine(Settings.Folder, arg)); break;
                     case "mem": Out($"memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
@@ -141,6 +161,9 @@ internal static class Dev
         foreach (var m in a[0] switch { "move" => new[] { 0x200u }, "right" => [0x204, 0x205], "double" => [0x201, 0x202, 0x203, 0x202], _ => [0x201, 0x202] })
             PostMessageW(h, m, m switch { 0x201 or 0x203 => 1, 0x204 => 2, _ => 0 }, at);
     }
+    private delegate bool EachWindow(nint h, nint l);
+    [DllImport("user32")] private static extern bool EnumChildWindows(nint h, EachWindow each, nint l);
+    [DllImport("user32")] private static extern bool IsWindowVisible(nint h);
     private struct Pixel { public int X, Y; }
     private struct Box { public int L, T, R, B; }
     [DllImport("user32")] private static extern bool GetWindowRect(nint h, out Box r);

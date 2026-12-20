@@ -49,12 +49,14 @@ Open them from **Apps** in the top bar, from **Switch app** in the Esc menu, or 
 
 | Button | Browsing | Playing |
 | --- | --- | --- |
-| Arrows | Move the highlight | Left/Right skip, Up/Down reach the player's own controls |
+| Arrows | Move the highlight, one video at a time on YouTube | Left/Right skip, Up/Down reach the player's own controls |
 | OK / Enter | Open. On a text field, opens the on-screen keyboard | Pause, or press Skip when the site offers it |
 | Back / Backspace | Previous page | Leave the controls, then the video |
 | Esc / Menu | Pause and open the menu: switch app, home, HDR, window | Same |
 
-Sign in once on each site. The sign-ins stay in `%LOCALAPPDATA%\PlexTV\Web` on this PC. Websites only offer HDR while Windows has HDR on, so the Esc menu can turn it on until you go back to Plex. Dolby Atmos depends on what each website sends to a browser, which is often less than its TV app gets.
+Sign in once on each site. The sign-ins stay in `%LOCALAPPDATA%\PlexTV\Web` on this PC. Websites only offer HDR while Windows has HDR on. The setting "HDR in YouTube and Netflix" does that for you, and the Esc menu can do it once.
+
+The built-in browser is Edge itself, with the same hardware copy protection (PlayReady SL3000) and HEVC support. Netflix also wants its own conditions met for 4K: a plan with Ultra HD and a 4K, 60 Hz, HDCP 2.2 screen. Dolby Atmos needs a Dolby Digital Plus decoder in Windows, which many PCs do not have, in Edge or here.
 
 ## Picture and sound
 

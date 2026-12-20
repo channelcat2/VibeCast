@@ -11,12 +11,12 @@ using Microsoft.Web.WebView2.Wpf;
 namespace PlexTV;
 
 /// <summary>A streaming service, shown as its own website.</summary>
-public sealed record WebApp(string Id, string Name, string Home, string Color)
+public sealed record WebApp(string Id, string Name, string Home, string Color, bool HasHdr = false)
 {
     public static readonly WebApp[] All =
     [
-        new("youtube", "YouTube", "https://www.youtube.com/", "#FF0033"),
-        new("netflix", "Netflix", "https://www.netflix.com/browse", "#E50914"),
+        new("youtube", "YouTube", "https://www.youtube.com/", "#FF0033", true),
+        new("netflix", "Netflix", "https://www.netflix.com/browse", "#E50914", true),
         new("crunchyroll", "Crunchyroll", "https://www.crunchyroll.com/", "#F47521"),
         new("twitch", "Twitch", "https://www.twitch.tv/", "#9146FF"),
     ];
@@ -51,7 +51,7 @@ public sealed class WebHost : Grid
         SizeChanged += (_, _) => { foreach (var v in _views.Values) Zoom(v); };
     }
 
-    private WebView2? View => App is { } a && _views.TryGetValue(a.Id, out var v) ? v : null;
+    internal WebView2? View => App is { } a && _views.TryGetValue(a.Id, out var v) ? v : null;
     private CoreWebView2? Core => View?.CoreWebView2;
 
     private static string ReadScript()
