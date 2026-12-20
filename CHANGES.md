@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.49
 - Start over is a button in the player bar of Netflix, Plex, YouTube and Crunchyroll, next to the first one
 - The remote's Previous button starts the video over. In Plex a second press soon after goes to the previous episode
 
