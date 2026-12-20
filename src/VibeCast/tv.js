@@ -120,7 +120,7 @@ function vibecastScreen(service) {
     .stage img, .stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover }
     .stage iframe { opacity: 0; transition: opacity .3s }
     .stage.film iframe { opacity: 1 }
-    .stage.drift img { animation: drift 14s ease-in-out infinite alternate }
+    .stage.drift img { animation: drift 14s ease-in-out 4 alternate } /* Ends where it began, after a minute, so a page left alone comes to rest. */
     @keyframes drift { to { transform: scale(1.09) } }
     .away .rows { opacity: 0; transform: scale(1.06) }
     .away :is(.rail, .find, .glow, .hero) { opacity: 0 }

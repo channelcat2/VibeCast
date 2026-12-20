@@ -37,6 +37,9 @@ internal static class Dev
     [Conditional("DEBUG")]
     public static void Note(string what) { if (Hdr is not null) lock (Noting) Out($"{Clock.ElapsedMilliseconds,6} {(Hdr.On ? "HDR" : "sdr")} {what}"); }
 
+    /// <summary>VIBECAST_MOTION=1 shows the movement of the home page over remote desktop too, where Windows asks for none.</summary>
+    public static readonly bool Motion = Environment.GetEnvironmentVariable("VIBECAST_MOTION") == "1";
+
     public static Size? Size => Environment.GetEnvironmentVariable("VIBECAST_WINDOW")?.Split('x') is [var w, var h]
         ? new Size(double.Parse(w), double.Parse(h)) : null;
 
@@ -160,6 +163,19 @@ internal static class Dev
                         Out($"idle: cpu {(Process.GetCurrentProcess().TotalProcessorTime - before).TotalMilliseconds / int.Parse(arg) * 100:0.0}% of one core");
                         break;
                     case "hold": await Hold(w, arg); break;
+                    case "peek":
+                        // Windows draws nothing of a window that others cover. This moves it out of the way, with a few pixels left in front at the corner.
+                        GetWindowRect(new WindowInteropHelper(w).Handle, out var now);
+                        SetWindowPos(new WindowInteropHelper(w).Handle, -1, 3 - (now.R - now.L), 3 - (now.B - now.T), 0, 0, 0x11);
+                        // Deaf to the mouse and the keyboard of whoever is using the PC.
+                        SetWindowLongPtrW(new WindowInteropHelper(w).Handle, -20, GetWindowLongPtrW(new WindowInteropHelper(w).Handle, -20) | 0x08000000 | 0x80000 | 0x20);
+                        await Task.Delay(300);
+                        break;
+                    case "meter":
+                        // meter:still,8000 measures that long. meter:browse,200,Right,Right,Down,Left presses keys meanwhile, so many milliseconds apart.
+                        var (what, pause, keys) = (arg.Split(',')[0], int.Parse(arg.Split(',')[1]), arg.Split(',').Skip(2).Select(Enum.Parse<Nav>).ToList());
+                        Out($"{what}: " + await Meter.Run(keys.Count == 0 ? pause : 0, keys.Count == 0 ? null : async () => { foreach (var k in keys) { w.Dispatch(k); await Task.Delay(pause); } }));
+                        break;
                     case "open":
                         // open:youtube,100,300 chooses an app and takes pictures after so many milliseconds. open:youtube only measures.
                         var parts = arg.Split(',');
@@ -344,6 +360,9 @@ internal static class Dev
         return image;
     }
 
+    [DllImport("user32")] private static extern bool SetWindowPos(nint h, nint after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32")] private static extern nint GetWindowLongPtrW(nint h, int index);
+    [DllImport("user32")] private static extern nint SetWindowLongPtrW(nint h, int index, nint value);
     private struct LastInput { public uint Size, Time; }
     [DllImport("user32")] private static extern bool GetLastInputInfo(ref LastInput i);
     [DllImport("user32")] private static extern nint GetForegroundWindow();

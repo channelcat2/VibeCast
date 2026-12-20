@@ -55,7 +55,7 @@ public sealed class Launcher : Grid
     private const double CardWidth = 332, CardHeight = 220, CardGap = 30, PageWidth = 1920, Side = 70, MarkHeight = 84, SplashMark = 160;
     private const double HeroTop = 112, AppsTop = 300, RowsTop = 548, AloneDrop = 130;
     private static readonly TimeSpan ChooseAgain = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(1);
     private static readonly IEasingFunction Out = new CubicEase { EasingMode = EasingMode.EaseOut },
         Spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 }, Swing = new SineEase { EasingMode = EasingMode.EaseInOut };
 
@@ -299,7 +299,7 @@ public sealed class Launcher : Grid
         }
         Move(dark, OpacityProperty, tile is null ? 1 : 0.55, 420, fromCard ? 240 : 0, from: 0);
         Drift(false);
-        mark.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(900))
+        _breathing = Endless(mark, OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(900))
         {
             AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = Swing, BeginTime = TimeSpan.FromMilliseconds(900),
         });
@@ -311,6 +311,7 @@ public sealed class Launcher : Grid
     internal string Timing { get; private set; } = "";
 #endif
     private Border? _app;
+    private Action? _breathing;
 
     /// <summary>Fades a picture of the app in over the card, wherever its movement is. Done when the picture fills the screen.</summary>
     public async Task FadeIn(Brush picture)
@@ -326,6 +327,8 @@ public sealed class Launcher : Grid
 
     private void EndSplash()
     {
+        _breathing?.Invoke();
+        _breathing = null;
         _splash.Children.Clear();
         _app = null;
         _splash.Visibility = Visibility.Collapsed;
@@ -485,10 +488,11 @@ public sealed class Launcher : Grid
         var next = _art[_artFront];
         next.Source = image;
         Move(next, OpacityProperty, 0.5, 900);
-        if (RenderCapability.Tier >> 16 == 0) return;
+        if (!Rich) return;
         var zoom = (ScaleTransform)next.RenderTransform;
-        Move(zoom, ScaleTransform.ScaleXProperty, 1, 6000, from: 1.08);
-        Move(zoom, ScaleTransform.ScaleYProperty, 1, 6000, from: 1.08);
+        // At most 2 pixels a step even on a wide 4K screen, so a faster screen has nothing to gain from more.
+        Move(zoom, ScaleTransform.ScaleXProperty, 1, 6000, from: 1.08, rate: 60);
+        Move(zoom, ScaleTransform.ScaleYProperty, 1, 6000, from: 1.08, rate: 60);
     }
 
     private static Image NewArt() => new()
@@ -541,6 +545,7 @@ public sealed class Launcher : Grid
         content.RenderTransform = up;
         Move(up, TranslateTransform.YProperty, 0, 320, from: 70);
         Move(_sheetBox, OpacityProperty, 1, 240, from: 0);
+        Drift(false); // Nobody sees the background now.
     }
 
     private void CloseSheet()
@@ -550,6 +555,7 @@ public sealed class Launcher : Grid
         _sheet = null;
         _sheetBox.Children.Clear();
         _sheetBox.Visibility = Visibility.Collapsed;
+        Touch();
     }
 
     // ---- Remote and mouse ----
@@ -598,7 +604,7 @@ public sealed class Launcher : Grid
     private void Touch()
     {
         _touched = DateTime.UtcNow;
-        if (IsVisible && !Covering) Drift(true);
+        if (IsVisible && !Covering && _sheet is null) Drift(true);
     }
 
     // ---- Movement ----
@@ -608,28 +614,53 @@ public sealed class Launcher : Grid
         var now = DateTime.Now;
         _clock.Text = now.ToShortTimeString();
         _date.Text = $"{now:dddd}, {now:M}";
-        Drift(!Covering && DateTime.UtcNow - _touched < IdleAfter && Window.GetWindow(this)?.WindowState != WindowState.Minimized);
+        Drift(!Covering && _sheet is null && DateTime.UtcNow - _touched < IdleAfter && Window.GetWindow(this)?.WindowState != WindowState.Minimized);
     }
+
+    /// <summary>
+    /// Whether movement that is only there for its looks is worth it. Not without a graphics card, where the processor would draw the whole screen each time,
+    /// and not when Windows asks for less movement, as it does over remote desktop.
+    /// </summary>
+    private static bool Rich =>
+#if DEBUG
+        Dev.Motion ||
+#endif
+        (SystemParameters.ClientAreaAnimation && RenderCapability.Tier >> 16 > 0);
+
+    /// <summary>
+    /// Starts an animation without an end, and returns what stops it. Replacing or hiding it is not enough:
+    /// its clock would keep the window busy until the memory is cleaned up.
+    /// </summary>
+    private static Action Endless(IAnimatable target, DependencyProperty property, AnimationTimeline a)
+    {
+        var clock = a.CreateClock();
+        target.ApplyAnimationClock(property, clock);
+        return () =>
+        {
+            clock.Controller!.Remove();
+            target.ApplyAnimationClock(property, null);
+        };
+    }
+    private readonly Dictionary<(TranslateTransform, DependencyProperty), Action> _stops = [];
 
     private void Drift(bool on)
     {
-        // Without a graphics card, as over remote desktop, the whole screen would be drawn by the processor each time.
-        on &= SystemParameters.ClientAreaAnimation && RenderCapability.Tier >> 16 > 0;
+        on &= Rich;
         if (_drifting == on) return;
         _drifting = on;
         foreach (var (move, property, by, seconds) in _drift)
         {
             // Taken away rather than paused, because even a paused animation keeps the processor busy.
             var at = move.GetValue(property);
-            move.BeginAnimation(property, null);
+            if (_stops.Remove((move, property), out var stop)) stop();
             move.SetValue(property, at);
             if (!on) continue;
             var a = new DoubleAnimation(-by, by, TimeSpan.FromSeconds(seconds))
             {
                 AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = Swing, BeginTime = -_drifted.Elapsed, // Goes on from where it stopped.
             };
-            Timeline.SetDesiredFrameRate(a, 30); // Too slow and soft for more to be visible.
-            move.BeginAnimation(property, a);
+            Timeline.SetDesiredFrameRate(a, 15); // So slow and soft that a step changes no pixel by more than about one shade.
+            _stops[(move, property)] = Endless(move, property, a);
         }
         if (on) _drifted.Start(); else _drifted.Stop();
     }
@@ -681,9 +712,10 @@ public sealed class Launcher : Grid
         return b;
     }
 
-    internal static void Move(IAnimatable target, DependencyProperty property, double to, int ms, int delay = 0, double? from = null, IEasingFunction? ease = null)
+    internal static void Move(IAnimatable target, DependencyProperty property, double to, int ms, int delay = 0, double? from = null, IEasingFunction? ease = null, int? rate = null)
     {
         var a = new DoubleAnimationUsingKeyFrames();
+        if (rate is not null) Timeline.SetDesiredFrameRate(a, rate);
         if (from is { } start)
         {
             // The start value holds until the movement begins.
