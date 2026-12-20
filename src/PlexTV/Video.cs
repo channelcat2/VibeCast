@@ -1,0 +1,160 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using LibVLCSharp.Shared;
+using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
+
+namespace PlexTV;
+
+/// <summary>A plain black native window that VLC draws into directly, so video never passes through the interface's renderer.</summary>
+public sealed partial class VideoHost : HwndHost
+{
+    private delegate nint NativeProc(nint hwnd, uint msg, nint w, nint l);
+    private static readonly NativeProc Proc = DefWindowProcW;
+    private static bool _registered;
+    private nint _lastMouse;
+
+    public event Action? MouseMoved;
+    public event Action? Clicked;
+
+    protected override unsafe HandleRef BuildWindowCore(HandleRef parent)
+    {
+        const string name = "PlexTVVideo";
+        var instance = GetModuleHandleW(null);
+        if (!_registered)
+        {
+            fixed (char* n = name)
+            {
+                var wc = new WndClass { Proc = Marshal.GetFunctionPointerForDelegate(Proc), Instance = instance, Background = GetStockObject(4), Name = (nint)n };
+                _registered = RegisterClassW(&wc) != 0;
+            }
+        }
+        var hwnd = CreateWindowExW(0, name, "", 0x40000000 | 0x02000000, 0, 0, 1, 1, parent.Handle, 0, instance, 0);
+        return new HandleRef(this, hwnd);
+    }
+
+    protected override void DestroyWindowCore(HandleRef hwnd) => DestroyWindow(hwnd.Handle);
+
+    protected override nint WndProc(nint hwnd, int msg, nint w, nint l, ref bool handled)
+    {
+        // Windows repeats "mouse moved" at the same spot whenever something above changes.
+        if (msg == 0x200 && l != _lastMouse)
+        {
+            var first = _lastMouse == 0;
+            _lastMouse = l;
+            if (!first) MouseMoved?.Invoke();
+        }
+        else if (msg == 0x202) Clicked?.Invoke();
+        return 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WndClass { public uint Style; public nint Proc; public int Extra, WndExtra; public nint Instance, Icon, Cursor, Background, Menu, Name; }
+    [DllImport("user32")] private static extern unsafe ushort RegisterClassW(WndClass* wc);
+    [DllImport("user32", CharSet = CharSet.Unicode)]
+    private static extern nint CreateWindowExW(uint ex, string cls, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);
+    [DllImport("user32")] private static extern nint DefWindowProcW(nint hwnd, uint msg, nint w, nint l);
+    [DllImport("user32")] private static extern bool DestroyWindow(nint hwnd);
+    [DllImport("gdi32")] private static extern nint GetStockObject(int i);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern nint GetModuleHandleW(string? name);
+}
+
+/// <summary>
+/// Controls drawn over the video. A separate window, because nothing in the main window can appear above native video.
+/// It is hidden while a film plays, so Windows has only the video to compose.
+/// </summary>
+public sealed class OverlayWindow : Window
+{
+    private readonly ScaleTransform _scale = new(1, 1);
+    private readonly Window _main;
+
+    public OverlayWindow(Window owner, FrameworkElement content)
+    {
+        _main = owner;
+        WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
+        Background = Brushes.Transparent;
+        ShowInTaskbar = false;
+        ShowActivated = false;
+        Focusable = false;
+        ResizeMode = ResizeMode.NoResize;
+        Content = new Grid { LayoutTransform = _scale, Children = { content } };
+        // Never take the keyboard away from the main window.
+        SourceInitialized += (_, _) =>
+        {
+            var h = new WindowInteropHelper(this).Handle;
+            SetWindowLongPtrW(h, -20, GetWindowLongPtrW(h, -20) | 0x08000000 | 0x80);
+        };
+    }
+
+    /// <summary>Position in layout units of the main window.</summary>
+    public void ShowAt(Point topLeft, double width, double height, double scale)
+    {
+        (_scale.ScaleX, _scale.ScaleY) = (scale, scale);
+        (Left, Top, Width, Height) = (topLeft.X, topLeft.Y, width, height);
+        Owner ??= _main; // Only allowed once the main window is on screen.
+        if (!IsVisible) Show();
+    }
+
+    [DllImport("user32")] private static extern nint GetWindowLongPtrW(nint hwnd, int index);
+    [DllImport("user32")] private static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
+}
+
+/// <summary>One VLC instance, built for one set of options. VLC reads these once, so changing them means a new engine.</summary>
+public sealed partial class VlcEngine : IDisposable
+{
+    private static readonly string? LogFile = Environment.GetEnvironmentVariable("PLEXTV_LOG");
+    private static readonly Lock LogLock = new();
+
+    public LibVLC Lib { get; }
+    public MediaPlayer Player { get; }
+    public string Key { get; }
+
+    public static string KeyFor(Settings s) => string.Join('|', Options(s));
+
+    private static string[] Options(Settings s)
+    {
+        var o = new List<string>
+        {
+            "--no-video-title-show", "--no-osd", "--no-snapshot-preview", "--no-sub-autodetect-file",
+            "--vout=direct3d11",
+            s.HardwareDecoding ? "--avcodec-hw=d3d11va" : "--avcodec-hw=none",
+            $"--network-caching={s.BufferMs}", "--http-reconnect",
+            "--aout=mmdevice",
+            s.Passthrough ? "--spdif" : "--no-spdif",
+            // 2 also allows Dolby Digital Plus, TrueHD and DTS-HD, which is where Atmos lives.
+            $"--mmdevice-passthrough={(s.Passthrough ? 2 : 0)}",
+        };
+        if (s.AudioDevice is not null) o.Add($"--mmdevice-audio-device={s.AudioDevice}");
+        return [.. o];
+    }
+
+    public VlcEngine(Settings s)
+    {
+        Key = KeyFor(s);
+        LibVLCSharp.Shared.Core.Initialize();
+        Lib = new LibVLC(LogFile is not null, Options(s));
+        Lib.SetUserAgent("PlexTV", "PlexTV/0.1");
+        if (LogFile is not null) Lib.Log += (_, e) => Log($"{e.Level} {e.Module}: {e.Message}");
+        Player = new MediaPlayer(Lib) { EnableKeyInput = false, EnableMouseInput = false };
+    }
+
+    public static void Log(string line)
+    {
+        if (LogFile is null) return;
+        lock (LogLock) File.AppendAllText(LogFile, $"{DateTime.Now:HH:mm:ss.fff} {Token().Replace(line, "X-Plex-Token=***")}\n");
+    }
+
+    [GeneratedRegex(@"X-Plex-Token=[^&\s""']*")] private static partial Regex Token();
+
+    public void Dispose()
+    {
+        Player.Stop();
+        Player.Dispose();
+        Lib.Dispose();
+    }
+}

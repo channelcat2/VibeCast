@@ -1,0 +1,154 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace PlexTV;
+
+public enum Nav
+{
+    Up, Down, Left, Right, Select, Back, PageUp, PageDown, Menu,
+    PlayPause, Play, Pause, Stop, Next, Previous, Forward, Rewind,
+}
+
+/// <summary>One full page. Every remote, keyboard and media key arrives here as a <see cref="Nav"/>.</summary>
+public abstract class Screen : Grid
+{
+    /// <summary>Returns false when the key was not used, so the window can act on it.</summary>
+    public abstract bool OnNav(Nav key);
+    public virtual void OnShown() { }
+    public virtual void OnLetter(char c) { }
+    /// <summary>Called with false while the top bar has the focus.</summary>
+    public virtual void SetActive(bool active) { }
+    /// <summary>The page is gone for good.</summary>
+    public virtual void Close() { }
+}
+
+public static class Ui
+{
+    public static readonly Brush Background = B(0xFF0E1013), Panel = B(0xFF1B1E24), PanelHigh = B(0xFF2A2F38),
+        Text = B(0xFFF2F3F5), Dim = B(0xFFA3A9B4), Accent = B(0xFFE5A00D), OnAccent = B(0xFF14110A), Danger = B(0xFFFF8A80),
+        Glass = B(0xE60E1013);
+    public static readonly FontFamily Font = new("Segoe UI Variable Display, Segoe UI");
+
+    private static Brush B(uint argb)
+    {
+        var b = new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb));
+        b.Freeze();
+        return b;
+    }
+
+    public static TextBlock Label(string text, double size, Brush? color = null, bool bold = false, double maxWidth = double.PositiveInfinity) => new()
+    {
+        Text = text, FontSize = size, Foreground = color ?? Text, FontFamily = Font, MaxWidth = maxWidth,
+        FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
+        TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
+        HorizontalAlignment = HorizontalAlignment.Left,
+    };
+
+    public static StackPanel Stack(params UIElement[] children)
+    {
+        var s = new StackPanel();
+        foreach (var c in children) s.Children.Add(c);
+        return s;
+    }
+
+    public static T Margin<T>(this T e, double l, double t, double r, double b) where T : FrameworkElement
+    {
+        e.Margin = new Thickness(l, t, r, b);
+        return e;
+    }
+
+    public static string Time(long ms)
+    {
+        var t = TimeSpan.FromMilliseconds(Math.Max(0, ms));
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
+    }
+
+    public static string Duration(long ms)
+    {
+        var t = TimeSpan.FromMilliseconds(ms);
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours} h {t.Minutes} min" : $"{Math.Max(1, (int)t.TotalMinutes)} min";
+    }
+}
+
+/// <summary>A button a remote can reach.</summary>
+public sealed class Chip : Border
+{
+    private readonly TextBlock _text;
+    private bool _focused, _current;
+    public Action Activate { get; }
+
+    public Chip(string label, Action activate, double size = 24)
+    {
+        Activate = activate;
+        CornerRadius = new CornerRadius(10);
+        Padding = new Thickness(26, 11, 26, 13);
+        Margin = new Thickness(0, 0, 14, 0);
+        Child = _text = Ui.Label(label, size, bold: true);
+        Cursor = Cursors.Hand;
+        Paint();
+    }
+
+    public string Label => _text.Text;
+    public bool Focused { get => _focused; set { _focused = value; Paint(); } }
+    /// <summary>Marks the page that is open, or the choice in use, when the focus is elsewhere.</summary>
+    public bool Current { get => _current; set { _current = value; Paint(); } }
+
+    private void Paint()
+    {
+        Background = _focused ? Ui.Accent : _current ? Ui.PanelHigh : Ui.Panel;
+        _text.Foreground = _focused ? Ui.OnAccent : _current ? Ui.Accent : Ui.Text;
+    }
+}
+
+/// <summary>A line of chips with one focus.</summary>
+public sealed class ChipRow : StackPanel
+{
+    private bool _active;
+    public int Index { get; private set; }
+    public event Action? Clicked;
+
+    public ChipRow(bool vertical = false) => Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
+
+    public Chip Add(string label, Action activate, double size = 24)
+    {
+        var chip = new Chip(label, activate, size);
+        if (Orientation == Orientation.Vertical) chip.Margin = new Thickness(0, 0, 0, 10);
+        chip.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            Clicked?.Invoke();
+            Focus(Children.IndexOf(chip));
+            chip.Activate();
+        };
+        Children.Add(chip);
+        Paint();
+        return chip;
+    }
+
+    public void Clear() { Children.Clear(); Index = 0; }
+    public bool Active { get => _active; set { _active = value; Paint(); } }
+
+    public void Focus(int index)
+    {
+        Index = Math.Clamp(index, 0, Math.Max(0, Children.Count - 1));
+        Paint();
+    }
+
+    private void Paint()
+    {
+        for (var i = 0; i < Children.Count; i++) ((Chip)Children[i]).Focused = _active && i == Index;
+        if (_active && Index < Children.Count) ((Chip)Children[Index]).BringIntoView();
+    }
+
+    public bool OnNav(Nav key)
+    {
+        var (back, on) = Orientation == Orientation.Vertical ? (Nav.Up, Nav.Down) : (Nav.Left, Nav.Right);
+        if (key == back) { if (Index == 0) return false; Focus(Index - 1); return true; }
+        if (key == on) { if (Index >= Children.Count - 1) return false; Focus(Index + 1); return true; }
+        if (key != Nav.Select || Index >= Children.Count) return false;
+        ((Chip)Children[Index]).Activate();
+        return true;
+    }
+}

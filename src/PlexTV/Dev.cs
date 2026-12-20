@@ -1,0 +1,146 @@
+#if DEBUG
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace PlexTV;
+
+/// <summary>
+/// Debug builds only. Drives the real app from a script, without taking the keyboard, and records what it shows.
+/// PLEXTV_WINDOW=1280x720, PLEXTV_SCRIPT="wait:2000;Down;Select;shot:detail.png;state;quit".
+/// </summary>
+internal static class Dev
+{
+    public static Size? Size => Environment.GetEnvironmentVariable("PLEXTV_WINDOW")?.Split('x') is [var w, var h]
+        ? new Size(double.Parse(w), double.Parse(h)) : null;
+
+    public static async void Run(MainWindow w)
+    {
+        if (Environment.GetEnvironmentVariable("PLEXTV_SCRIPT") is not { } script) return;
+        var started = Process.GetCurrentProcess().StartTime;
+        Out($"window shown after {(DateTime.Now - started).TotalMilliseconds:0} ms");
+        try
+        {
+            foreach (var step in script.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var (name, arg) = step.Split(':', 2) is [var a, var b] ? (a, b) : (step, "");
+                switch (name)
+                {
+                    case "wait": await Task.Delay(int.Parse(arg)); break;
+                    case "shot": Shot(w, arg); break;
+                    case "state": Out(w.Playback.Describe()); break;
+                    case "mem": Out($"memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
+                    case "display":
+                        // Writes back the state it read, which checks the call without changing the screen.
+                        var d = Displays.Choose(null);
+                        var hdr = Displays.GetHdr(d.Device);
+                        Out($"{d} hdr={hdr} {Displays.CurrentHz(d.Device)} Hz, same-state set ok={Displays.SetHdr(d.Device, hdr.On)}, after={Displays.GetHdr(d.Device)}");
+                        break;
+                    case "appcommand": SendMessageW(new WindowInteropHelper(w).Handle, 0x319, 0, int.Parse(arg) << 16); await Task.Delay(60); break;
+                    case "key":
+                        // Real key presses go to whatever has the keyboard, so only when nobody is using the PC.
+                        var idle = new LastInput { Size = 8 };
+                        GetLastInputInfo(ref idle);
+                        var seconds = ((uint)Environment.TickCount - idle.Time) / 1000;
+                        if (!w.IsActive && seconds > 180) { w.Activate(); await Task.Delay(300); }
+                        if (GetForegroundWindow() != new WindowInteropHelper(w).Handle) { Out($"key {arg} skipped, PC idle for {seconds} s"); break; }
+                        var vk = Convert.ToByte(arg, 16);
+                        keybd_event(vk, 0, 1, 0);
+                        keybd_event(vk, 0, 3, 0);
+                        await Task.Delay(150);
+                        break;
+                    case "hold": await Hold(w, arg); break;
+                    case "quit": w.Close(); return;
+                    default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;
+                }
+            }
+        }
+        catch (Exception e) { Out(e.ToString()); Environment.Exit(1); }
+    }
+
+    /// <summary>Repeats a key as a held button would, and measures how evenly frames arrive.</summary>
+    private static async Task Hold(MainWindow w, string arg)
+    {
+        var parts = arg.Split(',');
+        var key = Enum.Parse<Nav>(parts[0]);
+        var frames = new List<double>();
+        TimeSpan last = default;
+        void Frame(object? s, EventArgs e)
+        {
+            var t = ((RenderingEventArgs)e).RenderingTime;
+            if (t == last) return;
+            if (last != default) frames.Add((t - last).TotalMilliseconds);
+            last = t;
+        }
+        CompositionTarget.Rendering += Frame;
+        var cpu = Process.GetCurrentProcess().TotalProcessorTime;
+        var clock = Stopwatch.StartNew();
+        for (var i = 0; i < int.Parse(parts[1]); i++) { w.Dispatch(key); await Task.Delay(33); }
+        await Task.Delay(300);
+        CompositionTarget.Rendering -= Frame;
+        frames.Sort();
+        var used = (Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds / clock.ElapsedMilliseconds * 100;
+        Out($"hold {arg}: {frames.Count} frames, median {frames[frames.Count / 2]:0.0} ms, 99% {frames[(int)(frames.Count * .99)]:0.0} ms, worst {frames[^1]:0.0} ms, cpu {used:0}% of one core");
+    }
+
+    private static void Out(string s) =>
+        File.AppendAllText(Path.Combine(Settings.Folder, "dev.txt"), s + "\n");
+
+    private static void Shot(MainWindow w, string file)
+    {
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).ToList();
+        var dv = new DrawingVisual();
+        var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
+        using (var dc = dv.RenderOpen())
+            foreach (var win in all)
+                dc.DrawImage(Capture(win), new Rect(win.Left - w.Left, win.Top - w.Top, win.ActualWidth, win.ActualHeight));
+        var bmp = new RenderTargetBitmap((int)(w.ActualWidth * dpi), (int)(w.ActualHeight * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
+        bmp.Render(dv);
+        var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(bmp) } };
+        using var f = File.Create(Path.Combine(Settings.Folder, file));
+        png.Save(f);
+    }
+
+    // Asks the window to draw itself, video included, so nothing else on the desktop is captured.
+    private static BitmapSource Capture(Window win)
+    {
+        var dpi = VisualTreeHelper.GetDpi(win).DpiScaleX;
+        var (cx, cy) = ((int)(win.ActualWidth * dpi), (int)(win.ActualHeight * dpi));
+        if (win.AllowsTransparency)
+        {
+            var r = new RenderTargetBitmap(cx, cy, 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
+            r.Render(win);
+            return r;
+        }
+        var screen = GetDC(0);
+        var dc = CreateCompatibleDC(screen);
+        var bmp = CreateCompatibleBitmap(screen, cx, cy);
+        var old = SelectObject(dc, bmp);
+        PrintWindow(new WindowInteropHelper(win).Handle, dc, 2);
+        SelectObject(dc, old);
+        var image = Imaging.CreateBitmapSourceFromHBitmap(bmp, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+        DeleteObject(bmp);
+        DeleteDC(dc);
+        ReleaseDC(0, screen);
+        return image;
+    }
+
+    private struct LastInput { public uint Size, Time; }
+    [DllImport("user32")] private static extern bool GetLastInputInfo(ref LastInput i);
+    [DllImport("user32")] private static extern nint GetForegroundWindow();
+    [DllImport("user32")] private static extern void keybd_event(byte vk, byte scan, uint flags, nint extra);
+    [DllImport("user32")] private static extern nint SendMessageW(nint h, uint msg, nint w, nint l);
+    [DllImport("user32")] private static extern nint GetDC(nint h);
+    [DllImport("user32")] private static extern int ReleaseDC(nint h, nint dc);
+    [DllImport("user32")] private static extern bool PrintWindow(nint h, nint dc, uint flags);
+    [DllImport("gdi32")] private static extern nint CreateCompatibleDC(nint dc);
+    [DllImport("gdi32")] private static extern nint CreateCompatibleBitmap(nint dc, int w, int h);
+    [DllImport("gdi32")] private static extern nint SelectObject(nint dc, nint o);
+    [DllImport("gdi32")] private static extern bool DeleteObject(nint o);
+    [DllImport("gdi32")] private static extern bool DeleteDC(nint dc);
+}
+#endif

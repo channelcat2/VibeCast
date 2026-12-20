@@ -1,0 +1,61 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace PlexTV;
+
+public sealed class Settings
+{
+    public string ClientId { get; set; } = Guid.NewGuid().ToString();
+    public string? ProtectedToken { get; set; }
+    public string? ServerId { get; set; }
+    public string? ServerUri { get; set; }
+    public string? ProtectedServerToken { get; set; }
+
+    /// <summary>Send Dolby and DTS to the receiver or TV undecoded. Needed for Atmos.</summary>
+    public bool Passthrough { get; set; }
+    public string? AudioDevice { get; set; }
+    public bool AutoHdr { get; set; } = true;
+    public bool MatchRefreshRate { get; set; }
+    public bool HardwareDecoding { get; set; } = true;
+    public bool AutoplayNext { get; set; } = true;
+    public int SkipSeconds { get; set; } = 10;
+    public int BufferMs { get; set; } = 1500;
+    /// <summary>Makes up for a receiver that plays sound late.</summary>
+    public int AudioDelayMs { get; set; }
+    public string? Display { get; set; }
+
+    /// <summary>Set while we have Windows HDR switched on, so a crash does not leave it on for good.</summary>
+    public string? HdrToRestore { get; set; }
+
+    public static string Folder { get; } = Environment.GetEnvironmentVariable("PLEXTV_DATA")
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PlexTV");
+    private static string FilePath => Path.Combine(Folder, "settings.json");
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    public static Settings Load()
+    {
+        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Folder);
+        var tmp = FilePath + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(this, Options));
+        File.Move(tmp, FilePath, true);
+    }
+
+    // Tokens are encrypted for this Windows user, so the file is useless on another account or PC.
+    public static string Protect(string s) => Convert.ToBase64String(
+        ProtectedData.Protect(Encoding.UTF8.GetBytes(s), null, DataProtectionScope.CurrentUser));
+
+    public static string? Unprotect(string? s)
+    {
+        if (s is null) return null;
+        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(s), null, DataProtectionScope.CurrentUser)); }
+        catch (Exception e) when (e is CryptographicException or FormatException) { return null; }
+    }
+}

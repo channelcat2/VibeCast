@@ -1,0 +1,438 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using PlexTV.Core;
+
+namespace PlexTV;
+
+public enum TileShape { Poster, Landscape }
+
+public sealed class BoardRow(string? title, TileShape shape, int count, Func<int, PlexItem?> get)
+{
+    public string? Title => title;
+    public TileShape Shape => shape;
+    public int Count => count;
+    public PlexItem? this[int i] => get(i);
+    internal int Column;
+    internal double ScrollX;
+}
+
+/// <summary>
+/// Rows of artwork. Draws straight to visuals with no layout pass, keeps only what is near the screen,
+/// and moves by animating a transform, so scrolling costs the same for 20 titles or 20,000.
+/// </summary>
+public sealed class TileBoard : FrameworkElement
+{
+    private const double Gap = 26, LabelHeight = 74, HeaderHeight = 56, RowGap = 26, Side = 70, Top = 16;
+    private static readonly IEasingFunction Ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+    private static readonly Typeface Regular = new(Ui.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+    private static readonly Typeface Bold = new(Ui.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+    private static readonly Pen Ring = MakePen(Ui.Accent, 5);
+    private static readonly Pen Tick = MakePen(Ui.OnAccent, 3);
+
+    private readonly ImageLoader _images;
+    private readonly bool _grid;
+    private readonly ContainerVisual _canvas = new();
+    private readonly TranslateTransform _scroll = new();
+    private readonly Dictionary<int, RowVisual> _live = [];
+    private List<BoardRow> _rows = [];
+    private double[] _tops = [0];
+    private int _row;
+    private double _targetY;
+    private bool _active;
+
+    public event Action<PlexItem>? Activated;
+    /// <summary>A click landed on the board while something else had the focus.</summary>
+    public event Action? Clicked;
+
+    public TileBoard(ImageLoader images, bool grid)
+    {
+        _images = images;
+        _grid = grid;
+        _canvas.Transform = _scroll;
+        AddVisualChild(_canvas);
+        ClipToBounds = true;
+        SizeChanged += (_, _) => { Clear(); Arrange(false); };
+        Unloaded += (_, _) => Clear();
+        Loaded += (_, _) => Arrange(false);
+    }
+
+    protected override int VisualChildrenCount => 1;
+    protected override Visual GetVisualChild(int index) => _canvas;
+    protected override void OnRender(DrawingContext dc) => dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+
+    public static Size TileSize(TileShape s) => s == TileShape.Poster ? new(210, 315) : new(370, 208);
+    public static int ColumnsFor(double width) => Math.Max(1, (int)((width - 2 * Side + Gap) / (210 + Gap)));
+
+    public bool IsEmpty => _rows.Count == 0;
+    public int Row => _row;
+    public int Column => IsEmpty ? 0 : _rows[_row].Column;
+    public PlexItem? Selected => IsEmpty || _rows[_row].Count == 0 ? null : _rows[_row][_rows[_row].Column];
+    public bool Active { get => _active; set { if (_active == value) return; _active = value; PaintFocus(); } }
+
+    private void Clear()
+    {
+        foreach (var r in _live.Values) r.Dispose();
+        _live.Clear();
+        _canvas.Children.Clear();
+    }
+
+    public void SetRows(List<BoardRow> rows, int row = 0, int column = 0)
+    {
+        Clear();
+        _rows = rows;
+        _tops = new double[rows.Count + 1];
+        _tops[0] = Top;
+        for (var i = 0; i < rows.Count; i++) _tops[i + 1] = _tops[i] + RowHeight(rows[i]);
+        if (rows.Count == 0) return;
+        SetPosition(row, column);
+        Arrange(false);
+    }
+
+    public void Select(int row, int column)
+    {
+        if (IsEmpty) return;
+        SetPosition(row, column);
+        Arrange(true);
+    }
+
+    private void SetPosition(int row, int column)
+    {
+        _row = Math.Clamp(row, 0, _rows.Count - 1);
+        _rows[_row].Column = Math.Clamp(column, 0, Math.Max(0, _rows[_row].Count - 1));
+    }
+
+    /// <summary>Redraws tiles whose data arrived after they were first shown.</summary>
+    public void FillMissing()
+    {
+        foreach (var r in _live.Values) r.FillMissing();
+    }
+
+    public bool OnNav(Nav key)
+    {
+        if (IsEmpty) return false;
+        var r = _rows[_row];
+        switch (key)
+        {
+            case Nav.Left when r.Column > 0: Select(_row, r.Column - 1); return true;
+            case Nav.Right when r.Column < r.Count - 1: Select(_row, r.Column + 1); return true;
+            // In a grid, running off a line continues on the next one.
+            case Nav.Right when _grid && _row < _rows.Count - 1: Select(_row + 1, 0); return true;
+            case Nav.Left when _grid && _row > 0: Select(_row - 1, int.MaxValue); return true;
+            case Nav.Left or Nav.Right: return true;
+            case Nav.Up when _row > 0: MoveRow(-1); return true;
+            case Nav.Down: MoveRow(1); return true;
+            case Nav.PageUp when _row > 0: MoveRow(-PageRows()); return true;
+            case Nav.PageDown: MoveRow(PageRows()); return true;
+            case Nav.Select or Nav.PlayPause or Nav.Play when Selected is { } item: Activated?.Invoke(item); return true;
+            default: return false;
+        }
+    }
+
+    private int PageRows() => Math.Max(1, (int)(ActualHeight / RowHeight(_rows[_row])));
+
+    private void MoveRow(int by)
+    {
+        var next = Math.Clamp(_row + by, 0, _rows.Count - 1);
+        if (next != _row) Select(next, _grid ? _rows[_row].Column : _rows[next].Column);
+    }
+
+    private static double RowHeight(BoardRow r) =>
+        (r.Title is null ? 0 : HeaderHeight) + TileSize(r.Shape).Height + LabelHeight + RowGap;
+
+    private void Arrange(bool animate)
+    {
+        if (IsEmpty || ActualHeight < 1 || ActualWidth < 1 || !IsLoaded) return;
+        var max = Math.Max(0, _tops[^1] + Top - ActualHeight);
+        _targetY = Math.Clamp((_tops[_row] + _tops[_row + 1]) / 2 - ActualHeight / 2, 0, max);
+
+        var from = -_scroll.Y;
+        if (animate && Math.Abs(from - _targetY) > 2 * ActualHeight)
+        {
+            // A long jump glides in over the last screen only, instead of loading everything in between.
+            from = _targetY + (from < _targetY ? -ActualHeight : ActualHeight);
+            _scroll.BeginAnimation(TranslateTransform.YProperty, null);
+            _scroll.Y = -from;
+        }
+        Slide(_scroll, TranslateTransform.YProperty, -_targetY, animate);
+
+        var top = animate ? Math.Min(from, _targetY) : _targetY;
+        var bottom = (animate ? Math.Max(from, _targetY) : _targetY) + ActualHeight;
+        // One extra row each way, so artwork is ready before it is needed.
+        var first = Math.Max(0, RowAt(top) - 1);
+        var last = Math.Min(_rows.Count - 1, RowAt(bottom) + 1);
+        foreach (var i in _live.Keys.Where(i => i < first || i > last).ToList())
+        {
+            _canvas.Children.Remove(_live[i].Visual);
+            _live[i].Dispose();
+            _live.Remove(i);
+        }
+        for (var i = first; i <= last; i++)
+        {
+            if (!_live.TryGetValue(i, out var rv))
+            {
+                _live[i] = rv = new RowVisual(this, _rows[i]);
+                rv.Visual.Offset = new Vector(0, _tops[i]);
+                _canvas.Children.Add(rv.Visual);
+            }
+            rv.Arrange(ActualWidth, animate && i == _row);
+        }
+        PaintFocus();
+    }
+
+    private void PaintFocus()
+    {
+        foreach (var (i, r) in _live) r.SetFocus(_active && i == _row ? _rows[i].Column : -1);
+    }
+
+    private int RowAt(double y)
+    {
+        var i = Array.BinarySearch(_tops, y);
+        if (i < 0) i = ~i - 1;
+        return Math.Clamp(i, 0, _rows.Count - 1);
+    }
+
+    private static void Slide(Animatable target, DependencyProperty property, double to, bool animate, int ms = 260)
+    {
+        if (!animate)
+        {
+            target.BeginAnimation(property, null);
+            target.SetValue(property, to);
+            return;
+        }
+        target.BeginAnimation(property, new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = Ease },
+            HandoffBehavior.SnapshotAndReplace);
+    }
+
+    private static Pen MakePen(Brush b, double w)
+    {
+        var p = new Pen(b, w) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        p.Freeze();
+        return p;
+    }
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        if (!IsEmpty) MoveRow(e.Delta > 0 ? -1 : 1);
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        if (IsEmpty) return;
+        var p = e.GetPosition(this);
+        var y = p.Y - _scroll.Y;
+        var row = RowAt(y);
+        var r = _rows[row];
+        var size = TileSize(r.Shape);
+        y -= _tops[row] + (r.Title is null ? 0 : HeaderHeight);
+        var x = p.X + r.ScrollX - Side;
+        var step = size.Width + Gap;
+        var col = (int)Math.Floor(x / step);
+        if (y < 0 || y > size.Height + LabelHeight || col < 0 || col >= r.Count || x - col * step > size.Width) return;
+        e.Handled = true;
+        Clicked?.Invoke();
+        Select(row, col);
+        if (Selected is { } item) Activated?.Invoke(item);
+    }
+
+    private sealed class RowVisual : IDisposable
+    {
+        private readonly TileBoard _board;
+        private readonly BoardRow _row;
+        private readonly ContainerVisual _strip = new();
+        private readonly TranslateTransform _scroll = new();
+        private readonly Dictionary<int, Tile> _tiles = [];
+        private readonly Size _size;
+        private int _focus = -1;
+        public ContainerVisual Visual { get; } = new();
+
+        public RowVisual(TileBoard board, BoardRow row)
+        {
+            _board = board;
+            _row = row;
+            _size = TileSize(row.Shape);
+            _scroll.X = -row.ScrollX;
+            _strip.Transform = _scroll;
+            if (row.Title is not null)
+            {
+                var header = new DrawingVisual();
+                using (var dc = header.RenderOpen())
+                    dc.DrawText(_board.Format(row.Title, 28, Bold, Ui.Text, 1400), new Point(Side, 4));
+                Visual.Children.Add(header);
+                _strip.Offset = new Vector(0, HeaderHeight);
+            }
+            Visual.Children.Add(_strip);
+        }
+
+        public void Arrange(double width, bool animate)
+        {
+            var step = _size.Width + Gap;
+            if (!_board._grid)
+            {
+                var max = Math.Max(0, _row.Count * step - Gap + 2 * Side - width);
+                var left = _row.Column * step;
+                var x = _row.ScrollX;
+                // Keep one neighbour visible on each side of the focus.
+                if (left - step < x) x = left - step;
+                if (left + 2 * step + Side > x + width) x = left + 2 * step + Side - width;
+                _row.ScrollX = Math.Clamp(x, 0, max);
+            }
+            var from = -_scroll.X;
+            Slide(_scroll, TranslateTransform.XProperty, -_row.ScrollX, animate);
+            var first = Math.Max(0, (int)((Math.Min(from, _row.ScrollX) - Side) / step) - 2);
+            var last = Math.Min(_row.Count - 1, (int)((Math.Max(from, _row.ScrollX) + width - Side) / step) + 2);
+            foreach (var i in _tiles.Keys.Where(i => i < first || i > last).ToList())
+            {
+                _strip.Children.Remove(_tiles[i].Visual);
+                _tiles[i].Dispose();
+                _tiles.Remove(i);
+            }
+            for (var i = first; i <= last; i++)
+            {
+                if (_tiles.ContainsKey(i)) continue;
+                var t = _tiles[i] = new Tile(_board, _row.Shape, _size, _row[i]);
+                t.Visual.Offset = new Vector(Side + i * step, 0);
+                _strip.Children.Add(t.Visual);
+                if (i == _focus) t.SetFocus(true);
+            }
+        }
+
+        public void SetFocus(int column)
+        {
+            if (_focus == column) return;
+            if (_tiles.TryGetValue(_focus, out var old)) old.SetFocus(false);
+            _focus = column;
+            if (_tiles.TryGetValue(column, out var now)) now.SetFocus(true);
+        }
+
+        public void FillMissing()
+        {
+            foreach (var (i, t) in _tiles)
+                if (t.Item is null && _row[i] is { } item) t.SetItem(item);
+        }
+
+        public void Dispose()
+        {
+            foreach (var t in _tiles.Values) t.Dispose();
+        }
+    }
+
+    private sealed class Tile : IDisposable
+    {
+        private readonly TileBoard _board;
+        private readonly TileShape _shape;
+        private readonly Size _size;
+        private readonly DrawingVisual _picture = new(), _ring = new();
+        private readonly ScaleTransform _scale;
+        private readonly CancellationTokenSource _cts = new();
+        public PlexItem? Item { get; private set; }
+        public ContainerVisual Visual { get; } = new();
+
+        public Tile(TileBoard board, TileShape shape, Size size, PlexItem? item)
+        {
+            (_board, _shape, _size) = (board, shape, size);
+            _scale = new ScaleTransform(1, 1, size.Width / 2, size.Height / 2);
+            _picture.Transform = _scale;
+            _ring.Transform = _scale;
+            Visual.Children.Add(_picture);
+            Visual.Children.Add(_ring);
+            if (item is null) Draw(null, false);
+            else SetItem(item);
+        }
+
+        public async void SetItem(PlexItem item)
+        {
+            Item = item;
+            DrawLabels(item);
+            var thumb = _shape == TileShape.Poster ? item.PosterThumb : item.Thumb ?? item.Art;
+            if (thumb is null) { Draw(null, false); return; }
+            var width = (int)Math.Ceiling(_size.Width * _board.PixelScale() / 20) * 20;
+            var key = PlexServer.ImagePath(thumb, width, (int)(width * _size.Height / _size.Width));
+            if (_board._images.TryGet(key) is { } ready) { Draw(ready, false); return; }
+            Draw(null, false);
+            try
+            {
+                var image = await _board._images.LoadAsync(key, width, _cts.Token);
+                if (image is not null && !_cts.IsCancellationRequested) Draw(image, true);
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        private void Draw(BitmapSource? image, bool fade)
+        {
+            var rect = new Rect(_size);
+            using var dc = _picture.RenderOpen();
+            dc.DrawRoundedRectangle(Ui.Panel, null, rect, 10, 10);
+            if (image is null)
+            {
+                if (Item is not null)
+                    dc.DrawText(_board.Format(Item.DisplayTitle, 22, Bold, Ui.Dim, _size.Width - 30, 4), new Point(15, 18));
+            }
+            else
+            {
+                var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+                brush.Freeze();
+                if (fade) dc.PushOpacity(1, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)).CreateClock());
+                dc.DrawRoundedRectangle(brush, null, rect, 10, 10);
+                if (fade) dc.Pop();
+            }
+            if (Item is null) return;
+            if (Item.Progress > 0)
+            {
+                var bar = new Rect(12, _size.Height - 18, _size.Width - 24, 7);
+                dc.DrawRoundedRectangle(Ui.Background, null, bar, 3, 3);
+                dc.DrawRoundedRectangle(Ui.Accent, null, new Rect(bar.X, bar.Y, Math.Max(7, bar.Width * Item.Progress), 7), 3, 3);
+            }
+            else if (Item.IsWatched)
+            {
+                var c = new Point(_size.Width - 24, 24);
+                dc.DrawEllipse(Ui.Accent, null, c, 14, 14);
+                dc.DrawLine(Tick, new Point(c.X - 6, c.Y), new Point(c.X - 1.5, c.Y + 5));
+                dc.DrawLine(Tick, new Point(c.X - 1.5, c.Y + 5), new Point(c.X + 6, c.Y - 4));
+            }
+        }
+
+        private void DrawLabels(PlexItem item)
+        {
+            var episodeRow = _shape == TileShape.Landscape;
+            var sub = episodeRow
+                ? $"Episode {item.Index}{(item.Duration > 0 ? " · " + Ui.Duration(item.Duration) : "")}"
+                : item.DisplaySubtitle;
+            var labels = new DrawingVisual();
+            using (var dc = labels.RenderOpen())
+            {
+                dc.DrawText(_board.Format(episodeRow ? item.Title : item.DisplayTitle, 20, Bold, Ui.Text, _size.Width), new Point(2, _size.Height + 14));
+                dc.DrawText(_board.Format(sub, 18, Regular, Ui.Dim, _size.Width), new Point(2, _size.Height + 41));
+            }
+            Visual.Children.Add(labels);
+        }
+
+        public void SetFocus(bool on)
+        {
+            using (var dc = _ring.RenderOpen())
+                if (on) dc.DrawRoundedRectangle(null, Ring, new Rect(-4, -4, _size.Width + 8, _size.Height + 8), 13, 13);
+            Slide(_scale, ScaleTransform.ScaleXProperty, on ? 1.05 : 1, true, 140);
+            Slide(_scale, ScaleTransform.ScaleYProperty, on ? 1.05 : 1, true, 140);
+        }
+
+        public void Dispose() => _cts.Cancel();
+    }
+
+    /// <summary>Screen pixels per layout unit, including the window's own scaling.</summary>
+    private double PixelScale()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var root = Window.GetWindow(this);
+        return root is null ? dpi : dpi * TransformToAncestor(root).TransformBounds(new Rect(0, 0, 100, 1)).Width / 100;
+    }
+
+    private FormattedText Format(string text, double size, Typeface face, Brush brush, double width, int lines = 1) =>
+        new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip)
+        {
+            MaxTextWidth = Math.Max(1, width), MaxLineCount = lines, Trimming = TextTrimming.CharacterEllipsis,
+        };
+}

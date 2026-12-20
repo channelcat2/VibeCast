@@ -1,0 +1,94 @@
+using System.Globalization;
+using System.Net.Http.Json;
+
+namespace PlexTV.Core;
+
+/// <summary>One Plex Media Server.</summary>
+public sealed class PlexServer(HttpClient http, string clientId, string baseUri, string token)
+{
+    private readonly string _session = Guid.NewGuid().ToString("N");
+    public string BaseUri { get; } = baseUri.TrimEnd('/');
+
+    private static string E(string s) => Uri.EscapeDataString(s);
+
+    private async Task<PlexContainer> Get(string path, CancellationToken ct)
+    {
+        using var req = PlexAccount.Request(HttpMethod.Get, BaseUri + path, clientId, token);
+        using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        res.EnsureSuccessStatusCode();
+        var body = await res.Content.ReadFromJsonAsync(PlexJson.Default.PlexResponse, ct).ConfigureAwait(false);
+        return body?.MediaContainer ?? new PlexContainer();
+    }
+
+    private async Task Send(HttpMethod method, string path, CancellationToken ct)
+    {
+        using var req = PlexAccount.Request(method, BaseUri + path, clientId, token);
+        req.Headers.Add("X-Plex-Session-Identifier", _session);
+        using var res = await http.SendAsync(req, ct).ConfigureAwait(false);
+        res.EnsureSuccessStatusCode();
+    }
+
+    public async Task<List<PlexDirectory>> GetLibrariesAsync(CancellationToken ct = default) =>
+        (await Get("/library/sections", ct).ConfigureAwait(false)).Directory?
+            .Where(d => d.Type is "movie" or "show").ToList() ?? [];
+
+    public async Task<List<PlexHub>> GetHomeAsync(CancellationToken ct = default)
+    {
+        var hubs = (await Get("/hubs?count=24&excludeFields=summary", ct).ConfigureAwait(false)).Hub ?? [];
+        foreach (var h in hubs)
+            h.Metadata = h.Metadata?.Where(m => m.Type is "movie" or "show" or "season" or "episode").ToList();
+        return hubs.Where(h => h.Metadata is { Count: > 0 }).ToList();
+    }
+
+    public async Task<(List<PlexItem> Items, int Total)> GetLibraryPageAsync(
+        PlexDirectory library, int start, int size, CancellationToken ct = default)
+    {
+        var c = await Get($"/library/sections/{E(library.Key)}/all?type={(library.Type == "show" ? 2 : 1)}&sort=titleSort"
+            + $"&excludeFields=summary&X-Plex-Container-Start={start}&X-Plex-Container-Size={size}", ct).ConfigureAwait(false);
+        var items = c.Metadata ?? [];
+        return (items, c.TotalSize ?? start + items.Count);
+    }
+
+    /// <summary>How many titles start with each letter, in library order. Used to jump by letter.</summary>
+    public async Task<List<PlexDirectory>> GetFirstCharactersAsync(PlexDirectory library, CancellationToken ct = default) =>
+        (await Get($"/library/sections/{E(library.Key)}/firstCharacter?type={(library.Type == "show" ? 2 : 1)}", ct)
+            .ConfigureAwait(false)).Directory ?? [];
+
+    public async Task<PlexItem?> GetItemAsync(string ratingKey, CancellationToken ct = default) =>
+        (await Get($"/library/metadata/{E(ratingKey)}", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault();
+
+    public async Task<List<PlexItem>> GetEpisodesAsync(string showKey, CancellationToken ct = default) =>
+        (await Get($"/library/metadata/{E(showKey)}/allLeaves", ct).ConfigureAwait(false)).Metadata ?? [];
+
+    /// <summary>Cache key for artwork: contains no token.</summary>
+    public static string ImagePath(string thumb, int width, int height) =>
+        $"/photo/:/transcode?width={width}&height={height}&minSize=1&upscale=0&url={E(thumb)}";
+
+    public async Task<byte[]> GetImageAsync(string imagePath, CancellationToken ct)
+    {
+        using var req = PlexAccount.Request(HttpMethod.Get, BaseUri + imagePath, clientId, token);
+        req.Headers.Remove("Accept");
+        using var res = await http.SendAsync(req, ct).ConfigureAwait(false);
+        res.EnsureSuccessStatusCode();
+        return await res.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Direct address of the original file or an external subtitle. VLC cannot send headers, so the token is in the query.</summary>
+    public string FileUrl(string key) => $"{BaseUri}{key}{(key.Contains('?') ? '&' : '?')}X-Plex-Token={E(token)}";
+
+    public Task ReportTimelineAsync(PlexItem item, string state, long timeMs, long durationMs, CancellationToken ct = default) =>
+        Send(HttpMethod.Get, string.Create(CultureInfo.InvariantCulture,
+            $"/:/timeline?ratingKey={E(item.RatingKey)}&key={E(item.Key)}&state={state}&time={timeMs}&duration={durationMs}"), ct);
+
+    public Task SetWatchedAsync(PlexItem item, bool watched, CancellationToken ct = default) =>
+        Send(HttpMethod.Get, $"/:/{(watched ? "scrobble" : "unscrobble")}?key={E(item.RatingKey)}&identifier=com.plexapp.plugins.library", ct);
+
+    /// <summary>Remembers a track choice on the server, so every Plex client agrees. A subtitle id of "0" means off.</summary>
+    public Task SelectStreamAsync(PlexPart part, string? audioId, string? subtitleId, CancellationToken ct = default)
+    {
+        var q = new List<string>();
+        if (audioId is not null) q.Add("audioStreamID=" + E(audioId));
+        if (subtitleId is not null) q.Add("subtitleStreamID=" + E(subtitleId));
+        return Send(HttpMethod.Put, $"/library/parts/{E(part.Id)}?{string.Join('&', q)}", ct);
+    }
+}

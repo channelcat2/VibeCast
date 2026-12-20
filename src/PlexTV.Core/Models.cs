@@ -1,0 +1,153 @@
+using System.Text.Json.Serialization;
+
+namespace PlexTV.Core;
+
+public sealed class PlexPin
+{
+    public long Id { get; set; }
+    public string Code { get; set; } = "";
+    public int ExpiresIn { get; set; }
+    public string? AuthToken { get; set; }
+}
+
+public sealed class PlexResource
+{
+    public string Name { get; set; } = "";
+    public string Provides { get; set; } = "";
+    public string ClientIdentifier { get; set; } = "";
+    public string? AccessToken { get; set; }
+    public bool Owned { get; set; }
+    public bool Presence { get; set; }
+    public List<PlexConnection> Connections { get; set; } = [];
+    [JsonIgnore] public bool IsServer => Provides.Split(',').Contains("server");
+}
+
+public sealed class PlexConnection
+{
+    public string Protocol { get; set; } = "";
+    public string Address { get; set; } = "";
+    public int Port { get; set; }
+    public string Uri { get; set; } = "";
+    public bool Local { get; set; }
+    public bool Relay { get; set; }
+}
+
+public sealed class PlexResponse
+{
+    [JsonPropertyName("MediaContainer")] public PlexContainer? MediaContainer { get; set; }
+}
+
+public sealed class PlexContainer
+{
+    public int Size { get; set; }
+    public int? TotalSize { get; set; }
+    public string? MachineIdentifier { get; set; }
+    [JsonPropertyName("Directory")] public List<PlexDirectory>? Directory { get; set; }
+    [JsonPropertyName("Metadata")] public List<PlexItem>? Metadata { get; set; }
+    [JsonPropertyName("Hub")] public List<PlexHub>? Hub { get; set; }
+}
+
+public sealed class PlexDirectory
+{
+    public string Key { get; set; } = "";
+    public string Type { get; set; } = "";
+    public string Title { get; set; } = "";
+    public int Size { get; set; }
+}
+
+public sealed class PlexHub
+{
+    public string Title { get; set; } = "";
+    public string HubIdentifier { get; set; } = "";
+    [JsonPropertyName("Metadata")] public List<PlexItem>? Metadata { get; set; }
+}
+
+public sealed class PlexItem
+{
+    public string RatingKey { get; set; } = "";
+    public string Key { get; set; } = "";
+    public string Type { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string? ParentTitle { get; set; }
+    public string? GrandparentTitle { get; set; }
+    public string? ParentRatingKey { get; set; }
+    public string? GrandparentRatingKey { get; set; }
+    public int? Index { get; set; }
+    public int? ParentIndex { get; set; }
+    public string? Summary { get; set; }
+    public string? Tagline { get; set; }
+    public int? Year { get; set; }
+    public string? ContentRating { get; set; }
+    public double? Rating { get; set; }
+    public double? AudienceRating { get; set; }
+    public string? Thumb { get; set; }
+    public string? ParentThumb { get; set; }
+    public string? GrandparentThumb { get; set; }
+    public string? Art { get; set; }
+    public long Duration { get; set; }
+    public long ViewOffset { get; set; }
+    public int ViewCount { get; set; }
+    public int? LeafCount { get; set; }
+    public int? ViewedLeafCount { get; set; }
+    [JsonPropertyName("Media")] public List<PlexMedia>? Media { get; set; }
+
+    [JsonIgnore] public bool IsPlayable => Type is "movie" or "episode";
+    [JsonIgnore] public bool IsWatched => LeafCount is > 0 ? ViewedLeafCount >= LeafCount : ViewCount > 0;
+    [JsonIgnore] public double Progress => Duration > 0 ? Math.Clamp((double)ViewOffset / Duration, 0, 1) : 0;
+    [JsonIgnore] public string? PosterThumb => Type switch
+    {
+        "episode" => GrandparentThumb ?? ParentThumb ?? Thumb,
+        "season" => Thumb ?? ParentThumb,
+        _ => Thumb,
+    };
+    [JsonIgnore] public string DisplayTitle => Type is "episode" ? GrandparentTitle ?? Title
+        : Type is "season" ? ParentTitle ?? Title : Title;
+    [JsonIgnore] public string DisplaySubtitle => Type switch
+    {
+        "episode" => $"S{ParentIndex} · E{Index} · {Title}",
+        "season" => Title,
+        "show" when LeafCount is > 0 => $"{LeafCount} episodes",
+        _ => Year?.ToString() ?? "",
+    };
+}
+
+public sealed class PlexMedia
+{
+    public string? VideoResolution { get; set; }
+    public int Height { get; set; }
+    public int Width { get; set; }
+    public int Bitrate { get; set; }
+    public string? VideoCodec { get; set; }
+    public string? AudioCodec { get; set; }
+    public int AudioChannels { get; set; }
+    [JsonPropertyName("Part")] public List<PlexPart>? Part { get; set; }
+}
+
+public sealed class PlexPart
+{
+    public string Id { get; set; } = "";
+    public string Key { get; set; } = "";
+    public long Duration { get; set; }
+    [JsonPropertyName("Stream")] public List<PlexStream>? Stream { get; set; }
+}
+
+public sealed class PlexStream
+{
+    public string Id { get; set; } = "";
+    public int StreamType { get; set; }
+    public int? Index { get; set; }
+    public string? Codec { get; set; }
+    public string? Key { get; set; }
+    public string? Title { get; set; }
+    public string? DisplayTitle { get; set; }
+    public string? ExtendedDisplayTitle { get; set; }
+    public bool Selected { get; set; }
+    public int Channels { get; set; }
+    public double FrameRate { get; set; }
+    public string? ColorTrc { get; set; }
+    [JsonPropertyName("DOVIPresent")] public bool DoviPresent { get; set; }
+    [JsonPropertyName("DOVIProfile")] public int? DoviProfile { get; set; }
+
+    [JsonIgnore] public bool IsExternal => !string.IsNullOrEmpty(Key);
+    [JsonIgnore] public string Label => ExtendedDisplayTitle ?? DisplayTitle ?? Title ?? Codec ?? "Unknown";
+}

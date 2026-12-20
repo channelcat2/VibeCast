@@ -1,5 +1,50 @@
 # PlexTV
 
-PlexTV: a TV-friendly Plex browser and player that uses VLC/libVLC for playback with HDR and Dolby Atmos passthrough, controllable with a TV remote.
+A Plex browser and player for a Windows PC on a TV. It plays the original files through VLC, with HDR output and Dolby Atmos passthrough, and works entirely from a remote.
 
-Status: just started
+## Run it
+
+Needs Windows 10 or 11 (x64) and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). VLC is built in, so it does not have to be installed.
+
+```powershell
+dotnet publish src/PlexTV -c Release -o dist/PlexTV
+.\dist\PlexTV\PlexTV.exe
+```
+
+The first start shows a code to enter at [plex.tv/link](https://plex.tv/link).
+
+## Remote and keyboard
+
+| Button | Browsing | Playing |
+| --- | --- | --- |
+| Arrows | Move | Left/Right skip, Up shows progress, Down opens audio and subtitles |
+| OK / Enter / Space | Open | Pause |
+| Back / Esc / Backspace | Back, then the top bar | Hide controls, then stop |
+| Play, Pause, Stop | Play | Same |
+| Rewind / Fast forward | | 1 minute |
+| Channel or Page up/down | One screen | 5 minutes |
+| Next / Previous | | Next or previous episode |
+| Letter keys | Jump to that letter in a film or TV library | |
+
+Any remote that Windows sees as a keyboard or media remote works: USB and Bluetooth remotes, air mice, MCE infrared remotes, or a FLIRC receiver with the TV's own remote. Most PC graphics cards do not pass TV remote buttons over HDMI (CEC), so the TV's remote needs an adapter such as FLIRC or Pulse-Eight.
+
+## Picture and sound
+
+- **HDR**: "Automatic HDR" turns Windows HDR on for HDR films and off afterwards. HDR10 and HLG play as they are. Dolby Vision plays its HDR10 layer; profile 5 files have none and show wrong colours in VLC, so the film page warns about them.
+- **Dolby Atmos**: set "Dolby Atmos and surround" to "Send to receiver" and pick the HDMI output. Atmos in Dolby Digital Plus (streaming-style files) is supported by VLC. Atmos in TrueHD (Blu-ray rips) has an [open VLC issue](https://code.videolan.org/videolan/vlc/-/issues/25293) and may not work on every setup.
+- **Smooth motion**: "Match refresh rate" switches the screen to a multiple of the film's frame rate. A 120 Hz screen already fits 24 fps film and is left alone.
+
+## How it is built
+
+- `src/PlexTV.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
+- `src/PlexTV`: the WPF app. `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate.
+- `tests/PlexTV.Tests`: tests, with `FakePlex`, a stand-in Plex server.
+- `tools/DemoServer`: runs that stand-in so the app can be tried without Plex. Make its artwork and film with `tools/make_demo_media.py`.
+
+```powershell
+dotnet test
+```
+
+Debug builds read `PLEXTV_SERVER` (a stand-in server's address), `PLEXTV_WINDOW` (such as `1280x720`) and `PLEXTV_SCRIPT` (see `Dev.cs`). Every build reads `PLEXTV_DATA` (settings folder) and `PLEXTV_LOG` (VLC log file, with tokens removed).
+
+Settings are in `%LOCALAPPDATA%\PlexTV`. The Plex sign-in there is encrypted for your Windows account.
