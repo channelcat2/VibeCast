@@ -145,7 +145,7 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 
 - **HDR**: "Automatic HDR" turns Windows HDR on for HDR films and off afterwards. HDR10 and HLG play as they are. Dolby Vision plays its HDR10 layer; profile 5 files have none and show wrong colours in VLC, so the film page warns about them.
 - **Dolby Atmos**: set "Dolby Atmos and surround" to "Send to receiver" and pick the HDMI output. Atmos in Dolby Digital Plus (streaming-style files) is supported by VLC. Atmos in TrueHD (Blu-ray rips) has an [open VLC issue](https://code.videolan.org/videolan/vlc/-/issues/25293) and may not work on every setup.
-- **Smooth motion**: "Match refresh rate" switches the screen to a multiple of the film's frame rate. A 120 Hz screen already fits 24 fps film and is left alone.
+- **Smooth motion**: "Match refresh rate" switches the screen to a multiple of the film's frame rate. A 120 Hz screen already fits film (24 or 23.976 fps) and 30 and 60 fps video, and is left alone.
 
 ## How it is built
 

@@ -167,6 +167,12 @@ public class CoreTests
     [Theory]
     [InlineData(23.976, 60, 120)]   // 24p judders at 60 Hz
     [InlineData(23.976, 119, null)] // 119.88 is exactly five refreshes a frame
+    [InlineData(23.976, 120, null)] // A switch would only turn the screen black
+    [InlineData(29.97, 120, null)]
+    [InlineData(59.94, 120, null)]
+    [InlineData(24, 119, null)]
+    [InlineData(59.94, 60, 119)]    // Here it would drop a frame every 17 seconds
+    [InlineData(25, 120, 100)]
     [InlineData(25, 60, 100)]
     [InlineData(59.94, 59, null)]
     [InlineData(0, 60, null)]

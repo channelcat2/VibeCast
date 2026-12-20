@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- With "Match refresh rate" on, a 120 Hz TV no longer goes black for a second when most films open and close
 
 ## 0.1.32
 - "Try the buttons" lights a button long enough to see, also for Back, which the remote lets go at once
