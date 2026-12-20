@@ -30,6 +30,7 @@ function vibecastScreen(service) {
     signin: 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6', site: 'M3 5h18v14H3zM3 9h18M6 7h.01', heart: 'M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z',
     grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', subtitles: 'M3 5h18v14H3zM7 12h4M14 12h3M7 15.5h7M17 15.5h.01',
     about: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 11v5.5M12 7.5v.01', chat: 'M4 4h16v12H11l-5 4.5V16H4zM8 8.5h8M8 11.8h5', episodes: 'M4 6h.01M8.5 6H20M4 12h.01M8.5 12H20M4 18h.01M8.5 18H20',
+    audio: 'M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11',
     settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6', controls: 'M3 5h18v14H3zM10 9l5 3l-5 3z',
   };
 
@@ -93,6 +94,9 @@ function vibecastScreen(service) {
     .item span { min-width: 0; overflow: hidden; text-overflow: ellipsis }
     .item small { display: block; font-size: 14px; font-weight: 400; line-height: 1.2; opacity: .7 }
     .item img { width: 42px; height: 42px; margin: 0 -8px; border-radius: 50%; flex: none; object-fit: cover }
+    .me { position: relative; width: 102px; margin: -6px 0 4px -22px; padding: 0 6px; box-sizing: border-box; text-align: center; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s }
+    .rail.on .me { opacity: 0 }
+    .item b { margin-left: auto; font-size: 20px }
     .find { position: absolute; left: ${left}px; top: 24px; display: none; transition: opacity .3s }
     .find.in { display: block }
     .find input { all: unset; box-sizing: border-box; width: 760px; height: 60px; padding: 0 28px; border-radius: 30px; background: #1c2027; box-shadow: 0 0 0 2px #39404b; font-size: 24px; user-select: text }
@@ -114,6 +118,7 @@ function vibecastScreen(service) {
   const below = new CSSStyleSheet();
   below.replaceSync(`
     html[vibecast-over] { overflow: hidden !important }
+    html[vibecast-simple] { scrollbar-width: none !important }
     html[vibecast-side] video { transform-origin: 0 0 !important; transition: transform .35s cubic-bezier(.2, .8, .2, 1) !important; transform: var(--vibecast-film) !important }
   `);
   document.adoptedStyleSheets.push(below);
@@ -141,7 +146,7 @@ function vibecastScreen(service) {
   let open = false, busy = false, covering = false, mouse = false, enabled = window.__vibecastSimple !== false;
   const row = () => rows[at], item = () => row()?.items[row().index];
   const moved = e => e.isTrusted && !busy && (e.movementX || e.movementY);
-  const place = () => ({ screen, arg, at, places: Object.fromEntries(rows.filter(r => r.index > 0).map(r => [r.key, r.index])) });
+  const place = () => ({ screen, arg, at, key: row()?.key, places: Object.fromEntries(rows.filter(r => r.index > 0).map(r => [r.key, r.index])) });
   const keep = more => { saved = { trail, now: place(), ...more }; try { sessionStorage.setItem(store, JSON.stringify(saved)); } catch { /* Only the way back is lost. */ } };
 
   // With an account, the first item says whose it is, and opens a menu of its own in the same place.
@@ -150,26 +155,35 @@ function vibecastScreen(service) {
     .map(([id, name, d, , url]) => ({ id, name, url, e: el('div', 'item', icon(d), el('span', '', name)) }));
   let inAccount = false, sure = false, asked = false;
   const own = new Set(['account', ...service.menu.filter(m => m[3]).map(m => m[0])]); // Only for someone who is signed in.
-  const shown = () => inAccount ? menu.filter(m => m.url || m.id === 'account') : menu.filter(m => !m.url && (service.signedIn() ? m.id !== 'signin' : !own.has(m.id)));
+  const shown = () => inAccount ? menu.filter(m => m.url || m.person || m.id === 'account') : menu.filter(m => !m.url && !m.person && (service.signedIn() ? m.id !== 'signin' : !own.has(m.id)));
   async function whoIsIt() {
     if (asked || !account || !service.signedIn()) return;
     asked = true;
     try {
-      const { name, picture } = await account.who(), e = menu[0].e;
-      if (name) e.lastChild.replaceChildren(name, el('small', '', 'Signed in'));
-      if (picture) { const i = el('img'); i.onload = () => e.firstChild.replaceWith(i); i.src = picture; }
+      const { name, picture, all = [] } = await account.who();
+      const look = (e, p) => { if (p) { const i = el('img'); i.onload = () => e.firstChild.replaceWith(i); i.src = p; } };
+      look(menu[0].e, picture);
+      if (name) { menu[0].e.lastChild.replaceChildren(name, el('small', '', 'Profile and account')); menu[0].e.after(el('div', 'me', name)); }
+      // Every profile of the account, with a mark at the one in use.
+      const people = all.length < 2 ? [] : all.map(p => ({ id: 'person', person: p, name: p.name, e: el('div', 'item', icon(icons.signin), el('span', '', p.name, el('small', '', p.on ? 'Watching now' : 'Switch to this profile')), ...(p.on ? [el('b', '', '✓')] : [])) }));
+      for (const m of people) { look(m.e, m.person.picture); connect(m); }
+      const next = menu.find(m => m.url)?.e;
+      for (const m of people) rail.insertBefore(m.e, next || null);
+      menu.splice(1, 0, ...people);
+      if (people.length) paint(mouse);
     } catch (e) { console.warn('VibeCast', e); }
   }
-  for (const m of menu) {
-    rail.append(m.e);
+  function connect(m) {
     m.e.onclick = () => { railAt = shown().indexOf(m); choose(); };
     m.e.onpointermove = e => { if (moved(e) && (zone !== 'rail' || shown()[railAt] !== m)) { zone = 'rail'; railAt = shown().indexOf(m); paint(true); } };
   }
+  for (const m of menu) { rail.append(m.e); connect(m); }
 
   // ---- Rows ----
 
+  /** A name such as #3 only stands for the place, until the row says what it is called. */
   function addRow(name, load, index = 0) {
-    const r = { load, items: [], cards: [], index: 0, want: index, offset: 0, y: 0, track: el('div', 'track'), state: 'new', key: name, title: el('h2', '', name), list: rows };
+    const r = { load, items: [], cards: [], index: 0, want: index, offset: 0, y: 0, track: el('div', 'track'), state: 'new', key: name, title: el('h2', '', name[0] === '#' ? '' : name), list: rows };
     r.box = el('div', 'row', r.title, r.track);
     for (let i = 0; i < 5; i++) { const c = el('div', 'card blank', el('div', 'pic')); c.style.transform = `translateX(${i * step}px)`; r.track.append(c); }
     rows.push(r);
@@ -304,7 +318,9 @@ function vibecastScreen(service) {
     if (name === 'search' && !what?.query) zone = 'input';
     else if (name === 'search') { input.value = what.query; heroName.textContent = ''; }
     if (zone !== 'input') service.rows(name, what, { add, addRows });
-    at = clamp(back?.at || 0, 0, Math.max(0, rows.length - 1));
+    // Rows that turned out empty were gone by then, so the name counts before the number.
+    at = rows.findIndex(r => r.key === back?.key);
+    if (at < 0) at = clamp(back?.at || 0, 0, Math.max(0, rows.length - 1));
     paint();
     keep();
   }
@@ -314,6 +330,13 @@ function vibecastScreen(service) {
   function choose() {
     const m = shown()[railAt], what = m?.id;
     if (what === 'account') { inAccount = !inAccount; railAt = inAccount ? 1 : 0; paint(); }
+    else if (what === 'person') {
+      if (m.person.on) { inAccount = false; railAt = 0; paint(); return; }
+      m.e.querySelector('small').textContent = 'Changing…';
+      keep({ trail: [], now: null });
+      // When the site has a question first, such as a PIN, it gets the screen.
+      account.change(m.person).catch(e => { console.warn('VibeCast', e); hide(); });
+    }
     else if (what === 'logout' && !sure) { sure = true; paint(); }
     else if (m?.url) { keep(); location.href = m.url; }
     else if (what === 'signin') location.href = service.signInUrl;
@@ -599,7 +622,7 @@ function vibecastScreen(service) {
   const panelName = el('div', 'name2'), list = el('div', 'list'), body = el('div', 'body', list), panel = el('div', 'panel', panelName, body), toast = el('div', 'toast');
   pane.append(bar, panel, toast);
 
-  let mode = '', pick = 0, until = 0, ticker, buttons = [], entries = [], chosen = 0, scroll = 0, leavePanel, toastTimer, lowering, site = 0;
+  let mode = '', pick = 0, until = 0, ticker, buttons = [], entries = [], chosen = 0, scroll = 0, leavePanel, toastTimer, lowering, site = 0, shift = [0, 0];
   const filmOn = () => {
     const v = enabled && !isOver() && !service.isHome(location.pathname) && service.film();
     if (!v) return null;
@@ -638,15 +661,14 @@ function vibecastScreen(service) {
     buttons = [...service.buttons(tools), ['controls', "Player's own buttons", () => { leaveFilm(); site = performance.now() + 500; window.__vibecast?.controls(); }]]
       .map(([i, label, run]) => ({ run, e: el('div', 'button', icon(icons[i]), label) }));
     underBar.replaceChildren(...buttons.map(b => b.e));
-    const about = service.about();
-    name.textContent = about.title || '';
-    by.textContent = about.by || '';
+    const tell = () => { const a = service.about(); if (name.textContent !== (a.title || '')) name.textContent = a.title || ''; if (by.textContent !== (a.by || '')) by.textContent = a.by || ''; }; // Some of it arrives later.
+    tell();
     pick = 0;
     until = performance.now() + 8000;
     lift();
     mode = 'bar';
     clearInterval(ticker);
-    ticker = setInterval(() => { if (!filmOn() || (mode === 'bar' && performance.now() > until)) leaveFilm(); }, 300);
+    ticker = setInterval(() => { if (mode === 'bar') tell(); if (!filmOn() || (mode === 'bar' && performance.now() > until)) leaveFilm(); }, 300);
     paintWatch();
   }
   function paintWatch() {
@@ -657,7 +679,9 @@ function vibecastScreen(service) {
     if (mode === 'panel' && v) {
       // The film moves into the space beside the panel, whatever the shape of the screen.
       const w = innerWidth, h = innerHeight, shape = v.videoWidth / v.videoHeight || 16 / 9, room = w - side, s = Math.min(1, room / Math.min(w, h * shape));
-      document.documentElement.style.setProperty('--vibecast-film', `translate(${Math.round(room / 2 - s * w / 2)}px, ${Math.round(h / 2 - s * h / 2)}px) scale(${s.toFixed(4)})`);
+      // Some players place their film with a transform of their own, which this one has to contain.
+      if (!document.documentElement.hasAttribute('vibecast-side')) { const m = new DOMMatrix(getComputedStyle(v).transform); shift = [m.e, m.f]; }
+      document.documentElement.style.setProperty('--vibecast-film', `translate(${Math.round(room / 2 - s * w / 2 + shift[0])}px, ${Math.round(h / 2 - s * h / 2 + shift[1])}px) scale(${s.toFixed(4)})`);
       document.documentElement.setAttribute('vibecast-side', '');
     } else document.documentElement.removeAttribute('vibecast-side');
   }
@@ -728,14 +752,15 @@ function vibecastScreen(service) {
   // ---- Start ----
 
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
-    enable(on) { enabled = on; if (on) appear(); else { leaveFilm(); hide(); } },
+    enable(on) { enabled = on; document.documentElement.toggleAttribute('vibecast-simple', on); if (on) appear(); else { leaveFilm(); hide(); } },
     leave: () => false,
     describe: () => JSON.stringify({ open, covering, busy, screen, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing,
       mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
   }) });
-  const begin = () => { if (!document.documentElement) return false; if (enabled) cover(); appear(); return true; };
+  const begin = () => { if (!document.documentElement) return false; document.documentElement.toggleAttribute('vibecast-simple', enabled); if (enabled) cover(); appear(); return true; };
   if (!begin()) new MutationObserver((_, o) => { if (begin()) o.disconnect(); }).observe(document, { childList: true });
   const check = () => setTimeout(() => { if (service.isHome(location.pathname)) { if (!busy) appear(); } else if (open && !busy) hide(); });
   window.navigation?.addEventListener('currententrychange', check);
   for (const what of ['popstate', 'pageshow']) addEventListener(what, e => { if (e.persisted) hide(); check(); });
+  return { check, forget: () => keep({ trail: [], now: null }) };
 }

@@ -155,6 +155,8 @@ public sealed class SettingsScreen : Screen
                 () => OnOff(s.StreamingHdr), Set(_ => s.StreamingHdr = !s.StreamingHdr)),
             new("Simple YouTube", "Shows YouTube as rows of large pictures, with a preview of the highlighted video. Off shows YouTube's own website.",
                 () => OnOff(s.SimpleYouTube), Set(_ => s.SimpleYouTube = !s.SimpleYouTube)),
+            new("Simple Netflix", "Shows Netflix as rows of large pictures, with a description of the highlighted title. Off shows Netflix's own website.",
+                () => OnOff(s.SimpleNetflix), Set(_ => s.SimpleNetflix = !s.SimpleNetflix)),
             new("Simple Crunchyroll", "Shows Crunchyroll as rows of large pictures, with a description of the highlighted series. Off shows Crunchyroll's own website.",
                 () => OnOff(s.SimpleCrunchyroll), Set(_ => s.SimpleCrunchyroll = !s.SimpleCrunchyroll)),
             new("Simple Twitch", "Shows Twitch as rows of large pictures, with a preview of the highlighted stream. Off shows Twitch's own website.",

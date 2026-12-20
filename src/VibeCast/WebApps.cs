@@ -18,7 +18,7 @@ public sealed record WebApp(string Id, string Name, string Home, bool HasHdr = f
     public static readonly WebApp[] All =
     [
         new("youtube", "YouTube", "https://www.youtube.com/", true),
-        new("netflix", "Netflix", "https://www.netflix.com/browse", true, false),
+        new("netflix", "Netflix", "https://www.netflix.com/browse", true),
         new("crunchyroll", "Crunchyroll", "https://www.crunchyroll.com/"),
         new("twitch", "Twitch", "https://www.twitch.tv/"),
     ];

@@ -1,0 +1,285 @@
+// What the living-room screen shows for Netflix: its own rows for this profile, with descriptions, seasons, My List and search.
+if (window === window.top && location.hostname === 'www.netflix.com' && !window.__vibecastTv) {
+  // Netflix names its questions by a number that changes with every version of the site. The page itself shows how it asks:
+  // its requests are noted here, and the numbers of the questions it has not asked yet are read from its own script.
+  const wanted = ['FetchMoreSections', 'SearchPageQueryResults', 'MiniModalQuery', 'VideoDetailsModalSimilars', 'PreviewModalEpisodeSelector', 'PreviewModalEpisodeSelectorSeasonEpisodes'];
+  const store = 'vibecast-netflix', asked = {};
+  let known = {}, manner, arrived;
+  try { known = JSON.parse(localStorage.getItem(store)) || {}; } catch { /* Read again below. */ }
+  const first = new Promise(r => arrived = r), late = (ms, what) => new Promise((_, no) => setTimeout(no, ms, new Error(what)));
+  const realFetch = window.fetch;
+  window.fetch = function (what, options) {
+    try {
+      if (typeof options?.body === 'string' && new URL(what?.url || what, location.href).pathname === '/graphql') {
+        const q = JSON.parse(options.body);
+        if (q.operationName && q.extensions?.persistedQuery) {
+          asked[q.operationName] = q;
+          manner = { headers: Object.fromEntries(new Headers(options.headers)), version: q.extensions.persistedQuery.version };
+          arrived();
+        }
+      }
+    } catch { /* Not one of those. */ }
+    return realFetch.apply(this, arguments);
+  };
+
+  let reading;
+  async function numberOf(name) {
+    if (asked[name]) return asked[name].extensions.persistedQuery.id;
+    const src = [...document.scripts].map(s => s.src).find(s => /akiraClient/.test(s));
+    if (known.src !== src || !known.ids?.[name]) await (reading ??= (async () => {
+      const text = await (await realFetch(src)).text(), ids = {};
+      for (const n of wanted) ids[n] = text.match(new RegExp(`\\b${n}Document=\\{__meta__:\\{q:"([\\w-]+)"`))?.[1];
+      known = { src, ids };
+      try { localStorage.setItem(store, JSON.stringify(known)); } catch { /* It is read again next time. */ }
+    })());
+    if (!known.ids[name]) throw new Error(`Netflix has no ${name} any more`);
+    return known.ids[name];
+  }
+  async function ask(name, variables) {
+    if (!manner) await Promise.race([first, late(12000, 'Netflix did not start')]);
+    const r = await realFetch('/graphql', {
+      method: 'POST',
+      headers: { ...manner.headers, 'x-netflix.context.operation-name': name, 'x-netflix.request.id': crypto.randomUUID().replaceAll('-', '') },
+      body: JSON.stringify({ operationName: name, variables, extensions: { persistedQuery: { id: await numberOf(name), version: manner.version } } }),
+    });
+    if (!r.ok) throw new Error(`Netflix answered ${r.status}`);
+    const a = await r.json();
+    if (!a.data) throw new Error(a.errors?.[0]?.message || 'Netflix had no answer');
+    return a.data;
+  }
+
+  // ---- Pages ----
+
+  /** What a page of the site holds. Netflix writes it into the page, as one table in which the parts refer to each other. */
+  async function table(path) {
+    if (path === '/browse' && location.pathname === path) {
+      for (let i = 0; i < 200 && document.readyState === 'loading' && !window.netflix?.reactContext?.models?.graphql?.data; i++) await new Promise(r => setTimeout(r, 50));
+      const here = window.netflix?.reactContext?.models?.graphql?.data;
+      if (here && Object.values(here).some(o => /Page$/.test(o?.__typename) && part(o, 'sections'))) return here;
+    }
+    const html = await (await realFetch(path)).text(), found = html.match(/reactContext\.models\.graphql\s*=\s*JSON\.parse\('((?:[^'\\]|\\[\s\S])*)'\)/);
+    if (!found) throw new Error('Netflix wrote this page in another way');
+    const plain = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v' };
+    return JSON.parse(found[1].replace(/\\(?:x([\da-f]{2})|u([\da-f]{4})|([\s\S]))/gi, (_, x, u, c) => x || u ? String.fromCharCode(parseInt(x || u, 16)) : plain[c] ?? c)).data;
+  }
+  const part = (o, name) => { for (const k in o) if (k === name || k.startsWith(name + '(')) return o[k]; };
+  function section(s, at = o => o) {
+    const list = [];
+    for (const e of s.entities?.edges || []) {
+      const t = at(e.node), v = at(t?.unifiedEntity);
+      if (v?.videoId && /^(Movie|Show|Episode|Supplemental)$/.test(v.__typename)) list.push({ id: v.videoId, title: t.displayString });
+    }
+    return { id: s.id, name: s.displayString, going: /ContinueWatching/.test(at(s.entities?.edges?.[0]?.node)?.__typename), list, total: s.entities?.totalCount || 0 };
+  }
+
+  /** A page as rows that are fetched when they are needed. */
+  function page(path, going = true) {
+    let p, growing;
+    const start = table(path).then(d => {
+      const at = o => o?.__ref ? d[o.__ref] : o;
+      const top = Object.values(d).find(o => /Page$/.test(o?.__typename) && part(o, 'sections')) || Object.values(d.ROOT_QUERY || {}).map(at).find(o => part(o, 'sections'));
+      if (!top) throw new Error('Netflix has no rows here');
+      const all = part(top, 'sections');
+      p = { id: top.id, rows: all.edges.map(e => section(at(e.node), at)), next: all.pageInfo?.hasNextPage ? all.pageInfo.endCursor : null };
+    });
+    start.catch(() => {}); // Each row reports it when its turn comes.
+    async function more(after, rows, each) {
+      const like = await sectionsQuestion(), d = await ask('FetchMoreSections', { ...like, pageId: p.id, sectionsAfterCursor: after, sectionCount: rows, carouselPageSize: each });
+      return Object.values(d).find(o => o?.sections).sections;
+    }
+    const grow = () => growing ??= more(p.next, 8, 40).then(s => { p.rows.push(...s.edges.map(e => section(e.node))); p.next = s.pageInfo?.hasNextPage && s.edges.length ? s.pageInfo.endCursor : null; }).finally(() => growing = null);
+    let longer;
+    return {
+      async row(i) {
+        await start;
+        while (i >= p.rows.length && p.next) await grow();
+        const s = p.rows[i];
+        if (!s?.list.length || (s.going && !going)) return { items: [] };
+        const rest = s.list.length < s.total && s.id;
+        // The page brings the beginning of its first rows. What follows comes for all of them at once.
+        return { name: s.name, items: await films(s.list, s.going), more: rest ? async () => {
+          const all = await (longer ??= more(null, 8, 60)), same = all.edges.map(e => section(e.node)).find(o => o.id === s.id);
+          return { items: same ? await films(same.list.slice(s.list.length), s.going) : [] };
+        } : null };
+      },
+    };
+  }
+  /** Rows of results, asked for as the site's own search page does. */
+  async function search(term) {
+    const films = { base: { canHandleEntityKinds: ['MOVIE', 'SHOW', 'EPISODE', 'SEASON', 'SUPPLEMENTAL', 'SPORT_EVENT'] } };
+    const room = (names, most) => ({ base: { capabilitiesByEntityTreatment: Object.fromEntries(names.map(n => [n, films])), maxTotalEntities: most } });
+    const options = { pageCapabilities: { base: { canHandlePlayingCloudGames: false, capabilitiesBySection: {
+      pinotCarousel: { base: { capabilitiesBySectionTreatment: { pinotEmpty: {}, pinotStandard: room(['pinotStandardBoxshot', 'pinotRankedBoxshot', 'pinotContinueWatching'], 150) } } },
+      pinotGallery: { base: { capabilitiesBySectionTreatment: { pinotStandard: room(['pinotStandardBoxshot'], 300) } } },
+    }, maxTotalSections: 24 }, canHandleComplexSectionId: true, canSupportPreLaunchGames: false }, session: { id: crypto.randomUUID() } };
+    const sizes = Object.fromEntries(Object.entries(await sectionsQuestion()).filter(([k]) => /^imageParams/.test(k)));
+    const d = await ask('SearchPageQueryResults', { ...sizes, enableTheming: false, includeSearchDestinationCards: false, fetchHighResCards: false, channelsCardV2Enabled: false, loceEnabled: true, includeEntryPointSectionBackground: false,
+      carouselPageSize: 40, carouselAfterCursor: null, carouselVersion: null, pageSize: 48, options, searchTerm: term, endCursor: null, eddEnabled: false });
+    const rows = (Object.values(d).find(o => o?.sections)?.sections.edges || []).map(e => section(e.node)).filter(s => s.list.length);
+    // One long list fills the screen better as several rows.
+    return rows.flatMap(s => ['', 'More results', 'And more', 'Even more'].map((name, i) => ({ name: name || s.name, list: s.list.slice(i * 12, i < 3 ? i * 12 + 12 : undefined) })).filter(r => r.list.length));
+  }
+  /** How the site asks for more rows, with all its picture sizes. It does so once its page is scrolled, which happens out of sight. */
+  async function sectionsQuestion() {
+    try { asked.FetchMoreSections ??= JSON.parse(localStorage.getItem(store + '-rows')); } catch { /* Seen again below. */ }
+    for (let i = 0; i < 60 && !asked.FetchMoreSections; i++) { scrollTo(0, document.documentElement.scrollHeight); await new Promise(r => setTimeout(r, 150)); }
+    if (!asked.FetchMoreSections) throw new Error('Netflix did not ask for more rows');
+    const q = asked.FetchMoreSections;
+    // Its number belongs to this version of the site, so only the rest is kept.
+    try { localStorage.setItem(store + '-rows', JSON.stringify({ variables: q.variables })); } catch { /* As above. */ }
+    if (!q.extensions) delete asked.FetchMoreSections;
+    return q.variables;
+  }
+
+  // ---- Films and series ----
+
+  const minutes = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+  const badge = { VIDEO_DOLBY_VISION: 'Dolby Vision', AUDIO_DOLBY_ATMOS: 'Atmos' };
+  const progress = (b, long) => { const p = b?.position > 0 && long ? b.position / long * 100 : 0; return p > 1 && p < 97 ? p : 0; };
+  async function films(list, going = false) {
+    const ids = [...new Set(list.map(v => v.id))];
+    const soft = p => p.catch(e => { console.warn('VibeCast', e); return []; });
+    const [looks, words] = await Promise.all([
+      soft(ask('MiniModalQuery', { ...(asked.MiniModalQuery?.variables || miniModal), artworkContext: {}, unifiedEntityIds: ids.map(i => 'Video:' + i) }).then(d => d.unifiedEntities)),
+      soft(ask('VideoDetailsModalSimilars', { enableEntityCapabilityStates: false, provideCanonicalEntityView: true, artworkContext: {}, ids: ids.map(String), isKids: false, opaqueImageFormat: 'WEBP' }).then(d => d.entities)),
+    ]);
+    const find = (all, id) => all.find(o => o?.videoId === id) || {};
+    return ids.map(id => {
+      const a = find(looks, id), b = find(words, id), show = (a.__typename || b.__typename) === 'Show', title = a.title || b.title || list.find(v => v.id === id).title;
+      const text = b.contextualSynopsis?.text || '', now = b.currentEpisode || a.currentEpisode, long = a.runtimeSec || a.displayRuntimeSec || b.displayRuntimeSec;
+      if (!title || a.isPlayable === false) return null;
+      const wide = a.storyArt?.url || a.boxartHighRes?.url || b.boxart?.url;
+      return {
+        id: String(id), title, words: text, image: a.boxartHighRes?.url || a.boxart?.url || b.boxart?.url, wide,
+        about: [a.latestYear || b.latestYear, show ? b.numSeasonsLabel : long && minutes(long), (a.contentAdvisory || b.contentAdvisory)?.certificationValue, ...(a.playbackBadges || b.playbackBadges || []).map(x => badge[x]).filter(Boolean)].filter(Boolean).join(' · '),
+        seen: show ? going && progress(now?.bookmark, now?.runtimeSec || now?.displayRuntimeSec) : progress(a.bookmark || b.bookmark, long),
+        // What was begun goes on at once. Other series show their episodes first.
+        ...(show && !going ? { enter: 'series', arg: { id, title, words: text, wide, begun: !!now?.bookmark?.position } } : { url: '/watch/' + id }),
+      };
+    }).filter(Boolean);
+  }
+  const miniModal = {
+    enableEntityCapabilityStates: false, provideCanonicalEntityView: false, loceEnabled: true, includeUnlockButton: false, minimizeUnlockButtonEvidence: true, includeTitleVariants: false, opaqueImageFormat: 'WEBP', transparentImageFormat: 'WEBP',
+    videoMerchEnabled: true, fetchPromoVideoOverride: false, hasPromoVideoOverride: false, promoVideoId: 0, videoMerchContext: 'BROWSE', isLiveEpisodic: false, includeCroppedLogo: false, textEvidenceUiContext: 'BOB',
+  };
+  const seasonsOf = async id => ((await ask('PreviewModalEpisodeSelector', { showId: id, seasonCount: 60 })).videos?.[0]?.seasons?.edges || []).map(e => e.node);
+  const episodesOf = async id => ((await ask('PreviewModalEpisodeSelectorSeasonEpisodes', { enableEntityCapabilityStates: false, provideCanonicalEntityView: true, includeEntitlementLock: true, seasonId: id, count: 100, opaqueImageFormat: 'WEBP', artworkContext: {} })).videos?.[0]?.episodes?.edges || []).map(e => e.node);
+  const episode = o => ({
+    id: String(o.videoId), title: o.title, words: o.contextualSynopsis?.text || '', about: `Episode ${o.number}`, image: o.artwork?.url, wide: o.artwork?.url,
+    length: o.runtimeSec ? minutes(o.runtimeSec) : '', seen: progress(o.bookmark, o.runtimeSec), url: '/watch/' + o.videoId,
+  });
+
+  // ---- Over a playing film ----
+
+  const watched = () => +(location.pathname.match(/\/watch\/(\d+)/)?.[1] || 0);
+  function player() {
+    try {
+      const all = window.netflix.appContext.state.playerApp.getAPI().videoPlayer, id = all.getAllPlayerSessionIds().filter(i => i.startsWith('watch')).at(-1);
+      return id ? all.getVideoPlayerBySessionId(id) : null;
+    } catch { return null; }
+  }
+  let facts = null, loading = null;
+  /** Title, description and episodes, as Netflix's player gets them. */
+  async function now() {
+    const id = player()?.getMovieId?.() || watched();
+    if (facts?.id !== id) {
+      if (loading?.id !== id) loading = { id, answer: realFetch(`/nq/website/memberapi/release/metadata?movieid=${id}`).then(r => { if (!r.ok) throw new Error(`Netflix answered ${r.status}`); return r.json(); }) };
+      facts = { id, video: (await loading.answer).video };
+    }
+    const v = facts.video, season = v?.seasons?.find(s => s.episodes.some(e => e.episodeId === id || e.id === id));
+    return { id, video: v, season, episode: season?.episodes.find(e => e.episodeId === id || e.id === id) };
+  }
+  if (watched()) now().catch(() => {}); // Ready before the buttons are asked for.
+  const numbered = e => e.title === `Episode ${e.seq}` ? e.title : `Episode ${e.seq}: ${e.title}`;
+  function choice(title, list, chosen, choose, none) {
+    return ({ openPanel, say }) => {
+      const p = player(), all = p?.[list]?.() || [], on = p?.[chosen]?.()?.trackId;
+      const kind = t => t.isForcedNarrative ? null : [t.displayName, /CLOSED|ASSISTIVE/.test(t.rawTrackType + t.trackType) && list !== 'getAudioTrackList' ? 'with sounds described' : '', t.surroundFormatLabel && t.surroundFormatLabel !== '2.0' ? t.surroundFormatLabel : ''];
+      const entries = all.map(t => ({ t, words: kind(t) })).filter(e => e.words).map(({ t, words: [name, ...more] }) => ({
+        title: name, about: more.filter(Boolean).join(' · '), on: t.trackId === on, run: () => { p[choose](t); say(`${title}: ${name}`); choice(title, list, chosen, choose, none)({ openPanel, say }); },
+      }));
+      openPanel(title, entries.length ? entries : none);
+    };
+  }
+  const subtitles = choice('Subtitles', 'getTimedTextTrackList', 'getTimedTextTrack', 'setTimedTextTrack', 'There are no subtitles here.');
+  const sound = choice('Audio', 'getAudioTrackList', 'getAudioTrack', 'setAudioTrack', 'There is only one audio track.');
+  async function about({ openPanel }) {
+    openPanel('About', 'Loading…');
+    try {
+      const { video: v, season, episode: e } = await now();
+      openPanel(v.title, [e && [season.longName || season.title, numbered(e)].filter(n => n && n !== v.title).join(' · '), e?.synopsis || v.synopsis, [e?.year || v.year, v.rating].filter(Boolean).join(' · ')].filter(Boolean).join('\n\n'));
+    } catch (x) { console.warn('VibeCast', x); openPanel('About', 'This did not load.'); }
+  }
+  async function episodes({ openPanel }) {
+    openPanel('Episodes', 'Loading…');
+    try {
+      const { season, episode: e } = await now();
+      openPanel(season?.longName || season?.title || 'Episodes', season ? season.episodes.map(o => ({ title: o.title, about: numbered(o) === o.title ? '' : `Episode ${o.seq}`, on: o === e, run: () => location.assign('/watch/' + (o.episodeId || o.id)) })) : 'This is a film, so it has no episodes.');
+    } catch (x) { console.warn('VibeCast', x); openPanel('Episodes', 'This did not load.'); }
+  }
+
+  // ---- The screen ----
+
+  // "Who's watching?" can take the place of the home page, at the same address. It must stay in sight.
+  let gated = false;
+  const gate = () => !!document.querySelector('.profiles-gate-container, .list-profiles, [data-uia="profile-choices-page"], [data-uia^="profile-gate"]');
+  const browse = (path, add, going) => { const p = page(path, going); for (let i = 0; i < 40; i++) add(`#${i + 1}`, () => p.row(i)); };
+
+  const tv = vibecastScreen({
+    name: 'Netflix', accent: '#E50914', described: true,
+    isHome: path => /^\/browse\/?$/.test(path) && !gated,
+    menu: [['list', 'My List', 'M12 5v14M5 12h14'], ['shows', 'Series', 'M3 7h18v12H3zM8 3l4 4l4-4'], ['movies', 'Films', 'M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4']],
+    signedIn: () => true, // Without a sign-in, Netflix goes to its sign-in page by itself.
+    signInUrl: 'https://www.netflix.com/login',
+    account: {
+      async who() {
+        const d = await table('/browse'), at = o => o?.__ref ? d[o.__ref] : o, p = at(d.ROOT_QUERY?.currentProfile);
+        return { name: p?.name, picture: part(at(p?.icon), 'image')?.url };
+      },
+      menu: [
+        ['profiles', 'Change profile', 'M8 5a3.200 3.200 0 1 0 0 6.400a3.200 3.200 0 0 0 0-6.400M2.500 19c0-3 2.500-5 5.500-5s5.500 2 5.500 5M16 6a2.700 2.700 0 1 0 0 5.400M17 14c2.500 .3 4.500 2 4.500 5', false, '/ProfilesGate'],
+        ['settings', 'Profile settings', 'M4 7h9M18 7h2M15.500 4.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600M4 17h2M11 17h9M8.500 14.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600', false, '/account/profiles'],
+        ['membership', 'Account', 'M3 6h18v12H3zM3 10h18M7 14.500h4', false, '/account'],
+        ['logout', 'Log out', 'M14 4H5v16h9M10 12h11M17 8l4 4l-4 4', false, '/SignOut'],
+      ],
+    },
+    rows(screen, arg, { add }) {
+      if (screen === 'home') browse('/browse', add);
+      if (screen === 'list') browse('/browse/my-list', add, false);
+      if (screen === 'shows') browse('/browse/genre/83', add);
+      if (screen === 'movies') browse('/browse/genre/34399', add);
+      if (screen === 'search') {
+        const found = search(arg.query);
+        found.catch(() => {});
+        for (let i = 0; i < 8; i++) add(`Results ${i + 1}`, async () => { const s = (await found)[i]; return s ? { name: s.name || 'Results', items: await films(s.list) } : { items: [] }; });
+      }
+      if (screen === 'series') {
+        const seasons = seasonsOf(arg.id);
+        seasons.catch(() => {});
+        add('Watch', () => ({ items: [{ id: 'go', title: arg.begun ? 'Continue' : 'Play', about: arg.begun ? 'Where you stopped' : 'From the start', image: arg.wide, wide: arg.wide, url: '/watch/' + arg.id }] }));
+        for (let i = 0; i < 40; i++) add(`#${i + 1}`, async () => { const s = (await seasons)[i]; return s ? { name: s.title, items: (await episodesOf(s.videoId)).map(episode) } : { items: [] }; });
+      }
+    },
+    go: url => location.assign(url),
+    film: () => watched() ? document.querySelector('[data-uia="player"] video, .watch-video video') : null,
+    blocked: () => !!document.querySelector('[data-uia*="error"], [data-uia*="maturity"], [data-uia*="interstitial"], [data-uia*="pin-"]'),
+    about() {
+      now().catch(() => {});
+      const id = player()?.getMovieId?.() || watched(), v = facts?.id === id && facts.video;
+      const s = v && v.seasons?.find(s => s.episodes.some(e => (e.episodeId || e.id) === id)), e = s && s.episodes.find(e => (e.episodeId || e.id) === id);
+      return { title: v ? v.title : '', by: e ? [v.seasons.length > 1 && s.longName, numbered(e)].filter(Boolean).join(' · ') : '' };
+    },
+    buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ['audio', 'Audio', () => sound(tools)], ['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)]],
+  });
+  let picked;
+  const used = () => { const d = window.netflix?.reactContext?.models?.graphql?.data; return d?.[d.ROOT_QUERY?.currentProfile?.__ref]?.guid; };
+  addEventListener('click', e => { picked = e.target.closest?.('[data-uia^="profile-selector+tile-"]')?.dataset.uia.slice(22) || picked; }, true);
+  setInterval(() => { if (/^\/browse\/?$/.test(location.pathname) && gate() !== gated) {
+    gated = !gated;
+    // Netflix only changes the page, which still holds the rows of the profile before.
+    if (!gated && picked && used() && picked !== used()) { tv.forget(); location.reload(); return; }
+    tv.check();
+    // The profile that was used last is already chosen, so that one press is enough.
+    if (gated && used()) document.querySelector(`[data-uia="profile-selector+tile-${used()}"]`)?.focus();
+  } }, 300);
+}

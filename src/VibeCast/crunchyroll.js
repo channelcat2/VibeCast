@@ -7,8 +7,11 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   const realFetch = window.fetch;
   function keepPass(t) {
     if (!t?.access_token) return;
+    const before = pass?.profile;
     pass = { token: t.access_token, account: t.account_id, profile: t.profile_id, until: Date.now() + (t.expires_in - 30) * 1000 };
     arrived();
+    // Another profile has other rows. The site first needs a moment to note the change.
+    if (before && pass.profile && before !== pass.profile) setTimeout(() => location.replace('/discover'), 1000);
   }
   window.fetch = function (what, options) {
     const answer = realFetch.apply(this, arguments);
@@ -54,7 +57,16 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     const headers = await ready(), get = async path => { const r = await window.fetch('/accounts/v1/me/' + path, { headers }); return r.ok ? r.json() : null; };
     const all = (await get('multiprofile'))?.profiles || [];
     const p = all.find(p => p.is_selected) || all.find(p => p.profile_id === pass.profile) || await get('profile');
-    return { name: p?.profile_name || p?.username, picture: p?.avatar && 'https://static.crunchyroll.com/assets/avatar/170x170/' + encodeURIComponent(p.avatar) };
+    const card = p => ({ id: p?.profile_id, name: p?.profile_name || p?.username, picture: p?.avatar && 'https://static.crunchyroll.com/assets/avatar/170x170/' + encodeURIComponent(p.avatar) });
+    return { ...card(p), all: all.map(o => ({ ...card(o), on: o === p })) };
+  }
+  /** Changes the profile through the site's own question "Who's going on an adventure?", which has no address of its own. */
+  async function change({ id, name }) {
+    const until = async (what, ms) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 100))) { const found = what(); if (found) return found; } throw new Error('Crunchyroll did not change the profile'); };
+    const button = () => [...document.querySelectorAll('[data-t="profile-button"]')].find(b => b.querySelector('[data-t="profile-name"]')?.textContent.trim() === name);
+    if (!button()) (await until(() => document.querySelector('[data-t="switch-profile-link"]'), 5000)).click();
+    (await until(button, 5000)).click();
+    await until(() => pass?.profile === id, 8000);
   }
 
   const picture = (o, width, ...kinds) => { for (const k of kinds) { const all = o.images?.[k]?.[0]; if (all) return (all.find(i => i.width >= width) || all.at(-1)).source; } };
@@ -97,12 +109,13 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     if (known?.id !== watched()) known = (await ask('cms/objects/' + watched())).data?.[0] || null;
     return known;
   }
+  if (watched()) now().catch(() => {}); // Ready before the buttons are asked for.
 
   async function about({ openPanel }) {
     openPanel('About', 'Loading…');
     try {
       const o = await now(), e = o && episode(o);
-      openPanel(o?.title || 'About', e ? [e.about, o.description, o.episode_metadata?.maturity_ratings?.join(', ')].filter(Boolean).join('\n\n') : 'Nothing is known about this one.');
+      openPanel(o?.title || 'About', e ? [e.about, o.description, o.episode_metadata?.maturity_ratings?.length && 'Rated ' + o.episode_metadata.maturity_ratings.join(', ')].filter(Boolean).join('\n\n') : 'Nothing is known about this one.');
     } catch (e) { console.warn('VibeCast', e); openPanel('About', 'This did not load.'); }
   }
   async function episodes({ openPanel }) {
@@ -119,8 +132,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     menu: [['watchlist', 'Watchlist', 'M6 4h12v16l-6-4.5L6 20z', true], ['simulcast', 'This season', 'M4 5v5h5M4.5 10a8 8 0 1 1-.4 4M12 8v5l3 2'], ['genres', 'Genres', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z']],
     signedIn: () => !!pass?.account,
     // Crunchyroll's own pages do these things, so its PIN questions and confirmations still apply.
-    account: { who, menu: [
-      ['profiles', 'Change profile', 'M8 5a3.200 3.200 0 1 0 0 6.400a3.200 3.200 0 0 0 0-6.400M2.500 19c0-3 2.500-5 5.500-5s5.500 2 5.500 5M16 6a2.700 2.700 0 1 0 0 5.400M17 14c2.500 .3 4.500 2 4.500 5', false, '/profiles'],
+    account: { who, change, menu: [
       ['history', 'Watch history', 'M4 5v5h5M4.500 10a8 8 0 1 1-.4 4M12 8v5l3 2', false, '/history'],
       ['settings', 'Settings', 'M4 7h9M18 7h2M15.500 4.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600M4 17h2M11 17h9M8.500 14.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600', false, '/account/preferences'],
       ['membership', 'Membership', 'M3 6h18v12H3zM3 10h18M7 14.500h4', false, '/account/membership'],
@@ -132,11 +144,16 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       const popular = more => list({ type: 'series', sort_by: 'popularity', ...more });
       if (screen === 'home') {
         add('Continue watching', async () => { await ask('discover/categories'); return pass.account ? going() : { items: [] }; });
-        add('Popular', () => popular());
+        add('Suggested for you', async () => { await ready(); return pass.account ? { items: ((await ask('discover/{account}/recommendations', { n: 50 })).data || []).map(o => any(o)) } : { items: [] }; });
+        add('My watchlist', async () => { await ready(); return pass.account ? watchlist() : { items: [] }; });
         add('New episodes', () => list({ type: 'episode', sort_by: 'newly_added' }));
-        add('My watchlist', () => pass?.account ? watchlist() : { items: [] });
+        add('Popular', () => popular());
         add('This season', () => popular({ is_simulcast: true }));
         add('New on Crunchyroll', () => list({ type: 'series', sort_by: 'newly_added' }));
+        // The collections that Crunchyroll puts on its own home page for this profile.
+        const feed = ready().then(() => ask(pass.account ? 'discover/{account}/home_feed' : 'discover/home_feed', { n: 50 })).then(a => (a.data || []).filter(d => d.resource_type === 'curated_collection' && d.ids?.length));
+        feed.catch(() => {});
+        for (let i = 0; i < 10; i++) add(`#${i + 1}`, async () => { const c = (await feed)[i]; return c ? { name: c.title, items: ((await ask('cms/objects/' + c.ids.join(','))).data || []).map(o => any(o)) } : { items: [] }; });
         for (const [name, id] of genres.slice(0, 6)) add(name, () => popular({ categories: id }));
       }
       if (screen === 'watchlist') addRows(watchlist(), 'My watchlist', 'More', 'And more');

@@ -26,13 +26,15 @@ public sealed class Settings
     /// <summary>The same for the other services that have such a screen.</summary>
     public bool SimpleTwitch { get; set; } = true;
     public bool SimpleCrunchyroll { get; set; } = true;
+    public bool SimpleNetflix { get; set; } = true;
 
-    public bool IsSimple(string app) => app switch { "youtube" => SimpleYouTube, "twitch" => SimpleTwitch, "crunchyroll" => SimpleCrunchyroll, _ => false };
+    public bool IsSimple(string app) => app switch { "youtube" => SimpleYouTube, "twitch" => SimpleTwitch, "crunchyroll" => SimpleCrunchyroll, "netflix" => SimpleNetflix, _ => false };
     public void SetSimple(string app, bool on)
     {
         if (app == "youtube") SimpleYouTube = on;
         else if (app == "twitch") SimpleTwitch = on;
         else if (app == "crunchyroll") SimpleCrunchyroll = on;
+        else if (app == "netflix") SimpleNetflix = on;
     }
     /// <summary>Play a little of the highlighted Plex title, without sound.</summary>
     public bool Previews { get; set; } = true;
