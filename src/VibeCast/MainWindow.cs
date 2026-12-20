@@ -1028,9 +1028,11 @@ public sealed class MainWindow : Window, IShell
         try
         {
             var servers = await _account.GetServersAsync(token);
-            var server = servers.FirstOrDefault(s => s.ClientIdentifier == Settings.ServerId);
-            _plexAddresses = server?.Connections.Where(c => !c.Relay && System.Net.IPAddress.TryParse(c.Address, out var ip)
-                    && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork).OrderByDescending(c => c.Local).Select(c => c.Address).Distinct().ToList() ?? [];
+            // Reelhound usually runs beside Plex: this server's addresses first, at home then outside, then the other servers'.
+            _plexAddresses = servers.OrderByDescending(s => s.ClientIdentifier == Settings.ServerId).ThenByDescending(s => s.Owned)
+                .SelectMany(s => s.Connections.Where(c => !c.Relay).OrderByDescending(c => c.Local).Select(c => c.Address).Append(s.PublicAddress ?? ""))
+                .Where(a => System.Net.IPAddress.TryParse(a, out var ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                .Distinct().Take(24).ToList();
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
         return _plexAddresses;

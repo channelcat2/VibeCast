@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Connecting Reelhound never asks for an address: only the code from /pair
+- Away from home, VibeCast looks for Reelhound at the outside addresses of every Plex server on your account
 
 ## 0.1.60
 - YouTube: Comments has its own button next to Play, with the count. The 10 second skip buttons are gone; Left and Right still skip

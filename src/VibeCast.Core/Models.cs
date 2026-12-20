@@ -38,6 +38,7 @@ public sealed class PlexResource
     public string? AccessToken { get; set; }
     public bool Owned { get; set; }
     public bool Presence { get; set; }
+    public string? PublicAddress { get; set; }
     public List<PlexConnection> Connections { get; set; } = [];
     [JsonIgnore] public bool IsServer => Provides.Split(',').Contains("server");
 }

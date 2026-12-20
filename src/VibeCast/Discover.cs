@@ -384,18 +384,16 @@ public sealed class PairScreen : Screen
 {
     private readonly IShell _shell;
     private readonly TextBlock _looking = Ui.Label($"Looking for {Downloads.Name}…", 22, Ui.Dim, maxWidth: 1400).Margin(0, 0, 0, 60);
-    private readonly AddressPad _pad;
     private readonly ChipRow _end = new() { Active = true, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 34, 0, 0) };
     private readonly PinScreen _code;
     private readonly List<Downloads> _found = [];
     private readonly HashSet<string> _tried = [];
     private readonly CancellationTokenSource _stop = new();
     private Task _search = Task.CompletedTask;
-    private string? _typed;
     private bool _closed, _wide;
 
     /// <summary>True while it waits for the code, and has found a Reelhound to give it to.</summary>
-    internal bool AsksCode => !_closed && _search.IsCompleted && _found.Count > 0 && !_pad.IsVisible;
+    internal bool AsksCode => !_closed && _search.IsCompleted && _found.Count > 0;
     /// <summary>The digits that end the code for the Reelhound that was found first.</summary>
     internal string? Check => _found.Select(d => Downloads.CheckDigits(d.Pin)).FirstOrDefault();
 
@@ -404,13 +402,8 @@ public sealed class PairScreen : Screen
         _shell = shell;
         (_looking.HorizontalAlignment, _looking.VerticalAlignment, _looking.TextAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Bottom, TextAlignment.Center);
         _code = new PinScreen("Code from Discord", Pair, 12, "In Discord, type /pair and enter the 12 digits it shows. It takes an administrator of the server.");
-        _pad = new AddressPad(TryAddress, shell.CloseScreen, $"Address of the computer that runs {Downloads.Name}")
-        {
-            Visibility = Visibility.Collapsed, Margin = new Thickness(70, 64, 70, 0), Active = true, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-        };
         Children.Add(_code);
         Children.Add(_looking);
-        Children.Add(_pad);
         _search = address is null ? Search() : Try([Downloads.WithPort(address)]);
     }
 
@@ -467,29 +460,20 @@ public sealed class PairScreen : Screen
             else _found.Add(d);
     }
 
-    private async Task<string?> TryAddress(string host)
-    {
-        if (Downloads.ParseAddress(host) is not { } address) return "That is not an address.";
-        _tried.Remove(address);
-        await Try([address]);
-        if (_found.Count == 0) return $"{Downloads.Name} did not answer at {address}. It needs API_PORT={Downloads.Port}, and that port published.";
-        _pad.Visibility = Visibility.Collapsed;
-        _code.Visibility = Visibility.Visible;
-        return _typed is { } code ? await Pair(code) : null;
-    }
-
     private async Task<string?> Pair(string code)
     {
-        _typed = code;
         await _search;
         if (Pick(code) is null) await SearchWider();
         if (_closed) return null;
         if (Pick(code) is not { } bot)
         {
-            _code.Visibility = Visibility.Collapsed;
-            _pad.Visibility = Visibility.Visible;
-            _pad.Open(null);
-            return null;
+            // Look everywhere again for the next try: it may have just started, or been let in from outside.
+            _wide = false;
+            _tried.Clear();
+            _search = Search();
+            return _found.Count > 0
+                ? $"None of the {Downloads.Name}s found here gave that code. Check the digits, or type /pair again."
+                : $"{Downloads.Name} didn't answer from here. Away from home, its owner needs to let it answer outside the home (API_ACCESS=anywhere).";
         }
         try
         {
@@ -512,11 +496,10 @@ public sealed class PairScreen : Screen
         ? _found.FirstOrDefault(d => Downloads.CheckDigits(d.Pin) == code[8..])
         : _found.Count == 1 ? _found[0] : null;
 
-    public override bool OnText(string text) => _pad.IsVisible ? _pad.OnText(text) : _code.OnText(text);
+    public override bool OnText(string text) => _code.OnText(text);
 
     public override bool OnNav(Nav key)
     {
-        if (_pad.IsVisible) return key != Nav.Back && (_pad.OnNav(key) || key is Nav.Up or Nav.Down);
         if (_code.IsVisible || Children.Contains(_code)) return _code.OnNav(key);
         return _end.OnNav(key);
     }
