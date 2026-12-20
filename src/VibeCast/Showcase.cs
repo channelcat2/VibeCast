@@ -161,6 +161,7 @@ public sealed class Preview(MainWindow window, VideoHost host)
             if (MediaChoice.Best(full) is not { } choice || choice.Hdr == HdrKind.DolbyVisionOnly) return;
             var engine = await window.Playback.Engine();
             await _stopping;
+            await window.Hdr.Settled();
             if (!Wanted()) return;
             var player = engine.Small;
             if (_engine != engine)
@@ -174,6 +175,9 @@ public sealed class Preview(MainWindow window, VideoHost host)
             foreach (var o in new[] { ":no-audio", ":sub-track=999", ":input-fast-seek", ":network-caching=700" }) media.AddOption(o);
             _place = place;
             player.Hwnd = host.Handle;
+#if DEBUG
+            Dev.Note("preview opens");
+#endif
             _playing = _waiting = true;
             player.CropGeometry = "16:9";
             if (!player.Play(media)) { Stop(); return; }
@@ -182,7 +186,7 @@ public sealed class Preview(MainWindow window, VideoHost host)
         }
         catch (Exception e) when (Errors.IsNetwork(e) || e is LibVLCSharp.Shared.VLCException) { if (turn == _turn) Stop(); }
 
-        bool Wanted() => turn == _turn && !window.Playback.Active && window.PagesVisible;
+        bool Wanted() => turn == _turn && window.PagesVisible;
     }
 
     /// <summary>The first picture is there, so the film takes the place of the artwork.</summary>

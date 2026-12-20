@@ -12,9 +12,31 @@ namespace VibeCast;
 /// <summary>
 /// Debug builds only. Drives the real app from a script, without taking the keyboard, and records what it shows.
 /// VIBECAST_WINDOW=1280x720, VIBECAST_SCRIPT="wait:2000;Down;Select;shot:detail.png;state;quit".
+/// VIBECAST_HDR=700,1 stands in for a screen that takes 700 ms to switch HDR and ignores the first request to turn it off.
 /// </summary>
 internal static class Dev
 {
+    public static readonly FakeHdr? Hdr = Environment.GetEnvironmentVariable("VIBECAST_HDR")?.Split(',') is { } a
+        ? new FakeHdr(int.Parse(a[0]), a.Length > 1 ? int.Parse(a[1]) : 0) : null;
+
+    internal sealed class FakeHdr(int ms, int ignored)
+    {
+        public volatile bool On;
+        public bool Set(bool on)
+        {
+            if (!on && ignored-- > 0) { Note("off ignored"); return false; }
+            Note(on ? "asked on" : "asked off");
+            Task.Delay(ms).ContinueWith(_ => { On = on; Note("changed"); });
+            return true;
+        }
+    }
+
+    private static readonly Stopwatch Clock = Stopwatch.StartNew();
+    private static readonly Lock Noting = new();
+    /// <summary>Writes down what happened and whether the stand-in screen was in HDR then.</summary>
+    [Conditional("DEBUG")]
+    public static void Note(string what) { if (Hdr is not null) lock (Noting) Out($"{Clock.ElapsedMilliseconds,6} {(Hdr.On ? "HDR" : "sdr")} {what}"); }
+
     public static Size? Size => Environment.GetEnvironmentVariable("VIBECAST_WINDOW")?.Split('x') is [var w, var h]
         ? new Size(double.Parse(w), double.Parse(h)) : null;
 

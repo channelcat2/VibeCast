@@ -67,6 +67,9 @@ public static unsafe partial class Displays
 
     /// <summary>Whether the display can do HDR, and whether Windows has it on now.</summary>
     public static (bool Supported, bool On) GetHdr(string device) =>
+#if DEBUG
+        Dev.Hdr is { } fake ? (true, fake.On) :
+#endif
         Find(device) is { } t ? ReadHdr(t) is var r ? (r.Supported, r.On) : default : default;
 
     private static (bool Supported, bool On, bool NewApi) ReadHdr(Target t)
@@ -81,6 +84,9 @@ public static unsafe partial class Displays
 
     public static bool SetHdr(string device, bool on)
     {
+#if DEBUG
+        if (Dev.Hdr is { } fake) return fake.Set(on);
+#endif
         if (Find(device) is not { } t) return false;
         var state = ReadHdr(t);
         if (!state.Supported) return false;

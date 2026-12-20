@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Leaving an HDR film no longer leaves the screen or the previews in the wrong colours
+- HDR always turns off again after a film, also when Windows refuses the first time
 
 ## 0.1.15
 - Netflix has its own TV screen: your rows, My List, search, seasons, and subtitles and audio while you watch

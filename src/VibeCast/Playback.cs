@@ -177,6 +177,7 @@ public sealed class Playback
             BuildButtons();
             ShowBar();
             await PrepareDisplay(choice);
+            if (run != _run) return;
             var engine = await Engine();
             if (run != _run) return;
 
@@ -192,6 +193,9 @@ public sealed class Playback
                 media.AddSlave(MediaSlaveType.Subtitle, s.Selected ? 4u : 0u, server.FileUrl(s.Key!));
 
             engine.Player.Hwnd = _host.Handle;
+#if DEBUG
+            Dev.Note("film opens");
+#endif
             if (!engine.Player.Play(media)) await Finish("VLC couldn't open this file.");
         }
         catch (Exception e) when (Errors.IsNetwork(e) || e is VLCException)
@@ -204,29 +208,17 @@ public sealed class Playback
     {
         var device = _displayDevice = _window.Display.Device;
         var wantHdr = choice.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
-        if (wantHdr && _settings.AutoHdr && Displays.GetHdr(device) is { Supported: true, On: false })
-        {
-            _settings.HdrToRestore = device;
-            _settings.Save();
-            if (Displays.SetHdr(device, true))
-                // VLC asks the display what it can show when it opens, so wait until the switch is real.
-                for (var i = 0; i < 30 && !Displays.GetHdr(device).On; i++) await Task.Delay(100);
-        }
-        else if (!wantHdr) RestoreHdr(_settings);
+        var run = _run;
+        // VLC asks the display what it can show when it opens, so wait until the switch is real.
+        if (!wantHdr) await _window.Hdr.Off();
+        else if (_settings.AutoHdr) await _window.Hdr.On(device);
+        if (run != _run) return; // Stopped meanwhile, which has put the display back.
         // In a window the rest of the desktop is in use too, so its refresh rate is left alone.
         if (_settings.MatchRefreshRate && _window.Fullscreen && choice.Video is { FrameRate: > 0 } v && Displays.MatchRefreshRate(device, v.FrameRate))
         {
             _refreshChanged = true;
             await Task.Delay(800);
         }
-    }
-
-    public static void RestoreHdr(Settings s)
-    {
-        if (s.HdrToRestore is not { } device) return;
-        Displays.SetHdr(device, false);
-        s.HdrToRestore = null;
-        s.Save();
     }
 
     private void OnPlaying(VlcEngine e)
@@ -307,14 +299,20 @@ public sealed class Playback
 
     public Task Stop()
     {
-        if (!Active) return Task.CompletedTask;
+        if (!Active) return _ending;
         if (_started) Report("stopped");
         return Finish(null);
     }
 
-    private async Task Finish(string? error)
+    private Task _ending = Task.CompletedTask;
+    /// <summary>The film is over, but VLC and the display are not ready for anything else yet. The screen stays black.</summary>
+    public bool Ending { get; private set; }
+
+    private Task Finish(string? error) => Active ? _ending = End(error) : _ending;
+
+    private async Task End(string? error)
     {
-        if (!Active) return;
+        Ending = true;
         Active = _started = _pictured = false;
         _run++;
         _tick.Stop();
@@ -324,11 +322,19 @@ public sealed class Playback
         _skip.Hide();
         _host.PointerVisible = true;
         // Stopping waits for VLC's own window thread, so it must not hold up this one.
-        if (Player is { } p) await Task.Run(p.Stop);
-        RestoreHdr(_settings);
-        if (_refreshChanged && _displayDevice is not null) Displays.RestoreRefreshRate(_displayDevice);
-        _refreshChanged = false;
-        Displays.KeepAwake(false);
+        try
+        {
+            if (Player is { } p) await Task.Run(p.Stop);
+            if (_refreshChanged && _displayDevice is not null) Displays.RestoreRefreshRate(_displayDevice);
+            _refreshChanged = false;
+            // The pages wait for this. Anything they draw in between would show in the wrong colours, and a preview would keep them.
+            await _window.Hdr.Off();
+            Displays.KeepAwake(false);
+        }
+        finally { Ending = false; }
+#if DEBUG
+        Dev.Note("pages come back");
+#endif
         Finished?.Invoke(error);
     }
 

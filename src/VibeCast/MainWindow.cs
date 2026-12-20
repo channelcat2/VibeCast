@@ -51,7 +51,7 @@ public sealed class MainWindow : Window, IShell
     public Preview Preview { get; }
     internal Grid Root => _root;
     /// <summary>The Plex pages are what the person sees.</summary>
-    internal bool PagesVisible => !_atHome && _ui.IsVisible && !_playback.Active && WindowState != WindowState.Minimized;
+    internal bool PagesVisible => !_atHome && _ui.IsVisible && !_playback.Active && !_playback.Ending && WindowState != WindowState.Minimized;
     public double UiScale => _scale.ScaleX;
     internal Playback Playback => _playback;
     internal PopupMenu Escape => _escape;
@@ -67,6 +67,8 @@ public sealed class MainWindow : Window, IShell
     /// <summary>The area inside the window frame.</summary>
     public Size ViewSize => new(_root.ActualWidth, _root.ActualHeight);
     public DisplayInfo Display => Displays.Of(Handle);
+    /// <summary>Every change of Windows HDR goes through here.</summary>
+    internal HdrSwitch Hdr { get; }
     private nint Handle => new WindowInteropHelper(this).Handle;
 
     public MainWindow(Size? devSize = null)
@@ -78,6 +80,7 @@ public sealed class MainWindow : Window, IShell
         FocusVisualStyle = null;
         UseLayoutRounding = true;
         _account = new PlexAccount(_http, Settings.ClientId);
+        Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); });
 
         _barBox = new ScrollViewer
         {
@@ -110,7 +113,7 @@ public sealed class MainWindow : Window, IShell
         _playback.Finished += OnFinished;
         _playback.PictureReady += () => { _video.Visibility = Visibility.Visible; _zoom.Hide(); };
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
-        Updates = new Updates(Settings, () => _playback.Active || _web.Active);
+        Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active);
         _brought = Brought();
         Updates.Changed += () => { if (Updates.Ready) _noticeTimer.Start(); };
         _noticeTimer.IsEnabled = Updates.Ready || _brought.Count > 0;
@@ -154,7 +157,7 @@ public sealed class MainWindow : Window, IShell
         Activated += (_, _) => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen) _web.FocusPage(); else Keyboard.Focus(this); };
         Loaded += (_, _) =>
         {
-            Playback.RestoreHdr(Settings); // Left on only if the last run was cut short.
+            _ = Hdr.Off(); // Left on only if the last run was cut short.
             Connect();
             if (_devSize is null) _cec.Refresh(Settings.CecInput); // A scripted check must not switch the TV over.
             Task.Run(ImageLoader.TrimDisk);
@@ -185,8 +188,8 @@ public sealed class MainWindow : Window, IShell
             if (!_restart && WindowState != WindowState.Minimized) await FadeOut();
             if (!_restart || updated is not null) Hide(); // Without the update screen, this one stays up for as long as it can.
             _web.Shutdown();
-            Playback.RestoreHdr(Settings);
             await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
+            await Hdr.Off(); // Last, so nothing is still drawing in HDR.
             Updates.ApplyAfterExit(_restart, updated);
             Close();
         };
@@ -349,7 +352,7 @@ public sealed class MainWindow : Window, IShell
     {
         var version = Updates.ReadyVersion == _noticed ? null : Updates.ReadyVersion;
         if (version is null && _brought.Count == 0) { _noticeTimer.Stop(); return; }
-        if (_notice.IsOpen || _changes.IsOpen || _closing || _opening.Arriving || _playback.Active || _web.Active || _home.Covering || _escape.IsOpen || _keyboard.IsOpen
+        if (_notice.IsOpen || _changes.IsOpen || _closing || _opening.Arriving || _playback.Active || _playback.Ending || _web.Active || _home.Covering || _escape.IsOpen || _keyboard.IsOpen
             || WindowState == WindowState.Minimized || Environment.TickCount64 - _lastInput < 3000) return;
         Preview.Stop(); // A video window would lie over the card.
         Sounds.Play(Cue.Home);
@@ -426,7 +429,7 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         var turn = ++_turn;
-        if (_playback.Active) await _playback.Stop();
+        await _playback.Stop();
         if (_closing || turn != _turn) return;
         var fromHome = _atHome;
         _atHome = false;
@@ -455,7 +458,7 @@ public sealed class MainWindow : Window, IShell
         Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
         Cursor = null;
-        if (!app.HasHdr) Playback.RestoreHdr(Settings);
+        if (!app.HasHdr) _ = Hdr.Off();
         else if (Settings.StreamingHdr) TurnHdrOn();
         if (app.HasSimple) _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
         _web.Open(app, fromHome || cover);
@@ -486,13 +489,13 @@ public sealed class MainWindow : Window, IShell
         _keyboard.Close();
         if (_atHome && !_playback.Active) return;
         var turn = ++_turn;
-        if (_playback.Active) await _playback.Stop();
+        await _playback.Stop();
         if (_closing || turn != _turn || _atHome) return; // A film started from the home page has already gone back to it.
         _atHome = true;
         _homeDepth = 0;
         Sounds.Play(Cue.Home);
         _web.Leave();
-        Playback.RestoreHdr(Settings);
+        _ = Hdr.Off();
         Keyboard.Focus(this);
         Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
@@ -503,7 +506,7 @@ public sealed class MainWindow : Window, IShell
     {
         _keyboard.Close();
         _web.Leave();
-        Playback.RestoreHdr(Settings);
+        _ = Hdr.Off();
         _ui.Visibility = Visibility.Visible;
         Keyboard.Focus(this);
         if (_stack.Count > 0) _stack.Peek().OnShown();
@@ -514,7 +517,7 @@ public sealed class MainWindow : Window, IShell
     {
         get
         {
-            if (Settings.HdrToRestore is not null) return new("Turn HDR off", () => Playback.RestoreHdr(Settings));
+            if (Settings.HdrToRestore is not null) return new("Turn HDR off", () => _ = Hdr.Off());
             return Displays.GetHdr(Display.Device) is { Supported: true, On: false } ? new("Turn HDR on", TurnHdrOn) : null;
         }
     }
@@ -528,11 +531,7 @@ public sealed class MainWindow : Window, IShell
 
     private void TurnHdrOn()
     {
-        var device = Display.Device;
-        if (Displays.GetHdr(device) is not { Supported: true, On: false }) return;
-        Settings.HdrToRestore = device;
-        Settings.Save();
-        Displays.SetHdr(device, true);
+        _ = Hdr.On(Display.Device);
     }
 
     // ---- Right-click menu ----
@@ -763,7 +762,7 @@ public sealed class MainWindow : Window, IShell
 
     public async void Play(PlexItem item, bool fromStart = false)
     {
-        if (_playback.Active) return;
+        if (_playback.Active || _playback.Ending) return;
         Sounds.Stop();
         Preview.Stop();
         var picture = _atHome || _stack.Count == 0 ? null : _stack.Peek().Picture;
@@ -818,6 +817,7 @@ public sealed class MainWindow : Window, IShell
         _lastInput = Environment.TickCount64;
         if (_closing) return;
         if (_opening.Arriving) { _opening.Skip(); return; }
+        if (_playback.Ending) return; // Nothing is on the screen that a key could be meant for.
         var inMenu = _escape.IsOpen || _keyboard.IsOpen || (!_web.Active && !_home.Covering);
         if (inMenu && key == Nav.Select) Sounds.Play(Cue.Select);
         else if (key == Nav.Escape || (inMenu && key == Nav.Back)) Sounds.Play(Cue.Back);
