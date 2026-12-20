@@ -3,15 +3,15 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Connect to the Discord request bot on your NAS under Settings > Apps > Downloads, with a code from /pair
+- Once connected, Discover on the home page shows trending, new and recommended films and series, and what is downloading
+- Download a title, follow its progress, or get a better copy or missing episodes of what is in Plex
+- If the NAS gets a new address, VibeCast finds the request bot again by itself, and only that bot
 
 ## 0.1.47
 - YouTube has a Library in its side menu when you're signed in: Watch later, Liked videos, your own videos and your playlists
 - YouTube's home page has a row of your Liked videos, after Subscriptions
 - Long YouTube lists such as Liked videos and Subscriptions keep going as you move right, instead of stopping at the first 100
-- Connect to the Discord request bot on your NAS under Settings > Apps > Downloads, with a code from /pair
-- Once connected, Discover on the home page shows trending, new and recommended films and series, and what is downloading
-- Download a title, follow its progress, or get a better copy or missing episodes of what is in Plex
-- If the NAS gets a new address, VibeCast finds the request bot again by itself, and only that bot
 
 ## 0.1.46
 - Skipping through Netflix shows a small picture of the spot above the timeline, as Netflix itself does
