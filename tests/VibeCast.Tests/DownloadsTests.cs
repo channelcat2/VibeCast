@@ -139,6 +139,33 @@ public class DownloadsTests
         Assert.Equal(bot.Pin, d.Pin);
     }
 
+    [Fact]
+    public async Task FollowsTheNasToItsNewAddress()
+    {
+        using var bot = new FakeBot();
+        using var d = new Downloads("127.0.0.1:1", bot.Pin, bot.Token) { Elsewhere = () => bot.Address }; // The router gave the NAS another address.
+        var moved = 0;
+        d.Moved += () => moved++;
+        Assert.Equal("The Matrix", (await d.HomeAsync()).Rows[0].Items[0].Title);
+        Assert.Equal(bot.Address, d.Address);
+        Assert.Equal(1, moved);
+        Assert.Null(await d.ActAsync("movie", 603, "4k")); // Now straight there, with its body.
+        Assert.Equal(1, moved);
+        Assert.Contains(bot.Asked, a => a.StartsWith("POST /v1/title/movie/603") && a.Contains("\"4k\""));
+    }
+
+    [Fact]
+    public async Task DoesNotFollowToAnotherCertificate()
+    {
+        using var bot = new FakeBot();
+        using var other = new FakeBot();
+        using var d = new Downloads("127.0.0.1:1", bot.Pin, bot.Token) { Elsewhere = () => other.Address };
+        var e = await Assert.ThrowsAsync<HttpRequestException>(() => d.HomeAsync());
+        Assert.Contains("did not trust it", Downloads.Why(e));
+        Assert.Empty(other.Asked);
+        Assert.Equal("127.0.0.1:1", d.Address);
+    }
+
     [Theory]
     [InlineData("http://192.168.1.136:32400", "192.168.1.136")]
     [InlineData("https://192-168-1-136.0123456789abcdef.plex.direct:32400", "192.168.1.136")]
