@@ -42,7 +42,7 @@ public sealed class DiscoverFeed
     private readonly IShell _shell;
     private readonly Func<bool> _shown;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
-    private List<PlexItem> _downloading = [], _recommended = [];
+    private List<PlexItem> _downloading = [], _finished = [], _recommended = [];
     private List<(string Title, List<PlexItem> Items)> _rows = [];
     private string? _plexServer, _progressSeen;
     private Downloads? _from;
@@ -75,6 +75,7 @@ public sealed class DiscoverFeed
         {
             var rows = new List<(string Title, List<PlexItem> Items)>();
             if (_downloading.Count > 0) rows.Add(("Downloading", _downloading));
+            if (_finished.Count > 0) rows.Add(("Recently downloaded", _finished));
             if (_recommended.Count > 0) rows.Add(("More like what you watch", _recommended));
             rows.AddRange(_rows);
             if (_shell.Downloads is null && rows.Count > 0) rows.Add(("Downloads", [Discover.ConnectTile]));
@@ -91,7 +92,7 @@ public sealed class DiscoverFeed
             await LoadProgress();
             return;
         }
-        if (_shell.Downloads != _from) (_downloading, _recommended, _rows, _progressSeen) = ([], [], [], null);
+        if (_shell.Downloads != _from) (_downloading, _finished, _recommended, _rows, _progressSeen) = ([], [], [], [], null);
         (_from, _loaded) = (_shell.Downloads, DateTime.UtcNow);
         var turn = ++_turn;
         if (_shell.Downloads is { } d && await LoadBot(d, turn)) return;
@@ -179,13 +180,15 @@ public sealed class DiscoverFeed
         if (_shell.Downloads is not { } d) return;
         try
         {
-            var items = await d.ProgressAsync();
+            var list = await d.ProgressAsync();
             if (_shell.Downloads != d) return;
+            var (items, recent) = (list.Items, list.Recent ?? []);
             // Drawn again only when something shows a difference.
-            var seen = string.Join(";", items.Select(i => $"{i.Type}{i.Id}:{i.Stage}:{i.Queue}:{(int)((i.Percent ?? 0) * 100)}"));
+            var seen = string.Join(";", items.Concat(recent).Select(i => $"{i.Type}{i.Id}:{i.Stage}:{i.Queue}:{(int)((i.Percent ?? 0) * 100)}"));
             if (seen == _progressSeen) return;
             _progressSeen = seen;
             _downloading = items.Select(i => i.ToItem()).ToList();
+            _finished = recent.Select(i => i.ToItem()).ToList();
             Say();
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
@@ -307,6 +310,8 @@ public sealed class FoundScreen : Screen
     {
         var series = _type == "tv";
         if (_plexId is null) _plexId = await Quietly(() => _shell.Online.FindAsync(TitleName, Year, series));
+        var title = _plexId is { } known ? Quietly(() => _shell.Online.TitleAsync(known)) : Task.FromResult<FoundTitle?>(null);
+        if (TitleName.Length == 0) _online = await title; // Opened by its number alone: JustWatch and Reddit need its name.
         var where = _catalog is null ? FindWhere() : Task.CompletedTask;
         var talk = Talk();
         if (_plexId is not { } id)
@@ -314,7 +319,6 @@ public sealed class FoundScreen : Screen
             await where;
             return;
         }
-        var title = Quietly(() => _shell.Online.TitleAsync(id));
         var owned = _plexKey is not null ? Task.FromResult<string?>(_plexKey) : Quietly(async () => _shell.Server is { } s ? (await s.FindByGuidAsync($"plex://{(series ? "show" : "movie")}/{id}")).FirstOrDefault()?.RatingKey : null);
         var listed = Quietly<bool?>(async () => await _shell.Online.OnWatchlistAsync(id));
         var details = Details(id);
@@ -359,6 +363,7 @@ public sealed class FoundScreen : Screen
         _catalog = Catalog.Same(found, _type, TitleName, Year, _id > 0 ? _id : null);
         if (_id == 0 && _catalog?.TmdbId is { } tmdb) _id = tmdb;
         ShowWhere();
+        if (_painted is { } shown) Paint(shown.Title, shown.Fetchable); // Now with its trailer.
     }
 
     private void ShowWhere()
@@ -415,8 +420,11 @@ public sealed class FoundScreen : Screen
         catch (Exception e) when (Errors.IsNetwork(e) || e is System.Text.Json.JsonException) { return default; }
     }
 
+    private (FoundTitle Title, List<DownloadOption>? Fetchable)? _painted;
+
     private void Paint(FoundTitle t, List<DownloadOption>? fetchable = null)
     {
+        _painted = (t, fetchable);
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         _title.Text = t.Title;
         _title.FontSize = t.Title.Length > 28 ? 42 : 54;
@@ -442,13 +450,15 @@ public sealed class FoundScreen : Screen
 
         var options = t.Options ?? fetchable ?? [];
         // Built again only when the choice changed, so the focus stays where it was.
-        var key = string.Join("|", options.Select(o => o.Id)) + plexKey + _watchlisted;
+        var trailer = _catalog?.Trailer;
+        var key = string.Join("|", options.Select(o => o.Id)) + plexKey + _watchlisted + trailer?.Id;
         if (key != _options)
         {
             _options = key;
             var index = _chips.Index;
             _chips.Clear();
             if (plexKey is not null) _chips.Add(t.Type == "tv" ? "Open in Plex" : "Watch in Plex", () => OpenInPlex(t, plexKey), 22);
+            if (trailer is { } clip) _chips.Add("Trailer", () => _shell.Watch(new WebPlace("youtube", clip.Id, $"{t.Title}: {clip.Name}", "", null, 0, 0, 0)), 22);
             foreach (var o in options) _chips.Add(o.Label, () => Act(o), 22);
             if (_plexId is not null && _watchlisted is { } on) _chips.Add(on ? "Remove from watchlist" : "Add to watchlist", Watchlist, 22);
             _chips.Focus(index);

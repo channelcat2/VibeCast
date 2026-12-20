@@ -104,13 +104,16 @@ public sealed class DownloadProgress
 
     private static string Left(long s) => s < 90 ? "a minute" : s < 5400 ? $"{(s + 30) / 60} minutes" : s < 172800 ? $"{(s + 1800) / 3600} hours" : $"{(s + 43200) / 86400} days";
 
-    public PlexItem ToItem() => new FoundTitle { Type = Type, Id = Id, Title = Title, Year = Year, Poster = Poster, State = "requested", Progress = this }.ToItem();
+    public PlexItem ToItem() => Stage == "available"
+        ? new FoundTitle { Type = Type, Id = Id, Title = Title, Year = Year, Poster = Poster, State = "available" }.ToItem()
+        : new FoundTitle { Type = Type, Id = Id, Title = Title, Year = Year, Poster = Poster, State = "requested", Progress = this }.ToItem();
 }
 
 public sealed record FoundRow(string Id, string Title, List<FoundTitle> Items);
 public sealed record FoundHome(string? PlexServer, List<FoundRow> Rows);
 public sealed record FoundList(List<FoundTitle> Items);
-public sealed record ProgressList(List<DownloadProgress> Items);
+/// <summary>What is on its way, and what came into Plex in the last days (from Reelhound 0.2 on).</summary>
+public sealed record ProgressList(List<DownloadProgress> Items, List<DownloadProgress>? Recent = null);
 /// <summary>A title that was watched, by its TMDB number, or by its name for another service.</summary>
 public sealed record Seed(string? Type, int? Id, string? Title);
 public sealed record SeedList(List<Seed> Seeds);
@@ -411,8 +414,8 @@ public sealed class Downloads : IDisposable
     public async Task<List<FoundTitle>> RecommendAsync(List<Seed> seeds, CancellationToken ct = default) =>
         (await Send(Ask(HttpMethod.Post, "v1/recommend", Body(new SeedList(seeds), DownloadsJson.Default.SeedList)), DownloadsJson.Default.FoundList, ct).ConfigureAwait(false)).Items;
 
-    public async Task<List<DownloadProgress>> ProgressAsync(CancellationToken ct = default) =>
-        (await Send(Ask(HttpMethod.Get, "v1/progress"), DownloadsJson.Default.ProgressList, ct).ConfigureAwait(false)).Items;
+    public async Task<ProgressList> ProgressAsync(CancellationToken ct = default) =>
+        await Send(Ask(HttpMethod.Get, "v1/progress"), DownloadsJson.Default.ProgressList, ct).ConfigureAwait(false);
 
     public Task<FoundTitle> TitleAsync(string type, int id, CancellationToken ct = default) =>
         Send(Ask(HttpMethod.Get, $"v1/title/{Kind(type)}/{id}"), DownloadsJson.Default.FoundTitle, ct);

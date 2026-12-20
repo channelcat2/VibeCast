@@ -5,6 +5,8 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Crunchyroll episodes start sooner: the copy protection gets ready while the picture zooms, instead of after the page has loaded
 - Choosing a Crunchyroll episode after a few minutes on its screen is no longer twice as slow
+- Title pages from Discover and Search have a Trailer button: it plays the trailer, and Back comes back to the page
+- With Reelhound, home has a Recently downloaded row next to Downloading, with what came into Plex this week
 
 ## 0.1.64
 - YouTube: Up from the buttons moves to the timeline to skip around; Up again closes the bar

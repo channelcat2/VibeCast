@@ -29,6 +29,8 @@ public sealed class CatalogTitle
     public int? TmdbId { get; init; }
     public List<string> Genres { get; init; } = [];
     public List<CatalogOffer> Offers { get; init; } = [];
+    /// <summary>Its trailer on YouTube, when JustWatch knows one.</summary>
+    public (string Id, string Name)? Trailer { get; init; }
 
     /// <summary>The services it is on, those it comes with or is free on first, then the stores.</summary>
     public List<Platform> Platforms => Catalog.Summarize(Offers);
@@ -139,6 +141,7 @@ public sealed class Catalog
                 scoring { imdbScore }
                 externalIds { tmdbId }
                 genres { translation(language: $language) }
+                clips { externalId provider name }
               }
               ... on Show { totalSeasonCount }
               offers(country: $country, platform: WEB) {
@@ -189,9 +192,23 @@ public sealed class Catalog
                 TmdbId = c.TryGetProperty("externalIds", out var e) && e.ValueKind == JsonValueKind.Object && int.TryParse(Str(e, "tmdbId"), out var t) ? t : null,
                 Genres = c.TryGetProperty("genres", out var g) && g.ValueKind == JsonValueKind.Array ? g.EnumerateArray().Select(x => Str(x, "translation")).OfType<string>().Take(3).ToList() : [],
                 Offers = offers,
+                Trailer = Trailer(c),
             });
         }
         return list;
+    }
+
+    /// <summary>The YouTube video of its trailer: the official one in English when there are several, as JustWatch lists dubbed and subtitled ones too.</summary>
+    public static (string Id, string Name)? Trailer(JsonElement content)
+    {
+        if (!content.TryGetProperty("clips", out var clips) || clips.ValueKind != JsonValueKind.Array) return null;
+        var all = clips.EnumerateArray().Where(c => Str(c, "provider") == "YOUTUBE")
+            .Select(c => (Id: Str(c, "externalId") ?? "", Name: Str(c, "name") ?? ""))
+            .Where(c => c.Id.Length == 11 && c.Id.All(x => char.IsAsciiLetterOrDigit(x) || x is '-' or '_')).ToList();
+        if (all.Count == 0) return null;
+        static bool Foreign(string n) => n.Contains("Tráiler", StringComparison.OrdinalIgnoreCase) || n.Contains("Oficial", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Subtitulad", StringComparison.OrdinalIgnoreCase) || n.Contains("Doblad", StringComparison.OrdinalIgnoreCase) || n.Contains("Bande-annonce", StringComparison.OrdinalIgnoreCase);
+        return all.OrderBy(c => Foreign(c.Name)).ThenByDescending(c => c.Name.Contains("Trailer", StringComparison.OrdinalIgnoreCase)).First();
     }
 
     /// <summary>A picture of JustWatch, such as "/poster/249473713/{profile}/dune-2021.{format}". Only its own pictures, as JPEG, which Windows can read.</summary>

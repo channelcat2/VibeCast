@@ -171,7 +171,12 @@ public sealed class MainWindow : Window, IShell
         _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
         _web.KeyboardWanted += (label, kind) => { if (_escape.IsOpen || _home.Covering) return; Keyboard.Focus(this); _keyboard.Open(label, kind, Settings.Unprotect(Settings.ProtectedEmail)); };
         _web.EmailUsed += email => { Settings.ProtectedEmail = Settings.Protect(email); Settings.Save(); };
-        _web.BackAtStart += GoHome;
+        _web.BackAtStart += () =>
+        {
+            if (!_backToPage) { GoHome(); return; }
+            _backToPage = false;
+            SwitchTo(null); // Back to the page it was opened from, such as a trailer from a title's page.
+        };
         _web.FullSiteWanted += () => { if (_web.App is { } a) ToggleSimple(a); };
         _web.Failed += why => { GoHome(); _home.ShowMessage("Can't open this app", why); };
         _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
@@ -548,6 +553,7 @@ public sealed class MainWindow : Window, IShell
     /// <param name="url">A page of that service to open, such as a film chosen in the search.</param>
     internal async void SwitchTo(WebApp? app, WebPlace? title = null, string? url = null)
     {
+        _backToPage = false;
         _escape.Close();
         _notice.Close();
         _changes.Close();
@@ -1053,7 +1059,15 @@ public sealed class MainWindow : Window, IShell
     /// <summary>The page in front, when no app or film is.</summary>
     internal Screen? Page => _atHome || _stack.Count == 0 ? null : _stack.Peek();
 
-    public void Watch(WebPlace place) => SwitchTo(WebApp.All.First(a => a.Id == place.App), place);
+    public void Watch(WebPlace place)
+    {
+        var fromPage = !_atHome && _stack.Count > 0 && !_playback.Active;
+        SwitchTo(WebApp.All.First(a => a.Id == place.App), place);
+        _backToPage = fromPage;
+    }
+
+    /// <summary>The app was opened from a page, which Back at its start goes back to instead of home.</summary>
+    private bool _backToPage;
 
     public string? OpenOffer(string url, string title)
     {

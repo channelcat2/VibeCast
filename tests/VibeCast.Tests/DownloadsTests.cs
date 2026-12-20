@@ -73,7 +73,7 @@ public class DownloadsTests
                 ("POST", "/v1/pair") => Encoding.UTF8.GetString(body).Contains("\"12345678") ? (200, $$"""{"token":"{{Token}}","addresses":["reelhound.example.com:30052","https://elsewhere.example.com/path?x=1"]}""") : (403, """{"error":"Wrong or expired code"}"""),
                 _ when !authorized => (401, """{"error":"Not paired"}"""),
                 ("GET", "/v1/home") => (200, """{"plexServer":"machine-1","rows":[{"id":"trending","title":"Trending","items":[{"type":"movie","id":603,"title":"The Matrix","year":"1999","poster":"/m.jpg","backdrop":"/b.jpg","rating":8.2,"genres":["Action"],"state":"available","plexKey":"42"}]},{"id":"soon","title":"Coming soon","items":[]}]}"""),
-                ("GET", "/v1/progress") => (200, """{"items":[{"type":"tv","id":1399,"title":"Quiet Town","year":"2011","stage":"downloading","queue":"downloading","percent":0.42,"eta":4102444800,"quality":"WEBDL-1080p"}]}"""),
+                ("GET", "/v1/progress") => (200, """{"items":[{"type":"tv","id":1399,"title":"Quiet Town","year":"2011","stage":"downloading","queue":"downloading","percent":0.42,"eta":4102444800,"quality":"WEBDL-1080p"}],"recent":[{"type":"movie","id":7,"title":"Arrived","year":"2024","stage":"available","quality":"4K","at":1}]}"""),
                 ("POST", "/v1/recommend") => (200, """{"items":[{"type":"tv","id":9,"title":"Quiet Town","year":"2020","state":"none","genres":[]}]}"""),
                 ("GET", "/v1/title/movie/603") => (200, """{"type":"movie","id":603,"title":"The Matrix","year":"1999","state":"available","plexKey":"42","minutes":136,"options":[{"id":"4k","label":"Upgrade to 4K"}]}"""),
                 ("POST", "/v1/title/movie/603") => Encoding.UTF8.GetString(body).Contains("\"4k\"") ? (200, """{"ok":true}""") : (409, """{"error":"No longer offered"}"""),
@@ -145,7 +145,10 @@ public class DownloadsTests
         Assert.Equal("machine-1", home.PlexServer);
         Assert.Equal("The Matrix", home.Rows[0].Items[0].Title);
         Assert.Equal("42", home.Rows[0].Items[0].PlexKey);
-        var progress = Assert.Single(await d.ProgressAsync());
+        var list = await d.ProgressAsync();
+        var progress = Assert.Single(list.Items);
+        var arrived = Assert.Single(list.Recent!).ToItem();
+        Assert.Equal(("Arrived", "In your Plex"), (arrived.Title, arrived.Found!.Note));
         Assert.Equal(0.42, progress.Percent);
         Assert.Equal("Downloading 42%", progress.Short);
         Assert.Equal("Quiet Town", Assert.Single(await d.RecommendAsync([new Seed("movie", 603, null), new Seed(null, null, "Dark")])).Title);

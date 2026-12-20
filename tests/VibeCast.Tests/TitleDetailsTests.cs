@@ -72,6 +72,19 @@ public class TitleDetailsTests
     }
 
     [Fact]
+    public void PicksTheTrailerInEnglish()
+    {
+        var c = Json("""
+            {"clips":[{"externalId":"YdhPAyApRQ4","provider":"YOUTUBE","name":"Duna: Parte Dos | Tráiler Oficial 2 | Subtitulado"},
+              {"externalId":"behind-scen","provider":"YOUTUBE","name":"Behind the scenes"},
+              {"externalId":"U2Qp5pL3ovA","provider":"YOUTUBE","name":"Dune: Part Two | Official Trailer 3"},
+              {"externalId":"bad id","provider":"YOUTUBE","name":"Trailer"},{"externalId":"x","provider":"VIMEO","name":"Trailer"}]}
+            """);
+        Assert.Equal("U2Qp5pL3ovA", Catalog.Trailer(c)!.Value.Id);
+        Assert.Null(Catalog.Trailer(Json("{}")));
+    }
+
+    [Fact]
     public void PicksThreadsThatNameTheTitle()
     {
         var root = Json("""
