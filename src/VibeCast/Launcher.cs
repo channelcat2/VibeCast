@@ -53,32 +53,35 @@ internal sealed record AppLook(WebApp? App, string Name, string Tagline, Color D
 public sealed class Launcher : Grid
 {
     private const double CardWidth = 332, CardHeight = 220, CardGap = 30, PageWidth = 1920, Side = 70, MarkHeight = 84, SplashMark = 160;
-    private const double ResumeHeight = 396, AloneDrop = 110;
+    private const double HeroTop = 112, AppsTop = 300, RowsTop = 548, AloneDrop = 130;
+    private static readonly TimeSpan ChooseAgain = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(3);
     private static readonly IEasingFunction Out = new CubicEase { EasingMode = EasingMode.EaseOut },
         Spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 }, Swing = new SineEase { EasingMode = EasingMode.EaseInOut };
 
-    private enum Area { Top, Apps, Continue }
+    private enum Area { Top, Apps, Rows }
 
     private readonly IShell _shell;
     private readonly Action<WebApp?> _open;
     private readonly List<Card> _cards = [];
-    private readonly Grid _content = new(), _middle = new(), _top = new();
+    private readonly Grid _content = new(), _page = new(), _middle = new(), _top = new();
     private readonly Canvas _glow = new();
     private readonly List<(RadialGradientBrush Brush, byte Alpha)> _blobs = [];
     private readonly List<(TranslateTransform Move, DependencyProperty Property, double By, double Seconds)> _drift = [];
     private readonly System.Diagnostics.Stopwatch _drifted = new();
-    private readonly TranslateTransform _parallax = new(), _middleMove = new(0, AloneDrop), _heroMove = new();
+    private readonly TranslateTransform _parallax = new(), _middleMove = new(0, AloneDrop), _heroMove = new(), _pageMove = new();
     private readonly Image[] _art = [NewArt(), NewArt()];
     private readonly TextBlock _title = Ui.Label("", 72, bold: true, maxWidth: 1600), _subtitle = Ui.Label("", 28, Ui.Dim, maxWidth: 1600);
     private readonly TextBlock _clock = Ui.Label("", 34, bold: true), _date = Ui.Label("", 22, Ui.Dim);
     private readonly StackPanel _hero;
+    private readonly Grid _heroFade = new();
     private readonly ChipRow _topChips = new();
-    private readonly Grid _rowBox = new() { Height = ResumeHeight, VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly Canvas _rowBox = new(); // Lets the rows run past the bottom of the screen.
     private readonly Grid _splash = new() { Visibility = Visibility.Collapsed }, _sheetBox = new() { Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(5) };
     private TileBoard? _board;
-    private List<PlexItem> _resume = [];
+    private List<PlexItem> _resume = [], _recommended = [];
+    private DateTime _chosen;
     private Screen? _sheet;
     private Area _area = Area.Apps;
     private int _index, _artFront, _artTurn, _loadTurn;
@@ -115,7 +118,7 @@ public sealed class Launcher : Grid
         // ---- Top line ----
         _top.Margin = new Thickness(Side, 44, Side, 0);
         _top.VerticalAlignment = VerticalAlignment.Top;
-        var word = Ui.Label("VibeCast", 34, bold: true);
+        var word = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Logo(50).Margin(-8, 0, 10, 0), Ui.Label("VibeCast", 34, bold: true) } };
         _topChips.Add("Settings", OpenSettings, 22);
         _topChips.Clicked += () => Focus(Area.Top, 0);
         word.VerticalAlignment = _topChips.VerticalAlignment = _date.VerticalAlignment = _clock.VerticalAlignment = VerticalAlignment.Center;
@@ -127,10 +130,10 @@ public sealed class Launcher : Grid
         _top.Children.Add(right);
 
         // ---- What is highlighted, in words, above the apps ----
-        _hero = Ui.Stack(_title, _subtitle.Margin(2, 6, 0, 0)).Margin(Side, 186, Side, 0);
+        _hero = Ui.Stack(_title, _subtitle.Margin(2, 6, 0, 0)).Margin(Side, HeroTop, Side, 0);
         _hero.RenderTransform = _heroMove;
         var apps = new Canvas { Width = PageWidth - 2 * Side, Height = CardHeight, VerticalAlignment = VerticalAlignment.Top };
-        apps.Margin = new Thickness(Side, 384, Side, 0);
+        apps.Margin = new Thickness(Side, AppsTop, Side, 0);
         for (var i = 0; i < AppLook.All.Length; i++)
         {
             var index = i;
@@ -144,17 +147,20 @@ public sealed class Launcher : Grid
         _middle.Width = PageWidth;
         _middle.HorizontalAlignment = HorizontalAlignment.Center;
         _middle.RenderTransform = _middleMove;
-        _middle.Children.Add(_hero);
+        _heroFade.Children.Add(_hero);
+        _middle.Children.Add(_heroFade);
         _middle.Children.Add(apps);
-        _content.Children.Add(_middle);
-        _content.Children.Add(_rowBox);
+        _page.Children.Add(_middle);
+        _page.Children.Add(_rowBox);
+        _page.RenderTransform = _pageMove;
+        _content.Children.Add(_page);
         _content.Children.Add(_top);
         _content.Opacity = 0;
         Children.Add(_content);
         Children.Add(_sheetBox);
         Children.Add(_splash);
 
-        SizeChanged += (_, _) => { PlaceBlobs(); PlaceRow(); };
+        SizeChanged += (_, _) => { PlaceBlobs(); PlaceRow(); Paint(0); };
         _tick.Tick += (_, _) => Tick();
         Paint(0);
     }
@@ -258,11 +264,16 @@ public sealed class Launcher : Grid
     /// <summary>Plex is ready, so there may be something to go on watching.</summary>
     public void PlexConnected()
     {
-        (_plexNote, _resume) = (null, []);
+        (_plexNote, _resume, _recommended, _chosen) = (null, [], [], default);
         _rowBox.Children.Clear();
         _board = new TileBoard(_shell.Images, false);
-        _board.Clicked += () => Focus(Area.Continue, 0);
-        _board.Activated += item => _shell.Play(item);
+        _board.Clicked += () => Focus(Area.Rows, 0);
+        _board.Activated += item =>
+        {
+            if (_resume.Contains(item)) _shell.Play(item);
+            else Details.Open(_shell, item);
+        };
+        Canvas.SetTop(_board, RowsTop);
         _rowBox.Children.Add(_board);
         Reload();
         Paint(0);
@@ -272,9 +283,9 @@ public sealed class Launcher : Grid
     public void PlexUnavailable(string note)
     {
         _loadTurn++;
-        (_plexNote, _resume, _board) = (note, [], null);
+        (_plexNote, _resume, _recommended, _board) = (note, [], [], null);
         _rowBox.Children.Clear();
-        if (_area == Area.Continue) (_area, _index) = (Area.Apps, 0);
+        if (_area == Area.Rows) (_area, _index) = (Area.Apps, 0);
         Settle();
         Paint(0);
     }
@@ -286,27 +297,53 @@ public sealed class Launcher : Grid
         try
         {
             var hubs = await _shell.Server.GetHomeAsync();
-            if (turn != _loadTurn) return;
+            if (turn != _loadTurn || _board != board) return;
             _resume = hubs.Where(h => h.IsResume).SelectMany(h => h.Metadata!).Where(i => i.IsPlayable).DistinctBy(i => i.RatingKey).ToList();
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { return; } // Keep what was there.
-        var items = _resume;
-        board.SetRows(items.Count == 0 ? [] : [new BoardRow("Continue watching", TileShape.Wide, items.Count, i => items[i])], 0, board.Column);
-        if (items.Count == 0 && _area == Area.Continue) (_area, _index) = (Area.Apps, 0);
+        ShowRows(board);
+        if (DateTime.UtcNow - _chosen < ChooseAgain) return;
+        try
+        {
+            var chosen = await _shell.Server.GetRecommendedAsync(16, DateOnly.FromDateTime(DateTime.Now).DayNumber);
+            if (turn != _loadTurn || _board != board) return;
+            (_recommended, _chosen) = (chosen, DateTime.UtcNow);
+        }
+        catch (Exception e) when (Errors.IsNetwork(e)) { return; }
+        ShowRows(board);
+    }
+
+    private void ShowRows(TileBoard board)
+    {
+        var resume = _resume;
+        var recommended = _recommended.Where(i => resume.All(r => r.RatingKey != i.RatingKey && r.GrandparentRatingKey != i.RatingKey)).ToList();
+        var (selected, row, column) = (board.Selected, board.Row, board.Column);
+        var rows = new List<BoardRow>();
+        if (resume.Count > 0) rows.Add(new("Continue watching", TileShape.Wide, resume.Count, i => resume[i]));
+        if (recommended.Count > 0) rows.Add(new("Recommended for you", TileShape.Story, recommended.Count, i => recommended[i]));
+        // Stay on the same title when a row comes or goes above it.
+        if (selected is not null)
+        {
+            var list = recommended.Contains(selected) ? recommended : resume;
+            var at = list.FindIndex(i => i.RatingKey == selected.RatingKey);
+            if (at >= 0) (row, column) = (list == recommended ? rows.Count - 1 : 0, at);
+        }
+        board.SetRows(rows, row, column);
+        if (rows.Count == 0 && _area == Area.Rows) (_area, _index) = (Area.Apps, 0);
         PlaceRow();
         Settle();
         Paint(0);
     }
 
     /// <summary>The apps sit nearer the middle while there is nothing under them.</summary>
-    private void Settle() => Move(_middleMove, TranslateTransform.YProperty, _resume.Count > 0 ? 0 : AloneDrop, 500);
+    private void Settle() => Move(_middleMove, TranslateTransform.YProperty, _board is { IsEmpty: false } ? 0 : AloneDrop, 500);
 
-    /// <summary>Lines a short row up with the apps. A long one uses the full width of the screen.</summary>
+    /// <summary>Lines the rows up with the apps. They run on to the edge of the screen.</summary>
     private void PlaceRow()
     {
         if (_board is null) return;
-        var width = _resume.Count * (TileBoard.TileSize(TileShape.Wide).Width + 26) + 2 * Side;
-        _board.Width = width <= PageWidth && ActualWidth > PageWidth ? PageWidth : double.NaN;
+        _board.Inset = Side + Math.Max(0, (ActualWidth - PageWidth) / 2);
+        (_board.Width, _board.Height) = (ActualWidth, _board.FullHeight);
     }
 
     // ---- Highlight ----
@@ -323,10 +360,14 @@ public sealed class Launcher : Grid
     {
         for (var i = 0; i < _cards.Count; i++) _cards[i].SetFocus(_area == Area.Apps && i == _index);
         _topChips.Active = _area == Area.Top;
-        if (_board is not null) _board.Active = _area == Area.Continue;
+        if (_board is not null) _board.Active = _area == Area.Rows;
+        // Scrolls far enough to show all of the highlighted row. The words at the top make room for it.
+        var down = _area == Area.Rows && _board is { } rows && ActualHeight > 0 ? Math.Max(0, RowsTop + rows.BottomOfRow + 8 - ActualHeight) : 0;
+        Move(_pageMove, TranslateTransform.YProperty, -down, 420);
+        Move(_heroFade, OpacityProperty, down > 0 ? 0 : 1, 260);
 
-        var look = AppLook.All[_area == Area.Continue ? 0 : _index];
-        var item = _area == Area.Continue ? _board?.Selected : null;
+        var look = AppLook.All[_area == Area.Rows ? 0 : _index];
+        var item = _area == Area.Rows ? _board?.Selected : null;
         var (title, subtitle) = item is null ? (look.Name, look.App is null && _plexNote is { } note ? note : look.Tagline)
             : (item.DisplayTitle, string.Join("   ·   ", new[] { item.DisplaySubtitle, TimeLeft(item) }.Where(t => t.Length > 0)));
         if (title != _title.Text || subtitle != _subtitle.Text)
@@ -437,20 +478,20 @@ public sealed class Launcher : Grid
         switch (_area)
         {
             case Area.Top:
-                if (key is Nav.Down or Nav.Back) { Focus(Area.Apps, _index); return true; }
+                if (key is Nav.Down or Nav.Back) { Focus(Area.Apps, _index); Sounds.Play(Cue.Move); return true; }
                 return _topChips.OnNav(key);
-            case Area.Continue:
-                if (key is Nav.Up or Nav.Back) { Focus(Area.Apps, _index); return true; }
+            case Area.Rows:
+                if (key == Nav.Back || (key == Nav.Up && _board?.Row == 0)) { Focus(Area.Apps, _index); Sounds.Play(Cue.Move); return true; }
                 if (_board?.OnNav(key) != true) return false;
                 if (IsVisible && !Covering) Paint(key == Nav.Left ? -1 : 1);
                 return true;
         }
         switch (key)
         {
-            case Nav.Left: if (_index > 0) Focus(Area.Apps, _index - 1); return true;
-            case Nav.Right: if (_index < _cards.Count - 1) Focus(Area.Apps, _index + 1); return true;
-            case Nav.Up: Focus(Area.Top, 0); return true;
-            case Nav.Down: if (_resume.Count > 0) Focus(Area.Continue, 0); return true;
+            case Nav.Left: if (_index > 0) { Focus(Area.Apps, _index - 1); Sounds.Play(Cue.Move); } return true;
+            case Nav.Right: if (_index < _cards.Count - 1) { Focus(Area.Apps, _index + 1); Sounds.Play(Cue.Move); } return true;
+            case Nav.Up: Focus(Area.Top, 0); Sounds.Play(Cue.Move); return true;
+            case Nav.Down: if (_board is { IsEmpty: false }) { Focus(Area.Rows, 0); Sounds.Play(Cue.Move); } return true;
             case Nav.Select: Open(); return true;
             default: return false;
         }

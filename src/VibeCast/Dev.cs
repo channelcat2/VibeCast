@@ -116,6 +116,8 @@ internal static class Dev
                         await Task.Delay(60);
                         break;
                     case "cecstatus": w.Cec.Refresh(w.Settings.CecInput); await Task.Delay(1500); Out("cec " + w.CecStatus); break;
+                    case "sounds": Out("sounds " + string.Join(' ', Sounds.Played)); Sounds.Played.Clear(); break;
+                    case "wave": foreach (var c in Enum.GetValues<Cue>()) File.WriteAllBytes(Path.Combine(Settings.Folder, c + ".wav"), Sounds.Data(c)); break;
                     case "idle":
                         // The processor time used while nothing is pressed.
                         var before = Process.GetCurrentProcess().TotalProcessorTime;

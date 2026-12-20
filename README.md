@@ -18,6 +18,10 @@ Updates come from this repository's GitHub releases, read without an account, so
 
 VibeCast opens on a page with every app, and under them the films and episodes you have started in Plex. Left and Right choose an app, OK opens it. Down reaches "Continue watching", where OK carries on from where you stopped, and Up reaches the settings.
 
+Below that, "Recommended for you" suggests films and series from your Plex libraries that you have not started, with their ratings and a description. It prefers high ratings and the genres you watched lately, and changes every day. The ratings are the ones your Plex server has, such as IMDb or Rotten Tomatoes.
+
+Moving through the menus makes quiet sounds. They stay silent during films, and **Settings > Menu sounds** turns them off.
+
 To come back, choose **VibeCast home** in the Esc menu, press Ctrl+0, or keep pressing Back. The background stands still after 3 minutes without a button press, and also when Windows has animations turned off or there is no graphics card to draw it, as over remote desktop.
 
 ## Remote and keyboard
@@ -76,10 +80,11 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 ## How it is built
 
 - `src/VibeCast.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
-- `src/VibeCast`: the WPF app. `Launcher` is the home page, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote.
+- `src/VibeCast`: the WPF app. `Launcher` is the home page, `Sounds` makes the menu sounds, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote.
 - `src/VibeCast/Updates.cs`: finds, downloads and hands over new versions.
 - `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server.
 - `tools/DemoServer`: runs that stand-in so the app can be tried without Plex. Make its artwork and film with `tools/make_demo_media.py`.
+- `tools/make_icon.py`: draws the app's icon.
 
 ```powershell
 dotnet test

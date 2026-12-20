@@ -8,8 +8,9 @@ using VibeCast.Core;
 
 namespace VibeCast;
 
-/// <summary>Landscape is for the episodes of one show. Wide is the same size, for films and episodes of any show.</summary>
-public enum TileShape { Poster, Landscape, Wide }
+/// <summary>Landscape is for the episodes of one show. Wide is the same size, for films and episodes of any show.
+/// Story is a poster with the ratings and the description beside it.</summary>
+public enum TileShape { Poster, Landscape, Wide, Story }
 
 public sealed class BoardRow(string? title, TileShape shape, int count, Func<int, PlexItem?> get)
 {
@@ -33,6 +34,8 @@ public sealed class TileBoard : FrameworkElement
     private static readonly Typeface Bold = new(Ui.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
     private static readonly Pen Ring = MakePen(Ui.Accent, 5);
     private static readonly Pen Tick = MakePen(Ui.OnAccent, 3);
+
+    private static readonly Brush StoryBack = MakeGlass();
 
     private readonly ImageLoader _images;
     private readonly bool _grid;
@@ -65,9 +68,23 @@ public sealed class TileBoard : FrameworkElement
     protected override Visual GetVisualChild(int index) => _canvas;
     protected override void OnRender(DrawingContext dc) => dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
 
-    public static Size TileSize(TileShape s) => s == TileShape.Poster ? new(210, 315) : new(370, 208);
+    public static Size TileSize(TileShape s) => s switch
+    {
+        TileShape.Poster => new(210, 315), TileShape.Story => new(690, 240), _ => new(370, 208),
+    };
+    private static double LabelsOf(TileShape s) => s == TileShape.Story ? 12 : LabelHeight;
     public static int ColumnsFor(double width) => Math.Max(1, (int)((width - 2 * Side + Gap) / (210 + Gap)));
 
+    /// <summary>Space before the first tile of each row.</summary>
+    public double Inset
+    {
+        get => _inset;
+        set { if (_inset == value) return; _inset = value; Clear(); Arrange(false); }
+    }
+    private double _inset = Side;
+    /// <summary>What it takes to show every row at once.</summary>
+    public double BottomOfRow => IsEmpty ? 0 : _tops[_row + 1];
+    public double FullHeight => IsEmpty ? 0 : _tops[^1] + Top;
     public bool IsEmpty => _rows.Count == 0;
     public int Row => _row;
     public int Column => IsEmpty ? 0 : _rows[_row].Column;
@@ -116,6 +133,14 @@ public sealed class TileBoard : FrameworkElement
     {
         if (IsEmpty) return false;
         var r = _rows[_row];
+        var was = (_row, r.Column);
+        var used = Use(key, r);
+        if ((_row, Column) != was) Sounds.Play(Cue.Move);
+        return used;
+    }
+
+    private bool Use(Nav key, BoardRow r)
+    {
         switch (key)
         {
             case Nav.Left when r.Column > 0: Select(_row, r.Column - 1); return true;
@@ -142,7 +167,7 @@ public sealed class TileBoard : FrameworkElement
     }
 
     private static double RowHeight(BoardRow r) =>
-        (r.Title is null ? 0 : HeaderHeight) + TileSize(r.Shape).Height + LabelHeight + RowGap;
+        (r.Title is null ? 0 : HeaderHeight) + TileSize(r.Shape).Height + LabelsOf(r.Shape) + RowGap;
 
     private void Arrange(bool animate)
     {
@@ -208,6 +233,13 @@ public sealed class TileBoard : FrameworkElement
             HandoffBehavior.SnapshotAndReplace);
     }
 
+    private static Brush MakeGlass()
+    {
+        var b = new SolidColorBrush(Color.FromArgb(0xC8, 0x1B, 0x1E, 0x24));
+        b.Freeze();
+        return b;
+    }
+
     private static Pen MakePen(Brush b, double w)
     {
         var p = new Pen(b, w) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
@@ -230,10 +262,10 @@ public sealed class TileBoard : FrameworkElement
         var r = _rows[row];
         var size = TileSize(r.Shape);
         y -= _tops[row] + (r.Title is null ? 0 : HeaderHeight);
-        var x = p.X + r.ScrollX - Side;
+        var x = p.X + r.ScrollX - Inset;
         var step = size.Width + Gap;
         var col = (int)Math.Floor(x / step);
-        if (y < 0 || y > size.Height + LabelHeight || col < 0 || col >= r.Count || x - col * step > size.Width) return;
+        if (y < 0 || y > size.Height + LabelsOf(r.Shape) || col < 0 || col >= r.Count || x - col * step > size.Width) return;
         e.Handled = true;
         Clicked?.Invoke();
         Select(row, col);
@@ -262,7 +294,7 @@ public sealed class TileBoard : FrameworkElement
             {
                 var header = new DrawingVisual();
                 using (var dc = header.RenderOpen())
-                    dc.DrawText(_board.Format(row.Title, 28, Bold, Ui.Text, 1400), new Point(Side, 4));
+                    dc.DrawText(_board.Format(row.Title, 28, Bold, Ui.Text, 1400), new Point(_board.Inset, 4));
                 Visual.Children.Add(header);
                 _strip.Offset = new Vector(0, HeaderHeight);
             }
@@ -274,18 +306,18 @@ public sealed class TileBoard : FrameworkElement
             var step = _size.Width + Gap;
             if (!_board._grid)
             {
-                var max = Math.Max(0, _row.Count * step - Gap + 2 * Side - width);
+                var max = Math.Max(0, _row.Count * step - Gap + _board.Inset + Side - width);
                 var left = _row.Column * step;
                 var x = _row.ScrollX;
                 // Keep one neighbour visible on each side of the focus.
                 if (left - step < x) x = left - step;
-                if (left + 2 * step + Side > x + width) x = left + 2 * step + Side - width;
+                if (left + 2 * step + _board.Inset > x + width) x = left + 2 * step + _board.Inset - width;
                 _row.ScrollX = Math.Clamp(x, 0, max);
             }
             var from = -_scroll.X;
             Slide(_scroll, TranslateTransform.XProperty, -_row.ScrollX, animate);
-            var first = Math.Max(0, (int)((Math.Min(from, _row.ScrollX) - Side) / step) - 2);
-            var last = Math.Min(_row.Count - 1, (int)((Math.Max(from, _row.ScrollX) + width - Side) / step) + 2);
+            var first = Math.Max(0, (int)((Math.Min(from, _row.ScrollX) - _board.Inset) / step) - 2);
+            var last = Math.Min(_row.Count - 1, (int)((Math.Max(from, _row.ScrollX) + width - _board.Inset) / step) + 2);
             foreach (var i in _tiles.Keys.Where(i => i < first || i > last).ToList())
             {
                 _strip.Children.Remove(_tiles[i].Visual);
@@ -296,7 +328,7 @@ public sealed class TileBoard : FrameworkElement
             {
                 if (_tiles.ContainsKey(i)) continue;
                 var t = _tiles[i] = new Tile(_board, _row.Shape, _size, _row[i]);
-                t.Visual.Offset = new Vector(Side + i * step, 0);
+                t.Visual.Offset = new Vector(_board.Inset + i * step, 0);
                 _strip.Children.Add(t.Visual);
                 if (i == _focus) t.SetFocus(true);
             }
@@ -349,11 +381,11 @@ public sealed class TileBoard : FrameworkElement
         {
             Item = item;
             DrawLabels(item);
-            var thumb = _shape == TileShape.Poster ? item.PosterThumb
+            var thumb = _shape is TileShape.Poster or TileShape.Story ? item.PosterThumb
                 : _shape == TileShape.Wide && item.Type != "episode" ? item.Art ?? item.Thumb : item.Thumb ?? item.Art;
             if (thumb is null) { Draw(null, false); return; }
-            var width = (int)Math.Ceiling(_size.Width * _board.PixelScale() / 20) * 20;
-            var key = PlexServer.ImagePath(thumb, width, (int)(width * _size.Height / _size.Width));
+            var width = (int)Math.Ceiling(Picture.Width * _board.PixelScale() / 20) * 20;
+            var key = PlexServer.ImagePath(thumb, width, (int)(width * Picture.Height / Picture.Width));
             if (_board._images.TryGet(key) is { } ready) { Draw(ready, false); return; }
             Draw(null, false);
             try
@@ -364,14 +396,16 @@ public sealed class TileBoard : FrameworkElement
             catch (OperationCanceledException) { }
         }
 
+        private Size Picture => _shape == TileShape.Story ? new(_size.Height * 2 / 3, _size.Height) : _size;
+
         private void Draw(BitmapSource? image, bool fade)
         {
-            var rect = new Rect(_size);
+            var rect = new Rect(_shape == TileShape.Story ? Picture : _size);
             using var dc = _picture.RenderOpen();
-            dc.DrawRoundedRectangle(Ui.Panel, null, rect, 10, 10);
+            dc.DrawRoundedRectangle(_shape == TileShape.Story ? StoryBack : Ui.Panel, null, new Rect(_size), 10, 10);
             if (image is null)
             {
-                if (Item is not null)
+                if (Item is not null && _shape != TileShape.Story)
                     dc.DrawText(_board.Format(Item.DisplayTitle, 22, Bold, Ui.Dim, _size.Width - 30, 4), new Point(15, 18));
             }
             else
@@ -398,8 +432,37 @@ public sealed class TileBoard : FrameworkElement
             }
         }
 
+        /// <summary>The words beside the poster. They grow with the tile, being part of it.</summary>
+        private void DrawStory(PlexItem item)
+        {
+            var words = new DrawingVisual { Transform = _scale };
+            using (var dc = words.RenderOpen())
+            {
+                var left = Picture.Width + 24;
+                var width = _size.Width - left - 22;
+                var y = 14.0;
+                void Line(string text, double size, Typeface face, Brush brush, int lines, double gap)
+                {
+                    if (text.Length == 0) return;
+                    var t = _board.Format(text, size, face, brush, width, lines);
+                    dc.DrawText(t, new Point(left, y));
+                    y += t.Height + gap;
+                }
+                Line(item.DisplayTitle, 25, Bold, Ui.Text, 1, 3);
+                Line(item.Ratings.Count > 0 ? "★  " + string.Join("   ·   ", item.Ratings) : "", 20, Bold, Ui.Accent, 1, 3);
+                Line(string.Join("  ·  ", new[]
+                {
+                    item.Year?.ToString() ?? "", item.Type == "show" && item.LeafCount > 0 ? $"{item.LeafCount} episodes" : item.Duration > 0 ? Ui.Duration(item.Duration) : "",
+                    item.ContentRating ?? "", string.Join(", ", item.Genres.Take(2)),
+                }.Where(t => t.Length > 0)), 18, Regular, Ui.Dim, 1, 8);
+                Line(item.Summary ?? "", 19, Regular, Ui.Text, Math.Max(1, (int)((_size.Height - 10 - y) / 25.5)), 0);
+            }
+            Visual.Children.Add(words);
+        }
+
         private void DrawLabels(PlexItem item)
         {
+            if (_shape == TileShape.Story) { DrawStory(item); return; }
             var episodeRow = _shape == TileShape.Landscape;
             var sub = episodeRow
                 ? $"Episode {item.Index}{(item.Duration > 0 ? " · " + Ui.Duration(item.Duration) : "")}"
@@ -417,8 +480,9 @@ public sealed class TileBoard : FrameworkElement
         {
             using (var dc = _ring.RenderOpen())
                 if (on) dc.DrawRoundedRectangle(null, Ring, new Rect(-4, -4, _size.Width + 8, _size.Height + 8), 13, 13);
-            Slide(_scale, ScaleTransform.ScaleXProperty, on ? 1.05 : 1, true, 140);
-            Slide(_scale, ScaleTransform.ScaleYProperty, on ? 1.05 : 1, true, 140);
+            var grown = _shape == TileShape.Story ? 1.025 : 1.05;
+            Slide(_scale, ScaleTransform.ScaleXProperty, on ? grown : 1, true, 140);
+            Slide(_scale, ScaleTransform.ScaleYProperty, on ? grown : 1, true, 140);
         }
 
         public void Dispose() => _cts.Cancel();

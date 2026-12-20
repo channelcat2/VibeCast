@@ -117,7 +117,9 @@ public sealed class FakePlex : IDisposable
         ratingKey = i.ToString(), key = $"/library/metadata/{i}", type = "movie", title = $"{(i < 1000 ? "A" : "B")} Film Number {i}", year = 1950 + i % 75,
         summary = "A quiet harbour town wakes to find every clock stopped at the same minute. Two sisters set out along the coast to learn why, and who else noticed.",
         thumb = $"/library/metadata/{i}/thumb/1", art = $"/library/metadata/{i}/art/1", duration = 60_000, viewOffset = offset / 100,
-        viewCount = i % 5 == 0 ? 1 : 0, contentRating = "PG-13", audienceRating = 7.9, Media = Media(),
+        viewCount = i % 5 == 0 ? 1 : 0, contentRating = "PG-13", audienceRating = 5 + i * 7 % 50 / 10.0, audienceRatingImage = "imdb://image.rating",
+        rating = i % 3 == 0 ? 9.3 : (double?)null, ratingImage = "rottentomatoes://image.rating.ripe",
+        Genre = new[] { new { tag = i % 2 == 0 ? "Drama" : "Comedy" }, new { tag = "Mystery" } }, Media = Media(),
     };
 
     private static object[] Media() =>
@@ -135,7 +137,7 @@ public sealed class FakePlex : IDisposable
 
     private static object Show() => new
     {
-        ratingKey = "5000", key = "/library/metadata/5000/children", type = "show", title = "The Long Signal", leafCount = 30, viewedLeafCount = 11,
+        ratingKey = "5000", key = "/library/metadata/5000/children", type = "show", title = "The Long Signal", leafCount = 30, viewedLeafCount = 11, audienceRating = "8.4", audienceRatingImage = "themoviedb://image.rating",
         thumb = "/library/metadata/5000/thumb/1", art = "/library/metadata/5000/art/1", summary = "A radio crew follows a message that has been repeating since 1962.",
     };
 

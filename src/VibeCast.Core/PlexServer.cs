@@ -49,6 +49,26 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
         return (items, c.TotalSize ?? start + items.Count);
     }
 
+    /// <summary>Films and series nobody here has started, the best rated and most fitting first. The choice changes daily.</summary>
+    public async Task<List<PlexItem>> GetRecommendedAsync(int count, int day, CancellationToken ct = default)
+    {
+        var libraries = await GetLibrariesAsync(ct).ConfigureAwait(false);
+        var found = await Task.WhenAll(libraries.SelectMany(l => new[] { Top(l, true), Top(l, false) })).ConfigureAwait(false);
+        return Recommender.Pick(found.Where((_, i) => i % 2 == 0).SelectMany(x => x), found.Where((_, i) => i % 2 == 1).SelectMany(x => x), count, day);
+
+        async Task<List<PlexItem>> Top(PlexDirectory l, bool unseen)
+        {
+            var show = l.Type == "show";
+            var query = unseen ? (show ? "" : "&unwatched=1") + "&sort=audienceRating:desc" : "&sort=lastViewedAt:desc&excludeFields=summary";
+            try
+            {
+                return (await Get($"/library/sections/{E(l.Key)}/all?type={(show ? 2 : 1)}{query}&X-Plex-Container-Start=0&X-Plex-Container-Size={(unseen ? 150 : 40)}", ct)
+                    .ConfigureAwait(false)).Metadata ?? [];
+            }
+            catch (HttpRequestException e) when (e.StatusCode is not null) { return []; } // One library that says no does not spoil the others.
+        }
+    }
+
     /// <summary>How many titles start with each letter, in library order. Used to jump by letter.</summary>
     public async Task<List<PlexDirectory>> GetFirstCharactersAsync(PlexDirectory library, CancellationToken ct = default) =>
         (await Get($"/library/sections/{E(library.Key)}/firstCharacter?type={(library.Type == "show" ? 2 : 1)}", ct)

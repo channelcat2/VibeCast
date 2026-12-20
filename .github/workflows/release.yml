@@ -46,7 +46,7 @@ jobs:
             vpk download github --repoUrl "$REPO" --token "$GH_TOKEN"
           fi
           # The id names the install folder. It must differ from the settings folder, VibeCast, which removal would delete.
-          vpk pack --packId VibeCastApp --packTitle VibeCast --packVersion "$VERSION" --packDir publish --mainExe VibeCast.exe \
+          vpk pack --packId VibeCastApp --packTitle VibeCast --packVersion "$VERSION" --packDir publish --mainExe VibeCast.exe --icon src/VibeCast/VibeCast.ico \
             --framework net10.0-x64-desktop,webview2 --noPortable
       - name: Publish the release
         run: |

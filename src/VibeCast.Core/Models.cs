@@ -82,6 +82,8 @@ public sealed class PlexItem
     public string? ContentRating { get; set; }
     public double? Rating { get; set; }
     public double? AudienceRating { get; set; }
+    public string? RatingImage { get; set; }
+    public string? AudienceRatingImage { get; set; }
     public string? Thumb { get; set; }
     public string? ParentThumb { get; set; }
     public string? GrandparentThumb { get; set; }
@@ -92,6 +94,28 @@ public sealed class PlexItem
     public int? LeafCount { get; set; }
     public int? ViewedLeafCount { get; set; }
     [JsonPropertyName("Media")] public List<PlexMedia>? Media { get; set; }
+
+    [JsonPropertyName("Genre")] public List<PlexTag>? Genre { get; set; }
+
+    [JsonIgnore] public IEnumerable<string> Genres => Genre?.Select(g => g.Tag) ?? [];
+    /// <summary>Such as "IMDb 7.9" or "Critics 93%". Empty when nobody has rated it.</summary>
+    [JsonIgnore] public IReadOnlyList<string> Ratings => new[] { Rated(Rating, RatingImage, "Critics"), Rated(AudienceRating, AudienceRatingImage, "Audience") }
+        .OfType<string>().Distinct().ToList();
+
+    private static string? Rated(double? value, string? image, string tomatoes)
+    {
+        if (value is not > 0) return null;
+        var number = value.Value.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture);
+        // The image names who gave the rating. Rotten Tomatoes counts in percent.
+        return image?.Split(':')[0] switch
+        {
+            "rottentomatoes" => $"{tomatoes} {value.Value * 10:0}%",
+            "imdb" => "IMDb " + number,
+            "themoviedb" => "TMDB " + number,
+            "thetvdb" => "TVDB " + number,
+            _ => number + " / 10",
+        };
+    }
 
     [JsonIgnore] public bool IsPlayable => Type is "movie" or "episode";
     [JsonIgnore] public bool IsWatched => LeafCount is > 0 ? ViewedLeafCount >= LeafCount : ViewCount > 0;
@@ -111,6 +135,11 @@ public sealed class PlexItem
         "show" when LeafCount is > 0 => $"{LeafCount} episodes",
         _ => Year?.ToString() ?? "",
     };
+}
+
+public sealed class PlexTag
+{
+    public string Tag { get; set; } = "";
 }
 
 public sealed class PlexMedia

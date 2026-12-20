@@ -28,6 +28,7 @@ public sealed class MainWindow : Window, IShell
     private readonly WebHost _web = new();
     private readonly Launcher _home;
     private bool _atHome = true;
+    private int _homeDepth; // The page that was opened from the home page sits on this many others, and Back from it leads home. 0 for none.
     private int _turn; // Counts changes of app, so that a slow one gives way to a newer one.
     private readonly OnScreenKeyboard _keyboard;
     private readonly Cec _cec;
@@ -79,6 +80,7 @@ public sealed class MainWindow : Window, IShell
 
         _playback = new Playback(this, _video, Settings);
         _playback.Finished += OnFinished;
+        Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _web.Active);
         _escape = new PopupMenu(this);
         _keyboard = new OnScreenKeyboard(this, _web);
@@ -306,6 +308,7 @@ public sealed class MainWindow : Window, IShell
         if (_closing || turn != _turn) return;
         var fromHome = _atHome;
         _atHome = false;
+        Sounds.Play(Cue.Open);
         if (app is null)
         {
             if (fromHome) await _home.Cover(null);
@@ -350,6 +353,8 @@ public sealed class MainWindow : Window, IShell
         if (_playback.Active) await _playback.Stop();
         if (_closing || turn != _turn || _atHome) return; // A film started from the home page has already gone back to it.
         _atHome = true;
+        _homeDepth = 0;
+        Sounds.Play(Cue.Home);
         _web.Leave();
         Playback.RestoreHdr(Settings);
         Keyboard.Focus(this);
@@ -533,6 +538,7 @@ public sealed class MainWindow : Window, IShell
     private void ShowRoot(Screen s, bool withBar = false)
     {
         while (_stack.Count > 0) _stack.Pop().Close();
+        _homeDepth = 0;
         _pages.Children.Clear();
         _barBox.Visibility = withBar ? Visibility.Visible : Visibility.Collapsed;
         _stack.Push(s);
@@ -543,6 +549,14 @@ public sealed class MainWindow : Window, IShell
 
     public void Open(Screen s)
     {
+        if (_atHome)
+        {
+            _turn++;
+            _atHome = false;
+            _homeDepth = _stack.Count;
+            _ui.Visibility = Visibility.Visible;
+            _ = _home.Dismiss();
+        }
         _stack.Peek().Visibility = Visibility.Collapsed;
         _barBox.Visibility = Visibility.Collapsed;
         _stack.Push(s);
@@ -560,7 +574,8 @@ public sealed class MainWindow : Window, IShell
             gone.Close();
             _stack.Peek().Visibility = Visibility.Visible;
             if (_stack.Count == 1) _barBox.Visibility = Visibility.Visible;
-            _stack.Peek().OnShown();
+            if (_stack.Count == _homeDepth) GoHome();
+            else _stack.Peek().OnShown();
         }
         else if (_barBox.IsVisible) FocusBar(true);
         else GoHome();
@@ -591,6 +606,7 @@ public sealed class MainWindow : Window, IShell
     public async void Play(PlexItem item, bool fromStart = false)
     {
         if (_playback.Active) return;
+        Sounds.Stop();
         _video.Visibility = Visibility.Visible;
         _ui.Visibility = Visibility.Collapsed; // Nothing but video is drawn while a film plays.
         _home.Hide();
@@ -618,6 +634,9 @@ public sealed class MainWindow : Window, IShell
 
     internal void Dispatch(Nav key)
     {
+        var inMenu = _escape.IsOpen || _keyboard.IsOpen || (!_web.Active && !_home.Covering);
+        if (inMenu && key == Nav.Select) Sounds.Play(Cue.Select);
+        else if (key == Nav.Escape || (inMenu && key == Nav.Back)) Sounds.Play(Cue.Back);
         if (key == Nav.Escape)
         {
             if (_escape.IsOpen) _escape.Close();

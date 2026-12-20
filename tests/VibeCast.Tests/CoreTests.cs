@@ -77,6 +77,50 @@ public class CoreTests
         Assert.Equal(30, (await s.GetEpisodesAsync("5000")).Count);
     }
 
+    private static PlexItem Film(string key, double? rating, string genre, int views = 0) =>
+        new() { RatingKey = key, Type = "movie", AudienceRating = rating, ViewCount = views, Genre = [new PlexTag { Tag = genre }] };
+
+    [Fact]
+    public void Recommendations_are_unseen_well_rated_and_to_taste()
+    {
+        var pool = new[] { Film("seen", 9.9, "Drama", 1), Film("poor", 2, "Drama"), Film("liked", 8, "Drama"), Film("other", 8, "Western"), Film("unrated", null, "Western") };
+        var watched = new[] { Film("w1", 5, "Drama", 1), Film("w2", 5, "Drama", 2), Film("never", 5, "Western") };
+        for (var day = 0; day < 50; day++)
+        {
+            var got = Recommender.Pick(pool, watched, 3, day).Select(i => i.RatingKey).ToList();
+            Assert.Equal(["liked", "other", "unrated"], got);
+        }
+    }
+
+    [Fact]
+    public async Task Recommendations_come_with_a_description_and_change_daily()
+    {
+        using var f = new FakePlex();
+        var first = await Server(f).GetRecommendedAsync(10, 1);
+        Assert.Equal(10, first.Count);
+        Assert.All(first, i => Assert.True(i.ViewCount == 0 && i.Summary!.Length > 0 && i.Ratings.Count > 0));
+        Assert.Equal(first.Select(i => i.RatingKey), (await Server(f).GetRecommendedAsync(10, 1)).Select(i => i.RatingKey));
+        Assert.NotEqual(first.Select(i => i.RatingKey), (await Server(f).GetRecommendedAsync(10, 2)).Select(i => i.RatingKey));
+    }
+
+    [Fact]
+    public void Ratings_say_who_gave_them()
+    {
+        var old = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        try
+        {
+            Assert.Equal(["Critics 93%", "Audience 88%"], new PlexItem
+            {
+                Rating = 9.3, RatingImage = "rottentomatoes://image.rating.ripe", AudienceRating = 8.8, AudienceRatingImage = "rottentomatoes://image.rating.upright",
+            }.Ratings);
+            Assert.Equal(["IMDb 7.9"], new PlexItem { AudienceRating = 7.9, AudienceRatingImage = "imdb://image.rating" }.Ratings);
+            Assert.Equal(["6.0 / 10"], new PlexItem { Rating = 6 }.Ratings);
+            Assert.Empty(new PlexItem { Rating = 0 }.Ratings);
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = old; }
+    }
+
     [Fact]
     public async Task The_best_version_is_chosen_and_described()
     {

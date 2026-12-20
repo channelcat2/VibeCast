@@ -23,6 +23,8 @@ public sealed class Settings
     public bool SimpleYouTube { get; set; } = true;
     public bool MatchRefreshRate { get; set; }
     public bool HardwareDecoding { get; set; } = true;
+    /// <summary>Quiet sounds while moving through the menus.</summary>
+    public bool Sounds { get; set; } = true;
     public bool AutoplayNext { get; set; } = true;
     public int SkipSeconds { get; set; } = 10;
     public int BufferMs { get; set; } = 1500;

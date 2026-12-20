@@ -317,8 +317,7 @@ public sealed class MovieScreen : Screen
     private static string Meta(PlexItem i) => string.Join("   ·   ", new[]
     {
         i.Year?.ToString(), i.Duration > 0 ? Ui.Duration(i.Duration) : null, i.ContentRating,
-        (i.AudienceRating ?? i.Rating) is { } r ? $"{r:0.0} / 10" : null,
-    }.Where(x => x is not null));
+    }.Concat(i.Ratings).Where(x => x is not null));
 
     public override async void OnShown()
     {
@@ -506,6 +505,8 @@ public sealed class SettingsScreen : Screen
                 () => $"{s.SkipSeconds} seconds", Set(by => s.SkipSeconds = Step([5, 10, 15, 30], s.SkipSeconds, by))),
             new("Play next episode", "Starts the next episode when one ends.",
                 () => OnOff(s.AutoplayNext), Set(_ => s.AutoplayNext = !s.AutoplayNext)),
+            new("Menu sounds", "Plays quiet sounds as you move around the menus, through the sound output Windows uses. Films and websites are not affected.",
+                () => OnOff(s.Sounds), Set(_ => s.Sounds = !s.Sounds)),
             new("Screen", "Which display VibeCast uses. Takes effect the next time VibeCast starts.",
                 () => Displays.Choose(s.Display) is var d ? $"{d.Name} ({d.Width}×{d.Height})" : "",
                 Set(by => s.Display = Step(displays.Select(d => d.Device).ToList(), Displays.Choose(s.Display).Device, by))),
@@ -571,10 +572,10 @@ public sealed class SettingsScreen : Screen
         var o = _options[_index];
         switch (key)
         {
-            case Nav.Up when _index > 0: _index--; break;
-            case Nav.Down when _index < _options.Count - 1: _index++; break;
+            case Nav.Up when _index > 0: _index--; Sounds.Play(Cue.Move); break;
+            case Nav.Down when _index < _options.Count - 1: _index++; Sounds.Play(Cue.Move); break;
             case Nav.Left or Nav.Right when o.Value is null || o.Button: return true;
-            case Nav.Left: o.Change(-1); break;
+            case Nav.Left: o.Change(-1); Sounds.Play(Cue.Move); break;
             case Nav.Right or Nav.Select: o.Change(1); break;
             default: return false;
         }

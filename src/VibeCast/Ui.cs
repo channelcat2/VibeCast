@@ -46,6 +46,19 @@ public static class Ui
         HorizontalAlignment = HorizontalAlignment.Left,
     };
 
+    /// <summary>The mark from the app's icon, in white. The same shape as in tools/make_icon.py.</summary>
+    public static Viewbox Logo(double height)
+    {
+        var canvas = new Canvas { Width = 24, Height = 24 };
+        foreach (var (path, width) in new[] { ("M6.9 12.4L12 20 17.1 12.4", 2.9), ("M7.24 8.22A12.7 12.7 0 0 1 16.76 8.22", 1.8), ("M6.01 5.16A16 16 0 0 1 17.99 5.16", 1.8) })
+            canvas.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse(path), Stroke = Brushes.White, StrokeThickness = width,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
+            });
+        return new Viewbox { Height = height, Width = height, Child = canvas };
+    }
+
     public static StackPanel Stack(params UIElement[] children)
     {
         var s = new StackPanel();
@@ -148,8 +161,8 @@ public sealed class ChipRow : StackPanel
     public bool OnNav(Nav key)
     {
         var (back, on) = Orientation == Orientation.Vertical ? (Nav.Up, Nav.Down) : (Nav.Left, Nav.Right);
-        if (key == back) { if (Index == 0) return false; Focus(Index - 1); return true; }
-        if (key == on) { if (Index >= Children.Count - 1) return false; Focus(Index + 1); return true; }
+        if (key == back) { if (Index == 0) return false; Focus(Index - 1); Sounds.Play(Cue.Move); return true; }
+        if (key == on) { if (Index >= Children.Count - 1) return false; Focus(Index + 1); Sounds.Play(Cue.Move); return true; }
         if (key != Nav.Select || Index >= Children.Count) return false;
         ((Chip)Children[Index]).Activate();
         return true;
