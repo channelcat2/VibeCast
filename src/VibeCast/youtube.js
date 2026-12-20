@@ -387,9 +387,13 @@
     paint();
   }
 
+  /** YouTube's own link, which comes back to the page it was on. */
+  function signIn() {
+    location.href = document.querySelector('a[href*="ServiceLogin"]')?.href || 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F';
+  }
   function choose() {
     const what = shown()[railAt]?.id;
-    if (what === 'signin') location.href = document.querySelector('a[href*="ServiceLogin"]')?.href || 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F';
+    if (what === 'signin') signIn();
     else if (what === 'site') send('site');
     else if (what === 'search') { query = input.value = ''; show('search'); askForText(); }
     else if (what) show(what);
@@ -534,17 +538,34 @@
     all.classList.remove('away');
   }
 
+  /** Takes a film's sound down to nothing. Gives back what puts its volume back, for when it is paused or gone. */
+  function fadeOut(film, ms) {
+    const from = film.volume, muted = film.muted, since = performance.now();
+    const fade = setInterval(() => {
+      const rest = Math.max(0, 1 - (performance.now() - since) / ms);
+      film.volume = from * rest * rest; // Even to the ear.
+      if (!rest) { clearInterval(fade); film.muted = true; }
+    }, 16);
+    return () => { clearInterval(fade); film.volume = from; film.muted = muted; };
+  }
+
   /**
-   * Shrinks the playing film into its card, still moving but silent, and then calls what leaves its page.
-   * False when there is no card to go back to, and the page should simply be left.
+   * Shrinks the playing film into its card, still moving while its sound fades, and then calls what leaves its page.
+   * Without a card to go back to only the sound fades first. False when the page should simply be left.
    */
   function shrink(done) {
     const p = document.querySelector('#movie_player'), film = p?.querySelector('video');
-    if (!enabled || open || busy || !opened || item() !== opened || !(film?.readyState > 1) || !p.matches('.ytp-fullscreen, :popover-open')) return false;
+    if (!enabled || open || busy || !(film?.readyState > 1) || location.pathname !== '/watch') return false;
+    if (!opened || item() !== opened || !p.matches('.ytp-fullscreen, :popover-open')) {
+      if (film.paused) return false;
+      busy = true;
+      const back = fadeOut(film, 300);
+      setTimeout(() => { film.pause(); back(); busy = false; done(); }, 320);
+      return true;
+    }
     remember();
     showSeen();
-    const v = opened, muted = film.muted, before = p.getAttribute('style'), was = p.getAttribute('popover'), w = innerWidth, h = innerHeight;
-    film.muted = true;
+    const v = opened, loud = fadeOut(film, 600), before = p.getAttribute('style'), was = p.getAttribute('popover'), w = innerWidth, h = innerHeight;
     opened = null;
     busy = open = true;
     last = v;
@@ -568,7 +589,7 @@
       transform: `translate(${left + r.offset + r.index * step - s * x}px, ${r.y + head - s * y}px) scale(${s})`, 'clip-path': `inset(${y}px ${x}px round ${16 / s}px)`, opacity: '0' });
     setTimeout(() => {
       film.pause();
-      film.muted = muted;
+      loud();
       p.hidePopover();
       if (was === null) p.removeAttribute('popover'); else p.setAttribute('popover', was);
       if (before === null) p.removeAttribute('style'); else p.setAttribute('style', before);
@@ -705,7 +726,7 @@
     get open() { return open; },
     leave,
     shrink,
-    kit: { el, set, text, find, read, post, icon, go, seenOf, startOf }, // For watch.js, the screen over a playing film.
+    kit: { el, set, text, find, read, post, icon, go, seenOf, startOf, signedIn, signIn }, // For watch.js, the screen over a playing film.
     describe: () => JSON.stringify({ open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, sound, busy, state }),
   }) });
   function begin() {

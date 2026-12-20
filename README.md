@@ -91,7 +91,7 @@ While a YouTube video plays:
 | OK | Pause |
 | Back | Closes what is open, then the video |
 
-The other buttons are Description, Comments, Chapters, Up next and Settings. They open beside the video, which keeps playing in the space that is left. There, Left and Right change the page, Up and Down read on, and OK on a comment shows the rest of it and its replies. Settings has the subtitle language and size, speed, quality, and whether the next video plays by itself. On a keyboard, C turns subtitles on and off. Adverts keep YouTube's own controls, and OK skips one when YouTube offers that.
+Above the timeline is the name of the current chapter, when a video has them. Like and Dislike are next to Subtitles, and filled in once chosen. OK again takes it back. They need you to be signed in to YouTube, and OK twice takes you to the sign-in. The other buttons are Description, Comments, Chapters, Up next and Settings. They open beside the video, which keeps playing in the space that is left. There, Left and Right change the page, Up and Down read on, and OK on a comment shows the rest of it and its replies. Settings has the subtitle language and size, speed, quality, and whether the next video plays by itself. On a keyboard, C turns subtitles on and off. Adverts keep YouTube's own controls, and OK skips one when YouTube offers that.
 
 Netflix, Crunchyroll and Twitch open on the same kind of screen, with the same switch back to the full website in the Esc menu and the settings:
 

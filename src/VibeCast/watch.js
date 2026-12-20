@@ -3,7 +3,7 @@
 (() => {
   const tv = window.__vibecastTv;
   if (!tv || window.__vibecastWatch) return;
-  const { el, set, text, find, read, post, icon, go, seenOf, startOf } = tv.kit;
+  const { el, set, text, find, read, post, icon, go, seenOf, startOf, signedIn, signIn } = tv.kit;
 
   const side = 580, accent = '#E5A00D'; // Page pixels. The app scales every page to 900 high.
   const player = () => document.querySelector('#movie_player'), film = () => player()?.querySelector('video');
@@ -32,6 +32,8 @@
     .bar.in { opacity: 1; transform: none }
     .bar.in .line, .bar.in .button { pointer-events: auto }
     .name { font-size: 30px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    .below { display: flex; align-items: baseline; gap: 40px }
+    .chapter { flex: none; max-width: 55%; margin-left: auto; font-size: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .15s }
     .by { font-size: 20px; color: #c3c8d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
     .line { position: relative; height: 44px; margin-top: 8px; cursor: pointer }
     .rest, .loaded, .done, .cut { position: absolute; top: 19px; height: 6px; border-radius: 3px }
@@ -44,15 +46,17 @@
     .bar.line-on .knob { box-shadow: 0 0 0 5px ${accent} }
     .spot { position: absolute; left: 0; bottom: 48px; width: 256px; margin-left: -128px; text-align: center; font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .15s; text-shadow: 0 1px 6px #000 }
     .spot.in { opacity: 1 }
-    .bar:has(.spot.in) :is(.name, .by) { opacity: 0 }
-    .name, .by { transition: opacity .15s }
+    .bar:has(.spot.in) :is(.name, .below) { opacity: 0 }
+    .name, .below { transition: opacity .15s }
     .still { width: 256px; height: 144px; border-radius: 12px; margin-bottom: 6px; box-shadow: 0 0 0 3px #fff, 0 10px 40px #000c; background-color: #111 }
     .spot small { display: block; font-size: 17px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
     .under { display: flex; align-items: center; gap: 12px; margin-top: 6px }
     .time { margin-left: auto; font-size: 21px; font-variant-numeric: tabular-nums }
     .time.live::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 10px; background: #f03 }
-    .button { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 22px; border-radius: 28px; background: #ffffff1f; font-weight: 600; white-space: nowrap; cursor: pointer }
+    .button { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 18px; border-radius: 28px; background: #ffffff1f; font-weight: 600; white-space: nowrap; cursor: pointer }
     .button.lit svg { color: ${accent} }
+    .button.lit.rate svg, .toast.lit svg { fill: currentColor }
+    .button span:empty { display: none }
     .button.off { opacity: .5 }
     .button.on { background: #f3f4f6; color: #111; opacity: 1 }
     .button.on.lit svg { color: #b87900 }
@@ -122,9 +126,9 @@
   host.setAttribute('popover', 'manual');
   const root = host.attachShadow({ mode: 'open' });
   root.adoptedStyleSheets = [sheet];
-  const name = el('div', 'name'), by = el('div', 'by'), loaded = el('div', 'loaded'), done = el('div', 'done'), cuts = el('div'), knob = el('div', 'knob');
+  const name = el('div', 'name'), by = el('div', 'by'), part = el('div', 'chapter'), loaded = el('div', 'loaded'), done = el('div', 'done'), cuts = el('div'), knob = el('div', 'knob');
   const still = el('div', 'still'), spotTime = el('div'), spotName = el('small'), spot = el('div', 'spot', still, spotTime, spotName), time = el('div', 'time');
-  const line = el('div', 'line', el('div', 'rest'), loaded, done, cuts, knob, spot), under = el('div', 'under'), bar = el('div', 'bar', name, by, line, under);
+  const line = el('div', 'line', el('div', 'rest'), loaded, done, cuts, knob, spot), under = el('div', 'under'), bar = el('div', 'bar', name, el('div', 'below', by, part), line, under);
   const tabs = el('div', 'tabs'), list = el('div', 'list'), body = el('div', 'body', list), panel = el('div', 'panel', tabs, body), toast = el('div', 'toast');
   root.append(bar, panel, toast);
 
@@ -136,6 +140,7 @@
     next: 'M5 5l9 7l-9 7zM18.5 5v14',
     settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6',
     like: 'M7 11v9H4v-9zM7 11l4-8c2 0 2.500 1.500 2 3l-.5 3H19l1.500 2l-2 8l-1.500 1H7',
+    dislike: 'M7 13V4H4v9zM7 13l4 8c2 0 2.500-1.500 2-3l-.5-3H19l1.500-2l-2-8l-1.500-1H7',
   };
   const names = { about: 'Description', comments: 'Comments', chapters: 'Chapters', next: 'Up next', settings: 'Settings' };
 
@@ -166,7 +171,7 @@
       let comments;
       each(n.contents, 'itemSectionRenderer', s => { if (s.sectionIdentifier === 'comment-item-section') comments = find(s, 'continuationCommand')?.token; });
       return f.info = {
-        title: text(a?.title), views: text(a?.viewCount?.videoViewCountRenderer?.viewCount), date: text(a?.dateText), likes: /\d/.test(likes) ? likes + ' likes' : '',
+        title: text(a?.title), views: text(a?.viewCount?.videoViewCountRenderer?.viewCount), date: text(a?.dateText), rated: /\d/.test(likes) ? likes : '', likes: /\d/.test(likes) ? likes + ' likes' : '',
         channel: text(o?.title), picture: o?.thumbnail?.thumbnails?.at(-1)?.url, subscribers: text(o?.subscriberCountText),
         words: b?.attributedDescription?.content || text(b?.description), chapters: chapters.length > 1 ? chapters.sort((x, y) => x.at - y.at) : [], comments,
         next: read(n.contents?.twoColumnWatchNextResults?.secondaryResults || {}).items.filter(v => v.id !== f.id),
@@ -212,14 +217,38 @@
     paint();
   }
 
+  // ---- Like and dislike ----
+
+  // YouTube's own buttons on the page below do the work, so the person's account and the page agree.
+  const rater = id => document.querySelector(`ytd-watch-metadata ${id}-button-view-model button`);
+  const rated = id => rater(id)?.getAttribute('aria-pressed') === 'true';
+  let offered = -Infinity;
+  async function rate(id) {
+    if (!signedIn()) {
+      if (performance.now() - offered < 6000) { signIn(); return; }
+      offered = performance.now();
+      say(`Sign in to ${id} videos. Press OK again to sign in.`, id, false, 6000);
+      return;
+    }
+    const b = rater(id), was = rated(id), f = current;
+    if (!b || b.disabled) { say(`YouTube does not offer ${id} for this video`, id); return; }
+    b.click();
+    for (let i = 0; i < 20 && rated(id) === was; i++) await new Promise(done => setTimeout(done, 100));
+    if (f !== current) return;
+    const now = rated(id);
+    say(now === was ? 'YouTube did not accept that. Try again.' : id === 'like' ? now ? 'Liked' : 'Like removed' : now ? 'Disliked' : 'Dislike removed', id, now);
+    paint();
+  }
+
   let toastTimer;
-  function say(words) {
-    toast.replaceChildren(icon(icons.subtitles), words);
+  function say(words, picture = 'subtitles', lit = false, ms = 1800) {
+    toast.replaceChildren(icon(icons[picture]), words);
+    toast.classList.toggle('lit', lit);
     lift();
     toast.getBoundingClientRect();
     toast.classList.add('in');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toast.classList.remove('in'); lower(); }, 1800);
+    toastTimer = setTimeout(() => { toast.classList.remove('in'); lower(); }, ms);
   }
 
   // ---- What is on screen ----
@@ -234,8 +263,10 @@
     e.onpointerleave = () => { if (mode === 'bar') { pick = -1; paint(); } };
     buttons.push(b);
     under.append(e);
+    return b;
   }
   addButton('subtitles', toggleSubtitles);
+  for (const id of ['like', 'dislike']) addButton(id, () => rate(id)).e.classList.add('rate');
   for (const id in names) addButton(id, () => openPanel(id));
   under.append(time);
   const has = id => id !== 'chapters' || !!current?.info?.chapters.length;
@@ -310,18 +341,23 @@
     s.label.textContent = !any ? 'No subtitles' : on ? 'Subtitles on' : 'Subtitles off';
     s.e.classList.toggle('lit', on);
     s.e.classList.toggle('off', !any);
+    for (const b of buttons) if (b.id === 'like' || b.id === 'dislike') b.e.classList.toggle('lit', rated(b.id));
+    buttons[1].label.textContent = i?.rated || '';
     if (mode === 'panel') placeFilm();
     paintTime();
   }
 
+  const chapterAt = at => current?.info?.chapters.findLast(c => c.at <= at)?.title;
   function paintTime() {
     const s = player()?.getProgressState?.();
     if (!s) return;
     const live = isLive(), from = s.seekableStart || 0, to = (live ? s.seekableEnd : s.duration) || 1, length = Math.max(1, to - from);
-    const at = goal ?? s.current, part = clamp((at - from) / length, 0, 1);
-    set(done, 'transform', `scaleX(${part.toFixed(4)})`);
+    const at = goal ?? s.current, share = clamp((at - from) / length, 0, 1);
+    set(done, 'transform', `scaleX(${share.toFixed(4)})`);
     set(loaded, 'transform', `scaleX(${clamp((s.loaded - from) / length, 0, 1).toFixed(4)})`);
-    set(knob, 'left', (part * 100).toFixed(2) + '%');
+    set(knob, 'left', (share * 100).toFixed(2) + '%');
+    const chapter = !live && chapterAt(at) || '';
+    if (part.textContent !== chapter) part.textContent = chapter;
     time.classList.toggle('live', live);
     const words = !live ? `${clock(at)} / ${clock(to)}` : to - at < 15 ? 'Live' : `${clock(to - at)} behind live`;
     if (time.textContent !== words) time.textContent = words;
@@ -333,7 +369,7 @@
     const s = player().getProgressState(), width = line.clientWidth;
     set(spot, 'left', clamp(at / (s.duration || 1) * width, 128, width - 128) + 'px');
     spotTime.textContent = clock(at);
-    spotName.textContent = current?.info?.chapters.findLast(c => c.at <= at)?.title || '';
+    spotName.textContent = chapterAt(at) || '';
     // Each level is one size of small pictures, many to a sheet: width # height # how many # across # down # every so many ms # file # key.
     const [address, ...levels] = player().getPlayerResponse?.()?.storyboards?.playerStoryboardSpecRenderer?.spec?.split('|') || [];
     set(still, 'display', levels.length ? '' : 'none');
@@ -743,7 +779,7 @@
   }
   Object.defineProperty(window, '__vibecastWatch', { value: Object.freeze({
     follow,
-    describe: () => JSON.stringify({ active: active(), mode, button: shown()[pick]?.id, tab, over: !!over, chosen, items: items.length, scroll: Math.round(scroll), text: items[chosen]?.e.innerText.slice(0, 160), subtitles: subtitled(), track: trackName(captions('track')), tracks: tracks().length, goal, at: player()?.getProgressState?.().current, paused: film()?.paused, title: name.textContent, soon: !!soon }),
+    describe: () => JSON.stringify({ active: active(), mode, button: shown()[pick]?.id, tab, over: !!over, chosen, items: items.length, scroll: Math.round(scroll), text: items[chosen]?.e.innerText.slice(0, 160), subtitles: subtitled(), liked: rated('like'), disliked: rated('dislike'), toast: toast.classList.contains('in') ? toast.textContent : '', track: trackName(captions('track')), tracks: tracks().length, goal, at: player()?.getProgressState?.().current, paused: film()?.paused, chapter: part.textContent, title: name.textContent, soon: !!soon }),
   }) });
   if (document.documentElement) follow();
   else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); follow(); } }).observe(document, { childList: true });

@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Like and dislike YouTube videos: press Down while one plays. You need to be signed in to YouTube
+- The sound of a YouTube video fades out when you leave it
+- The name of the current chapter is shown above the timeline of a YouTube video
 
 ## 0.1.16
 - Leaving an HDR film no longer leaves the screen or the previews in the wrong colours
