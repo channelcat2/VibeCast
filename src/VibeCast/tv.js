@@ -396,9 +396,13 @@ function vibecastScreen(service) {
     set(stage, 'borderRadius', full ? '0px' : 16 / s + 'px');
   }
   // The film behind the banner runs while the banner is on the screen, and at no other time.
-  let bannerOn = false, bannerTimer;
+  // Its sound is only heard while its own buttons are chosen. A mouse keeps it in sight over the rows below, so there it plays silently.
+  let bannerOn = false, bannerTimer, hushed = null;
   function bannerCheck() {
     const b = service.banner, r = rows[0], v = b?.film(), show = !!b && open && !busy && screen === 'home' && top === 0 && !!r?.banner && r.state === 'ready', runs = show && !held;
+    const quiet = open && !busy && !(runs && zone === 'rows' && at === 0);
+    if (hushed && (hushed !== v || !quiet)) { hushed.muted = false; hushed = null; }
+    if (v && quiet && !v.muted) { v.muted = true; hushed = v; }
     if (show !== bannerOn) {
       bannerOn = show;
       all.classList.toggle('banner-on', show);
