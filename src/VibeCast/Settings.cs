@@ -28,6 +28,8 @@ public sealed class Settings
     public int BufferMs { get; set; } = 1500;
     /// <summary>Makes up for a receiver that plays sound late.</summary>
     public int AudioDelayMs { get; set; }
+    /// <summary>Fetch new versions without being asked. See <see cref="Updates"/>.</summary>
+    public bool AutoUpdate { get; set; } = true;
     public string? Display { get; set; }
     /// <summary>TV remote over HDMI-CEC: off, automatic, or the TV input this PC is on. See <see cref="Cec"/>.</summary>
     public int CecInput { get; set; }

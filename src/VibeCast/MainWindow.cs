@@ -28,6 +28,7 @@ public sealed class MainWindow : Window, IShell
     private readonly WebHost _web = new();
     private readonly OnScreenKeyboard _keyboard;
     private readonly Cec _cec;
+    private bool _restart;
     private CancellationTokenSource _connecting = new();
 
     public Settings Settings { get; } = Settings.Load();
@@ -40,6 +41,7 @@ public sealed class MainWindow : Window, IShell
     internal OnScreenKeyboard WebKeyboard => _keyboard;
     internal Cec Cec => _cec;
     public string CecStatus => _cec.Status;
+    public Updates Updates { get; }
     public bool Fullscreen { get; private set; }
     /// <summary>The area inside the window frame.</summary>
     public Size ViewSize => new(_root.ActualWidth, _root.ActualHeight);
@@ -72,6 +74,7 @@ public sealed class MainWindow : Window, IShell
 
         _playback = new Playback(this, _video, Settings);
         _playback.Finished += OnFinished;
+        Updates = new Updates(Settings, () => _playback.Active || _web.Active);
         _escape = new PopupMenu(this);
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
@@ -123,6 +126,7 @@ public sealed class MainWindow : Window, IShell
             _web.Shutdown();
             Playback.RestoreHdr(Settings);
             await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
+            Updates.ApplyAfterExit(_restart);
             Close();
         };
     }
@@ -241,8 +245,15 @@ public sealed class MainWindow : Window, IShell
             items.Add(new("Settings", ((Chip)_bar.Children[^2]).Activate));
         }
         items.Add(ModeItem);
+        if (Updates.Ready) items.Add(new("Restart to update", RestartToUpdate, Then.Leave));
         items.Add(new("Exit VibeCast", Close, Then.Leave));
         _escape.Open(null, () => { }, items);
+    }
+
+    public void RestartToUpdate()
+    {
+        _restart = true;
+        Close();
     }
 
     private MenuItem ModeItem => new(Fullscreen ? "Switch to a window" : "Switch to full screen", ToggleFullscreen);

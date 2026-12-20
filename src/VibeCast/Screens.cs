@@ -17,6 +17,8 @@ public interface IShell
     void FocusContent();
     void SettingsChanged();
     string CecStatus { get; }
+    Updates Updates { get; }
+    void RestartToUpdate();
     void SignOut();
     List<(string Id, string Name)> AudioDevices();
 }
@@ -453,17 +455,19 @@ public sealed class ShowScreen : Screen
 
 public sealed class SettingsScreen : Screen
 {
-    /// <summary>Change gets -1 or 1. A setting with no value is a plain action.</summary>
-    private sealed record Option(string Name, string Help, Func<string>? Value, Action<int> Change);
+    /// <summary>Change gets -1 or 1. A setting with no value is a plain action, and so is a button, whose value only informs.</summary>
+    private sealed record Option(string Name, string Help, Func<string>? Value, Action<int> Change, bool Button = false, Func<string>? LiveHelp = null);
 
     private readonly List<Option> _options;
     private readonly List<(Border Box, TextBlock Name, TextBlock Value)> _rows = [];
     private readonly TextBlock _help = Ui.Label("", 22, Ui.Dim, maxWidth: 1180).Margin(70, 14, 0, 0);
     private int _index;
+    private readonly IShell _shell;
     private bool _active;
 
     public SettingsScreen(IShell shell)
     {
+        _shell = shell;
         var s = shell.Settings;
         Action<int> Set(Action<int> change) => by => { change(by); s.Save(); shell.SettingsChanged(); };
         static T Step<T>(List<T> all, T now, int by) => all[(Math.Max(0, all.IndexOf(now)) + by + all.Count) % all.Count];
@@ -510,6 +514,10 @@ public sealed class SettingsScreen : Screen
                 + shell.CecStatus,
                 () => s.CecInput switch { < 0 => "Off", 0 => "Automatic", var n => $"HDMI {n}" },
                 Set(by => s.CecInput = Step([Cec.Off, Cec.Automatic, 1, 2, 3, 4], s.CecInput, by))),
+            new("Automatic updates", "Fetches new versions of VibeCast when nothing is playing, and puts them in when you exit.",
+                () => OnOff(s.AutoUpdate), Set(_ => s.AutoUpdate = !s.AutoUpdate)),
+            new("Version", "", () => shell.Updates.Status,
+                _ => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(); }, true, () => shell.Updates.Help),
             new("Sign out", "Removes your Plex sign-in from this PC.", null, _ => shell.SignOut()),
         ];
 
@@ -536,7 +544,10 @@ public sealed class SettingsScreen : Screen
         SetRow(_help, 1);
         Children.Add(_help);
         Paint();
+        shell.Updates.Changed += Paint;
     }
+
+    public override void Close() => _shell.Updates.Changed -= Paint;
 
     private void Paint()
     {
@@ -548,9 +559,9 @@ public sealed class SettingsScreen : Screen
             name.Foreground = on ? Ui.OnAccent : Ui.Text;
             value.Foreground = on ? Ui.OnAccent : Ui.Dim;
             var v = _options[i].Value?.Invoke();
-            value.Text = on && v is not null ? $"‹  {v}  ›" : v ?? "";
+            value.Text = on && v is not null && !_options[i].Button ? $"‹  {v}  ›" : v ?? "";
         }
-        _help.Text = _options[_index].Help;
+        _help.Text = _options[_index].LiveHelp?.Invoke() ?? _options[_index].Help;
         _rows[_index].Box.BringIntoView();
     }
 
@@ -563,7 +574,7 @@ public sealed class SettingsScreen : Screen
         {
             case Nav.Up when _index > 0: _index--; break;
             case Nav.Down when _index < _options.Count - 1: _index++; break;
-            case Nav.Left or Nav.Right when o.Value is null: return true;
+            case Nav.Left or Nav.Right when o.Value is null || o.Button: return true;
             case Nav.Left: o.Change(-1); break;
             case Nav.Right or Nav.Select: o.Change(1); break;
             default: return false;

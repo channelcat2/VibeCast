@@ -87,6 +87,8 @@ internal static class Dev
                         await Task.Delay(60);
                         break;
                     case "webshot": await w.Web.Shot(Path.Combine(Settings.Folder, arg)); break;
+                    case "version": Out($"version {Updates.Version}, {w.Updates.Status}"); break;
+                    case "restart": w.RestartToUpdate(); return;
                     case "mem": Out($"memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
                     case "display":
                         // Writes back the state it read, which checks the call without changing the screen.

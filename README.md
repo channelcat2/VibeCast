@@ -2,16 +2,17 @@
 
 A Plex browser and player for a Windows PC on a TV. It plays the original files through VLC, with HDR output and Dolby Atmos passthrough, and works entirely from a remote. YouTube, Netflix, Crunchyroll and Twitch are one menu away.
 
-## Run it
+## Install it
 
-Needs Windows 10 or 11 (x64) and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). VLC is built in, so it does not have to be installed. The other services use the Microsoft Edge WebView2 Runtime, which Windows 11 includes.
-
-```powershell
-dotnet publish src/VibeCast -c Release -o dist/VibeCast
-.\dist\VibeCast\VibeCast.exe
-```
+Needs Windows 10 or 11 (x64). Download `VibeCastApp-win-Setup.exe` from the [latest release](https://github.com/channelcat2/VibeCast/releases/latest) and run it. It adds the .NET 10 Desktop Runtime and the Microsoft Edge WebView2 Runtime if they are missing. VLC is built in. The installer is not signed, so Windows may show a warning: choose **More info**, then **Run anyway**.
 
 The first start shows a code to enter at [plex.tv/link](https://plex.tv/link).
+
+### Updates
+
+VibeCast looks for a new release shortly after it starts and every 6 hours, and downloads it when nothing is playing. The new version goes in when you exit. To have it at once, choose **Restart to update** in the Esc menu. **Settings > Version** shows the version and looks for a new one, and **Settings > Automatic updates** turns the automatic part off.
+
+Updates come from this repository's GitHub releases, read without an account, so they only work while the repository is public.
 
 ## Remote and keyboard
 
@@ -70,13 +71,29 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 
 - `src/VibeCast.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
 - `src/VibeCast`: the WPF app. `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote.
+- `src/VibeCast/Updates.cs`: finds, downloads and hands over new versions.
 - `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server.
 - `tools/DemoServer`: runs that stand-in so the app can be tried without Plex. Make its artwork and film with `tools/make_demo_media.py`.
 
 ```powershell
 dotnet test
+dotnet publish src/VibeCast -c Release -o dist/VibeCast
+.\dist\VibeCast\VibeCast.exe
 ```
 
-Debug builds read `VIBECAST_SERVER` (a stand-in server's address), `VIBECAST_WINDOW` (such as `1280x720`) and `VIBECAST_SCRIPT` (see `Dev.cs`). Every build reads `VIBECAST_DATA` (settings folder) and `VIBECAST_LOG` (VLC log file, with tokens removed).
+A copy built this way does not update itself. It shares its settings with the installed one.
+
+### Publish a new version
+
+Push a tag with a higher number than the last release:
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+Or open **Actions > Release > Run workflow** on GitHub and type the number. `.github/workflows/release.yml` then runs the tests, builds the installer with [Velopack](https://velopack.io) and publishes the release. Installed copies download only what changed since the version before.
+
+Debug builds read `VIBECAST_SERVER` (a stand-in server's address), `VIBECAST_WINDOW` (such as `1280x720`) and `VIBECAST_SCRIPT` (see `Dev.cs`). Every build reads `VIBECAST_DATA` (settings folder), `VIBECAST_UPDATES` (a folder or address with releases, in place of GitHub) and `VIBECAST_LOG` (VLC log file, with tokens removed).
 
 Settings are in `%LOCALAPPDATA%\VibeCast`. The Plex sign-in there is encrypted for your Windows account.

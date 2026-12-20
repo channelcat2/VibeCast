@@ -18,6 +18,7 @@
     <PackageReference Include="LibCecSharp" Version="8.1.7" />
     <PackageReference Include="LibVLCSharp" Version="3.10.2" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
     <EmbeddedResource Include="remote.js" LogicalName="remote.js" />
     <EmbeddedResource Include="youtube.js" LogicalName="youtube.js" />
