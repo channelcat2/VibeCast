@@ -245,27 +245,33 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
 
   // ---- What Netflix really sends ----
 
-  /** Netflix's own statistics, which its player shows on Ctrl+Alt+Shift+D. They are read out of sight, and left alone when somebody has them open. */
-  async function statistics() {
-    const box = () => document.querySelector('.player-info textarea');
+  /** A page of text that Netflix's own player shows on Ctrl+Alt+Shift and a letter. It is read out of sight, and left alone when somebody has it open. */
+  async function overlay(letter, name, ready) {
+    const box = () => document.querySelector(`.${name} textarea`);
     const press = () => {
       for (const type of ['keydown', 'keyup']) {
-        const e = new KeyboardEvent(type, { key: 'D', code: 'KeyD', ctrlKey: true, altKey: true, shiftKey: true, bubbles: true, cancelable: true });
-        for (const n of ['keyCode', 'which']) Object.defineProperty(e, n, { get: () => 68 });
+        const e = new KeyboardEvent(type, { key: letter, code: 'Key' + letter, ctrlKey: true, altKey: true, shiftKey: true, bubbles: true, cancelable: true });
+        for (const n of ['keyCode', 'which']) Object.defineProperty(e, n, { get: () => letter.charCodeAt(0) });
         document.dispatchEvent(e);
       }
     };
     if (box()) return box().value;
     const hide = document.createElement('style');
-    hide.textContent = '.player-info { visibility: hidden !important }';
+    hide.textContent = `.${name} { visibility: hidden !important }`;
     document.head.append(hide);
     try {
       press();
-      for (let i = 0; i < 30 && !/Playing bitrate/.test(box()?.value || ''); i++) await new Promise(r => setTimeout(r, 100));
+      for (let i = 0; i < 30 && box() && !ready.test(box().value); i++) await new Promise(r => setTimeout(r, 100));
       const text = box()?.value || '';
       if (box()) press();
       return text;
     } finally { setTimeout(() => hide.remove(), 300); }
+  }
+  const statistics = () => overlay('D', 'player-info', /Playing bitrate/);
+  /** What Netflix itself finds missing for 4K and HDR on this PC. */
+  async function wants() {
+    const text = await overlay('U', 'player-capability', /HDR Requirements/).catch(() => ''), from = text.indexOf('4K Requirements');
+    return from < 0 ? {} : Object.fromEntries(text.slice(from).split('\n').map(l => l.match(/^([^:]+): *(.+)$/)).filter(m => m && !/Requirements/.test(m[1])).map(m => ['Netflix check, ' + m[1], m[2].trim()]));
   }
   /** Whether this PC may decode protected films in its graphics chip, which Netflix asks for above 1080p. */
   const hardware = async () => {
@@ -286,7 +292,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       Picture: v ? `${v.videoWidth} × ${v.videoHeight}` : '', 'Picture format': codec(line('Video Track')), HDR: line('HDR support'),
       'Bit rate, sound / picture': line('Playing bitrate \\(a/v\\)'), 'Sound format': codec(line('Audio Track')), Channels: line('Audio Track').match(/Channels: ([^,]*)/)?.[1] || '',
       Protection: line('KeySystem').replace(/^com\./, ''), 'Hardware protection': await hardware(), 'HDCP 2.2 on the screen': link === 'usable' ? 'yes' : `no (${link})`,
-      'Screen in HDR': matchMedia('(dynamic-range: high)').matches ? 'yes' : 'no', 'Dropped frames': `${line('Total Dropped Frames')} of ${line('Total Frames')}`, Connection: line('Throughput'),
+      'Screen in HDR': matchMedia('(dynamic-range: high)').matches ? 'yes' : 'no', 'Dropped frames': `${line('Total Dropped Frames')} of ${line('Total Frames')}`, Connection: line('Throughput'), ...await wants(),
     };
   }
   const note = q => q && send('quality', { label: Object.entries(q).map(([k, v]) => `${k}: ${v}`).join('\n') });

@@ -470,7 +470,7 @@ public sealed class WebHost : Grid
         {
             // What Netflix sends to this PC, without which film it was. Only the last one is kept.
             if (app == "netflix" && source?.StartsWith("https://www.netflix.com/", StringComparison.Ordinal) == true && doc.RootElement.TryGetProperty("label", out var q) && q.ValueKind == JsonValueKind.String && q.GetString() is { Length: < 3000 } said)
-                try { File.WriteAllText(Path.Combine(Settings.Folder, "netflix-quality.txt"), $"{DateTime.Now:u}\n{said}\n"); }
+                try { File.WriteAllText(Path.Combine(Settings.Folder, "netflix-quality.txt"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{said}\n"); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.WriteLine(e); }
             return;
         }

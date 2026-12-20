@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Quality in Netflix's player now also shows what Netflix finds missing for 4K, HDR and Dolby Vision
 
 ## 0.1.40
 - Back from a Twitch stream returns to VibeCast's screen, also after a raid moved you to another channel
