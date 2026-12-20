@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.58
 - Settings has an Accounts section: Plex and each streaming service, whether it's signed in, and the account name where known
 - Sign out of one service there without touching the others. Its cookies, saved pages and Continue watching entries go too
 - Signing out of Plex has moved to Settings > Accounts. The Plex account menu leads there
