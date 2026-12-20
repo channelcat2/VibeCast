@@ -602,6 +602,7 @@ function vibecastScreen(service) {
   function leaveFilm() {
     leavePanel?.();
     leavePanel = null;
+    entries = [];
     if (!mode) return;
     mode = '';
     clearInterval(ticker);
@@ -609,7 +610,7 @@ function vibecastScreen(service) {
     lower();
   }
   function openBar() {
-    if (mode === 'panel') { leavePanel?.(); leavePanel = null; }
+    if (mode === 'panel') { leavePanel?.(); leavePanel = null; entries = []; }
     buttons = [...service.buttons(tools), ['controls', "Player's own buttons", () => { leaveFilm(); site = performance.now() + 500; window.__vibecast?.controls(); }]]
       .map(([i, label, run]) => ({ run, e: el('div', 'button', icon(icons[i]), label) }));
     underBar.replaceChildren(...buttons.map(b => b.e));
