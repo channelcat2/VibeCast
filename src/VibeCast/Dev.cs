@@ -110,12 +110,12 @@ internal static class Dev
                         break;
                     case "webkey": w.Web.Press(arg, char.ToUpperInvariant(arg[0]), arg); await Task.Delay(100); break;
                     case "webmouse":
-                        // webmouse:400,300 moves over the page, in page pixels. A third value clicks.
+                        // webmouse:400,300 moves over the page, in page pixels. A third value clicks, or is "down", "drag" or "up" for a drag.
                         var m = arg.Split(',');
                         var (px, py) = (double.Parse(m[0]), double.Parse(m[1]));
-                        await w.Web.Call("Input.dispatchMouseEvent", new { type = "mouseMoved", x = px, y = py });
-                        if (m.Length > 2)
-                            foreach (var type in new[] { "mousePressed", "mouseReleased" })
+                        await w.Web.Call("Input.dispatchMouseEvent", new { type = "mouseMoved", x = px, y = py, button = m.Length > 2 && m[2] is ("drag" or "up") ? "left" : "none", buttons = m.Length > 2 && m[2] is ("drag" or "up") ? 1 : 0 });
+                        if (m.Length > 2 && m[2] != "drag")
+                            foreach (var type in m[2] == "down" ? ["mousePressed"] : m[2] == "up" ? ["mouseReleased"] : new[] { "mousePressed", "mouseReleased" })
                                 await w.Web.Call("Input.dispatchMouseEvent", new { type, x = px, y = py, button = "left", clickCount = 1 });
                         await Task.Delay(60);
                         break;

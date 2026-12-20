@@ -299,6 +299,8 @@
   function hide() {
     stopSoon();
     mode = '';
+    if (dragging) goal = null;
+    dragging = pointed = false;
     over = null;
     spot.classList.remove('in');
     clearInterval(ticker);
@@ -319,7 +321,7 @@
 
   function tick() {
     if (!active() || current?.id !== watched()) { hide(); return; }
-    if (mode !== 'panel' && performance.now() > until && !film()?.paused) { hide(); return; }
+    if (mode !== 'panel' && !dragging && performance.now() > until && !film()?.paused) { hide(); return; }
     paintTime();
     if (soon) countDown();
   }
@@ -374,18 +376,28 @@
     const [address, ...levels] = player().getPlayerResponse?.()?.storyboards?.playerStoryboardSpecRenderer?.spec?.split('|') || [];
     set(still, 'display', levels.length ? '' : 'none');
     if (levels.length) {
-      const [, , count, cols, rows, every, file, key] = levels.at(-1).split('#').map((v, i) => i < 6 ? +v : v);
-      const n = clamp(Math.floor(every ? at * 1000 / every : at / s.duration * count), 0, count - 1), cell = n % (cols * rows);
-      set(still, 'backgroundImage', `url("${address.replace('$L', levels.length - 1).replace('$N', file.replace('$M', Math.floor(n / (cols * rows))))}&sigh=${encodeURIComponent(key)}")`);
-      set(still, 'backgroundSize', `${cols * 100}% ${rows * 100}%`);
-      set(still, 'backgroundPosition', `${cell % cols / Math.max(1, cols - 1) * 100}% ${Math.floor(cell / cols) / Math.max(1, rows - 1) * 100}%`);
+      const from = level => {
+        const [, , count, cols, rows, every, file, key] = levels[level].split('#').map((v, i) => i < 6 ? +v : v);
+        const n = clamp(Math.floor(every ? at * 1000 / every : at / s.duration * count), 0, count - 1), cell = n % (cols * rows);
+        const sheet = i => `${address.replace('$L', level).replace('$N', file.replace('$M', i))}&sigh=${encodeURIComponent(key)}`;
+        return {
+          sheet, sheets: Math.ceil(count / (cols * rows)), image: `url("${sheet(Math.floor(n / (cols * rows)))}")`, size: `${cols * 100}% ${rows * 100}%`,
+          place: `${cell % cols / Math.max(1, cols - 1) * 100}% ${Math.floor(cell / cols) / Math.max(1, rows - 1) * 100}%`,
+        };
+      };
+      // Quick movement outruns the sharp pictures. The smallest ones lie beneath them, and are few enough to have them all.
+      const sharp = from(levels.length - 1), layers = levels.length > 2 ? [sharp, from(1)] : [sharp];
+      if (layers[1] && current) current.sheets ??= Array.from({ length: Math.min(30, layers[1].sheets) }, (_, i) => Object.assign(new Image(), { src: layers[1].sheet(i) }));
+      set(still, 'backgroundImage', layers.map(l => l.image).join(', '));
+      set(still, 'backgroundSize', layers.map(l => l.size).join(', '));
+      set(still, 'backgroundPosition', layers.map(l => l.place).join(', '));
     }
     spot.classList.add('in');
   }
 
   // ---- Moving through the film ----
 
-  let goal = null, sent = null, steps = 0, settle;
+  let goal = null, sent = null, steps = 0, settle, dragging = false, pointed = false; // "pointed" while a mouse is on the timeline.
   function seekBy(sign, repeat) {
     steps = repeat ? steps + 1 : 0;
     seekTo((goal ?? player().getProgressState().current) + sign * (steps > 30 ? 60 : steps > 10 ? 30 : 10));
@@ -400,7 +412,7 @@
     clearTimeout(settle);
     settle = setTimeout(() => {
       if (goal !== sent) player()?.seekTo(goal, true);
-      settle = setTimeout(() => { goal = null; spot.classList.remove('in'); }, 500);
+      settle = setTimeout(() => { goal = null; if (!pointed) spot.classList.remove('in'); }, 500);
     }, 350);
     show('line');
     paintSpot(goal);
@@ -753,10 +765,30 @@
   addEventListener('pointermove', e => {
     if (!e.isTrusted || (!e.movementX && !e.movementY) || mode === 'panel' || !active()) return;
     if (mode !== 'bar') pick = -1; // A mouse shows the buttons without choosing one.
-    show('bar', 3000);
-    if (e.composedPath().includes(line)) paintSpot(placeOf(e)); else if (goal === null) spot.classList.remove('in');
+    pointed = dragging || e.composedPath().includes(line);
+    show('bar', pointed ? 10000 : 3000);
+    if (dragging) { goal = placeOf(e); paintTime(); }
+    if (pointed) paintSpot(placeOf(e)); else if (goal === null) spot.classList.remove('in');
   }, { capture: true, passive: true });
-  line.onclick = e => seekTo(placeOf(e));
+  // Pressed, the timeline follows the mouse wherever it goes. The film follows when it is let go.
+  line.onpointerdown = e => {
+    if (e.button || !active() || !player().getProgressState().allowSeeking) return;
+    e.preventDefault();
+    line.setPointerCapture(e.pointerId);
+    clearTimeout(settle);
+    dragging = pointed = true;
+    goal = placeOf(e);
+    show('bar', 10000);
+    paintSpot(goal);
+  };
+  line.onpointerup = e => {
+    if (!dragging) return;
+    dragging = false;
+    goal = null;
+    pointed = e.clientY >= line.getBoundingClientRect().top && e.clientY <= line.getBoundingClientRect().bottom;
+    seekTo(placeOf(e));
+  };
+  line.onlostpointercapture = () => { if (dragging) { dragging = pointed = false; goal = null; spot.classList.remove('in'); paintTime(); } };
   body.addEventListener('wheel', e => {
     e.preventDefault();
     stopSoon();
