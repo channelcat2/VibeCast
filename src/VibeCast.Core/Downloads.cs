@@ -118,6 +118,7 @@ public sealed partial class DownloadsJson : JsonSerializerContext;
 /// <summary>
 /// The request bot on the NAS (overseerr-discord-bot), which finds new films and series and fetches them into Plex.
 /// The connection is encrypted, and only goes to the certificate seen when it was paired. The token is only sent there.
+/// When the NAS gets a new address, it is looked for where Plex is now, and kept only if it shows that same certificate.
 /// </summary>
 public sealed class Downloads : IDisposable
 {
@@ -126,7 +127,11 @@ public sealed class Downloads : IDisposable
     private string? _token;
 
     /// <summary>Such as 192.168.1.20:30052.</summary>
-    public string Address { get; }
+    public string Address { get; private set; }
+    /// <summary>Where else the bot may be now, such as where Plex was found. Asked when the address stops answering.</summary>
+    public Func<string?>? Elsewhere { get; set; }
+    /// <summary>After the bot answered at another address, which is then Address.</summary>
+    public event Action? Moved;
     /// <summary>The SHA-256 of the bot's certificate. Taken from the first answer when it was not known yet.</summary>
     public string? Pin { get; private set; }
 
@@ -138,7 +143,7 @@ public sealed class Downloads : IDisposable
             ConnectTimeout = TimeSpan.FromSeconds(4), PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2), AutomaticDecompression = DecompressionMethods.All,
             SslOptions = { RemoteCertificateValidationCallback = (_, certificate, _, _) => Trust(certificate) },
         };
-        _http = new HttpClient(handler) { BaseAddress = new Uri($"https://{address}/"), Timeout = TimeSpan.FromSeconds(25) };
+        _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(25) };
     }
 
     private bool Trust(X509Certificate? certificate)
@@ -169,20 +174,53 @@ public sealed class Downloads : IDisposable
     public static string WithPort(string host) => host.Contains(':') ? host : $"{host}:{Port}";
 
     /// <summary>With its length, not in chunks, which every server reads.</summary>
-    private static ByteArrayContent Body<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type) =>
-        new(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(value, type)) { Headers = { ContentType = new("application/json") } };
-
-    private HttpRequestMessage Ask(HttpMethod method, string path, HttpContent? body = null)
+    private static Func<HttpContent> Body<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type)
     {
-        var r = new HttpRequestMessage(method, path) { Content = body };
-        if (_token is not null) r.Headers.Authorization = new("Bearer", _token);
-        return r;
+        var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(value, type);
+        return () => new ByteArrayContent(bytes) { Headers = { ContentType = new("application/json") } };
     }
 
-    private async Task<T> Send<T>(HttpRequestMessage request, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type, CancellationToken ct)
+    private Func<string, HttpRequestMessage> Ask(HttpMethod method, string path, Func<HttpContent>? body = null) => address =>
     {
-        using (request)
-        using (var res = await _http.SendAsync(request, ct).ConfigureAwait(false))
+        var r = new HttpRequestMessage(method, new Uri($"https://{address}/{path}")) { Content = body?.Invoke() };
+        if (_token is not null) r.Headers.Authorization = new("Bearer", _token);
+        return r;
+    };
+
+    /// <summary>
+    /// Sends to Address, or, when nothing answers there, once to where the bot may be now. The certificate check still
+    /// applies there, so the token never goes to anything but the paired bot.
+    /// </summary>
+    private async Task<HttpResponseMessage> Exchange(Func<string, HttpRequestMessage> make, CancellationToken ct)
+    {
+        var address = Address;
+        try
+        {
+            using var r = make(address);
+            return await _http.SendAsync(r, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && Unreachable(e) && Pin is not null
+                                  && Elsewhere?.Invoke() is { } other && WithPort(other) is var moved && moved != address)
+        {
+            using var r = make(moved);
+            var res = await _http.SendAsync(r, ct).ConfigureAwait(false);
+            Address = moved;
+            Moved?.Invoke();
+            return res;
+        }
+    }
+
+    /// <summary>Nothing answered, as opposed to the wrong thing answering, which is never retried elsewhere.</summary>
+    internal static bool Unreachable(Exception e) => e switch
+    {
+        HttpRequestException { StatusCode: null, InnerException: not System.Security.Authentication.AuthenticationException } => true,
+        TaskCanceledException => true, // The client's own timeout.
+        _ => false,
+    };
+
+    private async Task<T> Send<T>(Func<string, HttpRequestMessage> request, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type, CancellationToken ct)
+    {
+        using (var res = await Exchange(request, ct).ConfigureAwait(false))
         {
             if (res.StatusCode == HttpStatusCode.Unauthorized) throw new HttpRequestException("Not paired", null, res.StatusCode);
             res.EnsureSuccessStatusCode();
@@ -200,8 +238,7 @@ public sealed class Downloads : IDisposable
     /// <summary>The token for this PC, or null when the code is wrong or too old.</summary>
     public async Task<string?> PairAsync(string code, string name, CancellationToken ct = default)
     {
-        using var r = Ask(HttpMethod.Post, "v1/pair", Body(new PairAsk(code, name), DownloadsJson.Default.PairAsk));
-        using var res = await _http.SendAsync(r, ct).ConfigureAwait(false);
+        using var res = await Exchange(Ask(HttpMethod.Post, "v1/pair", Body(new PairAsk(code, name), DownloadsJson.Default.PairAsk)), ct).ConfigureAwait(false);
         if (res.StatusCode == HttpStatusCode.Forbidden) return null;
         res.EnsureSuccessStatusCode();
         var token = (await res.Content.ReadFromJsonAsync(DownloadsJson.Default.PairAnswer, ct).ConfigureAwait(false))?.Token;
@@ -223,8 +260,7 @@ public sealed class Downloads : IDisposable
     /// <summary>Does one of the title's options. Says why not, or null when it was done.</summary>
     public async Task<string?> ActAsync(string type, int id, string option, CancellationToken ct = default)
     {
-        using var r = Ask(HttpMethod.Post, $"v1/title/{Kind(type)}/{id}", Body(new ActAsk(option), DownloadsJson.Default.ActAsk));
-        using var res = await _http.SendAsync(r, ct).ConfigureAwait(false);
+        using var res = await Exchange(Ask(HttpMethod.Post, $"v1/title/{Kind(type)}/{id}", Body(new ActAsk(option), DownloadsJson.Default.ActAsk)), ct).ConfigureAwait(false);
         if (res.IsSuccessStatusCode) return null;
         if (res.StatusCode == HttpStatusCode.Conflict) return "That is no longer on offer. Somebody may have asked for it already.";
         if (res.StatusCode == HttpStatusCode.Unauthorized) throw new HttpRequestException("Not paired", null, res.StatusCode);

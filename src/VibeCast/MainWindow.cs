@@ -127,7 +127,7 @@ public sealed class MainWindow : Window, IShell
         _ui.Visibility = Visibility.Collapsed;
         _home = new Launcher(this, a => SwitchTo(a), _shelf, p => SwitchTo(WebApp.All.First(a => a.Id == p.App), p)) { LayoutTransform = _scale };
         if (Settings is { DownloadsAddress: { } address, DownloadsPin: { } pin } && Settings.Unprotect(Settings.ProtectedDownloadsToken) is { } paired)
-            Downloads = new Downloads(address, pin, paired);
+            Downloads = Follow(new Downloads(address, pin, paired));
         _home.ShowDiscover(Downloads is not null);
         _notice = new UpdateNotice(RestartToUpdate, ShowChanges) { LayoutTransform = _scale };
         _changes = new ChangesPage { LayoutTransform = _scale };
@@ -966,10 +966,23 @@ public sealed class MainWindow : Window, IShell
     }
 
     public void FocusContent() => FocusBar(false);
+    /// <summary>The NAS can get a new address from the router. Plex finds its new one through plex.tv, and the bot is next to it.</summary>
+    private Downloads Follow(Downloads downloads)
+    {
+        downloads.Elsewhere = () => Downloads.HostOf(Settings.ServerUri);
+        downloads.Moved += () => Dispatcher.BeginInvoke(() =>
+        {
+            if (Downloads != downloads) return;
+            Settings.DownloadsAddress = downloads.Address;
+            Settings.Save();
+        });
+        return downloads;
+    }
+
     public void UseDownloads(Downloads? downloads, string? token = null)
     {
         if (Downloads != downloads) Downloads?.Dispose();
-        Downloads = downloads;
+        Downloads = downloads is null ? null : Follow(downloads);
         (Settings.DownloadsAddress, Settings.DownloadsPin, Settings.ProtectedDownloadsToken) =
             downloads is not null && token is not null ? (downloads.Address, downloads.Pin, Settings.Protect(token)) : (null, null, null);
         Settings.Save();
