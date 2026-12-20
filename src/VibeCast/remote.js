@@ -35,7 +35,7 @@
     : /disneyplus\.com$/.test(location.hostname) ? /\/(video|play)\//.test(location.pathname)
     : /hulu\.com$/.test(location.hostname) ? /^\/watch\//.test(location.pathname)
     : /(hbo)?max\.com$/.test(location.hostname) ? /^\/video\/watch\//.test(location.pathname)
-    : /primevideo\.com$/.test(location.hostname) ? !!document.querySelector('#dv-web-player video, [class*="webPlayerSDKContainer"] video')
+    : /primevideo\.com$/.test(location.hostname) ? (p => !!p && area(p) > innerWidth * innerHeight * 0.5)(document.querySelector('#dv-web-player')) // Always there, but only large while it plays.
     : false;
 
   const selector = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [contenteditable=true], [role=button], [role=link], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=tab], [role=option], [role=slider], [tabindex]:not([tabindex="-1"]), iframe';
@@ -95,7 +95,10 @@
   const area = e => { const r = e.getBoundingClientRect(); return Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)); };
   const mainVideo = () => videos().filter(v => v.readyState > 0 || v.currentSrc).sort((a, b) => area(b) - area(a))[0];
   /** A video that fills the view, as opposed to a preview on a browsing page. */
+  // These sites play a trailer across the top of a title's page. Only their real player is one.
+  const trailers = /(^|\.)(disneyplus\.com|hulu\.com|(hbo)?max\.com|primevideo\.com)$/.test(location.hostname);
   const player = () => {
+    if (trailers && !watchPage()) return null;
     const v = mainVideo();
     return v && (full() || area(v) > innerWidth * innerHeight * 0.7) && v.duration > 0 ? v : null;
   };

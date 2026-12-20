@@ -1,7 +1,8 @@
 // What the living-room screen shows for Prime Video: the rows of its own home page. Each title opens on Prime Video's own page of it, where
 // the film plays in a player laid over that page.
 if (window === window.top && location.hostname === 'www.primevideo.com' && !window.__vibecastTv) {
-  const player = () => document.querySelector('#dv-web-player, [class*="webPlayerSDKContainer"]');
+  // The player is always in the page, out of sight until a film plays in it. A trailer at the top of a title's page has a player of its own.
+  const player = () => document.querySelector('#dv-web-player');
   const playing = () => { const p = player(); return !!p && p.getBoundingClientRect().width > innerWidth * 0.5 && !!p.querySelector('video'); };
   vibecastShelfScreen({
     name: 'Prime Video', accent: '#1A98FF',

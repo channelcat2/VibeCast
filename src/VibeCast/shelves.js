@@ -135,21 +135,25 @@ function vibecastShelves({ titles, skip, clean = s => s, picture }) {
 function vibecastShelfScreen(s) {
   const shelves = vibecastShelves({ titles: s.titles, picture: s.picture, clean: s.clean });
   const area = v => { const r = v.getBoundingClientRect(); return r.width * r.height; };
-  const film = () => [...document.querySelectorAll('video')].filter(v => v.readyState > 0 || v.currentSrc).sort((a, b) => area(b) - area(a))[0] || null;
   const isFilm = path => !!s.film?.(path);
+  // Only the real player: a title's page plays a trailer across its top.
+  const film = () => isFilm(location.pathname) && [...document.querySelectorAll('video')].filter(v => v.readyState > 0 || v.currentSrc).sort((a, b) => area(b) - area(a))[0] || null;
   const words = t => (t || '').replace(/\s+/g, ' ').trim();
   // A home page that shows no titles, but a sign-in or a welcome, belongs to the site itself.
   let gaveUp = '';
   const asks = () => !!document.querySelector('input[type=password], input[type=email], input[autocomplete=username]');
   const isHome = path => s.home(path) && gaveUp !== path;
 
-  // The page that lists a title: Play is chosen at once, so OK starts it.
+  // The page that lists a title: Play is chosen at once, so OK starts it. Once for each page, and not after the person has moved.
+  let chosenOn = '', movedOn = '';
+  addEventListener('keydown', e => { if (e.isTrusted) movedOn = location.pathname; }, true);
   function choosePlay(tries = 30) {
-    if (isFilm(location.pathname) || s.home(location.pathname) || film()?.currentTime > 0) return;
+    const here = location.pathname;
+    if (isFilm(here) || s.home(here) || chosenOn === here || movedOn === here) return;
     const seen = b => { const r = b.getBoundingClientRect(); return r.width > 20 && r.height > 20 && r.top >= 0 && r.bottom <= innerHeight; };
-    const play = [...document.querySelectorAll('button, a[href], [role=button]')].filter(seen)
-      .find(b => /^(play|resume|continue|watch|start|restart|play episode|play movie|watch now|continue watching)\b/i.test(words(b.innerText || b.getAttribute('aria-label'))));
-    if (play) window.__vibecast?.choose?.(play);
+    const all = [...document.querySelectorAll('button, a[href], [role=button]')].filter(seen).map(b => [b, words(b.innerText || b.getAttribute('aria-label'))]);
+    const play = (all.find(([, t]) => /^(play|resume|continue|watch|start)\b/i.test(t) && !/trailer/i.test(t)) || all.find(([, t]) => /^(play|watch)\b/i.test(t)))?.[0];
+    if (play) { chosenOn = here; window.__vibecast?.choose?.(play); }
     else if (tries > 0) setTimeout(choosePlay, 200, tries - 1);
   }
 
@@ -182,7 +186,7 @@ function vibecastShelfScreen(s) {
     film,
     isFilm,
     /** The title's own page, or a question of the site such as a sign-in, rather than a film. */
-    blocked: () => !isFilm(location.pathname) && !(film()?.currentTime > 0) || asks(),
+    blocked: () => !isFilm(location.pathname) || asks(),
     about: () => ({ title: s.title?.() || words(document.title.replace(s.titleEnd || / [|\-–] .*$/, '')), by: s.name }),
     buttons: () => [],
   });
