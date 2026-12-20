@@ -24,12 +24,24 @@ Moving through the menus makes quiet sounds. They stay silent during films, and 
 
 To come back, choose **VibeCast home** in the Esc menu, press Ctrl+0, or keep pressing Back. The background stands still after 3 minutes without a button press, and also when Windows has animations turned off or there is no graphics card to draw it, as over remote desktop.
 
+## Browsing Plex
+
+The title in focus opens into a wide picture, with its artwork behind the page and its ratings, quality and description above. Rest on it and a little of it plays there without sound. Plex is not told about that, so nothing counts as watched. **Settings > Previews** turns it off.
+
+Press OK and the picture grows until it fills the screen, and the film carries on from there. When you stop, it shrinks back into its place. A film has its own page first, with the cast, subtitles and audio to choose beforehand, and similar titles. A series opens on the next episode you have not seen, and "About the series" holds its description.
+
+The Menu button, or a right-click, offers more for the title in focus: play from the start, subtitles, audio, and marking it watched.
+
+During a film, press Down and then OK to turn subtitles on or off. The first time, that picks those in the language of your Windows. The same row has the description, every audio and subtitle track, and the next episode. Where Plex has found an intro or the credits of an episode, a button offers to skip them: press OK.
+
 ## Remote and keyboard
 
 | Button | Browsing | Playing |
 | --- | --- | --- |
-| Arrows | Move | Left/Right skip, Up shows progress, Down opens audio and subtitles |
-| OK / Enter / Space | Open | Pause |
+| Arrows | Move | Left/Right skip, Up shows progress, Down reaches the buttons: subtitles, description and more |
+| OK / Enter / Space | Open | Pause, or skip the intro when that is offered |
+| Menu / F1 | More for this title | Audio, subtitles and timing |
+| S, I | | Subtitles on or off, description |
 | Back / Backspace | Back, then the top bar, then the home page | Hide controls, then stop |
 | Esc | Menu: home, switch app, settings, window, exit | Pauses and opens a menu: audio, window, stop, exit |
 | F11 / Alt+Enter | Switch between full screen and a window | Same, and F |
@@ -99,7 +111,7 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 ## How it is built
 
 - `src/VibeCast.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
-- `src/VibeCast`: the WPF app. `Launcher` is the home page, `Sounds` makes the menu sounds, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote. For YouTube, `youtube.js` is the browsing screen and `watch.js` the one over a playing video. `tv.js` is the same for the other services, and `twitch.js` and `crunchyroll.js` say what is on it.
+- `src/VibeCast`: the WPF app. `Launcher` is the home page, `Sounds` makes the menu sounds, `PlexPages` has the Plex pages, `Showcase` the artwork, previews and zoom, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote. For YouTube, `youtube.js` is the browsing screen and `watch.js` the one over a playing video. `tv.js` is the same for the other services, and `twitch.js` and `crunchyroll.js` say what is on it.
 - `src/VibeCast/Updates.cs`: finds, downloads and hands over new versions.
 - `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server.
 - `tools/DemoServer`: runs that stand-in so the app can be tried without Plex. Make its artwork and film with `tools/make_demo_media.py`.

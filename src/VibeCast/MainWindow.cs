@@ -15,6 +15,8 @@ public sealed class MainWindow : Window, IShell
     private readonly PlexAccount _account;
     private readonly Playback _playback;
     private readonly VideoHost _video = new() { Visibility = Visibility.Hidden };
+    private readonly VideoHost _small = new() { Visibility = Visibility.Hidden, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    private readonly Zoom _zoom = new();
     private readonly Grid _ui = new(), _pages = new();
     private readonly ScaleTransform _scale = new(1, 1);
     private readonly ChipRow _bar = new();
@@ -38,6 +40,11 @@ public sealed class MainWindow : Window, IShell
     public Settings Settings { get; } = Settings.Load();
     public PlexServer Server { get; private set; } = null!;
     public ImageLoader Images { get; private set; } = null!;
+    public Titles Titles { get; private set; } = null!;
+    public Preview Preview { get; }
+    internal Grid Root => _root;
+    /// <summary>The Plex pages are what the person sees.</summary>
+    internal bool PagesVisible => !_atHome && _ui.IsVisible && !_playback.Active && WindowState != WindowState.Minimized;
     public double UiScale => _scale.ScaleX;
     internal Playback Playback => _playback;
     internal PopupMenu Escape => _escape;
@@ -76,10 +83,18 @@ public sealed class MainWindow : Window, IShell
         _ui.LayoutTransform = _scale;
         _ui.Visibility = Visibility.Collapsed;
         _home = new Launcher(this, SwitchTo) { LayoutTransform = _scale };
-        Content = _root = new Grid { Children = { _video, _ui, _home, _web } };
+        Content = _root = new Grid { Children = { _video, _ui, _home, _zoom, _small, _web } };
+        Panel.SetZIndex(_barBox, 1); // Artwork of the page reaches up behind the bar.
+        Preview = new Preview(this, _small);
+        _small.Clicked += () =>
+        {
+            if (_escape!.IsOpen) _escape.Close();
+            else if (PagesVisible && _stack.Count > 0) _stack.Peek().OnNav(Nav.Play);
+        };
 
         _playback = new Playback(this, _video, Settings);
         _playback.Finished += OnFinished;
+        _playback.PictureReady += () => { _video.Visibility = Visibility.Visible; _zoom.Hide(); };
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _web.Active);
         _escape = new PopupMenu(this);
@@ -100,6 +115,7 @@ public sealed class MainWindow : Window, IShell
         _root.SizeChanged += (_, e) =>
         {
             _scale.ScaleX = _scale.ScaleY = Math.Max(0.2, e.NewSize.Height / 1080);
+            Preview.Stop(); // Its place has moved.
             Reposition();
         };
         LocationChanged += (_, _) => Reposition();
@@ -224,7 +240,9 @@ public sealed class MainWindow : Window, IShell
             _escape.Open(null, () => { if (resume) _playback.SetPaused(false); },
             [
                 new("Resume", () => _playback.SetPaused(false)),
+                new("Subtitles: " + (_playback.SubtitlesOn ? "On" : "Off"), _playback.ToggleSubtitles),
                 new("Audio and subtitles", _playback.OpenMenu),
+                new("Description", _playback.OpenAbout),
                 HomeItem,
                 SwitchItem,
                 ModeItem,
@@ -325,6 +343,7 @@ public sealed class MainWindow : Window, IShell
             await _home.Cover(app);
             if (_closing || turn != _turn) return;
         }
+        Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
         Cursor = null;
         if (!app.HasHdr) Playback.RestoreHdr(Settings);
@@ -357,6 +376,7 @@ public sealed class MainWindow : Window, IShell
         _web.Leave();
         Playback.RestoreHdr(Settings);
         Keyboard.Focus(this);
+        Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
         _home.Enter();
     }
@@ -411,6 +431,7 @@ public sealed class MainWindow : Window, IShell
             items.Add(new(_playback.Paused ? "Play" : "Pause", () => _playback.SetPaused(!_playback.Paused)));
             AddTracks("Audio", _playback.AudioChoices());
             AddTracks("Subtitles", _playback.SubtitleChoices());
+            items.Add(new("Description", _playback.OpenAbout));
             items.Add(new("Timing and details", _playback.OpenMenu));
             items.Add(new("Play from the start", _playback.StartAgain));
         }
@@ -505,6 +526,7 @@ public sealed class MainWindow : Window, IShell
     {
         Server = new PlexServer(_http, Settings.ClientId, uri, token);
         Images = new ImageLoader(Server, id);
+        Titles = new Titles(Server);
         List<PlexDirectory> libraries;
         try { libraries = await Server.GetLibrariesAsync(); }
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Unauthorized) { SignOut(); return; }
@@ -534,6 +556,7 @@ public sealed class MainWindow : Window, IShell
 
     private void ShowRoot(Screen s, bool withBar = false)
     {
+        Preview.Stop();
         while (_stack.Count > 0) _stack.Pop().Close();
         _homeDepth = 0;
         _pages.Children.Clear();
@@ -554,25 +577,45 @@ public sealed class MainWindow : Window, IShell
             _ui.Visibility = Visibility.Visible;
             _ = _home.Dismiss();
         }
+        Preview.Stop();
         _stack.Peek().Visibility = Visibility.Collapsed;
         _barBox.Visibility = Visibility.Collapsed;
         _stack.Push(s);
         _pages.Children.Add(s);
         s.SetActive(true);
         s.OnShown();
+        Appear(s, 0.97);
     }
+
+    /// <summary>A page comes forward when it opens, and settles back when the one over it closes.</summary>
+    private static void Appear(Screen s, double from)
+    {
+        var scale = new ScaleTransform();
+        (s.RenderTransform, s.RenderTransformOrigin) = (scale, new Point(0.5, 0.5));
+        Ui.Animate(s, OpacityProperty, 1, 220, 0);
+        Ui.Animate(scale, ScaleTransform.ScaleXProperty, 1, 260, from);
+        Ui.Animate(scale, ScaleTransform.ScaleYProperty, 1, 260, from);
+    }
+
+    public void ShowMenu(Point? at, IEnumerable<MenuItem> items, string title) => _escape.Open(at, () => { }, items, title);
+    public void OpenMenu() => OpenEscape();
 
     private void Back()
     {
         if (_stack.Count > 1)
         {
+            Preview.Stop();
             var gone = _stack.Pop();
             _pages.Children.Remove(gone);
             gone.Close();
             _stack.Peek().Visibility = Visibility.Visible;
             if (_stack.Count == 1) _barBox.Visibility = Visibility.Visible;
             if (_stack.Count == _homeDepth) GoHome();
-            else _stack.Peek().OnShown();
+            else
+            {
+                _stack.Peek().OnShown();
+                Appear(_stack.Peek(), 1.03);
+            }
         }
         else if (_barBox.IsVisible) FocusBar(true);
         else GoHome();
@@ -604,10 +647,25 @@ public sealed class MainWindow : Window, IShell
     {
         if (_playback.Active) return;
         Sounds.Stop();
-        _video.Visibility = Visibility.Visible;
-        _ui.Visibility = Visibility.Collapsed; // Nothing but video is drawn while a film plays.
-        _home.Hide();
-        await _playback.Play(Server, item, fromStart);
+        Preview.Stop();
+        var picture = _atHome || _stack.Count == 0 ? null : _stack.Peek().Picture;
+        var grown = _zoom.Grow(picture?.Area, picture?.Image, ViewSize);
+        SharpenZoom(item);
+        var playing = _playback.Play(Server, item, fromStart);
+        await grown;
+        if (_playback.Active)
+        {
+            _ui.Visibility = Visibility.Collapsed; // Nothing but video is drawn while a film plays.
+            _home.Hide();
+        }
+        await playing;
+    }
+
+    /// <summary>The picture in the rows is small. Swaps in a larger one while the film loads.</summary>
+    private async void SharpenZoom(PlexItem item)
+    {
+        if ((item.Type == "episode" ? item.Thumb ?? item.Art : item.Art) is not { } art) return;
+        if (await Images.LoadAsync(PlexServer.ImagePath(art, 1920, 1080), 1920, CancellationToken.None) is { } image && _playback.Active) _zoom.Sharpen(image);
     }
 
     private void OnFinished(string? error)
@@ -618,13 +676,21 @@ public sealed class MainWindow : Window, IShell
         Cursor = null;
         if (_atHome)
         {
+            _zoom.Clear();
             _home.Enter();
             if (error is not null) _home.ShowMessage("Can't play this", error);
             return;
         }
         _ui.Visibility = Visibility.Visible;
-        if (error is not null) Open(new MessageScreen("Can't play this", error, ("OK", Back)));
-        else _stack.Peek().OnShown();
+        if (error is not null)
+        {
+            _zoom.Clear();
+            Open(new MessageScreen("Can't play this", error, ("OK", Back)));
+            return;
+        }
+        _root.UpdateLayout(); // The page has to be in place to say where the picture goes.
+        _ = _zoom.Shrink(_stack.Peek().Picture?.Area, ViewSize);
+        _stack.Peek().OnShown();
     }
 
     // ---- Remote, keyboard and mouse ----
@@ -636,6 +702,7 @@ public sealed class MainWindow : Window, IShell
         else if (key == Nav.Escape || (inMenu && key == Nav.Back)) Sounds.Play(Cue.Back);
         if (key == Nav.Escape)
         {
+            Preview.Stop();
             if (_escape.IsOpen) _escape.Close();
             else if (_keyboard.IsOpen) _keyboard.Close();
             else if (_playback.TracksOpen) _playback.OnNav(Nav.Back);
@@ -718,6 +785,13 @@ public sealed class MainWindow : Window, IShell
         {
             e.Handled = true;
             if (!e.IsRepeat) ToggleFullscreen();
+        }
+        else if (_playback.Active && !_escape.IsOpen && e.Key is Key.S or Key.C or Key.I)
+        {
+            e.Handled = true;
+            if (e.IsRepeat) return;
+            if (e.Key == Key.I) _playback.OpenAbout();
+            else _playback.ToggleSubtitles();
         }
         else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_web.Active && !_atHome && !_escape.IsOpen && _stack.Count > 0)
         {

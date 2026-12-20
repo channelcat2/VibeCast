@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace VibeCast;
 
@@ -20,6 +21,8 @@ public abstract class Screen : Grid
     public virtual void OnLetter(char c) { }
     /// <summary>Called with false while the top bar has the focus.</summary>
     public virtual void SetActive(bool active) { }
+    /// <summary>Where the title in focus has its picture on this page, and that picture. Films grow out of it and shrink back into it.</summary>
+    public virtual (Rect Area, ImageSource? Image)? Picture => null;
     /// <summary>The page is gone for good.</summary>
     public virtual void Close() { }
 }
@@ -72,6 +75,20 @@ public static class Ui
         return e;
     }
 
+    /// <summary>The small boxes that say 4K, Dolby Atmos and so on.</summary>
+    public static Border Badge(string text, double size = 18) => new()
+    {
+        BorderBrush = Dim, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(6),
+        Padding = new Thickness(11, 3, 11, 5), Margin = new Thickness(0, 0, 10, 0), Child = Label(text, size, bold: true),
+    };
+
+    /// <summary>Animates from where it is now. A finished animation costs nothing.</summary>
+    public static void Animate(IAnimatable target, DependencyProperty property, double to, int ms, double? from = null, int delay = 0) =>
+        target.BeginAnimation(property, new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms))
+        {
+            From = from, BeginTime = TimeSpan.FromMilliseconds(delay), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        }, HandoffBehavior.SnapshotAndReplace);
+
     public static string Time(long ms)
     {
         var t = TimeSpan.FromMilliseconds(Math.Max(0, ms));
@@ -103,7 +120,7 @@ public sealed class Chip : Border
         Paint();
     }
 
-    public string Label => _text.Text;
+    public string Label { get => _text.Text; set { if (_text.Text != value) _text.Text = value; } }
     public bool Focused { get => _focused; set { _focused = value; Paint(); } }
     /// <summary>Marks the page that is open, or the choice in use, when the focus is elsewhere.</summary>
     public bool Current { get => _current; set { _current = value; Paint(); } }

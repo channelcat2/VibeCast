@@ -21,6 +21,11 @@ public sealed class MediaChoice
     public IReadOnlyList<PlexStream> ExternalSubtitles =>
         Part.Stream?.Where(s => s.StreamType == 3 && s.IsExternal).ToList() ?? [];
 
+    public IReadOnlyList<PlexStream> Subtitles => [.. EmbeddedSubtitles, .. ExternalSubtitles];
+    public PlexStream? CurrentAudio => Audio.FirstOrDefault(s => s.Selected) ?? Audio.FirstOrDefault();
+    /// <summary>Null when subtitles are off.</summary>
+    public PlexStream? CurrentSubtitle => Subtitles.FirstOrDefault(s => s.Selected);
+
     private List<PlexStream> Embedded(int type) =>
         Part.Stream?.Where(s => s.StreamType == type && !s.IsExternal).OrderBy(s => s.Index ?? int.MaxValue).ToList() ?? [];
 
@@ -39,6 +44,24 @@ public sealed class MediaChoice
                 _ => HdrKind.Sdr,
             };
         }
+    }
+
+    /// <summary>
+    /// The subtitle that "on" means when none was chosen: in the person's language, and with every line rather than only the foreign ones.
+    /// Returns its place in the list, or -1 for an empty list.
+    /// </summary>
+    public static int PreferredSubtitle(IReadOnlyList<string> labels, string language)
+    {
+        var best = -1;
+        var most = -1;
+        for (var i = 0; i < labels.Count; i++)
+        {
+            var label = labels[i];
+            bool Has(string t) => label.Contains(t, StringComparison.OrdinalIgnoreCase);
+            var score = (Has(language) ? 4 : 0) + (Has("forced") || Has("signs") ? 0 : 2) + (Has("commentary") ? 0 : 1);
+            if (score > most) (best, most) = (i, score);
+        }
+        return best;
     }
 
     public static bool IsAtmos(PlexStream s) =>

@@ -96,6 +96,9 @@ public sealed class PlexItem
     [JsonPropertyName("Media")] public List<PlexMedia>? Media { get; set; }
 
     [JsonPropertyName("Genre")] public List<PlexTag>? Genre { get; set; }
+    [JsonPropertyName("Director")] public List<PlexTag>? Director { get; set; }
+    [JsonPropertyName("Role")] public List<PlexTag>? Role { get; set; }
+    [JsonPropertyName("Marker")] public List<PlexMarker>? Marker { get; set; }
 
     [JsonIgnore] public IEnumerable<string> Genres => Genre?.Select(g => g.Tag) ?? [];
     /// <summary>Such as "IMDb 7.9" or "Critics 93%". Empty when nobody has rated it.</summary>
@@ -140,6 +143,16 @@ public sealed class PlexItem
 public sealed class PlexTag
 {
     public string Tag { get; set; } = "";
+    /// <summary>The character, for an actor.</summary>
+    public string? Role { get; set; }
+}
+
+/// <summary>A stretch of a film that Plex recognised, such as "intro" or "credits". Times are in milliseconds.</summary>
+public sealed class PlexMarker
+{
+    public string Type { get; set; } = "";
+    public long StartTimeOffset { get; set; }
+    public long EndTimeOffset { get; set; }
 }
 
 public sealed class PlexMedia

@@ -24,13 +24,24 @@ public sealed class Playback
     private PlexItem? _item;
     private MediaChoice? _choice;
     private int _run;            // Goes up whenever the current title changes, so late answers are ignored.
+    private bool _pictured;      // The film's first picture is on the screen.
+    private int? _spu;           // The subtitle picked here. VLC takes a moment to confirm one.
+    private string? _lastSubtitle;
+    private PlexMarker? _marker, _passed; // The intro or credits playing now, and the one the person has dealt with.
+    private long _markerUntil;
+    private bool _onButtons;
     private bool _started, _paused, _buffering, _refreshChanged, _dragging;
     private long? _seekTarget;
     private long _seekHoldUntil, _lastReport, _hideAt;
     private string? _displayDevice;
 
     // Controls
-    private readonly OverlayWindow _bar, _menu;
+    private readonly OverlayWindow _bar, _menu, _about, _skip;
+    private readonly ChipRow _buttons = new() { Margin = new Thickness(0, 16, 0, 0) };
+    private readonly ScrollViewer _aboutText = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false };
+    private readonly Chip _skipChip;
+    private Chip? _subButton, _pauseButton;
+    private const double BarHeight = 340;
     private readonly TextBlock _title = Ui.Label("", 30, bold: true), _sub = Ui.Label("", 21, Ui.Dim), _state = Ui.Label("", 24, Ui.Accent, true);
     private readonly TextBlock _now = Ui.Label("0:00", 22), _left = Ui.Label("", 22, Ui.Dim), _info = Ui.Label("", 18, Ui.Dim, maxWidth: 560);
     private readonly Border _track, _fill, _scrub, _hover;
@@ -43,6 +54,8 @@ public sealed class Playback
     public bool Active { get; private set; }
     /// <summary>Playback has ended and the pages should come back. Carries a message when something failed.</summary>
     public event Action<string?>? Finished;
+    /// <summary>The film has its first picture. Until then something else may be shown in its place.</summary>
+    public event Action? PictureReady;
     /// <summary>A right-click on the controls. Carries the place, in units of the main window.</summary>
     public event Action<Point>? RightClicked;
 
@@ -71,9 +84,14 @@ public sealed class Playback
         _bar = new OverlayWindow(window, new Border
         {
             Background = new LinearGradientBrush(Color.FromArgb(0, 14, 16, 19), Color.FromArgb(240, 14, 16, 19), 90),
-            Padding = new Thickness(70, 70, 70, 40),
-            Child = Ui.Stack(new Grid { Children = { _title, _state } }, _sub, new Canvas { Children = { _hover } }, _scrub, new Grid { Children = { _now, _left } }),
+            Padding = new Thickness(70, 70, 70, 34),
+            Child = Ui.Stack(new Grid { Children = { _title, _state } }, _sub, new Canvas { Children = { _hover } }, _scrub, new Grid { Children = { _now, _left } }, _buttons),
         });
+        _buttons.Clicked += () => FocusButtons(true);
+        _about = new OverlayWindow(window, new Border { Background = Ui.Glass, Padding = new Thickness(44, 44, 44, 20), Child = _aboutText });
+        _skipChip = new Chip("", () => SkipMarker(), 26) { Focused = true, Margin = new Thickness(0) };
+        _skipChip.MouseLeftButtonUp += (_, _) => SkipMarker();
+        _skip = new OverlayWindow(window, _skipChip);
         _menu = new OverlayWindow(window, new Border
         {
             Background = Ui.Glass, Padding = new Thickness(36, 36, 36, 20),
@@ -112,6 +130,7 @@ public sealed class Playback
             }
             var e = new VlcEngine(_settings);
             e.Player.Playing += (_, _) => On(() => OnPlaying(e));
+            e.Player.TimeChanged += (_, _) => { if (!_pictured) On(() => _ = OnPicture()); };
             e.Player.Paused += (_, _) => On(() => { _paused = true; Report("paused"); ShowBar(); });
             e.Player.EndReached += (_, _) => On(() => _ = OnEnd());
             e.Player.EncounteredError += (_, _) => On(() => _ = Finish("VLC couldn't play this file."));
@@ -137,12 +156,15 @@ public sealed class Playback
         var run = ++_run;
         _server = server;
         Active = true;
-        _started = _paused = _dragging = false;
+        _started = _paused = _dragging = _onButtons = false;
+        (_spu, _marker, _passed) = (null, null, null);
         _buffering = true;
         _seekTarget = null;
         _item = item;
         _choice = null;
-        _menu.Hide();
+        ClosePanels();
+        _skip.Hide();
+        BuildButtons();
         Displays.KeepAwake(true);
         _tick.Start();
         ShowBar();
@@ -152,6 +174,7 @@ public sealed class Playback
             if (run != _run) return;
             if (full is null || MediaChoice.Best(full) is not { } choice) { await Finish("This title has no playable file."); return; }
             (_item, _choice) = (full, choice);
+            BuildButtons();
             ShowBar();
             await PrepareDisplay(choice);
             var engine = await Engine();
@@ -218,6 +241,19 @@ public sealed class Playback
         ShowBar();
     }
 
+    /// <summary>Time has moved, so there is a picture.</summary>
+    private async Task OnPicture()
+    {
+        if (_pictured || !_started) return;
+        _pictured = true;
+        BuildButtons(); // VLC knows its tracks now.
+        var run = _run;
+        await Task.Delay(FirstPictureMs);
+        if (run == _run && Active) PictureReady?.Invoke();
+    }
+    /// <summary>VLC's clock starts a moment before the first picture is drawn.</summary>
+    internal const int FirstPictureMs = 180;
+
     private async Task OnEnd()
     {
         var item = _item!;
@@ -279,12 +315,13 @@ public sealed class Playback
     private async Task Finish(string? error)
     {
         if (!Active) return;
-        Active = _started = false;
+        Active = _started = _pictured = false;
         _run++;
         _tick.Stop();
         _seek.Stop();
         HideBar();
-        _menu.Hide();
+        ClosePanels();
+        _skip.Hide();
         _host.PointerVisible = true;
         // Stopping waits for VLC's own window thread, so it must not hold up this one.
         if (Player is { } p) await Task.Run(p.Stop);
@@ -329,13 +366,76 @@ public sealed class Playback
             else UpdateBar();
         }
         if (_menu.IsVisible) UpdateInfo();
+        if (_pictured && _subButton is null && SubtitleChoices().Count > 0)
+        {
+            // VLC found the subtitles after the film had started. The focus stays on the same button.
+            BuildButtons();
+            if (_onButtons) _buttons.Focus(_buttons.Index + 1);
+        }
+        FollowMarkers(now);
+    }
+
+    // ---- Intro and credits ----
+
+    /// <summary>Offers to pass over the intro, and at the credits to go on to the next episode. The offer leaves after a while.</summary>
+    private void FollowMarkers(long now)
+    {
+        if (!_started || !_pictured) return;
+        var at = Position;
+        var m = _item?.Marker?.FirstOrDefault(x => at >= x.StartTimeOffset && at < x.EndTimeOffset - 1500 && (x.Type == "intro" || (x.Type == "credits" && IsEpisode)));
+        if (m != _marker)
+        {
+            _marker = m;
+            _markerUntil = now + 12_000;
+            if (m is null) _passed = null;
+        }
+        if (m is null || m == _passed || TracksOpen || now > _markerUntil) { _skip.Hide(); return; }
+        _skipChip.Label = m.Type == "intro" ? "Skip intro  ›" : "Next episode  ›";
+        if (!_skip.IsVisible) PlaceSkip();
+    }
+
+    private void PlaceSkip()
+    {
+        var (s, view) = (_window.UiScale, _window.ViewSize);
+        _skipChip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var (w, h) = (_skipChip.DesiredSize.Width * s, _skipChip.DesiredSize.Height * s);
+        _skip.ShowAt(_window.PointAt(view.Width - w - 70 * s, view.Height - (BarHeight + 30) * s - h), w + 1, h + 1, s);
+    }
+
+    private void SkipMarker()
+    {
+        if (_marker is not { } m) return;
+        _passed = m;
+        _skip.Hide();
+        if (m.Type != "intro") { Jump(1); return; }
+        _seekTarget = m.EndTimeOffset;
+        ApplySeek();
     }
 
     // ---- Remote keys ----
 
     public bool OnNav(Nav key)
     {
+        if (_about.IsVisible)
+        {
+            if (key is Nav.PlayPause or Nav.Play or Nav.Pause) TogglePause();
+            else if (key == Nav.Stop) _ = Stop();
+            else if (!TitleMenus.Read(_aboutText, key)) _about.Hide();
+            return true;
+        }
         if (_menu.IsVisible) return MenuNav(key);
+        if (_onButtons && _bar.IsVisible)
+        {
+            _hideAt = Environment.TickCount64 + 2 * HideAfterMs;
+            switch (key)
+            {
+                case Nav.Up or Nav.Back: FocusButtons(false); ShowBar(); return true;
+                case Nav.Down: return true;
+                case Nav.Left or Nav.Right or Nav.Select: _buttons.OnNav(key); return true;
+            }
+        }
+        if (_skip.IsVisible && key == Nav.Select) { SkipMarker(); return true; }
+        if (_skip.IsVisible && key == Nav.Back) { _passed = _marker; _skip.Hide(); return true; }
         switch (key)
         {
             case Nav.Select or Nav.PlayPause: TogglePause(); break;
@@ -348,7 +448,8 @@ public sealed class Playback
             case Nav.PageUp: Skip(300); break;
             case Nav.PageDown: Skip(-300); break;
             case Nav.Up: ShowBar(); break;
-            case Nav.Down or Nav.Menu: OpenMenu(); break;
+            case Nav.Down: ShowBar(); FocusButtons(true); break;
+            case Nav.Menu: OpenMenu(); break;
             case Nav.Next: Jump(1); break;
             case Nav.Previous: Jump(-1); break;
             case Nav.Back when _bar.IsVisible && _started && !_paused: HideBar(); break;
@@ -377,7 +478,7 @@ public sealed class Playback
     /// <summary>A click on the picture.</summary>
     public void OnClick()
     {
-        if (_menu.IsVisible) _menu.Hide();
+        if (TracksOpen) ClosePanels();
         else TogglePause();
     }
 
@@ -435,6 +536,7 @@ public sealed class Playback
 
     private void HideBar()
     {
+        FocusButtons(false);
         _bar.Hide();
         _hover.Visibility = Visibility.Hidden;
     }
@@ -443,26 +545,28 @@ public sealed class Playback
     public void Reposition()
     {
         if (_bar.IsVisible) PlaceBar();
-        if (_menu.IsVisible) PlaceMenu();
+        if (_menu.IsVisible) PlacePanel(_menu, 640);
+        if (_about.IsVisible) PlacePanel(_about, 860);
+        if (_skip.IsVisible) PlaceSkip();
     }
 
     private void PlaceBar()
     {
         var (s, view) = (_window.UiScale, _window.ViewSize);
-        _bar.ShowAt(_window.PointAt(0, view.Height - 270 * s), view.Width, 270 * s, s);
+        _bar.ShowAt(_window.PointAt(0, view.Height - BarHeight * s), view.Width, BarHeight * s, s);
     }
 
-    private void PlaceMenu()
+    private void PlacePanel(OverlayWindow panel, double width)
     {
         var (s, view) = (_window.UiScale, _window.ViewSize);
-        _menu.ShowAt(_window.PointAt(view.Width - 640 * s, 0), 640 * s, view.Height, s);
+        panel.ShowAt(_window.PointAt(view.Width - width * s, 0), width * s, view.Height, s);
     }
 
     private void ShowBar()
     {
         _hideAt = Environment.TickCount64 + HideAfterMs;
         UpdateBar();
-        if (_menu.IsVisible || !Active) return;
+        if (TracksOpen || !Active) return;
         PlaceBar();
     }
 
@@ -475,16 +579,83 @@ public sealed class Playback
         var (pos, len) = (Position, Length);
         _now.Text = Ui.Time(pos);
         _left.Text = len > 0 ? $"-{Ui.Time(len - pos)}   ·   ends {DateTime.Now.AddMilliseconds(len - pos):t}" : "";
+        if (_pauseButton is not null) _pauseButton.Label = _paused ? "Play" : "Pause";
         _fill.Width = len > 0 ? Math.Clamp((double)pos / len, 0, 1) * _track.ActualWidth : 0;
     }
 
-    public void CloseTracks() => _menu.Hide();
+    public void CloseTracks() => ClosePanels();
 
-    public bool TracksOpen => _menu.IsVisible;
+    private void ClosePanels()
+    {
+        _menu.Hide();
+        _about.Hide();
+    }
+
+    public bool TracksOpen => _menu.IsVisible || _about.IsVisible;
+
+    // ---- Buttons under the timeline ----
+
+    private void BuildButtons()
+    {
+        var index = _buttons.Index;
+        _buttons.Clear();
+        _subButton = null;
+        var subtitles = SubtitleChoices().Count > 0;
+        if (subtitles) _subButton = _buttons.Add(SubtitleLabel, ToggleSubtitles, 21);
+        _pauseButton = _buttons.Add("Pause", () => SetPaused(!_paused), 21);
+        _buttons.Add("Description", OpenAbout, 21);
+        if (_pictured) _buttons.Add(subtitles ? "Audio and subtitles" : "Audio", OpenMenu, 21);
+        _buttons.Add("From the start", StartAgain, 21);
+        if (IsEpisode) _buttons.Add("Next episode", () => Jump(1), 21);
+        _buttons.Focus(index);
+    }
+
+    private void FocusButtons(bool on)
+    {
+        if (on && !_onButtons) _buttons.Focus(0); // Subtitles come first: one press down, one on OK.
+        _buttons.Active = _onButtons = on;
+    }
+
+    // ---- Subtitles in one press ----
+
+    public bool SubtitlesOn => SubtitleChoices().Skip(1).Any(c => c.Current);
+    private string SubtitleLabel => "Subtitles: " + TitleMenus.Short(SubtitleChoices().Skip(1).FirstOrDefault(c => c.Current)?.Label ?? "Off");
+
+    /// <summary>Off, or back to the last ones used. The first time, those in the language of this PC.</summary>
+    public void ToggleSubtitles()
+    {
+        var all = SubtitleChoices();
+        if (all.Count < 2) return;
+        var now = all.Skip(1).FirstOrDefault(c => c.Current);
+        if (now is not null)
+        {
+            _lastSubtitle = now.Label;
+            all[0].Pick();
+        }
+        else
+        {
+            var language = System.Globalization.CultureInfo.CurrentUICulture;
+            var name = (language.IsNeutralCulture ? language : language.Parent).EnglishName;
+            (all.Skip(1).FirstOrDefault(c => c.Label == _lastSubtitle) ?? all[1 + MediaChoice.PreferredSubtitle(all.Skip(1).Select(c => c.Label).ToList(), name)]).Pick();
+        }
+        ShowBar();
+    }
+
+    /// <summary>What the film is about, beside it while it plays on.</summary>
+    public void OpenAbout()
+    {
+        if (_item is not { } item) return;
+        HideBar();
+        ClosePanels();
+        _aboutText.Content = TitleMenus.About(item, 770);
+        _aboutText.ScrollToTop();
+        PlacePanel(_about, 860);
+    }
 
     public void OpenMenu()
     {
         if (!_started || Player is null || _choice is null) return;
+        ClosePanels();
         Fill(_audio, AudioChoices());
         Fill(_subs, SubtitleChoices());
         _audioHead.Visibility = _audio.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -495,7 +666,7 @@ public sealed class Playback
         foreach (var g in _groups) g.Active = g == _groups[0];
         UpdateInfo();
         HideBar();
-        PlaceMenu();
+        PlacePanel(_menu, 640);
     }
 
     private static void Fill(ChipRow row, List<TrackChoice> choices)
@@ -519,7 +690,15 @@ public sealed class Playback
         : Tracks(p.AudioTrackDescription, p.AudioTrack, c.Audio, false, p.SetAudioTrack, s => _server.SelectStreamAsync(c.Part, s.Id, null));
 
     public List<TrackChoice> SubtitleChoices() => !_started || Player is not { } p || _choice is not { } c ? []
-        : Tracks(p.SpuDescription, p.Spu, [.. c.EmbeddedSubtitles, .. c.ExternalSubtitles], true, p.SetSpu, s => _server.SelectStreamAsync(c.Part, null, s.Id));
+        : Tracks(p.SpuDescription, _spu ?? p.Spu, c.Subtitles, true, PickSubtitle, s => _server.SelectStreamAsync(c.Part, null, s.Id));
+
+    private bool PickSubtitle(int id)
+    {
+        _spu = id;
+        var ok = Player?.SetSpu(id) ?? false;
+        if (_subButton is not null) _subButton.Label = SubtitleLabel;
+        return ok;
+    }
 
     /// <summary>Uses Plex's fuller track names when both sides agree on how many tracks there are.</summary>
     private static List<TrackChoice> Tracks(LibVLCSharp.Shared.Structures.TrackDescription[] vlc, int current,
@@ -610,7 +789,7 @@ public sealed class Playback
         using var media = Player?.Media;
         var s = media?.Statistics;
         return $"state={Player?.State} time={Player?.Time} len={Player?.Length} audio={Player?.AudioTrack} spu={Player?.Spu} "
-            + $"shown={s?.DisplayedPictures} lost={s?.LostPictures} bar={_bar.IsVisible} menu={_menu.IsVisible}";
+            + $"shown={s?.DisplayedPictures} lost={s?.LostPictures} bar={_bar.IsVisible} menu={_menu.IsVisible} about={_about.IsVisible} skip={(_skip.IsVisible ? _skipChip.Label : "no")} buttons={(_onButtons ? ((Chip)_buttons.Children[_buttons.Index]).Label : "no")} host={_host.IsVisible}";
     }
 
     /// <summary>For checks: presses the timeline through the same events a mouse raises, and says what is at that point.</summary>
@@ -626,5 +805,5 @@ public sealed class Playback
         return $"timeline under point={hit is not null}, held={held}, target={target}, released={!_dragging}";
     }
 
-    internal IEnumerable<Window> Overlays => new Window[] { _bar, _menu }.Where(w => w.IsVisible);
+    internal IEnumerable<Window> Overlays => new Window[] { _bar, _menu, _about, _skip }.Where(w => w.IsVisible);
 }

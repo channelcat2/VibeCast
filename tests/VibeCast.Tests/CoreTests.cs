@@ -170,4 +170,35 @@ public class CoreTests
         await s.ReportTimelineAsync(new PlexItem { RatingKey = "3", Key = "/library/metadata/3" }, "playing", 1234, 60000);
         Assert.Contains(f.Requests, r => r.Contains("/:/timeline?ratingKey=3") && r.Contains("state=playing&time=1234&duration=60000"));
     }
+
+    [Fact]
+    public async Task Details_carry_the_cast_and_the_intro()
+    {
+        using var f = new FakePlex();
+        var film = await Server(f).GetItemAsync("3");
+        Assert.Equal("Ines Moreau", film!.Director![0].Tag);
+        Assert.Equal("Edith", film.Role![0].Role);
+        var episode = await Server(f).GetItemAsync("6102");
+        Assert.Equal(("intro", 4000L, 20000L), (episode!.Marker![0].Type, episode.Marker[0].StartTimeOffset, episode.Marker[0].EndTimeOffset));
+    }
+
+    [Fact]
+    public async Task Related_titles_leave_out_the_title_itself()
+    {
+        using var f = new FakePlex();
+        var items = await Server(f).GetRelatedAsync("17");
+        Assert.Equal(18, items.Count);
+        Assert.DoesNotContain(items, i => i.RatingKey == "17");
+    }
+
+    [Theory]
+    [InlineData(1, "German (SRT)", "English (SRT)")]
+    [InlineData(1, "English Forced (SRT)", "English (SRT)")]
+    [InlineData(0, "English (SRT)", "English Commentary (SRT)")]
+    [InlineData(0, "German (SRT)", "French Forced (SRT)")]
+    public void Subtitles_turned_on_without_a_choice(int expected, params string[] labels) =>
+        Assert.Equal(expected, MediaChoice.PreferredSubtitle(labels, "English"));
+
+    [Fact]
+    public void No_subtitles_to_turn_on() => Assert.Equal(-1, MediaChoice.PreferredSubtitle([], "English"));
 }

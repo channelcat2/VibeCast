@@ -36,6 +36,16 @@ public sealed partial class VideoHost : HwndHost
             if (GetCursorPos(out var p) && WindowFromPoint(p) == Handle) SetPointer();
         }
     }
+
+    /// <summary>Rounds the corners, in screen pixels. 0 for a plain rectangle.</summary>
+    public int Corner { get; set; }
+
+    protected override void OnWindowPositionChanged(Rect box)
+    {
+        base.OnWindowPositionChanged(box);
+        if (Corner > 0) SetWindowRgn(Handle, CreateRoundRectRgn(0, 0, (int)box.Width + 1, (int)box.Height + 1, Corner * 2, Corner * 2), true);
+    }
+
     private void SetPointer() => SetCursor(_pointer ? LoadCursorW(0, 32512) : 0);
 
     protected override unsafe HandleRef BuildWindowCore(HandleRef parent)
@@ -84,6 +94,8 @@ public sealed partial class VideoHost : HwndHost
     [StructLayout(LayoutKind.Sequential)]
     private struct WndClass { public uint Style; public nint Proc; public int Extra, WndExtra; public nint Instance, Icon, Cursor, Background, Menu, Name; }
     private struct Pixel { public int X, Y; }
+    [DllImport("gdi32")] private static extern nint CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
+    [DllImport("user32")] private static extern int SetWindowRgn(nint hwnd, nint region, bool redraw);
     [DllImport("user32")] private static extern bool GetCursorPos(out Pixel p);
     [DllImport("user32")] private static extern nint WindowFromPoint(Pixel p);
     [DllImport("user32")] private static extern nint SetCursor(nint cursor);
@@ -146,6 +158,9 @@ public sealed partial class VlcEngine : IDisposable
 
     public LibVLC Lib { get; }
     public MediaPlayer Player { get; }
+    /// <summary>A second player for the small silent previews, so they never disturb the settings of the real one.</summary>
+    public MediaPlayer Small => _small ??= new MediaPlayer(Lib) { EnableKeyInput = false, EnableMouseInput = false };
+    private MediaPlayer? _small;
     public string Key { get; }
 
     public static string KeyFor(Settings s) => string.Join('|', Options(s));
@@ -187,6 +202,8 @@ public sealed partial class VlcEngine : IDisposable
 
     public void Dispose()
     {
+        _small?.Stop();
+        _small?.Dispose();
         Player.Stop();
         Player.Dispose();
         Lib.Dispose();

@@ -1,0 +1,297 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using VibeCast.Core;
+
+namespace VibeCast;
+
+/// <summary>The full details of titles, kept for a while. Lists only carry the short version.</summary>
+public sealed class Titles(PlexServer server)
+{
+    private readonly Dictionary<string, (DateTime At, Task<PlexItem?> Item)> _known = [];
+
+    public Task<PlexItem?> Get(string key)
+    {
+        if (_known.TryGetValue(key, out var k) && !k.Item.IsFaulted && !k.Item.IsCanceled && DateTime.UtcNow - k.At < TimeSpan.FromMinutes(10)) return k.Item;
+        if (_known.Count > 300) _known.Clear();
+        var item = server.GetItemAsync(key);
+        _known[key] = (DateTime.UtcNow, item);
+        return item;
+    }
+
+    /// <summary>Something about it changed, such as the chosen subtitles.</summary>
+    public void Forget(string key) => _known.Remove(key);
+}
+
+/// <summary>Shows the title in focus: its artwork behind the page, its description, and after a moment a silent preview.</summary>
+public sealed class Showcase : Canvas
+{
+    public const double WordsHeight = 250;
+    private const double ArtWidth = 1560, ArtHeight = ArtWidth * 9 / 16;
+
+    private readonly IShell _shell;
+    private readonly Image[] _art = [NewArt(), NewArt()];
+    private readonly Grid _box;
+    private readonly TextBlock _title, _meta, _summary;
+    private readonly WrapPanel _badges = new() { Margin = new Thickness(0, 10, 0, 0) };
+    private readonly StackPanel _words;
+    private int _turn, _front;
+    private string? _shown, _artShown;
+
+    /// <param name="top">Where the words start.</param>
+    /// <param name="words">False for a page that has its own description.</param>
+    /// <param name="underBar">The bar is above the page, and the artwork reaches up behind it to the top of the window.</param>
+    public Showcase(IShell shell, double top, bool words = true, bool underBar = false)
+    {
+        _shell = shell;
+        IsHitTestVisible = false;
+        // Shades in the page's own colour, rather than a transparency mask, which would cost a second pass over the screen.
+        _box = new Grid { Width = ArtWidth, Height = ArtHeight, Children = { _art[0], _art[1], Shade(new(0, 0), new(0.6, 0)), Shade(new(0, 1), new(0, 0.45)) } };
+        Children.Add(_box);
+        _title = Ui.Label("", 46, bold: true);
+        _title.TextWrapping = TextWrapping.NoWrap;
+        _meta = Ui.Label("", 22, Ui.Dim).Margin(0, 6, 0, 0);
+        _meta.TextWrapping = TextWrapping.NoWrap;
+        _summary = Ui.Label("", 22).Margin(0, 14, 0, 0);
+        _summary.MaxHeight = 90;
+        _words = Ui.Stack(_title, _meta, _badges, _summary);
+        _words.MaxWidth = 1060;
+        SetLeft(_words, 70);
+        SetTop(_words, top);
+        if (words) Children.Add(_words);
+        SetRight(_box, 0);
+        SetTop(_box, underBar ? -112 : 0);
+    }
+
+    private static Image NewArt() => new() { Stretch = Stretch.UniformToFill, Opacity = 0 };
+
+    private static FrameworkElement Shade(Point from, Point to)
+    {
+        var page = ((SolidColorBrush)Ui.Background).Color;
+        var b = new LinearGradientBrush(page, Color.FromArgb(0, page.R, page.G, page.B), from, to);
+        b.Freeze();
+        return new System.Windows.Shapes.Rectangle { Fill = b, Margin = new Thickness(-1) };
+    }
+
+    public static string Meta(PlexItem i) => string.Join("   ·   ", new[]
+    {
+        i.Type == "episode" ? i.GrandparentTitle is null ? "" : $"{i.GrandparentTitle}, season {i.ParentIndex} episode {i.Index}" : i.Type == "season" ? i.Title : i.Year?.ToString() ?? "",
+        i.LeafCount is > 0 ? $"{i.LeafCount} episodes" : i.Duration > 0 ? Ui.Duration(i.Duration) : "", i.ContentRating ?? "", string.Join(", ", i.Genres.Take(3)),
+    }.Concat(i.Ratings).Where(t => t.Length > 0));
+
+    /// <summary>Follows the focus. <paramref name="preview"/> says where a preview may play, in units of the window. Null shows none.</summary>
+    public async void Show(PlexItem? item, Func<Rect?>? preview)
+    {
+        var turn = ++_turn;
+        _shell.Preview.Stop();
+        if (item is null) return;
+        if (item.RatingKey != _shown)
+        {
+            if (_shown is not null) await Task.Delay(110); // Running along a row costs nothing here.
+            if (turn != _turn) return;
+            _shown = item.RatingKey;
+            _title.Text = item.Type == "episode" ? item.Title : item.DisplayTitle;
+            _meta.Text = Meta(item);
+            _badges.Children.Clear();
+            _summary.Text = "";
+            Ui.Animate(_title, OpacityProperty, 1, 260, 0.2);
+            Ui.Animate(_meta, OpacityProperty, 1, 260, 0);
+            ShowArt(item.Art ?? item.Thumb, turn);
+        }
+        if (!IsVisible) return; // Loaded behind another page. Shown again when this one comes back.
+        PlexItem? full;
+        try { full = await _shell.Titles.Get(item.RatingKey); }
+        catch (Exception e) when (Errors.IsNetwork(e)) { return; }
+        if (turn != _turn || full is null) return;
+        if (_summary.Text != (full.Summary ?? ""))
+        {
+            _meta.Text = Meta(full);
+            _summary.Text = full.Summary ?? "";
+            _badges.Children.Clear();
+            foreach (var b in MediaChoice.Best(full)?.Badges() ?? []) _badges.Children.Add(Ui.Badge(b, 16));
+            Ui.Animate(_summary, OpacityProperty, 1, 260, 0);
+            Ui.Animate(_badges, OpacityProperty, 1, 260, 0);
+        }
+        if (preview is not null) _shell.Preview.Start(full, item.ViewOffset, preview);
+    }
+
+    private async void ShowArt(string? art, int turn)
+    {
+        if (art == _artShown) return;
+        var image = art is null ? null : await _shell.Images.LoadAsync(PlexServer.ImagePath(art, 1920, 1080), 1920, CancellationToken.None);
+        if (turn != _turn) return;
+        _artShown = art;
+        Ui.Animate(_art[_front], OpacityProperty, 0, 500);
+        if (image is null) return;
+        _front = 1 - _front;
+        _art[_front].Source = image;
+        Ui.Animate(_art[_front], OpacityProperty, 0.5, 600);
+    }
+}
+
+/// <summary>Plays a little of a title, small and without sound, over the picture in focus. Plex is not told, so nothing counts as watched.</summary>
+public sealed class Preview(MainWindow window, VideoHost host)
+{
+    private const int WaitMs = 800, PlayMs = 60_000;
+    private VlcEngine? _engine;
+    private Task _stopping = Task.CompletedTask;
+    private Func<Rect?>? _place;
+    private int _turn;
+    private bool _playing, _waiting;
+
+    /// <param name="full">The title with its files, or a series.</param>
+    /// <param name="from">Where the person stopped watching, or 0.</param>
+    public async void Start(PlexItem full, long from, Func<Rect?> place)
+    {
+        Stop();
+        var turn = _turn;
+        if (!window.Settings.Previews) return;
+        await Task.Delay(WaitMs);
+        if (!Wanted()) return;
+        try
+        {
+            if (!full.IsPlayable)
+            {
+                // A series shows the episode that comes next.
+                var episodes = await window.Server.GetEpisodesAsync(full.Type == "season" ? full.ParentRatingKey ?? full.RatingKey : full.RatingKey);
+                var next = episodes.FirstOrDefault(e => !e.IsWatched && e.ParentIndex != 0 && (full.Type != "season" || e.ParentIndex == full.Index)) ?? episodes.FirstOrDefault();
+                if (next is null || !Wanted()) return;
+                full = next;
+            }
+            if (MediaChoice.Best(full) is not { } choice || choice.Hdr == HdrKind.DolbyVisionOnly) return;
+            var engine = await window.Playback.Engine();
+            await _stopping;
+            if (!Wanted()) return;
+            var player = engine.Small;
+            if (_engine != engine)
+            {
+                _engine = engine;
+                player.TimeChanged += (_, _) => { if (_waiting) window.Dispatcher.BeginInvoke(Reveal); };
+            }
+            if (from <= 0) from = full.Duration / 8;
+            using var media = new LibVLCSharp.Shared.Media(engine.Lib, new Uri(window.Server.FileUrl(choice.Part.Key)));
+            media.AddOption(string.Create(System.Globalization.CultureInfo.InvariantCulture, $":start-time={from / 1000.0:0.###}"));
+            foreach (var o in new[] { ":no-audio", ":sub-track=999", ":input-fast-seek", ":network-caching=700" }) media.AddOption(o);
+            _place = place;
+            player.Hwnd = host.Handle;
+            _playing = _waiting = true;
+            player.CropGeometry = "16:9";
+            if (!player.Play(media)) { Stop(); return; }
+            await Task.Delay(PlayMs);
+            if (turn == _turn) Stop();
+        }
+        catch (Exception e) when (Errors.IsNetwork(e) || e is LibVLCSharp.Shared.VLCException) { if (turn == _turn) Stop(); }
+
+        bool Wanted() => turn == _turn && !window.Playback.Active && window.PagesVisible;
+    }
+
+    /// <summary>The first picture is there, so the film takes the place of the artwork.</summary>
+    private async void Reveal()
+    {
+        if (!_waiting || !_playing) return;
+        _waiting = false;
+        var turn = _turn;
+        await Task.Delay(Playback.FirstPictureMs);
+        if (turn != _turn) return;
+        if (!window.PagesVisible || _place?.Invoke() is not { IsEmpty: false } r) { Stop(); return; }
+        (host.Width, host.Height) = (Math.Round(r.Width), Math.Round(r.Height));
+        host.Margin = new Thickness(Math.Round(r.X), Math.Round(r.Y), 0, 0);
+        host.Corner = (int)(10 * window.UiScale * VisualTreeHelper.GetDpi(host).DpiScaleX);
+        host.Visibility = Visibility.Visible;
+    }
+
+    public void Stop()
+    {
+        _turn++;
+        _waiting = false;
+        host.Visibility = Visibility.Hidden;
+        if (!_playing || _engine is not { } engine) return;
+        _playing = false;
+        _stopping = Task.Run(engine.Small.Stop); // Waits for VLC's own threads, so not here.
+    }
+
+    internal string Describe() => $"preview visible={host.IsVisible} at {host.Margin.Left:0},{host.Margin.Top:0} {host.Width:0}x{host.Height:0} playing={_playing} time={(_playing ? _engine?.Small.Time : null)}";
+}
+
+/// <summary>The picture that grows until it fills the window while a film starts behind it, and shrinks back when the film ends.</summary>
+public sealed class Zoom : Grid
+{
+    private const int GrowMs = 420;
+    private readonly Border _black = new() { Background = Brushes.Black };
+    private readonly Image _image = new() { Stretch = Stretch.UniformToFill };
+    private readonly Grid _frame;
+    private readonly ScaleTransform _scale = new();
+    private readonly TranslateTransform _move = new();
+    private int _turn;
+
+    public Zoom()
+    {
+        Visibility = Visibility.Collapsed;
+        _frame = new Grid
+        {
+            ClipToBounds = true, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            RenderTransform = new TransformGroup { Children = { _scale, _move } }, Children = { _image },
+        };
+        Children.Add(_black);
+        Children.Add(_frame);
+        SizeChanged += (_, _) => Fit();
+    }
+
+    // As large as a 16:9 film in this window.
+    private void Fit() => (_frame.Width, _frame.Height) = Full(new Size(ActualWidth, ActualHeight)) is var s ? (s.Width, s.Height) : default;
+    private static Size Full(Size view) => view.Width * 9 > view.Height * 16 ? new(view.Height * 16 / 9, view.Height) : new(view.Width, view.Width * 9 / 16);
+
+    private static Rect FullArea(Size view) => new(new Point((view.Width - Full(view).Width) / 2, (view.Height - Full(view).Height) / 2), Full(view));
+
+    private void To(Rect? area, Size view, int ms, Rect? from = null)
+    {
+        var full = Full(view);
+        (double S, double X, double Y) At(Rect? r) => r is not { } a ? (1, 0, 0)
+            : (a.Width / full.Width, a.X - (view.Width - full.Width) / 2, a.Y - (view.Height - full.Height) / 2);
+        var to = At(area);
+        (double S, double X, double Y)? start = from is null ? null : At(from);
+        Ui.Animate(_scale, ScaleTransform.ScaleXProperty, to.S, ms, start?.S);
+        Ui.Animate(_scale, ScaleTransform.ScaleYProperty, to.S, ms, start?.S);
+        Ui.Animate(_move, TranslateTransform.XProperty, to.X, ms, start?.X);
+        Ui.Animate(_move, TranslateTransform.YProperty, to.Y, ms, start?.Y);
+    }
+
+    /// <summary>Grows from an area of the window, or fades in without one.</summary>
+    public async Task Grow(Rect? from, ImageSource? image, Size view)
+    {
+        _turn++;
+        _image.Source = image;
+        Visibility = Visibility.Visible;
+        Ui.Animate(_black, OpacityProperty, 1, GrowMs, 0);
+        Ui.Animate(_frame, OpacityProperty, 1, from is null ? GrowMs : 1, from is null ? 0 : 1);
+        To(null, view, GrowMs, from ?? FullArea(view));
+        // Steps back a little, so the words over it can be read while the film loads.
+        Ui.Animate(_image, OpacityProperty, 0.55, 900, 1, GrowMs);
+        await Task.Delay(GrowMs + 20);
+    }
+
+    /// <summary>Puts a better picture in place while the film loads.</summary>
+    public void Sharpen(ImageSource image) { if (IsVisible) _image.Source = image; }
+
+    /// <summary>Goes back to an area of the window, or fades out without one.</summary>
+    public async Task Shrink(Rect? to, Size view)
+    {
+        var turn = ++_turn;
+        Visibility = Visibility.Visible;
+        Ui.Animate(_image, OpacityProperty, 1, 1);
+        Ui.Animate(_black, OpacityProperty, 0, 320, 1);
+        if (to is null) Ui.Animate(_frame, OpacityProperty, 0, 320, 1);
+        else To(to, view, 360, FullArea(view));
+        await Task.Delay(380);
+        if (turn == _turn) Clear();
+    }
+
+    public void Hide() => Visibility = Visibility.Collapsed;
+
+    public void Clear()
+    {
+        _turn++;
+        Visibility = Visibility.Collapsed;
+        _image.Source = null;
+    }
+}

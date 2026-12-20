@@ -75,7 +75,12 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
             .ConfigureAwait(false)).Directory ?? [];
 
     public async Task<PlexItem?> GetItemAsync(string ratingKey, CancellationToken ct = default) =>
-        (await Get($"/library/metadata/{E(ratingKey)}", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault();
+        (await Get($"/library/metadata/{E(ratingKey)}?includeMarkers=1", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault();
+
+    /// <summary>Films and series like this one, as the server sees it.</summary>
+    public async Task<List<PlexItem>> GetRelatedAsync(string ratingKey, CancellationToken ct = default) =>
+        (await Get($"/library/metadata/{E(ratingKey)}/related?count=20&excludeFields=summary", ct).ConfigureAwait(false)).Hub?
+            .SelectMany(h => h.Metadata ?? []).Where(i => i.Type is "movie" or "show" && i.RatingKey != ratingKey).DistinctBy(i => i.RatingKey).Take(30).ToList() ?? [];
 
     public async Task<List<PlexItem>> GetEpisodesAsync(string showKey, CancellationToken ct = default) =>
         (await Get($"/library/metadata/{E(showKey)}/allLeaves", ct).ConfigureAwait(false)).Metadata ?? [];

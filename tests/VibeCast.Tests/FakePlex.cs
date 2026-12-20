@@ -103,6 +103,12 @@ public sealed class FakePlex : IDisposable
             if (c.Request.HttpMethod == "PUT") { c.Response.Close(); return; }
             if (_media is not null) { File_(c, _media); return; }
         }
+        if (path.EndsWith("/related"))
+        {
+            var self = int.Parse(path.Split('/')[3]);
+            Container(c, new { Hub = new object[] { new { title = "More Like This", Metadata = Enumerable.Range(40, 18).Select(i => Movie(i)).Append(Movie(self)).ToArray() } } });
+            return;
+        }
         if (path.StartsWith("/library/metadata/") && int.TryParse(path[18..], out var key))
         {
             Container(c, new { Metadata = new[] { key >= 6000 ? Episode((key - 6000) / 100, (key - 6000) % 100) : Movie(key) } });
@@ -119,7 +125,9 @@ public sealed class FakePlex : IDisposable
         thumb = $"/library/metadata/{i}/thumb/1", art = $"/library/metadata/{i}/art/1", duration = 60_000, viewOffset = offset / 100,
         viewCount = i % 5 == 0 ? 1 : 0, contentRating = "PG-13", audienceRating = 5 + i * 7 % 50 / 10.0, audienceRatingImage = "imdb://image.rating",
         rating = i % 3 == 0 ? 9.3 : (double?)null, ratingImage = "rottentomatoes://image.rating.ripe",
-        Genre = new[] { new { tag = i % 2 == 0 ? "Drama" : "Comedy" }, new { tag = "Mystery" } }, Media = Media(),
+        Genre = new[] { new { tag = i % 2 == 0 ? "Drama" : "Comedy" }, new { tag = "Mystery" } }, Media = Media(), tagline = "Every clock tells the same lie.",
+        Director = new[] { new { tag = "Ines Moreau" } },
+        Role = new[] { new { tag = "Clara Vance", role = "Edith" }, new { tag = "Tom Okafor", role = "The harbour master" }, new { tag = "June Park", role = "Nell" } },
     };
 
     private static object[] Media() =>
@@ -152,6 +160,8 @@ public sealed class FakePlex : IDisposable
         ratingKey = $"{6000 + s * 100 + e}", key = $"/library/metadata/{6000 + s * 100 + e}", type = "episode", title = $"Part {e}", index = e, parentIndex = s,
         parentTitle = $"Season {s}", grandparentTitle = "The Long Signal", grandparentRatingKey = "5000", parentRatingKey = $"{5000 + s}",
         thumb = $"/library/metadata/{6000 + s * 100 + e}/thumb/1", grandparentThumb = "/library/metadata/5000/thumb/1",
+        art = "/library/metadata/5000/art/1", summary = "The crew follows the signal inland, and finds a station that was never on any map.",
+        Marker = new[] { new { type = "intro", startTimeOffset = 4_000, endTimeOffset = 20_000 }, new { type = "credits", startTimeOffset = 50_000, endTimeOffset = 60_000 } },
         duration = 60_000, viewOffset = offset / 100, viewCount = s * 10 + e <= 21 ? 1 : 0, Media = Media(),
     };
 

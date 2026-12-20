@@ -20,7 +20,7 @@ public sealed class PopupMenu
 {
     private readonly MainWindow _window;
     private readonly OverlayWindow _overlay;
-    private readonly TextBlock _title = Ui.Label("VibeCast", 30, bold: true).Margin(4, 0, 0, 20);
+    private readonly TextBlock _title = Ui.Label("", 30, bold: true, maxWidth: 420).Margin(4, 0, 0, 20);
     private readonly ChipRow _items = new(true) { HoverFocus = true };
     private readonly ScrollViewer _scroll;
     private readonly Border _panel;
@@ -48,10 +48,11 @@ public sealed class PopupMenu
     /// Opens in the middle, or small at a point in the window. <paramref name="closed"/> runs when the menu closes,
     /// unless the person picked an item that leaves.
     /// </summary>
-    public void Open(Point? at, Action closed, IEnumerable<MenuItem> items)
+    public void Open(Point? at, Action closed, IEnumerable<MenuItem> items, string title = "VibeCast")
     {
         (_at, _closed) = (at, closed);
         var small = at is not null;
+        _title.Text = title;
         _title.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
         _panel.Width = small ? 400 : 500;
         _panel.Padding = small ? new Thickness(12, 12, 12, 8) : new Thickness(34, 30, 34, 24);

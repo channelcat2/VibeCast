@@ -32,6 +32,8 @@ public sealed class Settings
         else if (app == "twitch") SimpleTwitch = on;
         else if (app == "crunchyroll") SimpleCrunchyroll = on;
     }
+    /// <summary>Play a little of the highlighted Plex title, without sound.</summary>
+    public bool Previews { get; set; } = true;
     public bool MatchRefreshRate { get; set; }
     public bool HardwareDecoding { get; set; } = true;
     /// <summary>Quiet sounds while moving through the menus.</summary>
