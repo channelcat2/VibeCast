@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.36
 - The Chromecast remote works sooner after VibeCast restarts, for example for an update
 - To make its buttons work at once then, open Settings > Remotes > Make every button work and replace the helper
 
