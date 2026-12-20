@@ -45,6 +45,18 @@ internal static class Dev
                     case "press": Out(w.Playback.PressTimeline(double.Parse(arg.Split(',')[0]), double.Parse(arg.Split(',')[1]))); break;
                     case "release": w.Playback.EndScrub(); break;
                     case "mouse": MouseAt(w, arg); await Task.Delay(120); break;
+                    case "app": w.SwitchTo(WebApp.All.FirstOrDefault(a => a.Id == arg)); await Task.Delay(300); break;
+                    case "web": Out(w.Web.Describe()); break;
+                    case "js": Out("js " + await w.Web.Evaluate(arg)); break;
+                    case "jsfile": Out("js " + await w.Web.Evaluate(File.ReadAllText(arg))); break;
+                    case "until":
+                        // Waits for the page to reach a state, for at most 20 seconds.
+                        var since = Stopwatch.StartNew();
+                        while (await w.Web.Evaluate($"!!({arg})") != "true" && since.ElapsedMilliseconds < 20000) await Task.Delay(100);
+                        Out($"until {arg}: {since.ElapsedMilliseconds} ms");
+                        break;
+                    case "webkey": w.Web.Press(arg, char.ToUpperInvariant(arg[0]), arg); await Task.Delay(100); break;
+                    case "webshot": await w.Web.Shot(Path.Combine(Settings.Folder, arg)); break;
                     case "mem": Out($"memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
                     case "display":
                         // Writes back the state it read, which checks the call without changing the screen.
@@ -136,7 +148,7 @@ internal static class Dev
 
     private static void Shot(MainWindow w, string file)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.IsOpen ? [w.Escape.Window] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.IsOpen ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())

@@ -25,6 +25,8 @@ public sealed class MainWindow : Window, IShell
     private Rect? _windowRect; // In screen pixels.
     private readonly Grid _root;
     private readonly PopupMenu _escape;
+    private readonly WebHost _web = new();
+    private readonly OnScreenKeyboard _keyboard;
     private CancellationTokenSource _connecting = new();
 
     public Settings Settings { get; } = Settings.Load();
@@ -33,6 +35,8 @@ public sealed class MainWindow : Window, IShell
     public double UiScale => _scale.ScaleX;
     internal Playback Playback => _playback;
     internal PopupMenu Escape => _escape;
+    internal WebHost Web => _web;
+    internal OnScreenKeyboard WebKeyboard => _keyboard;
     public bool Fullscreen { get; private set; }
     /// <summary>The area inside the window frame.</summary>
     public Size ViewSize => new(_root.ActualWidth, _root.ActualHeight);
@@ -61,11 +65,16 @@ public sealed class MainWindow : Window, IShell
         Grid.SetRow(_pages, 1);
         _ui.Children.Add(_pages);
         _ui.LayoutTransform = _scale;
-        Content = _root = new Grid { Children = { _video, _ui } };
+        Content = _root = new Grid { Children = { _video, _ui, _web } };
 
         _playback = new Playback(this, _video, Settings);
         _playback.Finished += OnFinished;
         _escape = new PopupMenu(this);
+        _keyboard = new OnScreenKeyboard(this, _web);
+        _keyboard.Closed += _web.FocusPage;
+        _web.KeyboardWanted += label => { if (_escape.IsOpen) return; Keyboard.Focus(this); _keyboard.Open(label); };
+        _web.BackAtStart += OpenEscape;
+        _web.Failed += why => { ShowPlex(); Open(new MessageScreen("Can't open this app", why, ("OK", Back))); };
         _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
         _video.DoubleClicked += ToggleFullscreen;
         _video.RightClicked += OpenContext;
@@ -88,7 +97,7 @@ public sealed class MainWindow : Window, IShell
             SetWindowPos(Handle, 0, d.X, d.Y, d.Width / 2, d.Height / 2, 0x14); // Onto the chosen display first.
             ApplyMode(Settings.Fullscreen);
         };
-        Activated += (_, _) => Keyboard.Focus(this);
+        Activated += (_, _) => { if (_web.Active && !_escape.IsOpen && !_keyboard.IsOpen) _web.FocusPage(); else Keyboard.Focus(this); };
         Loaded += (_, _) =>
         {
             Playback.RestoreHdr(Settings); // Left on only if the last run was cut short.
@@ -102,7 +111,10 @@ public sealed class MainWindow : Window, IShell
             Settings.Save();
             e.Cancel = true;
             _closing = true;
+            _keyboard.Close();
             Hide();
+            _web.Shutdown();
+            Playback.RestoreHdr(Settings);
             await _playback.Shutdown();
             Close();
         };
@@ -170,6 +182,7 @@ public sealed class MainWindow : Window, IShell
         if (!IsLoaded || WindowState == WindowState.Minimized) return;
         _playback.Reposition();
         _escape.Reposition();
+        _keyboard.Reposition();
     }
 
     /// <summary>A point in the window as a place for another window.</summary>
@@ -194,13 +207,26 @@ public sealed class MainWindow : Window, IShell
             [
                 new("Resume", () => _playback.SetPaused(false)),
                 new("Audio and subtitles", _playback.OpenMenu),
+                SwitchItem,
                 ModeItem,
                 new("Stop watching", () => _ = _playback.Stop(), Then.Leave),
                 new("Exit PlexTV", Close, Then.Leave),
             ]);
             return;
         }
-        var items = new List<MenuItem> { new("Continue", () => { }) };
+        if (_web.App is { } app)
+        {
+            _keyboard.Close();
+            _web.SetPaused(true);
+            Keyboard.Focus(this);
+            var list = new List<MenuItem> { new("Resume", () => { }), SwitchItem, new($"{app.Name} home", _web.GoHome), new("Reload the page", _web.Reload) };
+            if (HdrItem is { } hdr) list.Add(hdr);
+            list.Add(ModeItem);
+            list.Add(new("Exit PlexTV", Close, Then.Leave));
+            _escape.Open(null, ResumeWeb, list);
+            return;
+        }
+        var items = new List<MenuItem> { new("Continue", () => { }), SwitchItem };
         if (_bar.Children.Count > 0 && _connected)
         {
             items.Add(new("Home", ((Chip)_bar.Children[0]).Activate));
@@ -212,6 +238,68 @@ public sealed class MainWindow : Window, IShell
     }
 
     private MenuItem ModeItem => new(Fullscreen ? "Switch to a window" : "Switch to full screen", ToggleFullscreen);
+
+    private void ResumeWeb()
+    {
+        _web.SetPaused(false);
+        _web.FocusPage();
+    }
+
+    // ---- Switching apps ----
+
+    private MenuItem SwitchItem => new("Switch app  ›", () =>
+    {
+        var now = _web.App;
+        var items = new List<MenuItem> { new("Plex", () => SwitchTo(null), Then.Leave, now is null) };
+        items.AddRange(WebApp.All.Select(a => new MenuItem(a.Name, () => SwitchTo(a), a == now ? Then.Close : Then.Leave, a == now)));
+        // The list took the place of a menu that had paused something. Closing it without a choice goes on.
+        var film = _playback.Active;
+        _escape.Open(null, () => { if (film) _playback.SetPaused(false); else if (_web.Active) ResumeWeb(); }, items);
+    }, Then.Open);
+
+    /// <summary>Goes to a service, or to Plex with null. Whatever is playing stops or pauses first.</summary>
+    internal async void SwitchTo(WebApp? app)
+    {
+        _escape.Close();
+        _keyboard.Close();
+        if (app == _web.App)
+        {
+            if (_playback.Active) _playback.SetPaused(false);
+            return;
+        }
+        if (_playback.Active) await _playback.Stop();
+        if (_closing) return;
+        if (app is null) { ShowPlex(); return; }
+        _ui.Visibility = Visibility.Collapsed;
+        Cursor = null;
+        _web.Open(app);
+    }
+
+    private void ShowPlex()
+    {
+        _keyboard.Close();
+        _web.Leave();
+        Playback.RestoreHdr(Settings);
+        _ui.Visibility = Visibility.Visible;
+        Keyboard.Focus(this);
+        if (_stack.Count > 0) _stack.Peek().OnShown();
+    }
+
+    /// <summary>Websites only offer HDR while Windows has it on, and cannot turn it on themselves.</summary>
+    private MenuItem? HdrItem
+    {
+        get
+        {
+            if (Settings.HdrToRestore is not null) return new("Turn HDR off", () => Playback.RestoreHdr(Settings));
+            var device = Display.Device;
+            return Displays.GetHdr(device) is not { Supported: true, On: false } ? null : new("Turn HDR on", () =>
+            {
+                Settings.HdrToRestore = device;
+                Settings.Save();
+                Displays.SetHdr(device, true);
+            });
+        }
+    }
 
     // ---- Right-click menu ----
 
@@ -303,7 +391,7 @@ public sealed class MainWindow : Window, IShell
     }
 
     private void Problem(string title, string detail) => ShowRoot(new MessageScreen(title, detail,
-        ("Try again", Connect), ("Sign out", SignOut), ("Exit", Close)));
+        ("Try again", Connect), ("Other apps", () => Open(new AppsScreen(this, SwitchTo))), ("Sign out", SignOut), ("Exit", Close)));
 
     public void SignOut()
     {
@@ -323,6 +411,7 @@ public sealed class MainWindow : Window, IShell
 
         _bar.Clear();
         AddTab("Home", () => new HomeScreen(this));
+        AddTab("Apps", () => new AppsScreen(this, SwitchTo));
         foreach (var l in libraries) AddTab(l.Title, () => new LibraryScreen(this, l));
         AddTab("Settings", () => new SettingsScreen(this));
         _bar.Add("Exit", Close, 22);
@@ -426,11 +515,19 @@ public sealed class MainWindow : Window, IShell
         if (key == Nav.Escape)
         {
             if (_escape.IsOpen) _escape.Close();
+            else if (_keyboard.IsOpen) _keyboard.Close();
             else if (_playback.TracksOpen) _playback.OnNav(Nav.Back);
             else OpenEscape();
             return;
         }
         if (_escape.IsOpen) { _escape.OnNav(key); return; }
+        if (_keyboard.IsOpen) { _keyboard.OnNav(key); return; }
+        if (_web.Active)
+        {
+            if (key == Nav.Menu) OpenEscape();
+            else _web.OnNav(key);
+            return;
+        }
         if (_playback.Active) { _playback.OnNav(key); return; }
         Cursor = Cursors.None;
         if (_barFocused)
@@ -446,6 +543,15 @@ public sealed class MainWindow : Window, IShell
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D1 and <= Key.D5)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) SwitchTo(e.Key == Key.D1 ? null : WebApp.All[e.Key - Key.D2]);
+            return;
+        }
+        // The page handles its own keys. Its script turns arrows, OK and Back into moves.
+        if (_web.Active && !_escape.IsOpen && !_keyboard.IsOpen && e.Key is not (Key.Escape or Key.Apps or Key.F1 or Key.F11)
+            && !(e.Key == Key.System && e.SystemKey == Key.Enter)) return;
         Nav? nav = e.Key switch
         {
             Key.Up => Nav.Up, Key.Down => Nav.Down, Key.Left => Nav.Left, Key.Right => Nav.Right,
@@ -465,11 +571,19 @@ public sealed class MainWindow : Window, IShell
             e.Handled = true;
             if (!e.IsRepeat) ToggleFullscreen();
         }
-        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_escape.IsOpen && _stack.Count > 0)
+        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_web.Active && !_escape.IsOpen && _stack.Count > 0)
         {
             e.Handled = true;
             _stack.Peek().OnLetter((char)('A' + (e.Key - Key.A)));
         }
+    }
+
+    /// <summary>Typing on a real keyboard while the on-screen one is open goes to the page too.</summary>
+    protected override void OnPreviewTextInput(TextCompositionEventArgs e)
+    {
+        if (!_keyboard.IsOpen || e.Text.Length == 0 || char.IsControl(e.Text[0])) return;
+        e.Handled = true;
+        _web.Type(e.Text);
     }
 
     protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)

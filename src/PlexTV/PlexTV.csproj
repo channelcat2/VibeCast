@@ -16,7 +16,9 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="LibVLCSharp" Version="3.10.2" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
+    <EmbeddedResource Include="remote.js" LogicalName="remote.js" />
     <ProjectReference Include="..\PlexTV.Core\PlexTV.Core.csproj" />
   </ItemGroup>
 </Project>
