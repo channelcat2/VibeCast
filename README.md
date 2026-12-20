@@ -81,7 +81,7 @@ The YouTube, Netflix, Input and Power buttons can be set to something else on th
 
 Hold the microphone button and say a title, "cats on YouTube", "open Netflix", "pause" or "go home". A title is searched in the app you are in, or in Plex from the home page. OpenAI's Whisper turns the words into text on the PC itself, so nothing you say is sent anywhere. It understands English and is downloaded once (190 MB).
 
-With some Bluetooth adapters and versions of the remote, Windows drops the presses of ordinary buttons. VibeCast also listens to a second channel that repeats them, which helps on some PCs but not on all.
+With some Bluetooth adapters and versions of the remote, Windows drops the presses of ordinary buttons. The microphone still works then. A remote that was set up to control a TV sends volume, mute, power and input in another way, which VibeCast reads too.
 
 ### The TV's own remote (HDMI-CEC)
 

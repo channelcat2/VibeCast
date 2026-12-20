@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Volume, mute, power and input now work on a Chromecast remote that was set up to control a TV
 
 ## 0.1.27
 - A YouTube video no longer skips back a little when you open it from its preview

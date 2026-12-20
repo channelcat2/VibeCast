@@ -48,4 +48,21 @@ public static class RemoteButtons
         else if (report.Length == 2 || (report.Length == 3 && report[2] == 0)) button = FromUsage(report[0] | report[1] << 8);
         return button is not null;
     }
+
+    /// <summary>
+    /// Reads a message of Google's own key service. A remote that was set up to control a TV sends its volume, mute, power and input buttons only there:
+    /// 0 for down or 1 for up, a zero, and Android's number for the key.
+    /// </summary>
+    public static bool TryReadTvKey(ReadOnlySpan<byte> message, out RemoteButton? button)
+    {
+        button = null;
+        if (message.Length != 3 || message[0] > 1 || message[1] != 0) return false;
+        RemoteButton? key = message[2] switch
+        {
+            0x18 => RemoteButton.VolumeUp, 0x19 => RemoteButton.VolumeDown, 0x1A => RemoteButton.Power, 0xA4 => RemoteButton.Mute, 0xB2 => RemoteButton.Input, _ => null,
+        };
+        if (key is null) return false;
+        if (message[0] == 0) button = key;
+        return true;
+    }
 }

@@ -34,7 +34,7 @@ public sealed record NearbyRemote(ulong Address, BluetoothAddressType Kind, stri
 /// <summary>
 /// Google's Bluetooth remotes, such as the one that comes with a Chromecast. Finds and pairs them, and passes on their buttons and microphone.
 /// Windows pairs such a remote as an input device but knows few of its buttons, and some versions of the remote send reports that Windows drops.
-/// So buttons are read in two ways: as raw input, and from a service of Google's own that repeats them.
+/// So buttons are read in two ways: as raw input, and from a service of Google's own, where a remote that controls a TV sends its volume, mute, power and input.
 /// Everything happens on the thread that made this.
 /// </summary>
 public sealed partial class Remotes
@@ -236,7 +236,6 @@ public sealed partial class Remotes
     private void Report(Link link, RemoteButton? button, bool fromWindows)
     {
         if (fromWindows) link.WindowsDelivers = true;
-        else if (link.WindowsDelivers) return; // The same press a second time.
         if (button is not null && !link.Remote.Pressed) { link.Remote.Pressed = true; Changed?.Invoke(); }
         if (button == link.Held) return;
         if (link.Held is { } old) Button?.Invoke(old, false, fromWindows && WindowsKnows(old));
@@ -435,7 +434,7 @@ public sealed partial class Remotes
                 _services.Add(service);
                 foreach (var c in (await service.GetCharacteristicsAsync(mode)).Characteristics)
                     if (c.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify))
-                        await Listen(c, b => { if (RemoteButtons.TryRead(b, out var button)) _owner.Report(this, button, false); });
+                        await Listen(c, b => { if (RemoteButtons.TryReadTvKey(b, out var button)) _owner.Report(this, button, false); });
             }
 
             var power = await _device.GetGattServicesForUuidAsync(GattServiceUuids.Battery, mode);

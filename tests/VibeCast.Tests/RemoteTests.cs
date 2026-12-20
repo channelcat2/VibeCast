@@ -28,6 +28,26 @@ public class RemoteTests
     [Theory]
     [InlineData("")] [InlineData("10")] [InlineData("FF")] [InlineData("FFFF")] [InlineData("03000100")] [InlineData("0300000000000001")]
     public void Anything_else_is_left_alone(string report) => Assert.False(RemoteButtons.TryRead(Convert.FromHexString(report), out _));
+
+    [Theory]
+    [InlineData("000018", RemoteButton.VolumeUp)]
+    [InlineData("000019", RemoteButton.VolumeDown)]
+    [InlineData("00001A", RemoteButton.Power)]
+    [InlineData("0000A4", RemoteButton.Mute)]
+    [InlineData("0000B2", RemoteButton.Input)]
+    [InlineData("010018", null)]
+    public void Buttons_for_a_tv_come_from_the_key_service(string message, RemoteButton? expected)
+    {
+        Assert.True(RemoteButtons.TryReadTvKey(Convert.FromHexString(message), out var b));
+        Assert.Equal(expected, b);
+    }
+
+    [Theory]
+    [InlineData("000000")]
+    [InlineData("020018")]
+    [InlineData("000118")]
+    [InlineData("18")]
+    public void Other_messages_of_the_key_service_are_left_alone(string message) => Assert.False(RemoteButtons.TryReadTvKey(Convert.FromHexString(message), out _));
 }
 
 public class RemoteVoiceTests
