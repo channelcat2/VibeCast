@@ -30,7 +30,7 @@ To come back, choose **VibeCast home** in the Esc menu, press Ctrl+0, or keep pr
 
 The title in focus opens into a wide picture, with its artwork behind the page and its ratings, quality and description above. Rest on it and a little of it plays there without sound. Plex is not told about that, so nothing counts as watched. **Settings > Previews** turns it off.
 
-Press OK and the picture grows until it fills the screen, and the film carries on from there. When you stop, it shrinks back into its place. A film has its own page first, with the cast, subtitles and audio to choose beforehand, and similar titles. A series opens on the next episode you have not seen, and "About the series" holds its description.
+Press OK and the picture grows until it fills the screen, and the film fades in over it. If a preview was running, it keeps running while it grows. When you stop, the sound goes at once and the film keeps moving while it shrinks back into its place. A film has its own page first, with the cast, subtitles and audio to choose beforehand, and similar titles. A series opens on the next episode you have not seen, and "About the series" holds its description.
 
 The Menu button, or a right-click, offers more for the title in focus: play from the start, subtitles, audio, and marking it watched.
 
@@ -116,7 +116,7 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 ## How it is built
 
 - `src/VibeCast.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
-- `src/VibeCast`: the WPF app. `Launcher` is the home page, `Sounds` makes the menu sounds, `PlexPages` has the Plex pages, `Showcase` the artwork, previews and zoom, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote. For YouTube, `youtube.js` is the browsing screen and `watch.js` the one over a playing video. `tv.js` is the same for the other services, and `twitch.js` and `crunchyroll.js` say what is on it.
+- `src/VibeCast`: the WPF app. `Launcher` is the home page, `Sounds` makes the menu sounds, `PlexPages` has the Plex pages, `Showcase` the artwork, previews and zoom, `Glide` moves and fades running video as a layer of its own, `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote. For YouTube, `youtube.js` is the browsing screen and `watch.js` the one over a playing video. `tv.js` is the same for the other services, and `twitch.js` and `crunchyroll.js` say what is on it.
 - `src/VibeCast/Updates.cs`: finds, downloads and hands over new versions. `UpdateNotice` is the card that offers them.
 - `src/VibeCast.Updating`: the progress screen during an update, a small program of its own, because VibeCast is being replaced meanwhile. `Curtain.cs` opens and closes it.
 - `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server.

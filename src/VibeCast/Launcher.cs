@@ -193,6 +193,24 @@ public sealed class Launcher : Grid
         Reload();
     }
 
+    /// <summary>Shows the page as it was left, for a film that shrinks back into it.</summary>
+    public void Return()
+    {
+        _leaving = false;
+        _touched = DateTime.UtcNow;
+        EndSplash();
+        BeginAnimation(OpacityProperty, null);
+        Opacity = _content.Opacity = 1;
+        IsHitTestVisible = true;
+        Visibility = Visibility.Visible;
+        Tick();
+        _tick.Start();
+    }
+
+    /// <summary>The picture in focus, when that is a film to go on watching.</summary>
+    public (Rect Area, ImageSource? Image)? Picture =>
+        _area == Area.Rows && _board is { Selected: { } item } && _resume.Contains(item) && TitleMenus.InWindow(_board, _board.FocusArea) is { } r ? (r, _board.FocusImage) : null;
+
     /// <summary>Hides the page at once.</summary>
     public void Hide()
     {
@@ -336,7 +354,7 @@ public sealed class Launcher : Grid
         Paint(0);
     }
 
-    private async void Reload()
+    public async void Reload()
     {
         if (_board is not { } board || !IsVisible) return;
         var turn = ++_loadTurn;

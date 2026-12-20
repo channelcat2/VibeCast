@@ -111,7 +111,8 @@ public sealed class MainWindow : Window, IShell
 
         _playback = new Playback(this, _video, Settings);
         _playback.Finished += OnFinished;
-        _playback.PictureReady += () => { _video.Visibility = Visibility.Visible; _zoom.Hide(); };
+        _playback.PictureReady += ShowFilm;
+        _playback.Leaving = LeaveFilm;
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active);
         _brought = Brought();
@@ -137,6 +138,7 @@ public sealed class MainWindow : Window, IShell
         // Everything is laid out for a screen 1080 units high, then scaled. Wide screens get more columns, not bigger ones.
         _root.SizeChanged += (_, e) =>
         {
+            Uncover();
             _scale.ScaleX = _scale.ScaleY = Math.Max(0.2, e.NewSize.Height / 1080);
             Preview.Stop(); // Its place has moved.
             Reposition();
@@ -201,6 +203,7 @@ public sealed class MainWindow : Window, IShell
         var covered = _web.Active || _playback.Active;
         if (_escape.IsOpen) _escape.Window.Hide();
         Preview.Stop();
+        Uncover();
         _web.Leave();
         _playback.Leave();
         _video.Visibility = Visibility.Hidden;
@@ -429,7 +432,7 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         var turn = ++_turn;
-        await _playback.Stop();
+        await _playback.Stop(!_atHome);
         if (_closing || turn != _turn) return;
         var fromHome = _atHome;
         _atHome = false;
@@ -489,7 +492,7 @@ public sealed class MainWindow : Window, IShell
         _keyboard.Close();
         if (_atHome && !_playback.Active) return;
         var turn = ++_turn;
-        await _playback.Stop();
+        await _playback.Stop(!_atHome);
         if (_closing || turn != _turn || _atHome) return; // A film started from the home page has already gone back to it.
         _atHome = true;
         _homeDepth = 0;
@@ -762,11 +765,25 @@ public sealed class MainWindow : Window, IShell
 
     public async void Play(PlexItem item, bool fromStart = false)
     {
-        if (_playback.Active || _playback.Ending) return;
+        if (_playback.Active || _starting) return;
+        _starting = true;
+        while (_playback.Ending) await Task.Delay(15);
+        if (_playback.Active || _closing) { _starting = false; return; }
         Sounds.Stop();
-        Preview.Stop();
-        var picture = _atHome || _stack.Count == 0 ? null : _stack.Peek().Picture;
+        var picture = PictureInFocus;
+        _root.UpdateLayout();
+        Uncover();
+        if (!Preview.Lift(Handle, ViewSize, Dpi, Zoom.GrowMs))
+        {
+            Preview.Stop();
+            if (picture is { Image: { } image, Area: { IsEmpty: false } area }) _cover = ArtCover.Over(Handle, ViewSize, Dpi, image, area, 10 * UiScale);
+            if (_cover is not null) await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded); // It is drawn before it moves.
+        }
+        _starting = false;
+        if (_closing) return;
+        _zoom.Corner = 10 * UiScale;
         var grown = _zoom.Grow(picture?.Area, picture?.Image, ViewSize);
+        _cover?.Grow(Zoom.GrowMs);
         SharpenZoom(item);
         var playing = _playback.Play(Server, item, fromStart);
         await grown;
@@ -778,17 +795,105 @@ public sealed class MainWindow : Window, IShell
         await playing;
     }
 
+    private bool _starting;
+    private TaskCompletionSource? _cut;
+    private bool _left;
+    private double Dpi => VisualTreeHelper.GetDpi(this).DpiScaleX;
+    private (Rect Area, ImageSource? Image)? PictureInFocus => _atHome ? _home.Picture : _stack.Count == 0 ? null : _stack.Peek().Picture;
+
+    private ArtCover? _cover;
+    private void Uncover() { _cover?.Dispose(); _cover = null; }
+
+    /// <summary>The film has a picture. Whatever filled the window while it loaded fades away over it, and the film itself is left alone.</summary>
+    private async void ShowFilm()
+    {
+        const int ms = 380, settle = 140; // VLC's window is empty for a few frames after it is shown.
+        if (Preview.Lifted)
+        {
+            _video.Visibility = Visibility.Visible;
+            _zoom.Hide();
+            await Task.Delay(settle);
+            await Preview.Yield(ms);
+            return;
+        }
+        _video.Visibility = Visibility.Visible;
+        _zoom.Hide();
+        if (_cover is not { } cover) return;
+        await Task.Delay(settle);
+        cover.Fade(ms);
+        await Task.Delay(ms + 30);
+        if (_cover == cover) Uncover();
+    }
+
+    /// <summary>The film shrinks, still running, into the picture it came from.</summary>
+    private async Task LeaveFilm()
+    {
+        _left = false;
+        if (_closing || WindowState == WindowState.Minimized || !_video.IsVisible) return;
+        _escape.Close();
+        Preview.Stop();
+        Uncover();
+        var (w, h) = (ViewSize.Width * Dpi, ViewSize.Height * Dpi);
+        var all = new Rect(0, 0, w, h);
+        var full = new Glide.Look(all, all, 0, 1);
+        using var glide = Glide.Take(Handle, _video.Handle, full);
+        if (glide is null) return;
+        Cursor = null;
+        if (Settings.HdrToRestore is not null)
+        {
+            // The pages wait until the screen is out of HDR. The film goes out softly, and its artwork brings the page back.
+            glide.Move(full, full with { Opacity = 0 }, 260);
+            await Task.Delay(280);
+            ShowWindow(_video.Handle, 0);
+            _video.Visibility = Visibility.Hidden;
+            return;
+        }
+        _left = true;
+        _zoom.Clear();
+        if (_atHome) _home.Return(); else _ui.Visibility = Visibility.Visible;
+        _root.UpdateLayout();
+        var cut = _cut = new TaskCompletionSource();
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); // The page is drawn before it comes into view.
+        if (PictureInFocus?.Area is { IsEmpty: false } to)
+        {
+            to.Scale(Dpi, Dpi);
+            glide.Move(full, Glide.In(to, new(w, h), _playback.Shape, 10 * UiScale * Dpi), 460);
+            glide.Fade(1, 0, 200, 380);
+            await Task.WhenAny(Task.Delay(600), cut.Task);
+        }
+        else
+        {
+            var small = all;
+            small.Inflate(-w * 0.04, -h * 0.04);
+            glide.Move(full, new(small, small, 10 * UiScale * Dpi, 0), 320);
+            await Task.WhenAny(Task.Delay(340), cut.Task);
+        }
+        _cut = null;
+        ShowWindow(_video.Handle, 0); // Before it is given back, or it would flash.
+        _video.Visibility = Visibility.Hidden;
+    }
+    [DllImport("user32")] private static extern bool ShowWindow(nint hwnd, int how);
+
     /// <summary>The picture in the rows is small. Swaps in a larger one while the film loads.</summary>
     private async void SharpenZoom(PlexItem item)
     {
         if ((item.Type == "episode" ? item.Thumb ?? item.Art : item.Art) is not { } art) return;
-        if (await Images.LoadAsync(PlexServer.ImagePath(art, 1920, 1080), 1920, CancellationToken.None) is { } image && _playback.Active) _zoom.Sharpen(image);
+        if (await Images.LoadAsync(PlexServer.ImagePath(art, 1920, 1080), 1920, CancellationToken.None) is { } image && _playback.Active) { _zoom.Sharpen(image); _cover?.Sharpen(image); }
     }
 
     private void OnFinished(string? error)
     {
         if (_closing) return;
+        var left = _left;
+        _left = false;
+        if (left)
+        {
+            if (_atHome) _home.Reload(); else if (_ui.IsVisible) _stack.Peek().OnShown();
+            return;
+        }
         _escape.Close();
+        Preview.Stop();
+        Uncover();
         _video.Visibility = Visibility.Hidden;
         Cursor = null;
         if (_atHome)
@@ -817,7 +922,11 @@ public sealed class MainWindow : Window, IShell
         _lastInput = Environment.TickCount64;
         if (_closing) return;
         if (_opening.Arriving) { _opening.Skip(); return; }
-        if (_playback.Ending) return; // Nothing is on the screen that a key could be meant for.
+        if (_playback.Ending)
+        {
+            _cut?.TrySetResult();
+            if (!_left) return; // Nothing is on the screen that a key could be meant for.
+        }
         var inMenu = _escape.IsOpen || _keyboard.IsOpen || (!_web.Active && !_home.Covering);
         if (inMenu && key == Nav.Select) Sounds.Play(Cue.Select);
         else if (key == Nav.Escape || (inMenu && key == Nav.Back)) Sounds.Play(Cue.Back);

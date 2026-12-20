@@ -170,6 +170,20 @@ internal static class Dev
                         Out($"{parts[0]} {w.Home.Timing}, uncovered at {opened.ElapsedMilliseconds} ms, {gaps.Count} frames, longest gaps "
                             + string.Join(", ", gaps.OrderByDescending(g => g.Gap).Take(4).Select(g => $"{g.Gap:0} ms at {g.At:0}")));
                         break;
+                    case "film":
+                        // film:Select,900 presses a key and photographs the main window for so many milliseconds, from another thread so as not to disturb it.
+                        // film:ready,900 starts at the film's first picture instead.
+                        var (when, span) = (arg.Split(',')[0], int.Parse(arg.Split(',')[1]));
+                        if (when == "ready")
+                        {
+                            var ready = new TaskCompletionSource();
+                            w.Playback.PictureReady += () => ready.TrySetResult();
+                            await ready.Task;
+                        }
+                        var filming = Film(new WindowInteropHelper(w).Handle, (int)w.ViewSize.Width, (int)w.ViewSize.Height, $"{arg.Split(',').ElementAtOrDefault(2)}{when}", span);
+                        if (when != "ready") w.Dispatch(Enum.Parse<Nav>(when));
+                        await filming;
+                        break;
                     case "opening":
                     case "closing":
                         // closing:100,300 closes and takes pictures after so many milliseconds. opening: only takes them.
@@ -179,7 +193,7 @@ internal static class Dev
                         {
                             await Task.Delay(Math.Max(0, at - (int)clock.ElapsedMilliseconds));
                             Out($"{name} {clock.ElapsedMilliseconds} ms {w.Opening.Describe()}");
-                            Shot(w, $"{name}{at}.png");
+                            Shot(w, $"{name}{at:0000}.png");
                         }
                         break;
                     case "quit": w.Close(); return;
@@ -267,6 +281,32 @@ internal static class Dev
         using var f = File.Create(Path.Combine(Settings.Folder, file));
         png.Save(f);
     }
+
+    private static Task Film(nint hwnd, int cx, int cy, string name, int span) => Task.Run(() =>
+    {
+        var clock = Stopwatch.StartNew();
+        var shots = new List<(long At, nint Picture)>();
+        var screen = GetDC(0);
+        var dc = CreateCompatibleDC(screen);
+        while (clock.ElapsedMilliseconds < span)
+        {
+            var bmp = CreateCompatibleBitmap(screen, cx, cy);
+            var old = SelectObject(dc, bmp);
+            PrintWindow(hwnd, dc, 3);
+            SelectObject(dc, old);
+            shots.Add((clock.ElapsedMilliseconds, bmp));
+            Thread.Sleep(8);
+        }
+        DeleteDC(dc);
+        ReleaseDC(0, screen);
+        foreach (var (at, bmp) in shots)
+        {
+            var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(Imaging.CreateBitmapSourceFromHBitmap(bmp, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions())) } };
+            using (var f = File.Create(Path.Combine(Settings.Folder, $"{name}{at}.png"))) png.Save(f);
+            DeleteObject(bmp);
+        }
+        Out($"{name}: {shots.Count} pictures in {shots[^1].At} ms");
+    });
 
     // Asks the window to draw itself, video included, so nothing else on the desktop is captured.
     private static BitmapSource Capture(Window win)

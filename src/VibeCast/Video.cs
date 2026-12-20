@@ -38,7 +38,17 @@ public sealed partial class VideoHost : HwndHost
     }
 
     /// <summary>Rounds the corners, in screen pixels. 0 for a plain rectangle.</summary>
-    public int Corner { get; set; }
+    public int Corner
+    {
+        get => _corner;
+        set
+        {
+            if (_corner == value) return;
+            _corner = value;
+            if (value == 0) SetWindowRgn(Handle, 0, true);
+        }
+    }
+    private int _corner;
 
     protected override void OnWindowPositionChanged(Rect box)
     {
@@ -143,8 +153,19 @@ public sealed class OverlayWindow : Window
         (_scale.ScaleX, _scale.ScaleY) = (scale, scale);
         (Left, Top, Width, Height) = (topLeft.X, topLeft.Y, width, height);
         Owner ??= _main; // Only allowed once the main window is on screen.
-        if (!IsVisible) Show();
+        if (IsVisible) return;
+        if (Content is UIElement content)
+        {
+            content.BeginAnimation(OpacityProperty, null);
+            content.Opacity = 0; // Its first picture is an empty one.
+            Ui.Animate(content, OpacityProperty, 1, 220, 0, AppearAfter);
+            AppearAfter = 0;
+        }
+        Show();
     }
+
+    /// <summary>How long it waits, in milliseconds, before it fades in the next time it is shown.</summary>
+    public int AppearAfter { get; set; }
 
     [DllImport("user32")] private static extern nint GetWindowLongPtrW(nint hwnd, int index);
     [DllImport("user32")] private static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);

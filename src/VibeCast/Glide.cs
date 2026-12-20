@@ -1,0 +1,159 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+
+namespace VibeCast;
+
+/// <summary>
+/// Moves and fades a native window as one live picture, so a film keeps playing while it grows, shrinks or appears.
+/// Windows itself runs the movement (DirectComposition), so a busy moment in the app cannot make it stutter.
+/// The window itself is hidden from view meanwhile. Afterwards it is an ordinary window again, with the shortest way to the screen.
+/// All sizes are in screen pixels, from the top left of the main window.
+/// </summary>
+public sealed unsafe class Glide : IDisposable
+{
+    /// <summary>Where the window is drawn, and the part of the main window it is seen through.</summary>
+    public readonly record struct Look(Rect Window, Rect Seen, double Corner, double Opacity);
+
+    /// <summary>The look in which the picture, which fills the window as far as its shape allows, covers an area entirely. Black bars end up outside.</summary>
+    public static Look In(Rect area, Size window, double shape, double corner)
+    {
+        var picture = window.Width / window.Height > shape ? new Size(window.Height * shape, window.Height) : new Size(window.Width, window.Width / shape);
+        var k = Math.Max(area.Width / picture.Width, area.Height / picture.Height);
+        var (w, h) = (window.Width * k, window.Height * k);
+        return new(new Rect(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h), area, corner, 1);
+    }
+
+    private static nint _device;
+    private readonly nint _hwnd;
+    private nint _target, _frame, _picture, _surface, _effect, _clip, _scale;
+    private readonly Size _size;
+
+    private Glide(nint hwnd, Size size) => (_hwnd, _size) = (hwnd, size);
+
+    /// <summary>Takes over how a child window is shown. Null when Windows cannot do this: then show and hide the window as it is.</summary>
+    public static Glide? Take(nint main, nint child, Look at)
+    {
+        if (!GetClientRect(child, out var r) || r.R <= 0 || r.B <= 0) return null;
+        var g = new Glide(child, new Size(r.R, r.B));
+        try
+        {
+            if (_device == 0)
+            {
+                var id = new Guid("C37EA93A-E7AA-450D-B16F-9746CB0407F3"); // IDCompositionDevice
+                Check(DCompositionCreateDevice(0, in id, out _device));
+            }
+            SetWindowLongPtrW(child, -20, GetWindowLongPtrW(child, -20) | Layered);
+            if (!IsWindowVisible(child))
+            {
+                // Only a window that is shown can be taken. Fully transparent, so it is not seen on its way.
+                SetLayeredWindowAttributes(child, 0, 0, 2);
+                ShowWindow(child, 8);
+                Cloak(child, true);
+            }
+            SetLayeredWindowAttributes(child, 0, 255, 2);
+            nint p;
+            Check(((delegate* unmanaged<nint, nint, int, nint*, int>)At(_device, 6))(_device, main, 1, &p)); g._target = p;
+            Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 7))(_device, &p)); g._frame = p;
+            Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 7))(_device, &p)); g._picture = p;
+            Check(((delegate* unmanaged<nint, nint, nint*, int>)At(_device, 11))(_device, child, &p)); g._surface = p;
+            Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 23))(_device, &p)); g._effect = p;
+            Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 24))(_device, &p)); g._clip = p;
+            Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 13))(_device, &p)); g._scale = p;
+            Set(g._picture, 15, g._surface);
+            Set(g._picture, 7, g._scale);
+            Set(g._picture, 11, 1); // Smooth when scaled.
+            Set(g._frame, 10, g._effect);
+            Set(g._frame, 13, g._clip);
+            Check(((delegate* unmanaged<nint, nint, int, nint, int>)At(g._frame, 16))(g._frame, g._picture, 1, 0));
+            Set(g._target, 3, g._frame);
+            g.Move(at, at, 0);
+            Cloak(child, true);
+            return g;
+        }
+        catch (Exception e) when (e is COMException or DllNotFoundException or EntryPointNotFoundException)
+        {
+            VlcEngine.Log("glide: " + e.Message);
+            g.Dispose();
+            return null;
+        }
+    }
+
+    /// <summary>Goes from one look to another, quickly at first and then settling.</summary>
+    public void Move(Look from, Look to, int ms, int delay = 0)
+    {
+        Value(_scale, 4, from.Window.Width / _size.Width, to.Window.Width / _size.Width, ms, delay);
+        Value(_scale, 6, from.Window.Height / _size.Height, to.Window.Height / _size.Height, ms, delay);
+        Value(_picture, 4, from.Window.X, to.Window.X, ms, delay);
+        Value(_picture, 6, from.Window.Y, to.Window.Y, ms, delay);
+        Value(_clip, 4, from.Seen.Left, to.Seen.Left, ms, delay);
+        Value(_clip, 6, from.Seen.Top, to.Seen.Top, ms, delay);
+        Value(_clip, 8, from.Seen.Right, to.Seen.Right, ms, delay);
+        Value(_clip, 10, from.Seen.Bottom, to.Seen.Bottom, ms, delay);
+        for (var slot = 12; slot <= 26; slot += 2) Value(_clip, slot, from.Corner, to.Corner, ms, delay);
+        Fade(from.Opacity, to.Opacity, ms, delay);
+    }
+
+    public void Fade(double from, double to, int ms, int delay = 0)
+    {
+        Value(_effect, 4, from, to, ms, delay);
+        Check(((delegate* unmanaged<nint, int>)At(_device, 3))(_device));
+    }
+
+    /// <summary>Sets a property. Each has two methods side by side: first the one that takes an animation, then the one for a plain number.</summary>
+    private static void Value(nint target, int slot, double from, double to, int ms, int delay)
+    {
+        if (ms <= 0 || Math.Abs(from - to) < 1e-6)
+        {
+            Check(((delegate* unmanaged<nint, float, int>)At(target, slot))(target, (float)to));
+            return;
+        }
+        nint a;
+        Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 25))(_device, &a));
+        try
+        {
+            // from + (to - from) * (1 - (1 - t)^3), written out as a polynomial.
+            var (d, t, start) = (to - from, ms / 1000.0, delay / 1000.0);
+            var cubic = (delegate* unmanaged<nint, double, float, float, float, float, int>)At(a, 5);
+            if (start > 0) Check(cubic(a, 0, (float)from, 0, 0, 0));
+            Check(cubic(a, start, (float)from, (float)(3 * d / t), (float)(-3 * d / (t * t)), (float)(d / (t * t * t))));
+            Check(((delegate* unmanaged<nint, double, float, int>)At(a, 8))(a, start + t, (float)to));
+            Set(target, slot - 1, a);
+        }
+        finally { Marshal.Release(a); }
+    }
+
+    /// <summary>Gives the window back. It shows itself again unless it has been hidden in the meantime.</summary>
+    public void Dispose()
+    {
+        Cloak(_hwnd, false);
+        if (_target != 0)
+        {
+            ((delegate* unmanaged<nint, nint, int>)At(_target, 3))(_target, 0);
+            ((delegate* unmanaged<nint, int>)At(_device, 3))(_device);
+        }
+        foreach (var p in new[] { _target, _frame, _picture, _surface, _effect, _clip, _scale }) if (p != 0) Marshal.Release(p);
+        _target = _frame = _picture = _surface = _effect = _clip = _scale = 0;
+        SetWindowLongPtrW(_hwnd, -20, GetWindowLongPtrW(_hwnd, -20) & ~Layered);
+    }
+
+    private const nint Layered = 0x80000;
+    private static nint At(nint p, int slot) => (*(nint**)p)[slot];
+    private static void Set(nint p, int slot, nint value) => Check(((delegate* unmanaged<nint, nint, int>)At(p, slot))(p, value));
+    private static void Check(int hr) { if (hr < 0) throw new COMException($"DirectComposition 0x{hr:X8}", hr); }
+    private static void Cloak(nint hwnd, bool on) 
+    {
+        var v = on ? 1 : 0;
+        var hr = DwmSetWindowAttribute(hwnd, 13, ref v, 4);
+        if (hr < 0) VlcEngine.Log($"glide: cloak {on} 0x{hr:X8}");
+    }
+
+    private struct Box { public int L, T, R, B; }
+    [DllImport("dcomp")] private static extern int DCompositionCreateDevice(nint dxgi, in Guid id, out nint device);
+    [DllImport("dwmapi")] private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
+    [DllImport("user32")] private static extern bool IsWindowVisible(nint hwnd);
+    [DllImport("user32")] private static extern bool ShowWindow(nint hwnd, int how);
+    [DllImport("user32")] private static extern bool GetClientRect(nint hwnd, out Box r);
+    [DllImport("user32")] private static extern bool SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
+    [DllImport("user32")] private static extern nint GetWindowLongPtrW(nint hwnd, int index);
+    [DllImport("user32")] private static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
+}

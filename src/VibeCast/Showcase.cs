@@ -208,11 +208,46 @@ public sealed class Preview(MainWindow window, VideoHost host)
     {
         _turn++;
         _waiting = false;
+        if (_glide is not null) ShowWindow(host.Handle, 0); // Before it is given back, or it would flash.
         host.Visibility = Visibility.Hidden;
+        _glide?.Dispose();
+        _glide = null;
         if (!_playing || _engine is not { } engine) return;
         _playing = false;
         _stopping = Task.Run(engine.Small.Stop); // Waits for VLC's own threads, so not here.
     }
+
+    private Glide? _glide;
+    private Glide.Look _full;
+
+    /// <summary>The preview that is showing grows until it fills the window, and goes on playing there until the film takes over.</summary>
+    public bool Lift(nint main, Size view, double dpi, int ms)
+    {
+        if (!_playing || _waiting || !host.IsVisible) return false;
+        _turn++; // Nothing stops it by itself any more.
+        host.Corner = 0;
+        var at = new Rect(host.Margin.Left * dpi, host.Margin.Top * dpi, host.Width * dpi, host.Height * dpi);
+        var full = Zoom.FullArea(view);
+        full.Scale(dpi, dpi);
+        var from = new Glide.Look(at, at, 10 * window.UiScale * dpi, 1);
+        _full = new(full, full, 0, 1);
+        _glide = Glide.Take(main, host.Handle, from);
+        if (_glide is null) return false;
+        _glide.Move(from, _full, ms);
+        return true;
+    }
+    public bool Lifted => _glide is not null;
+
+    /// <summary>The film is there, under the preview, which fades away.</summary>
+    public async Task Yield(int ms)
+    {
+        var turn = _turn;
+        _glide?.Fade(1, 0, ms);
+        await Task.Delay(ms + 30);
+        if (turn == _turn) Stop();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32")] private static extern bool ShowWindow(nint hwnd, int how);
 
     internal string Describe() => $"preview visible={host.IsVisible} at {host.Margin.Left:0},{host.Margin.Top:0} {host.Width:0}x{host.Height:0} playing={_playing} time={(_playing ? _engine?.Small.Time : null)}";
 }
@@ -220,20 +255,24 @@ public sealed class Preview(MainWindow window, VideoHost host)
 /// <summary>The picture that grows until it fills the window while a film starts behind it, and shrinks back when the film ends.</summary>
 public sealed class Zoom : Grid
 {
-    private const int GrowMs = 420;
+    public const int GrowMs = 420;
     private readonly Border _black = new() { Background = Brushes.Black };
     private readonly Image _image = new() { Stretch = Stretch.UniformToFill };
     private readonly Grid _frame;
     private readonly ScaleTransform _scale = new();
     private readonly TranslateTransform _move = new();
+    private readonly RectangleGeometry _corners = new();
     private int _turn;
+
+    /// <summary>The roundness of the pictures it grows from.</summary>
+    public double Corner { get; set; }
 
     public Zoom()
     {
         Visibility = Visibility.Collapsed;
         _frame = new Grid
         {
-            ClipToBounds = true, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Clip = _corners, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             RenderTransform = new TransformGroup { Children = { _scale, _move } }, Children = { _image },
         };
         Children.Add(_black);
@@ -242,10 +281,15 @@ public sealed class Zoom : Grid
     }
 
     // As large as a 16:9 film in this window.
-    private void Fit() => (_frame.Width, _frame.Height) = Full(new Size(ActualWidth, ActualHeight)) is var s ? (s.Width, s.Height) : default;
+    private void Fit()
+    {
+        var s = Full(new Size(ActualWidth, ActualHeight));
+        (_frame.Width, _frame.Height) = (s.Width, s.Height);
+        _corners.Rect = new Rect(s);
+    }
     private static Size Full(Size view) => view.Width * 9 > view.Height * 16 ? new(view.Height * 16 / 9, view.Height) : new(view.Width, view.Width * 9 / 16);
 
-    private static Rect FullArea(Size view) => new(new Point((view.Width - Full(view).Width) / 2, (view.Height - Full(view).Height) / 2), Full(view));
+    public static Rect FullArea(Size view) => new(new Point((view.Width - Full(view).Width) / 2, (view.Height - Full(view).Height) / 2), Full(view));
 
     private void To(Rect? area, Size view, int ms, Rect? from = null)
     {
@@ -254,6 +298,8 @@ public sealed class Zoom : Grid
             : (a.Width / full.Width, a.X - (view.Width - full.Width) / 2, a.Y - (view.Height - full.Height) / 2);
         var to = At(area);
         (double S, double X, double Y)? start = from is null ? null : At(from);
+        foreach (var p in new[] { RectangleGeometry.RadiusXProperty, RectangleGeometry.RadiusYProperty })
+            Ui.Animate(_corners, p, to.S < 1 ? Corner / to.S : 0, ms, start is { S: < 1 } s ? Corner / s.S : 0);
         Ui.Animate(_scale, ScaleTransform.ScaleXProperty, to.S, ms, start?.S);
         Ui.Animate(_scale, ScaleTransform.ScaleYProperty, to.S, ms, start?.S);
         Ui.Animate(_move, TranslateTransform.XProperty, to.X, ms, start?.X);
@@ -269,6 +315,7 @@ public sealed class Zoom : Grid
         Ui.Animate(_black, OpacityProperty, 1, GrowMs, 0);
         Ui.Animate(_frame, OpacityProperty, 1, from is null ? GrowMs : 1, from is null ? 0 : 1);
         To(null, view, GrowMs, from ?? FullArea(view));
+        _image.BeginAnimation(OpacityProperty, null); // Still dimmed from the last film.
         // Steps back a little, so the words over it can be read while the film loads.
         Ui.Animate(_image, OpacityProperty, 0.55, 900, 1, GrowMs);
         await Task.Delay(GrowMs + 20);

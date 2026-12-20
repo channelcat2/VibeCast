@@ -56,6 +56,17 @@ public sealed class Playback
     public event Action<string?>? Finished;
     /// <summary>The film has its first picture. Until then something else may be shown in its place.</summary>
     public event Action? PictureReady;
+    /// <summary>Takes the running film off the screen, before it is stopped.</summary>
+    public Func<Task>? Leaving { get; set; }
+    /// <summary>Width over height of the picture itself.</summary>
+    public double Shape
+    {
+        get
+        {
+            uint w = 0, h = 0;
+            return Player is { } p && p.Size(0, ref w, ref h) && w > 0 && h > 0 ? (double)w / h : 16.0 / 9;
+        }
+    }
     /// <summary>A right-click on the controls. Carries the place, in units of the main window.</summary>
     public event Action<Point>? RightClicked;
 
@@ -167,6 +178,7 @@ public sealed class Playback
         BuildButtons();
         Displays.KeepAwake(true);
         _tick.Start();
+        _bar.AppearAfter = Zoom.GrowMs; // Not over the picture while it grows.
         ShowBar();
         try
         {
@@ -297,21 +309,23 @@ public sealed class Playback
         if (run == _run) await Play(_server, next, false);
     }
 
-    public Task Stop()
+    /// <param name="plain">Without showing the page the film came from.</param>
+    public Task Stop(bool plain = false)
     {
         if (!Active) return _ending;
         if (_started) Report("stopped");
-        return Finish(null);
+        return Finish(null, plain);
     }
 
     private Task _ending = Task.CompletedTask;
-    /// <summary>The film is over, but VLC and the display are not ready for anything else yet. The screen stays black.</summary>
+    /// <summary>The film is over, but VLC and the display are not ready for anything else yet.</summary>
     public bool Ending { get; private set; }
 
-    private Task Finish(string? error) => Active ? _ending = End(error) : _ending;
+    private Task Finish(string? error, bool plain = true) => Active ? _ending = End(error, plain) : _ending;
 
-    private async Task End(string? error)
+    private async Task End(string? error, bool plain)
     {
+        var live = !plain && _pictured && Player?.State is VLCState.Playing or VLCState.Paused;
         Ending = true;
         Active = _started = _pictured = false;
         _run++;
@@ -324,7 +338,11 @@ public sealed class Playback
         // Stopping waits for VLC's own window thread, so it must not hold up this one.
         try
         {
-            if (Player is { } p) await Task.Run(p.Stop);
+            if (Player is { } p)
+            {
+                if (live && Leaving is { } leave) await Task.WhenAll(leave(), Task.Run(() => p.SetAudioTrack(-1))); // The picture goes on, the sound does not.
+                await Task.Run(p.Stop);
+            }
             if (_refreshChanged && _displayDevice is not null) Displays.RestoreRefreshRate(_displayDevice);
             _refreshChanged = false;
             // The pages wait for this. Anything they draw in between would show in the wrong colours, and a preview would keep them.
