@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.24
 - Pair a Chromecast or Google TV remote under Settings > Remotes: hold Back and Home until its light blinks
 - All of its buttons work, and you choose what YouTube, Netflix, Input and Power do
 - Voice search: hold the microphone button and say a title, "open Netflix" or "pause". It stays on your PC
