@@ -129,6 +129,18 @@ internal static class Dev
                         Out($"idle: cpu {(Process.GetCurrentProcess().TotalProcessorTime - before).TotalMilliseconds / int.Parse(arg) * 100:0.0}% of one core");
                         break;
                     case "hold": await Hold(w, arg); break;
+                    case "opening":
+                    case "closing":
+                        // closing:100,300 closes and takes pictures after so many milliseconds. opening: only takes them.
+                        if (name == "closing") w.Close();
+                        var clock = Stopwatch.StartNew();
+                        foreach (var at in arg.Split(',').Select(int.Parse))
+                        {
+                            await Task.Delay(Math.Max(0, at - (int)clock.ElapsedMilliseconds));
+                            Out($"{name} {clock.ElapsedMilliseconds} ms {w.Opening.Describe()}");
+                            Shot(w, $"{name}{at}.png");
+                        }
+                        break;
                     case "quit": w.Close(); return;
                     default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;
                 }

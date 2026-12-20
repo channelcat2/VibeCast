@@ -29,6 +29,7 @@ public sealed class MainWindow : Window, IShell
     private readonly PopupMenu _escape;
     private readonly WebHost _web = new();
     private readonly Launcher _home;
+    private readonly Opening _opening;
     private bool _atHome = true;
     private int _homeDepth; // The page that was opened from the home page sits on this many others, and Back from it leads home. 0 for none.
     private int _turn; // Counts changes of app, so that a slow one gives way to a newer one.
@@ -53,6 +54,7 @@ public sealed class MainWindow : Window, IShell
     internal Playback Playback => _playback;
     internal PopupMenu Escape => _escape;
     internal WebHost Web => _web;
+    internal Opening Opening => _opening;
     internal OnScreenKeyboard WebKeyboard => _keyboard;
     internal Cec Cec => _cec;
     public string CecStatus => _cec.Status;
@@ -89,7 +91,8 @@ public sealed class MainWindow : Window, IShell
         _ui.Visibility = Visibility.Collapsed;
         _home = new Launcher(this, SwitchTo) { LayoutTransform = _scale };
         _notice = new UpdateNotice(RestartToUpdate) { LayoutTransform = _scale };
-        Content = _root = new Grid { Children = { _video, _ui, _home, _zoom, _small, _web, _notice } };
+        _opening = new Opening(this) { LayoutTransform = _scale, Visibility = Visibility.Collapsed };
+        Content = _root = new Grid { Children = { _video, _ui, _home, _zoom, _small, _web, _notice, _opening } };
         Panel.SetZIndex(_barBox, 1); // Artwork of the page reaches up behind the bar.
         Preview = new Preview(this, _small);
         _small.Clicked += () =>
@@ -137,6 +140,9 @@ public sealed class MainWindow : Window, IShell
             var d = _devSize is null ? Displays.Choose(Settings.Display) : Displays.Choose(null);
             SetWindowPos(Handle, 0, d.X, d.Y, d.Width / 2, d.Height / 2, 0x14); // Onto the chosen display first.
             ApplyMode(Settings.Fullscreen);
+            if (Curtain.JustUpdated) return; // The update screen leads into the page by itself.
+            _opening.Visibility = Visibility.Visible;
+            _opening.Prepare();
         };
         Activated += (_, _) => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen) _web.FocusPage(); else Keyboard.Focus(this); };
         Loaded += (_, _) =>
@@ -146,7 +152,14 @@ public sealed class MainWindow : Window, IShell
             if (_devSize is null) _cec.Refresh(Settings.CecInput); // A scripted check must not switch the TV over.
             Task.Run(ImageLoader.TrimDisk);
         };
-        ContentRendered += (_, _) => { if (_atHome && !_playback.Active) _home.Enter(); }; // Not before, or the first frames of the movement are lost.
+        ContentRendered += async (_, _) => // Not before, or the first frames of the movement are lost.
+        {
+            void Enter() { if (_atHome && !_playback.Active && !_closing) _home.Enter(); }
+            if (!_opening.Arriving) { Enter(); return; }
+            _home.ShowsLogo = false; // Until the flying one lands on it.
+            await _opening.Arrive(() => _home.LogoOn(_opening), Enter);
+            _home.ShowsLogo = true;
+        };
         ContentRendered += (_, _) => Dispatcher.BeginInvoke(Curtain.Leave, System.Windows.Threading.DispatcherPriority.Background);
         Closing += async (_, e) =>
         {
@@ -162,6 +175,7 @@ public sealed class MainWindow : Window, IShell
                 GetWindowRect(Handle, out var r);
                 updated = await Curtain.Show(new Rect(r.L, r.T, r.R - r.L, r.B - r.T), Fullscreen && _devSize is null, version);
             }
+            if (!_restart && WindowState != WindowState.Minimized) await FadeOut();
             if (!_restart || updated is not null) Hide(); // Without the update screen, this one stays up for as long as it can.
             _web.Shutdown();
             Playback.RestoreHdr(Settings);
@@ -169,6 +183,18 @@ public sealed class MainWindow : Window, IShell
             Updates.ApplyAfterExit(_restart, updated);
             Close();
         };
+    }
+
+    /// <summary>The closing animation. Websites, films and menus are windows of their own, which would lie over it.</summary>
+    private async Task FadeOut()
+    {
+        var covered = _web.Active || _playback.Active;
+        if (_escape.IsOpen) _escape.Window.Hide();
+        Preview.Stop();
+        _web.Leave();
+        _playback.Leave();
+        _video.Visibility = Visibility.Hidden;
+        await _opening.Leave(covered);
     }
 
     // ---- Full screen and window ----
@@ -315,7 +341,7 @@ public sealed class MainWindow : Window, IShell
     private void OfferUpdate()
     {
         if (Updates.ReadyVersion is not { } version || version == _noticed) { _noticeTimer.Stop(); return; }
-        if (_closing || _playback.Active || _web.Active || _home.Covering || _escape.IsOpen || _keyboard.IsOpen
+        if (_closing || _opening.Arriving || _playback.Active || _web.Active || _home.Covering || _escape.IsOpen || _keyboard.IsOpen
             || WindowState == WindowState.Minimized || Environment.TickCount64 - _lastInput < 3000) return;
         _noticed = version;
         _noticeTimer.Stop();
@@ -743,6 +769,8 @@ public sealed class MainWindow : Window, IShell
     internal void Dispatch(Nav key)
     {
         _lastInput = Environment.TickCount64;
+        if (_closing) return;
+        if (_opening.Arriving) { _opening.Skip(); return; }
         var inMenu = _escape.IsOpen || _keyboard.IsOpen || (!_web.Active && !_home.Covering);
         if (inMenu && key == Nav.Select) Sounds.Play(Cue.Select);
         else if (key == Nav.Escape || (inMenu && key == Nav.Back)) Sounds.Play(Cue.Back);
@@ -875,6 +903,7 @@ public sealed class MainWindow : Window, IShell
 
     private nint Hook(nint hwnd, int msg, nint w, nint l, ref bool handled)
     {
+        if (_opening.KeepStyle(msg, w, l)) { handled = true; return 0; }
         if (msg == 0x7E) Dispatcher.BeginInvoke(() => { if (Fullscreen) ApplyMode(true); }); // The display changed size, for example after a refresh rate switch.
         // A device came or went, or the PC woke up: the CEC adapter may have too.
         if (msg == 0x219 || (msg == 0x218 && w == 0x12)) { if (_devSize is null && !_closing) _cec.Refresh(Settings.CecInput, 2000); }

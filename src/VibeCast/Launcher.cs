@@ -74,6 +74,10 @@ public sealed class Launcher : Grid
     private readonly TextBlock _title = Ui.Label("", 72, bold: true, maxWidth: 1600), _subtitle = Ui.Label("", 28, Ui.Dim, maxWidth: 1600);
     private readonly TextBlock _clock = Ui.Label("", 34, bold: true), _date = Ui.Label("", 22, Ui.Dim);
     private readonly StackPanel _hero;
+    private readonly Viewbox _logo = Ui.Logo(50).Margin(-8, 0, 10, 0);
+    public bool ShowsLogo { set => _logo.Opacity = value ? 1 : 0; }
+    /// <summary>Where the mark sits on the page, for the one that flies in to join it.</summary>
+    public (Point Centre, double Size) LogoOn(Visual layer) { UpdateLayout(); return (_logo.TransformToVisual(layer).Transform(new Point(25, 25)), 50); }
     private readonly Grid _heroFade = new();
     private readonly ChipRow _topChips = new();
     private readonly Canvas _rowBox = new(); // Lets the rows run past the bottom of the screen.
@@ -118,7 +122,7 @@ public sealed class Launcher : Grid
         // ---- Top line ----
         _top.Margin = new Thickness(Side, 44, Side, 0);
         _top.VerticalAlignment = VerticalAlignment.Top;
-        var word = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Logo(50).Margin(-8, 0, 10, 0), Ui.Label("VibeCast", 34, bold: true) } };
+        var word = new StackPanel { Orientation = Orientation.Horizontal, Children = { _logo, Ui.Label("VibeCast", 34, bold: true) } };
         var version = Ui.Label(Updates.Version, 18, Ui.Dim).Margin(12, 0, 0, 7);
         (version.VerticalAlignment, version.Opacity) = (VerticalAlignment.Bottom, 0.6);
         word.Children.Add(version);
@@ -603,7 +607,7 @@ public sealed class Launcher : Grid
         return b;
     }
 
-    private static void Move(IAnimatable target, DependencyProperty property, double to, int ms, int delay = 0, double? from = null, IEasingFunction? ease = null)
+    internal static void Move(IAnimatable target, DependencyProperty property, double to, int ms, int delay = 0, double? from = null, IEasingFunction? ease = null)
     {
         var a = new DoubleAnimationUsingKeyFrames();
         if (from is { } start)

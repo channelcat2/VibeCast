@@ -332,6 +332,16 @@ public sealed class Playback
         Finished?.Invoke(error);
     }
 
+    private bool _leaving;
+
+    /// <summary>VibeCast is closing: silence, and nothing over the closing animation.</summary>
+    public void Leave()
+    {
+        _leaving = true;
+        if (Active) SetPaused(true);
+        foreach (var o in Overlays.ToList()) o.Hide();
+    }
+
     public async Task Shutdown()
     {
         await Stop();
@@ -396,6 +406,7 @@ public sealed class Playback
 
     private void PlaceSkip()
     {
+        if (_leaving) return;
         var (s, view) = (_window.UiScale, _window.ViewSize);
         _skipChip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var (w, h) = (_skipChip.DesiredSize.Width * s, _skipChip.DesiredSize.Height * s);
@@ -566,7 +577,7 @@ public sealed class Playback
     {
         _hideAt = Environment.TickCount64 + HideAfterMs;
         UpdateBar();
-        if (TracksOpen || !Active) return;
+        if (TracksOpen || !Active || _leaving) return;
         PlaceBar();
     }
 
