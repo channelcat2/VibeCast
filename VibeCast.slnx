@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VibeCast.Core/VibeCast.Core.csproj" />
+    <Project Path="src/VibeCast/VibeCast.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/VibeCast.Tests/VibeCast.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/DemoServer/DemoServer.csproj" />
+  </Folder>
+</Solution>

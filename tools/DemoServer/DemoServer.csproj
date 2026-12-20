@@ -4,6 +4,6 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\tests\PlexTV.Tests\FakePlex.cs" />
+    <Compile Include="..\..\tests\VibeCast.Tests\FakePlex.cs" />
   </ItemGroup>
 </Project>

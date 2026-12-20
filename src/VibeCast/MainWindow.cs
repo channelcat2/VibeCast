@@ -1,0 +1,660 @@
+using System.Runtime.InteropServices;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using VibeCast.Core;
+
+namespace VibeCast;
+
+public sealed class MainWindow : Window, IShell
+{
+    private readonly HttpClient _http = PlexAccount.CreateHttpClient();
+    private readonly PlexAccount _account;
+    private readonly Playback _playback;
+    private readonly VideoHost _video = new() { Visibility = Visibility.Hidden };
+    private readonly Grid _ui = new(), _pages = new();
+    private readonly ScaleTransform _scale = new(1, 1);
+    private readonly ChipRow _bar = new();
+    private readonly ScrollViewer _barBox;
+    private readonly Stack<Screen> _stack = [];
+    private readonly Size? _devSize;
+    private bool _barFocused, _closing, _wasMaximized;
+    private Rect? _windowRect; // In screen pixels.
+    private readonly Grid _root;
+    private readonly PopupMenu _escape;
+    private readonly WebHost _web = new();
+    private readonly OnScreenKeyboard _keyboard;
+    private readonly Cec _cec;
+    private CancellationTokenSource _connecting = new();
+
+    public Settings Settings { get; } = Settings.Load();
+    public PlexServer Server { get; private set; } = null!;
+    public ImageLoader Images { get; private set; } = null!;
+    public double UiScale => _scale.ScaleX;
+    internal Playback Playback => _playback;
+    internal PopupMenu Escape => _escape;
+    internal WebHost Web => _web;
+    internal OnScreenKeyboard WebKeyboard => _keyboard;
+    internal Cec Cec => _cec;
+    public string CecStatus => _cec.Status;
+    public bool Fullscreen { get; private set; }
+    /// <summary>The area inside the window frame.</summary>
+    public Size ViewSize => new(_root.ActualWidth, _root.ActualHeight);
+    public DisplayInfo Display => Displays.Of(Handle);
+    private nint Handle => new WindowInteropHelper(this).Handle;
+
+    public MainWindow(Size? devSize = null)
+    {
+        _devSize = devSize;
+        Title = "VibeCast";
+        Background = Ui.Background;
+        (MinWidth, MinHeight) = (640, 360);
+        FocusVisualStyle = null;
+        UseLayoutRounding = true;
+        _account = new PlexAccount(_http, Settings.ClientId);
+
+        _barBox = new ScrollViewer
+        {
+            Content = _bar, Margin = new Thickness(70, 34, 70, 12), Focusable = false, Visibility = Visibility.Collapsed,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        };
+        _bar.Clicked += () => FocusBar(true);
+        _ui.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _ui.RowDefinitions.Add(new RowDefinition());
+        _ui.Children.Add(_barBox);
+        Grid.SetRow(_pages, 1);
+        _ui.Children.Add(_pages);
+        _ui.LayoutTransform = _scale;
+        Content = _root = new Grid { Children = { _video, _ui, _web } };
+
+        _playback = new Playback(this, _video, Settings);
+        _playback.Finished += OnFinished;
+        _escape = new PopupMenu(this);
+        _keyboard = new OnScreenKeyboard(this, _web);
+        _keyboard.Closed += _web.FocusPage;
+        _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
+        _web.KeyboardWanted += label => { if (_escape.IsOpen) return; Keyboard.Focus(this); _keyboard.Open(label); };
+        _web.BackAtStart += OpenEscape;
+        _web.SetSimpleYouTube(Settings.SimpleYouTube);
+        _web.FullSiteWanted += ToggleYouTube;
+        _web.Failed += why => { ShowPlex(); Open(new MessageScreen("Can't open this app", why, ("OK", Back))); };
+        _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
+        _video.DoubleClicked += ToggleFullscreen;
+        _video.RightClicked += OpenContext;
+        _playback.RightClicked += OpenContext;
+        Deactivated += (_, _) => { if (_escape.AtPointer) _escape.Close(); };
+
+        // Everything is laid out for a screen 1080 units high, then scaled. Wide screens get more columns, not bigger ones.
+        _root.SizeChanged += (_, e) =>
+        {
+            _scale.ScaleX = _scale.ScaleY = Math.Max(0.2, e.NewSize.Height / 1080);
+            Reposition();
+        };
+        LocationChanged += (_, _) => Reposition();
+        SourceInitialized += (_, _) =>
+        {
+            HwndSource.FromHwnd(Handle)!.AddHook(Hook);
+            var dark = 1;
+            DwmSetWindowAttribute(Handle, 20, ref dark, 4);
+            var d = _devSize is null ? Displays.Choose(Settings.Display) : Displays.Choose(null);
+            SetWindowPos(Handle, 0, d.X, d.Y, d.Width / 2, d.Height / 2, 0x14); // Onto the chosen display first.
+            ApplyMode(Settings.Fullscreen);
+        };
+        Activated += (_, _) => { if (_web.Active && !_escape.IsOpen && !_keyboard.IsOpen) _web.FocusPage(); else Keyboard.Focus(this); };
+        Loaded += (_, _) =>
+        {
+            Playback.RestoreHdr(Settings); // Left on only if the last run was cut short.
+            Connect();
+            if (_devSize is null) _cec.Refresh(Settings.CecInput); // A scripted check must not switch the TV over.
+            Task.Run(ImageLoader.TrimDisk);
+        };
+        Closing += async (_, e) =>
+        {
+            if (_closing) return;
+            RememberWindow();
+            Settings.Save();
+            e.Cancel = true;
+            _closing = true;
+            _keyboard.Close();
+            Hide();
+            _web.Shutdown();
+            Playback.RestoreHdr(Settings);
+            await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
+            Close();
+        };
+    }
+
+    // ---- Full screen and window ----
+
+    /// <summary>The area full screen fills. Scripted checks use a smaller one, so they never cover the desktop.</summary>
+    private Rect FullArea()
+    {
+        var d = Display;
+        if (_devSize is not { } size) return new Rect(d.X, d.Y, d.Width, d.Height);
+        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var (w, h) = (size.Width * dpi, size.Height * dpi);
+        return new Rect(d.X + (d.Width - w) / 2, d.Y + (d.Height - h) / 2, w, h);
+    }
+
+    public void ToggleFullscreen()
+    {
+        if (Fullscreen) ApplyMode(false);
+        else
+        {
+            RememberWindow();
+            ApplyMode(true);
+        }
+        Settings.Fullscreen = Fullscreen;
+        Settings.Save();
+    }
+
+    private void RememberWindow()
+    {
+        if (Fullscreen) return;
+        _wasMaximized = WindowState == WindowState.Maximized;
+        if (WindowState != WindowState.Normal || !GetWindowRect(Handle, out var r)) return;
+        _windowRect = new Rect(r.L, r.T, r.R - r.L, r.B - r.T);
+        (Settings.WindowWidth, Settings.WindowHeight) = (r.R - r.L, r.B - r.T);
+    }
+
+    private void ApplyMode(bool full)
+    {
+        var area = FullArea();
+        Fullscreen = full;
+        WindowState = WindowState.Normal;
+        WindowStyle = full ? WindowStyle.None : WindowStyle.SingleBorderWindow;
+        ResizeMode = full ? ResizeMode.NoResize : ResizeMode.CanResize;
+        var to = area;
+        if (!full)
+        {
+            // Two thirds of the screen's height, 16:9, until the person picks a size.
+            var h = Settings.WindowHeight > 0 ? Settings.WindowHeight : area.Height * 2 / 3;
+            var w = Settings.WindowWidth > 0 ? Settings.WindowWidth : h * 16 / 9;
+            (w, h) = (Math.Min(w, area.Width * 0.95), Math.Min(h, area.Height * 0.9));
+            to = _windowRect is { } last && last.IntersectsWith(area) ? last
+                : new Rect(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h);
+        }
+        // Twice, because the first move can change the scaling and with it the size.
+        for (var i = 0; i < 2; i++)
+            SetWindowPos(Handle, 0, (int)to.X, (int)to.Y, (int)to.Width, (int)to.Height, 0x34);
+        if (!full && _wasMaximized) WindowState = WindowState.Maximized;
+        Reposition();
+    }
+
+    private void Reposition()
+    {
+        if (!IsLoaded || WindowState == WindowState.Minimized) return;
+        _playback.Reposition();
+        _escape.Reposition();
+        _keyboard.Reposition();
+    }
+
+    /// <summary>A point in the window as a place for another window.</summary>
+    public Point PointAt(double x, double y)
+    {
+        var p = _root.PointToScreen(new Point(x, y));
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return new(p.X / dpi.DpiScaleX, p.Y / dpi.DpiScaleY);
+    }
+
+    // ---- Escape menu ----
+
+    private void OpenEscape()
+    {
+        Cursor = null;
+        if (_playback.Active)
+        {
+            var resume = !_playback.Paused;
+            _playback.SetPaused(true);
+            _video.PointerVisible = true;
+            _escape.Open(null, () => { if (resume) _playback.SetPaused(false); },
+            [
+                new("Resume", () => _playback.SetPaused(false)),
+                new("Audio and subtitles", _playback.OpenMenu),
+                SwitchItem,
+                ModeItem,
+                new("Stop watching", () => _ = _playback.Stop(), Then.Leave),
+                new("Exit VibeCast", Close, Then.Leave),
+            ]);
+            return;
+        }
+        if (_web.App is { } app)
+        {
+            _keyboard.Close();
+            _web.SetPaused(true);
+            Keyboard.Focus(this);
+            var list = new List<MenuItem> { new("Resume", () => { }), SwitchItem, new($"{app.Name} home", _web.GoHome), new("Reload the page", _web.Reload) };
+            if (app.Id == "youtube") list.Add(new(Settings.SimpleYouTube ? "Full YouTube website" : "Simple YouTube", ToggleYouTube));
+            if (HdrItem is { } hdr) list.Add(hdr);
+            list.Add(ModeItem);
+            list.Add(new("Exit VibeCast", Close, Then.Leave));
+            _escape.Open(null, ResumeWeb, list);
+            return;
+        }
+        var items = new List<MenuItem> { new("Continue", () => { }), SwitchItem };
+        if (_bar.Children.Count > 0 && _connected)
+        {
+            items.Add(new("Home", ((Chip)_bar.Children[0]).Activate));
+            items.Add(new("Settings", ((Chip)_bar.Children[^2]).Activate));
+        }
+        items.Add(ModeItem);
+        items.Add(new("Exit VibeCast", Close, Then.Leave));
+        _escape.Open(null, () => { }, items);
+    }
+
+    private MenuItem ModeItem => new(Fullscreen ? "Switch to a window" : "Switch to full screen", ToggleFullscreen);
+
+    private void ResumeWeb()
+    {
+        _web.SetPaused(false);
+        _web.FocusPage();
+    }
+
+    // ---- Switching apps ----
+
+    private MenuItem SwitchItem => new("Switch app  ›", () =>
+    {
+        var now = _web.App;
+        var items = new List<MenuItem> { new("Plex", () => SwitchTo(null), Then.Leave, now is null) };
+        items.AddRange(WebApp.All.Select(a => new MenuItem(a.Name, () => SwitchTo(a), a == now ? Then.Close : Then.Leave, a == now)));
+        // The list took the place of a menu that had paused something. Closing it without a choice goes on.
+        var film = _playback.Active;
+        _escape.Open(null, () => { if (film) _playback.SetPaused(false); else if (_web.Active) ResumeWeb(); }, items);
+    }, Then.Open);
+
+    /// <summary>Goes to a service, or to Plex with null. Whatever is playing stops or pauses first.</summary>
+    internal async void SwitchTo(WebApp? app)
+    {
+        _escape.Close();
+        _keyboard.Close();
+        if (app == _web.App)
+        {
+            if (_playback.Active) _playback.SetPaused(false);
+            return;
+        }
+        if (_playback.Active) await _playback.Stop();
+        if (_closing) return;
+        if (app is null) { ShowPlex(); return; }
+        _ui.Visibility = Visibility.Collapsed;
+        Cursor = null;
+        if (!app.HasHdr) Playback.RestoreHdr(Settings);
+        else if (Settings.StreamingHdr) TurnHdrOn();
+        _web.SetSimpleYouTube(Settings.SimpleYouTube);
+        _web.Open(app);
+    }
+
+    private void ShowPlex()
+    {
+        _keyboard.Close();
+        _web.Leave();
+        Playback.RestoreHdr(Settings);
+        _ui.Visibility = Visibility.Visible;
+        Keyboard.Focus(this);
+        if (_stack.Count > 0) _stack.Peek().OnShown();
+    }
+
+    /// <summary>Websites only offer HDR while Windows has it on, and cannot turn it on themselves.</summary>
+    private MenuItem? HdrItem
+    {
+        get
+        {
+            if (Settings.HdrToRestore is not null) return new("Turn HDR off", () => Playback.RestoreHdr(Settings));
+            return Displays.GetHdr(Display.Device) is { Supported: true, On: false } ? new("Turn HDR on", TurnHdrOn) : null;
+        }
+    }
+
+    private void ToggleYouTube()
+    {
+        Settings.SimpleYouTube = !Settings.SimpleYouTube;
+        Settings.Save();
+        _web.SetSimpleYouTube(Settings.SimpleYouTube);
+    }
+
+    private void TurnHdrOn()
+    {
+        var device = Display.Device;
+        if (Displays.GetHdr(device) is not { Supported: true, On: false }) return;
+        Settings.HdrToRestore = device;
+        Settings.Save();
+        Displays.SetHdr(device, true);
+    }
+
+    // ---- Right-click menu ----
+
+    /// <summary>The film keeps playing under this one.</summary>
+    private void OpenContext(Point at)
+    {
+        if (!_playback.Active) return;
+        if (_escape is { IsOpen: true, AtPointer: false }) { _escape.Close(); return; }
+        _playback.CloseTracks();
+        var items = new List<MenuItem>();
+        if (_playback.Started)
+        {
+            items.Add(new(_playback.Paused ? "Play" : "Pause", () => _playback.SetPaused(!_playback.Paused)));
+            AddTracks("Audio", _playback.AudioChoices());
+            AddTracks("Subtitles", _playback.SubtitleChoices());
+            items.Add(new("Timing and details", _playback.OpenMenu));
+            items.Add(new("Play from the start", _playback.StartAgain));
+        }
+        if (_playback.IsEpisode)
+        {
+            items.Add(new("Next episode", () => _playback.Jump(1)));
+            items.Add(new("Previous episode", () => _playback.Jump(-1)));
+        }
+        items.Add(ModeItem);
+        items.Add(new("Stop watching", () => _ = _playback.Stop(), Then.Leave));
+        _escape.Open(at, () => { }, items);
+
+        void AddTracks(string name, List<Playback.TrackChoice> tracks)
+        {
+            if (tracks.Count == 0) return;
+            items.Add(new(name + "  ›", () => _escape.Open(at, () => { },
+                tracks.Select(t => new MenuItem(t.Label, t.Pick, Current: t.Current)).Prepend(new("‹  Back", () => OpenContext(at), Then.Open))), Then.Open));
+        }
+    }
+    private bool _connected;
+
+    // ---- Signing in and connecting ----
+
+    private async void Connect()
+    {
+        _connected = false;
+        _connecting.Cancel();
+        var ct = (_connecting = new CancellationTokenSource()).Token;
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev)
+        {
+            Use(dev, "dev", "dev");
+            return;
+        }
+#endif
+        if (Settings.Unprotect(Settings.ProtectedToken) is not { } token)
+        {
+            ShowRoot(new SignInScreen(_account, t =>
+            {
+                Settings.ProtectedToken = Settings.Protect(t);
+                Settings.Save();
+                Connect();
+            }));
+            return;
+        }
+        ShowRoot(new MessageScreen("Connecting…"));
+        try
+        {
+            // Last time's address first: on the home network this answers in a few milliseconds.
+            if (Settings is { ServerId: { } id, ServerUri: { } uri } && Settings.Unprotect(Settings.ProtectedServerToken) is { } st)
+            {
+                using var quick = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                quick.CancelAfter(1500);
+                if (await _account.ProbeAsync(uri, id, quick.Token)) { Use(uri, st, id); return; }
+            }
+            var servers = await _account.GetServersAsync(token, ct);
+            if (servers.Count == 0) { Problem("No Plex servers found", "This Plex account doesn't have a server it can use."); return; }
+            // Without a remembered server, take the first that answers: your own come before shared ones.
+            foreach (var s in servers.OrderByDescending(s => s.ClientIdentifier == Settings.ServerId))
+            {
+                if (await _account.FindConnectionAsync(s, TimeSpan.FromSeconds(6), ct) is not { } found) continue;
+                (Settings.ServerId, Settings.ServerUri, Settings.ProtectedServerToken) = (s.ClientIdentifier, found, Settings.Protect(s.AccessToken!));
+                Settings.Save();
+                Use(found, s.AccessToken!, s.ClientIdentifier);
+                return;
+            }
+            Problem("Can't reach your Plex server", $"{servers[0].Name} isn't answering. Check that it is turned on.");
+        }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Unauthorized) { SignOut(); }
+        catch (Exception e) when (Errors.IsNetwork(e))
+        {
+            if (!ct.IsCancellationRequested) Problem("Can't reach Plex", "Check the internet connection.");
+        }
+    }
+
+    private void Problem(string title, string detail) => ShowRoot(new MessageScreen(title, detail,
+        ("Try again", Connect), ("Other apps", () => Open(new AppsScreen(this, SwitchTo))), ("Sign out", SignOut), ("Exit", Close)));
+
+    public void SignOut()
+    {
+        Settings.ProtectedToken = Settings.ProtectedServerToken = Settings.ServerId = Settings.ServerUri = null;
+        Settings.Save();
+        Connect();
+    }
+
+    private async void Use(string uri, string token, string id)
+    {
+        Server = new PlexServer(_http, Settings.ClientId, uri, token);
+        Images = new ImageLoader(Server, id);
+        List<PlexDirectory> libraries;
+        try { libraries = await Server.GetLibrariesAsync(); }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Unauthorized) { SignOut(); return; }
+        catch (Exception e) when (Errors.IsNetwork(e)) { Problem("Can't reach your Plex server", "It stopped answering."); return; }
+
+        _bar.Clear();
+        AddTab("Home", () => new HomeScreen(this));
+        AddTab("Apps", () => new AppsScreen(this, SwitchTo));
+        foreach (var l in libraries) AddTab(l.Title, () => new LibraryScreen(this, l));
+        AddTab("Settings", () => new SettingsScreen(this));
+        _bar.Add("Exit", Close, 22);
+        _connected = true;
+        ((Chip)_bar.Children[0]).Activate();
+        _ = _playback.Engine(); // Warm up VLC while the person is choosing.
+    }
+
+    private void AddTab(string name, Func<Screen> make)
+    {
+        Chip chip = null!;
+        chip = _bar.Add(name, () =>
+        {
+            ShowRoot(make(), true);
+            foreach (Chip c in _bar.Children) c.Current = c == chip;
+        }, 22);
+    }
+
+    // ---- Pages ----
+
+    private void ShowRoot(Screen s, bool withBar = false)
+    {
+        while (_stack.Count > 0) _stack.Pop().Close();
+        _pages.Children.Clear();
+        _barBox.Visibility = withBar ? Visibility.Visible : Visibility.Collapsed;
+        _stack.Push(s);
+        _pages.Children.Add(s);
+        FocusBar(false);
+        s.OnShown();
+    }
+
+    public void Open(Screen s)
+    {
+        _stack.Peek().Visibility = Visibility.Collapsed;
+        _barBox.Visibility = Visibility.Collapsed;
+        _stack.Push(s);
+        _pages.Children.Add(s);
+        s.SetActive(true);
+        s.OnShown();
+    }
+
+    private void Back()
+    {
+        if (_stack.Count > 1)
+        {
+            var gone = _stack.Pop();
+            _pages.Children.Remove(gone);
+            gone.Close();
+            _stack.Peek().Visibility = Visibility.Visible;
+            if (_stack.Count == 1) _barBox.Visibility = Visibility.Visible;
+            _stack.Peek().OnShown();
+        }
+        else if (_barBox.IsVisible) FocusBar(true);
+    }
+
+    private void FocusBar(bool on)
+    {
+        _barFocused = on && _barBox.Visibility == Visibility.Visible;
+        _bar.Active = _barFocused;
+        if (_stack.Count > 0) _stack.Peek().SetActive(!_barFocused);
+    }
+
+    public void FocusContent() => FocusBar(false);
+    public void SettingsChanged() { if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
+
+    public List<(string Id, string Name)> AudioDevices()
+    {
+        try
+        {
+            return _playback.Engine().GetAwaiter().GetResult().Lib.AudioOutputDevices("mmdevice")
+                .Where(d => !string.IsNullOrEmpty(d.DeviceIdentifier)).Select(d => (d.DeviceIdentifier, d.Description)).ToList();
+        }
+        catch (LibVLCSharp.Shared.VLCException) { return []; }
+    }
+
+    // ---- Playback ----
+
+    public async void Play(PlexItem item, bool fromStart = false)
+    {
+        if (_playback.Active) return;
+        _video.Visibility = Visibility.Visible;
+        _ui.Visibility = Visibility.Collapsed; // Nothing but video is drawn while a film plays.
+        await _playback.Play(Server, item, fromStart);
+    }
+
+    private void OnFinished(string? error)
+    {
+        if (_closing) return;
+        _escape.Close();
+        _video.Visibility = Visibility.Hidden;
+        _ui.Visibility = Visibility.Visible;
+        Cursor = null;
+        if (error is not null) Open(new MessageScreen("Can't play this", error, ("OK", Back)));
+        else _stack.Peek().OnShown();
+    }
+
+    // ---- Remote, keyboard and mouse ----
+
+    internal void Dispatch(Nav key)
+    {
+        if (key == Nav.Escape)
+        {
+            if (_escape.IsOpen) _escape.Close();
+            else if (_keyboard.IsOpen) _keyboard.Close();
+            else if (_playback.TracksOpen) _playback.OnNav(Nav.Back);
+            else OpenEscape();
+            return;
+        }
+        if (_escape.IsOpen) { _escape.OnNav(key); return; }
+        if (_keyboard.IsOpen) { _keyboard.OnNav(key); return; }
+        if (_web.Active)
+        {
+            if (key == Nav.Menu) OpenEscape();
+            else _web.OnNav(key);
+            return;
+        }
+        if (_playback.Active) { _playback.OnNav(key); return; }
+        Cursor = Cursors.None;
+        if (_barFocused)
+        {
+            if (!_bar.OnNav(key) && key is Nav.Down or Nav.Back) FocusBar(false);
+            return;
+        }
+        if (_stack.Count == 0 || _stack.Peek().OnNav(key)) return;
+        if (key == Nav.Back) Back();
+        else if (key == Nav.Menu) OpenEscape();
+        else if (key == Nav.Up) FocusBar(true);
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D1 and <= Key.D5)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) SwitchTo(e.Key == Key.D1 ? null : WebApp.All[e.Key - Key.D2]);
+            return;
+        }
+        // Arrows take the same path from a keyboard as from a remote, and never move the focus out of the page.
+        if (_web.Active && !_escape.IsOpen && !_keyboard.IsOpen && Keyboard.Modifiers == ModifierKeys.None
+            && e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.PageUp or Key.PageDown)
+        {
+            e.Handled = true;
+            Dispatch(e.Key switch
+            {
+                Key.Up => Nav.Up, Key.Down => Nav.Down, Key.Left => Nav.Left, Key.Right => Nav.Right, Key.PageUp => Nav.PageUp, _ => Nav.PageDown,
+            });
+            return;
+        }
+        // The page handles its other keys. Its script turns arrows, OK and Back into moves.
+        if (_web.Active && !_escape.IsOpen && !_keyboard.IsOpen && e.Key is not (Key.Escape or Key.Apps or Key.F1 or Key.F11)
+            && !(e.Key == Key.System && e.SystemKey == Key.Enter)) return;
+        Nav? nav = e.Key switch
+        {
+            Key.Up => Nav.Up, Key.Down => Nav.Down, Key.Left => Nav.Left, Key.Right => Nav.Right,
+            Key.Enter or Key.Space => Nav.Select,
+            Key.Escape => Nav.Escape, Key.Back => Nav.Back,
+            Key.PageUp => Nav.PageUp, Key.PageDown => Nav.PageDown,
+            Key.Apps or Key.F1 => Nav.Menu,
+            _ => null,
+        };
+        if (nav is { } n)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat || n is not (Nav.Select or Nav.Back or Nav.Menu or Nav.Escape)) Dispatch(n);
+        }
+        else if (e.Key == Key.F11 || (e.Key == Key.System && e.SystemKey == Key.Enter) || (e.Key == Key.F && _playback.Active))
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) ToggleFullscreen();
+        }
+        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_web.Active && !_escape.IsOpen && _stack.Count > 0)
+        {
+            e.Handled = true;
+            _stack.Peek().OnLetter((char)('A' + (e.Key - Key.A)));
+        }
+    }
+
+    /// <summary>Typing on a real keyboard while the on-screen one is open goes to the page too.</summary>
+    protected override void OnPreviewTextInput(TextCompositionEventArgs e)
+    {
+        if (!_keyboard.IsOpen || e.Text.Length == 0 || char.IsControl(e.Text[0])) return;
+        e.Handled = true;
+        _web.Type(e.Text);
+    }
+
+    protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        if (!_escape.IsOpen) return;
+        _escape.Close(); // A click beside the menu closes it and does nothing else.
+        e.Handled = true;
+    }
+
+    protected override void OnPreviewMouseMove(MouseEventArgs e)
+    {
+        if (Cursor is null) return;
+        var p = e.GetPosition(this);
+        if ((p - _mouse).Length > 4) Cursor = null;
+        _mouse = p;
+    }
+    private Point _mouse;
+
+    private nint Hook(nint hwnd, int msg, nint w, nint l, ref bool handled)
+    {
+        if (msg == 0x7E) Dispatcher.BeginInvoke(() => { if (Fullscreen) ApplyMode(true); }); // The display changed size, for example after a refresh rate switch.
+        // A device came or went, or the PC woke up: the CEC adapter may have too.
+        if (msg == 0x219 || (msg == 0x218 && w == 0x12)) { if (_devSize is null && !_closing) _cec.Refresh(Settings.CecInput, 2000); }
+        if (msg != 0x319) return 0;
+        // Media and TV remote buttons, whatever device they come from.
+        Nav? nav = ((int)(l >> 16) & 0xFFF) switch
+        {
+            1 => Nav.Back, 11 => Nav.Next, 12 => Nav.Previous, 13 => Nav.Stop, 14 => Nav.PlayPause,
+            46 => Nav.Play, 47 => Nav.Pause, 49 => Nav.Forward, 50 => Nav.Rewind, 51 => Nav.PageUp, 52 => Nav.PageDown,
+            _ => null,
+        };
+        if (nav is not { } n) return 0;
+        handled = true;
+        Dispatch(n);
+        return 1;
+    }
+
+    private struct Box { public int L, T, R, B; }
+    [DllImport("user32")] private static extern bool GetWindowRect(nint hwnd, out Box r);
+    [DllImport("dwmapi")] private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
+    [DllImport("user32")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
+}

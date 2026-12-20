@@ -1,0 +1,241 @@
+#if DEBUG
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace VibeCast;
+
+/// <summary>
+/// Debug builds only. Drives the real app from a script, without taking the keyboard, and records what it shows.
+/// VIBECAST_WINDOW=1280x720, VIBECAST_SCRIPT="wait:2000;Down;Select;shot:detail.png;state;quit".
+/// </summary>
+internal static class Dev
+{
+    public static Size? Size => Environment.GetEnvironmentVariable("VIBECAST_WINDOW")?.Split('x') is [var w, var h]
+        ? new Size(double.Parse(w), double.Parse(h)) : null;
+
+    public static async void Run(MainWindow w)
+    {
+        if (Environment.GetEnvironmentVariable("VIBECAST_SCRIPT") is not { } script) return;
+        var started = Process.GetCurrentProcess().StartTime;
+        Out($"window shown after {(DateTime.Now - started).TotalMilliseconds:0} ms");
+        try
+        {
+            foreach (var step in script.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var (name, arg) = step.Split(':', 2) is [var a, var b] ? (a, b) : (step, "");
+                switch (name)
+                {
+                    case "wait": await Task.Delay(int.Parse(arg)); break;
+                    case "shot": Shot(w, arg); break;
+                    case "state": Out(w.Playback.Describe()); break;
+                    case "mode": w.ToggleFullscreen(); await Task.Delay(400); break;
+                    case "window":
+                        Out($"full={w.Fullscreen} style={w.WindowStyle} at {w.Left:0},{w.Top:0} size {w.ActualWidth:0}x{w.ActualHeight:0} view {w.ViewSize.Width:0}x{w.ViewSize.Height:0} "
+                            + $"escape={w.Escape.IsOpen} " + string.Join(" ", w.Playback.Overlays.Select(o => $"overlay {o.Left:0},{o.Top:0} {o.ActualWidth:0}x{o.ActualHeight:0}")));
+                        break;
+                    case "move": (w.Left, w.Top) = (w.Left + 40, w.Top + 30); await Task.Delay(200); break;
+                    case "scrub":
+                        foreach (var f in arg.Split(',')) { w.Playback.ShowHover(double.Parse(f)); w.Playback.Scrub(double.Parse(f)); await Task.Delay(40); }
+                        break;
+                    case "press": Out(w.Playback.PressTimeline(double.Parse(arg.Split(',')[0]), double.Parse(arg.Split(',')[1]))); break;
+                    case "release": w.Playback.EndScrub(); break;
+                    case "mouse": MouseAt(w, arg); await Task.Delay(120); break;
+                    case "app": w.SwitchTo(WebApp.All.FirstOrDefault(a => a.Id == arg)); await Task.Delay(300); break;
+                    case "web": Out(w.Web.Describe()); break;
+                    case "js": Out("js " + await w.Web.Evaluate(arg)); break;
+                    case "jsfile": Out("js " + await w.Web.Evaluate(File.ReadAllText(arg))); break;
+                    case "until":
+                        // Waits for the page to reach a state, for at most 20 seconds.
+                        var since = Stopwatch.StartNew();
+                        while (await w.Web.Evaluate($"!!({arg})") != "true" && since.ElapsedMilliseconds < 20000) await Task.Delay(100);
+                        Out($"until {arg}: {since.ElapsedMilliseconds} ms");
+                        break;
+                    case "webpost":
+                        // A key message to the browser's own window: the path a real key takes, without needing the focus.
+                        // Gives the page the focus inside this program only. The window in use on the desktop keeps the keyboard.
+                        w.Web.View?.Focus();
+                        var child = nint.Zero;
+                        var seen = "";
+                        EnumChildWindows(new WindowInteropHelper(w).Handle, (h, _) =>
+                        {
+                            var cls = new System.Text.StringBuilder(80);
+                            GetClassNameW(h, cls, 80);
+                            seen += $"{cls}{(IsWindowVisible(h) ? "+" : "-")} ";
+                            if (cls.ToString() == "Chrome_WidgetWin_1" && IsWindowVisible(h)) child = h;
+                            return true;
+                        }, 0);
+                        if (child == 0) Out("no page window in: " + seen);
+                        var code = Convert.ToInt32(arg, 16);
+                        PostMessageW(child, 0x100, code, 1 | (1 << 24));
+                        PostMessageW(child, 0x101, code, unchecked((nint)0xC1000001));
+                        await Task.Delay(300);
+                        break;
+                    case "webkey": w.Web.Press(arg, char.ToUpperInvariant(arg[0]), arg); await Task.Delay(100); break;
+                    case "webmouse":
+                        // webmouse:400,300 moves over the page, in page pixels. A third value clicks.
+                        var m = arg.Split(',');
+                        var (px, py) = (double.Parse(m[0]), double.Parse(m[1]));
+                        await w.Web.Call("Input.dispatchMouseEvent", new { type = "mouseMoved", x = px, y = py });
+                        if (m.Length > 2)
+                            foreach (var type in new[] { "mousePressed", "mouseReleased" })
+                                await w.Web.Call("Input.dispatchMouseEvent", new { type, x = px, y = py, button = "left", clickCount = 1 });
+                        await Task.Delay(60);
+                        break;
+                    case "webshot": await w.Web.Shot(Path.Combine(Settings.Folder, arg)); break;
+                    case "mem": Out($"memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
+                    case "display":
+                        // Writes back the state it read, which checks the call without changing the screen.
+                        var d = Displays.Choose(null);
+                        var hdr = Displays.GetHdr(d.Device);
+                        Out($"{d} hdr={hdr} {Displays.CurrentHz(d.Device)} Hz, same-state set ok={Displays.SetHdr(d.Device, hdr.On)}, after={Displays.GetHdr(d.Device)}");
+                        break;
+                    case "appcommand": SendMessageW(new WindowInteropHelper(w).Handle, 0x319, 0, int.Parse(arg) << 16); await Task.Delay(60); break;
+                    case "key":
+                        // Real key presses go to whatever has the keyboard, so only when nobody is using the PC.
+                        var idle = new LastInput { Size = 8 };
+                        GetLastInputInfo(ref idle);
+                        var seconds = ((uint)Environment.TickCount - idle.Time) / 1000;
+                        if (!w.IsActive && seconds > 180) { w.Activate(); await Task.Delay(300); }
+                        if (GetForegroundWindow() != new WindowInteropHelper(w).Handle) { Out($"key {arg} skipped, PC idle for {seconds} s"); break; }
+                        var vk = Convert.ToByte(arg, 16);
+                        keybd_event(vk, 0, 1, 0);
+                        keybd_event(vk, 0, 3, 0);
+                        await Task.Delay(150);
+                        break;
+                    case "cec":
+                        // Button codes as the TV sends them, such as cec:01. A minus lets go: cec:-01.
+                        w.Cec.OnKey(Convert.ToInt32(arg.TrimStart('-'), 16), arg[0] == '-');
+                        await Task.Delay(60);
+                        break;
+                    case "cecstatus": w.Cec.Refresh(w.Settings.CecInput); await Task.Delay(1500); Out("cec " + w.CecStatus); break;
+                    case "hold": await Hold(w, arg); break;
+                    case "quit": w.Close(); return;
+                    default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;
+                }
+            }
+        }
+        catch (Exception e) { Out(e.ToString()); Environment.Exit(1); }
+    }
+
+    /// <summary>Repeats a key as a held button would, and measures how evenly frames arrive.</summary>
+    private static async Task Hold(MainWindow w, string arg)
+    {
+        var parts = arg.Split(',');
+        var key = Enum.Parse<Nav>(parts[0]);
+        var frames = new List<double>();
+        TimeSpan last = default;
+        void Frame(object? s, EventArgs e)
+        {
+            var t = ((RenderingEventArgs)e).RenderingTime;
+            if (t == last) return;
+            if (last != default) frames.Add((t - last).TotalMilliseconds);
+            last = t;
+        }
+        CompositionTarget.Rendering += Frame;
+        var cpu = Process.GetCurrentProcess().TotalProcessorTime;
+        var clock = Stopwatch.StartNew();
+        for (var i = 0; i < int.Parse(parts[1]); i++) { w.Dispatch(key); await Task.Delay(33); }
+        await Task.Delay(300);
+        CompositionTarget.Rendering -= Frame;
+        frames.Sort();
+        var used = (Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds / clock.ElapsedMilliseconds * 100;
+        Out($"hold {arg}: {frames.Count} frames, median {frames[frames.Count / 2]:0.0} ms, 99% {frames[(int)(frames.Count * .99)]:0.0} ms, worst {frames[^1]:0.0} ms, cpu {used:0}% of one core");
+    }
+
+    /// <summary>Delivers a click to whichever of our windows is really under that point. The pointer itself does not move.</summary>
+    private static void MouseAt(MainWindow w, string arg)
+    {
+        var a = arg.Split(',');
+        var dip = w.PointAt(double.Parse(a[1]) * w.ViewSize.Width, double.Parse(a[2]) * w.ViewSize.Height);
+        var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
+        var p = new Pixel { X = (int)(dip.X * dpi), Y = (int)(dip.Y * dpi) };
+        var h = w.Playback.Overlays.Append(w).Select(o => new WindowInteropHelper(o).Handle)
+            .First(o => GetWindowRect(o, out var r) && p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B);
+        // Skips disabled and transparent children, as Windows does when it routes real clicks.
+        for (var c = p; ; c = p)
+        {
+            ScreenToClient(h, ref c);
+            var child = ChildWindowFromPointEx(h, c, 1 | 2 | 4);
+            if (child == 0 || child == h) { p = c; break; }
+            h = child;
+        }
+        var name = new System.Text.StringBuilder(80);
+        GetClassNameW(h, name, 80);
+        Out($"mouse {arg} -> {name.ToString().Split('[')[0]}");
+        var at = (nint)((p.Y << 16) | (p.X & 0xFFFF));
+        foreach (var m in a[0] switch { "move" => new[] { 0x200u }, "right" => [0x204, 0x205], "double" => [0x201, 0x202, 0x203, 0x202], _ => [0x201, 0x202] })
+            PostMessageW(h, m, m switch { 0x201 or 0x203 => 1, 0x204 => 2, _ => 0 }, at);
+    }
+    private delegate bool EachWindow(nint h, nint l);
+    [DllImport("user32")] private static extern bool EnumChildWindows(nint h, EachWindow each, nint l);
+    [DllImport("user32")] private static extern bool IsWindowVisible(nint h);
+    private struct Pixel { public int X, Y; }
+    private struct Box { public int L, T, R, B; }
+    [DllImport("user32")] private static extern bool GetWindowRect(nint h, out Box r);
+    [DllImport("user32")] private static extern bool ScreenToClient(nint h, ref Pixel p);
+    [DllImport("user32")] private static extern nint ChildWindowFromPointEx(nint h, Pixel p, uint flags);
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint h, System.Text.StringBuilder s, int max);
+    [DllImport("user32")] private static extern bool PostMessageW(nint h, uint m, nint w, nint l);
+
+    private static void Out(string s) =>
+        File.AppendAllText(Path.Combine(Settings.Folder, "dev.txt"), s + "\n");
+
+    private static void Shot(MainWindow w, string file)
+    {
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.IsOpen ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).ToList();
+        var dv = new DrawingVisual();
+        var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
+        using (var dc = dv.RenderOpen())
+            foreach (var win in all)
+                dc.DrawImage(Capture(win), new Rect(win.Left - w.Left, win.Top - w.Top, win.ActualWidth, win.ActualHeight));
+        var bmp = new RenderTargetBitmap((int)(w.ActualWidth * dpi), (int)(w.ActualHeight * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
+        bmp.Render(dv);
+        var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(bmp) } };
+        using var f = File.Create(Path.Combine(Settings.Folder, file));
+        png.Save(f);
+    }
+
+    // Asks the window to draw itself, video included, so nothing else on the desktop is captured.
+    private static BitmapSource Capture(Window win)
+    {
+        var dpi = VisualTreeHelper.GetDpi(win).DpiScaleX;
+        var (cx, cy) = ((int)(win.ActualWidth * dpi), (int)(win.ActualHeight * dpi));
+        if (win.AllowsTransparency)
+        {
+            var r = new RenderTargetBitmap(cx, cy, 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
+            r.Render(win);
+            return r;
+        }
+        var screen = GetDC(0);
+        var dc = CreateCompatibleDC(screen);
+        var bmp = CreateCompatibleBitmap(screen, cx, cy);
+        var old = SelectObject(dc, bmp);
+        PrintWindow(new WindowInteropHelper(win).Handle, dc, 2);
+        SelectObject(dc, old);
+        var image = Imaging.CreateBitmapSourceFromHBitmap(bmp, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+        DeleteObject(bmp);
+        DeleteDC(dc);
+        ReleaseDC(0, screen);
+        return image;
+    }
+
+    private struct LastInput { public uint Size, Time; }
+    [DllImport("user32")] private static extern bool GetLastInputInfo(ref LastInput i);
+    [DllImport("user32")] private static extern nint GetForegroundWindow();
+    [DllImport("user32")] private static extern void keybd_event(byte vk, byte scan, uint flags, nint extra);
+    [DllImport("user32")] private static extern nint SendMessageW(nint h, uint msg, nint w, nint l);
+    [DllImport("user32")] private static extern nint GetDC(nint h);
+    [DllImport("user32")] private static extern int ReleaseDC(nint h, nint dc);
+    [DllImport("user32")] private static extern bool PrintWindow(nint h, nint dc, uint flags);
+    [DllImport("gdi32")] private static extern nint CreateCompatibleDC(nint dc);
+    [DllImport("gdi32")] private static extern nint CreateCompatibleBitmap(nint dc, int w, int h);
+    [DllImport("gdi32")] private static extern nint SelectObject(nint dc, nint o);
+    [DllImport("gdi32")] private static extern bool DeleteObject(nint o);
+    [DllImport("gdi32")] private static extern bool DeleteDC(nint dc);
+}
+#endif

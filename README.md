@@ -1,4 +1,4 @@
-# PlexTV
+# VibeCast
 
 A Plex browser and player for a Windows PC on a TV. It plays the original files through VLC, with HDR output and Dolby Atmos passthrough, and works entirely from a remote. YouTube, Netflix, Crunchyroll and Twitch are one menu away.
 
@@ -7,8 +7,8 @@ A Plex browser and player for a Windows PC on a TV. It plays the original files 
 Needs Windows 10 or 11 (x64) and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). VLC is built in, so it does not have to be installed. The other services use the Microsoft Edge WebView2 Runtime, which Windows 11 includes.
 
 ```powershell
-dotnet publish src/PlexTV -c Release -o dist/PlexTV
-.\dist\PlexTV\PlexTV.exe
+dotnet publish src/VibeCast -c Release -o dist/VibeCast
+.\dist\VibeCast\VibeCast.exe
 ```
 
 The first start shows a code to enter at [plex.tv/link](https://plex.tv/link).
@@ -28,7 +28,7 @@ The first start shows a code to enter at [plex.tv/link](https://plex.tv/link).
 | Next / Previous | | Next or previous episode |
 | Letter keys | Jump to that letter in a film or TV library | |
 
-With a mouse: right-click a film for a menu of audio, subtitles and the rest, click or drag the timeline to move through a film, click the picture to pause, and double-click it to switch between full screen and a window. PlexTV remembers which one you used last.
+With a mouse: right-click a film for a menu of audio, subtitles and the rest, click or drag the timeline to move through a film, click the picture to pause, and double-click it to switch between full screen and a window. VibeCast remembers which one you used last.
 
 Any remote that Windows sees as a keyboard or media remote works: USB and Bluetooth remotes, air mice, MCE infrared remotes, or a FLIRC receiver with the TV's own remote.
 
@@ -38,10 +38,10 @@ PC graphics cards do not pass the TV remote's buttons on, so this needs a [Pulse
 
 1. Install the x64 version of [libCEC 8](https://github.com/Pulse-Eight/libcec/releases), which has the adapter's driver and `cec.dll`. Do not leave its CEC-Tray program running, because only one program can use the adapter.
 2. Connect the adapter to the PC by USB, and to the TV by HDMI. The adapter cannot carry 4K at 120 Hz, full 4K60 HDR or reliable Atmos. For those, keep the PC's own HDMI cable as it is and put the adapter on a spare HDMI input of the TV.
-3. If the adapter is on a spare input, set **Settings > TV remote (HDMI-CEC)** to the input that shows PlexTV. Otherwise leave it on Automatic.
+3. If the adapter is on a spare input, set **Settings > TV remote (HDMI-CEC)** to the input that shows VibeCast. Otherwise leave it on Automatic.
 4. Turn on HDMI-CEC in the TV's settings. Samsung calls it Anynet+, LG Simplink, Sony Bravia Sync.
 
-PlexTV connects when it starts, or when the adapter is plugged in, and the TV switches to it. The arrows, OK, Back, playback, channel and menu buttons do what the table above says. Which buttons a TV passes on differs by brand. Volume and power stay with the TV.
+VibeCast connects when it starts, or when the adapter is plugged in, and the TV switches to it. The arrows, OK, Back, playback, channel and menu buttons do what the table above says. Which buttons a TV passes on differs by brand. Volume and power stay with the TV.
 
 ## YouTube, Netflix, Crunchyroll and Twitch
 
@@ -56,7 +56,7 @@ Open them from **Apps** in the top bar, from **Switch app** in the Esc menu, or 
 
 YouTube opens as a simple screen made for a TV: rows of large pictures, search, and little else. Rest on a video and it plays a silent preview in place. Press OK and that picture grows to fill the screen and carries on from there. Back shrinks it into its row again. The mouse works too, and typing starts a search. The film itself still plays in YouTube's own player, so quality, adverts and watch history are the same as on the website. "Full YouTube website" in the Esc menu brings back the ordinary pages, and so does the "Simple YouTube" setting. Shorts are only on the full website.
 
-Sign in once on each site. The sign-ins stay in `%LOCALAPPDATA%\PlexTV\Web` on this PC. Websites only offer HDR while Windows has HDR on. The setting "HDR in YouTube and Netflix" does that for you, and the Esc menu can do it once.
+Sign in once on each site. The sign-ins stay in `%LOCALAPPDATA%\VibeCast\Web` on this PC. Websites only offer HDR while Windows has HDR on. The setting "HDR in YouTube and Netflix" does that for you, and the Esc menu can do it once.
 
 The built-in browser is Edge itself, with the same hardware copy protection (PlayReady SL3000) and HEVC support. Netflix also wants its own conditions met for 4K: a plan with Ultra HD and a 4K, 60 Hz, HDCP 2.2 screen. Dolby Atmos needs a Dolby Digital Plus decoder in Windows, which many PCs do not have, in Edge or here.
 
@@ -68,15 +68,15 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 
 ## How it is built
 
-- `src/PlexTV.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
-- `src/PlexTV`: the WPF app. `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote.
-- `tests/PlexTV.Tests`: tests, with `FakePlex`, a stand-in Plex server.
+- `src/VibeCast.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
+- `src/VibeCast`: the WPF app. `TileBoard` draws the artwork rows, `Playback` runs VLC and the on-screen controls, `Displays` handles HDR and refresh rate, `Cec` the TV's remote. `WebApps` hosts the streaming sites, and `remote.js` runs inside them to make them work with a remote.
+- `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server.
 - `tools/DemoServer`: runs that stand-in so the app can be tried without Plex. Make its artwork and film with `tools/make_demo_media.py`.
 
 ```powershell
 dotnet test
 ```
 
-Debug builds read `PLEXTV_SERVER` (a stand-in server's address), `PLEXTV_WINDOW` (such as `1280x720`) and `PLEXTV_SCRIPT` (see `Dev.cs`). Every build reads `PLEXTV_DATA` (settings folder) and `PLEXTV_LOG` (VLC log file, with tokens removed).
+Debug builds read `VIBECAST_SERVER` (a stand-in server's address), `VIBECAST_WINDOW` (such as `1280x720`) and `VIBECAST_SCRIPT` (see `Dev.cs`). Every build reads `VIBECAST_DATA` (settings folder) and `VIBECAST_LOG` (VLC log file, with tokens removed).
 
-Settings are in `%LOCALAPPDATA%\PlexTV`. The Plex sign-in there is encrypted for your Windows account.
+Settings are in `%LOCALAPPDATA%\VibeCast`. The Plex sign-in there is encrypted for your Windows account.

@@ -1,0 +1,82 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace VibeCast;
+
+public sealed class Settings
+{
+    public string ClientId { get; set; } = Guid.NewGuid().ToString();
+    public string? ProtectedToken { get; set; }
+    public string? ServerId { get; set; }
+    public string? ServerUri { get; set; }
+    public string? ProtectedServerToken { get; set; }
+
+    /// <summary>Send Dolby and DTS to the receiver or TV undecoded. Needed for Atmos.</summary>
+    public bool Passthrough { get; set; }
+    public string? AudioDevice { get; set; }
+    public bool AutoHdr { get; set; } = true;
+    /// <summary>Keep Windows HDR on while YouTube or Netflix is open. Websites only offer HDR when it already is.</summary>
+    public bool StreamingHdr { get; set; }
+    /// <summary>Large pictures and previews for YouTube, in place of its own pages.</summary>
+    public bool SimpleYouTube { get; set; } = true;
+    public bool MatchRefreshRate { get; set; }
+    public bool HardwareDecoding { get; set; } = true;
+    public bool AutoplayNext { get; set; } = true;
+    public int SkipSeconds { get; set; } = 10;
+    public int BufferMs { get; set; } = 1500;
+    /// <summary>Makes up for a receiver that plays sound late.</summary>
+    public int AudioDelayMs { get; set; }
+    public string? Display { get; set; }
+    /// <summary>TV remote over HDMI-CEC: off, automatic, or the TV input this PC is on. See <see cref="Cec"/>.</summary>
+    public int CecInput { get; set; }
+
+    public bool Fullscreen { get; set; } = true;
+    /// <summary>Size of the window when not full screen, in screen pixels. 0 until it has been used.</summary>
+    public int WindowWidth { get; set; }
+    public int WindowHeight { get; set; }
+
+    /// <summary>Set while we have Windows HDR switched on, so a crash does not leave it on for good.</summary>
+    public string? HdrToRestore { get; set; }
+
+    public static string Folder { get; } = Environment.GetEnvironmentVariable("VIBECAST_DATA") ?? FindFolder();
+
+    /// <summary>The app used to be called PlexTV. Brings its settings and sign-ins along the first time.</summary>
+    private static string FindFolder()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var (folder, old) = (Path.Combine(local, "VibeCast"), Path.Combine(local, "PlexTV"));
+        if (Directory.Exists(folder) || !Directory.Exists(old)) return folder;
+        try { Directory.Move(old, folder); return folder; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return old; } // In use. Try again next time.
+    }
+
+    private static string FilePath => Path.Combine(Folder, "settings.json");
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    public static Settings Load()
+    {
+        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Folder);
+        var tmp = FilePath + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(this, Options));
+        File.Move(tmp, FilePath, true);
+    }
+
+    // Tokens are encrypted for this Windows user, so the file is useless on another account or PC.
+    public static string Protect(string s) => Convert.ToBase64String(
+        ProtectedData.Protect(Encoding.UTF8.GetBytes(s), null, DataProtectionScope.CurrentUser));
+
+    public static string? Unprotect(string? s)
+    {
+        if (s is null) return null;
+        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(s), null, DataProtectionScope.CurrentUser)); }
+        catch (Exception e) when (e is CryptographicException or FormatException) { return null; }
+    }
+}

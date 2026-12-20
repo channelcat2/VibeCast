@@ -1,5 +1,5 @@
 // Usage: DemoServer <folder made by make_demo_media.py> [port]
-using PlexTV.Tests;
+using VibeCast.Tests;
 
 var folder = Path.GetFullPath(args[0]);
 var port = args.Length > 1 ? int.Parse(args[1]) : 32499;
