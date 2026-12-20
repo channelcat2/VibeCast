@@ -533,7 +533,7 @@ function vibecastScreen(service) {
     stageAt(true);
     service.banner?.film()?.pause();
     // Building the next page keeps the browser busy for a moment, so let the zoom get going first.
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => service.go(v.url), service.sameDocument ? 0 : 420)));
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => service.go(v.url), service.sameDocument ? 0 : service.leadIn ?? 420)));
     untilItPlays(service.sameDocument ? 560 : 1e9);
   }
   /** The zoomed picture stays until the real player moves, or it is clear that the page wants something else first. */
@@ -807,9 +807,16 @@ function vibecastScreen(service) {
     // Starting over is one press down and one to the side from the film, beside the first button.
     if (service.seek || service.restart) own.splice(1, 0, ['restart', 'Start over', startOver]);
     buttons = [...own, ['controls', "Player's own buttons", () => { leaveFilm(); site = performance.now() + 500; window.__vibecast?.controls(); }]]
-      .map(([i, label, run]) => ({ run, e: el('div', 'button', icon(icons[i]), label) }));
+      .map(([i, label, run]) => {
+        // A label can be a function, for a button that says what is on now, such as the language.
+        const words = el('span', '', typeof label === 'function' ? label() : label);
+        return { run, label, words, e: el('div', 'button', icon(icons[i]), words) };
+      });
     underBar.replaceChildren(...buttons.map(b => b.e));
-    const tell = () => { const a = service.about(); if (name.textContent !== (a.title || '')) name.textContent = a.title || ''; if (by.textContent !== (a.by || '')) by.textContent = a.by || ''; }; // Some of it arrives later.
+    const tell = () => {
+      const a = service.about(); if (name.textContent !== (a.title || '')) name.textContent = a.title || ''; if (by.textContent !== (a.by || '')) by.textContent = a.by || ''; // Some of it arrives later.
+      for (const b of buttons) if (typeof b.label === 'function') { const w = b.label(); if (b.words.textContent !== w) b.words.textContent = w; }
+    };
     tell();
     pick = 0;
     until = performance.now() + 8000;
