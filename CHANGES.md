@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.63
 - Down in the home rows, the top says what the title in focus is, its ratings and what it's about, as Search does
 - Plex's Recommended for you is part of Discover now, as From your Plex, under More like what you watch
 - Discover and Search open the same title page: scores, critics' reviews, cast, a line for parents, and where to watch or buy
