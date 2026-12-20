@@ -374,15 +374,18 @@
     back() {
       if (taken('back')) return;
       if (controlsOpen()) { closeControls(); return; }
-      left = performance.now();
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); // Leaving the film leaves its page too, as on a TV.
       const modal = scope();
       if (modal !== document && !full()) {
         const close = modal.querySelector('[aria-label*="close" i], [data-uia*="close"], [data-testid*="close" i]');
         if (close) { close.click(); return; }
       }
-      unfill();
-      if (!window.__vibecastTv?.leave()) send('back');
+      const out = () => {
+        left = performance.now();
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); // Leaving the film leaves its page too, as on a TV.
+        unfill();
+        if (!window.__vibecastTv?.leave()) send('back');
+      };
+      if (!window.__vibecastTv?.shrink?.(out)) out();
     },
     fullscreen() {
       if (full()) return;

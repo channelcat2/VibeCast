@@ -491,6 +491,54 @@
     all.classList.remove('away');
   }
 
+  /**
+   * Shrinks the playing film into its card, still moving but silent, and then calls what leaves its page.
+   * False when there is no card to go back to, and the page should simply be left.
+   */
+  function shrink(done) {
+    const p = document.querySelector('#movie_player'), film = p?.querySelector('video');
+    if (!enabled || open || busy || !opened || item() !== opened || !(film?.readyState > 1) || !p.matches('.ytp-fullscreen, :popover-open')) return false;
+    const v = opened, muted = film.muted, before = p.getAttribute('style'), was = p.getAttribute('popover'), w = innerWidth, h = innerHeight;
+    film.muted = true;
+    opened = null;
+    busy = open = true;
+    last = v;
+    stopPreview();
+    all.classList.add('away', 'still');
+    host.showPopover();
+    document.documentElement.setAttribute('vibecast-over', '');
+    // The player itself goes over this screen. Its page stays full screen until the end, because leaving that rebuilds the player.
+    if (p.matches(':popover-open')) p.hidePopover();
+    p.setAttribute('popover', 'manual');
+    const put = styles => { for (const k in styles) p.style.setProperty(k, styles[k], 'important'); };
+    // A wide screen has empty sides around the film, which are cut away.
+    const fw = Math.min(w, h * 16 / 9), fh = fw * 9 / 16, x = (w - fw) / 2, y = (h - fh) / 2, s = big / fw, r = row();
+    put({ position: 'fixed', inset: '0', width: '100vw', height: '100vh', 'max-width': 'none', 'max-height': 'none', margin: '0', padding: '0', border: '0', overflow: 'hidden', background: '#000',
+      'transform-origin': '0 0', transform: 'none', 'clip-path': 'inset(0px 0px round 0px)', transition: 'none' });
+    p.showPopover();
+    p.getBoundingClientRect();
+    all.getBoundingClientRect();
+    all.classList.remove('away');
+    put({ transition: 'transform .55s cubic-bezier(.3, .7, .1, 1), clip-path .55s cubic-bezier(.3, .7, .1, 1), opacity .3s .5s',
+      transform: `translate(${left + r.offset + r.index * step - s * x}px, ${r.y + head - s * y}px) scale(${s})`, 'clip-path': `inset(${y}px ${x}px round ${16 / s}px)`, opacity: '0' });
+    setTimeout(() => {
+      film.pause();
+      film.muted = muted;
+      p.hidePopover();
+      if (was === null) p.removeAttribute('popover'); else p.setAttribute('popover', was);
+      if (before === null) p.removeAttribute('style'); else p.setAttribute('style', before);
+      done();
+      const since = performance.now(), wait = setInterval(() => {
+        if (location.pathname === '/watch' && performance.now() - since < 3000) return;
+        clearInterval(wait);
+        busy = false;
+        last = undefined;
+        if (open) focused();
+      }, 50);
+    }, 820);
+    return true;
+  }
+
   function appear() {
     if (open || !enabled || /^\/(watch|shorts|live|signin|account|embed)/.test(location.pathname)) return;
     if (!host.isConnected) document.documentElement.append(host);
@@ -610,6 +658,7 @@
     get enabled() { return enabled; },
     get open() { return open; },
     leave,
+    shrink,
     kit: { el, set, text, find, read, post, icon, go }, // For watch.js, the screen over a playing film.
     describe: () => JSON.stringify({ open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, sound, busy, state }),
   }) });
