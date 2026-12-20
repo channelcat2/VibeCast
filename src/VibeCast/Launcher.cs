@@ -84,7 +84,9 @@ public sealed class Launcher : Grid
     private readonly Grid _splash = new() { Visibility = Visibility.Collapsed }, _sheetBox = new() { Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(5) };
     private TileBoard? _board;
-    private List<PlexItem> _resume = [], _recommended = [];
+    private List<PlexItem> _plexResume = [], _resume = [], _recommended = [];
+    private readonly WebShelf _shelf;
+    private readonly Action<WebPlace> _openWeb;
     private DateTime _chosen;
     private Screen? _sheet;
     private Area _area = Area.Apps;
@@ -97,9 +99,10 @@ public sealed class Launcher : Grid
     /// <summary>The page is giving way to an app that has not drawn anything yet.</summary>
     public bool Covering => _splash.Visibility == Visibility.Visible && IsVisible;
 
-    public Launcher(IShell shell, Action<WebApp?> open)
+    public Launcher(IShell shell, Action<WebApp?> open, WebShelf shelf, Action<WebPlace> openWeb)
     {
-        (_shell, _open) = (shell, open);
+        (_shell, _open, _shelf, _openWeb) = (shell, open, shelf, openWeb);
+        shelf.Changed += () => { if (_board is { } b && IsVisible && !Covering) ShowRows(b); };
         Background = Ui.Background;
         ClipToBounds = true;
 
@@ -137,6 +140,7 @@ public sealed class Launcher : Grid
         _top.Children.Add(right);
 
         // ---- What is highlighted, in words, above the apps ----
+        (_title.TextWrapping, _title.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis); // Names of videos can be long.
         _hero = Ui.Stack(_title, _subtitle.Margin(2, 6, 0, 0)).Margin(Side, HeroTop, Side, 0);
         _hero.RenderTransform = _heroMove;
         var apps = new Canvas { Width = PageWidth - 2 * Side, Height = CardHeight, VerticalAlignment = VerticalAlignment.Top };
@@ -209,7 +213,7 @@ public sealed class Launcher : Grid
 
     /// <summary>The picture in focus, when that is a film to go on watching.</summary>
     public (Rect Area, ImageSource? Image)? Picture =>
-        _area == Area.Rows && _board is { Selected: { } item } && _resume.Contains(item) && TitleMenus.InWindow(_board, _board.FocusArea) is { } r ? (r, _board.FocusImage) : null;
+        _area == Area.Rows && _board is { Selected: { } item } && item.Web is null && _resume.Contains(item) && TitleMenus.InWindow(_board, _board.FocusArea) is { } r ? (r, _board.FocusImage) : null;
 
     /// <summary>Hides the page at once.</summary>
     public void Hide()
@@ -234,15 +238,17 @@ public sealed class Launcher : Grid
     /// The chosen card grows until it fills the screen. Its mark stays, breathing slowly, until the app has something to show:
     /// <see cref="FadeIn"/> may come at any time, also while the card still grows. Done when the movement is.
     /// </summary>
-    public Task Cover(WebApp? app) => _growing = Grow(app);
+    /// <param name="fromTile">Grows the picture in focus in the rows instead, for opening that title.</param>
+    public Task Cover(WebApp? app, bool fromTile = false) => _growing = Grow(app, fromTile);
 
-    private async Task Grow(WebApp? app)
+    private async Task Grow(WebApp? app, bool fromTile)
     {
 #if DEBUG
         (_covered, Timing) = (DateTime.UtcNow, "no picture");
 #endif
         var card = _cards.First(c => c.Look.App == app);
         var fromCard = IsVisible && !Covering && ActualWidth > 0;
+        var tile = fromTile && fromCard && _board is { FocusArea: { IsEmpty: false } area } b && b.FocusImage is { } shown ? (Area: b.TransformToAncestor(this).TransformBounds(area), Image: shown) : ((Rect Area, ImageSource Image)?)null;
         _leaving = false;
         CloseSheet();
         EndSplash();
@@ -254,21 +260,23 @@ public sealed class Launcher : Grid
         var fill = new Rectangle { Fill = card.Look.Fill() };
         var dark = new Rectangle { Fill = Ui.Background, Opacity = 0 };
         var mark = card.Look.Mark(SplashMark);
-        _splash.Children.Add(fill);
-        _splash.Children.Add(dark);
-        _splash.Children.Add(mark);
-        _app = new Border { Background = Ui.Background, Child = new Rectangle(), Opacity = 0, RenderTransformOrigin = new Point(0.5, 0.5) };
-        var window = new Grid { Children = { _app } };
+        Border Pane(Brush? picture) => new() { Background = Ui.Background, Child = new Rectangle { Fill = picture }, Opacity = picture is null ? 0 : 1, RenderTransformOrigin = new Point(0.5, 0.5) };
+        _app = Pane(null);
+        var window = new Grid();
+        if (tile is { } t) window.Children.Add(Pane(new ImageBrush(t.Image) { Stretch = Stretch.UniformToFill }));
+        else _splash.Children.Add(fill);
+        foreach (var e in new UIElement[] { dark, mark }) (tile is null ? _splash : window).Children.Add(e);
+        window.Children.Add(_app);
         _splash.Children.Add(window);
         _splash.Visibility = Visibility.Visible;
         if (fromCard)
         {
-            var r = card.TransformToAncestor(this).TransformBounds(new Rect(0, 0, CardWidth, CardHeight));
-            var m = card.MarkCentre(this);
+            var r = tile?.Area ?? card.TransformToAncestor(this).TransformBounds(new Rect(0, 0, CardWidth, CardHeight));
+            var m = tile is null ? card.MarkCentre(this) : new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
             // The app keeps its proportions, so the growing card is a window onto the middle of it.
             var (near, aside, edge) = (new ScaleTransform(), new TranslateTransform(), new RectangleGeometry());
             var least = Math.Max(r.Width / ActualWidth, r.Height / ActualHeight);
-            _app.RenderTransform = new TransformGroup { Children = { near, aside } };
+            foreach (Border pane in window.Children.OfType<Border>()) pane.RenderTransform = new TransformGroup { Children = { near, aside } };
             window.Clip = edge;
             Move(near, ScaleTransform.ScaleXProperty, 1, 380, from: least);
             Move(near, ScaleTransform.ScaleYProperty, 1, 380, from: least);
@@ -289,7 +297,7 @@ public sealed class Launcher : Grid
             Move(go, TranslateTransform.XProperty, 0, 460, from: m.X - ActualWidth / 2);
             Move(go, TranslateTransform.YProperty, 0, 460, from: m.Y - ActualHeight / 2);
         }
-        Move(dark, OpacityProperty, 1, 420, fromCard ? 240 : 0, from: 0);
+        Move(dark, OpacityProperty, tile is null ? 1 : 0.55, 420, fromCard ? 240 : 0, from: 0);
         Drift(false);
         mark.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(900))
         {
@@ -328,41 +336,48 @@ public sealed class Launcher : Grid
     /// <summary>Plex is ready, so there may be something to go on watching.</summary>
     public void PlexConnected()
     {
-        (_plexNote, _resume, _recommended, _chosen) = (null, [], [], default);
+        (_plexNote, _plexResume, _recommended, _chosen) = (null, [], [], default);
+        NewBoard(_shell.Images);
+        Reload();
+        Paint(0);
+    }
+
+    private void NewBoard(ImageLoader images)
+    {
         _rowBox.Children.Clear();
-        _board = new TileBoard(_shell.Images, false);
+        _board = new TileBoard(images, false);
         _board.Clicked += () => Focus(Area.Rows, 0);
         _board.Activated += item =>
         {
-            if (_resume.Contains(item)) _shell.Play(item);
+            if (item.Web is { } web) _openWeb(web);
+            else if (_resume.Contains(item)) _shell.Play(item);
             else Details.Open(_shell, item);
         };
         Canvas.SetTop(_board, RowsTop);
         _rowBox.Children.Add(_board);
-        Reload();
-        Paint(0);
+        ShowRows(_board);
     }
 
     /// <summary>Plex cannot be used yet. The note says why, under its name.</summary>
     public void PlexUnavailable(string note)
     {
         _loadTurn++;
-        (_plexNote, _resume, _recommended, _board) = (note, [], [], null);
-        _rowBox.Children.Clear();
+        (_plexNote, _plexResume, _recommended) = (note, [], []);
         if (_area == Area.Rows) (_area, _index) = (Area.Apps, 0);
-        Settle();
-        Paint(0);
+        NewBoard(ImageLoader.Web); // The other services do not need Plex.
     }
 
     public async void Reload()
     {
         if (_board is not { } board || !IsVisible) return;
         var turn = ++_loadTurn;
+        ShowRows(board);
+        if (_plexNote is not null) return;
         try
         {
             var hubs = await _shell.Server.GetHomeAsync();
             if (turn != _loadTurn || _board != board) return;
-            _resume = hubs.Where(h => h.IsResume).SelectMany(h => h.Metadata!).Where(i => i.IsPlayable).DistinctBy(i => i.RatingKey).ToList();
+            _plexResume = hubs.Where(h => h.IsResume).SelectMany(h => h.Metadata!).Where(i => i.IsPlayable).DistinctBy(i => i.RatingKey).ToList();
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { return; } // Keep what was there.
         ShowRows(board);
@@ -379,7 +394,7 @@ public sealed class Launcher : Grid
 
     private void ShowRows(TileBoard board)
     {
-        var resume = _resume;
+        var resume = _resume = WebShelf.Merge(_plexResume, _shelf.Places);
         var recommended = _recommended.Where(i => resume.All(r => r.RatingKey != i.RatingKey && r.GrandparentRatingKey != i.RatingKey)).ToList();
         var (selected, row, column) = (board.Selected, board.Row, board.Column);
         var rows = new List<BoardRow>();
@@ -430,8 +445,8 @@ public sealed class Launcher : Grid
         Move(_pageMove, TranslateTransform.YProperty, -down, 420);
         Move(_heroFade, OpacityProperty, down > 0 ? 0 : 1, 260);
 
-        var look = AppLook.All[_area == Area.Rows ? 0 : _index];
         var item = _area == Area.Rows ? _board?.Selected : null;
+        var look = _area != Area.Rows ? AppLook.All[_index] : AppLook.All.First(l => l.App?.Id == item?.Web?.App);
         var (title, subtitle) = item is null ? (look.Name, look.App is null && _plexNote is { } note ? note : look.Tagline)
             : (item.DisplayTitle, string.Join("   ·   ", new[] { item.DisplaySubtitle, TimeLeft(item) }.Where(t => t.Length > 0)));
         if (title != _title.Text || subtitle != _subtitle.Text)
@@ -443,7 +458,7 @@ public sealed class Launcher : Grid
         Color[] colours = [look.Bright, look.Second, look.Deep];
         for (var i = 0; i < _blobs.Count; i++) Tint(_blobs[i].Brush, colours[i], _blobs[i].Alpha);
         Move(_parallax, TranslateTransform.XProperty, (2 - _index) * 60, 900);
-        ShowArt(item ?? (look.App is null && _area == Area.Apps ? _resume.FirstOrDefault() : null));
+        ShowArt(item ?? (look.App is null && _area == Area.Apps ? _plexResume.FirstOrDefault() : null));
     }
 
     private static string TimeLeft(PlexItem i) => i.ViewOffset > 0 && i.Duration > i.ViewOffset ? Ui.Duration(i.Duration - i.ViewOffset) + " left" : "";
@@ -459,7 +474,8 @@ public sealed class Launcher : Grid
         {
             await Task.Delay(180);
             if (turn != _artTurn) return;
-            image = await _shell.Images.LoadAsync(PlexServer.ImagePath(art, 1920, 1080), 1920, CancellationToken.None);
+            var (from, key) = ImageLoader.For(item!, art, 1920, 1080, _shell.Images);
+            image = await from.LoadAsync(key, 1920, CancellationToken.None);
             if (turn != _artTurn) return;
         }
         _artShown = image is null ? null : art;

@@ -107,7 +107,28 @@
     const ids = Object.keys(places);
     if (ids.length > most) for (const old of ids.sort((a, b) => places[a][2] - places[b][2]).slice(0, ids.length - most)) delete places[old];
     try { localStorage.setItem(shelf, JSON.stringify(places)); } catch (e) { console.warn('VibeCast', e); }
+    if (performance.now() - told < 15000 && !film.paused && toldId === id) return;
+    [told, toldId] = [performance.now(), id];
+    tell(id, about.title, about.author);
   }
+  /** Tells VibeCast's home page what can go on. */
+  let told = -1e9, toldId = '';
+  function tell(id, title, detail, quiet = false) {
+    const [at, length, when] = places[id], done = !startOf({ id });
+    if (at < 20 && !done) return;
+    window.chrome?.webview?.postMessage({ vibecast: 'place', id, title, detail, image: `https://i.ytimg.com/vi/${id}/hq720.jpg`, at, length, when: Math.floor(when / 1000), done, quiet });
+  }
+  /** Once: what was left half-watched before the home page could show it. Only its place is known, so YouTube is asked for its name. */
+  async function tellOld() {
+    if (localStorage.getItem('vibecast-told')) return;
+    localStorage.setItem('vibecast-told', '1');
+    const old = Object.keys(places).filter(id => startOf({ id }) >= 20).sort((a, b) => places[b][2] - places[a][2]).slice(0, 12);
+    for (const id of old) try {
+      const r = await fetch(`/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`);
+      if (r.ok) { const v = await r.json(); tell(id, v.title, v.author_name, true); }
+    } catch (e) { console.warn('VibeCast', e); }
+  }
+  if (window.chrome?.webview) setTimeout(tellOld, 4000);
   document.addEventListener('timeupdate', e => {
     if (!e.target.closest?.('#movie_player')) return;
     const id = location.search;

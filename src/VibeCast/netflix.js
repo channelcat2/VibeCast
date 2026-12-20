@@ -48,6 +48,12 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     return a.data;
   }
 
+  const send = (vibecast, more) => window.chrome?.webview?.postMessage({ vibecast, ...more });
+  const place = (id, title, detail, image, at, length) => ({ id: String(id), title, detail: detail || '', image, at: at || 0, length: length || 0 });
+
+  /** Which episode, written as the home page writes those of Plex. */
+  const which = (season, number, title) => [season && `S${season}`, `E${number}`, title !== `Episode ${number}` && title].filter(Boolean).join(' · ');
+
   // ---- Pages ----
 
   /** What a page of the site holds. Netflix writes it into the page, as one table in which the parts refer to each other. */
@@ -89,6 +95,11 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     }
     const grow = () => growing ??= more(p.next, 8, 40).then(s => { p.rows.push(...s.edges.map(e => section(e.node))); p.next = s.pageInfo?.hasNextPage && s.edges.length ? s.pageInfo.endCursor : null; }).finally(() => growing = null);
     let longer;
+    // What is half-watched goes to the home page of VibeCast too, whether or not this screen gets to that row.
+    if (path === '/browse' && going) start.then(async () => {
+      const s = p.rows.find(s => s.going);
+      if (s) send('places', { list: (await films(s.list.slice(0, 12), true)).map(v => place(v.id, v.title, v.now, v.wide || v.image, v.at, v.long)) });
+    }).catch(e => console.warn('VibeCast', e));
     return {
       async row(i) {
         await start;
@@ -146,12 +157,13 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     const find = (all, id) => all.find(o => o?.videoId === id) || {};
     return ids.map(id => {
       const a = find(looks, id), b = find(words, id), show = (a.__typename || b.__typename) === 'Show', title = a.title || b.title || list.find(v => v.id === id).title;
-      const text = b.contextualSynopsis?.text || '', now = b.currentEpisode || a.currentEpisode, long = a.runtimeSec || a.displayRuntimeSec || b.displayRuntimeSec;
+      const text = b.contextualSynopsis?.text || '', now = a.currentEpisode || b.currentEpisode, long = a.runtimeSec || a.displayRuntimeSec || b.displayRuntimeSec;
       if (!title || a.isPlayable === false) return null;
       const wide = a.storyArt?.url || a.boxartHighRes?.url || b.boxart?.url;
       return {
         id: String(id), title, words: text, image: a.boxartHighRes?.url || a.boxart?.url || b.boxart?.url, wide,
         about: [a.latestYear || b.latestYear, show ? b.numSeasonsLabel : long && minutes(long), (a.contentAdvisory || b.contentAdvisory)?.certificationValue, ...(a.playbackBadges || b.playbackBadges || []).map(x => badge[x]).filter(Boolean)].filter(Boolean).join(' · '),
+        at: (show ? now : a.bookmark ? a : b)?.bookmark?.position, long: show ? now?.runtimeSec || now?.displayRuntimeSec : long, now: show && now?.number ? which(now.parentSeason?.number, now.number, now.title) : '',
         seen: show ? going && progress(now?.bookmark, now?.runtimeSec || now?.displayRuntimeSec) : progress(a.bookmark || b.bookmark, long),
         // What was begun goes on at once. Other series show their episodes first.
         ...(show && !going ? { enter: 'series', arg: { id, title, words: text, wide, begun: !!now?.bookmark?.position } } : { url: '/watch/' + id }),
@@ -190,6 +202,18 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     return { id, video: v, season, episode: season?.episodes.find(e => e.episodeId === id || e.id === id) };
   }
   if (watched()) now().catch(() => {}); // Ready before the buttons are asked for.
+  /** Tells the home page where the film is. A series goes by its own number, which Netflix goes on with at the right episode. */
+  async function tell() {
+    const p = watched() && player(), at = p?.getCurrentTime?.() / 1000, long = p?.getDuration?.() / 1000, id = p?.getMovieId?.();
+    if (!(at > 20) || !(long > 0)) return;
+    const f = await now().catch(() => null);
+    if (f?.id !== id || !f.video) return;
+    const v = f.video, e = v.seasons?.flatMap(s => s.episodes).find(e => (e.episodeId || e.id) === id), art = (e?.stills || v.storyart || v.artwork || v.boxart)?.[0]?.url;
+    send('place', { ...place(v.id || id, v.title, e ? which(v.seasons.find(s => s.episodes.includes(e)).seq, e.seq, e.title) : '', art, at, long), done: !e && long - at < Math.min(300, long * .05) });
+  }
+  setInterval(() => { if (document.querySelector('video')?.paused === false) tell(); }, 15000);
+  document.addEventListener('pause', tell, true);
+  document.addEventListener('playing', () => now().catch(() => {}), true); // So that a pause can be told at once.
   const numbered = e => e.title === `Episode ${e.seq}` ? e.title : `Episode ${e.seq}: ${e.title}`;
   function choice(title, list, chosen, choose, none) {
     return ({ openPanel, say }) => {

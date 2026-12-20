@@ -7,8 +7,26 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>Artwork: memory first, then disk, then the server. Decoding never touches the UI thread.</summary>
-public sealed class ImageLoader(PlexServer server, string serverId)
+public sealed class ImageLoader(PlexServer? server, string serverId)
 {
+    /// <summary>For artwork of the streaming services. Their addresses are whole ones, and Plex and its token have no part in it.</summary>
+    public static ImageLoader Web { get; } = new(null, "web");
+    private static readonly System.Net.Http.HttpClient WebClient = new() { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 20 << 20 };
+
+    private static async Task<byte[]> FetchAsync(string url, CancellationToken ct)
+    {
+        try { return await WebClient.GetByteArrayAsync(url, ct).ConfigureAwait(false); }
+        // Not every YouTube video has a large picture.
+        catch (System.Net.Http.HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound && url.EndsWith("/hq720.jpg"))
+        {
+            return await WebClient.GetByteArrayAsync(url.Replace("/hq720.jpg", "/hqdefault.jpg"), ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The loader for a title, and the address of one of its pictures.</summary>
+    public static (ImageLoader From, string Key) For(PlexItem item, string picture, int width, int height, ImageLoader plex) =>
+        item.Web is null ? (plex, PlexServer.ImagePath(picture, width, height)) : (Web, picture);
+
     private const long MemoryLimit = 256L << 20, DiskLimit = 512L << 20;
     private static readonly string Folder = Path.Combine(Settings.Folder, "images");
 
@@ -43,7 +61,7 @@ public sealed class ImageLoader(PlexServer server, string serverId)
                 if (File.Exists(file)) data = await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false);
                 else
                 {
-                    data = await server.GetImageAsync(key, ct).ConfigureAwait(false);
+                    data = await (server is null ? FetchAsync(key, ct) : server.GetImageAsync(key, ct)).ConfigureAwait(false);
                     try
                     {
                         Directory.CreateDirectory(Folder);

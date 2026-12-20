@@ -27,8 +27,9 @@ public sealed class MainWindow : Window, IShell
     private Rect? _windowRect; // In screen pixels.
     private readonly Grid _root;
     private readonly PopupMenu _escape;
-    private readonly WebHost _web = new();
+    private readonly WebHost _web;
     private readonly Launcher _home;
+    private readonly WebShelf _shelf = new(System.IO.Path.Combine(Settings.Folder, "continue.json"));
     private readonly Opening _opening;
     private bool _atHome = true;
     private int _homeDepth; // The page that was opened from the home page sits on this many others, and Back from it leads home. 0 for none.
@@ -80,6 +81,7 @@ public sealed class MainWindow : Window, IShell
         FocusVisualStyle = null;
         UseLayoutRounding = true;
         _account = new PlexAccount(_http, Settings.ClientId);
+        _web = new WebHost(_shelf);
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); });
 
         _barBox = new ScrollViewer
@@ -95,7 +97,7 @@ public sealed class MainWindow : Window, IShell
         _ui.Children.Add(_pages);
         _ui.LayoutTransform = _scale;
         _ui.Visibility = Visibility.Collapsed;
-        _home = new Launcher(this, SwitchTo) { LayoutTransform = _scale };
+        _home = new Launcher(this, a => SwitchTo(a), _shelf, p => SwitchTo(WebApp.All.First(a => a.Id == p.App), p)) { LayoutTransform = _scale };
         _notice = new UpdateNotice(RestartToUpdate, ShowChanges) { LayoutTransform = _scale };
         _changes = new ChangesPage { LayoutTransform = _scale };
         _opening = new Opening(this) { LayoutTransform = _scale, Visibility = Visibility.Collapsed };
@@ -467,7 +469,8 @@ public sealed class MainWindow : Window, IShell
     // ---- The home page, and switching apps ----
 
     /// <summary>Goes to a service, or to Plex with null. Whatever is playing stops or pauses first.</summary>
-    internal async void SwitchTo(WebApp? app)
+    /// <param name="title">Something to go on watching there, chosen in the rows of the home page.</param>
+    internal async void SwitchTo(WebApp? app, WebPlace? title = null)
     {
         _escape.Close();
         _notice.Close();
@@ -500,9 +503,9 @@ public sealed class MainWindow : Window, IShell
         if (fromHome || cover)
         {
             _web.Leave();
-            var moved = _home.Cover(app);
+            var moved = _home.Cover(app, title is not null);
             // Starting a browser keeps this thread busy, which would make the movement stutter. One that is there only has to wake up.
-            if (cover) await moved;
+            if (cover && !(title is not null && _web.IsRunning(app))) await moved;
             if (_closing || turn != _turn) return;
         }
         Preview.Stop();
@@ -511,8 +514,19 @@ public sealed class MainWindow : Window, IShell
         if (!app.HasHdr) _ = Hdr.Off();
         else if (Settings.StreamingHdr) TurnHdrOn();
         if (app.HasSimple) _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
-        _web.Open(app, fromHome || cover);
-        if (fromHome || cover)
+        _web.Open(app, fromHome || cover, title?.Url);
+        if (title is not null)
+        {
+            // The picture stays until the film moves. A picture of a protected film would be black, so only YouTube's fades in.
+            var plays = await _web.Playing(app);
+            if (_closing || turn != _turn) return;
+            if (plays && app.Id == "youtube" && await _web.Picture() is { } film && !_closing && turn == _turn) await _home.FadeIn(new ImageBrush(film) { Stretch = Stretch.Fill });
+            if (_closing || turn != _turn) return;
+            _web.Reveal();
+            await Task.Delay(50);
+            if (_closing || turn != _turn) return;
+        }
+        else if (fromHome || cover)
         {
             if (cover)
             {

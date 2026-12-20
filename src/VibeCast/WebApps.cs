@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
+using VibeCast.Core;
 
 namespace VibeCast;
 
@@ -56,8 +57,15 @@ public sealed class WebHost : Grid
     /// <summary>The living-room screen of each open service, as the browser knows it.</summary>
     private readonly Dictionary<string, string> _screens = [];
 
-    public WebHost()
+    private readonly WebShelf _shelf;
+    /// <summary>A title chosen on the home page is open, so Back from it leads there and not into the service.</summary>
+    private bool _direct;
+    /// <summary>Services that were left that way. Opened from their card, they start at their own first page.</summary>
+    private readonly HashSet<string> _elsewhere = [];
+
+    public WebHost(WebShelf shelf)
     {
+        _shelf = shelf;
         Visibility = Visibility.Collapsed;
         Background = Ui.Background;
         SizeChanged += (_, _) => { foreach (var v in _views.Values) Zoom(v); };
@@ -86,7 +94,40 @@ public sealed class WebHost : Grid
 
     /// <summary>Done once the service has a page to show, or has failed.</summary>
     public Task Drawn(WebApp app) => _drawn.TryGetValue(app.Id, out var d) ? d.Task : Task.CompletedTask;
-    public bool HasDrawn(WebApp app) => _views.ContainsKey(app.Id) && Drawn(app).IsCompleted;
+    public bool HasDrawn(WebApp app) => _views.ContainsKey(app.Id) && Drawn(app).IsCompleted && !_elsewhere.Contains(app.Id);
+    /// <summary>Its browser is there already, so opening it costs little.</summary>
+    public bool IsRunning(WebApp app) => _views.TryGetValue(app.Id, out var v) && v.CoreWebView2 is not null;
+
+    /// <summary>
+    /// Waits until a title opened aside plays and fills its page, or the page clearly wants something else first, such as a sign-in or a profile.
+    /// True when it plays.
+    /// </summary>
+    public async Task<bool> Playing(WebApp app)
+    {
+        const string state = """
+            (() => {
+              window.__vibecastDirect = true;
+              if (document.querySelector('[data-uia^="profile-gate"], .profiles-gate-container, .list-profiles, input[type=password], input[type=email], ytd-consent-bump-v2-lightbox')) return 'asks';
+              const v = [...document.querySelectorAll('video')].filter(v => v.currentSrc || v.srcObject).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+              if (!v || v.paused || v.readyState < 3 || !(v.currentTime > 0)) return 'waits';
+              window.__vibecast?.lay();
+              return 'plays';
+            })()
+            """;
+        await Task.WhenAny(Drawn(app), Task.Delay(8000));
+        for (var since = Stopwatch.StartNew(); since.ElapsedMilliseconds < 8000 && App == app; await Task.Delay(80))
+        {
+            try
+            {
+                if (Core is not { } core) return false;
+                var now = await core.ExecuteScriptAsync(state);
+                if (now == "\"plays\"") { await Task.Delay(150); return true; }
+                if (now == "\"asks\"") return false;
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
+        }
+        return false;
+    }
 
     /// <summary>The service is at work beside the window, where it draws but nobody sees it.</summary>
     private bool _aside;
@@ -164,10 +205,13 @@ public sealed class WebHost : Grid
     });
 
     /// <summary>Opens a service. Aside, it stays out of sight until <see cref="Reveal"/>, because nothing can be drawn over a browser.</summary>
-    public async void Open(WebApp app, bool aside = false)
+    /// <param name="url">A title to open in it, in place of the page it was left at.</param>
+    public async void Open(WebApp app, bool aside = false, string? url = null)
     {
-        if (App == app) { FocusPage(); return; }
+        if (App == app && url is null) { FocusPage(); return; }
         Suspend();
+        if (_elsewhere.Remove(app.Id)) url ??= app.Home;
+        _direct = url is not null && url != app.Home;
         App = app;
         _aside = aside;
         Margin = aside ? new Thickness(Away, 0, -Away, 0) : default;
@@ -181,21 +225,27 @@ public sealed class WebHost : Grid
                 core.Resume();
                 Run("dispatchEvent(new CustomEvent('vibecast', { cancelable: true, detail: 'wake' }))");
                 core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
+                if (url is not null)
+                {
+                    _pictures.Remove(app.Id);
+                    _drawn[app.Id] = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    core.Navigate(url);
+                }
             }
             FocusPage();
             return;
         }
         var view = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(14, 16, 19) };
         _views[app.Id] = view;
-        var drawn = _drawn[app.Id] = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _drawn[app.Id] = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Children.Add(view);
         try
         {
             await view.EnsureCoreWebView2Async(await Environment());
             if (App != app) { Discard(view); return; } // Left before it started.
             await SetUp(view, app);
-            view.CoreWebView2.DOMContentLoaded += (_, _) => drawn.TrySetResult();
-            view.CoreWebView2.Navigate(app.Home);
+            view.CoreWebView2.DOMContentLoaded += (_, _) => { if (_drawn.TryGetValue(app.Id, out var d)) d.TrySetResult(); };
+            view.CoreWebView2.Navigate(url ?? app.Home);
             if (App == app) FocusPage();
             else Suspend(view);
         }
@@ -233,7 +283,7 @@ public sealed class WebHost : Grid
                 new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Preview)), 200, "OK", "Content-Type: text/html; charset=utf-8");
         }
         await core.AddScriptToExecuteOnDocumentCreatedAsync(Script);
-        core.WebMessageReceived += (_, e) => OnMessage(view, e.WebMessageAsJson);
+        core.WebMessageReceived += (_, e) => OnMessage(view, e.WebMessageAsJson, app.Id, e.Source);
         core.FrameCreated += (_, e) => Listen(view, e.Frame);
         core.NewWindowRequested += (_, e) =>
         {
@@ -316,6 +366,7 @@ public sealed class WebHost : Grid
         var (view, app) = (View, App);
         if (view is not null && !_aside && HasDrawn(app!))
         {
+            EndDirect();
             App = null;
             Margin = new Thickness(Away, 0, -Away, 0);
             Rest(view, app!.Id);
@@ -340,9 +391,16 @@ public sealed class WebHost : Grid
         if (App?.Id != id) Suspend(view);
     }
 
+    private void EndDirect()
+    {
+        if (_direct && App is { } app) _elsewhere.Add(app.Id);
+        _direct = false;
+    }
+
     private void Suspend()
     {
         if (View is not { } v) return;
+        EndDirect();
         // A page that has not drawn yet cannot be put to sleep, so one left while loading is closed.
         if (_aside && !HasDrawn(App!) && v.CoreWebView2 is not null) Discard(v);
         else Suspend(v);
@@ -393,12 +451,19 @@ public sealed class WebHost : Grid
 
     public void SetPaused(bool paused) => Run(paused ? "window.__vibecast?.hold()" : "window.__vibecast?.release()");
 
-    private void OnMessage(WebView2 view, string json)
+    /// <param name="source">The address of the page itself. Null for a frame in it.</param>
+    private void OnMessage(WebView2 view, string json, string? app = null, string? source = null)
     {
-        if (View != view) return;
         using var doc = JsonDocument.Parse(json);
         // Any page could send a message, so accept only these words.
         if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("vibecast", out var kind) || kind.ValueKind != JsonValueKind.String) return;
+        if (kind.GetString() is "place" or "places")
+        {
+            // Also from a page that was just left: pausing its film is what makes it say where that was.
+            if (app is not null && source?.StartsWith($"https://www.{app}.com/", StringComparison.Ordinal) == true) _shelf.Take(app, doc.RootElement, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            return;
+        }
+        if (View != view) return;
         switch (kind.GetString())
         {
             case "keyboard":
@@ -421,7 +486,12 @@ public sealed class WebHost : Grid
 
     private void GoBack()
     {
-        if (Core is { CanGoBack: true } core) core.GoBack();
+        if (_direct)
+        {
+            EndDirect();
+            BackAtStart?.Invoke();
+        }
+        else if (Core is { CanGoBack: true } core) core.GoBack();
         else BackAtStart?.Invoke();
     }
 

@@ -477,12 +477,12 @@ public sealed class TileBoard : FrameworkElement
                 : _shape == TileShape.Wide && item.Type != "episode" ? item.Art ?? item.Thumb : item.Thumb ?? item.Art;
             if (thumb is null) { Draw(null, false); return; }
             var width = (int)Math.Ceiling(Picture.Width * _board.PixelScale() / 20) * 20;
-            var key = PlexServer.ImagePath(thumb, width, (int)(width * Picture.Height / Picture.Width));
-            if (_board._images.TryGet(key) is { } ready) { Draw(ready, false); return; }
+            var (from, key) = ImageLoader.For(item, thumb, width, (int)(width * Picture.Height / Picture.Width), _board._images);
+            if (from.TryGet(key) is { } ready) { Draw(ready, false); return; }
             Draw(null, false);
             try
             {
-                var image = await _board._images.LoadAsync(key, width, _cts.Token);
+                var image = await from.LoadAsync(key, width, _cts.Token);
                 if (image is not null && !_cts.IsCancellationRequested) Draw(image, true);
             }
             catch (OperationCanceledException) { }
@@ -570,6 +570,20 @@ public sealed class TileBoard : FrameworkElement
 
         private static void DrawState(DrawingContext dc, PlexItem item, Size size)
         {
+            if (item.Web is { } web)
+            {
+                // Which service it belongs to.
+                var look = AppLook.All.First(l => l.App?.Id == web.App);
+                dc.DrawRoundedRectangle(look.Fill(), null, new Rect(12, 12, 46, 34), 8, 8);
+                dc.PushTransform(new MatrixTransform(22.0 / 24, 0, 0, 22.0 / 24, 24, 18));
+                foreach (var (path, opacity) in look.Marks)
+                {
+                    dc.PushOpacity(opacity);
+                    dc.DrawGeometry(Brushes.White, null, Geometry.Parse(path));
+                    dc.Pop();
+                }
+                dc.Pop();
+            }
             if (item.Progress > 0)
             {
                 var bar = new Rect(12, size.Height - 18, size.Width - 24, 7);

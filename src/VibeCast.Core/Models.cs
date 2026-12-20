@@ -91,6 +91,10 @@ public sealed class PlexItem
     public long Duration { get; set; }
     public long ViewOffset { get; set; }
     public int ViewCount { get; set; }
+    /// <summary>In Unix seconds.</summary>
+    public long LastViewedAt { get; set; }
+    /// <summary>Set for a title of a streaming service, which only looks like one of Plex in a row.</summary>
+    [JsonIgnore] public WebPlace? Web { get; set; }
     public int? LeafCount { get; set; }
     public int? ViewedLeafCount { get; set; }
     [JsonPropertyName("Media")] public List<PlexMedia>? Media { get; set; }
@@ -135,6 +139,7 @@ public sealed class PlexItem
     {
         "episode" => $"S{ParentIndex} · E{Index} · {Title}",
         "season" => Title,
+        "web" => Tagline ?? "",
         "show" when LeafCount is > 0 => $"{LeafCount} episodes",
         _ => Year?.ToString() ?? "",
     };

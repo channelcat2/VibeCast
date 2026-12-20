@@ -434,10 +434,12 @@
         left = performance.now();
         if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); // Leaving the film leaves its page too, as on a TV.
         unfill();
-        if (!window.__vibecastTv?.leave()) send('back');
+        if (window.__vibecastDirect || !window.__vibecastTv?.leave()) send('back');
       };
       if (!window.__vibecastTv?.shrink?.(out)) out();
     },
+    /** Lays the film over its page at once, without the browser's own full screen. */
+    lay() { if (!full()) fill(); },
     fullscreen() {
       if (full()) return;
       // A page can hold a second, small player. Take the button that lies over the main video.
