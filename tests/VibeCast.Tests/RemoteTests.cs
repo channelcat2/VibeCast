@@ -211,7 +211,7 @@ public class SpokenRequestTests
 {
     [Theory]
     [InlineData("Open YouTube.", "youtube")] [InlineData("netflix", "netflix")] [InlineData("Go to Plex", "plex")] [InlineData("Start Crunchy Roll, please.", "crunchyroll")]
-    [InlineData("Open Disney Plus", "disney")] [InlineData("Disney+", "disney")] [InlineData("Hulu.", "hulu")] [InlineData("Open HBO Max", "max")] [InlineData("Amazon Prime Video", "prime")] [InlineData("prime video", "prime")]
+    [InlineData("Open Disney Plus", "disney")] [InlineData("Disney+", "disney")] [InlineData("Hulu.", "hulu")] [InlineData("Open HBO Max", "max")] [InlineData("Amazon Prime Video", "prime")] [InlineData("prime video", "prime")] [InlineData("Open Apple TV", "appletv")] [InlineData("Apple TV+", "appletv")] [InlineData("apple tv plus", "appletv")]
     public void Apps_open(string heard, string app) => Assert.Equal(new(SpokenKind.Open, "", app), SpokenRequest.Read(heard));
 
     [Theory]

@@ -23,6 +23,8 @@ public sealed record SignInSites(string App, string[] Domains, string[] Markers,
         new("hulu", ["hulu.com"], ["_hulu_session", "_hulu_uid"]),
         new("max", ["max.com", "hbomax.com"], ["st"]),
         new("prime", ["primevideo.com", "amazon.com"], ["at-main", "sess-at-main", "x-main", "at-main-av", "sess-at-main-av"]),
+        // The Apple Account's cookies are on apple.com itself, which nothing else in this browser uses.
+        new("appletv", ["apple.com"], []),
     ];
 
     public static SignInSites? Of(string app) => All.FirstOrDefault(s => s.App == app);
@@ -58,6 +60,7 @@ public sealed record SignInSites(string App, string[] Domains, string[] Markers,
         if (App == "max") all.AddRange(["https://play.max.com", "https://play.hbomax.com", "https://auth.max.com"]);
         if (App == "prime") all.Add("https://www.amazon.com");
         if (App == "disney") all.Add("https://registerdisney.go.com");
+        if (App == "appletv") all.AddRange(["https://tv.apple.com", "https://idmsa.apple.com", "https://appleid.apple.com"]);
         return all.Distinct();
     }
 }

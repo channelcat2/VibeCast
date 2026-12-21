@@ -41,9 +41,10 @@ public sealed class Settings
     public bool SimpleHulu { get; set; } = true;
     public bool SimpleMax { get; set; } = true;
     public bool SimplePrime { get; set; } = true;
+    public bool SimpleAppleTv { get; set; } = true;
 
     public bool IsSimple(string app) => app switch { "youtube" => SimpleYouTube, "twitch" => SimpleTwitch, "crunchyroll" => SimpleCrunchyroll, "netflix" => SimpleNetflix,
-        "disney" => SimpleDisney, "hulu" => SimpleHulu, "max" => SimpleMax, "prime" => SimplePrime, _ => false };
+        "disney" => SimpleDisney, "hulu" => SimpleHulu, "max" => SimpleMax, "prime" => SimplePrime, "appletv" => SimpleAppleTv, _ => false };
     public void SetSimple(string app, bool on)
     {
         if (app == "youtube") SimpleYouTube = on;
@@ -54,6 +55,7 @@ public sealed class Settings
         else if (app == "hulu") SimpleHulu = on;
         else if (app == "max") SimpleMax = on;
         else if (app == "prime") SimplePrime = on;
+        else if (app == "appletv") SimpleAppleTv = on;
     }
     /// <summary>Play a little of the highlighted Plex title, without sound.</summary>
     public bool Previews { get; set; } = true;

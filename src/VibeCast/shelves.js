@@ -1,7 +1,7 @@
 // For services whose catalogue is only known to their own pages: reads the rows of pictures that the page underneath has drawn, so the
 // living-room screen can show them. It reads what any such page has, a heading over a line of linked pictures, so it is not tied to how
 // a service writes its page, and it lets the page go on loading rows (by scrolling it, unseen) while the person looks at the first ones.
-function vibecastShelves({ titles, skip, clean = s => s, picture }) {
+function vibecastShelves({ titles, skip, clean = s => s, picture, titleOf }) {
   const words = s => (s || '').replace(/\s+/g, ' ').trim();
   const roots = (scope = document) => { const found = [scope]; for (const e of scope.querySelectorAll('*')) if (e.shadowRoot) found.push(...roots(e.shadowRoot)); return found; };
   const links = () => roots().flatMap(r => [...r.querySelectorAll('a[href]')]).filter(a => titles.test(new URL(a.href, location.href).pathname) && !skip?.(a));
@@ -10,6 +10,9 @@ function vibecastShelves({ titles, skip, clean = s => s, picture }) {
     let best = null, size = 0;
     for (const i of [e, ...e.querySelectorAll('img, picture source, [style*="background-image"]')]) {
       let src = i.tagName === 'IMG' ? i.currentSrc || i.src : i.tagName === 'SOURCE' ? i.srcset?.split(',').at(-1)?.trim().split(' ')[0] : i.style?.backgroundImage?.match(/url\(["']?([^"')]+)/)?.[1];
+      // A picture that loads only once it is in view shows a tiny stand-in until then. Its <source> already names the real one.
+      if (i.tagName === 'IMG' && i.parentElement?.tagName === 'PICTURE' && (!i.complete || i.naturalWidth <= 2))
+        src = [...i.parentElement.querySelectorAll('source')].map(s => s.srcset?.split(',').at(-1)?.trim().split(' ')[0]).find(Boolean) || src;
       if (!src || src.startsWith('data:')) continue;
       const r = i.getBoundingClientRect(), s = i.tagName === 'SOURCE' ? 1 : r.width * r.height || i.naturalWidth * i.naturalHeight || 1;
       if (s >= size) [best, size] = [{ src, tall: r.height > r.width * 1.2, alt: i.alt }, s];
@@ -66,7 +69,7 @@ function vibecastShelves({ titles, skip, clean = s => s, picture }) {
         if (known.has(c.key)) continue;
         known.add(c.key);
         const named = c.card.querySelector(heading), label = c.a.getAttribute('aria-label') || c.card.getAttribute('aria-label');
-        const title = clean(words(named?.innerText) || words(label) || words(c.img.alt) || words(c.a.innerText).split(' · ')[0]);
+        const title = clean(words(titleOf?.(c.card, c.a)) || words(named?.innerText) || words(label) || words(c.img.alt) || words(c.a.innerText).split(' · ')[0]);
         if (!title) continue;
         const r = c.card.getBoundingClientRect();
         items.push({ id: c.key, title, image: c.img.src, wide: c.img.tall ? '' : c.img.src, tall: c.img.tall, url: c.a.href, x: r.left, link: c.a });
@@ -130,14 +133,15 @@ function vibecastShelves({ titles, skip, clean = s => s, picture }) {
  * page of that title, chosen with the remote, with Play already chosen, and the film plays in the service's own player, under the same bar
  * of buttons as the other services. "s" says where things are on that site:
  * { name, accent, home: path test, titles: path test of a title's page, film: path test of a playing film, signInUrl, search(words),
- *   logo(), account: [[id, name, icon, address]], who(), picture(url), clean(title), closePlayer() }
+ *   logo(), account: [[id, name, icon, address]], who(), picture(url), clean(title), titleOf(card, link),
+ *   closePlayer(), video(): the playing film, where the page hides it }
  */
 function vibecastShelfScreen(s) {
-  const shelves = vibecastShelves({ titles: s.titles, picture: s.picture, clean: s.clean });
+  const shelves = vibecastShelves({ titles: s.titles, picture: s.picture, clean: s.clean, titleOf: s.titleOf });
   const area = v => { const r = v.getBoundingClientRect(); return r.width * r.height; };
   const isFilm = path => !!s.film?.(path);
   // Only the real player: a title's page plays a trailer across its top.
-  const film = () => isFilm(location.pathname) && [...document.querySelectorAll('video')].filter(v => v.readyState > 0 || v.currentSrc).sort((a, b) => area(b) - area(a))[0] || null;
+  const film = () => isFilm(location.pathname) && (s.video ? s.video() : [...document.querySelectorAll('video')].filter(v => v.readyState > 0 || v.currentSrc).sort((a, b) => area(b) - area(a))[0]) || null;
   const words = t => (t || '').replace(/\s+/g, ' ').trim();
   // A home page that shows no titles, but a sign-in or a welcome, belongs to the site itself.
   let gaveUp = '';

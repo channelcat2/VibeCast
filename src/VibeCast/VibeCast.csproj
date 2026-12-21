@@ -39,6 +39,7 @@
     <EmbeddedResource Include="hulu.js" LogicalName="hulu.js" />
     <EmbeddedResource Include="max.js" LogicalName="max.js" />
     <EmbeddedResource Include="prime.js" LogicalName="prime.js" />
+    <EmbeddedResource Include="appletv.js" LogicalName="appletv.js" />
     <EmbeddedResource Include="preview.html" LogicalName="preview.html" />
     <ProjectReference Include="..\VibeCast.Core\VibeCast.Core.csproj" />
     <!-- Not a library: the program that fills the screen during an update. Goes beside VibeCast.exe. -->

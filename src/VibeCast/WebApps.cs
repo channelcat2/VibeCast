@@ -26,6 +26,7 @@ public sealed record WebApp(string Id, string Name, string Home, string Search, 
         new("hulu", "Hulu", "https://www.hulu.com/hub/home", "https://www.hulu.com/search?q=", true),
         new("max", "HBO Max", "https://play.hbomax.com/", "https://play.hbomax.com/search?q=", true),
         new("prime", "Prime Video", "https://www.primevideo.com/storefront", "https://www.primevideo.com/search?phrase=", true),
+        new("appletv", "Apple TV", "https://tv.apple.com/us/channel/apple-tv/tvs.sbd.4000", "https://tv.apple.com/us/search?term=", true),
     ];
 }
 

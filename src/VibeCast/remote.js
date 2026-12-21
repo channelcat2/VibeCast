@@ -36,6 +36,7 @@
     : /hulu\.com$/.test(location.hostname) ? /^\/watch\//.test(location.pathname)
     : /(hbo)?max\.com$/.test(location.hostname) ? /^\/video\/watch\//.test(location.pathname)
     : /primevideo\.com$/.test(location.hostname) ? (p => !!p && area(p) > innerWidth * innerHeight * 0.5)(document.querySelector('#dv-web-player')) // Always there, but only large while it plays.
+    : apple ? /\/(show|movie|episode)\/[^/]+\/umc\./.test(location.pathname) && videos().some(v => area(v) > innerWidth * innerHeight * 0.5) // A player laid over the page of the title.
     : false;
 
   const selector = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [contenteditable=true], [role=button], [role=link], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=tab], [role=option], [role=slider], [tabindex]:not([tabindex="-1"]), iframe';
@@ -91,12 +92,19 @@
     else if (window.__vibecastWatch && window.__vibecastTv.enabled && performance.now() - left > 1500) for (const ms of [0, 100, 400, 1000]) setTimeout(keep, ms);
   });
 
-  const videos = () => [...document.querySelectorAll('video')];
+  // Apple TV keeps its player inside web components. Their videos are looked for there too, but not its muted previews of titles.
+  const apple = location.hostname === 'tv.apple.com';
+  let hosts = [], hostsAt = -1e9;
+  const videos = () => {
+    if (!apple) return [...document.querySelectorAll('video')];
+    if (performance.now() - hostsAt > 1000) { hosts = [...document.querySelectorAll('*')].filter(e => e.shadowRoot && e.localName !== 'amp-background-video'); hostsAt = performance.now(); }
+    return [...document.querySelectorAll('video'), ...hosts.flatMap(h => [...h.shadowRoot.querySelectorAll('video')])].filter(v => !v.closest('amp-background-video'));
+  };
   const area = e => { const r = e.getBoundingClientRect(); return Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)); };
   const mainVideo = () => videos().filter(v => v.readyState > 0 || v.currentSrc).sort((a, b) => area(b) - area(a))[0];
   /** A video that fills the view, as opposed to a preview on a browsing page. */
   // These sites play a trailer across the top of a title's page. Only their real player is one.
-  const trailers = /(^|\.)(disneyplus\.com|hulu\.com|(hbo)?max\.com|primevideo\.com)$/.test(location.hostname);
+  const trailers = /(^|\.)(disneyplus\.com|hulu\.com|(hbo)?max\.com|primevideo\.com|tv\.apple\.com)$/.test(location.hostname);
   const player = () => {
     if (trailers && !watchPage()) return null;
     const v = mainVideo();
