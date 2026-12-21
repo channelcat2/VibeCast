@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.67
 - Apple TV is on the home page beside the other apps: its rows as large pictures, opened and played with the remote
 - YouTube and the other apps play again after Netflix: leaving Netflix closes its 4K player, which blocked later films
 - YouTube: Recommended on the home page is your whole YouTube home feed and keeps going, instead of stopping at 12
