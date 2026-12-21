@@ -26,6 +26,8 @@ public interface IShell
     void ShowSettings(string section);
     Updates Updates { get; }
     void RestartToUpdate();
+    /// <summary>Closes VibeCast and opens it again.</summary>
+    void Restart();
     void ShowChanges();
     /// <summary>Removes the Plex sign-in. Plex asks for a code again the next time it is opened.</summary>
     void SignOut();
@@ -44,14 +46,11 @@ public interface IShell
     /// <summary>The app's own menu.</summary>
     void OpenMenu();
     List<(string Id, string Name)> AudioDevices();
-    /// <summary>Reelhound, the Discord bot for Overseerr, or null when VibeCast is not connected to one.</summary>
-    Downloads? Downloads { get; }
-    /// <summary>Where the Plex server says it can be reached, at home and outside, as plain addresses: Reelhound often runs beside it.</summary>
-    Task<List<string>> PlexAddressesAsync();
+    PluginManager Plugins { get; }
+    /// <summary>The plugin that downloads titles, or null when there is none or it is not connected.</summary>
+    IDownloadSource? Downloads { get; }
     /// <summary>Plex's catalog online, for Discover.</summary>
     PlexOnline Online { get; }
-    /// <summary>Connects to a bot that was paired with this token, or disconnects with null.</summary>
-    void UseDownloads(Downloads? downloads, string? token = null);
     /// <summary>What was begun on YouTube and Netflix.</summary>
     WebShelf Shelf { get; }
     /// <summary>Closes the page in front, as Back does.</summary>
@@ -70,84 +69,6 @@ public static class Errors
 {
     public static bool IsNetwork(Exception e) =>
         e is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or System.IO.IOException;
-}
-
-public sealed class MessageScreen : Screen
-{
-    private readonly ChipRow _chips = new() { Margin = new Thickness(0, 36, 0, 0), Active = true, HorizontalAlignment = HorizontalAlignment.Center };
-
-    public MessageScreen(string title, string? detail = null, params (string Label, Action Do)[] actions)
-    {
-        var t = Ui.Label(title, 42, bold: true, maxWidth: 1100);
-        t.HorizontalAlignment = HorizontalAlignment.Center;
-        var s = Ui.Stack(t);
-        if (detail is not null)
-        {
-            var d = Ui.Label(detail, 24, Ui.Dim, maxWidth: 1000).Margin(0, 14, 0, 0);
-            d.HorizontalAlignment = HorizontalAlignment.Center;
-            d.TextAlignment = TextAlignment.Center;
-            s.Children.Add(d);
-        }
-        foreach (var (label, act) in actions) _chips.Add(label, act);
-        s.Children.Add(_chips);
-        s.VerticalAlignment = VerticalAlignment.Center;
-        Children.Add(s);
-    }
-
-    public override bool OnNav(Nav key) => _chips.OnNav(key);
-}
-
-/// <summary>Four digits, with the arrows or with number buttons.</summary>
-public sealed class PinScreen : Screen
-{
-    private readonly int _length;
-    private readonly TextBlock _dots = Ui.Label("", 90, Ui.Accent, true), _status = Ui.Label("", 24, Ui.Dim);
-    private readonly ChipRow _keys = new() { Margin = new Thickness(0, 24, 0, 18), Active = true, HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly Func<string, Task<string?>> _enter;
-    private string _pin = "";
-    private bool _asking;
-
-    /// <summary>"enter" answers with what was wrong, or null when this page is done.</summary>
-    public PinScreen(string title, Func<string, Task<string?>> enter, int length = 4, string? help = null)
-    {
-        (_enter, _length) = (enter, length);
-        var heading = Ui.Label(title, 42, bold: true);
-        if (help is not null) _status.Text = help;
-        foreach (var t in new[] { heading, _dots, _status }) t.HorizontalAlignment = HorizontalAlignment.Center;
-        for (var i = 1; i <= 10; i++)
-        {
-            var digit = (i % 10).ToString();
-            _keys.Add(digit, () => OnText(digit), 28);
-        }
-        _keys.Add("Delete", () => { if (!_asking && _pin.Length > 0) { _pin = _pin[..^1]; Paint(); } }, 28);
-        var s = Ui.Stack(heading, _dots, _keys, _status);
-        s.VerticalAlignment = VerticalAlignment.Center;
-        Children.Add(s);
-        Paint();
-    }
-
-    public override bool OnText(string text) { Type(text); return true; }
-
-    private async void Type(string text)
-    {
-        if (_asking || text.Length != 1 || !char.IsAsciiDigit(text[0])) return;
-        _pin += text;
-        _status.Text = "";
-        Paint();
-        if (_pin.Length < _length) return;
-        _asking = true;
-        _status.Text = "Checking…";
-        _status.Text = await _enter(_pin) ?? "";
-        (_pin, _asking) = ("", false);
-        Paint();
-    }
-
-    private void Paint()
-    {
-        _dots.Inlines.Clear();
-        for (var i = 0; i < _length; i++) _dots.Inlines.Add(new System.Windows.Documents.Run("● ") { Foreground = i < _pin.Length ? Ui.Accent : Ui.PanelHigh });
-    }
-    public override bool OnNav(Nav key) => _keys.OnNav(key);
 }
 
 public sealed class SignInScreen : Screen

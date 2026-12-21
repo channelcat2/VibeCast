@@ -1,0 +1,130 @@
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using VibeCast.Core;
+
+namespace VibeCast;
+
+/// <summary>The version of everything in this library that a plugin may use. A plugin names the one it was built against as "api" in its plugin.json.</summary>
+public static class PluginApi
+{
+    /// <summary>Goes up when something is added.</summary>
+    public const int Version = 1;
+    /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
+    public const int Oldest = 1;
+}
+
+/// <summary>
+/// A plugin. Its file has one public class with this, and a constructor without parameters. Everything here is called on the interface
+/// thread. Start should only say what the plugin adds, because the home page waits for it; anything slow comes later or on another thread.
+/// </summary>
+public interface IPlugin
+{
+    void Start(IPluginHost host);
+    /// <summary>It was turned off, or VibeCast is closing. What was added through the host goes by itself; threads, timers and devices do not.</summary>
+    void Stop();
+}
+
+/// <summary>What VibeCast offers a plugin. Each has one of its own.</summary>
+public interface IPluginHost
+{
+    PluginManifest Manifest { get; }
+    /// <summary>Where the plugin's files are. Goes away with an update, so nothing is written here.</summary>
+    string Folder { get; }
+    /// <summary>Where the plugin keeps what it saves. Stays through updates, and until the plugin is removed.</summary>
+    string Data { get; }
+
+    // ---- What a plugin adds ----
+
+    /// <summary>An app on the home page and in the line of apps of the menu.</summary>
+    void AddApp(PluginApp app);
+    /// <summary>A section of its own in the settings. Asked for each time the settings open.</summary>
+    void AddSettings(Func<IEnumerable<Option>> options);
+    /// <summary>A whole page as its section in the settings, instead of a list.</summary>
+    void AddSettingsPage(Func<Screen> page);
+    /// <summary>Filters for the picture of films, and for any plugin that shows moving pictures.</summary>
+    void AddFilters(IEnumerable<VideoFilter> filters);
+    /// <summary>Finds and downloads titles for Discover and the pages of films and series.</summary>
+    void AddDownloads(IDownloadSource source);
+    /// <summary>Offers something of its own to the plugins that need this one. Both sides must know the type, so it comes from an assembly of this plugin.</summary>
+    void Provide<T>(T service) where T : class;
+    /// <summary>What a plugin this one requires has provided, or null.</summary>
+    T? Get<T>() where T : class;
+
+    // ---- What a plugin may use ----
+
+    /// <summary>Every filter there is, of every plugin.</summary>
+    IReadOnlyList<VideoFilter> Filters { get; }
+    /// <summary>Filters came or went.</summary>
+    event Action? FiltersChanged;
+
+    /// <summary>Opens a page over the one in front.</summary>
+    void Open(Screen screen);
+    /// <summary>Closes the page in front, as Back does.</summary>
+    void CloseScreen();
+    void GoHome();
+    /// <summary>The settings, at the section with this name.</summary>
+    void ShowSettings(string section);
+    /// <summary>A list over the page: at the side, or at a point of the window. It can lie over a native window too.</summary>
+    void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null);
+    /// <summary>Whether a menu lies over the page.</summary>
+    bool MenuOpen { get; }
+    /// <summary>Does what a button of the remote does. For devices that a plugin reads itself, such as a game controller.</summary>
+    void Press(Nav key);
+    /// <summary>VibeCast is in front, so that a device it reads itself is meant for it.</summary>
+    bool InFront { get; }
+    Window Window { get; }
+    /// <summary>The size of the window, and how much a page laid out for 1080 lines is enlarged in it.</summary>
+    Size ViewSize { get; }
+    double UiScale { get; }
+    /// <summary>A picture from the web, kept on the disk for the next time. Null when there is none. Only for https addresses.</summary>
+    Task<BitmapSource?> Picture(string url, int width, CancellationToken ct = default);
+
+    /// <summary>The screen can show HDR, and whether it does now.</summary>
+    (bool Supported, bool On) Hdr { get; }
+    /// <summary>Switches Windows to HDR, or back to how it was. VibeCast puts it back by itself when the app of the plugin is left.</summary>
+    Task UseHdr(bool on);
+
+    /// <summary>Where the Plex server answers, such as https://192-168-1-20.abc.plex.direct:32400. Null without one.</summary>
+    string? PlexAddress { get; }
+    /// <summary>Every address the person's Plex servers have, at home and outside.</summary>
+    Task<List<string>> PlexAddresses();
+
+    /// <summary>Encrypts a secret for this Windows user, so that a file with it is useless elsewhere.</summary>
+    string Protect(string secret);
+    string? Unprotect(string? secret);
+    /// <summary>Runs something on the interface thread.</summary>
+    void Later(Action action);
+    /// <summary>Writes down a problem in plugins.log, in VibeCast's folder.</summary>
+    void Log(string line);
+}
+
+/// <summary>An app that a plugin adds. Open makes its first page, each time it is chosen.</summary>
+public sealed record PluginApp(string Id, Look Look, Func<Screen> Open);
+
+/// <summary>Finds films and series and downloads them into Plex. VibeCast shows its rows on the home page, and its choices on the page of each title.</summary>
+public interface IDownloadSource
+{
+    /// <summary>Such as "Reelhound".</summary>
+    string Name { get; }
+    /// <summary>It is connected. Until then only a way to connect is shown.</summary>
+    bool Ready { get; }
+    /// <summary>Ready changed.</summary>
+    event Action? Changed;
+    /// <summary>What it is and what connecting brings, for the tile on the home page.</summary>
+    string About { get; }
+    /// <summary>The page that connects it.</summary>
+    Screen Connect();
+
+    Task<FoundHome> HomeAsync(CancellationToken ct = default);
+    /// <summary>Titles like the ones that were watched.</summary>
+    Task<List<FoundTitle>> RecommendAsync(List<Seed> watched, CancellationToken ct = default);
+    /// <summary>What it is downloading, and what came lately.</summary>
+    Task<ProgressList> ProgressAsync(CancellationToken ct = default);
+    /// <summary>One title with what can be done for it. Type is "movie" or "tv", the number is TMDB's.</summary>
+    Task<FoundTitle> TitleAsync(string type, int id, CancellationToken ct = default);
+    /// <summary>Does one of the title's options. Says why not, or null when it was done.</summary>
+    Task<string?> ActAsync(string type, int id, string option, CancellationToken ct = default);
+    /// <summary>What went wrong, in words for the screen.</summary>
+    string Why(Exception e);
+}

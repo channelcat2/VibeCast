@@ -42,6 +42,7 @@
     <EmbeddedResource Include="appletv.js" LogicalName="appletv.js" />
     <EmbeddedResource Include="preview.html" LogicalName="preview.html" />
     <ProjectReference Include="..\VibeCast.Core\VibeCast.Core.csproj" />
+    <ProjectReference Include="..\VibeCast.Sdk\VibeCast.Sdk.csproj" />
     <!-- Not a library: the program that fills the screen during an update. Goes beside VibeCast.exe. -->
     <ProjectReference Include="..\VibeCast.Updating\VibeCast.Updating.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
                       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />

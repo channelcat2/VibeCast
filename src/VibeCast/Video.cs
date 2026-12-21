@@ -124,62 +124,6 @@ public sealed partial class VideoHost : HwndHost
     [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern nint GetModuleHandleW(string? name);
 }
 
-/// <summary>
-/// Controls drawn over the video. A separate window, because nothing in the main window can appear above native video.
-/// It is hidden while a film plays, so Windows has only the video to compose.
-/// </summary>
-public sealed class OverlayWindow : Window
-{
-    private readonly ScaleTransform _scale = new(1, 1);
-    private readonly Window _main;
-
-    public OverlayWindow(Window owner, FrameworkElement content)
-    {
-        _main = owner;
-        WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
-        ShowInTaskbar = false;
-        ShowActivated = false;
-        Focusable = false;
-        ResizeMode = ResizeMode.NoResize;
-        Content = new Grid { LayoutTransform = _scale, Children = { content } };
-        // Never take the keyboard away from the main window.
-        SourceInitialized += (_, _) =>
-        {
-            var h = new WindowInteropHelper(this).Handle;
-            SetWindowLongPtrW(h, -20, GetWindowLongPtrW(h, -20) | 0x08000000 | 0x80);
-        };
-    }
-
-    /// <summary>Place and size in screen units. The scale matches the main window's.</summary>
-    public void ShowAt(Point topLeft, double width, double height, double scale)
-    {
-        (_scale.ScaleX, _scale.ScaleY) = (scale, scale);
-        (Left, Top, Width, Height) = (topLeft.X, topLeft.Y, width, height);
-        Owner ??= _main; // Only allowed once the main window is on screen.
-        if (IsVisible) return;
-        if (Content is UIElement content)
-        {
-            content.BeginAnimation(OpacityProperty, null);
-            content.Opacity = 0; // Its first picture is an empty one.
-            Ui.Animate(content, OpacityProperty, 1, 220, 0, AppearAfter);
-            AppearAfter = 0;
-        }
-        Show();
-    }
-
-    /// <summary>How long it waits, in milliseconds, before it fades in the next time it is shown.</summary>
-    public int AppearAfter { get; set; }
-
-    /// <summary>In front of the program's other windows, without taking the keyboard.</summary>
-    public void Raise() => SetWindowPos(new WindowInteropHelper(this).Handle, 0, 0, 0, 0, 0, 0x13);
-
-    [DllImport("user32")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
-    [DllImport("user32")] private static extern nint GetWindowLongPtrW(nint hwnd, int index);
-    [DllImport("user32")] private static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
-}
-
 /// <summary>One VLC instance, built for one set of options. VLC reads these once, so changing them means a new engine.</summary>
 public sealed partial class VlcEngine : IDisposable
 {

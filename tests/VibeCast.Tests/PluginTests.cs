@@ -1,0 +1,172 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using VibeCast.Core;
+using Xunit;
+
+namespace VibeCast.Tests;
+
+public sealed class PluginTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "vibecast-plugins-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { if (Directory.Exists(_folder)) Directory.Delete(_folder, true); }
+
+    private static PluginEntry Entry(string id, params PluginRelease[] versions) => new(id, id, "", $"https://github.com/someone/{id}") { Versions = [.. versions] };
+    private static PluginRelease Release(string id, string version, int api = 1, params (string Id, string Least)[] requires) =>
+        new(version, api, $"https://github.com/someone/{id}/releases/download/v{version}/{id}.zip", new string('a', 64), 10) { Requires = requires.ToDictionary(r => r.Id, r => r.Least) };
+    private static PluginManifest Manifest(string id, string version = "1.0.0", int api = 1, params (string Id, string Least)[] requires) =>
+        new() { Id = id, Name = id, Version = version, Api = api, Assembly = id + ".dll", Requires = requires.ToDictionary(r => r.Id, r => r.Least) };
+
+    private static (MemoryStream File, PluginRelease Release) Package(string id, string version, Action<ZipArchive>? more = null, string? manifest = null)
+    {
+        var file = new MemoryStream();
+        using (var zip = new ZipArchive(file, ZipArchiveMode.Create, true))
+        {
+            Write(zip, "plugin.json", manifest ?? $$"""{ "id": "{{id}}", "name": "{{id}}", "version": "{{version}}", "api": 1, "assembly": "a.dll" }""");
+            Write(zip, "a.dll", "code of " + version);
+            more?.Invoke(zip);
+        }
+        return (file, new(version, 1, "", Convert.ToHexString(SHA256.HashData(file.ToArray())), file.Length));
+    }
+    private static void Write(ZipArchive zip, string name, string text) { using var w = new StreamWriter(zip.CreateEntry(name).Open()); w.Write(text); }
+
+    [Theory]
+    [InlineData("""{ "id": "a-b", "name": "A", "version": "1.2.3", "api": 1, "assembly": "A.dll" }""", true)]
+    [InlineData("""{ "id": "../a", "name": "A", "version": "1.2.3", "api": 1, "assembly": "A.dll" }""", false)]
+    [InlineData("""{ "id": "ab", "name": "A", "version": "1.2", "api": 1, "assembly": "A.dll" }""", false)]
+    [InlineData("""{ "id": "ab", "name": "A", "version": "1.2.3", "api": 1, "assembly": "..\\A.dll" }""", false)]
+    [InlineData("""{ "id": "ab", "name": "A", "version": "1.2.3", "api": 1, "assembly": "A.dll", "requires": { "x y": "1.0.0" } }""", false)]
+    [InlineData("nonsense", false)]
+    public void ReadsOnlyProperManifests(string json, bool good) => Assert.Equal(good, PluginManifest.Read(json) is not null);
+
+    [Fact]
+    public void TheListOnlyLeadsToReleasesOfThePluginsOwnRepository()
+    {
+        var hash = new string('0', 64);
+        string Version(string url, string sha) => $$"""{ "version": "1.0.0", "api": 1, "url": "{{url}}", "sha256": "{{sha}}", "size": 5 }""";
+        var json = $$"""
+            { "plugins": [
+              { "id": "good", "name": "Good", "description": "", "repo": "https://github.com/a/good", "versions": [ {{Version("https://github.com/a/good/releases/download/v1/x.zip", hash)}} ] },
+              { "id": "elsewhere", "name": "B", "description": "", "repo": "https://github.com/a/b", "versions": [ {{Version("https://evil.example/x.zip", hash)}} ] },
+              { "id": "climbs", "name": "C", "description": "", "repo": "https://github.com/a/c", "versions": [ {{Version("https://github.com/a/c/releases/download/../../../x.zip", hash)}} ] },
+              { "id": "unpinned", "name": "D", "description": "", "repo": "https://github.com/a/d", "versions": [ {{Version("https://github.com/a/d/releases/download/v1/x.zip", "")}} ] },
+              { "id": "nohub", "name": "E", "description": "", "repo": "https://example.com/a/e", "versions": [] }
+            ] }
+            """;
+        Assert.Equal(["good"], PluginRegistry.Read(json).Plugins.Select(p => p.Id));
+        Assert.Contains(PluginRegistry.Read(json, true).Plugins, p => p.Id == "elsewhere");
+    }
+
+    [Fact]
+    public void FetchesWhatAPluginNeedsFirst()
+    {
+        var list = new PluginRegistry([Entry("retro", Release("retro", "1.0.0", 1, ("filters", "1.1.0"))), Entry("filters", Release("filters", "1.0.0"), Release("filters", "1.2.0"), Release("filters", "2.0.0", 9))]);
+        var (fetch, problem) = Plugins.Plan(list, new Dictionary<string, string>(), "retro", 1, 1);
+        Assert.Null(problem);
+        Assert.Equal(["filters 1.2.0", "retro 1.0.0"], fetch.Select(f => $"{f.Plugin.Id} {f.Release.Version}"));
+        // One that is new enough stays as it is, and one that is too old comes along.
+        Assert.Equal(["retro"], Plugins.Plan(list, new Dictionary<string, string> { ["filters"] = "1.1.0" }, "retro", 1, 1).Fetch.Select(f => f.Plugin.Id));
+        Assert.Equal(["filters", "retro"], Plugins.Plan(list, new Dictionary<string, string> { ["filters"] = "1.0.0" }, "retro", 1, 1).Fetch.Select(f => f.Plugin.Id));
+    }
+
+    [Fact]
+    public void SaysWhyAPluginCannotBeHad()
+    {
+        var list = new PluginRegistry([Entry("aa", Release("aa", "1.0.0", 1, ("bb", "1.0.0"))), Entry("bb", Release("bb", "1.0.0", 1, ("aa", "1.0.0"))), Entry("new", Release("new", "1.0.0", 2)),
+            Entry("lost", Release("lost", "1.0.0", 1, ("nowhere", "1.0.0"))), Entry("greedy", Release("greedy", "1.0.0", 1, ("bb", "2.0.0")))]);
+        string? Why(string id) => Plugins.Plan(list, new Dictionary<string, string>(), id, 1, 1).Problem;
+        Assert.Contains("circle", Why("aa"));
+        Assert.Contains("newer version of VibeCast", Why("new"));
+        Assert.Contains("nowhere", Why("lost"));
+        Assert.Contains("only 1.0.0", Why("greedy"));
+    }
+
+    [Fact]
+    public void StartsEachAfterTheOnesItNeeds()
+    {
+        var (order, problems) = Plugins.Order([Manifest("aa", requires: ("zz", "1.0.0")), Manifest("zz"), Manifest("old", api: 0), Manifest("alone", requires: ("gone", "1.0.0")), Manifest("chain", requires: ("alone", "1.0.0")),
+            Manifest("me", requires: ("you", "1.0.0")), Manifest("you", requires: ("me", "1.0.0")), Manifest("picky", requires: ("zz", "1.5.0"))], 1, 1);
+        Assert.Equal(["zz", "aa"], order.Select(m => m.Id));
+        Assert.Equal(["alone", "chain", "me", "old", "picky", "you"], problems.Keys.Order());
+    }
+
+    [Fact]
+    public void KnowsWhatStopsWithoutIt() =>
+        Assert.Equal(["bb", "cc"], Plugins.Dependents([Manifest("aa"), Manifest("bb", requires: ("aa", "1.0.0")), Manifest("cc", requires: ("bb", "1.0.0")), Manifest("dd")], "aa").Order());
+
+    [Fact]
+    public void AddsUpdatesAndRemoves()
+    {
+        var store = new PluginStore(_folder);
+        var (file, release) = Package("thing", "1.0.0");
+        store.Install(file, Entry("thing"), release, false);
+        Assert.Equal("1.0.0", new PluginStore(_folder).Manifest("thing")?.Version);
+        Assert.True(store.States.Plugins["thing"].Enabled);
+
+        store.States.Plugins["thing"].Enabled = false;
+        (file, release) = Package("thing", "1.1.0");
+        store.Install(file, Entry("thing"), release, false);
+        Assert.False(store.States.Plugins["thing"].Enabled); // An update turns nothing on.
+        Assert.True(Directory.Exists(store.FolderOf("thing", "1.0.0"))); // It may still be running.
+        store.Clean();
+        Assert.False(Directory.Exists(store.FolderOf("thing", "1.0.0")));
+        Assert.Equal("1.1.0", store.Manifest("thing")?.Version);
+
+        store.Remove("thing");
+        Assert.Null(new PluginStore(_folder).Manifest("thing"));
+        Assert.False(Directory.Exists(Path.Combine(_folder, "thing")));
+    }
+
+    [Fact]
+    public void ComesBackWhileItsOldFilesAreInUse()
+    {
+        var store = new PluginStore(_folder);
+        var (file, release) = Package("thing", "1.0.0");
+        store.Install(file, Entry("thing"), release, false);
+        using (File.Open(Path.Combine(store.FolderOf("thing", "1.0.0"), "a.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            store.Remove("thing");
+            store.Install(file, Entry("thing"), release, false);
+            Assert.Equal("1.0.0", store.Manifest("thing")?.Version);
+        }
+        store.Clean();
+        Assert.Single(Directory.GetDirectories(Path.Combine(_folder, "thing")));
+    }
+
+    [Fact]
+    public void RefusesAnythingButTheFileOfTheList()
+    {
+        var store = new PluginStore(_folder);
+        var (file, release) = Package("thing", "1.0.0");
+        Assert.Throws<InvalidDataException>(() => store.Install(file, Entry("thing"), release with { Sha256 = new string('0', 64) }, false));
+        Assert.Throws<InvalidDataException>(() => store.Install(file, Entry("thing"), release with { Size = release.Size + 1 }, false));
+        Assert.Throws<InvalidDataException>(() => store.Install(file, Entry("other"), release, false)); // The files say they are another plugin.
+        var (climbs, climbing) = Package("thing", "1.0.0", z => Write(z, "../../outside.txt", "x"));
+        Assert.Throws<InvalidDataException>(() => store.Install(climbs, Entry("thing"), climbing, false));
+        var (needs, needing) = Package("thing", "1.0.0", manifest: """{ "id": "thing", "name": "T", "version": "1.0.0", "api": 1, "assembly": "a.dll", "requires": { "xx": "1.0.0" } }""");
+        Assert.Throws<InvalidDataException>(() => store.Install(needs, Entry("thing"), needing, false));
+        Assert.Null(store.Manifest("thing"));
+        Assert.Empty(Directory.Exists(Path.Combine(_folder, "thing")) ? Directory.GetDirectories(Path.Combine(_folder, "thing")) : []);
+        Assert.False(File.Exists(Path.Combine(_folder, "outside.txt")));
+    }
+
+    [Fact]
+    public void ADamagedStateIsANewStart()
+    {
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(Path.Combine(_folder, "plugins.json"), "{ nonsense");
+        Assert.Empty(new PluginStore(_folder).States.Plugins);
+        File.WriteAllText(Path.Combine(_folder, "plugins.json"), """{ "plugins": { "../x": { "version": "1.0.0", "enabled": true }, "good": { "version": "1.0.0", "enabled": true } } }""");
+        Assert.Equal(["good"], new PluginStore(_folder).States.Plugins.Keys);
+    }
+
+    [Fact]
+    public void TheListInThisRepositoryIsInOrder()
+    {
+        var folder = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(folder, "VibeCast.slnx"))) folder = Path.GetDirectoryName(folder)!;
+        var json = File.ReadAllText(Path.Combine(folder, "plugins", "registry.json"));
+        var list = PluginRegistry.Read(json);
+        Assert.Equal(System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("plugins").GetArrayLength(), list.Plugins.Count);
+        foreach (var p in list.Plugins) Assert.Null(Plugins.Plan(list, new Dictionary<string, string>(), p.Id, 1, 99).Problem);
+    }
+}

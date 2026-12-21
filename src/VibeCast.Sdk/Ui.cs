@@ -27,6 +27,14 @@ public abstract class Screen : Grid
     public virtual void SetActive(bool active) { }
     /// <summary>Where the title in focus has its picture on this page, and that picture. Films grow out of it and shrink back into it.</summary>
     public virtual (Rect Area, ImageSource? Image)? Picture => null;
+    /// <summary>Keys of a real keyboard, before they become a <see cref="Nav"/>. True when the page used it. For games.</summary>
+    public virtual bool OnKey(Key key, bool down, bool repeat) => false;
+    /// <summary>Esc was pressed, or the button that opens VibeCast's menu. True when the page shows a menu of its own instead.</summary>
+    public virtual bool OnEscape() => false;
+    /// <summary>Something runs that must not be disturbed, such as a game: nothing is downloaded, and no notice comes up.</summary>
+    public virtual bool Busy => false;
+    /// <summary>VibeCast is about to be in the background or closing, so save what matters and stand still.</summary>
+    public virtual void OnLeaving() { }
     /// <summary>The page is gone for good.</summary>
     public virtual void Close() { }
 }
@@ -92,6 +100,23 @@ public static class Ui
         {
             From = from, BeginTime = TimeSpan.FromMilliseconds(delay), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
         }, HandoffBehavior.SnapshotAndReplace);
+
+    private static readonly IEasingFunction Out = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+    /// <summary>Moves a value after a delay. A start value holds until the movement begins.</summary>
+    public static void Move(IAnimatable target, DependencyProperty property, double to, int ms, int delay = 0, double? from = null, IEasingFunction? ease = null, int? rate = null)
+    {
+        var a = new DoubleAnimationUsingKeyFrames();
+        if (rate is not null) Timeline.SetDesiredFrameRate(a, rate);
+        if (from is { } start)
+        {
+            // The start value holds until the movement begins.
+            a.KeyFrames.Add(new DiscreteDoubleKeyFrame(start, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            if (delay > 0) a.KeyFrames.Add(new DiscreteDoubleKeyFrame(start, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(delay))));
+        }
+        a.KeyFrames.Add(new EasingDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(delay + ms)), ease ?? Out));
+        target.BeginAnimation(property, a, HandoffBehavior.SnapshotAndReplace);
+    }
 
     public static string Time(long ms)
     {

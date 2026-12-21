@@ -11,9 +11,6 @@ using System.Windows.Threading;
 
 namespace VibeCast;
 
-/// <summary>What a menu is about, at its top: a film with its picture and how far it is, or the page that is open.</summary>
-public sealed record MenuCard(string Title, string Detail, Task<BitmapSource?>? Picture = null, double Progress = 0, Brush? Fill = null, Func<double, FrameworkElement>? Mark = null);
-
 /// <summary>An app in the line of apps. Choosing the one that is open goes back to it.</summary>
 public sealed record MenuApp(string Name, Brush Fill, Func<double, FrameworkElement> Mark, Action Do, bool Current);
 

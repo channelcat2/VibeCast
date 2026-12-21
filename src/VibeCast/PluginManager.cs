@@ -1,0 +1,487 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using VibeCast.Core;
+
+namespace VibeCast;
+
+/// <summary>
+/// Everything about plugins: the list in VibeCast's repository, fetching them, and starting and stopping them. docs/plugins.md says how to make one.
+/// A plugin runs with all the rights of VibeCast. So only those of the list can be added, and only the exact file whose SHA-256 the list names.
+/// </summary>
+public sealed class PluginManager
+{
+    private const string List = "https://raw.githubusercontent.com/channelcat2/VibeCast/main/plugins/registry.json";
+    /// <summary>Another list to use, as a file or an address, and plugins to run straight from a folder. For making plugins.</summary>
+    private static readonly string? OtherList = Environment.GetEnvironmentVariable("VIBECAST_PLUGINS");
+    private static readonly string[] DevFolders = (Environment.GetEnvironmentVariable("VIBECAST_PLUGIN_DEV") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private readonly MainWindow _window;
+    private readonly HttpClient _http = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(8), AutomaticDecompression = System.Net.DecompressionMethods.All })
+        { Timeout = Timeout.InfiniteTimeSpan, DefaultRequestHeaders = { { "User-Agent", "VibeCast" } } };
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(20) };
+    private readonly Dictionary<string, PluginContext> _loaded = [];
+    private readonly List<RunningPlugin> _running = [];
+    private readonly Dictionary<string, string> _problems = [];
+    private readonly Dictionary<string, (string Name, string Folder)> _dev = [];
+    private readonly HashSet<string> _updated = [];
+    private static readonly string LogFile = Path.Combine(Settings.Folder, "plugins.log");
+
+    public PluginStore Store { get; } = new(Path.Combine(Settings.Folder, "plugins"));
+    public PluginRegistry? Registry { get; private set; }
+    /// <summary>Why the list of plugins is not there, or null.</summary>
+    public string? ListProblem { get; private set; }
+    /// <summary>The plugin that is being fetched, and how far that is.</summary>
+    public (string Id, double Share)? Fetching { get; private set; }
+
+    /// <summary>Something the settings show is different.</summary>
+    public event Action? Changed;
+    /// <summary>What plugins add has changed: apps, filters, or the source of downloads.</summary>
+    public event Action? Added;
+    internal event Action? FiltersChanged;
+
+    public PluginManager(MainWindow window)
+    {
+        _window = window;
+        _timer.Tick += async (_, _) =>
+        {
+            if (_window.Undisturbed) { _timer.Interval = TimeSpan.FromMinutes(1); return; }
+            _timer.Interval = TimeSpan.FromHours(6);
+            await Refresh();
+            if (_window.Settings.AutoUpdate) await UpdateAll();
+        };
+    }
+
+    // ---- What there is ----
+
+    public IReadOnlyList<PluginApp> Apps => _running.SelectMany(r => r.Apps).ToList();
+    public IReadOnlyList<VideoFilter> Filters => _running.SelectMany(r => r.Filters).ToList();
+    /// <summary>The one that downloads. The first, should there ever be two.</summary>
+    public IDownloadSource? Downloads => _running.Select(r => r.Downloads).FirstOrDefault(d => d is not null);
+    internal IReadOnlyList<RunningPlugin> Running => _running;
+
+    public IReadOnlyList<PluginManifest> Installed => Store.States.Plugins.Keys.Select(Store.Manifest).OfType<PluginManifest>()
+        .Where(m => !_dev.ContainsKey(m.Id)).Concat(_dev.Values.Select(d => PluginStore.ReadFolder(d.Folder)).OfType<PluginManifest>()).OrderBy(m => m.Name).ToList();
+    public bool IsOn(string id) => _dev.ContainsKey(id) || Store.States.Plugins.GetValueOrDefault(id)?.Enabled == true;
+    public string? Problem(string id) => _problems.GetValueOrDefault(id);
+    public bool Runs(string id) => _running.Any(r => r.Manifest.Id == id);
+    /// <summary>A newer version is here already, and takes over at the next start.</summary>
+    public bool Waits(string id) => _updated.Contains(id);
+
+    /// <summary>The newer version of a plugin that is here, when the list has one that the others can live with.</summary>
+    public PluginRelease? NewerOf(PluginManifest m) =>
+        !_dev.ContainsKey(m.Id) && Registry?.Plugins.FirstOrDefault(p => p.Id == m.Id)?.Newest(PluginApi.Oldest, PluginApi.Version) is { } r && Core.Plugins.Parse(r.Version) > Core.Plugins.Parse(m.Version)
+        && Installed.All(o => !o.Requires.TryGetValue(m.Id, out var need) || Core.Plugins.Suits(r.Version, need)) ? r : null;
+
+    // ---- Starting and stopping ----
+
+    /// <summary>Starts every plugin that is on. The home page waits for this.</summary>
+    public void Start()
+    {
+        Store.Clean();
+        foreach (var folder in DevFolders)
+            if (PluginStore.ReadFolder(folder) is { } dev) _dev[dev.Id] = (dev.Name, folder);
+            else Log("VibeCast", $"No plugin in {folder}");
+        if (Store.States.Starting is { } guilty)
+        {
+            // VibeCast stopped while this one was starting. Without it, the next start would only end the same way.
+            Store.States.Starting = null;
+            if (Store.States.Plugins.TryGetValue(guilty, out var state)) state.Enabled = false;
+            _problems[guilty] = "VibeCast stopped while this was starting, so it was turned off.";
+            Save();
+        }
+        StartAll();
+        _timer.Start();
+        _ = BringDownloads();
+    }
+
+    private void StartAll()
+    {
+        var before = _running.Count;
+        var (order, problems) = Core.Plugins.Order(Installed.Where(m => IsOn(m.Id)).ToList(), PluginApi.Oldest, PluginApi.Version);
+        foreach (var (id, why) in problems) _problems[id] = why;
+        foreach (var id in Store.States.Plugins.Where(p => p.Value.Enabled && Store.Manifest(p.Key) is null).Select(p => p.Key)) _problems[id] = "Its files are damaged or missing. Remove it and add it again.";
+        foreach (var m in order.Where(m => !Runs(m.Id))) StartOne(m);
+        if (_running.Count == before) return;
+        Added?.Invoke();
+        FiltersChanged?.Invoke();
+    }
+
+    private void StartOne(PluginManifest m)
+    {
+        _problems.Remove(m.Id);
+        foreach (var need in m.Requires.Keys) if (!Runs(need)) { _problems[m.Id] = $"It needs {NameOf(need)}, which did not start."; return; }
+        var clock = Stopwatch.StartNew();
+        RunningPlugin? run = null;
+        try
+        {
+            if (!_dev.ContainsKey(m.Id)) { Store.States.Starting = m.Id; Store.Save(); }
+            if (!_loaded.TryGetValue(m.Id, out var context))
+                _loaded[m.Id] = context = new(m, _dev.TryGetValue(m.Id, out var dev) ? dev.Folder : Store.FolderOf(m.Id, m.Version), m.Requires.Keys.Select(id => _loaded[id]).ToList());
+            var type = context.Main.GetExportedTypes().FirstOrDefault(t => typeof(IPlugin).IsAssignableFrom(t) && !t.IsAbstract)
+                       ?? throw new InvalidDataException($"{m.Assembly} has no public class that is an IPlugin.");
+            run = new RunningPlugin(m, context, this, _window, (IPlugin)Activator.CreateInstance(type)!);
+            run.Plugin.Start(run);
+            _running.Add(run);
+            Log(m.Id, $"{m.Version} started in {clock.ElapsedMilliseconds} ms");
+        }
+        catch (Exception e)
+        {
+            e = e is TargetInvocationException { InnerException: { } inner } ? inner : e;
+            Log(m.Id, $"{m.Version} did not start: {e}");
+            _problems[m.Id] = $"It did not start: {e.Message}";
+            run?.Clear();
+        }
+        if (Store.States.Starting is null) return;
+        Store.States.Starting = null;
+        Save();
+    }
+
+    private void StopOne(RunningPlugin run)
+    {
+        _running.Remove(run);
+        try { run.Plugin.Stop(); }
+        catch (Exception e) { Log(run.Manifest.Id, $"did not stop well: {e}"); }
+        run.Clear();
+    }
+
+    /// <summary>VibeCast is closing. The last one started goes first, so that none loses what it needs.</summary>
+    public void Stop()
+    {
+        _timer.Stop();
+        foreach (var r in _running.AsEnumerable().Reverse().ToList()) StopOne(r);
+    }
+
+    /// <summary>Turns a plugin on, with those it needs, or off, with those that need it.</summary>
+    public void Turn(string id, bool on)
+    {
+        var all = Installed;
+        if (on)
+        {
+            void On(string id)
+            {
+                if (Store.States.Plugins.TryGetValue(id, out var state)) state.Enabled = true;
+                foreach (var need in all.FirstOrDefault(m => m.Id == id)?.Requires.Keys ?? Enumerable.Empty<string>()) On(need);
+            }
+            On(id);
+            Save();
+            StartAll();
+        }
+        else
+        {
+            var off = Core.Plugins.Dependents(all, id).Append(id).ToHashSet();
+            foreach (var o in off) if (Store.States.Plugins.TryGetValue(o, out var state)) state.Enabled = false;
+            foreach (var o in off) _problems.Remove(o);
+            Save();
+            foreach (var r in _running.Where(r => off.Contains(r.Manifest.Id)).Reverse().ToList()) StopOne(r);
+            Added?.Invoke();
+            FiltersChanged?.Invoke();
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>The plugins, by name, that would stop working without this one.</summary>
+    public List<string> NeedIt(string id) => Core.Plugins.Dependents(Installed.Where(m => IsOn(m.Id)), id).Select(NameOf).ToList();
+    public string NameOf(string id) => Installed.FirstOrDefault(m => m.Id == id)?.Name ?? Registry?.Plugins.FirstOrDefault(p => p.Id == id)?.Name ?? id;
+
+    /// <summary>A plugin caused an error while VibeCast ran. True when it was one, which is then off until the next start, and VibeCast goes on.</summary>
+    public bool Blame(Exception e)
+    {
+        for (var at = e; at is not null; at = at.InnerException)
+            foreach (var frame in new StackTrace(at).GetFrames())
+                if (frame.GetMethod()?.Module.Assembly is { } assembly && AssemblyLoadContext.GetLoadContext(assembly) is PluginContext { Manifest: { } m } && _running.FirstOrDefault(r => r.Manifest.Id == m.Id) is { } run)
+                {
+                    Log(m.Id, $"stopped over an error: {e}");
+                    _window.LeavePlugin(m.Id);
+                    var off = Core.Plugins.Dependents(_running.Select(r => r.Manifest), m.Id);
+                    foreach (var r in _running.Where(r => off.Contains(r.Manifest.Id)).Reverse().ToList()) { StopOne(r); _problems[r.Manifest.Id] = $"It needs {m.Name}, which stopped."; }
+                    StopOne(run);
+                    _problems[m.Id] = $"It stopped over an error: {e.Message}";
+                    Added?.Invoke();
+                    FiltersChanged?.Invoke();
+                    Changed?.Invoke();
+                    return true;
+                }
+        return false;
+    }
+
+    // ---- The list, and fetching ----
+
+    public async Task Refresh()
+    {
+        try
+        {
+            string json;
+            if (OtherList is { Length: > 0 } file && !file.StartsWith("http", StringComparison.OrdinalIgnoreCase)) json = await File.ReadAllTextAsync(file);
+            else
+            {
+                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                json = await _http.GetStringAsync(OtherList is { Length: > 0 } web ? web : List, stop.Token);
+            }
+            Registry = PluginRegistry.Read(json, OtherList is { Length: > 0 });
+            ListProblem = null;
+        }
+        catch (Exception e) when (Errors.IsNetwork(e) || e is UnauthorizedAccessException)
+        {
+            ListProblem = e is System.Text.Json.JsonException ? "The list of plugins can't be read." : "Can't reach GitHub, where the list of plugins is.";
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Fetches a plugin, with those it needs, and starts it. For one that is here, that is an update. Says what went wrong, or null.</summary>
+    public async Task<string?> Add(string id)
+    {
+        if (Fetching is not null) return "Another plugin is on its way. Try again when it is here.";
+        Fetching = (id, 0);
+        Changed?.Invoke();
+        try
+        {
+            if (Registry is null) await Refresh();
+            if (Registry is not { } list) return ListProblem;
+            var here = Installed.ToDictionary(m => m.Id, m => m.Version);
+            var (fetch, problem) = Core.Plugins.Plan(list, here, id, PluginApi.Oldest, PluginApi.Version);
+            if (problem is not null) return problem;
+            var (all, done) = (fetch.Sum(f => f.Release.Size), 0L);
+            foreach (var (plugin, release) in fetch)
+            {
+                if (_dev.ContainsKey(plugin.Id)) continue;
+                using var file = await Fetch(release, n => Tell((double)(done + n) / all));
+                await Task.Run(() => Store.Install(file, plugin, release, plugin.Id != id));
+                if (_loaded.TryGetValue(plugin.Id, out var old) && old.Manifest.Version != release.Version) _updated.Add(plugin.Id); // Its old code stays until the next start.
+                Log(plugin.Id, $"{release.Version} added");
+                done += release.Size;
+            }
+            Turn(id, here.ContainsKey(id) ? IsOn(id) : true);
+            return null;
+        }
+        catch (Exception e) when (Errors.IsNetwork(e) || e is InvalidDataException or UnauthorizedAccessException)
+        {
+            Log(id, $"not added: {e.Message}");
+            return e is InvalidDataException ? e.Message : e is IOException or UnauthorizedAccessException ? "It could not be saved. Check that the disk has room." : "The download failed. Check the internet connection.";
+        }
+        finally
+        {
+            Fetching = null;
+            Changed?.Invoke();
+        }
+
+        void Tell(double share)
+        {
+            if (Fetching is { } f && share - f.Share < 0.01) return;
+            Fetching = (id, share);
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>The file of a release, in a temporary file that goes when it is closed. Never more of it than the list says there is.</summary>
+    private async Task<FileStream> Fetch(PluginRelease release, Action<long> progress)
+    {
+        var file = new FileStream(Path.Combine(Path.GetTempPath(), $"vibecast-{Guid.NewGuid():N}.zip"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1 << 16, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+        try
+        {
+            if (OtherList is { Length: > 0 } && !release.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+            {
+                await using var local = File.OpenRead(release.Url);
+                await local.CopyToAsync(file);
+                return file;
+            }
+            using var answer = await _http.GetAsync(release.Url, HttpCompletionOption.ResponseHeadersRead);
+            answer.EnsureSuccessStatusCode();
+            await using var from = await answer.Content.ReadAsStreamAsync();
+            var buffer = new byte[1 << 16];
+            while (true)
+            {
+                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                var n = await from.ReadAsync(buffer, stop.Token);
+                if (n == 0) return file;
+                if (file.Position + n > release.Size) throw new InvalidDataException("The download is larger than the list says, so it was thrown away.");
+                await file.WriteAsync(buffer.AsMemory(0, n));
+                progress(file.Position);
+            }
+        }
+        catch { await file.DisposeAsync(); throw; }
+    }
+
+    private async Task UpdateAll()
+    {
+        foreach (var m in Installed.Where(m => NewerOf(m) is not null)) await Add(m.Id);
+        await BringDownloads();
+    }
+
+    /// <param name="saved">Also deletes what the plugin saved.</param>
+    public void Remove(string id, bool saved)
+    {
+        Turn(id, false);
+        Store.Remove(id);
+        _problems.Remove(id);
+        _updated.Remove(id);
+        // What came along only for it goes too, unless something else needs it.
+        foreach (var (other, state) in Store.States.Plugins.ToList())
+            if (state.Dependency && !Installed.Any(m => m.Requires.ContainsKey(other))) { Turn(other, false); Store.Remove(other); }
+        if (saved)
+            try { if (Directory.Exists(DataOf(id))) Directory.Delete(DataOf(id), true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log(id, $"what it saved could not be deleted: {e.Message}"); }
+        Changed?.Invoke();
+    }
+
+    internal static string DataOf(string id) => Path.Combine(Settings.Folder, "plugin-data", id);
+
+    /// <summary>
+    /// Reelhound used to be a part of VibeCast. Whoever had connected it gets the plugin, with the connection, and notices nothing.
+    /// Without the internet it is tried again later, and until it has worked the settings keep everything.
+    /// </summary>
+    private async Task BringDownloads()
+    {
+        const string id = "reelhound";
+        var s = _window.Settings;
+        if (s.DownloadsAddress is null || s.DownloadsPin is null || s.ProtectedDownloadsToken is null) return;
+        if (!Store.States.Plugins.ContainsKey(id) && !_dev.ContainsKey(id))
+        {
+            try
+            {
+                Directory.CreateDirectory(DataOf(id));
+                await File.WriteAllTextAsync(Path.Combine(DataOf(id), "connection.json"), System.Text.Json.JsonSerializer.Serialize(
+                    new { Address = s.DownloadsAddress, Pin = s.DownloadsPin, ProtectedToken = s.ProtectedDownloadsToken, Outside = s.DownloadsOutside }));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log(id, $"the connection could not be moved: {e.Message}"); return; }
+            if (await Add(id) is { } problem) { Log(id, $"could not take over yet: {problem}"); return; }
+        }
+        (s.DownloadsAddress, s.DownloadsPin, s.ProtectedDownloadsToken, s.DownloadsOutside) = (null, null, null, []);
+        s.Save();
+    }
+
+    private void Save()
+    {
+        try { Store.Save(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("VibeCast", $"plugins.json could not be saved: {e.Message}"); }
+    }
+
+    internal void Say() { Added?.Invoke(); }
+    internal void SayFilters() { FiltersChanged?.Invoke(); }
+
+    private static readonly Lock Logging = new();
+    internal static void Log(string id, string line)
+    {
+        lock (Logging)
+            try
+            {
+                Directory.CreateDirectory(Settings.Folder);
+                if (new FileInfo(LogFile) is { Exists: true, Length: > 1 << 20 }) File.Delete(LogFile);
+                File.AppendAllText(LogFile, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {id}: {line}\n");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+}
+
+/// <summary>
+/// Where the code of one plugin lives. What VibeCast and the plugin share comes from VibeCast, what it needs of another plugin from that one,
+/// and everything else from its own folder, so two plugins can use different versions of a library.
+/// </summary>
+internal sealed class PluginContext : AssemblyLoadContext
+{
+    private readonly AssemblyDependencyResolver _files;
+    private readonly List<PluginContext> _needs;
+    public PluginManifest Manifest { get; }
+    public string Folder { get; }
+    public Assembly Main { get; }
+
+    public PluginContext(PluginManifest m, string folder, List<PluginContext> needs) : base(m.Id)
+    {
+        (Manifest, Folder, _needs) = (m, folder, needs);
+        var main = Path.Combine(folder, m.Assembly);
+        _files = new(main);
+        Main = LoadFromAssemblyPath(main);
+    }
+
+    protected override Assembly? Load(AssemblyName name)
+    {
+        if (name.Name is "VibeCast.Sdk" or "VibeCast.Core" or "Microsoft.Windows.SDK.NET" or "WinRT.Runtime") return null; // From VibeCast, or the types would not be the same.
+        foreach (var n in _needs) if (n.Main.GetName().Name == name.Name) return n.Main;
+        var path = _files.ResolveAssemblyToPath(name) ?? Path.Combine(Folder, name.Name + ".dll");
+        return File.Exists(path) ? LoadFromAssemblyPath(path) : null;
+    }
+
+    protected override nint LoadUnmanagedDll(string name)
+    {
+        var file = name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? name : name + ".dll";
+        var path = _files.ResolveUnmanagedDllToPath(name) ?? new[] { Path.Combine(Folder, file), Path.Combine(Folder, "runtimes", "win-x64", "native", file) }.FirstOrDefault(File.Exists);
+        return path is null ? 0 : LoadUnmanagedDllFromPath(path);
+    }
+}
+
+/// <summary>A plugin that has started, and what it added. This is the side of VibeCast that it sees.</summary>
+internal sealed class RunningPlugin(PluginManifest manifest, PluginContext context, PluginManager all, MainWindow window, IPlugin plugin) : IPluginHost
+{
+    private readonly List<object> _services = [];
+    public IPlugin Plugin => plugin;
+    public List<PluginApp> Apps { get; } = [];
+    public List<VideoFilter> Filters { get; } = [];
+    public IDownloadSource? Downloads { get; private set; }
+    public Func<IEnumerable<Option>>? Options { get; private set; }
+    public Func<Screen>? Page { get; private set; }
+
+    public PluginManifest Manifest => manifest;
+    public string Folder => context.Folder;
+    public string Data { get; } = Directory.CreateDirectory(PluginManager.DataOf(manifest.Id)).FullName;
+
+    /// <summary>What it is asked to add while it starts is announced once, for all plugins together.</summary>
+    private bool Started => all.Running.Contains(this);
+    public void AddApp(PluginApp app) { Apps.Add(app); if (Started) all.Say(); }
+    public void AddSettings(Func<IEnumerable<Option>> options) => Options = options;
+    public void AddSettingsPage(Func<Screen> page) => Page = page;
+    public void AddFilters(IEnumerable<VideoFilter> filters) { Filters.AddRange(filters); if (Started) { all.Say(); all.SayFilters(); } }
+    public void AddDownloads(IDownloadSource source)
+    {
+        Downloads = source;
+        source.Changed += Tell;
+        if (Started) all.Say();
+    }
+    private void Tell() => Later(() => { if (Started) all.Say(); });
+    public void Provide<T>(T service) where T : class => _services.Add(service);
+    public T? Get<T>() where T : class => all.Running.Where(r => manifest.Requires.ContainsKey(r.Manifest.Id)).SelectMany(r => r._services).OfType<T>().FirstOrDefault();
+
+    IReadOnlyList<VideoFilter> IPluginHost.Filters => all.Filters;
+    private Action? _filtersChanged;
+    public event Action? FiltersChanged
+    {
+        add { _filtersChanged += value; all.FiltersChanged += value; }
+        remove { _filtersChanged -= value; all.FiltersChanged -= value; }
+    }
+
+    public void Clear()
+    {
+        if (Downloads is not null) Downloads.Changed -= Tell;
+        foreach (var d in _filtersChanged?.GetInvocationList() ?? []) all.FiltersChanged -= (Action)d;
+        (Downloads, Options, Page, _filtersChanged) = (null, null, null, null);
+        Apps.Clear();
+        Filters.Clear();
+        _services.Clear();
+    }
+
+    public void Open(Screen screen) => window.Open(screen);
+    public void CloseScreen() => window.CloseScreen();
+    public void GoHome() => window.GoHome();
+    public void ShowSettings(string section) => window.ShowSettings(section);
+    public void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null) => window.Escape.Open(null, closed ?? (() => { }), items, title, card);
+    public bool MenuOpen => window.Escape.IsOpen;
+    public void Press(Nav key) => window.Dispatch(key);
+    public bool InFront => window.TakesDevices;
+    public Window Window => window;
+    public Size ViewSize => window.ViewSize;
+    public double UiScale => window.UiScale;
+    public Task<BitmapSource?> Picture(string url, int width, CancellationToken ct = default) =>
+        url.StartsWith("https://", StringComparison.Ordinal) ? ImageLoader.Web.LoadAsync(url, width, ct) : Task.FromResult<BitmapSource?>(null);
+    public (bool Supported, bool On) Hdr => Displays.GetHdr(window.Display.Device);
+    public Task UseHdr(bool on) => on ? window.Hdr.On(window.Display.Device) : window.Hdr.Off();
+    public string? PlexAddress => window.Settings.ServerUri;
+    public Task<List<string>> PlexAddresses() => window.PlexAddressesAsync();
+    public string Protect(string secret) => Settings.Protect(secret);
+    public string? Unprotect(string? secret) => Settings.Unprotect(secret);
+    public void Later(Action action) => window.Dispatcher.BeginInvoke(action);
+    public void Log(string line) => PluginManager.Log(manifest.Id, line);
+}

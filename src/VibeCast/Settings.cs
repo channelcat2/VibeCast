@@ -16,11 +16,10 @@ public sealed class Settings
     public string? ServerId { get; set; }
     public string? ServerUri { get; set; }
     public string? ProtectedServerToken { get; set; }
-    /// <summary>Reelhound, the Discord bot for Overseerr: its address, the SHA-256 of its certificate, and this PC's token for it.</summary>
+    /// <summary>From before Reelhound was a plugin: its address, the SHA-256 of its certificate, and this PC's token for it. The plugin takes them over, see <see cref="PluginManager"/>.</summary>
     public string? DownloadsAddress { get; set; }
     public string? DownloadsPin { get; set; }
     public string? ProtectedDownloadsToken { get; set; }
-    /// <summary>Where Reelhound said it can be reached from outside the home, when its owner allowed that.</summary>
     public List<string> DownloadsOutside { get; set; } = [];
 
     /// <summary>Send Dolby and DTS to the receiver or TV undecoded. Needed for Atmos.</summary>

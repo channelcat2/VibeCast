@@ -10,8 +10,8 @@ using VibeCast.Core;
 
 namespace VibeCast;
 
-/// <summary>How one app looks on the home page. Plex has no <see cref="WebApp"/>. Marks are drawn on a 24 by 24 square.</summary>
-internal sealed record AppLook(WebApp? App, string Name, string Tagline, Color Deep, Color Bright, Color Second, (string Path, double Opacity)[] Marks)
+/// <summary>How one app looks on the home page. Plex has no <see cref="WebApp"/>.</summary>
+internal sealed record AppLook(WebApp? App, string Name, string Tagline, Color Deep, Color Bright, Color Second, (string Path, double Opacity)[] Marks) : Look(Name, Tagline, Deep, Bright, Second, Marks)
 {
     public static readonly AppLook[] All =
     [
@@ -38,22 +38,7 @@ internal sealed record AppLook(WebApp? App, string Name, string Tagline, Color D
     ];
 
     private static WebApp Web(string id) => WebApp.All.First(a => a.Id == id);
-    private static Color C(uint rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
-
-    public Brush Fill()
-    {
-        var b = new LinearGradientBrush(Bright, Deep, new Point(0, 0), new Point(1, 1));
-        b.Freeze();
-        return b;
-    }
-
-    public Viewbox Mark(double height)
-    {
-        var canvas = new Canvas { Width = 24, Height = 24 };
-        foreach (var (path, opacity) in Marks)
-            canvas.Children.Add(new Path { Data = Geometry.Parse(path), Fill = Brushes.White, Opacity = opacity });
-        return new Viewbox { Height = height, Width = height, Child = canvas };
-    }
+    private static Color C(uint rgb) => Rgb(rgb);
 }
 
 /// <summary>
@@ -73,6 +58,8 @@ public sealed class Launcher : Grid
 
     private readonly IShell _shell;
     private readonly Action<WebApp?> _open;
+    private readonly Action<PluginApp> _openPlugin;
+    private readonly Canvas _apps = new() { Width = PageWidth - 2 * Side, Height = CardHeight, VerticalAlignment = VerticalAlignment.Top };
     private readonly List<Card> _cards = [];
     private readonly Grid _content = new(), _page = new(), _middle = new(), _top = new();
     private readonly Canvas _glow = new();
@@ -113,9 +100,9 @@ public sealed class Launcher : Grid
     /// <summary>The page is giving way to an app that has not drawn anything yet.</summary>
     public bool Covering => _splash.Visibility == Visibility.Visible && IsVisible;
 
-    public Launcher(IShell shell, Action<WebApp?> open, WebShelf shelf, Action<WebPlace> openWeb)
+    public Launcher(IShell shell, Action<WebApp?> open, WebShelf shelf, Action<WebPlace> openWeb, Action<PluginApp> openPlugin)
     {
-        (_shell, _open, _shelf, _openWeb) = (shell, open, shelf, openWeb);
+        (_shell, _open, _shelf, _openWeb, _openPlugin) = (shell, open, shelf, openWeb, openPlugin);
         shelf.Changed += () => { if (_board is { } b && IsVisible && !Covering) ShowRows(b); };
         _discover = new DiscoverFeed(shell, () => IsVisible && !Covering && _sheet is null);
         _discover.Changed += () => { if (_board is { } b && IsVisible && !Covering) ShowRows(b); };
@@ -159,25 +146,15 @@ public sealed class Launcher : Grid
         (_title.TextWrapping, _title.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis); // Names of videos can be long.
         _hero = Ui.Stack(_title, _subtitle.Margin(2, 6, 0, 0)).Margin(Side, HeroTop, Side, 0);
         _hero.RenderTransform = _heroMove;
-        var apps = new Canvas { Width = PageWidth - 2 * Side, Height = CardHeight, VerticalAlignment = VerticalAlignment.Top };
-        apps.Margin = new Thickness(Side, AppsTop, Side, 0);
-        apps.RenderTransform = _appsMove; // More apps than fit on one screen slide along with the highlight.
-        for (var i = 0; i < AppLook.All.Length; i++)
-        {
-            var index = i;
-            var card = new Card(AppLook.All[i]);
-            Canvas.SetLeft(card, i * (CardWidth + CardGap));
-            card.MouseMove += (_, _) => { if (_moved && (_area != Area.Apps || _index != index)) Focus(Area.Apps, index); };
-            card.MouseLeftButtonUp += (_, e) => { e.Handled = true; Focus(Area.Apps, index); Open(); };
-            _cards.Add(card);
-            apps.Children.Add(card);
-        }
+        _apps.Margin = new Thickness(Side, AppsTop, Side, 0);
+        _apps.RenderTransform = _appsMove; // More apps than fit on one screen slide along with the highlight.
+        foreach (var look in AppLook.All) AddCard(look, null);
         _middle.Width = PageWidth;
         _middle.HorizontalAlignment = HorizontalAlignment.Center;
         _middle.RenderTransform = _middleMove;
         _heroFade.Children.Add(_hero);
         _middle.Children.Add(_heroFade);
-        _middle.Children.Add(apps);
+        _middle.Children.Add(_apps);
         _page.Children.Add(_middle);
         _page.Children.Add(_rowBox);
         _page.RenderTransform = _pageMove;
@@ -192,6 +169,30 @@ public sealed class Launcher : Grid
         SizeChanged += (_, _) => { PlaceBlobs(); PlaceRow(); Paint(0); };
         _tick.Tick += (_, _) => Tick();
         Paint(0);
+    }
+
+    private void AddCard(Look look, PluginApp? plugin)
+    {
+        var card = new Card(look, plugin);
+        Canvas.SetLeft(card, _cards.Count * (CardWidth + CardGap));
+        card.MouseMove += (_, _) => { if (_moved && _cards.IndexOf(card) is var at && at >= 0 && (_area != Area.Apps || _index != at)) Focus(Area.Apps, at); };
+        card.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (_cards.IndexOf(card) is var at and >= 0) { Focus(Area.Apps, at); Open(); } };
+        _cards.Add(card);
+        _apps.Children.Add(card);
+    }
+
+    /// <summary>What plugins add has changed: their apps come after the others, and Discover asks the one that downloads.</summary>
+    public void PluginsChanged(IReadOnlyList<PluginApp> plugins)
+    {
+        if (!_cards.Where(c => c.Plugin is not null).Select(c => c.Plugin).SequenceEqual(plugins))
+        {
+            foreach (var c in _cards.Where(c => c.Plugin is not null).ToList()) { _cards.Remove(c); _apps.Children.Remove(c); }
+            foreach (var p in plugins) AddCard(p.Look, p);
+            _index = Math.Min(_index, _cards.Count - 1);
+            foreach (var c in _cards.Where(c => c.Plugin is not null)) if (IsVisible) c.Rise(0);
+            Paint(0);
+        }
+        if (IsVisible && !Covering) _discover.Start();
     }
 
     // ---- What the title in focus is, over the rows ----
@@ -300,14 +301,14 @@ public sealed class Launcher : Grid
     /// <see cref="FadeIn"/> may come at any time, also while the card still grows. Done when the movement is.
     /// </summary>
     /// <param name="fromTile">Grows the picture in focus in the rows instead, for opening that title.</param>
-    public Task Cover(WebApp? app, bool fromTile = false) => _growing = Grow(app, fromTile);
+    public Task Cover(WebApp? app, bool fromTile = false) => _growing = Grow(_cards.First(c => c.Plugin is null && ((AppLook)c.Look).App == app), fromTile);
+    public Task Cover(PluginApp app) => _growing = _cards.FirstOrDefault(c => c.Plugin == app) is { } card ? Grow(card, false) : Task.CompletedTask;
 
-    private async Task Grow(WebApp? app, bool fromTile)
+    private async Task Grow(Card card, bool fromTile)
     {
 #if DEBUG
         (_covered, Timing) = (DateTime.UtcNow, "no picture");
 #endif
-        var card = _cards.First(c => c.Look.App == app);
         var fromCard = IsVisible && !Covering && ActualWidth > 0;
         var tile = fromTile && fromCard && _board is { FocusArea: { IsEmpty: false } area } b && b.FocusImage is { } shown ? (Area: b.TransformToAncestor(this).TransformBounds(area), Image: shown) : ((Rect Area, ImageSource Image)?)null;
         _leaving = false;
@@ -533,8 +534,9 @@ public sealed class Launcher : Grid
 
         var item = _area == Area.Rows ? _board?.Selected : null;
         ShowInfo(item, down > 0);
-        var look = _area != Area.Rows ? AppLook.All[_index] : AppLook.All.First(l => l.App?.Id == item?.Web?.App);
-        var (title, subtitle) = item is null ? (look.Name, look.App is null && _plexNote is { } note ? note : look.Tagline)
+        var look = _area != Area.Rows ? _cards[_index].Look : AppLook.All.First(l => l.App?.Id == item?.Web?.App);
+        var plex = look is AppLook { App: null };
+        var (title, subtitle) = item is null ? (look.Name, plex && _plexNote is { } note ? note : look.Tagline)
             : (item.DisplayTitle, string.Join("   ·   ", new[] { item.DisplaySubtitle, TimeLeft(item) }.Where(t => t.Length > 0)));
         if (title != _title.Text || subtitle != _subtitle.Text)
         {
@@ -546,7 +548,7 @@ public sealed class Launcher : Grid
         for (var i = 0; i < _blobs.Count; i++) Tint(_blobs[i].Brush, colours[i], _blobs[i].Alpha);
         Move(_parallax, TranslateTransform.XProperty, (2 - _index) * 60, 900);
         SlideApps();
-        ShowArt(item ?? (look.App is null && _area == Area.Apps ? _plexResume.FirstOrDefault() : null));
+        ShowArt(item ?? (plex && _area == Area.Apps ? _plexResume.FirstOrDefault() : null));
     }
 
     /// <summary>Keeps the highlighted app in view, with a piece of the next one showing that there is more.</summary>
@@ -603,7 +605,11 @@ public sealed class Launcher : Grid
         Opacity = 0, RenderTransform = new ScaleTransform(), RenderTransformOrigin = new Point(0.5, 0.5), IsHitTestVisible = false,
     };
 
-    private void Open() => _open(_cards[_index].Look.App);
+    private void Open()
+    {
+        if (_cards[_index].Plugin is { } plugin) _openPlugin(plugin);
+        else _open(((AppLook)_cards[_index].Look).App);
+    }
 
     // ---- Settings and messages, over the page ----
 
@@ -834,19 +840,8 @@ public sealed class Launcher : Grid
         return b;
     }
 
-    internal static void Move(IAnimatable target, DependencyProperty property, double to, int ms, int delay = 0, double? from = null, IEasingFunction? ease = null, int? rate = null)
-    {
-        var a = new DoubleAnimationUsingKeyFrames();
-        if (rate is not null) Timeline.SetDesiredFrameRate(a, rate);
-        if (from is { } start)
-        {
-            // The start value holds until the movement begins.
-            a.KeyFrames.Add(new DiscreteDoubleKeyFrame(start, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            if (delay > 0) a.KeyFrames.Add(new DiscreteDoubleKeyFrame(start, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(delay))));
-        }
-        a.KeyFrames.Add(new EasingDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(delay + ms)), ease ?? Out));
-        target.BeginAnimation(property, a, HandoffBehavior.SnapshotAndReplace);
-    }
+    internal static void Move(IAnimatable target, DependencyProperty property, double to, int ms, int delay = 0, double? from = null, IEasingFunction? ease = null, int? rate = null) =>
+        Ui.Move(target, property, to, ms, delay, from, ease, rate);
 
     /// <summary>One app. Lights up, grows and catches the light when highlighted.</summary>
     private sealed class Card : Grid
@@ -857,11 +852,12 @@ public sealed class Launcher : Grid
         private readonly Border _ring;
         private readonly Viewbox _mark;
         private bool _on;
-        public AppLook Look { get; }
+        public Look Look { get; }
+        public PluginApp? Plugin { get; }
 
-        public Card(AppLook look)
+        public Card(Look look, PluginApp? plugin)
         {
-            Look = look;
+            (Look, Plugin) = (look, plugin);
             (Width, Height) = (CardWidth, CardHeight);
             Cursor = Cursors.Hand;
             RenderTransformOrigin = new Point(0.5, 0.5);

@@ -62,6 +62,8 @@ public static class MenuIcons
         Bell = "M6 16V11A6 6 0 0 1 18 11V16L20 18H4ZM10 21H14", Film = "M4 4H20V20H4ZM8 4V20M16 4V20M4 12H20", Leave = "M14 4H5V20H14M10 12H21M17 8L21 12 17 16",
         Microphone = "M12 3A3 3 0 0 0 9 6V11A3 3 0 0 0 15 11V6A3 3 0 0 0 12 3M5.5 11A6.5 6.5 0 0 0 18.5 11M12 17.5V21", Plus = "M12 5V19M5 12H19",
         Minus = "M5 12H19", Receiver = "M3 6H21V17H3ZM5.5 17V19.5M18.5 17V19.5M8 9A2.5 2.5 0 1 0 8 14A2.5 2.5 0 1 0 8 9M13.5 10H18M13.5 13H18",
+        Plugin = "M9 3V7M15 3V7M6 7H18V11A6 6 0 0 1 6 11ZM12 17V21", Pad = "M7.5 7H16.5A5.5 5.5 0 0 1 21.6 14.4L21 16.6A2.4 2.4 0 0 1 17 17.6L15 15H9L7 17.6A2.4 2.4 0 0 1 3 16.6L2.4 14.4A5.5 5.5 0 0 1 7.5 7M8 9.5V12.5M6.5 11H9.5M15.5 10H15.51M17.5 12H17.51",
+        Folder = "M3 6H10L12 8.5H21V19H3Z", Trash = "M4 7H20M9 7V4H15V7M6.5 7L7.5 20H16.5L17.5 7", Save = "M5 4H16L20 8V20H4V4ZM8 4V9H15V4M8 20V14H16V20",
         Logo = "M6.9 12.4L12 20 17.1 12.4M7.24 8.22A12.7 12.7 0 0 1 16.76 8.22M6.01 5.16A16 16 0 0 1 17.99 5.16";
 
     public static Path Draw(string data, double size, Brush colour, double thickness = 2) => new()
@@ -194,10 +196,10 @@ public sealed class MenuList : Canvas
         {
             var move = new TranslateTransform();
             _rows[i].Box.RenderTransform = move;
-            Launcher.Move(move, TranslateTransform.XProperty, 0, 340, delay + (i - first) * 24, from: from);
-            Launcher.Move(_rows[i].Box, OpacityProperty, 1, 240, delay + (i - first) * 24, from: 0);
+            Ui.Move(move, TranslateTransform.XProperty, 0, 340, delay + (i - first) * 24, from: from);
+            Ui.Move(_rows[i].Box, OpacityProperty, 1, 240, delay + (i - first) * 24, from: 0);
         }
-        if (_active) Launcher.Move(_pill, OpacityProperty, 1, 240, delay + Math.Max(0, Index - first) * 24, from: 0);
+        if (_active) Ui.Move(_pill, OpacityProperty, 1, 240, delay + Math.Max(0, Index - first) * 24, from: 0);
     }
 
     /// <summary>Reads the values and switches again, and what is said about the highlighted line.</summary>
@@ -394,7 +396,7 @@ public sealed class MenuList : Canvas
             if (_on == on) return;
             var to = on ? _track.Width - _knob.Width - 8 : 0;
             if (_on is null) _knobMove.X = to;
-            else Launcher.Move(_knobMove, TranslateTransform.XProperty, to, 260, ease: new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.5 });
+            else Ui.Move(_knobMove, TranslateTransform.XProperty, to, 260, ease: new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.5 });
             _on = on;
         }
 
@@ -427,6 +429,6 @@ public sealed class MenuList : Canvas
         }
 
         /// <summary>The value gives way a little to the side it was pushed.</summary>
-        public void Nudge(int way) => Launcher.Move(_valueMove, TranslateTransform.XProperty, 0, 260, from: way * 14);
+        public void Nudge(int way) => Ui.Move(_valueMove, TranslateTransform.XProperty, 0, 260, from: way * 14);
     }
 }

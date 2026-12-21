@@ -52,7 +52,8 @@ public sealed class MainWindow : Window, IShell
     private CancellationTokenSource _connecting = new();
 
     public Settings Settings { get; } = Settings.Load();
-    public Downloads? Downloads { get; private set; }
+    public PluginManager Plugins { get; }
+    public IDownloadSource? Downloads => Plugins.Downloads is { Ready: true } d ? d : null;
     public Catalog Catalog { get; } = new();
     public TitleTalk Talk { get; } = new(new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(6) }) { Timeout = TimeSpan.FromSeconds(20), DefaultRequestHeaders = { { "User-Agent", "VibeCast/1.0" } } });
     public PlexOnline Online { get; private set; } = null!;
@@ -129,9 +130,8 @@ public sealed class MainWindow : Window, IShell
         _ui.Children.Add(_pages);
         _ui.LayoutTransform = _scale;
         _ui.Visibility = Visibility.Collapsed;
-        _home = new Launcher(this, a => SwitchTo(a), _shelf, p => SwitchTo(WebApp.All.First(a => a.Id == p.App), p)) { LayoutTransform = _scale };
-        if (Settings is { DownloadsAddress: { } address, DownloadsPin: { } pin } && Settings.Unprotect(Settings.ProtectedDownloadsToken) is { } paired)
-            Downloads = Follow(new Downloads(address, pin, paired));
+        _home = new Launcher(this, a => SwitchTo(a), _shelf, p => SwitchTo(WebApp.All.First(a => a.Id == p.App), p), OpenPlugin) { LayoutTransform = _scale };
+        Plugins = new PluginManager(this);
         _notice = new UpdateNotice(RestartToUpdate, ShowChanges) { LayoutTransform = _scale };
         _changes = new ChangesPage { LayoutTransform = _scale };
         _opening = new Opening(this) { LayoutTransform = _scale, Visibility = Visibility.Collapsed };
@@ -150,7 +150,7 @@ public sealed class MainWindow : Window, IShell
         _playback.PictureReady += ShowFilm;
         _playback.Leaving = LeaveFilm;
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
-        Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active);
+        Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true });
         _brought = Brought();
         Updates.Changed += () => { if (Updates.Ready) _noticeTimer.Start(); };
         _noticeTimer.IsEnabled = Updates.Ready || _brought.Count > 0;
@@ -184,6 +184,9 @@ public sealed class MainWindow : Window, IShell
         _video.RightClicked += OpenContext;
         _playback.RightClicked += OpenContext;
         Deactivated += (_, _) => { if (_escape.AtPointer) _escape.Close(); };
+
+        Plugins.Added += () => { _home.PluginsChanged(Plugins.Apps); _escape.Refresh(); };
+        Plugins.Start();
 
         // Everything is laid out for a screen 1080 units high, then scaled. Wide screens get more columns, not bigger ones.
         _root.SizeChanged += (_, e) =>
@@ -247,6 +250,7 @@ public sealed class MainWindow : Window, IShell
             Receivers.Stop();
             _remotes.Shutdown();
             _keyboard.Close();
+            foreach (var page in _stack) page.OnLeaving();
             string[]? updated = null;
             if (_restart && Updates.ReadyVersion is { } version)
             {
@@ -254,6 +258,8 @@ public sealed class MainWindow : Window, IShell
                 updated = await Curtain.Show(new Rect(r.L, r.T, r.R - r.L, r.B - r.T), Fullscreen && _devSize is null, version);
             }
             if (!_restart && WindowState != WindowState.Minimized) await FadeOut();
+            foreach (var page in _stack) page.Close(); // A game saves where it is.
+            Plugins.Stop();
             if (!_restart || updated is not null) Hide(); // Without the update screen, this one stays up for as long as it can.
             await _web.Shutdown();
             await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
@@ -400,7 +406,7 @@ public sealed class MainWindow : Window, IShell
             _escape.Open(null, ResumeWeb, () => WebItems(app), card: new(title, title == app.Name ? look.Tagline : app.Name, Fill: look.Fill(), Mark: look.Mark), apps: MenuApps(), light: look.Bright);
             return;
         }
-        _escape.Open(null, () => { }, PageItems, apps: MenuApps(), light: _atHome ? null : Look(null).Bright);
+        _escape.Open(null, () => { }, PageItems, apps: MenuApps(), light: _atHome ? null : (_plugin?.Look ?? Look(null)).Bright);
     }
 
     private static AppLook Look(WebApp? app) => AppLook.All.First(l => l.App == app);
@@ -427,8 +433,9 @@ public sealed class MainWindow : Window, IShell
     private IEnumerable<MenuItem> PageItems()
     {
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
-        var plex = !_atHome && _bar.Children.Count > 0 && _connected;
+        var plex = !_atHome && _plugin is null && _bar.Children.Count > 0 && _connected;
         if (plex) yield return new("Plex home", ((Chip)_bar.Children[0]).Activate) { Icon = MenuIcons.Home, Help = "What to go on watching, and what is new." };
+        if (_plugin is not null) yield return new("Settings", ShowSettings, Then.Leave) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote. Opens on the home page." };
         if (plex || _atHome) yield return new("Settings", plex ? _settingsChip!.Activate : _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
         foreach (var item in VolumeItem) yield return item;
         yield return ModeItem;
@@ -449,7 +456,8 @@ public sealed class MainWindow : Window, IShell
     {
         var film = _playback.Active;
         var all = new List<MenuApp> { new("VibeCast home", Ui.PanelHigh, Ui.Logo, GoHome, _atHome && !film) };
-        all.AddRange(AppLook.All.Select(l => new MenuApp(l.Name, l.Fill(), l.Mark, () => SwitchTo(l.App), film ? l.App is null : !_atHome && l.App == _web.App)));
+        all.AddRange(AppLook.All.Select(l => new MenuApp(l.Name, l.Fill(), l.Mark, () => SwitchTo(l.App), film ? l.App is null : !_atHome && _plugin is null && l.App == _web.App)));
+        all.AddRange(Plugins.Apps.Select(p => new MenuApp(p.Look.Name, p.Look.Fill(), p.Look.Mark, () => OpenPlugin(p), !film && _plugin == p)));
         return all;
     }
 
@@ -501,7 +509,7 @@ public sealed class MainWindow : Window, IShell
     {
         var version = Updates.ReadyVersion == _noticed ? null : Updates.ReadyVersion;
         if (version is null && _brought.Count == 0) { _noticeTimer.Stop(); return; }
-        if (_notice.IsOpen || _changes.IsOpen || _closing || _opening.Arriving || _playback.Active || _playback.Ending || _web.Active || _home.Covering || _escape.IsOpen || _keyboard.IsOpen
+        if (_notice.IsOpen || _changes.IsOpen || _closing || _opening.Arriving || _playback.Active || _playback.Ending || _web.Active || _home.Covering || _escape.IsOpen || _keyboard.IsOpen || Page is { Busy: true }
             || WindowState == WindowState.Minimized || Environment.TickCount64 - _lastInput < 3000) return;
         Preview.Stop(); // A video window would lie over the card.
         Sounds.Play(Cue.Home);
@@ -543,6 +551,15 @@ public sealed class MainWindow : Window, IShell
         Close();
     }
 
+    /// <summary>For a plugin whose new version is waiting. An update of VibeCast goes in along the way.</summary>
+    public void Restart()
+    {
+        if (_closing) return;
+        if (Updates.Ready) { RestartToUpdate(); return; }
+        Program.StartAgain = true;
+        Close();
+    }
+
     private MenuItem ModeItem => new("Full screen", ToggleFullscreen, Then.Stay) { Icon = MenuIcons.Full, On = () => Fullscreen, Help = "F11 on a keyboard does the same." };
 
     private void ResumeWeb()
@@ -563,7 +580,7 @@ public sealed class MainWindow : Window, IShell
         _notice.Close();
         _changes.Close();
         _keyboard.Close();
-        if (app == _web.App && url is null && title is null && (!_atHome || _playback.Active))
+        if (app == _web.App && url is null && title is null && _plugin is null && (!_atHome || _playback.Active))
         {
             if (_playback.Active) _playback.SetPaused(false);
             return;
@@ -573,6 +590,7 @@ public sealed class MainWindow : Window, IShell
         if (_closing || turn != _turn) return;
         var fromHome = _atHome;
         _atHome = false;
+        LeavePlugin();
         Sounds.Play(Cue.Open);
         if (app is null)
         {
@@ -580,7 +598,7 @@ public sealed class MainWindow : Window, IShell
             if (fromHome)
             {
                 _plex.UpdateLayout(); // Before the movement, which it would hold up.
-                _ = _home.Cover(null);
+                _ = _home.Cover((WebApp?)null);
                 await _home.FadeIn(new VisualBrush(_plex) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(ViewSize) });
             }
             if (turn == _turn) _home.Hide();
@@ -640,6 +658,65 @@ public sealed class MainWindow : Window, IShell
         if (!_escape.IsOpen) _web.FocusPage();
     }
 
+    private PluginApp? _plugin; // The app of a plugin that is open. Its pages lie on the pages of Plex, as many as _homeDepth.
+
+    /// <summary>Goes to the app of a plugin. Its card grows until its first page takes over.</summary>
+    internal async void OpenPlugin(PluginApp app)
+    {
+        _escape.Close();
+        _notice.Close();
+        _changes.Close();
+        _keyboard.Close();
+        if (_plugin == app && !_playback.Active) return;
+        var turn = ++_turn;
+        await _playback.Stop(!_atHome);
+        if (_closing || turn != _turn) return;
+        LeavePlugin();
+        Screen page;
+        try { page = app.Open(); }
+        catch (Exception e) when (Plugins.Blame(e)) { GoHome(); _home.ShowMessage($"Can't open {app.Look.Name}", e.Message); return; }
+        var fromHome = _atHome;
+        (_atHome, _homeDepth, _plugin) = (false, _stack.Count, app);
+        Sounds.Play(Cue.Open);
+        Preview.Stop();
+        if (_stack.Count > 0) _stack.Peek().Visibility = Visibility.Collapsed;
+        _barBox.Visibility = Visibility.Collapsed;
+        _stack.Push(page);
+        _pages.Children.Add(page);
+        FocusBar(false);
+        ShowPlex();
+        if (!fromHome) { Appear(page, 0.97); return; }
+        _plex.UpdateLayout();
+        _ = _home.Cover(app);
+        await _home.FadeIn(new VisualBrush(_plex) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(ViewSize) });
+        if (turn == _turn) _home.Hide();
+    }
+
+    /// <summary>Closes every page of the plugin's app, so that Plex is as it was.</summary>
+    /// <param name="id">Only if it belongs to this plugin, which also stops being on the screen.</param>
+    internal void LeavePlugin(string? id = null)
+    {
+        if (_plugin is not { } app) return;
+        if (id is not null && Plugins.Running.All(r => r.Manifest.Id != id || !r.Apps.Contains(app))) return;
+        _plugin = null;
+        while (_stack.Count > Math.Max(_homeDepth, 0))
+        {
+            var gone = _stack.Pop();
+            _pages.Children.Remove(gone);
+            try { gone.Close(); } catch (Exception e) { PluginManager.Log(app.Id, $"a page did not close well: {e}"); }
+        }
+        _homeDepth = 0;
+        if (_stack.Count > 0) _stack.Peek().Visibility = Visibility.Visible;
+        if (_stack.Count == 1 && _bar.Children.Count > 0 && _connected) _barBox.Visibility = Visibility.Visible;
+        _ = Hdr.Off();
+        if (id is not null) GoHome();
+    }
+
+    /// <summary>Something runs that must not be disturbed.</summary>
+    internal bool Undisturbed => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true };
+    /// <summary>The window is in front, so a game controller is meant for VibeCast. A scripted check never takes anybody's.</summary>
+    internal bool TakesDevices => InFront && !_closing && _devSize is null;
+
     /// <summary>Shows the home page. Whatever is playing stops or pauses.</summary>
     internal async void GoHome()
     {
@@ -650,6 +727,7 @@ public sealed class MainWindow : Window, IShell
         await _playback.Stop(!_atHome);
         if (_closing || turn != _turn || _atHome) return; // A film started from the home page has already gone back to it.
         _atHome = true;
+        LeavePlugin();
         _homeDepth = 0;
         Sounds.Play(Cue.Home);
         _web.Leave();
@@ -928,6 +1006,19 @@ public sealed class MainWindow : Window, IShell
 
     private void ShowRoot(Screen s, bool withBar = false)
     {
+        if (_plugin is not null)
+        {
+            // Plex became ready behind the app of a plugin, which stays where it is.
+            var kept = new Stack<Screen>();
+            while (_stack.Count > _homeDepth) kept.Push(_stack.Pop());
+            while (_stack.Count > 0) { var gone = _stack.Pop(); _pages.Children.Remove(gone); gone.Close(); }
+            s.Visibility = Visibility.Collapsed;
+            _stack.Push(s);
+            _pages.Children.Insert(0, s);
+            while (kept.Count > 0) _stack.Push(kept.Pop());
+            _homeDepth = 1;
+            return;
+        }
         Preview.Stop();
         while (_stack.Count > 0) _stack.Pop().Close();
         _homeDepth = 0;
@@ -1001,37 +1092,6 @@ public sealed class MainWindow : Window, IShell
     }
 
     public void FocusContent() => FocusBar(false);
-    /// <summary>
-    /// The computer of the bot can get a new address from the router, and VibeCast can be away from home. So the bot is also
-    /// looked for where Plex is now, beside which it often runs, and where it said it can be reached from outside.
-    /// The certificate is checked everywhere, so the token never goes to anything else.
-    /// </summary>
-    private Downloads Follow(Downloads downloads)
-    {
-        downloads.Elsewhere = () => new[] { Downloads.HostOf(Settings.ServerUri) }.OfType<string>().Concat(_plexAddresses).Concat(Settings.DownloadsOutside);
-        _ = Where(downloads);
-        downloads.Moved += () => Dispatcher.BeginInvoke(() =>
-        {
-            if (Downloads != downloads) return;
-            Settings.DownloadsAddress = downloads.Address;
-            Settings.Save();
-        });
-        return downloads;
-    }
-
-    /// <summary>Learns at each start where the bot can be reached from outside, in case its owner changed it.</summary>
-    private async Task Where(Downloads downloads)
-    {
-        try
-        {
-            var outside = downloads.Outside.Count > 0 ? downloads.Outside : await downloads.WhereAsync();
-            if (Downloads != downloads || outside.SequenceEqual(Settings.DownloadsOutside)) return;
-            Settings.DownloadsOutside = outside;
-            Settings.Save();
-        }
-        catch (Exception e) when (Errors.IsNetwork(e)) { }
-    }
-
     private List<string> _plexAddresses = [];
 
     public async Task<List<string>> PlexAddressesAsync()
@@ -1040,7 +1100,7 @@ public sealed class MainWindow : Window, IShell
         try
         {
             var servers = await _account.GetServersAsync(token);
-            // Reelhound usually runs beside Plex: this server's addresses first, at home then outside, then the other servers'.
+            // What a plugin looks for usually runs beside Plex: this server's addresses first, at home then outside, then the other servers'.
             _plexAddresses = servers.OrderByDescending(s => s.ClientIdentifier == Settings.ServerId).ThenByDescending(s => s.Owned)
                 .SelectMany(s => s.Connections.Where(c => !c.Relay).OrderByDescending(c => c.Local).Select(c => c.Address).Append(s.PublicAddress ?? ""))
                 .Where(a => System.Net.IPAddress.TryParse(a, out var ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
@@ -1048,16 +1108,6 @@ public sealed class MainWindow : Window, IShell
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
         return _plexAddresses;
-    }
-
-    public void UseDownloads(Downloads? downloads, string? token = null)
-    {
-        if (Downloads != downloads) Downloads?.Dispose();
-        Downloads = downloads is null ? null : Follow(downloads);
-        (Settings.DownloadsAddress, Settings.DownloadsPin, Settings.ProtectedDownloadsToken) =
-            downloads is not null && token is not null ? (downloads.Address, downloads.Pin, Settings.Protect(token)) : (null, null, null);
-        Settings.DownloadsOutside = downloads?.Outside ?? [];
-        Settings.Save();
     }
 
     public void CloseScreen() => Back();
@@ -1390,7 +1440,7 @@ public sealed class MainWindow : Window, IShell
             else if (_notice.IsOpen) _notice.Close();
             else if (_keyboard.IsOpen) _keyboard.Close();
             else if (_playback.TracksOpen) _playback.OnNav(Nav.Back);
-            else OpenEscape();
+            else if (_web.Active || _playback.Active || Page?.OnEscape() != true) OpenEscape();
             return;
         }
         if (_escape.IsOpen) { _escape.OnNav(key); return; }
@@ -1428,8 +1478,17 @@ public sealed class MainWindow : Window, IShell
         else if (key == Nav.Up) FocusBar(true);
     }
 
+    /// <summary>A page that reads the keyboard itself, such as a game, while nothing lies over it.</summary>
+    private Screen? KeyPage => _playback.Active || _web.Active || _closing || _home.Covering || _escape.IsOpen || _changes.IsOpen || _notice.IsOpen || _keyboard.IsOpen ? null : Page;
+
+    protected override void OnPreviewKeyUp(KeyEventArgs e)
+    {
+        if (Page?.OnKey(e.Key == Key.System ? e.SystemKey : e.Key, false, false) == true) e.Handled = true;
+    }
+
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
+        if (KeyPage?.OnKey(e.Key == Key.System ? e.SystemKey : e.Key, true, e.IsRepeat) == true) { e.Handled = true; return; }
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D0 and <= Key.D9 && (e.Key - Key.D2) < WebApp.All.Length)
         {
             e.Handled = true;

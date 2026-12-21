@@ -26,12 +26,17 @@ public static class Program
             return;
         }
 #endif
-        using var single = new Mutex(true, "VibeCast.SingleInstance", out var first);
+        var single = new Mutex(true, "VibeCast.SingleInstance", out var first);
         if (FromRemote) LightScreen();
         if (!first) { ShowOther(); return; }
         var settings = Settings.Load();
         if (Updates.ApplyAtStart(() => MainWindow.StartArea(settings, null), settings.Fullscreen)) return;
-        app.Run(new MainWindow());
+        var window = new MainWindow();
+        // An error in the code of a plugin ends that plugin, and not VibeCast.
+        app.DispatcherUnhandledException += (_, e) => e.Handled = window.Plugins.Blame(e.Exception);
+        app.Run(window);
+        single.Dispose();
+        if (StartAgain && Environment.ProcessPath is { } self) Process.Start(self);
     }
 
     /// <summary>The Home button of a remote started this, by way of the helper.</summary>
@@ -44,6 +49,9 @@ public static class Program
         mouse_event(1, -1, 0, 0, 0);
         SetThreadExecutionState(3);
     }
+
+    /// <summary>Open again after closing.</summary>
+    public static bool StartAgain { get; set; }
 
     /// <summary>Started twice: brings the one that is already open to the front.</summary>
     private static void ShowOther()

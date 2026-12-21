@@ -30,6 +30,8 @@ public sealed class SettingsScreen : Screen
         [
             ("Picture", MenuIcons.Sun, Options("Picture")), ("Sound", MenuIcons.Sound, Options("Sound")), ("Receivers", MenuIcons.Receiver, () => new ReceiversScreen(shell)),
             ("Remotes", MenuIcons.Remote, () => new RemotesScreen(shell)), ("Playback", MenuIcons.Play, Options("Playback")), ("Apps", MenuIcons.Rows, Options("Apps")), ("Accounts", MenuIcons.Person, () => OptionsPage.Accounts(shell)),
+            ("Plugins", MenuIcons.Plugin, () => new PluginsScreen(shell)),
+            .. shell.Plugins.Running.Where(HasSection).Select(r => (r.Manifest.Name, r.Manifest.Icon ?? MenuIcons.Plugin, (Func<Screen>)(() => Section(shell, r)))),
             ("VibeCast", MenuIcons.Logo, Options("VibeCast")),
         ];
         _side.Highlighted += _ => Show(_side.Index);
@@ -38,6 +40,21 @@ public sealed class SettingsScreen : Screen
         Children.Add(_side);
         SizeChanged += (_, e) => Arrange(e.NewSize.Width);
         _side.Fill(_sections.Select(s => new MenuItem(s.Name, () => { }, Then.Stay) { Icon = s.Icon }), 0);
+    }
+
+    private static bool HasSection(RunningPlugin r) => r.Page is not null || r.Options is not null;
+    internal static bool HasSection(IShell shell, string plugin) => shell.Plugins.Running.Any(r => r.Manifest.Id == plugin && HasSection(r));
+
+    /// <summary>What a plugin has to set. One that fails at it only loses its section.</summary>
+    private static Screen Section(IShell shell, RunningPlugin r)
+    {
+        try
+        {
+            if (r.Page is { } page) return page();
+            if (r.Options?.Invoke().ToList() is { Count: > 0 } options) return new OptionsPage(shell, options);
+        }
+        catch (Exception e) { r.Log($"its settings failed: {e}"); }
+        return new MessageScreen("Nothing to set", $"{r.Manifest.Name} is off now, or its settings could not be shown.");
     }
 
     /// <summary>Starts in this section.</summary>
@@ -117,19 +134,6 @@ public sealed class SettingsScreen : Screen
 /// <summary>The settings of one section, with an explanation of the highlighted one beside them. OK turns a switch, or shows all the choices.</summary>
 internal sealed class OptionsPage : Screen
 {
-    /// <summary>One setting. It is a switch, a choice from a list, or a button.</summary>
-    internal sealed record Option(string Group, string Icon, string Name, Func<string> Help)
-    {
-        public Func<bool>? On { get; init; }
-        public Func<string>? Value { get; init; }
-        public Func<List<string>>? Choices { get; init; }
-        public Func<int>? At { get; init; }
-        public Action<int>? Pick { get; init; }
-        /// <summary>What OK does, when there is no choice to make.</summary>
-        public Action? Do { get; init; }
-        public Func<double?>? Progress { get; init; }
-    }
-
     private readonly IShell _shell;
     private readonly Dictionary<MenuItem, Option> _byItem = new(ReferenceEqualityComparer.Instance);
     private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
@@ -220,7 +224,7 @@ internal sealed class OptionsPage : Screen
         Ui.Animate(move, TranslateTransform.YProperty, 0, 260, 16);
         Ui.Animate(s, OpacityProperty, 1, 220, 0);
     }
-    private static readonly Brush Tint = new SolidColorBrush(Color.FromArgb(0x26, 0xE5, 0xA0, 0x0D));
+    internal static readonly Brush Tint = new SolidColorBrush(Color.FromArgb(0x26, 0xE5, 0xA0, 0x0D));
 
     // ---- The page ----
 
@@ -346,13 +350,8 @@ internal sealed class OptionsPage : Screen
             Switch(apps, MenuIcons.Rows, "Simple HBO Max", "Shows HBO Max as rows of large pictures, read from your HBO Max home page. Off shows HBO Max's own website.", () => s.SimpleMax, v => s.SimpleMax = v),
             Switch(apps, MenuIcons.Rows, "Simple Prime Video", "Shows Prime Video as rows of large pictures, read from its home page. Off shows Prime Video's own website.", () => s.SimplePrime, v => s.SimplePrime = v),
             Switch(apps, MenuIcons.Rows, "Simple Apple TV", "Shows Apple TV as rows of large pictures, read from its own pages. Off shows Apple TV's own website.", () => s.SimpleAppleTv, v => s.SimpleAppleTv = v),
-            new(apps, MenuIcons.Update, VibeCast.Core.Downloads.Name, () => shell.Downloads is { } d
-                    ? $"Connected to {VibeCast.Core.Downloads.Name} at {d.Address}. the home page can download titles, and films and series in Plex can be upgraded or completed. Choose this to disconnect."
-                    : $"{VibeCast.Core.Downloads.Name} is a Discord bot for Overseerr. Connected, the home page can download films and series, follow their progress and get better copies of what is in Plex. "
-                      + "VibeCast finds it on your network by itself. In Discord, type /pair for a code.")
-                { Value = () => shell.Downloads is null ? "Not connected" : "Connected", Do = () => { if (shell.Downloads is null) shell.Open(new PairScreen(shell)); else shell.UseDownloads(null); } },
 
-            Switch(general, MenuIcons.Update, "Automatic updates", "Fetches new versions of VibeCast when nothing is playing, and puts them in when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
+            Switch(general, MenuIcons.Update, "Automatic updates", "Fetches new versions of VibeCast and of your plugins when nothing is playing, and puts them in when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
                 { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = () => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(); } },
             new(general, MenuIcons.Episodes, "What's new", () => "Shows what each version of VibeCast brought.") { Do = shell.ShowChanges },

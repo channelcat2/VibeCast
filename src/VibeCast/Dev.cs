@@ -319,18 +319,23 @@ internal static class Dev
                     // found:movie,603 is a title of Reelhound by its TMDB number, found:movie,plex:5d77… one of Plex's catalog online.
                     case "found": w.Open(arg.Split(',')[1] is var n && n.StartsWith("plex:") ? new FoundScreen(w, arg.Split(',')[0], 0, n[5..], null, false)
                         : new FoundScreen(w, arg.Split(',')[0], int.Parse(n), null, null, false)); await Task.Delay(300); break;
-                    case "pair":
+                    case "plugins":
+                        Out($"plugins {string.Join(", ", w.Plugins.Installed.Select(m => $"{m.Id} {m.Version} {(w.Plugins.Runs(m.Id) ? "runs" : "stopped")} {w.Plugins.Problem(m.Id)}"))}; apps {string.Join(", ", w.Plugins.Apps.Select(p => p.Id))}; "
+                            + $"filters {string.Join(", ", w.Plugins.Filters.Select(f => f.Id))}; downloads {w.Plugins.Downloads?.Name} ready={w.Downloads is not null}; list {w.Plugins.Registry?.Plugins.Count.ToString() ?? w.Plugins.ListProblem ?? "not read"}");
+                        break;
+                    case "plugin":
                     {
-                        // pair:127.0.0.1:30152,12345678 connects with the code, as the person would at the pad.
-                        var (address, digits) = (arg.Split(',')[0], arg.Split(',')[1]);
-                        var pairing = new PairScreen(w, address);
-                        w.Open(pairing);
-                        for (var i = 0; i < 200 && !pairing.AsksCode; i++) await Task.Delay(50);
-                        foreach (var c in digits + pairing.Check) { pairing.OnText(c.ToString()); await Task.Delay(40); } // The last four come from the bot's certificate.
-                        await Task.Delay(1500);
-                        Out($"paired={w.Downloads is not null} address={w.Downloads?.Address} pinned={w.Downloads?.Pin is not null}");
+                        // plugin:add,reelhound adds one. The others are on, off, remove, and open for its app.
+                        var (order, id) = (arg.Split(',')[0], arg.Split(',')[1]);
+                        if (order == "add") Out($"add {id}: {await w.Plugins.Add(id) ?? "done"}");
+                        else if (order == "remove") w.Plugins.Remove(id, false);
+                        else if (order == "open") w.OpenPlugin(w.Plugins.Apps.First(p => p.Id == id));
+                        else w.Plugins.Turn(id, order == "on");
+                        await Task.Delay(300);
                         break;
                     }
+                    case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
+                    case "digits": foreach (var c in arg.Replace("+", "")) { w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
                     case "quit": w.Close(); return;
                     default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;
                 }

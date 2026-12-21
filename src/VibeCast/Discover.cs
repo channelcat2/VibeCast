@@ -13,7 +13,7 @@ public static class Discover
     public static void Open(IShell shell, PlexItem item, bool samePlex)
     {
         if (item.Found is not { } f) return;
-        if (f.IsLink) shell.Open(new PairScreen(shell));
+        if (f.IsLink) { if (shell.Plugins.Downloads is { } d) shell.Open(d.Connect()); }
         else shell.Open(new FoundScreen(shell, f.Type, f.Id, f.PlexId, item, samePlex));
     }
 
@@ -23,18 +23,13 @@ public static class Discover
         if (plex.TmdbId is { } id) shell.Open(new FoundScreen(shell, plex.Type == "show" ? "tv" : "movie", id, null, plex, false));
     }
 
-    /// <summary>The way to connect Reelhound, as one more title in the rows of Discover.</summary>
-    public static PlexItem ConnectTile { get; } = new FoundTitle
-    {
-        Type = "link", Title = $"Connect {Downloads.Name}", Year = "For downloads",
-        Overview = $"{Downloads.Name} is a Discord bot for Overseerr. Connected, the home page can download films and series into Plex, show their progress, "
-                   + "and get better copies or missing episodes of what you have. VibeCast finds it on your network by itself. Choose this to connect.",
-    }.ToItem();
+    /// <summary>The way to connect the plugin that downloads, as one more title in the rows of Discover.</summary>
+    public static PlexItem ConnectTile(IDownloadSource source) => new FoundTitle { Type = "link", Title = $"Connect {source.Name}", Year = "For downloads", Overview = source.About }.ToItem();
 }
 
 /// <summary>
 /// New, trending and recommended films and series, as rows for the home page. From Plex's catalog online, which needs nothing more
-/// than the Plex sign-in, or from Reelhound once it is connected, which can also fetch them and shows what it is fetching now.
+/// than the Plex sign-in, or from the plugin that downloads once it is connected, which can also fetch them and shows what it is fetching now.
 /// </summary>
 public sealed class DiscoverFeed
 {
@@ -45,7 +40,7 @@ public sealed class DiscoverFeed
     private List<PlexItem> _downloading = [], _finished = [], _recommended = [];
     private List<(string Title, List<PlexItem> Items)> _rows = [];
     private string? _plexServer, _progressSeen;
-    private Downloads? _from;
+    private IDownloadSource? _from;
     private DateTime _loaded;
     private int _turn;
 
@@ -63,10 +58,10 @@ public sealed class DiscoverFeed
         };
     }
 
-    /// <summary>Why Reelhound's rows are missing, when it is connected but did not answer.</summary>
+    /// <summary>Why the plugin's rows are missing, when it is connected but did not answer.</summary>
     public string? Problem { get; private set; }
 
-    /// <summary>The bot's Overseerr uses the Plex server that VibeCast shows, so a title it has can be opened there.</summary>
+    /// <summary>The downloads go to the Plex server that VibeCast shows, so a title it has can be opened there.</summary>
     public bool SamePlex => _plexServer is not null && _plexServer == _shell.Settings.ServerId && _shell.Server is not null;
 
     public List<(string Title, List<PlexItem> Items)> Rows
@@ -78,12 +73,12 @@ public sealed class DiscoverFeed
             if (_finished.Count > 0) rows.Add(("Recently downloaded", _finished));
             if (_recommended.Count > 0) rows.Add(("More like what you watch", _recommended));
             rows.AddRange(_rows);
-            if (_shell.Downloads is null && rows.Count > 0) rows.Add(("Downloads", [Discover.ConnectTile]));
+            if (_shell.Downloads is null && rows.Count > 0 && _shell.Plugins.Downloads is { } source) rows.Add(("Downloads", [Discover.ConnectTile(source)]));
             return rows;
         }
     }
 
-    /// <summary>Loads the rows, unless they are fresh. Reelhound's progress follows while they are shown.</summary>
+    /// <summary>Loads the rows, unless they are fresh. The progress of downloads follows while they are shown.</summary>
     public async void Start()
     {
         if (_shell.Downloads is not null && !_timer.IsEnabled) _timer.Start();
@@ -95,7 +90,7 @@ public sealed class DiscoverFeed
         if (_shell.Downloads != _from) (_downloading, _finished, _recommended, _rows, _progressSeen) = ([], [], [], [], null);
         (_from, _loaded) = (_shell.Downloads, DateTime.UtcNow);
         var turn = ++_turn;
-        if (_shell.Downloads is { } d && await LoadBot(d, turn)) return;
+        if (_shell.Downloads is { } d && await LoadSource(d, turn)) return;
         await LoadPlex(turn);
     }
 
@@ -104,8 +99,8 @@ public sealed class DiscoverFeed
         Changed?.Invoke();
     }
 
-    /// <summary>The rows of Reelhound. False when it can't be reached, so Plex's own rows take their place.</summary>
-    private async Task<bool> LoadBot(Downloads d, int turn)
+    /// <summary>The rows of the plugin. False when it can't be reached, so Plex's own rows take their place.</summary>
+    private async Task<bool> LoadSource(IDownloadSource d, int turn)
     {
         var progress = LoadProgress();
         try
@@ -118,7 +113,7 @@ public sealed class DiscoverFeed
         }
         catch (Exception e) when (Errors.IsNetwork(e))
         {
-            if (turn == _turn) Problem = Downloads.Why(e);
+            if (turn == _turn) Problem = d.Why(e);
             _loaded = default; // Try again next time.
             return false;
         }
@@ -197,8 +192,8 @@ public sealed class DiscoverFeed
 
 /// <summary>
 /// One film or series, from Discover or from Search: what it is, what critics and people online make of it, whether it is in Plex,
-/// where else it can be watched or bought, and with Reelhound connected, what can be fetched and how far that has come.
-/// Plex's catalog online, JustWatch, Reelhound and Reddit's archive are asked at once, and each part shows as soon as it is known.
+/// where else it can be watched or bought, and with a plugin that downloads, what can be fetched and how far that has come.
+/// Plex's catalog online, JustWatch, the plugin and Reddit's archive are asked at once, and each part shows as soon as it is known.
 /// </summary>
 public sealed class FoundScreen : Screen
 {
@@ -220,7 +215,7 @@ public sealed class FoundScreen : Screen
     private readonly ChipRow _chips = new() { Active = true, Margin = new Thickness(0, 30, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
     private readonly ChipRow _where = new(true) { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
-    /// <summary>Its TMDB number, which is how Reelhound knows it. 0 until Plex's catalog or JustWatch has told it.</summary>
+    /// <summary>Its TMDB number, which is how the plugin that downloads knows it. 0 until Plex's catalog or JustWatch has told it.</summary>
     private int _id;
     /// <summary>What Plex's catalog online says, and where it is in the Plex server of VibeCast.</summary>
     private FoundTitle? _online;
@@ -290,10 +285,10 @@ public sealed class FoundScreen : Screen
         if (_shell.Downloads is { } d && _id > 0)
         {
             try { t = await d.TitleAsync(_type, _id); }
-            catch (Exception e) when (Errors.IsNetwork(e)) { if (turn == _turn && !_closed) _note.Text = Downloads.Why(e); }
+            catch (Exception e) when (Errors.IsNetwork(e)) { if (turn == _turn && !_closed) _note.Text = d.Why(e); }
             if (turn != _turn || _closed) return;
         }
-        // Plex's catalog says more about the title itself, and Reelhound what can be fetched.
+        // Plex's catalog says more about the title itself, and the plugin what can be fetched.
         if (t is not null && _online is { } o)
         {
             (o.Options, o.Progress, o.PlexKey) = (t.Options, t.Progress, t.PlexKey);
@@ -466,9 +461,9 @@ public sealed class FoundScreen : Screen
             if (_chips.Children.Count == 0 && _group == 0 && _where.Children.Count > 0) Into(1);
         }
         if (!_asking)
-            _note.Text = options.Count > 0 ? "" : _shell.Downloads is null ? plexKey is null ? $"Connect {Downloads.Name} under Settings > Apps to download it." : ""
+            _note.Text = options.Count > 0 ? "" : _shell.Downloads is null ? plexKey is null ? _shell.Plugins.Downloads is { } source ? $"Connect {source.Name} under Settings > {source.Name} to download it." : "To download it, add a plugin for that under Settings > Plugins." : ""
                 : _id == 0 ? "" : t.State == "available" ? "Nothing better to fetch right now." : _note.Text;
-        // With Reelhound, follows a download closely, and anything else now and then. Plex's catalog is only asked once.
+        // With such a plugin, follows a download closely, and anything else now and then. Plex's catalog is only asked once.
         if (_shell.Downloads is null || t.Options is null) return;
         _timer.Interval = TimeSpan.FromSeconds(t.Progress is not null || t.State == "requested" ? 5 : 30);
         _timer.Start();
@@ -506,7 +501,7 @@ public sealed class FoundScreen : Screen
             _note.Text = await d.ActAsync(_type, _id, o.Id) ?? (o.Label.StartsWith("Upgrade") ? "Upgrading. The better copy takes the place of the old one when it arrives."
                 : "Asked for. Its progress shows here, under Downloading, and in Discord.");
         }
-        catch (Exception e) when (Errors.IsNetwork(e)) { _note.Text = Downloads.Why(e); }
+        catch (Exception e) when (Errors.IsNetwork(e)) { _note.Text = d.Why(e); }
         _asking = false;
         if (!_closed) Load();
     }
@@ -548,143 +543,5 @@ public sealed class FoundScreen : Screen
         var chip = (FrameworkElement)row.Children[row.Index];
         var bottom = chip.TransformToAncestor(content).Transform(new Point(0, chip.ActualHeight)).Y;
         return Math.Max(0, bottom + 40 - _page.ViewportHeight);
-    }
-}
-
-/// <summary>
-/// Connects VibeCast to Reelhound with the code that /pair shows in Discord, and no address. While the code is typed, VibeCast looks for
-/// every Reelhound it can reach: beside Plex at home and outside, where a paired one said it can be reached, on the home network,
-/// and through a VPN. The last four digits of the code come from the certificate of the Reelhound it is for, so the code picks the
-/// right one, and nothing in between ever sees the rest of it. An address can be typed only when none was found.
-/// </summary>
-public sealed class PairScreen : Screen
-{
-    private readonly IShell _shell;
-    private readonly TextBlock _looking = Ui.Label($"Looking for {Downloads.Name}…", 22, Ui.Dim, maxWidth: 1400).Margin(0, 0, 0, 60);
-    private readonly ChipRow _end = new() { Active = true, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 34, 0, 0) };
-    private readonly PinScreen _code;
-    private readonly List<Downloads> _found = [];
-    private readonly HashSet<string> _tried = [];
-    private readonly CancellationTokenSource _stop = new();
-    private Task _search = Task.CompletedTask;
-    private bool _closed, _wide;
-
-    /// <summary>True while it waits for the code, and has found a Reelhound to give it to.</summary>
-    internal bool AsksCode => !_closed && _search.IsCompleted && _found.Count > 0;
-    /// <summary>The digits that end the code for the Reelhound that was found first.</summary>
-    internal string? Check => _found.Select(d => Downloads.CheckDigits(d.Pin)).FirstOrDefault();
-
-    public PairScreen(IShell shell, string? address = null)
-    {
-        _shell = shell;
-        (_looking.HorizontalAlignment, _looking.VerticalAlignment, _looking.TextAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Bottom, TextAlignment.Center);
-        _code = new PinScreen("Code from Discord", Pair, 12, "In Discord, type /pair and enter the 12 digits it shows. It takes an administrator of the server.");
-        Children.Add(_code);
-        Children.Add(_looking);
-        _search = address is null ? Search() : Try([Downloads.WithPort(address)]);
-    }
-
-    private async Task Search()
-    {
-        var plex = await _shell.PlexAddressesAsync();
-        // Straight to where it most likely is: beside Plex, at home or outside, and where it was before.
-        // The home network is looked over at the same time.
-        await Task.WhenAll(Try(Downloads.Guess(_shell.Settings.ServerUri).Concat(plex.Select(Downloads.WithPort)).Concat(_shell.Settings.DownloadsOutside)),
-            Scan(() => Downloads.NearNetworks(plex.Append(Downloads.HostOf(_shell.Settings.ServerUri) ?? ""))));
-        Say();
-    }
-
-    /// <summary>Looks on the networks home routers usually hand out. Only through a VPN, and only once: a VPN that sends everything
-    /// home leaves no route that says where home is.</summary>
-    private async Task SearchWider()
-    {
-        if (_wide || !Downloads.OnVpn()) return;
-        _wide = true;
-        _looking.Text = $"Looking for {Downloads.Name} further, through the VPN…";
-        await Scan(Downloads.CommonNetworks);
-        Say();
-    }
-
-    private async Task Scan(Func<List<(uint Net, int Bits)>> nets)
-    {
-        try { await Try(await Task.Run(() => Downloads.ScanAsync(nets(), _stop.Token))); }
-        catch (Exception e) when (e is System.Net.NetworkInformation.NetworkInformationException or System.Net.Sockets.SocketException or OperationCanceledException) { }
-    }
-
-    private void Say()
-    {
-        if (_closed) return;
-        _looking.Text = _found.Count switch
-        {
-            0 => $"{Downloads.Name} isn't on this network yet. The code tells VibeCast where to look further.",
-            1 => $"Found {Downloads.Name} at {_found[0].Address}.",
-            var n => $"Found {n} of them. The code picks the right one.",
-        };
-    }
-
-    /// <summary>Says hello at each address, all at once. Those that answer as Reelhound are kept, with the certificate each showed.</summary>
-    private async Task Try(IEnumerable<string> addresses)
-    {
-        var fresh = addresses.Where(a => a.Length > 0 && _tried.Add(a)).ToList();
-        var answered = await Task.WhenAll(fresh.Select(async a =>
-        {
-            var d = new Downloads(a, null);
-            try { await d.HelloAsync(_stop.Token); return d; }
-            catch (Exception e) when (Errors.IsNetwork(e)) { d.Dispose(); return null; }
-        }));
-        foreach (var d in answered.OfType<Downloads>())
-            if (_closed || _found.Any(f => f.Pin == d.Pin)) d.Dispose(); // The same one, by another way.
-            else _found.Add(d);
-    }
-
-    private async Task<string?> Pair(string code)
-    {
-        await _search;
-        if (Pick(code) is null) await SearchWider();
-        if (_closed) return null;
-        if (Pick(code) is not { } bot)
-        {
-            // Look everywhere again for the next try: it may have just started, or been let in from outside.
-            _wide = false;
-            _tried.Clear();
-            _search = Search();
-            return _found.Count > 0
-                ? $"None of the {Downloads.Name}s found here gave that code. Check the digits, or type /pair again."
-                : $"{Downloads.Name} didn't answer from here. Away from home, its owner needs to let it answer outside the home (API_ACCESS=anywhere).";
-        }
-        try
-        {
-            if (await bot.PairAsync(code, $"VibeCast on {Environment.MachineName}") is not { } token) return "That code is wrong or too old. Type /pair again for a new one.";
-            if (_closed) return null;
-            _found.Remove(bot);
-            _shell.UseDownloads(bot, token);
-            Children.Clear();
-            var done = Ui.Stack(Ui.Label("Connected", 46, bold: true), Ui.Label("The home page can download films and series now, and shows what is downloading.", 26, Ui.Dim).Margin(0, 12, 0, 0), _end);
-            (done.HorizontalAlignment, done.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
-            _end.Add("Done", _shell.CloseScreen, 26);
-            Children.Add(done);
-            return null;
-        }
-        catch (Exception e) when (Errors.IsNetwork(e)) { return Downloads.Why(e); }
-    }
-
-    /// <summary>The Reelhound whose certificate the code ends with. A code of 8 digits, from a Reelhound before that, only fits when there is one.</summary>
-    private Downloads? Pick(string code) => code.Length == 12
-        ? _found.FirstOrDefault(d => Downloads.CheckDigits(d.Pin) == code[8..])
-        : _found.Count == 1 ? _found[0] : null;
-
-    public override bool OnText(string text) => _code.OnText(text);
-
-    public override bool OnNav(Nav key)
-    {
-        if (_code.IsVisible || Children.Contains(_code)) return _code.OnNav(key);
-        return _end.OnNav(key);
-    }
-
-    public override void Close()
-    {
-        _closed = true;
-        _stop.Cancel();
-        foreach (var d in _found) d.Dispose();
     }
 }
