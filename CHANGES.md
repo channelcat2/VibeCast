@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.69
 - Plugins: add more to VibeCast under Settings > Plugins, and turn each one on or off
 - Retro games plugin: play your Super Nintendo games with any controller
 - Retro games: browse by box, with descriptions and players, save anywhere, and set up each game by itself
