@@ -131,6 +131,8 @@
     .next small { font-size: 16px; line-height: 1.35; color: #aab1bc; margin-top: 4px }
     .next .soon { color: ${accent}; font-size: 18px; font-weight: 600 }
     .title { padding: 4px 16px 10px; font-size: 18px; color: #aab1bc }
+    .item.fact { padding: 9px 16px; font-size: 20px; line-height: 1.35; overflow-wrap: anywhere }
+    .fact small { display: block; font-size: 16px; color: #aab1bc }
     .toast { position: absolute; left: 50%; top: 48px; transform: translate(-50%, -16px); display: flex; gap: 12px; align-items: center; padding: 14px 26px; border-radius: 30px; background: #14171cf0; font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .2s, transform .25s var(--ease) }
     .toast.in { opacity: 1; transform: translate(-50%, 0) }
   `);
@@ -165,12 +167,12 @@
     chapters: 'M4 6h.01M8.5 6H20M4 12h.01M8.5 12H20M4 18h.01M8.5 18H20',
     next: 'M5 5l9 7l-9 7zM18.5 5v14', restart: 'M6 5v14M19 5.5l-9.5 6.5l9.5 6.5z',
     play: 'M8 4.5v15l12-7.5z', pause: 'M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z',
-    more: 'M5 12h.01M12 12h.01M19 12h.01',
+    more: 'M5 12h.01M12 12h.01M19 12h.01', details: 'M4 20v-6M10 20V9M16 20v-9M21 20V4',
     settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6',
     like: 'M7 11v9H4v-9zM7 11l4-8c2 0 2.500 1.500 2 3l-.5 3H19l1.500 2l-2 8l-1.500 1H7',
     dislike: 'M7 13V4H4v9zM7 13l4 8c2 0 2.500-1.500 2-3l-.5-3H19l1.500-2l-2-8l-1.500-1H7',
   };
-  const names = { about: 'Description', comments: 'Comments', chapters: 'Chapters', next: 'Up next', settings: 'Settings' };
+  const names = { about: 'Description', comments: 'Comments', chapters: 'Chapters', next: 'Up next', settings: 'Settings', details: 'Details' };
 
   // ---- What YouTube knows about the film ----
 
@@ -360,6 +362,7 @@
   addButton('dislike', 'Dislike', () => rate('dislike'), 'rate gap');
   addButton('restart', 'Start over', () => restart());
   addButton('more', 'Description and chapters', () => openPanel('about'), 'dots');
+  addButton('details', 'Details', () => openPanel('details'));
   under.append(time);
   const has = id => id === 'restart' ? !isLive() : id !== 'chapters' || !!current?.info?.chapters.length;
   const shown = () => buttons.filter(b => has(b.id));
@@ -591,6 +594,7 @@
   async function fill() {
     const f = current, id = tab;
     if (id === 'settings') { settings(); return; }
+    if (id === 'details') { details(); return; }
     if (f.views[id]) { use(f.views[id]); return; }
     note('Loading…');
     const here = () => f === current && tab === id && mode === 'panel';
@@ -806,6 +810,37 @@
     ])));
     if (autoplay()) rows.push(entry('row', () => { autoplay().click(); settings(chosen); }, el('span', '', 'Play the next video by itself'), el('em', '', playsOn() ? 'On' : 'Off')));
     use({ items: rows, chosen: at });
+  }
+
+  // ---- Details: what is really playing, read again every second while it is open ----
+
+  let detailsTimer = 0, counted = null;
+  function details() {
+    clearInterval(detailsTimer);
+    const draw = () => {
+      if (mode !== 'panel' || tab !== 'details') { clearInterval(detailsTimer); detailsTimer = 0; return; }
+      const p = player(), n = p?.getStatsForNerds?.() || {}, v = film(), q = v?.getVideoPlaybackQuality?.(), now = performance.now(), facts = [];
+      const add = (k, x) => { if (x !== undefined && x !== null && x !== '') facts.push([k, String(x)]); };
+      add('Quality', p?.getPlaybackQualityLabel?.());
+      add('Picture', v?.videoWidth && `${v.videoWidth} × ${v.videoHeight}`);
+      if (q) {
+        const before = counted;
+        counted = { v, now, frames: q.totalVideoFrames };
+        if (before?.v === v && !v.paused && now - before.now > 500 && q.totalVideoFrames > before.frames) add('Frames per second', `about ${Math.round((q.totalVideoFrames - before.frames) * 1000 / (now - before.now))}`);
+        add('Dropped frames', `${q.droppedVideoFrames.toLocaleString()} of ${q.totalVideoFrames.toLocaleString()}`);
+      }
+      add('Formats', n.codecs);
+      add('Colour', n.color);
+      add('Connection', n.bandwidth_kbps);
+      add('Loaded ahead', n.buffer_health_seconds);
+      add('Behind live', isLive() ? n.live_latency_secs : '');
+      add('Protection', n.drm);
+      add('Screen in HDR', matchMedia('(dynamic-range: high)').matches ? 'yes' : 'no');
+      const keep = view?.details ? { chosen, scroll } : { chosen: 0, scroll: 0 };
+      use({ details: true, items: facts.map(([k, x]) => entry('text fact', null, el('small', '', k), x)), ...keep });
+    };
+    draw();
+    detailsTimer = setInterval(draw, 1000);
   }
 
   // ---- The end of a film ----

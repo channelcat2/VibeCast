@@ -1,6 +1,6 @@
 // The living-room screen shared by the streaming services: rows of large pictures, a preview of the highlighted one, a zoom to full
 // screen when it is opened, and a bar and side panel over what is playing. Each service has a file of its own that says what is in it.
-// The website underneath still does all the playing. YouTube has its own version of this, in youtube.js and watch.js.
+// The website underneath still does all the playing. YouTube has its own version of this, in youtube.js and watch.js, which looks and works the same over a film.
 function vibecastScreen(service) {
   const send = (vibecast, more) => window.chrome?.webview?.postMessage({ vibecast, ...more });
   // How to move through a film. Most sites' players follow their video when its time is set, so that is the way unless a service
@@ -13,7 +13,7 @@ function vibecastScreen(service) {
   const canSeek = () => !!seeker && seeker.length() > 0;
 
   // Sizes in page pixels. The app scales every page to 900 high.
-  const big = 560, small = 352, gap = 22, left = 132, head = 50, side = 480, gold = '#E5A00D';
+  const big = 560, small = 352, gap = 22, left = 132, head = 50, side = 580, gold = '#E5A00D';
   const high = w => w * 9 / 16, step = small + gap, extra = big - small, under = service.described ? 142 : 92, bannerHigh = 560;
   const rowHeight = open => head + high(open ? big : small) + (open ? under : 92);
   const heightOf = (r, open) => r?.banner ? bannerHigh : rowHeight(open);
@@ -39,10 +39,10 @@ function vibecastScreen(service) {
     signin: 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6', site: 'M3 5h18v14H3zM3 9h18M6 7h.01', heart: 'M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z',
     grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', subtitles: 'M3 5h18v14H3zM7 12h4M14 12h3M7 15.5h7M17 15.5h.01',
     about: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 11v5.5M12 7.5v.01', chat: 'M4 4h16v12H11l-5 4.5V16H4zM8 8.5h8M8 11.8h5', episodes: 'M4 6h.01M8.5 6H20M4 12h.01M8.5 12H20M4 18h.01M8.5 18H20',
-    play: 'M7 4l13 8l-13 8z', restart: 'M4 12a8 8 0 1 0 2.4-5.7M4 4.5v5h5',
+    play: 'M7 4l13 8l-13 8z', restart: 'M6 5v14M19 5.5l-9.5 6.5l9.5 6.5z', resume: 'M8 4.5v15l12-7.5z', pause: 'M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z',
     quality: 'M4 20v-6M10 20V9M16 20v-9M21 20V4',
     audio: 'M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11',
-    settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6', controls: 'M3 5h18v14H3zM10 9l5 3l-5 3z',
+    settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6',
   };
 
   // ---- Looks ----
@@ -720,19 +720,47 @@ function vibecastScreen(service) {
     paint();
   }, { passive: false });
 
-  // ---- Over a playing film: one bar of buttons, and a panel beside it ----
+  // ---- Over a playing film: a timeline, a row of round buttons, and a panel beside it ----
+  // The same layout, keys and buttons as YouTube's in watch.js: Up shows the timeline, Down the buttons, Left and Right move through the film.
 
   const watchSheet = new CSSStyleSheet();
   watchSheet.replaceSync(base + `
     :host { background: transparent; pointer-events: none }
-    .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 170px 64px 44px; background: linear-gradient(0deg, #000e, #000b 35%, #0007 60%, #0002 82%, transparent); opacity: 0; transform: translateY(24px); transition: opacity .2s, transform .25s var(--ease) }
+    .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 170px 64px 56px; background: linear-gradient(0deg, #000000f2, #000d 45%, #0008 68%, #0002 86%, transparent); opacity: 0; transform: translateY(24px); transition: opacity .2s, transform .25s var(--ease) }
     .bar.in { opacity: 1; transform: none }
-    .name { font-size: 30px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-    .by { color: #c3c8d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-    .under { display: flex; gap: 12px; margin-top: 18px }
-    .button { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 22px; border-radius: 28px; background: #ffffff1f; font-weight: 600; white-space: nowrap }
-    .button.on { background: #f3f4f6; color: #111 }
-    .panel { position: absolute; top: 0; right: 0; bottom: 0; width: ${side}px; background: #14171c; transform: translateX(100%); transition: transform .35s var(--ease); display: flex; flex-direction: column }
+    .bar.in .button { pointer-events: auto }
+    .name { font-size: 30px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    .by { font-size: 20px; color: #c3c8d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    .name, .by { transition: opacity .15s }
+    .bar:has(.spot.in) :is(.name, .by) { opacity: 0 }
+    .timeline { position: relative; height: 44px; margin-top: 8px }
+    .timeline.none { visibility: hidden }
+    .rest, .done { position: absolute; top: 19px; height: 6px; border-radius: 3px }
+    .rest { left: 0; right: 0; background: #ffffff38 }
+    .done { left: 0; width: 100%; transform-origin: 0 0; transform: scaleX(0); background: ${service.accent || gold}; transition: transform var(--glide, .25s) linear }
+    :is(.done, .knob, .spot) { will-change: transform }
+    .bar.jump :is(.done, .knob, .spot) { transition: none }
+    .knob { position: absolute; left: 0; top: 12px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; transition: box-shadow .15s, transform var(--glide, .25s) linear }
+    .bar.line-on .knob { box-shadow: 0 0 0 5px ${gold} }
+    .spot { position: absolute; left: 0; bottom: 48px; width: 320px; margin-left: -160px; text-align: center; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .15s, transform var(--glide, .25s) linear; text-shadow: 0 1px 6px #000 }
+    .spot.in { opacity: 1 }
+    .still { width: 320px; aspect-ratio: 16 / 9; margin-bottom: 8px; border-radius: 12px; overflow: hidden; background: #111; box-shadow: 0 0 0 3px #fff, 0 10px 40px #000c }
+    .still img { display: block; width: 100%; height: 100% }
+    .spot:not(.pictured) .still { display: none }
+    .under { display: flex; align-items: center; gap: 18px; height: 76px; margin-top: 8px }
+    .time { margin-left: auto; font-size: 21px; font-variant-numeric: tabular-nums; white-space: nowrap }
+    .time small { margin-right: 16px; font-size: 20px; color: #c3c8d0 }
+    .time.live::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 10px; background: #f03 }
+    /* Round icon buttons. The chosen one grows, turns white and says its name beneath it. */
+    .button { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: 50%; background: #ffffff1f; cursor: pointer;
+      transition: transform .2s cubic-bezier(.3, 1.5, .5, 1), background .15s, color .15s }
+    .button.main { width: 72px; height: 72px }
+    .button.main svg { width: 32px; height: 32px }
+    .button.solid svg { fill: currentColor; stroke: none }
+    .tip { position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%) scale(.87); transform-origin: 50% 0; font-size: 18px; font-weight: 600; white-space: nowrap; color: #f3f4f6; opacity: 0; transition: opacity .15s; pointer-events: none; text-shadow: 0 1px 6px #000 }
+    .button.on .tip { opacity: 1 }
+    .button.on { background: #f3f4f6; color: #111; transform: scale(1.15); box-shadow: 0 6px 24px #000a }
+    .panel { position: absolute; top: 0; right: 0; bottom: 0; width: ${side}px; background: #14171c; transform: translateX(100%); transition: transform .35s var(--ease); display: flex; flex-direction: column; pointer-events: auto }
     .panel.in { transform: none }
     .name2 { padding: 30px 28px 12px; font-size: 27px; font-weight: 600 }
     .body { position: relative; flex: 1; overflow: hidden }
@@ -744,37 +772,31 @@ function vibecastScreen(service) {
     .entry small { display: block; font-size: 16px; color: #aab1bc }
     .entry em { font-style: normal; color: ${gold} }
     .text { padding: 8px 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 21px; line-height: 1.5; color: #dfe2e7 }
+    .fact { padding: 9px 16px; overflow-wrap: anywhere; font-size: 20px; line-height: 1.35 }
+    .fact small { display: block; font-size: 16px; color: #aab1bc }
     .line { padding: 5px 12px; font-size: 19px; line-height: 1.4; overflow-wrap: anywhere }
     .line img { height: 28px; vertical-align: middle }
     .line b { font-weight: 700 }
     .toast { position: absolute; left: 50%; top: 48px; transform: translate(-50%, -16px); padding: 14px 26px; border-radius: 30px; background: #14171cf0; font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .2s, transform .25s var(--ease) }
     .toast.in { opacity: 1; transform: translate(-50%, 0) }
-    .seek { position: absolute; left: 0; right: 0; bottom: 0; padding: 300px 64px 40px; background: linear-gradient(0deg, #000d, #0008 30%, #0003 62%, transparent); opacity: 0; transform: translateY(28px); transition: opacity .22s, transform .3s var(--ease) }
-    .seek.in { opacity: 1; transform: none }
-    .rail { position: relative; height: 8px }
-    .track { position: absolute; inset: 0; border-radius: 4px; background: #ffffff38; overflow: hidden }
-    .fill { height: 100%; background: ${service.accent || gold}; transform-origin: left; transform: scaleX(0) }
-    :is(.fill, .knob, .spot) { will-change: transform; transition: transform var(--glide, .12s) linear }
-    .seek.jump :is(.fill, .knob, .spot) { transition: none }
-    .knob { position: absolute; left: -12px; top: -8px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px ${service.accent || gold}88, 0 2px 10px #000a }
-    .spot { position: absolute; left: -160px; bottom: 34px; width: 320px; text-align: center; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px #000 }
-    .still { width: 320px; aspect-ratio: 16 / 9; margin-bottom: 8px; border-radius: 12px; overflow: hidden; background: #111; box-shadow: 0 0 0 3px #fff, 0 10px 40px #000c }
-    .still img { display: block; width: 100%; height: 100% }
-    .spot:not(.pictured) .still { display: none }
-    .when { margin-top: 18px; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; color: #dfe2e7 }
-    .when small { margin-left: 16px; font-size: 20px; color: #c3c8d0 }
   `);
   const glass = document.createElement('vibecast-watch');
   glass.setAttribute('popover', 'manual');
   const pane = glass.attachShadow({ mode: 'open' });
   pane.adoptedStyleSheets = [watchSheet];
-  const name = el('div', 'name'), by = el('div', 'by'), underBar = el('div', 'under'), bar = el('div', 'bar', name, by, underBar);
+  const name = el('div', 'name'), by = el('div', 'by'), done = el('div', 'done'), knob = el('div', 'knob'), still = el('div', 'still'), spotTime = el('div'), spot = el('div', 'spot', still, spotTime);
+  const line = el('div', 'timeline', el('div', 'rest'), done, knob, spot), time = el('div', 'time'), underBar = el('div', 'under'), bar = el('div', 'bar', name, by, line, underBar);
   const panelName = el('div', 'name2'), list = el('div', 'list'), body = el('div', 'body', list), panel = el('div', 'panel', panelName, body), toast = el('div', 'toast');
-  const when = el('div', 'when'), seekFill = el('div', 'fill'), seekKnob = el('div', 'knob'), seekStill = el('div', 'still'), seekSpotTime = el('div'), seekSpot = el('div', 'spot', seekStill, seekSpotTime);
-  const seekRail = el('div', 'rail', el('div', 'track', seekFill), seekKnob, seekSpot), seekLine = el('div', 'seek', seekRail, when);
-  pane.append(bar, panel, toast, seekLine);
+  pane.append(bar, panel, toast);
 
-  let mode = '', pick = 0, until = 0, ticker, buttons = [], entries = [], chosen = 0, scroll = 0, leavePanel, toastTimer, lowering, site = 0, shift = [0, 0];
+  // '' is only the film. "line" shows the bar while Left and Right move through the film, "bar" moves among its buttons, "panel" is beside the film.
+  let mode = '', pick = 0, until = 0, ticker = 0, buttons = [], entries = [], chosen = 0, scroll = 0, leavePanel, toastTimer, lowering, shift = [0, 0], lineFrom = -1;
+  // Where the film is, also for services whose players are not moved from here: the line then only shows the place.
+  const timeline = seeker || (service.film && {
+    at: () => service.film()?.currentTime,
+    length: () => { const v = service.film(); return v && !service.live?.() && Number.isFinite(v.duration) ? v.duration : NaN; },
+  });
+  const isPaused = () => service.paused?.() ?? !!service.film()?.paused;
   const filmOn = () => {
     const v = enabled && !isOver() && !service.isHome(location.pathname) && service.film();
     if (!v) return null;
@@ -789,7 +811,7 @@ function vibecastScreen(service) {
   }
   function lower() {
     clearTimeout(lowering);
-    lowering = setTimeout(() => { if (!mode && !toast.classList.contains('in') && !seekLine.classList.contains('in') && glass.matches(':popover-open')) glass.hidePopover(); }, 400);
+    lowering = setTimeout(() => { if (!mode && !toast.classList.contains('in') && glass.matches(':popover-open')) glass.hidePopover(); }, 400);
   }
   function say(words) {
     toast.textContent = words;
@@ -798,50 +820,74 @@ function vibecastScreen(service) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toast.classList.remove('in'); lower(); }, 2200);
   }
+  function togglePlay() {
+    if (service.toggle) service.toggle(); else window.__vibecast?.toggle();
+    setTimeout(() => { if (mode) tell(); }, 150);
+  }
+
+  /** The buttons, most used first and in the same order for every service: play, the service's own, start over, description, details. */
+  function build() {
+    const own = service.buttons(tools), about = own.filter(b => b[0] === 'about');
+    const all = [['resume', () => isPaused() ? 'Play' : 'Pause', togglePlay, 'main solid'], ...own.filter(b => b[0] !== 'about')];
+    if (canSeek() || service.restart) all.push(['restart', 'Start over', startOver]);
+    all.push(...about, ['quality', 'Details', () => details()]);
+    buttons = all.map(([id, label, run, cls = '']) => {
+      // A label can be a function, for a button that says what is on now, such as the language.
+      const tip = el('div', 'tip', typeof label === 'function' ? label() : label), b = { id, label, run, tip, e: el('div', 'button ' + cls, icon(icons[id]), tip) };
+      b.e.onclick = () => { pick = buttons.indexOf(b); showWatch('bar'); run(); };
+      return b;
+    });
+    underBar.replaceChildren(...buttons.map(b => b.e), time);
+  }
+  /** What is on now: the title, the labels that change, and the place in the film. */
+  function tell() {
+    const a = service.about();
+    if (name.textContent !== (a.title || '')) name.textContent = a.title || ''; // Some of it arrives later.
+    if (by.textContent !== (a.by || '')) by.textContent = a.by || '';
+    for (const b of buttons) if (typeof b.label === 'function') { const w = b.label(); if (b.tip.textContent !== w) b.tip.textContent = w; }
+    const p = buttons.find(b => b.id === 'resume')?.e.firstChild.firstChild, d = icons[isPaused() ? 'resume' : 'pause'];
+    if (p && p.getAttribute('d') !== d) p.setAttribute('d', d);
+    paintTime();
+  }
+  function showWatch(what, ms = 8000) {
+    if (what !== 'panel' && mode === 'panel') { leavePanel?.(); leavePanel = null; entries = []; }
+    if (!mode) { build(); pick = clamp(pick, 0, buttons.length - 1); lift(); }
+    until = performance.now() + ms;
+    mode = what;
+    ticker ||= setInterval(tick, 250);
+    bare(true);
+    paintWatch();
+  }
+  function tick() {
+    if (!filmOn()) { leaveFilm(); return; }
+    if (mode !== 'panel' && target === null && performance.now() > until && !isPaused()) { leaveFilm(); return; }
+    if (mode === 'line' || mode === 'bar') { bar.style.setProperty('--glide', '250ms'); tell(); }
+  }
   function leaveFilm() {
     leavePanel?.();
     leavePanel = null;
     entries = [];
     if (!mode) return;
     mode = '';
+    lineFrom = -1;
     clearInterval(ticker);
+    ticker = 0;
+    spot.classList.remove('in');
     paintWatch();
     lower();
   }
-  function openBar() {
-    if (mode === 'panel') { leavePanel?.(); leavePanel = null; entries = []; }
-    unseek();
-    const own = service.buttons(tools);
-    // Starting over is one press down and one to the side from the film, beside the first button.
-    if (canSeek() || service.restart) own.splice(1, 0, ['restart', 'Start over', startOver]);
-    buttons = [...own, ['controls', "Player's own buttons", () => { leaveFilm(); site = performance.now() + 500; window.__vibecast?.controls(); }]]
-      .map(([i, label, run]) => {
-        // A label can be a function, for a button that says what is on now, such as the language.
-        const words = el('span', '', typeof label === 'function' ? label() : label);
-        return { run, label, words, e: el('div', 'button', icon(icons[i]), words) };
-      });
-    underBar.replaceChildren(...buttons.map(b => b.e));
-    const tell = () => {
-      const a = service.about(); if (name.textContent !== (a.title || '')) name.textContent = a.title || ''; if (by.textContent !== (a.by || '')) by.textContent = a.by || ''; // Some of it arrives later.
-      for (const b of buttons) if (typeof b.label === 'function') { const w = b.label(); if (b.words.textContent !== w) b.words.textContent = w; }
-    };
-    tell();
-    pick = 0;
-    until = performance.now() + 8000;
-    lift();
-    mode = 'bar';
-    clearInterval(ticker);
-    ticker = setInterval(() => { if (mode === 'bar') tell(); if (!filmOn() || (mode === 'bar' && performance.now() > until)) leaveFilm(); }, 300);
-    paintWatch();
-  }
   function paintWatch() {
-    bar.classList.toggle('in', mode === 'bar');
+    const barOn = mode === 'line' || mode === 'bar';
+    if (barOn && !bar.classList.contains('in')) snap = true; // It comes in with everything already in place.
+    bar.classList.toggle('in', barOn);
+    bar.classList.toggle('line-on', mode === 'line');
     panel.classList.toggle('in', mode === 'panel');
-    buttons.forEach((b, i) => b.e.classList.toggle('on', i === pick));
+    buttons.forEach((b, i) => b.e.classList.toggle('on', mode === 'bar' && i === pick));
+    if (barOn) tell();
     const v = service.film();
     if (mode === 'panel' && v) {
       // The film moves into the space beside the panel, whatever the shape of the screen.
-      const w = innerWidth, h = innerHeight, shape = v.videoWidth / v.videoHeight || 16 / 9, room = w - side, s = Math.min(1, room / Math.min(w, h * shape));
+      const w = innerWidth, h = innerHeight, shape = v.videoWidth / v.videoHeight || 16 / 9, room = w - side, s = Math.min(1, (room - 56) / Math.min(w, h * shape));
       // Some players place their film with a transform of their own, which this one has to contain.
       if (!document.documentElement.hasAttribute('vibecast-side')) { const m = new DOMMatrix(getComputedStyle(v).transform); shift = [m.e, m.f]; }
       document.documentElement.style.setProperty('--vibecast-film', `translate(${Math.round(room / 2 - s * w / 2 + shift[0])}px, ${Math.round(h / 2 - s * h / 2 + shift[1])}px) scale(${s.toFixed(4)})`);
@@ -850,9 +896,9 @@ function vibecastScreen(service) {
   }
   /** Opens the panel. Entries are things to choose: { title, about, on, run }. Anything else is shown as it is. */
   function openPanel(title, what, { chat = false, leave } = {}) {
+    if (mode !== 'panel') showWatch('panel');
     leavePanel?.();
     leavePanel = leave;
-    mode = 'panel';
     panelName.textContent = title;
     panel.classList.toggle('chat', chat);
     entries = Array.isArray(what) ? what : [];
@@ -873,129 +919,166 @@ function vibecastScreen(service) {
   }
   const tools = { el, say, openPanel, close: leaveFilm };
 
+  // ---- Details: what is really playing, for every service ----
+
+  let counted = null;
+  /** What the page's own video says, read again every second while the panel is open. */
+  function measured() {
+    const v = service.film(), facts = {};
+    if (!v) return facts;
+    if (v.videoWidth) facts.Picture = `${v.videoWidth} × ${v.videoHeight}`;
+    const q = v.getVideoPlaybackQuality?.(), now = performance.now();
+    if (q) {
+      const before = counted;
+      counted = { v, now, frames: q.totalVideoFrames };
+      if (before?.v === v && !v.paused && now - before.now > 500 && q.totalVideoFrames > before.frames) facts['Frames per second'] = `about ${Math.round((q.totalVideoFrames - before.frames) * 1000 / (now - before.now))}`;
+      facts['Dropped frames'] = `${q.droppedVideoFrames.toLocaleString()} of ${q.totalVideoFrames.toLocaleString()}`;
+    }
+    for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 1 && v.buffered.end(i) >= v.currentTime) facts['Loaded ahead'] = `${Math.round(v.buffered.end(i) - v.currentTime)} s`;
+    facts['Screen in HDR'] = matchMedia('(dynamic-range: high)').matches ? 'yes' : 'no';
+    return facts;
+  }
+  async function details() {
+    let own = {}, open = true, timer;
+    const paint = () => {
+      if (!open) return;
+      const all = { ...own, ...measured() }, rows = Object.entries(all).filter(e => e[1]);
+      list.replaceChildren(...rows.map(([k, v]) => el('div', 'fact', el('small', '', k), String(v))));
+      markEntry();
+    };
+    openPanel('Details', 'Loading…', { leave: () => { open = false; clearInterval(timer); } });
+    timer = setInterval(paint, 1000);
+    paint();
+    try { own = await service.details?.() || {}; } catch (x) { console.warn('VibeCast', x); }
+    paint();
+  }
+
   // ---- Moving through the film, for services that can be asked to (seeker: at(), length() and to(), in seconds) ----
 
   // A site's own Left and Right fetch the picture again at every press, so holding one crawls. Here the first press goes at once,
   // the ones that follow quickly only move the timeline, in larger steps the longer they go on, and the film goes there once at the end.
-  let target = null, sentTo = null, seekSteps = 0, lastPress = 0, seekSettle, seekHide, seekBare;
-  /** The player shows its own timeline after each jump. It stays out of sight until it has gone again, or something else is pressed. */
+  let target = null, sentTo = null, seekSteps = 0, lastPress = 0, seekSettle, seekBare, snap = true, lineWidth = 0;
+  /** The player shows its own controls after each jump. They stay out of sight while this bar is up, and until they have gone again. */
   function bare(on) {
     clearTimeout(seekBare);
     document.documentElement.toggleAttribute('vibecast-seek', on);
-    if (on) seekBare = setTimeout(bare, 6000, false);
+    if (on) seekBare = setTimeout(() => { if (mode) bare(true); else bare(false); }, 6000);
   }
-  function endSeek() { clearTimeout(seekHide); seekLine.classList.remove('in'); lower(); }
-  /** Makes room for the bar or the player's own controls at once. The jump itself still happens. */
-  function unseek() { if (document.documentElement.hasAttribute('vibecast-seek')) { bare(false); endSeek(); } }
   const clock = s => {
     s = Math.max(0, Math.round(s || 0));
     const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = n => String(n).padStart(2, '0');
     return (h ? `${h}:${two(m)}` : m) + ':' + two(s % 60);
   };
   function seekBy(sign) {
-    const s = seeker, long = s.length(), now = performance.now();
+    const s = seeker, long = s.length(), now = performance.now(), gap = now - lastPress;
     if (!(long > 0)) return;
-    seekSteps = now - lastPress < 450 ? seekSteps + 1 : 0;
+    seekSteps = gap < 450 ? seekSteps + 1 : 0;
     lastPress = now;
-    const first = target === null;
-    target = clamp((target ?? (s.at() || 0)) + sign * (seekSteps > 24 ? 60 : seekSteps > 8 ? 30 : 10), 0, Math.max(0, long - 3));
-    if (first) s.to(sentTo = target);
+    bar.style.setProperty('--glide', `${clamp(gap, 90, 160).toFixed(0)}ms`);
+    seekTo((target ?? (s.at() || 0)) + sign * (seekSteps > 24 ? 60 : seekSteps > 8 ? 30 : 10));
+  }
+  function seekTo(to) {
+    const long = seeker.length(), first = target === null;
+    target = clamp(to, 0, Math.max(0, long - 3));
+    if (first) seeker.to(sentTo = target);
     clearTimeout(seekSettle);
     seekSettle = setTimeout(() => {
       if (target !== sentTo) seeker.to(sentTo = target);
-      seekSettle = setTimeout(() => { target = null; if (seekLine.classList.contains('in')) paintSeek(); }, 700);
+      seekSettle = setTimeout(() => { target = null; spot.classList.remove('in'); if (mode) tell(); }, 700);
     }, 350);
-    bare(true);
-    paintSeek();
+    // The buttons keep their choice while one of them moves the film.
+    if (mode === 'bar') showWatch('bar'); else showWatch('line', mode === 'line' ? 8000 : 4000);
+    paintSpot(target);
   }
-  // The line glides to each new place in about the time between two presses of a held key, so holding it moves it evenly.
-  let lastPaint = 0, pictureShown = 0, pictureAsked = 0;
-  function paintSeek() {
-    const s = seeker, long = s.length() || 0, at = target ?? (s.at() || 0), from = s.at() || at, now = performance.now();
-    const ahead = target !== null ? Math.round(target - from) : 0, share = long > 0 ? clamp(at / long, 0, 1) : 0;
-    lift();
-    const width = seekRail.clientWidth, appearing = !seekLine.classList.contains('in'), x = share * width;
-    seekLine.style.setProperty('--glide', `${clamp(now - lastPaint, 90, 160).toFixed(0)}ms`);
-    lastPaint = now;
-    if (appearing) seekLine.classList.add('jump');
-    set(seekFill, 'transform', `scaleX(${share.toFixed(5)})`);
-    set(seekKnob, 'transform', `translateX(${x.toFixed(1)}px)`);
-    // Kept 16 px inside the screen at both ends.
-    set(seekSpot, 'transform', `translateX(${clamp(x, 112, width - 112).toFixed(1)}px)`);
-    when.replaceChildren(`${clock(at)} / ${clock(long)}`, ...(Math.abs(ahead) >= 5 ? [el('small', '', `${ahead > 0 ? '+' : '−'}${clock(Math.abs(ahead))}`)] : []));
-    seekSpotTime.textContent = clock(at);
+  function paintTime() {
+    const long = timeline?.length() || 0, now = timeline?.at() || 0, at = target ?? now, live = !!service.live?.();
+    line.classList.toggle('none', !(long > 0));
+    if (long > 0) {
+      const share = clamp(at / long, 0, 1), width = line.clientWidth, jump = snap || width !== lineWidth;
+      lineWidth = width;
+      snap = false;
+      if (jump) bar.classList.add('jump');
+      set(done, 'transform', `scaleX(${share.toFixed(5)})`);
+      set(knob, 'transform', `translateX(${(share * width).toFixed(1)}px)`);
+      if (jump) { bar.offsetWidth; bar.classList.remove('jump'); }
+    }
+    const ahead = target !== null ? Math.round(target - now) : 0, words = live ? 'Live' : long > 0 ? `${clock(at)} / ${clock(long)}` : '';
+    const jump = Math.abs(ahead) >= 5 ? `${ahead > 0 ? '+' : '−'}${clock(Math.abs(ahead))}` : '';
+    time.classList.toggle('live', live);
+    if (time.dataset.words !== words + jump) { time.dataset.words = words + jump; time.replaceChildren(...(jump ? [el('small', '', jump)] : []), words); }
+  }
+  /** The place and the film's own small picture of it, above the line. */
+  function paintSpot(at) {
+    const long = timeline?.length() || 0;
+    if (!(long > 0)) return;
+    const width = line.clientWidth, fresh = !spot.classList.contains('in');
+    if (fresh) bar.classList.add('jump');
+    set(spot, 'transform', `translateX(${clamp(at / long * width, 160, width - 160).toFixed(1)}px)`);
+    if (fresh) { bar.offsetWidth; bar.classList.remove('jump'); }
+    spotTime.textContent = clock(at);
     paintPicture(at);
-    if (appearing) { seekLine.offsetWidth; seekLine.classList.remove('jump'); } // Starts in place, then slides in.
-    seekLine.classList.add('in');
-    clearTimeout(seekHide);
-    seekHide = setTimeout(() => { if (target === null) endSeek(); }, 1800);
+    spot.classList.add('in');
   }
-  /** The film's own small picture of that place. Until the next one is ready the previous one stays, so it never flashes empty. */
+  // Until the next picture is ready the previous one stays, so it never flashes empty.
+  let pictureShown = 0, pictureAsked = 0;
   function paintPicture(at) {
-    const p = seeker.picture?.(at);
-    if (!p) return;
-    if (p.url === seekStill.dataset.url) return;
+    const p = seeker?.picture?.(at);
+    if (!p || p.url === still.dataset.url) return;
     const n = ++pictureAsked, img = new Image();
     img.src = p.url;
     img.decode().then(() => {
       if (n < pictureShown) return;
       pictureShown = n;
-      seekStill.dataset.url = p.url;
-      if (p.width && p.height) set(seekStill, 'aspectRatio', `${p.width} / ${p.height}`);
-      seekStill.replaceChildren(img);
-      seekSpot.classList.add('pictured');
+      still.dataset.url = p.url;
+      if (p.width && p.height) set(still, 'aspectRatio', `${p.width} / ${p.height}`);
+      still.replaceChildren(img);
+      spot.classList.add('pictured');
     }, () => {});
   }
   /** Back to the very beginning, playing. The timeline shows where that is. */
   function startOver() {
-    leaveFilm();
     if (canSeek()) {
+      seekTo(0);
       clearTimeout(seekSettle);
-      target = 0;
-      seeker.to(sentTo = 0);
-      seekSettle = setTimeout(() => { target = null; if (seekLine.classList.contains('in')) paintSeek(); }, 1000);
-      bare(true);
-      paintSeek();
+      seekSettle = setTimeout(() => { target = null; spot.classList.remove('in'); if (mode) tell(); }, 1000);
     } else {
       service.restart();
       say('From the start');
     }
-    const v = service.film();
-    if (v?.paused) window.__vibecast?.toggle(true);
+    if (isPaused()) togglePlay();
   }
-  addEventListener('pointermove', e => { if (e.isTrusted && (e.movementX || e.movementY)) unseek(); }, { capture: true, passive: true });
-  /** Left and Right over a film, before the site's own player hears them. */
-  addEventListener('keydown', e => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') unseek();
-    if (!seeker || !e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || mode || isOver() || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-    if (!filmOn() || window.__vibecast?.controlsOpen?.() || service.blocked?.() || !canSeek()) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    seekBy(e.key === 'ArrowRight' ? 1 : -1);
-  }, true);
+  // A mouse brings the player's own controls, so they are let through again.
+  addEventListener('pointermove', e => { if (e.isTrusted && (e.movementX || e.movementY) && !mode) bare(false); }, { capture: true, passive: true });
 
-  /** True when the button was for the bar or the panel. Everything else stays with the player. */
+  /** True when the key was for the bar or the panel. Everything else stays with the player. */
   function watchKey(e) {
-    if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || !arrows.test(e.key) || performance.now() < site) return false;
+    if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || !arrows.test(e.key)) return false;
     const along = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0, across = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
-    if (!mode) {
-      if (!along || !filmOn() || window.__vibecast?.controlsOpen?.()) return false;
-      openBar();
+    if (mode === 'panel') {
+      if (e.key === 'Enter') { if (!e.repeat) { const c = entries[chosen]; if (c) c.run?.(); else togglePlay(); } }
+      else if (across) { if (!e.repeat) showWatch('bar'); }
+      else if (entries.length) { chosen = clamp(chosen + along, 0, entries.length - 1); markEntry(); }
+      else if (along) { scroll += along * 260; markEntry(); }
       return true;
     }
+    if (!filmOn() || service.blocked?.()) { leaveFilm(); return false; }
     if (mode === 'bar') {
-      until = performance.now() + 8000;
-      if (e.key === 'Enter') { if (!e.repeat) buttons[pick]?.run(); }
-      else if (along) { if (along > 0) leaveFilm(); }
-      else pick = clamp(pick + across, 0, buttons.length - 1);
-      if (mode === 'bar') paintWatch();
+      if (e.key === 'Enter') { if (!e.repeat) { showWatch('bar'); buttons[pick]?.run(); } }
+      else if (along < 0) { if (!e.repeat) { lineFrom = pick; showWatch('line'); } } // Up from the buttons goes to the timeline.
+      else if (along > 0) { if (!e.repeat) leaveFilm(); }
+      else { pick = clamp(pick + across, 0, buttons.length - 1); showWatch('bar'); }
       return true;
     }
-    if (e.key === 'Enter') { if (!e.repeat) { const c = entries[chosen]; if (c) c.run?.(); else window.__vibecast?.toggle(); } }
-    else if (across) { if (!e.repeat) openBar(); }
-    else if (entries.length) { chosen = clamp(chosen + along, 0, entries.length - 1); markEntry(); }
-    else { scroll += along * 260; markEntry(); }
-    return true;
+    if (across) { if (!canSeek()) return !!mode; seekBy(across); return true; }
+    if (mode === 'line') {
+      if (e.key === 'Enter') { if (!e.repeat) togglePlay(); showWatch('line'); }
+      else if (along < 0) { if (!e.repeat) leaveFilm(); } // Up again puts the bar away.
+      else if (along > 0) { pick = lineFrom >= 0 ? lineFrom : 0; lineFrom = -1; showWatch('bar'); } // Back to the button Up left.
+      return true;
+    }
+    if (along < 0) { showWatch('line'); return true; }
+    if (along > 0) { pick = 0; showWatch('bar'); return true; }
+    return false; // OK pauses, as the player's own key.
   }
 
   // ---- What the app asks of the page comes here first ----
@@ -1005,7 +1088,7 @@ function vibecastScreen(service) {
     if (!isOver()) {
       if (what === 'wake') check();
       if (what === 'restart' && (canSeek() || service.restart) && filmOn() && !service.blocked?.()) { startOver(); e.preventDefault(); }
-      if (what === 'back' && mode) { if (mode === 'panel') openBar(); else leaveFilm(); e.preventDefault(); }
+      if (what === 'back' && mode) { if (mode === 'panel') showWatch('bar'); else leaveFilm(); e.preventDefault(); }
       return;
     }
     if (what === 'back' && !back()) return;

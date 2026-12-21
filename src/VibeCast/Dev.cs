@@ -91,6 +91,7 @@ internal static class Dev
                     case "menu": Out(w.Escape.Describe()); break;
                     case "subs": w.Playback.ToggleSubtitles(); await Task.Delay(100); break;
                     case "about": w.Playback.OpenAbout(); await Task.Delay(100); break;
+                    case "details": w.Playback.OpenDetails(); await Task.Delay(100); break;
                     case "mode": w.ToggleFullscreen(); await Task.Delay(400); break;
                     case "window":
                         Out($"full={w.Fullscreen} style={w.WindowStyle} at {w.Left:0},{w.Top:0} size {w.ActualWidth:0}x{w.ActualHeight:0} view {w.ViewSize.Width:0}x{w.ViewSize.Height:0} "

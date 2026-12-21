@@ -311,14 +311,6 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     };
   }
   const note = q => q && send('quality', { label: Object.entries(q).map(([k, v]) => `${k}: ${v}`).join('\n') });
-  async function showQuality({ openPanel }) {
-    openPanel('Quality', 'Loading…');
-    try {
-      const q = await quality();
-      note(q);
-      openPanel('Quality', q ? Object.entries(q).filter(e => e[1]).map(([k, v]) => `${k}\n${v}`).join('\n\n') : 'Netflix does not show its statistics at the moment.');
-    } catch (x) { console.warn('VibeCast', x); openPanel('Quality', 'This did not load.'); }
-  }
   // Written down once for each film, when its quality has had time to rise, so that a problem can be looked into later.
   let noted, played = 0;
   setInterval(() => {
@@ -410,7 +402,11 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       const s = v && v.seasons?.find(s => s.episodes.some(e => (e.episodeId || e.id) === id)), e = s && s.episodes.find(e => (e.episodeId || e.id) === id);
       return { title: v ? v.title : '', by: e ? [v.seasons.length > 1 && s.longName, numbered(e)].filter(Boolean).join(' · ') : '' };
     },
-    buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ['audio', 'Audio', () => sound(tools)], ['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)], ['quality', 'Quality', () => showQuality(tools)]],
+    buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ['audio', 'Audio', () => sound(tools)], ['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)]],
+    // Its own player plays and pauses, so that it keeps track of what it is doing.
+    toggle() { const p = player(); if (!p?.isPaused) window.__vibecast?.toggle(); else if (p.isPaused()) p.play(); else p.pause(); },
+    paused: () => player()?.isPaused?.(),
+    async details() { const q = await quality(); note(q); return q || { Netflix: 'Its statistics are not available at the moment.' }; },
   });
   // A profile chosen in the side menu is picked here. One with a PIN then asks for it.
   let picked;

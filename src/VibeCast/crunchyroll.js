@@ -483,6 +483,6 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     restart() { const v = film(); if (v) v.currentTime = 0; },
     blocked: () => /\/(login|register|premium)/.test(location.pathname) || !!document.querySelector('[data-testid="error-overlay"]') || (document.readyState === 'complete' && !document.querySelector('video') && !!document.querySelector('[data-t="upsell-btn"], [data-t="player-upsell"], [class*="upsell-overlay"]')),
     about: () => { const e = known?.id === watched() && episode(known); now().catch(() => {}); return { title: e ? e.title : document.title.replace(/ - Watch on Crunchyroll$/, ''), by: e ? e.about : '' }; },
-    buttons: tools => [['audio', audioWords, () => changeAudio(tools)], ['subtitles', subtitleWords, () => changeSubtitles(tools)], ['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)]],
+    buttons: tools => [['subtitles', subtitleWords, () => changeSubtitles(tools)], ['audio', audioWords, () => changeAudio(tools)], ['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)]],
   });
 }

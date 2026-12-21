@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Netflix, Crunchyroll, Twitch and more get YouTube's timeline and round buttons: Up shows the timeline, Down the buttons
+- Every player has a Details button: resolution, formats, HDR or Dolby Vision, sound, bit rate and dropped frames, kept up to date
+- The "Player's own buttons" button is gone, for one simple set of controls everywhere
+- Plex player: the buttons go Play, Subtitles, Audio, Next episode, Start over, Description, Details, as in the streaming apps
 
 ## 0.1.65
 - Crunchyroll episodes start sooner: the copy protection gets ready while the picture zooms, instead of after the page has loaded

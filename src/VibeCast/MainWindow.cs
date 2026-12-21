@@ -471,7 +471,8 @@ public sealed class MainWindow : Window, IShell
         {
             if (_playback.SubtitleChoices().Count > 0) yield return Tracks("Subtitles", MenuIcons.Subtitles, _playback.SubtitleChoices, "S on a keyboard turns them on and off.");
             if (_playback.AudioChoices().Count > 0) yield return Tracks("Audio", MenuIcons.Sound, _playback.AudioChoices, "The languages and sound formats in this file.");
-            yield return new("Timing and details", _playback.OpenMenu) { Icon = MenuIcons.Clock, Help = "Move sound or subtitles earlier or later, and see what the screen receives." };
+            yield return new("Timing", _playback.OpenMenu) { Icon = MenuIcons.Clock, Help = "Move sound or subtitles earlier or later." };
+            yield return new("Details", _playback.OpenDetails) { Icon = MenuIcons.Screen, Help = "What plays: picture, HDR or Dolby Vision, sound, bit rate and dropped frames." };
             yield return new("Description", _playback.OpenAbout) { Icon = MenuIcons.About, Help = "The story and the cast, beside the film." };
             yield return new("Play from the start", _playback.StartAgain) { Icon = MenuIcons.Restart };
         }

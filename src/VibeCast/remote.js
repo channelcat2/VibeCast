@@ -436,9 +436,6 @@
     release() { if (taken('release')) return; held?.play().catch(() => {}); held = null; inFrames('release'); },
     /** Plays the film from its beginning, where a screen over the page knows how. */
     restart() { taken('restart'); },
-    /** Shows the player's own buttons and chooses the first one. */
-    controls() { remote = true; openControls(); firstControl(); },
-    controlsOpen,
     /** Puts the highlight on something the page offers first, such as Play on the page of a title. */
     choose(e) { if (!e?.isConnected) return; remote = true; focus(e); },
     /** Text from the on-screen keyboard is complete. True when this has already sent it. */

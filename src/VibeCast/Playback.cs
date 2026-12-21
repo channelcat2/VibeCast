@@ -38,14 +38,15 @@ public sealed class Playback
     private string? _displayDevice;
 
     // Controls
-    private readonly OverlayWindow _bar, _menu, _about, _skip;
+    private readonly OverlayWindow _bar, _menu, _about, _details, _skip;
     private readonly ChipRow _buttons = new() { Margin = new Thickness(0, 16, 0, 0) };
     private readonly ScrollViewer _aboutText = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false };
     private readonly Chip _skipChip;
     private Chip? _subButton, _pauseButton;
     private const double BarHeight = 340;
     private readonly TextBlock _title = Ui.Label("", 30, bold: true), _sub = Ui.Label("", 21, Ui.Dim), _state = Ui.Label("", 24, Ui.Accent, true);
-    private readonly TextBlock _now = Ui.Label("0:00", 22), _left = Ui.Label("", 22, Ui.Dim), _info = Ui.Label("", 18, Ui.Dim, maxWidth: 560);
+    private readonly TextBlock _now = Ui.Label("0:00", 22), _left = Ui.Label("", 22, Ui.Dim);
+    private readonly StackPanel _facts = new();
     private readonly Border _track, _fill, _scrub, _hover;
     private readonly TextBlock _hoverTime = Ui.Label("", 20, bold: true);
     private readonly MenuList _choices = new(54, 21);
@@ -102,7 +103,8 @@ public sealed class Playback
         _skipChip = new Chip("", () => SkipMarker(), 26) { Focused = true, Margin = new Thickness(0) };
         _skipChip.MouseLeftButtonUp += (_, _) => SkipMarker();
         _skip = new OverlayWindow(window, _skipChip);
-        var head = Ui.Stack(Ui.Label("Audio and subtitles", 32, bold: true).Margin(0, 0, 0, 12), _info).Margin(18, 0, 0, 0);
+        _details = new OverlayWindow(window, Side(new Border { Padding = new Thickness(44, 44, 44, 20), Child = Ui.Stack(Ui.Label("Details", 32, bold: true).Margin(0, 0, 0, 18), _facts) }));
+        var head = Ui.Stack(Ui.Label("Audio and subtitles", 32, bold: true).Margin(0, 0, 0, 12)).Margin(18, 0, 0, 0);
         DockPanel.SetDock(head, Dock.Top);
         _menu = new OverlayWindow(window, Side(new Border { Padding = new Thickness(30, 36, 30, 24), Child = new DockPanel { Children = { head, _choices.Margin(0, 10, 0, 0) } } }));
         _choices.Chosen += c =>
@@ -411,12 +413,12 @@ public sealed class Playback
             if (_started && !_paused && !_buffering && !_dragging && now > _hideAt) { HideBar(); _host.PointerVisible = false; }
             else UpdateBar();
         }
-        if (_menu.IsVisible) UpdateInfo();
+        if (_details.IsVisible) UpdateInfo();
         if (_pictured && _subButton is null && SubtitleChoices().Count > 0)
         {
             // VLC found the subtitles after the film had started. The focus stays on the same button.
             BuildButtons();
-            if (_onButtons) _buttons.Focus(_buttons.Index + 1);
+            if (_onButtons && _buttons.Index > 0) _buttons.Focus(_buttons.Index + 1);
         }
         FollowMarkers(now);
     }
@@ -471,6 +473,13 @@ public sealed class Playback
             return true;
         }
         if (_menu.IsVisible) return MenuNav(key);
+        if (_details.IsVisible)
+        {
+            if (key is Nav.PlayPause or Nav.Play or Nav.Pause) TogglePause();
+            else if (key == Nav.Stop) _ = Stop();
+            else if (key is not (Nav.Up or Nav.Down)) _details.Hide();
+            return true;
+        }
         if (_onButtons && _bar.IsVisible)
         {
             _hideAt = Environment.TickCount64 + 2 * HideAfterMs;
@@ -602,6 +611,7 @@ public sealed class Playback
         if (_bar.IsVisible) PlaceBar();
         if (_menu.IsVisible) PlacePanel(_menu, 640);
         if (_about.IsVisible) PlacePanel(_about, 860);
+        if (_details.IsVisible) PlacePanel(_details, 640);
         if (_skip.IsVisible) PlaceSkip();
     }
 
@@ -663,9 +673,10 @@ public sealed class Playback
     {
         _menu.Hide();
         _about.Hide();
+        _details.Hide();
     }
 
-    public bool TracksOpen => _menu.IsVisible || _about.IsVisible;
+    public bool TracksOpen => _menu.IsVisible || _about.IsVisible || _details.IsVisible;
 
     // ---- Buttons under the timeline ----
 
@@ -674,19 +685,21 @@ public sealed class Playback
         var index = _buttons.Index;
         _buttons.Clear();
         _subButton = null;
+        // In the same order as over the streaming services: play, subtitles, audio, episodes, start over, description, details.
+        _pauseButton = _buttons.Add(_paused ? "Play" : "Pause", () => SetPaused(!_paused), 21);
         var subtitles = SubtitleChoices().Count > 0;
         if (subtitles) _subButton = _buttons.Add(SubtitleLabel, ToggleSubtitles, 21);
-        _buttons.Add("Start over", StartAgain, 21); // Down, then one to the side.
-        _pauseButton = _buttons.Add("Pause", () => SetPaused(!_paused), 21);
-        _buttons.Add("Description", OpenAbout, 21);
         if (_pictured) _buttons.Add(subtitles ? "Audio and subtitles" : "Audio", OpenMenu, 21);
         if (IsEpisode) _buttons.Add("Next episode", () => Jump(1), 21);
+        _buttons.Add("Start over", StartAgain, 21);
+        _buttons.Add("Description", OpenAbout, 21);
+        _buttons.Add("Details", OpenDetails, 21);
         _buttons.Focus(index);
     }
 
     private void FocusButtons(bool on)
     {
-        if (on && !_onButtons) _buttons.Focus(0); // Subtitles come first: one press down, one on OK.
+        if (on && !_onButtons) _buttons.Focus(0); // Play and pause first, as everywhere: one press down, one on OK.
         _buttons.Active = _onButtons = on;
     }
 
@@ -726,6 +739,16 @@ public sealed class Playback
         SlideIn(_about, 860);
     }
 
+    /// <summary>What is really playing: the picture, its dynamic range, the sound and how the screen keeps up. It stays up to date while open.</summary>
+    public void OpenDetails()
+    {
+        if (_choice is null) return;
+        HideBar();
+        ClosePanels();
+        UpdateInfo();
+        SlideIn(_details, 640);
+    }
+
     private void SlideIn(OverlayWindow panel, double width)
     {
         var content = (Grid)((Grid)panel.Content).Children[0];
@@ -744,7 +767,6 @@ public sealed class Playback
             new("Audio delay", () => { }) { Value = () => $"{_settings.AudioDelayMs} ms", Adjust = by => DelayAudio(by * 25) },
             new("Subtitle delay", () => { }) { Value = () => $"{(Player?.SpuDelay ?? 0) / 1000} ms", Adjust = by => Player?.SetSpuDelay(Player.SpuDelay + by * 25_000L) },
         ]));
-        UpdateInfo();
         HideBar();
         SlideIn(_menu, 640);
         _choices.Arrive(60, 80);
@@ -813,13 +835,38 @@ public sealed class Playback
 
     private void UpdateInfo()
     {
-        if (_choice is not { } c || Player is not { } p) return;
-        using var media = p.Media;
+        if (_choice is not { } c) return;
+        var p = Player;
+        using var media = p?.Media;
         var stats = media?.Statistics;
-        var hdr = _displayDevice is { } d && Displays.GetHdr(d).On ? "HDR" : "SDR";
-        _info.Text = $"{c.Media.Width}×{c.Media.Height}  {c.Media.VideoCodec?.ToUpperInvariant()}  {c.Video?.FrameRate:0.###} fps\n"
-            + $"Screen: {hdr}, {(_displayDevice is { } dev ? Displays.CurrentHz(dev) : 0)} Hz   ·   Sound: {(_settings.Passthrough ? "sent to receiver" : "decoded here")}\n"
-            + $"Frames shown {stats?.DisplayedPictures ?? 0:N0}, dropped {stats?.LostPictures ?? 0:N0}";
+        var v = c.Video;
+        var range = c.Hdr switch
+        {
+            HdrKind.Hdr10 => "HDR10",
+            HdrKind.Hlg => "HLG",
+            HdrKind.DolbyVision or HdrKind.DolbyVisionOnly => "Dolby Vision" + (v?.DoviProfile is { } profile ? $", profile {profile}" : ""),
+            _ => "SDR",
+        };
+        var audio = c.CurrentAudio;
+        var sound = AudioChoices().FirstOrDefault(t => t.Current)?.Label ?? audio?.ExtendedDisplayTitle ?? audio?.DisplayTitle ?? "None";
+        if (audio is not null && MediaChoice.IsAtmos(audio) && !sound.Contains("atmos", StringComparison.OrdinalIgnoreCase)) sound += ", Dolby Atmos";
+        var screen = _displayDevice is { } d ? $"{(Displays.GetHdr(d).On ? "HDR" : "SDR")}, {Displays.CurrentHz(d)} Hz" : "";
+        var rate = stats is { InputBitrate: > 0 } st ? $"{c.Media.Bitrate / 1000.0:0.#} Mb/s in the file, {st.InputBitrate * 8:0.#} Mb/s now" : $"{c.Media.Bitrate / 1000.0:0.#} Mb/s";
+        (string, string)[] facts =
+        [
+            ("Picture", $"{c.Media.Width} \u00d7 {c.Media.Height}, {c.Media.VideoCodec?.ToUpperInvariant()}{(v is { FrameRate: > 0 } ? $", {v.FrameRate:0.###} fps" : "")}"),
+            ("Dynamic range", range),
+            ("Sound", sound),
+            ("Sound goes", _settings.Passthrough ? "To the receiver, untouched" : "Decoded here"),
+            ("Subtitles", SubtitleChoices().Skip(1).FirstOrDefault(t => t.Current)?.Label ?? "Off"),
+            ("Bit rate", rate),
+            ("Played", "The file itself from Plex, untouched, by VLC"),
+            ("Screen", screen),
+            ("Frames", $"{stats?.DisplayedPictures ?? 0:N0} shown, {stats?.LostPictures ?? 0:N0} dropped"),
+        ];
+        _facts.Children.Clear();
+        foreach (var (name, value) in facts.Where(f => f.Item2.Length > 0))
+            _facts.Children.Add(Ui.Stack(Ui.Label(name, 17, Ui.Dim), Ui.Label(value, 22, maxWidth: 552)).Margin(0, 0, 0, 14));
     }
 
     /// <summary>For checks: what the engine reports right now.</summary>
@@ -828,7 +875,7 @@ public sealed class Playback
         using var media = Player?.Media;
         var s = media?.Statistics;
         return $"state={Player?.State} time={Player?.Time} len={Player?.Length} audio={Player?.AudioTrack} spu={Player?.Spu} "
-            + $"shown={s?.DisplayedPictures} lost={s?.LostPictures} bar={_bar.IsVisible} fill={_fill.ActualWidth:0}/{_track.ActualWidth:0} menu={_menu.IsVisible} about={_about.IsVisible} skip={(_skip.IsVisible ? _skipChip.Label : "no")} buttons={(_onButtons ? ((Chip)_buttons.Children[_buttons.Index]).Label : "no")} host={_host.IsVisible}";
+            + $"shown={s?.DisplayedPictures} lost={s?.LostPictures} bar={_bar.IsVisible} fill={_fill.ActualWidth:0}/{_track.ActualWidth:0} menu={_menu.IsVisible} about={_about.IsVisible} details={_details.IsVisible} skip={(_skip.IsVisible ? _skipChip.Label : "no")} buttons={(_onButtons ? ((Chip)_buttons.Children[_buttons.Index]).Label : "no")} host={_host.IsVisible}";
     }
 
     /// <summary>For checks: presses the timeline through the same events a mouse raises, and says what is at that point.</summary>
@@ -844,5 +891,5 @@ public sealed class Playback
         return $"timeline under point={hit is not null}, held={held}, target={target}, released={!_dragging}";
     }
 
-    internal IEnumerable<Window> Overlays => new Window[] { _bar, _menu, _about, _skip }.Where(w => w.IsVisible);
+    internal IEnumerable<Window> Overlays => new Window[] { _bar, _menu, _about, _details, _skip }.Where(w => w.IsVisible);
 }
