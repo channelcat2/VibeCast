@@ -26,7 +26,7 @@ Below that, "Recommended for you" suggests films and series from your Plex libra
 
 **Discover** rows run on down the home page, under what you are watching: films and series that are trending, new, coming soon and most watchlisted, from Plex's own catalog online, and "More like what you watch" from what you watched in Plex lately. They load once the page is up and are drawn only as you reach them. It needs only your Plex sign-in. Down in the rows, the top of the page says what the title in focus is, how it is rated and what it is about. A title's page, the same from Discover and from Search, has its IMDb, Rotten Tomatoes and TMDB scores, what critics say, who made it and who is in it, a line for parents, where to watch, rent or buy it, threads about it on Reddit when Reddit's public archive answers, **Watch in Plex** if it is in your Plex, its trailer, and your Plex watchlist. With Reelhound, home also shows what is downloading and what came into Plex in the last week.
 
-To download titles too, connect [Reelhound](https://github.com/channelcat2/overseerr-discord-bot), a Discord bot for Overseerr: choose **Connect Reelhound** at the end of the home page, or **Settings > Apps > Reelhound**. Type the 12-digit code that `/pair` shows in Discord. VibeCast looks for the bot beside your Plex server, on your network and through a VPN, and the last digits of the code, which come from the bot's certificate, tell it which one is yours. Away from home it works when the bot's owner allowed that (see Reelhound's README). The home page then has a Downloading row, and a title's page offers Download, better copies and missing episodes.
+To download titles too, add the **Reelhound** plugin under **Settings > Plugins** and connect [Reelhound](https://github.com/channelcat2/overseerr-discord-bot), a Discord bot for Overseerr: choose **Connect Reelhound** at the end of the home page, or **Settings > Reelhound**. Type the 12-digit code that `/pair` shows in Discord. VibeCast looks for the bot beside your Plex server, on your network and through a VPN, and the last digits of the code, which come from the bot's certificate, tell it which one is yours. Away from home it works when the bot's owner allowed that (see Reelhound's README). The home page then has a Downloading row, and a title's page offers Download, better copies and missing episodes.
 
 Moving through the menus makes quiet sounds. They stay silent during films, and **Settings > Menu sounds** turns them off.
 
@@ -168,6 +168,18 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 - **Dolby Atmos**: set "Dolby Atmos and surround" to "Send to receiver" and pick the HDMI output. Atmos in Dolby Digital Plus (streaming-style files) is supported by VLC. Atmos in TrueHD (Blu-ray rips) has an [open VLC issue](https://code.videolan.org/videolan/vlc/-/issues/25293) and may not work on every setup.
 - **Smooth motion**: "Match refresh rate" switches the screen to a multiple of the film's frame rate. A 120 Hz screen already fits film (24 or 23.976 fps) and 30 and 60 fps video, and is left alone.
 
+## Plugins
+
+**Settings > Plugins** adds more to VibeCast, turns it off again, or removes it. What a plugin needs comes along with it.
+
+| Plugin | What it does |
+| --- | --- |
+| [Retro games](https://github.com/channelcat2/VibeCast-plugin-retro) | Plays your Super Nintendo games, with their boxes, descriptions, places to save to and any controller |
+| [Video filters](https://github.com/channelcat2/VibeCast-plugin-filters) | Changes how films and games look: a picture tube with real phosphors, video tape, film grain and more. Choose **Filter** in the menu of a film |
+| [Reelhound](https://github.com/channelcat2/VibeCast-plugin-reelhound) | Downloads films and series into Plex |
+
+Each has its own repository. VibeCast only adds the exact files listed in [plugins/registry.json](plugins/registry.json). [docs/plugins.md](docs/plugins.md) says how to make one.
+
 ## How it is built
 
 - `src/VibeCast.Core`: the Plex client (sign-in, server discovery, browsing, progress). No interface code.
@@ -175,6 +187,7 @@ The built-in browser is Edge itself, with the same hardware copy protection (Pla
 - `src/VibeCast/Updates.cs`: finds, downloads and hands over new versions. `UpdateNotice` is the card that offers them.
 - `src/VibeCast.RemoteHelper`: the optional service that reads the button presses Windows drops. `Trace` listens to the Bluetooth driver, `Packets` picks out the remote, `Server` talks to VibeCast, `Launch` starts it when Home is pressed, `Wake` lets the remote wake the PC, `Keep` is what it remembers, and `Setup` installs and removes it.
 - `src/VibeCast.Updating`: the progress screen during an update, a small program of its own, because VibeCast is being replaced meanwhile. `Curtain.cs` opens and closes it.
+- `src/VibeCast.Sdk`: what plugins are made against, and the parts of the interface they share with VibeCast. `PluginManager` adds and starts them, and `FilmFilter` draws their filters on films.
 - `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server.
 - `tools/DemoServer`: runs that stand-in so the app can be tried without Plex. Make its artwork and film with `tools/make_demo_media.py`.
 - `tools/make_icon.py`: draws the app's icon.

@@ -29,9 +29,6 @@ public abstract class VideoFilter
     /// <param name="device">An ID3D11Device of feature level 11.0 or higher. The filter adds its own reference if it keeps it.</param>
     public abstract IFilterPass Create(nint device);
 
-    /// <summary>The same look for videos on websites, as a fragment shader of WebGL 2 for services without copy protection. See docs/plugins.md. Null when it has none.</summary>
-    public virtual string? WebShader => null;
-
     /// <summary>The value of every setting: the filter's own, then the preset's, then what the person changed.</summary>
     public Dictionary<string, double> Values(FilterChoice choice)
     {

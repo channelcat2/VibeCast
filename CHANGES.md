@@ -3,6 +3,11 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Plugins: add more to VibeCast under Settings > Plugins, and turn each one on or off
+- Retro games, a plugin: play your Super Nintendo games with any controller, with boxes, descriptions, saved places and settings for each game
+- Video filters, a plugin: watch films as on an old picture tube, a video tape, with film grain and more, under Filter in the film's menu
+- Downloading with Reelhound is a plugin now. If you were connected, it adds itself and stays connected
+- The line of apps in the menu slides along when there are many, instead of squeezing them
 
 ## 0.1.68
 - Chromecast remote: Home opens VibeCast when it's closed, once you update the helper in Settings > Remotes
