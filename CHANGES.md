@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.65
 - Crunchyroll episodes start sooner: the copy protection gets ready while the picture zooms, instead of after the page has loaded
 - Choosing a Crunchyroll episode after a few minutes on its screen is no longer twice as slow
 - Title pages from Discover and Search have a Trailer button: it plays the trailer, and Back comes back to the page
