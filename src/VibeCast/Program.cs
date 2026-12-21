@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using Velopack;
 
 namespace VibeCast;
@@ -19,6 +20,7 @@ public static class Program
         {
             if (Updates.ApplyAtStart(() => MainWindow.StartArea(Settings.Load(), size), false)) return;
             var w = new MainWindow(size) { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+            w.SourceInitialized += (_, _) => FirstDesktop.Prepare(new WindowInteropHelper(w).Handle);
             w.Loaded += (_, _) => Dev.Run(w);
             app.Run(w);
             return;

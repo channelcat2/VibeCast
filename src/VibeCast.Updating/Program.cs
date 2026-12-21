@@ -67,9 +67,20 @@ internal sealed class Curtain : Form
 
     protected override bool ShowWithoutActivation => !_front;
 
+#if DEBUG
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        FirstDesktop.Prepare(Handle);
+    }
+#endif
+
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+#if DEBUG
+        FirstDesktop.Settle(Handle);
+#endif
         Bounds = _area; // Again, because moving to another screen can rescale it.
         _back = Light(ClientSize);
         if (_front) { Activate(); Cursor.Hide(); }

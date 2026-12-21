@@ -48,7 +48,11 @@ internal static class Dev
 
     public static async void Run(MainWindow w)
     {
+        // Loaded comes just before Windows shows the window, and it can only be moved after that.
+        await w.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        var desktop = FirstDesktop.Settle(new WindowInteropHelper(w).Handle);
         if (Environment.GetEnvironmentVariable("VIBECAST_SCRIPT") is not { } script) return;
+        Out(desktop);
         var started = Process.GetCurrentProcess().StartTime;
         Out($"window shown after {(DateTime.Now - started).TotalMilliseconds:0} ms");
         try
@@ -72,6 +76,7 @@ internal static class Dev
                         // realmouse:0.5,0.4 moves the real pointer, only when nobody is using the PC. It goes back at the end. realmouse alone says what Windows shows.
                         if (arg != "")
                         {
+                            if (!FirstDesktop.InUse(new WindowInteropHelper(w).Handle)) { Out("realmouse skipped, on another desktop"); break; }
                             var touched = new LastInput { Size = 8 };
                             GetLastInputInfo(ref touched);
                             if (((uint)Environment.TickCount - touched.Time) / 1000 is < 180 and var s) { Out($"realmouse skipped, PC idle for {s} s"); break; }
@@ -175,13 +180,22 @@ internal static class Dev
                         var hdr = Displays.GetHdr(d.Device);
                         Out($"{d} hdr={hdr} {Displays.CurrentHz(d.Device)} Hz, same-state set ok={Displays.SetHdr(d.Device, hdr.On)}, after={Displays.GetHdr(d.Device)}");
                         break;
+                    case "front":
+                        // Asks for the front with the right to it, as after somebody pressed something. A check must be refused.
+                        var refused = FirstDesktop.Refused;
+                        Program.LightScreen();
+                        w.Activate();
+                        await Task.Delay(500);
+                        Out($"front {GetForegroundWindow() == new WindowInteropHelper(w).Handle}, refused {FirstDesktop.Refused - refused}, {FirstDesktop.Refused} in all");
+                        break;
                     case "appcommand": SendMessageW(new WindowInteropHelper(w).Handle, 0x319, 0, int.Parse(arg) << 16); await Task.Delay(60); break;
                     case "key":
                         // Real key presses go to whatever has the keyboard, so only when nobody is using the PC.
                         var idle = new LastInput { Size = 8 };
                         GetLastInputInfo(ref idle);
                         var seconds = ((uint)Environment.TickCount - idle.Time) / 1000;
-                        if (!w.IsActive && seconds > 180) { w.Activate(); await Task.Delay(300); }
+                        if (!FirstDesktop.InUse(new WindowInteropHelper(w).Handle)) { Out($"key {arg} skipped, on another desktop"); break; }
+                        if (!w.IsActive && seconds > 180) { FirstDesktop.MayActivate = true; w.Activate(); await Task.Delay(300); FirstDesktop.MayActivate = false; }
                         if (GetForegroundWindow() != new WindowInteropHelper(w).Handle) { Out($"key {arg} skipped, PC idle for {seconds} s"); break; }
                         var vk = Convert.ToByte(arg, 16);
                         keybd_event(vk, 0, 1, 0);
