@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- YouTube: when a video ends it stays on screen beside Up next, instead of sliding up out of sight
 
 ## 0.1.67
 - Apple TV is on the home page beside the other apps: its rows as large pictures, opened and played with the remote
