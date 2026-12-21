@@ -142,6 +142,8 @@
   const own = 'html[vibecast-watch] #movie_player:not(.ad-showing):is(.ytp-fullscreen, :popover-open)';
   below.replaceSync(`
     ${own} :is(.ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-fullscreen-grid, .ytp-pause-overlay, .ytp-bezel-text-wrapper, .ytp-bezel, .ytp-seek-overlay, .ytp-ce-element, .ytp-cards-teaser, .ytp-cards-button, .ytp-tooltip, .ytp-iv-player-content, .html5-endscreen, .ytp-autonav-endscreen-countdown-overlay, .ytp-suggested-action, .ytp-overlays-container > * > :not(.ytp-paid-content-overlay)) { display: none !important }
+    /* At the end YouTube slides the film up out of sight to bring up its own grid of videos, hidden above. The film stays, beside the panel. */
+    ${own}:is(.ended-mode, .ytp-fullscreen-grid-active) .html5-main-video { top: 50vh !important; translate: 0 -50% }
     ${own} :is(.html5-video-container, .ytp-caption-window-container) { transform-origin: 0 0 !important; transition: transform .35s cubic-bezier(.2, .8, .2, 1) !important }
     html[vibecast-watch="bar"] #movie_player:not(.ad-showing) .ytp-caption-window-container { transform: translateY(-240px) !important }
     html[vibecast-watch="bar"][vibecast-deep] #movie_player:not(.ad-showing) .ytp-caption-window-container { transform: translateY(-560px) !important }
