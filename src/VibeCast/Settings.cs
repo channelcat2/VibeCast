@@ -82,6 +82,9 @@ public sealed class Settings
     public ButtonAction NetflixButton { get; set; } = ButtonAction.Netflix;
     public ButtonAction InputButton { get; set; } = ButtonAction.Apps;
     public ButtonAction PowerButton { get; set; } = ButtonAction.ScreenOff;
+    /// <summary>What a Bluetooth remote does while VibeCast is closed. Both need the helper, see <see cref="RemoteHelper"/>.</summary>
+    public bool HomeStarts { get; set; } = true;
+    public bool RemoteWakes { get; set; } = true;
     /// <summary>The microphone of a Bluetooth remote. Off until somebody agrees to the download it needs.</summary>
     public bool VoiceSearch { get; set; }
 

@@ -27,10 +27,28 @@ public sealed class Packets
     private sealed class Remote { public int Id, First, Last; public bool Hidden; public string Label = ""; }
     private string _label = "";
 
-    public Packets(Action<string> say) => _say = say;
+    private readonly Action<KnownRemote>? _learned;
+
+    /// <param name="learned">A remote answered whose address is known, so it can be followed from its first press on, also after a restart.</param>
+    public Packets(Action<string> say, Action<KnownRemote>? learned = null) => (_say, _learned) = (say, learned);
+
+    /// <summary>A remote that answered before this program started.</summary>
+    public void Remember(KnownRemote r) => _known[r.Address] = new Remote { Id = ++_count, First = r.First, Last = r.Last, Label = r.Label };
+
+    /// <summary>The remote was removed from this PC.</summary>
+    public void Drop(string label)
+    {
+        foreach (var address in _known.Where(k => k.Value.Label == label).Select(k => k.Key).ToList()) _known.Remove(address);
+        foreach (var connection in _remotes.Where(r => r.Value.Label == label).Select(r => r.Key).ToList()) Lose(connection);
+    }
+
+    /// <summary>Whether a line this said is a press of Home: its number among the remote's buttons, or its usage in the HID tables.</summary>
+    public static bool IsHome(string line) => line.Split(' ') is { Length: 3 } w && w[0] == "button"
+        && (w[2].StartsWith("0A") && w[2].Substring(2).All(c => c == '0') || w[2] is "2302" or "230200");
+
 
     /// <summary>VibeCast is about to greet a remote whose buttons are in this range of attributes. The answer tells which connection it has.</summary>
-    /// <param name="label">VibeCast's name for the remote. It is only said back, and never decides what is followed.</param>
+    /// <param name="label">VibeCast's name for the remote. It is said back, and tells the address of one that was connected already. Only a remote that answers is followed.</param>
     public void Expect(int first, int last, long now, string label = "") => (_first, _last, _asked, _label) = (first, last, now, label);
 
     /// <summary>The remotes that are followed now, for a VibeCast that has just started and would have to greet them again.</summary>
@@ -58,7 +76,7 @@ public sealed class Packets
         {
             var connection = Number(d, 4);
             Lose(connection);
-            var address = _addresses[connection] = BitConverter.ToString(d, 7, 7);
+            var address = _addresses[connection] = string.Concat(d.Skip(8).Take(6).Reverse().Select(b => b.ToString("x2"))); // Written like VibeCast's names for remotes.
             // Back from its sleep. The press that woke it comes right after this, too soon for another greeting.
             if (_known.TryGetValue(address, out var remote)) Follow(connection, remote);
         }
@@ -116,10 +134,15 @@ public sealed class Packets
         if (now - _asked > PatienceMs || here < length || length < 9 || attribute >= _first && attribute <= _last) return;
         if (d[11] != 0x0B || !(d[12] == 1 && d[13] == 0 || d[12] == 0 && d[13] == 4)) return;
         _asked = now - PatienceMs - 1;
-        _addresses.TryGetValue(connection, out var at);
+        // It may have been connected before this listened. VibeCast's name for it is its address then.
+        if (!_addresses.TryGetValue(connection, out var at) && Keep.IsLabel(_label)) at = _label;
         if ((at is null || !_known.TryGetValue(at, out var known)) && !_remotes.TryGetValue(connection, out known)) known = new Remote { Id = ++_count };
         (known.First, known.Last, known.Label) = (_first, _last, _label);
-        if (at is not null) _known[at] = known;
+        if (at is not null)
+        {
+            _known[at] = known;
+            _learned?.Invoke(new KnownRemote { Address = at, First = _first, Last = _last, Label = _label });
+        }
         if (_remotes.ContainsKey(connection)) { _say(Found(connection, known)); return; } // Whoever asked may not know yet.
         Follow(connection, known);
         foreach (var k in _kept.Where(k => k.Connection == connection && now - k.At <= KeepMs)) Press(connection, k.Value);

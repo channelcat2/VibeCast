@@ -74,6 +74,17 @@ public sealed class RemotesScreen : Screen
             yield return Choice("Netflix button", MenuIcons.Film, () => s.NetflixButton, v => s.NetflixButton = v);
             yield return Choice("Input button", MenuIcons.Screen, () => s.InputButton, v => s.InputButton = v);
             yield return Choice("Power button", MenuIcons.Exit, () => s.PowerButton, v => s.PowerButton = v);
+            yield return MenuItem.Heading("When VibeCast is closed");
+            yield return new("Home opens VibeCast", () => { s.HomeStarts = !s.HomeStarts; Save(); }, Then.Stay)
+            {
+                Icon = MenuIcons.Home, On = () => s.HomeStarts, Value = NeedsHelper,
+                Help = "Press Home on the remote and VibeCast starts. The helper listens for the remote while VibeCast is closed, and passes nothing on but this. " + HelperFirst,
+            };
+            yield return new(Waking, () => { s.RemoteWakes = !s.RemoteWakes; Save(); }, Then.Stay)
+            {
+                Icon = MenuIcons.Remote, On = () => s.RemoteWakes, Value = NeedsHelper,
+                Help = "Any button wakes the PC from sleep, if its Bluetooth adapter has power then. It can't wake a PC that is shut down or hibernating. " + HelperFirst,
+            };
             yield return MenuItem.Heading("Microphone");
             yield return new("Voice search", () => SetVoice(!s.VoiceSearch), Then.Stay)
             {
@@ -115,6 +126,8 @@ public sealed class RemotesScreen : Screen
 
     // ---- The helper ----
 
+    private const string Waking = "Remote wakes the PC", HelperFirst = "It works once “Make every button work” is on and up to date.";
+    private string NeedsHelper() => !Helper.Installed ? "Needs the helper" : Helper.Old ? "Update the helper" : "";
     private const string AllButtons = "Make every button work";
     private RemoteHelper Helper => _shell.Remotes.Helper;
     private const string Replug = "Unplug the PC's Bluetooth adapter and plug it back in. If it is built in, restart the PC.";
@@ -122,8 +135,8 @@ public sealed class RemotesScreen : Screen
     private string AboutHelper() => !Helper.Installed
         ? "Windows throws away the button presses of many Chromecast remotes, while the microphone works. A small helper can read them. Only turn it on if your buttons do nothing.\n\n"
             + "It adds a Windows service and makes Windows show the content of Bluetooth messages in its internal log. While it is on, other programs that run as administrator could read along, "
-            + "also what you type on a Bluetooth keyboard. VibeCast only uses the remote's presses and saves nothing. The helper stops listening two minutes after VibeCast closes. Turning it off undoes all of it."
-        : Helper.Old ? "A better helper came with this version of VibeCast. It keeps the press that wakes the remote, and the buttons work at once after an update. Press OK to replace the old one. Windows asks for your permission."
+            + "also what you type on a Bluetooth keyboard. VibeCast only uses the remote's presses and saves nothing. It also opens VibeCast when you press Home, and lets the remote wake the PC. For that it goes on listening while VibeCast is closed, unless you turn “Home opens VibeCast” off. Turning the helper off undoes all of it."
+        : Helper.Old ? "A better helper came with this version of VibeCast. With it, Home opens VibeCast when it is closed, and the remote can wake the PC from sleep. For that it goes on listening for the remote while VibeCast is closed. Press OK to replace the old one. Windows asks for your permission."
         : Helper.NeedsRestart ? Replug + " Windows then starts to show the presses. After that, try the buttons."
         : "The helper reads the presses that Windows throws away. Press OK to turn it off.";
 
@@ -283,11 +296,12 @@ public sealed class RemotesScreen : Screen
             return;
         }
         if (_list.Selected is not { } item) return;
-        Tell(item.Label, item.Label.StartsWith("TV remote") ? item.Help + " " + _shell.CecStatus : item.Label == AllButtons ? AboutHelper() : item.Help ?? "");
+        Tell(item.Label, item.Label.StartsWith("TV remote") ? item.Help + " " + _shell.CecStatus : item.Label == AllButtons ? AboutHelper()
+            : item.Label == Waking && Helper.Wakers == 0 ? "Windows says that this remote can't wake this PC. Another Bluetooth adapter may be able to." : item.Help ?? "");
         _drawing.Show(item.Label switch
         {
             "YouTube button" => [RemoteButton.YouTube], "Netflix button" => [RemoteButton.Netflix], "Input button" => [RemoteButton.Input], "Power button" => [RemoteButton.Power],
-            "Voice search" => [RemoteButton.Voice], _ => [],
+            "Voice search" => [RemoteButton.Voice], "Home opens VibeCast" => [RemoteButton.Home], _ => [],
         });
     }
 

@@ -56,6 +56,11 @@ public sealed class RemoteActions
         Release();
         Pointer.Hide();
         if (_dark) { WakeScreen(); return; }
+        if (_window.ScreenOff && !Scripted)
+        {
+            Program.LightScreen();
+            if (b != RemoteButton.Home) return; // Nobody can see yet what it would do.
+        }
         if (trying || windowsToo || b == RemoteButton.Voice) return;
         SetThreadExecutionState(3); // Windows does not count these as input, and would turn the screen off.
         if (Volume(b) is { } key) { Turn(b, key); Hold(b, RepeatAfterMs); return; }
@@ -139,8 +144,7 @@ public sealed class RemoteActions
     private void WakeScreen()
     {
         _dark = false;
-        mouse_event(1, 1, 0, 0, 0); // Only real input lights a screen.
-        mouse_event(1, -1, 0, 0, 0);
+        Program.LightScreen(); // Only real input lights a screen.
     }
 
     private bool ForReceiver(RemoteButton b) => Volume(b) is not null && _window.Receivers.TakesVolume;
@@ -169,7 +173,6 @@ public sealed class RemoteActions
 
     [DllImport("kernel32")] private static extern uint SetThreadExecutionState(uint flags);
     [DllImport("user32")] private static extern void keybd_event(byte key, byte scan, uint flags, nint extra);
-    [DllImport("user32")] private static extern void mouse_event(uint flags, int x, int y, uint data, nint extra);
     [DllImport("user32")] private static extern bool PostMessageW(nint window, uint message, nint w, nint l);
     [DllImport("powrprof")] private static extern bool SetSuspendState(bool hibernate, bool force, bool noWake);
 }

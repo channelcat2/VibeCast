@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\VibeCast.RemoteHelper\Packets.cs" LinkBase="RemoteHelper" />
+    <Compile Include="..\..\src\VibeCast.RemoteHelper\Keep.cs" LinkBase="RemoteHelper" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />

@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Chromecast remote: Home opens VibeCast when it's closed. Choose Settings > Remotes > Make every button work once, to replace the helper
+- Chromecast remote: any button can wake the PC from sleep, if its Bluetooth adapter supports that. Both can be turned off under Settings > Remotes
+- Chromecast remote: a press lights the screen when Windows has turned it off
 - YouTube: when a video ends it stays on screen beside Up next, instead of sliding up out of sight
 
 ## 0.1.67

@@ -264,6 +264,7 @@ public sealed partial class Remotes
             var device = await DeviceInformation.CreateFromIdAsync(remote.Id, [], DeviceInformationKind.AssociationEndpoint);
             var result = await device.Pairing.UnpairAsync();
             if (result.Status is not (DeviceUnpairingResultStatus.Unpaired or DeviceUnpairingResultStatus.AlreadyUnpaired)) return false;
+            Helper.Forget(remote.Address.ToString("x12"));
             Remove(remote.Id);
             return true;
         }
@@ -416,6 +417,7 @@ public sealed partial class Remotes
             if (held is { } old) Button?.Invoke(old, false, false);
             if ((held = b) is { } now) Button?.Invoke(now, true, false);
         };
+        Helper.Set(true, true);
         Helper.Connect();
     }
     internal string Heard2 = "";

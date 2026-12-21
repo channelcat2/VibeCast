@@ -215,7 +215,11 @@ public sealed class MainWindow : Window, IShell
             if (_devSize is null) // A scripted check must not switch the TV over, or take somebody's remote.
             {
                 _cec.Refresh(Settings.CecInput);
+                _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes);
                 _remotes.Start(Handle);
+                var screen = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47"); // Whether the display is on.
+                RegisterPowerSettingNotification(Handle, ref screen, 0);
+                if (Program.FromRemote) ComeForward(true);
                 if (Settings.VoiceSearch) Speech.Fetch();
             }
             Receivers.Start();
@@ -1107,7 +1111,7 @@ public sealed class MainWindow : Window, IShell
         static string Domain(string host) => string.Join('.', host.ToLowerInvariant().Split('.').TakeLast(2));
     }
 
-    public void SettingsChanged() { HoldVolumeKeys(); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
+    public void SettingsChanged() { HoldVolumeKeys(); _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
 
     public List<(string Id, string Name)> AudioDevices()
     {
@@ -1516,6 +1520,7 @@ public sealed class MainWindow : Window, IShell
         if (msg == 0xFF) { _remotes.OnInput(l); return 0; }
         if (msg == 0x219) _remotes.DevicesChanged();
         if (msg == 0x219 || (msg == 0x218 && w == 0x12)) { if (_devSize is null && !_closing) _cec.Refresh(Settings.CecInput, 2000); }
+        if (msg == 0x218 && w == 0x8013 && Marshal.ReadInt32(l, 16) == 4) ScreenOff = Marshal.ReadInt32(l, 20) == 0;
         if (_volumeKeys.OnMessage(msg, w, l)) { handled = true; return 1; }
         if (msg != 0x319) return 0;
         // Media and TV remote buttons, whatever device they come from.
@@ -1533,6 +1538,10 @@ public sealed class MainWindow : Window, IShell
         Dispatch(n);
         return 1;
     }
+
+    /// <summary>Windows has turned the display off, or it never came on after the PC woke.</summary>
+    public bool ScreenOff { get; private set; }
+    [DllImport("user32")] private static extern nint RegisterPowerSettingNotification(nint window, ref Guid setting, uint flags);
 
     private struct Box { public int L, T, R, B; }
     [DllImport("user32")] private static extern bool GetWindowRect(nint hwnd, out Box r);

@@ -15,13 +15,14 @@ namespace VibeCast;
 /// </summary>
 public sealed class RemoteHelper
 {
-    private const int Version = 3; // Older ones work too. 1 loses the press that wakes a remote, and 2 forgets the remote when VibeCast restarts.
+    private const int Version = 4; // Older ones work too. 1 loses the press that wakes a remote, 2 forgets the remote when VibeCast restarts, and 3 cannot start VibeCast or let the remote wake the PC.
     private const string Service = "VibeCastRemote", Pipe = "VibeCast.Remote", Program = "VibeCast.RemoteHelper.exe";
 
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     private CancellationTokenSource? _wanted;
     private NamedPipeClientStream? _pipe;
-    private bool _ready, _old, _labels, _busy;
+    private bool _starts, _wakes;
+    private bool _ready, _old, _labels, _settable, _busy;
     private int _error;
 
     /// <summary>It is on this PC.</summary>
@@ -31,6 +32,8 @@ public sealed class RemoteHelper
     /// <summary>It listens, and can be told about a remote.</summary>
     public bool Ready => _ready;
     public bool Old => _old;
+    /// <summary>How many parts of the remotes can wake the PC as far as Windows knows. Null until the helper has looked.</summary>
+    public int? Wakers { get; private set; }
 
     public string Status => _busy ? "One moment…" : !Installed ? "Off" : NeedsRestart ? "One more step" : _error != 0 ? $"Error {_error}" : _wanted is not null && !_ready ? "Not answering" : _old ? "Update it" : "On";
 
@@ -149,9 +152,10 @@ public sealed class RemoteHelper
         {
             case "helper":
                 var version = words.Length > 1 && int.TryParse(words[1], out var v) ? v : 0;
-                (_old, _labels) = (version < Version, version >= 3);
+                (_old, _labels, _settable) = (version < Version, version >= 3, version >= 4);
                 break;
-            case "ready": (_ready, _error) = (true, 0); break;
+            case "ready": (_ready, _error) = (true, 0); Tell(); break;
+            case "wake": Wakers = words.Length > 1 && int.TryParse(words[1], out var parts) ? parts : null; break;
             case "error": _error = words.Length > 1 && int.TryParse(words[1], out var e) ? e : 1; _pipe?.Dispose(); break; // Tried again in a moment.
             case "hidden": NeedsRestart = true; break;
             case "button" when NeedsRestart: NeedsRestart = false; break;
@@ -170,10 +174,25 @@ public sealed class RemoteHelper
     }
 
     /// <summary>Tells it which attributes have the buttons of the remote that is greeted next. It says the label back with that remote, also to the next VibeCast.</summary>
-    public async Task Expect(int first, int last, string label)
+    public Task Expect(int first, int last, string label) => Send($"remote {first:X4} {last:X4}{(_labels ? " " + label : "")}");
+
+    /// <summary>What it does while VibeCast is closed: start it when Home is pressed, and let the remote wake the PC.</summary>
+    public void Set(bool starts, bool wakes)
+    {
+        if ((starts, wakes) == (_starts, _wakes)) return;
+        (_starts, _wakes) = (starts, wakes);
+        Tell();
+    }
+
+    private void Tell() { if (_settable) _ = Send($"start {(_starts ? 1 : 0)}\nwake {(_wakes ? 1 : 0)}"); }
+
+    /// <summary>The remote was removed from this PC.</summary>
+    public void Forget(string label) { if (_settable) _ = Send("forget " + label); }
+
+    private async Task Send(string line)
     {
         if (_pipe is not { } pipe || !_ready) return;
-        try { await pipe.WriteAsync(Encoding.ASCII.GetBytes($"remote {first:X4} {last:X4}{(_labels ? " " + label : "")}\n")); }
+        try { await pipe.WriteAsync(Encoding.ASCII.GetBytes(line + "\n")); }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { Debug.WriteLine(e.Message); }
     }
 

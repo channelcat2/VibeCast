@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -56,6 +57,8 @@ internal static class Setup
     public static void Remove(bool inside)
     {
         if (!inside) EndService();
+        var keep = new Keep(new Stored());
+        foreach (var id in keep.Changed) Wake.Set(id, false);
         // The settings first: whatever fails after this, Windows hides the packets again.
         using (var own = Registry.LocalMachine.OpenSubKey(Own))
         using (var driver = Registry.LocalMachine.OpenSubKey(Driver, true))
@@ -79,6 +82,18 @@ internal static class Setup
     public static SecurityIdentifier? User => Read("User") is { } sid ? new SecurityIdentifier(sid) : null;
     public static string? Anchor => Read("Anchor");
     private static string? Read(string name) { using var own = Registry.LocalMachine.OpenSubKey(Own); return own?.GetValue(name) as string; }
+
+    /// <summary>In the registry, beside what Windows' settings were.</summary>
+    public sealed class Stored : IStore
+    {
+        public string? Read(string name) => Setup.Read(name);
+        public void Write(string name, string? value)
+        {
+            using var own = Registry.LocalMachine.OpenSubKey(Own, true);
+            if (value is null) own?.DeleteValue(name, false); else own?.SetValue(name, value);
+        }
+        public IEnumerable<string> Names { get { using var own = Registry.LocalMachine.OpenSubKey(Own); return own?.GetValueNames() ?? new string[0]; } }
+    }
 
     private static bool Exists { get { using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + Service); return key is not null; } }
 

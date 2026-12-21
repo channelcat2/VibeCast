@@ -92,6 +92,78 @@ public class RemoteHelperTests
         Assert.Equal(["found 010 1", "found 010 1"], _said);
     }
 
+    [Fact]
+    public void A_remote_it_remembers_is_followed_from_its_first_press_after_a_restart()
+    {
+        var keep = new Keep(new Stored());
+        var before = new Packets(_ => { }, keep.Add);
+        void Told(byte kind, string hex, long now) => before.Read(kind, Convert.FromHexString(hex.Replace("-", "")), now);
+        Told(2, Begun("10-00", "01-02-03-04-05-06"), 800);
+        before.Expect(0x3B, 0x48, 900, "0a0b0c0d0e0f");
+        Told(3, Caps, 1000);
+
+        foreach (var r in keep.Remotes) _packets.Remember(r);
+        Got(2, Begun("11-00", "01-02-03-04-05-06"));
+        Got(3, Press.Replace("10-20", "11-20") + "0A");
+        Assert.Equal(["found 011 1 0a0b0c0d0e0f", "button 011 0A"], _said);
+        Assert.True(Packets.IsHome(_said[1]));
+
+        _said.Clear();
+        keep.Forget("0a0b0c0d0e0f");
+        _packets.Drop("0a0b0c0d0e0f");
+        Got(3, Press.Replace("10-20", "11-20") + "0A");
+        Got(2, Begun("11-00", "01-02-03-04-05-06"));
+        Got(3, Press.Replace("10-20", "11-20") + "0A");
+        Assert.Empty(keep.Remotes);
+        Assert.Equal(["lost 011"], _said);
+    }
+
+    [Fact]
+    public void Learns_a_remote_that_was_connected_before_it_listened()
+    {
+        var keep = new Keep(new Stored());
+        var packets = new Packets(_said.Add, keep.Add);
+        void Told(byte kind, string hex) => packets.Read(kind, Convert.FromHexString(hex.Replace("-", "")), 1000);
+        packets.Expect(0x3B, 0x48, 900, "060504030201");
+        Told(3, Caps);
+        Assert.Equal("060504030201", Assert.Single(keep.Remotes).Address);
+        Told(2, Ended);
+        Told(2, Begun("11-00", "01-02-03-04-05-06"));
+        Told(3, Press.Replace("10-20", "11-20") + "0A");
+        Assert.Equal("button 011 0A", _said[^1]);
+    }
+
+    [Theory]
+    [InlineData("button 010 0A", true)]
+    [InlineData("button 010 0A00000000000000", true)]
+    [InlineData("button 010 2302", true)]
+    [InlineData("button 010 00", false)]
+    [InlineData("button 010 0B", false)]
+    [InlineData("button 010 2402", false)]
+    [InlineData("found 00A 1", false)]
+    public void Knows_the_Home_button(string line, bool home) => Assert.Equal(home, Packets.IsHome(line));
+
+    [Fact]
+    public void Remembers_only_a_whole_address()
+    {
+        var keep = new Keep(new Stored());
+        keep.Add(new KnownRemote { Address = "00-01", First = 1, Last = 2, Label = "0" }); // Would let every device wake the PC.
+        Assert.Empty(keep.Remotes);
+        keep.AddChanged(@"USB\ROOT_HUB30\5&1");
+        Assert.Equal([@"USB\ROOT_HUB30\5&1"], keep.Changed);
+        Assert.False(keep.Starts);
+        keep.Starts = true;
+        Assert.True(keep.Starts);
+    }
+
+    private sealed class Stored : IStore
+    {
+        private readonly Dictionary<string, string> _all = [];
+        public string? Read(string name) => _all.GetValueOrDefault(name);
+        public void Write(string name, string? value) { if (value is null) _all.Remove(name); else _all[name] = value; }
+        public IEnumerable<string> Names => [.. _all.Keys];
+    }
+
     private const string Ended = "05-04-00-10-00-08";
     private static string Begun(string connection, string address) => $"3E-13-01-00-{connection}-00-00-{address}-18-00-00-00-48-00-00";
 

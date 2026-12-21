@@ -25,10 +25,22 @@ public static class Program
         }
 #endif
         using var single = new Mutex(true, "VibeCast.SingleInstance", out var first);
+        if (FromRemote) LightScreen();
         if (!first) { ShowOther(); return; }
         var settings = Settings.Load();
         if (Updates.ApplyAtStart(() => MainWindow.StartArea(settings, null), settings.Fullscreen)) return;
         app.Run(new MainWindow());
+    }
+
+    /// <summary>The Home button of a remote started this, by way of the helper.</summary>
+    public static bool FromRemote { get; } = Environment.GetCommandLineArgs().Contains("--from-remote");
+
+    /// <summary>Counts as somebody using the PC. That lights a dark screen, keeps a PC that just woke from going back to sleep, and lets this program come to the front.</summary>
+    public static void LightScreen()
+    {
+        mouse_event(1, 1, 0, 0, 0);
+        mouse_event(1, -1, 0, 0, 0);
+        SetThreadExecutionState(3);
     }
 
     /// <summary>Started twice: brings the one that is already open to the front.</summary>
@@ -61,6 +73,8 @@ public static class Program
     }
 
     [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int MessageBoxW(nint owner, string text, string title, uint type);
+    [DllImport("user32")] private static extern void mouse_event(uint flags, int x, int y, uint data, nint extra);
+    [DllImport("kernel32")] private static extern uint SetThreadExecutionState(uint flags);
     [DllImport("user32")] private static extern bool IsIconic(nint hwnd);
     [DllImport("user32")] private static extern bool ShowWindow(nint hwnd, int how);
     [DllImport("user32")] private static extern bool SetForegroundWindow(nint hwnd);
