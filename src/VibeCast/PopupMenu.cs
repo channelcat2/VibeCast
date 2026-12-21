@@ -411,7 +411,7 @@ public sealed class PopupMenu
     /// <summary>The apps, one press away from any menu.</summary>
     private sealed class AppStrip : StackPanel
     {
-        private const double Gap = 10, TileHigh = 74;
+        private const double Gap = 10, TileHigh = 74, Least = 62, Room = 8;
         public const double High = TileHigh + 12 + 34 + 12;
         private readonly IReadOnlyList<MenuApp> _all;
         private readonly Action<MenuItem> _choose;
@@ -420,6 +420,8 @@ public sealed class PopupMenu
         private readonly int _current;
         private int _index;
         private bool _active;
+        private readonly TranslateTransform _slide = new();
+        private readonly double _wide, _tile;
         public event Action? Pointed;
 
         public AppStrip(IReadOnlyList<MenuApp> apps, double width, Action<MenuItem> choose)
@@ -427,7 +429,9 @@ public sealed class PopupMenu
             (_all, _choose) = (apps, choose);
             Height = High;
             for (var i = 0; i < apps.Count; i++) if (apps[i].Current) _index = _current = i;
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 6) };
+            // With many apps the strip slides, instead of making them ever thinner.
+            (_wide, _tile) = (width, Math.Max(Least, (width - Gap * (apps.Count - 1)) / apps.Count));
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(Room, 6, Room, 6), RenderTransform = _slide };
             for (var i = 0; i < apps.Count; i++)
             {
                 var (index, app) = (i, apps[i]);
@@ -435,7 +439,7 @@ public sealed class PopupMenu
                 (mark.HorizontalAlignment, mark.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
                 var tile = new Border
                 {
-                    Width = (width - Gap * (apps.Count - 1)) / apps.Count, Height = TileHigh, CornerRadius = new CornerRadius(16), Background = app.Fill, BorderThickness = new Thickness(3),
+                    Width = _tile, Height = TileHigh, CornerRadius = new CornerRadius(16), Background = app.Fill, BorderThickness = new Thickness(3),
                     Margin = new Thickness(0, 0, i < apps.Count - 1 ? Gap : 0, 0), Cursor = Cursors.Hand, RenderTransformOrigin = new Point(0.5, 0.5),
                     RenderTransform = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } }, Child = mark,
                 };
@@ -450,7 +454,8 @@ public sealed class PopupMenu
                 _tiles.Add(tile);
                 line.Children.Add(tile);
             }
-            Children.Add(line);
+            var view = new Canvas { Width = width + 2 * Room, Height = TileHigh + 12, Margin = new Thickness(-Room, 0, -Room, 0), ClipToBounds = true, Children = { line } };
+            Children.Add(view);
             Children.Add(_name.Margin(10, 0, 0, 0));
             Paint();
         }
@@ -494,6 +499,8 @@ public sealed class PopupMenu
                 tile.Child.Opacity = on || _all[i].Current ? 1 : 0.7;
                 Panel.SetZIndex(tile, on ? 1 : 0);
             }
+            var full = _tiles.Count * (_tile + Gap) - Gap;
+            Ui.Animate(_slide, TranslateTransform.XProperty, -Math.Clamp(_index * (_tile + Gap) - (_wide - _tile) / 2, 0, Math.Max(0, full - _wide)), 220);
             _name.Text = !_active ? "Open another app" : _all[_index].Current ? $"{_all[_index].Name}, open now" : _all[_index].Name;
             _name.Foreground = _active ? Ui.Text : Ui.Dim;
         }
