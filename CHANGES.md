@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- YouTube and the other apps play again after Netflix: leaving Netflix closes its 4K player, which blocked later films
 - YouTube: Recommended on the home page is your whole YouTube home feed and keeps going, instead of stopping at 12
 - YouTube: Mixes YouTube recommends are back in Recommended, and play as the whole mix
 - YouTube: the topic rows (Music, Gaming and the rest) and the Recommended row under the player keep loading more, with no limit

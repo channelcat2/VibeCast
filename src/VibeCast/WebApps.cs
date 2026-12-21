@@ -511,7 +511,26 @@ public sealed class WebHost : Grid
         var size = RenderSize;
         if (App is null && await Capture(view) is { } packed && App is null && size == RenderSize) _pictures[id] = (packed, size);
         if (App is null) Visibility = Visibility.Collapsed;
-        if (App?.Id != id) Suspend(view);
+        if (App?.Id != id) Retire(view, id);
+    }
+
+    /// <summary>
+    /// Puts a page to sleep. If it played a protected 4K film, its player lives on while the page sleeps and keeps every
+    /// later film, in any service, from starting, so then the page is closed and the player ended. It reopens at its home.
+    /// </summary>
+    private async void Retire(WebView2 view, string id)
+    {
+        try
+        {
+            var since = DateTime.Now;
+            Suspend(view);
+            var players = await Task.Run(() => ProtectedPlayers.Before(since));
+            if (players.Count == 0 || App?.Id == id || _views.GetValueOrDefault(id) != view) return;
+            Remove(id);
+            await Task.Delay(2000); // Closing the page usually ends its player.
+            await Task.Run(() => ProtectedPlayers.End(players));
+        }
+        catch (Exception e) { Debug.WriteLine(e); }
     }
 
     private void EndDirect()
@@ -526,7 +545,7 @@ public sealed class WebHost : Grid
         EndDirect();
         // A page that has not drawn yet cannot be put to sleep, so one left while loading is closed.
         if (_aside && !HasDrawn(App!) && v.CoreWebView2 is not null) Discard(v);
-        else Suspend(v);
+        else Retire(v, App!.Id);
     }
 
     private static async void Suspend(WebView2 view)
