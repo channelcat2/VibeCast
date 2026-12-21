@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- YouTube: Recommended on the home page keeps going as you move right, straight from your YouTube home feed, instead of stopping after 12
+- YouTube: Mixes YouTube recommends are back in Recommended, and play as the whole mix
+- YouTube: the topic rows (Music, Gaming and the rest) and the Recommended row under the player keep loading more, with no limit
 
 ## 0.1.66
 - Netflix, Crunchyroll, Twitch and more get YouTube's timeline and round buttons: Up shows the timeline, Down the buttons

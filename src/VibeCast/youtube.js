@@ -36,6 +36,7 @@
 
   function fromLockup(v) {
     const m = v.metadata?.lockupMetadataViewModel;
+    if (v.contentType === 'LOCKUP_CONTENT_TYPE_PLAYLIST' && m) return fromMix(v, m);
     if (v.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO' || !m) return;
     const lines = (m.metadata?.contentMetadataViewModel?.metadataRows || []).map(r => (r.metadataParts || []).map(p => text(p.text)).filter(Boolean)).filter(r => r.length);
     const length = find(v.contentImage, 'thumbnailBadgeViewModel')?.text || '';
@@ -44,6 +45,18 @@
       length, live: !!length && !/\d/.test(length), seen: find(v.contentImage, 'startPercent') || 0,
     };
   }
+  /** A mix or playlist that YouTube recommends: it opens at its first video and plays on from there, as on the site. */
+  function fromMix(v, m) {
+    const w = find(v.rendererContext?.commandContext, 'watchEndpoint') || find(v.itemPlayback, 'watchEndpoint');
+    if (!w?.videoId || !w.playlistId) return;
+    const lines = (m.metadata?.contentMetadataViewModel?.metadataRows || []).map(r => (r.metadataParts || []).map(p => text(p.text)).filter(Boolean)).filter(r => r.length);
+    return {
+      id: w.videoId, list: w.playlistId, title: text(m.title), about: lines.flat().join(' · '), image: find(v.contentImage, 'thumbnailViewModel')?.image?.sources?.at(-1)?.url,
+      length: find(v.contentImage, 'thumbnailBadgeViewModel')?.text || 'Mix', live: false, seen: 0,
+    };
+  }
+  /** What tells two entries apart: a mix starts at a video that may also be recommended alone. */
+  const keyOf = v => v.list || v.id;
   function fromRenderer(v) {
     if (!v.videoId || v.upcomingEventData) return;
     const live = JSON.stringify(v.badges || '').includes('LIVE_NOW');
@@ -69,7 +82,7 @@
         if (/^continuationItem(Renderer|ViewModel)$/.test(k)) { more = tokenOf(v) || more; continue; }
         const video = k === 'lockupViewModel' ? fromLockup(v) : /^(video|gridVideo|compactVideo|playlistVideo)Renderer$/.test(k) ? fromRenderer(v) : null;
         if (!video) walk(v);
-        else if (video.id && video.title && !known.has(video.id)) { known.add(video.id); items.push(video); }
+        else if (video.id && video.title && !known.has(keyOf(video))) { known.add(keyOf(video)); items.push(video); }
       }
     })(data);
     return { items, more };
@@ -119,7 +132,7 @@
     if (!r.ok) throw new Error(`YouTube answered ${r.status}`);
     return r.json();
   }
-  const ask = async body => read(await post('search', body));
+  const ask = async body => ({ ...read(await post('search', body)), via: 'search' });
   const search = (query, params = 'EgIQAQ==') => ask({ query, params });
 
   // ---- Where each film was left ----
@@ -177,7 +190,7 @@
   const seenOf = v => places[v.id] ? Math.min(100, places[v.id][0] / places[v.id][1] * 100) : v.seen;
   /** Where a half-watched film goes on. One that was watched to its end starts over. */
   function startOf(v) {
-    if (v.live) return 0;
+    if (v.live || v.list) return 0; // A mix starts at its beginning.
     if (places[v.id]) { const [at, length] = places[v.id]; return length - at > Math.min(30, length * .05) ? at : 0; }
     if (!v.seen || v.seen > 95) return 0;
     return Math.floor(v.length.split(':').reduce((sum, n) => sum * 60 + +n, 0) * v.seen / 100) || 0;
@@ -337,10 +350,12 @@
   }
 
   function fill(r, found) {
-    if (r.state !== 'ready') { r.track.replaceChildren(); r.state = 'ready'; }
-    r.more = found.more;
+    if (r.state !== 'ready') { r.track.replaceChildren(); r.state = 'ready'; r.known = new Set(); }
+    r.more = found.more !== r.asked ? found.more : null; // The same page again would go on forever.
+    r.via = found.via || r.via;
     for (const v of found.items) {
-      if (r.items.some(o => o.id === v.id)) continue;
+      if (r.known.has(keyOf(v))) continue;
+      r.known.add(keyOf(v));
       const i = r.items.length, img = el('img'), pic = el('div', 'pic', img);
       img.decoding = 'async';
       img.onload = () => img.classList.add('in');
@@ -385,16 +400,17 @@
     }
     if (shows) paint(mouse);
   }
-  /** More of a long list, shortly before its last film is reached. Search results come from search, the rest from the site's pages. */
-  async function extend(r) {
-    if (!r?.more || r.index < r.items.length - 6) return;
-    const continuation = r.more;
+  /** More of a long list, shortly before its last film is reached, for as long as YouTube has more. Search results come from search,
+   *  the rest from the site's pages. A page with nothing new in it, such as one of only Shorts, is followed by the next at once. */
+  async function extend(r, tries = 0) {
+    if (!r?.more || r.index < r.items.length - 12) return;
+    const continuation = r.asked = r.more, had = r.items.length;
     r.more = null;
     try {
-      const found = screen === 'search' ? await ask({ continuation }) : read(await post('browse', { continuation }));
-      fill(r, found);
+      fill(r, r.via === 'search' ? await ask({ continuation }) : read(await post('browse', { continuation })));
       if (r.list === rows) paint(mouse);
-    } catch (e) { console.warn('VibeCast', e); }
+      if (r.items.length === had && tries < 3) extend(r, tries + 1);
+    } catch (e) { console.warn('VibeCast', e); r.more = continuation; r.asked = null; } // Tried again on the next move.
   }
 
   /** Puts everything where it belongs. The browser animates what changed, without further work for this script. */
@@ -479,13 +495,13 @@
     } else if (name === 'home') {
       const start = home ? Promise.resolve(home) : page('/');
       home = null;
-      addRow('Recommended', () => start.then(f => ({ items: f.items.slice(0, 12) })));
+      // YouTube's own home feed for this account, which goes on for as long as the person keeps moving right.
+      addRow('Recommended', () => start);
       if (signedIn()) {
         addRow('Continue watching', () => page('/feed/history').then(f => ({ items: f.items.filter(v => v.seen > 3 && v.seen < 92).slice(0, 20) })));
         addRow('Subscriptions', () => page('/feed/subscriptions'));
         addRow('Liked videos', () => page('/playlist?list=LL'));
       }
-      addRow('More for you', () => start.then(f => ({ items: f.items.slice(12) })));
       for (const [title, words, kind] of topics) addRow(title, () => search(words, kind));
     }
     if (name === 'subs') addRows(page('/feed/subscriptions'), 'Subscriptions', 'Earlier', 'Before that', 'Older');
@@ -608,11 +624,12 @@
   // ---- Opening a film, and coming back ----
 
   /** Opens a film's page, without loading the whole site again. */
-  function go(id, from) {
-    const url = `/watch?v=${id}${from ? `&t=${from}s` : ''}`, app = document.querySelector('ytd-app');
+  const watchUrl = (id, from, list) => `/watch?v=${id}${list ? `&list=${encodeURIComponent(list)}` : ''}${from ? `&t=${from}s` : ''}`;
+  function go(id, from, list) {
+    const url = watchUrl(id, from, list), app = document.querySelector('ytd-app');
     if (app?.fire) app.fire('yt-navigate', { endpoint: {
       commandMetadata: { webCommandMetadata: { url, webPageType: 'WEB_PAGE_TYPE_WATCH', rootVe: 3832 } },
-      watchEndpoint: { videoId: id, ...(from && { startTimeSeconds: from }) },
+      watchEndpoint: { videoId: id, ...(list && { playlistId: list }), ...(from && { startTimeSeconds: from }) },
     } });
     else location.assign(url);
   }
@@ -722,14 +739,14 @@
     opened = v;
     began = performance.now();
     const from = playing && !v.live ? Math.ceil(previewAt()) : startOf(v);
-    goal = { url: `/watch?v=${v.id}${from ? `&t=${from}s` : ''}`, image: v.image, tries: 0 };
+    goal = { url: watchUrl(v.id, from, v.list), image: v.image, tries: 0 };
     stage.classList.add('on');
     stage.getBoundingClientRect(); // The zoom starts from the card.
     stage.classList.add('moving');
     all.classList.add('away', 'still');
     stageAt(true);
     // Building the next page keeps the browser busy for a moment, so let the zoom get going first.
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go, 0, v.id, from)));
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go, 0, v.id, from, v.list)));
     // The preview goes on while the player loads, so the film starts behind it. Muted, it catches up before it takes over.
     let was, lead = .2, tries = 0, loud;
     const reveal = () => { clearInterval(waiting); loud?.(); hide(); };

@@ -313,16 +313,16 @@
     }, e => { console.warn('VibeCast', e); picksOf = null; if (current === f) strip.replaceChildren(el('div', 'heading', 'This did not load.')); });
   }
   function addPicks(list) {
-    const known = new Set(picks.map(p => p.n.id));
+    const key = n => n.list || n.id, known = new Set(picks.map(p => key(p.n)));
     for (const n of list) {
-      if (known.has(n.id) || n.id === current?.id || picks.length >= 100) continue;
-      known.add(n.id);
+      if (known.has(key(n)) || (!n.list && n.id === current?.id)) continue; // No limit: the row goes on for as long as YouTube recommends more.
+      known.add(key(n));
       const k = picks.length, pic = el('div', 'thumb', Object.assign(el('img'), { src: n.image || `https://i.ytimg.com/vi/${n.id}/mqdefault.jpg`, decoding: 'async', loading: 'lazy' }));
       if (n.length) pic.append(el('i', '', n.length));
       if (seenOf(n)) { const u = el('u'); u.style.width = seenOf(n) + '%'; pic.append(u); }
       const e = el('div', 'pick', pic, el('b', '', n.title));
       e.style.left = k * pickStep + 'px';
-      e.onclick = () => { hide(); go(n.id, startOf(n)); };
+      e.onclick = () => { hide(); go(n.id, startOf(n), n.list); };
       e.onpointermove = m => { if (m.movementX || m.movementY) { deep = true; pickNext = k; show('bar', 15000); morePicks(); } };
       picks.push({ n, e });
       strip.append(e);
@@ -888,7 +888,7 @@
     if (page) { if (!repeat) chapter(-page); return; } // Channel up goes forward.
     if (mode === 'bar' && deep) {
       // The row of recommended videos: Left and Right move along it, OK plays one, Up goes back to the buttons.
-      if (k === 'Enter') { const p = picks[pickNext]; if (!repeat && p) { hide(); go(p.n.id, startOf(p.n)); } return; }
+      if (k === 'Enter') { const p = picks[pickNext]; if (!repeat && p) { hide(); go(p.n.id, startOf(p.n), p.n.list); } return; }
       if (along < 0) { deep = false; if (pick < 0) pick = 0; }
       pickNext = clamp(pickNext + across, 0, Math.max(0, picks.length - 1));
       morePicks();
