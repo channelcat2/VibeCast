@@ -1,0 +1,264 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace VibeCast;
+
+/// <summary>
+/// Puts a filter on the films that VLC plays. VLC 3 has no way to add one, so this steps in where VLC hands each finished picture
+/// to Windows (IDXGISwapChain.Present), copies it, and lets the filter draw it anew in its place, on the graphics card and without a delay.
+/// Until somebody chooses a filter for the first time nothing of this is in place, and without one every picture passes untouched.
+/// Other windows, the small previews and copy-protected apps never come through here.
+/// </summary>
+internal sealed unsafe class FilmFilter
+{
+    private sealed record Wanted(VideoFilter Filter, IReadOnlyDictionary<string, double> Values);
+
+    private static FilmFilter? s_one;
+    private static delegate* unmanaged[Stdcall]<nint, uint, uint, int> s_present;
+    private static delegate* unmanaged[Stdcall]<nint, uint, uint, nint, int> s_present1;
+
+    private readonly nint _window;
+    private readonly Action<VideoFilter, Exception> _failed;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly Lock _lock = new();
+    private volatile Wanted? _wanted;
+    /// <summary>The film has HDR. On a screen that shows HDR, VLC then draws with the PQ curve.</summary>
+    public volatile bool HdrFilm;
+
+    /// <param name="window">Only what VLC draws in this window is changed.</param>
+    /// <param name="failed">A filter that could not draw. It is off already. Called on VLC's thread.</param>
+    public FilmFilter(nint window, Action<VideoFilter, Exception> failed) => (_window, _failed, s_one) = (window, failed, this);
+
+    /// <summary>Pictures that a filter drew, for checks.</summary>
+    public long Drawn { get; private set; }
+
+    public string Describe() => $"{Drawn} pictures, {_made.Width}x{_made.Height}, format {_made.Format}, {(HdrFilm && _hdrScreen ? "PQ" : "SDR")}, peak {_peak}";
+
+    public void Use(VideoFilter? filter, IReadOnlyDictionary<string, double>? values)
+    {
+        if (filter is not null && s_present is null) Install();
+        _wanted = filter is null || values is null ? null : new(filter, values);
+    }
+
+    /// <summary>The film is over. What was made for its device goes.</summary>
+    public void Rest()
+    {
+        lock (_lock) Drop();
+    }
+
+    // ---- Stepping in ----
+
+    /// <summary>All swap chains of Windows share one table of functions. A short-lived one shows where it is.</summary>
+    private static void Install()
+    {
+        var window = CreateWindowExW(0, "Static", "", 0, 0, 0, 8, 8, -3 /* only for messages */, 0, 0, 0);
+        nint chain = 0, device = 0, context = 0;
+        try
+        {
+            var d = new SwapChainDesc { Width = 8, Height = 8, Format = 28, Samples = 1, Usage = 0x20, Buffers = 2, Window = window, Windowed = 1, Effect = 4 };
+            Check(D3D11CreateDeviceAndSwapChain(0, 1, 0, 0, null, 0, 7, &d, &chain, &device, null, &context));
+            var table = *(nint**)chain;
+            s_present = (delegate* unmanaged[Stdcall]<nint, uint, uint, int>)table[8];
+            s_present1 = (delegate* unmanaged[Stdcall]<nint, uint, uint, nint, int>)table[22];
+            Put(table + 22, (nint)(delegate* unmanaged[Stdcall]<nint, uint, uint, nint, int>)&Present1);
+            Put(table + 8, (nint)(delegate* unmanaged[Stdcall]<nint, uint, uint, int>)&Present);
+        }
+        finally
+        {
+            Release(context);
+            Release(chain);
+            Release(device);
+            DestroyWindow(window);
+        }
+
+        static void Put(nint* at, nint function)
+        {
+            if (!VirtualProtect(at, (nuint)sizeof(nint), 0x40, out var was)) throw new InvalidOperationException("Windows keeps its table of functions closed.");
+            Interlocked.Exchange(ref *at, function);
+            VirtualProtect(at, (nuint)sizeof(nint), was, out _);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static int Present(nint chain, uint interval, uint flags)
+    {
+        if ((flags & 1) == 0) s_one?.Picture(chain);
+        return s_present(chain, interval, flags);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static int Present1(nint chain, uint interval, uint flags, nint parameters)
+    {
+        if ((flags & 1) == 0) s_one?.Picture(chain);
+        return s_present1(chain, interval, flags, parameters);
+    }
+
+    // ---- One picture ----
+
+    private nint _device, _context, _state, _copy, _view;
+    private SwapChainDesc _made;
+    private IFilterPass? _pass;
+    private VideoFilter? _passOf;
+    private float _peak;
+    private bool _hdrScreen;
+
+    private void Picture(nint chain)
+    {
+        if (_wanted is not { } wanted) return;
+        SwapChainDesc d;
+        if (((delegate* unmanaged[Stdcall]<nint, SwapChainDesc*, int>)(*(nint**)chain)[12])(chain, &d) < 0 || !IsChild(_window, d.Window)) return;
+        lock (_lock)
+        {
+            try { Draw(chain, d, wanted); }
+            catch (Exception e)
+            {
+                _wanted = null;
+                Drop();
+                _failed(wanted.Filter, e);
+            }
+        }
+    }
+
+    private void Draw(nint chain, SwapChainDesc d, Wanted wanted)
+    {
+        nint device = 0, buffer = 0, target = 0, before = 0;
+        Guid device1 = Device1, texture2D = Texture2D;
+        Check(((delegate* unmanaged[Stdcall]<nint, Guid*, nint*, int>)(*(nint**)chain)[7])(chain, &device1, &device));
+        try
+        {
+            if (device != _device) { Drop(); Prepare(device, chain); }
+            Check(((delegate* unmanaged[Stdcall]<nint, uint, Guid*, nint*, int>)(*(nint**)chain)[9])(chain, 0, &texture2D, &buffer));
+            if (_copy == 0 || _made.Width != d.Width || _made.Height != d.Height || _made.Format != d.Format) Copy(d);
+            if (_passOf != wanted.Filter)
+            {
+                _pass?.Dispose();
+                (_pass, _passOf) = (null, null);
+                _pass = wanted.Filter.Create(_device);
+                _passOf = wanted.Filter;
+            }
+            Check(((delegate* unmanaged[Stdcall]<nint, nint, nint, nint*, int>)(*(nint**)_device)[9])(_device, buffer, 0, &target));
+            // VLC finds everything it had set on the context as it left it.
+            ((delegate* unmanaged[Stdcall]<nint, nint, nint*, void>)(*(nint**)_context)[131])(_context, _state, &before);
+            try
+            {
+                ((delegate* unmanaged[Stdcall]<nint, nint, nint, void>)(*(nint**)_context)[47])(_context, _copy, buffer);
+                var hdr = HdrFilm && _hdrScreen && d.Format == 24; // R10G10B10A2, which VLC takes for PQ.
+                var colour = hdr ? FrameColour.Pq : FrameColour.Sdr;
+                var frame = new FilterFrame
+                {
+                    // VLC's own window is as large as the picture, without the black bars beside it.
+                    Context = _context, Source = _view, SourceWidth = (int)d.Width, SourceHeight = (int)d.Height, SourceW = d.Width, SourceH = d.Height,
+                    Target = target, TargetWidth = (int)d.Width, TargetHeight = (int)d.Height, W = d.Width, H = d.Height,
+                    From = colour, To = colour, WhiteNits = 203, PeakNits = _peak, Time = _clock.Elapsed.TotalSeconds, Number = Drawn,
+                };
+                _pass!.Draw(frame, wanted.Values);
+                Drawn++;
+            }
+            finally
+            {
+                ((delegate* unmanaged[Stdcall]<nint, uint, nint*, nint, void>)(*(nint**)_context)[33])(_context, 0, null, 0); // Nothing may hold on to the buffer, or VLC could not resize it.
+                nint own = 0;
+                ((delegate* unmanaged[Stdcall]<nint, nint, nint*, void>)(*(nint**)_context)[131])(_context, before, &own);
+                Release(own);
+            }
+        }
+        finally
+        {
+            Release(before);
+            Release(target);
+            Release(buffer);
+            Release(device);
+        }
+    }
+
+    private void Prepare(nint device, nint chain)
+    {
+        Marshal.AddRef(device);
+        _device = device;
+        nint context = 0, state = 0;
+        var deviceId = DeviceId;
+        ((delegate* unmanaged[Stdcall]<nint, nint*, void>)(*(nint**)device)[43])(device, &context);
+        _context = context;
+        var level = ((delegate* unmanaged[Stdcall]<nint, uint>)(*(nint**)device)[37])(device);
+        if (level < 0xb000) throw new NotSupportedException("The graphics card is too old for filters.");
+        // A device made for one thread needs a state for one thread.
+        var single = ((delegate* unmanaged[Stdcall]<nint, uint>)(*(nint**)device)[38])(device) & 1;
+        Check(((delegate* unmanaged[Stdcall]<nint, uint, uint*, uint, uint, Guid*, uint*, nint*, int>)(*(nint**)device)[47])(device, single, &level, 1, 7, &deviceId, null, &state));
+        _state = state;
+        (_peak, _hdrScreen) = Screen(chain);
+    }
+
+    private void Copy(SwapChainDesc d)
+    {
+        Release(ref _view);
+        Release(ref _copy);
+        var t = new TextureDesc { Width = d.Width, Height = d.Height, Mips = 1, Layers = 1, Format = d.Format, Samples = 1, Bind = 8 };
+        nint copy = 0, view = 0;
+        Check(((delegate* unmanaged[Stdcall]<nint, TextureDesc*, nint, nint*, int>)(*(nint**)_device)[5])(_device, &t, 0, &copy));
+        _copy = copy;
+        Check(((delegate* unmanaged[Stdcall]<nint, nint, nint, nint*, int>)(*(nint**)_device)[7])(_device, copy, 0, &view));
+        (_view, _made) = (view, d);
+    }
+
+    /// <summary>The most light the screen says it can give, in nits, and whether it is in HDR now.</summary>
+    private static (float Nits, bool Hdr) Screen(nint chain)
+    {
+        nint output = 0, output6 = 0;
+        var six = Output6;
+        try
+        {
+            if (((delegate* unmanaged[Stdcall]<nint, nint*, int>)(*(nint**)chain)[15])(chain, &output) < 0) return (600, false);
+            if (((delegate* unmanaged[Stdcall]<nint, Guid*, nint*, int>)(*(nint**)output)[0])(output, &six, &output6) < 0) return (600, false);
+            var desc = stackalloc byte[160];
+            if (((delegate* unmanaged[Stdcall]<nint, byte*, int>)(*(nint**)output6)[27])(output6, desc) < 0) return (600, false);
+            return (*(float*)(desc + 140) is var nits and > 100 and <= 10000 ? nits : 600, *(int*)(desc + 100) == 12); // PQ with the colours of BT.2020.
+        }
+        finally
+        {
+            Release(output6);
+            Release(output);
+        }
+    }
+
+    private void Drop()
+    {
+        try { _pass?.Dispose(); }
+        catch (Exception e) { PluginManager.Log(_passOf?.Id ?? "filter", $"did not end well: {e.Message}"); }
+        (_pass, _passOf) = (null, null);
+        Release(ref _view);
+        Release(ref _copy);
+        Release(ref _state);
+        Release(ref _context);
+        Release(ref _device);
+    }
+
+    // ---- Direct3D, as far as it is needed here ----
+
+    // A function of a COM object is called by its place in the object's table, such as (*(nint**)chain)[8] for Present.
+
+    private static void Check(int result) { if (result < 0) Marshal.ThrowExceptionForHR(result); }
+    private static void Release(nint o) { if (o != 0) Marshal.Release(o); }
+    private static void Release(ref nint o) { Release(o); o = 0; }
+
+    private static readonly Guid Device1 = new("a04bfb29-08ef-43d6-a49c-a9bdbdcbe686"), DeviceId = new("db6f6ddb-ac77-4e88-8253-819df9bbf140"),
+        Texture2D = new("6f15aaf2-d208-4e89-9ab4-489535d34f9c"), Output6 = new("068346e8-aaec-4b84-add7-137f513f77a1");
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SwapChainDesc
+    {
+        public uint Width, Height, RefreshA, RefreshB, Format, Order, Scaling, Samples, Quality, Usage, Buffers;
+        public nint Window;
+        public int Windowed;
+        public uint Effect, Flags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TextureDesc { public uint Width, Height, Mips, Layers, Format, Samples, Quality, Usage, Bind, Cpu, Misc; }
+
+    [DllImport("d3d11")] private static extern int D3D11CreateDeviceAndSwapChain(nint adapter, int driver, nint software, uint flags, uint* levels, uint count, uint sdk, SwapChainDesc* desc, nint* chain, nint* device, uint* level, nint* context);
+    [DllImport("kernel32", SetLastError = true)] private static extern bool VirtualProtect(void* at, nuint size, uint protect, out uint was);
+    [DllImport("user32")] private static extern bool IsChild(nint parent, nint child);
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern nint CreateWindowExW(uint ex, string cls, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);
+    [DllImport("user32")] private static extern bool DestroyWindow(nint hwnd);
+}

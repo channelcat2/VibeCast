@@ -212,6 +212,8 @@ public sealed class Playback
             foreach (var s in choice.ExternalSubtitles)
                 media.AddSlave(MediaSlaveType.Subtitle, s.Selected ? 4u : 0u, server.FileUrl(s.Key!));
 
+            _filter ??= new(_host.Handle, _window.FilterFailed);
+            UseFilter();
             engine.Player.Hwnd = _host.Handle;
 #if DEBUG
             Dev.Note("film opens");
@@ -222,6 +224,20 @@ public sealed class Playback
         {
             if (run == _run) await Finish(e is VLCException ? "VLC couldn't start." : "Can't reach the server.");
         }
+    }
+
+    private FilmFilter? _filter;
+    /// <summary>For checks.</summary>
+    internal string? Filtered => _filter?.Describe();
+
+    /// <summary>Puts the chosen filter on the film, or takes it off. Shows at once, also while the film is paused.</summary>
+    public void UseFilter()
+    {
+        if (_filter is null) return;
+        var filter = _window.Plugins.Filters.FirstOrDefault(f => f.Id == _settings.FilmFilter.Filter);
+        _filter.HdrFilm = _choice?.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
+        try { _filter.Use(filter, filter?.Values(_settings.FilmFilter)); }
+        catch (Exception e) { _window.FilterFailed(filter!, e); }
     }
 
     private async Task PrepareDisplay(MediaChoice choice)
@@ -356,6 +372,7 @@ public sealed class Playback
             {
                 if (live && Leaving is { } leave) await Task.WhenAll(leave(), Task.Run(() => p.SetAudioTrack(-1))); // The picture goes on, the sound does not.
                 await Task.Run(p.Stop);
+                _filter?.Rest();
             }
             if (_refreshChanged && _displayDevice is not null) Displays.RestoreRefreshRate(_displayDevice);
             _refreshChanged = false;

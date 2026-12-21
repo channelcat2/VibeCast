@@ -186,6 +186,7 @@ public sealed class MainWindow : Window, IShell
         Deactivated += (_, _) => { if (_escape.AtPointer) _escape.Close(); };
 
         Plugins.Added += () => { _home.PluginsChanged(Plugins.Apps); _escape.Refresh(); };
+        Plugins.FiltersChanged += () => _playback?.UseFilter();
         Plugins.Start();
 
         // Everything is laid out for a screen 1080 units high, then scaled. Wide screens get more columns, not bigger ones.
@@ -488,6 +489,12 @@ public sealed class MainWindow : Window, IShell
             yield return new("Description", _playback.OpenAbout) { Icon = MenuIcons.About, Help = "The story and the cast, beside the film." };
             yield return new("Play from the start", _playback.StartAgain) { Icon = MenuIcons.Restart };
         }
+        if (Plugins.Filters is { Count: > 0 } filters)
+            yield return new("Filter", () => { })
+            {
+                Icon = FilterMenu.Icon, Value = () => Settings.FilmFilter.Filter is { } chosen && chosen == _filterFailed ? "Doesn't work on this PC" : FilterMenu.Describe(filters, Settings.FilmFilter), Help = "Changes how films look, such as a picture tube or film grain. Dolby Vision and HDR stay untouched when it is off.",
+                Sub = () => FilterMenu.Build(filters, () => Settings.FilmFilter, c => { Settings.FilmFilter = c; _filterFailed = null; _playback.UseFilter(); SaveSoon(); }),
+            };
         if (_playback.IsEpisode)
         {
             yield return new("Next episode", () => _playback.Jump(1)) { Icon = MenuIcons.Next };
@@ -502,6 +509,24 @@ public sealed class MainWindow : Window, IShell
             Icon = icon, Help = help, Value = () => TitleMenus.Short(all().FirstOrDefault(t => t.Current)?.Label ?? "Off"),
             Sub = () => all().Select(t => new MenuItem(t.Label, t.Pick, Current: t.Current) { Radio = true }),
         };
+    }
+
+    private System.Windows.Threading.DispatcherTimer? _saveSoon;
+    /// <summary>Saves when nothing was changed for a moment, for things that are turned step by step.</summary>
+    private void SaveSoon()
+    {
+        _saveSoon ??= new(TimeSpan.FromSeconds(1), System.Windows.Threading.DispatcherPriority.Background, (_, _) => { _saveSoon!.Stop(); Settings.Save(); }, Dispatcher);
+        _saveSoon.Stop();
+        _saveSoon.Start();
+    }
+
+    private volatile string? _filterFailed;
+
+    /// <summary>A filter that can't draw is off until the next film. Comes from VLC's thread too.</summary>
+    internal void FilterFailed(VideoFilter filter, Exception e)
+    {
+        PluginManager.Log(filter.Id, $"could not draw: {e}");
+        _filterFailed = filter.Id;
     }
 
     /// <summary>Shows the notice once for each version, when nothing plays and nobody has pressed anything for a moment.</summary>

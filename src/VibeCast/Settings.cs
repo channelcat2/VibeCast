@@ -15,6 +15,8 @@ public sealed class Settings
     public string? ProtectedEmail { get; set; }
     public string? ServerId { get; set; }
     public string? ServerUri { get; set; }
+    /// <summary>What a plugin does to the picture of films.</summary>
+    public FilterChoice FilmFilter { get; set; } = new();
     public string? ProtectedServerToken { get; set; }
     /// <summary>From before Reelhound was a plugin: its address, the SHA-256 of its certificate, and this PC's token for it. The plugin takes them over, see <see cref="PluginManager"/>.</summary>
     public string? DownloadsAddress { get; set; }

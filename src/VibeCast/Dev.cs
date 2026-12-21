@@ -334,6 +334,11 @@ internal static class Dev
                         await Task.Delay(300);
                         break;
                     }
+                    case "filter": // filter:crt,trinitron
+                        w.Settings.FilmFilter = new() { Filter = arg.Split(',')[0] is { Length: > 0 } chosen ? chosen : null, Preset = arg.Split(',').ElementAtOrDefault(1) };
+                        w.Playback.UseFilter();
+                        Out($"filtered {w.Playback.Filtered}");
+                        break;
                     case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
                     case "digits": foreach (var c in arg.Replace("+", "")) { w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
                     case "quit": w.Close(); return;
