@@ -31,7 +31,7 @@ public sealed class SettingsScreen : Screen
             ("Picture", MenuIcons.Sun, Options("Picture")), ("Sound", MenuIcons.Sound, Options("Sound")), ("Receivers", MenuIcons.Receiver, () => new ReceiversScreen(shell)),
             ("Remotes", MenuIcons.Remote, () => new RemotesScreen(shell)), ("Playback", MenuIcons.Play, Options("Playback")), ("Apps", MenuIcons.Rows, Options("Apps")), ("Accounts", MenuIcons.Person, () => OptionsPage.Accounts(shell)),
             ("Plugins", MenuIcons.Plugin, () => new PluginsScreen(shell)),
-            .. shell.Plugins.Running.Where(HasSection).Select(r => (r.Manifest.Name, r.Manifest.Icon ?? MenuIcons.Plugin, (Func<Screen>)(() => Section(shell, r)))),
+            .. OfPlugins(),
             ("VibeCast", MenuIcons.Logo, Options("VibeCast")),
         ];
         _side.Highlighted += _ => Show(_side.Index);
@@ -39,7 +39,36 @@ public sealed class SettingsScreen : Screen
         _side.Margin = new Thickness(Side, 64, 0, 24);
         Children.Add(_side);
         SizeChanged += (_, e) => Arrange(e.NewSize.Width);
-        _side.Fill(_sections.Select(s => new MenuItem(s.Name, () => { }, Then.Stay) { Icon = s.Icon }), 0);
+        List(0);
+        shell.Plugins.Changed += OnPlugins;
+    }
+
+    private void List(int index) => _side.Fill(_sections.Select(s => new MenuItem(s.Name, () => { }, Then.Stay) { Icon = s.Icon }), index);
+
+    private List<(string, string, Func<Screen>)> OfPlugins()
+    {
+        _running = _shell.Plugins.Running.Where(HasSection).ToList();
+        return [.. _running.Select(r => (r.Manifest.Name, r.Manifest.Icon ?? MenuIcons.Plugin, (Func<Screen>)(() => Section(_shell, r))))];
+    }
+    private List<RunningPlugin> _running = [];
+
+    /// <summary>A plugin was turned on or off, so its section comes or goes.</summary>
+    private void OnPlugins()
+    {
+        if (_shell.Plugins.Running.Where(HasSection).SequenceEqual(_running)) return;
+        var first = _sections.FindIndex(s => s.Name == "Plugins") + 1;
+        var (name, was) = (_sections[_side.Index].Name, _running.Count);
+        _sections.RemoveRange(first, was);
+        _sections.InsertRange(first, OfPlugins());
+        foreach (var i in _pages.Keys.Where(i => i >= first).ToList())
+        {
+            if (_pages[i] == _page) _page = null;
+            Children.Remove(_pages[i]);
+            _pages[i].Close();
+            _pages.Remove(i);
+        }
+        List(Math.Max(0, _sections.FindIndex(s => s.Name == name)));
+        Enter(_inside);
     }
 
     private static bool HasSection(RunningPlugin r) => r.Page is not null || r.Options is not null;
@@ -115,7 +144,7 @@ public sealed class SettingsScreen : Screen
     public override void SetActive(bool active) { _active = active; Enter(_inside); }
     public override void OnShown() { _side.Arrive(-40, 0); _page?.OnShown(); }
     public override bool OnText(string text) => _inside && _page?.OnText(text) == true;
-    public override void Close() { foreach (var p in _pages.Values) p.Close(); }
+    public override void Close() { _shell.Plugins.Changed -= OnPlugins; foreach (var p in _pages.Values) p.Close(); }
 
     public override bool OnNav(Nav key)
     {
