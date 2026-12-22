@@ -245,6 +245,18 @@
       "id": "xbox",
       "versions": [
         {
+          "version": "1.0.1",
+          "api": 4,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.0.1/xbox-1.0.1.zip",
+          "sha256": "9f49585a5a194803c31cbdce3744fada2a7ae4543db74f829a24b5b26943cf46",
+          "size": 146641,
+          "requires": {},
+          "changes": [
+            "Games that are free in the store install right away, without the Xbox app",
+            "Playtime no longer counts the same run twice"
+          ]
+        },
+        {
           "version": "1.0.0",
           "api": 4,
           "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.0.0/xbox-1.0.0.zip",
