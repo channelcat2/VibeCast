@@ -58,7 +58,7 @@ app.Use(async (c, next) =>
     await next();
 });
 
-const string nobody = "Say who you are first, under Settings > Server.";
+const string nobody = "Say who you are first, under Settings > VibeCast > Server.";
 static string Me(HttpContext c) => (string)c.Items["device"]!;
 static IResult No(int status, string why) => Results.Json(new Refusal(why), statusCode: status);
 IResult Done(HttpContext c) { relay.Check(); hub.Tell(); return Results.Json(hub.State(Me(c))); }
@@ -98,7 +98,7 @@ app.MapDelete("/v1/invites/{id}", (HttpContext c, string id) =>
     return Results.Json(door.Seen(me));
 });
 app.MapPut("/v1/use", (HttpContext c, UseAsk ask) => store.Use(Me(c), ask.Person) ? Done(c)
-    : No(403, "This VibeCast can't be that person. They can let it in under Settings > Server > Invite somebody > Another VibeCast of yours."));
+    : No(403, "This VibeCast can't be that person. They can let it in under Settings > VibeCast > Server > Invite somebody > Another VibeCast of yours."));
 app.MapPost("/v1/people", (HttpContext c, Profile who) =>
 {
     if (Check(who) is not { } good) return No(400, "That name can't be used.");

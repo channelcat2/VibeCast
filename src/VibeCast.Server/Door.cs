@@ -96,7 +96,7 @@ internal sealed class Door
     public async Task<(JoinAnswer? Answer, string? Why)> Join(JoinAsk ask, IPAddress from)
     {
         var name = ServerText.Clean(ask.Device, 60) ?? "VibeCast";
-        if (ask.Proof is null) return !Open && _store.Admit(name, true) is { } first ? (new(first, null), null) : (null, "This server needs a code. Somebody who is connected finds it under Settings > Server > Invite.");
+        if (ask.Proof is null) return !Open && _store.Admit(name, true) is { } first ? (new(first, null), null) : (null, "This server needs a code. Somebody who is connected finds it under Settings > VibeCast > Server > Invite.");
         if (ask.Nonce is not { Length: 32 } || ask.Proof.Length != 64) return (null, "That was no proper request.");
         const string later = "Too many wrong codes. Try again in a quarter of an hour.";
         if (_from.TryGetValue(from, out var before) && before.Wrong >= 10 && before.Until > DateTime.UtcNow) return (null, later);

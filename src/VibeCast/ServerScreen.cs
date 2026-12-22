@@ -249,7 +249,7 @@ public sealed class ServerScreen : Screen
     private string Explained(Invite i)
     {
         var left = $"It works once, for {Ui.Time((long)Math.Max(0, Left(i).TotalMilliseconds))} more.";
-        var how = i.Code.Length == ServerInvite.Length ? "On the other VibeCast: Settings > Server > Connect to a server > Enter an invitation." : "On the other VibeCast: Settings > Server > Connect to a server, then this code.";
+        var how = i.Code.Length == ServerInvite.Length ? "On the other VibeCast: Settings > VibeCast > Server > Connect to a server > Enter an invitation." : "On the other VibeCast: Settings > VibeCast > Server > Connect to a server, then this code.";
         var whom = i.For is not null ? "It connects as you, so keep this code to yourself." : i.Level == Level.None ? "" : $"For a new {i.Level.ToString().ToLowerInvariant()}. {Levels.About(i.Level)}";
         return $"{whom}\n\n{how} {left}".Trim();
     }

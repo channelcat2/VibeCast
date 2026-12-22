@@ -7,7 +7,7 @@ A VibeCast server is a small program for a NAS or another PC that is always on. 
 
 ## Connect to a server
 
-1. Open **Settings > Server** and choose **Connect to a server**. VibeCast looks for it on your home network by itself.
+1. Open **Settings > VibeCast > Server** and choose **Connect to a server**. VibeCast looks for it on your home network by itself.
 2. Enter the code, if it asks for one. The very first VibeCast at home needs none, and whoever uses it owns the server.
 3. Say who you are: choose yourself, or **Somebody new** with a name, an icon and a colour.
 
@@ -17,7 +17,7 @@ If the server is in another house, somebody who is connected sends you an invita
 
 ## Invite somebody
 
-**Settings > Server > Invite somebody** asks whom it is for, a new member, guest or admin, or another VibeCast of yours, and then shows six digits. On the other VibeCast they go in after **Connect to a server**. A code works once, for five minutes. **Another VibeCast of yours** connects with your name and your saves, so keep that code to yourself.
+**Settings > VibeCast > Server > Invite somebody** asks whom it is for, a new member, guest or admin, or another VibeCast of yours, and then shows six digits. On the other VibeCast they go in after **Connect to a server**. A code works once, for five minutes. **Another VibeCast of yours** connects with your name and your saves, so keep that code to yourself.
 
 On a server that is [reached from anywhere](#reach-it-from-other-houses), it shows an invitation of 15 letters and digits instead. Send it to whoever you invite. It works once, for a day.
 
@@ -142,7 +142,7 @@ Whoever connects first is the owner. Everybody who was on a server from before t
 
 ### Manage the server
 
-Admins find all of it under **Settings > Server**:
+Admins find all of it under **Settings > VibeCast > Server**:
 
 - **People**: choose somebody to change what they may do, to disconnect a VibeCast of theirs that is lost, or to remove them. It counts at once.
 - **Open invitations**: every code that nobody has used yet, to read it again or to take it back.

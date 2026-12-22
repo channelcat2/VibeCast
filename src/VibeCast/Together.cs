@@ -476,7 +476,7 @@ public sealed class Together
         var others = _link.People.Where(p => p.Id != Me && party?.Members.Contains(p.Id) != true).OrderByDescending(p => p.Online).ThenBy(p => p.Name).ToList();
         if (party is not null && others.Count > 0) yield return MenuItem.Heading("Others");
         foreach (var p in others) yield return Of(p.Id, party);
-        if (others.Count == 0 && party is null) yield return new("Nobody else yet", () => { }, Then.Stay) { Icon = MenuIcons.Person, Help = "Let others in to your server first: Settings, Server, Invite somebody." };
+        if (others.Count == 0 && party is null) yield return new("Nobody else yet", () => { }, Then.Stay) { Icon = MenuIcons.Person, Help = "Let others in to your server first: Settings, VibeCast, Server, Invite somebody." };
         if (party is null) yield break;
         yield return MenuItem.Heading("The party");
         foreach (var rule in Rules()) yield return rule;

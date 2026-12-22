@@ -77,7 +77,7 @@ public sealed class JoinScreen : Screen
     /// <summary>An invitation says by itself where the server is, unless one was chosen already.</summary>
     private void Invited((ServerClient Client, ServerHello Hello)? chosen)
     {
-        var status = Ui.Label("Somebody who is connected makes one under Settings > Server > Invite somebody.", 24, Ui.Dim, maxWidth: 1100);
+        var status = Ui.Label("Somebody who is connected makes one under Settings > VibeCast > Server > Invite somebody.", 24, Ui.Dim, maxWidth: 1100);
         var busy = false;
         async void Try(string typed)
         {
@@ -105,7 +105,7 @@ public sealed class JoinScreen : Screen
         if (hello.Api > ServerClient.Api) { Show(new ChoicesScreen("This VibeCast is too old for that server", "Update it under Settings > VibeCast, then connect again.").Add("Back", MenuIcons.Previous, Look), Look); return; }
         if (hello.Open) { Invited((client, hello)); return; }
         if (!hello.Claimed) { First(client, hello); return; }
-        Show(new PinScreen($"Code for {hello.Title}", async code => await Enter(client, hello, code), ServerCode.Length, "On a VibeCast that is connected to it: Settings > Server > Invite somebody."), Look);
+        Show(new PinScreen($"Code for {hello.Title}", async code => await Enter(client, hello, code), ServerCode.Length, "On a VibeCast that is connected to it: Settings > VibeCast > Server > Invite somebody."), Look);
     }
 
     private async void First(ServerClient client, ServerHello hello)

@@ -16,7 +16,7 @@ public sealed class SettingsScreen : Screen
 
     internal const string ServerIcon = "M4 4H20V10H4ZM4 14H20V20H4ZM7.5 7V7.01M7.5 17V17.01M12 7H16.5M12 17H16.5";
 
-    private const string Apps = "Apps", Devices = "Devices", Playback = "Playback", Plugins = "Plugins", Subtitles = "Subtitles";
+    private const string Apps = "Apps", Devices = "Devices", General = "VibeCast", Playback = "Playback", Plugins = "Plugins", Subtitles = "Subtitles";
 
     /// <summary>A page of the settings. The list at the left has those that are under nothing. The others open from the page they are under, and Back returns there.</summary>
     private sealed record Section(string Name, string Icon, Func<Screen> Make, string? Under = null);
@@ -48,8 +48,8 @@ public sealed class SettingsScreen : Screen
             new(Apps, MenuIcons.Rows, Options(Apps, OptionsPage.Simple)),
             new("Accounts", MenuIcons.Person, () => OptionsPage.Accounts(shell), Apps),
             new(Plugins, MenuIcons.Plugin, () => new PluginsScreen(shell, Open)),
-            new("Server", ServerIcon, () => new ServerScreen(shell)),
-            new("VibeCast", MenuIcons.Logo, Options("VibeCast")),
+            new(General, MenuIcons.Logo, Options(General)),
+            new("Server", ServerIcon, () => new ServerScreen(shell), General),
         ];
         _side.Highlighted += item => Show(Find(item.Label)!);
         _side.Chosen += _ => { shell.FocusContent(); Enter(true); };
@@ -267,6 +267,7 @@ internal sealed class OptionsPage : Screen
         SizeChanged += (_, e) => SettingsScreen.Split(_list, _detail, e.NewSize);
         _list.Fill(options.GroupBy(o => o.Group).SelectMany(g => g.Select(Line).Prepend(MenuItem.Heading(g.Key))), 1);
         shell.Updates.Changed += Updated;
+        shell.Link.Changed += _list.Refresh;
     }
 
     /// <summary>While an update arrives this comes several times a second, so the explanation is only drawn again when it changed.</summary>
@@ -338,7 +339,7 @@ internal sealed class OptionsPage : Screen
 
     public override void OnShown() { _list.Arrive(-40, 40); _onShown?.Invoke(); }
     public override void SetActive(bool active) => _list.Active = active;
-    public override void Close() => _shell.Updates.Changed -= Updated;
+    public override void Close() { _shell.Updates.Changed -= Updated; _shell.Link.Changed -= _list.Refresh; }
     public override bool OnNav(Nav key) => key is not (Nav.PageUp or Nav.PageDown) && _list.OnNav(key);
 
     /// <summary>Highlights the first setting of this group.</summary>
@@ -506,6 +507,9 @@ internal sealed class OptionsPage : Screen
             Switch(Simple, MenuIcons.Rows, "Simple Prime Video", "Shows Prime Video as rows of large pictures, read from its home page. Off shows Prime Video's own website.", () => s.SimplePrime, v => s.SimplePrime = v),
             Switch(Simple, MenuIcons.Rows, "Simple Apple TV", "Shows Apple TV as rows of large pictures, read from its own pages. Off shows Apple TV's own website.", () => s.SimpleAppleTv, v => s.SimpleAppleTv = v),
 
+            new(general, SettingsScreen.ServerIcon, "Server", () => shell.Link.Joined ? "Who is on your server, inviting others, and what the server allows."
+                    : "A VibeCast server connects you with others, to watch and play together and to share games. Connect to one here.")
+                { Page = "Server", Value = () => !shell.Link.Joined ? "Not connected" : shell.Link.Online ? shell.Link.Title : "Not answering" },
             Switch(general, MenuIcons.Update, "Automatic updates", "Fetches new versions of VibeCast and of your plugins when nothing is playing, and puts them in when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
                 { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = () => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(true); } },
