@@ -1,0 +1,16 @@
+[
+ {"title":"Star Courier","scene":"planet","font":"wide","file":"sfc"},
+ {"title":"Dune Runner","scene":"dunes","font":"slab","file":"sfc"},
+ {"title":"Midnight Express '92","scene":"train","font":"deco","file":"sfc"},
+ {"title":"Lantern Quest","scene":"lanterns","font":"hand","file":"nes"},
+ {"title":"Harbour Heat","scene":"city","font":"wide","file":"sfc"},
+ {"title":"Balloon League","scene":"balloons","font":"slab","file":"sfc"},
+ {"title":"Peak Patrol","scene":"mountains","font":"deco","file":"nes"},
+ {"title":"Frost Station","scene":"aurora","font":"wide","file":"gba"},
+ {"title":"Canyon Kid","scene":"canyon","font":"slab","file":"nes"},
+ {"title":"Grove Keeper","scene":"forest","font":"hand","file":"gba"},
+ {"title":"Twin Sun Colony","scene":"suns","font":"wide","file":"sfc"},
+ {"title":"Petal Panic","scene":"orchard","font":"deco","file":"gba"},
+ {"title":"Beacon Bay","scene":"lighthouse","font":"serif","file":"nes"},
+ {"title":"Signal Lost","scene":"dish","font":"thin","file":"sfc"}
+]

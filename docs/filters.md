@@ -1,0 +1,29 @@
+---
+title: Video filters
+description: Watch a film as on an old television, or play a game the way it was meant to look.
+---
+
+![One film with five filters](pictures/filters.webp)
+
+Add **Video filters** under **Settings > Plugins**. During a film, open the Esc menu and choose **Filter**. You can try them while the film goes on: Up and Down change the filter, Left and Right its preset. Every filter also has parts you can turn yourself.
+
+| Filter | What it does |
+| --- | --- |
+| Picture tube | A CRT television with its phosphors, scanlines, glow and curved glass |
+| Sharp pixels | Every pixel of a game as an even square with clean edges |
+| Handheld screen | The small screen of a handheld, with three colours in every pixel |
+| Video tape | Soft, noisy colours that run, and lines that tremble |
+| Film grain | From fine 35 mm to coarse 8 mm |
+| Black and white | Today's film, a red filter, or early film |
+| Evening | Warmer and darker, with dark scenes still readable |
+| Crisp | A little more detail |
+
+![The picture tube close up](pictures/tube.webp)
+
+## Good to know
+
+- The picture tube looks best on a 4K screen, where each phosphor gets pixels of its own.
+- Filters work on Plex films and games. The streaming services draw their own picture, so they can't be filtered.
+- Without a filter, nothing touches the picture.
+
+The source is in [VibeCast-plugin-filters](https://github.com/channelcat2/VibeCast-plugin-filters).

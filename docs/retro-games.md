@@ -1,0 +1,57 @@
+---
+title: Retro games
+description: Play the console games you own from the couch, with any controller.
+---
+
+![The list of games](pictures/games.webp)
+
+1. Add **Retro games** under **Settings > Plugins**. The [video filters](filters.md) come with it.
+2. Open it on the home page and choose the folder with your games.
+
+It looks in the folders inside it as well, and knows the console by the file. No games come with it.
+
+## Consoles
+
+<!-- When a version adds a console, add its line here. The full list is in the plugin's README. -->
+
+| Console | Files, also inside `.zip` |
+| --- | --- |
+| NES | `.nes` `.unf` `.unif` |
+| Super Nintendo | `.sfc` `.smc` |
+| Game Boy, Color, Advance | `.gb` `.gbc` `.gba` |
+| Genesis (Mega Drive) | `.md` `.gen` `.smd` `.bin` |
+| Master System, Game Gear | `.sms` `.gg` |
+
+None of them needs a file from the console itself.
+
+## Choose a game
+
+Each game shows its box, a description, the year, the maker and how many can play. The boxes come from [libretro-thumbnails](https://github.com/libretro-thumbnails), which can be turned off. A picture beside a game, with the same name, comes first.
+
+### The game room
+
+![A cartridge on its way into the console](pictures/room.webp)
+
+**View**, at the top, changes the list into a room. A shelf holds the box of every game. Choose one, and the cartridge comes out of its box, goes into its console, and the television warms up. OK makes it go faster.
+
+## Play
+
+![A game on the picture tube](pictures/game.webp)
+
+| | Controller | Keyboard |
+| --- | --- | --- |
+| Cross | Cross or left stick | Arrows |
+| B, A, Y, X | The button in the same place | Z, X, A, S |
+| L, R | Shoulders | Q, W |
+| Start, Select | Start, Back | Enter, Space |
+| Menu | Hold Back, or Start and Select together | Esc |
+| Fast forward | Right trigger | |
+
+The menu in a game has everything else:
+
+- **Save and Load** keep up to 8 moments. It also saves by itself, so a game goes on where you left it.
+- **Controllers**: up to five. Bind each button, for all consoles or for one, and choose who is which player.
+- **Picture filter**: games for the TV start on a picture tube, those for a handheld on its small screen.
+- **Sound filter**: a television, an arcade cabinet, a tape and more. Off at first.
+
+The source, and the emulators it uses, are in [VibeCast-plugin-retro](https://github.com/channelcat2/VibeCast-plugin-retro).

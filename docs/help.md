@@ -1,0 +1,40 @@
+---
+title: Help
+description: Answers to what most often gets in the way.
+---
+
+## Windows warns about the installer
+
+It is not signed. Choose **More info**, then **Run anyway**.
+
+## A film has wrong colours
+
+It is probably Dolby Vision profile 5, which VLC can't show properly. The film's page warns about it. Another copy of the film with HDR10 or ordinary colours works.
+
+## No Dolby Atmos
+
+- Set **Settings > Sound > Dolby Atmos and surround** to **Send to receiver**, and choose the HDMI output.
+- Atmos in TrueHD may not work on your setup. See [picture and sound](picture-and-sound.md#dolby-atmos-and-surround).
+- In Netflix, [more is needed](picture-and-sound.md#netflix-and-the-others).
+
+## Netflix or another service isn't in 4K
+
+Most services send at most 1080p to a browser. Netflix can send 4K when [its conditions](apps.md#netflix) are met.
+
+## Some buttons of my Chromecast remote do nothing
+
+Windows drops them with some Bluetooth adapters. Turn on [Make every button work](remotes.md#make-every-button-work).
+
+## A streaming service looks wrong
+
+Open its ordinary website from the Esc menu, or turn its simple screen off under **Settings > Apps**. Services change their pages, so an update may already fix it.
+
+## VibeCast stopped by itself
+
+The reason is in `crash.txt` in `%LOCALAPPDATA%\VibeCast`. Problems with plugins are in `plugins.log` there. [Report it on GitHub]({{ site.repo }}/issues), and read what you attach first, because reports are public.
+
+## Where is my data?
+
+- Settings and sign-ins are in `%LOCALAPPDATA%\VibeCast` on your PC. The Plex sign-in is encrypted for your Windows account.
+- The sign-ins of the streaming sites are in its `Web` folder.
+- The installer and updater write their log to `%LOCALAPPDATA%\velopack`.

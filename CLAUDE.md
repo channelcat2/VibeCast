@@ -17,3 +17,9 @@ dotnet build src/VibeCast -c Debug
 $env:VIBECAST_WINDOW = '1280x720'; $env:VIBECAST_DATA = "$scratch\data"; $env:VIBECAST_SCRIPT = 'wait:2500;shot:home.png;quit'
 & .\src\VibeCast\bin\Debug\net10.0-windows10.0.19041.0\win-x64\VibeCast.exe | Out-Null   # The pipe makes PowerShell wait for it.
 ```
+
+## The site and the README
+
+- `README.md` stays short, with pictures. What people need to know goes into the pages in `docs`, which are https://channelcat2.github.io/VibeCast/. `docs/_data/nav.yml` is their menu. A push to `main` publishes them.
+- When a feature changes, change its page in the same commit. Describe only what is released.
+- Pictures come from `tools/site/shots.py`, with the invented films of `tools/site/films.json`. Never use a real library, account or poster. It says at its top how to run it.

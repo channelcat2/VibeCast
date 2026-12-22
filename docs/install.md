@@ -1,0 +1,32 @@
+---
+title: Install
+description: One installer brings everything along. It takes a few minutes.
+---
+
+## What you need
+
+- A PC with Windows 10 or 11, 64-bit.
+- For Plex: a Plex account with a server you can watch from.
+- For the streaming services: your own account with each. YouTube, Twitch, Prime Video and Apple TV can be browsed without one.
+
+VLC and .NET are built in. If the Microsoft Edge WebView2 Runtime is missing, the installer adds it.
+
+## Install it
+
+1. [Download VibeCastApp-win-Setup.exe]({{ site.download }}).
+2. Run it. The installer is not signed, so Windows may show a warning. Choose **More info**, then **Run anyway**.
+3. VibeCast opens and shows a code. Enter it at [plex.tv/link](https://plex.tv/link) on your phone or computer.
+
+Every version is on the [releases page]({{ site.repo }}/releases).
+
+## Updates
+
+VibeCast looks for a new version shortly after it starts and every 6 hours, and downloads it while nothing is playing. A card then lists what is new and offers **Update now** or **Later**. After **Later**, the update goes in when you exit.
+
+Plugins are looked for every hour. They take over when VibeCast restarts, which a card and the Esc menu offer.
+
+Under **Settings > VibeCast** you can look for an update, read what changed, or turn automatic updates off.
+
+## Remove it
+
+Uninstall VibeCast under Windows' **Settings > Apps**. If you turned on **Make every button work** for a Chromecast remote, [turn that off](remotes.md#make-every-button-work) first.

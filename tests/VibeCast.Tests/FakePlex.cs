@@ -6,19 +6,23 @@ using System.Text.Json;
 
 namespace VibeCast.Tests;
 
+/// <summary>A film with a name of its own, for the pictures of the site. The last one in the list is the series.</summary>
+public sealed record Film(string Title, int Year, string[] Genres, string Tagline, string Summary, double Imdb, double Tomatoes, string Rated);
+
 /// <summary>A small stand-in for Plex, so the client and the app can be tested without an account.</summary>
 public sealed class FakePlex : IDisposable
 {
     private readonly HttpListener _listener = new();
     private readonly string? _media;
     private readonly Func<string, byte[]?>? _image;
+    private readonly Film[]? _films;
     public int Movies { get; }
     public string Url { get; }
     public ConcurrentQueue<string> Requests { get; } = new();
     public int PinPollsBeforeToken { get; set; } = 2;
     public string MachineId { get; set; } = "machine-1";
 
-    public FakePlex(int port = 0, int movies = 2500, string? media = null, Func<string, byte[]?>? image = null)
+    public FakePlex(int port = 0, int movies = 2500, string? media = null, Func<string, byte[]?>? image = null, Film[]? films = null)
     {
         if (port == 0)
         {
@@ -27,7 +31,7 @@ public sealed class FakePlex : IDisposable
             port = ((IPEndPoint)probe.LocalEndpoint).Port;
             probe.Stop();
         }
-        (Movies, _media, _image) = (movies, media, image);
+        (Movies, _media, _image, _films) = (films?.Length - 1 ?? movies, media, image, films);
         Url = $"http://127.0.0.1:{port}";
         _listener.Prefixes.Add(Url + "/");
         _listener.Start();
@@ -80,7 +84,7 @@ public sealed class FakePlex : IDisposable
             case "/hubs":
                 Container(c, new { size = 4, Hub = new object[] {
                     new { title = "Continue Watching", hubIdentifier = "home.continue", Metadata = new[] { Movie(3, 1_500_000), Episode(1, 2, 600_000), Movie(7, 3_000_000) } },
-                    new { title = "Recently Added Films", hubIdentifier = "home.movies.recent", Metadata = Enumerable.Range(10, 24).Select(i => Movie(i)).ToArray() },
+                    new { title = "Recently Added Films", hubIdentifier = "home.movies.recent", Metadata = Enumerable.Range(10, _films is null ? 24 : Movies).Select(i => Movie(i)).ToArray() },
                     new { title = "Recently Added TV", hubIdentifier = "home.television.recent", Metadata = new object[] { Show(), Season(2) } },
                     new { title = "Playlists", hubIdentifier = "home.playlists", Metadata = new object[] { new { ratingKey = "900", type = "playlist", title = "Mix" } } } } });
                 return;
@@ -119,7 +123,7 @@ public sealed class FakePlex : IDisposable
         if (path.EndsWith("/related"))
         {
             var self = int.Parse(path.Split('/')[3]);
-            Container(c, new { Hub = new object[] { new { title = "More Like This", Metadata = Enumerable.Range(40, 18).Select(i => Movie(i)).Append(Movie(self)).ToArray() } } });
+            Container(c, new { Hub = new object[] { new { title = "More Like This", Metadata = Enumerable.Range(40, _films is null ? 18 : Movies).Select(i => Movie(i)).Append(Movie(self)).ToArray() } } });
             return;
         }
         if (path.StartsWith("/library/metadata/") && int.TryParse(path[18..], out var key))
@@ -141,7 +145,19 @@ public sealed class FakePlex : IDisposable
         duration = 9_300_000, Guid = new[] { new { id = "tmdb://438631" } },
     };
 
-    private static object Movie(int i, long offset = 0) => new
+    private object Movie(int i, long offset = 0) => _films is null ? Numbered(i, offset) : Named(i % Movies, offset);
+
+    private object Named(int i, long offset) => new
+    {
+        ratingKey = i.ToString(), key = $"/library/metadata/{i}", type = "movie", title = _films![i].Title, year = _films[i].Year, summary = _films[i].Summary, tagline = _films[i].Tagline,
+        thumb = $"/library/metadata/{i}/thumb/1", art = $"/library/metadata/{i}/art/1", duration = 6_480_000 + i * 263_000, viewOffset = offset, contentRating = _films[i].Rated,
+        audienceRating = _films[i].Imdb, audienceRatingImage = "imdb://image.rating", rating = _films[i].Tomatoes, ratingImage = "rottentomatoes://image.rating.ripe",
+        Genre = _films[i].Genres.Select(g => new { tag = g }).ToArray(), Media = Media(true), guid = $"plex://movie/{i}",
+        Director = new[] { new { tag = "Ines Moreau" } },
+        Role = new[] { new { tag = "Clara Vance", role = "Edith" }, new { tag = "Tom Okafor", role = "The harbour master" }, new { tag = "June Park", role = "Nell" } },
+    };
+
+    private static object Numbered(int i, long offset) => new
     {
         ratingKey = i.ToString(), key = $"/library/metadata/{i}", type = "movie", title = $"{(i < 1000 ? "A" : "B")} Film Number {i}", year = 1950 + i % 75,
         summary = "A quiet harbour town wakes to find every clock stopped at the same minute. Two sisters set out along the coast to learn why, and who else noticed.",
@@ -154,15 +170,15 @@ public sealed class FakePlex : IDisposable
         Role = new[] { new { tag = "Clara Vance", role = "Edith" }, new { tag = "Tom Okafor", role = "The harbour master" }, new { tag = "June Park", role = "Nell" } },
     };
 
-    private static object[] Media() =>
+    private static object[] Media(bool english = false) =>
     [
         new { videoResolution = "1080", width = 1920, height = 1080, bitrate = 8000, videoCodec = "h264", audioCodec = "aac", audioChannels = 2,
             Part = new[] { new { id = 1, key = "/library/parts/1/0/low.mkv" } } },
         new { videoResolution = "4k", width = 3840, height = 2160, bitrate = "60000", videoCodec = "hevc", audioCodec = "truehd", audioChannels = 8,
             Part = new[] { new { id = 2, key = "/library/parts/2/0/file.mkv", Stream = new object[] {
                 new { id = 10, streamType = 1, index = 0, codec = "hevc", colorTrc = "smpte2084", DOVIPresent = "1", DOVIProfile = 8, frameRate = 23.976, selected = true },
-                new { id = 11, streamType = 2, index = 1, codec = "truehd", channels = 8, displayTitle = "English (TRUEHD 7.1)", extendedDisplayTitle = "TrueHD Atmos 7.1 (English)" },
-                new { id = 12, streamType = 2, index = 2, codec = "ac3", channels = 6, displayTitle = "French (AC3 5.1)", selected = true },
+                new { id = 11, streamType = 2, index = 1, codec = "truehd", channels = 8, displayTitle = "English (TRUEHD 7.1)", extendedDisplayTitle = "TrueHD Atmos 7.1 (English)", selected = english },
+                new { id = 12, streamType = 2, index = 2, codec = "ac3", channels = 6, displayTitle = "French (AC3 5.1)", selected = !english },
                 new { id = 13, streamType = 3, index = 3, codec = "srt", displayTitle = "English (SRT)" },
                 new { id = 14, streamType = 3, codec = "srt", key = "/library/streams/14", displayTitle = "German (SRT External)" } } } } },
     ];

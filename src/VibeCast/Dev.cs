@@ -340,11 +340,6 @@ internal static class Dev
                         w.Playback.UseFilter();
                         Out($"filtered {w.Playback.Filtered}");
                         break;
-                    case "sound": // sound:cinema,1,night for a mode, clearer voices and the night. sound: alone says what is on.
-                        if (arg.Length > 0) w.Playback.SetSound(new() { Mode = arg.Split(',')[0], Voices = int.Parse(arg.Split(',').ElementAtOrDefault(1) ?? "0"), Night = arg.EndsWith("night", StringComparison.Ordinal) });
-                        await Task.Delay(300);
-                        Out($"sound {w.Settings.FilmSound.Name}, {FilmSound.Now}, {w.Playback.SoundNow()}");
-                        break;
                     case "trying": Out(w.Trying.Describe()); break;
                     case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
                     case "digits": foreach (var c in arg.Replace("+", "")) { w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;

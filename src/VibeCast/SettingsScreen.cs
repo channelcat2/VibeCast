@@ -356,12 +356,6 @@ internal sealed class OptionsPage : Screen
                 [(false, "Decode on this PC"), (true, "Send to receiver")], () => s.Passthrough, v => s.Passthrough = v),
             Pick(sound, MenuIcons.Sound, "Sound output", "Where the sound goes. For Atmos, choose the HDMI output your TV or receiver is on.",
                 devices, () => s.AudioDevice ?? "", v => s.AudioDevice = v.Length > 0 ? v : null),
-            Pick(sound, SoundMenu.Icon, "Sound mode for films", "Spreads the sound of Plex films over your surround speakers. The menu of a film changes it while you listen. YouTube, Netflix and the other apps play their own sound, which it can't change.",
-                [(SoundMode.Off, "Off"), .. SoundMode.All.Select(m => (m.Id, m.Name))], () => SoundMode.Of(s.FilmSound.Mode)?.Id ?? SoundMode.Off, v => s.FilmSound = s.FilmSound with { Mode = v }),
-            Pick(sound, SoundMenu.Icon, "Voices in films", "Makes speech stand out from music and effects, with or without a sound mode.",
-                [(0, "Normal"), (1, "Clearer"), (2, "Much clearer")], () => Math.Clamp(s.FilmSound.Voices, 0, 2), v => s.FilmSound = s.FilmSound with { Voices = v }),
-            Switch(sound, SoundMenu.Icon, "Night sound for films", "Loud parts are quieter and quiet ones louder, with less bass for the neighbours.", () => s.FilmSound.Night, v => s.FilmSound = s.FilmSound with { Night = v }),
-            Switch(sound, SoundMenu.Icon, "Sound modes for Dolby and DTS", MainWindow.DolbyHelp + " Only matters while such sound goes to a receiver.", () => s.ModesForDolby, v => s.ModesForDolby = v),
             Switch(sound, MenuIcons.Surround, "Dolby Atmos in Netflix", "Sets Windows to Dolby Atmos for home theater while Netflix is open, and puts it back afterwards. A website cannot send Dolby untouched, so this is how its Atmos reaches a receiver. "
                 + (SpatialSound.Output() is { } output && SpatialSound.Read(output).Supported ? "The sound output Windows uses supports it." : "The sound output Windows uses does not offer it now. It needs a TV or receiver with Atmos on HDMI, and the Dolby Access app."),
                 () => s.StreamingAtmos, v => s.StreamingAtmos = v),

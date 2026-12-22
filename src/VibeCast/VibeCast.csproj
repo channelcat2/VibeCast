@@ -49,8 +49,6 @@
     <!-- The same for the service that reads the buttons of some remotes. It is only set up when somebody turns it on. -->
     <ProjectReference Include="..\VibeCast.RemoteHelper\VibeCast.RemoteHelper.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
                       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The part of the sound modes that VLC loads. vlc/build.ps1 makes it. -->
-    <Content Include="vlc\libvibecast_plugin.dll" Link="libvlc\win-x64\plugins\audio_filter\libvibecast_plugin.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Whisper.net brings its library for other processors too. -->
   <Target Name="OnlyThisProcessor" AfterTargets="Publish">

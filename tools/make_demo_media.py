@@ -49,9 +49,12 @@ def picture(w, h, seed):
     return im
 
 
-def film(path, seconds=60, w=1920, h=1080, fps=24000 / 1001, pq=True):
+def film(path, seconds=60, w=1920, h=1080, fps=24000 / 1001, pq=True, frame=None, words=None):
     frames = []
     for i in range(48):  # two seconds, repeated
+        if frame:
+            frames.append(jpeg(frame(i, 48, w, h), 90))
+            continue
         im = picture(w, h, 4)
         x = int(w * (0.5 + 0.4 * math.sin(i / 48 * 2 * math.pi)))
         ImageDraw.Draw(im).rectangle((x - 60, h // 2 - 60, x + 60, h // 2 + 60), fill=(250, 250, 250))
@@ -77,7 +80,7 @@ def film(path, seconds=60, w=1920, h=1080, fps=24000 / 1001, pq=True):
             for n in (2, 3):
                 blocks.append((s * 1000 + k * 100, el("A3", size(n, 1) + struct.pack(">hB", k * 100, 0x80) + silence)))
         if s % 5 == 1:
-            blocks.append((s * 1000 + 1, el("A0", [el("A1", b"\x84" + struct.pack(">hB", 1, 0) + f"Subtitle at {s} s".encode()), el("9B", 3000)])))
+            blocks.append((s * 1000 + 1, el("A0", [el("A1", b"\x84" + struct.pack(">hB", 1, 0) + (words or f"Subtitle at {s} s").encode()), el("9B", 3000)])))
         clusters.append(el("1F43B675", [el("E7", s * 1000)] + [b for _, b in sorted(blocks, key=lambda b: b[0])]))
     points = lambda base: el("1C53BB6B", [el("BB", [
         el("B3", (s * 1000).to_bytes(4, "big")), el("B7", [el("F7", 1), el("F1", (base + offset + sum(map(len, clusters[:s]))).to_bytes(8, "big"))])])

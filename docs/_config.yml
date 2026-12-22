@@ -1,0 +1,12 @@
+title: VibeCast
+description: One home screen for Plex, YouTube, Netflix and more on a Windows PC, made for a TV and a remote.
+url: https://channelcat2.github.io
+baseurl: /VibeCast
+repo: https://github.com/channelcat2/VibeCast
+download: https://github.com/channelcat2/VibeCast/releases/latest/download/VibeCastApp-win-Setup.exe
+markdown: kramdown
+kramdown:
+  toc_levels: 2..3
+defaults:
+  - scope: { path: "" }
+    values: { layout: doc }

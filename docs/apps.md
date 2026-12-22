@@ -1,0 +1,61 @@
+---
+title: YouTube, Netflix and more
+description: Nine streaming services as rows of large pictures, all worked with the same few buttons.
+---
+
+Open a service from the home page, from the line of apps in the Esc menu, or with Ctrl+2 to Ctrl+9.
+
+Each one is the service's own website and player inside VibeCast. Your account, quality, adverts and watch history are the same as on the website.
+
+## Sign in
+
+You sign in once on each site. On a sign-in page the on-screen keyboard opens by itself. After the first service, your email is one button on the others. It is kept encrypted on your PC, and passwords are never kept.
+
+The first line of the menu in every app shows who is signed in. Choose it to switch profile or log out.
+
+## YouTube
+
+Rest on a video and it plays a preview in place. Press OK and it grows to fill the screen. Back shrinks it into its row again, and opening it later carries on where you left off.
+
+While a video plays:
+
+| Button | What it does |
+| --- | --- |
+| Left, Right | Skip 10 seconds. Hold to go faster |
+| OK | Pause |
+| Down | The buttons: comments, subtitles, settings, like, up next and more. Down again shows recommended videos |
+| Up | The timeline, from the buttons |
+| Channel up/down | Next or previous chapter |
+| Back | Closes what is open, then the video |
+
+Shorts are only on the full website, which **Full YouTube website** in the Esc menu opens.
+
+## Netflix
+
+Netflix asks who is watching, then shows that profile's rows, My List, series, films and search. A title says whether it has Dolby Vision or Atmos. While it plays, **Quality** shows the resolution and format Netflix really uses.
+
+For 4K, Netflix wants a plan with Ultra HD and a 4K, 60 Hz screen with HDCP 2.2. See [picture and sound](picture-and-sound.md#netflix-and-the-others) for Atmos.
+
+## Crunchyroll
+
+It shows what you were watching, suggestions, your watchlist, new episodes and genres. Up or Down during an episode opens the timeline or the buttons, with the episode list.
+
+Crunchyroll sends a code to your email to sign in. To use the password instead, close the keyboard and choose **Log in with password**.
+
+## Twitch
+
+It shows who is live, the categories, and the channels you follow once you are signed in. While you watch, the buttons have the chat beside the stream, subtitles and the picture quality.
+
+## Disney+, Hulu, HBO Max and Prime Video
+
+They show the rows of their own home page for your profile. OK on a title opens the service's page of it with Play already chosen, so OK again starts it. Until you are signed in you see the service's own sign-in page. Prime Video shows its rows without an account.
+
+## Apple TV
+
+It shows the rows of Apple's own originals, also without an account. **Sign in** opens Apple's own window.
+
+## What to expect
+
+Most of these services send at most 1080p to a browser, and keep Dolby Atmos and 4K HDR for their own apps. VibeCast can't change that.
+
+If you like a service's ordinary website better, turn off its simple screen under **Settings > Apps**.

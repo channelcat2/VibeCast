@@ -1,0 +1,26 @@
+# The menu of the docs, in order. A new page needs a line here, and "title" and "description" at its top.
+- title: Start
+  pages:
+    - { title: Install, url: /install.html }
+    - { title: Getting started, url: /getting-started.html }
+- title: Watch
+  pages:
+    - { title: Plex, url: /plex.html }
+    - { title: YouTube, Netflix and more, url: /apps.html }
+    - { title: Picture and sound, url: /picture-and-sound.html }
+- title: Control
+  pages:
+    - { title: Remotes, url: /remotes.html }
+    - { title: Buttons and keys, url: /buttons.html }
+    - { title: Audio receivers, url: /receivers.html }
+- title: Plugins
+  pages:
+    - { title: Adding plugins, url: /plugins.html }
+    - { title: Video filters, url: /filters.html }
+    - { title: Retro games, url: /retro-games.html }
+    - { title: Reelhound, url: /reelhound.html }
+    - { title: Make a plugin, url: /make-a-plugin.html }
+- title: More
+  pages:
+    - { title: Help, url: /help.html }
+    - { title: Working on VibeCast, url: /develop.html }

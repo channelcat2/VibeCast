@@ -11,7 +11,7 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// Everything about plugins: the list in VibeCast's repository, fetching them, and starting and stopping them. docs/plugins.md says how to make one.
+/// Everything about plugins: the list in VibeCast's repository, fetching them, and starting and stopping them. docs/make-a-plugin.md says how to make one.
 /// A plugin runs with all the rights of VibeCast. So only those of the list can be added, and only the exact file whose SHA-256 the list names.
 /// </summary>
 public sealed class PluginManager

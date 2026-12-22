@@ -215,7 +215,6 @@ public sealed class Playback
 
             _filter ??= new(_host.Handle, _window.FilterFailed);
             UseFilter();
-            UseSound(true);
             engine.Player.Hwnd = _host.Handle;
 #if DEBUG
             Dev.Note("film opens");
@@ -240,57 +239,6 @@ public sealed class Playback
         _filter.HdrFilm = _choice?.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
         try { _filter.Use(filter, filter?.Values(_settings.FilmFilter)); }
         catch (Exception e) { _window.FilterFailed(filter!, e); }
-    }
-
-    private MediaPlayer? _soundOn; // The player that was told about a mode, and how it sends Dolby and DTS since.
-    private int _sends;
-
-    /// <summary>Puts the chosen sound mode on the film, or takes it off. Can be heard at once. A player that never had one is left alone.</summary>
-    /// <param name="next">For the next film, so nothing plays.</param>
-    public void UseSound(bool next = false)
-    {
-        if (Player is not { } p) return;
-        var choice = _settings.FilmSound;
-        if (!choice.Active && _soundOn != p) return;
-        var normal = _settings.Passthrough ? 2 : 0;
-        if (_soundOn != p) _sends = normal;
-        var sends = choice.Active && _settings.ModesForDolby ? 0 : normal;
-        _soundOn = p;
-        if (!FilmSound.Use(p.NativeReference, choice, _settings.AudioDevice, sends, !next) || sends == _sends) return;
-        _sends = sends;
-        // Whether a track is decoded is settled when it starts.
-        if (_started && p.AudioTrack is > -1 and var track) { p.SetAudioTrack(-1); p.SetAudioTrack(track); }
-    }
-
-    public void SetSound(SoundChoice choice)
-    {
-        _settings.FilmSound = choice;
-        UseSound();
-    }
-
-    public MenuItem ModesForDolby => new("Dolby and DTS too", SwitchDolby, Then.Stay) { On = () => _settings.ModesForDolby, Adjust = _ => SwitchDolby(), Help = MainWindow.DolbyHelp };
-
-    private void SwitchDolby()
-    {
-        _settings.ModesForDolby = !_settings.ModesForDolby;
-        UseSound();
-        _window.SaveSoon();
-    }
-
-    /// <summary>What the chosen sound mode does here, or why it can't.</summary>
-    public string SoundNow()
-    {
-        var c = _settings.FilmSound;
-        if (!c.Active) return "Fills your surround speakers, makes voices clearer, or evens out loud scenes at night.";
-        if (!_pictured) return "Works on every film from Plex until you turn it off.";
-        return FilmSound.Now switch
-        {
-            null when _settings.Passthrough => "This film goes to your receiver untouched, so the mode waits. See “Dolby and DTS too”.",
-            null => "This film has no sound that a mode can work on.",
-            (_, <= 2) when SoundMode.Of(c.Mode) is not null => "Windows sends only stereo here. Set up 5.1 or 7.1 in its sound settings for surround.",
-            var (from, to) => $"{Set(from)} in the film, {Set(to)} to your speakers.",
-        };
-        static string Set(int n) => n switch { 1 => "One channel", 2 => "Stereo", 6 => "5.1", 7 => "6.1", 8 => "7.1", _ => $"{n} channels" };
     }
 
     private async Task PrepareDisplay(MediaChoice choice)
@@ -828,23 +776,16 @@ public sealed class Playback
         PlacePanel(panel, width);
     }
 
-    public void OpenMenu() => OpenMenu(false);
-
-    /// <param name="sound">Starts at the sound modes, to go through them while the film plays.</param>
-    public void OpenMenu(bool sound)
+    public void OpenMenu()
     {
         if (!_started || Player is null || _choice is null) return;
         ClosePanels();
-        var tracks = Group("Audio", AudioChoices()).Concat(Group("Subtitles", SubtitleChoices())).ToList();
-        _choices.Fill(tracks.Concat(
+        _choices.Fill(Group("Audio", AudioChoices()).Concat(Group("Subtitles", SubtitleChoices())).Concat(
         [
-            MenuItem.Heading("Sound mode"),
-            .. SoundMenu.Short(() => _settings.FilmSound, c => { SetSound(c); _window.SaveSoon(); }),
-            .. _settings.Passthrough ? [ModesForDolby] : Array.Empty<MenuItem>(),
             MenuItem.Heading("Timing"),
             new("Audio delay", () => { }) { Value = () => $"{_settings.AudioDelayMs} ms", Adjust = by => DelayAudio(by * 25) },
             new("Subtitle delay", () => { }) { Value = () => $"{(Player?.SpuDelay ?? 0) / 1000} ms", Adjust = by => Player?.SetSpuDelay(Player.SpuDelay + by * 25_000L) },
-        ]), sound ? tracks.Count + 1 : null);
+        ]));
         HideBar();
         SlideIn(_menu, 640);
         _choices.Arrive(60, 80);
@@ -935,8 +876,7 @@ public sealed class Playback
             ("Picture", $"{c.Media.Width} \u00d7 {c.Media.Height}, {c.Media.VideoCodec?.ToUpperInvariant()}{(v is { FrameRate: > 0 } ? $", {v.FrameRate:0.###} fps" : "")}"),
             ("Dynamic range", range),
             ("Sound", sound),
-            ("Sound goes", FilmSound.Now is null && _settings.Passthrough ? "To the receiver, untouched" : "Decoded here"),
-            ("Sound mode", !_settings.FilmSound.Active ? "" : FilmSound.Now is null ? $"{_settings.FilmSound.Name}, waiting" : _settings.FilmSound.Name),
+            ("Sound goes", _settings.Passthrough ? "To the receiver, untouched" : "Decoded here"),
             ("Subtitles", SubtitleChoices().Skip(1).FirstOrDefault(t => t.Current)?.Label ?? "Off"),
             ("Bit rate", rate),
             ("Played", "The file itself from Plex, untouched, by VLC"),

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>{% include head.html %}</head>
+<body class="docs">
+{% include bar.html %}
+<div class="shell">
+  <details class="side" open>
+    <summary>All pages</summary>
+    <nav aria-label="Docs">
+      {% for part in site.data.nav %}<p>{{ part.title }}</p>
+      <ul>{% for p in part.pages %}<li><a href="{{ p.url | relative_url }}"{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.title }}</a></li>{% endfor %}</ul>
+      {% endfor %}
+    </nav>
+  </details>
+  <main id="main" class="text">
+    <h1>{{ page.title }}</h1>
+    {% if page.description %}<p class="lead">{{ page.description }}</p>{% endif %}
+    {{ content }}
+    {% assign last = nil %}{% assign next = nil %}{% assign found = false %}
+    {% for part in site.data.nav %}{% for p in part.pages %}{% if found and next == nil %}{% assign next = p %}{% endif %}{% if p.url == page.url %}{% assign found = true %}{% endif %}{% unless found %}{% assign last = p %}{% endunless %}{% endfor %}{% endfor %}
+    <nav class="turn" aria-label="Next and previous page">
+      {% if last %}<a href="{{ last.url | relative_url }}"><span>Previous</span>{{ last.title }}</a>{% endif %}
+      {% if next %}<a class="next" href="{{ next.url | relative_url }}"><span>Next</span>{{ next.title }}</a>{% endif %}
+    </nav>
+    <p class="quiet"><a href="{{ site.repo }}/edit/main/docs/{{ page.path }}">Edit this page on GitHub</a></p>
+  </main>
+</div>
+{% include foot.html %}
+<script>
+  // On a phone the list of pages starts closed, and wide tables scroll by themselves.
+  if (matchMedia('(max-width: 860px)').matches) document.querySelector('.side').open = false;
+  document.querySelectorAll('.text table').forEach(t => { const d = document.createElement('div'); d.className = 'wide'; d.tabIndex = 0; t.replaceWith(d); d.append(t); });
+</script>
+</body>
+</html>
