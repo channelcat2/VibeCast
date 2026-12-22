@@ -117,6 +117,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.31.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.31.2/retro-1.31.2.zip",
+          "sha256": "1dd848a9404a72f2468c69ff0507a3b28979ceab6fe5d45c2773def557f044a2",
+          "size": 92217660,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "No more flickering border in Super Smash Bros., and other Nintendo 64 games with such an edge are found by themselves"
+          ]
+        },
+        {
           "version": "1.31.1",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.31.1/retro-1.31.1.zip",
