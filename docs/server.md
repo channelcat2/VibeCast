@@ -34,7 +34,7 @@ A server can hold the games for [Retro games](retro-games.md). They are then in 
 
 You can also put games into the folder `data/games` of the server yourself. It looks there every minute, and what is new, changed or gone there is so for everybody.
 
-Files that a console needs itself, such as its BIOS, are not shared. They belong into the folder with games on each PC.
+Files that a console needs itself, such as its BIOS, are not shared, and neither are PlayStation 3 games that are folders. They belong into the folder with games on each PC.
 
 ## Set up a server
 
