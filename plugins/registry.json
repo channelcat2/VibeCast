@@ -69,6 +69,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.11.1",
+          "api": 5,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.11.1/retro-1.11.1.zip",
+          "sha256": "f9f728ba67d6ded723ed8cfe0690197fcd197d166cf34fe217a804ffade56e39",
+          "size": 28473142,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "The pictures of your saves are shown with the filter that the game has"
+          ]
+        },
+        {
           "version": "1.11.0",
           "api": 5,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.11.0/retro-1.11.0.zip",
