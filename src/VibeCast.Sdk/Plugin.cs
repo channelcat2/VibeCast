@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 8;
+    public const int Version = 9;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -67,6 +67,11 @@ public interface IPluginHost
     void ShowSettings(string section);
     /// <summary>A list over the page: at the side, or at a point of the window. It can lie over a native window too.</summary>
     void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null);
+    /// <summary>
+    /// A page to write a line on, with the remote, a controller or the keyboard. <paramref name="done"/> gets it, and says what is wrong with it,
+    /// or null, which closes the page. Since version 9.
+    /// </summary>
+    void Write(string title, string help, string start, int most, Func<string, Task<string?>> done);
     /// <summary>Whether a menu lies over the page.</summary>
     bool MenuOpen { get; }
     /// <summary>

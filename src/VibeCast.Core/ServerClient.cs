@@ -79,10 +79,10 @@ public sealed class ServerClient : IDisposable
         catch { res.Dispose(); throw; }
     }
 
-    /// <summary>Sends a file. The length of the stream has to be known.</summary>
+    /// <summary>Sends a file, from where the stream stands. Its length has to be known.</summary>
     public async Task Write(string path, Stream from, CancellationToken ct = default)
     {
-        using var ask = Ask(HttpMethod.Put, path, new StreamContent(from, 1 << 17) { Headers = { ContentLength = from.Length } });
+        using var ask = Ask(HttpMethod.Put, path, new StreamContent(from, 1 << 17) { Headers = { ContentLength = from.Length - from.Position } });
         using var res = await _http.SendAsync(ask, ct).ConfigureAwait(false);
         await Check(res, ct).ConfigureAwait(false);
     }

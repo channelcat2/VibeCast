@@ -166,12 +166,30 @@ app.MapPut("/v1/admin", (HttpContext c, ServerOptions options) =>
 });
 app.MapGet("/v1/games", (string? have) => have == games.Index.Rev ? Results.Json(new SharedIndex(games.Index.Rev, [])) : Results.Json(games.Index));
 app.MapGet("/v1/games/file", (string path) => games.Find(path) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "The server does not have this game any more."));
-app.MapPut("/v1/games/file", async (HttpContext c, string path, long time) =>
+// Games belong to everybody, so only admins change what is there.
+const string admins = "Only the admins of the server change the games on it.";
+app.MapPut("/v1/games/file", async (HttpContext c, string path, long time, long? size, long? at, bool? replace) =>
 {
     if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = null;
-    if (!store.May(Me(c)).AddGames) return No(403, "You can't add games to this server. Its admins decide who may.");
-    return await games.Take(path, time, c.Request.ContentLength ?? 0, c.Request.Body, c.RequestAborted) is { } wrong ? No(wrong.Status, wrong.Why) : Results.Json(new { });
+    var may = store.May(Me(c));
+    if (!may.AddGames) return No(403, "You can't add games to this server. Its admins decide who may.");
+    if (replace == true && !may.Manage) return No(403, admins);
+    return (size is { } whole ? await games.Take(path, time, whole, at ?? 0, replace == true, c.Request.Body, c.RequestAborted)
+        : await games.Take(path, time, c.Request.ContentLength ?? 0, c.Request.Body, c.RequestAborted)) is { } not ? No(not.Status, not.Why) : Results.Json(new { });
 });
+app.MapGet("/v1/games/part", (string path, long time, long size) => games.Arrived(path, time, size) is { } part ? Results.Json(part) : No(400, "That file name can't be used."));
+app.MapGet("/v1/games/room", (HttpContext c) =>
+{
+    var may = store.May(Me(c));
+    return new SharedRoom(games.Free, games.Index.Files.Sum(f => f.Size), may.Manage ? games.Removed().Sum(r => r.Size) : 0, may.AddGames, may.Manage);
+});
+async Task<IResult> Manage(HttpContext c, Func<Task<(int Status, string Why)?>> what) =>
+    !store.May(Me(c)).Manage ? No(403, admins) : await what() is { } not ? No(not.Status, not.Why) : Results.Json(new { });
+app.MapPost("/v1/games/move", (HttpContext c, MoveAsk ask) => Manage(c, () => games.Move(ask.Files)));
+app.MapPost("/v1/games/remove", (HttpContext c, RemoveAsk ask) => Manage(c, () => games.Remove(ask.Files)));
+app.MapGet("/v1/games/removed", (HttpContext c) => store.May(Me(c)).Manage ? Results.Json(games.Removed()) : No(403, admins));
+app.MapPost("/v1/games/removed/{id}", (HttpContext c, string id) => Manage(c, () => games.BringBack(id)));
+app.MapDelete("/v1/games/removed", async Task<IResult> (HttpContext c) => await Manage(c, games.Empty));
 app.MapPost("/v1/games/look", async () => { await games.Look(); return Results.Json(new { }); });
 
 // "all" is for everybody, and "mine" for whoever uses this VibeCast. Null for somebody who has not said who they are.

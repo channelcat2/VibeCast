@@ -334,6 +334,77 @@ public class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Games_are_added_in_pieces_and_looked_after()
+    {
+        using var owner = new ServerClient(_server.Address);
+        await owner.Join("One", null);
+        await owner.Add(new("Ann", "fox", 0));
+        var (member, _) = await Come(owner, "Mia", Level.Member);
+        var (guest, _) = await Come(owner, "Gus", Level.Guest);
+        var folder = Path.Combine(_server.Data, "games");
+        var disc = new byte[300_000];
+        new Random(1).NextBytes(disc);
+        static string At(string path, int size, int at = 0, bool replace = false) => $"v1/games/file?path={Uri.EscapeDataString(path)}&time=5&size={size}&at={at}{(replace ? "&replace=true" : "")}";
+        Task<SharedPart> Part(string path) => member.Send<SharedPart>(HttpMethod.Get, $"v1/games/part?path={Uri.EscapeDataString(path)}&time=5&size={disc.Length}");
+        async Task<List<string>> All() { await owner.Send<object>(HttpMethod.Post, "v1/games/look"); return [.. (await guest.Send<SharedIndex>(HttpMethod.Get, "v1/games")).Files.Select(f => f.Path)]; }
+
+        // It breaks off, and goes on from there.
+        const string one = "PlayStation/Long (Disc 1)/a.bin";
+        await member.Write(At(one, disc.Length), new MemoryStream(disc[..100_000]));
+        Assert.Equal(new SharedPart(100_000), await Part(one));
+        Assert.Empty(await All());
+        Assert.Equal(HttpStatusCode.RequestedRangeNotSatisfiable, await Refused(member.Write(At(one, disc.Length, 200_000), new MemoryStream(disc[200_000..]))));
+        Assert.Equal(HttpStatusCode.BadRequest, await Refused(member.Write(At(one, disc.Length, 100_000), new MemoryStream(disc))));
+        var have = (int)(await Part(one)).Have;
+        await member.Write(At(one, disc.Length, have), new MemoryStream(disc[have..]));
+        Assert.Equal(disc, File.ReadAllBytes(Path.Combine(folder, one)));
+        Assert.Equal(new SharedPart(0, disc.Length), await Part(one));
+        Assert.Equal([one], await All());
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(member.Write(At(one, 9), new MemoryStream(new byte[9]))));
+
+        // Only admins change what is there.
+        Task Do(ServerClient c, string what, object ask) => c.Send<object>(HttpMethod.Post, "v1/games/" + what, ask);
+        var move = new MoveAsk([new(one, "PlayStation/Short/a.bin")]);
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(guest.Write(At("b.bin", 9), new MemoryStream(new byte[9]))));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(member.Write(At(one, 9, 0, true), new MemoryStream(new byte[9]))));
+        foreach (var c in new[] { member, guest })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, await Refused(Do(c, "move", move)));
+            Assert.Equal(HttpStatusCode.Forbidden, await Refused(Do(c, "remove", new RemoveAsk([one]))));
+            Assert.Equal(HttpStatusCode.Forbidden, await Refused(c.Send<object>(HttpMethod.Delete, "v1/games/removed")));
+            Assert.Equal(HttpStatusCode.Forbidden, await Refused(c.Send<object>(HttpMethod.Get, "v1/games/removed")));
+        }
+        Assert.Equal((true, false), await member.Send<SharedRoom>(HttpMethod.Get, "v1/games/room") is var m ? (m.Add, m.Manage) : default);
+        Assert.Equal((false, false), await guest.Send<SharedRoom>(HttpMethod.Get, "v1/games/room") is var g ? (g.Add, g.Manage) : default);
+
+        // Never out of the folder.
+        foreach (var bad in new[] { "../a.bin", "/a.bin", "a/../../b.bin", ".removed/a.bin", "a/" })
+            Assert.Equal(HttpStatusCode.BadRequest, await Refused(Do(owner, "move", new MoveAsk([new(one, bad)]))));
+        Assert.Equal(HttpStatusCode.NotFound, await Refused(Do(owner, "remove", new RemoveAsk(["../server.json"]))));
+        Assert.True(File.Exists(Path.Combine(_server.Data, "server.json")));
+
+        await Do(owner, "move", move);
+        Assert.Equal(["PlayStation/Short/a.bin"], await All());
+        Assert.False(Directory.Exists(Path.Combine(folder, "PlayStation/Long (Disc 1)")));
+
+        // Another one in its place, and then none. Both can be brought back.
+        await owner.Write(At("PlayStation/Short/a.bin", 9, 0, true), new MemoryStream(new byte[9]));
+        Assert.Equal(9, new FileInfo(Path.Combine(folder, "PlayStation/Short/a.bin")).Length);
+        await Do(owner, "remove", new RemoveAsk(["PlayStation/Short/a.bin"]));
+        Assert.Empty(await All());
+        var gone = await owner.Send<List<RemovedFiles>>(HttpMethod.Get, "v1/games/removed");
+        Assert.Equal([9, disc.Length], gone.Select(r => r.Size));
+        await owner.Send<object>(HttpMethod.Post, "v1/games/removed/" + gone[1].Id);
+        Assert.Equal(disc, File.ReadAllBytes(Path.Combine(folder, "PlayStation/Short/a.bin")));
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(owner.Send<object>(HttpMethod.Post, "v1/games/removed/" + gone[0].Id)));
+        Assert.Equal(HttpStatusCode.NotFound, await Refused(owner.Send<object>(HttpMethod.Post, "v1/games/removed/123")));
+        await owner.Send<object>(HttpMethod.Delete, "v1/games/removed");
+        Assert.Equal(0, (await owner.Send<SharedRoom>(HttpMethod.Get, "v1/games/room")).Removed);
+        Assert.Equal(["PlayStation/Short/a.bin"], await All());
+        member.Dispose(); guest.Dispose();
+    }
+
+    [Fact]
     public async Task A_game_is_shared_with_the_party_only()
     {
         using var ann = new ServerClient(_server.Address);

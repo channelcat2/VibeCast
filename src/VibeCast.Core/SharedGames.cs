@@ -13,3 +13,22 @@ public sealed record SharedFile(string Path, long Size, long Time, List<SharedRo
 
 /// <summary>All of them. Rev is another one whenever something changed.</summary>
 public sealed record SharedIndex(string Rev, List<SharedFile> Files);
+
+/// <summary>How much room the server has for games, and what whoever asks may do with them.</summary>
+/// <param name="Free">What can still be added. The server keeps some for itself.</param>
+/// <param name="Removed">Of what was removed and can still be brought back.</param>
+public sealed record SharedRoom(long Free, long Used, long Removed, bool Add, bool Manage);
+
+/// <summary>How much of a file has arrived.</summary>
+/// <param name="There">The size of the file that has this name already, if one does.</param>
+public sealed record SharedPart(long Have, long? There = null);
+
+public sealed record FileMove(string From, string To);
+public sealed record MoveAsk(List<FileMove> Files);
+public sealed record RemoveAsk(List<string> Files);
+
+/// <summary>Files that were removed at once. They stay a week.</summary>
+public sealed record RemovedFiles(string Id, List<string> Files, long Size)
+{
+    public const int Days = 7;
+}

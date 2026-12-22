@@ -490,6 +490,14 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public void CloseScreen() => window.CloseScreen();
     public void GoHome() => window.GoHome();
     public void ShowSettings(string section) => window.ShowSettings(section);
+    public void Write(string title, string help, string start, int most, Func<string, Task<string?>> done)
+    {
+        var status = Ui.Label(help, 24, Ui.Dim, maxWidth: 1100);
+        WriteScreen? page = null;
+        var pad = new WordPad("", "Done", most, true, async text => { if (await done(text) is { } wrong) status.Text = wrong; else if (page is { IsVisible: true }) CloseScreen(); });
+        pad.Set(start);
+        window.Open(page = new WriteScreen(title, status, pad));
+    }
     public void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null) { window.Trying.Close(); window.Escape.Open(null, closed ?? (() => { }), items, title, card); }
     public void TryFilters(FilterSteps steps, Action? closed = null) => window.TryFilters(steps, closed);
     public bool MenuOpen => window.Escape.IsOpen;
