@@ -164,3 +164,24 @@ function vibecastWayBack(isFilm, home) {
 
 /** Whether the service can be reached. Loading a page without that would end on an error page of the browser. */
 const vibecastReachable = async url => { try { await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) }); return true; } catch { return false; } };
+
+/** The picture over a film that has begun goes up like the curtain of a theatre. Gives back what ends that early. */
+function vibecastCurtain(host, all, stage, done) {
+  let over = false;
+  for (const e of [host, all]) e.classList.add('cover');
+  stage.classList.add('on');
+  host.style.pointerEvents = 'none';
+  const up = stage.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-100%)' }], { duration: 540, easing: 'cubic-bezier(.65, 0, .35, 1)', fill: 'forwards' });
+  const end = () => {
+    if (over) return;
+    over = true;
+    done();
+    stage.classList.remove('on');
+    for (const e of [host, all]) e.classList.remove('cover');
+    host.style.pointerEvents = '';
+    up.cancel();
+  };
+  up.onfinish = end;
+  setTimeout(end, 800); // Also when the page is too busy to say so.
+  return end;
+}

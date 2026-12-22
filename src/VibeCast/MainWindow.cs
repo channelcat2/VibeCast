@@ -178,7 +178,7 @@ public sealed class MainWindow : Window, IShell
         _playback.Finished += OnFinished;
         _playback.PictureReady += ShowFilm;
         _playback.Leaving = LeaveFilm;
-        _playback.Left += FilmLeft;
+        _playback.Left += (film, at) => _leftAt = (film, at);
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true });
         _brought = Brought();
@@ -1548,7 +1548,8 @@ public sealed class MainWindow : Window, IShell
         var picture = PictureInFocus;
         _root.UpdateLayout();
         Uncover();
-        if (!Preview.Lift(Handle, ViewSize, Dpi, Zoom.GrowMs))
+        var lifted = Preview.Lift(Handle, ViewSize, Dpi, Zoom.GrowMs);
+        if (!lifted)
         {
             Preview.Stop();
             if (picture is { Image: { } image, Area: { IsEmpty: false } area }) _cover = ArtCover.Over(Handle, ViewSize, Dpi, image, area, 10 * UiScale);
@@ -1557,11 +1558,12 @@ public sealed class MainWindow : Window, IShell
         _starting = false;
         if (_closing) return;
         _zoom.Corner = 10 * UiScale;
-        var grown = _zoom.Grow(picture?.Area, picture?.Image, ViewSize);
+        var grown = _zoom.Grow(picture?.Area, lifted ? null : picture?.Image, ViewSize);
         _cover?.Grow(Zoom.GrowMs);
         Recede(false, Zoom.GrowMs);
         _grown = Drift(grown, _cover);
-        SharpenZoom(item);
+        if (!lifted) SharpenZoom(item);
+        _leftAt = null;
         var playing = _playback.Play(Server, item, fromStart);
         await grown;
         if (_playback.Active)
@@ -1637,10 +1639,14 @@ public sealed class MainWindow : Window, IShell
     }
     private void StandStill() => _home.RenderTransform = _ui.RenderTransform = null;
 
-    private void FilmLeft(PlexItem film, long at)
+    private (PlexItem Film, long At)? _leftAt; // For the page that comes back.
+    private void TellLeft()
     {
+        if (_leftAt is not var (film, at)) return;
+        _leftAt = null;
         if (_atHome) _home.Left(film, at);
         else if (_stack.Count > 0 && _stack.Peek() is BoardScreen page) page.Left(film, at);
+        _root.UpdateLayout();
     }
 
     /// <summary>The film flies back, standing still, to where it came from.</summary>
@@ -1687,6 +1693,7 @@ public sealed class MainWindow : Window, IShell
         StandStill();
         if (_atHome) _home.Return(); else _ui.Visibility = Visibility.Visible;
         _root.UpdateLayout();
+        TellLeft(); // Once it has its size again.
         var cut = _cut = new TaskCompletionSource();
         await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); // The page is drawn before it comes into view.
         var landing = _atHome ? _home.Landing : _stack.Peek() is BoardScreen board ? board.Landing

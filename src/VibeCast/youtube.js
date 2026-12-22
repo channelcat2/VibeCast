@@ -283,6 +283,7 @@
     .find input:focus { box-shadow: 0 0 0 4px #E5A00D }
     .find input::placeholder { color: #8a929e }
     ${vibecastLateLooks}
+    :host(.cover) { background: transparent }
     .cover > :not(.stage, .late) { display: none }
     .stage { position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; transform-origin: 0 0; overflow: hidden; background: #000; opacity: 0; pointer-events: none; transition: opacity .2s }
     .stage.on { opacity: 1 }
@@ -718,6 +719,7 @@
     clearInterval(waiting);
     failed = true;
     sayLate(what, does);
+    rising?.();
     if (host.matches(':popover-open')) host.hidePopover();
     host.showPopover(); // Over a player that fills the screen by now.
     // It may only have been slow.
@@ -763,7 +765,7 @@
       // Its player says that it is full screen before it is, so what counts is how large it is, for a few times in a row.
       const p = runs && film.closest('#movie_player').getBoundingClientRect();
       if (p) fills = p.width > innerWidth * .97 && p.height > innerHeight * .97 && film.getBoundingClientRect().height > innerHeight * .4 ? fills + 1 : 0;
-      if (fills > 5) hide();
+      if (fills > 5) hide(true);
       else if (runs && past > 6000) { window.__vibecast?.lay(); if (past > 8000) hide(); }
       else if (!runs) tooLate(past);
     }, 50);
@@ -809,7 +811,7 @@
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go, 0, v.id, from, v.list)));
     // The preview goes on while the player loads, so the film starts behind it. Muted, it catches up before it takes over.
     let was, lead = .2, tries = 0, loud;
-    const reveal = () => { clearInterval(waiting); loud?.(); hide(); };
+    const reveal = () => { clearInterval(waiting); loud?.(); hide(busy); };
     clearInterval(waiting);
     waiting = setInterval(() => {
       // The zoomed preview stays until the real player moves and fills the screen.
@@ -837,15 +839,20 @@
     }, 50);
   }
 
-  function hide() {
+  let rising = null; // Ends the curtain that is going up.
+  /** @param curtain The film runs already, so its picture goes up over it. A preview of the same film just makes way. */
+  function hide(curtain = false) {
+    rising?.();
+    const up = curtain === true && host.matches(':popover-open') && !stage.classList.contains('film') && poster.naturalWidth > 0;
     clearInterval(waiting);
     open = busy = covering = failed = returning = false;
     sayLate();
     last = undefined;
-    if (host.matches(':popover-open')) host.hidePopover();
+    if (!up && host.matches(':popover-open')) host.hidePopover();
     stopPreview();
     document.documentElement.removeAttribute('vibecast-over');
     all.classList.remove('away', 'cover');
+    if (up) rising = vibecastCurtain(host, all, stage, () => { rising = null; if (host.matches(':popover-open')) host.hidePopover(); });
   }
 
   /** Takes a film's sound down to nothing. Gives back what puts its volume back, for when it is paused or gone. */
@@ -875,6 +882,7 @@
       return true;
     }
     remember();
+    rising?.();
     showSeen();
     const v = opened, loud = fadeOut(film, 600), before = p.getAttribute('style'), was = p.getAttribute('popover'), w = innerWidth, h = innerHeight;
     opened = null;
@@ -892,15 +900,27 @@
     const fw = Math.min(w, h * 16 / 9), fh = fw * 9 / 16, x = (w - fw) / 2, y = (h - fh) / 2, s = big / fw, r = row();
     put({ position: 'fixed', inset: '0', width: '100vw', height: '100vh', 'max-width': 'none', 'max-height': 'none', margin: '0', padding: '0', border: '0', overflow: 'hidden', background: '#000',
       'transform-origin': '0 0', transform: 'none', 'clip-path': 'inset(0px 0px round 0px)', transition: 'none' });
+    // The card's own picture waits above the film, out of sight.
+    const lid = v.image && poster.src === v.image && poster.naturalWidth > 0 ? Object.assign(el('img'), { src: v.image }) : null;
+    if (lid) {
+      lid.setAttribute('style', `position: absolute; left: ${x}px; top: ${y}px; width: ${fw}px; height: ${fh}px; max-width: none; object-fit: cover; z-index: 2147483647; transform: translateY(-101%)`);
+      p.append(lid);
+    }
     p.showPopover();
     p.getBoundingClientRect();
     all.getBoundingClientRect();
     all.classList.remove('away');
-    put({ transition: 'transform .55s cubic-bezier(.3, .7, .1, 1), clip-path .55s cubic-bezier(.3, .7, .1, 1), opacity .3s .5s',
+    put({ transition: `transform .55s cubic-bezier(.3, .7, .1, 1), clip-path .55s cubic-bezier(.3, .7, .1, 1), opacity ${lid ? '.12s 1s' : '.3s .5s'}`,
       transform: `translate(${vibecastBeside() + left + r.offset + r.index * step - s * x}px, ${r.y + head - s * y}px) scale(${s})`, 'clip-path': `inset(${y}px ${x}px round ${16 / s}px)`, opacity: '0' });
+    // It has landed. Its last picture stands still while the card's own one comes down over it.
+    if (lid) setTimeout(() => {
+      film.pause();
+      lid.animate([{ transform: 'translateY(-101%)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.65, 0, .35, 1)', fill: 'forwards' });
+    }, 600);
     setTimeout(() => {
       film.pause();
       loud();
+      lid?.remove();
       p.hidePopover();
       if (was === null) p.removeAttribute('popover'); else p.setAttribute('popover', was);
       if (before === null) p.removeAttribute('style'); else p.setAttribute('style', before);
@@ -912,12 +932,13 @@
         last = undefined;
         if (open) focused();
       }, 50);
-    }, 820);
+    }, lid ? 1130 : 820);
     return true;
   }
 
   function appear() {
     if (open || !enabled || /^\/(watch|shorts|live|signin|account|embed)/.test(location.pathname)) return;
+    rising?.();
     if (!host.isConnected) document.documentElement.append(host);
     document.activeElement?.blur?.();
     host.showPopover();

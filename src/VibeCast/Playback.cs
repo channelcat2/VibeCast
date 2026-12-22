@@ -516,8 +516,8 @@ public sealed class Playback
         if (live)
         {
             Player!.SetPause(true); // The picture that flies back is still, and there is no more sound.
-            // What is nearly over counts as watched, and Plex moves on from it by itself.
-            if (_item is { } item && !IsClip && Length > 0 && Position is > 0 and var at && at < Length * 0.9) Left?.Invoke(item, at);
+            // Plex keeps no place in the first minute, and counts what is nearly over as watched.
+            if (_item is { } item && !IsClip && (item.ViewOffset > 0 || Position >= 60_000) && Length > 0 && Position is > 0 and var at && at < Length * 0.9) Left?.Invoke(item, at);
         }
         Active = _started = _pictured = false;
         _run++;

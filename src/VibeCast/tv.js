@@ -559,7 +559,7 @@ function vibecastScreen(service) {
       if (film?.paused && film.readyState > 2 && past > 1500) film.play().catch(() => {});
       const runs = film && !film.paused && film.readyState > 2 && was !== undefined && film.currentTime > was;
       was = film ? film.currentTime : undefined;
-      if (!busy || (runs && past > least)) hide();
+      if (!busy || (runs && past > least)) hide(busy);
       else if (there && past > 1200 && service.blocked?.()) { hide(); if (service.stays) window.__vibecast?.lay(); }
       else if (!service.stays) { if (past > 12000) { if (there) hide(); else settle(); } }
       else if (past > 12000 || (!there && past > 4000)) { if (goal.tries) fail('This did not start'); else again(); }
@@ -567,19 +567,25 @@ function vibecastScreen(service) {
     }, 50);
   }
 
-  function hide() {
+  let rising = null; // Ends the curtain that is going up.
+  /** @param curtain The film runs already, so its picture goes up over it. A preview of the same film just makes way. */
+  function hide(curtain = false) {
+    rising?.();
+    const up = curtain === true && host.matches(':popover-open') && !stage.classList.contains('film') && poster.naturalWidth > 0;
     clearInterval(waiting);
     open = busy = covering = failed = returning = false;
     sayLate();
     last = undefined;
-    if (host.matches(':popover-open')) host.hidePopover();
+    if (!up && host.matches(':popover-open')) host.hidePopover();
     stopPreview();
     document.documentElement.removeAttribute('vibecast-over');
     host.classList.remove('cover');
     all.classList.remove('away', 'cover');
     bannerCheck();
+    if (up) rising = vibecastCurtain(host, all, stage, () => { rising = null; if (host.matches(':popover-open')) host.hidePopover(); });
   }
   function raise() {
+    rising?.();
     if (!host.isConnected) document.documentElement.append(host);
     if (!host.matches(':popover-open')) host.showPopover();
   }
