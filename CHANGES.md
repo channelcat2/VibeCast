@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.80
 - Plex looks new: titles in their own lettering, larger artwork, and pages that flow into each other
 - Films and series have new pages with the cast, trailers and extras. Choose an actor to see everything with them
 - All episodes of a series are in one line, with the seasons above to jump along
