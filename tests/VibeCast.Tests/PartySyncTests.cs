@@ -87,6 +87,22 @@ public sealed class PartySyncTests
         Assert.InRange(Off(party, b.Item1), 0, 700);
     }
 
+    [Theory]
+    [InlineData(300_000)]
+    [InlineData(2_000)]
+    public void A_place_that_has_to_load_first_is_still_where_somebody_went(double to)
+    {
+        var (a, b) = ((new Player(200), new PartySync()), (new Player(300), new PartySync()));
+        var party = new PartyPlay(Film, false, 0, _clock);
+        Run(ref party, 10_000, true, a, b);
+        (a.Item1.At, a.Item1.Busy) = (to, true);
+        Run(ref party, 2_000, true, a, b);
+        a.Item1.Busy = false;
+        Run(ref party, 10_000, true, a, b);
+        Assert.InRange(party.Where(_clock), to + 9_000, to + 12_500);
+        Assert.InRange(Off(party, b.Item1), 0, 700);
+    }
+
     [Fact]
     public void Only_the_host_changes_it_when_the_host_wants_that()
     {

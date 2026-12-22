@@ -43,7 +43,7 @@ public sealed class PartySync(long slack = 700)
     public SyncStep Step(PartyPlay party, PlayerNow here, long clock, bool may)
     {
         if (!here.Ready) { _known = false; return default; }
-        if (here.Busy) { (_known, _wasBusy) = (false, true); return default; }
+        if (here.Busy) { _wasBusy = true; return default; }
         var (lastAt, lastTime, known) = (_lastAt, _lastTime, _known);
         (_lastAt, _lastTime, _known) = (here.At, clock, true);
         var goal = party.Where(clock);
@@ -61,8 +61,12 @@ public sealed class PartySync(long slack = 700)
             _measure = false;
             _late = Math.Clamp(_late + (goal - here.At) / 2, 0, 3000);
         }
-        if (_wasBusy) _wasBusy = false; // It stood still by itself, so nobody did anything.
-        else if (here.Paused != party.Paused || known && Math.Abs(here.At - lastAt - (here.Paused ? 0 : clock - lastTime)) > Jump)
+        // While it loads it may stand still, but it doesn't get anywhere else by itself. Whoever jumps to a new place waits for it to load too.
+        var moved = here.At - lastAt;
+        var jumped = known && (moved < -Jump || moved > clock - lastTime + Jump);
+        var acted = jumped || !_wasBusy && (here.Paused != party.Paused || known && Math.Abs(moved - (here.Paused ? 0 : clock - lastTime)) > Jump);
+        _wasBusy = false;
+        if (acted)
         {
             if (!may) return Follow(party, clock);
             _quiet = clock + 2 * Settle;
