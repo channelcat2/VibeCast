@@ -29,12 +29,31 @@ A server can hold the games for [Retro games](retro-games.md). They are then in 
 
 - **Playing**: a game is fetched the first time you play it, and stays on your PC while there is room.
 - **Ahead**: **Download** on the page of a game brings it now and keeps it. Then it can be played while the server is off.
-- **Your own**: under **Settings > Plugins > Retro games > Games from the VibeCast server**, **Copy your games to the server** copies those that it does not have. Yours stay where they are, and nothing on the server is ever replaced.
-- **Room**: the same page says how much room they take on your PC, how much they may take, and removes them again. When it is full, those that were not played for the longest time go first.
+- **Room**: **Settings > Plugins > Retro games > Games from the VibeCast server** says how much room they take on your PC, how much they may take, and removes them again. When it is full, those that were not played for the longest time go first.
 
-You can also put games into the folder `data/games` of the server yourself. It looks there every minute, and what is new, changed or gone there is so for everybody.
+### Add games
 
-Files that a console needs itself, such as its BIOS, are not shared, and neither are PlayStation 3 games that are folders. They belong into the folder with games on each PC.
+**Settings > Plugins > Retro games > Games from the VibeCast server > Add games to the server** shows which of the games on your PC the server does not have. Copy everything at once, or choose consoles or single games first. **Another folder or drive** takes them from elsewhere, such as a USB drive, and files and folders can be dropped on the page with the mouse.
+
+- Games of several discs or tracks are copied whole. Yours stay where they are.
+- When the connection breaks, it goes on by itself where it was. Even after you closed VibeCast, choosing the same games again only copies what is missing.
+- Members and admins can do this, unless an admin turned it off for members.
+
+You can also put games into the folder `data/games` of the server yourself, for example over a network share of your NAS, which is the fastest way for very many. It looks there every minute, and what is new, changed or gone there is so for everybody.
+
+### Manage games
+
+**Manage the games on the server**, on the same page, shows everything there by console, with its size and the room that is left, and finds games by name. Admins choose a game to:
+
+- **Rename** its file. The title of a game that VibeCast knows stays the same.
+- **Replace** it with another copy from their PC.
+- **Remove** it, also many at once with **Choose several**. All saves stay, and for a week everything under **Removed** can be brought back.
+
+### System files
+
+Files that a console needs itself, such as the BIOS of a PlayStation 2, can be added in the same way. The server keeps them in `System files`, in a folder for each console with the name it has in the list of games, such as `System files/PlayStation 2`. A PC without them gets them from there when a game needs them. They don't come with VibeCast, so use the ones of your own console.
+
+PlayStation 3 games that are folders are not shared. They belong into the folder with games on each PC.
 
 ## Saves for you, or for everybody
 

@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- VibeCast server: add retro games from any folder or drive, and rename, replace or remove them, with a week to bring them back
 
 ## 0.1.96
 - The menu of each app has the settings of that app, and Back returns to where you were. During a film, Plex has them there too
