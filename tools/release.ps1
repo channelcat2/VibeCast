@@ -67,6 +67,9 @@ if (git grep -lE '^(<{7}|>{7}) ') { throw 'A file still has the marks of an unfi
 Invoke-Step 'Test' { dotnet test tests/VibeCast.Tests -c Release }
 # Self-contained: brings .NET along, so a PC without it works too.
 Invoke-Step 'Build' { dotnet publish src/VibeCast -c Release --self-contained -o "$out\app" "-p:Version=$Version" }
+# For a NAS or another PC that is always on. Runs on anything with .NET, and fetches later versions of itself from the releases.
+Invoke-Step 'Build the server' { dotnet publish src/VibeCast.Server -c Release -o "$out\server" "-p:Version=$Version" "-p:UseAppHost=false" }
+Compress-Archive "$out\server\*" "$out\VibeCast.Server.zip"
 Invoke-Step 'Get the packaging tool' { dotnet tool restore }
 if ($last -gt [version]'0.0.0') {
     # With the last release at hand, the new one includes a small update holding only what changed.
@@ -101,6 +104,8 @@ try {
     Invoke-Step 'Publish' {
         dotnet vpk upload github --repoUrl $repo --publish --releaseName "VibeCast $Version" --tag "v$Version" --targetCommitish $commit -o "$out\packages"
     } "Look at $repo/releases for a half-finished release before trying again."
+    $release = Invoke-RestMethod "https://api.github.com/repos/channelcat2/VibeCast/releases/tags/v$Version" -Headers @{ Authorization = "Bearer $token" }
+    Invoke-RestMethod "https://uploads.github.com/repos/channelcat2/VibeCast/releases/$($release.id)/assets?name=VibeCast.Server.zip" -Method Post -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/zip' -InFile "$out\VibeCast.Server.zip" | Out-Null
 }
 finally { Remove-Item Env:VPK_TOKEN -ErrorAction SilentlyContinue }
 Write-Host "Published: $repo/releases/tag/v$Version" -ForegroundColor Green

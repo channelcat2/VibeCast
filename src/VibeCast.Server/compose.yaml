@@ -1,0 +1,14 @@
+# The VibeCast server in a container. See https://channelcat2.github.io/VibeCast/server.html
+services:
+  vibecast-server:
+    image: mcr.microsoft.com/dotnet/aspnet:10.0
+    container_name: vibecast-server
+    command: ["sh", "/server/app/start.sh"]
+    environment:
+      VIBECAST_SERVER_NAME: VibeCast server
+      VIBECAST_SERVER_DATA: /data
+    ports: ["30053:30053"]
+    volumes:
+      - ./server:/server
+      - ./data:/data
+    restart: unless-stopped

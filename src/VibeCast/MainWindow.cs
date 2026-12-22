@@ -59,6 +59,7 @@ public sealed class MainWindow : Window, IShell
 
     public Settings Settings { get; } = Settings.Load();
     public PluginManager Plugins { get; }
+    public ServerLink Link { get; }
     public IDownloadSource? Downloads => Plugins.Downloads is { Ready: true } d ? d : null;
     public Catalog Catalog { get; } = new();
     public TitleTalk Talk { get; } = new(new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(6) }) { Timeout = TimeSpan.FromSeconds(20), DefaultRequestHeaders = { { "User-Agent", "VibeCast/1.0" } } });
@@ -141,6 +142,7 @@ public sealed class MainWindow : Window, IShell
         _ui.Children.Add(_pages);
         _ui.LayoutTransform = _scale;
         _ui.Visibility = Visibility.Collapsed;
+        Link = new ServerLink(Settings, PlexAddressesAsync);
         _home = new Launcher(this, a => SwitchTo(a), _shelf, p => SwitchTo(WebApp.All.First(a => a.Id == p.App), p), OpenPlugin) { LayoutTransform = _scale };
         Plugins = new PluginManager(this);
         _notice = new UpdateNotice(RestartToUpdate, ShowChanges) { LayoutTransform = _scale };
@@ -250,6 +252,7 @@ public sealed class MainWindow : Window, IShell
             _ = Hdr.Off(); // Left on only if the last run was cut short.
             _ = Atmos.Off();
             Connect();
+            Link.Start();
             if (_devSize is null) // A scripted check must not switch the TV over, or take somebody's remote.
             {
                 _pads.Start();
@@ -284,6 +287,7 @@ public sealed class MainWindow : Window, IShell
             HoldVolumeKeys(false);
             _volume.Close();
             Receivers.Stop();
+            Link.Stop();
             _remotes.Shutdown();
             _pads.Dispose();
             _keyboard.Close();
@@ -1687,7 +1691,7 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         if (!over && _keyboard.IsOpen && _keyboard.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
-        if (!over && KeyPage is SearchScreen search && search.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
+        if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), JoinScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), _ => false })) { _lastInput = Environment.TickCount64; return; }
         var film = !over && _playback.Active && !_playback.TracksOpen;
         if (!over && _web.Active && !_keyboard.IsOpen && b is PadButton.LeftShoulder or PadButton.RightShoulder)
         {
@@ -1817,7 +1821,7 @@ public sealed class MainWindow : Window, IShell
 #endif
 
     /// <summary>Whether somebody is writing on a real keyboard, so that Space is a space and not OK.</summary>
-    private bool Writing => !_escape.IsOpen && (_keyboard.IsOpen ? _keyboard.Real : KeyPage is SearchScreen { Writing: true });
+    private bool Writing => !_escape.IsOpen && (_keyboard.IsOpen ? _keyboard.Real : (KeyPage ?? (_atHome ? _home.Sheet : null)) is { Writing: true });
 
     /// <summary>The home page itself, with nothing over it.</summary>
     private bool HomeInFront => _atHome && !_home.Moving && _home.Sheet is null && !_playback.Active && !_playback.Ending && !_web.Active && !_home.Covering && !_opening.Arriving && !_closing

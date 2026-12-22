@@ -54,6 +54,8 @@ public interface IShell
     void OpenMenu();
     List<(string Id, string Name)> AudioDevices();
     PluginManager Plugins { get; }
+    /// <summary>The VibeCast server, and everything that is only there with one.</summary>
+    ServerLink Link { get; }
     /// <summary>The plugin that downloads titles, or null when there is none or it is not connected.</summary>
     IDownloadSource? Downloads { get; }
     /// <summary>Plex's catalog online, for Discover.</summary>

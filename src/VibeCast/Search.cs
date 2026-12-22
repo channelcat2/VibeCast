@@ -31,7 +31,7 @@ public sealed class SearchScreen : BoardScreen
     private bool _typing, _real, _closed;
     private bool _wrote; // The words came from a real keyboard, which goes on with them after a look at the results.
     /// <summary>Somebody is typing on a real keyboard.</summary>
-    internal bool Writing => _typing && _real;
+    public override bool Writing => _typing && _real;
 
     public SearchScreen(IShell shell, bool typing) : base(shell, false, 108, 436, false)
     {

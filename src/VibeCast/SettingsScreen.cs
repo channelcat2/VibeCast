@@ -14,6 +14,8 @@ public sealed class SettingsScreen : Screen
     public const double Side = 70;
     private const double Sections = 270, Between = 46;
 
+    internal const string ServerIcon = "M4 4H20V10H4ZM4 14H20V20H4ZM7.5 7V7.01M7.5 17V17.01M12 7H16.5M12 17H16.5";
+
     private readonly IShell _shell;
     private readonly List<(string Name, string Icon, Func<Screen> Make)> _sections;
     private readonly Dictionary<int, Screen> _pages = [];
@@ -30,6 +32,7 @@ public sealed class SettingsScreen : Screen
         [
             ("Picture", MenuIcons.Sun, Options("Picture")), ("Sound", MenuIcons.Sound, Options("Sound")), ("Receivers", MenuIcons.Receiver, () => new ReceiversScreen(shell)),
             ("Remotes", MenuIcons.Remote, () => new RemotesScreen(shell)), ("Controllers", MenuIcons.Pad, () => new ControllersScreen(shell)), ("Playback", MenuIcons.Play, Options("Playback")), ("Subtitles", MenuIcons.Subtitles, Options("Subtitles")), ("Apps", MenuIcons.Rows, Options("Apps")), ("Accounts", MenuIcons.Person, () => OptionsPage.Accounts(shell)),
+            ("Server", ServerIcon, () => new ServerScreen(shell)),
             ("Plugins", MenuIcons.Plugin, () => new PluginsScreen(shell)),
             .. OfPlugins(),
             ("VibeCast", MenuIcons.Logo, Options("VibeCast")),

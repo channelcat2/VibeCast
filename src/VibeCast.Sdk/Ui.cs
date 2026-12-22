@@ -21,6 +21,8 @@ public abstract class Screen : Grid
     public virtual void OnLetter(char c) { }
     /// <summary>Digits and other characters from a real keyboard. True when the page has a use for them.</summary>
     public virtual bool OnText(string text) => false;
+    /// <summary>Somebody is writing here on a real keyboard, so Space is a space and not OK.</summary>
+    public virtual bool Writing => false;
     /// <summary>Another section of the settings takes its place. It may come back.</summary>
     public virtual void OnHidden() { }
     /// <summary>Called with false while the top bar has the focus.</summary>
@@ -162,6 +164,17 @@ public sealed class Chip : Border
             Orientation = Orientation.Horizontal,
             Children = { new System.Windows.Shapes.Ellipse { Width = 38, Height = 38, Margin = new Thickness(0, 0, 12, 0), Fill = new ImageBrush(picture) { Stretch = Stretch.UniformToFill } }, _text },
         };
+    }
+
+    /// <summary>A drawing before the words, such as somebody's icon.</summary>
+    public Chip Show(FrameworkElement picture)
+    {
+        ((_text.Parent as Panel)?.Children)?.Remove(_text);
+        Child = null;
+        _text.VerticalAlignment = VerticalAlignment.Center;
+        Padding = new Thickness(12, 7, 22, 8);
+        Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { picture.Margin(0, 0, 12, 0), _text } };
+        return this;
     }
 
     /// <summary>A line drawing before the words, in their colour.</summary>

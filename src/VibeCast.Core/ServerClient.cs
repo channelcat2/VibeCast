@@ -1,0 +1,159 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+
+namespace VibeCast.Core;
+
+/// <summary>
+/// Talks to a VibeCast server. The connection is encrypted, and only goes to the certificate that was seen when this VibeCast was let in,
+/// which is the only place the token is sent to.
+/// </summary>
+public sealed class ServerClient : IDisposable
+{
+    public const int Port = 30053, Api = 1;
+    public const string Name = "vibecast-server";
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+
+    private readonly HttpClient _http;
+    private readonly Lock _trust = new();
+    private string? _token;
+
+    /// <summary>Such as 192.168.1.20:30053.</summary>
+    public string Address { get; }
+    /// <summary>The SHA-256 of its certificate. Taken from the first answer when it was not known yet.</summary>
+    public string? Pin { get; private set; }
+
+    public ServerClient(string address, string? pin = null, string? token = null)
+    {
+        (Address, Pin, _token) = (address, pin, token);
+        _http = new HttpClient(new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(4), PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
+            SslOptions = { RemoteCertificateValidationCallback = (_, c, _, _) => Trust(c) },
+        }) { BaseAddress = new Uri($"https://{address}/"), Timeout = TimeSpan.FromSeconds(20) };
+    }
+
+    private bool Trust(X509Certificate? certificate)
+    {
+        if (certificate is null) return false;
+        var seen = Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256));
+        lock (_trust) return (Pin ??= seen) == seen;
+    }
+
+    private HttpRequestMessage Ask(HttpMethod how, string path, HttpContent? body)
+    {
+        var r = new HttpRequestMessage(how, path) { Content = body };
+        if (_token is not null) r.Headers.Authorization = new("Bearer", _token);
+        return r;
+    }
+
+    /// <summary>Asks for something. What the server refuses comes as a <see cref="ServerRefused"/> with its reason.</summary>
+    public async Task<T> Send<T>(HttpMethod how, string path, object? body = null, CancellationToken ct = default)
+    {
+        using var ask = Ask(how, path, body is null ? null : JsonContent.Create(body, body.GetType(), options: Json));
+        using var res = await _http.SendAsync(ask, ct).ConfigureAwait(false);
+        await Check(res, ct).ConfigureAwait(false);
+        return await res.Content.ReadFromJsonAsync<T>(Json, ct).ConfigureAwait(false) ?? throw new HttpRequestException("Empty answer");
+    }
+
+    private static async Task Check(HttpResponseMessage res, CancellationToken ct)
+    {
+        if (res.IsSuccessStatusCode) return;
+        string? why = null;
+        try { why = (await res.Content.ReadFromJsonAsync<Refusal>(Json, ct).ConfigureAwait(false))?.Error; }
+        catch (Exception e) when (e is JsonException or NotSupportedException or HttpRequestException) { }
+        throw new ServerRefused(res.StatusCode, why ?? $"The server answered {(int)res.StatusCode}.");
+    }
+
+    /// <summary>Checks that a VibeCast server is there.</summary>
+    public async Task<ServerHello> Hello(CancellationToken ct = default) =>
+        await Send<ServerHello>(HttpMethod.Get, "v1/hello", null, ct).ConfigureAwait(false) is { Name: Name } h ? h : throw new HttpRequestException("Something else answered there");
+
+    /// <summary>Asks to be let in, with the code that another VibeCast shows, or without one as the very first. Gives the token to keep.</summary>
+    public async Task<string> Join(string device, string? code, CancellationToken ct = default)
+    {
+        if (Pin is null) await Hello(ct).ConfigureAwait(false);
+        var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        var key = code is null ? null : await Task.Run(() => ServerCode.Key(code, Pin!, nonce), ct).ConfigureAwait(false);
+        var answer = await Send<JoinAnswer>(HttpMethod.Post, "v1/join", new JoinAsk(device, nonce, key is null ? null : ServerCode.Proof(key, false)), ct).ConfigureAwait(false);
+        if (key is not null && !ServerCode.Same(answer.Proof, ServerCode.Proof(key, true))) throw new ServerRefused(HttpStatusCode.Forbidden, "This is not the server that gave the code.");
+        return _token = answer.Token;
+    }
+
+    public Task<ServerState> State(CancellationToken ct = default) => Send<ServerState>(HttpMethod.Get, "v1/state", null, ct);
+    public Task<Invite> Invite(CancellationToken ct = default) => Send<Invite>(HttpMethod.Post, "v1/invite", null, ct);
+    /// <summary>Says which person uses this VibeCast.</summary>
+    public Task<ServerState> Use(string? person, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, "v1/use", new UseAsk(person), ct);
+    /// <summary>Adds a person, who then uses this VibeCast.</summary>
+    public Task<ServerState> Add(Profile who, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Post, "v1/people", who, ct);
+    public Task<ServerState> Change(string person, Profile who, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, $"v1/people/{Uri.EscapeDataString(person)}", who, ct);
+    public Task<ServerState> Remove(string person, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Delete, $"v1/people/{Uri.EscapeDataString(person)}", null, ct);
+    /// <summary>The server forgets this VibeCast.</summary>
+    public Task<ServerState> Leave(CancellationToken ct = default) => Send<ServerState>(HttpMethod.Delete, "v1/device", null, ct);
+
+    /// <summary>Opens the connection that everything arrives on as it happens.</summary>
+    public async Task<WebSocket> Open(CancellationToken ct = default)
+    {
+        var s = new ClientWebSocket();
+        try
+        {
+            s.Options.RemoteCertificateValidationCallback = (_, c, _, _) => Trust(c);
+            s.Options.SetRequestHeader("Authorization", "Bearer " + _token);
+            s.Options.KeepAliveInterval = s.Options.KeepAliveTimeout = TimeSpan.FromSeconds(15);
+            s.Options.CollectHttpResponseDetails = true;
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            wait.CancelAfter(8000);
+            await s.ConnectAsync(new Uri($"wss://{Address}/v1/live"), wait.Token).ConfigureAwait(false);
+            return s;
+        }
+        catch (WebSocketException) when (s.HttpStatusCode == HttpStatusCode.Unauthorized) { s.Dispose(); throw new ServerRefused(HttpStatusCode.Unauthorized, "This VibeCast was removed from the server."); }
+        catch { s.Dispose(); throw; }
+    }
+
+    public void Dispose() => _http.Dispose();
+}
+
+public sealed class ServerRefused(HttpStatusCode status, string why) : Exception(why)
+{
+    public HttpStatusCode Status { get; } = status;
+}
+
+/// <summary>Whole messages over a connection, on both sides. Only one is sent at a time.</summary>
+public sealed class LiveSocket(WebSocket socket) : IDisposable
+{
+    private const int Most = 1 << 20;
+    private readonly SemaphoreSlim _sending = new(1);
+
+    public async Task Send(Live message, CancellationToken ct = default)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(message, ServerClient.Json);
+        await _sending.WaitAsync(ct).ConfigureAwait(false);
+        try { if (socket.State == WebSocketState.Open) await socket.SendAsync(bytes, WebSocketMessageType.Text, true, ct).ConfigureAwait(false); }
+        finally { _sending.Release(); }
+    }
+
+    /// <summary>The next message, or null when the other side has closed.</summary>
+    public async Task<Live?> Receive(CancellationToken ct = default)
+    {
+        var (buffer, all) = (new byte[8192], new MemoryStream());
+        while (true)
+        {
+            var got = await socket.ReceiveAsync(buffer.AsMemory(), ct).ConfigureAwait(false);
+            if (got.MessageType == WebSocketMessageType.Close) return null;
+            all.Write(buffer, 0, got.Count);
+            if (all.Length > Most) throw new IOException("Too long a message");
+            if (got.EndOfMessage) return JsonSerializer.Deserialize<Live>(all.GetBuffer().AsSpan(0, (int)all.Length), ServerClient.Json);
+        }
+    }
+
+    public async Task Close()
+    {
+        try { using var wait = new CancellationTokenSource(1000); await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, wait.Token).ConfigureAwait(false); }
+        catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException or InvalidOperationException) { }
+    }
+
+    public void Dispose() => socket.Dispose();
+}

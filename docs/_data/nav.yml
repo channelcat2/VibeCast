@@ -13,6 +13,9 @@
     - { title: Remotes, url: /remotes.html }
     - { title: Buttons and keys, url: /buttons.html }
     - { title: Audio receivers, url: /receivers.html }
+- title: Together
+  pages:
+    - { title: VibeCast server, url: /server.html }
 - title: Plugins
   pages:
     - { title: Adding plugins, url: /plugins.html }

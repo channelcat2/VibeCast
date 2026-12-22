@@ -1,0 +1,94 @@
+using System.Security.Cryptography;
+using VibeCast.Core;
+using VibeCast.Server;
+
+// VIBECAST_SERVER_DATA is where everything is kept, VIBECAST_SERVER_PORT the port, and VIBECAST_SERVER_NAME what people see.
+// VIBECAST_SERVER_UPDATE is the folder new versions are put in, see Updater. Only the home network is answered. VIBECAST_SERVER_ANYWHERE=1 lifts that, for a server that friends reach from outside.
+string? Env(string name) => Environment.GetEnvironmentVariable("VIBECAST_SERVER_" + name) is { Length: > 0 } v ? v : null;
+var data = Path.GetFullPath(Env("DATA") ?? "data");
+Directory.CreateDirectory(data);
+var port = int.Parse(Env("PORT") ?? ServerClient.Port.ToString());
+var title = ServerText.Clean(Env("NAME"), 40) ?? "VibeCast server";
+var anywhere = Env("ANYWHERE") == "1";
+
+var builder = WebApplication.CreateSlimBuilder(args);
+builder.Logging.SetMinimumLevel(LogLevel.Warning);
+var certificate = Certificate.Load(data);
+builder.WebHost.UseKestrelHttpsConfiguration().ConfigureKestrel(k =>
+{
+    k.AddServerHeader = false;
+    k.Limits.MaxRequestBodySize = 1 << 20;
+    k.ListenAnyIP(port, l => l.UseHttps(certificate));
+});
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull);
+var app = builder.Build();
+
+var store = new Store(data);
+var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)));
+var hub = new Hub(store, title);
+
+app.UseWebSockets(new() { KeepAliveInterval = TimeSpan.FromSeconds(15), KeepAliveTimeout = TimeSpan.FromSeconds(15) });
+app.Use(async (c, next) =>
+{
+    if (!anywhere && (c.Connection.RemoteIpAddress is not { } from || !HomeNetwork.IsHome(from))) { c.Abort(); return; }
+    if (c.Request.Path.Value is "/v1/hello" or "/v1/join") { await next(); return; }
+    var token = c.Request.Headers.Authorization.ToString() is ['B', 'e', 'a', 'r', 'e', 'r', ' ', .. var t] ? t : null;
+    if (token is null || store.Of(token) is not { } device)
+    {
+        c.Response.StatusCode = 401;
+        await c.Response.WriteAsJsonAsync(new Refusal("This VibeCast is not connected to the server."));
+        return;
+    }
+    c.Items["device"] = device.Id;
+    await next();
+});
+
+static string Me(HttpContext c) => (string)c.Items["device"]!;
+static IResult No(int status, string why) => Results.Json(new Refusal(why), statusCode: status);
+IResult Done(HttpContext c) { hub.Tell(); return Results.Json(hub.State(Me(c))); }
+static Profile? Check(Profile who) =>
+    ServerText.Clean(who.Name, ServerText.NameLength) is { } name && who.Face is { Length: > 0 and <= 20 } && who.Face.All(char.IsAsciiLetterLower) && who.Colour is >= 0 and < 32 ? who with { Name = name } : null;
+
+app.MapGet("/v1/hello", () => new ServerHello(ServerClient.Name, ServerClient.Api, store.Id, title, store.Claimed));
+app.MapPost("/v1/join", async (JoinAsk ask) => await door.Join(ask) is var (answer, why) && answer is not null ? Results.Json(answer) : No(403, why!));
+app.MapGet("/v1/state", (HttpContext c) => hub.State(Me(c)));
+app.MapPost("/v1/invite", door.Invite);
+app.MapPut("/v1/use", (HttpContext c, UseAsk ask) => store.Use(Me(c), ask.Person) ? Done(c) : No(404, "That person is not on the server any more."));
+app.MapPost("/v1/people", (HttpContext c, Profile who) =>
+{
+    if (Check(who) is not { } good) return No(400, "That name can't be used.");
+    if (store.Add(good) is not { } added) return No(409, "The server is full.");
+    store.Use(Me(c), added.Id);
+    return Done(c);
+});
+app.MapPut("/v1/people/{id}", (HttpContext c, string id, Profile who) =>
+{
+    if (store.Device(Me(c))?.Person != id) return No(403, "Everybody changes only their own profile.");
+    return Check(who) is not { } good ? No(400, "That name can't be used.") : store.Change(id, good) ? Done(c) : No(404, "That person is not on the server any more.");
+});
+app.MapDelete("/v1/people/{id}", (HttpContext c, string id) =>
+{
+    if (store.People.FirstOrDefault(p => p.Id == store.Device(Me(c))?.Person) is not { Owner: true } me) return No(403, "Only the owner of the server removes people.");
+    if (me.Id == id) return No(409, "The owner can't be removed.");
+    foreach (var gone in store.Remove(id)) hub.Drop(gone);
+    return Done(c);
+});
+app.MapDelete("/v1/device", (HttpContext c) =>
+{
+    var state = hub.State(Me(c));
+    store.Forget(Me(c));
+    hub.Drop(Me(c));
+    return state;
+});
+app.Map("/v1/live", async (HttpContext c) =>
+{
+    if (!c.WebSockets.IsWebSocketRequest) { c.Response.StatusCode = 400; return; }
+    using var socket = await c.WebSockets.AcceptWebSocketAsync();
+    await hub.Serve(Me(c), socket, app.Lifetime.ApplicationStopping);
+});
+
+await app.StartAsync();
+Console.WriteLine($"{title} {Updater.Now.ToString(3)} is ready on port {port}{(store.Claimed ? "" : ". The first VibeCast that connects needs no code")}.");
+if (Env("UPDATE") is { } folder)
+    _ = new Updater(folder, "https://api.github.com/repos/channelcat2/VibeCast/releases/latest", () => hub.Quiet, app.Lifetime.StopApplication).Run(app.Lifetime.ApplicationStopping);
+await app.WaitForShutdownAsync();

@@ -115,6 +115,7 @@ public sealed partial class Launcher : Grid
     public Launcher(IShell shell, Action<WebApp?> open, WebShelf shelf, Action<WebPlace> openWeb, Action<PluginApp> openPlugin)
     {
         (_shell, _open, _shelf, _openWeb, _openPlugin) = (shell, open, shelf, openWeb, openPlugin);
+        shell.Link.Changed += BuildChips;
         shelf.Changed += () => { if (_board is { } b && IsVisible && !Covering) ShowRows(b); };
         _discover = new DiscoverFeed(shell, () => IsVisible && !Covering && _sheet is null);
         _discover.Changed += () => { if (_board is { } b && IsVisible && !Covering) ShowRows(b); };
@@ -714,14 +715,21 @@ public sealed partial class Launcher : Grid
 
     private void BuildChips()
     {
-        var at = _topChips.Children.Count > 0 ? ((Chip)_topChips.Children[_topChips.Index]).Label : null;
+        static string Of(Chip c) => c.Tag as string ?? c.Label;
+        var at = _topChips.Children.Count > 0 ? Of((Chip)_topChips.Children[_topChips.Index]) : null;
         _topChips.Clear();
+        if (_shell.Link.Me is { } me)
+        {
+            var others = _shell.Link.State!.People.Count(p => p.Online && p.Id != me.Id);
+            var chip = _topChips.Add(_shell.Link.Online ? others > 0 ? $"{me.Name} + {others}" : me.Name : $"{me.Name} (offline)", () => OpenSettings("Server"), 22).Show(Faces.Draw(me.Face, me.Colour, 38, me.Name));
+            chip.Tag = "me";
+        }
         _topChips.Add("Search", () => _shell.Open(new SearchScreen(_shell, true)), 22).Icon(Magnifier);
         _topChips.Add("Settings", OpenSettings, 22).Icon(MenuIcons.Settings);
         _topChips.Add("Menu", _shell.OpenMenu, 22).Icon("M4 6.5H20M4 12H20M4 17.5H20");
         if (_update is not null) _topChips.Add("Update now", _update, 22).Icon(MenuIcons.Update).Current = true;
         foreach (Chip c in _topChips.Children) (c.Rest, c.CornerRadius) = (Glassy, new CornerRadius(14));
-        _topChips.Focus(Math.Max(0, _topChips.Children.Cast<Chip>().ToList().FindIndex(c => c.Label == at)));
+        _topChips.Focus(Math.Max(0, _topChips.Children.Cast<Chip>().ToList().FindIndex(c => Of(c) == at)));
     }
 
     public void ShowMessage(string title, string detail)

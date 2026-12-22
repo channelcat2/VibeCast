@@ -16,6 +16,8 @@ public sealed class Settings
     public string? ProtectedEmail { get; set; }
     public string? ServerId { get; set; }
     public string? ServerUri { get; set; }
+    /// <summary>The VibeCast server this one belongs to. See <see cref="ServerLink"/>.</summary>
+    public LinkInfo? Link { get; set; }
     /// <summary>What a plugin does to the picture of films.</summary>
     public FilterChoice FilmFilter { get; set; } = new();
     public string? ProtectedServerToken { get; set; }
