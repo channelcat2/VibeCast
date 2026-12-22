@@ -949,6 +949,16 @@ public sealed class MainWindow : Window, IShell
         if (turn == _turn) _home.Hide();
     }
 
+    /// <summary>The page in front, when it is one of this app and goes on to that item by itself.</summary>
+    internal Screen? PluginTakes(PluginApp app, PartyItem item)
+    {
+        if (_plugin?.Id != app.Id || _playback.Active || app.Takes is not { } takes || Page is not { } page) return null;
+        try { if (!takes(page, item)) return null; }
+        catch (Exception e) when (Plugins.Blame(e)) { return null; }
+        _escape.Close();
+        return page;
+    }
+
     /// <summary>Closes every page of the plugin's app, so that Plex is as it was.</summary>
     /// <param name="id">Only if it belongs to this plugin, which also stops being on the screen.</param>
     internal void LeavePlugin(string? id = null)

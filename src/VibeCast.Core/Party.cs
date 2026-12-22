@@ -6,7 +6,10 @@ namespace VibeCast.Core;
 /// <param name="By">The id of the person who added it.</param>
 public sealed record PartyItem(string Id, string App, string Key, string Title, string? Picture, string By)
 {
-    /// <summary>The app of a game that By runs, for the others to look on and play along. Its key is any that was not used before.</summary>
+    /// <summary>
+    /// The app of a game that By runs, for the others to look on and play along. Its key is any that was not used before. In the queue it is a game
+    /// that By would like the host to open, by the key that the app has for it.
+    /// </summary>
     public const string Game = "retro";
 }
 
@@ -19,7 +22,13 @@ public sealed record PartyPlay(PartyItem Item, bool Paused, long At, long Since)
 
 /// <summary>People who watch together. Everybody in it adds to the queue, and the host decides what is on.</summary>
 /// <param name="Open">Everybody may pause and move in the film, not only the host.</param>
-public sealed record Party(string Id, string Host, List<string> Members, List<string> Invited, List<PartyItem> Queue, PartyPlay? Now, bool Open);
+public sealed record Party(string Id, string Host, List<string> Members, List<string> Invited, List<PartyItem> Queue, PartyPlay? Now, bool Open)
+{
+    /// <summary>Another one each time the host shows other games, which everybody in the party can read then. Null while there are none.</summary>
+    public string? Shelf { get; init; }
+    /// <summary>What comes on by itself when something is over. A game waits until the host opens it.</summary>
+    public PartyItem? Next() => Queue.Find(i => i.App != PartyItem.Game);
+}
 
 /// <summary>An invitation to a party, and who sent it.</summary>
 public sealed record PartyCall(string Party, string From);

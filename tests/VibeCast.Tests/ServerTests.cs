@@ -457,6 +457,51 @@ public class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_party_sees_the_games_of_its_host_and_suggests_them()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", null);
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
+        PartyItem Wish(string key) => new("", PartyItem.Game, key, "A game", null, "");
+        Task Show(ServerClient who, byte[] games) => who.Write("v1/party/shelf", new MemoryStream(games));
+        async Task<byte[]> Look(ServerClient who) { await using var s = await who.Read("v1/party/shelf"); var all = new MemoryStream(); await s.CopyToAsync(all); return all.ToArray(); }
+
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(Show(ann, [1]))); // Without a party.
+        var party = (await ann.Party(new(PartyDo.Invite, b))).Party!;
+        Assert.Null(party.Shelf);
+        await Show(ann, [1, 2, 3]);
+        Assert.Equal(HttpStatusCode.NotFound, await Refused(Look(ben))); // Not in it yet.
+        var first = (await ben.Party(new(PartyDo.Join, party.Id))).Party!.Shelf;
+        Assert.NotNull(first);
+        Assert.Equal([1, 2, 3], await Look(ben));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(Show(ben, [4])));
+        await Assert.ThrowsAnyAsync<Exception>(() => Show(ann, new byte[(1 << 20) + 1])); // Told so, or cut off while it still sends.
+        await Show(ann, [5]);
+        Assert.NotEqual(first, (await ben.State()).Party!.Shelf);
+
+        // A wish waits for the host, once, and does not come on by itself.
+        await ben.Party(new(PartyDo.Add, Item: Wish("abc")));
+        var wish = Assert.Single((await ben.Party(new(PartyDo.Add, Item: Wish("abc")))).Party!.Queue);
+        Assert.Equal((PartyItem.Game, "abc", b), (wish.App, wish.Key, wish.By));
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(ann.Party(new(PartyDo.Play, wish.Id))));
+        var film = (await ann.Party(new(PartyDo.Play, Item: new("", "youtube", "https://www.youtube.com/watch?v=x", "x", null, "")))).Party!.Now!.Item;
+        var over = (await ben.Party(new(PartyDo.Next, film.Id, On: true))).Party!;
+        Assert.Null(over.Now);
+        Assert.Single(over.Queue);
+        Assert.Null(over.Next());
+
+        // Somebody else has other games.
+        party = (await ann.Party(new(PartyDo.Host, b))).Party!;
+        Assert.Null(party.Shelf);
+        Assert.Equal(HttpStatusCode.NotFound, await Refused(Look(ann)));
+        Assert.Equal(HttpStatusCode.BadRequest, await Refused(ann.Party(new(PartyDo.Add, Item: Wish("def")))));
+        Assert.Equal(a, party.Members[0]);
+    }
+
+    [Fact]
     public async Task People_watch_together()
     {
         using var ann = new ServerClient(_server.Address);

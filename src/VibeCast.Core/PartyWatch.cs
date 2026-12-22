@@ -125,7 +125,7 @@ public sealed class PartyWatch
         var end = _length > 0 && _at > _length - Math.Min(Short, _length / 10);
         if (end && here.App == party.Now!.Item.App && here.Key is not null)
         {
-            if (party.Queue.Count > 0) return Over(PartyMove.Next);
+            if (party.Next() is not null) return Over(PartyMove.Next);
             return host ? Over(PartyMove.Put) : default; // The others wait for the host, whose app does the same.
         }
         if (host && Mine(here is { App: { } app, Key: { } key } ? $"{app} {key}" : null, here, clock) is { Do: PartyMove.Put } other) return other;

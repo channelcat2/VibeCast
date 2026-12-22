@@ -82,6 +82,8 @@ For something that takes long, such as a copy: `host.AddMenu` puts lines near th
 
 A page that shows the people of a [party](server.md#watch-together) itself says where with `host.PlacePeople`: the middle of each face on a page of 1920 by 1080, by the id of the person. Emojis and messages then come out of those faces, and VibeCast shows none of its own. Null when the page no longer shows them. It is there since `api` 11.
 
+An app with a `Join` shows what somebody else in the party runs. With `Takes`, since `api` 12, its page that is open already goes on to that itself, and with `With` it says whether that is on now. Items of the queue that belong to the app come to both as well, when the host chose to open them.
+
 ## Trying one
 
 `VIBECAST_PLUGIN_DEV` names folders with built plugins, with `;` between them. They run instead of the ones that were added. `VIBECAST_PLUGINS` names another list, an address or a file. What goes wrong is in `plugins.log`, in VibeCast's data folder. When VibeCast stops while a plugin starts, that plugin is off the next time.

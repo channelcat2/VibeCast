@@ -6,14 +6,16 @@ namespace VibeCast.Server;
 /// <summary>The parties there are right now, and what people write to each other. A party ends when nobody is left in it, and its messages with it.</summary>
 internal sealed class Parties
 {
-    public const int MostItems = 100, MostText = 500, MostKept = 200;
+    public const int MostItems = 100, MostText = 500, MostKept = 200, MostShelf = 1 << 20;
     /// <summary>How long somebody may be away before the party goes on without them.</summary>
     private static readonly TimeSpan Away = TimeSpan.FromMinutes(2);
 
     private sealed class Room(string host)
     {
         public string Id { get; } = Store.NewId();
-        public string Host { get; set; } = host;
+        public string Host { get; set { field = value; Shelf = null; } } = host;
+        /// <summary>The games of the host, as their VibeCast says it. What is in it is between the VibeCasts.</summary>
+        public (string Id, byte[] Games)? Shelf { get; set; }
         public List<string> Members { get; } = [host];
         public Dictionary<string, string> Invited { get; } = []; // Who, and by whom.
         public List<PartyItem> Queue { get; } = [];
@@ -21,7 +23,7 @@ internal sealed class Parties
         public bool Open { get; set; }
         public List<Message> Said { get; } = [];
         public Dictionary<string, DateTime> Gone { get; } = [];
-        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open);
+        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id };
     }
 
     private readonly Lock _gate = new();
@@ -95,7 +97,8 @@ internal sealed class Parties
                     room.Open = ask.On;
                     return null;
                 case PartyDo.Add:
-                    if (Good(ask.Item, me) is not { } item || item.App == PartyItem.Game) return (400, "That can't be watched together.");
+                    if (Good(ask.Item, me) is not { } item || item.App == PartyItem.Game && room.Shelf is null) return (400, "That can't be watched together.");
+                    if (item.App == PartyItem.Game && room.Queue.Exists(i => i.App == item.App && i.Key == item.Key)) return null;
                     if (room.Queue.Count >= MostItems) return (409, "The queue is full.");
                     room.Queue.Add(item);
                     return null;
@@ -112,6 +115,7 @@ internal sealed class Parties
                     if (!host) return (403, only);
                     var from = room.Queue.Find(i => i.Id == ask.Id);
                     if ((from ?? Good(ask.Item, me)) is not { } play) return (404, "It is not in the queue any more.");
+                    if (from?.App == PartyItem.Game) return (409, "Open this game in Retro games. Then it is on for everybody.");
                     if (from is not null) room.Queue.Remove(from);
                     Put(room, play, ask.At);
                     return null;
@@ -125,9 +129,8 @@ internal sealed class Parties
                     // Everybody's film ends at about the same time. The first who says so moves on, and the others name one that is over.
                     if (room.Now is not { } over || over.Item.Id != ask.Id) return null;
                     if (!host && !room.Open && !ask.On) return (403, only);
-                    if (room.Queue.Count == 0) { room.Now = null; return null; }
-                    var first = room.Queue[0];
-                    room.Queue.RemoveAt(0);
+                    if (room.Queue.Find(i => i.App != PartyItem.Game) is not { } first) { room.Now = null; return null; }
+                    room.Queue.Remove(first);
                     Put(room, first, 0);
                     return null;
                 case PartyDo.Stop:
@@ -177,6 +180,19 @@ internal sealed class Parties
     }
 
     // ---- Games ----
+
+    /// <summary>The games that the host of a party has, for the others to look through. False when this person hosts none.</summary>
+    public bool Put(string me, byte[] games)
+    {
+        lock (_gate)
+        {
+            if (Of(me) is not { } room || room.Host != me) return false;
+            room.Shelf = (Store.NewId(), games);
+            return true;
+        }
+    }
+    public byte[]? Shelf(string person) { lock (_gate) return Of(person)?.Shelf?.Games; }
+
 
     /// <summary>The party of this person has that game on.</summary>
     public bool Plays(string person, string game) { lock (_gate) return Of(person)?.Now?.Item is { App: PartyItem.Game } i && i.Key == game; }

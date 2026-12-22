@@ -230,6 +230,21 @@ app.MapDelete("/v1/saves/{set}/{game}/{name}", async (HttpContext c, string set,
 
 bool Known(string person) => store.People.Any(p => p.Id == person);
 app.MapPost("/v1/party", (HttpContext c, PartyAsk ask) => store.Device(Me(c))?.Person is not { } me ? No(403, nobody) : parties.Do(me, ask, Known, store.May(Me(c)).Host) is { } wrong ? No(wrong.Status, wrong.Why) : Done(c));
+app.MapPut("/v1/party/shelf", async Task<IResult> (HttpContext c) =>
+{
+    if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
+    if (c.Request.ContentLength is not (> 0 and <= Parties.MostShelf and var length))
+    {
+        c.Response.Headers.Connection = "close"; // What is still on its way is not read.
+        return No(413, "That is too much for a list of games.");
+    }
+    var games = new byte[length];
+    await c.Request.Body.ReadExactlyAsync(games, c.RequestAborted);
+    if (!parties.Put(me, games)) return No(403, "Only the host of the party can do that.");
+    hub.Tell();
+    return Results.Json(new { });
+});
+app.MapGet("/v1/party/shelf", (HttpContext c) => store.Device(Me(c))?.Person is { } me && parties.Shelf(me) is { } games ? Results.Bytes(games) : No(404, "The host of the party shows no games."));
 app.MapGet("/v1/messages", (HttpContext c, string? with) => store.Device(Me(c))?.Person is not { } me ? No(403, nobody) : Results.Json(parties.Read(me, with)));
 app.MapPost("/v1/messages", (HttpContext c, MessageAsk ask) =>
 {

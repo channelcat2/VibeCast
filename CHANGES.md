@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: Retro games can show everybody the games of the host, once it is updated to 1.26
+- Parties: a retro game that somebody suggests waits in the queue until the host opens it
 
 ## 0.1.103
 - Settings: the server is now under VibeCast, so the bar at the left has one entry less

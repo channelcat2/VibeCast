@@ -58,7 +58,7 @@ public sealed class Together
     /// <summary>The party's film is on here, so nothing may pause it without meaning to.</summary>
     public bool With => Party?.Now is not null && _watch.With;
     /// <summary>The next one comes from the queue, not from the app.</summary>
-    public bool HasNext => With && Party!.Queue.Count > 0;
+    public bool HasNext => With && Party!.Next() is not null;
 
     public string Name(string id) => id == Me ? "You" : _link.People.FirstOrDefault(p => p.Id == id)?.Name ?? "Somebody";
     internal Person? Who(string id) => _link.People.FirstOrDefault(p => p.Id == id);
@@ -92,7 +92,11 @@ public sealed class Together
             foreach (var m in b.Members.Except(a.Members)) Tell(m, $"{Name(m)} is in", b.Now is { } on ? $"Watching {on.Item.Title} with you." : "Ready to watch together.");
             foreach (var m in a.Members.Except(b.Members)) if (m != Me) Tell(m, $"{Name(m)} has left the party", "");
             if (b.Host != a.Host) Tell(b.Host, b.Host == Me ? "You are the host now" : $"{Name(b.Host)} is the host now", b.Host == Me ? "You choose what is on." : "They choose what is on.");
-            foreach (var i in b.Queue.Where(i => i.By != Me && a.Queue.All(o => o.Id != i.Id))) Tell(i.By, $"{Name(i.By)} added to the queue", i.Title);
+            foreach (var i in b.Queue.Where(i => i.By != Me && a.Queue.All(o => o.Id != i.Id)))
+            {
+                if (i.App != PartyItem.Game) Tell(i.By, $"{Name(i.By)} added to the queue", i.Title);
+                else Tell(i.By, $"{Name(i.By)} would like to play {i.Title}", b.Host == Me ? "Open the menu, then Party, Queue, to start it." : "");
+            }
             if (b.Now is { } next && a.Now?.Item.Id != next.Item.Id && _watch.Aside) Tell(b.Host, $"{next.Item.Title} is on", "Open the menu, then Party, to watch along.");
             if (b.Now is { } n && a.Now is { } o2 && n.Item.Id == o2.Item.Id && n.Paused != o2.Paused && With && !_told) Tell(null, n.Paused ? "Paused for everybody" : "It goes on", "");
         }
@@ -303,7 +307,7 @@ public sealed class Together
     private PartyItem? _game;
     private Screen? _page;
     /// <summary>The page with somebody else's game is open.</summary>
-    private bool Plays => _page is { } p && _window.Has(p);
+    private bool Plays => _page is { } p && _window.Has(p) && _window.Plugins.Apps.FirstOrDefault(a => a.Id == PartyItem.Game)?.With?.Invoke() != false;
 
     /// <summary>Somebody in the party runs a game now, or none any more. The page itself sees when it is over.</summary>
     private void Game(PartyItem? game)
@@ -317,6 +321,9 @@ public sealed class Together
         else Join(game);
     }
 
+    /// <summary>To the next of the queue. A game opens here, where it runs, and is on for the others from there.</summary>
+    private void Start(PartyItem next) { if (next.App == PartyItem.Game) Join(next); else Come(new(PartyDo.Play, next.Id)); }
+
     private void Join(PartyItem game)
     {
         _wanted = false;
@@ -325,7 +332,8 @@ public sealed class Together
             Tell(null, $"Can't join {game.Title}", _window.Plugins.Installed.Any(m => m.Id == game.App) ? "The app Retro games is too old for it, or turned off. See Settings, Plugins." : "It needs the app Retro games. Add it under Settings, Plugins. The game itself is not needed.");
             return;
         }
-        _window.OpenPlugin(app with { Open = () => _page = join(game) });
+        if (_window.PluginTakes(app, game) is { } front) _page = front;
+        else _window.OpenPlugin(app with { Open = () => _page = join(game) });
     }
 
     private void Put(bool paused, long at)
@@ -464,7 +472,7 @@ public sealed class Together
             if (party.Queue.Count > 0)
             {
                 yield return new("Queue", () => { }) { Icon = MenuIcons.Rows, Value = () => $"{Party?.Queue.Count ?? 0}", Sub = QueueItems, Help = "What comes next. Everybody in the party can add to it." };
-                if (Host) yield return new(on is null ? "Start the queue" : "Skip to the next", () => { if (Party is { Queue: [var first, ..] }) Come(new(PartyDo.Play, first.Id)); }) { Icon = MenuIcons.Next, Value = () => TitleMenus.Short(Party?.Queue.FirstOrDefault()?.Title) };
+                if (Host) yield return new(on is null ? "Start the queue" : "Skip to the next", () => { if (Party is { Queue: [var first, ..] }) Start(first); }) { Icon = MenuIcons.Next, Value = () => TitleMenus.Short(Party?.Queue.FirstOrDefault()?.Title) };
             }
             if (CanReact)
                 yield return new("React", () => OpenWheel()) { Icon = MenuIcons.Person, Help = $"Sends an emoji that flies out of your icon on everybody's screen. Quicker: {Quick}." };
@@ -547,7 +555,7 @@ public sealed class Together
         if (MayGo) yield return (on!.Item.App == PartyItem.Game ? "Join the game" : "Watch", MenuIcons.Play, Go, true);
         if (Host && on is { Item.App: not PartyItem.Game })
             yield return (on.Paused ? "Go on" : "Pause", on.Paused ? MenuIcons.Play : MenuIcons.Pause, () => Ask(new(PartyDo.Sync, on.Item.Id, At: on.Where(_clock.At(Environment.TickCount64)), On: !on.Paused)), false);
-        if (Host && party.Queue is [var first, ..]) yield return (on is null ? "Start the queue" : "Next", MenuIcons.Next, () => Come(new(PartyDo.Play, first.Id)), on is null);
+        if (Host && party.Queue is [var first, ..]) yield return (on is null ? "Start the queue" : "Next", MenuIcons.Next, () => Start(first), on is null);
         if (CanReact) yield return ("React", MenuIcons.Person, () => _window.React(), false);
         yield return ("Write", MenuIcons.Mail, () => Write(null), false);
         yield return ("Invite", MenuIcons.Plus, () => _window.ShowMenu(null, Asked, "Invite"), party.Members.Count == 1);
@@ -631,7 +639,7 @@ public sealed class Together
 
     private IEnumerable<MenuItem> QueueItems() => Party?.Queue.Select(i => new MenuItem(i.Title, () => { })
     {
-        Icon = MenuIcons.Film, Value = () => Name(i.By), Help = $"{(WebApp.All.FirstOrDefault(a => a.Id == i.App)?.Name ?? "Plex")}, added by {(i.By == Me ? "you" : Name(i.By))}.",
+        Icon = i.App == PartyItem.Game ? MenuIcons.Pad : MenuIcons.Film, Value = () => Name(i.By), Help = $"{(i.App == PartyItem.Game ? "Retro games" : WebApp.All.FirstOrDefault(a => a.Id == i.App)?.Name ?? "Plex")}, added by {(i.By == Me ? "you" : Name(i.By))}.",
         Sub = () => QueueItem(i),
     }) ?? [];
 
@@ -639,7 +647,7 @@ public sealed class Together
     {
         if (Host)
         {
-            yield return new("Play now", () => Come(new(PartyDo.Play, i.Id))) { Icon = MenuIcons.Play, Help = "Opens it for everybody in the party." };
+            yield return new("Play now", () => Start(i)) { Icon = MenuIcons.Play, Help = "Opens it for everybody in the party." };
             yield return new("Play next", () => Ask(new(PartyDo.First, i.Id))) { Icon = MenuIcons.Next, Help = "Moves it to the top of the queue." };
         }
         if (Host || i.By == Me) yield return new("Take out", () => Ask(new(PartyDo.Drop, i.Id))) { Icon = MenuIcons.Minus };
