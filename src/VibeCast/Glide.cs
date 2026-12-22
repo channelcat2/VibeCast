@@ -27,6 +27,7 @@ public sealed unsafe class Glide : IDisposable
     private readonly nint _hwnd;
     private nint _target, _frame, _picture, _surface, _effect, _clip, _scale;
     private readonly Size _size;
+    private nint _lidWindow, _lid, _lidSurface; // See Lay.
 
     private Glide(nint hwnd, Size size) => (_hwnd, _size) = (hwnd, size);
 
@@ -42,15 +43,7 @@ public sealed unsafe class Glide : IDisposable
                 var id = new Guid("C37EA93A-E7AA-450D-B16F-9746CB0407F3"); // IDCompositionDevice
                 Check(DCompositionCreateDevice(0, in id, out _device));
             }
-            SetWindowLongPtrW(child, -20, GetWindowLongPtrW(child, -20) | Layered);
-            if (!IsWindowVisible(child))
-            {
-                // Only a window that is shown can be taken. Fully transparent, so it is not seen on its way.
-                SetLayeredWindowAttributes(child, 0, 0, 2);
-                ShowWindow(child, 8);
-                Cloak(child, true);
-            }
-            SetLayeredWindowAttributes(child, 0, 255, 2);
+            Offer(child);
             nint p;
             Check(((delegate* unmanaged<nint, nint, int, nint*, int>)At(_device, 6))(_device, main, 1, &p)); g._target = p;
             Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 7))(_device, &p)); g._frame = p;
@@ -78,18 +71,67 @@ public sealed unsafe class Glide : IDisposable
         }
     }
 
-    /// <summary>Goes from one look to another, quickly at first and then settling.</summary>
-    public void Move(Look from, Look to, int ms, int delay = 0)
+    /// <summary>Makes a child window one that can be taken, without it being seen.</summary>
+    private static void Offer(nint child)
     {
-        Value(_scale, 4, from.Window.Width / _size.Width, to.Window.Width / _size.Width, ms, delay);
-        Value(_scale, 6, from.Window.Height / _size.Height, to.Window.Height / _size.Height, ms, delay);
-        Value(_picture, 4, from.Window.X, to.Window.X, ms, delay);
-        Value(_picture, 6, from.Window.Y, to.Window.Y, ms, delay);
-        Value(_clip, 4, from.Seen.Left, to.Seen.Left, ms, delay);
-        Value(_clip, 6, from.Seen.Top, to.Seen.Top, ms, delay);
-        Value(_clip, 8, from.Seen.Right, to.Seen.Right, ms, delay);
-        Value(_clip, 10, from.Seen.Bottom, to.Seen.Bottom, ms, delay);
-        for (var slot = 12; slot <= 26; slot += 2) Value(_clip, slot, from.Corner, to.Corner, ms, delay);
+        SetWindowLongPtrW(child, -20, GetWindowLongPtrW(child, -20) | Layered);
+        if (!IsWindowVisible(child))
+        {
+            // Only a window that is shown can be taken. Fully transparent, so it is not seen on its way.
+            SetLayeredWindowAttributes(child, 0, 0, 2);
+            ShowWindow(child, 8);
+            Cloak(child, true);
+        }
+        SetLayeredWindowAttributes(child, 0, 255, 2);
+    }
+
+    /// <summary>Lowers another child window, as large as the area, over the picture from above. It is seen only inside of what the picture is seen through.
+    /// False when Windows cannot do this. The other window has to stay until this is disposed.</summary>
+    public bool Lay(nint child, Rect area, int ms)
+    {
+        try
+        {
+            Offer(child);
+            _lidWindow = child;
+            nint p;
+            Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 7))(_device, &p)); _lid = p;
+            Check(((delegate* unmanaged<nint, nint, nint*, int>)At(_device, 11))(_device, child, &p)); _lidSurface = p;
+            Set(_lid, 15, _lidSurface);
+            Value(_lid, 4, area.X, area.X, 0, 0);
+            Value(_lid, 6, area.Y - area.Height, area.Y, ms, 0, true);
+            Check(((delegate* unmanaged<nint, nint, int, nint, int>)At(_frame, 16))(_frame, _lid, 1, _picture));
+            Check(((delegate* unmanaged<nint, int>)At(_device, 3))(_device));
+            Cloak(child, true);
+            return true;
+        }
+        catch (COMException e)
+        {
+            VlcEngine.Log("glide: " + e.Message);
+            return false;
+        }
+    }
+
+    /// <summary>Takes that window off again, before it goes. What it covered is not to be seen any more, so nothing else changes.</summary>
+    public void Unlay()
+    {
+        if (_lid == 0) return;
+        Fade(0, 0, 0);
+        _lidWindow = 0;
+    }
+
+    /// <summary>Goes from one look to another, quickly at first and then settling.</summary>
+    /// <param name="both">Sets off gently too.</param>
+    public void Move(Look from, Look to, int ms, int delay = 0, bool both = false)
+    {
+        Value(_scale, 4, from.Window.Width / _size.Width, to.Window.Width / _size.Width, ms, delay, both);
+        Value(_scale, 6, from.Window.Height / _size.Height, to.Window.Height / _size.Height, ms, delay, both);
+        Value(_picture, 4, from.Window.X, to.Window.X, ms, delay, both);
+        Value(_picture, 6, from.Window.Y, to.Window.Y, ms, delay, both);
+        Value(_clip, 4, from.Seen.Left, to.Seen.Left, ms, delay, both);
+        Value(_clip, 6, from.Seen.Top, to.Seen.Top, ms, delay, both);
+        Value(_clip, 8, from.Seen.Right, to.Seen.Right, ms, delay, both);
+        Value(_clip, 10, from.Seen.Bottom, to.Seen.Bottom, ms, delay, both);
+        for (var slot = 12; slot <= 26; slot += 2) Value(_clip, slot, from.Corner, to.Corner, ms, delay, both);
         Fade(from.Opacity, to.Opacity, ms, delay);
     }
 
@@ -100,7 +142,7 @@ public sealed unsafe class Glide : IDisposable
     }
 
     /// <summary>Sets a property. Each has two methods side by side: first the one that takes an animation, then the one for a plain number.</summary>
-    private static void Value(nint target, int slot, double from, double to, int ms, int delay)
+    private static void Value(nint target, int slot, double from, double to, int ms, int delay, bool both = false)
     {
         if (ms <= 0 || Math.Abs(from - to) < 1e-6)
         {
@@ -115,7 +157,13 @@ public sealed unsafe class Glide : IDisposable
             var (d, t, start) = (to - from, ms / 1000.0, delay / 1000.0);
             var cubic = (delegate* unmanaged<nint, double, float, float, float, float, int>)At(a, 5);
             if (start > 0) Check(cubic(a, 0, (float)from, 0, 0, 0));
-            Check(cubic(a, start, (float)from, (float)(3 * d / t), (float)(-3 * d / (t * t)), (float)(d / (t * t * t))));
+            if (both)
+            {
+                // The first half is 4t^3, the second the same from the other end.
+                Check(cubic(a, start, (float)from, 0, 0, (float)(4 * d / (t * t * t))));
+                Check(cubic(a, start + t / 2, (float)(from + d / 2), (float)(3 * d / t), (float)(-6 * d / (t * t)), (float)(4 * d / (t * t * t))));
+            }
+            else Check(cubic(a, start, (float)from, (float)(3 * d / t), (float)(-3 * d / (t * t)), (float)(d / (t * t * t))));
             Check(((delegate* unmanaged<nint, double, float, int>)At(a, 8))(a, start + t, (float)to));
             Set(target, slot - 1, a);
         }
@@ -131,8 +179,9 @@ public sealed unsafe class Glide : IDisposable
             ((delegate* unmanaged<nint, nint, int>)At(_target, 3))(_target, 0);
             ((delegate* unmanaged<nint, int>)At(_device, 3))(_device);
         }
-        foreach (var p in new[] { _target, _frame, _picture, _surface, _effect, _clip, _scale }) if (p != 0) Marshal.Release(p);
-        _target = _frame = _picture = _surface = _effect = _clip = _scale = 0;
+        foreach (var p in new[] { _target, _frame, _picture, _surface, _effect, _clip, _scale, _lid, _lidSurface }) if (p != 0) Marshal.Release(p);
+        _target = _frame = _picture = _surface = _effect = _clip = _scale = _lid = _lidSurface = 0;
+        if (_lidWindow != 0) ShowWindow(_lidWindow, 0);
         SetWindowLongPtrW(_hwnd, -20, GetWindowLongPtrW(_hwnd, -20) & ~Layered);
     }
 

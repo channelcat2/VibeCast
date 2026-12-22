@@ -328,6 +328,17 @@ public sealed partial class Launcher : Grid
     public (Rect Area, ImageSource? Image)? Picture =>
         _area == Area.Rows && _board is { Selected: { } item } && item.Web is null && _resume.Contains(item) && TitleMenus.InWindow(_board, _board.FocusArea) is { } r ? (r, _board.FocusImage) : null;
 
+    /// <summary>Where a film that is closed goes, and what the page shows there, drawn as large as asked for.</summary>
+    public (Rect Area, Func<int, int, ImageSource?> Print)? Landing => Picture is { } p ? (p.Area, _board!.FocusPrint) : null;
+
+    /// <summary>A film was closed at this place. The row says so before the page comes back, so that nothing on it changes once it is there.</summary>
+    public void Left(PlexItem film, long at)
+    {
+        if (_area != Area.Rows || _board is not { Selected: { } on } board || !_resume.Contains(on) || Resuming.After(_plexResume, film, at) is not { } list) return;
+        _plexResume = list;
+        ShowRows(board, list[0].RatingKey);
+    }
+
     /// <summary>Hides the page at once.</summary>
     public void Hide()
     {
@@ -516,7 +527,8 @@ public sealed partial class Launcher : Grid
         ShowRows(board);
     }
 
-    private void ShowRows(TileBoard board)
+    /// <param name="focus">The title to have the focus, instead of the one that has it.</param>
+    private void ShowRows(TileBoard board, string? focus = null)
     {
         if (_heldRow is not null) { _rowsWait = true; return; } // Nothing changes under a row that is being moved.
         var resume = _resume = WebShelf.Merge(_plexResume, _shelf.Places);
@@ -539,7 +551,7 @@ public sealed partial class Launcher : Grid
             var at = lists.FindIndex(l => l.Title == was);
             if (at >= 0)
             {
-                var key = selected.RatingKey;
+                var key = focus ?? selected.RatingKey;
                 var c = string.IsNullOrEmpty(key) ? -1 : lists[at].Items.FindIndex(i => i.RatingKey == key);
                 (row, column) = (at, c >= 0 ? c : Math.Min(column, lists[at].Items.Count - 1));
             }

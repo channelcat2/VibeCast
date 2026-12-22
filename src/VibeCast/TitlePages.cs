@@ -99,6 +99,27 @@ public abstract class TitleScreen : BoardScreen
     }
 
     protected abstract void BuildRows();
+
+    // From a button, a film comes out of the artwork behind the page. When it is closed it goes to where previews play, and the page comes down over it.
+    public override (Rect Area, ImageSource? Image)? Picture => Board.Active ? base.Picture : Showcase.Art;
+    internal override bool PictureBehind => !Board.Active;
+    internal override (Rect Area, Func<int, int, ImageSource?> Print)? Landing => !PictureBehind ? base.Landing : TitleMenus.InWindow(this, Corner) is { } r ? (r, PrintCorner) : null;
+    protected Rect Corner => new(ActualWidth - 70 - 640, 84, 640, 360);
+
+    private ImageSource? PrintCorner(int width, int height)
+    {
+        var v = new DrawingVisual();
+        using (var dc = v.RenderOpen())
+        {
+            var all = new Rect(0, 0, width, height);
+            dc.DrawRectangle(Ui.Background, null, all);
+            dc.DrawRectangle(new VisualBrush(this) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = Corner, Stretch = Stretch.Fill }, null, all);
+        }
+        var print = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        print.Render(v);
+        print.Freeze();
+        return print;
+    }
 }
 
 public sealed class MovieScreen : TitleScreen
@@ -132,9 +153,14 @@ public sealed class MovieScreen : TitleScreen
 
     protected override PlexItem Title => _item;
     protected override IEnumerable<UIElement> Moving => base.Moving.Prepend(_words);
-    protected override Rect PreviewArea => new(ActualWidth - 70 - 640, 84, 640, 360);
-    public override (Rect Area, ImageSource? Image)? Picture => Showcase.Art;
-    internal override bool PictureBehind => true;
+    protected override Rect PreviewArea => Corner;
+
+    internal override void Left(PlexItem film, long at)
+    {
+        if (film.RatingKey != _item.RatingKey) return;
+        _item.ViewOffset = at;
+        Paint(true);
+    }
 
     protected override void Follow() => Showcase.Show(_item, Buttons.Active ? () => TitleMenus.InWindow(this, PreviewArea) : null);
 
@@ -270,8 +296,14 @@ public sealed class ShowScreen : TitleScreen
     protected override IEnumerable<UIElement> Moving => base.Moving.Append(_tabBox).Append(_head);
     private bool OnEpisodes => Board.Row == 0 && _episodes.Count > 0;
     protected override Rect PreviewArea => OnEpisodes ? base.PreviewArea : Rect.Empty;
-    public override (Rect Area, ImageSource? Image)? Picture => OnEpisodes ? base.Picture : Showcase.Art;
-    internal override bool PictureBehind => !OnEpisodes;
+
+    internal override void Left(PlexItem film, long at)
+    {
+        var i = _episodes.FindIndex(e => e.RatingKey == film.RatingKey);
+        if (i < 0) return;
+        (_episodes[i].ViewOffset, _played) = (at, film.RatingKey);
+        if (Board.Active && OnEpisodes) Board.SetRows(Rows(), 0, i); // Perhaps a later one than was started.
+    }
 
     private void Play(PlexItem item)
     {

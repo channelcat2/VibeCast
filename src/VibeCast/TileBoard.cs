@@ -126,6 +126,8 @@ public sealed class TileBoard : FrameworkElement
             return at;
         }
     }
+    /// <summary>The picture in focus as the page shows it, with its marks, this large in screen pixels. Null while there is none.</summary>
+    public ImageSource? FocusPrint(int width, int height) => _live.TryGetValue(_row, out var r) ? r.Print(_rows[_row].Column, width, height) : null;
     public ImageSource? FocusImage => _live.TryGetValue(_row, out var r) ? r.Image(_rows[_row].Column) : null;
 
     public bool Active { get => _active; set { if (_active == value) return; _active = value; PaintFocus(); } }
@@ -538,6 +540,7 @@ public sealed class TileBoard : FrameworkElement
             dc.DrawGeometry(null, _board.FocusRing, _frame);
         }
 
+        public ImageSource? Print(int column, int width, int height) => _tiles.TryGetValue(column, out var t) ? t.Print(width, height) : null;
         public ImageSource? Image(int column) => _tiles.TryGetValue(column, out var t) ? t.Image : null;
 
         public void FillMissing()
@@ -699,6 +702,22 @@ public sealed class TileBoard : FrameworkElement
                 if (fade) dc.Pop();
             }
             if (Item is not null) DrawState(dc, Item, _size);
+        }
+
+        public ImageSource? Print(int width, int height)
+        {
+            if (Image is not { } image || Item is not { } item) return null;
+            var size = _wide is null ? _size : Wide;
+            var v = new DrawingVisual { Transform = new ScaleTransform(width / size.Width, height / size.Height) };
+            using (var dc = v.RenderOpen())
+            {
+                dc.DrawRectangle(new ImageBrush(image) { Stretch = Stretch.UniformToFill }, null, new Rect(size));
+                DrawState(dc, item, size);
+            }
+            var print = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            print.Render(v);
+            print.Freeze();
+            return print;
         }
 
         private static void DrawState(DrawingContext dc, PlexItem item, Size size)

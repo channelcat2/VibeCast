@@ -415,7 +415,7 @@ internal static class Dev
                             w.Playback.PictureReady += () => ready.TrySetResult();
                             await ready.Task;
                         }
-                        var filming = Film(new WindowInteropHelper(w).Handle, (int)w.ViewSize.Width, (int)w.ViewSize.Height, $"{arg.Split(',').ElementAtOrDefault(2)}{when}", span);
+                        var filming = Film(new WindowInteropHelper(w).Handle, (int)(w.ViewSize.Width * VisualTreeHelper.GetDpi(w).DpiScaleX), (int)(w.ViewSize.Height * VisualTreeHelper.GetDpi(w).DpiScaleX), $"{arg.Split(',').ElementAtOrDefault(2)}{when}", span);
                         if (when != "ready") w.Dispatch(Enum.Parse<Nav>(when));
                         await filming;
                         break;

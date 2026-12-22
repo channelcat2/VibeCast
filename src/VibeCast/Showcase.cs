@@ -384,11 +384,12 @@ public sealed class Zoom : Grid
 
     /// <summary>Goes back to an area of the window, or fades out without one.</summary>
     /// <param name="soft">Fades on the way.</param>
-    public async Task Shrink(Rect? to, Size view, bool soft = false)
+    /// <param name="dim">How bright it starts. It was dimmed for the words, or there was a film in its place.</param>
+    public async Task Shrink(Rect? to, Size view, bool soft = false, double dim = 1)
     {
         var turn = ++_turn;
         Visibility = Visibility.Visible;
-        Ui.Animate(_image, OpacityProperty, 1, 1);
+        Ui.Animate(_image, OpacityProperty, 1, 200, dim);
         Ui.Animate(_black, OpacityProperty, 0, 320, 1);
         if (to is null) Ui.Animate(_frame, OpacityProperty, 0, 320, 1);
         else

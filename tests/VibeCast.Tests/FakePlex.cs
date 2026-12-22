@@ -83,7 +83,7 @@ public sealed class FakePlex : IDisposable
                 return;
             case "/hubs":
                 Container(c, new { size = 4, Hub = new object[] {
-                    new { title = "Continue Watching", hubIdentifier = "home.continue", Metadata = new[] { Movie(3, 1_500_000), Episode(1, 2, 600_000), Movie(7, 3_000_000) } },
+                    new { title = "Continue Watching", hubIdentifier = "home.continue", Metadata = _going.Select(g => g.Key >= 6000 ? Episode((g.Key - 6000) / 100, (g.Key - 6000) % 100, g.At) : Movie(g.Key, g.At)).ToArray() },
                     new { title = "Recently Added Films", hubIdentifier = "home.movies.recent", Metadata = Enumerable.Range(10, _films is null ? 24 : Movies).Select(i => Movie(i)).ToArray() },
                     new { title = "Recently Added TV", hubIdentifier = "home.television.recent", Metadata = new object[] { Show(), Season(2) } },
                     new { title = "Playlists", hubIdentifier = "home.playlists", Metadata = new object[] { new { ratingKey = "900", type = "playlist", title = "Mix" } } } } });
@@ -134,6 +134,11 @@ public sealed class FakePlex : IDisposable
             case var file when file.StartsWith("/library/streams/2"): // Those of film 7. A line each second, so that a change shows at once.
                 Bytes(c, Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(1, 58).Select(s => $"{s}\n00:00:{s:00},000 --> 00:00:{s:00},990\nThis is file {file[^2..]}\n\n"))), "text/plain");
                 return;
+            case "/:/timeline" when q["state"] == "stopped" && int.TryParse(q["ratingKey"], out var left) && long.TryParse(q["time"], out var time):
+                // What was watched last comes first, as in Plex.
+                lock (_going) if (_going.Any(g => g.Key == left)) _going = [(left, time), .. _going.Where(g => g.Key != left)];
+                c.Response.Close();
+                return;
             case "/:/timeline" or "/:/scrobble" or "/:/unscrobble": c.Response.Close(); return;
         }
         if (path.StartsWith("/library/parts/"))
@@ -173,7 +178,8 @@ public sealed class FakePlex : IDisposable
     };
 
     /// <summary>Where the titles of Continue Watching were left. The film of the invented ones is shorter than they say.</summary>
-    private static long Left(int key) => key switch { 3 => 1_500_000, 7 => 3_000_000, 6102 => 600_000, _ => 0 };
+    private long Left(int key) => _going.FirstOrDefault(g => g.Key == key).At;
+    private List<(int Key, long At)> _going = [(3, 1_500_000), (6102, 600_000), (7, 3_000_000)];
 
     private object Movie(int i, long offset = 0) => _films is null ? Numbered(i, offset) : Named(i % Movies, offset);
 

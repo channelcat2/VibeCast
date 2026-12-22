@@ -78,6 +78,8 @@ public sealed class Playback
     public event Action? PictureReady;
     /// <summary>Takes the running film off the screen, before it is stopped.</summary>
     public Func<Task>? Leaving { get; set; }
+    /// <summary>A film was closed at this place, before its end.</summary>
+    public event Action<PlexItem, long>? Left;
     /// <summary>Width over height of the picture itself.</summary>
     public double Shape
     {
@@ -511,6 +513,12 @@ public sealed class Playback
     {
         var live = !plain && _pictured && Player?.State is VLCState.Playing or VLCState.Paused;
         Ending = true;
+        if (live)
+        {
+            Player!.SetPause(true); // The picture that flies back is still, and there is no more sound.
+            // What is nearly over counts as watched, and Plex moves on from it by itself.
+            if (_item is { } item && !IsClip && Length > 0 && Position is > 0 and var at && at < Length * 0.9) Left?.Invoke(item, at);
+        }
         Active = _started = _pictured = false;
         _run++;
         _tick.Stop();
@@ -523,7 +531,7 @@ public sealed class Playback
         {
             if (Player is { } p)
             {
-                if (live && Leaving is { } leave) await Task.WhenAll(leave(), Task.Run(() => p.SetAudioTrack(-1))); // The picture goes on, the sound does not.
+                if (live && Leaving is { } leave) await leave();
                 await Task.Run(p.Stop);
                 _filter?.Rest();
             }

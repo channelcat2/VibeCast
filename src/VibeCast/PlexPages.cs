@@ -62,6 +62,12 @@ public abstract class BoardScreen : Screen
 
     public override (Rect Area, ImageSource? Image)? Picture => TitleMenus.InWindow(Board, Board.FocusArea) is { } r ? (r, Board.FocusImage) : null;
 
+    /// <summary>Where a film that is closed goes, and what this page shows there, drawn as large as asked for.</summary>
+    internal virtual (Rect Area, Func<int, int, ImageSource?> Print)? Landing => Picture is { } p ? (p.Area, Board.FocusPrint) : null;
+
+    /// <summary>A film was closed at this place. The page says so before it comes back, so that nothing on it changes once it is there.</summary>
+    internal virtual void Left(PlexItem film, long at) { }
+
     public override void SetActive(bool active)
     {
         if (Board.Active == active) return;
@@ -81,6 +87,7 @@ public abstract class BoardScreen : Screen
 public sealed class HomeScreen : BoardScreen
 {
     private HashSet<PlexItem> _resume = [];
+    private List<PlexHub> _hubs = [];
     private readonly Waiting _waiting = new(new Size(210, 315)) { Margin = new Thickness(0, Showcase.WordsHeight + 82, 0, 0) };
     private bool _failed;
 
@@ -102,11 +109,13 @@ public sealed class HomeScreen : BoardScreen
         try
         {
             var hubs = await Shell.Server.GetHomeAsync();
-            _resume = hubs.Where(h => h.IsResume).SelectMany(h => h.Metadata!).ToHashSet();
             var first = Board.IsEmpty;
             _waiting.Stop();
-            Board.SetRows(hubs.Select(h => new BoardRow(h.Title, h.IsResume ? TileShape.Wide : TileShape.Poster, h.Metadata!.Count, i => h.Metadata[i])).ToList(),
-                Board.Row, Board.Column);
+            // Continue Watching changes its order. The focus stays on the same title.
+            var column = _hubs.ElementAtOrDefault(Board.Row) is { IsResume: true } && hubs.ElementAtOrDefault(Board.Row) is { IsResume: true } now && Board.Selected is { } on
+                && now.Metadata!.FindIndex(i => i.RatingKey == on.RatingKey) is >= 0 and var same ? same : Board.Column;
+            _hubs = hubs;
+            Fill(Board.Row, column);
             if (first) Board.Rise();
             _failed = false;
             Status.Text = hubs.Count == 0 ? "Nothing here yet. Choose a library above." : "";
@@ -117,6 +126,19 @@ public sealed class HomeScreen : BoardScreen
             _waiting.Stop();
             Status.Text = Board.IsEmpty ? InHand.Say("Can't reach the server. Press OK to try again.", clicks: false) : "";
         }
+    }
+
+    private void Fill(int row, int column)
+    {
+        _resume = _hubs.Where(h => h.IsResume).SelectMany(h => h.Metadata!).ToHashSet();
+        Board.SetRows(_hubs.Select(h => new BoardRow(h.Title, h.IsResume ? TileShape.Wide : TileShape.Poster, h.Metadata!.Count, i => h.Metadata[i])).ToList(), row, column);
+    }
+
+    internal override void Left(PlexItem film, long at)
+    {
+        if (_hubs.ElementAtOrDefault(Board.Row) is not { IsResume: true } hub || Resuming.After(hub.Metadata!, film, at) is not { } list) return;
+        hub.Metadata = list;
+        Fill(Board.Row, 0);
     }
 
     /// <summary>There is no alphabet to jump through here, so letters start a search.</summary>

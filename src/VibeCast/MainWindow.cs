@@ -178,6 +178,7 @@ public sealed class MainWindow : Window, IShell
         _playback.Finished += OnFinished;
         _playback.PictureReady += ShowFilm;
         _playback.Leaving = LeaveFilm;
+        _playback.Left += FilmLeft;
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true });
         _brought = Brought();
@@ -1540,6 +1541,7 @@ public sealed class MainWindow : Window, IShell
     {
         if (_playback.Active || _starting) return;
         _starting = true;
+        _cut?.TrySetResult();
         while (_playback.Ending) await Task.Delay(15);
         if (_playback.Active || _closing) { _starting = false; return; }
         Sounds.Stop();
@@ -1557,6 +1559,8 @@ public sealed class MainWindow : Window, IShell
         _zoom.Corner = 10 * UiScale;
         var grown = _zoom.Grow(picture?.Area, picture?.Image, ViewSize);
         _cover?.Grow(Zoom.GrowMs);
+        Recede(false, Zoom.GrowMs);
+        _grown = Drift(grown, _cover);
         SharpenZoom(item);
         var playing = _playback.Play(Server, item, fromStart);
         await grown;
@@ -1591,75 +1595,172 @@ public sealed class MainWindow : Window, IShell
     private (Rect Area, ImageSource? Image)? PictureInFocus => _atHome ? _home.Picture : _stack.Count == 0 ? null : _stack.Peek().Picture;
 
     private ArtCover? _cover;
+    private async Task Drift(Task grown, ArtCover? cover)
+    {
+        await grown;
+        if (cover is not null && _cover == cover && !_video.IsVisible) cover.Drift();
+    }
     private void Uncover() { _cover?.Dispose(); _cover = null; }
 
-    /// <summary>The film has a picture. Whatever filled the window while it loaded fades away over it, and the film itself is left alone.</summary>
+    /// <summary>The film has a picture. A preview that filled the window while it loaded fades into it, and artwork goes up like a curtain. The film itself is left alone.</summary>
     private async void ShowFilm()
     {
-        const int ms = 380, settle = 140; // VLC's window is empty for a few frames after it is shown.
-        if (Preview.Lifted)
-        {
-            _video.Visibility = Visibility.Visible;
-            _zoom.Hide();
-            await Task.Delay(settle);
-            await Preview.Yield(ms);
-            return;
-        }
+        const int fade = 380, lift = 560, settle = 140; // VLC's window is empty for a few frames after it is shown.
         _video.Visibility = Visibility.Visible;
         _zoom.Hide();
+        if (Preview.Lifted)
+        {
+            await Task.Delay(settle);
+            await Preview.Yield(fade);
+            return;
+        }
         if (_cover is not { } cover) return;
-        await Task.Delay(settle);
-        cover.Fade(ms);
-        await Task.Delay(ms + 30);
+        await Task.WhenAll(Task.Delay(settle), _grown);
+        if (_cover != cover) return;
+        cover.Lift(lift);
+        await Task.Delay(lift + 30);
         if (_cover == cover) Uncover();
     }
+    private Task _grown = Task.CompletedTask;
 
-    /// <summary>The film shrinks, still running, into the picture it came from.</summary>
+    private const int FlyMs = 460, RestMs = 70, LowerMs = 380, MeltMs = 110;
+    private ImageSource? _still; // The last picture of a film in HDR, for when the screen is out of it.
+    private double _stillShape;
+
+    /// <summary>The page goes a little further away while a film opens over it, and comes back while one closes.</summary>
+    private void Recede(bool back, int ms)
+    {
+        var page = _atHome ? (FrameworkElement)_home : _ui;
+        var size = new ScaleTransform();
+        (page.RenderTransform, page.RenderTransformOrigin) = (size, new Point(0.5, 0.5));
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Ui.Animate(size, p, back ? 1 : 0.94, ms, back ? 0.94 : 1);
+    }
+    private void StandStill() => _home.RenderTransform = _ui.RenderTransform = null;
+
+    private void FilmLeft(PlexItem film, long at)
+    {
+        if (_atHome) _home.Left(film, at);
+        else if (_stack.Count > 0 && _stack.Peek() is BoardScreen page) page.Left(film, at);
+    }
+
+    /// <summary>The film flies back, standing still, to where it came from.</summary>
     private async Task LeaveFilm()
     {
         _left = false;
+        _still = null;
         if (_closing || WindowState == WindowState.Minimized || !_video.IsVisible) return;
         _escape.Close();
         Preview.Stop();
         Uncover();
-        var (w, h) = (ViewSize.Width * Dpi, ViewSize.Height * Dpi);
-        var all = new Rect(0, 0, w, h);
+        var all = new Rect(0, 0, ViewSize.Width * Dpi, ViewSize.Height * Dpi);
         var full = new Glide.Look(all, all, 0, 1);
+        var hdr = Settings.HdrToRestore is not null;
+        if (hdr) (_stillShape, _still) = (_playback.Shape, await WindowPicture.Take(_video.Handle)); // Before the film is taken: Windows gives no picture of it then.
         using var glide = Glide.Take(Handle, _video.Handle, full);
         if (glide is null) return;
-        if (Settings.HdrToRestore is not null)
+        if (hdr)
         {
-            // The pages wait until the screen is out of HDR. The film goes out softly, and its artwork brings the page back.
+            // The pages wait until the screen is out of HDR. The film goes out softly, and a picture of it flies back afterwards.
             glide.Move(full, full with { Opacity = 0 }, 260);
             await Task.Delay(280);
-            ShowWindow(_video.Handle, 0);
-            _video.Visibility = Visibility.Hidden;
+            HideVideo();
             return;
         }
         _left = true;
         _zoom.Clear();
+        await FlyBack(glide, full, _playback.Shape);
+        HideVideo(); // Before it is given back, or it would flash.
+    }
+
+    private void HideVideo()
+    {
+        ShowWindow(_video.Handle, 0);
+        _video.Visibility = Visibility.Hidden;
+    }
+
+    /// <summary>
+    /// Shows the page, and brings the still picture of the film to the place it came from. There the page's own picture comes down over it
+    /// from above and takes its place. Any button ends it at once.
+    /// </summary>
+    private async Task FlyBack(Glide glide, Glide.Look full, double shape)
+    {
+        StandStill();
         if (_atHome) _home.Return(); else _ui.Visibility = Visibility.Visible;
         _root.UpdateLayout();
         var cut = _cut = new TaskCompletionSource();
         await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); // The page is drawn before it comes into view.
-        if (PictureInFocus?.Area is { IsEmpty: false } to)
+        var landing = _atHome ? _home.Landing : _stack.Peek() is BoardScreen board ? board.Landing
+            : _stack.Peek().Picture is { } p ? (p.Area, (_, _) => null) : null;
+        HwndSource? lid = null;
+        if (landing is { } place && InSight(place.Area))
         {
+            var to = place.Area;
             to.Scale(Dpi, Dpi);
-            glide.Move(full, Glide.In(to, new(w, h), _playback.Shape, 10 * UiScale * Dpi), 460);
-            if (!_atHome && _stack.Peek().PictureBehind) glide.Fade(1, 0, 420, 40);
-            else glide.Fade(1, 0, 200, 380);
-            await Task.WhenAny(Task.Delay(600), cut.Task);
+            to = new Rect(Math.Round(to.X), Math.Round(to.Y), Math.Round(to.Width), Math.Round(to.Height));
+            var there = Glide.In(to, full.Window.Size, shape, 10 * UiScale * Dpi);
+            glide.Move(full, there, FlyMs);
+            var flying = Task.Delay(FlyMs + RestMs);
+            Recede(true, FlyMs);
+            // Windows moves the film, so there is time to draw this meanwhile.
+            await Task.Delay(120);
+            if (!cut.Task.IsCompleted && place.Print((int)to.Width, (int)to.Height) is { } print)
+            {
+                lid = ArtCover.Layer(Handle, to.Size, new System.Windows.Controls.Image { Source = print, Stretch = Stretch.Fill });
+                await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+            await Task.WhenAny(flying, cut.Task);
+            if (!cut.Task.IsCompleted)
+            {
+                if (lid is not null && glide.Lay(lid.Handle, to, LowerMs)) await Task.WhenAny(Task.Delay(LowerMs + 20), cut.Task);
+                if (!cut.Task.IsCompleted)
+                {
+                    var melt = lid is null ? 220 : MeltMs;
+                    glide.Fade(1, 0, melt);
+                    await Task.WhenAny(Task.Delay(melt + 20), cut.Task);
+                }
+            }
         }
         else
         {
-            var small = all;
-            small.Inflate(-w * 0.04, -h * 0.04);
-            glide.Move(full, new(small, small, 10 * UiScale * Dpi, 0), 320);
-            await Task.WhenAny(Task.Delay(340), cut.Task);
+            var small = full.Window;
+            small.Inflate(-small.Width * 0.06, -small.Height * 0.06);
+            glide.Move(full, new(small, small, 10 * UiScale * Dpi, 0), 360);
+            Recede(true, 360);
+            await Task.WhenAny(Task.Delay(380), cut.Task);
         }
-        _cut = null;
-        ShowWindow(_video.Handle, 0); // Before it is given back, or it would flash.
-        _video.Visibility = Visibility.Hidden;
+        if (_cut == cut) _cut = null;
+        StandStill();
+        if (lid is not null) { ShowWindow(lid.Handle, 0); glide.Unlay(); lid.Dispose(); }
+    }
+
+    /// <summary>Most of it is on the screen. The page may have changed since the film was opened.</summary>
+    private bool InSight(Rect area)
+    {
+        if (area.IsEmpty || area.Width < 1 || area.Height < 1) return false;
+        var seen = Rect.Intersect(area, new Rect(ViewSize));
+        return !seen.IsEmpty && seen.Width * seen.Height > 0.6 * area.Width * area.Height;
+    }
+
+    /// <summary>The screen is out of HDR. The last picture of the film comes back, and goes to its place as any other film does.</summary>
+    private async void FlyStill(ImageSource still)
+    {
+        _cover = ArtCover.Whole(Handle, ViewSize, Dpi, still);
+        if (_cover is not { Moving: { } glide } cover)
+        {
+            if (_atHome) { _home.Enter(); return; }
+            _ui.Visibility = Visibility.Visible;
+            _stack.Peek().OnShown();
+            return;
+        }
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        glide.Fade(0, 1, 160);
+        await Task.Delay(170);
+        if (_cover != cover) return;
+        await FlyBack(glide, cover.Full, _stillShape);
+        if (_cover != cover) return;
+        Uncover();
+        if (_playback.Active || _closing) return;
+        if (_atHome) _home.Reload(); else if (_ui.IsVisible) _stack.Peek().OnShown();
     }
     [DllImport("user32")] private static extern bool ShowWindow(nint hwnd, int how);
 
@@ -1683,7 +1784,11 @@ public sealed class MainWindow : Window, IShell
         _escape.Close();
         Preview.Stop();
         Uncover();
+        StandStill();
         _video.Visibility = Visibility.Hidden;
+        var still = _still;
+        _still = null;
+        if (still is not null && error is null && WindowState != WindowState.Minimized) { _zoom.Clear(); FlyStill(still); return; }
         if (_atHome)
         {
             _zoom.Clear();
@@ -1699,7 +1804,7 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         _root.UpdateLayout(); // The page has to be in place to say where the picture goes.
-        _ = _zoom.Shrink(_stack.Peek().Picture?.Area, ViewSize, _stack.Peek().PictureBehind);
+        _ = _zoom.Shrink(_stack.Peek().Picture?.Area, ViewSize, _stack.Peek().PictureBehind, 0.55);
         _stack.Peek().OnShown();
     }
 
@@ -2006,6 +2111,7 @@ public sealed class MainWindow : Window, IShell
             _cut?.TrySetResult();
             if (!_left) return; // Nothing is on the screen that a key could be meant for.
         }
+        else _cut?.TrySetResult();
         var inMenu = _escape.IsOpen || Typing || (!_web.Active && !_home.Covering);
         if (inMenu && key == Nav.Select) Sounds.Play(Cue.Select);
         else if (key == Nav.Escape || (inMenu && key == Nav.Back)) Sounds.Play(Cue.Back);
