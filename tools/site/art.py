@@ -25,7 +25,7 @@ WORDS = "The lamp was lit when we got here."
 def draw(page, png, w, h):
     browser = next(b for b in BROWSERS if Path(b).exists())
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
-        subprocess.run([browser, "--headless=new", f"--user-data-dir={profile}", "--no-first-run", "--hide-scrollbars", "--force-device-scale-factor=1",
+        subprocess.run([browser, "--headless=new", f"--user-data-dir={profile}", "--no-first-run", "--hide-scrollbars", "--default-background-color=00000000", "--force-device-scale-factor=1",
                         "--virtual-time-budget=20000", f"--window-size={w},{h}", f"--screenshot={png}", page], check=True, capture_output=True, timeout=180)
         for _ in range(300):  # Edge comes back before it is done.
             if png.exists() and png.stat().st_size and png.read_bytes()[-8:-4] == b"IEND":

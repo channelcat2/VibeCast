@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8">
+<style>html,body{margin:0;background:transparent}svg{display:block}</style>
+<script>
+// Draws one layer of one app tile: tiles.html?name=plex&layer=back. A scene file such as scenes.js fills SCENES. See tiles.py.
+// A tile is 332 by 220. Pictures reach 14 further at the sides and 9.4 at the top and bottom, because they move a little when the tile gets the focus.
+const SCENES = {};
+/** The same random numbers each time, so a picture only changes when its scene does. */
+function dice(seed) { return (a = 1, b = 0) => { seed = (seed * 1664525 + 1013904223) >>> 0; return b + (a - b) * (seed / 4294967296); }; }
+const L = -15, R = 347, T = -10, B = 230;
+let ids = 0;
+/** Gradients put themselves in place: fill="${lin(['#000', '#fff'])}". Stops are colours, or [offset, colour, opacity]. */
+let defs = "";
+const stops = s => s.map((c, i) => Array.isArray(c) ? `<stop offset="${c[0]}" stop-color="${c[1]}" stop-opacity="${c[2] ?? 1}"/>` : `<stop offset="${i / (s.length - 1)}" stop-color="${c}"/>`).join("");
+const lin = (s, x1 = 0, y1 = 0, x2 = 0, y2 = 1) => { defs += `<linearGradient id="g${++ids}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops(s)}</linearGradient>`; return `url(#g${ids})`; };
+const rad = (s, cx = .5, cy = .5, r = .5) => { defs += `<radialGradient id="g${++ids}" cx="${cx}" cy="${cy}" r="${r}">${stops(s)}</radialGradient>`; return `url(#g${ids})`; };
+const blur = n => { defs += `<filter id="g${++ids}" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="${n}"/></filter>`; return `url(#g${ids})`; };
+const all = fill => `<rect x="${L}" y="${T}" width="${R - L}" height="${B - T}" fill="${fill}"/>`;
+/** A soft light. */
+const glow = (x, y, r, colour, opacity = 1) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${rad([[0, colour, opacity], [.35, colour, opacity * .45], [1, colour, 0]])}"/>`;
+const stars = (seed, n, x0, x1, y0, y1, colour = "#fff") => { const d = dice(seed); return Array.from({ length: n }, () => `<circle cx="${d(x1, x0)}" cy="${d(y1, y0)}" r="${d(.95, .3)}" fill="${colour}" opacity="${d(.95, .25)}"/>`).join(""); };
+/** A line of hills from left to right, closed at the bottom. Heights are y values, evenly spaced. */
+const hills = ys => { const s = (R - L) / (ys.length - 1); let p = `M${L} ${B}L${L} ${ys[0]}`; for (let i = 1; i < ys.length; i++) p += `C${L + s * (i - .5)} ${ys[i - 1]} ${L + s * (i - .5)} ${ys[i]} ${L + s * i} ${ys[i]}`; return p + `L${R} ${B}Z`; };
+/** The same with sharp tops. */
+const peaks = pts => `M${L} ${B}L${pts.map(p => p.join(" ")).join("L")}L${R} ${B}Z`;
+const star = (x, y, r, fill = "#fff", o = 1) => `<path d="M${x} ${y - r}Q${x + r * .12} ${y - r * .12} ${x + r} ${y}Q${x + r * .12} ${y + r * .12} ${x} ${y + r}Q${x - r * .12} ${y + r * .12} ${x - r} ${y}Q${x - r * .12} ${y - r * .12} ${x} ${y - r}Z" fill="${fill}" opacity="${o}"/>`;
+</script>
+<script src="scene.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+const made = SCENES[q.get("name")]()[q.get("layer")];
+document.write(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="530" viewBox="-14 -9.3 360 238.5"><defs>${defs}</defs>${made}</svg>`);
+</script>

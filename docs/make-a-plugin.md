@@ -47,6 +47,23 @@ Beside the code lies `plugin.json`:
 - `requires` names other plugins and the lowest version that will do. A higher first number does not do, because it stands for changes that break others. They are added along with it, start before it, and turning one off turns off what needs it.
 - `icon` is a line drawing on a 24 by 24 square.
 
+## The picture of its tile
+
+An app has a tile on the home page. Its `Look` gives the name, the colours and the mark. The picture behind them is two files beside the plugin's library, named after the `id` of the `PluginApp`:
+
+- `mine-back.jpg` is what is far away, and fills the tile.
+- `mine-front.png` is what stands in front of it, on a transparent ground. It moves a little more when the tile gets the focus. It can be left out.
+
+Both are 800 by 530. About 14 of 360 parts at each side are only seen while the picture moves. The mark and the name lie over the left half, on the `Deep` colour of the `Look`, so what matters belongs at the right. Draw something of your own, in the colours of the `Look`.
+
+VibeCast's own are drawn by `tools/tiles/tiles.py` from `tools/tiles/scenes.js`. Write a scene like those, and `tiles.py my-scene.js <folder>` makes the two files, in the same style. Copy them along with the library:
+
+```xml
+<Content Include="tile\*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+```
+
+An app without a picture gets rings and light in its colours, with its mark. Older versions of VibeCast ignore the files, so `api` stays as it is.
+
 ## Filters
 
 A `VideoFilter` says what it is called and what can be turned. `Create` makes the part that draws, on the Direct3D 11 device of a film or a game. `FilterFrame` has the picture, the target, the colours of both, and for a game how many lines and columns it was made with. A plugin that shows moving pictures finds all of them in `host.Filters`, and `FilterMenu.Build` makes the menu for them. `host.TryFilters` goes through them while the picture keeps moving, with Up and Down for the filter and Left and Right for its preset.

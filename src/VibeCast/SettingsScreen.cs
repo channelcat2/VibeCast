@@ -120,8 +120,10 @@ public sealed class SettingsScreen : Screen
             if (ActualWidth > 0) Arrange(ActualWidth);
         }
         if (page == _page) return;
+        var from = 0.0;
         if (_page is { } before)
         {
+            from = _pages.First(p => p.Value == before).Key < index ? 26 : -26; // The way the highlight goes.
             before.Visibility = Visibility.Collapsed;
             before.SetActive(false);
             before.OnHidden();
@@ -130,6 +132,12 @@ public sealed class SettingsScreen : Screen
         page.Visibility = Visibility.Visible;
         page.SetActive(_active && _inside);
         Ui.Animate(page, OpacityProperty, 1, 200, 0);
+        if (from != 0)
+        {
+            var slide = new TranslateTransform();
+            page.RenderTransform = slide;
+            Ui.Animate(slide, TranslateTransform.YProperty, 0, 280, from);
+        }
         page.OnShown();
     }
 

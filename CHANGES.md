@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Every app on the home page has a picture of its own, drawn for it, that gains some depth when you highlight it
+- Settings open and close in one smooth movement: the home page comes closer and makes way, and Back returns the same way
+- A calmer home page: words stay readable over bright pictures, and Search, Settings and Menu have icons
 
 ## 0.1.76
 - The logo button of a controller opens the menu. Settings > Controllers can keep the Xbox Game Bar away from it

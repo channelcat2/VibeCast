@@ -47,7 +47,7 @@ internal sealed record AppLook(WebApp? App, string Name, string Tagline, Color D
 /// </summary>
 public sealed class Launcher : Grid
 {
-    private const double CardWidth = 332, CardHeight = 220, CardGap = 30, PageWidth = Middle.Width, Side = 70, MarkHeight = 84, SplashMark = 160;
+    private const double CardWidth = 332, CardHeight = 220, CardGap = 30, PageWidth = Middle.Width, Side = 70, SplashMark = 160;
     private const double HeroTop = 112, AppsTop = 300, RowsTop = 548, AloneDrop = 130;
     private static readonly TimeSpan ChooseAgain = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(1);
@@ -56,20 +56,32 @@ public sealed class Launcher : Grid
 
     private enum Area { Top, Apps, Rows }
 
+    /// <summary>Between the colours for text and for details: words that lie over a picture.</summary>
+    private static readonly Brush Soft = Frozen(0xFFCDD2DA), Glassy = Frozen(0x24FFFFFF);
+    private static Brush Frozen(uint argb)
+    {
+        var b = new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb));
+        b.Freeze();
+        return b;
+    }
+
     private readonly IShell _shell;
     private readonly Action<WebApp?> _open;
     private readonly Action<PluginApp> _openPlugin;
     private readonly Canvas _apps = new() { Width = PageWidth - 2 * Side, Height = CardHeight, VerticalAlignment = VerticalAlignment.Top };
     private readonly List<Card> _cards = [];
-    private readonly Grid _content = new(), _page = new(), _middle = new(), _top = new();
+    private readonly Grid _stage = new() { RenderTransformOrigin = new Point(0.5, 0.5) }, _content = new(), _page = new(), _middle = new(), _top = new();
     private readonly Canvas _glow = new();
     private readonly List<(RadialGradientBrush Brush, byte Alpha)> _blobs = [];
     private readonly List<(TranslateTransform Move, DependencyProperty Property, double By, double Seconds)> _drift = [];
     private readonly System.Diagnostics.Stopwatch _drifted = new();
     private readonly TranslateTransform _parallax = new(), _middleMove = new(0, AloneDrop), _heroMove = new(), _pageMove = new(), _appsMove = new();
+    private readonly ScaleTransform _depth = new();
+    private readonly Rectangle _heroShade = new() { Width = 1500, Height = 760, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+    private readonly Rectangle _sheetShade = new() { Fill = Ui.Background, Opacity = 0, IsHitTestVisible = false };
     private readonly Image[] _art = [NewArt(), NewArt()];
-    private readonly TextBlock _title = Ui.Label("", 72, bold: true, maxWidth: 1600), _subtitle = Ui.Label("", 28, Ui.Dim, maxWidth: 1600);
-    private readonly TextBlock _clock = Ui.Label("", 34, bold: true), _date = Ui.Label("", 22, Ui.Dim);
+    private readonly TextBlock _title = Ui.Label("", 72, bold: true, maxWidth: 1600), _subtitle = Ui.Label("", 28, Soft, maxWidth: 1600);
+    private readonly TextBlock _clock = Ui.Label("", 34, bold: true), _date = Ui.Label("", 22, Soft);
     private readonly StackPanel _hero;
     private readonly Viewbox _logo = Ui.Logo(50).Margin(-8, 0, 10, 0);
     public bool ShowsLogo { set => _logo.Opacity = value ? 1 : 0; }
@@ -119,17 +131,23 @@ public sealed class Launcher : Grid
         var shade = new LinearGradientBrush
         {
             StartPoint = new Point(0, 0), EndPoint = new Point(0, 1),
-            GradientStops = { new(Color.FromArgb(0x60, 14, 16, 19), 0), new(Color.FromArgb(0x38, 14, 16, 19), 0.35), new(Color.FromArgb(0xE8, 14, 16, 19), 1) },
+            GradientStops = { new(Color.FromArgb(0x58, 14, 16, 19), 0), new(Color.FromArgb(0x30, 14, 16, 19), 0.3), new(Color.FromArgb(0xB8, 14, 16, 19), 0.62), new(Color.FromArgb(0xF2, 14, 16, 19), 1) }, // The rows lie on calm ground.
         };
         shade.Freeze();
         Children.Add(new Rectangle { Fill = shade });
         Children.Add(new Rectangle { Fill = Grain(), IsHitTestVisible = false });
 
+        // Darker behind the words, so that they stay readable on a bright picture.
+        var behind = new RadialGradientBrush { GradientStops = { new(Color.FromArgb(0xB8, 14, 16, 19), 0), new(Color.FromArgb(0x70, 14, 16, 19), 0.5), new(Color.FromArgb(0, 14, 16, 19), 1) } };
+        behind.Freeze();
+        _heroShade.Fill = behind;
+        _content.Children.Add(_heroShade);
+
         // ---- Top line ----
         _top.Margin = new Thickness(Side, 44, Side, 0);
         _top.VerticalAlignment = VerticalAlignment.Top;
         var word = new StackPanel { Orientation = Orientation.Horizontal, Children = { _logo, Ui.Label("VibeCast", 34, bold: true) } };
-        var version = Ui.Label(Updates.Version, 18, Ui.Dim).Margin(12, 0, 0, 7);
+        var version = Ui.Label(Updates.Version, 18, Soft).Margin(12, 0, 0, 7);
         (version.VerticalAlignment, version.Opacity) = (VerticalAlignment.Bottom, 0.6);
         word.Children.Add(version);
         BuildChips();
@@ -162,32 +180,52 @@ public sealed class Launcher : Grid
         _content.Children.Add(_top);
         _content.Children.Add(BuildInfo());
         _content.Opacity = 0;
-        Children.Add(_content);
+        _stage.RenderTransform = _depth;
+        _stage.Children.Add(_content);
+        Children.Add(_stage);
+        Children.Add(_sheetShade);
+        (_sheetBox.RenderTransform, _sheetBox.RenderTransformOrigin) = (_sheetDepth, new Point(0.5, 0.5));
         _sheetBox.Children.Add(_sheetPage);
         Children.Add(_sheetBox);
         Children.Add(_splash);
 
-        SizeChanged += (_, _) => { PlaceColumn(); PlaceBlobs(); PlaceRow(); Paint(0); };
+        SizeChanged += (_, _) => { PlaceColumn(); PlaceBlobs(); PlaceRow(); LoadTiles(); Paint(0); };
         _tick.Tick += (_, _) => Tick();
         Paint(0);
     }
 
     private void AddCard(Look look, PluginApp? plugin)
     {
-        var card = new Card(look, plugin);
-        Canvas.SetLeft(card, _cards.Count * (CardWidth + CardGap));
+        var art = plugin is null ? TileArt.Own(((AppLook)look).App?.Id ?? "plex")
+            : _shell.Plugins.Running.FirstOrDefault(r => r.Apps.Contains(plugin)) is { } from ? TileArt.In(from.Folder, plugin.Id) : null;
+        var card = new Card(look, plugin, art);
+        foreach (var e in new FrameworkElement[] { card.Halo, card }) Canvas.SetLeft(e, _cards.Count * (CardWidth + CardGap));
+        Panel.SetZIndex(card.Halo, -1); // Lies under every card, so that its light falls on none of them.
+        _apps.Children.Add(card.Halo);
         card.MouseMove += (_, _) => { if (_moved && _cards.IndexOf(card) is var at && at >= 0 && (_area != Area.Apps || _index != at)) Focus(Area.Apps, at); };
         card.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (_cards.IndexOf(card) is var at and >= 0) { Focus(Area.Apps, at); Open(); } };
         _cards.Add(card);
         _apps.Children.Add(card);
+        if (_tilePixels > 0) _ = card.Load(_tilePixels);
     }
+
+    /// <summary>Reads the pictures of the tiles as large as this screen shows them. That is done long before the opening makes way for the page.</summary>
+    private void LoadTiles()
+    {
+        if (ActualHeight <= 0) return;
+        var pixels = Math.Min(800, (int)Math.Ceiling(Card.ArtWidth * 1.1 * ((LayoutTransform as ScaleTransform)?.ScaleY ?? 1) * VisualTreeHelper.GetDpi(this).DpiScaleY / 40) * 40);
+        if (pixels == _tilePixels) return;
+        _tilePixels = pixels;
+        foreach (var c in _cards) _ = c.Load(pixels);
+    }
+    private int _tilePixels;
 
     /// <summary>What plugins add has changed: their apps come after the others, and Discover asks the one that downloads.</summary>
     public void PluginsChanged(IReadOnlyList<PluginApp> plugins)
     {
         if (!_cards.Where(c => c.Plugin is not null).Select(c => c.Plugin).SequenceEqual(plugins))
         {
-            foreach (var c in _cards.Where(c => c.Plugin is not null).ToList()) { _cards.Remove(c); _apps.Children.Remove(c); }
+            foreach (var c in _cards.Where(c => c.Plugin is not null).ToList()) { _cards.Remove(c); _apps.Children.Remove(c); _apps.Children.Remove(c.Halo); }
             foreach (var p in plugins) AddCard(p.Look, p);
             _index = Math.Min(_index, _cards.Count - 1);
             foreach (var c in _cards.Where(c => c.Plugin is not null)) if (IsVisible) c.Rise(0);
@@ -245,8 +283,9 @@ public sealed class Launcher : Grid
     public void Enter()
     {
         _leaving = false;
-        _touched = DateTime.UtcNow;
+        _touched = _entered = DateTime.UtcNow;
         EndSplash();
+        Settled();
         BeginAnimation(OpacityProperty, null);
         Opacity = _content.Opacity = 1;
         IsHitTestVisible = true;
@@ -264,8 +303,9 @@ public sealed class Launcher : Grid
     public void Return()
     {
         _leaving = false;
-        _touched = DateTime.UtcNow;
+        _touched = _entered = DateTime.UtcNow;
         EndSplash();
+        Settled();
         BeginAnimation(OpacityProperty, null);
         Opacity = _content.Opacity = 1;
         IsHitTestVisible = true;
@@ -293,6 +333,7 @@ public sealed class Launcher : Grid
         _leaving = true;
         IsHitTestVisible = false;
         Move(this, OpacityProperty, 0, 240);
+        if (_sheet is null) Step(_depth, Near, 260);
         await Task.Delay(250);
         if (_leaving) Hide();
     }
@@ -320,7 +361,8 @@ public sealed class Launcher : Grid
         IsHitTestVisible = false;
         Visibility = Visibility.Visible;
 
-        var fill = new Rectangle { Fill = card.Look.Fill() };
+        var fill = new Grid { Background = card.Look.Fill() };
+        if (tile is null) card.Paint(fill);
         var dark = new Rectangle { Fill = Ui.Background, Opacity = 0 };
         var mark = card.Look.Mark(SplashMark);
         Border Pane(Brush? picture) => new() { Background = Ui.Background, Child = new Rectangle { Fill = picture }, Opacity = picture is null ? 0 : 1, RenderTransformOrigin = new Point(0.5, 0.5) };
@@ -355,8 +397,8 @@ public sealed class Launcher : Grid
             var (grow, go) = (new ScaleTransform(), new TranslateTransform());
             mark.RenderTransformOrigin = new Point(0.5, 0.5);
             mark.RenderTransform = new TransformGroup { Children = { grow, go } };
-            Move(grow, ScaleTransform.ScaleXProperty, 1, 460, from: MarkHeight / SplashMark);
-            Move(grow, ScaleTransform.ScaleYProperty, 1, 460, from: MarkHeight / SplashMark);
+            Move(grow, ScaleTransform.ScaleXProperty, 1, 460, from: card.MarkSize / SplashMark);
+            Move(grow, ScaleTransform.ScaleYProperty, 1, 460, from: card.MarkSize / SplashMark);
             Move(go, TranslateTransform.XProperty, 0, 460, from: m.X - ActualWidth / 2);
             Move(go, TranslateTransform.YProperty, 0, 460, from: m.Y - ActualHeight / 2);
         }
@@ -511,6 +553,7 @@ public sealed class Launcher : Grid
     {
         var wide = Middle.Beside(ActualWidth) > 0;
         _top.MaxWidth = wide ? PageWidth - 2 * Side : double.PositiveInfinity;
+        _heroShade.Margin = new Thickness(Middle.Beside(ActualWidth) - 420, -260, 0, 0);
         _sheetPage.MaxWidth = wide ? PageWidth : double.PositiveInfinity;
         _middle.OpacityMask = _rowBox.OpacityMask = wide ? Middle.Fade : null;
     }
@@ -653,48 +696,119 @@ public sealed class Launcher : Grid
     }
     private Action? _update;
 
+    private const string Magnifier = "M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4M15.3 15.3L20 20";
+
     private void BuildChips()
     {
         var at = _topChips.Children.Count > 0 ? ((Chip)_topChips.Children[_topChips.Index]).Label : null;
         _topChips.Clear();
-        _topChips.Add("Search", () => _shell.Open(new SearchScreen(_shell, true)), 22);
-        _topChips.Add("Settings", OpenSettings, 22);
-        _topChips.Add("Menu", _shell.OpenMenu, 22);
-        if (_update is not null) _topChips.Add("Update now", _update, 22).Current = true;
+        _topChips.Add("Search", () => _shell.Open(new SearchScreen(_shell, true)), 22).Icon(Magnifier);
+        _topChips.Add("Settings", OpenSettings, 22).Icon(MenuIcons.Settings);
+        _topChips.Add("Menu", _shell.OpenMenu, 22).Icon("M4 6.5H20M4 12H20M4 17.5H20");
+        if (_update is not null) _topChips.Add("Update now", _update, 22).Icon(MenuIcons.Update).Current = true;
+        foreach (Chip c in _topChips.Children) (c.Rest, c.CornerRadius) = (Glassy, new CornerRadius(14));
         _topChips.Focus(Math.Max(0, _topChips.Children.Cast<Chip>().ToList().FindIndex(c => c.Label == at)));
     }
 
     public void ShowMessage(string title, string detail)
     {
-        var message = new MessageScreen(title, detail, ("OK", CloseSheet));
+        var message = new MessageScreen(title, detail, ("OK", LeaveSheet));
         OpenSheet(message, message);
     }
+
+    // The page and what opens over it are two steps of one way in: the page comes closer and passes, and the settings follow from behind it. Back is the same way out.
+    private const double Near = 1.07, Far = 0.94;
+    private const int OutTime = 240, InTime = 380;
+    private static readonly IEasingFunction Gently = new QuinticEase { EasingMode = EasingMode.EaseOut };
+    private readonly ScaleTransform _sheetDepth = new();
+    private int _sheetTurn;
+    private DateTime _entered;
+
+    private static void Step(ScaleTransform depth, double to, int ms, int delay = 0, double? from = null)
+    {
+        Move(depth, ScaleTransform.ScaleXProperty, to, ms, delay, from, Gently);
+        Move(depth, ScaleTransform.ScaleYProperty, to, ms, delay, from, Gently);
+    }
+
+    /// <summary>
+    /// The page moves as one picture, so that its letters and tiles are not drawn anew for each frame. Only while it moves: standing still it is drawn as always.
+    /// </summary>
+    private void AsOne(bool on) => _stage.CacheMode = on ? new BitmapCache(((LayoutTransform as ScaleTransform)?.ScaleY ?? 1) * VisualTreeHelper.GetDpi(this).DpiScaleY) { SnapsToDevicePixels = false } : null;
+
+    /// <summary>Puts the page and the sheet where they belong when nothing moves.</summary>
+    private void Settled()
+    {
+        _sheetTurn++;
+        AsOne(false);
+        var open = _sheet is not null;
+        foreach (var d in new[] { _depth, _sheetDepth })
+            foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) { d.BeginAnimation(p, null); d.SetValue(p, 1.0); }
+        foreach (var (e, opacity) in new (UIElement, double)[] { (_stage, 1), (_sheetBox, 1), (_sheetShade, open ? SheetShade : 0) }) { e.BeginAnimation(OpacityProperty, null); e.Opacity = opacity; }
+        _stage.Visibility = open ? Visibility.Hidden : Visibility.Visible;
+        _sheetBox.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (!open) _sheetPage.Children.Clear();
+    }
+    /// <summary>Dark enough to read on, and still with a trace of the light and the picture of the page.</summary>
+    private const double SheetShade = 0.86;
 
     private async void OpenSheet(Screen screen, UIElement content)
     {
         CloseSheet();
         _sheet = screen;
-        _sheetBox.Background = Ui.Background; // Solid, so that the words on the page never mix with those over it.
+        var turn = ++_sheetTurn;
         _sheetPage.Children.Add(content);
+        _sheetBox.BeginAnimation(OpacityProperty, null);
+        _sheetBox.Opacity = 0;
         _sheetBox.Visibility = Visibility.Visible;
-        var up = new TranslateTransform();
-        content.RenderTransform = up;
-        Move(up, TranslateTransform.YProperty, 0, 320, from: 70);
-        Move(_sheetBox, OpacityProperty, 1, 240, from: 0);
         Drift(false);
-        await Task.Delay(260);
-        if (_sheet != screen) return;
+        // All of the page is laid out before anything moves, so that this takes nothing from the movement.
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        if (turn != _sheetTurn) return;
+        if (DateTime.UtcNow - _entered < TimeSpan.FromMilliseconds(400)) _stage.Visibility = Visibility.Hidden; // It was on its way in, so nobody has seen it yet.
+        else
+        {
+            AsOne(true);
+            Step(_depth, Near, InTime);
+            Move(_stage, OpacityProperty, 0, 190);
+        }
+        Move(_sheetShade, OpacityProperty, SheetShade, InTime);
+        Step(_sheetDepth, 1, InTime, 50, from: Far);
+        Move(_sheetBox, OpacityProperty, 1, OutTime, 100, from: 0);
+        await Task.Delay(InTime + 80);
+        if (turn != _sheetTurn) return;
+        _stage.Visibility = Visibility.Hidden;
+        AsOne(false);
         foreach (var a in _art) // Covered by now, so the slow zoom may as well be over.
             foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) ((ScaleTransform)a.RenderTransform).BeginAnimation(p, null);
     }
 
+    /// <summary>At once, for what comes over the page next.</summary>
     private void CloseSheet()
     {
         if (_sheet is null) return;
         _sheet.Close();
         _sheet = null;
-        _sheetPage.Children.Clear();
-        _sheetBox.Visibility = Visibility.Collapsed;
+        Settled();
+        Touch();
+    }
+
+    /// <summary>Back to the page. It takes the buttons right away, while the sheet is still on its way out.</summary>
+    private async void LeaveSheet()
+    {
+        if (_sheet is null) return;
+        _sheet.Close();
+        _sheet = null;
+        var turn = ++_sheetTurn;
+        _stage.Visibility = Visibility.Visible;
+        AsOne(true);
+        Step(_sheetDepth, Far, InTime);
+        Move(_sheetBox, OpacityProperty, 0, 150);
+        Move(_sheetShade, OpacityProperty, 0, InTime);
+        Step(_depth, 1, InTime + 60, 30, from: Near);
+        Move(_stage, OpacityProperty, 1, 280, 90, from: 0);
+        await Task.Delay(InTime + 100);
+        if (turn != _sheetTurn) return;
+        Settled();
         Touch();
     }
 
@@ -707,7 +821,7 @@ public sealed class Launcher : Grid
         if (_sheet is { } sheet)
         {
             if (sheet.OnNav(key)) return true;
-            if (key == Nav.Back) CloseSheet();
+            if (key == Nav.Back) { LeaveSheet(); Sounds.Play(Cue.Move); }
             return key != Nav.Menu;
         }
         switch (_area)
@@ -758,7 +872,7 @@ public sealed class Launcher : Grid
     private void Touch()
     {
         _touched = DateTime.UtcNow;
-        if (IsVisible && !Covering && _sheet is null) Drift(true);
+        if (IsVisible && !Covering && _sheet is null && _sheetBox.Visibility != Visibility.Visible) Drift(true);
     }
 
     // ---- Movement ----
@@ -768,6 +882,7 @@ public sealed class Launcher : Grid
         var now = DateTime.Now;
         _clock.Text = now.ToShortTimeString();
         _date.Text = $"{now:dddd}, {now:M}";
+        LoadTiles(); // The window may have another size by now.
         Drift(!Covering && _sheet is null && DateTime.UtcNow - _touched < IdleAfter && Window.GetWindow(this)?.WindowState != WindowState.Minimized);
     }
 
@@ -869,21 +984,32 @@ public sealed class Launcher : Grid
     internal static void Move(IAnimatable target, DependencyProperty property, double to, int ms, int delay = 0, double? from = null, IEasingFunction? ease = null, int? rate = null) =>
         Ui.Move(target, property, to, ms, delay, from, ease, rate);
 
-    /// <summary>One app. Lights up, grows and catches the light when highlighted.</summary>
+    /// <summary>One app: its picture, with its mark and name at the left. Lights up, grows and gains some depth when highlighted.</summary>
     private sealed class Card : Grid
     {
-        private readonly ScaleTransform _scale = new(), _markScale = new();
-        private readonly TranslateTransform _lift = new(), _rise = new(), _sheenMove = new(-320, 0);
-        private readonly Rectangle _halo, _dim;
+        /// <summary>The picture reaches past the card on all sides, for the movement.</summary>
+        public const double ArtWidth = CardWidth + 28, ArtHeight = ArtWidth * 530 / 800;
+        private const double Inset = 26, MarkTall = 60, MarkWide = 122, Rest = 0.2;
+        private readonly ScaleTransform _scale = new(), _markScale = new(), _backScale = new(), _frontScale = new();
+        private readonly TranslateTransform _lift = new(), _rise = new(), _sheenMove = new(-320, 0), _frontMove = new();
+        private readonly Rectangle _dim;
         private readonly Border _ring;
-        private readonly Viewbox _mark;
+        private readonly Canvas _mark;
+        private readonly Point _markCentre;
+        private readonly TileArt? _art;
+        private readonly Image _back, _front;
+        private int _loading;
         private bool _on;
         public Look Look { get; }
         public PluginApp? Plugin { get; }
+        /// <summary>The light around it, which lies under all cards.</summary>
+        public Rectangle Halo { get; }
+        /// <summary>The size of the square that the mark is drawn on.</summary>
+        public double MarkSize { get; }
 
-        public Card(Look look, PluginApp? plugin)
+        public Card(Look look, PluginApp? plugin, TileArt? art)
         {
-            (Look, Plugin) = (look, plugin);
+            (Look, Plugin, _art) = (look, plugin, art);
             (Width, Height) = (CardWidth, CardHeight);
             Cursor = Cursors.Hand;
             RenderTransformOrigin = new Point(0.5, 0.5);
@@ -892,14 +1018,34 @@ public sealed class Launcher : Grid
             var (r, g, b) = (look.Bright.R, look.Bright.G, look.Bright.B);
             var light = new RadialGradientBrush(Color.FromArgb(0xC0, r, g, b), Color.FromArgb(0, r, g, b));
             light.Freeze();
-            _halo = new Rectangle { Fill = light, Margin = new Thickness(-110, -90, -110, -110), Opacity = 0, IsHitTestVisible = false };
+            Halo = new Rectangle { Fill = light, Width = CardWidth + 260, Height = CardHeight + 240, Margin = new Thickness(-130, -120, 0, 0), Opacity = 0, IsHitTestVisible = false };
 
-            var round = new RectangleGeometry(new Rect(0, 0, CardWidth, CardHeight), 22, 22);
-            round.Freeze();
+            _back = Layer(_backScale);
+            _front = Layer(new TransformGroup { Children = { _frontScale, _frontMove } });
+
+            // The marks differ in shape: all are made as large as fits the same corner, and stand on the same line.
+            var paths = look.Marks.Select(m => (Shape: Geometry.Parse(m.Path), m.Opacity)).ToList();
+            var bounds = paths.Aggregate(Rect.Empty, (all, p) => Rect.Union(all, p.Shape.Bounds));
+            var k = bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0 ? 1 : Math.Min(MarkTall / bounds.Height, MarkWide / bounds.Width);
+            if (bounds.IsEmpty) bounds = new Rect(0, 0, 24, 24);
+            MarkSize = 24 * k;
+            _markCentre = new Point((12 - bounds.X) * k, (12 - bounds.Y) * k);
+            _mark = new Canvas { Width = bounds.Width * k, Height = bounds.Height * k, HorizontalAlignment = HorizontalAlignment.Left, RenderTransformOrigin = new Point(0, 1), RenderTransform = _markScale };
+            foreach (var (shape, opacity) in paths)
+                _mark.Children.Add(new Path { Data = shape, Fill = Brushes.White, Opacity = opacity, RenderTransform = new MatrixTransform(k, 0, 0, k, -bounds.X * k, -bounds.Y * k) });
+            var name = Ui.Label(look.Name, 27, bold: true).Margin(0, 14, 0, 0);
+            var face = Ui.Stack(_mark, name);
+            (face.VerticalAlignment, face.Margin) = (VerticalAlignment.Bottom, new Thickness(Inset, 0, 0, 20));
+
+            // The app's own dark colour behind the words, whatever the picture is.
+            var (d, shade) = (look.Deep, new LinearGradientBrush { StartPoint = new Point(0, 0.75), EndPoint = new Point(0.72, 0.3) });
+            foreach (var (at, alpha) in new[] { (0, (byte)0xF0), (0.4, (byte)0xB8), (0.72, (byte)0x48), (1.0, (byte)0) }) shade.GradientStops.Add(new(Color.FromArgb(alpha, d.R, d.G, d.B), at));
+            shade.Freeze();
+
             var shine = new LinearGradientBrush
             {
                 StartPoint = new Point(0, 0), EndPoint = new Point(1, 0),
-                GradientStops = { new(Color.FromArgb(0, 255, 255, 255), 0), new(Color.FromArgb(0x58, 255, 255, 255), 0.5), new(Color.FromArgb(0, 255, 255, 255), 1) },
+                GradientStops = { new(Color.FromArgb(0, 255, 255, 255), 0), new(Color.FromArgb(0x48, 255, 255, 255), 0.5), new(Color.FromArgb(0, 255, 255, 255), 1) },
             };
             shine.Freeze();
             var sheen = new Rectangle
@@ -907,26 +1053,81 @@ public sealed class Launcher : Grid
                 Width = 190, Height = CardHeight, Fill = shine, IsHitTestVisible = false,
                 RenderTransform = new TransformGroup { Children = { new SkewTransform(-18, 0), _sheenMove } },
             };
-            _mark = look.Mark(MarkHeight);
-            _mark.RenderTransformOrigin = new Point(0.5, 0.5);
-            _mark.RenderTransform = _markScale;
-            var name = Ui.Label(look.Name, 27, bold: true).Margin(0, 16, 0, 0);
-            name.HorizontalAlignment = HorizontalAlignment.Center;
-            var face = Ui.Stack(_mark, name);
-            face.VerticalAlignment = VerticalAlignment.Center;
-            _dim = new Rectangle { Fill = Brushes.Black, Opacity = 0.34 };
-            var body = new Grid { Clip = round, Children = { new Rectangle { Fill = look.Fill() }, face, new Canvas { Children = { sheen } }, _dim } };
+            _dim = new Rectangle { Fill = Ui.Background, Opacity = Rest };
+            var round = new RectangleGeometry(new Rect(0, 0, CardWidth, CardHeight), 22, 22);
+            round.Freeze();
+            var picture = new Canvas { Children = { _back, _front } };
+            if (art is null) Plain(picture, look, paths, bounds);
+            var body = new Grid { Clip = round, Children = { new Rectangle { Fill = look.Fill() }, picture, _dim, new Rectangle { Fill = shade }, face, new Canvas { Children = { sheen } } } };
+            var edge = new LinearGradientBrush(Color.FromArgb(0x50, 255, 255, 255), Color.FromArgb(0x10, 255, 255, 255), 90);
+            edge.Freeze();
             _ring = new Border
             {
                 BorderBrush = Brushes.White, BorderThickness = new Thickness(4), CornerRadius = new CornerRadius(29),
                 Margin = new Thickness(-8), Opacity = 0, IsHitTestVisible = false,
             };
-            Children.Add(_halo);
             Children.Add(body);
+            Children.Add(new Rectangle { Stroke = edge, StrokeThickness = 1.5, RadiusX = 22, RadiusY = 22, IsHitTestVisible = false });
             Children.Add(_ring);
         }
 
-        public Point MarkCentre(Visual within) => _mark.TransformToAncestor((Visual)within).Transform(new Point(MarkHeight / 2, MarkHeight / 2));
+        private static Image Layer(Transform move)
+        {
+            var i = new Image { Width = ArtWidth, Height = ArtHeight, Stretch = Stretch.Fill, RenderTransformOrigin = new Point(0.6, 0.5), RenderTransform = move };
+            Canvas.SetLeft(i, (CardWidth - ArtWidth) / 2);
+            Canvas.SetTop(i, (CardHeight - ArtHeight) / 2);
+            return i;
+        }
+
+        /// <summary>For a plugin without a picture: rings and light in its colours, and its own mark, large and faint.</summary>
+        private void Plain(Canvas on, Look look, List<(Geometry Shape, double Opacity)> paths, Rect bounds)
+        {
+            var back = new Canvas { RenderTransform = _backScale, Width = CardWidth, Height = CardHeight, RenderTransformOrigin = new Point(0.7, 0.5) };
+            void Round(double x, double y, double radius, Brush? fill, Brush? line, double opacity)
+            {
+                var e = new Ellipse { Width = 2 * radius, Height = 2 * radius, Fill = fill, Stroke = line, StrokeThickness = 1.4, Opacity = opacity };
+                Canvas.SetLeft(e, x - radius);
+                Canvas.SetTop(e, y - radius);
+                back.Children.Add(e);
+            }
+            RadialGradientBrush Glow(Color c)
+            {
+                var g = new RadialGradientBrush(c, Color.FromArgb(0, c.R, c.G, c.B));
+                g.Freeze();
+                return g;
+            }
+            Round(270, 20, 210, Glow(look.Bright), null, 0.9);
+            Round(330, 210, 170, Glow(look.Second), null, 0.8);
+            for (var i = 0; i < 4; i++) Round(236, 100, 62 + 34 * i, null, Brushes.White, 0.26 - 0.055 * i);
+            on.Children.Insert(0, back);
+            var k = Math.Min(118 / bounds.Height, 128 / bounds.Width);
+            var front = new Canvas { Opacity = 0.34, RenderTransform = new TransformGroup { Children = { _frontScale, _frontMove } }, RenderTransformOrigin = new Point(0.5, 0.5), Width = 128, Height = 118 };
+            foreach (var (shape, opacity) in paths)
+                front.Children.Add(new Path { Data = shape, Fill = Brushes.White, Opacity = opacity, RenderTransform = new MatrixTransform(k, 0, 0, k, 64 - (bounds.X + bounds.Width / 2) * k, 59 - (bounds.Y + bounds.Height / 2) * k) });
+            Canvas.SetLeft(front, 236 - 64);
+            Canvas.SetTop(front, 100 - 59);
+            on.Children.Add(front);
+        }
+
+        public async Task Load(int pixels)
+        {
+            if (_art is null) return;
+            var turn = ++_loading;
+            var first = _back.Source is null;
+            var (back, front) = await _art.Load(pixels);
+            if (turn != _loading) return;
+            (_back.Source, _front.Source) = (back, front);
+            if (first && IsVisible && Opacity > 0) foreach (var i in new[] { _back, _front }) Move(i, OpacityProperty, 1, 260, from: 0);
+        }
+
+        /// <summary>Lays the same picture over something that is as large as the screen, for the card that grows.</summary>
+        public void Paint(Grid on)
+        {
+            foreach (var i in new[] { _back, _front })
+                if (i.Source is { } s) on.Children.Add(new Image { Source = s, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        }
+
+        public Point MarkCentre(Visual within) => _mark.TransformToAncestor(within).Transform(_markCentre);
 
         public void SetFocus(bool on)
         {
@@ -935,13 +1136,20 @@ public sealed class Launcher : Grid
             SetZIndex(this, on ? 1 : 0);
             var ease = on ? Spring : Out;
             var ms = on ? 360 : 240;
-            Move(_scale, ScaleTransform.ScaleXProperty, on ? 1.1 : 1, ms, ease: ease);
-            Move(_scale, ScaleTransform.ScaleYProperty, on ? 1.1 : 1, ms, ease: ease);
+            void Scale(ScaleTransform s, double to, int time, IEasingFunction how)
+            {
+                Move(s, ScaleTransform.ScaleXProperty, to, time, ease: how);
+                Move(s, ScaleTransform.ScaleYProperty, to, time, ease: how);
+            }
+            Scale(_scale, on ? 1.1 : 1, ms, ease);
+            Scale(_markScale, on ? 1.08 : 1, ms + 120, ease);
+            // What is in front comes nearer than what is behind it, which gives the picture depth.
+            Scale(_backScale, on ? 1.03 : 1, on ? 900 : 400, Out);
+            Scale(_frontScale, on ? 1.07 : 1, on ? 900 : 400, Out);
+            Move(_frontMove, TranslateTransform.XProperty, on ? -5 : 0, on ? 900 : 400);
             Move(_lift, TranslateTransform.YProperty, on ? -8 : 0, ms, ease: ease);
-            Move(_markScale, ScaleTransform.ScaleXProperty, on ? 1.12 : 1, ms + 120, ease: ease);
-            Move(_markScale, ScaleTransform.ScaleYProperty, on ? 1.12 : 1, ms + 120, ease: ease);
-            Move(_halo, OpacityProperty, on ? 0.75 : 0, 300);
-            Move(_dim, OpacityProperty, on ? 0 : 0.34, 220);
+            Move(Halo, OpacityProperty, on ? 0.75 : 0, 300);
+            Move(_dim, OpacityProperty, on ? 0 : Rest, 220);
             Move(_ring, OpacityProperty, on ? 1 : 0, 160);
             if (on) Move(_sheenMove, TranslateTransform.XProperty, CardWidth + 120, 900, 120, from: -320);
         }

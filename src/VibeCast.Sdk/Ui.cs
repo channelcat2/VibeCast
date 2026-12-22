@@ -162,6 +162,21 @@ public sealed class Chip : Border
         };
     }
 
+    /// <summary>A line drawing before the words, in their colour.</summary>
+    internal Chip Icon(string drawing)
+    {
+        _icon = MenuIcons.Draw(drawing, _text.FontSize * 1.15, _text.Foreground, 2.2).Margin(0, 1, 11, 0);
+        Child = null;
+        _text.VerticalAlignment = VerticalAlignment.Center;
+        Padding = new Thickness(20, 11, 24, 13);
+        Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { _icon, _text } };
+        return this;
+    }
+    private System.Windows.Shapes.Path? _icon;
+    /// <summary>What it is filled with while nothing is up with it.</summary>
+    internal Brush Rest { get => _rest; set { _rest = value; Paint(); } }
+    private Brush _rest = Ui.Panel;
+
     public string Label { get => _text.Text; set { if (_text.Text != value) _text.Text = value; } }
     public bool Focused { get => _focused; set { _focused = value; Paint(); } }
     /// <summary>Marks the page that is open, or the choice in use, when the focus is elsewhere.</summary>
@@ -169,8 +184,9 @@ public sealed class Chip : Border
 
     private void Paint()
     {
-        Background = _focused ? Ui.Accent : _current ? Ui.PanelHigh : Ui.Panel;
+        Background = _focused ? Ui.Accent : _current ? Ui.PanelHigh : _rest;
         _text.Foreground = _focused ? Ui.OnAccent : _current ? Ui.Accent : Ui.Text;
+        if (_icon is not null) _icon.Stroke = _text.Foreground;
     }
 }
 
