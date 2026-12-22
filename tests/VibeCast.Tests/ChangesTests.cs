@@ -26,6 +26,13 @@ public class ChangesTests
     }
 
     [Fact]
+    public void The_notes_of_several_releases_become_one_list()
+    {
+        var all = Changes.Merge(["## 0.1.9\n- Nine\n## 0.1.8\n- Eight", null, "## Next\n- no\n## 0.1.10\n- Ten\n## 0.1.9\n- Nine"]);
+        Assert.Equal(["0.1.10", "0.1.9", "0.1.8"], all.Select(v => v.Number!.ToString()));
+    }
+
+    [Fact]
     public void The_real_list_can_be_read_and_is_newest_first()
     {
         var all = Changes.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(Here())!, "..", "..", "CHANGES.md")));

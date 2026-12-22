@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- What's new lists the newest version that is out, also before you have it
+- Start an update under Settings > VibeCast, and VibeCast shows everything it brings while it downloads
 
 ## 0.1.80
 - Plex looks new: titles in their own lettering, larger artwork, and pages that flow into each other

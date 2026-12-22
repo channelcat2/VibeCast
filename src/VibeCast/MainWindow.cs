@@ -91,6 +91,7 @@ public sealed class MainWindow : Window, IShell
     public Speech Speech { get; }
     public Updates Updates { get; }
     internal UpdateNotice Notice => _notice;
+    internal ChangesPage ChangesOpen => _changes;
     public bool Fullscreen { get; private set; }
     /// <summary>The area inside the window frame.</summary>
     public Size ViewSize => new(_root.ActualWidth, _root.ActualHeight);
@@ -172,6 +173,8 @@ public sealed class MainWindow : Window, IShell
         Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true });
         _brought = Brought();
         Updates.Changed += () => { if (Updates.Ready) _noticeTimer.Start(); };
+        Updates.Changed += TellChanges;
+        Updates.Started += ShowArriving;
         _noticeTimer.IsEnabled = Updates.Ready || _brought.Count > 0;
         _noticeTimer.Tick += (_, _) => OfferUpdate();
         _escape = new PopupMenu(this);
@@ -661,11 +664,34 @@ public sealed class MainWindow : Window, IShell
         return Version.TryParse(last, out var before) ? Changes.Between(ChangesPage.Own, before, now) : ChangesPage.Own.Where(v => v.Number == now).ToList();
     }
 
-    /// <summary>The whole list, with what a waiting update brings on top.</summary>
+    /// <summary>The whole list, with what newer versions bring on top. Those are looked up while it is open already.</summary>
     public void ShowChanges()
     {
         Preview.Stop();
-        _changes.Open([.. Updates.ReadyChanges, .. ChangesPage.Own], Updates.Version);
+        _changes.Open(AllChanges, Updates.Version);
+        TellChanges();
+        Updates.LookUp();
+    }
+    private List<VersionChanges> AllChanges => [.. Updates.NewerChanges, .. ChangesPage.Own];
+
+    /// <summary>What the update brings that was just asked for, while it arrives. Not over a film, or anything else opened since.</summary>
+    private void ShowArriving()
+    {
+        if (_closing || _playback.Active || _playback.Ending || _web.Active || _escape.IsOpen || _keyboard.IsOpen || _notice.IsOpen || Page is { Busy: true }) return;
+        Preview.Stop();
+        _changes.Open(Updates.NewerChanges, Updates.Version, true);
+        TellChanges();
+    }
+
+    private void TellChanges()
+    {
+        if (!_changes.IsOpen) return;
+        _changes.Fill(_changes.Arriving ? Updates.NewerChanges : AllChanges, Updates.Version);
+        var ready = _changes.Arriving && Updates.Ready && !Updates.Busy;
+        _changes.Say(Updates.News, Updates.Share, ready ? RestartToUpdate : null);
+        if (!ready || _noticed == Updates.ReadyVersion) return;
+        _noticed = Updates.ReadyVersion; // This page has said it, so the card need not.
+        _home.OfferUpdate(RestartToUpdate);
     }
 
     public void RestartToUpdate()

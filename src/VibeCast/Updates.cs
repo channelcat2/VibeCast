@@ -22,7 +22,7 @@ public sealed class Updates
     private readonly Settings _settings;
     private readonly Func<bool> _busy;
     private readonly UpdateManager? _manager;
-    private readonly Watched? _source;
+    private readonly Watched _source;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
     private State _state;
     private UpdateProgress? _progress;
@@ -31,9 +31,13 @@ public sealed class Updates
     private readonly DispatcherTimer _look = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private string _error = "";
     private VelopackAsset? _ready;
+    private bool _asked, _looking, _lookFailed;
+    private long? _looked;
 
     /// <summary>Raised on the interface thread when <see cref="Status"/> changes.</summary>
     public event Action? Changed;
+    /// <summary>An update that the person asked for has begun to arrive.</summary>
+    public event Action? Started;
 
     /// <param name="busy">True while something is playing, when a download could disturb it.</param>
     public Updates(Settings settings, Func<bool> busy)
@@ -61,15 +65,15 @@ public sealed class Updates
         Changed?.Invoke();
     }
 
-    /// <summary>Null when this copy was not installed, and so cannot update.</summary>
-    private static (UpdateManager?, Watched?) Manager()
+    /// <summary>The manager is null when this copy was not installed, and so cannot update.</summary>
+    private static (UpdateManager?, Watched) Manager()
     {
-        if (!VelopackLocator.IsCurrentSet) return default;
         // VIBECAST_UPDATES, a folder or web address with releases, is for trying an update before publishing it.
         var source = new Watched(Environment.GetEnvironmentVariable("VIBECAST_UPDATES") is not { Length: > 0 } other ? new GithubSource(Repository, null, false)
             : other.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? new SimpleWebSource(other) : new SimpleFileSource(new DirectoryInfo(other)));
+        if (!VelopackLocator.IsCurrentSet) return (null, source);
         var manager = new UpdateManager(source);
-        return manager.IsInstalled ? (manager, source) : default;
+        return (manager.IsInstalled ? manager : null, source);
     }
 
     /// <summary>
@@ -93,8 +97,25 @@ public sealed class Updates
     internal bool Busy => _state is State.Checking or State.Downloading;
     public bool Ready => _ready is not null;
     /// <summary>What the waiting update brings, from every version since this one. It travels with the update.</summary>
-    public List<VersionChanges> ReadyChanges => _ready is null ? []
-        : Changes.Between(Changes.Parse(_ready.NotesMarkdown), System.Version.Parse(Version), new(_ready.Version.Major, _ready.Version.Minor, _ready.Version.Patch));
+    public List<VersionChanges> ReadyChanges => _ready is null ? [] : Since(Number(_ready));
+    /// <summary>The same up to the newest version that is out, fetched or not, as far as is known.</summary>
+    public List<VersionChanges> NewerChanges => Newest is { } n ? Since(n) : [];
+    /// <summary>The newest version that is out, once GitHub was asked. Null when this one is the newest or that is not known.</summary>
+    public Version? Newest => new[] { _source.Published.Newest, _ready is null ? null : Number(_ready) }.Max() is { } n && n > System.Version.Parse(Version) ? n : null;
+
+    private List<VersionChanges> Since(Version last) =>
+        Changes.Between(_source.Published.Changes.Concat(Changes.Parse(_ready?.NotesMarkdown)).DistinctBy(v => v.Number).OrderByDescending(v => v.Number), System.Version.Parse(Version), last);
+
+    private static Version Number(VelopackAsset a) => new(a.Version.Major, a.Version.Minor, a.Version.Patch);
+
+    /// <summary>One line about how this copy stands to the newest version, for above the list of changes.</summary>
+    public string News => _state is State.Downloading ? $"Version {_coming} is on its way. {_now.Text}"
+        : Ready ? $"Version {ReadyVersion} is ready, and goes in when VibeCast restarts."
+        : _asked && _state is State.Failed ? _error
+        : _looking || _state is State.Checking ? "Looking for newer versions…"
+        : Newest is { } n ? _manager is null ? $"Version {n} is out." : $"Version {n} is out. Settings > VibeCast > Version gets it."
+        : _lookFailed ? "Can't reach GitHub, so a newer version may be missing here."
+        : _looked is null ? "" : "You have the newest version.";
     public string? ReadyVersion => _ready?.Version.ToString();
 
     public string Status => _manager is null ? Version : _state switch
@@ -116,21 +137,55 @@ public sealed class Updates
         : Ready ? "The new version is ready. Press OK to restart into it now, or it goes in by itself when you exit."
         : "Press OK to look for a new version.";
 
-    public async void Check()
+    /// <summary>Asks what is out, without fetching it. For the list of changes, in every copy of VibeCast.</summary>
+    public async void LookUp()
     {
-        if (_manager is null || Busy) return;
+        // GitHub answers only so often in an hour.
+        if (_looking || Busy || _looked is { } t && Environment.TickCount64 - t < 10 * 60_000) return;
+        _looking = true;
+        Changed?.Invoke();
+        try
+        {
+            await _source.GetReleaseFeed(new Quiet(), "VibeCastApp", "win");
+            _looked = Environment.TickCount64;
+            _lookFailed = false;
+        }
+        catch (Exception) { _lookFailed = true; } // The list this copy came with is still there.
+        _looking = false;
+        Changed?.Invoke();
+    }
+
+    private sealed class Quiet : IVelopackLogger
+    {
+        public void Log(VelopackLogLevel logLevel, string? message, Exception? exception) { }
+    }
+
+    /// <param name="asked">The person pressed for it, so <see cref="Started"/> tells when something arrives.</param>
+    public async void Check(bool asked = false)
+    {
+        if (_manager is null) return;
+        if (Busy)
+        {
+            if (!asked) return;
+            _asked = true;
+            if (_state is State.Downloading) Started?.Invoke();
+            return;
+        }
+        _asked = asked;
         var waiting = Ready; // An older update may be waiting already. It stays usable if this fails.
         try
         {
             Set(State.Checking);
             var found = await _manager.CheckForUpdatesAsync();
+            (_looked, _lookFailed) = (Environment.TickCount64, false);
             if (found is null) { Set(waiting ? State.Ready : State.UpToDate); return; }
             if (found.TargetFullRelease.Version != _ready?.Version)
             {
                 _coming = found.TargetFullRelease.Version.ToString();
-                _progress = _source!.Watch(found);
+                _progress = _source.Watch(found);
                 _now = _progress.Read();
                 Set(State.Downloading);
+                if (_asked) Started?.Invoke();
                 _look.Start();
                 try { await _manager.DownloadUpdatesAsync(found); }
                 finally { _look.Stop(); }
@@ -167,6 +222,11 @@ public sealed class Updates
     {
         private UpdateProgress? _progress;
         private string _whole = "";
+        private volatile Out _published = new(null, []);
+
+        /// <summary>What was out when the releases were last read.</summary>
+        public Out Published => _published;
+        public sealed record Out(Version? Newest, List<VersionChanges> Changes);
 
         public UpdateProgress Watch(UpdateInfo update)
         {
@@ -181,8 +241,13 @@ public sealed class Updates
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return 0; }
         }
 
-        public Task<VelopackAssetFeed> GetReleaseFeed(IVelopackLogger logger, string? appId, string channel, Guid? stagingId = null, VelopackAsset? latestLocalRelease = null) =>
-            source.GetReleaseFeed(logger, appId, channel, stagingId, latestLocalRelease);
+        public async Task<VelopackAssetFeed> GetReleaseFeed(IVelopackLogger logger, string? appId, string channel, Guid? stagingId = null, VelopackAsset? latestLocalRelease = null)
+        {
+            var feed = await source.GetReleaseFeed(logger, appId, channel, stagingId, latestLocalRelease);
+            var whole = feed.Assets.Where(a => a.Type == VelopackAssetType.Full).OrderByDescending(a => a.Version).ToList();
+            if (whole.Count > 0) _published = new(Number(whole[0]), Changes.Merge(whole.Select(a => a.NotesMarkdown)));
+            return feed;
+        }
 
         public async Task DownloadReleaseEntry(IVelopackLogger logger, VelopackAsset entry, string file, Action<int> progress, CancellationToken cancel = default)
         {

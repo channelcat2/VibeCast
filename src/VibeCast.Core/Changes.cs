@@ -33,5 +33,9 @@ public static partial class Changes
     public static List<VersionChanges> Between(IEnumerable<VersionChanges> all, Version after, Version last) =>
         all.Where(v => v.Number is { } n && n > after && n <= last).ToList();
 
+    /// <summary>Several texts as one list, newest first and each version once. Every release tells of the ones before it, but only so far back.</summary>
+    public static List<VersionChanges> Merge(IEnumerable<string?> texts) =>
+        texts.SelectMany(Parse).Where(v => v.Number is not null).DistinctBy(v => v.Number).OrderByDescending(v => v.Number).ToList();
+
     [GeneratedRegex(@"\*\*|`")] private static partial Regex Marks();
 }

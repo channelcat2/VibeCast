@@ -399,8 +399,8 @@ internal sealed class OptionsPage : Screen
 
             Switch(general, MenuIcons.Update, "Automatic updates", "Fetches new versions of VibeCast and of your plugins when nothing is playing, and puts them in when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
-                { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = () => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(); } },
-            new(general, MenuIcons.Episodes, "What's new", () => "Shows what each version of VibeCast brought.") { Do = shell.ShowChanges },
+                { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = () => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(true); } },
+            new(general, MenuIcons.Episodes, "What's new", () => "Shows what each version of VibeCast brought, up to the newest one that is out.") { Do = shell.ShowChanges },
         ];
 
         Action Saved(Action change) => () => { change(); s.Save(); shell.SettingsChanged(); };

@@ -25,7 +25,7 @@ VibeCast looks for a new version shortly after it starts and every 6 hours, and 
 
 Plugins are looked for every hour. They take over when VibeCast restarts, which a card and VibeCast's menu offer.
 
-Under **Settings > VibeCast** you can look for an update, read what changed, or turn automatic updates off.
+Under **Settings > VibeCast** you can look for an update, read what changed, or turn automatic updates off. When you start an update there, VibeCast shows everything it brings while it downloads. **What's new** also lists newer versions that you do not have yet.
 
 ## Remove it
 

@@ -186,13 +186,14 @@ internal static class Dev
                         var (looked, told) = (Stopwatch.StartNew(), "");
                         void Say() { if (w.Updates.Status != told) Out($"{looked.ElapsedMilliseconds,6} ms {told = w.Updates.Status}, bar {w.Updates.Share:0.000}"); }
                         w.Updates.Changed += Say;
-                        w.Updates.Check();
+                        w.Updates.Check(true);
                         if (arg == "") while (w.Updates.Busy) await Task.Delay(50);
                         w.Updates.Changed -= Say;
                         break;
                     case "settings": w.ShowSettings(); await Task.Delay(600); break;
                     case "notice": w.Notice.Offer(arg, ChangesPage.Own); break;
                     case "changes": w.ShowChanges(); break;
+                    case "changed": Out($"changes open {w.ChangesOpen.IsOpen}, {w.ChangesOpen.Said}"); break;
                     case "noticed": Out($"notice open {w.Notice.IsOpen}, {w.Notice.Said}"); break;
                     case "restart": w.RestartToUpdate(); return;
                     case "mem": Out($"render tier {RenderCapability.Tier >> 16}, remote session {SystemParameters.IsRemoteSession}, memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
