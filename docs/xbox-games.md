@@ -16,7 +16,11 @@ Choose a game and press **Play**. VibeCast steps aside while the game runs, and 
 
 ## Installing
 
-**Install in the Xbox app** opens the page of the game there, where you confirm it. VibeCast then comes back and shows how far the download is.
+Games that are free in the store have an **Install** button, which starts the download right away.
+
+For all others, **Install in the Xbox app** opens the page of the game there, where you confirm it. VibeCast then comes back.
+
+Either way, VibeCast shows how far the download is.
 
 **Search** finds every PC game in the Microsoft Store. What you can install depends on what you own and on your Game Pass membership. Without one, turn off **Show PC Game Pass** in the settings.
 
