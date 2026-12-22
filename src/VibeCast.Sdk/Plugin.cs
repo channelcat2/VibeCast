@@ -84,6 +84,11 @@ public interface IPluginHost
     /// plugin that has called this has them for itself on its own pages, and on all others VibeCast takes them and ignores this.
     /// </summary>
     void Press(Nav key);
+    /// <summary>
+    /// VibeCast asks for something with the controller for a moment, such as a reaction for the party, while a game goes on. A plugin that reads
+    /// controllers itself takes nothing from them then. May be asked from any thread. Since version 9.
+    /// </summary>
+    bool ButtonsTaken { get; }
     /// <summary>VibeCast is in front, so that a device it reads itself is meant for it.</summary>
     bool InFront { get; }
     Window Window { get; }

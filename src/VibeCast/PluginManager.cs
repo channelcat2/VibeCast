@@ -490,6 +490,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public void CloseScreen() => window.CloseScreen();
     public void GoHome() => window.GoHome();
     public void ShowSettings(string section) => window.ShowSettings(section);
+    public bool ButtonsTaken => false; // Nothing does yet.
     public void Write(string title, string help, string start, int most, Func<string, Task<string?>> done)
     {
         var status = Ui.Label(help, 24, Ui.Dim, maxWidth: 1100);
