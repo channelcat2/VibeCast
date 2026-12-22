@@ -5,6 +5,9 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Parties: the host chooses under More whether retro games are streamed or played with netplay, once Retro games is updated to 1.28
 
+## 0.1.105
+- Filters: while you choose or adjust one, the film or game stays bright, with a smaller menu at the side and no controls over it
+
 ## 0.1.104
 - Parties: Retro games can show everybody the games of the host, once it is updated to 1.26
 - Parties: a retro game that somebody suggests waits in the queue until the host opens it

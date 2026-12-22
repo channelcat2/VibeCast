@@ -653,7 +653,8 @@ public sealed class MainWindow : Window, IShell
     {
         if (!_playback.Active) return;
         _playback.SetPaused(false);
-        Trying.Open(new(Plugins.Filters, () => Settings.FilmFilter, SetFilter), () => _playback.Active, null, f => f is not null && f.Id == _filterFailed ? "This filter doesn't work on this PC." : null);
+        _playback.Bare = true;
+        Trying.Open(new(Plugins.Filters, () => Settings.FilmFilter, SetFilter), () => _playback.Active, () => _playback.Bare = false, f => f is not null && f.Id == _filterFailed ? "This filter doesn't work on this PC." : null);
     }
 
     /// <summary>The same for the page in front, such as a game.</summary>
@@ -1893,6 +1894,8 @@ public sealed class MainWindow : Window, IShell
         finally { _fromPad = false; }
     }
 
+    /// <summary>A film or a game is what lies under the menu.</summary>
+    internal bool PictureUnder => _playback.Active || InGame;
     /// <summary>A game is played, and nothing but a page or menu of its own lies over it.</summary>
     internal bool InGame => !_atHome && !_playback.Active && !_web.Active && _stack.Any(p => p.Busy);
 

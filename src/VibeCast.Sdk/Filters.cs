@@ -146,7 +146,7 @@ public static class FilterMenu
     /// <param name="off">What having no filter is called.</param>
     public static IEnumerable<MenuItem> Build(IReadOnlyList<VideoFilter> all, Func<FilterChoice> get, Action<FilterChoice> set, string off = "Off")
     {
-        yield return new(off, () => set(new()), Then.Stay, get().Filter is null) { Radio = true, Help = "The picture as it is." };
+        yield return new(off, () => set(new()), Then.Stay, get().Filter is null) { Radio = true, Pictured = true, Help = "The picture as it is." };
         foreach (var f in all)
             yield return new(f.Name, () => set(new() { Filter = f.Id, Preset = f.Presets.FirstOrDefault()?.Id }), Then.Stay, get().Filter == f.Id) { Radio = true, Help = f.Help };
         if (all.FirstOrDefault(f => f.Id == get().Filter) is null && all.All(f => f.Presets.Count + f.Settings.Count == 0)) yield break;

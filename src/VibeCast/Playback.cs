@@ -890,11 +890,24 @@ public sealed class Playback
         panel.ShowAt(_window.PointAt(view.Right - width * s, 0), width * s, view.Height, s);
     }
 
+    /// <summary>Keeps the controls away from the picture, while its filter is chosen.</summary>
+    public bool Bare
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            if (value) HideBar();
+            else if (_paused) ShowBar();
+        }
+    }
+
     private void ShowBar()
     {
         _hideAt = Environment.TickCount64 + HideAfterMs;
         UpdateBar();
-        if (TracksOpen || !Active || _leaving) return;
+        if (Bare || TracksOpen || !Active || _leaving) return;
         PlaceBar();
     }
 
