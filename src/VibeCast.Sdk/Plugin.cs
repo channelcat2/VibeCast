@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -69,6 +69,11 @@ public interface IPluginHost
     void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null);
     /// <summary>Whether a menu lies over the page.</summary>
     bool MenuOpen { get; }
+    /// <summary>
+    /// A small strip over the page in front, which keeps running: Up and Down try each filter, Left and Right its presets. Until it closes it gets
+    /// every button that comes as Nav. Since version 2.
+    /// </summary>
+    void TryFilters(FilterSteps steps, Action? closed = null);
     /// <summary>Does what a button of the remote does. For devices that a plugin reads itself, such as a game controller.</summary>
     void Press(Nav key);
     /// <summary>VibeCast is in front, so that a device it reads itself is meant for it.</summary>

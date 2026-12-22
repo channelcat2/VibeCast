@@ -96,6 +96,43 @@ public sealed class FilterChoice
     public FilterChoice Copy() => new() { Filter = Filter, Preset = Preset, Values = new(Values) };
 }
 
+/// <summary>Goes through filters and their presets one by one. Each filter keeps the preset and the changes it had when it comes up again.</summary>
+/// <param name="get">What is chosen now.</param>
+/// <param name="set">Takes each new choice, so that the picture follows.</param>
+/// <param name="off">What having no filter is called.</param>
+public sealed class FilterSteps(IReadOnlyList<VideoFilter> all, Func<FilterChoice> get, Action<FilterChoice> set, string off = "Off")
+{
+    private readonly FilterChoice _before = get().Copy();
+    private readonly Dictionary<string, FilterChoice> _had = [];
+
+    /// <summary>Null while there is none.</summary>
+    public VideoFilter? Now => all.FirstOrDefault(f => f.Id == get().Filter);
+    public string Name => Now?.Name ?? off;
+    /// <summary>The place in the list. The first is to have none.</summary>
+    public int At => Now is { } f ? all.ToList().IndexOf(f) + 1 : 0;
+    public int Count => all.Count + 1;
+    public int PresetCount => Now?.Presets.Count ?? 0;
+    public int PresetAt => Now is { } f ? Math.Max(0, f.Presets.ToList().FindIndex(p => p.Id == get().Preset)) : 0;
+    public string PresetName => Now is { Presets.Count: > 0 } f ? f.Presets[PresetAt].Name + (get().Values.Count > 0 ? ", adjusted" : "") : "";
+
+    public void Filter(int way)
+    {
+        if (Now is { } old) _had[old.Id] = get().Copy();
+        var to = (At + way + Count) % Count;
+        if (to == 0) { set(new()); return; }
+        var f = all[to - 1];
+        set(_had.TryGetValue(f.Id, out var had) ? had.Copy() : new() { Filter = f.Id, Preset = f.Presets.FirstOrDefault()?.Id });
+    }
+
+    public void Preset(int way)
+    {
+        if (Now is { Presets.Count: > 0 } f) set(new() { Filter = f.Id, Preset = f.Presets[(PresetAt + way + f.Presets.Count) % f.Presets.Count].Id });
+    }
+
+    /// <summary>Back to what was chosen at the start.</summary>
+    public void Undo() => set(_before.Copy());
+}
+
 /// <summary>The lines of a menu that choose a filter, its preset and its settings.</summary>
 public static class FilterMenu
 {

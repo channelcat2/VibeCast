@@ -467,7 +467,8 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public void CloseScreen() => window.CloseScreen();
     public void GoHome() => window.GoHome();
     public void ShowSettings(string section) => window.ShowSettings(section);
-    public void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null) => window.Escape.Open(null, closed ?? (() => { }), items, title, card);
+    public void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null) { window.Trying.Close(); window.Escape.Open(null, closed ?? (() => { }), items, title, card); }
+    public void TryFilters(FilterSteps steps, Action? closed = null) => window.TryFilters(steps, closed);
     public bool MenuOpen => window.Escape.IsOpen;
     public void Press(Nav key) => window.Dispatch(key);
     public bool InFront => window.TakesDevices;

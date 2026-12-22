@@ -36,7 +36,7 @@ Beside the code lies `plugin.json`:
   "name": "Retro games",
   "description": "One or two sentences for the settings.",
   "version": "1.0.0",
-  "api": 1,
+  "api": 2,
   "assembly": "VibeCast.Retro.dll",
   "requires": { "filters": "1.0.0" },
   "icon": "M4 5H20V16H4Z"
@@ -49,7 +49,7 @@ Beside the code lies `plugin.json`:
 
 ## Filters
 
-A `VideoFilter` says what it is called and what can be turned. `Create` makes the part that draws, on the Direct3D 11 device of a film or a game. `FilterFrame` has the picture, the target, the colours of both, and for a game how many lines and columns it was made with. A plugin that shows moving pictures finds all of them in `host.Filters`, and `FilterMenu.Build` makes the menu for them.
+A `VideoFilter` says what it is called and what can be turned. `Create` makes the part that draws, on the Direct3D 11 device of a film or a game. `FilterFrame` has the picture, the target, the colours of both, and for a game how many lines and columns it was made with. A plugin that shows moving pictures finds all of them in `host.Filters`, and `FilterMenu.Build` makes the menu for them. `host.TryFilters` goes through them while the picture keeps moving, with Up and Down for the filter and Left and Right for its preset.
 
 Films from Plex and games can be filtered. The streaming services can't: their players draw the picture themselves, and most of them protect it.
 

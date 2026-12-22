@@ -44,6 +44,7 @@ public sealed class MainWindow : Window, IShell
     private readonly Cec _cec;
     private readonly Remotes _remotes = new();
     private readonly VolumeView _volume;
+    internal FilterTry Trying { get; }
     private readonly VolumeKeys _volumeKeys;
     private readonly UpdateNotice _notice;
     private readonly ChangesPage _changes;
@@ -177,6 +178,7 @@ public sealed class MainWindow : Window, IShell
         Receivers = new Receivers(Settings) { Resting = () => WindowState == WindowState.Minimized };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
         _volume = new VolumeView(this, Receivers);
+        Trying = new FilterTry(this);
         _volumeKeys = new VolumeKeys(Receivers, () => _closing || RemoteActions!.Trying);
         Application.Current.Activated += (_, _) => HoldVolumeKeys();
         Application.Current.Deactivated += (_, _) => HoldVolumeKeys(false);
@@ -292,6 +294,7 @@ public sealed class MainWindow : Window, IShell
     private async Task FadeOut()
     {
         var covered = _web.Active || _playback.Active;
+        Trying.Close();
         _escape.Vanish();
         Preview.Stop();
         Uncover();
@@ -376,6 +379,7 @@ public sealed class MainWindow : Window, IShell
         _escape.Reposition();
         _keyboard.Reposition();
         Voice.Reposition();
+        Trying.Reposition();
         _volume.Reposition();
     }
 
@@ -407,6 +411,7 @@ public sealed class MainWindow : Window, IShell
 
     private void OpenEscape()
     {
+        Trying.Close();
         if (_playback.Active)
         {
             var resume = !_playback.Paused;
@@ -511,7 +516,8 @@ public sealed class MainWindow : Window, IShell
             yield return new("Filter", () => { })
             {
                 Icon = FilterMenu.Icon, Value = () => Settings.FilmFilter.Filter is { } chosen && chosen == _filterFailed ? "Doesn't work on this PC" : FilterMenu.Describe(filters, Settings.FilmFilter), Help = "Changes how films look, such as a picture tube or film grain. Dolby Vision and HDR stay untouched when it is off.",
-                Sub = () => FilterMenu.Build(filters, () => Settings.FilmFilter, c => { Settings.FilmFilter = c; _filterFailed = null; _playback.UseFilter(); SaveSoon(); }),
+                Sub = () => FilterMenu.Build(filters, () => Settings.FilmFilter, SetFilter)
+                    .Prepend(new("Try them while it plays", TryFilters) { Icon = MenuIcons.Play, Help = "The film goes on. Up and Down change the filter, Left and Right its preset." }),
             };
         if (_playback.IsEpisode)
         {
@@ -527,6 +533,29 @@ public sealed class MainWindow : Window, IShell
             Icon = icon, Help = help, Value = () => TitleMenus.Short(all().FirstOrDefault(t => t.Current)?.Label ?? "Off"),
             Sub = () => all().Select(t => new MenuItem(t.Label, t.Pick, Current: t.Current) { Radio = true }),
         };
+    }
+
+    private void SetFilter(FilterChoice c)
+    {
+        Settings.FilmFilter = c;
+        _filterFailed = null;
+        _playback.UseFilter();
+        SaveSoon();
+    }
+
+    /// <summary>Goes through the filters while the film plays.</summary>
+    private void TryFilters()
+    {
+        if (!_playback.Active) return;
+        _playback.SetPaused(false);
+        Trying.Open(new(Plugins.Filters, () => Settings.FilmFilter, SetFilter), () => _playback.Active, null, f => f is not null && f.Id == _filterFailed ? "This filter doesn't work on this PC." : null);
+    }
+
+    /// <summary>The same for the page in front, such as a game.</summary>
+    internal void TryFilters(FilterSteps steps, Action? closed)
+    {
+        var page = Page;
+        Trying.Open(steps, () => PagesVisible && Page == page, closed);
     }
 
     private System.Windows.Threading.DispatcherTimer? _saveSoon;
@@ -1485,6 +1514,7 @@ public sealed class MainWindow : Window, IShell
         var inMenu = _escape.IsOpen || _keyboard.IsOpen || (!_web.Active && !_home.Covering);
         if (inMenu && key == Nav.Select) Sounds.Play(Cue.Select);
         else if (key == Nav.Escape || (inMenu && key == Nav.Back)) Sounds.Play(Cue.Back);
+        if (key == Nav.Escape && !_escape.IsOpen && Trying.OnNav(key)) return;
         if (key == Nav.Escape)
         {
             Preview.Stop();
@@ -1497,6 +1527,7 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         if (_escape.IsOpen) { _escape.OnNav(key); return; }
+        if (Trying.OnNav(key)) return;
         if (_changes.IsOpen) { _changes.OnNav(key); return; }
         if (_notice.IsOpen) { _notice.OnNav(key); return; }
         if (_keyboard.IsOpen) { _keyboard.OnNav(key); return; }
@@ -1532,7 +1563,7 @@ public sealed class MainWindow : Window, IShell
     }
 
     /// <summary>A page that reads the keyboard itself, such as a game, while nothing lies over it.</summary>
-    private Screen? KeyPage => _playback.Active || _web.Active || _closing || _home.Covering || _escape.IsOpen || _changes.IsOpen || _notice.IsOpen || _keyboard.IsOpen ? null : Page;
+    private Screen? KeyPage => _playback.Active || _web.Active || _closing || _home.Covering || _escape.IsOpen || Trying.IsOpen || _changes.IsOpen || _notice.IsOpen || _keyboard.IsOpen ? null : Page;
 
     protected override void OnPreviewKeyUp(KeyEventArgs e)
     {
