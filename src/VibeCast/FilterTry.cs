@@ -48,6 +48,7 @@ public sealed class FilterTry
         _overlay = new OverlayWindow(window, _panel);
         _panel.MouseMove += (_, _) => Wake();
         _tick.Tick += (_, _) => Look();
+        InHand.Changed += Paint;
 
         static StackPanel Line(params UIElement[] all)
         {
@@ -99,7 +100,7 @@ public sealed class FilterTry
         _presets.Visibility = s.PresetCount > 0 ? Visibility.Visible : Visibility.Hidden;
         _preset.Text = s.PresetName;
         _whichPreset.Text = $"{s.PresetAt + 1} of {s.PresetCount}";
-        _hint.Text = _problem?.Invoke(s.Now) ?? PadInHand.Say("Up and Down: filter      Left and Right: preset      OK: keep it      Back: as it was");
+        _hint.Text = _problem?.Invoke(s.Now) ?? InHand.Say("Up and Down: filter      Left and Right: preset      OK: keep it      Back: as it was");
     }
 
     /// <summary>True when it was meant for this.</summary>

@@ -66,4 +66,28 @@ public class PadInputTests
         Assert.Equal("Back to Netflix, where you left it.", PadNames.Say(PadStyle.PlayStation5, "Back to Netflix, where you left it."));
         Assert.Equal("Press OK", PadNames.Say(null, "Press OK"));
     }
+
+    [Theory]
+    [InlineData(Hand.Keyboard, false, "Press Enter to add it. F1: more   Esc: return")]
+    [InlineData(Hand.Mouse, false, "Click to add it. F1: more   Esc: return")]
+    [InlineData(Hand.Remote, false, "Press OK to add it. Menu: more   Back: return")]
+    [InlineData(Hand.Remote, true, "Press OK to add it. Hold OK: more   Back: return")]
+    [InlineData(Hand.Controller, false, "Press A to add it. Y: more   B: return")]
+    public void Sentences_fit_what_is_used(Hand hand, bool holds, string said) =>
+        Assert.Equal(said, ButtonNames.Say(hand, PadStyle.Xbox, holds, "Press OK to add it. Menu: more   Back: return"));
+
+    [Fact]
+    public void A_click_is_only_named_where_it_does_the_same()
+    {
+        const string text = "Press OK to restart now, or Back to go on.";
+        Assert.Equal("Press Enter to restart now, or Esc to go on.", ButtonNames.Say(Hand.Mouse, PadStyle.Other, false, text, clicks: false));
+        Assert.Equal("Press ✕ to restart now, or ○ to go on.", ButtonNames.Say(Hand.Controller, PadStyle.PlayStation5, false, text));
+    }
+
+    [Fact]
+    public void A_keyboard_is_only_told_of_keys_that_all_have()
+    {
+        foreach (var b in (PadButton[])[PadButton.South, PadButton.East, PadButton.North, PadButton.Menu]) Assert.Contains(ButtonNames.Of(Hand.Keyboard, PadStyle.Other, false, b)!, (string[])["Enter", "Esc", "F1", "F10"]);
+        Assert.Null(ButtonNames.Of(Hand.Keyboard, PadStyle.Other, false, PadButton.West));
+    }
 }

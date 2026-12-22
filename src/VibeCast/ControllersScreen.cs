@@ -31,6 +31,7 @@ public sealed class ControllersScreen : Screen
         Children.Add(_detail);
         SizeChanged += (_, e) => SettingsScreen.Split(_list, _detail, e.NewSize);
         _list.Highlighted += _ => Explain();
+        InHand.While(this, Explain);
         _list.Pointed += () => { if (!_list.Active) shell.FocusContent(); };
         _list.Chosen += item => { item.Do(); if (item.Then == Then.Stay) _list.Refresh(); };
         shell.Controllers.Changed += Fill;
@@ -142,7 +143,7 @@ public sealed class ControllersScreen : Screen
         if (pad is null) { Tell(item.Label, item.Help ?? ""); return; }
         var (vendor, product) = PadIds.Of(pad.Kind);
         Tell(PadPicture.NameOf(pad.Style), (PadLooks.Chosen(pad.Kind) ? $"You said so. To Windows it is “{pad.Name}”" : $"To Windows it is “{pad.Name}”") + (vendor == 0 ? "." : $", {vendor:X4}:{product:X4}.")
-            + (PadIds.MayBeAdapter(pad.Kind) ? " An 8BitDo adapter doesn't say which controller is paired with it, so choose it here once." : "") + "\n\n" + PadInHand.Say("Press OK if it is another one."));
+            + (PadIds.MayBeAdapter(pad.Kind) ? " An 8BitDo adapter doesn't say which controller is paired with it, so choose it here once." : "") + "\n\n" + InHand.Say("Press OK if it is another one."));
     }
 
     // ---- The page ----

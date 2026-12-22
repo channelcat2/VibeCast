@@ -31,6 +31,7 @@ public sealed class ReceiversScreen : Screen
         Children.Add(_pad);
         SizeChanged += (_, e) => SettingsScreen.Split(_list, _detail, e.NewSize);
         _list.Highlighted += _ => Explain();
+        InHand.While(this, Explain);
         _list.Pointed += () => { if (!_list.Active) shell.FocusContent(); };
         _list.Chosen += item => { item.Do(); if (item.Then == Then.Stay) _list.Refresh(); };
         shell.Receivers.Changed += OnChanged;
@@ -183,14 +184,14 @@ public sealed class ReceiversScreen : Screen
         if (_list.Selected is not { } item) return;
         _level.Visibility = Visibility.Collapsed;
         if (_adding && _problem is not null) { (_title.Text, _help.Text) = ("That did not work", _problem); return; }
-        if (!_ofItem.TryGetValue(item, out var r)) { (_title.Text, _help.Text) = (item.Label, item.Help ?? ""); return; }
+        if (!_ofItem.TryGetValue(item, out var r)) { (_title.Text, _help.Text) = (item.Label, InHand.Say(item.Help ?? "")); return; }
         _title.Text = r.Title;
-        if (r != Receivers.Current) { _help.Text = "Added, but the volume buttons turn another one. Press OK to change that or to remove it."; return; }
+        if (r != Receivers.Current) { _help.Text = InHand.Say("Added, but the volume buttons turn another one. Press OK to change that or to remove it."); return; }
         _level.Text = Receivers.Status;
         _level.Visibility = Receivers.Answers ? Visibility.Visible : Visibility.Collapsed;
         _help.Text = Receivers.Blocked ? "Another program on this PC is talking to receivers. VibeCast tries again by itself."
             : !Receivers.Answers ? "It does not answer. Check that it is on and connected to the network. VibeCast keeps trying by itself."
-            : (_shell.Settings.ReceiverVolume ? "The volume buttons of your remote turn this one." : "The volume buttons turn this PC's own volume.") + $" It is at {r.Address}. Press OK to try it or to remove it.";
+            : (_shell.Settings.ReceiverVolume ? "The volume buttons of your remote turn this one." : "The volume buttons turn this PC's own volume.") + $" It is at {r.Address}. {InHand.Say("Press OK to try it or to remove it.")}";
     }
 
     // ---- The page ----

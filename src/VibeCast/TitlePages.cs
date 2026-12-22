@@ -332,7 +332,7 @@ public sealed class ShowScreen : TitleScreen
         }
         catch (Exception e) when (Errors.IsNetwork(e))
         {
-            if (!_built) Status.Text = PadInHand.Say("Can't reach the server. Press Back and try again.");
+            if (!_built) Status.Text = InHand.Say("Can't reach the server. Press Back and try again.");
         }
     }
 
@@ -474,7 +474,7 @@ public sealed class PersonScreen : BoardScreen
             Status.Text = _items.Count == 0 ? "Nothing else in your libraries." : "";
             Build(true);
         }
-        catch (Exception e) when (Errors.IsNetwork(e)) { if (_items is null) Status.Text = PadInHand.Say("Can't reach the server. Press Back and try again."); }
+        catch (Exception e) when (Errors.IsNetwork(e)) { if (_items is null) Status.Text = InHand.Say("Can't reach the server. Press Back and try again."); }
     }
 
     private void Build(bool force = false)

@@ -115,7 +115,7 @@ public sealed class HomeScreen : BoardScreen
         {
             _failed = true;
             _waiting.Stop();
-            Status.Text = Board.IsEmpty ? PadInHand.Say("Can't reach the server. Press OK to try again.") : "";
+            Status.Text = Board.IsEmpty ? InHand.Say("Can't reach the server. Press OK to try again.", clicks: false) : "";
         }
     }
 

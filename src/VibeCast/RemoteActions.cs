@@ -55,6 +55,7 @@ public sealed class RemoteActions
         }
         Release();
         Pointer.Hide();
+        InHand.Take(Hand.Remote, holds: true);
         if (_dark) { WakeScreen(); return; }
         if (_window.ScreenOff && !Scripted)
         {

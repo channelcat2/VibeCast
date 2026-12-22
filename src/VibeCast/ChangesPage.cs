@@ -44,6 +44,7 @@ internal sealed class ChangesPage : Grid
         _bar = new Grid { Width = BarWidth, HorizontalAlignment = HorizontalAlignment.Left, Children = { new Rectangle { Height = 6, RadiusX = 3, RadiusY = 3, Fill = Ui.Dim, Opacity = 0.3 }, _share } };
         page.Children.Add(Ui.Stack(_title, _news.Margin(0, 8, 0, 0), _bar.Margin(0, 14, 0, 0)).Margin(70, 54, 70, 18));
         _scroll = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false, RenderTransform = _rise };
+        InHand.While(this, () => { if (_restart is not null) Say(_said, _share.Width / BarWidth, _restart); });
         PreviewMouseWheel += (_, e) => { e.Handled = true; ScrollBy(-e.Delta); };
         SetRow(_scroll, 1);
         page.Children.Add(_scroll);
@@ -75,13 +76,14 @@ internal sealed class ChangesPage : Grid
         Ui.Animate(_rise, TranslateTransform.YProperty, 0, 340, 70);
     }
 
+    private string _said = "";
     /// <summary>The line above the list, with the bar while something is fetched.</summary>
     /// <param name="restart">Set once the update is ready: OK then restarts into it.</param>
     public void Say(string news, double? share, Action? restart)
     {
         if (restart is not null && _restart is null) _since = Environment.TickCount64;
-        _restart = restart;
-        _news.Text = restart is null ? news : news + " " + PadInHand.Say("Press OK to restart now, or Back to go on.");
+        (_restart, _said) = (restart, news);
+        _news.Text = restart is null ? news : news + " " + InHand.Say("Press OK to restart now, or Back to go on.", clicks: false);
         _news.Visibility = news == "" ? Visibility.Collapsed : Visibility.Visible;
         _bar.Visibility = share is not null ? Visibility.Visible : Arriving ? Visibility.Hidden : Visibility.Collapsed; // The list must not jump when the update is there.
         _share.Width = BarWidth * Math.Clamp(share ?? 0, 0, 1);

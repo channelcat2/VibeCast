@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace VibeCast.Core;
 
 /// <summary>The buttons of a game controller, by where they lie and not by what is printed on them. The first 15 have the numbers SDL gives them.</summary>
@@ -12,7 +10,7 @@ public enum PadButton
 public enum PadStyle { Other = 0, Xbox = 1, Xbox360 = 2, PlayStation5 = 3, PlayStation4 = 4, PlayStation3 = 5, Switch = 6 }
 
 /// <summary>What is printed on the buttons of each kind of controller.</summary>
-public static partial class PadNames
+public static class PadNames
 {
     private static bool IsPlayStation(PadStyle s) => s is PadStyle.PlayStation5 or PadStyle.PlayStation4 or PadStyle.PlayStation3;
 
@@ -35,12 +33,8 @@ public static partial class PadNames
         _ => b.ToString(),
     };
 
-    [GeneratedRegex(@"\bOK\b")] private static partial Regex Ok();
-    [GeneratedRegex(@"\b(Press|press) Back\b|\bBack(?=:)")] private static partial Regex Back();
-
     /// <summary>A sentence that was written for a remote, with the buttons of this controller. Null for a remote.</summary>
-    public static string Say(PadStyle? s, string text) => s is not { } style ? text
-        : Back().Replace(Ok().Replace(text, Of(style, PadButton.South)), m => (m.Groups[1].Success ? m.Groups[1].Value + " " : "") + Of(style, PadButton.East));
+    public static string Say(PadStyle? s, string text) => ButtonNames.Say(s is null ? Hand.Remote : Hand.Controller, s ?? PadStyle.Other, false, text);
 }
 
 /// <summary>What a controller holds now: a bit for each <see cref="PadButton"/>, and the left stick from -1 to 1, down and right being more than 0.</summary>

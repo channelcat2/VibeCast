@@ -188,6 +188,7 @@ internal sealed class OptionsPage : Screen
     {
         _shell = shell;
         _list.Highlighted += item => { if (_byItem.TryGetValue(item, out var o)) Explain(o); };
+        InHand.While(this, () => { if (_shown is { } o) Explain(o); });
         _list.Pointed += () => { if (!_list.Active) shell.FocusContent(); };
         _list.Chosen += item =>
         {
@@ -236,7 +237,7 @@ internal sealed class OptionsPage : Screen
         var icon = MenuIcons.Draw(o.Icon, 38, Ui.Accent);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         var badge = new Border { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = Tint, Child = icon, HorizontalAlignment = HorizontalAlignment.Left };
-        var s = Ui.Stack(o.Picture?.Invoke() ?? badge, Ui.Label(o.Name, 32, bold: true).Margin(0, 22, 0, 0), Ui.Label(PadInHand.Say(o.Help()), 22, Ui.Dim).Margin(0, 10, 0, 0));
+        var s = Ui.Stack(o.Picture?.Invoke() ?? badge, Ui.Label(o.Name, 32, bold: true).Margin(0, 22, 0, 0), Ui.Label(InHand.Say(o.Help()), 22, Ui.Dim).Margin(0, 10, 0, 0));
         if (o.Choices is { } choices)
         {
             var (all, at) = (choices(), o.At!());

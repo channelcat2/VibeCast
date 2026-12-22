@@ -267,7 +267,7 @@
     if (!signedIn()) {
       if (performance.now() - offered < 6000) { signIn(); return; }
       offered = performance.now();
-      say(`Sign in to ${id} videos. Press OK again to sign in.`, id, false, 6000);
+      say(`Sign in to ${id} videos. Choose it again to sign in.`, id, false, 6000);
       return;
     }
     const b = rater(id), was = rated(id), f = current;
@@ -618,7 +618,7 @@
       else note(id !== 'comments' ? 'Nothing here.' : isLive() ? 'Live videos have no comments.' : 'Comments are turned off for this video.');
     } catch (e) {
       console.warn('VibeCast', e);
-      if (here()) use({ items: [entry('row', fill, el('span', '', 'This did not load. Press OK to try again.'))] });
+      if (here()) use({ items: [entry('row', fill, el('span', '', 'This did not load. Choose it to try again.'))] });
     }
   }
   const note = words => use({ title: el('div', 'title', words), items: [] });

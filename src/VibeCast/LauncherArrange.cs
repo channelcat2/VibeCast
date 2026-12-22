@@ -313,7 +313,7 @@ public sealed partial class Launcher
     private Border BuildHint()
     {
         _hintTimer.Tick += (_, _) => Tell(null);
-        PadInHand.Changed += () => { if (Moving) ShowHint(); };
+        InHand.Changed += () => { if (Moving) ShowHint(); };
         return _hint;
     }
 
@@ -323,7 +323,7 @@ public sealed partial class Launcher
         if (PadInHand.Style is { } style)
             Show(PadGlyph.Row(style, 34, (card ? [PadButton.Left, PadButton.Right] : [PadButton.Up, PadButton.Down], "Move"), ([PadButton.South], "Put it here"), ([PadButton.East], "Back to where it was")));
         else
-            Show(Ui.Label(_dragging ? "Let go to put it here" : _follows ? card ? "A click puts it here" : "The wheel moves it, and a click puts it here" : (card ? "Left and Right" : "Up and Down") + " move it.   OK puts it here.   Back returns it to where it was.", 23));
+            Show(Ui.Label(_dragging ? "Let go to put it here" : _follows ? card ? "A click puts it here" : "The wheel moves it, and a click puts it here" : (card ? "Left and Right" : "Up and Down") + InHand.Say(" move it.   OK puts it here.   Back returns it to where it was."), 23));
     }
 
     private void Tell(string? text)

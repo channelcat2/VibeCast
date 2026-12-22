@@ -3,6 +3,8 @@ title: Buttons and keys
 description: What every button does on a remote, a keyboard, a game controller and a mouse.
 ---
 
+VibeCast names the buttons of what you used last. Pick up a controller and the hints show its buttons; press a key and they show keys, such as Enter and F1.
+
 ## Remote and keyboard
 
 | Button | Browsing | Playing a Plex film |

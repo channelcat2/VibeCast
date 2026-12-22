@@ -27,6 +27,7 @@ public sealed class ServerScreen : Screen
         Children.Add(_detail);
         SizeChanged += (_, e) => SettingsScreen.Split(_list, _detail, e.NewSize);
         _list.Highlighted += _ => { _problem = null; Explain(); };
+        InHand.While(this, Explain);
         _list.Pointed += () => { if (!_list.Active) shell.FocusContent(); };
         _list.Chosen += item => item.Do();
         _tick.Tick += (_, _) => { if (DateTime.UtcNow > _until) { _invite = null; _tick.Stop(); } Explain(); };
@@ -123,7 +124,7 @@ public sealed class ServerScreen : Screen
         _code.Text = code ?? "";
         _code.Visibility = code is null ? Visibility.Collapsed : Visibility.Visible;
         _help.Text = _problem ?? (code is not null ? $"On the other VibeCast: Settings > Server > Connect to a server, then this code. It works once, for {Ui.Time((long)(_until - DateTime.UtcNow).TotalMilliseconds)} more."
-            : who is null || who.Id == _link.Me?.Id ? item.Help ?? "" : (who.Online ? who.Doing ?? "Here now." : "Not here at the moment.") + (who.Owner ? " Owns this server." : "") + (_link.Me is { Owner: true } ? " Press OK to remove them." : ""));
+            : who is null || who.Id == _link.Me?.Id ? item.Help ?? "" : (who.Online ? who.Doing ?? "Here now." : "Not here at the moment.") + (who.Owner ? " Owns this server." : "") + (_link.Me is { Owner: true } ? InHand.Say(" Press OK to remove them.") : ""));
     }
 
     private static FrameworkElement Centred(FrameworkElement e) { e.HorizontalAlignment = HorizontalAlignment.Center; return e; }

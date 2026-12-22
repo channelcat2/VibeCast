@@ -40,18 +40,23 @@ public sealed class OnScreenKeyboard
         };
         _overlay = new OverlayWindow(window, _panel);
         PadInHand.Changed += () => { if (IsOpen) { Build(); Reposition(); } };
+        InHand.Changed += Title;
     }
 
     /// <summary>Kind is email, password, code or nothing. The address is one used before, offered as a single key.</summary>
     public void Open(string label, string kind = "", string? email = null)
     {
         (_kind, _email, _real) = (kind, email, false);
-        _title.Text = label.Length > 0 ? label : PadInHand.Say("Type with the arrows and OK");
+        _label = label;
+        Title();
         (_row, _column, _shift, _symbols) = (kind == "code" || (kind == "email" && email is not null) ? 0 : kind == "email" ? 2 : 1, 0, false, false);
         Build();
         IsOpen = true;
         Reposition();
     }
+
+    private string _label = "";
+    private void Title() => _title.Text = _label.Length > 0 ? _label : InHand.Say("Type with the arrows and OK", clicks: false);
 
     private void Build()
     {

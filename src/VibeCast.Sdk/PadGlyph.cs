@@ -13,15 +13,17 @@ public static class PadInHand
     public static PadStyle? Style { get; private set; }
     public static event Action? Changed;
 
-    internal static void Take(PadStyle? style)
+    /// <summary><see cref="InHand"/> has something else.</summary>
+    internal static void Follow()
     {
+        PadStyle? style = InHand.With == Hand.Controller ? InHand.Pad : null;
         if (Style == style) return;
         Style = style;
         Changed?.Invoke();
     }
 
-    /// <summary>A sentence written for a remote, such as "Press OK", with the buttons of the controller in hand.</summary>
-    public static string Say(string text) => PadNames.Say(Style, text);
+    /// <summary>The same as <see cref="InHand.Say"/>, from before there was that.</summary>
+    public static string Say(string text) => InHand.Say(text);
 }
 
 /// <summary>Draws the buttons of controllers as they look on them. Since version 4.</summary>

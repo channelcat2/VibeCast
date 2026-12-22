@@ -33,6 +33,7 @@ public sealed class RemotesScreen : Screen
         Children.Add(_detail);
         SizeChanged += (_, e) => SettingsScreen.Split(_list, _detail, e.NewSize);
         _list.Highlighted += _ => Explain();
+        InHand.While(this, Explain);
         _list.Pointed += () => { if (!_list.Active) shell.FocusContent(); };
         _list.Chosen += item => { item.Do(); if (item.Then == Then.Stay) _list.Refresh(); };
         shell.Remotes.Changed += OnChanged;
@@ -296,8 +297,8 @@ public sealed class RemotesScreen : Screen
             return;
         }
         if (_list.Selected is not { } item) return;
-        Tell(item.Label, item.Label.StartsWith("TV remote") ? item.Help + " " + _shell.CecStatus : item.Label == AllButtons ? AboutHelper()
-            : item.Label == Waking && Helper.Wakers == 0 ? "Windows says that this remote can't wake this PC. Another Bluetooth adapter may be able to." : item.Help ?? "");
+        Tell(item.Label, item.Label.StartsWith("TV remote") ? item.Help + " " + _shell.CecStatus : item.Label == AllButtons ? InHand.Say(AboutHelper())
+            : item.Label == Waking && Helper.Wakers == 0 ? "Windows says that this remote can't wake this PC. Another Bluetooth adapter may be able to." : InHand.Say(item.Help ?? ""));
         _drawing.Show(item.Label switch
         {
             "YouTube button" => [RemoteButton.YouTube], "Netflix button" => [RemoteButton.Netflix], "Input button" => [RemoteButton.Input], "Power button" => [RemoteButton.Power],

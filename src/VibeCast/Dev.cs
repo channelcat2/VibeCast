@@ -270,6 +270,7 @@ internal static class Dev
                         break;
                     case "padhold": Controllers.Hold(int.Parse(arg), true); await Task.Delay(150); break; // Until "padlet:0".
                     case "padlet": Controllers.Hold(int.Parse(arg), false); await Task.Delay(150); break;
+                    case "inhand": Out($"in hand {InHand.With} {(InHand.With == VibeCast.Core.Hand.Controller ? InHand.Pad : "")}: ok={InHand.Name(Nav.Select)} back={InHand.Name(Nav.Back)} menu={InHand.Name(Nav.Menu)} apps={InHand.Name(Nav.Escape)}"); break;
                     case "padreport": Out(w.Pads.Report()); break;
                     case "stick":
                         Controllers.Tilt(int.Parse(arg.Split(',')[0]), float.Parse(arg.Split(',')[1]));

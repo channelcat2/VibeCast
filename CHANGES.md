@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Hints name the buttons of what you used last: the keys of a keyboard, a controller's own buttons, a remote or the mouse
 
 ## 0.1.84
 - Crunchyroll keeps one look: VibeCast's bar comes up for OK, pause and the mouse, and Crunchyroll's own buttons stay away

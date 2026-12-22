@@ -195,9 +195,11 @@ public sealed class MainWindow : Window, IShell
         Voice = new VoiceSearch(this, _remotes, RemoteActions, Speech);
         _pads = new Controllers(() => _padsOn, OnPad);
         PadLooks.Set(Settings.PadLooks);
-        PadLooks.Changed += () => { if (PadInHand.Style is not null && _lastPad is { } p) PadInHand.Take(p.Style); };
+        PadLooks.Changed += () => { if (InHand.With == Hand.Controller && _lastPad is { } p) InHand.Take(Hand.Controller, p.Style); };
+        if (Settings.RemoteLast || Program.FromRemote) InHand.Take(Hand.Remote, holds: Settings.RemoteHolds || Program.FromRemote);
+        InHand.Changed += () => { if (InHand.With is Hand.Remote or Hand.Keyboard) (Settings.RemoteLast, Settings.RemoteHolds) = (InHand.With == Hand.Remote, InHand.Holds); }; // Saved when VibeCast ends.
         _padHints = new PadHints(this);
-        _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
+        _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) { InHand.Take(Hand.Remote); Dispatch(key); } });
         _web.KeyboardWanted += (label, kind) => { if (_escape.IsOpen || _home.Covering) return; Keyboard.Focus(this); _keyboard.Open(label, kind, Settings.Unprotect(Settings.ProtectedEmail)); };
         _web.EmailUsed += email => { Settings.ProtectedEmail = Settings.Protect(email); Settings.Save(); };
         _web.BackAtStart += () =>
@@ -1635,6 +1637,7 @@ public sealed class MainWindow : Window, IShell
 
     internal void OnPluginPad(RunningPlugin plugin, Nav key)
     {
+        if (InHand.With != Hand.Controller) InHand.Take(Hand.Controller, (_lastPad ?? _pads.All.FirstOrDefault())?.Style ?? PadStyle.Other);
         // Until this very moment VibeCast did not know that the plugin reads them, but it has read them itself all along.
         if (Settings.PadsMove || PadPlugin == plugin) Pad(plugin, () => Dispatch(key));
         else { _fromPad = true; try { Dispatch(key); } finally { _fromPad = false; } }
@@ -1645,7 +1648,7 @@ public sealed class MainWindow : Window, IShell
         if (_closing || _pads.Trying) return;
         if (!Settings.PadsMove) return; // Only shown in the settings.
         _lastPad = pad;
-        PadInHand.Take(pad.Style);
+        InHand.Take(Hand.Controller, pad.Style);
         if (PadPlugin is null && Page is { Busy: true } && KeyPage is not null) return; // It is in the middle of something and has not said what controllers are to it.
         Pad(this, () =>
         {
@@ -1715,7 +1718,7 @@ public sealed class MainWindow : Window, IShell
 
     internal void Dispatch(Nav key)
     {
-        if (!_fromPad) PadInHand.Take(null);
+        if (!_fromPad && InHand.With == Hand.Controller) InHand.Take(Settings.RemoteLast ? Hand.Remote : Hand.Keyboard); // From somewhere that doesn't say what it is.
         _lastInput = Environment.TickCount64;
         if (_closing) return;
         Pointer.Hide();
@@ -1791,7 +1794,6 @@ public sealed class MainWindow : Window, IShell
         if (KeyPage?.OnEscape() == true)
         {
             // A game shows a menu of its own.
-            PadInHand.Take(null);
             _lastInput = Environment.TickCount64;
             Pointer.Hide();
             Sounds.Play(Cue.Back);
@@ -1799,7 +1801,6 @@ public sealed class MainWindow : Window, IShell
         }
         if (!_web.Active || _home.Covering || _escape.IsOpen) { Dispatch(Nav.Back); return; }
         Keyboard.Focus(this); // Until the key is up. The browser would take its release as leaving full screen.
-        PadInHand.Take(null);
         _lastInput = Environment.TickCount64;
         Pointer.Hide();
         _web.OnEscape();
@@ -1853,7 +1854,6 @@ public sealed class MainWindow : Window, IShell
             else if (KeyPage is BoardScreen page && !_barFocused) page.ToEnd(key == Key.End);
             else return false;
             _lastInput = Environment.TickCount64;
-            PadInHand.Take(null);
             Pointer.Hide();
             return true;
         }
@@ -1868,8 +1868,12 @@ public sealed class MainWindow : Window, IShell
         if (Page?.OnKey(e.Key == Key.System ? e.SystemKey : e.Key, false, false) == true) e.Handled = true;
     }
 
+    /// <summary>Media keys are on keyboards and on remotes, and say nothing.</summary>
+    private static bool Everywhere(Key k) => k is Key.None or Key.Sleep or (>= Key.BrowserBack and <= Key.LaunchApplication2);
+
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
+        if (!Everywhere(e.Key == Key.System ? e.SystemKey : e.Key)) InHand.Take(Hand.Keyboard);
         if (KeyPage?.OnKey(e.Key == Key.System ? e.SystemKey : e.Key, true, e.IsRepeat) == true) { e.Handled = true; return; }
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D0 and <= Key.D9 && (e.Key - Key.D2) < WebApp.All.Length)
         {
@@ -1986,6 +1990,7 @@ public sealed class MainWindow : Window, IShell
         };
         if (nav is not { } n) return 0;
         handled = true;
+        if (InHand.With != Hand.Remote && n is (Nav.Play or Nav.Pause or Nav.Forward or Nav.Rewind or Nav.PageUp or Nav.PageDown)) InHand.Take(Hand.Remote); // Keyboards don't have these.
         Dispatch(n);
         return 1;
     }

@@ -12,6 +12,7 @@ public static class Pointer
 {
     private const int Slack = 4; // Screen pixels. A mouse on a shaky table stays hidden.
     private static Spot _at;
+    private static bool _known;
 
     public static bool Hidden { get; private set; }
     public static event Action? Changed;
@@ -24,16 +25,16 @@ public static class Pointer
     /// <summary>Watches the mouse over every window of the app. Windows that are not WPF's report to <see cref="Moved"/> themselves.</summary>
     public static void Watch() => InputManager.Current.PreProcessInput += (_, e) =>
     {
-        if (!Hidden) return;
         var input = e.StagingItem.Input;
-        if (input.RoutedEvent == Mouse.PreviewMouseDownEvent) Show();
+        if (input.RoutedEvent == Mouse.PreviewMouseDownEvent || input.RoutedEvent == Mouse.PreviewMouseWheelEvent) Show();
+        else if (!Hidden) { if (input.RoutedEvent == Mouse.PreviewMouseMoveEvent) Moved(); }
         else if (input.RoutedEvent == Mouse.PreviewMouseMoveEvent && !Moved()) e.Cancel(); // Or it would choose whatever slid under it.
     };
 
     /// <summary>A button was pressed.</summary>
     public static void Hide()
     {
-        _at = Now();
+        (_known, _at) = (true, Now());
         if (Hidden) return;
         Hidden = true;
         Mouse.OverrideCursor = Cursors.None;
@@ -42,6 +43,7 @@ public static class Pointer
 
     public static void Show()
     {
+        InHand.Take(VibeCast.Core.Hand.Mouse);
         if (!Hidden) return;
         Hidden = false;
         Mouse.OverrideCursor = null;
@@ -51,8 +53,11 @@ public static class Pointer
     /// <summary>The mouse seems to have moved. Shows the pointer if that is so, and says whether it shows.</summary>
     public static bool Moved()
     {
+        if (!Hidden && InHand.With == VibeCast.Core.Hand.Mouse) return true;
         var now = Now();
-        if (Hidden && Math.Abs(now.X - _at.X) + Math.Abs(now.Y - _at.Y) > Slack) Show();
+        // The first time only says where it lies, for the window may have opened under it.
+        if (!_known) (_known, _at) = (true, now);
+        if (Math.Abs(now.X - _at.X) + Math.Abs(now.Y - _at.Y) > Slack) Show();
         return !Hidden;
     }
 

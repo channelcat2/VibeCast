@@ -80,6 +80,7 @@ public sealed class PopupMenu
         _panel.RenderTransform = new TransformGroup { Children = { _size, _slide } };
         _panel.MouseLeftButtonUp += (_, e) => e.Handled = true;
         _tick.Tick += (_, _) => _clock.Text = DateTime.Now.ToString("t");
+        InHand.Changed += () => { if (IsOpen) SayHelp(); };
         _overlay = new OverlayWindow(window, _panel);
     }
 
@@ -124,7 +125,7 @@ public sealed class PopupMenu
         var level = _levels[^1];
         var old = _list;
         _list = new MenuList(small ? 50 : 56, small ? 20 : 23) { VerticalAlignment = VerticalAlignment.Top };
-        _list.Highlighted += item => _help.Text = PadInHand.Say(item.Help ?? "");
+        _list.Highlighted += _ => SayHelp();
         _list.Chosen += Choose;
         _list.Pointed += () => ToApps(false);
         Header(level.Title, small);
@@ -134,7 +135,7 @@ public sealed class PopupMenu
         _list.Height = small ? Math.Min(room, _list.ContentHeight) : room;
         _list.Focus(_list.Index, moving: false); // Now that it knows how much is in view.
         _list.Active = _apps is not { Active: true };
-        _help.Text = PadInHand.Say(_list.Selected?.Help ?? "");
+        SayHelp();
         _height = small ? _list.Height + _top.Height + 2 * SmallPad : High;
 
         _lists.Children.Clear();
@@ -218,8 +219,10 @@ public sealed class PopupMenu
         if (_apps is null || _apps.Active == on) return;
         _apps.Active = on;
         _list.Active = !on;
-        _help.Text = on ? "" : PadInHand.Say(_list.Selected?.Help ?? "");
+        SayHelp();
     }
+
+    private void SayHelp() => _help.Text = _apps is { Active: true } ? "" : InHand.Say(_list.Selected?.Help ?? "");
 
     // ---- Looks ----
 
