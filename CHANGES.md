@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.106
 - Parties: the host chooses under More whether retro games are streamed or played with netplay, once Retro games is updated to 1.28
 
 ## 0.1.105
