@@ -95,11 +95,25 @@ public sealed class FakePlex : IDisposable
                     new { title = "Shows", hubIdentifier = "show", Metadata = new[] { Show() } } } });
                 return;
             case "/library/sections/1/all":
+                if ((q["actor"] ?? q["director"]) is not null) { Container(c, new { totalSize = 5, Metadata = Enumerable.Range(2, 5).Select(i => Movie(i)).ToArray() }); return; }
                 int start = int.Parse(q["X-Plex-Container-Start"]!), size = int.Parse(q["X-Plex-Container-Size"]!);
-                Container(c, new { totalSize = Movies, Metadata = Enumerable.Range(start, Math.Max(0, Math.Min(size, Movies - start))).Select(i => Movie(i)).ToArray() });
+                // Every other film is new, and every third of a genre. Any order but the one by title is backwards.
+                var all = Enumerable.Range(0, Movies).Where(i => (q["unwatched"] is null || i % 2 == 0) && (q["genre"] is null || i % 3 == 0)).ToList();
+                if (_films is not null) all = [.. all.OrderBy(i => _films[i].Title.Replace("The ", ""))];
+                if (q["sort"] is { } sort && sort != "titleSort") all.Reverse();
+                Container(c, new { totalSize = all.Count, Metadata = all.Skip(start).Take(size).Select(i => Movie(i)).ToArray() });
                 return;
             case "/library/sections/2/all": Container(c, new { totalSize = 1, Metadata = new[] { Show() } }); return;
+            case "/library/sections/1/genre" or "/library/sections/2/genre":
+                Container(c, new { Directory = new object[] { new { key = "71", title = "Adventure" }, new { key = "72", title = "Drama" }, new { key = "73", title = "Mystery" } } });
+                return;
+            case "/actions/removeFromContinueWatching": c.Response.StatusCode = c.Request.HttpMethod == "PUT" ? 200 : 405; c.Response.Close(); return;
             case "/library/sections/1/firstCharacter":
+                if (_films is not null)
+                {
+                    Container(c, new { Directory = _films.Take(Movies).GroupBy(f => f.Title.Replace("The ", "")[0]).OrderBy(g => g.Key).Select(g => new { key = g.Key.ToString(), title = g.Key.ToString(), size = g.Count() }).ToArray() });
+                    return;
+                }
                 Container(c, new { Directory = new object[] { new { key = "A", title = "A", size = 1000 }, new { key = "B", title = "B", size = "1500" } } });
                 return;
             case "/library/metadata/5000": Container(c, new { Metadata = new[] { Show() } }); return;
@@ -118,6 +132,12 @@ public sealed class FakePlex : IDisposable
         if (path.StartsWith("/library/parts/"))
         {
             if (c.Request.HttpMethod == "PUT") { c.Response.Close(); return; }
+            if (path.Contains("/indexes/sd/"))
+            {
+                if (_image?.Invoke(path) is { } small) Bytes(c, small, "image/jpeg");
+                else { c.Response.StatusCode = 404; c.Response.Close(); }
+                return;
+            }
             if (_media is not null) { File_(c, _media); return; }
         }
         if (path.EndsWith("/related"))
@@ -128,7 +148,7 @@ public sealed class FakePlex : IDisposable
         }
         if (path.StartsWith("/library/metadata/") && int.TryParse(path[18..], out var key))
         {
-            Container(c, new { Metadata = new[] { key >= 6000 ? Episode((key - 6000) / 100, (key - 6000) % 100) : Movie(key) } });
+            Container(c, new { Metadata = new[] { key >= 90_000 ? Clip(key - 90_000, "trailer", "Official trailer") : key >= 6000 ? Episode((key - 6000) / 100, (key - 6000) % 100) : Movie(key) } });
             return;
         }
         c.Response.StatusCode = 404;
@@ -151,10 +171,11 @@ public sealed class FakePlex : IDisposable
     {
         ratingKey = i.ToString(), key = $"/library/metadata/{i}", type = "movie", title = _films![i].Title, year = _films[i].Year, summary = _films[i].Summary, tagline = _films[i].Tagline,
         thumb = $"/library/metadata/{i}/thumb/1", art = $"/library/metadata/{i}/art/1", duration = 6_480_000 + i * 263_000, viewOffset = offset, contentRating = _films[i].Rated,
+        Image = Lettering(i), Chapter = Chapters(60_000), Extras = Trailer(i),
         audienceRating = _films[i].Imdb, audienceRatingImage = "imdb://image.rating", rating = _films[i].Tomatoes, ratingImage = "rottentomatoes://image.rating.ripe",
         Genre = _films[i].Genres.Select(g => new { tag = g }).ToArray(), Media = Media(true), guid = $"plex://movie/{i}",
-        Director = new[] { new { tag = "Ines Moreau" } },
-        Role = new[] { new { tag = "Clara Vance", role = "Edith" }, new { tag = "Tom Okafor", role = "The harbour master" }, new { tag = "June Park", role = "Nell" } },
+        Director = new[] { new { id = 500, tag = "Ines Moreau" } },
+        Role = Cast(),
     };
 
     private static object Numbered(int i, long offset) => new
@@ -165,9 +186,10 @@ public sealed class FakePlex : IDisposable
         viewCount = i % 5 == 0 ? 1 : 0, contentRating = "PG-13", audienceRating = 5 + i * 7 % 50 / 10.0, audienceRatingImage = "imdb://image.rating",
         rating = i % 3 == 0 ? 9.3 : (double?)null, ratingImage = "rottentomatoes://image.rating.ripe",
         Genre = new[] { new { tag = i % 2 == 0 ? "Drama" : "Comedy" }, new { tag = "Mystery" } }, Media = Media(), tagline = "Every clock tells the same lie.",
+        Image = Lettering(i), Chapter = Chapters(60_000), Extras = Trailer(i),
         guid = $"plex://movie/{i}", Guid = new[] { new { id = $"imdb://tt{i}" }, new { id = $"tmdb://{i}" } },
-        Director = new[] { new { tag = "Ines Moreau" } },
-        Role = new[] { new { tag = "Clara Vance", role = "Edith" }, new { tag = "Tom Okafor", role = "The harbour master" }, new { tag = "June Park", role = "Nell" } },
+        Director = new[] { new { id = 500, tag = "Ines Moreau" } },
+        Role = Cast(),
     };
 
     private static object[] Media(bool english = false) =>
@@ -175,7 +197,7 @@ public sealed class FakePlex : IDisposable
         new { videoResolution = "1080", width = 1920, height = 1080, bitrate = 8000, videoCodec = "h264", audioCodec = "aac", audioChannels = 2,
             Part = new[] { new { id = 1, key = "/library/parts/1/0/low.mkv" } } },
         new { videoResolution = "4k", width = 3840, height = 2160, bitrate = "60000", videoCodec = "hevc", audioCodec = "truehd", audioChannels = 8,
-            Part = new[] { new { id = 2, key = "/library/parts/2/0/file.mkv", Stream = new object[] {
+            Part = new[] { new { id = 2, key = "/library/parts/2/0/file.mkv", indexes = "sd", Stream = new object[] {
                 new { id = 10, streamType = 1, index = 0, codec = "hevc", colorTrc = "smpte2084", DOVIPresent = "1", DOVIProfile = 8, frameRate = 23.976, selected = true },
                 new { id = 11, streamType = 2, index = 1, codec = "truehd", channels = 8, displayTitle = "English (TRUEHD 7.1)", extendedDisplayTitle = "TrueHD Atmos 7.1 (English)", selected = english },
                 new { id = 12, streamType = 2, index = 2, codec = "ac3", channels = 6, displayTitle = "French (AC3 5.1)", selected = !english },
@@ -183,8 +205,28 @@ public sealed class FakePlex : IDisposable
                 new { id = 14, streamType = 3, codec = "srt", key = "/library/streams/14", displayTitle = "German (SRT External)" } } } } },
     ];
 
+    private static object[] Lettering(int i) => [new { type = "coverPoster", url = $"/library/metadata/{i}/thumb/1" }, new { type = "clearLogo", url = $"/library/metadata/{i}/clearLogo/1" }];
+
+    private static object[] Chapters(long length) =>
+        Enumerable.Range(0, 6).Select(i => (object)(i == 0 ? new { index = 1, tag = "Low tide", startTimeOffset = 0L, endTimeOffset = length / 6 } : new { index = i + 1, startTimeOffset = length * i / 6, endTimeOffset = length * (i + 1) / 6 })).ToArray();
+
+    private static object Trailer(int i) => new { size = 2, Metadata = new[] { Clip(i, "trailer", "Official trailer"), Clip(i, "behindTheScenes", "Making the sea") } };
+
+    private static object Clip(int i, string kind, string name) => new
+    {
+        ratingKey = $"{90_000 + i}", key = $"/library/metadata/{90_000 + i}", type = "clip", subtype = kind, title = name, duration = 137_000, thumb = $"/library/metadata/{i}/art/1",
+        Media = new[] { new { width = 1920, height = 1080, Part = new[] { new { id = 7, key = "/library/parts/7/0/trailer.mkv" } } } },
+    };
+
+    private static object[] Cast() =>
+    [
+        new { id = 501, tag = "Clara Vance", role = "Edith" }, new { id = 502, tag = "Tom Okafor", role = "The harbour master" }, new { id = 503, tag = "June Park", role = "Nell" },
+        new { id = 504, tag = "Idris Hale", role = "The ferryman" }, new { id = 505, tag = "Mara Lindqvist", role = "Aunt Sigrid" }, new { id = 506, tag = "Owen Achebe", role = "Pilot" }, new { id = 507, tag = "Rosa Delmar", role = "The painter" },
+    ];
+
     private static object Show() => new
     {
+        Image = Lettering(5000), Role = Cast(), Extras = Trailer(5000), Genre = new[] { new { tag = "Mystery" }, new { tag = "Drama" } },
         ratingKey = "5000", key = "/library/metadata/5000/children", type = "show", title = "The Long Signal", Guid = new[] { new { id = "tmdb://1399" } }, leafCount = 30, viewedLeafCount = 11, audienceRating = "8.4", audienceRatingImage = "themoviedb://image.rating",
         thumb = "/library/metadata/5000/thumb/1", art = "/library/metadata/5000/art/1", summary = "A radio crew follows a message that has been repeating since 1962.",
     };
@@ -201,6 +243,7 @@ public sealed class FakePlex : IDisposable
         parentTitle = $"Season {s}", grandparentTitle = "The Long Signal", grandparentRatingKey = "5000", parentRatingKey = $"{5000 + s}",
         thumb = $"/library/metadata/{6000 + s * 100 + e}/thumb/1", grandparentThumb = "/library/metadata/5000/thumb/1",
         art = "/library/metadata/5000/art/1", summary = "The crew follows the signal inland, and finds a station that was never on any map.",
+        Image = Lettering(5000), Chapter = Chapters(60_000),
         Marker = new[] { new { type = "intro", startTimeOffset = 4_000, endTimeOffset = 20_000 }, new { type = "credits", startTimeOffset = 50_000, endTimeOffset = 60_000 } },
         duration = 60_000, viewOffset = offset / 100, viewCount = s * 10 + e <= 21 ? 1 : 0, Media = Media(),
     };

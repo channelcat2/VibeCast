@@ -18,7 +18,7 @@ from PIL import Image
 root = Path(__file__).resolve().parents[2]
 work = Path(sys.argv[1]).resolve()
 pictures = root / "docs" / "pictures"
-PORT = 32611
+PORT = int(os.environ.get("PORT", 32611))  # Another one while a second copy of this runs.
 GAMES = {"VIBECAST_RETRO_QUIET": "1", "VIBECAST_RETRO_PADS": "2"}  # No sound, and two controllers that are not there.
 FILM = "wait:3500;Down;Select;playing;"
 
@@ -27,7 +27,7 @@ JOBS = {
     "home": ({}, [], {}, "wait:4500;shot:home.png;Down;wait:1500;Down;wait:2500;shot:home-rows.png"),
     "menu": ({"Previews": False}, [], {}, "wait:3500;Down;wait:900;Down;wait:1800;Escape;wait:1000;shot:menu.png"),
     "arrange": ({"Previews": False}, [], {}, "wait:3500;Right;Right;wait:600;Menu;wait:600;Select;wait:500;Right;wait:900;shot:arrange.png"),
-    "browse": ({"Previews": False}, [], {}, "wait:3500;Select;wait:2500;Up;wait:400;Right;wait:200;Select;wait:3000;Right;Right;Right;Right;wait:2000;shot:films.png;Left;wait:1500;Select;wait:3000;shot:title.png"),
+    "browse": ({"Previews": False}, [], {}, "wait:3500;Select;wait:2500;Up;wait:400;Right;wait:200;Select;wait:3000;Right;Right;Right;Right;wait:2000;shot:films.png;Left;wait:1500;Select;wait:3000;shot:title.png;Back;wait:900;Up;Up;Right;Select;wait:2000;Select;wait:3000;shot:series.png"),
     "play": ({}, [], {}, FILM + "wait:1500;Down;wait:900;shot:playing.png;about;wait:900;shot:description.png"),
     "remotes": ({}, [], {}, "wait:3000;section:Remotes;wait:900;shot:remotes.png"),
     "plugins": ({}, [], {}, "wait:3000;section:Plugins;wait:4000;shot:plugins.png"),

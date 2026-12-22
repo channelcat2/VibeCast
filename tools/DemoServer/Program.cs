@@ -9,10 +9,14 @@ var films = File.Exists(named) ? JsonSerializer.Deserialize<Film[]>(File.ReadAll
 using var server = new FakePlex(port, films: films, media: Path.Combine(folder, "film.mkv"), image: request =>
 {
     // "/library/metadata/17/thumb/1|420|630"
+    // "/library/metadata/17/clearLogo/1|900|260" is its lettering, and "/library/parts/2/indexes/sd/40000" a small picture of the film.
+    if (request.Contains("/indexes/")) return Read("peek.jpg");
     var p = request.Split('|');
     var id = int.Parse(p[0].Split('/')[3]);
+    if (p[0].Contains("/clearLogo/")) return films is null ? null : Read($"logo{(id >= 5000 ? films.Length - 1 : id % films.Length)}.png");
     return File.ReadAllBytes(Path.Combine(folder, $"{(int.Parse(p[1]) > int.Parse(p[2]) ? "wide" : "poster")}{(films is null ? id % 12 : id >= 5000 ? films.Length - 1 : id % films.Length)}.jpg"));
 });
+byte[]? Read(string name) => Path.Combine(folder, name) is var file && File.Exists(file) ? File.ReadAllBytes(file) : null;
 Console.WriteLine($"Stand-in Plex server on {server.Url}");
 var seen = 0;
 while (true)

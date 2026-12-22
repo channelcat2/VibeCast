@@ -56,6 +56,8 @@ internal static class Dev
         await w.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
         var desktop = FirstDesktop.Settle(new WindowInteropHelper(w).Handle);
         if (Environment.GetEnvironmentVariable("VIBECAST_SCRIPT") is not { } script) return;
+        // A run on somebody's own library never moves their places or watched marks. VIBECAST_WRITE=1 lets it.
+        VibeCast.Core.PlexServer.ReadOnly = Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null && Environment.GetEnvironmentVariable("VIBECAST_WRITE") != "1";
         Out(desktop);
         var started = Process.GetCurrentProcess().StartTime;
         Out($"window shown after {(DateTime.Now - started).TotalMilliseconds:0} ms");
@@ -358,6 +360,9 @@ internal static class Dev
                         }
                         break;
                     case "search": w.Open(new SearchScreen(w, true)); await Task.Delay(300); break;
+                    case "server": // server:/library/sections,name.json keeps what the Plex server answers. It only reads.
+                        await File.WriteAllBytesAsync(Path.Combine(Settings.Folder, arg.Split(',')[1]), await w.Server.GetImageAsync(arg.Split(',')[0], default));
+                        break;
                     case "online": Out(await w.Online.RawAsync(arg)); break; // The JSON of Plex's catalog online, such as online:/library/metadata/5d77...
                     case "type": // Letters typed on a real keyboard, to the page in front, such as type:dune.
                         foreach (var c in arg)

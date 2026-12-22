@@ -8,6 +8,7 @@ Somebody is usually using the PC. A test run must never show on the desktop in u
 - Never start a Release build, the installed app, or a Debug build without `VIBECAST_WINDOW` to test something: those open full screen in front of the person.
 - Drive it with `VIBECAST_SCRIPT` and look at it with `shot:`. Pictures, films, web pages and frame rates work on a desktop that is not in use. `dev.txt` in the data folder starts with `desktop: 1`. If it says `NOT MOVED`, stop and find out why.
 - Never switch the real screen to HDR or back for a test. A Debug build only pretends to, so nothing is needed for that. In a worktree from before this rule, set `VIBECAST_HDR=300,0`. `VIBECAST_HDR=real` uses the screen itself: only when the test cannot do without it, as shortly as possible, and check afterwards that HDR is as it was.
+- A scripted run without `VIBECAST_SERVER` uses the real library. It then changes nothing on the server: no places, watched marks or tracks. Prefer the stand-in server (`tools/DemoServer`), and set `VIBECAST_WRITE=1` only when the person asked for it.
 - Do not use computer use, `SetForegroundWindow` or real key presses on the window. The script steps `key` and `realmouse` skip themselves while it is on another desktop.
 - `VIBECAST_DESKTOP=current` opens it on the desktop in use, only when the person asks to watch.
 - A worktree made before this file existed needs `git fetch` and a rebase onto `origin/main` first.

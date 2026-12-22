@@ -92,7 +92,7 @@ public sealed class ImageLoader(PlexServer? server, string serverId)
         b.BeginInit();
         b.CacheOption = BitmapCacheOption.OnLoad;
         b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-        b.DecodePixelWidth = width;
+        if (width > 0) b.DecodePixelWidth = width;
         b.StreamSource = new MemoryStream(data, false);
         b.EndInit();
         b.Freeze();

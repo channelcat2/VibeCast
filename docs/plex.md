@@ -9,19 +9,35 @@ description: Browse your library and play the original files.
 
 The title in focus shows its artwork behind the page, with its ratings, quality and description above. Rest on it and a little of it plays without sound. Plex is not told about that, so nothing counts as watched. **Settings > Playback > Previews** turns it off.
 
-- In a library, letter keys jump to that letter.
-- The Menu button, or a right-click, offers more: play from the start, subtitles, audio, and marking it watched.
-- A series opens on the next episode you have not seen.
+- **Continue Watching** shows how much is left of each title. OK plays on from there.
+- The Menu button, or a right-click, offers more: play from the start, subtitles, audio, marking it watched, and taking it out of Continue Watching.
 
-## Before a film
+### In a library
+
+Press Up from the first row to reach the buttons over it.
+
+- The first one sets the order: A to Z, newest here, newest release, best rated or last watched. VibeCast remembers it for each library.
+- **Unwatched** and **All genres** leave out the rest.
+- **Surprise me** goes to any title of what is shown.
+- **Go to a letter**, the letters at the right, or a letter key jump along the list from A to Z.
+
+## Films
 
 ![The page of a film](pictures/title.webp)
 
-A film has its own page, where you can choose subtitles and audio beforehand and find similar titles.
+A film has its own page. It says when the film would end, and lets you choose subtitles and audio beforehand. Below are the cast, similar titles, and the trailer and extras if Plex has them. Choose somebody of the cast to see everything with them in your libraries.
+
+## Series
+
+![The page of a series](pictures/series.webp)
+
+A series opens on the next episode you have not seen. All episodes are in one line, and the seasons above it jump along. A ✓ marks a season you have seen.
 
 ## During a film
 
 ![A film with its controls](pictures/playing.webp)
+
+Left and Right skip. The time and the chapter show over the timeline, with a small picture if your Plex server has made video preview thumbnails. The mouse over the timeline shows the same.
 
 Press Down to reach the buttons.
 
@@ -30,8 +46,11 @@ Press Down to reach the buttons.
 - **Description**: what it is about, who is in it, and what the file holds.
 - **Details**: resolution, formats, bit rate and dropped frames, kept up to date.
 - **Next episode**, for a series.
+- **Chapters**, if the file has them. In a film, the Next and Previous keys go from chapter to chapter.
 
-Where Plex has found an intro or the credits of an episode, a button offers to skip them. Press OK.
+Where Plex has found the intro of an episode, a button offers to skip it. Press OK.
+
+At the credits, and in the last seconds, the next episode shows up. OK starts it at once. In the last seconds it counts down, and Back keeps the next episode from starting by itself. **Settings > Playback** can turn that off for good.
 
 ## Who is watching
 

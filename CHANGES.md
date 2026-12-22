@@ -3,6 +3,14 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Plex looks new: titles in their own lettering, larger artwork, and pages that flow into each other
+- Films and series have new pages with the cast, trailers and extras. Choose an actor to see everything with them
+- All episodes of a series are in one line, with the seasons above to jump along
+- Libraries: change the order, show only unwatched titles or one genre, jump to a letter, or let VibeCast surprise you
+- While you skip, the time and chapter show where you are, with a small picture if your Plex server has made them
+- Chapters: choose one while a film plays, or go through them with Next and Previous
+- The next episode shows up at the credits and counts down at the end. Back keeps it from starting
+- Continue Watching shows how much is left, and the Menu button takes a title out of it
 
 ## 0.1.79
 - Subtitles are easier to read: clear letters with a fine outline and a soft shadow, in Plex and most streaming apps

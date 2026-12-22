@@ -47,6 +47,13 @@ public static class TitleMenus
                 shell.Titles.Forget(item.RatingKey);
                 changed();
             }) { Icon = MenuIcons.Check, On = () => item.IsWatched, Help = item.IsWatched ? "Turn it off to see this as new again." : "Marks this as seen without playing it." };
+            if (item.Progress > 0 && item.IsPlayable)
+                yield return new("Take out of Continue Watching", async () =>
+                {
+                    try { await shell.Server.ForgetProgressAsync(item); }
+                    catch (Exception e) when (Errors.IsNetwork(e)) { return; }
+                    changed();
+                }) { Icon = MenuIcons.Minus, Help = "Plex keeps your place. It comes back when you play it again." };
             yield return new("VibeCast menu", shell.OpenMenu, Then.Open) { Icon = MenuIcons.Logo, Help = "Other apps, settings and exit." };
         }
     }

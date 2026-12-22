@@ -27,6 +27,8 @@ public abstract class Screen : Grid
     public virtual void SetActive(bool active) { }
     /// <summary>Where the title in focus has its picture on this page, and that picture. Films grow out of it and shrink back into it.</summary>
     public virtual (Rect Area, ImageSource? Image)? Picture => null;
+    /// <summary>That picture lies behind the page, so a film that ends fades into it instead of covering the words.</summary>
+    internal virtual bool PictureBehind => false;
     /// <summary>Keys of a real keyboard, before they become a <see cref="Nav"/>. True when the page used it. For games.</summary>
     public virtual bool OnKey(Key key, bool down, bool repeat) => false;
     /// <summary>Esc was pressed, or the button that opens VibeCast's menu. True when the page did something of its own with it, such as a game that shows its menu. Otherwise Esc goes back.</summary>
@@ -165,6 +167,7 @@ public sealed class Chip : Border
     /// <summary>A line drawing before the words, in their colour.</summary>
     internal Chip Icon(string drawing)
     {
+        if (_icon is not null) { _icon.Data = Geometry.Parse(drawing); return this; }
         _icon = MenuIcons.Draw(drawing, _text.FontSize * 1.15, _text.Foreground, 2.2).Margin(0, 1, 11, 0);
         Child = null;
         _text.VerticalAlignment = VerticalAlignment.Center;

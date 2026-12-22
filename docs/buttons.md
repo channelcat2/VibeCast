@@ -14,7 +14,7 @@ description: What every button does on a remote, a keyboard, a game controller a
 | F10 | The menu with all apps | Pause and open the menu |
 | Channel or Page up/down | One screen | 5 minutes |
 | Rewind, Fast forward | | 1 minute |
-| Next, Previous | | Next or previous episode |
+| Next, Previous | | Next or previous episode, or chapter of a film |
 | S, I | | Subtitles, description |
 | Letter keys | Jump to that letter in a library. On the home pages they start a search | |
 | Home, End | The first or last of the row | |

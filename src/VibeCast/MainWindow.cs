@@ -26,7 +26,7 @@ public sealed class MainWindow : Window, IShell
     private readonly ScaleTransform _scale = new(1, 1);
     private readonly ChipRow _bar = new();
     private readonly FrameworkElement _barBox;
-    private Chip? _settingsChip, _whoChip;
+    private Chip? _settingsChip, _whoChip, _plexHome;
     private readonly Stack<Screen> _stack = [];
     private readonly Size? _devSize;
     private bool _barFocused, _closing, _wasMaximized;
@@ -477,7 +477,7 @@ public sealed class MainWindow : Window, IShell
     {
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
         var plex = !_atHome && _plugin is null && _bar.Children.Count > 0 && _connected;
-        if (plex) yield return new("Plex home", ((Chip)_bar.Children[0]).Activate) { Icon = MenuIcons.Home, Help = "What to go on watching, and what is new." };
+        if (plex) yield return new("Plex home", _plexHome!.Activate) { Icon = MenuIcons.Home, Help = "What to go on watching, and what is new." };
         if (_plugin is not null) yield return new("Settings", ShowSettings, Then.Leave) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote. Opens on the home page." };
         if (plex || _atHome) yield return new("Settings", plex ? _settingsChip!.Activate : _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
         foreach (var item in VolumeItem) yield return item;
@@ -542,6 +542,7 @@ public sealed class MainWindow : Window, IShell
             yield return new("Timing", _playback.OpenMenu) { Icon = MenuIcons.Clock, Help = "Move sound or subtitles earlier or later." };
             yield return new("Details", _playback.OpenDetails) { Icon = MenuIcons.Screen, Help = "What plays: picture, HDR or Dolby Vision, sound, bit rate and dropped frames." };
             yield return new("Description", _playback.OpenAbout) { Icon = MenuIcons.About, Help = "The story and the cast, beside the film." };
+            if (_playback.Item?.Chapter is { Count: > 1 }) yield return new("Chapters", _playback.OpenChapters) { Icon = MenuIcons.Episodes };
             yield return new("Play from the start", _playback.StartAgain) { Icon = MenuIcons.Restart };
         }
         if (Plugins.Filters is { Count: > 0 } filters)
@@ -1020,15 +1021,18 @@ public sealed class MainWindow : Window, IShell
         catch (Exception e) when (Errors.IsNetwork(e)) { Problem("Can't reach your Plex server", "It stopped answering."); return; }
 
         _bar.Clear();
-        AddTab("Home", () => new HomeScreen(this));
+        _bar.Add("Search", () => { FocusBar(false); Open(new SearchScreen(this, true)); }, 22).Icon(Launcher.Magnifier);
+        var home = AddTab("Home", () => new HomeScreen(this)).Icon(MenuIcons.Home);
         foreach (var l in libraries) AddTab(l.Title, () => new LibraryScreen(this, l));
-        _settingsChip = AddTab("Settings", () => new SettingsScreen(this));
-        _bar.Add("Menu", OpenEscape, 22);
+        _settingsChip = AddTab("Settings", () => new SettingsScreen(this)).Icon(MenuIcons.Settings);
+        _bar.Add("Menu", OpenEscape, 22).Icon("M4 6.5H20M4 12H20M4 17.5H20");
         _whoChip = _bar.Add("Account", OpenWho, 22);
         WhoIsIt(_connecting.Token);
         _connected = true;
+        foreach (Chip c in _bar.Children) (c.Rest, c.CornerRadius) = (Showcase.Glassy, new CornerRadius(14));
+        _plexHome = home;
         _home.PlexConnected();
-        ((Chip)_bar.Children[0]).Activate();
+        home.Activate();
         _ = _playback.Engine(); // Warm up VLC while the person is choosing.
     }
 
@@ -1166,6 +1170,7 @@ public sealed class MainWindow : Window, IShell
         _pages.Children.Add(s);
         FocusBar(false);
         s.OnShown();
+        if (withBar && s is not BoardScreen) Appear(s, 0.985);
     }
 
     public void Open(Screen s)
@@ -1185,7 +1190,8 @@ public sealed class MainWindow : Window, IShell
         _pages.Children.Add(s);
         s.SetActive(true);
         s.OnShown();
-        Appear(s, 0.97);
+        if (s is BoardScreen board) board.Arrive(false);
+        else Appear(s, 0.97);
     }
 
     /// <summary>A page comes forward when it opens, and settles back when the one over it closes.</summary>
@@ -1216,7 +1222,8 @@ public sealed class MainWindow : Window, IShell
             else
             {
                 _stack.Peek().OnShown();
-                Appear(_stack.Peek(), 1.03);
+                if (_stack.Peek() is BoardScreen board) board.Arrive(true);
+                else Appear(_stack.Peek(), 1.03);
             }
         }
         else if (_barBox.IsVisible) FocusBar(true);
@@ -1226,6 +1233,8 @@ public sealed class MainWindow : Window, IShell
     private void FocusBar(bool on)
     {
         _barFocused = on && _barBox.Visibility == Visibility.Visible;
+        if (_barFocused && !_bar.Active)
+            for (var i = 0; i < _bar.Children.Count; i++) if (((Chip)_bar.Children[i]).Current) _bar.Focus(i); // Starts at the page that is open.
         _bar.Active = _barFocused;
         if (_stack.Count > 0) _stack.Peek().SetActive(!_barFocused);
     }
@@ -1416,7 +1425,8 @@ public sealed class MainWindow : Window, IShell
         {
             to.Scale(Dpi, Dpi);
             glide.Move(full, Glide.In(to, new(w, h), _playback.Shape, 10 * UiScale * Dpi), 460);
-            glide.Fade(1, 0, 200, 380);
+            if (!_atHome && _stack.Peek().PictureBehind) glide.Fade(1, 0, 420, 40);
+            else glide.Fade(1, 0, 200, 380);
             await Task.WhenAny(Task.Delay(600), cut.Task);
         }
         else
@@ -1468,7 +1478,7 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         _root.UpdateLayout(); // The page has to be in place to say where the picture goes.
-        _ = _zoom.Shrink(_stack.Peek().Picture?.Area, ViewSize);
+        _ = _zoom.Shrink(_stack.Peek().Picture?.Area, ViewSize, _stack.Peek().PictureBehind);
         _stack.Peek().OnShown();
     }
 

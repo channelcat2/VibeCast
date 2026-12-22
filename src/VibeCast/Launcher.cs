@@ -710,7 +710,7 @@ public sealed partial class Launcher : Grid
     }
     private Action? _update;
 
-    private const string Magnifier = "M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4M15.3 15.3L20 20";
+    internal const string Magnifier = "M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4M15.3 15.3L20 20";
 
     private void BuildChips()
     {

@@ -90,6 +90,8 @@ public sealed class PlexItem
     public string RatingKey { get; set; } = "";
     public string Key { get; set; } = "";
     public string Type { get; set; } = "";
+    /// <summary>What kind of short film a clip is, such as "trailer" or "behindTheScenes".</summary>
+    public string? Subtype { get; set; }
     public string Title { get; set; } = "";
     public string? ParentTitle { get; set; }
     public string? GrandparentTitle { get; set; }
@@ -135,6 +137,15 @@ public sealed class PlexItem
     [JsonPropertyName("Director")] public List<PlexTag>? Director { get; set; }
     [JsonPropertyName("Role")] public List<PlexTag>? Role { get; set; }
     [JsonPropertyName("Marker")] public List<PlexMarker>? Marker { get; set; }
+    /// <summary>Only there when asked for with includeChapters, as Extras is with includeExtras.</summary>
+    [JsonPropertyName("Chapter")] public List<PlexChapter>? Chapter { get; set; }
+    [JsonPropertyName("Extras")] public PlexContainer? Extras { get; set; }
+    [JsonPropertyName("Image")] public List<PlexImage>? Image { get; set; }
+
+    /// <summary>The title as its own lettering on nothing, or null when Plex has none.</summary>
+    [JsonIgnore] public string? Logo => Image?.FirstOrDefault(i => i.Type == "clearLogo" && i.Url.Length > 0)?.Url;
+    /// <summary>Its trailers and other short films that a player can open.</summary>
+    [JsonIgnore] public IReadOnlyList<PlexItem> Clips => Extras?.Metadata?.Where(e => e.Type == "clip" && MediaChoice.Best(e) is not null).ToList() ?? [];
 
     [JsonIgnore] public IEnumerable<string> Genres => Genre?.Select(g => g.Tag) ?? [];
     /// <summary>Such as "IMDb 7.9" or "Critics 93%". Empty when nobody has rated it.</summary>
@@ -156,6 +167,8 @@ public sealed class PlexItem
         };
     }
 
+    /// <summary>What is left of a title that was started, in milliseconds. 0 for any other.</summary>
+    [JsonIgnore] public long Remaining => ViewOffset > 0 && Duration > ViewOffset ? Duration - ViewOffset : 0;
     [JsonIgnore] public bool IsPlayable => Type is "movie" or "episode";
     [JsonIgnore] public bool IsWatched => LeafCount is > 0 ? ViewedLeafCount >= LeafCount : ViewCount > 0;
     [JsonIgnore] public double Progress => Found?.Progress?.Percent is { } done ? Math.Clamp(done, 0.01, 1) : Duration > 0 ? Math.Clamp((double)ViewOffset / Duration, 0, 1) : 0;
@@ -173,7 +186,8 @@ public sealed class PlexItem
         _ when Catalog is { } c => c.Note,
         "episode" => $"S{ParentIndex} · E{Index} · {Title}",
         "season" => Title,
-        "web" => Tagline ?? "",
+        "web" or "person" => Tagline ?? "",
+        "clip" => Subtype switch { "trailer" => "Trailer", "behindTheScenes" => "Behind the scenes", "deletedScene" => "Deleted scene", "interview" => "Interview", "featurette" => "Featurette", _ => "Extra" },
         "show" when LeafCount is > 0 => $"{LeafCount} episodes",
         _ => Year?.ToString() ?? "",
     };
@@ -184,8 +198,28 @@ public sealed class PlexGuid
     public string Id { get; set; } = "";
 }
 
+/// <summary>One of the pictures of a title, such as "clearLogo" or "background".</summary>
+public sealed class PlexImage
+{
+    public string Type { get; set; } = "";
+    public string Url { get; set; } = "";
+}
+
+/// <summary>A chapter of a file. Times are in milliseconds.</summary>
+public sealed class PlexChapter
+{
+    public string? Tag { get; set; }
+    public int Index { get; set; }
+    public long StartTimeOffset { get; set; }
+    public long EndTimeOffset { get; set; }
+    [JsonIgnore] public string Name => string.IsNullOrWhiteSpace(Tag) ? $"Chapter {Index}" : Tag;
+}
+
 public sealed class PlexTag
 {
+    /// <summary>The server's number for a person or a genre.</summary>
+    public string? Id { get; set; }
+    public string? Thumb { get; set; }
     public string Tag { get; set; } = "";
     /// <summary>The character, for an actor.</summary>
     public string? Role { get; set; }
@@ -216,6 +250,9 @@ public sealed class PlexPart
     public string Id { get; set; } = "";
     public string Key { get; set; } = "";
     public long Duration { get; set; }
+    /// <summary>Such as "sd" when the server has made small pictures of every few seconds of it.</summary>
+    public string? Indexes { get; set; }
+    [JsonIgnore] public bool HasPictures => Indexes?.Split(',').Contains("sd") ?? false;
     [JsonPropertyName("Stream")] public List<PlexStream>? Stream { get; set; }
 }
 

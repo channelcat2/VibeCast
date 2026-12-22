@@ -26,15 +26,18 @@ public sealed class Titles(PlexServer server)
 /// <summary>Shows the title in focus: its artwork behind the page, its description, and after a moment a silent preview.</summary>
 public sealed class Showcase : Canvas
 {
-    public const double WordsHeight = 250;
-    private const double ArtWidth = 1560, ArtHeight = ArtWidth * 9 / 16;
+    public const double WordsHeight = 286;
+    private const double ArtWidth = 1560, ArtHeight = ArtWidth * 9 / 16, ArtLevel = 0.82;
 
     private readonly IShell _shell;
     private readonly Image[] _art = [NewArt(), NewArt()];
     private readonly Grid _box;
-    private readonly TextBlock _title, _meta, _summary;
+    private readonly Lettering _title;
+    private readonly bool _letters;
+    private readonly TextBlock _meta, _summary;
     private readonly WrapPanel _badges = new() { Margin = new Thickness(0, 10, 0, 0) };
     private readonly StackPanel _words;
+    private readonly ScaleTransform _settle = new();
     private readonly FrameworkElement _right = Shade(new(1, 0), new(0.7, 0)); // On a wide screen the picture ends in the middle of it.
     private int _turn, _front;
     private string? _shown, _artShown;
@@ -42,16 +45,18 @@ public sealed class Showcase : Canvas
     /// <param name="top">Where the words start.</param>
     /// <param name="words">False for a page that has its own description.</param>
     /// <param name="underBar">The bar is above the page, and the artwork reaches up behind it to the top of the window.</param>
-    public Showcase(IShell shell, double top, bool words = true, bool underBar = false)
+    /// <param name="letters">Shows the title in its own lettering.</param>
+    public Showcase(IShell shell, double top, bool words = true, bool underBar = false, bool letters = true)
     {
         _shell = shell;
         IsHitTestVisible = false;
         // Shades in the page's own colour, rather than a transparency mask, which would cost a second pass over the screen.
-        _box = new Grid { Width = ArtWidth, Height = ArtHeight, Children = { _art[0], _art[1], Shade(new(0, 0), new(0.6, 0)), Shade(new(0, 1), new(0, 0.45)), _right } };
+        _box = new Grid { Width = ArtWidth, Height = ArtHeight, ClipToBounds = true,
+            Children = { new Grid { Children = { _art[0], _art[1] }, RenderTransform = _settle, RenderTransformOrigin = new Point(0.7, 0.3) }, Shade(new(0, 0), new(0.85, 0), true), Shade(new(0, 1), new(0, 0.2), true), _right } };
         Children.Add(_box);
-        _title = Ui.Label("", 46, bold: true);
-        _title.TextWrapping = TextWrapping.NoWrap;
-        _meta = Ui.Label("", 22, Ui.Dim).Margin(0, 6, 0, 0);
+        _letters = letters;
+        _title = new Lettering(1060, letters ? 96 : 58, 46);
+        _meta = Ui.Label("", 22, Soft).Margin(0, letters ? 10 : 6, 0, 0);
         _meta.TextWrapping = TextWrapping.NoWrap;
         _summary = Ui.Label("", 22).Margin(0, 14, 0, 0);
         _summary.MaxHeight = 90;
@@ -73,17 +78,38 @@ public sealed class Showcase : Canvas
         if (e.Property == Middle.BesideProperty) _right.Visibility = (double)e.NewValue > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private static FrameworkElement Shade(Point from, Point to)
+    /// <summary>Between the colours for text and for details: words that lie over a picture.</summary>
+    internal static readonly Brush Soft = Frozen(0xFFCDD2DA), Glassy = Frozen(0x30FFFFFF);
+    private static Brush Frozen(uint argb)
+    {
+        var b = new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb));
+        b.Freeze();
+        return b;
+    }
+
+    /// <summary>The artwork behind the page, and where it is in the window.</summary>
+    public (Rect Area, ImageSource? Image)? Art => TitleMenus.InWindow(_box, new Rect(0, 0, ArtWidth, ArtHeight)) is { } r ? (r, _art[_front].Source) : null;
+    /// <summary>For a page with something else close under the words.</summary>
+    public void KeepShort() => _summary.MaxHeight = 60;
+    /// <summary>For checks.</summary>
+    internal bool Lettered => _title.Drawn;
+
+    /// <param name="eased">Stays dark for longer where words are, and ends without an edge.</param>
+    private static FrameworkElement Shade(Point from, Point to, bool eased = false)
     {
         var page = ((SolidColorBrush)Ui.Background).Color;
         var b = new LinearGradientBrush(page, Color.FromArgb(0, page.R, page.G, page.B), from, to);
+        if (eased)
+            foreach (var (at, alpha) in new[] { (0.2, 0.93), (0.45, 0.68), (0.65, 0.4), (0.85, 0.12) })
+                b.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(alpha * 255), page.R, page.G, page.B), at));
         b.Freeze();
         return new System.Windows.Shapes.Rectangle { Fill = b, Margin = new Thickness(-1) };
     }
 
-    public static string Meta(PlexItem i) => string.Join("   ·   ", new[]
+    /// <param name="named">The series is named beside it already.</param>
+    public static string Meta(PlexItem i, bool named = false) => string.Join("   ·   ", new[]
     {
-        i.Type == "episode" ? i.GrandparentTitle is null ? "" : $"{i.GrandparentTitle}, season {i.ParentIndex} episode {i.Index}" : i.Type == "season" ? i.Title : i.Year?.ToString() ?? "",
+        i.Type == "episode" && named ? $"Season {i.ParentIndex}, episode {i.Index}" : i.Type == "episode" ? i.GrandparentTitle is null ? "" : $"{i.GrandparentTitle}, season {i.ParentIndex} episode {i.Index}" : i.Type == "season" ? i.Title : i.Year?.ToString() ?? "",
         i.LeafCount is > 0 ? $"{i.LeafCount} episodes" : i.Duration > 0 ? Ui.Duration(i.Duration) : "", i.ContentRating ?? "", string.Join(", ", i.Genres.Take(3)),
     }.Concat(i.Ratings).Where(t => t.Length > 0));
 
@@ -98,13 +124,11 @@ public sealed class Showcase : Canvas
             if (_shown is not null) await Task.Delay(110); // Running along a row costs nothing here.
             if (turn != _turn) return;
             _shown = item.RatingKey;
-            _title.Text = item.Type == "episode" ? item.Title : item.DisplayTitle;
-            _meta.Text = Meta(item);
+            Head(item);
             _badges.Children.Clear();
             _summary.Text = "";
-            Ui.Animate(_title, OpacityProperty, 1, 260, 0.2);
             Ui.Animate(_meta, OpacityProperty, 1, 260, 0);
-            ShowArt(item, item.Art ?? item.Thumb, turn);
+            ShowArt(item, item.Art ?? item.Thumb);
         }
         if (item.Found is not null || item.Catalog is not null || item.Web is not null)
         {
@@ -120,7 +144,7 @@ public sealed class Showcase : Canvas
         if (turn != _turn || full is null) return;
         if (_summary.Text != (full.Summary ?? ""))
         {
-            _meta.Text = Meta(full);
+            Head(full);
             _summary.Text = full.Summary ?? "";
             _badges.Children.Clear();
             foreach (var b in MediaChoice.Best(full)?.Badges() ?? []) _badges.Children.Add(Ui.Badge(b, 16));
@@ -130,17 +154,36 @@ public sealed class Showcase : Canvas
         if (preview is not null) _shell.Preview.Start(full, item.ViewOffset, preview);
     }
 
-    private async void ShowArt(PlexItem item, string? art, int turn)
+    /// <summary>An episode under the lettering of its series says its own name in the line below.</summary>
+    private void Head(PlexItem item)
+    {
+        var logo = _letters ? item.Logo : null;
+        _title.Visibility = !_letters && item.Type == "show" ? Visibility.Collapsed : Visibility.Visible; // The page has its name above.
+        _title.Show(_shell, item.Type != "episode" ? item.DisplayTitle : logo is null ? item.Title : item.GrandparentTitle ?? item.Title, logo);
+        _meta.Text = item.Type == "episode" && logo is not null ? $"{item.Title}   ·   {Meta(item, true)}" : Meta(item, !_letters);
+    }
+
+    private async void ShowArt(PlexItem item, string? art)
     {
         if (art == _artShown) return;
-        var image = art is null ? null : ImageLoader.For(item, art, 1920, 1080, _shell.Images) is var (from, key) ? await from.LoadAsync(key, 1920, CancellationToken.None) : null;
-        if (turn != _turn) return;
+        var (from, key) = art is null ? default : ImageLoader.For(item, art, 1920, 1080, _shell.Images);
+        if (_artShown is null && art is not null && from.TryGet(key) is { } there)
+        {
+            // The page before this one showed it too. It stays as it is while everything else changes over it.
+            _artShown = art;
+            _art[_front].Source = there;
+            _art[_front].Opacity = ArtLevel;
+            return;
+        }
+        var image = art is null ? null : await from.LoadAsync(key, 1920, CancellationToken.None);
+        if (_shown != item.RatingKey) return;
         _artShown = art;
         Ui.Animate(_art[_front], OpacityProperty, 0, 500);
         if (image is null) return;
         _front = 1 - _front;
         _art[_front].Source = image;
-        Ui.Animate(_art[_front], OpacityProperty, 0.5, 600);
+        Ui.Animate(_art[_front], OpacityProperty, ArtLevel, 600);
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Ui.Animate(_settle, p, 1, 1400, 1.045);
     }
 }
 
@@ -340,14 +383,19 @@ public sealed class Zoom : Grid
     public void Sharpen(ImageSource image) { if (IsVisible) _image.Source = image; }
 
     /// <summary>Goes back to an area of the window, or fades out without one.</summary>
-    public async Task Shrink(Rect? to, Size view)
+    /// <param name="soft">Fades on the way.</param>
+    public async Task Shrink(Rect? to, Size view, bool soft = false)
     {
         var turn = ++_turn;
         Visibility = Visibility.Visible;
         Ui.Animate(_image, OpacityProperty, 1, 1);
         Ui.Animate(_black, OpacityProperty, 0, 320, 1);
         if (to is null) Ui.Animate(_frame, OpacityProperty, 0, 320, 1);
-        else To(to, view, 360, FullArea(view));
+        else
+        {
+            To(to, view, 360, FullArea(view));
+            if (soft) Ui.Animate(_frame, OpacityProperty, 0, 340, 1);
+        }
         await Task.Delay(380);
         if (turn == _turn) Clear();
     }

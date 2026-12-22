@@ -118,6 +118,9 @@ public sealed class Settings
     public List<string> RowOrder { get; set; } = [];
     public List<string> HiddenRows { get; set; } = [];
 
+    /// <summary>The order each Plex library was put in, by its key. Only those that are not from A to Z any more.</summary>
+    public Dictionary<string, string> LibrarySort { get; set; } = [];
+
     public bool Fullscreen { get; set; } = true;
     /// <summary>Size of the window when not full screen, in screen pixels. 0 until it has been used.</summary>
     public int WindowWidth { get; set; }

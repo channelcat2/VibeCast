@@ -59,13 +59,18 @@ def main():
     def one(job):
         i, kind, w, h = job
         png = out / f"{kind}{i}.png"
-        draw(f"{page.as_uri()}?film={i}&w={w}&h={h}" + ("&poster=1" if kind == "poster" else ""), png, w, h)
+        draw(f"{page.as_uri()}?film={i}&w={w}&h={h}" + ("&poster=1" if kind == "poster" else "&logo=1" if kind == "logo" else ""), png, w, h)
+        if kind == "logo":
+            im = Image.open(png).convert("RGBA").crop((0, 0, w, h))
+            im.crop(im.getbbox()).save(png)
+            return
         Image.open(png).convert("RGB").crop((0, 0, w, h)).save(out / f"{kind}{i}.jpg", quality=92)
         png.unlink()
 
     only = [int(a) for a in sys.argv[2:]] or range(len(films))  # Numbers after the folder draw only those again.
     with ThreadPoolExecutor(6) as pool:
-        list(pool.map(one, [(i, *k) for i in only for k in (("poster", 840, 1260), ("wide", 2560, 1440))]))
+        list(pool.map(one, [(i, *k) for i in only for k in (("poster", 840, 1260), ("wide", 2560, 1440), ("logo", 1200, 240))]))
+    Image.open(out / f"wide{FILM}.jpg").resize((320, 180), Image.LANCZOS).save(out / "peek.jpg", quality=88)
     # Boxes of games, which the plugin for retro games finds beside a file with the same name.
     (out / "games").mkdir(exist_ok=True)
     with ThreadPoolExecutor(6) as pool:

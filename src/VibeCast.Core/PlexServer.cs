@@ -3,6 +3,21 @@ using System.Net.Http.Json;
 
 namespace VibeCast.Core;
 
+/// <summary>How a library is put in order, and which of it is shown.</summary>
+/// <param name="Sort">One of <see cref="Sorts"/>, by its key.</param>
+/// <param name="Genre">The server's number for a genre, or null for all.</param>
+public sealed record LibraryView(string Sort = "titleSort", bool Unwatched = false, string? Genre = null)
+{
+    public static readonly (string Key, string Name)[] Sorts =
+    [
+        ("titleSort", "A to Z"), ("addedAt:desc", "Newest here"), ("originallyAvailableAt:desc", "Newest release"), ("audienceRating:desc", "Best rated"), ("lastViewedAt:desc", "Last watched"),
+    ];
+    public string SortName => Sorts.FirstOrDefault(s => s.Key == Sort).Name ?? Sorts[0].Name;
+
+    /// <summary>What it adds to the address of a library. Letters are counted with the same choice, but have no order.</summary>
+    internal string Filter(bool shows) => (Unwatched ? shows ? "&unwatchedLeaves=1" : "&unwatched=1" : "") + (Genre is null ? "" : "&genre=" + Uri.EscapeDataString(Genre));
+}
+
 /// <summary>One Plex Media Server.</summary>
 public sealed class PlexServer(HttpClient http, string clientId, string baseUri, string token)
 {
@@ -20,8 +35,12 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
         return body?.MediaContainer ?? new PlexContainer();
     }
 
+    /// <summary>For test runs against a real library: places, watched marks and chosen tracks stay as they are on the server.</summary>
+    public static bool ReadOnly { get; set; }
+
     private async Task Send(HttpMethod method, string path, CancellationToken ct)
     {
+        if (ReadOnly) return;
         using var req = PlexAccount.Request(method, BaseUri + path, clientId, token);
         req.Headers.Add("X-Plex-Session-Identifier", _session);
         using var res = await http.SendAsync(req, ct).ConfigureAwait(false);
@@ -49,9 +68,10 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
     }
 
     public async Task<(List<PlexItem> Items, int Total)> GetLibraryPageAsync(
-        PlexDirectory library, int start, int size, CancellationToken ct = default)
+        PlexDirectory library, int start, int size, LibraryView? view = null, CancellationToken ct = default)
     {
-        var c = await Get($"/library/sections/{E(library.Key)}/all?type={(library.Type == "show" ? 2 : 1)}&sort=titleSort"
+        view ??= new();
+        var c = await Get($"/library/sections/{E(library.Key)}/all?type={(library.Type == "show" ? 2 : 1)}&sort={E(view.Sort)}{view.Filter(library.Type == "show")}"
             + $"&excludeFields=summary&X-Plex-Container-Start={start}&X-Plex-Container-Size={size}", ct).ConfigureAwait(false);
         var items = c.Metadata ?? [];
         return (items, c.TotalSize ?? start + items.Count);
@@ -94,12 +114,36 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
     }
 
     /// <summary>How many titles start with each letter, in library order. Used to jump by letter.</summary>
-    public async Task<List<PlexDirectory>> GetFirstCharactersAsync(PlexDirectory library, CancellationToken ct = default) =>
-        (await Get($"/library/sections/{E(library.Key)}/firstCharacter?type={(library.Type == "show" ? 2 : 1)}", ct)
+    public async Task<List<PlexDirectory>> GetFirstCharactersAsync(PlexDirectory library, LibraryView? view = null, CancellationToken ct = default) =>
+        (await Get($"/library/sections/{E(library.Key)}/firstCharacter?type={(library.Type == "show" ? 2 : 1)}{(view ?? new()).Filter(library.Type == "show")}", ct)
             .ConfigureAwait(false)).Directory ?? [];
 
+    public async Task<List<PlexDirectory>> GetGenresAsync(PlexDirectory library, CancellationToken ct = default) =>
+        (await Get($"/library/sections/{E(library.Key)}/genre?type={(library.Type == "show" ? 2 : 1)}", ct).ConfigureAwait(false)).Directory?
+            .Where(g => g.Key.Length > 0 && g.Title.Length > 0).ToList() ?? [];
+
+    /// <summary>The films and series of this server that somebody plays in, or directed, the newest first.</summary>
+    /// <param name="part">"actor" or "director".</param>
+    public async Task<List<PlexItem>> GetByPersonAsync(string id, string part, CancellationToken ct = default)
+    {
+        var libraries = await GetLibrariesAsync(ct).ConfigureAwait(false);
+        var found = await Task.WhenAll(libraries.Select(async l =>
+        {
+            try { return (await Get($"/library/sections/{E(l.Key)}/all?type={(l.Type == "show" ? 2 : 1)}&{E(part)}={E(id)}&excludeFields=summary", ct).ConfigureAwait(false)).Metadata ?? []; }
+            catch (HttpRequestException e) when (e.StatusCode is not null) { return []; } // One library that says no does not spoil the others.
+        })).ConfigureAwait(false);
+        return found.SelectMany(x => x).DistinctBy(i => i.RatingKey).OrderByDescending(i => i.Year ?? 0).ToList();
+    }
+
+    /// <summary>Takes a title out of Continue Watching. Its place is kept, and it comes back when it is played again.</summary>
+    public Task ForgetProgressAsync(PlexItem item, CancellationToken ct = default) =>
+        Send(HttpMethod.Put, $"/actions/removeFromContinueWatching?ratingKey={E(item.RatingKey)}", ct);
+
+    /// <summary>The address of the small picture of a file at that time. See <see cref="PlexPart.HasPictures"/>.</summary>
+    public static string PicturePath(PlexPart part, long ms) => string.Create(CultureInfo.InvariantCulture, $"/library/parts/{E(part.Id)}/indexes/sd/{ms}");
+
     public async Task<PlexItem?> GetItemAsync(string ratingKey, CancellationToken ct = default) =>
-        (await Get($"/library/metadata/{E(ratingKey)}?includeMarkers=1&includeGuids=1", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault();
+        (await Get($"/library/metadata/{E(ratingKey)}?includeMarkers=1&includeGuids=1&includeChapters=1&includeExtras=1", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault();
 
     /// <summary>The titles of this server that are the one Plex knows by this name, such as "plex://movie/5d77…".</summary>
     public async Task<List<PlexItem>> FindByGuidAsync(string guid, CancellationToken ct = default) =>
@@ -116,6 +160,9 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
     /// <summary>Cache key for artwork: contains no token.</summary>
     public static string ImagePath(string thumb, int width, int height) =>
         $"/photo/:/transcode?width={width}&height={height}&minSize=1&upscale=0&url={E(thumb)}";
+
+    /// <summary>The lettering of a title, with nothing behind it.</summary>
+    public static string LogoPath(string logo) => $"/photo/:/transcode?width=900&height=260&upscale=0&format=png&url={E(logo)}";
 
     public async Task<byte[]> GetImageAsync(string imagePath, CancellationToken ct)
     {

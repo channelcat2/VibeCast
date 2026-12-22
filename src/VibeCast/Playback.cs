@@ -48,7 +48,21 @@ public sealed class Playback
     private readonly TextBlock _now = Ui.Label("0:00", 22), _left = Ui.Label("", 22, Ui.Dim);
     private readonly StackPanel _facts = new();
     private readonly Border _track, _fill, _scrub, _hover;
-    private readonly TextBlock _hoverTime = Ui.Label("", 20, bold: true);
+    private readonly System.Windows.Shapes.Ellipse _knob;
+    private readonly Canvas _ticks = new() { IsHitTestVisible = false };
+    private readonly TextBlock _hoverTime = Ui.Label("", 20, bold: true), _hoverName = Ui.Label("", 18, Ui.Dim, maxWidth: PeekWidth);
+    private readonly Image _peek = new() { Width = PeekWidth, Height = PeekWidth * 9 / 16, Stretch = Stretch.UniformToFill };
+    private readonly Border _peekBox;
+    private readonly StackPanel _names;
+    private readonly NextCard _nextCard = new();
+    private readonly TextBlock _menuHead = Ui.Label("", 32, bold: true);
+    private const double PeekWidth = 300;
+    private long _peekWanted = -1, _peekShown = -1, _hoverUntil;
+    private bool _peeking;
+    private PlexItem? _next;         // The episode after this one.
+    private PlexMarker? _tail;       // The last seconds, when the next one is about to start by itself.
+    private bool _stay;              // The person does not want it to.
+    private const long TailMs = 20_000;
     private readonly MenuList _choices = new(54, 21);
 
     public bool Active { get; private set; }
@@ -78,10 +92,16 @@ public sealed class Playback
         _seek = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Normal, (_, _) => ApplySeek(), window.Dispatcher) { IsEnabled = false };
 
         _fill = new Border { Background = Ui.Accent, CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
-        _track = new Border { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(4), Height = 8, Child = _fill, VerticalAlignment = VerticalAlignment.Center };
+        // At the end of the line, and as much of it outside as inside.
+        _fill.Child = _knob = new System.Windows.Shapes.Ellipse { Width = 20, Height = 20, Fill = Brushes.White, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(-10, -6, -10, -6) };
+        _track = new Border { Background = new SolidColorBrush(Color.FromArgb(0x48, 255, 255, 255)), CornerRadius = new CornerRadius(4), Height = 8, Child = new Grid { Children = { _ticks, _fill } }, VerticalAlignment = VerticalAlignment.Center };
+        _track.SizeChanged += (_, _) => PlaceTicks();
         // Taller than the line it holds, so it is easy to hit. Not fully transparent: clicks fall through pixels that are.
         _scrub = new Border { Background = new SolidColorBrush(Color.FromArgb(2, 0, 0, 0)), Height = 40, Child = _track, Cursor = Cursors.Hand };
-        _hover = new Border { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 3, 10, 5), Child = _hoverTime, Visibility = Visibility.Hidden };
+        _hoverTime.HorizontalAlignment = _hoverName.HorizontalAlignment = HorizontalAlignment.Center;
+        (_hoverName.TextWrapping, _hoverName.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+        _peekBox = new Border { CornerRadius = new CornerRadius(8), Background = Brushes.Black, Child = _peek, Margin = new Thickness(0, 4, 0, 6), Clip = new RectangleGeometry(new Rect(0, 0, _peek.Width, _peek.Height), 8, 8) };
+        _hover = new Border { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 5, 10, 7), Child = Ui.Stack(_peekBox, _hoverTime, _hoverName), Visibility = Visibility.Hidden, IsHitTestVisible = false };
         _scrub.MouseLeftButtonDown += (_, e) => { if (_started && Length > 0 && _scrub.CaptureMouse()) { _dragging = true; Scrub(PointerFraction(e)); } };
         _scrub.MouseMove += (_, e) =>
         {
@@ -90,22 +110,25 @@ public sealed class Playback
         };
         _scrub.MouseLeftButtonUp += (_, _) => _scrub.ReleaseMouseCapture();
         _scrub.LostMouseCapture += (_, _) => EndScrub();
-        _scrub.MouseLeave += (_, _) => { if (!_dragging) _hover.Visibility = Visibility.Hidden; };
+        _scrub.MouseLeave += (_, _) => { if (!_dragging) HideHover(); };
         _state.HorizontalAlignment = HorizontalAlignment.Right;
         _left.HorizontalAlignment = HorizontalAlignment.Right;
         _bar = new OverlayWindow(window, new Border
         {
             Background = new LinearGradientBrush(Color.FromArgb(0, 14, 16, 19), Color.FromArgb(240, 14, 16, 19), 90),
             Padding = new Thickness(70, 70, 70, 34),
-            Child = _controls = Ui.Stack(new Grid { Children = { _title, _state } }, _sub, new Canvas { Children = { _hover } }, _scrub, new Grid { Children = { _now, _left } }, _buttons),
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Child = _controls = Ui.Stack(_names = Ui.Stack(new Grid { Children = { _title, _state } }, _sub), new Canvas { Children = { _hover } }, _scrub, new Grid { Children = { _now, _left } }, _buttons),
         });
+        _controls.VerticalAlignment = VerticalAlignment.Bottom;
         _buttons.Clicked += () => FocusButtons(true);
         _about = new OverlayWindow(window, Side(new Border { Padding = new Thickness(44, 44, 44, 20), Child = _aboutText }));
         _skipChip = new Chip("", () => SkipMarker(), 26) { Focused = true, Margin = new Thickness(0) };
         _skipChip.MouseLeftButtonUp += (_, _) => SkipMarker();
-        _skip = new OverlayWindow(window, _skipChip);
+        _nextCard.MouseLeftButtonUp += (_, _) => SkipMarker();
+        _skip = new OverlayWindow(window, new Grid { Children = { _skipChip, _nextCard } });
         _details = new OverlayWindow(window, Side(new Border { Padding = new Thickness(44, 44, 44, 20), Child = Ui.Stack(Ui.Label("Details", 32, bold: true).Margin(0, 0, 0, 18), _facts) }));
-        var head = Ui.Stack(Ui.Label("Audio and subtitles", 32, bold: true).Margin(0, 0, 0, 12)).Margin(18, 0, 0, 0);
+        var head = Ui.Stack(_menuHead.Margin(0, 0, 0, 12)).Margin(18, 0, 0, 0);
         DockPanel.SetDock(head, Dock.Top);
         _menu = new OverlayWindow(window, Side(new Border { Padding = new Thickness(30, 36, 30, 24), Child = new DockPanel { Children = { head, _choices.Margin(0, 10, 0, 0) } } }));
         _choices.Chosen += c =>
@@ -178,6 +201,9 @@ public sealed class Playback
         Active = true;
         _started = _paused = _dragging = _onButtons = false;
         (_spu, _marker, _passed) = (null, null, null);
+        (_next, _tail, _stay, _peekWanted, _peekShown, _peek.Source) = (null, null, false, -1, -1, null);
+        HideHover();
+        _ticks.Children.Clear();
         _buffering = true;
         _seekTarget = null;
         _item = item;
@@ -191,12 +217,14 @@ public sealed class Playback
         ShowBar();
         try
         {
-            var full = await server.GetItemAsync(item.RatingKey);
+            var full = IsClip && item.Media is { Count: > 0 } ? item : await server.GetItemAsync(item.RatingKey);
             if (run != _run) return;
             if (full is null || MediaChoice.Best(full) is not { } choice) { await Finish("This title has no playable file."); return; }
             (_item, _choice) = (full, choice);
             BuildButtons();
+            PlaceTicks();
             ShowBar();
+            FindNext(full, run);
             await PrepareDisplay(choice);
             if (run != _run) return;
             var engine = await Engine();
@@ -337,7 +365,8 @@ public sealed class Playback
     {
         if (_pictured || !_started) return;
         _pictured = true;
-        BuildButtons(); // VLC knows its tracks now.
+        BuildButtons(); // VLC knows its tracks now, and how long the film really is.
+        PlaceTicks();
         var run = _run;
         await Task.Delay(FirstPictureMs);
         if (run == _run && Active) PictureReady?.Invoke();
@@ -351,11 +380,12 @@ public sealed class Playback
         var server = _server;
         Report("stopped", Length);
         var run = ++_run; // Nothing more from the finished title.
+        if (IsClip) { await Finish(null); return; }
         try { await server.SetWatchedAsync(item, true); }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
         if (run != _run) return;
         PlexItem? next = null;
-        if (_settings.AutoplayNext) next = await Neighbour(item, 1);
+        if (_settings.AutoplayNext && !_stay) next = _next ?? await Neighbour(item, 1);
         if (run != _run) return;
         if (next is null) { await Finish(null); return; }
         if (Player is { } p) await Task.Run(p.Stop);
@@ -374,7 +404,20 @@ public sealed class Playback
         catch (Exception e) when (Errors.IsNetwork(e)) { return null; }
     }
 
+    /// <summary>Asks early for the episode after this one, so that its picture is there when it is offered.</summary>
+    private async void FindNext(PlexItem item, int run)
+    {
+        if (await Neighbour(item, 1) is not { } next || run != _run) return;
+        _next = next;
+        BuildButtons();
+        _nextCard.Fill(next, null);
+        if ((next.Thumb ?? next.Art) is not { } art) return;
+        if (await _window.Images.LoadAsync(PlexServer.ImagePath(art, 480, 270), 480, CancellationToken.None) is { } picture && run == _run) _nextCard.Fill(next, picture);
+    }
+
     public bool IsEpisode => _item?.Type == "episode";
+    /// <summary>A trailer or the like. Plex keeps no place in it and does not count it as watched.</summary>
+    public bool IsClip => _item?.Type == "clip";
     public PlexItem? Item => _item;
     /// <summary>Where the film is, and how long it is, in milliseconds.</summary>
     public (long At, long Length) Time => (Position, Length);
@@ -476,7 +519,7 @@ public sealed class Playback
 
     private async void Report(string state, long? at = null)
     {
-        if (_item is not { } item || !_started) return;
+        if (_item is not { } item || !_started || IsClip) return;
         _lastReport = Environment.TickCount64;
         try { await _server.ReportTimelineAsync(item, state, at ?? Position, Length); }
         catch (Exception e) when (Errors.IsNetwork(e)) { /* progress is retried by the next report */ }
@@ -493,6 +536,7 @@ public sealed class Playback
             else UpdateBar();
         }
         if (_details.IsVisible) UpdateInfo();
+        if (_hoverUntil > 0 && now > _hoverUntil && _seekTarget is null) HideHover();
         if (_pictured && _subButton is null && SubtitleChoices().Count > 0)
         {
             // VLC found the subtitles after the film had started. The focus stays on the same button.
@@ -509,25 +553,33 @@ public sealed class Playback
     {
         if (!_started || !_pictured) return;
         var at = Position;
-        var m = _item?.Marker?.FirstOrDefault(x => at >= x.StartTimeOffset && at < x.EndTimeOffset - 1500 && (x.Type == "intro" || (x.Type == "credits" && IsEpisode)));
+        // Before the next one starts by itself, it says so and counts down. Back keeps it from starting.
+        if (_next is not null && _settings.AutoplayNext && Length > 3 * TailMs / 2) _tail ??= new PlexMarker { Type = "credits", StartTimeOffset = Length - TailMs, EndTimeOffset = Length };
+        var tail = _tail is not null && at >= _tail.StartTimeOffset ? _tail : null;
+        var m = tail ?? _item?.Marker?.FirstOrDefault(x => at >= x.StartTimeOffset && at < x.EndTimeOffset - 1500 && (x.Type == "intro" || (x.Type == "credits" && _next is not null)));
         if (m != _marker)
         {
             _marker = m;
-            _markerUntil = now + 12_000;
+            _markerUntil = m == _tail ? long.MaxValue : now + 12_000;
             if (m is null) _passed = null;
         }
         if (m is null || m == _passed || TracksOpen || now > _markerUntil) { _skip.Hide(); return; }
-        _skipChip.Label = m.Type == "intro" ? "Skip intro  ›" : "Next episode  ›";
-        if (!_skip.IsVisible) PlaceSkip();
+        var intro = m.Type == "intro";
+        _skipChip.Label = "Skip intro  ›";
+        var other = intro != (_skipChip.Visibility == Visibility.Visible);
+        (_skipChip.Visibility, _nextCard.Visibility) = intro ? (Visibility.Visible, Visibility.Collapsed) : (Visibility.Collapsed, Visibility.Visible);
+        if (!intro) _nextCard.Say(m == _tail ? $"Up next in {Math.Max(1, (Length - at + 999) / 1000)}" : "Up next");
+        if (!_skip.IsVisible || other) PlaceSkip();
     }
 
     private void PlaceSkip()
     {
         if (_leaving) return;
         var (s, view) = (_window.UiScale, _window.Frame);
-        _skipChip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var (w, h) = (_skipChip.DesiredSize.Width * s, _skipChip.DesiredSize.Height * s);
-        _skip.ShowAt(_window.PointAt(view.Right - w - 70 * s, view.Height - (BarHeight + 30) * s - h), w + 1, h + 1, s);
+        var offer = _nextCard.Visibility == Visibility.Visible ? (FrameworkElement)_nextCard : _skipChip;
+        offer.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var (w, h) = (offer.DesiredSize.Width * s, offer.DesiredSize.Height * s);
+        _skip.ShowAt(_window.PointAt(view.Right - w - 70 * s, view.Height - (FullBar + 30) * s - h), w + 1, h + 1, s);
     }
 
     private void SkipMarker()
@@ -570,7 +622,7 @@ public sealed class Playback
             }
         }
         if (_skip.IsVisible && key == Nav.Select) { SkipMarker(); return true; }
-        if (_skip.IsVisible && key == Nav.Back) { _passed = _marker; _skip.Hide(); return true; }
+        if (_skip.IsVisible && key == Nav.Back) { _passed = _marker; _stay = _marker == _tail; _skip.Hide(); return true; }
         switch (key)
         {
             case Nav.Select or Nav.PlayPause: TogglePause(); break;
@@ -585,7 +637,8 @@ public sealed class Playback
             case Nav.Up: ShowBar(); break;
             case Nav.Down: ShowBar(); FocusButtons(true); break;
             case Nav.Menu: OpenMenu(); break;
-            case Nav.Next: Jump(1); break;
+            case Nav.Next: if (Chapters.Count > 1) ToChapter(1); else Jump(1); break;
+            case Nav.Previous when Chapters.Count > 1: ToChapter(-1); break;
             // As on most players: Previous starts this one over, and a second press soon after goes to the one before.
             case Nav.Previous: if (Position > 10_000) StartAgain(); else Jump(-1); break;
             case Nav.Back when _bar.IsVisible && _started && !_paused: HideBar(); break;
@@ -633,7 +686,60 @@ public sealed class Playback
         _seek.Stop();
         _seek.Start();
         ShowBar();
+        PeekAt(_seekTarget.Value);
     }
+
+    // ---- Chapters ----
+
+    /// <summary>Of a film. In an episode, Next and Previous go to another episode.</summary>
+    private List<PlexChapter> Chapters => _started && !IsEpisode && _item?.Chapter is { } all ? all : [];
+    private static int ChapterAt(List<PlexChapter> all, long at) => Math.Max(0, all.FindLastIndex(c => c.StartTimeOffset <= at));
+
+    /// <summary>As on a disc player: back goes to the start of this chapter first, and to the one before right after it.</summary>
+    private void ToChapter(int by)
+    {
+        var (all, at) = (Chapters, Position);
+        var i = ChapterAt(all, at);
+        if (by > 0) i++;
+        else if (at - all[i].StartTimeOffset < 4000) i--;
+        if (i < all.Count) GoTo(all[Math.Max(0, i)].StartTimeOffset);
+    }
+
+    private void GoTo(long ms)
+    {
+        if (!_started) return;
+        _seekTarget = Math.Clamp(ms, 0, Math.Max(0, Length - 3000));
+        _seek.Stop();
+        _seek.Start();
+        ShowBar();
+        PeekAt(_seekTarget.Value);
+    }
+
+    public void OpenChapters()
+    {
+        if (_item?.Chapter is not { Count: > 1 } all || !_started) return;
+        ClosePanels();
+        var here = ChapterAt(all, Position);
+        _menuHead.Text = "Chapters";
+        _choices.Fill(all.Select((c, i) => new MenuItem(c.Name, () => { _menu.Hide(); GoTo(c.StartTimeOffset); }, Current: i == here) { Radio = true, Value = () => Ui.Time(c.StartTimeOffset) }), here);
+        HideBar();
+        SlideIn(_menu, 640);
+        _choices.Arrive(60, 80);
+    }
+
+    /// <summary>Small gaps in the timeline where chapters start.</summary>
+    private void PlaceTicks()
+    {
+        _ticks.Children.Clear();
+        if (_item?.Chapter is not { Count: > 1 } all || Length <= 0) return;
+        foreach (var c in all.Where(c => c.StartTimeOffset > 0 && c.StartTimeOffset < Length))
+        {
+            var tick = new System.Windows.Shapes.Rectangle { Width = 3, Height = 8, Fill = TickColour };
+            Canvas.SetLeft(tick, (double)c.StartTimeOffset / Length * _track.ActualWidth - 1.5);
+            _ticks.Children.Add(tick);
+        }
+    }
+    private static readonly Brush TickColour = new SolidColorBrush(Color.FromArgb(230, 14, 16, 19));
 
     private void ApplySeek()
     {
@@ -660,19 +766,66 @@ public sealed class Playback
     internal void EndScrub()
     {
         _dragging = false;
-        _hover.Visibility = Visibility.Hidden;
+        HideHover();
         if (_started) ApplySeek();
     }
 
     internal void ShowHover(double fraction)
     {
         if (Length <= 0) return;
-        _hoverTime.Text = Ui.Time((long)(fraction * Length));
+        var at = (long)(fraction * Length);
+        _hoverUntil = 0;
+        _hoverTime.Text = Ui.Time(at);
+        _hoverName.Text = _item?.Chapter is { Count: > 1 } all ? all[ChapterAt(all, at)].Name : "";
+        _hoverName.Visibility = _hoverName.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var pictures = _choice?.Part.HasPictures == true;
+        _peekBox.Visibility = pictures ? Visibility.Visible : Visibility.Collapsed;
+        if (pictures)
+        {
+            _peekWanted = at / 5000 * 5000;
+            LoadPeek();
+            if (_hover.Visibility != Visibility.Visible) Ui.Animate(_names, UIElement.OpacityProperty, 0, 120); // The picture lies over them.
+        }
         _hover.Visibility = Visibility.Visible;
         _hover.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var width = _hover.DesiredSize.Width;
         Canvas.SetLeft(_hover, Math.Clamp(fraction * _track.ActualWidth - width / 2, 0, Math.Max(0, _track.ActualWidth - width)));
-        Canvas.SetTop(_hover, -26);
+        Canvas.SetTop(_hover, 8 - _hover.DesiredSize.Height);
+    }
+
+    /// <summary>Skipping with a remote shows what the mouse does, until a moment after it ends.</summary>
+    private void PeekAt(long ms)
+    {
+        if (Length <= 0 || _track.ActualWidth <= 0) return;
+        ShowHover((double)ms / Length);
+        _hoverUntil = Environment.TickCount64 + 1200;
+    }
+
+    private void HideHover()
+    {
+        _hoverUntil = 0;
+        if (_hover.Visibility == Visibility.Visible) Ui.Animate(_names, UIElement.OpacityProperty, 1, 200);
+        _hover.Visibility = Visibility.Hidden;
+    }
+
+    /// <summary>One picture at a time, and always the last one asked for next, so a held key never leaves a queue behind.</summary>
+    private async void LoadPeek()
+    {
+        if (_peeking || _choice is not { } choice) return;
+        _peeking = true;
+        try
+        {
+            while (_peekWanted != _peekShown && choice == _choice)
+            {
+                var at = _peekWanted;
+                var picture = await _window.Images.LoadAsync(PlexServer.PicturePath(choice.Part, at), 0, CancellationToken.None);
+                if (choice != _choice) break;
+                if (picture is not null) _peek.Source = picture;
+                _peekShown = at;
+            }
+        }
+        finally { _peeking = false; }
+        if (_choice is not null && choice != _choice && _hover.Visibility == Visibility.Visible) LoadPeek();
     }
 
     // ---- Controls ----
@@ -681,7 +834,7 @@ public sealed class Playback
     {
         FocusButtons(false);
         _bar.Hide();
-        _hover.Visibility = Visibility.Hidden;
+        HideHover();
     }
 
     /// <summary>The main window moved or changed size.</summary>
@@ -694,11 +847,15 @@ public sealed class Playback
         if (_skip.IsVisible) PlaceSkip();
     }
 
+    /// <summary>With room for the pictures over the timeline, when there are any.</summary>
+    private double FullBar => _choice?.Part.HasPictures == true ? BarHeight + 60 : BarHeight;
+
     private void PlaceBar()
     {
         var (s, view) = (_window.UiScale, _window.ViewSize);
         _controls.MaxWidth = _window.Frame.Width < view.Width ? Middle.Width - 140 : double.PositiveInfinity; // The shade behind them goes on to the sides.
-        _bar.ShowAt(_window.PointAt(0, view.Height - BarHeight * s), view.Width, BarHeight * s, s);
+        var height = FullBar;
+        _bar.ShowAt(_window.PointAt(0, view.Height - height * s), view.Width, height * s, s);
     }
 
     private void PlacePanel(OverlayWindow panel, double width)
@@ -724,7 +881,7 @@ public sealed class Playback
         var (pos, len) = (Position, Length);
         _now.Text = Ui.Time(pos);
         _left.Text = len > 0 ? $"-{Ui.Time(len - pos)}   ·   ends {DateTime.Now.AddMilliseconds(len - pos):t}" : "";
-        if (_pauseButton is not null) _pauseButton.Label = _paused ? "Play" : "Pause";
+        if (_pauseButton is not null && _pauseButton.Label != (_paused ? "Play" : "Pause")) _pauseButton.Icon(_paused ? MenuIcons.Play : MenuIcons.Pause).Label = _paused ? "Play" : "Pause";
         PlaceFill(len > 0 ? Math.Clamp((double)pos / len, 0, 1) * _track.ActualWidth : 0);
     }
 
@@ -766,14 +923,16 @@ public sealed class Playback
         _buttons.Clear();
         _subButton = null;
         // In the same order as over the streaming services: play, subtitles, audio, episodes, start over, description, details.
-        _pauseButton = _buttons.Add(_paused ? "Play" : "Pause", () => SetPaused(!_paused), 21);
+        _pauseButton = _buttons.Add(_paused ? "Play" : "Pause", () => SetPaused(!_paused), 21).Icon(_paused ? MenuIcons.Play : MenuIcons.Pause);
         var subtitles = SubtitleChoices().Count > 0;
-        if (subtitles) _subButton = _buttons.Add(SubtitleLabel, ToggleSubtitles, 21);
-        if (_pictured) _buttons.Add(subtitles ? "Audio and subtitles" : "Audio", OpenMenu, 21);
-        if (IsEpisode) _buttons.Add("Next episode", () => Jump(1), 21);
-        _buttons.Add("Start over", StartAgain, 21);
-        _buttons.Add("Description", OpenAbout, 21);
-        _buttons.Add("Details", OpenDetails, 21);
+        if (subtitles) _subButton = _buttons.Add(SubtitleLabel, ToggleSubtitles, 21).Icon(MenuIcons.Subtitles);
+        if (_pictured) _buttons.Add(subtitles ? "Audio and subtitles" : "Audio", OpenMenu, 21).Icon(MenuIcons.Sound);
+        if (_next is not null) _buttons.Add("Next episode", () => Jump(1), 21).Icon(MenuIcons.Next);
+        if (_pictured && _item?.Chapter is { Count: > 1 }) _buttons.Add("Chapters", OpenChapters, 21).Icon(MenuIcons.Episodes);
+        _buttons.Add("Start over", StartAgain, 21).Icon(MenuIcons.Restart);
+        _buttons.Add("Description", OpenAbout, 21).Icon(MenuIcons.About);
+        _buttons.Add("Details", OpenDetails, 21).Icon(MenuIcons.Screen);
+        foreach (Chip c in _buttons.Children) (c.Rest, c.CornerRadius) = (Showcase.Glassy, new CornerRadius(14));
         _buttons.Focus(index);
     }
 
@@ -844,6 +1003,7 @@ public sealed class Playback
     {
         if (!_started || Player is null || _choice is null) return;
         ClosePanels();
+        _menuHead.Text = "Audio and subtitles";
         var tracks = Group("Audio", AudioChoices()).Concat(Group("Subtitles", SubtitleChoices())).ToList();
         _choices.Fill(tracks.Concat(
         [
@@ -964,7 +1124,7 @@ public sealed class Playback
         using var media = Player?.Media;
         var s = media?.Statistics;
         return $"state={Player?.State} time={Player?.Time} len={Player?.Length} audio={Player?.AudioTrack} spu={Player?.Spu} "
-            + $"shown={s?.DisplayedPictures} lost={s?.LostPictures} bar={_bar.IsVisible} fill={_fill.ActualWidth:0}/{_track.ActualWidth:0} menu={_menu.IsVisible} about={_about.IsVisible} details={_details.IsVisible} skip={(_skip.IsVisible ? _skipChip.Label : "no")} buttons={(_onButtons ? ((Chip)_buttons.Children[_buttons.Index]).Label : "no")} host={_host.IsVisible}";
+            + $"shown={s?.DisplayedPictures} lost={s?.LostPictures} bar={_bar.IsVisible} fill={_fill.ActualWidth:0}/{_track.ActualWidth:0} menu={_menu.IsVisible} about={_about.IsVisible} details={_details.IsVisible} skip={(!_skip.IsVisible ? "no" : _nextCard.IsVisible ? _nextCard.Said : _skipChip.Label)} peek={(_hover.IsVisible ? $"{_hoverTime.Text} {_hoverName.Text} {(_peek.Source is null ? "no picture" : "picture")}" : "no")} buttons={(_onButtons ? ((Chip)_buttons.Children[_buttons.Index]).Label : "no")} host={_host.IsVisible}";
     }
 
     /// <summary>For checks: presses the timeline through the same events a mouse raises, and says what is at that point.</summary>
@@ -981,4 +1141,32 @@ public sealed class Playback
     }
 
     internal IEnumerable<Window> Overlays => new Window[] { _bar, _menu, _about, _details, _skip }.Where(w => w.IsVisible);
+}
+
+/// <summary>Offers the episode that comes next, with its picture.</summary>
+public sealed class NextCard : Border
+{
+    private readonly Border _picture = new() { Width = 224, Height = 126, CornerRadius = new CornerRadius(10), Background = Ui.PanelHigh };
+    private readonly TextBlock _said = Ui.Label("Up next", 20, Ui.Accent, true), _title = Ui.Label("", 26, bold: true, maxWidth: 330), _which = Ui.Label("", 20, Ui.Dim, maxWidth: 330);
+
+    public string Said => _said.Text;
+
+    public NextCard()
+    {
+        (Background, BorderBrush, BorderThickness, CornerRadius, Padding, Cursor) = (Ui.Glass, Ui.Accent, new Thickness(3), new CornerRadius(18), new Thickness(14), Cursors.Hand);
+        (_title.TextWrapping, _title.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+        var words = Ui.Stack(_said, _title.Margin(0, 4, 0, 2), _which);
+        (words.Width, words.VerticalAlignment, words.Margin) = (330, VerticalAlignment.Center, new Thickness(20, 0, 10, 0));
+        Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { _picture, words } };
+        Visibility = Visibility.Collapsed;
+    }
+
+    public void Fill(PlexItem next, ImageSource? picture)
+    {
+        _title.Text = next.Title;
+        _which.Text = $"Season {next.ParentIndex}, episode {next.Index}";
+        _picture.Background = picture is null ? Ui.PanelHigh : new ImageBrush(picture) { Stretch = Stretch.UniformToFill };
+    }
+
+    public void Say(string text) { if (_said.Text != text) _said.Text = text; }
 }

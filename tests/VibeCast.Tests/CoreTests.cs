@@ -95,6 +95,49 @@ public class CoreTests
         Assert.Equal(30, (await s.GetEpisodesAsync("5000")).Count);
     }
 
+    [Fact]
+    public async Task A_library_can_be_ordered_and_narrowed_down()
+    {
+        using var f = new FakePlex();
+        var s = Server(f);
+        var libraries = await s.GetLibrariesAsync();
+        var (films, shows) = (libraries[0], libraries[1]);
+        Assert.Equal(1250, (await s.GetLibraryPageAsync(films, 0, 10, new LibraryView(Unwatched: true))).Total);
+        Assert.Contains(f.Requests, r => r.Contains("unwatched=1"));
+        await s.GetLibraryPageAsync(shows, 0, 10, new LibraryView("addedAt:desc", true, "72"));
+        var asked = f.Requests.Last(r => r.Contains("/library/sections/2/all"));
+        Assert.Contains("unwatchedLeaves=1", asked); // A series counts by its episodes.
+        Assert.Contains("genre=72", asked);
+        Assert.Contains("addedAt", asked);
+        Assert.Equal(["Adventure", "Drama", "Mystery"], (await s.GetGenresAsync(films)).Select(g => g.Title));
+        Assert.All(LibraryView.Sorts, x => Assert.Equal(x.Name, new LibraryView(x.Key).SortName));
+    }
+
+    [Fact]
+    public async Task A_title_has_its_lettering_chapters_people_and_trailers()
+    {
+        using var f = new FakePlex();
+        var s = Server(f);
+        var film = (await s.GetItemAsync("3"))!;
+        Assert.Contains("clearLogo", film.Logo);
+        Assert.Equal(["Low tide", "Chapter 2"], film.Chapter!.Take(2).Select(c => c.Name));
+        Assert.Equal(["Trailer", "Behind the scenes"], film.Clips.Select(c => c.DisplaySubtitle));
+        Assert.True(MediaChoice.Best(film)!.Part.HasPictures);
+        Assert.Equal("/library/parts/2/indexes/sd/15000", PlexServer.PicturePath(MediaChoice.Best(film)!.Part, 15000));
+        Assert.Equal("501", film.Role![0].Id);
+        Assert.NotEmpty(await s.GetByPersonAsync("501", "actor"));
+        Assert.Contains(f.Requests, r => r.Contains("actor=501"));
+        await s.ForgetProgressAsync(film);
+        Assert.Contains(f.Requests, r => r.Contains("/actions/removeFromContinueWatching") && r.Contains("ratingKey=3"));
+    }
+
+    [Fact]
+    public void Time_left_is_only_told_of_what_was_started()
+    {
+        Assert.Equal(0, new PlexItem { Duration = 5000 }.Remaining);
+        Assert.Equal(3000, new PlexItem { Duration = 5000, ViewOffset = 2000 }.Remaining);
+    }
+
     private static PlexItem Film(string key, double? rating, string genre, int views = 0) =>
         new() { RatingKey = key, Type = "movie", AudienceRating = rating, ViewCount = views, Genre = [new PlexTag { Tag = genre }] };
 
