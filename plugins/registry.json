@@ -93,6 +93,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.24.0",
+          "api": 11,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.24.0/retro-1.24.0.zip",
+          "sha256": "78deb0546665c9233be73cac3c8acf75a7d8b89c2288cd5083009c41ed3dee5f",
+          "size": 88630851,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "In a party, the game the host opens is on for everybody by itself, and they can play along at once",
+            "Nintendo 64 together: every button and the stick were checked for all four players, and the picture reaches the others sooner",
+            "When the host ends a game, the others go back to where they were by themselves"
+          ]
+        },
+        {
           "version": "1.23.0",
           "api": 11,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.23.0/retro-1.23.0.zip",
