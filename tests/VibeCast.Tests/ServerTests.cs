@@ -137,6 +137,50 @@ public class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Saves_are_for_everybody_or_for_one()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", null);
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ann.Send<List<SharedSave>>(HttpMethod.Get, "v1/saves/mine/1a2b")));
+        await ann.Add(new("Ann", "fox", 0));
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        await ben.Add(new("Ben", "bear", 1));
+        using var wait = new CancellationTokenSource(10_000);
+        using var live = new LiveSocket(await ben.Open(wait.Token));
+
+        static Task Put(ServerClient who, string set, string rev, string had, byte[] what, string name = "1.state") => who.Write($"v1/saves/{set}/1a2b/{name}?rev={rev}&had={had}&time={DateTime.UtcNow.Ticks}&note=x%20y", new MemoryStream(what));
+        static Task<List<SharedSave>> List(ServerClient who, string set) => who.Send<List<SharedSave>>(HttpMethod.Get, $"v1/saves/{set}/1a2b");
+        static async Task<byte[]> Get(ServerClient who, string set, string rev) { await using var s = await who.Read($"v1/saves/{set}/1a2b/1.state?rev={rev}"); var b = new MemoryStream(); await s.CopyToAsync(b); return b.ToArray(); }
+
+        // One's own are seen by nobody else.
+        await Put(ann, "mine", "aa", "", [1]);
+        Assert.Empty(await List(ben, "mine"));
+        Assert.Empty(await List(ben, "all"));
+        await Put(ann, "all", "aa", "", [1, 2]);
+        while (await live.Receive(wait.Token) is { } heard) if (heard.Kind == SaveSets.Told) { Assert.Equal("all/1a2b", heard.Text); break; }
+        var there = Assert.Single(await List(ben, "all"));
+        Assert.Equal(("1.state", "aa", 2L, "Ann", "x y"), (there.Name, there.Rev, there.Size, there.By, there.Note));
+        Assert.Equal([1, 2], await Get(ben, "all", "aa"));
+
+        // Whoever didn't know the last one replaces nothing.
+        await Put(ben, "all", "bb", "aa", [3]);
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(Put(ann, "all", "cc", "aa", [4])));
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(Put(ann, "all", "cc", "", [4])));
+        await Put(ann, "all", "bb", "aa", [3]); // The same thing twice does no harm.
+        Assert.Equal(HttpStatusCode.NotFound, await Refused(Get(ann, "all", "aa")));
+        Assert.Equal([3], await Get(ann, "all", "bb"));
+        Assert.Equal([1], await Get(ann, "mine", "aa"));
+
+        await Put(ann, "all", "dd", "", new byte[3 << 20], "2.state");
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(ann.Send<object>(HttpMethod.Delete, "v1/saves/all/1a2b/1.state?had=aa")));
+        await ann.Send<object>(HttpMethod.Delete, "v1/saves/all/1a2b/1.state?had=bb");
+        Assert.Equal(["2.state"], (await List(ben, "all")).Select(s => s.Name));
+        foreach (var bad in new[] { "..%2F..%2Fserver.json", ".hidden", "A" }) Assert.Equal(HttpStatusCode.BadRequest, await Refused(Put(ann, "all", "ee", "", [1], bad)));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(List(ann, "of-somebody")));
+    }
+
+    [Fact]
     public async Task Games_are_listed_fetched_in_parts_and_taken()
     {
         using var a = new ServerClient(_server.Address);

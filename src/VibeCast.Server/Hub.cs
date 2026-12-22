@@ -36,6 +36,9 @@ internal sealed class Hub(Store store, string title, Func<string?> outside)
     /// <summary>The same for everybody.</summary>
     public void All(Live message) { foreach (var l in _lines.Values) Say(l, message); }
 
+    /// <summary>For every VibeCast that a person uses.</summary>
+    public void To(string? person, Live message) { foreach (var l in _lines.Values) if (person is not null && store.Device(l.Device)?.Person == person) Say(l, message); }
+
     private static void Say(Line l, Live message) { if (!l.Out.Writer.TryWrite(message)) l.Stop.Cancel(); }
 
     public void Drop(string device) { if (_lines.TryGetValue(device, out var l)) l.Stop.Cancel(); }

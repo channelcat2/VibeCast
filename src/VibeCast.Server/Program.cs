@@ -34,6 +34,7 @@ var outside = new Outside(Env("ADDRESS"), port, () => hub?.Tell());
 var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)), data, anywhere, outside.Look);
 hub = new Hub(store, title, () => anywhere ? outside.Text : null);
 var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => hub.All(new Live("games")));
+var saves = new Saves(data);
 
 app.UseWebSockets(new() { KeepAliveInterval = TimeSpan.FromSeconds(15), KeepAliveTimeout = TimeSpan.FromSeconds(15) });
 app.Use(async (c, next) =>
@@ -96,6 +97,34 @@ app.MapPut("/v1/games/file", async (HttpContext c, string path, long time) =>
     return await games.Take(path, time, c.Request.ContentLength ?? 0, c.Request.Body, c.RequestAborted) is { } wrong ? No(wrong.Status, wrong.Why) : Results.Json(new { });
 });
 app.MapPost("/v1/games/look", async () => { await games.Look(); return Results.Json(new { }); });
+
+// "all" is for everybody, and "mine" for whoever uses this VibeCast. Null for somebody who has not said who they are.
+string? Whose(HttpContext c, string set) => set == SaveSets.All ? SaveSets.All : set == SaveSets.Mine && store.Device(Me(c))?.Person is { } person ? "of-" + person : null;
+void Saved(HttpContext c, string set, string game)
+{
+    var told = new Live(SaveSets.Told) { Text = $"{set}/{game}" };
+    if (set == SaveSets.All) hub.All(told); else hub.To(store.Device(Me(c))?.Person, told);
+}
+const string nobody = "Say who you are first, under Settings > Server.";
+app.MapGet("/v1/saves/{set}/{game}", (HttpContext c, string set, string game) => Whose(c, set) is not { } whose ? No(403, nobody) : saves.List(whose, game) is { } all ? Results.Json(all) : No(400, "There is no such game."));
+app.MapGet("/v1/saves/{set}/{game}/{name}", (HttpContext c, string set, string game, string name, string rev) =>
+    Whose(c, set) is not { } whose ? No(403, nobody) : saves.Find(whose, game, name, rev) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "This save is not there any more."));
+app.MapPut("/v1/saves/{set}/{game}/{name}", async (HttpContext c, string set, string game, string name, string rev, long time, string? had, string? note) =>
+{
+    if (Whose(c, set) is not { } whose) return No(403, nobody);
+    if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = null;
+    var by = store.People.FirstOrDefault(p => p.Id == store.Device(Me(c))?.Person)?.Name ?? "Somebody";
+    if (await saves.Keep(whose, game, new(name, rev, c.Request.ContentLength ?? 0, Math.Min(time, DateTime.UtcNow.Ticks), by, note), had ?? "", c.Request.Body, c.RequestAborted) is { } wrong) return No(wrong.Status, wrong.Why);
+    Saved(c, set, game);
+    return Results.Json(new { });
+});
+app.MapDelete("/v1/saves/{set}/{game}/{name}", async (HttpContext c, string set, string game, string name, string had) =>
+{
+    if (Whose(c, set) is not { } whose) return No(403, nobody);
+    if (await saves.Remove(whose, game, name, had) is { } wrong) return No(wrong.Status, wrong.Why);
+    Saved(c, set, game);
+    return Results.Json(new { });
+});
 app.Map("/v1/live", async (HttpContext c) =>
 {
     if (!c.WebSockets.IsWebSocketRequest) { c.Response.StatusCode = 400; return; }
