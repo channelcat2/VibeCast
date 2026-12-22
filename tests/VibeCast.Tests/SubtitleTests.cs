@@ -37,6 +37,15 @@ public class SubtitleTests
         Assert.DoesNotContain("scale:", new SubtitleStyle().Css("netflix"));
     }
 
+    /// <summary>captions.js draws Crunchyroll's subtitles, so these names are the same in both.</summary>
+    [Fact]
+    public void Lines_drawn_by_VibeCast_get_the_look_too()
+    {
+        var css = new SubtitleStyle { Size = "large", Colour = "yellow" }.Css("crunchyroll");
+        Assert.Contains(".vibecast-caption,", css);
+        Assert.Contains(":is(.vibecast-caption-box,", css);
+    }
+
     [Fact]
     public void Only_YouTube_lines_fade_in_and_none_when_its_look_is_left_alone()
     {

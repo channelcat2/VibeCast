@@ -62,7 +62,7 @@ public sealed record SubtitleStyle
         ["youtube"] = new(".ytp-caption-segment", ".caption-window, .caption-visual-line", ".ytp-caption-segment[style*=\"fill: rgb(255, 255, 255)\"]", false),
         ["netflix"] = new(NetflixText, ".player-timedtext-text-container",
             $"{NetflixText}[style*=\"color:#ffffff\" i], {NetflixText}[style*=\"color: #ffffff\" i], {NetflixText}[style*=\"color: rgb(255, 255, 255)\"], {NetflixText}:not([style*=\"color:\"], [style*=\"color:\"] *)"),
-        ["crunchyroll"] = new(".bmpui-ui-subtitle-label", ".bmpui-ui-subtitle-overlay"),
+        ["crunchyroll"] = new(".vibecast-caption, .bmpui-ui-subtitle-label", ".vibecast-caption-box, .bmpui-ui-subtitle-overlay"),
         ["twitch"] = new(".player-captions-container__caption-line, [data-a-target=\"player-captions-container\"] span", ".player-captions-container__caption-window"),
         ["disney"] = new(Disney, DisneyBoxes),
         ["hulu"] = new(".CaptionBox p, .CaptionBox span, " + Disney, ".CaptionBox, " + DisneyBoxes),

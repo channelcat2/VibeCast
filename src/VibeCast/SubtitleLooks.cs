@@ -39,7 +39,7 @@ internal static class SubtitleLooks
                 Picture = () => Picture(get()),
             };
         yield return new(group, MenuIcons.Rows, "Same look in streaming apps", () => "Gives subtitles in YouTube, Netflix and the other apps this look too, where their players allow it. Off leaves each app's own look. "
-            + "Crunchyroll often sends subtitles as part of the picture, and those can't be changed.")
+            + "Crunchyroll's translated subtitles keep their own look.")
             { On = () => get().Apps, Do = () => set(get() with { Apps = !get().Apps }), Picture = () => Picture(get()) };
     }
 

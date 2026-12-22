@@ -458,7 +458,7 @@ public sealed class WebHost : Grid
 
     private async Task AddScreen(CoreWebView2 core, string id)
     {
-        var script = id == "youtube" ? YouTube : $"(() => {{\n{Read("common.js")}\n{Read("tv.js")}\n{Read("shelves.js")}\n{Read(id + ".js")}\n}})();";
+        var script = id == "youtube" ? YouTube : $"(() => {{\n{Read("common.js")}\n{Read("tv.js")}\n{Read("shelves.js")}\n{(id == "crunchyroll" ? Read("captions.js") : "")}\n{Read(id + ".js")}\n}})();";
         _screens[id] = await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.__vibecastSimple = {(_fullSites.Contains(id) ? "false" : "true")};\n{script}");
     }
 

@@ -27,7 +27,7 @@
   const fullscreenButton = '.ytp-fullscreen-button, [data-a-target="player-fullscreen-button"], [data-testid="fullscreen-button"], [data-testid="vilos-fullscreen_button"], '
     + 'button[aria-label="Full screen" i], button[aria-label="Fullscreen" i], button[aria-label="Enter full screen" i], button[aria-label="Enter fullscreen" i], .fullscreen-icon, [data-testid="player-ux-fullscreen-button"], [class*="atvwebplayersdk-fullscreen-button"]';
   const skipButton = '.ytp-skip-ad-button, .ytp-ad-skip-button-modern, [data-uia^="player-skip"], [data-uia^="next-episode-seamless"], [data-testid="skipButton"], [data-testid="skipIntroIcon"], '
-    + '.skip__button, [data-testid="player-ux-skip-button"], [class*="atvwebplayersdk-skipelement-button"], .SkipButton, [aria-label^="Skip intro" i], [aria-label^="Skip recap" i], [aria-label^="Skip credits" i]';
+    + '.skip__button, [data-testid="player-ux-skip-button"], [class*="atvwebplayersdk-skipelement-button"], .SkipButton, [aria-label^="Skip intro" i], [aria-label^="Skip recap" i], [aria-label^="Skip credits" i], button:not([aria-hidden="true"]):has([data-testid^="skip-"])';
   const watchPage = () =>
     /youtube\.com$/.test(location.hostname) ? location.pathname === '/watch' || location.pathname.startsWith('/live/')
     : /twitch\.tv$/.test(location.hostname) ? !!document.querySelector(fullscreenButton) && /^\/(videos\/\d+|[^/]+)\/?$/.test(location.pathname) && !/^\/(directory|search|settings)/.test(location.pathname)
@@ -432,6 +432,8 @@
   const taken = what => !dispatchEvent(new CustomEvent('vibecast', { cancelable: true, detail: what }));
   const api = {
     still(on) { setStill(!!on); inFrames('still', on); },
+    /** Presses the button to skip the opening or an advert, if one is offered. */
+    skip() { const b = [...document.querySelectorAll(skipButton)].find(b => area(b) > 0 && b.checkVisibility({ opacityProperty: true, visibilityProperty: true })); b?.click(); return !!b; },
     toggle(play) {
       if (taken('toggle')) return;
       const v = player() || mainVideo();

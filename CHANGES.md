@@ -3,6 +3,11 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Crunchyroll keeps one look: VibeCast's bar comes up for OK, pause and the mouse, and Crunchyroll's own buttons stay away
+- Crunchyroll shows what is said in English dubs that have it. Press the subtitles button again for only signs and titles
+- Changing subtitles on Crunchyroll happens at once, without the episode loading again
+- Changing the language on Crunchyroll carries on at the exact spot, without jumping about
+- Far jumps on Crunchyroll's timeline start at once, where they took several seconds, and OK presses Skip Intro
 
 ## 0.1.83
 - New: the VibeCast server, for a NAS or any PC that is always on. Settings > Server finds it and connects to it

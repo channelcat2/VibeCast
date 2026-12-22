@@ -26,13 +26,25 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   // Here both are asked for as soon as the page starts, with the sign-in of the page before it, and handed over when the page asks.
   const early = new Map(), lists = new Map(); // Addresses, with the answer to each.
   let played = null, listed = null; // What the page itself was told about its stream, and which list of pieces it then chose.
+  /** False on the full website, which is left as it is. */
+  const simple = () => window.__vibecastTv?.enabled ?? window.__vibecastSimple !== false;
+  /** The kinds of subtitles that come as files of their own, by language. */
+  const filesOf = a => ({ signs: a?.subtitles || {}, words: a?.captions || {} });
+  /**
+   * The player would load the whole film again for every change of subtitles, because most are drawn into a picture of their own. On the simple
+   * screen it is told of the picture without any, and the files are drawn over it here. False when some exist only within a picture.
+   */
+  const ownSubtitles = a => { const f = filesOf(a); return simple() && !!a?.url && !a.burnedInLocale && Object.keys(a.hardSubs || {}).every(l => l === 'none' || f.signs[l]?.url || f.words[l]?.url); };
+  const bare = r => !r.ok ? r : r.clone().json().then(a => ownSubtitles(a) ? new Response(JSON.stringify({ ...a, hardSubs: {}, subtitles: {}, captions: {} }), { status: r.status, headers: { 'content-type': 'application/json' } }) : r, () => r);
+  const listOf = a => ownSubtitles(a) ? a.url : a.hardSubs?.[localStorage.getItem('vibecast-hardsub')]?.url || a.url;
 
   // Copy protection costs the player most of a second, often more: Windows makes its part ready, then the first request for a licence
   // takes it half a second more. Both start here as the page does, and the player gets them when it asks.
   const makeKeys = window.MediaKeySystemAccess?.prototype.createMediaKeys;
   const shape = a => { const c = a.getConfiguration(); return JSON.stringify([a.keySystem, c.distinctiveIdentifier, c.persistentState, c.sessionTypes, [...new Set([...c.audioCapabilities, ...c.videoCapabilities].map(x => x.robustness))].sort()]); };
   let keys = null; // Promise of { access, keys, warm }, until the player takes them.
-  if (makeKeys && /\/watch\//.test(location.pathname)) {
+  function earlyKeys() {
+    if (!makeKeys || keys) return;
     let wanted;
     try { wanted = JSON.parse(localStorage.getItem('vibecast-drm')); } catch { /* As the player does it. */ }
     if (wanted?.system) {
@@ -40,12 +52,13 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       keys.catch(() => { keys = null; });
     }
   }
+  if (/\/watch\//.test(location.pathname)) earlyKeys();
   /** The first licence request on new keys takes the time, so one is made, with the episode's own header, and dropped. */
   function warmKeys(header) {
-    keys?.then(k => {
-      if (k.warm) return;
+    return keys?.then(k => {
+      if (k.warm) return k.warm;
       const s = k.keys.createSession();
-      k.warm = s.generateRequest('cenc', header).then(() => s.close()).catch(() => {});
+      return k.warm = s.generateRequest('cenc', header).then(() => s.close()).catch(() => {});
     }).catch(() => {});
   }
   if (makeKeys) MediaKeySystemAccess.prototype.createMediaKeys = async function () {
@@ -75,23 +88,28 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     // Asked for already on the way here, by prepare().
     if (given?.url !== url || Date.now() - given.when > 15000) given = null;
     const answer = given ? Promise.resolve(new Response(given.body, { headers: { 'content-type': 'application/json' } })) : realFetch(url, { headers: { ...auth, 'x-cr-tab-id': tab } });
+    ahead(id, url, auth, answer, given);
+  })();
+  /** Hands an answer that was asked for early to the page, and gets the list of pieces and the copy protection ready. Done when both are. */
+  function ahead(id, url, auth, answer, given) {
     early.set(url, answer);
-    answer.then(r => r.ok ? r.clone().json() : null).then(a => {
+    return answer.then(r => r.ok ? r.clone().json() : null).then(a => {
       if (!a?.token) return;
       // A stream that the page never takes would count as watched for minutes.
       setTimeout(() => { if (early.delete(url)) realFetch(`/playback/v1/token/${id}/${a.token}`, { method: 'DELETE', headers: auth }).catch(() => {}); }, 20000);
       // The list with the subtitles drawn into the picture, or the one without, as the player chose last time.
-      const chosen = a.hardSubs?.[localStorage.getItem('vibecast-hardsub')]?.url || a.url, list = {};
+      const chosen = listOf(a), list = {};
       if (!chosen) return;
       lists.set(new URL(chosen, location.href).href, list);
-      (given?.list && given.chosen === chosen ? Promise.resolve(given.list) : realFetch(chosen, { headers: auth }).then(r => r.ok ? r.text() : null)).then(x => {
+      return (given?.list && given.chosen === chosen ? Promise.resolve(given.list) : realFetch(chosen, { headers: auth }).then(r => r.ok ? r.text() : null)).then(x => {
         const h = x && header(x);
-        if (h) warmKeys(h);
+        const warm = h && warmKeys(h);
         // Handed over as a file of its own, which works because every piece in it has its full address.
         if (x && /<BaseURL>https:/.test(x) && !/<BaseURL>(?!https:)/.test(x)) list.file = URL.createObjectURL(new Blob([x], { type: 'application/dash+xml' }));
+        return warm;
       }).catch(() => {});
     }).catch(() => {});
-  })();
+  }
   /**
    * On the way to a film: asks for its stream and the list of its pieces here, while the picture zooms, and leaves them for its page.
    * That page can then make the copy protection ready as soon as it starts, which is what takes longest.
@@ -106,13 +124,13 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     if (!a?.token) return;
     const keep = more => { try { sessionStorage.setItem('vibecast-stream', JSON.stringify({ url, body, when: Date.now(), ...more })); } catch { /* Its page asks again. */ } };
     keep(); // The stream is the page's to end, even if the list is late.
-    const chosen = a.hardSubs?.[localStorage.getItem('vibecast-hardsub')]?.url || a.url;
+    const chosen = listOf(a);
     const list = chosen && await realFetch(chosen, { headers: auth }).then(r => r.ok ? r.text() : null).catch(() => null);
     if (list) keep({ chosen, list });
   }
   /** Remembers which list of pieces the player takes, so that the next film can ask for the same one early. */
   function learn() {
-    const kind = drawnIn();
+    const kind = !ownSubtitles(played) && drawnIn();
     if (kind) try { localStorage.setItem('vibecast-hardsub', kind); } catch { /* Then the one without. */ }
   }
   /** The language of the subtitles drawn into the picture that plays, "none" without, or null when not known. */
@@ -141,7 +159,8 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       const u = new URL(what?.url || what, location.href), film = u.pathname.match(/^\/playback\/v\d+\/(\w+)\/web\/\w+\/play$/)?.[1];
       if (film) {
         try { localStorage.setItem('vibecast-play', u.origin + u.pathname.replace(`/${film}/`, '/{id}/') + u.search); } catch { /* As above. */ }
-        answer.then(r => r.ok ? r.clone().json() : null).then(t => { if (t?.token) { stream = { film, token: t.token }; played = t; learn(); } }).catch(() => {});
+        answer.then(r => r.ok ? r.clone().json() : null).then(t => { if (t?.token) { stream = { film, token: t.token }; played = { ...t, film }; learn(); showSubtitles(); } }).catch(() => {});
+        return answer.then(bare);
       }
     } catch { /* Not an address. The page finds out by itself. */ }
     return answer;
@@ -220,10 +239,12 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   // ---- Language: Japanese or English, and subtitles on or off ----
   // Every dub is an episode of its own. The language last heard in a series is kept for it, and the one last chosen with the button for
   // series not yet watched. Subtitles are kept for each language, so that Japanese can have them and English not.
+  // An English dub has two kinds: the words that are spoken, and only what is written in the picture. Both count as subtitles in English.
   const store = 'vibecast-crunchyroll-language';
   const prefs = (() => { try { return JSON.parse(localStorage.getItem(store)) || {}; } catch { return {}; } })();
   prefs.series ||= {};
   prefs.subtitles ||= {};
+  prefs.kinds ||= {}; // For each language heard: "words", "signs" or "none".
   const save = () => { try { localStorage.setItem(store, JSON.stringify(prefs)); } catch { /* Forgotten next time. */ } };
   const tongue = l => ({ 'ja-JP': 'Japanese', 'en-US': 'English' })[l] || (l ? new Intl.DisplayNames(['en'], { type: 'language' }).of(l) : '');
   const audioOf = new Map(); // The language of each episode that a picture opens.
@@ -238,6 +259,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   async function readSubtitles() {
     const r = await realFetch('/accounts/v1/me/profile', { headers: await ready() });
     if (r.ok) subtitles = (await r.json()).preferred_content_subtitle_language || null;
+    if (subtitles && subtitles !== 'none' && subtitles !== prefs.language) { prefs.language = subtitles; save(); } // For when they are off there, and on here.
     return subtitles;
   }
   async function setSubtitles(want) {
@@ -265,22 +287,78 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       setTimeout(() => document.documentElement.removeAttribute('vibecast-picking'), 300);
     }
   }
+  // While another language loads, the picture is dark and the timeline stays where it was: { id, at, length, paused }.
+  let held = null, curtain = null, lifting;
+  function hold(id, v) {
+    held = { id, at: v?.currentTime || 0, length: v?.duration || NaN, paused: !!v?.paused };
+    curtain ||= Object.assign(document.createElement('div'), { id: 'vibecast-curtain' });
+    curtain.style.cssText = 'position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .16s; pointer-events: none; z-index: 2';
+    v?.parentElement?.append(curtain);
+    curtain.getBoundingClientRect();
+    curtain.style.opacity = '1';
+    clearTimeout(lifting);
+    lifting = setTimeout(release, 15000); // Whatever went wrong, the film is not kept in the dark.
+  }
+  function release() {
+    clearTimeout(lifting);
+    held = changing = null;
+    captions.refresh();
+    if (!curtain) return;
+    const c = curtain;
+    c.style.opacity = '0';
+    setTimeout(() => { if (!held) c.remove(); }, 300);
+  }
+  /** Goes to a place in the film. A far jump goes through the page's own player: it loads that part at once, where the video alone has it load all that lies between. */
+  function go(v, s) {
+    if (Math.abs(s - v.currentTime) > 15) {
+      try {
+        const root = document.querySelector('[data-testid="player-controls-root"]');
+        let part = root?.[Object.keys(root).find(k => k.startsWith('__reactFiber'))];
+        for (let i = 0; part && i < 30; part = part.return, i++)
+          for (let c = part.dependencies?.firstContext; c; c = c.next) {
+            const own = Object.values(c.memoizedValue?.viewModelContainer ?? {}).find(m => typeof m?._player?.seek === 'function')?._player;
+            if (own) { own.seek(s); return; }
+          }
+      } catch { /* The page is built differently now. */ }
+    }
+    v.currentTime = s;
+  }
+  /** The other version plays. It starts some seconds early, so it first goes to the right place, still in the dark. */
+  async function arrive(v) {
+    const h = held;
+    // The player also goes to its own place once more, so this looks until the film really runs from here.
+    for (let still = 0, sent = 0, end = performance.now() + 5000; still < 3 && performance.now() < end && held === h; await new Promise(r => setTimeout(r, 25))) {
+      const off = v.currentTime - h.at;
+      if (off < -0.4 || off > 1.5) { still = 0; if (!v.seeking && performance.now() - sent > 400) { sent = performance.now(); go(v, h.at); } } else if (!v.seeking && v.readyState > 2) still++;
+    }
+    if (held !== h) return;
+    if (h.paused) v.pause();
+    release();
+  }
+
   let changing = null; // The language being changed to, until it plays.
-  /** Changes to the other version of this episode, at the same place, with the subtitles kept for that language. */
+  /** Changes to the other version of this episode, at the same place. This one plays on until the other is ready to take over. */
   async function speak(to, { say }) {
-    const o = await now(), m = o?.episode_metadata, v = m?.versions?.find(v => v.audio_locale === to), f = film();
+    const o = await now(), m = o?.episode_metadata, v = m?.versions?.find(v => v.audio_locale === to);
     if (!v) { say(`This episode has no ${tongue(to)} version`); return; }
     changing = to;
-    setTimeout(() => { if (changing === to) changing = null; }, 15000);
-    const at = Math.floor(f?.currentTime || 0), headers = { ...await ready(), 'content-type': 'application/json' };
-    // The player starts the other version where the account says it was left, so that is said first.
-    await Promise.race([Promise.all([
-      at > 5 && realFetch(`/content/v2/${pass.account}/playheads`, { method: 'POST', headers, body: JSON.stringify({ content_id: v.guid, playhead: at }) }).catch(() => {}),
-      setSubtitles(prefs.subtitles[to]).catch(() => {}),
-    ]), new Promise(r => setTimeout(r, 1500))]);
-    try { sessionStorage.setItem('vibecast-at', JSON.stringify({ id: v.guid, at, when: Date.now() })); } catch { /* It starts where the account says. */ }
+    if (simple()) await Promise.race([getReady(v.guid).catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
+    const f = film();
+    hold(v.guid, f);
+    await new Promise(r => setTimeout(r, 160));
+    if (f && !f.ended) held.at = f.currentTime;
+    if (!simple()) await setSubtitles(prefs.subtitles[to]).catch(() => {});
+    try { sessionStorage.setItem('vibecast-at', JSON.stringify({ id: v.guid, at: held.at, when: Date.now() })); } catch { /* It starts where the account says. */ }
     const chosen = await inMenu(audio => { const item = audio?.find(i => i.getAttribute('aria-label') === tongue(to)); item?.click(); return !!item; });
     if (!chosen) location.assign('/watch/' + v.guid);
+  }
+  /** Asks for the stream, the list of its pieces and the copy protection of another version, as at the start of a film. */
+  async function getReady(id) {
+    const tab = JSON.parse(sessionStorage.getItem('cx-tab-id')), play = localStorage.getItem('vibecast-play');
+    if (!tab || !play) return;
+    const url = new URL(play.replace('{id}', id), location.href).href, auth = await ready();
+    earlyKeys();
+    await ahead(id, url, auth, realFetch(url, { headers: { ...auth, 'x-cr-tab-id': tab } }));
   }
   async function changeAudio(tools) {
     if (changing) return;
@@ -290,15 +368,56 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       if (m.versions?.some(v => v.audio_locale === to)) { prefs.series[m.series_id] = prefs.audio = to; save(); }
       tools.say(`Changing to ${tongue(to)}`);
       await speak(to, tools);
-    } catch (e) { console.warn('VibeCast', e); tools.say('The language did not change'); changing = null; }
+    } catch (e) { console.warn('VibeCast', e); tools.say('The language did not change'); release(); }
   }
-  async function changeSubtitles({ say }) {
+
+  // ---- Subtitles drawn here ----
+
+  const captions = vibecastCaptions({ film: () => held ? null : film() });
+  /** What this film has, in the language of the profile: { words, signs }, each a list of files, or null. */
+  function kindsOf(a) {
+    const { signs, words } = filesOf(a), own = subtitles && !/^(none|on)$/.test(subtitles) ? subtitles : prefs.language || navigator.language || 'en-US';
+    const has = l => signs[l]?.url || words[l]?.url, all = [...Object.keys(signs), ...Object.keys(words)].filter(has);
+    const l = [own, all.find(x => x.split('-')[0] === own.split('-')[0]), 'en-US', all[0]].find(x => x && has(x));
+    if (!l) return { words: null, signs: null };
+    const file = f => f?.url ? [f] : [];
+    // A dub in the same language has its words in the captions. Its "subtitles" are only what is written in the picture.
+    if (a.audioLocale?.split('-')[0] === l.split('-')[0]) return { words: words[l]?.url ? [...file(signs[l]), words[l]] : null, signs: signs[l]?.url ? [signs[l]] : null };
+    return { words: signs[l]?.url ? [signs[l]] : file(words[l]), signs: null };
+  }
+  /** The kind wanted for the language heard. Without a choice here yet, what was chosen before, and then what the profile says. */
+  function kindNow(a = played) {
+    const has = kindsOf(a), before = prefs.subtitles[a?.audioLocale] || subtitles, want = prefs.kinds[a?.audioLocale] || (before === 'none' ? 'none' : 'words');
+    return has[want] ? want : want === 'words' && has.signs ? 'signs' : 'none';
+  }
+  const kindWords = () => { const has = kindsOf(played); return !has.words && !has.signs ? 'No subtitles' : { words: 'Subtitles on', signs: has.words ? 'Signs only' : 'Subtitles for signs', none: 'Subtitles off' }[kindNow()]; };
+  async function showSubtitles() {
+    const a = played;
+    if (!ownSubtitles(a)) { captions.show([]).catch(() => {}); return; }
+    if (subtitles === undefined) await Promise.race([readSubtitles().catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
+    if (a !== played) return;
+    const has = kindsOf(a);
+    captions.prepare([...has.words || [], ...has.signs || []]); // So that a change shows at once.
+    await captions.show(has[kindNow(a)] || []).catch(e => console.warn('VibeCast', e));
+  }
+  async function nextKind({ say }) {
+    const has = kindsOf(played), all = ['words', 'signs', 'none'].filter(k => k === 'none' || has[k]);
+    if (all.length < 2) { say('This episode has no subtitles'); return; }
+    const to = all[(all.indexOf(kindNow()) + 1) % all.length];
+    prefs.kinds[played.audioLocale] = to;
+    save();
+    try { await captions.show(has[to] || []); } catch (e) { console.warn('VibeCast', e); say('Subtitles did not load'); return; }
+    say({ words: 'Subtitles on', signs: has.words ? 'Only signs and titles' : 'This version only has subtitles for signs and titles', none: 'Subtitles off' }[to]);
+  }
+
+  async function changeSubtitles(tools) {
+    if (ownSubtitles(played)) { if (!held) await nextKind(tools); return; }
+    const { say } = tools;
     try {
       const audio = (await now())?.episode_metadata?.audio_locale;
       const done = await inMenu((_, all = []) => {
         const none = all.find(i => i.getAttribute('aria-label') === 'None') || all.at(-1), on = all.find(i => i.getAttribute('aria-checked') === 'true');
         if (on && on !== none) { none.click(); return 'off'; }
-        // Plain subtitles rather than captions that also describe sounds, when there are both.
         const pick = all.find(i => i !== none && !/\[CC\]/.test(i.getAttribute('aria-label'))) || all.find(i => i !== none);
         pick?.click();
         return pick ? 'on' : 'missing';
@@ -313,7 +432,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   }
   const audioWords = () => { const l = known?.id === watched() && known.episode_metadata?.audio_locale; return changing ? `${tongue(changing)}…` : l ? tongue(l) : 'Audio'; };
   // The player can draw subtitles into the picture even when the profile asks for none, as it does for a dub.
-  const subtitleWords = () => { const d = drawnIn(); return d && d !== 'none' ? 'Subtitles on' : subtitles == null ? 'Subtitles' : subtitles === 'none' ? 'Subtitles off' : 'Subtitles on'; };
+  const subtitleWords = () => { if (ownSubtitles(played)) return kindWords(); const d = drawnIn(); return d && d !== 'none' ? 'Subtitles on' : subtitles == null ? 'Subtitles' : subtitles === 'none' ? 'Subtitles off' : 'Subtitles on'; };
 
   function episode(o, named = true, more = {}, exact = false) {
     const m = o.episode_metadata || o, n = m.episode || m.episode_number, minutes = Math.round(m.duration_ms / 60000);
@@ -338,7 +457,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   const going = () => mine('discover/{account}/history', { n: 20 }), watchlist = () => mine('discover/{account}/watchlist', { n: 100, order: 'desc' });
 
   const genres = [['Action', 'action'], ['Fantasy', 'fantasy'], ['Comedy', 'comedy'], ['Romance', 'romance'], ['Adventure', 'adventure'], ['Drama', 'drama'], ['Sci-fi', 'sci-fi'], ['Slice of life', 'slice of life'], ['Sports', 'sports'], ['Supernatural', 'supernatural'], ['Thriller', 'thriller']];
-  const film = () => [...document.querySelectorAll('video')].find(v => v.readyState > 0) || null;
+  const film = () => { const all = [...document.querySelectorAll('video')]; return all.find(v => v.readyState > 0) || (held && all[0]) || null; };
   const watched = () => location.pathname.match(/\/watch\/(\w+)/)?.[1];
   let known = null; // The episode on screen.
   async function now() {
@@ -349,19 +468,24 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
 
   // Each new episode on this page: a version changed to goes on where the other one was, and one that the site opened by itself, such as
   // the next episode, is changed to the language of the series if it has another.
-  let heard = null, opened = watched();
+  let heard = null, versions = [], opened = watched();
   document.addEventListener('playing', async e => {
     const id = watched();
-    if (e.target.tagName !== 'VIDEO' || !id || id === heard) return;
+    if (e.target.tagName !== 'VIDEO' || !id) return;
+    if (held?.id === id && !held.arrived) { held.arrived = true; arrive(e.target); }
+    if (id === heard) return;
+    const same = versions.includes(id); // Another version of the episode before it, so somebody chose it.
     heard = id;
+    versions = [];
     try {
       const at = JSON.parse(sessionStorage.getItem('vibecast-at'));
-      if (at?.id === id) { sessionStorage.removeItem('vibecast-at'); if (Date.now() - at.when < 30000 && Math.abs(e.target.currentTime - at.at) > 5) e.target.currentTime = at.at; }
+      if (at?.id === id) { sessionStorage.removeItem('vibecast-at'); if (!held && Date.now() - at.when < 30000 && Math.abs(e.target.currentTime - at.at) > 1) e.target.currentTime = at.at; }
       const m = (await now())?.episode_metadata;
       if (!m || watched() !== id) return;
-      if (changing === m.audio_locale) changing = null;
+      versions = (m.versions || []).map(v => v.guid);
+      if (changing === m.audio_locale && !held) changing = null;
       const want = prefs.series[m.series_id];
-      if (id !== opened && want && want !== m.audio_locale && !changing && m.versions?.some(v => v.audio_locale === want)) { speak(want, { say: () => {} }); return; }
+      if (id !== opened && !same && want && want !== m.audio_locale && !changing && m.versions?.some(v => v.audio_locale === want)) { speak(want, { say: () => {} }).catch(x => { console.warn('VibeCast', x); release(); }); return; }
       prefs.series[m.series_id] = m.audio_locale;
       save();
     } catch (x) { console.warn('VibeCast', x); }
@@ -468,7 +592,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     leadIn: 0, // go() waits for the zoom itself, while it asks for the stream. The picture stays while the player starts.
     async go(url) {
       // Subtitles as they were last time with this language, which the player reads from the profile as it starts.
-      const want = prefs.subtitles[audioOf.get(url.match(/\/watch\/(\w+)/)?.[1])];
+      const want = simple() ? null : prefs.subtitles[audioOf.get(url.match(/\/watch\/(\w+)/)?.[1])];
       // The film's page asks for its stream early only with a sign-in that still holds, which runs out after five minutes on this screen.
       const fresh = pass && again && pass.until < Date.now() + 20000 && renew().catch(() => {});
       const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -478,9 +602,19 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       location.assign(url);
     },
     film,
+    // Its player's own buttons and line stay out of sight, so there is one look, whatever brought them up. Skip buttons and messages stay.
+    ownBar: '[data-testid="top-controls-autohide"], [data-testid="bottom-controls-autohide"], [data-testid="top-gradient-background"]',
+    bar: up => captions.raise(up),
+    seek: {
+      at: () => held ? held.at : film()?.currentTime,
+      length: () => { const v = film(); return held ? held.length : v && Number.isFinite(v.duration) ? v.duration : NaN; },
+      to: s => { if (held) held.at = s; else { const v = film(); if (v) go(v, s); } },
+    },
+    holding: () => !!held,
+    paused: () => held ? held.paused : !!film()?.paused,
+    toggle() { if (held) held.paused = !held.paused; else window.__vibecast?.toggle(); },
     /** The page asks for a sign-in or a subscription instead of playing, or says why it can't, such as too many streams at once. */
     isFilm: path => /\/watch\//.test(path),
-    restart() { const v = film(); if (v) v.currentTime = 0; },
     blocked: () => /\/(login|register|premium)/.test(location.pathname) || !!document.querySelector('[data-testid="error-overlay"]') || (document.readyState === 'complete' && !document.querySelector('video') && !!document.querySelector('[data-t="upsell-btn"], [data-t="player-upsell"], [class*="upsell-overlay"]')),
     about: () => { const e = known?.id === watched() && episode(known); now().catch(() => {}); return { title: e ? e.title : document.title.replace(/ - Watch on Crunchyroll$/, ''), by: e ? e.about : '' }; },
     buttons: tools => [['subtitles', subtitleWords, () => changeSubtitles(tools)], ['audio', audioWords, () => changeAudio(tools)], ['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)]],

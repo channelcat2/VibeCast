@@ -157,6 +157,7 @@ function vibecastScreen(service) {
     html[vibecast-banner] body * { visibility: hidden !important }
     ${service.banner?.looks || ''}
     ${seeker?.hides ? `html[vibecast-seek] :is(${seeker.hides}) { opacity: 0 !important }` : ''}
+    ${service.ownBar ? `html[vibecast-simple] :is(${service.ownBar}) { opacity: 0 !important; pointer-events: none !important }` : ''}
     html[vibecast-simple] { scrollbar-width: none !important }
     html[vibecast-side] video { transform-origin: 0 0 !important; transition: transform .35s cubic-bezier(.2, .8, .2, 1) !important; transform: var(--vibecast-film) !important }
   `);
@@ -737,6 +738,7 @@ function vibecastScreen(service) {
     .name, .by { transition: opacity .15s }
     .bar:has(.spot.in) :is(.name, .by) { opacity: 0 }
     .timeline { position: relative; height: 44px; margin-top: 8px }
+    .bar.in.own .timeline { pointer-events: auto; cursor: pointer }
     .timeline.none { visibility: hidden }
     .rest, .done { position: absolute; top: 19px; height: 6px; border-radius: 3px }
     .rest { left: 0; right: 0; background: #ffffff38 }
@@ -793,6 +795,8 @@ function vibecastScreen(service) {
   const panelName = el('div', 'name2'), list = el('div', 'list'), body = el('div', 'body', list), panel = el('div', 'panel', panelName, body), toast = el('div', 'toast');
   pane.append(bar, panel, toast);
 
+  bar.classList.toggle('own', !!service.ownBar);
+
   // '' is only the film. "line" shows the bar while Left and Right move through the film, "bar" moves among its buttons, "panel" is beside the film.
   let mode = '', pick = 0, until = 0, ticker = 0, buttons = [], entries = [], chosen = 0, scroll = 0, leavePanel, toastTimer, lowering, shift = [0, 0], lineFrom = -1;
   // Where the film is, also for services whose players are not moved from here: the line then only shows the place.
@@ -803,6 +807,7 @@ function vibecastScreen(service) {
   const isPaused = () => service.paused?.() ?? !!service.film()?.paused;
   const filmOn = () => {
     const v = enabled && !isOver() && !service.isHome(location.pathname) && service.film();
+    if (enabled && !isOver() && service.holding?.()) return v || true; // Another version of the film takes its place, and the bar stays meanwhile.
     if (!v) return null;
     const r = v.getBoundingClientRect();
     return mode === 'panel' || r.width * r.height > innerWidth * innerHeight * .7 ? v : null;
@@ -839,6 +844,7 @@ function vibecastScreen(service) {
       // A label can be a function, for a button that says what is on now, such as the language.
       const tip = el('div', 'tip', typeof label === 'function' ? label() : label), b = { id, label, run, tip, e: el('div', 'button ' + cls, icon(icons[id]), tip) };
       b.e.onclick = () => { pick = buttons.indexOf(b); showWatch('bar'); run(); };
+      b.e.onpointermove = m => { if (service.ownBar && (m.movementX || m.movementY)) { pick = buttons.indexOf(b); showWatch('bar', 4000); } };
       return b;
     });
     underBar.replaceChildren(...buttons.map(b => b.e), time);
@@ -855,7 +861,7 @@ function vibecastScreen(service) {
   }
   function showWatch(what, ms = 8000) {
     if (what !== 'panel' && mode === 'panel') { leavePanel?.(); leavePanel = null; entries = []; }
-    if (!mode) { build(); pick = clamp(pick, 0, buttons.length - 1); lift(); }
+    if (!mode) { build(); pick = clamp(pick, -1, buttons.length - 1); lift(); }
     until = performance.now() + ms;
     mode = what;
     ticker ||= setInterval(tick, 250);
@@ -864,7 +870,7 @@ function vibecastScreen(service) {
   }
   function tick() {
     if (!filmOn()) { leaveFilm(); return; }
-    if (mode !== 'panel' && target === null && performance.now() > until && !isPaused()) { leaveFilm(); return; }
+    if (mode !== 'panel' && target === null && !dragging && performance.now() > until && !isPaused()) { leaveFilm(); return; }
     if (mode === 'line' || mode === 'bar') { bar.style.setProperty('--glide', '250ms'); tell(); }
   }
   function leaveFilm() {
@@ -874,6 +880,8 @@ function vibecastScreen(service) {
     if (!mode) return;
     mode = '';
     lineFrom = -1;
+    if (dragging) target = null;
+    dragging = pointed = false;
     clearInterval(ticker);
     ticker = 0;
     spot.classList.remove('in');
@@ -886,6 +894,7 @@ function vibecastScreen(service) {
     bar.classList.toggle('in', barOn);
     bar.classList.toggle('line-on', mode === 'line');
     panel.classList.toggle('in', mode === 'panel');
+    service.bar?.(barOn ? 310 : 0);
     buttons.forEach((b, i) => b.e.classList.toggle('on', mode === 'bar' && i === pick));
     if (barOn) tell();
     const v = service.film();
@@ -908,8 +917,10 @@ function vibecastScreen(service) {
     entries = Array.isArray(what) ? what : [];
     chosen = Math.max(0, entries.findIndex(e => e.on));
     scroll = 0;
-    if (entries.length) list.replaceChildren(...entries.map(e => e.e = el('div', 'entry', el('span', '', e.title, ...(e.about ? [el('small', '', e.about)] : [])), ...(e.on ? [el('em', '', '✓')] : []))));
-    else list.replaceChildren(typeof what === 'string' ? el('div', 'text', what) : Array.isArray(what) ? el('div', 'text', 'Nothing here.') : what);
+    if (entries.length) {
+      list.replaceChildren(...entries.map(e => e.e = el('div', 'entry', el('span', '', e.title, ...(e.about ? [el('small', '', e.about)] : [])), ...(e.on ? [el('em', '', '✓')] : []))));
+      entries.forEach((e, i) => { e.e.onclick = () => { chosen = i; markEntry(); e.run?.(); }; });
+    } else list.replaceChildren(typeof what === 'string' ? el('div', 'text', what) : Array.isArray(what) ? el('div', 'text', 'Nothing here.') : what);
     paintWatch();
     markEntry();
   }
@@ -961,7 +972,8 @@ function vibecastScreen(service) {
 
   // A site's own Left and Right fetch the picture again at every press, so holding one crawls. Here the first press goes at once,
   // the ones that follow quickly only move the timeline, in larger steps the longer they go on, and the film goes there once at the end.
-  let target = null, sentTo = null, seekSteps = 0, lastPress = 0, seekSettle, seekBare, snap = true, lineWidth = 0;
+  // "pointed" while a mouse is on the timeline.
+  let dragging = false, pointed = false, target = null, sentTo = null, seekSteps = 0, lastPress = 0, seekSettle, seekBare, snap = true, lineWidth = 0;
   /** The player shows its own controls after each jump. They stay out of sight while this bar is up, and until they have gone again. */
   function bare(on) {
     clearTimeout(seekBare);
@@ -988,7 +1000,7 @@ function vibecastScreen(service) {
     clearTimeout(seekSettle);
     seekSettle = setTimeout(() => {
       if (target !== sentTo) seeker.to(sentTo = target);
-      seekSettle = setTimeout(() => { target = null; spot.classList.remove('in'); if (mode) tell(); }, 700);
+      seekSettle = setTimeout(() => { target = null; if (!pointed) spot.classList.remove('in'); if (mode) tell(); }, 700);
     }, 350);
     // The buttons keep their choice while one of them moves the film.
     if (mode === 'bar') showWatch('bar'); else showWatch('line', mode === 'line' ? 8000 : 4000);
@@ -998,7 +1010,7 @@ function vibecastScreen(service) {
     const long = timeline?.length() || 0, now = timeline?.at() || 0, at = target ?? now, live = !!service.live?.();
     line.classList.toggle('none', !(long > 0));
     if (long > 0) {
-      const share = clamp(at / long, 0, 1), width = line.clientWidth, jump = snap || width !== lineWidth;
+      const share = clamp(at / long, 0, 1), width = line.clientWidth, jump = snap || dragging || width !== lineWidth;
       lineWidth = width;
       snap = false;
       if (jump) bar.classList.add('jump');
@@ -1051,12 +1063,41 @@ function vibecastScreen(service) {
     }
     if (isPaused()) togglePlay();
   }
+  if (service.ownBar) {
+    // The player's own controls never show, so a mouse, a click on the film and the media buttons all bring this bar instead.
+    const placeOf = e => { const r = line.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * seeker.length(); };
+    addEventListener('pointermove', e => {
+      if (!e.isTrusted || (!e.movementX && !e.movementY) || mode === 'panel' || !filmOn() || service.blocked?.()) return;
+      const path = e.composedPath();
+      if (mode !== 'bar' || !path.some(p => p.classList?.contains('button'))) pick = -1; // It shows the buttons without choosing one.
+      pointed = dragging || (path.includes(line) && canSeek());
+      if (dragging) target = placeOf(e);
+      if (!path.some(p => p.classList?.contains('button'))) showWatch('bar', pointed ? 10000 : 3000);
+      if (pointed) paintSpot(placeOf(e)); else if (target === null) spot.classList.remove('in');
+    }, { capture: true, passive: true });
+    line.onpointerdown = e => {
+      if (e.button || !canSeek()) return;
+      e.preventDefault();
+      line.setPointerCapture(e.pointerId);
+      clearTimeout(seekSettle);
+      dragging = pointed = true;
+      target = placeOf(e);
+      showWatch('bar', 10000);
+      paintSpot(target);
+    };
+    line.onpointerup = e => { if (!dragging) return; dragging = false; target = null; seekTo(placeOf(e)); };
+    line.onlostpointercapture = () => { if (dragging) { dragging = pointed = false; target = null; spot.classList.remove('in'); tell(); } };
+    body.addEventListener('wheel', e => { e.preventDefault(); scroll = clamp(scroll + e.deltaY, 0, Math.max(0, list.offsetHeight - body.clientHeight)); set(list, 'transform', `translateY(${-Math.round(scroll)}px)`); }, { passive: false });
+    const main = e => target === null && !service.holding?.() && e.target === service.film() && e.target.currentTime > 0 && !!filmOn();
+    addEventListener('pause', e => { if (main(e) && !e.target.ended) { if (mode === '') showWatch('line'); else tell(); } }, true);
+    addEventListener('play', e => { if (main(e)) { if (mode === 'line') showWatch('line', 1500); else if (mode) tell(); } }, true);
+  }
   // A mouse brings the player's own controls, so they are let through again.
   addEventListener('pointermove', e => { if (e.isTrusted && (e.movementX || e.movementY) && !mode) bare(false); }, { capture: true, passive: true });
 
   /** True when the key was for the bar or the panel. Everything else stays with the player. */
   function watchKey(e) {
-    if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || !arrows.test(e.key)) return false;
+    if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || !(arrows.test(e.key) || (service.ownBar && e.key === ' '))) return false;
     const along = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0, across = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
     if (mode === 'panel') {
       if (e.key === 'Enter') { if (!e.repeat) { const c = entries[chosen]; if (c) c.run?.(); else togglePlay(); } }
@@ -1066,11 +1107,16 @@ function vibecastScreen(service) {
       return true;
     }
     if (!filmOn() || service.blocked?.()) { leaveFilm(); return false; }
+    if (service.ownBar && (e.key === ' ' || (e.key === 'Enter' && !(mode === 'bar' && pick >= 0)))) { // OK is for a skip button that is offered, unless one of the bar's own is chosen.
+      if (!e.repeat && !(e.key === 'Enter' && window.__vibecast?.skip())) togglePlay();
+      return true;
+    }
     if (mode === 'bar') {
       if (e.key === 'Enter') { if (!e.repeat) { showWatch('bar'); buttons[pick]?.run(); } }
       else if (along < 0) { if (!e.repeat) { lineFrom = pick; showWatch('line'); } } // Up from the buttons goes to the timeline.
+      else if (along > 0 && pick < 0) { pick = 0; showWatch('bar'); } // A mouse brought the bar.
       else if (along > 0) { if (!e.repeat) leaveFilm(); }
-      else { pick = clamp(pick + across, 0, buttons.length - 1); showWatch('bar'); }
+      else { pick = clamp(Math.max(pick, across > 0 ? -1 : 0) + across, 0, buttons.length - 1); showWatch('bar'); }
       return true;
     }
     if (across) { if (!canSeek()) return !!mode; seekBy(across); return true; }
@@ -1107,6 +1153,7 @@ function vibecastScreen(service) {
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     enable(on) { enabled = on; document.documentElement.toggleAttribute('vibecast-simple', on); if (on) appear(); else { leaveFilm(); hide(); } },
     get open() { return open; },
+    get enabled() { return enabled; },
     get covering() { return covering; },
     /** False when the browser's own way back is right. */
     leave() {
