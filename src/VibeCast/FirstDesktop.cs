@@ -14,7 +14,20 @@ internal static class FirstDesktop
 {
     /// <summary>VIBECAST_DESKTOP=current leaves the window on the desktop in use, for a check somebody wants to watch.</summary>
     private static readonly bool Wanted = Environment.GetEnvironmentVariable("VIBECAST_WINDOW") is { Length: > 0 }
-        && Environment.GetEnvironmentVariable("VIBECAST_DESKTOP") != "current";
+        && Environment.GetEnvironmentVariable("VIBECAST_DESKTOP") != "current" && !Unseen;
+
+    /// <summary>
+    /// Started by tools/unseen.ps1 on a desktop of its own that is never shown. It has a keyboard focus of its own, apart from
+    /// everybody's, so a check may activate the window there and see where keys go.
+    /// </summary>
+    public static bool Unseen
+    {
+        get
+        {
+            var name = new char[80];
+            return GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), 2, name, 160, out _) && new string(name).TrimEnd('\0') == "VibeCastUnseen";
+        }
+    }
 
     /// <summary>Hides a window that is about to be shown. Windows can only move it to another desktop once it is up.</summary>
     public static void Prepare(IntPtr window)
@@ -46,7 +59,7 @@ internal static class FirstDesktop
     /// <summary>Moves the window, now that it is up, and lets it be seen there. Windows it owns follow it. Says what came of it.</summary>
     public static string Settle(IntPtr window)
     {
-        if (!Wanted) return "desktop: the one in use";
+        if (!Wanted) return Unseen ? "desktop: its own, unseen" : "desktop: the one in use";
         try
         {
             var manager = (IVirtualDesktopManager)new VirtualDesktopManager();
@@ -104,6 +117,8 @@ internal static class FirstDesktop
     [DllImport("user32")] private static extern IntPtr SetWindowsHookExW(int kind, HookProc proc, IntPtr module, uint thread);
     [DllImport("user32")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr w, IntPtr l);
     [DllImport("kernel32")] private static extern uint GetCurrentThreadId();
+    [DllImport("user32")] private static extern IntPtr GetThreadDesktop(uint thread);
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern bool GetUserObjectInformationW(IntPtr what, int kind, [Out] char[] name, int bytes, out int needed);
     [DllImport("dwmapi")] private static extern int DwmSetWindowAttribute(IntPtr window, int what, ref int value, int size);
     [DllImport("user32")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int cx, int cy, uint flags);
 }

@@ -200,6 +200,7 @@ public sealed class MainWindow : Window, IShell
         InHand.Changed += () => { if (InHand.With is Hand.Remote or Hand.Keyboard) (Settings.RemoteLast, Settings.RemoteHolds) = (InHand.With == Hand.Remote, InHand.Holds); }; // Saved when VibeCast ends.
         _padHints = new PadHints(this);
         _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) { InHand.Take(Hand.Remote); Dispatch(key); } });
+        _web.FocusTaken += TakeKeys;
         _web.KeyboardWanted += (label, kind) => { if (_escape.IsOpen || _home.Covering) return; Keyboard.Focus(this); _keyboard.Open(label, kind, Settings.Unprotect(Settings.ProtectedEmail)); };
         _web.EmailUsed += email => { Settings.ProtectedEmail = Settings.Protect(email); Settings.Save(); };
         _web.BackAtStart += () =>
@@ -248,7 +249,7 @@ public sealed class MainWindow : Window, IShell
             _opening.Visibility = Visibility.Visible;
             _opening.Prepare();
         };
-        Activated += (_, _) => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen) _web.FocusPage(); else Keyboard.Focus(this); };
+        Activated += (_, _) => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen) _web.FocusPage(); else { Keyboard.Focus(this); Dispatcher.BeginInvoke(TakeKeys); } }; // Windows only now gives the keyboard back to whatever had it last.
         Loaded += (_, _) =>
         {
             _ = Hdr.Off(); // Left on only if the last run was cut short.
@@ -766,6 +767,7 @@ public sealed class MainWindow : Window, IShell
         {
             _web.Leave();
             moved = _home.Cover(app, title is not null);
+            TakeKeys(); // Back must work while it loads.
         }
         // The screen and the sound switch over while the card grows.
         if (!app.HasHdr) _ = Hdr.Off();
@@ -906,10 +908,19 @@ public sealed class MainWindow : Window, IShell
         await Task.Delay(1200); // After the apps have risen into place, which it would hold up.
         await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         if (!_atHome || _closing || _playback.Active || _home.Covering) return;
-        var had = Keyboard.FocusedElement;
         await _web.Prepare();
-        // The remote must go on moving through the home page, not into the empty browser.
-        if (Keyboard.FocusedElement is Microsoft.Web.WebView2.Wpf.WebView2 && _atHome && !_home.Covering) Keyboard.Focus(had as IInputElement ?? this);
+        TakeKeys(); // They must go on moving through VibeCast, not into the empty browser.
+    }
+
+    /// <summary>
+    /// Takes the keyboard back from a browser that has it although no page is in front. A page that was left while VibeCast was in the
+    /// background keeps it, and Windows gives it back to that page later. WPF knows nothing of a browser's focus, so Windows is asked.
+    /// </summary>
+    private void TakeKeys()
+    {
+        if (_closing || !IsActive || _web.MayFocus() || GetFocus() == Handle) return;
+        SetFocus(Handle);
+        Keyboard.Focus(this);
     }
 
     private void ShowPlex()
@@ -1998,6 +2009,9 @@ public sealed class MainWindow : Window, IShell
     /// <summary>Windows has turned the display off, or it never came on after the PC woke.</summary>
     public bool ScreenOff { get; private set; }
     [DllImport("user32")] private static extern nint RegisterPowerSettingNotification(nint window, ref Guid setting, uint flags);
+
+    [DllImport("user32")] private static extern nint GetFocus();
+    [DllImport("user32")] private static extern nint SetFocus(nint window);
 
     private struct Box { public int L, T, R, B; }
     [DllImport("user32")] private static extern bool GetWindowRect(nint hwnd, out Box r);

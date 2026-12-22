@@ -109,6 +109,30 @@ internal static class Dev
                         w.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(w)!, 0, Enum.Parse<System.Windows.Input.Key>(arg)) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
                         await Task.Delay(120);
                         break;
+                    case "focus": // Which window hears the keyboard, and what WPF makes of it. Only means something with tools/unseen.ps1.
+                        if (arg == "window" && FirstDesktop.Unseen) { SetActiveWindow(new WindowInteropHelper(w).Handle); await Task.Delay(300); }
+                        if (arg == "away" && FirstDesktop.Unseen) // Another window is in front, until focus:window.
+                        {
+                            _other ??= new Window { Width = 200, Height = 100, ShowActivated = false };
+                            _other.Show();
+                            SetActiveWindow(new WindowInteropHelper(_other).Handle);
+                            await Task.Delay(300);
+                        }
+                        if (arg == "watch") // Says so from now on whenever it changes.
+                        {
+                            var (heard, began) = ("", Stopwatch.StartNew());
+                            _watch = new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(15), System.Windows.Threading.DispatcherPriority.Send, (_, _) =>
+                            {
+                                if (Hears(w) is var now && now != heard) Out($"{began.ElapsedMilliseconds} ms: {heard = now}");
+                            }, w.Dispatcher);
+                        }
+                        else Out(Hears(w));
+                        break;
+                    case "hit": // hit:27 is the key Right, given to whatever window hears the keyboard, as Windows does.
+                        PostMessageW(GetFocus(), 0x100, Convert.ToInt32(arg, 16), 1 | (1 << 24));
+                        PostMessageW(GetFocus(), 0x101, Convert.ToInt32(arg, 16), unchecked((nint)0xC1000001));
+                        await Task.Delay(150);
+                        break;
                     case "write": // write:du goes in as the text that a real keyboard gives. "_" is a space.
                         foreach (var c in arg)
                         {
@@ -412,7 +436,7 @@ internal static class Dev
                     case "trying": Out(w.Trying.Describe()); break;
                     case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
                     case "digits": foreach (var c in arg.Replace("+", "")) { w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
-                    case "quit": w.Close(); return;
+                    case "quit": _other?.Close(); w.Close(); return;
                     default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;
                 }
             }
@@ -574,6 +598,17 @@ internal static class Dev
     private struct LastInput { public uint Size, Time; }
     [DllImport("user32")] private static extern bool GetLastInputInfo(ref LastInput i);
     [DllImport("user32")] private static extern nint GetForegroundWindow();
+    [DllImport("user32")] private static extern nint GetFocus();
+    private static System.Windows.Threading.DispatcherTimer? _watch;
+    private static Window? _other;
+
+    private static string Hears(MainWindow w)
+    {
+        var (window, name) = (GetFocus(), new System.Text.StringBuilder(80));
+        GetClassNameW(window, name, 80);
+        return $"focus {(window == new WindowInteropHelper(w).Handle ? "VibeCast" : $"{name} {(IsWindowVisible(window) ? "shown" : "HIDDEN")}")}, wpf {System.Windows.Input.Keyboard.FocusedElement?.GetType().Name ?? "none"}, web {w.Web.App?.Id ?? "none"}";
+    }
+    [DllImport("user32")] private static extern nint SetActiveWindow(nint h);
     [DllImport("user32")] private static extern void keybd_event(byte vk, byte scan, uint flags, nint extra);
     [DllImport("user32")] private static extern nint SendMessageW(nint h, uint msg, nint w, nint l);
     [DllImport("user32")] private static extern nint GetDC(nint h);

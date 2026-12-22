@@ -166,11 +166,21 @@ public sealed class WebHost : Grid
     /// </summary>
     private WebView2? _spare;
 
+    private WebView2 NewView()
+    {
+        var view = new WebView2 { DefaultBackgroundColor = Blank };
+        view.GotFocus += (_, _) => Dispatcher.BeginInvoke(() => { if (!MayFocus()) FocusTaken?.Invoke(); });
+        return view;
+    }
+
+    /// <summary>A browser took the keyboard although no page may have it now. Its keys would go nowhere.</summary>
+    public event Action? FocusTaken;
+
     /// <summary>Starts a browser ahead, while nothing else is going on, unless every service has its own already.</summary>
     public async Task Prepare()
     {
         if (_spare is not null || App is not null || WebApp.All.All(a => _views.ContainsKey(a.Id)) || Parent is not FrameworkElement { ActualWidth: > 0 }) return;
-        var view = _spare = new WebView2 { DefaultBackgroundColor = Blank };
+        var view = _spare = NewView();
         Children.Add(view);
         if (Visibility != Visibility.Visible)
         {
@@ -357,7 +367,7 @@ public sealed class WebHost : Grid
             FocusPage();
             return;
         }
-        var view = _spare ?? new WebView2 { DefaultBackgroundColor = Blank };
+        var view = _spare ?? NewView();
         if (view == _spare)
         {
             _spare = null;
@@ -615,8 +625,8 @@ public sealed class WebHost : Grid
             _waiting = true;
             while (EscapeDown) await Task.Delay(15);
             _waiting = false;
-            if (!MayFocus()) return;
         }
+        if (!MayFocus()) return; // A menu may have opened over it while it was loading.
         if (View is { CoreWebView2: not null } v && Window.GetWindow(this) is { IsActive: true }) v.Focus();
     }
 
