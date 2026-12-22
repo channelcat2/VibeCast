@@ -87,7 +87,14 @@
   let left = -1e9; // When Back last left a film.
   const keep = () => { if (performance.now() - left > 1500) fill(); }; // More than once, because YouTube moves its player about as full screen ends.
   if (top) document.addEventListener('fullscreenchange', () => {
-    if (document.fullscreenElement) unfill();
+    if (document.fullscreenElement === document.documentElement && filled?.matches(':popover-open')) {
+      // YouTube takes a moment to make its player large in there. Until then the player stays over its page.
+      const e = filled;
+      e.hidePopover();
+      e.showPopover();
+      dispatchEvent(new Event('resize'));
+      setTimeout(() => { if (document.fullscreenElement && filled === e) unfill(); }, 700);
+    } else if (document.fullscreenElement) unfill();
     // The simple YouTube screen has no page around a film to go back to, so the film keeps the window however full screen ended.
     else if (window.__vibecastWatch && window.__vibecastTv.enabled && performance.now() - left > 1500) for (const ms of [0, 100, 400, 1000]) setTimeout(keep, ms);
   });

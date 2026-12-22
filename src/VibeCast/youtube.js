@@ -789,6 +789,18 @@
     begin();
   }
 
+  // YouTube dissolves from page to page, and the browser draws that over everything, so its page would be seen while a film opens.
+  const dissolve = document.startViewTransition?.bind(document);
+  if (dissolve) document.startViewTransition = change => {
+    if (!enabled) return dissolve(change);
+    const done = (async () => { await (typeof change === 'function' ? change : change?.update)?.(); })();
+    return { updateCallbackDone: done, ready: done, finished: done, types: new Set(change?.types), skipTransition() { } };
+  };
+
+  // Full screen puts the player over everything. While a film opens this screen stays above it, and also while its curtain goes up.
+  const above = () => { if (enabled && (busy && (opened || covering) && !returning || rising) && host.matches(':popover-open')) { host.hidePopover(); host.showPopover(); } };
+  for (const what of ['fullscreenchange', 'resize']) addEventListener(what, above);
+
   let began = 0, opened = null;
   function play() {
     const v = zone === 'rows' && item();
