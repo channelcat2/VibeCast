@@ -128,6 +128,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.32.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.32.2/retro-1.32.2.zip",
+          "sha256": "ae9310db69ab89dc3305dab82d094d7a94a0903134acacc3568fbda4cb4f161d",
+          "size": 92749501,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Games for the television start with the preset Vivid television. Looks chosen for a game or a console stay"
+          ]
+        },
+        {
           "version": "1.32.1",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.32.1/retro-1.32.1.zip",
