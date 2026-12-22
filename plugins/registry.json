@@ -25,6 +25,18 @@
       "id": "filters",
       "versions": [
         {
+          "version": "1.2.0",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.2.0/filters-1.2.0.zip",
+          "sha256": "6241f97b7805eafb5e02af7923f6e92f86ede9c1f7ca18a895ea6b1a184f1e8a",
+          "size": 515906,
+          "requires": {},
+          "changes": [
+            "New preset for the picture tube: Vivid television, with rich, bright colours and phosphors that swell with their light, also in HDR",
+            "New settings for the picture tube: Colour strength and Phosphors grow with light"
+          ]
+        },
+        {
           "version": "1.1.1",
           "api": 1,
           "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.1.1/filters-1.1.1.zip",
