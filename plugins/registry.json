@@ -128,6 +128,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.32.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.32.1/retro-1.32.1.zip",
+          "sha256": "e6a001544fe6ee6fa9bb1ea114fdc6d3cdcfac16856b4d2f57d362fb06617d83",
+          "size": 92749502,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Choose which games a picture filter is for: only this game, all games of the console, or every console with the same kind of screen, such as all picture tubes",
+            "The menu of a game says which choice is in use, and lists the consoles and games with a filter of their own so that they can follow it too"
+          ]
+        },
+        {
           "version": "1.32.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.32.0/retro-1.32.0.zip",
