@@ -12,7 +12,7 @@ namespace VibeCast;
 public sealed class SettingsScreen : Screen
 {
     public const double Side = 70;
-    private const double Sections = 270, Between = 46;
+    private const double Sections = 270, Between = 46, WayHeight = 40;
 
     internal const string ServerIcon = "M4 4H20V10H4ZM4 14H20V20H4ZM7.5 7V7.01M7.5 17V17.01M12 7H16.5M12 17H16.5";
 
@@ -26,6 +26,7 @@ public sealed class SettingsScreen : Screen
     private readonly Dictionary<string, Screen> _pages = [];
     private readonly Dictionary<string, RunningPlugin> _ofPlugin = []; // Whose pages were opened.
     private readonly MenuList _side = new(68, 26) { RestOpacity = 0.22, FollowsPointer = false, Active = false, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBlock _way = Ui.Label("", 22, Ui.Dim, true); // Over a page that is under another one: where Back goes, and what it is.
     private Section? _at;
     private Screen? _page;
     private bool _active, _inside;
@@ -54,6 +55,10 @@ public sealed class SettingsScreen : Screen
         _side.Chosen += _ => { shell.FocusContent(); Enter(true); };
         _side.Margin = new Thickness(Side, 64, 0, 24);
         Children.Add(_side);
+        (_way.HorizontalAlignment, _way.VerticalAlignment, _way.Cursor, _way.Background) = (HorizontalAlignment.Left, VerticalAlignment.Top, System.Windows.Input.Cursors.Hand, Brushes.Transparent);
+        _way.Visibility = Visibility.Collapsed;
+        _way.MouseLeftButtonUp += (_, e) => { e.Handled = true; shell.FocusContent(); Enter(true); Up(); };
+        Children.Add(_way);
         SizeChanged += (_, e) => Arrange(e.NewSize.Width);
         _side.Fill(_sections.Where(s => s.Under is null).Select(s => new MenuItem(s.Name, () => { }, Then.Stay) { Icon = s.Icon }), 0);
         shell.Plugins.Changed += OnPlugins;
@@ -118,7 +123,9 @@ public sealed class SettingsScreen : Screen
     private void Arrange(double width)
     {
         _side.Width = width < 1500 ? 230 : Sections;
-        foreach (var p in _pages.Values) p.Margin = new Thickness(Side + _side.Width + Between, 0, 0, 0);
+        var left = Side + _side.Width + Between;
+        foreach (var (name, p) in _pages) p.Margin = new Thickness(left, Find(name) is { Under: null } ? 0 : WayHeight, 0, 0);
+        _way.Margin = new Thickness(left + 18, 14, 0, 0);
     }
 
     /// <summary>Puts a list and its explanation beside each other, in what is left of the page.</summary>
@@ -150,6 +157,8 @@ public sealed class SettingsScreen : Screen
             before.OnHidden();
         }
         (_at, _page) = (to, page);
+        _way.Visibility = to.Under is null ? Visibility.Collapsed : Visibility.Visible;
+        _way.Text = $"‹  {to.Under}  /  {to.Name}";
         page.Visibility = Visibility.Visible;
         page.SetActive(_active && _inside);
         Ui.Animate(page, OpacityProperty, 1, 200, 0);
@@ -160,6 +169,15 @@ public sealed class SettingsScreen : Screen
             Ui.Animate(slide, deeper ? TranslateTransform.XProperty : TranslateTransform.YProperty, 0, 280, from);
         }
         page.OnShown();
+    }
+
+    /// <summary>From a page to the one it is under. False when it is under none.</summary>
+    private bool Up()
+    {
+        if (_at?.Under is not { } up) return false;
+        Show(Find(up)!);
+        Sounds.Play(Cue.Move);
+        return true;
     }
 
     /// <summary>Moves the focus into the section, or back to the list of them.</summary>
@@ -182,9 +200,7 @@ public sealed class SettingsScreen : Screen
             if (_page!.OnNav(key)) return true;
             if (key is Nav.Left or Nav.Back)
             {
-                if (_at!.Under is { } up) Show(Find(up)!);
-                else Enter(false);
-                Sounds.Play(Cue.Move);
+                if (!Up()) { Enter(false); Sounds.Play(Cue.Move); }
                 return true;
             }
             if (key is Nav.Right) return true;

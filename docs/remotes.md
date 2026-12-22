@@ -15,7 +15,7 @@ What each button does is on [Buttons and keys](buttons.md).
 
 ![The settings for remotes](pictures/remotes.webp)
 
-1. Open **Settings > Remotes > Add a remote**.
+1. Open **Settings > Devices > Remotes > Add a remote**.
 2. Hold **Back** and **Home** on the remote until its light blinks. VibeCast connects by itself.
 3. Press every button. Each one lights up on the drawing when it arrives.
 
@@ -23,13 +23,13 @@ The same page sets the YouTube, Netflix, Input and Power buttons to something el
 
 ### Voice search
 
-Turn it on under **Settings > Remotes**. Then hold the microphone button and say a title, "cats on YouTube", "open Netflix", "pause" or "go home".
+Turn it on under **Settings > Devices > Remotes**. Then hold the microphone button and say a title, "cats on YouTube", "open Netflix", "pause" or "go home".
 
 Your PC turns the words into text by itself, with OpenAI's Whisper, so nothing you say is sent anywhere. It understands English and downloads 190 MB once.
 
 ### Make every button work
 
-With some Bluetooth adapters, Windows drops the presses of ordinary buttons. If some buttons stay dark on the drawing, turn on **Settings > Remotes > Make every button work**. It asks for an administrator's permission. Afterwards, unplug the Bluetooth adapter and plug it back in, or restart the PC.
+With some Bluetooth adapters, Windows drops the presses of ordinary buttons. If some buttons stay dark on the drawing, turn on **Settings > Devices > Remotes > Make every button work**. It asks for an administrator's permission. Afterwards, unplug the Bluetooth adapter and plug it back in, or restart the PC.
 
 It also lets the remote do two more things:
 
@@ -50,7 +50,7 @@ PC graphics cards don't pass on the TV remote's buttons (HDMI-CEC), so this need
 
 1. Install the x64 version of [libCEC 8](https://github.com/Pulse-Eight/libcec/releases). Don't leave its CEC-Tray program running, because only one program can use the adapter.
 2. Connect the adapter to the PC by USB and to the TV by HDMI. It can't carry 4K at 120 Hz, full 4K60 HDR or reliable Atmos. For those, keep the PC's own HDMI cable as it is and put the adapter on a spare HDMI input.
-3. If it is on a spare input, set **Settings > Remotes > TV remote (HDMI-CEC)** to the input that shows VibeCast. Otherwise leave it on Automatic.
+3. If it is on a spare input, set **Settings > Devices > Remotes > TV remote (HDMI-CEC)** to the input that shows VibeCast. Otherwise leave it on Automatic.
 4. Turn on HDMI-CEC in the TV's settings. Samsung calls it Anynet+, LG Simplink, Sony Bravia Sync.
 
 Which buttons a TV passes on differs by brand. Volume and power stay with the TV.

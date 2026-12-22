@@ -10,7 +10,7 @@ It adds rows to the home page with what is downloading and what came into Plex l
 ## Connect it
 
 1. Add **Reelhound** under **Settings > Plugins**.
-2. Open **Settings > Reelhound > Connect**, or **Connect Reelhound** at the end of the home page.
+2. Open **Settings > Plugins > Reelhound > Connect**, or **Connect Reelhound** at the end of the home page.
 3. Type the 12-digit code that `/pair` shows in Discord.
 
 VibeCast looks for the bot beside your Plex server, on your network and through a VPN. The last digits of the code tell it which bot is yours. Away from home it works when the bot's owner allowed that.

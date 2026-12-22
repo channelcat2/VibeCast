@@ -41,7 +41,7 @@ Below it are the settings, full screen and exit. While something plays, subtitle
 | --- | --- |
 | **Sound > Dolby Atmos and surround** | Sends the sound untouched to a receiver, soundbar or TV |
 | **Picture > HDR in YouTube and Netflix** | Turns Windows HDR on for them |
-| **Remotes** | Pairs a remote and sets its buttons |
+| **Devices > Remotes** | Pairs a remote and sets its buttons |
 | **Playback > Previews** | Plays a little of the title you rest on |
 | **Sound > Menu sounds** | The quiet sounds of the menus |
 

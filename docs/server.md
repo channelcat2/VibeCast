@@ -29,7 +29,7 @@ A server can hold the games for [Retro games](retro-games.md). They are then in 
 
 - **Playing**: a game is fetched the first time you play it, and stays on your PC while there is room.
 - **Ahead**: **Download** on the page of a game brings it now and keeps it. Then it can be played while the server is off.
-- **Your own**: under **Settings > Retro games > Games from the VibeCast server**, **Copy your games to the server** copies those that it does not have. Yours stay where they are, and nothing on the server is ever replaced.
+- **Your own**: under **Settings > Plugins > Retro games > Games from the VibeCast server**, **Copy your games to the server** copies those that it does not have. Yours stay where they are, and nothing on the server is ever replaced.
 - **Room**: the same page says how much room they take on your PC, how much they may take, and removes them again. When it is full, those that were not played for the longest time go first.
 
 You can also put games into the folder `data/games` of the server yourself. It looks there every minute, and what is new, changed or gone there is so for everybody.

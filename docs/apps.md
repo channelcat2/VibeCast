@@ -58,7 +58,7 @@ It shows the rows of Apple's own originals, also without an account. **Sign in**
 
 ## Subtitles
 
-They get the look you choose under **Settings > Subtitles**, where the service's player allows it. See [picture and sound](picture-and-sound.md#subtitles).
+They get the look you choose under **Settings > Playback > Subtitles**, where the service's player allows it. See [picture and sound](picture-and-sound.md#subtitles).
 
 ## What to expect
 

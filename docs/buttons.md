@@ -58,7 +58,7 @@ Controllers of Xbox, PlayStation, Switch and most others work by cable or Blueto
 | Start, Menu, Options, + | The menu with all apps. Enter while typing | The same |
 | The logo: Xbox, PS or Home | The home page. On the home page, out of the settings and up to the apps | The same. The film keeps its place |
 
-In a [retro game](retro-games.md), the game has the controller to itself. **Settings > Controllers** turns this off, and shows which controllers are connected.
+In a [retro game](retro-games.md), the game has the controller to itself. **Settings > Devices > Controllers** turns this off, and shows which controllers are connected.
 
 The logo button opens the menu of the game there, and closes it again. Everywhere else it goes home, and Start opens the menu. The Xbox Game Bar and Steam stay away while VibeCast is in front. For the Game Bar, VibeCast turns off Windows' own setting, and puts it back when you leave. VibeCast stays above Steam when the button opens it, and nothing in Steam is changed. **Keep the Game Bar and Steam away**, in the same place, turns this off.
 

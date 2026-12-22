@@ -35,7 +35,7 @@ Dolby and DTS that go to a receiver stay untouched, unless you turn on **Dolby a
 
 ## Subtitles
 
-**Settings > Subtitles** sets one look for Plex and the streaming apps: size, font, colour, edge and background. A picture shows how it turns out. During a film, the same choices are under **Audio and subtitles**, and the film changes as you go.
+**Settings > Playback > Subtitles** sets one look for Plex and the streaming apps: size, font, colour, edge and background. A picture shows how it turns out. During a film, the same choices are under **Audio and subtitles**, and the film changes as you go.
 
 - Plex subtitles with a look of their own, as many anime films have, keep it. So do words with a colour of their own.
 - Subtitles that are pictures, as on Blu-rays and DVDs, stay as they are.
