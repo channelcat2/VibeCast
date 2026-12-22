@@ -100,6 +100,8 @@ Messages between two people are kept on the server. Those of a party are gone wh
 Start a retro game, open its menu and choose **Play together**. Everybody in your party then sees and hears it at home and can play along, on any console. They need the app Retro games, but not the game.
 
 - **Who is which controller**: whoever joins becomes the next free player. In the menu of the game, under **Play together**, the one who runs it makes anybody another player, or lets them only look on.
+- **Who presses what**: everybody is at the sides of the picture with their icon and the controller of the console, and its buttons light up as they press them. Whoever only looks on is there too. **People beside the game**, in the menu, turns this off for your own screen. It needs version 1.23 of the app Retro games, also where the game runs.
+- **Leaving**: **Leave the party** is in the menu of whoever joined, and **End the party for everybody** under **Play together** of the one who runs the game.
 - **Pausing**: opening the menu pauses the game for everybody. Those who joined can open theirs without stopping it.
 - **Buttons over the internet** take a moment longer than at home. The menu shows how long. A cable helps more than Wi-Fi, and so does a fast upload where the game runs.
 
