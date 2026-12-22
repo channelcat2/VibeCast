@@ -80,7 +80,9 @@ public sealed class Settings
     /// <summary>Whether a remote was used last, and one where OK is held for the menu, so that the first hint after a start fits. See <see cref="InHand"/>.</summary>
     public bool RemoteLast { get; set; }
     public bool RemoteHolds { get; set; }
-    /// <summary>What Windows' setting for the Game Bar was before VibeCast changed it. Null while it is not changed. See <see cref="GameBar"/>.</summary>
+    /// <summary>The logo button of a controller is for VibeCast alone while it is in front, and opens no Game Bar and no Steam. See <see cref="GameBar"/> and <see cref="SteamAway"/>.</summary>
+    public bool LogoAlone { get; set; } = true;
+    /// <summary>What Windows' setting for that was before VibeCast changed it. Null while it is not changed.</summary>
     public int? GameBarBefore { get; set; }
     public bool AutoplayNext { get; set; } = true;
     public int SkipSeconds { get; set; } = 10;

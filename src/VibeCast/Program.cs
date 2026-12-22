@@ -19,6 +19,7 @@ public static class Program
         if (Dev.Size is { } size)
         {
             if (Updates.ApplyAtStart(() => MainWindow.StartArea(Settings.Load(), size), false)) return;
+            GameBar.Keep(Settings.Load(), false);
             var w = new MainWindow(size) { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.CenterScreen };
             w.SourceInitialized += (_, _) => FirstDesktop.Prepare(new WindowInteropHelper(w).Handle);
             w.Loaded += (_, _) => Dev.Run(w);
@@ -30,6 +31,7 @@ public static class Program
         if (FromRemote) LightScreen();
         if (!first) { ShowOther(); return; }
         var settings = Settings.Load();
+        GameBar.Keep(settings, false); // It is still kept away if VibeCast was cut off the last time.
         if (Updates.ApplyAtStart(() => MainWindow.StartArea(settings, null), settings.Fullscreen)) return;
         var window = new MainWindow();
         // An error in the code of a plugin ends that plugin, and not VibeCast.
@@ -68,6 +70,7 @@ public static class Program
     private static void Crashed(object error)
     {
         Curtain.Leave(); // It would cover the message.
+        GameBar.Leave();
         var file = "";
         try
         {

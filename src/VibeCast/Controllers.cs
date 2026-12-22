@@ -66,7 +66,15 @@ public sealed unsafe class Controllers : IDisposable
     /// The logo button, as Windows tells it. SDL usually hears it too, but not from every controller, so whoever comes first counts and the other one
     /// is the same press.
     /// </summary>
-    private void OnLogo() => _ui.BeginInvoke(() => { if (!_stop.IsSet && _front() && All.FirstOrDefault() is { } pad) Logo(pad); });
+    private void OnLogo()
+    {
+        if (_stop.IsSet || !_front()) return; // Asked right now. A moment later another program that hears the button may be in front.
+        LogoDown?.Invoke();
+        _ui.BeginInvoke(() => { if (!_stop.IsSet && All.FirstOrDefault() is { } pad) Logo(pad); });
+    }
+
+    /// <summary>The logo button goes down while VibeCast is in front. Comes at once, on the thread that heard it.</summary>
+    public Action? LogoDown { get; set; }
 
     private void Logo(PadInfo pad)
     {
@@ -101,7 +109,11 @@ public sealed unsafe class Controllers : IDisposable
                             if (Shown) _ui.BeginInvoke(() => Held?.Invoke(o.Info, held));
                         }
                         foreach (var b in o.Presses.Next(state, Environment.TickCount64))
-                            _ui.BeginInvoke(() => { if (_stop.IsSet || !_front()) return; if (b == PadButton.Guide) Logo(o.Info); else _press(o.Info, b); });
+                        {
+                            var logo = b == PadButton.Guide && _front();
+                            if (logo) LogoDown?.Invoke();
+                            _ui.BeginInvoke(() => { if (_stop.IsSet || !logo && !_front()) return; if (b == PadButton.Guide) Logo(o.Info); else _press(o.Info, b); });
+                        }
                     }
                 }
                 _stop.Wait(_open.Count == 0 ? 250 : 12);

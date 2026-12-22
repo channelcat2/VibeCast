@@ -67,11 +67,16 @@ public sealed class ControllersScreen : Screen
             Help = (PadInHand.Style is { } pad ? $"{PadNames.Of(pad, PadButton.South)} selects, {PadNames.Of(pad, PadButton.East)} goes back, {PadNames.Of(pad, PadButton.North)} shows options, {PadNames.Of(pad, PadButton.Menu)} opens the menu and the logo button goes home."
                 : "The lowest of the four buttons selects, the right one goes back, the upper one shows options, Start opens the menu and the logo button goes home.") + " A game keeps the controller to itself. Once this is off, it takes a remote or keyboard to turn it on again.",
         });
-        items.Add(new("Keep the Game Bar away", () => { if (!GameBar.Keep(s, s.GameBarBefore is null)) Tell("Not changed", "Windows did not allow it."); }, Then.Stay)
+        items.Add(new("Keep the Game Bar and Steam away", () =>
         {
-            Icon = MenuIcons.Home, On = () => s.GameBarBefore is not null,
-            Help = "The button with the logo goes to the home page, and opens the menu of a game while you play. If the Xbox Game Bar still opens too, turn this on. "
-                + "It changes Windows' own setting, so the button won't open the Game Bar in other programs either. Turning this off or removing VibeCast puts it back.",
+            s.LogoAlone = !s.LogoAlone;
+            s.Save();
+            if (!GameBar.Keep(s, s.LogoAlone && s.PadsMove)) Tell("Not changed", "Windows did not allow it.");
+        }, Then.Stay)
+        {
+            Icon = MenuIcons.Home, On = () => s.LogoAlone,
+            Help = "The button with the logo goes to the home page, and opens the menu of a game while you play. With this on, it doesn't open the Xbox Game Bar or Steam as well. "
+                + "While VibeCast is in front, it turns off Windows' own setting for the Game Bar, and puts it back when you leave. Nothing in Steam is changed.",
         });
         items.Add(MenuItem.Heading("If something is wrong"));
         items.Add(new(Report, Copy, Then.Stay) { Icon = MenuIcons.About, Help = "Copies what Windows says about your controllers and about 8BitDo adapters, so that you can paste it into a message. Without serial numbers, and nothing is sent." });

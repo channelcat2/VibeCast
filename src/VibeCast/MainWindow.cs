@@ -194,7 +194,8 @@ public sealed class MainWindow : Window, IShell
         Application.Current.Deactivated += (_, _) => HoldVolumeKeys(false);
         RemoteActions = new RemoteActions(this, _remotes);
         Voice = new VoiceSearch(this, _remotes, RemoteActions, Speech);
-        _pads = new Controllers(() => _padsOn, OnPad);
+        _pads = new Controllers(() => _padsOn, OnPad) { LogoDown = () => { if (KeepsLogo && MayHold) SteamAway.Hold(); } };
+        _steam = new SteamAway(() => { Program.LightScreen(); Activate(); }, () => HoldVolumeKeys());
         PadLooks.Set(Settings.PadLooks);
         PadLooks.Changed += () => { if (InHand.With == Hand.Controller && _lastPad is { } p) InHand.Take(Hand.Controller, p.Style); };
         if (Settings.RemoteLast || Program.FromRemote) InHand.Take(Hand.Remote, holds: Settings.RemoteHolds || Program.FromRemote);
@@ -287,6 +288,7 @@ public sealed class MainWindow : Window, IShell
             Settings.Save();
             e.Cancel = true;
             _closing = true;
+            _steam.Stop();
             Voice.Cancel();
             HoldVolumeKeys(false);
             _volume.Close();
@@ -410,11 +412,23 @@ public sealed class MainWindow : Window, IShell
 
     // ---- The volume of the receiver ----
 
-    /// <summary>Takes the volume keys while VibeCast is in front. Never in a scripted check, which would take them from whoever uses the PC.</summary>
+    /// <summary>Takes the volume keys while VibeCast is in front, and keeps the Game Bar away from the logo button. Never in a scripted check, which would take them from whoever uses the PC.</summary>
     private void HoldVolumeKeys(bool? front = null)
     {
-        if (_devSize is null) _volumeKeys.Hold(Handle, !_closing && (front ?? InFront));
+        if (_devSize is not null) return;
+        var now = !_closing && (front ?? InFront);
+        _volumeKeys.Hold(Handle, now);
+        GameBar.Keep(Settings, KeepsLogo && (now || _steam.Watching && !_closing)); // Not given back to the Game Bar while a press may still reach it.
     }
+
+    /// <summary>The logo button is for VibeCast alone while it is in front.</summary>
+    private bool KeepsLogo => Settings.LogoAlone && Settings.PadsMove;
+    private readonly SteamAway _steam;
+#if DEBUG
+    private bool MayHold => _devSize is null || FirstDesktop.Unseen; // A check must not hold the front of the PC it runs on.
+#else
+    private static bool MayHold => true;
+#endif
 
     private static bool InFront => GetWindowThreadProcessId(GetForegroundWindow(), out var id) != 0 && id == Environment.ProcessId;
     [DllImport("user32")] private static extern nint GetForegroundWindow();
@@ -1718,6 +1732,8 @@ public sealed class MainWindow : Window, IShell
     {
         if (_closing || _pads.Trying) return;
         if (!Settings.PadsMove) return; // Only shown in the settings.
+        if (b == PadButton.Guide && KeepsLogo && MayHold) _steam.Pressed();
+        else if (b == PadButton.South && !InGame) _steam.Chosen();
         if (b == PadButton.Guide && !(pad.Unsure && PadPlace == PadHints.Place.Page))
         {
             _lastPad = pad;

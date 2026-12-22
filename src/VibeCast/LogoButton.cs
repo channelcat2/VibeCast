@@ -6,6 +6,7 @@ namespace VibeCast;
 /// <summary>
 /// The button with the logo on a controller: Xbox, PS or Home. Windows opens its Game Bar with it. While VibeCast is in front it asks Windows, by way
 /// of GameInput, to give this button to nobody else. That ends by itself when another window comes to the front, or VibeCast ends.
+/// The Game Bar does not care about that, so <see cref="GameBar"/> keeps it away.
 /// See https://learn.microsoft.com/gaming/gdk/docs/reference/input/gameinput-v0/enums/gameinputfocuspolicy-v0.
 /// </summary>
 internal sealed unsafe class LogoButton : IDisposable
@@ -64,8 +65,9 @@ internal sealed unsafe class LogoButton : IDisposable
 }
 
 /// <summary>
-/// The setting of Windows that lets the logo button open the Game Bar, for when asking is not enough. It counts for all programs, so it is only changed
-/// when somebody turns that on, and goes back to what it was when it is turned off or VibeCast is removed.
+/// The setting of Windows that lets the logo button open the Game Bar, which looks at it at every press. It counts for all programs, so it is only
+/// changed while VibeCast is in front. What it was is kept on the disk until it is put back: when another window comes to the front, when VibeCast ends
+/// or is removed, and at the next start if it could not be done at the end.
 /// </summary>
 internal static class GameBar
 {
@@ -82,16 +84,18 @@ internal static class GameBar
     /// <summary>Keeps the Game Bar away from the button, or gives it back. Says whether it worked.</summary>
     public static bool Keep(Settings settings, bool away)
     {
+        if (!away && settings.GameBarBefore is null) return true;
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(Path);
             if (away)
             {
+                if (settings.GameBarBefore is null && key.GetValue(Name) is 0) return true; // It is off already, and stays so.
                 if (settings.GameBarBefore is null) { settings.GameBarBefore = key.GetValue(Name) is int before ? before : Nothing; settings.Save(); } // First, so that it is never lost.
                 key.SetValue(Name, 0, RegistryValueKind.DWord);
                 return true;
             }
-            if (settings.GameBarBefore is not { } was) return true;
+            var was = settings.GameBarBefore!.Value;
             // Somebody may have turned it on again in Windows since, and then that stays.
             if (key.GetValue(Name) is 0) { if (was == Nothing) key.DeleteValue(Name, false); else key.SetValue(Name, was, RegistryValueKind.DWord); }
             settings.GameBarBefore = null;
@@ -101,6 +105,6 @@ internal static class GameBar
         catch (Exception e) when (e is UnauthorizedAccessException or System.IO.IOException or System.Security.SecurityException) { return false; }
     }
 
-    /// <summary>VibeCast is being removed.</summary>
+    /// <summary>VibeCast is being removed, or has stopped with an error.</summary>
     public static void Leave() { try { Keep(Settings.Load(), false); } catch (Exception) { /* Nothing may stop the removal. */ } }
 }
