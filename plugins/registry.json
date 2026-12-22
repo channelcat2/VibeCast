@@ -57,6 +57,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.5.0",
+          "api": 3,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.5.0/retro-1.5.0.zip",
+          "sha256": "480a1b1b61d8022637528d9dcc20dfcf0f9ccee9eef795d74c782e88e72520c4",
+          "size": 11929268,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Plays Nintendo 64 and PlayStation games as well, with their sticks and rumble, and games on several discs",
+            "Fixes the crash in games that came with the sound modes"
+          ]
+        },
+        {
           "version": "1.4.1",
           "api": 3,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.4.1/retro-1.4.1.zip",
@@ -155,7 +169,7 @@
         }
       ],
       "name": "Retro games",
-      "description": "Plays your NES, Super Nintendo, Game Boy, Genesis, Master System and Game Gear games: browse them by cover, or take them from the shelf of a game room with the real consoles, use any controller, keep saves for each game, and see them on a picture tube.",
+      "description": "Plays your NES, Super Nintendo, Nintendo 64, Game Boy, Genesis, Master System, Game Gear and PlayStation games: browse them by cover, or take them from the shelf of a game room with the real consoles, use any controller, keep saves for each game, and see them on a picture tube.",
       "repo": "https://github.com/channelcat2/VibeCast-plugin-retro",
       "author": "channelcat2",
       "icon": "M7.5 7H16.5A5.5 5.5 0 0 1 21.6 14.4L21 16.6A2.4 2.4 0 0 1 17 17.6L15 15H9L7 17.6A2.4 2.4 0 0 1 3 16.6L2.4 14.4A5.5 5.5 0 0 1 7.5 7M8 9.5V12.5M6.5 11H9.5M15.5 10H15.51M17.5 12H17.51"
