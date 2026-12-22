@@ -372,7 +372,7 @@ internal static class Dev
         CompositionTarget.Rendering -= Frame;
         frames.Sort();
         var used = (Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds / clock.ElapsedMilliseconds * 100;
-        Out($"hold {arg}: {frames.Count} frames, median {frames[frames.Count / 2]:0.0} ms, 99% {frames[(int)(frames.Count * .99)]:0.0} ms, worst {frames[^1]:0.0} ms, cpu {used:0}% of one core");
+        Out($"hold {arg}: {frames.Count} frames in {clock.ElapsedMilliseconds} ms, median {frames[frames.Count / 2]:0.0} ms, 99% {frames[(int)(frames.Count * .99)]:0.0} ms, worst {frames[^1]:0.0} ms, {frames.Count(f => f > frames[frames.Count / 2] * 1.5)} dropped, cpu {used:0}% of one core");
     }
 
     /// <summary>What the pointer looks like over every part of a page, the service's own and VibeCast's.</summary>

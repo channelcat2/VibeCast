@@ -46,7 +46,7 @@ internal static class Meter
         var busiest = string.Join(" ", threads.Select(t => (t.Key, Used: (t.Value - threadsBefore.GetValueOrDefault(t.Key)) / span * 100)).Where(t => t.Used > 0.05)
             .OrderByDescending(t => t.Used).Take(4).Select(t => $"{(t.Key == ui ? "ui" : "other")} {t.Used:0.0}"));
         frames.Sort();
-        var pace = frames.Count == 0 ? "" : $", {frames.Count / span * 1000:0} frames/s, median {frames[frames.Count / 2]:0.0} ms, 99% {frames[(int)(frames.Count * .99)]:0.0} ms, worst {frames[^1]:0.0} ms";
+        var pace = frames.Count == 0 ? "" : $", {frames.Count / span * 1000:0} frames/s, {frames.Count(f => f > 12)} late, median {frames[frames.Count / 2]:0.0} ms, 99% {frames[(int)(frames.Count * .99)]:0.0} ms, worst {frames[^1]:0.0} ms";
         return $"cpu app {Used(i => i == Environment.ProcessId):0.00}%, browser {Used(i => i != Environment.ProcessId):0.00}% of one core ({busiest}); gpu {string.Join(", ", gpu)}{pace}; {Process.GetCurrentProcess().PrivateMemorySize64 >> 20} MB";
     }
 
