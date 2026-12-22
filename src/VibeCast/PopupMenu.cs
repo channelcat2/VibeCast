@@ -21,13 +21,15 @@ public sealed record MenuApp(string Name, Brush Fill, Func<double, FrameworkElem
 public sealed class PopupMenu
 {
     // In units of a screen 1080 high.
-    private const double Edge = 24, Wide = 600, High = 1080 - 2 * Edge, Pad = 24, Small = 430, SmallPad = 10, CardHigh = 156, Shade = 0.55;
+    private const double Edge = 24, Wide = 600, High = 1080 - 2 * Edge, Pad = 24, Small = 430, Slim = 480, SmallPad = 10, HelpHigh = 84, CardHigh = 156, Shade = 0.55;
 
     private sealed class Level(string title, Func<IEnumerable<MenuItem>> items)
     {
         public string Title => title;
         public Func<IEnumerable<MenuItem>> Items => items;
         public int? Index { get; set; }
+        /// <summary>It changes the film or game under it, which therefore stays bright, with a narrow menu beside it.</summary>
+        public bool Clear { get; set; }
     }
 
     private readonly MainWindow _window;
@@ -52,6 +54,7 @@ public sealed class PopupMenu
     private Point? _at;
     private int _turn;
     private double _width = Wide, _height = High;
+    private bool _clear;
 
     public bool IsOpen { get; private set; }
     private long _openedAt = -10_000;
@@ -102,12 +105,8 @@ public sealed class PopupMenu
         if (small) _dimmer.Hide();
         _levels.Clear();
         _levels.Add(new(title, items));
-        _back.CornerRadius = _rim.CornerRadius = new CornerRadius(small ? 18 : 28);
-        _content.Margin = small ? new Thickness(SmallPad) : new Thickness(Pad, Pad - 8, Pad, 0);
-        _help.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
-        _help.Margin = new Thickness(Pad + 18, 0, Pad + 18, Pad);
-        _width = small ? Small : Math.Min(Wide, _window.Frame.Width / _window.UiScale - 2 * Edge);
-        _panel.Width = _width;
+        _clear = false;
+        Shape();
         Light(small ? null : light ?? Color.FromRgb(0xE5, 0xA0, 0x0D));
         ShowCard(small ? null : card);
         _apps = !small && apps is { Count: > 0 } ? new AppStrip(apps, _width - 2 * Pad, Choose) : null;
@@ -121,26 +120,49 @@ public sealed class PopupMenu
         else Arrive();
     }
 
+    /// <summary>The size of the panel and what is in it besides the list.</summary>
+    private void Shape()
+    {
+        var (small, slim) = (_at is not null, _at is not null || _clear);
+        _back.CornerRadius = _rim.CornerRadius = new CornerRadius(slim ? 18 : 28);
+        _content.Margin = slim ? new Thickness(SmallPad) : new Thickness(Pad, Pad - 8, Pad, 0);
+        _help.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
+        _help.Margin = _clear ? new Thickness(SmallPad + 16, 0, SmallPad + 16, 14) : new Thickness(Pad + 18, 0, Pad + 18, Pad);
+        _cardBox.Visibility = _appsBox.Visibility = _lightBox.Visibility = _clear ? Visibility.Collapsed : Visibility.Visible;
+        _width = small ? Small : Math.Min(_clear ? Slim : Wide, _window.Frame.Width / _window.UiScale - 2 * Edge);
+        _panel.Width = _width;
+    }
+
     // ---- Levels ----
 
     private void ShowLevel(int way)
     {
-        var small = _at is not null;
         var level = _levels[^1];
+        var items = level.Items().ToList();
+        // Only a film or a game is worth seeing. What a list leads to is about the same picture.
+        level.Clear = _at is null && _window.PictureUnder && (items.Any(i => i.Pictured) || _levels.Count > 1 && _levels[^2].Clear);
+        if (level.Clear != _clear)
+        {
+            _clear = level.Clear;
+            Shape();
+            _dimmer.Fade(_clear ? 0 : Shade, 260);
+        }
+        var small = _at is not null || _clear;
+        var help = _clear ? HelpHigh : 0;
         var old = _list;
         _list = new MenuList(small ? 50 : 56, small ? 20 : 23) { VerticalAlignment = VerticalAlignment.Top };
         _list.Highlighted += _ => SayHelp();
         _list.Chosen += Choose;
         _list.Pointed += () => ToApps(false);
         Header(level.Title, small);
-        var room = small ? High - 2 * SmallPad - _top.Height
+        var room = small ? High - 2 * SmallPad - _top.Height - help
             : High - (Pad - 8) - _top.Height - (_cardBox.Child is null ? 0 : CardHigh + 16) - (_apps is null ? 0 : AppStrip.High) - 92;
-        _list.Fill(level.Items(), level.Index);
+        _list.Fill(items, level.Index);
         _list.Height = small ? Math.Min(room, _list.ContentHeight) : room;
         _list.Focus(_list.Index, moving: false); // Now that it knows how much is in view.
         _list.Active = _apps is not { Active: true };
         SayHelp();
-        _height = small ? _list.Height + _top.Height + 2 * SmallPad : High;
+        _height = small ? _list.Height + _top.Height + 2 * SmallPad + help : High;
 
         _lists.Children.Clear();
         _panel.BeginAnimation(FrameworkElement.HeightProperty, null);
@@ -156,7 +178,7 @@ public sealed class PopupMenu
             Ui.Animate(old, UIElement.OpacityProperty, 0, 130);
             Ui.Animate(come, TranslateTransform.XProperty, 0, 280, way * 130);
             Ui.Animate(_list, UIElement.OpacityProperty, 1, 220, 0);
-            if (small) Ui.Animate(_panel, FrameworkElement.HeightProperty, _height, 220, _panel.ActualHeight);
+            if (_at is not null) Ui.Animate(_panel, FrameworkElement.HeightProperty, _height, 220, _panel.ActualHeight);
         }
         _lists.Children.Add(_list);
         _panel.Height = _height;
@@ -312,7 +334,7 @@ public sealed class PopupMenu
         Launcher.Move(_panel, UIElement.OpacityProperty, 1, 160, from: 0);
         Launcher.Move(_slide, TranslateTransform.XProperty, 0, 380, from: -_width * 0.6);
         Launcher.Move(_lightMove, TranslateTransform.XProperty, 0, 1100, from: -220);
-        _dimmer.Fade(Shade, 260);
+        _dimmer.Fade(_clear ? 0 : Shade, 260);
         if (_cardBox.Child is not null) Launcher.Move(_cardBox, UIElement.OpacityProperty, 1, 320, 70, from: 0);
         _apps?.Arrive(110);
         _list.Arrive(-46, 130);

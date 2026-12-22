@@ -41,6 +41,8 @@ public sealed record MenuItem(string Label, Action Do, Then Then = Then.Close, b
     /// <summary>One of several choices. Choosing it takes the mark off its neighbours.</summary>
     public bool Radio { get; init; }
     public bool IsHeading { get; init; }
+    /// <summary>It changes the moving picture under the menu, so a list with it leaves that picture bright and covers little of it.</summary>
+    internal bool Pictured { get; init; }
 
     public static MenuItem Heading(string text) => new(text, () => { }) { IsHeading = true };
 }

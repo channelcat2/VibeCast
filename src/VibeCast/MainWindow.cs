@@ -1893,6 +1893,8 @@ public sealed class MainWindow : Window, IShell
         finally { _fromPad = false; }
     }
 
+    /// <summary>A film or a game is what lies under the menu.</summary>
+    internal bool PictureUnder => _playback.Active || InGame;
     /// <summary>A game is played, and nothing but a page or menu of its own lies over it.</summary>
     internal bool InGame => !_atHome && !_playback.Active && !_web.Active && _stack.Any(p => p.Busy);
 
