@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- The logo button of a controller opens the menu. Settings > Controllers can keep the Xbox Game Bar away from it
 - Settings > Controllers shows a picture of your controller, and its buttons light up as you press them
 - 8BitDo adapters: say once which controller is paired, such as a PS5 one, and VibeCast shows that one and its button names
 - Esc and Back no longer turn YouTube, Netflix, Crunchyroll or Twitch from their simple screens into the ordinary website

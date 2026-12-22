@@ -1620,6 +1620,13 @@ public sealed class MainWindow : Window, IShell
     {
         // A menu, a notice or the like lies over everything and only knows the plain moves.
         var over = _escape.IsOpen || Trying.IsOpen || _changes.IsOpen || _notice.IsOpen || _home.Covering || _opening.Arriving || _playback.Ending || Voice.IsOpen;
+        if (b == PadButton.Guide)
+        {
+            // The logo opens the menu wherever that is possible, and closes it again.
+            if (!over && _keyboard.IsOpen) _keyboard.Close();
+            Dispatch(Nav.Escape);
+            return;
+        }
         if (!over && _keyboard.IsOpen && _keyboard.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && KeyPage is SearchScreen search && search.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         var film = !over && _playback.Active && !_playback.TracksOpen;
@@ -1629,7 +1636,6 @@ public sealed class MainWindow : Window, IShell
             _web.OnShoulder(b == PadButton.RightShoulder);
             return;
         }
-        if (b == PadButton.Guide) { GoHome(); return; }
         Nav? nav = b switch
         {
             PadButton.Up => Nav.Up, PadButton.Down => Nav.Down, PadButton.Left => Nav.Left, PadButton.Right => Nav.Right,

@@ -31,6 +31,8 @@ public sealed unsafe class Controllers : IDisposable
     private readonly ManualResetEventSlim _stop = new();
     private readonly Dictionary<uint, Open> _open = [];
     private Thread? _thread;
+    private readonly LogoButton _logo;
+    private long _logoAt;
 
     private sealed class Open(nint pad, PadInfo info)
     {
@@ -52,12 +54,26 @@ public sealed unsafe class Controllers : IDisposable
     public bool Trying { get; set; }
 
     /// <param name="press">Gets every press, on the interface thread.</param>
-    public Controllers(Func<bool> front, Action<PadInfo, PadButton> press) => (_front, _press) = (front, press);
+    public Controllers(Func<bool> front, Action<PadInfo, PadButton> press) => (_front, _press, _logo) = (front, press, new(OnLogo));
 
     public void Start()
     {
         _thread = new Thread(Watch) { IsBackground = true, Name = "Controllers of VibeCast" };
         _thread.Start();
+    }
+
+    /// <summary>
+    /// The logo button, as Windows tells it. SDL usually hears it too, but not from every controller, so whoever comes first counts and the other one
+    /// is the same press.
+    /// </summary>
+    private void OnLogo() => _ui.BeginInvoke(() => { if (!_stop.IsSet && _front() && All.FirstOrDefault() is { } pad) Logo(pad); });
+
+    private void Logo(PadInfo pad)
+    {
+        var now = Environment.TickCount64;
+        if (now - _logoAt < 250) return;
+        _logoAt = now;
+        _press(pad, PadButton.Guide);
     }
 
     private void Watch()
@@ -66,6 +82,7 @@ public sealed unsafe class Controllers : IDisposable
         {
             SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); // There is no window of SDL's own to be in front.
             SDL_SetHint("SDL_JOYSTICK_THREAD"u8, "1"u8);
+            _logo.Start();
             if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD)) { PluginManager.Log("controllers", $"can't be read: {SDL_GetError()}"); return; }
             var looked = 0L;
             while (!_stop.IsSet)
@@ -84,7 +101,7 @@ public sealed unsafe class Controllers : IDisposable
                             if (Shown) _ui.BeginInvoke(() => Held?.Invoke(o.Info, held));
                         }
                         foreach (var b in o.Presses.Next(state, Environment.TickCount64))
-                            _ui.BeginInvoke(() => { if (!_stop.IsSet && _front()) _press(o.Info, b); });
+                            _ui.BeginInvoke(() => { if (_stop.IsSet || !_front()) return; if (b == PadButton.Guide) Logo(o.Info); else _press(o.Info, b); });
                     }
                 }
                 _stop.Wait(_open.Count == 0 ? 250 : 12);
@@ -136,7 +153,7 @@ public sealed unsafe class Controllers : IDisposable
     /// What Windows and SDL say about every controller, for finding out what an adapter gives away. It only asks, and sends nothing to a controller.
     /// Serial numbers are left out.
     /// </summary>
-    public static string Report()
+    public string Report()
     {
         var all = new System.Text.StringBuilder($"VibeCast {Updates.Version}, Windows {Environment.OSVersion.Version}, SDL {SDL_GetVersion()}").AppendLine();
         int n;
@@ -154,6 +171,7 @@ public sealed unsafe class Controllers : IDisposable
                 + $"axes {SDL_GetNumJoystickAxes(SDL_GetGamepadJoystick(pad))}, buttons {SDL_GetNumJoystickButtons(SDL_GetGamepadJoystick(pad))}, hats {SDL_GetNumJoystickHats(SDL_GetGamepadJoystick(pad))}");
         }
         if (ids is not null) SDL_free(ids);
+        all.AppendLine($"Logo button: {_logo.Status}. Game Bar opens with it: {(GameBar.IsOff ? "no" : "yes")}");
         all.AppendLine("Everything from 8BitDo that Windows lists:");
         if (SDL_hid_init() == 0)
         {
@@ -198,6 +216,7 @@ public sealed unsafe class Controllers : IDisposable
     {
         _stop.Set();
         _thread?.Join(1500);
+        _logo.Dispose();
     }
 }
 

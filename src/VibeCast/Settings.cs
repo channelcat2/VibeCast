@@ -73,6 +73,8 @@ public sealed class Settings
     public bool PadsMove { get; set; } = true;
     /// <summary>Which controller it really is, by the kind it says it is. See <see cref="VibeCast.PadLooks"/>.</summary>
     public Dictionary<string, PadStyle> PadLooks { get; set; } = [];
+    /// <summary>What Windows' setting for the Game Bar was before VibeCast changed it. Null while it is not changed. See <see cref="GameBar"/>.</summary>
+    public int? GameBarBefore { get; set; }
     public bool AutoplayNext { get; set; } = true;
     public int SkipSeconds { get; set; } = 10;
     public int BufferMs { get; set; } = 1500;

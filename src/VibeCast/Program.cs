@@ -13,7 +13,7 @@ public static class Program
     public static void Main()
     {
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Crashed(e.ExceptionObject);
-        VelopackApp.Build().SetAutoApplyOnStartup(false).OnBeforeUninstallFastCallback(_ => RemoteHelper.Leave()).Run(); // First: the installer also starts the app, to set it up or remove it.
+        VelopackApp.Build().SetAutoApplyOnStartup(false).OnBeforeUninstallFastCallback(_ => { GameBar.Leave(); RemoteHelper.Leave(); }).Run(); // First: the installer also starts the app, to set it up or remove it.
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
 #if DEBUG
         if (Dev.Size is { } size)

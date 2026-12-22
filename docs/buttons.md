@@ -54,9 +54,11 @@ Controllers of Xbox, PlayStation, Switch and most others work by cable or Blueto
 | Shoulders | One screen | 1 minute |
 | Triggers | | 5 minutes |
 | Start, Menu, Options, + | The menu with all apps. Enter while typing | The same |
-| Home | Home page, unless Windows opens something of its own | The same |
+| The logo: Xbox, PS or Home | The menu with all apps | The same |
 
 In a [retro game](retro-games.md), the game has the controller to itself. **Settings > Controllers** turns this off, and shows which controllers are connected.
+
+The logo button opens the menu of the game there. If the Xbox Game Bar opens too, turn on **Keep the Game Bar away** in the same place. That changes the setting of Windows, and turning it off or removing VibeCast puts it back.
 
 An 8BitDo adapter shows Windows a controller of its own, and not the one that is paired with it. VibeCast asks once which one it is, and then shows the names of its buttons. Choose another one in the same place.
 

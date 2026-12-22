@@ -256,7 +256,7 @@ internal static class Dev
                         break;
                     case "padhold": Controllers.Hold(int.Parse(arg), true); await Task.Delay(150); break; // Until "padlet:0".
                     case "padlet": Controllers.Hold(int.Parse(arg), false); await Task.Delay(150); break;
-                    case "padreport": Out(Controllers.Report()); break;
+                    case "padreport": Out(w.Pads.Report()); break;
                     case "stick":
                         Controllers.Tilt(int.Parse(arg.Split(',')[0]), float.Parse(arg.Split(',')[1]));
                         await Task.Delay(int.Parse(arg.Split(',')[2]));
