@@ -5,7 +5,7 @@ description: Watch a film as on an old television, or play a game the way it was
 
 ![One film with five filters](pictures/filters.webp)
 
-Add **Video filters** under **Settings > Plugins**. During a film, press F10 for the menu and choose **Filter**. You can try them while the film goes on: Up and Down change the filter, Left and Right its preset. Every filter also has parts you can turn yourself. While you choose, the picture stays bright, so you see what each one does.
+Add **Video filters** under **Settings > Plugins**. During a film, press F10 for the menu and choose **Filter**. You can try them while the film goes on: Up and Down change the filter, Left and Right its preset. In the menu itself, Left and Right change the filter and its preset too, and OK shows the whole list of each. **Adjust**, right below them, has every part of the filter. While you choose, the picture stays bright, so you see what each one does.
 
 | Filter | What it does |
 | --- | --- |
@@ -22,6 +22,15 @@ Add **Video filters** under **Settings > Plugins**. During a film, press F10 for
 | Black and white | Today's film, a red filter, or early film |
 
 ![The picture tube close up](pictures/tube.webp)
+
+## Presets of your own
+
+Choose a preset, change what you like under **Adjust**, then choose **Save as a new preset**. A name is there already, so OK is enough, or write one with the remote, a controller or a keyboard. Yours are in the list after those that come with the filter, in films and in games.
+
+- **Your presets** has all of them, to use, rename or remove.
+- When you adjust one of yours, **Save in** puts the changes into it. Every film and game that uses it follows.
+- The presets that come with a filter never change. What you make from them is a new one.
+- Remove one that a game uses, and the game keeps its picture.
 
 ## Good to know
 

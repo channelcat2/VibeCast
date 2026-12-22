@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Filters: a short menu. The filter and its preset change with Left and Right, and Adjust is right below them
+- Filters: save what you adjusted as a preset of your own, for films and games, and rename, change or remove it
+- Filters: the presets that come with a filter always stay as they are
 
 ## 0.1.107
 - Home page: the highlight glides from one button, app or title to the next, and a light travels around its frame
