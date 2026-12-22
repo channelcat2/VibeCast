@@ -69,6 +69,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.11.0",
+          "api": 5,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.11.0/retro-1.11.0.zip",
+          "sha256": "2f28dd221eb2a7fb8ecfdb5ca6bd20da2c04b8fbaf3bacfc336a033ceecb589c",
+          "size": 28471344,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Start again in the game room presses the reset button of the console, or turns a handheld off and on"
+          ]
+        },
+        {
           "version": "1.10.0",
           "api": 5,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.10.0/retro-1.10.0.zip",
