@@ -17,8 +17,13 @@ public sealed class RunningServer : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        using (var l = new TcpListener(IPAddress.Loopback, 0)) { l.Start(); Address = $"127.0.0.1:{((IPEndPoint)l.LocalEndpoint).Port}"; }
-        await Start();
+        for (var tries = 0; ; tries++)
+        {
+            using (var l = new TcpListener(IPAddress.Loopback, 0)) { l.Start(); Address = $"127.0.0.1:{((IPEndPoint)l.LocalEndpoint).Port}"; }
+            // Another program can take the port before the server does.
+            try { await Start(); return; }
+            catch (IOException e) when (tries < 5 && e.Message.Contains("address already in use")) { }
+        }
     }
 
     public async Task Start()
@@ -28,7 +33,10 @@ public sealed class RunningServer : IAsyncLifetime
         if (Open) (info.Environment["VIBECAST_SERVER_ANYWHERE"], info.Environment["VIBECAST_SERVER_ADDRESS"]) = ("1", "127.0.0.1");
         _process = Process.Start(info)!;
         var line = await _process.StandardOutput.ReadLineAsync();
-        Assert.Contains("is ready", line);
+        if (line?.Contains("is ready") == true) return;
+        var rest = await _process.StandardOutput.ReadToEndAsync();
+        await Stop();
+        throw new IOException($"The server did not start: {line}\n{rest}");
     }
 
     public async Task Stop()
