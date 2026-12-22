@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.93
 - Watch together with others on your VibeCast server: invite them, and the film stays in step for everybody
 - A party has a queue that everybody can add to, from Plex, YouTube and the other apps
 - Write messages to people on your server, also while a film plays
