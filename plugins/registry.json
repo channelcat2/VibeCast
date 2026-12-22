@@ -498,6 +498,17 @@
       "id": "xbox",
       "versions": [
         {
+          "version": "1.0.2",
+          "api": 4,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.0.2/xbox-1.0.2.zip",
+          "sha256": "7b0294403d1a0fcc45c4865390758b478405b8c4de48a2aa056aa170a5e700c3",
+          "size": 146671,
+          "requires": {},
+          "changes": [
+            "Covers that arrive after the list show up right away, instead of only when you move"
+          ]
+        },
+        {
           "version": "1.0.1",
           "api": 4,
           "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.0.1/xbox-1.0.1.zip",
@@ -530,6 +541,17 @@
     {
       "id": "steam",
       "versions": [
+        {
+          "version": "1.0.1",
+          "api": 4,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-steam/releases/download/v1.0.1/steam-1.0.1.zip",
+          "sha256": "667479d4c6408e5f6be5eab3d1eaf42bceac724a50e74383965d24f579c97bb3",
+          "size": 176933,
+          "requires": {},
+          "changes": [
+            "Covers that arrive after the list show up right away, instead of only when you move"
+          ]
+        },
         {
           "version": "1.0.0",
           "api": 4,
