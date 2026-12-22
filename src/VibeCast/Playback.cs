@@ -33,8 +33,11 @@ public sealed class Playback
     private bool _onButtons;
     private bool _started, _paused, _buffering, _refreshChanged, _dragging;
     private long? _seekTarget;
+    private long? _held;         // The place where the film is about to start. VLC says 0 until it is there.
+    private long _heldUntil;
     private long _seekHoldUntil, _lastReport, _hideAt, _lastSkip, _lastFill;
-    private double _fillTo = -1;
+    private double _fillTo = -1, _fillWidth;
+    private string? _fillItem;
     private int _skipRun;
     private string? _displayDevice;
 
@@ -98,7 +101,7 @@ public sealed class Playback
         // At the end of the line, and as much of it outside as inside.
         _fill.Child = _knob = new System.Windows.Shapes.Ellipse { Width = 20, Height = 20, Fill = Brushes.White, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(-10, -6, -10, -6), RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = _knobSize };
         _track = new Border { Background = new SolidColorBrush(Color.FromArgb(0x48, 255, 255, 255)), CornerRadius = new CornerRadius(4), Height = 8, Child = new Grid { Children = { _ticks, _fill } }, VerticalAlignment = VerticalAlignment.Center };
-        _track.SizeChanged += (_, _) => PlaceTicks();
+        _track.SizeChanged += (_, _) => { PlaceTicks(); UpdateBar(); };
         // Taller than the line it holds, so it is easy to hit. Not fully transparent: clicks fall through pixels that are.
         _scrub = new Border { Background = new SolidColorBrush(Color.FromArgb(2, 0, 0, 0)), Height = 40, Child = _track, Cursor = Cursors.Hand, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { _open, new TranslateTransform() } } };
         _hoverTime.HorizontalAlignment = _hoverName.HorizontalAlignment = HorizontalAlignment.Center;
@@ -226,6 +229,7 @@ public sealed class Playback
         _ticks.Children.Clear();
         _buffering = true;
         _seekTarget = null;
+        Hold(fromStart ? 0 : item.ViewOffset);
         _item = item;
         _choice = null;
         _subtitles = [];
@@ -242,6 +246,7 @@ public sealed class Playback
             if (run != _run) return;
             if (full is null || MediaChoice.Best(full) is not { } choice) { await Finish("This title has no playable file."); return; }
             (_item, _choice) = (full, choice);
+            Hold(fromStart ? 0 : full.ViewOffset);
             BuildButtons();
             PlaceTicks();
             ShowBar();
@@ -412,6 +417,9 @@ public sealed class Playback
         var server = _server;
         Report("stopped", Length);
         var run = ++_run; // Nothing more from the finished title.
+        _started = false;
+        _seekTarget = null;
+        Hold(Length);
         if (IsClip) { await Finish(null); return; }
         try { await server.SetWatchedAsync(item, true); }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
@@ -478,6 +486,9 @@ public sealed class Playback
     {
         Report("stopped");
         var run = ++_run;
+        Hold(Position); // VLC goes back to 0 when it stops.
+        _seekTarget = null;
+        _started = false;
         if (Player is { } p) await Task.Run(p.Stop);
         if (run == _run) await Play(_server, next, false);
     }
@@ -552,7 +563,18 @@ public sealed class Playback
     // ---- Progress ----
 
     private long Length => Player is { Length: > 0 } p && _started ? p.Length : _item?.Duration ?? 0;
-    private long Position => _seekTarget ?? (_started && Player is { } p ? Math.Max(0, p.Time) : _item?.ViewOffset ?? 0);
+    private long Position => _seekTarget ?? _held ?? (_started && Player is { } p ? Math.Max(0, p.Time) : _item?.ViewOffset ?? 0);
+
+    /// <summary>The timeline stays at this place until VLC has got there.</summary>
+    private void Hold(long at) => (_held, _heldUntil) = (Math.Max(0, at), long.MaxValue);
+
+    /// <summary>VLC may start a little before the place it was given, or at 0 with a file that can't be entered in the middle. That shows after a while.</summary>
+    private void LetGo(long now)
+    {
+        if (_held is not { } at || !_started || Player is not { Time: > 0 } p) return;
+        if (_heldUntil == long.MaxValue) _heldUntil = now + 3000;
+        if (p.Time >= at || now > _heldUntil) _held = null;
+    }
 
     private async void Report(string state, long? at = null)
     {
@@ -566,6 +588,7 @@ public sealed class Playback
     {
         var now = Environment.TickCount64;
         if (_seekTarget is not null && !_dragging && !_seek.IsEnabled && now > _seekHoldUntil) _seekTarget = null;
+        LetGo(now);
         if (_started && !_paused && now - _lastReport > ReportEveryMs) Report("playing");
         if (_bar.Open)
         {
@@ -701,7 +724,7 @@ public sealed class Playback
     }
 
     /// <summary>How it is, for watching together.</summary>
-    public PlayerNow Now => new(_started && _pictured, _paused, Position, _buffering && !_paused || _dragging || _seekTarget is not null);
+    public PlayerNow Now => new(_started && _pictured, _paused, Position, _buffering && !_paused || _dragging || _seekTarget is not null || _held is not null);
 
     /// <summary>Brings the film to this place, running or paused.</summary>
     public void Put(bool paused, long at)
@@ -822,6 +845,7 @@ public sealed class Playback
         _seek.Stop();
         if (_seekTarget is not { } t || Player is not { } p) return;
         p.Time = t;
+        _held = null;
         _seekHoldUntil = Environment.TickCount64 + 900;
         _lastReport = 0;
     }
@@ -1019,16 +1043,18 @@ public sealed class Playback
 
     /// <summary>
     /// While the bar is up the line glides to each new place, in about the time between two presses of a held key, so skipping moves
-    /// it evenly instead of in jumps. It appears in place, and follows a dragged pointer at once.
+    /// it evenly instead of in jumps. It appears in place, also for another title, and follows a dragged pointer at once.
     /// </summary>
     private void PlaceFill(double width)
     {
-        if (Math.Abs(width - _fillTo) < 0.5) return;
+        var jump = !_bar.Open || _dragging || _track.ActualWidth != _fillWidth || _item?.RatingKey != _fillItem;
+        if (!jump && Math.Abs(width - _fillTo) < 0.5) return;
+        (_fillWidth, _fillItem) = (_track.ActualWidth, _item?.RatingKey);
         _fillTo = width;
         var now = Environment.TickCount64;
         var ms = Math.Clamp(now - _lastFill, 90, 160);
         _lastFill = now;
-        if (!_bar.Open || _dragging)
+        if (jump)
         {
             _fill.BeginAnimation(FrameworkElement.WidthProperty, null);
             _fill.Width = width;
@@ -1257,6 +1283,9 @@ public sealed class Playback
         foreach (var (name, value) in facts.Where(f => f.Item2.Length > 0))
             _facts.Children.Add(Ui.Stack(Ui.Label(name, 17, Ui.Dim), Ui.Label(value, 22, maxWidth: 552)).Margin(0, 0, 0, 14));
     }
+
+    /// <summary>For checks: the place that the timeline shows, as a share of it, and the time beside it.</summary>
+    internal string Shown => !_bar.IsVisible ? "no bar" : $"{(_track.ActualWidth > 0 ? _fill.ActualWidth / _track.ActualWidth * 100 : 0):0}% {_now.Text}, {_left.Text.Split(' ')[0]} left";
 
     /// <summary>For checks: what the engine reports right now.</summary>
     internal string Describe()

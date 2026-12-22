@@ -70,6 +70,17 @@ internal static class Dev
                 {
                     case "wait": await Task.Delay(int.Parse(arg)); break;
                     case "shot": Shot(w, arg); break;
+                    case "bar":
+                        // bar:Select,4000 presses a key and tells each place that the timeline of the film shows until then.
+                        var (pressed, shown, places) = (Stopwatch.StartNew(), "", new List<string>());
+                        w.Dispatch(Enum.Parse<Nav>(arg.Split(',')[0]));
+                        while (pressed.ElapsedMilliseconds < int.Parse(arg.Split(',')[1]))
+                        {
+                            if (w.Playback.Shown != shown) places.Add($"{pressed.ElapsedMilliseconds,5} ms: {shown = w.Playback.Shown}");
+                            await Task.Delay(15);
+                        }
+                        Out($"bar after {arg}\n  " + string.Join("\n  ", places));
+                        break;
                     case "state": Out(w.Playback.Describe() + "\n" + w.Preview.Describe()); break;
                     case "playing":
                         // Waits for the film's first picture, for at most 20 seconds.
