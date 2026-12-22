@@ -53,5 +53,6 @@ The menu in a game has everything else:
 - **Controllers**: up to five. Bind each button, for all consoles or for one, and choose who is which player.
 - **Picture filter**: games for the TV start on a picture tube, those for a handheld on its small screen.
 - **Sound filter**: a television, an arcade cabinet, a tape and more. Off at first.
+- **Sound mode**: Game, Cinema, Big hall and others fill your surround speakers with the stereo or mono sound of a game. Off at first. Windows has to be set up for 5.1 or 7.1.
 
 The source, and the emulators it uses, are in [VibeCast-plugin-retro](https://github.com/channelcat2/VibeCast-plugin-retro).

@@ -57,6 +57,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.4.1",
+          "api": 3,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.4.1/retro-1.4.1.zip",
+          "sha256": "b4a636613338ed4642840bc60400231a5f7499df6e229e37fd5a1fecd296a134",
+          "size": 8589102,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Sound modes: Game, Cinema, Big hall and others fill surround speakers with the sound of a game. Off at first",
+            "Sound mode is in the menu of a game, where each choice plays the last seconds again. It needs VibeCast 0.1.74"
+          ]
+        },
+        {
           "version": "1.4.0",
           "api": 2,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.4.0/retro-1.4.0.zip",
