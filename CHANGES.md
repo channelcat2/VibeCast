@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.75
 - Esc goes back one step everywhere, and never deletes what you typed. In a game it still opens the game's menu
 - The menu with all apps is on F10, under Menu at the top of the home page and Plex, and beside YouTube, Netflix and others
 - Start typing on the home page to search. Ctrl+F searches from Plex too, and Space is a space while you type
