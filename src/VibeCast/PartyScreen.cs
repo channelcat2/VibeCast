@@ -70,7 +70,7 @@ public sealed class PartyScreen : Screen
         var party = _together.Party;
         if (_party != party?.Id) { (_party, _said) = (party?.Id, []); Read(); }
         _talk.Visibility = party is null ? Visibility.Collapsed : Visibility.Visible;
-        _about.Text = !_together.There ? "The VibeCast server does not answer. The party goes on when it is back."
+        _about.Text = !_together.There ? _shell.Link.Online ? "Say who you are first, so that others can find you." : "The VibeCast server does not answer. The party goes on when it is back."
             : party is null ? "Watch films and play games with others on your server, each at home. Choose somebody to invite, and what you play opens for them too."
             : party.Host == _shell.Link.Me?.Id ? party.Open ? "You choose what is on. Everybody may pause." : "You choose what is on, and pause and skip for everybody." : $"{_together.Name(party.Host)} chooses what is on.";
         // Built again only when something is another, for faces should not blink and the focus has to stay.
@@ -92,7 +92,9 @@ public sealed class PartyScreen : Screen
     /// <summary>Those in the party, then whoever is asked, then everybody else on the server.</summary>
     private IEnumerable<Place> Seats()
     {
+        if (!_together.There) yield break;
         var (party, me) = (_together.Party, _shell.Link.Me?.Id);
+        if (party is null && _shell.Link.Me is { } self) yield return new(self, true, "Your profiles");
         foreach (var m in _together.Crowd()) yield return new(m, true, !m.Online ? "Away" : m.Doing ?? "Here");
         foreach (var p in _shell.Link.People.Where(p => party?.Members.Contains(p.Id) != true && (party is not null || p.Id != me)).OrderByDescending(p => party?.Invited.Contains(p.Id) == true).ThenByDescending(p => p.Online).ThenBy(p => p.Name))
             yield return new(p, false, party?.Invited.Contains(p.Id) == true ? "Invited" : p.Online ? "Here now" : "Away");
@@ -123,7 +125,7 @@ public sealed class PartyScreen : Screen
 
     private void Person(Person p)
     {
-        if (p.Id == _shell.Link.Me?.Id) _shell.ShowMenu(null, () => [new("Your profile", () => _shell.ShowSettings("Server"), Then.Leave) { Icon = MenuIcons.Person, Help = "Change your name, icon and colour." }, .. _together.Rules()], p.Name);
+        if (p.Id == _shell.Link.Me?.Id) _shell.ShowMenu(null, () => [.. _together.Mine(), .. _together.Rules()], "Profiles");
         else _shell.ShowMenu(null, () => _together.ForPerson(p.Id), p.Name);
     }
 

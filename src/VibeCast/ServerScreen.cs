@@ -132,13 +132,15 @@ public sealed class ServerScreen : Screen
         yield return new("Disconnect", Leave, Then.Open) { Icon = MenuIcons.Exit, Help = "This VibeCast leaves the server. Your profile stays there, for when you come back." };
     }
 
-    private void Edit()
+    private void Edit() => Edit(_shell);
+
+    internal static void Edit(IShell shell)
     {
-        if (_link.Me is not { } me) return;
-        _shell.Open(new ProfileScreen("Your profile", new(me.Name, me.Face, me.Colour), "Save", async p =>
+        if (shell.Link.Me is not { } me) return;
+        shell.Open(new ProfileScreen("Your profile", new(me.Name, me.Face, me.Colour), "Save", async p =>
         {
-            var wrong = await _link.Ask(c => c.Change(me.Id, p));
-            if (wrong is null) _shell.CloseScreen();
+            var wrong = await shell.Link.Ask(c => c.Change(me.Id, p));
+            if (wrong is null) shell.CloseScreen();
             return wrong;
         }));
     }

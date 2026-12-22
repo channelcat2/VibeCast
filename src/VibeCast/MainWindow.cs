@@ -1197,13 +1197,15 @@ public sealed class MainWindow : Window, IShell
     }
 
     private Chip? _partyChip;
-    /// <summary>The way to the party at the end of the bar, for as long as there is a server.</summary>
+    /// <summary>With a server, the button of the party is the one for everything about people. Without one, it is that of the Plex account.</summary>
     private void PartyChip()
     {
         if (_bar.Children.Count == 0) return;
         if (_partyChip is not null) _bar.Children.Remove(_partyChip);
-        (_partyChip, var at) = (Together.There ? Together.Chip(_bar) : null, _bar.Index);
+        (_partyChip, var at) = (Link.Joined ? Together.Chip(_bar) : null, _bar.Index);
         if (_partyChip is not null) _partyChip.Rest = Showcase.Glassy;
+        if (_partyChip is not null) _bar.Children.Remove(_whoChip);
+        else if (!_bar.Children.Contains(_whoChip)) _bar.Children.Add(_whoChip!);
         _bar.Focus(at);
     }
 
@@ -1254,18 +1256,22 @@ public sealed class MainWindow : Window, IShell
         _escape.Open(null, () => { }, WhoItems, _who?.Name ?? "Account");
     }
 
+    /// <summary>Those of the Plex home, when there are several.</summary>
+    internal IEnumerable<MenuItem> PlexPeople(string title)
+    {
+        if (_people.Count < 2) yield break;
+        yield return MenuItem.Heading(title);
+        foreach (var p in _people)
+            yield return new(p.Name, () => ChangeTo(p), Current: p.Uuid == _who?.Uuid)
+            {
+                Icon = MenuIcons.Person, Help = p.Uuid == _who?.Uuid ? "Watching now." : p.Protected ? "Asks for their PIN." : "Changes to their own lists and what they were watching.",
+            };
+    }
+
     private IEnumerable<MenuItem> WhoItems()
     {
-        if (_people.Count > 1)
-        {
-            yield return MenuItem.Heading("Who's watching?");
-            foreach (var p in _people)
-                yield return new(p.Name, () => ChangeTo(p), Current: p.Uuid == _who?.Uuid)
-                {
-                    Icon = MenuIcons.Person, Help = p.Uuid == _who?.Uuid ? "Watching now." : p.Protected ? "Asks for their PIN." : "Changes to their own lists and what they were watching.",
-                };
-            yield return MenuItem.Heading("Account");
-        }
+        foreach (var p in PlexPeople("Who's watching?")) yield return p;
+        if (_people.Count > 1) yield return MenuItem.Heading("Account");
         yield return new("Settings", _settingsChip!.Activate) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
         yield return new("Accounts", () => ShowSettings("Accounts")) { Icon = MenuIcons.Person, Help = "The services VibeCast is signed in to, and signing out of each." };
     }

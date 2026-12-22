@@ -390,15 +390,16 @@ public sealed class Together
         _chosen = chosen;
     }
 
-    /// <summary>What leads to the party at the top of a page: the faces of those in it, or who asks to come along.</summary>
+    /// <summary>What leads to the party at the top of a page: the faces of those in it, only one's own without others, or who asks to come along.</summary>
     internal Chip Chip(ChipRow row)
     {
         var (party, call) = (Party, Calls.FirstOrDefault());
         var asked = party is null && call is not null;
-        var chip = row.Add(asked ? $"{Name(call!.From)} invites you" : party is { Members.Count: > 1 } ? $"Party of {party.Members.Count}" : "Party", _window.OpenParty, 22);
+        var chip = row.Add(!There ? _link.Online && _link.Me is null ? "Say who you are" : _link.State is null ? "Party" : "Party (offline)" : asked ? $"{Name(call!.From)} invites you" : party is { Members.Count: > 1 } ? $"Party of {party.Members.Count}" : "Party", _window.OpenParty, 22);
         chip.Tag = "party";
         if (asked && Who(call!.From) is { } who) { chip.Show(PartyLook.Circle([who], 34)); chip.Current = true; }
         else if (party is not null) chip.Show(PartyLook.Circle(Crowd(), 34, 4));
+        else if (_link.Me is { } me) chip.Show(PartyLook.Circle([me], 34));
         else chip.Icon(MenuIcons.People);
         chip.CornerRadius = new System.Windows.CornerRadius(14);
         return chip;
@@ -523,9 +524,24 @@ public sealed class Together
     /// <summary>What there is to do on the page of the party, as buttons. The last says whether it is what most would want now.</summary>
     internal IEnumerable<(string Label, string Icon, Action Do, bool First)> Actions()
     {
-        if (!There) yield break;
-        foreach (var call in Calls) yield return ($"Join {Name(call.From)}'s party", MenuIcons.Check, () => Join(call), true);
-        if (Party is not { } party) yield break;
+        if (!There)
+        {
+            if (_link.Online && _link.Me is null) yield return ("Say who you are", MenuIcons.Person, () => _window.Open(new JoinScreen(_window)), true);
+            yield return ("The server", SettingsScreen.ServerIcon, () => _window.ShowSettings("Server"), false);
+            yield break;
+        }
+        foreach (var call in Calls)
+        {
+            yield return ($"Join {Name(call.From)}'s party", MenuIcons.Check, () => Join(call), true);
+            yield return ("No thanks", MenuIcons.Minus, () => Ask(new(PartyDo.Decline, call.Party)), false);
+        }
+        if (Party is not { } party)
+        {
+            if (_link.May.Host || MayBringIn) yield return ("Invite", MenuIcons.Plus, () => _window.ShowMenu(null, Asked, "Invite"), Calls.Count == 0);
+            yield return ("Profiles", MenuIcons.Person, () => _window.ShowMenu(null, Mine, "Profiles"), false);
+            yield return ("The server", SettingsScreen.ServerIcon, () => _window.ShowSettings("Server"), false);
+            yield break;
+        }
         var on = party.Now;
         if (MayGo) yield return (on!.Item.App == PartyItem.Game ? "Join the game" : "Watch", MenuIcons.Play, Go, true);
         if (Host && on is { Item.App: not PartyItem.Game })
@@ -533,9 +549,44 @@ public sealed class Together
         if (Host && party.Queue is [var first, ..]) yield return (on is null ? "Start the queue" : "Next", MenuIcons.Next, () => Come(new(PartyDo.Play, first.Id)), on is null);
         if (CanReact) yield return ("React", MenuIcons.Person, () => _window.React(), false);
         yield return ("Write", MenuIcons.Mail, () => Write(null), false);
-        yield return ("More", MenuIcons.Settings, () => _window.ShowMenu(null, Rules, "The party"), false);
+        yield return ("Invite", MenuIcons.Plus, () => _window.ShowMenu(null, Asked, "Invite"), party.Members.Count == 1);
+        yield return ("More", MenuIcons.Settings, () => _window.ShowMenu(null, () => Rules().Concat(Mine()), "The party"), false);
         if (Host && party.Members.Count > 1) yield return ("Leave or end", MenuIcons.Leave, () => _window.ShowMenu(null, Ways, "The party"), false);
         else yield return (Host ? "End the party" : "Leave the party", MenuIcons.Leave, () => Go(PartyDo.Leave), false);
+    }
+
+    /// <summary>Somebody new can be let in to the server from here.</summary>
+    private bool MayBringIn => _link.State?.May is null || _link.May.Invite;
+
+    /// <summary>Whom one can ask to come along.</summary>
+    private IEnumerable<MenuItem> Asked()
+    {
+        if (Party is not null || _link.May.Host)
+            foreach (var p in _link.People.Where(p => p.Id != Me && Party?.Members.Contains(p.Id) != true).OrderByDescending(p => p.Online).ThenBy(p => p.Name))
+                yield return new(p.Name, () => Invite(p.Id), Then.Stay)
+                {
+                    Icon = MenuIcons.Person, Value = () => Party?.Invited.Contains(p.Id) == true ? "Invited" : p.Online ? "Here now" : "Away", Help = $"{p.Name} is asked whether to join{(Party is null ? " a party with you" : "")}.",
+                };
+        if (MayBringIn) yield return new("Somebody new", () => _window.ShowSettings("Server"), Then.Leave) { Icon = MenuIcons.Plus, Help = "Whoever is not on the server yet needs a code first. Choose Invite somebody there." };
+    }
+
+    /// <summary>Who one is, here and on Plex, and everything about that.</summary>
+    internal IEnumerable<MenuItem> Mine()
+    {
+        if (!There) yield break;
+        var mine = _link.People.Where(p => _link.State?.Mine is { } all ? all.Contains(p.Id) : p.Id == Me).ToList();
+        yield return MenuItem.Heading("Who is this?");
+        foreach (var p in mine)
+            yield return new(p.Name, async () => { if (p.Id != Me && await _link.Ask(c => c.Use(p.Id)) is { } wrong) Tell(null, "That did not work", wrong); }, Current: p.Id == Me)
+            {
+                Icon = MenuIcons.Person, Help = p.Id == Me ? "This is you now." : $"Changes to {p.Name}, with their name, icon and saves.",
+            };
+        yield return new("Edit your profile", () => ServerScreen.Edit(_window), Then.Leave) { Icon = MenuIcons.Settings, Help = "Change your name, icon and colour. Everybody on the server sees it at once." };
+        if (_link.May.AddPerson) yield return new("Add a profile", () => _window.Open(new JoinScreen(_window)), Then.Leave) { Icon = MenuIcons.Plus, Help = "For somebody else who uses this VibeCast. Choose Somebody new." };
+        foreach (var p in _window.PlexPeople("Who's watching on Plex?")) yield return p;
+        yield return MenuItem.Heading("More");
+        yield return new("The server and its people", () => _window.ShowSettings("Server"), Then.Leave) { Icon = SettingsScreen.ServerIcon, Help = "Who is on it, invitations for new people, and your other VibeCasts." };
+        yield return new("Accounts", () => _window.ShowSettings("Accounts"), Then.Leave) { Icon = MenuIcons.About, Help = "The services VibeCast is signed in to, and signing out of each." };
     }
 
     /// <summary>Brings up what was written, with keys to write on.</summary>
@@ -560,7 +611,11 @@ public sealed class Together
         if (!There) yield break;
         var party = Party;
         var inside = party?.Members.Contains(id) == true;
-        if (Calls.Find(c => c.From == id) is { } call) yield return new($"Join {Name(id)}'s party", () => Join(call), Then.Leave) { Icon = MenuIcons.Check };
+        if (Calls.Find(c => c.From == id) is { } call)
+        {
+            yield return new($"Join {Name(id)}'s party", () => Join(call), Then.Leave) { Icon = MenuIcons.Check };
+            yield return new("No thanks", () => Ask(new(PartyDo.Decline, call.Party))) { Icon = MenuIcons.Minus, Help = "The invitation goes away." };
+        }
         if (!inside && (party is not null || _link.May.Host)) yield return new(party?.Invited.Contains(id) == true ? "Invite again" : "Invite to watch together", () => Invite(id)) { Icon = MenuIcons.Plus, Help = $"{Name(id)} is asked whether to join{(party is null ? " a party with you" : "")}." };
         yield return WriteLine("Write a message", id, $"Only you and {Name(id)} can read it.");
         if (!inside || !Host) yield break;

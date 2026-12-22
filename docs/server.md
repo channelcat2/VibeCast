@@ -11,7 +11,7 @@ A VibeCast server is a small program for a NAS or another PC that is always on. 
 2. Enter the code, if it asks for one. The very first VibeCast at home needs none, and whoever uses it owns the server.
 3. Say who you are: choose yourself, or **Somebody new** with a name, an icon and a colour.
 
-You are then at the top of the home page, with how many others are on. Choose your name to change your profile, or to see who is there.
+Your icon is then on the button **Party** at the top of the home page and of Plex. It leads to the page of the party, where **Profiles** changes your name and icon or who you are, and **Invite** asks others to join you.
 
 If the server is in another house, somebody who is connected sends you an invitation. Choose **Enter an invitation** and type it, or paste it with Ctrl+V. It knows by itself where the server is, and you need no VPN.
 
