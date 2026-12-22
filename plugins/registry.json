@@ -93,6 +93,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.30.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.30.0/retro-1.30.0.zip",
+          "sha256": "3c6c6a335d442fff44118c4f19aca241c4dc36b8ba0e0c7a75d17f095f4e40b3",
+          "size": 92070283,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Netplay: whoever in the party does not have the game gets a copy from the host while they watch, and then plays along by themselves",
+            "The copy goes only to people in the party and is removed when the party is over"
+          ]
+        },
+        {
           "version": "1.29.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.29.0/retro-1.29.0.zip",
