@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.105
 - Filters: while you choose or adjust one, the film or game stays bright, with a smaller menu at the side and no controls over it
 
 ## 0.1.104
