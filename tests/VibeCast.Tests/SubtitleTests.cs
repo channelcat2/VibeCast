@@ -38,6 +38,13 @@ public class SubtitleTests
     }
 
     [Fact]
+    public void Only_YouTube_lines_fade_in_and_none_when_its_look_is_left_alone()
+    {
+        foreach (var app in Apps) Assert.Equal(app == "youtube", new SubtitleStyle().Css(app).Contains("animation:"));
+        Assert.Equal("", new SubtitleStyle { Apps = false }.Css("youtube"));
+    }
+
+    [Fact]
     public void Steps_go_round_and_unknown_names_are_the_default()
     {
         Assert.Equal("large", SubtitleStyle.Step(SubtitleStyle.Sizes, "normal", 1));

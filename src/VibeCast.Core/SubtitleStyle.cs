@@ -71,6 +71,19 @@ public sealed record SubtitleStyle
         ["appletv"] = new(".video-player__subtitles span", ".video-player__subtitles"),
     };
 
+    /// <summary>
+    /// YouTube rolls its automatic subtitles through a box as tall as their lines, which cut off the edge and shadow below the last one. It scrolls,
+    /// so it stays a box, with some room at the bottom. Its other lines come in with a short fade. Other services make their lines anew in ways that
+    /// were never seen with a real film, and a fade that starts over and over would hide them, so those have none.
+    /// </summary>
+    private const string YouTube = """
+        .ytp-caption-window-rollup { box-sizing: content-box !important; padding-bottom: 1.8vh !important }
+        .ytp-caption-window-rollup.ytp-caption-window-bottom { translate: 0 1.8vh }
+        @keyframes vibecast-line { from { opacity: 0 } }
+        @media (prefers-reduced-motion: no-preference) { .caption-window:not(.ytp-caption-window-rollup) { animation: vibecast-line .15s ease-out } }
+
+        """;
+
     /// <summary>The rules for one app's pages. Empty when its subtitles are to stay as they are.</summary>
     public string Css(string app)
     {
@@ -89,6 +102,6 @@ public sealed record SubtitleStyle
         // White is what they have already. Left out, so that nothing with a colour of its own loses it.
         if (Rgb != 0xFFFFFF) css += $":is({p.Plain ?? p.Text}) {{ color: {colour} !important; fill: {colour} !important }}\nvideo::cue {{ color: {colour} }}\n";
         if (p.Sized && Scale != 1) css += $":is({p.Boxes}) {{ scale: {F(Scale)}; transform-origin: 50% 100% }}\n";
-        return css;
+        return app == "youtube" ? css + YouTube : css;
     }
 }

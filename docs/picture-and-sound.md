@@ -40,6 +40,7 @@ Dolby and DTS that go to a receiver stay untouched, unless you turn on **Dolby a
 - Plex subtitles with a look of their own, as many anime films have, keep it. So do words with a colour of their own.
 - Subtitles that are pictures, as on Blu-rays and DVDs, stay as they are.
 - **Same look in streaming apps** turns it off for YouTube, Netflix and the others. It works where their players allow it. Crunchyroll often sends subtitles as part of the picture, and those can't be changed.
+- On YouTube, each line comes in with a short fade. It leaves that out while animations are off in Windows.
 
 ## Smooth motion
 
