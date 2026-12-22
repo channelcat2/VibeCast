@@ -82,6 +82,22 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.16.1",
+          "api": 7,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.16.1/retro-1.16.1.zip",
+          "sha256": "42b3a948f2039c57f8ef72553967f47c8070e9870bf59c5b63349dc2138e9692",
+          "size": 87388858,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "The Xbox, PS or Home button opens and closes the menu of a game, also with a quick press. Start opens VibeCast's menu in the list and the game room",
+            "Controller cables go around their controllers",
+            "The game room opens more smoothly on a busy or slower graphics card, and gets its full sharpness back when the card has time again",
+            "Every box in the game room gets its picture, also when painting it fails the first time. Makers that aren't known are left out"
+          ]
+        },
+        {
           "version": "1.16.0",
           "api": 7,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.16.0/retro-1.16.0.zip",
