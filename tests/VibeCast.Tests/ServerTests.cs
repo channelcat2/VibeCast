@@ -178,7 +178,9 @@ public class ServerTests : IAsyncLifetime
         async Task<byte[]?> Take(System.Net.WebSockets.WebSocket s)
         {
             var buffer = new byte[1000];
-            var got = await s.ReceiveAsync(buffer, wait.Token);
+            System.Net.WebSockets.WebSocketReceiveResult got;
+            try { got = await s.ReceiveAsync(buffer, wait.Token); }
+            catch (System.Net.WebSockets.WebSocketException) { return null; } // It was cut off.
             return got.MessageType == System.Net.WebSockets.WebSocketMessageType.Close ? null : buffer[..got.Count];
         }
     }

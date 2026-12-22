@@ -6,6 +6,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Watch together with others on your VibeCast server: invite them, and the film stays in step for everybody
 - A party has a queue that everybody can add to, from Plex, YouTube and the other apps
 - Write messages to people on your server, also while a film plays
+- Your VibeCast server can pass a retro game on to your party, to play it together. Retro games 1.18.0 will use it
 
 ## 0.1.92
 - The logo button of a controller no longer opens the Xbox Game Bar or Steam over VibeCast. In other programs it works as before
