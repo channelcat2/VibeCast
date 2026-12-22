@@ -15,7 +15,7 @@ The first line of the menu in every app shows who is signed in. Choose it to swi
 
 ## YouTube
 
-Rest on a video and it plays a preview in place. Press OK and it grows to fill the screen. Back shrinks it into its row again, and opening it later carries on where you left off.
+Rest on a video and it plays a preview in place. Press OK and it grows to fill the screen. Back shrinks it into its row again, with the list as you left it, and opening it later carries on where you left off.
 
 While a video plays:
 

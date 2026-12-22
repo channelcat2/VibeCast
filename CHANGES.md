@@ -7,6 +7,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - VibeCast no longer stops when the home page's rows of films load at an unlucky moment
 - The Xbox, PS or Home button of a controller goes to the home page, and opens the menu of a retro game while you play
 - The Home button also leaves the settings
+- YouTube: after a video, the list is just as you left it, with that video still chosen, even if YouTube had to load again
 
 ## 0.1.89
 - The VibeCast server can keep saves of retro games, shared or your own. Retro games 1.17.0 will use it
