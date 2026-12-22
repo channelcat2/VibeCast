@@ -40,7 +40,14 @@ public sealed class OverlayWindow : Window
         (_scale.ScaleX, _scale.ScaleY) = (scale, scale);
         (Left, Top, Width, Height) = (topLeft.X, topLeft.Y, width, height);
         Owner ??= _main; // Only allowed once the main window is on screen.
-        if (IsVisible) return;
+        _turn++;
+        if (IsVisible)
+        {
+            if (_leaving && Content is UIElement back) Ui.Animate(back, OpacityProperty, 1, 120);
+            _leaving = false;
+            return;
+        }
+        _leaving = false;
         if (Content is UIElement content)
         {
             content.BeginAnimation(OpacityProperty, null);
@@ -49,6 +56,24 @@ public sealed class OverlayWindow : Window
             AppearAfter = 0;
         }
         Show();
+    }
+
+    private int _turn;
+    private bool _leaving;
+    /// <summary>It is up, and not on its way out.</summary>
+    internal bool Open => IsVisible && !_leaving;
+
+    /// <summary>Fades out, and is hidden once nothing of it is left. Shown again meanwhile, it stays.</summary>
+    internal async void Vanish(int ms)
+    {
+        if (!Open) return;
+        _leaving = true;
+        var turn = ++_turn;
+        if (Content is UIElement content) Ui.Animate(content, OpacityProperty, 0, ms);
+        await System.Threading.Tasks.Task.Delay(ms + 20);
+        if (turn != _turn) return;
+        _leaving = false;
+        Hide();
     }
 
     /// <summary>How long it waits, in milliseconds, before it fades in the next time it is shown.</summary>

@@ -40,13 +40,15 @@ public sealed class Playback
 
     // Controls
     private readonly OverlayWindow _bar, _menu, _about, _details, _skip;
-    private readonly ChipRow _buttons = new() { Margin = new Thickness(0, 16, 0, 0) };
+    private readonly PlayerButtons _buttons = new() { Margin = new Thickness(0, 6, 0, 0) };
     private readonly ScrollViewer _aboutText = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false };
     private readonly Chip _skipChip;
-    private Chip? _subButton, _pauseButton;
-    private const double BarHeight = 340;
-    private readonly TextBlock _title = Ui.Label("", 30, bold: true), _sub = Ui.Label("", 21, Ui.Dim), _state = Ui.Label("", 24, Ui.Accent, true);
-    private readonly TextBlock _now = Ui.Label("0:00", 22), _left = Ui.Label("", 22, Ui.Dim);
+    private const double BarHeight = 360;
+    private readonly TextBlock _title = Ui.Label("", 34, bold: true), _sub = Ui.Label("", 21, Ui.Dim), _state = Ui.Label("", 24, Ui.Accent, true);
+    private readonly TextBlock _now = Ui.Label("0:00", 25, bold: true), _left = Ui.Label("", 22, Showcase.Soft);
+    private readonly StackPanel _times;
+    private readonly ScaleTransform _knobSize = new(), _open = new();
+    private bool _hovering;
     private readonly StackPanel _facts = new();
     private readonly Border _track, _fill, _scrub, _hover;
     private readonly System.Windows.Shapes.Ellipse _knob;
@@ -94,15 +96,15 @@ public sealed class Playback
 
         _fill = new Border { Background = Ui.Accent, CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
         // At the end of the line, and as much of it outside as inside.
-        _fill.Child = _knob = new System.Windows.Shapes.Ellipse { Width = 20, Height = 20, Fill = Brushes.White, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(-10, -6, -10, -6) };
+        _fill.Child = _knob = new System.Windows.Shapes.Ellipse { Width = 20, Height = 20, Fill = Brushes.White, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(-10, -6, -10, -6), RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = _knobSize };
         _track = new Border { Background = new SolidColorBrush(Color.FromArgb(0x48, 255, 255, 255)), CornerRadius = new CornerRadius(4), Height = 8, Child = new Grid { Children = { _ticks, _fill } }, VerticalAlignment = VerticalAlignment.Center };
         _track.SizeChanged += (_, _) => PlaceTicks();
         // Taller than the line it holds, so it is easy to hit. Not fully transparent: clicks fall through pixels that are.
-        _scrub = new Border { Background = new SolidColorBrush(Color.FromArgb(2, 0, 0, 0)), Height = 40, Child = _track, Cursor = Cursors.Hand };
+        _scrub = new Border { Background = new SolidColorBrush(Color.FromArgb(2, 0, 0, 0)), Height = 40, Child = _track, Cursor = Cursors.Hand, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { _open, new TranslateTransform() } } };
         _hoverTime.HorizontalAlignment = _hoverName.HorizontalAlignment = HorizontalAlignment.Center;
         (_hoverName.TextWrapping, _hoverName.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         _peekBox = new Border { CornerRadius = new CornerRadius(8), Background = Brushes.Black, Child = _peek, Margin = new Thickness(0, 4, 0, 6), Clip = new RectangleGeometry(new Rect(0, 0, _peek.Width, _peek.Height), 8, 8) };
-        _hover = new Border { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 5, 10, 7), Child = Ui.Stack(_peekBox, _hoverTime, _hoverName), Visibility = Visibility.Hidden, IsHitTestVisible = false };
+        _hover = new Border { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 5, 10, 7), Child = Ui.Stack(_peekBox, _hoverTime, _hoverName), Opacity = 0, RenderTransform = new TranslateTransform(), IsHitTestVisible = false };
         _scrub.MouseLeftButtonDown += (_, e) => { if (_started && Length > 0 && _scrub.CaptureMouse()) { _dragging = true; Scrub(PointerFraction(e)); } };
         _scrub.MouseMove += (_, e) =>
         {
@@ -113,16 +115,23 @@ public sealed class Playback
         _scrub.LostMouseCapture += (_, _) => EndScrub();
         _scrub.MouseLeave += (_, _) => { if (!_dragging) HideHover(); };
         _state.HorizontalAlignment = HorizontalAlignment.Right;
-        _left.HorizontalAlignment = HorizontalAlignment.Right;
+        foreach (var t in new[] { _now, _left }) System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular); // So that the seconds do not make it tremble.
+        _left.Margin = new Thickness(18, 0, 0, 0);
+        _now.VerticalAlignment = _left.VerticalAlignment = VerticalAlignment.Center;
+        _times = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Height = 82, Margin = new Thickness(0, 6, 0, 0), Children = { _now, _left } };
         _bar = new OverlayWindow(window, new Border
         {
-            Background = new LinearGradientBrush(Color.FromArgb(0, 14, 16, 19), Color.FromArgb(240, 14, 16, 19), 90),
-            Padding = new Thickness(70, 70, 70, 34),
+            Background = MakeShade(),
+            Padding = new Thickness(70, 70, 70, 26),
             VerticalAlignment = VerticalAlignment.Stretch,
-            Child = _controls = Ui.Stack(_names = Ui.Stack(new Grid { Children = { _title, _state } }, _sub), new Canvas { Children = { _hover } }, _scrub, new Grid { Children = { _now, _left } }, _buttons),
+            Child = _controls = Ui.Stack(_names = Ui.Stack(new Grid { Children = { _title, _state } }, _sub), new Canvas { Children = { _hover } }, _scrub, new Grid { Children = { _buttons, _times } }),
         });
         _controls.VerticalAlignment = VerticalAlignment.Bottom;
-        _buttons.Clicked += () => FocusButtons(true);
+        _names.RenderTransform = new TranslateTransform();
+        _buttons.RenderTransform = new TranslateTransform();
+        _times.RenderTransform = new TranslateTransform();
+        // The pointer lights a button up while it is over it.
+        _buttons.Pointed += over => { _buttons.Active = _onButtons = over && _bar!.Open; SizeKnob(); };
         _about = new OverlayWindow(window, Side(new Border { Padding = new Thickness(44, 44, 44, 20), Child = _aboutText }));
         _skipChip = new Chip("", () => SkipMarker(), 26) { Focused = true, Margin = new Thickness(0) };
         _skipChip.MouseLeftButtonUp += (_, _) => SkipMarker();
@@ -141,7 +150,7 @@ public sealed class Playback
             var p = e.GetPosition(_bar);
             RightClicked?.Invoke(new Point(p.X, p.Y + _window.ViewSize.Height - _bar.ActualHeight));
         };
-        _bar.MouseMove += (_, _) => _hideAt = Environment.TickCount64 + HideAfterMs;
+        _bar.MouseMove += (_, _) => { if (_bar.Open) _hideAt = Environment.TickCount64 + HideAfterMs; };
         host.MouseMoved += () => { if (Active) { host.PointerVisible = true; ShowBar(); } };
     }
 
@@ -155,6 +164,15 @@ public sealed class Playback
             RenderTransform = new TranslateTransform(),
             Children = { new System.Windows.Shapes.Rectangle { Fill = Ui.Glass }, new System.Windows.Shapes.Rectangle { Fill = line, Width = 1.5, HorizontalAlignment = HorizontalAlignment.Left }, content },
         };
+    }
+
+    /// <summary>Dark enough to read on at the bottom, and without an edge at the top.</summary>
+    private static Brush MakeShade()
+    {
+        var b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        foreach (var (at, alpha) in new[] { (0, 0), (0.16, 0x18), (0.38, 0x78), (0.6, 0xC0), (1.0, 0xF0) }) b.GradientStops.Add(new(Color.FromArgb((byte)alpha, 10, 12, 15), at));
+        b.Freeze();
+        return b;
     }
 
     // ---- Engine ----
@@ -202,6 +220,7 @@ public sealed class Playback
         Active = true;
         _started = _paused = _dragging = _onButtons = false;
         (_spu, _marker, _passed) = (null, null, null);
+        if (item.GrandparentRatingKey != _item?.GrandparentRatingKey) _episodes = [];
         (_next, _tail, _stay, _peekWanted, _peekShown, _peek.Source) = (null, null, false, -1, -1, null);
         HideHover();
         _ticks.Children.Clear();
@@ -215,7 +234,7 @@ public sealed class Playback
         BuildButtons();
         Displays.KeepAwake(true);
         _tick.Start();
-        _bar.AppearAfter = Zoom.GrowMs; // Not over the picture while it grows.
+        if (!_bar.IsVisible) _arriveAfter = _bar.AppearAfter = Zoom.GrowMs; // Not over the picture while it grows.
         ShowBar();
         try
         {
@@ -411,6 +430,7 @@ public sealed class Playback
         try
         {
             var all = await _server.GetEpisodesAsync(item.GrandparentRatingKey);
+            if (item == _item) _episodes = all;
             var i = all.FindIndex(e => e.RatingKey == item.RatingKey);
             return i < 0 ? null : all.ElementAtOrDefault(i + by);
         }
@@ -451,8 +471,13 @@ public sealed class Playback
     {
         var run = _run;
         if (_item is null || await Neighbour(_item, by) is not { } next || run != _run) return;
+        await GoOnWith(next);
+    }
+
+    private async Task GoOnWith(PlexItem next)
+    {
         Report("stopped");
-        run = ++_run;
+        var run = ++_run;
         if (Player is { } p) await Task.Run(p.Stop);
         if (run == _run) await Play(_server, next, false);
     }
@@ -480,8 +505,7 @@ public sealed class Playback
         _tick.Stop();
         _seek.Stop();
         HideBar();
-        ClosePanels();
-        _skip.Hide();
+        foreach (var o in Overlays.ToList()) o.Hide(); // At once, because the film is about to shrink.
         _host.PointerVisible = true;
         // Stopping waits for VLC's own window thread, so it must not hold up this one.
         try
@@ -543,21 +567,15 @@ public sealed class Playback
         var now = Environment.TickCount64;
         if (_seekTarget is not null && !_dragging && !_seek.IsEnabled && now > _seekHoldUntil) _seekTarget = null;
         if (_started && !_paused && now - _lastReport > ReportEveryMs) Report("playing");
-        if (_bar.IsVisible)
+        if (_bar.Open)
         {
             if (_started && !_paused && !_buffering && !_dragging && now > _hideAt) { HideBar(); _host.PointerVisible = false; }
             else UpdateBar();
         }
-        if (_details.IsVisible) UpdateInfo();
+        if (_details.Open) UpdateInfo();
         if (_hoverUntil > 0 && now > _hoverUntil && _seekTarget is null) HideHover();
-        if (_pictured && _subButton is null && SubtitleChoices().Count > 0)
-        {
-            // VLC found the subtitles after the film had started. The focus stays on the same button.
-            BuildButtons();
-            if (_onButtons && _buttons.Index > 0) _buttons.Focus(_buttons.Index + 1);
-        }
-        // The last files of many are read after the film has started, and only then the names are known.
-        else if (_subButton is { } button && _bar.IsVisible && _subtitles.Count(s => s.IsExternal) > Priorities && SubtitleLabel is var label && button.Label != label) button.Label = label;
+        if (_pictured && !_subtitled && SubtitleChoices().Count > 0) BuildButtons(); // VLC found the subtitles after the film had started.
+        else if (_bar.Open) _buttons.Paint(); // Some names are only known later, such as those of many subtitle files, or change with the chapter.
         FollowMarkers(now);
     }
 
@@ -578,13 +596,16 @@ public sealed class Playback
             _markerUntil = m == _tail ? long.MaxValue : now + 12_000;
             if (m is null) _passed = null;
         }
-        if (m is null || m == _passed || TracksOpen || now > _markerUntil) { _skip.Hide(); return; }
+        if (m is null || m == _passed || TracksOpen || now > _markerUntil) { _skip.Vanish(160); return; }
         var intro = m.Type == "intro";
         _skipChip.Label = "Skip intro  ›";
         var other = intro != (_skipChip.Visibility == Visibility.Visible);
         (_skipChip.Visibility, _nextCard.Visibility) = intro ? (Visibility.Visible, Visibility.Collapsed) : (Visibility.Collapsed, Visibility.Visible);
         if (!intro) _nextCard.Say(m == _tail ? $"Up next in {Math.Max(1, (Length - at + 999) / 1000)}" : "Up next");
-        if (!_skip.IsVisible || other) PlaceSkip();
+        if (_skip.Open && !other) return;
+        PlaceSkip();
+        var offer = intro ? (FrameworkElement)_skipChip : _nextCard;
+        Ui.Move(offer.RenderTransform = new TranslateTransform(), TranslateTransform.XProperty, 0, 420, from: Math.Min(120, offer.DesiredSize.Width * 0.4));
     }
 
     private void PlaceSkip()
@@ -601,7 +622,7 @@ public sealed class Playback
     {
         if (_marker is not { } m) return;
         _passed = m;
-        _skip.Hide();
+        _skip.Vanish(160);
         if (m.Type != "intro") { Jump(1); return; }
         _seekTarget = m.EndTimeOffset;
         ApplySeek();
@@ -611,22 +632,22 @@ public sealed class Playback
 
     public bool OnNav(Nav key)
     {
-        if (_about.IsVisible)
+        if (_about.Open)
         {
             if (key is Nav.PlayPause or Nav.Play or Nav.Pause) TogglePause();
             else if (key == Nav.Stop) _ = Stop();
-            else if (!TitleMenus.Read(_aboutText, key)) _about.Hide();
+            else if (!TitleMenus.Read(_aboutText, key)) SlideOut(_about);
             return true;
         }
-        if (_menu.IsVisible) return MenuNav(key);
-        if (_details.IsVisible)
+        if (_menu.Open) return MenuNav(key);
+        if (_details.Open)
         {
             if (key is Nav.PlayPause or Nav.Play or Nav.Pause) TogglePause();
             else if (key == Nav.Stop) _ = Stop();
-            else if (key is not (Nav.Up or Nav.Down)) _details.Hide();
+            else if (key is not (Nav.Up or Nav.Down)) SlideOut(_details);
             return true;
         }
-        if (_onButtons && _bar.IsVisible)
+        if (_onButtons && _bar.Open)
         {
             _hideAt = Environment.TickCount64 + 2 * HideAfterMs;
             switch (key)
@@ -636,8 +657,8 @@ public sealed class Playback
                 case Nav.Left or Nav.Right or Nav.Select: _buttons.OnNav(key); return true;
             }
         }
-        if (_skip.IsVisible && key == Nav.Select) { SkipMarker(); return true; }
-        if (_skip.IsVisible && key == Nav.Back) { _passed = _marker; _stay = _marker == _tail; _skip.Hide(); return true; }
+        if (_skip.Open && key == Nav.Select) { SkipMarker(); return true; }
+        if (_skip.Open && key == Nav.Back) { _passed = _marker; _stay = _marker == _tail; _skip.Vanish(160); return true; }
         switch (key)
         {
             case Nav.Select or Nav.PlayPause: TogglePause(); break;
@@ -656,7 +677,7 @@ public sealed class Playback
             case Nav.Previous when Chapters.Count > 1: ToChapter(-1); break;
             // As on most players: Previous starts this one over, and a second press soon after goes to the one before.
             case Nav.Previous: if (Position > 10_000) StartAgain(); else Jump(-1); break;
-            case Nav.Back when _bar.IsVisible && _started && !_paused: HideBar(); break;
+            case Nav.Back when _bar.Open && _started && !_paused: HideBar(); break;
             case Nav.Back or Nav.Stop: _ = Stop(); break;
         }
         return true;
@@ -747,7 +768,36 @@ public sealed class Playback
         ClosePanels();
         var here = ChapterAt(all, Position);
         _menuHead.Text = "Chapters";
-        _choices.Fill(all.Select((c, i) => new MenuItem(c.Name, () => { _menu.Hide(); GoTo(c.StartTimeOffset); }, Current: i == here) { Radio = true, Value = () => Ui.Time(c.StartTimeOffset) }), here);
+        _choices.Fill(all.Select((c, i) => new MenuItem(c.Name, () => { SlideOut(_menu); GoTo(c.StartTimeOffset); }, Current: i == here) { Radio = true, Value = () => Ui.Time(c.StartTimeOffset) }), here);
+        HideBar();
+        SlideIn(_menu, 640);
+        _choices.Arrive(60, 80);
+    }
+
+    private List<PlexItem> _episodes = []; // Of the series that plays.
+
+    /// <summary>Every episode of the series, season by season, starting at this one.</summary>
+    public void OpenEpisodes()
+    {
+        if (_item is not { } item || _episodes.Count < 2 || !_started) return;
+        ClosePanels();
+        _menuHead.Text = "Episodes";
+        List<MenuItem> lines = [];
+        var here = 0;
+        foreach (var season in _episodes.GroupBy(e => e.ParentIndex))
+        {
+            lines.Add(MenuItem.Heading($"Season {season.Key}"));
+            foreach (var e in season)
+            {
+                var current = e.RatingKey == item.RatingKey;
+                if (current) here = lines.Count;
+                lines.Add(new($"{e.Index}.  {e.Title}", () => { SlideOut(_menu); if (!current) _ = GoOnWith(e); }, Current: current)
+                {
+                    Radio = true, Value = () => current ? "" : e.IsWatched ? "Seen" : e.Remaining > 0 ? Ui.Duration(e.Remaining) + " left" : Ui.Duration(e.Duration),
+                });
+            }
+        }
+        _choices.Fill(lines, here);
         HideBar();
         SlideIn(_menu, 640);
         _choices.Arrive(60, 80);
@@ -810,9 +860,15 @@ public sealed class Playback
         {
             _peekWanted = at / 5000 * 5000;
             LoadPeek();
-            if (_hover.Visibility != Visibility.Visible) Ui.Animate(_names, UIElement.OpacityProperty, 0, 120); // The picture lies over them.
+            if (!_hovering) Ui.Animate(_names, UIElement.OpacityProperty, 0, 120); // The picture lies over them.
         }
-        _hover.Visibility = Visibility.Visible;
+        if (!_hovering)
+        {
+            _hovering = true;
+            Ui.Animate(_hover, UIElement.OpacityProperty, 1, 140);
+            Ui.Move(_hover.RenderTransform, TranslateTransform.YProperty, 0, 240, from: 14);
+            SizeKnob();
+        }
         _hover.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var width = _hover.DesiredSize.Width;
         Canvas.SetLeft(_hover, Math.Clamp(fraction * _track.ActualWidth - width / 2, 0, Math.Max(0, _track.ActualWidth - width)));
@@ -830,8 +886,11 @@ public sealed class Playback
     private void HideHover()
     {
         _hoverUntil = 0;
-        if (_hover.Visibility == Visibility.Visible) Ui.Animate(_names, UIElement.OpacityProperty, 1, 200);
-        _hover.Visibility = Visibility.Hidden;
+        if (!_hovering) return;
+        _hovering = false;
+        Ui.Animate(_names, UIElement.OpacityProperty, 1, 200);
+        Ui.Animate(_hover, UIElement.OpacityProperty, 0, 140);
+        SizeKnob();
     }
 
     /// <summary>One picture at a time, and always the last one asked for next, so a held key never leaves a queue behind.</summary>
@@ -851,30 +910,62 @@ public sealed class Playback
             }
         }
         finally { _peeking = false; }
-        if (_choice is not null && choice != _choice && _hover.Visibility == Visibility.Visible) LoadPeek();
+        if (_choice is not null && choice != _choice && _hovering) LoadPeek();
     }
 
     // ---- Controls ----
 
     private void HideBar()
     {
-        FocusButtons(false);
-        _bar.Hide();
         HideHover();
+        if (_bar.Open)
+        {
+            foreach (var (part, by) in Parts) Ui.Animate(part, TranslateTransform.YProperty, by, 200);
+            _bar.Vanish(190);
+        }
+        FocusButtons(false);
+    }
+
+    /// <summary>What the controls are made of, and how far each of them moves on its way in and out.</summary>
+    private (Transform Move, double By)[] Parts => [(_names.RenderTransform, 10), (((TransformGroup)_scrub.RenderTransform).Children[1], 16), (_buttons.RenderTransform, 24), (_times.RenderTransform, 24)];
+    private int _arriveAfter;
+
+    /// <summary>The title comes up, the timeline opens out, and the buttons follow one after the other. All of it is short, and then stands still.</summary>
+    /// <param name="turned">They were still on their way out, and come back from where they are.</param>
+    private void Arrive(bool turned)
+    {
+        if (turned)
+        {
+            foreach (var (part, _) in Parts) Ui.Animate(part, TranslateTransform.YProperty, 0, 200);
+            return;
+        }
+        var after = _arriveAfter;
+        _arriveAfter = 0;
+        foreach (var (part, by) in Parts) Ui.Move(part, TranslateTransform.YProperty, 0, 380, after, from: by);
+        Ui.Move(_open, ScaleTransform.ScaleXProperty, 1, 420, after, from: 0.94);
+        Ui.Move(_times, UIElement.OpacityProperty, 1, 300, after + 120, from: 0);
+        _buttons.Arrive(after + 40);
+    }
+
+    /// <summary>The knob is small while the buttons have the focus, and large while the film is moved.</summary>
+    private void SizeKnob()
+    {
+        var to = _hovering || _dragging ? 1.3 : _onButtons ? 0.7 : 1;
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Ui.Animate(_knobSize, p, to, 160);
     }
 
     /// <summary>The main window moved or changed size.</summary>
     public void Reposition()
     {
-        if (_bar.IsVisible) PlaceBar();
-        if (_menu.IsVisible) PlacePanel(_menu, 640);
-        if (_about.IsVisible) PlacePanel(_about, 860);
-        if (_details.IsVisible) PlacePanel(_details, 640);
-        if (_skip.IsVisible) PlaceSkip();
+        if (_bar.Open) PlaceBar();
+        if (_menu.Open) PlacePanel(_menu, 640);
+        if (_about.Open) PlacePanel(_about, 860);
+        if (_details.Open) PlacePanel(_details, 640);
+        if (_skip.Open) PlaceSkip();
     }
 
     /// <summary>With room for the pictures over the timeline, when there are any.</summary>
-    private double FullBar => _choice?.Part.HasPictures == true ? BarHeight + 60 : BarHeight;
+    private double FullBar => _choice?.Part.HasPictures == true ? BarHeight + 70 : BarHeight;
 
     private void PlaceBar()
     {
@@ -908,7 +999,9 @@ public sealed class Playback
         _hideAt = Environment.TickCount64 + HideAfterMs;
         UpdateBar();
         if (Bare || TracksOpen || !Active || _leaving) return;
+        var (open, there) = (_bar.Open, _bar.IsVisible);
         PlaceBar();
+        if (!open) Arrive(there);
     }
 
     private void UpdateBar()
@@ -919,8 +1012,8 @@ public sealed class Playback
         _state.Text = !_started ? "Loading…" : _paused ? "Paused" : _buffering ? "Buffering…" : "";
         var (pos, len) = (Position, Length);
         _now.Text = Ui.Time(pos);
-        _left.Text = len > 0 ? $"-{Ui.Time(len - pos)}   ·   ends {DateTime.Now.AddMilliseconds(len - pos):t}" : "";
-        if (_pauseButton is not null && _pauseButton.Label != (_paused ? "Play" : "Pause")) _pauseButton.Icon(_paused ? MenuIcons.Play : MenuIcons.Pause).Label = _paused ? "Play" : "Pause";
+        _left.Text = len > 0 ? $"{Ui.Time(len - pos)} left   ·   ends at {DateTime.Now.AddMilliseconds(len - pos):t}" : "";
+        if (_paused != _pauseDrawn) BuildButtons();
         PlaceFill(len > 0 ? Math.Clamp((double)pos / len, 0, 1) * _track.ActualWidth : 0);
     }
 
@@ -935,7 +1028,7 @@ public sealed class Playback
         var now = Environment.TickCount64;
         var ms = Math.Clamp(now - _lastFill, 90, 160);
         _lastFill = now;
-        if (!_bar.IsVisible || _dragging)
+        if (!_bar.Open || _dragging)
         {
             _fill.BeginAnimation(FrameworkElement.WidthProperty, null);
             _fill.Width = width;
@@ -947,38 +1040,38 @@ public sealed class Playback
 
     private void ClosePanels()
     {
-        _menu.Hide();
-        _about.Hide();
-        _details.Hide();
+        foreach (var panel in new[] { _menu, _about, _details }) SlideOut(panel);
     }
 
-    public bool TracksOpen => _menu.IsVisible || _about.IsVisible || _details.IsVisible;
+    public bool TracksOpen => _menu.Open || _about.Open || _details.Open;
 
     // ---- Buttons under the timeline ----
 
     private void BuildButtons()
     {
-        var index = _buttons.Index;
-        _buttons.Clear();
-        _subButton = null;
-        // In the same order as over the streaming services: play, subtitles, audio, episodes, start over, description, details.
-        _pauseButton = _buttons.Add(_paused ? "Play" : "Pause", () => SetPaused(!_paused), 21).Icon(_paused ? MenuIcons.Play : MenuIcons.Pause);
-        var subtitles = SubtitleChoices().Count > 0;
-        if (subtitles) _subButton = _buttons.Add(SubtitleLabel, ToggleSubtitles, 21).Icon(MenuIcons.Subtitles);
-        if (_pictured) _buttons.Add(subtitles ? "Audio and subtitles" : "Audio", OpenMenu, 21).Icon(MenuIcons.Sound);
-        if (_next is not null) _buttons.Add("Next episode", () => Jump(1), 21).Icon(MenuIcons.Next);
-        if (_pictured && _item?.Chapter is { Count: > 1 }) _buttons.Add("Chapters", OpenChapters, 21).Icon(MenuIcons.Episodes);
-        _buttons.Add("Start over", StartAgain, 21).Icon(MenuIcons.Restart);
-        _buttons.Add("Description", OpenAbout, 21).Icon(MenuIcons.About);
-        _buttons.Add("Details", OpenDetails, 21).Icon(MenuIcons.Screen);
-        foreach (Chip c in _buttons.Children) (c.Rest, c.CornerRadius) = (Showcase.Glassy, new CornerRadius(14));
-        _buttons.Focus(index);
+        _pauseDrawn = _paused;
+        _subtitled = SubtitleChoices().Count > 0;
+        var chapters = _pictured && _item?.Chapter is { Count: > 1 } ? _item.Chapter : null;
+        // In the same order as over the streaming services: play, subtitles, the rest of what is used most, and what is only looked up now and then.
+        List<PlayerButton> all = [new("play", _paused ? MenuIcons.Play : WidePause, () => _paused ? "Play" : "Pause", () => SetPaused(!_paused), Main: true)];
+        if (_subtitled) all.Add(new("subtitles", MenuIcons.Subtitles, () => SubtitleLabel, ToggleSubtitles, () => SubtitlesOn));
+        if (_pictured) all.Add(new("sound", MenuIcons.Sound, () => _subtitled ? "Audio and subtitles" : "Audio", OpenMenu));
+        if (_next is { } next) all.Add(new("next", MenuIcons.Next, () => $"Next: {next.Title}", () => Jump(1)));
+        if (_episodes.Count > 1 && IsEpisode && _pictured) all.Add(new("episodes", MenuIcons.Rows, () => "Episodes", OpenEpisodes));
+        if (chapters is not null) all.Add(new("chapters", MenuIcons.Episodes, () => "Chapters: " + chapters[ChapterAt(chapters, Position)].Name, OpenChapters));
+        all.Add(new("restart", MenuIcons.Restart, () => "Start over", StartAgain, Apart: true));
+        all.Add(new("about", MenuIcons.About, () => "Description", OpenAbout));
+        all.Add(new("details", MenuIcons.Screen, () => "Details", OpenDetails));
+        _buttons.Fill(all);
     }
+    private const string WidePause = "M7 5.5H9.5V18.5H7ZM14.5 5.5H17V18.5H14.5Z";
+    private bool _pauseDrawn, _subtitled;
 
     private void FocusButtons(bool on)
     {
         if (on && !_onButtons) _buttons.Focus(0); // Play and pause first, as everywhere: one press down, one on OK.
         _buttons.Active = _onButtons = on;
+        SizeKnob();
     }
 
     // ---- Subtitles in one press ----
@@ -1035,6 +1128,14 @@ public sealed class Playback
         PlacePanel(panel, width);
     }
 
+    private static void SlideOut(OverlayWindow panel)
+    {
+        if (!panel.Open) return;
+        var content = (Grid)((Grid)panel.Content).Children[0];
+        Ui.Animate(content.RenderTransform, TranslateTransform.XProperty, panel.ActualWidth * 0.3, 220);
+        panel.Vanish(180);
+    }
+
     public void OpenMenu() => OpenMenu(false);
 
     /// <param name="sound">Starts at the sound modes, to go through them while the film plays.</param>
@@ -1074,7 +1175,7 @@ public sealed class Playback
     {
         _spu = id;
         var ok = Player?.SetSpu(id) ?? false;
-        if (_subButton is not null) _subButton.Label = SubtitleLabel;
+        _buttons.Paint();
         return ok;
     }
 
@@ -1104,7 +1205,7 @@ public sealed class Playback
     {
         switch (key)
         {
-            case Nav.Back or Nav.Menu: _menu.Hide(); break;
+            case Nav.Back or Nav.Menu: SlideOut(_menu); break;
             case Nav.Stop: _ = Stop(); break;
             case Nav.PlayPause: TogglePause(); break;
             default: _choices.OnNav(key); break;
@@ -1163,7 +1264,7 @@ public sealed class Playback
         using var media = Player?.Media;
         var s = media?.Statistics;
         return $"state={Player?.State} time={Player?.Time} len={Player?.Length} audio={Player?.AudioTrack} spu={Player?.Spu} "
-            + $"shown={s?.DisplayedPictures} lost={s?.LostPictures} bar={_bar.IsVisible} fill={_fill.ActualWidth:0}/{_track.ActualWidth:0} menu={_menu.IsVisible} about={_about.IsVisible} details={_details.IsVisible} skip={(!_skip.IsVisible ? "no" : _nextCard.IsVisible ? _nextCard.Said : _skipChip.Label)} peek={(_hover.IsVisible ? $"{_hoverTime.Text} {_hoverName.Text} {(_peek.Source is null ? "no picture" : "picture")}" : "no")} buttons={(_onButtons ? ((Chip)_buttons.Children[_buttons.Index]).Label : "no")} host={_host.IsVisible}";
+            + $"shown={s?.DisplayedPictures} lost={s?.LostPictures} bar={_bar.Open} fill={_fill.ActualWidth:0}/{_track.ActualWidth:0} menu={_menu.Open} about={_about.Open} details={_details.Open} skip={(!_skip.Open ? "no" : _nextCard.IsVisible ? _nextCard.Said : _skipChip.Label)} peek={(_hovering ? $"{_hoverTime.Text} {_hoverName.Text} {(_peek.Source is null ? "no picture" : "picture")}" : "no")} buttons={(_onButtons ? _buttons.Selected?.Name() : "no")} host={_host.IsVisible}";
     }
 
     /// <summary>For checks: presses the timeline through the same events a mouse raises, and says what is at that point.</summary>
