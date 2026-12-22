@@ -196,6 +196,26 @@
     return Math.floor(v.length.split(':').reduce((sum, n) => sum * 60 + +n, 0) * v.seen / 100) || 0;
   }
 
+  // ---- The list a film was opened from ----
+
+  // Kept on this PC too, because the site sometimes loads as a whole while a film is open: when one is slow to start, when its page stops
+  // working, or when VibeCast opens a title itself. YouTube then has other recommendations, without the film that was just on.
+  const listed = 'vibecast-list', filming = 'vibecast-list-film', fresh = when => Date.now() - when < 1200000;
+  function keepList(list) { try { localStorage.setItem(listed, JSON.stringify(list)); } catch (e) { localStorage.removeItem(listed); console.warn('VibeCast', e); } }
+  function keptList() { try { return JSON.parse(localStorage.getItem(listed)); } catch { return null; } }
+  /** A film opens, so the list is wanted again after it. */
+  const filmOpens = () => { try { localStorage.setItem(filming, Date.now()); } catch (e) { console.warn('VibeCast', e); } };
+  /** A film's page that loaded as a whole. Its list may have been in sight just before, or before the film that this one replaces. */
+  function filmLoaded() { if (!fresh(+localStorage.getItem(filming))) { if (fresh(keptList()?.when)) filmOpens(); else localStorage.removeItem(filming); } }
+  /** Now and then during a film, however long it is. Not after the page has slept for long: then new recommendations are welcome. */
+  function filmGoesOn() { const when = +localStorage.getItem(filming); if (fresh(when) && Date.now() - when > 20000) filmOpens(); }
+  /** The list to go back to after a film, once. Null when the page was loaded for another reason, or for somebody else. */
+  function listAfterFilm(who) {
+    const back = fresh(+localStorage.getItem(filming)), list = back ? keptList() : null;
+    localStorage.removeItem(filming);
+    return list?.who === who && list.screens?.length ? list : null;
+  }
+
   // ---- The screen ----
 
   const sheet = new CSSStyleSheet();
@@ -339,7 +359,7 @@
 
   // Where the person is. "top" is the row at the top of the screen, which a mouse can leave without scrolling.
   let rows = [], at = 0, top = 0, zone = 'rows', screen = '', railAt = 0, query = '';
-  let open = false, busy = false, mouse = false, home = null, kept = null;
+  let open = false, busy = false, mouse = false, home = null, kept = null, mine = null;
   const row = () => rows[at], item = () => row()?.items[row().index];
   const moved = e => e.isTrusted && !busy && (e.movementX || e.movementY);
 
@@ -408,11 +428,13 @@
     if (!r?.more || r.index < r.items.length - 12) return;
     const continuation = r.asked = r.more, had = r.items.length;
     r.more = null;
+    r.asking = continuation;
     try {
       fill(r, r.via === 'search' ? await ask({ continuation }) : read(await post('browse', { continuation })));
+      r.asking = null;
       if (r.list === rows) paint(mouse);
       if (r.items.length === had && tries < 3) extend(r, tries + 1);
-    } catch (e) { console.warn('VibeCast', e); r.more = continuation; r.asked = null; } // Tried again on the next move.
+    } catch (e) { console.warn('VibeCast', e); r.more = continuation; r.asked = r.asking = null; } // Tried again on the next move.
   }
 
   /** Puts everything where it belongs. The browser animates what changed, without further work for this script. */
@@ -473,9 +495,32 @@
   }
 
   /** One long list as several rows, so that more of it is in view. The last row takes the rest. */
-  function addRows(loading, ...names) {
-    loading.catch(() => {}); // Each row reports it when its turn comes.
-    names.forEach((name, i) => addRow(name, () => loading.then(f => i < names.length - 1 ? { items: f.items.slice(i * 10, i * 10 + 10) } : { items: f.items.slice(i * 10), more: f.more })));
+  function addRows(load, ...names) {
+    let loading; // Once for all of them, when the first one comes into view. Each row reports it when that fails.
+    names.forEach((name, i) => addRow(name, () => (loading ??= load()).then(f => i < names.length - 1 ? { items: f.items.slice(i * 10, i * 10 + 10) } : { items: f.items.slice(i * 10), more: f.more })));
+  }
+
+  const person = () => String(config('DATASYNC_ID') || signedIn());
+  const pack = (screen, { rows, at, top }, more) => ({ screen, at, top, ...more, rows: rows.map(r => ({ name: r.name, index: r.index, offset: r.offset, more: r.more || r.asking, via: r.via, items: r.items })) });
+  /** Keeps what is on screen, and the home page behind it, for a page that loads anew. */
+  function saveList(when = Date.now()) {
+    if (!screen) return;
+    const screens = [pack(screen, { rows, at, top }, { query, mouse, mine })];
+    if (screen !== 'home' && kept && fresh(kept.when)) screens.unshift(pack('home', kept, { when: kept.when }));
+    keepList({ who: person(), when, screens });
+  }
+  /** Gives the rows of a new page what they had. Those that had not loaded yet do so when they come into view. */
+  function refill(old) {
+    const left = [...old.rows];
+    rows.splice(0, rows.length, ...rows.filter(r => {
+      const i = left.findIndex(o => o.name === r.name);
+      if (i < 0) { r.box.remove(); return false; } // It was empty.
+      const [o] = left.splice(i, 1);
+      if (o.items.length) { fill(r, o); r.index = Math.min(o.index, o.items.length - 1); r.offset = o.offset; }
+      return true;
+    }));
+    at = Math.max(0, Math.min(old.at, rows.length - 1));
+    top = Math.min(old.top, at);
   }
 
   function clear(name) {
@@ -487,7 +532,8 @@
     rowsBox.replaceChildren();
   }
 
-  function show(name) {
+  /** @param old The same screen as it was kept before the page loaded anew. */
+  function show(name, old) {
     const again = name === 'home' && screen !== 'home' && kept && Date.now() - kept.when < 1200000;
     clear(name);
     if (again) {
@@ -495,10 +541,10 @@
       ({ rows, at, top } = kept);
       rowsBox.append(...rows.map(r => r.box));
     } else if (name === 'home') {
-      const start = home ? Promise.resolve(home) : page('/');
+      const start = home;
       home = null;
       // YouTube's own home feed for this account, which goes on for as long as the person keeps moving right.
-      addRow('Recommended', () => start);
+      addRow('Recommended', async () => start || page('/'));
       if (signedIn()) {
         addRow('Continue watching', () => page('/feed/history').then(f => ({ items: f.items.filter(v => v.seen > 3 && v.seen < 92).slice(0, 20) })));
         addRow('Subscriptions', () => page('/feed/subscriptions'));
@@ -506,27 +552,35 @@
       }
       for (const [title, words, kind] of topics) addRow(title, () => search(words, kind));
     }
-    if (name === 'subs') addRows(page('/feed/subscriptions'), 'Subscriptions', 'Earlier', 'Before that', 'Older');
-    if (name === 'history') addRows(page('/feed/history'), 'History', 'Earlier', 'Before that', 'Older');
+    if (name === 'subs') addRows(() => page('/feed/subscriptions'), 'Subscriptions', 'Earlier', 'Before that', 'Older');
+    if (name === 'history') addRows(() => page('/feed/history'), 'History', 'Earlier', 'Before that', 'Older');
     if (name === 'library') {
-      const mine = library(), list = rows;
-      mine.catch(e => console.warn('VibeCast', e));
+      const known = old?.mine, asked = known ? Promise.resolve(known) : library();
+      asked.catch(e => console.warn('VibeCast', e));
+      mine = known;
       addRow('Watch later', () => page('/playlist?list=WL'));
       addRow('Liked videos', () => page('/playlist?list=LL'));
       // A channel's uploads are a playlist of their own, which starts with UU in place of UC.
-      addRow('Your videos', () => mine.then(m => m.channel ? page(`/playlist?list=UU${m.channel.slice(2)}`) : { items: [] }));
+      addRow('Your videos', () => asked.then(m => m.channel ? page(`/playlist?list=UU${m.channel.slice(2)}`) : { items: [] }));
       // Then a row for each playlist, which loads when it comes into view.
-      mine.then(m => {
-        if (rows !== list) return; // Left meanwhile.
-        for (const p of m.playlists.slice(0, 10)) addRow(p.name, () => page(`/playlist?list=${encodeURIComponent(p.id)}`));
-        paint(mouse);
-      }, () => {});
+      const lists = m => { for (const p of m.playlists.slice(0, 10)) addRow(p.name, () => page(`/playlist?list=${encodeURIComponent(p.id)}`)); };
+      if (known) lists(known);
+      else {
+        const list = rows;
+        asked.then(m => {
+          if (rows !== list) return; // Left meanwhile.
+          mine = m;
+          lists(m);
+          paint(mouse);
+        }, () => {});
+      }
     }
     if (name === 'search') {
-      if (query) addRows(search(query), `Results for “${query}”`, 'More results', 'And more');
+      if (query) addRows(() => search(query), `Results for “${query}”`, 'More results', 'And more');
       else zone = 'input';
     }
-    paint();
+    if (old) refill(old);
+    paint(old?.mouse);
   }
 
   /** YouTube's own link, which comes back to the page it was on. */
@@ -687,6 +741,7 @@
     try { o = JSON.parse(sessionStorage.getItem(opening)); sessionStorage.removeItem(opening); } catch { /* Without a picture. */ }
     if (!o || Date.now() - o.when > 15000) o = {};
     if (o.direct) window.__vibecastDirect = true;
+    filmLoaded();
     goal = { url: location.pathname + location.search, image: o.image, tries: o.tries || 0 };
     if (!host.isConnected) document.documentElement.append(host);
     host.showPopover();
@@ -742,6 +797,8 @@
     opened = v;
     began = performance.now();
     const from = playing && !v.live ? Math.ceil(previewAt()) : startOf(v);
+    saveList();
+    filmOpens();
     goal = { url: watchUrl(v.id, from, v.list), image: v.image, tries: 0 };
     stage.classList.add('on');
     stage.getBoundingClientRect(); // The zoom starts from the card.
@@ -867,6 +924,7 @@
     document.documentElement.setAttribute('vibecast-over', '');
     open = true;
     if (!screen) return;
+    localStorage.removeItem(filming); // Back in the same page, with its list.
     showSeen();
     if (opened && item() === opened) {
       // The film shrinks back into its card.
@@ -1008,15 +1066,22 @@
       home = location.pathname === '/' && window.ytInitialData ? read(window.ytInitialData) : null;
       let words = '';
       try { words = sessionStorage.getItem(spoken) || ''; sessionStorage.removeItem(spoken); } catch { /* Starts at home. */ }
-      if (words) { query = input.value = words; show('search'); } else show('home');
+      const list = listAfterFilm(person());
+      if (words) { query = input.value = words; show('search'); }
+      else if (list) for (const old of list.screens) {
+        query = input.value = old.query || '';
+        show(old.screen, old);
+      } else show('home');
     };
     if (document.readyState !== 'loading') start(); else addEventListener('DOMContentLoaded', start, { once: true });
   }
   if (document.documentElement) { cover(); begin(); }
   else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); cover(); begin(); } }).observe(document, { childList: true });
   // Whatever led here, the website is not left in sight: this screen comes back over its pages, and a film fills the window again.
-  let bare = 0;
+  let bare = 0, inSight = Date.now();
+  addEventListener('pagehide', () => { if (open && !busy && !isFilm(location.pathname)) saveList(inSight); }); // VibeCast may be opening a film itself.
   setInterval(() => {
+    if (isFilm(location.pathname)) filmGoesOn(); else if (open) inSight = Date.now();
     const seen = enabled && !open && !busy;
     if (seen) begin();
     bare = seen && isFilm(location.pathname) && document.querySelector('#movie_player video')?.readyState > 2 && !document.querySelector('ytd-consent-bump-v2-lightbox') ? bare + 1 : 0;

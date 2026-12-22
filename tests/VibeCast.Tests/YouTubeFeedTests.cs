@@ -15,14 +15,17 @@ public class YouTubeFeedTests
     private static string Source(string name) => File.ReadAllText(Path.Combine(Path.GetDirectoryName(Here())!, "..", "..", "src", "VibeCast", name));
 
     /// <summary>Runs youtube.js's reading of an answer and gives back what it found, or null without Node.js.</summary>
-    private static JsonElement? Read(string answer)
+    private static JsonElement? Read(string answer) => Run("// ---- What YouTube offers ----", "  const config = k =>", $"read({answer})");
+
+    /// <summary>Runs the part of youtube.js between two of its lines, and gives back what the expression after it is.</summary>
+    private static JsonElement? Run(string start, string end, string result, string before = "")
     {
         var js = Source("youtube.js");
-        var from = js.IndexOf("// ---- What YouTube offers ----", StringComparison.Ordinal);
-        var to = js.IndexOf("  const config = k =>", from, StringComparison.Ordinal);
+        var from = js.IndexOf(start, StringComparison.Ordinal);
+        var to = js.IndexOf(end, from, StringComparison.Ordinal);
         Assert.True(from > 0 && to > from, "youtube.js no longer has the part this test reads");
         var script = Path.Combine(Path.GetTempPath(), $"vibecast-read-{Guid.NewGuid():N}.js");
-        File.WriteAllText(script, js[from..to] + $"\nprocess.stdout.write(JSON.stringify(read({answer})));\n");
+        File.WriteAllText(script, before + js[from..to] + $"\nprocess.stdout.write(JSON.stringify({result}));\n");
         try
         {
             using var node = Process.Start(new ProcessStartInfo("node", $"\"{script}\"") { RedirectStandardOutput = true, RedirectStandardError = true });
@@ -54,6 +57,23 @@ public class YouTubeFeedTests
 
     private static string Fill(string answer) =>
         answer.Replace("@VIDEO", Video).Replace("@MIX", Mix).Replace("@SHORT", Short).Replace("@ADVERT", Advert).Replace("@MORE", More);
+
+    /// <summary>What is left of a list after these steps. One step can let minutes pass, open a film, let its page load as a whole, or go on with it.</summary>
+    [Theory]
+    [InlineData("keep(); filmOpens(); filmLoaded(); pass(1)", "me", true)] // The film was slow, and its page loaded anew.
+    [InlineData("keep(); filmOpens(); for (let i = 0; i < 200; i++) { pass(1); filmGoesOn(); }", "me", true)] // A long film.
+    [InlineData("keep(); pass(2); filmLoaded(); pass(5); filmGoesOn()", "me", true)] // VibeCast opened a title itself.
+    [InlineData("keep(); filmOpens(); pass(600); filmGoesOn(); filmLoaded()", "me", false)] // The next day.
+    [InlineData("keep()", "me", false)] // Loaded anew without a film: new recommendations.
+    [InlineData("keep(); filmOpens()", "somebody else", false)]
+    [InlineData("keep(); filmOpens(); listAfterFilm('me')", "me", false)] // Only once.
+    public void AFilmLeadsBackToTheListItCameFrom(string steps, string who, bool kept)
+    {
+        const string before = "let now = 1e12; Date.now = () => now; const pass = m => now += m * 60000, store = {}; const localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = String(v), removeItem: k => delete store[k] };\n";
+        var found = Run("// ---- The list a film was opened from ----", "  // ---- The screen ----",
+            $"(() => {{ const keep = () => keepList({{ who: 'me', when: now, screens: [{{ screen: 'home' }}] }}); {steps}; return !!listAfterFilm('{who}'); }})()", before);
+        if (found is { } f) Assert.Equal(kept, f.GetBoolean());
+    }
 
     [Fact]
     public void HomeFeedKeepsVideosAndMixesAndLeavesOutShortsAndAdverts()
