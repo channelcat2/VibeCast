@@ -3,7 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Parties: when the host scrubs or skips, everybody goes along, also with several jumps in a row, right after a film opens and while it is paused
+- Parties: when the host scrubs or skips, everybody goes along, and it no longer jumps back
 
 ## 0.1.100
 - Parties have a page of their own: everybody with their icon, what is on, what comes next, and the messages
