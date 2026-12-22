@@ -57,6 +57,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.5.1",
+          "api": 3,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.5.1/retro-1.5.1.zip",
+          "sha256": "e4352037bb985bed50ac9ea127afa42de3a9ccab658d29ff08951893d0734589",
+          "size": 11929462,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Genesis games no longer stop with an error when a sound filter is on",
+            "Sound filters and sound modes run more safely with Super Nintendo games"
+          ]
+        },
+        {
           "version": "1.5.0",
           "api": 3,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.5.0/retro-1.5.0.zip",
