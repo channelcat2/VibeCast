@@ -10,7 +10,14 @@ namespace VibeCast;
 
 /// <summary>A game controller that is connected.</summary>
 /// <param name="Kind">The same for every controller of this kind.</param>
-public sealed record PadInfo(uint Id, string Name, string Kind, PadStyle Style);
+/// <param name="Own">What it says it is.</param>
+public sealed record PadInfo(uint Id, string Name, string Kind, PadStyle Own)
+{
+    /// <summary>What it is: what somebody said in the settings, or else what it says itself.</summary>
+    public PadStyle Style => PadLooks.Of(Kind, Own);
+    /// <summary>It may be an adapter, and nobody has said yet what is behind it.</summary>
+    public bool Unsure => !PadLooks.Chosen(Kind) && PadIds.MayBeAdapter(Kind);
+}
 
 /// <summary>
 /// Reads game controllers, to move through VibeCast with them. On a thread of its own, and only while VibeCast is in front: other programs get them
@@ -30,10 +37,19 @@ public sealed unsafe class Controllers : IDisposable
         public SDL_Gamepad* Pad => (SDL_Gamepad*)pad;
         public PadInfo Info => info;
         public PadPresses Presses { get; } = new();
+        public uint Held;
     }
 
     /// <summary>Those that are connected now, while VibeCast is in front.</summary>
     public IReadOnlyList<PadInfo> All { get; private set; } = [];
+    /// <summary>One came or went. On the interface thread.</summary>
+    public event Action? Changed;
+    /// <summary>What one holds now, a bit for each <see cref="PadButton"/>. On the interface thread, whenever it changes.</summary>
+    public event Action<PadInfo, uint>? Held;
+    /// <summary>The page that shows the controllers is open, so they are read even when they don't move through VibeCast.</summary>
+    public volatile bool Shown;
+    /// <summary>Their buttons are being tried, and do nothing else.</summary>
+    public bool Trying { get; set; }
 
     /// <param name="press">Gets every press, on the interface thread.</param>
     public Controllers(Func<bool> front, Action<PadInfo, PadButton> press) => (_front, _press) = (front, press);
@@ -60,8 +76,16 @@ public sealed unsafe class Controllers : IDisposable
                 {
                     SDL_UpdateGamepads();
                     foreach (var o in _open.Values)
-                        foreach (var b in o.Presses.Next(Read(o.Pad), Environment.TickCount64))
+                    {
+                        var state = Read(o.Pad);
+                        if (state.Buttons != o.Held)
+                        {
+                            var held = o.Held = state.Buttons;
+                            if (Shown) _ui.BeginInvoke(() => Held?.Invoke(o.Info, held));
+                        }
+                        foreach (var b in o.Presses.Next(state, Environment.TickCount64))
                             _ui.BeginInvoke(() => { if (!_stop.IsSet && _front()) _press(o.Info, b); });
+                    }
                 }
                 _stop.Wait(_open.Count == 0 ? 250 : 12);
             }
@@ -103,7 +127,44 @@ public sealed unsafe class Controllers : IDisposable
             _open[id] = o;
             changed = true;
         }
-        if (changed) All = [.. _open.Values.Select(o => o.Info)];
+        if (!changed) return;
+        All = [.. _open.Values.Select(o => o.Info)];
+        _ui.BeginInvoke(() => Changed?.Invoke());
+    }
+
+    /// <summary>
+    /// What Windows and SDL say about every controller, for finding out what an adapter gives away. It only asks, and sends nothing to a controller.
+    /// Serial numbers are left out.
+    /// </summary>
+    public static string Report()
+    {
+        var all = new System.Text.StringBuilder($"VibeCast {Updates.Version}, Windows {Environment.OSVersion.Version}, SDL {SDL_GetVersion()}").AppendLine();
+        int n;
+        var ids = SDL_GetJoysticks(&n);
+        all.AppendLine($"Controllers: {(ids is null ? 0 : n)}");
+        for (var i = 0; ids is not null && i < n; i++)
+        {
+            var id = ids[i];
+            var guid = SDL_GetJoystickGUIDForID(id);
+            all.AppendLine($"- {SDL_GetJoystickNameForID(id)}: {(int)SDL_GetJoystickVendorForID(id):X4}:{(int)SDL_GetJoystickProductForID(id):X4} version {(int)SDL_GetJoystickProductVersionForID(id):X4}, "
+                + $"{Convert.ToHexString(new ReadOnlySpan<byte>(&guid, 16))}, {SDL_GetGamepadTypeForID(id)}, really {SDL_GetRealGamepadTypeForID(id)}");
+            var pad = SDL_GetGamepadFromID(id); // Only one that is open already.
+            if (pad is null) continue;
+            all.AppendLine($"  firmware {(int)SDL_GetGamepadFirmwareVersion(pad):X4}, touchpads {SDL_GetNumGamepadTouchpads(pad)}, gyro {(bool)SDL_GamepadHasSensor(pad, SDL_SensorType.SDL_SENSOR_GYRO)}, "
+                + $"axes {SDL_GetNumJoystickAxes(SDL_GetGamepadJoystick(pad))}, buttons {SDL_GetNumJoystickButtons(SDL_GetGamepadJoystick(pad))}, hats {SDL_GetNumJoystickHats(SDL_GetGamepadJoystick(pad))}");
+        }
+        if (ids is not null) SDL_free(ids);
+        all.AppendLine("Everything from 8BitDo that Windows lists:");
+        if (SDL_hid_init() == 0)
+        {
+            var first = SDL_hid_enumerate(0x2DC8, 0);
+            for (var d = first; d is not null; d = d->next)
+                all.AppendLine($"- {(int)d->vendor_id:X4}:{(int)d->product_id:X4} release {(int)d->release_number:X4}, interface {d->interface_number}, use {(int)d->usage_page:X4}/{(int)d->usage:X4}, "
+                    + $"“{Marshal.PtrToStringUni((nint)d->manufacturer_string)}” “{Marshal.PtrToStringUni((nint)d->product_string)}”");
+            SDL_hid_free_enumeration(first);
+            SDL_hid_exit();
+        }
+        return all.ToString();
     }
 
     private static PadStyle StyleOf(SDL_GamepadType t) => t switch

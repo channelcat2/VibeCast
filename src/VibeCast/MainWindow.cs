@@ -85,6 +85,8 @@ public sealed class MainWindow : Window, IShell
     internal VolumeView VolumeView => _volume;
     internal VolumeKeys VolumeKeys => _volumeKeys;
     public RemoteActions RemoteActions { get; }
+    public Controllers Controllers => _pads;
+    public void AskPad(PadInfo pad) => AskPad(pad, false);
     public VoiceSearch Voice { get; }
     public Speech Speech { get; }
     public Updates Updates { get; }
@@ -187,6 +189,8 @@ public sealed class MainWindow : Window, IShell
         RemoteActions = new RemoteActions(this, _remotes);
         Voice = new VoiceSearch(this, _remotes, RemoteActions, Speech);
         _pads = new Controllers(() => _padsOn, OnPad);
+        PadLooks.Set(Settings.PadLooks);
+        PadLooks.Changed += () => { if (PadInHand.Style is not null && _lastPad is { } p) PadInHand.Take(p.Style); };
         _padHints = new PadHints(this);
         _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
         _web.KeyboardWanted += (label, kind) => { if (_escape.IsOpen || _home.Covering) return; Keyboard.Focus(this); _keyboard.Open(label, kind, Settings.Unprotect(Settings.ProtectedEmail)); };
@@ -1537,10 +1541,11 @@ public sealed class MainWindow : Window, IShell
     // ---- Game controllers ----
 
     /// <summary>Asked on the thread that reads controllers.</summary>
-    private bool _padsOn => Settings.PadsMove && TakesDevices;
+    private bool _padsOn => TakesDevices && (Settings.PadsMove || _pads.Shown);
     private bool _fromPad;
     private object? _padBy; // Who gave the last press, and when it was done.
     private long _padAt;
+    private PadInfo? _lastPad;
     internal PadHints PadHints => _padHints;
     internal Controllers Pads => _pads;
 
@@ -1574,15 +1579,41 @@ public sealed class MainWindow : Window, IShell
 
     internal void OnPad(PadInfo pad, PadButton b)
     {
-        if (_closing) return;
+        if (_closing || _pads.Trying) return;
+        if (!Settings.PadsMove) return; // Only shown in the settings.
+        _lastPad = pad;
         PadInHand.Take(pad.Style);
         if (PadPlugin is null && Page is { Busy: true } && KeyPage is not null) return; // It is in the middle of something and has not said what controllers are to it.
         Pad(this, () =>
         {
             if (RemoteActions.Wake()) return;
+            if (pad.Unsure && PadPlace == PadHints.Place.Page) { AskPad(pad, true); return; }
             Do(b);
             _padHints.Look();
         });
+    }
+
+    /// <summary>
+    /// Asks which controller it really is. An adapter doesn't say what is paired with it, so somebody has to, once. Closing the question the first time
+    /// leaves it at what it says, and it is not asked again.
+    /// </summary>
+    internal void AskPad(PadInfo pad, bool first)
+    {
+        PadStyle[] all = [PadStyle.PlayStation5, PadStyle.PlayStation4, PadStyle.PlayStation3, PadStyle.Xbox, PadStyle.Xbox360, PadStyle.Switch, PadStyle.Other];
+        void Say(PadStyle? s)
+        {
+            if (s is { } style) Settings.PadLooks[pad.Kind] = style;
+            else Settings.PadLooks.Remove(pad.Kind);
+            Settings.Save();
+            PadLooks.Set(Settings.PadLooks);
+        }
+        if (first) Say(pad.Own);
+        _escape.Open(null, () => { }, () =>
+        [
+            .. all.Select(s => new MenuItem(s == PadStyle.Other ? "Another one" : PadPicture.NameOf(s), () => Say(s), Current: PadLooks.Chosen(pad.Kind) && !first && pad.Style == s) { Radio = true }),
+            new("What it says itself", () => Say(null), Current: !PadLooks.Chosen(pad.Kind)) { Radio = true, Value = () => PadPicture.NameOf(pad.Own) },
+        ], "Which controller is it?", new MenuCard("Which controller is it?", first ? "An adapter doesn't say what is paired with it" : pad.Name,
+            Mark: size => MenuIcons.Draw(MenuIcons.Pad, size, System.Windows.Media.Brushes.White), Fill: Ui.PanelHigh));
     }
 
     private void Do(PadButton b)

@@ -56,7 +56,9 @@ Controllers of Xbox, PlayStation, Switch and most others work by cable or Blueto
 | Start, Menu, Options, + | The menu with all apps. Enter while typing | The same |
 | Home | Home page, unless Windows opens something of its own | The same |
 
-In a [retro game](retro-games.md), the game has the controller to itself. **Settings > VibeCast > Game controllers** turns this off.
+In a [retro game](retro-games.md), the game has the controller to itself. **Settings > Controllers** turns this off, and shows which controllers are connected.
+
+An 8BitDo adapter shows Windows a controller of its own, and not the one that is paired with it. VibeCast asks once which one it is, and then shows the names of its buttons. Choose another one in the same place.
 
 ## Mouse
 
