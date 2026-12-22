@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.72
 - YouTube: subtitles stay in front of the video when the controls or comments are open, and within it on ultrawide screens
 
 ## 0.1.71
