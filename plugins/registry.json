@@ -57,6 +57,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.2.0",
+          "api": 2,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.2.0/retro-1.2.0.zip",
+          "sha256": "3964952917d09cd4ea1cb50711081c51210fe41f868e5d12772074fa3b0ea34b",
+          "size": 3390214,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Try the filters while you play: Up and Down change the filter, Left and Right its preset"
+          ]
+        },
+        {
           "version": "1.1.0",
           "api": 1,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.1.0/retro-1.1.0.zip",
