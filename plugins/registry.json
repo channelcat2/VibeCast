@@ -117,6 +117,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.31.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.31.1/retro-1.31.1.zip",
+          "sha256": "1f0cbb5976cdd2e3232daf293abf26e4c2dbf46a7addaf54947c0939c56363c2",
+          "size": 92214807,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Game room: while the real label of a cartridge is not here, the whole cover of its box is on it, and nothing is cut off",
+            "Real labels and prints that could not be fetched are asked for again by themselves"
+          ]
+        },
+        {
           "version": "1.31.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.31.0/retro-1.31.0.zip",
