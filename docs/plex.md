@@ -39,14 +39,16 @@ A series opens on the next episode you have not seen. All episodes are in one li
 
 Left and Right skip. The time and the chapter show over the timeline, with a small picture if your Plex server has made video preview thumbnails. The mouse over the timeline shows the same.
 
-Press Down to reach the buttons.
+Press Down to reach the buttons. The one in focus says what it is, and what is on now.
 
 - **Subtitles**: OK turns them on or off. The first time, that picks those in the language of your Windows.
 - **Audio and subtitles**: every track, their timing, and [how subtitles look](picture-and-sound.md#subtitles).
+- **Next**, for a series, with the name of the next episode.
+- **Episodes**: all of the series beside the film, with what you have seen. OK goes to another one.
+- **Chapters**, if the file has them. In a film, the Next and Previous keys go from chapter to chapter.
+- **Start over**.
 - **Description**: what it is about, who is in it, and what the file holds.
 - **Details**: resolution, formats, bit rate and dropped frames, kept up to date.
-- **Next episode**, for a series.
-- **Chapters**, if the file has them. In a film, the Next and Previous keys go from chapter to chapter.
 
 Where Plex has found the intro of an episode, a button offers to skip it. Press OK.
 

@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Home page: the highlight glides from one button, app or title to the next, and a light travels around its frame
+- Plex: simpler round buttons during a film. The one you are on says its name and what is on, such as the language or next episode
+- Plex: a new Episodes button lists the whole series beside the film, so you can go to another episode without leaving it
+- Plex: the controls, side panels and Skip intro now come and go with smooth movements
 
 ## 0.1.106
 - Parties: the host chooses under More whether retro games are streamed or played with netplay, once Retro games is updated to 1.28
