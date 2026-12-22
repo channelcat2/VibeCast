@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- VibeCast can lie right behind a PC game, so nothing of the desktop shows before and after it. The new versions of the Steam and Xbox games plugins do that
 
 ## 0.1.97
 - VibeCast server: ready for adding and managing its retro games from VibeCast, which the next version of Retro games brings
@@ -13,7 +14,6 @@ The app shows this list when a new version is ready, after an update, and under 
 - Remotes, controllers and receivers are now under Settings > Devices, and accounts under Settings > Apps
 - Subtitles are now under Settings > Playback. What a plugin has to set opens from Settings > Plugins
 - An empty text box has its caret at the start, not after the grey words
-- VibeCast can lie right behind a PC game, so nothing of the desktop shows before and after it. The new versions of the Steam and Xbox games plugins do that
 
 ## 0.1.95
 - VibeCast server: everybody is a guest, member, admin or the owner, and an invitation says which
