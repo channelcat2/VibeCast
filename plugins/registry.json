@@ -93,6 +93,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.23.0",
+          "api": 11,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.23.0/retro-1.23.0.zip",
+          "sha256": "9150f5595522cfda3e89cad023448aa08a3e1d38fdfa9ce8154a1d58f1a65b08",
+          "size": 88630412,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Playing together: everybody is at the sides of the picture with their icon and controller, and the buttons light up as they press them",
+            "Super Nintendo games were checked with every button for up to five players in different houses",
+            "Leave a party, or end it for everybody, from the menu of a game"
+          ]
+        },
+        {
           "version": "1.22.1",
           "api": 9,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.22.1/retro-1.22.1.zip",
