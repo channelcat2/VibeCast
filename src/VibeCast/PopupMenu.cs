@@ -383,6 +383,14 @@ public sealed class PopupMenu
         if (turn == _turn) Vanish();
     }
 
+    /// <summary>Opens the list behind the line with this name.</summary>
+    internal void Into(string label)
+    {
+        if (!IsOpen || _levels.Count > 1 || _list.IndexOf(label) is not (>= 0 and var i)) return;
+        _list.Focus(i, moving: false);
+        Choose(_list.Selected!);
+    }
+
     /// <summary>Shows the switches as they are now.</summary>
     public void Refresh() { if (IsOpen) _list.Refresh(); }
 

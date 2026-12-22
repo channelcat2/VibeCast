@@ -74,6 +74,8 @@ public sealed class MainWindow : Window, IShell
     public Preview Preview { get; }
     internal Grid Root => _root;
     /// <summary>The Plex pages are what the person sees.</summary>
+    /// <summary>One of VibeCast's own pages is on, and no film, app or game.</summary>
+    internal bool Shows => !_playback.Active && _web.App is null && !InGame;
     internal bool PagesVisible => !_atHome && _ui.IsVisible && !_playback.Active && !_playback.Ending && WindowState != WindowState.Minimized;
     public double UiScale => _scale.ScaleX;
     internal Playback Playback => _playback;
@@ -187,6 +189,7 @@ public sealed class MainWindow : Window, IShell
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
         Together = new Together(this, Link, _shelf);
+        Together.Changed += PartyChip;
         Together.Wheel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
         Together.Talk.Closed += () => { if (_web.Active && !_home.Covering) _web.FocusPage(); };
         _playback.MayGoOn = () => !Together.HasNext;
@@ -1183,12 +1186,25 @@ public sealed class MainWindow : Window, IShell
         _bar.Add("Menu", OpenEscape, 22).Icon("M4 6.5H20M4 12H20M4 17.5H20");
         _whoChip = _bar.Add("Account", OpenWho, 22);
         WhoIsIt(_connecting.Token);
+        _partyChip = null;
+        PartyChip();
         _connected = true;
         foreach (Chip c in _bar.Children) (c.Rest, c.CornerRadius) = (Showcase.Glassy, new CornerRadius(14));
         _plexHome = home;
         _home.PlexConnected();
         home.Activate();
         _ = _playback.Engine(); // Warm up VLC while the person is choosing.
+    }
+
+    private Chip? _partyChip;
+    /// <summary>The way to the party at the end of the bar, for as long as there is a server.</summary>
+    private void PartyChip()
+    {
+        if (_bar.Children.Count == 0) return;
+        if (_partyChip is not null) _bar.Children.Remove(_partyChip);
+        (_partyChip, var at) = (Together.There ? Together.Chip(_bar) : null, _bar.Index);
+        if (_partyChip is not null) _partyChip.Rest = Showcase.Glassy;
+        _bar.Focus(at);
     }
 
     // ---- Who is watching Plex ----
@@ -1357,6 +1373,20 @@ public sealed class MainWindow : Window, IShell
         Ui.Animate(s, OpacityProperty, 1, 220, 0);
         Ui.Animate(scale, ScaleTransform.ScaleXProperty, 1, 260, from);
         Ui.Animate(scale, ScaleTransform.ScaleYProperty, 1, 260, from);
+    }
+
+    /// <summary>The party: its page, or its part of the menu while something is on, which goes on under that. Once more closes it.</summary>
+    internal void OpenParty()
+    {
+        if (Shows)
+        {
+            if (Page is PartyScreen) { Back(); return; }
+            if (_escape.IsOpen) _escape.Close();
+            Open(new PartyScreen(this));
+            return;
+        }
+        if (!_escape.IsOpen) OpenEscape();
+        _escape.Into("Party");
     }
 
     public void ShowMenu(Point? at, Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null) => _escape.Open(at, () => { }, items, title, card);
@@ -1923,6 +1953,7 @@ public sealed class MainWindow : Window, IShell
             _web.OnShoulder(b == PadButton.RightShoulder);
             return;
         }
+        if (!over && !Typing && !InGame && b == PadButton.View && Together.There) { _lastInput = Environment.TickCount64; Together.Go(); return; }
         Nav? nav = b switch
         {
             PadButton.Up => Nav.Up, PadButton.Down => Nav.Down, PadButton.Left => Nav.Left, PadButton.Right => Nav.Right,
@@ -1991,7 +2022,9 @@ public sealed class MainWindow : Window, IShell
         if (_playback.Active) { _playback.OnNav(key); return; }
         if (_atHome)
         {
-            if (!_home.OnNav(key) && key is Nav.Back or Nav.Menu) OpenEscape();
+            if (_home.OnNav(key)) return;
+            if (key == Nav.Back && Together.Corner.IsOpen) Together.Go(); // One step back is the film that was left.
+            else if (key is Nav.Back or Nav.Menu) OpenEscape();
             return;
         }
         if (_barFocused)
@@ -2051,7 +2084,7 @@ public sealed class MainWindow : Window, IShell
     private bool Writing => !_escape.IsOpen && (Together.Talk.IsOpen ? Together.Talk.Writing : _keyboard.IsOpen ? _keyboard.Real : (KeyPage ?? (_atHome ? _home.Sheet : null)) is { Writing: true });
 
     /// <summary>The home page itself, with nothing over it.</summary>
-    private bool HomeInFront => _atHome && !_home.Moving && _home.Sheet is null && !_playback.Active && !_playback.Ending && !_web.Active && !_home.Covering && !_opening.Arriving && !_closing
+    internal bool HomeInFront => _atHome && !_home.Moving && _home.Sheet is null && !_playback.Active && !_playback.Ending && !_web.Active && !_home.Covering && !_opening.Arriving && !_closing
         && !_escape.IsOpen && !Trying.IsOpen && !_changes.IsOpen && !_notice.IsOpen && !Typing && !Voice.IsOpen;
 
     /// <summary>Keys that only a keyboard has. True when it was one that means something here.</summary>
@@ -2117,6 +2150,12 @@ public sealed class MainWindow : Window, IShell
             if (e.IsRepeat) return;
             if (Together.Wheel.IsOpen) Together.Wheel.Close();
             else React();
+            return;
+        }
+        if (e.Key == Key.F3 && Keyboard.Modifiers == ModifierKeys.None && !InGame && Together.There && !Typing && !_home.Covering && !_opening.Arriving && !_playback.Ending && !_changes.IsOpen && !_notice.IsOpen)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) Together.Go();
             return;
         }
         if (Together.Wheel.IsOpen && e.Key is (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Space or Key.Back or Key.Escape))

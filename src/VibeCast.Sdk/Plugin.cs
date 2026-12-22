@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 10;
+    public const int Version = 11;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -96,6 +96,11 @@ public interface IPluginHost
     /// controllers itself takes nothing from them then. May be asked from any thread. Since version 9.
     /// </summary>
     bool ButtonsTaken { get; }
+    /// <summary>
+    /// The page in front shows people of the party itself, with the middle of each face here on a page of 1920 by 1080. Their reactions and messages
+    /// come out of there then, and nobody is shown twice. Null when it no longer does. Since version 11.
+    /// </summary>
+    void PlacePeople(IReadOnlyDictionary<string, Point>? places);
     /// <summary>VibeCast is in front, so that a device it reads itself is meant for it.</summary>
     bool InFront { get; }
     Window Window { get; }

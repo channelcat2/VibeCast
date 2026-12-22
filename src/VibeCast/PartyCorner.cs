@@ -10,7 +10,7 @@ namespace VibeCast;
 
 /// <summary>
 /// What the party watches, small in a corner, for whoever looks around meanwhile. It has a player of its own in a window of its own, so that every
-/// page and app under it works as always, also the one the film comes from. Nothing can be pressed in it.
+/// page and app under it works as always, also the one the film comes from. Its frame lies over it and takes the clicks.
 /// </summary>
 public sealed class PartyCorner
 {
@@ -20,6 +20,7 @@ public sealed class PartyCorner
     private readonly WebShelf _shelf;
     private readonly Window _own;
     private readonly Grid _in = new() { Background = Ui.Background };
+    private readonly PartyFrame _frame;
     private readonly TextBlock _said = Ui.Label("", 22, Ui.Dim, maxWidth: Wide - 60);
     private WebHost? _web;
     private VideoHost? _video;
@@ -33,11 +34,15 @@ public sealed class PartyCorner
     public bool IsOpen => Item is not null;
     /// <summary>The width it takes at the right edge, for what else wants to be there.</summary>
     internal double Takes => IsOpen ? Wide + Edge : 0;
+    /// <summary>And how high it is, with its frame.</summary>
+    internal const double Tall = High + PartyFrame.Bar;
     internal Window Window => _own;
+    internal Window Frame => _frame.Window;
 
     internal PartyCorner(MainWindow window, WebShelf shelf)
     {
         (_window, _shelf) = (window, shelf);
+        _frame = new(window, Wide, High);
         (_said.HorizontalAlignment, _said.VerticalAlignment, _said.TextAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center, TextAlignment.Center);
         _own = new Window
         {
@@ -130,6 +135,9 @@ public sealed class PartyCorner
         if (paused != (p.State == VLCState.Paused)) p.SetPause(paused);
     }
 
+    /// <summary>Somebody came or went, or the page behind it is another.</summary>
+    internal void Refresh() { if (Item is { } i && _own.IsVisible) _frame.Fill(i.Title); }
+
     /// <summary>Whether something in front has the sound.</summary>
     internal bool Silent { get => _silent; set { if (_silent == value) return; _silent = value; Silence(); } }
 
@@ -146,12 +154,14 @@ public sealed class PartyCorner
     public void Reposition()
     {
         if (!IsOpen) return;
-        if (_window.WindowState == WindowState.Minimized) { _own.Hide(); return; }
+        if (_window.WindowState == WindowState.Minimized) { _own.Hide(); _frame.Hide(); return; }
         var (s, view) = (_window.UiScale, _window.Frame);
-        var at = _window.PointAt(view.Right - (Wide + Edge) * s, view.Bottom - (High + Edge) * s);
+        var at = _window.PointAt(view.Right - (Wide + Edge) * s, view.Bottom - (Tall + Edge) * s);
         (_own.Left, _own.Top, _own.Width, _own.Height) = (at.X, at.Y, Wide * s, High * s);
         _own.Owner ??= _window;
         if (!_own.IsVisible) _own.Show();
+        _frame.Fill(Item!.Title);
+        _frame.ShowAt(at, Wide * s, Tall * s, s);
     }
 
     private void Clear()
@@ -189,6 +199,7 @@ public sealed class PartyCorner
         if (!IsOpen) return;
         Clear();
         _own.Hide();
+        _frame.Hide();
     }
 
     /// <summary>VibeCast is closing.</summary>
@@ -198,6 +209,7 @@ public sealed class PartyCorner
         (_web, _video, _player, Item) = (null, null, null, null);
         _run++;
         _own.Hide();
+        _frame.Hide();
         if (player is not null) await End(player, video!);
         if (web is not null) await End(web);
     }

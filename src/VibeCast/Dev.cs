@@ -291,6 +291,9 @@ internal static class Dev
                     case "clip": // clip:aqz-KE-bpKQ opens that video of YouTube.
                         w.SwitchTo(WebApp.All.First(a => a.Id == "youtube"), new VibeCast.Core.WebPlace("youtube", arg, arg, "", null, 0, 0, 0)); await Task.Delay(300); break;
                     case "wheel": w.React(); break;
+                    case "go": w.Together.Go(); await Task.Delay(300); break; // The button of the party.
+                    case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue.
+                        Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: new("", "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;
                     case "partysay": await w.Link.Client!.Say(new(null, arg)); break; // Something for the party.
                     case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;
                     case "invite": File.WriteAllText(Path.Combine(Settings.Folder, "code.txt"), (await w.Link.Client!.Invite()).Code); break;
@@ -552,7 +555,7 @@ internal static class Dev
 
     private static void Shot(MainWindow w, string file)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Faces.Window, w.Together.Wheel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Wheel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())

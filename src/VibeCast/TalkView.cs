@@ -102,28 +102,34 @@ public sealed class TalkView
     private void Fill(string? problem)
     {
         _lines.Children.Clear();
+        Lines(_lines, _all.TakeLast(Most), _together, _link.Me?.Id, 620);
+        if (problem is { Length: > 0 }) _lines.Children.Add(Ui.Label(problem, 22, Ui.Danger).Margin(0, 14, 0, 0));
+        else if (problem is null && _all.Count == 0) _lines.Children.Add(Ui.Label("Nothing written yet.", 22, Ui.Dim));
+    }
+
+    /// <summary>Messages as bubbles, one's own at the right.</summary>
+    internal static void Lines(Panel into, IEnumerable<Message> all, Together together, string? me, double wide)
+    {
         string? last = null;
         var day = DateTime.Now.Date;
-        foreach (var m in _all.TakeLast(Most))
+        foreach (var m in all)
         {
-            var mine = m.From == _link.Me?.Id;
+            var mine = m.From == me;
             if (m.From != last)
             {
                 var when = DateTimeOffset.FromUnixTimeMilliseconds(m.Time).LocalDateTime;
                 var head = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left, Margin = new Thickness(0, 14, 0, 4) };
-                if (!mine && _together.Who(m.From) is { } p) head.Children.Add(Faces.Draw(p.Face, p.Colour, 36, p.Name));
-                head.Children.Add(Ui.Label($"{_together.Name(m.From)}, {(when.Date == day ? $"{when:t}" : $"{when:d}")}", 18, Ui.Dim).Margin(mine ? 0 : 10, 5, 0, 0));
-                _lines.Children.Add(head);
+                if (!mine && together.Who(m.From) is { } p) head.Children.Add(Faces.Draw(p.Face, p.Colour, 36, p.Name));
+                head.Children.Add(Ui.Label($"{together.Name(m.From)}, {(when.Date == day ? $"{when:t}" : $"{when:d}")}", 18, Ui.Dim).Margin(mine ? 0 : 10, 5, 0, 0));
+                into.Children.Add(head);
             }
             last = m.From;
-            _lines.Children.Add(new Border
+            into.Children.Add(new Border
             {
                 Background = mine ? Ui.PanelHigh : Ui.Panel, CornerRadius = new CornerRadius(18), Padding = new Thickness(20, 9, 20, 11), Margin = new Thickness(0, 0, 0, 6),
-                HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left, Child = Emoji.Words(m.Text, 24, maxWidth: 620),
+                HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left, Child = Emoji.Words(m.Text, 24, maxWidth: wide),
             });
         }
-        if (problem is { Length: > 0 }) _lines.Children.Add(Ui.Label(problem, 22, Ui.Danger).Margin(0, 14, 0, 0));
-        else if (problem is null && _all.Count == 0) _lines.Children.Add(Ui.Label("Nothing written yet.", 22, Ui.Dim));
     }
 
     public void OnNav(Nav key)

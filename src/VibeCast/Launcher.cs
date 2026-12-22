@@ -724,6 +724,7 @@ public sealed partial class Launcher : Grid
             var chip = _topChips.Add(_shell.Link.Online ? others > 0 ? $"{me.Name} + {others}" : me.Name : $"{me.Name} (offline)", () => OpenSettings("Server"), 22).Show(Faces.Draw(me.Face, me.Colour, 38, me.Name));
             chip.Tag = "me";
         }
+        if (_shell.Together is { There: true } together) together.Chip(_topChips);
         _topChips.Add("Search", () => _shell.Open(new SearchScreen(_shell, true)), 22).Icon(Magnifier);
         _topChips.Add("Settings", OpenSettings, 22).Icon(MenuIcons.Settings);
         _topChips.Add("Menu", _shell.OpenMenu, 22).Icon("M4 6.5H20M4 12H20M4 17.5H20");

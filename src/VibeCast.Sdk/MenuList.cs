@@ -226,6 +226,8 @@ public sealed class MenuList : Canvas
         Focus(Math.Clamp(start, 0, _rows.Count - 1), moving: false);
     }
 
+    internal int IndexOf(string label) => _rows.FindIndex(r => !r.Item.IsHeading && r.Item.Label == label);
+
     /// <summary>The lines come in one after the other.</summary>
     public void Arrive(double from, int delay)
     {
