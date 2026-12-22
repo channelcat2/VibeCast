@@ -510,6 +510,7 @@ public sealed class Together
         if (Host)
         {
             yield return new("Everybody may pause", () => Ask(new(PartyDo.Open, On: !party.Open)), Then.Stay) { Icon = MenuIcons.Pause, On = () => Party?.Open == true, Help = "Off, only you pause and move through the film." };
+            foreach (var item in _window.Plugins.Apps.SelectMany(a => a.Party?.Invoke() ?? [])) yield return item;
             if (party.Now is not null) yield return new("Stop for everybody", () => Ask(new(PartyDo.Stop))) { Icon = MenuIcons.Stop, Help = "The party stays. What is on goes on for each alone." };
         }
     }

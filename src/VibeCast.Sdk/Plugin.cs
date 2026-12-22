@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 12;
+    public const int Version = 13;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -177,6 +177,8 @@ public sealed record PluginApp(string Id, Look Look, Func<Screen> Open)
     public Func<Screen, PartyItem, bool>? Takes { get; init; }
     /// <summary>What somebody else runs is on in this app right now, for one where the same page shows other things too. Since version 12.</summary>
     public Func<bool>? With { get; init; }
+    /// <summary>What the host of a party chooses about this app, beside the other things about the party. Asked for each time. Since version 13.</summary>
+    public Func<IEnumerable<MenuItem>>? Party { get; init; }
 }
 
 /// <summary>Finds films and series and downloads them into Plex. VibeCast shows its rows on the home page, and its choices on the page of each title.</summary>
