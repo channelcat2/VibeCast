@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.83
 - New: the VibeCast server, for a NAS or any PC that is always on. Settings > Server finds it and connects to it
 - Everybody on the server has a name, an icon and a colour of their own, and sees who else is on
 - Invite somebody with a six-digit code
