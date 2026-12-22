@@ -18,7 +18,7 @@ internal sealed class Parties
         public Dictionary<string, string> Invited { get; } = []; // Who, and by whom.
         public List<PartyItem> Queue { get; } = [];
         public PartyPlay? Now { get; set; }
-        public bool Open { get; set; } = true;
+        public bool Open { get; set; }
         public List<Message> Said { get; } = [];
         public Dictionary<string, DateTime> Gone { get; } = [];
         public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open);

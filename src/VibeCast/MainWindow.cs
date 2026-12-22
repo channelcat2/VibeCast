@@ -186,7 +186,8 @@ public sealed class MainWindow : Window, IShell
         _escape = new PopupMenu(this);
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
-        Together = new Together(this, Link);
+        Together = new Together(this, Link, _shelf);
+        Together.Wheel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
         Together.Talk.Closed += () => { if (_web.Active && !_home.Covering) _web.FocusPage(); };
         _playback.MayGoOn = () => !Together.HasNext;
         _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing;
@@ -210,6 +211,7 @@ public sealed class MainWindow : Window, IShell
         _padHints = new PadHints(this);
         _cec = new Cec(key => { if (!_closing && !Aside) { InHand.Take(Hand.Remote); Dispatch(key); } });
         _web.FocusTaken += TakeKeys;
+        _web.OthersPlay = () => Together.Corner.Protected;
         _web.KeyboardWanted += (label, kind) => { if (_escape.IsOpen || _home.Covering) return; Keyboard.Focus(this); _keyboard.Open(label, kind, Settings.Unprotect(Settings.ProtectedEmail)); };
         _web.EmailUsed += email => { Settings.ProtectedEmail = Settings.Protect(email); Settings.Save(); };
         _web.BackAtStart += () =>
@@ -316,6 +318,7 @@ public sealed class MainWindow : Window, IShell
             foreach (var page in _stack) page.Close(); // A game saves where it is.
             Plugins.Stop();
             if (!_restart || updated is not null) Hide(); // Without the update screen, this one stays up for as long as it can.
+            await Together.Corner.Shutdown();
             await _web.Shutdown();
             await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
             await Task.WhenAll(Hdr.Off(), Atmos.Off()); // Last, so nothing is still drawing in HDR.
@@ -829,6 +832,7 @@ public sealed class MainWindow : Window, IShell
         _notice.Close();
         _changes.Close();
         _keyboard.Close();
+        if (app != _web.App || _playback.Active) Together.Browse();
         if (app == _web.App && url is null && title is null && _plugin is null && (!_atHome || _playback.Active))
         {
             if (_playback.Active) _playback.SetPaused(false);
@@ -991,6 +995,7 @@ public sealed class MainWindow : Window, IShell
         _escape.Close();
         _keyboard.Close();
         if (_atHome && !_playback.Active) return;
+        Together.Browse();
         var turn = ++_turn;
         await _playback.Stop(!_atHome);
         if (_closing || turn != _turn || _atHome) return; // A film started from the home page has already gone back to it.
@@ -1516,6 +1521,12 @@ public sealed class MainWindow : Window, IShell
     }
 
     /// <summary>Plays what the party has on, whatever is here now.</summary>
+    /// <summary>The id of the Plex server in use, the same for everybody who uses it.</summary>
+    internal string? PlexId => Settings.ServerId ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null ? null : "dev");
+    /// <summary>What a party has on, in this Plex library. Null when it is not there.</summary>
+    internal async Task<PlexItem?> FindForParty(string key) => key.StartsWith("server/", StringComparison.Ordinal)
+        ? PartyPlaces.OnServer(key, PlexId) is { } id ? await Server.GetItemAsync(id) : null : await Server.FindForPartyAsync(key);
+
     internal async Task PlayFor(PlexItem item, bool fromStart)
     {
         if (_playback.Active) await _playback.Stop(false);
@@ -1803,6 +1814,7 @@ public sealed class MainWindow : Window, IShell
         }
         _lastPad = pad;
         InHand.Take(Hand.Controller, pad.Style);
+        if (Reacts(b)) return;
         if (PadPlugin is null && Page is { Busy: true } && KeyPage is not null) return; // It is in the middle of something and has not said what controllers are to it.
         Pad(this, () =>
         {
@@ -1861,6 +1873,42 @@ public sealed class MainWindow : Window, IShell
             Mark: size => MenuIcons.Draw(MenuIcons.Pad, size, System.Windows.Media.Brushes.White), Fill: Ui.PanelHigh));
     }
 
+    /// <summary>Somebody else is in the party, and nothing lies over what is on.</summary>
+    internal bool MayReact => Together.CanReact && !Typing && !_escape.IsOpen && !Trying.IsOpen && !_changes.IsOpen && !_notice.IsOpen && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen && !Writing;
+
+    /// <summary>Brings up the emojis for the party.</summary>
+    internal void React()
+    {
+        if (!MayReact || !Together.OpenWheel()) return;
+        _lastInput = Environment.TickCount64;
+        Keyboard.Focus(this); // Not a browser under it.
+    }
+
+    private long _stickAt;
+    private PadButton _stick;
+    /// <summary>
+    /// A stick that is pressed in brings up the emojis, and in a game, which may use each of them, both together. From then on the buttons choose one,
+    /// also over a game, which leaves them alone until that is over.
+    /// </summary>
+    private bool Reacts(PadButton b)
+    {
+        if (b is (PadButton.LeftStick or PadButton.RightStick) && (Together.Wheel.IsOpen || MayReact))
+        {
+            var (now, both) = (Environment.TickCount64, _stick != b && Environment.TickCount64 - _stickAt < 250);
+            (_stick, _stickAt) = (b, both ? 0 : now);
+            if (!InGame && b == PadButton.LeftStick || InGame && both || Together.Wheel.IsOpen) React();
+            return !InGame && b == PadButton.LeftStick;
+        }
+        if (!Together.Wheel.IsOpen) return false;
+        _lastInput = Environment.TickCount64;
+        if (b switch
+            {
+                PadButton.Up => Nav.Up, PadButton.Down => Nav.Down, PadButton.Left => Nav.Left, PadButton.Right => Nav.Right, PadButton.South => Nav.Select,
+                PadButton.East or PadButton.Menu or PadButton.View => Nav.Back, _ => (Nav?)null,
+            } is { } nav) Together.Wheel.OnNav(nav);
+        return true;
+    }
+
     private void Do(PadButton b)
     {
         // A menu, a notice or the like lies over everything and only knows the plain moves.
@@ -1899,6 +1947,7 @@ public sealed class MainWindow : Window, IShell
         Pointer.Hide();
         if (_opening.Arriving) { _opening.Skip(); return; }
         if (Voice.OnNav(key)) return;
+        if (Together.Wheel.IsOpen) { Together.Wheel.OnNav(key); return; }
         if (key == Nav.Escape && RemoteActions.Trying) key = Nav.Back; // Ends the trying, and opens no menu.
         if (_playback.Ending)
         {
@@ -2062,6 +2111,20 @@ public sealed class MainWindow : Window, IShell
     {
         if (!Everywhere(e.Key == Key.System ? e.SystemKey : e.Key)) InHand.Take(Hand.Keyboard);
         Uncard();
+        if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.None && (Together.Wheel.IsOpen || MayReact))
+        {
+            e.Handled = true;
+            if (e.IsRepeat) return;
+            if (Together.Wheel.IsOpen) Together.Wheel.Close();
+            else React();
+            return;
+        }
+        if (Together.Wheel.IsOpen && e.Key is (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Space or Key.Back or Key.Escape))
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) Dispatch(e.Key switch { Key.Up => Nav.Up, Key.Down => Nav.Down, Key.Left => Nav.Left, Key.Right => Nav.Right, Key.Enter or Key.Space => Nav.Select, _ => Nav.Back });
+            return;
+        }
         if (KeyPage?.OnKey(e.Key == Key.System ? e.SystemKey : e.Key, true, e.IsRepeat) == true) { e.Handled = true; return; }
         if (Together.Talk.IsOpen && !_escape.IsOpen)
         {

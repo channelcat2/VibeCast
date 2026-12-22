@@ -491,7 +491,10 @@ public class ServerTests : IAsyncLifetime
         var on = (await ann.Party(new(PartyDo.Play, queue[0].Id))).Party!;
         Assert.Equal(("x", false, 1), (on.Now!.Item.Title, on.Now.Paused, on.Queue.Count));
 
-        // Everybody pauses, until the host wants it otherwise.
+        // Only the host pauses, until the host wants it otherwise.
+        Assert.False(on.Open);
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Sync, on.Now.Item.Id, At: 1))));
+        await ann.Party(new(PartyDo.Open, On: true));
         var state = await ben.Party(new(PartyDo.Sync, on.Now.Item.Id, At: 5000, On: true));
         Assert.Equal((true, 5000L), (state.Party!.Now!.Paused, state.Party.Now.Where(state.Clock + 9000)));
         await ann.Party(new(PartyDo.Open, On: false));

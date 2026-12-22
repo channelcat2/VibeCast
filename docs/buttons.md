@@ -22,6 +22,7 @@ VibeCast names the buttons of what you used last. Pick up a controller and the h
 | Home, End | The first or last of the row | |
 | Tab, Shift+Tab | Right and Left | Down to the buttons, and back up |
 | Ctrl+F | Search | |
+| F2 | In a party: [send an emoji](server.md#reactions) | The same |
 | F11, Alt+Enter | Full screen or a window | The same |
 | Ctrl+0, Alt+Home | Home page | The same |
 | Ctrl+1 to Ctrl+9 | Plex and the other apps | The same |

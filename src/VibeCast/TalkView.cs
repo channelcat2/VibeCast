@@ -119,7 +119,7 @@ public sealed class TalkView
             _lines.Children.Add(new Border
             {
                 Background = mine ? Ui.PanelHigh : Ui.Panel, CornerRadius = new CornerRadius(18), Padding = new Thickness(20, 9, 20, 11), Margin = new Thickness(0, 0, 0, 6),
-                HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left, Child = Ui.Label(m.Text, 24, maxWidth: 620),
+                HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left, Child = Emoji.Words(m.Text, 24, maxWidth: 620),
             });
         }
         if (problem is { Length: > 0 }) _lines.Children.Add(Ui.Label(problem, 22, Ui.Danger).Margin(0, 14, 0, 0));

@@ -48,9 +48,9 @@ public sealed class RemoteActions
         if (!down)
         {
             if (_held != b) return;
-            var tapped = b == RemoteButton.Ok && !_heldLong;
+            var tapped = b is (RemoteButton.Ok or RemoteButton.Back) && !_heldLong;
             Release();
-            if (tapped && !trying) _window.Dispatch(Nav.Select); // On the way up, because holding it means something else.
+            if (tapped && !trying) _window.Dispatch(b == RemoteButton.Ok ? Nav.Select : Nav.Back); // On the way up, because holding it means something else.
             return;
         }
         Release();
@@ -74,7 +74,7 @@ public sealed class RemoteActions
         }
         if (!_window.ComeForward(b == RemoteButton.Home)) return; // A game or another program has the screen. Only Home and the app buttons bring it back.
         if (b == RemoteButton.Home) { _window.HomeButton(); return; }
-        if (b == RemoteButton.Ok) { Hold(b, HoldMs); return; }
+        if (b == RemoteButton.Ok || b == RemoteButton.Back && _window.MayReact) { Hold(b, HoldMs); return; }
         if (Map(b) is not { } nav) return;
         _window.Dispatch(nav);
         if (nav is Nav.Up or Nav.Down or Nav.Left or Nav.Right or Nav.PageUp or Nav.PageDown or Nav.Forward or Nav.Rewind) Hold(b, RepeatAfterMs);
@@ -94,6 +94,7 @@ public sealed class RemoteActions
         if (!_heldLong) _timer.Interval = TimeSpan.FromMilliseconds(ForReceiver(b) ? 130 : 90);
         _heldLong = true;
         if (b == RemoteButton.Ok) { _timer.Stop(); _window.Dispatch(Nav.Menu); }
+        else if (b == RemoteButton.Back) { _timer.Stop(); _window.React(); }
         else if (Volume(b) is { } key) { if (b != RemoteButton.Mute || !ForReceiver(b)) Turn(b, key); }
         else if (Map(b) is { } nav) _window.Dispatch(nav);
     }

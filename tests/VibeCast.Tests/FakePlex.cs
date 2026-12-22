@@ -103,6 +103,10 @@ public sealed class FakePlex : IDisposable
                 if (q["sort"] is { } sort && sort != "titleSort") all.Reverse();
                 Container(c, new { totalSize = all.Count, Metadata = all.Skip(start).Take(size).Select(i => Movie(i)).ToArray() });
                 return;
+            // How a party finds the same film in each one's own library.
+            case "/library/all" when q["guid"]?.StartsWith("plex://movie/") == true && int.TryParse(q["guid"]![13..], out var same):
+                Container(c, new { Metadata = new[] { Movie(same) } });
+                return;
             case "/library/sections/2/all": Container(c, new { totalSize = 1, Metadata = new[] { Show() } }); return;
             case "/library/sections/1/genre" or "/library/sections/2/genre":
                 Container(c, new { Directory = new object[] { new { key = "71", title = "Adventure" }, new { key = "72", title = "Drama" }, new { key = "73", title = "Mystery" } } });

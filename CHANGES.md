@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: what the host plays opens for everybody and stays in step, and only the host chooses, pauses and skips
+- Parties: look around while the film goes on in a small picture, add to the queue, and go back to it with one press
+- Parties: send emojis that fly out of your icon on everybody's screen, and see what others write beside theirs
 
 ## 0.1.98
 - Steam and Xbox games: nothing of the desktop shows before and after a game, once their plugins are updated

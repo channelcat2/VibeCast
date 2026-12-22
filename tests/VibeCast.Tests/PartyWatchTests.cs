@@ -98,4 +98,49 @@ public sealed class PartyWatchTests
         Assert.Equal(default, w.Step(null, "a", On(One, 5), 1));
         Assert.Equal(default, w.Step(With(null), "a", On(One, 5), 1));
     }
+
+    [Fact]
+    public void What_the_host_opens_is_for_everybody()
+    {
+        var host = new PartyWatch();
+        List<PartyMove> Do(Party p, string me, Seen here, long from, PartyWatch w) => [.. Enumerable.Range(0, 5).Select(i => w.Step(p, me, here, from + i * 500).Do)];
+        // Nothing is on yet, and only the host's own film counts.
+        Assert.Contains(PartyMove.Put, Do(With(null), "a", On(One, 5000), 1000, host));
+        Assert.DoesNotContain(PartyMove.Put, Do(With(null), "b", On(One, 5000), 1000, new()));
+        // It is said once, also when the server does not follow.
+        Assert.DoesNotContain(PartyMove.Put, Do(With(null), "a", On(One, 9000), 9000, host));
+        // Another one, while the first is the party's.
+        var now = new PartyPlay(One, false, 0, 1000);
+        Assert.Contains(PartyMove.Put, Do(With(now), "a", On(Two, 0), 6000, Watching("a", now)));
+        Assert.DoesNotContain(PartyMove.Put, Do(With(now), "b", On(Two, 0), 6000, Watching("b", now)));
+        // Also after looking around.
+        var back = Watching("a", now);
+        Do(With(now), "a", Nowhere, 5000, back);
+        Assert.True(back.Browsing);
+        Assert.Contains(PartyMove.Put, Do(With(now), "a", On(Two, 0), 20_000, back));
+    }
+
+    [Fact]
+    public void What_was_on_before_is_not_put_back()
+    {
+        var one = new PartyPlay(One, false, 0, 1000);
+        var w = Watching("a", one);
+        // The queue goes on, and the old film is still there while the next one opens.
+        var next = With(new PartyPlay(Two, false, 0, 5000));
+        Assert.Equal(PartyMove.Open, w.Step(next, "a", On(One, 4000), 5000).Do);
+        for (var t = 5500; t < 9000; t += 500) Assert.Equal(PartyMove.Nothing, w.Step(next, "a", On(One, t - 1000), t).Do);
+        // Stopped for everybody, it goes on for each alone.
+        w = Watching("a", one);
+        for (var t = 5000; t < 9000; t += 500) Assert.Equal(PartyMove.Nothing, w.Step(With(null), "a", On(One, t - 1000), t).Do);
+    }
+
+    [Fact]
+    public void One_that_can_not_be_opened_does_not_end_the_evening()
+    {
+        var w = new PartyWatch();
+        w.Step(With(new(One, false, 0, 1000)), "b", Nowhere, 1000);
+        w.Skip();
+        Assert.False(w.Browsing);
+        Assert.Equal(PartyMove.Open, w.Step(With(new(Two, false, 0, 9000)), "b", Nowhere, 9000).Do);
+    }
 }

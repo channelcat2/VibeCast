@@ -14,6 +14,7 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         public CancellationTokenSource Stop { get; } = stop;
         /// <summary>What they are up to there, in their own words.</summary>
         public string? Doing { get; set; }
+        public Patience Reactions { get; } = new(6, 350);
         /// <summary>What waits to be sent. One that takes nothing for long is dropped, so that it holds up nobody else.</summary>
         public System.Threading.Channels.Channel<Live> Out { get; } = System.Threading.Channels.Channel.CreateBounded<Live>(256);
     }
@@ -90,6 +91,10 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         {
             case "ping": Say(from, new Live("pong") { Text = $"{message.Text}/{Parties.Clock}" }); break;
             case "doing" when ServerText.Clean(message.Text, 80) is var doing && doing != from.Doing: from.Doing = doing; Tell(); break;
+            case Reaction.Kind when message.Text is { } what && Reaction.All.Contains(what) && store.Device(from.Device)?.Person is { } me && from.Reactions.Take(Environment.TickCount64):
+                var told = new Live(Reaction.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(new Reaction(me, what), ServerClient.Json) };
+                foreach (var m in parties.For(me).Mine?.Members ?? []) To(m, told);
+                break;
         }
     }
 }

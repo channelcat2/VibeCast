@@ -19,7 +19,7 @@ public enum PartyMove
     Tell,
     /// <summary>The film is over.</summary>
     Next,
-    /// <summary>The app went on by itself, such as to the next episode, and the party should too.</summary>
+    /// <summary>The host opened something, or their app went on by itself, such as to the next episode, and the party should too.</summary>
     Put,
 }
 
@@ -29,31 +29,47 @@ public readonly record struct PartyStep(PartyMove Do, long At = 0, bool Paused =
 public sealed class PartyWatch
 {
     /// <summary>Between two pages there is no film for a moment.</summary>
-    private const long Gone = 3000;
+    private const long Gone = 1500;
+    /// <summary>What the host opens is meant for everybody once it has been on this long, and not only passed by.</summary>
+    private const long Meant = 1200;
     /// <summary>Whoever puts a film on waits for it too, and nobody should miss its beginning for that.</summary>
     private const long Loading = 60_000;
     /// <summary>What is shorter than this can be an advertisement before the film.</summary>
     private const long Short = 180_000;
 
     private readonly PartySync _sync = new();
-    private string? _item, _over;
+    private string? _item, _over, _mine, _not;
     private bool _came, _fresh;
-    private long _at, _length, _here, _missing;
+    private long _at, _length, _here, _missing, _since, _without;
 
     /// <summary>The person here left the party's film. Nothing is opened for them until they come back.</summary>
     public bool Aside { get; private set; }
+    /// <summary>They left it themselves, to look around, and may want to go on seeing it small.</summary>
+    public bool Browsing { get; private set; }
     /// <summary>The party's film is on here.</summary>
     public bool With => _came && !Aside;
 
     /// <summary>Back to what the others watch.</summary>
-    public void Return() => (Aside, _item) = (false, null);
+    public void Return() => (Aside, Browsing, _item) = (false, false, null);
     /// <summary>It can't be watched here.</summary>
-    public void Skip() => Aside = true;
+    public void Skip() => (Aside, Browsing) = (true, false);
+    /// <summary>They have not come along, but want to see it small.</summary>
+    public void Browse() => (Aside, Browsing) = (true, true);
+    /// <summary>The person here goes to look around, and need not wait until that is noticed.</summary>
+    public void Leave() { if (With) (Aside, Browsing) = (true, true); }
 
     /// <param name="clock">The clock of the server.</param>
     public PartyStep Step(Party? party, string me, Seen here, long clock)
     {
-        if (party?.Now is not { } now) { (Aside, _item, _came, _over) = (false, null, false, null); return default; }
+        var what = here is { App: { } app, Key: { } key } ? $"{app} {key}" : null;
+        if (party?.Now is not { } now)
+        {
+            // It is off for everybody, so what still runs here is each one's own.
+            if (_item is not null) _not = what;
+            (Aside, Browsing, _item, _came, _over) = (false, false, null, false, null);
+            if (party is null) (_not, _mine) = (null, null);
+            return party?.Host == me ? Mine(what, here, clock) : default;
+        }
         var (item, host) = (now.Item, party.Host == me);
         var same = here.Is(item);
         if (item.Id != _item)
@@ -62,19 +78,22 @@ public sealed class PartyWatch
             (_item, _came, _missing, _length, _at) = (item.Id, false, 0, 0, 0);
             _sync.Reset();
             _fresh = !same;
+            _not = same ? null : what; // The one before may still be on for a moment.
+            if (Aside && !Browsing) Aside = false; // Only the last one could not be watched here.
             if (!same) return Aside ? default : new(PartyMove.Open, now.Where(clock), now.Paused);
         }
         if (Aside)
         {
-            if (!same || !here.Player.Ready) return default;
-            (Aside, _came) = (false, false); // They opened it themselves.
+            if (host && !same && Mine(what, here, clock) is { Do: PartyMove.Put } other) return other;
+            if (!same) return default;
+            (Aside, Browsing, _came) = (false, false, false); // They opened it themselves.
             _sync.Reset();
         }
         if (_over == item.Id) return default;
         if (!same) return _came ? Away(party, here, host, clock) : default;
         _missing = 0;
-        if (!here.Player.Ready) return default;
         if (!_came) (_came, _here) = (true, clock);
+        if (!here.Player.Ready) return default; // Something live is where it is.
 
         var busy = here.Player.Busy;
         // Another length is another film: an advertisement began or ended.
@@ -110,10 +129,31 @@ public sealed class PartyWatch
             if (party.Queue.Count > 0) return Over(PartyMove.Next);
             return host ? Over(PartyMove.Put) : default; // The others wait for the host, whose app does the same.
         }
+        if (host && Mine(here is { App: { } app, Key: { } key } ? $"{app} {key}" : null, here, clock) is { Do: PartyMove.Put } other) return other;
         if (clock - _missing < Gone) return default;
         if (end) return Over(PartyMove.Next);
-        Aside = true;
+        // The host's next one is about to be the party's, so nobody has gone anywhere.
+        if (!host || here.Key is null) (Aside, Browsing) = (true, true);
         return default;
+    }
+
+    /// <summary>What the host opens is for everybody, once it runs.</summary>
+    private PartyStep Mine(string? what, Seen here, long clock)
+    {
+        if (what is null)
+        {
+            _mine = null;
+            if (_without == 0) _without = clock;
+            else if (clock - _without > Gone) _not = null; // Opened again it is meant.
+            return default;
+        }
+        _without = 0;
+        if (what != _not) _not = null;
+        if (what == _not || here.Ended || here.Player.Paused || here.Player.Busy) { _mine = null; return default; }
+        if (what != _mine) { (_mine, _since) = (what, clock); return default; }
+        if (clock - _since < Meant) return default;
+        (_not, _mine) = (what, null);
+        return new(PartyMove.Put);
     }
 
     private PartyStep Over(PartyMove how) { _over = _item; return new(how); }

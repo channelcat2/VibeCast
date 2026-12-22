@@ -41,6 +41,15 @@ public sealed class PartyPlacesTests
     {
         Assert.True(PartyPlaces.IsPlex("plex://movie/5d776825880197001ec90a22"));
         Assert.False(PartyPlaces.IsPlex("plex://movie/5d77&x=1"));
+        // One that Plex itself has no name for is found on the same server only.
+        var home = new PlexItem { Type = "movie", RatingKey = "71", GuidUri = "local://71" };
+        var key = PartyPlaces.PlexKey(home, "abc123");
+        Assert.Equal(("server/abc123/71", true), (key, PartyPlaces.IsPlex(key)));
+        Assert.Equal("71", PartyPlaces.OnServer(key!, "abc123"));
+        Assert.Null(PartyPlaces.OnServer(key!, "other1"));
+        Assert.Null(PartyPlaces.PlexKey(home, null));
+        Assert.False(PartyPlaces.IsPlex("server/abc123/71?x=1"));
+        Assert.Equal("plex://movie/5d776825880197001ec90a22", PartyPlaces.PlexKey(new PlexItem { Type = "movie", RatingKey = "71", GuidUri = "plex://movie/5d776825880197001ec90a22" }, "abc123"));
         Assert.False(PartyPlaces.IsPlex("local://123"));
     }
 }

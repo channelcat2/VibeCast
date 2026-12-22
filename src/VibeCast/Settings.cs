@@ -36,6 +36,8 @@ public sealed class Settings
     public bool ModesForDolby { get; set; }
     /// <summary>How subtitles look in films and in the streaming apps.</summary>
     public Core.SubtitleStyle Subtitles { get; set; } = new();
+    /// <summary>The icons of the people in the party, their reactions and messages, over what is on.</summary>
+    public bool PartyFaces { get; set; } = true;
     public bool AutoHdr { get; set; } = true;
     /// <summary>Keep Windows HDR on while YouTube or Netflix is open. Websites only offer HDR when it already is.</summary>
     public bool StreamingHdr { get; set; }

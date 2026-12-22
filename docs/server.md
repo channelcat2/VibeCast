@@ -72,12 +72,20 @@ If two people went on from the same place at the same time, both are kept: the o
 
 Open the menu and choose **Together**. Everybody on the server is there: invite them to a party, or write them a message.
 
-- **Put something on**: play a film or video and choose **Watch this together** in the menu. It opens for everybody in the party, and stays at the same place when somebody pauses or moves in it. In Plex, a title also offers **Watch together** before it plays.
+- **The host** is whoever started the party. What they play opens for everybody, in any app, and stays at the same place. When they pause, move or skip, so do all. They sort the queue, can take somebody out or make somebody else the host, and may let others pause too, with **Everybody may pause**.
+- **Starting one**: play a film or video and choose **Watch this together** in the menu. In Plex, a title also offers **Watch together** before it plays.
 - **The queue**: everybody can add to it. In an app, highlight a video or play it, open the menu, and choose **Together** and then **Add to the queue**. When one ends, the next one starts for all.
-- **The host** is whoever started the party. They choose what is on, sort the queue, can take somebody out or make somebody else the host, and decide with **Everybody may pause** who else pauses and moves.
-- **Going your own way**: leave the film and nobody else notices. **Watch with the party** brings you back to where the others are.
+- **Looking around**: go to the home page, another app or another video, and what the party watches goes on in a small picture in the corner. It is silent while you play something yourself. **Back to the party** in the menu makes it large again, and **Small picture** under **Together** takes it away.
 
-Each VibeCast plays with its own sign-in, so everybody needs an account for the service, or the title in the Plex library that they use. Adverts are waited for: whoever saw one catches up. Live streams open for everybody, but can't be kept in step.
+### Reactions
+
+Everybody in the party has their icon at the left edge of the screen when something happens there. Emojis fly out of it, and what somebody writes to the party stands beside it. After a few seconds they are gone again. **People on the screen**, under **Together**, turns this off for you.
+
+To send an emoji, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. Then each direction is an emoji, OK shows four more, and Back closes them. Nothing is paused by it, and a game doesn't get those buttons. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Together** in the menu.
+
+### What to know
+
+Each VibeCast plays with its own sign-in, so everybody needs an account for the service, or the title in the Plex library that they use. Adverts are waited for: whoever saw one catches up. Live streams open for everybody, but can't be kept in step. Some services let an account play in one place at a time only, so two people who share one can't watch together there. A game that somebody shares has no small picture.
 
 Messages between two people are kept on the server. Those of a party are gone when it ends.
 

@@ -490,7 +490,6 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public void CloseScreen() => window.CloseScreen();
     public void GoHome() => window.GoHome();
     public void ShowSettings(string section) => window.ShowSettings(section);
-    public bool ButtonsTaken => false; // Nothing does yet.
     public void Tell(string title, string text, string icon) => window.Together.Note.Show(null, title, text, icon);
     /// <summary>Its lines in the menu.</summary>
     public Func<IEnumerable<MenuItem>>? Lines { get; private set; }
@@ -506,6 +505,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     }
     public void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null) { window.Trying.Close(); window.Escape.Open(null, closed ?? (() => { }), items, title, card); }
     public void TryFilters(FilterSteps steps, Action? closed = null) => window.TryFilters(steps, closed);
+    public bool ButtonsTaken => window.Together.Wheel.Takes;
     public bool MenuOpen => window.Escape.IsOpen;
     /// <summary>It reads controllers itself.</summary>
     public bool ReadsPads { get; private set; }

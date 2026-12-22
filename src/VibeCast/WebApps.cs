@@ -569,10 +569,31 @@ public sealed class WebHost : Grid
             var players = await Task.Run(() => ProtectedPlayers.Before(since));
             if (players.Count == 0 || App?.Id == id || _views.GetValueOrDefault(id) != view) return;
             Remove(id);
+            if (OthersPlay()) return; // One of them may be theirs. Closing the page has to do.
             await Task.Delay(2000); // Closing the page usually ends its player.
             await Task.Run(() => ProtectedPlayers.End(players));
         }
         catch (Exception e) { Debug.WriteLine(e); }
+    }
+
+    /// <summary>A protected film plays in another browser of VibeCast, whose player must live.</summary>
+    internal Func<bool> OthersPlay { get; set; } = () => false;
+
+    /// <summary>Closes the page of a service that is not in front, so that its film counts as over there and can play elsewhere.</summary>
+    internal async Task Forget(string id)
+    {
+        if (App?.Id == id || !_views.TryGetValue(id, out var v)) return;
+        if (id == "crunchyroll") await EndStream(v);
+        if (App?.Id != id && _views.GetValueOrDefault(id) == v) Remove(id);
+    }
+
+    internal void Silence(bool on)
+    {
+#if DEBUG
+        on |= Dev.Size is not null; // Scripted checks stay silent.
+#endif
+        try { if (Core is { } c) c.IsMuted = on; }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
     }
 
     private void EndDirect()
