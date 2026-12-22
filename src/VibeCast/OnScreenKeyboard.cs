@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using VibeCast.Core;
 
 namespace VibeCast;
 
@@ -38,13 +39,14 @@ public sealed class OnScreenKeyboard
             Child = Ui.Stack(_title, _rows),
         };
         _overlay = new OverlayWindow(window, _panel);
+        PadInHand.Changed += () => { if (IsOpen) { Build(); Reposition(); } };
     }
 
     /// <summary>Kind is email, password, code or nothing. The address is one used before, offered as a single key.</summary>
     public void Open(string label, string kind = "", string? email = null)
     {
         (_kind, _email, _real) = (kind, email, false);
-        _title.Text = label.Length > 0 ? label : "Type with the arrows and OK";
+        _title.Text = label.Length > 0 ? label : PadInHand.Say("Type with the arrows and OK");
         (_row, _column, _shift, _symbols) = (kind == "code" || (kind == "email" && email is not null) ? 0 : kind == "email" ? 2 : 1, 0, false, false);
         Build();
         IsOpen = true;
@@ -85,6 +87,7 @@ public sealed class OnScreenKeyboard
         Key(last, "Delete", _web.Erase, 130);
         Key(last, "Enter", () => { Close(); _web.Submit(); }, 130);
         Key(last, "Close", Close, 112);
+        if (PadInHand.Style is { } pad) _rows.Children.Add(PadHints.Typing(pad, true).Margin(6, 10, 0, 8));
         Paint();
 
         ChipRow NewRow()
@@ -113,9 +116,26 @@ public sealed class OnScreenKeyboard
         return chip;
     }
 
+    /// <summary>The rows of keys. Below them is a line about the controller in hand, if there is one.</summary>
+    private int Rows => _rows.Children.OfType<ChipRow>().Count();
+
+    /// <summary>Buttons of a controller that type without going to a key. True when it was one.</summary>
+    public bool OnPad(PadButton b)
+    {
+        _real = false;
+        switch (b)
+        {
+            case PadButton.West: _web.Erase(); return true;
+            case PadButton.North: if (_kind is not ("code" or "email")) _web.Type(" "); return true;
+            case PadButton.Menu: Close(); _web.Submit(); return true;
+            case PadButton.LeftStick: if (_kind != "code") { _shift = !_shift; Build(); } return true;
+            default: return false;
+        }
+    }
+
     private void Paint()
     {
-        for (var i = 0; i < _rows.Children.Count; i++)
+        for (var i = 0; i < Rows; i++)
         {
             var row = (ChipRow)_rows.Children[i];
             row.Active = i == _row;
@@ -133,7 +153,7 @@ public sealed class OnScreenKeyboard
         {
             case Nav.Back or Nav.Menu or Nav.Escape: Close(); break;
             case Nav.Up or Nav.Down:
-                var to = Math.Clamp(_row + (key == Nav.Up ? -1 : 1), 0, _rows.Children.Count - 1);
+                var to = Math.Clamp(_row + (key == Nav.Up ? -1 : 1), 0, Rows - 1);
                 if (to == _row) break;
                 // The last row has fewer, wider keys. Keep roughly the same place across.
                 var (from, next) = (row.Children.Count, ((ChipRow)_rows.Children[to]).Children.Count);

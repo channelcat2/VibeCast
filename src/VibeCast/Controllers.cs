@@ -1,0 +1,207 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using SDL;
+using VibeCast.Core;
+using static SDL.SDL3;
+
+namespace VibeCast;
+
+/// <summary>A game controller that is connected.</summary>
+/// <param name="Kind">The same for every controller of this kind.</param>
+public sealed record PadInfo(uint Id, string Name, string Kind, PadStyle Style);
+
+/// <summary>
+/// Reads game controllers, to move through VibeCast with them. On a thread of its own, and only while VibeCast is in front: other programs get them
+/// back at once. Plugins that read controllers themselves use the same copy of SDL, see <see cref="PluginContext"/>.
+/// </summary>
+public sealed unsafe class Controllers : IDisposable
+{
+    private readonly Func<bool> _front;
+    private readonly Action<PadInfo, PadButton> _press;
+    private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
+    private readonly ManualResetEventSlim _stop = new();
+    private readonly Dictionary<uint, Open> _open = [];
+    private Thread? _thread;
+
+    private sealed class Open(nint pad, PadInfo info)
+    {
+        public SDL_Gamepad* Pad => (SDL_Gamepad*)pad;
+        public PadInfo Info => info;
+        public PadPresses Presses { get; } = new();
+    }
+
+    /// <summary>Those that are connected now, while VibeCast is in front.</summary>
+    public IReadOnlyList<PadInfo> All { get; private set; } = [];
+
+    /// <param name="press">Gets every press, on the interface thread.</param>
+    public Controllers(Func<bool> front, Action<PadInfo, PadButton> press) => (_front, _press) = (front, press);
+
+    public void Start()
+    {
+        _thread = new Thread(Watch) { IsBackground = true, Name = "Controllers of VibeCast" };
+        _thread.Start();
+    }
+
+    private void Watch()
+    {
+        try
+        {
+            SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); // There is no window of SDL's own to be in front.
+            SDL_SetHint("SDL_JOYSTICK_THREAD"u8, "1"u8);
+            if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD)) { PluginManager.Log("controllers", $"can't be read: {SDL_GetError()}"); return; }
+            var looked = 0L;
+            while (!_stop.IsSet)
+            {
+                var front = _front();
+                if (Environment.TickCount64 - looked > 400 || !front && _open.Count > 0) { looked = Environment.TickCount64; Look(front); }
+                if (_open.Count > 0)
+                {
+                    SDL_UpdateGamepads();
+                    foreach (var o in _open.Values)
+                        foreach (var b in o.Presses.Next(Read(o.Pad), Environment.TickCount64))
+                            _ui.BeginInvoke(() => { if (!_stop.IsSet && _front()) _press(o.Info, b); });
+                }
+                _stop.Wait(_open.Count == 0 ? 250 : 12);
+            }
+        }
+        catch (Exception e) when (e is DllNotFoundException or SEHException or EntryPointNotFoundException) { PluginManager.Log("controllers", $"stopped: {e}"); return; }
+        Look(false);
+        SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD);
+    }
+
+    private static PadState Read(SDL_Gamepad* pad)
+    {
+        var held = 0u;
+        for (var i = 0; i <= (int)PadButton.Right; i++) if (SDL_GetGamepadButton(pad, (SDL_GamepadButton)i)) held |= 1u << i;
+        if (SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16000) held |= 1u << (int)PadButton.LeftTrigger;
+        if (SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000) held |= 1u << (int)PadButton.RightTrigger;
+        return new(held, SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTX) / 32767f, SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTY) / 32767f);
+    }
+
+    /// <summary>Opens the controllers that came, and lets go of those that left. Of all of them, while VibeCast is not in front.</summary>
+    private void Look(bool front)
+    {
+        var here = new HashSet<uint>();
+        if (front)
+        {
+            SDL_UpdateGamepads();
+            int n;
+            var ids = SDL_GetGamepads(&n);
+            if (ids is not null) { for (var i = 0; i < n; i++) here.Add((uint)ids[i]); SDL_free(ids); }
+        }
+        var changed = false;
+        foreach (var gone in _open.Keys.Where(id => !here.Contains(id)).ToList()) { SDL_CloseGamepad(_open[gone].Pad); _open.Remove(gone); changed = true; }
+        foreach (var id in here.Where(id => !_open.ContainsKey(id)))
+        {
+            var pad = SDL_OpenGamepad((SDL_JoystickID)id);
+            if (pad is null) continue;
+            var guid = SDL_GetJoystickGUID(SDL_GetGamepadJoystick(pad));
+            var o = new Open((nint)pad, new(id, SDL_GetGamepadName(pad) ?? "Controller", Convert.ToHexString(new ReadOnlySpan<byte>(&guid, 16)), StyleOf(SDL_GetGamepadType(pad))));
+            o.Presses.Next(Read(pad), Environment.TickCount64, false); // What is held while VibeCast comes to the front was meant for something else.
+            _open[id] = o;
+            changed = true;
+        }
+        if (changed) All = [.. _open.Values.Select(o => o.Info)];
+    }
+
+    private static PadStyle StyleOf(SDL_GamepadType t) => t switch
+    {
+        SDL_GamepadType.SDL_GAMEPAD_TYPE_XBOX360 => PadStyle.Xbox360, SDL_GamepadType.SDL_GAMEPAD_TYPE_XBOXONE => PadStyle.Xbox,
+        SDL_GamepadType.SDL_GAMEPAD_TYPE_PS3 => PadStyle.PlayStation3, SDL_GamepadType.SDL_GAMEPAD_TYPE_PS4 => PadStyle.PlayStation4, SDL_GamepadType.SDL_GAMEPAD_TYPE_PS5 => PadStyle.PlayStation5,
+        SDL_GamepadType.SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO or SDL_GamepadType.SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR => PadStyle.Switch,
+        _ => PadStyle.Other,
+    };
+
+#if DEBUG
+    private static SDL_Joystick* _virtual;
+    /// <summary>For checks: a controller that only exists inside this program, of the maker and product given. No other program sees it.</summary>
+    internal static string Plug(ushort vendor, ushort product)
+    {
+        SDL_VirtualJoystickDesc d = default;
+        d.version = (uint)sizeof(SDL_VirtualJoystickDesc);
+        (d.type, d.naxes, d.nbuttons, d.vendor_id, d.product_id) = ((ushort)SDL_JoystickType.SDL_JOYSTICK_TYPE_GAMEPAD, 6, 15, vendor, product);
+        var id = SDL_AttachVirtualJoystick(&d);
+        _virtual = SDL_OpenJoystick(id);
+        SDL_SetJoystickVirtualAxis(_virtual, 4, -32768);
+        SDL_SetJoystickVirtualAxis(_virtual, 5, -32768);
+        return _virtual is null ? $"no virtual controller: {SDL_GetError()}" : $"virtual controller {(uint)id}, {SDL_GetGamepadTypeForID(id)}";
+    }
+    internal static void Hold(int button, bool down) => SDL_SetJoystickVirtualButton(_virtual, button, down);
+    internal static void Tilt(int axis, float to) => SDL_SetJoystickVirtualAxis(_virtual, axis, (short)(to * 32767));
+    internal string Describe() => $"controllers {string.Join(", ", All)}";
+#endif
+
+    public void Dispose()
+    {
+        _stop.Set();
+        _thread?.Join(1500);
+    }
+}
+
+/// <summary>What the buttons of a controller do here, shown for a moment when one is picked up or the kind of page changes.</summary>
+internal sealed class PadHints
+{
+    public enum Place { None, Page, Web, Film }
+    private const double Size = 34;
+    private const int ForMs = 6000;
+
+    private readonly MainWindow _window;
+    private readonly Border _panel = new() { Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(24), Padding = new Thickness(24, 12, 26, 12), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    private readonly OverlayWindow _overlay;
+    private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private Place _place;
+    private PadStyle _style;
+    private long _until;
+
+    public PadHints(MainWindow window)
+    {
+        _window = window;
+        _overlay = new OverlayWindow(window, _panel);
+        _tick.Tick += (_, _) => { if (Environment.TickCount64 > _until || _window.PadPlace != _place || PadInHand.Style != _style) Hide(); };
+        PadInHand.Changed += () => { if (PadInHand.Style is null) { Hide(); _place = Place.None; } };
+    }
+
+    internal Window Window => _overlay;
+    public string Describe() => $"hints {(_overlay.IsVisible ? _place : Place.None)} {PadInHand.Style}";
+
+    /// <summary>A button was pressed, and this is where it led.</summary>
+    public void Look()
+    {
+        var place = _window.PadPlace;
+        if (PadInHand.Style is not { } style || place == Place.None || (place == _place && style == _style)) return;
+        (_place, _style) = (place, style);
+        PadButton[] ok = [PadButton.South], back = [PadButton.East], play = [PadButton.West], options = [PadButton.North], menu = [PadButton.Menu], shoulders = [PadButton.LeftShoulder, PadButton.RightShoulder];
+        _panel.Child = place switch
+        {
+            Place.Film => PadGlyph.Row(style, Size, (ok, "Pause"), (back, "Stop"), ([PadButton.Left, PadButton.Right], "Skip"), (shoulders, "1 minute"), ([PadButton.Down], "Buttons"), (options, "Sound and subtitles"), (menu, "Menu")),
+            Place.Web => PadGlyph.Row(style, Size, (ok, "Select"), (back, "Back"), (play, "Play or pause"), (menu, "Menu and apps")),
+            _ => PadGlyph.Row(style, Size, (ok, "Select"), (back, "Back"), (options, "Options"), (shoulders, "Page"), (menu, "Menu and apps")),
+        };
+        _until = Environment.TickCount64 + ForMs;
+        Reposition(true);
+        _tick.Start();
+    }
+
+    private void Hide()
+    {
+        _tick.Stop();
+        _overlay.Hide();
+    }
+
+    public void Reposition(bool show = false)
+    {
+        if (!show && !_overlay.IsVisible) return;
+        var (s, frame) = (_window.UiScale, _window.Frame);
+        _panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var (w, h) = (_panel.DesiredSize.Width * s, _panel.DesiredSize.Height * s);
+        // Over a film the controls are at the bottom, so there it is at the top.
+        _overlay.ShowAt(_window.PointAt(frame.Left + (frame.Width - w) / 2, _place == Place.Film ? 40 * s : frame.Height - h - 34 * s), w, h, s);
+    }
+
+    /// <summary>The line under an on-screen keyboard.</summary>
+    public static StackPanel Typing(PadStyle style, bool enter) => PadGlyph.Row(style, 28, enter
+        ? [([PadButton.South], "Type"), ([PadButton.West], "Delete"), ([PadButton.North], "Space"), ([PadButton.Menu], "Enter"), ([PadButton.East], "Close")]
+        : [([PadButton.South], "Type"), ([PadButton.West], "Delete"), ([PadButton.North], "Space"), ([PadButton.RightShoulder], "To the results")]);
+}

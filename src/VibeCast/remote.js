@@ -438,6 +438,8 @@
       if (v) { if (play ?? v.paused) v.play().catch(() => {}); else v.pause(); }
       else inFrames('toggle', play);
     },
+    /** A film fills the page, rather than being a part of it. */
+    watching() { return !!player(); },
     pause() { if (taken('pause')) return; for (const v of videos()) if (!v.paused) v.pause(); inFrames('pause'); },
     /** Pauses for the app's menu, and remembers whether to go on afterwards. */
     hold() { if (taken('hold')) return; const v = player(); held = v && !v.paused ? v : null; held?.pause(); inFrames('hold'); },

@@ -14,7 +14,7 @@
 
 - **Plex at its best**: plays the original files, with HDR and Dolby Atmos.
 - **Everything in one place**: YouTube, Netflix, Crunchyroll, Twitch, Disney+, Hulu, HBO Max, Prime Video and Apple TV.
-- **Any remote**: a Chromecast remote, a media remote, the TV's own, or a keyboard.
+- **Any remote**: a Chromecast remote, a media remote, the TV's own, a game controller or a keyboard.
 - **Plugins**: play your old console games, or watch a film as on a picture tube.
 
 | | |
@@ -30,6 +30,6 @@ You need Windows 10 or 11. Run the installer, then enter the code it shows at [p
 
 ## Licence
 
-GNU General Public License, version 2 or any later version. See [LICENSE](LICENSE). VibeCast includes LibCecSharp (GPL-2.0-or-later), LibVLC and LibVLCSharp (LGPL-2.1-or-later), Velopack (MIT), Whisper.net and whisper.cpp (MIT) and the Microsoft WebView2 SDK.
+GNU General Public License, version 2 or any later version. See [LICENSE](LICENSE). VibeCast includes LibCecSharp (GPL-2.0-or-later), LibVLC and LibVLCSharp (LGPL-2.1-or-later), Velopack (MIT), Whisper.net and whisper.cpp (MIT), SDL (zlib) and SDL3-CS (MIT) and the Microsoft WebView2 SDK.
 
 The films and games in the pictures are invented.

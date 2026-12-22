@@ -147,6 +147,15 @@ public sealed class RemoteActions
         Program.LightScreen(); // Only real input lights a screen.
     }
 
+    /// <summary>For a button of something else, such as a controller. True when it only lit the screen.</summary>
+    public bool Wake()
+    {
+        if (_dark) { WakeScreen(); return true; }
+        if (_window.ScreenOff && !Scripted) { Program.LightScreen(); return true; }
+        SetThreadExecutionState(3); // Windows does not count these as input either.
+        return false;
+    }
+
     private bool ForReceiver(RemoteButton b) => Volume(b) is not null && _window.Receivers.TakesVolume;
 
     /// <summary>The volume of the receiver, or else of Windows.</summary>

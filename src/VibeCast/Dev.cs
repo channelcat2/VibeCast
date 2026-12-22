@@ -35,6 +35,9 @@ internal static class Dev
         }
     }
 
+    /// <summary>Controllers are read although this is a check. See "plug".</summary>
+    public static volatile bool Pads;
+
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
     private static readonly Lock Noting = new();
     /// <summary>Writes down what happened and whether the stand-in screen was in HDR then.</summary>
@@ -227,6 +230,29 @@ internal static class Dev
                         await Task.Delay(arg.Contains(',') ? int.Parse(arg.Split(',')[1]) : 60);
                         w.Remotes.PretendPress(button, false, name == "rcw");
                         await Task.Delay(60);
+                        break;
+                    case "plug": // plug:054C,0CE6 connects a controller that only exists in here, and has it read as a real one. Not while a real one is connected.
+                        if (!Pads) { Pads = true; w.Pads.Start(); await Task.Delay(1500); }
+                        Out(Controllers.Plug(Convert.ToUInt16(arg.Split(',')[0], 16), Convert.ToUInt16(arg.Split(',')[1], 16)));
+                        await Task.Delay(700);
+                        Out(w.Pads.Describe());
+                        break;
+                    case "button": // button:0,60 holds that button of it so long, by SDL's numbers. stick:1,1,500 tilts an axis.
+                        Controllers.Hold(int.Parse(arg.Split(',')[0]), true);
+                        await Task.Delay(int.Parse(arg.Split(',')[1]));
+                        Controllers.Hold(int.Parse(arg.Split(',')[0]), false);
+                        await Task.Delay(150);
+                        break;
+                    case "stick":
+                        Controllers.Tilt(int.Parse(arg.Split(',')[0]), float.Parse(arg.Split(',')[1]));
+                        await Task.Delay(int.Parse(arg.Split(',')[2]));
+                        Controllers.Tilt(int.Parse(arg.Split(',')[0]), 0);
+                        await Task.Delay(150);
+                        break;
+                    case "pad": // A press of a controller, such as pad:PlayStation5,South.
+                        w.OnPad(new(1, "Pretended", "pretended", Enum.Parse<VibeCast.Core.PadStyle>(arg.Split(',')[0])), Enum.Parse<VibeCast.Core.PadButton>(arg.Split(',')[1]));
+                        await Task.Delay(120);
+                        Out($"pad {arg}: {w.PadHints.Describe()}, page {w.Page?.GetType().Name ?? "none"}, menu {w.Escape.IsOpen}, typing {w.TypingInto ?? "no"}");
                         break;
                     case "say": // The sound of a 16 kHz mono wave file, as the remote would send it.
                         var wave = File.ReadAllBytes(arg)[44..];
@@ -438,7 +464,7 @@ internal static class Dev
 
     private static void Shot(MainWindow w, string file)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())

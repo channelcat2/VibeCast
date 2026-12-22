@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 3;
+    public const int Version = 4;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -74,7 +74,10 @@ public interface IPluginHost
     /// every button that comes as Nav. Since version 2.
     /// </summary>
     void TryFilters(FilterSteps steps, Action? closed = null);
-    /// <summary>Does what a button of the remote does. For devices that a plugin reads itself, such as a game controller.</summary>
+    /// <summary>
+    /// Does what a button of the remote does. For devices that a plugin reads itself, such as a game controller. VibeCast reads controllers too: a
+    /// plugin that has called this has them for itself on its own pages, and on all others VibeCast takes them and ignores this.
+    /// </summary>
     void Press(Nav key);
     /// <summary>VibeCast is in front, so that a device it reads itself is meant for it.</summary>
     bool InFront { get; }

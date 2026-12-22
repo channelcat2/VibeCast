@@ -21,6 +21,7 @@
     <PackageReference Include="LibCecSharp" Version="8.1.7" />
     <PackageReference Include="LibVLCSharp" Version="3.10.2" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="ppy.SDL3-CS" Version="2026.1217.0" />
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
     <PackageReference Include="Whisper.net" Version="1.9.1" />

@@ -420,6 +420,10 @@ internal sealed class PluginContext : AssemblyLoadContext
     protected override Assembly? Load(AssemblyName name)
     {
         if (name.Name is "VibeCast.Sdk" or "VibeCast.Core" or "Microsoft.Windows.SDK.NET" or "WinRT.Runtime") return null; // From VibeCast, or the types would not be the same.
+        // One copy of what reads controllers for the whole program, so that no two of them ask the same controller at once.
+        if (name.Name == "SDL3-CS")
+            try { return Default.LoadFromAssemblyName(name); }
+            catch (Exception e) when (e is FileNotFoundException or FileLoadException) { } // It wants a newer one than VibeCast has, and gets its own.
         foreach (var n in _needs) if (n.Main.GetName().Name == name.Name) return n.Main;
         var path = _files.ResolveAssemblyToPath(name) ?? Path.Combine(Folder, name.Name + ".dll");
         return File.Exists(path) ? LoadFromAssemblyPath(path) : null;
@@ -489,7 +493,11 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null) { window.Trying.Close(); window.Escape.Open(null, closed ?? (() => { }), items, title, card); }
     public void TryFilters(FilterSteps steps, Action? closed = null) => window.TryFilters(steps, closed);
     public bool MenuOpen => window.Escape.IsOpen;
-    public void Press(Nav key) => window.Dispatch(key);
+    /// <summary>It reads controllers itself.</summary>
+    public bool ReadsPads { get; private set; }
+    /// <summary>The page is one of this plugin's.</summary>
+    public bool Made(Screen page) => System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(page.GetType().Assembly) == context;
+    public void Press(Nav key) { ReadsPads = true; window.OnPluginPad(this, key); }
     public bool InFront => window.TakesDevices;
     public Window Window => window;
     public Size ViewSize => window.Frame.Size;

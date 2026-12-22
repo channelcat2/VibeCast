@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Game controllers steer all of VibeCast: home, Plex, films, search, settings and the streaming apps
+- With a controller in hand, a line shows what its buttons do. Xbox, PlayStation, Switch and others
+- Typing with a controller: one button deletes, one is the space, and Start is Enter
 
 ## 0.1.74
 - Sound modes for Plex films: Cinema, Concert, Game, Big hall and Every speaker fill your surround speakers. Off at first

@@ -24,6 +24,7 @@ public sealed class MyPlugin : IPlugin
 - `Start` runs on the interface thread, and the home page waits for it. It only says what there is.
 - `Stop` ends threads, timers and devices. What was added through the host goes by itself.
 - A page is a `Screen`. It gets the buttons of remotes, keyboards and controllers as `Nav`, and everything has to work with those alone.
+- A plugin that reads controllers itself calls `host.Press` for what they press. On its own pages it then has them to itself, and on all others VibeCast reads them. SDL3-CS comes from VibeCast, so that there is one SDL in the program. `PadInHand` and `PadGlyph` name and draw the buttons of the controller in use.
 - It is laid out for a height of 1080, and enlarged from there.
 - `host.Data` is for what it saves. `host.Folder` is replaced with every update.
 

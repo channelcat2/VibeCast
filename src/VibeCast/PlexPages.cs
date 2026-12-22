@@ -78,7 +78,7 @@ public sealed class HomeScreen : BoardScreen
         catch (Exception e) when (Errors.IsNetwork(e))
         {
             _failed = true;
-            Status.Text = Board.IsEmpty ? "Can't reach the server. Press OK to try again." : "";
+            Status.Text = Board.IsEmpty ? PadInHand.Say("Can't reach the server. Press OK to try again.") : "";
         }
     }
 
@@ -428,7 +428,7 @@ public sealed class ShowScreen : BoardScreen
         }
         catch (Exception e) when (Errors.IsNetwork(e))
         {
-            if (!_built) Status.Text = "Can't reach the server. Press Back and try again.";
+            if (!_built) Status.Text = PadInHand.Say("Can't reach the server. Press Back and try again.");
         }
     }
 

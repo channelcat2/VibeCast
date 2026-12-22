@@ -225,7 +225,7 @@ internal sealed class OptionsPage : Screen
         var icon = MenuIcons.Draw(o.Icon, 38, Ui.Accent);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         var badge = new Border { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = Tint, Child = icon, HorizontalAlignment = HorizontalAlignment.Left };
-        var s = Ui.Stack(badge, Ui.Label(o.Name, 32, bold: true).Margin(0, 22, 0, 0), Ui.Label(o.Help(), 22, Ui.Dim).Margin(0, 10, 0, 0));
+        var s = Ui.Stack(badge, Ui.Label(o.Name, 32, bold: true).Margin(0, 22, 0, 0), Ui.Label(PadInHand.Say(o.Help()), 22, Ui.Dim).Margin(0, 10, 0, 0));
         if (o.Choices is { } choices)
         {
             var (all, at) = (choices(), o.At!());
@@ -386,6 +386,9 @@ internal sealed class OptionsPage : Screen
             Switch(apps, MenuIcons.Rows, "Simple Prime Video", "Shows Prime Video as rows of large pictures, read from its home page. Off shows Prime Video's own website.", () => s.SimplePrime, v => s.SimplePrime = v),
             Switch(apps, MenuIcons.Rows, "Simple Apple TV", "Shows Apple TV as rows of large pictures, read from its own pages. Off shows Apple TV's own website.", () => s.SimpleAppleTv, v => s.SimpleAppleTv = v),
 
+            Switch(general, MenuIcons.Pad, "Game controllers", "Any controller moves through VibeCast while it is in front: Xbox, PlayStation, Switch and most others, by cable or Bluetooth. "
+                + (PadInHand.Style is { } pad ? $"{PadNames.Of(pad, PadButton.South)} selects, {PadNames.Of(pad, PadButton.East)} goes back, {PadNames.Of(pad, PadButton.North)} shows options and {PadNames.Of(pad, PadButton.Menu)} opens the menu."
+                    : "The lowest of the four buttons selects, the right one goes back, the upper one shows options and Start opens the menu.") + " A game keeps the controller to itself. Once this is off, it takes a remote or keyboard to turn it on again.", () => s.PadsMove, v => s.PadsMove = v),
             Switch(general, MenuIcons.Update, "Automatic updates", "Fetches new versions of VibeCast and of your plugins when nothing is playing, and puts them in when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
                 { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = () => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(); } },

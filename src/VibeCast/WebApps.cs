@@ -694,6 +694,17 @@ public sealed class WebHost : Grid
         }
     }
 
+    /// <summary>The shoulders of a controller: through the pages of a list, or back and forth in a film.</summary>
+    public async void OnShoulder(bool right)
+    {
+        var app = App;
+        var film = false;
+        try { film = Core is { } c && await c.ExecuteScriptAsync("window.__vibecast?.watching?.()") == "true"; }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { return; }
+        if (App != app || app is null) return;
+        OnNav(!film ? right ? Nav.PageDown : Nav.PageUp : app.Id == "youtube" ? right ? Nav.PageUp : Nav.PageDown : right ? Nav.Forward : Nav.Rewind);
+    }
+
     public async void Press(string key, int code, string? text = null)
     {
         await Call("Input.dispatchKeyEvent", text is null

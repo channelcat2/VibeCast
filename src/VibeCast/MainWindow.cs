@@ -38,6 +38,8 @@ public sealed class MainWindow : Window, IShell
     private readonly WebShelf _shelf = new(System.IO.Path.Combine(Settings.Folder, "continue.json"));
     private readonly Opening _opening;
     private bool _atHome = true;
+    private readonly Controllers _pads;
+    private readonly PadHints _padHints;
     private int _homeDepth; // The page that was opened from the home page sits on this many others, and Back from it leads home. 0 for none.
     private int _turn; // Counts changes of app, so that a slow one gives way to a newer one.
     private readonly OnScreenKeyboard _keyboard;
@@ -184,6 +186,8 @@ public sealed class MainWindow : Window, IShell
         Application.Current.Deactivated += (_, _) => HoldVolumeKeys(false);
         RemoteActions = new RemoteActions(this, _remotes);
         Voice = new VoiceSearch(this, _remotes, RemoteActions, Speech);
+        _pads = new Controllers(() => _padsOn, OnPad);
+        _padHints = new PadHints(this);
         _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) Dispatch(key); });
         _web.KeyboardWanted += (label, kind) => { if (_escape.IsOpen || _home.Covering) return; Keyboard.Focus(this); _keyboard.Open(label, kind, Settings.Unprotect(Settings.ProtectedEmail)); };
         _web.EmailUsed += email => { Settings.ProtectedEmail = Settings.Protect(email); Settings.Save(); };
@@ -239,6 +243,7 @@ public sealed class MainWindow : Window, IShell
             Connect();
             if (_devSize is null) // A scripted check must not switch the TV over, or take somebody's remote.
             {
+                _pads.Start();
                 _cec.Refresh(Settings.CecInput);
                 _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes);
                 _remotes.Start(Handle);
@@ -271,6 +276,7 @@ public sealed class MainWindow : Window, IShell
             _volume.Close();
             Receivers.Stop();
             _remotes.Shutdown();
+            _pads.Dispose();
             _keyboard.Close();
             foreach (var page in _stack) page.OnLeaving();
             string[]? updated = null;
@@ -382,6 +388,7 @@ public sealed class MainWindow : Window, IShell
         Voice.Reposition();
         Trying.Reposition();
         _volume.Reposition();
+        _padHints.Reposition();
     }
 
     // ---- The volume of the receiver ----
@@ -812,7 +819,11 @@ public sealed class MainWindow : Window, IShell
     /// <summary>Something runs that must not be disturbed.</summary>
     internal bool Undisturbed => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true };
     /// <summary>The window is in front, so a game controller is meant for VibeCast. A scripted check never takes anybody's.</summary>
-    internal bool TakesDevices => InFront && !_closing && _devSize is null;
+    internal bool TakesDevices => !_closing &&
+#if DEBUG
+        Dev.Pads ||
+#endif
+        InFront && !_closing && _devSize is null;
 
     /// <summary>Shows the home page. Whatever is playing stops or pauses.</summary>
     internal async void GoHome()
@@ -1521,10 +1532,88 @@ public sealed class MainWindow : Window, IShell
         ], "Search with your voice");
     }
 
+    // ---- Game controllers ----
+
+    /// <summary>Asked on the thread that reads controllers.</summary>
+    private bool _padsOn => Settings.PadsMove && TakesDevices;
+    private bool _fromPad;
+    private object? _padBy; // Who gave the last press, and when it was done.
+    private long _padAt;
+    internal PadHints PadHints => _padHints;
+    internal Controllers Pads => _pads;
+
+    /// <summary>The plugin that reads controllers itself, while the page in front is its own. It steers there, for only it knows what a game or its pages need.</summary>
+    private RunningPlugin? PadPlugin => _playback.Active || _web.Active || _home.Covering || Page is not { } page ? null : Plugins.Running.FirstOrDefault(r => r.ReadsPads && r.Made(page));
+
+    /// <summary>What the buttons would be for now, for the line that says so.</summary>
+    internal PadHints.Place PadPlace => _closing || _escape.IsOpen || Trying.IsOpen || _changes.IsOpen || _notice.IsOpen || _keyboard.IsOpen || _home.Covering || _opening.Arriving || _playback.Ending || Voice.IsOpen ? PadHints.Place.None
+        : _playback.Active ? _playback.TracksOpen ? PadHints.Place.None : PadHints.Place.Film : _web.Active ? PadHints.Place.Web
+        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen ? PadHints.Place.None : PadHints.Place.Page;
+
+    /// <summary>
+    /// Runs a press, unless it is not this one's turn. The plugin and VibeCast see the same press at nearly the same time. When it opens or closes a
+    /// page of the plugin, the turn changes in between, and the other one would press again on the new page.
+    /// </summary>
+    private void Pad(object by, Action press)
+    {
+        if (PadPlugin is { } p ? by != p : by is RunningPlugin) return;
+        if (_padBy is not null && _padBy != by && Environment.TickCount64 - _padAt < 150) return;
+        _fromPad = true;
+        try { press(); }
+        finally { (_fromPad, _padBy, _padAt) = (false, by, Environment.TickCount64); }
+    }
+
+    internal void OnPluginPad(RunningPlugin plugin, Nav key)
+    {
+        // Until this very moment VibeCast did not know that the plugin reads them, but it has read them itself all along.
+        if (Settings.PadsMove || PadPlugin == plugin) Pad(plugin, () => Dispatch(key));
+        else { _fromPad = true; try { Dispatch(key); } finally { _fromPad = false; } }
+    }
+
+    internal void OnPad(PadInfo pad, PadButton b)
+    {
+        if (_closing) return;
+        PadInHand.Take(pad.Style);
+        if (PadPlugin is null && Page is { Busy: true } && KeyPage is not null) return; // It is in the middle of something and has not said what controllers are to it.
+        Pad(this, () =>
+        {
+            if (RemoteActions.Wake()) return;
+            Do(b);
+            _padHints.Look();
+        });
+    }
+
+    private void Do(PadButton b)
+    {
+        // A menu, a notice or the like lies over everything and only knows the plain moves.
+        var over = _escape.IsOpen || Trying.IsOpen || _changes.IsOpen || _notice.IsOpen || _home.Covering || _opening.Arriving || _playback.Ending || Voice.IsOpen;
+        if (!over && _keyboard.IsOpen && _keyboard.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
+        if (!over && KeyPage is SearchScreen search && search.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
+        var film = !over && _playback.Active && !_playback.TracksOpen;
+        if (!over && _web.Active && !_keyboard.IsOpen && b is PadButton.LeftShoulder or PadButton.RightShoulder)
+        {
+            _lastInput = Environment.TickCount64;
+            _web.OnShoulder(b == PadButton.RightShoulder);
+            return;
+        }
+        if (b == PadButton.Guide) { GoHome(); return; }
+        Nav? nav = b switch
+        {
+            PadButton.Up => Nav.Up, PadButton.Down => Nav.Down, PadButton.Left => Nav.Left, PadButton.Right => Nav.Right,
+            PadButton.South => Nav.Select, PadButton.East => Nav.Back, PadButton.North => Nav.Menu, PadButton.West => Nav.PlayPause, PadButton.Menu => Nav.Escape,
+            PadButton.LeftShoulder => film ? Nav.Rewind : Nav.PageUp, PadButton.RightShoulder => film ? Nav.Forward : Nav.PageDown,
+            // In a film these go five minutes.
+            PadButton.LeftTrigger when film => Nav.PageDown, PadButton.RightTrigger when film => Nav.PageUp,
+            _ => null,
+        };
+        if (nav is { } n) Dispatch(n);
+    }
+
     // ---- Remote, keyboard and mouse ----
 
     internal void Dispatch(Nav key)
     {
+        if (!_fromPad) PadInHand.Take(null);
         _lastInput = Environment.TickCount64;
         if (_closing) return;
         Pointer.Hide();

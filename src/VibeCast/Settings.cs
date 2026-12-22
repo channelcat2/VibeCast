@@ -68,6 +68,8 @@ public sealed class Settings
     public bool HardwareDecoding { get; set; } = true;
     /// <summary>Quiet sounds while moving through the menus.</summary>
     public bool Sounds { get; set; } = true;
+    /// <summary>Game controllers move through the menus. See <see cref="Controllers"/>.</summary>
+    public bool PadsMove { get; set; } = true;
     public bool AutoplayNext { get; set; } = true;
     public int SkipSeconds { get; set; } = 10;
     public int BufferMs { get; set; } = 1500;

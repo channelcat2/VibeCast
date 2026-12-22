@@ -18,6 +18,7 @@ public sealed class SearchScreen : BoardScreen
 
     private readonly TextBlock _typed = Ui.Label("", 44, bold: true, maxWidth: 1700);
     private readonly StackPanel _keyboard;
+    private readonly Border _hint = new() { Margin = new Thickness(6, 8, 0, 0) };
     private readonly List<ChipRow> _keys = [];
     private readonly DispatcherTimer _wait = new() { Interval = TimeSpan.FromMilliseconds(320) };
     private readonly Dictionary<string, CatalogTitle> _matched = [];
@@ -44,6 +45,9 @@ public sealed class SearchScreen : BoardScreen
         Key(last, "Space", () => Type(" "), 190);
         Key(last, "Delete", Erase, 150);
         Key(last, "Clear", () => { _words = ""; Typed(); }, 130);
+        _keyboard.Children.Add(_hint);
+        Hint();
+        PadInHand.Changed += Hint;
         Children.Add(_keyboard);
         _wait.Tick += (_, _) => { _wait.Stop(); Run(_words); };
         Board.Activated += Open;
@@ -140,6 +144,23 @@ public sealed class SearchScreen : BoardScreen
         if (key == Nav.Up && !Board.OnNav(key)) { Sounds.Play(Cue.Move); SetTyping(true); return true; }
         if (key == Nav.Menu && Board.Selected is { Web: not null } video) { Shell.Watch(video.Web); return true; }
         return base.OnNav(key);
+    }
+
+    /// <summary>Buttons of a controller that type without going to a key. True when it was one.</summary>
+    internal bool OnPad(PadButton b)
+    {
+        if (!_typing) return false;
+        _real = false;
+        if (b == PadButton.West) Erase();
+        else if (b == PadButton.North) Type(" ");
+        else return false;
+        return true;
+    }
+
+    /// <summary>What a controller's buttons do here, under the keys.</summary>
+    private void Hint()
+    {
+        _hint.Child = PadInHand.Style is { } pad ? PadHints.Typing(pad, false) : null;
     }
 
     private bool TypingNav(Nav key)
@@ -275,6 +296,7 @@ public sealed class SearchScreen : BoardScreen
 
     public override void Close()
     {
+        PadInHand.Changed -= Hint;
         _closed = true;
         _wait.Stop();
         _cts?.Cancel();

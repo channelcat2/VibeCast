@@ -1,6 +1,6 @@
 ---
 title: Buttons and keys
-description: What every button does on a remote, a keyboard and a mouse.
+description: What every button does on a remote, a keyboard, a game controller and a mouse.
 ---
 
 ## Remote and keyboard
@@ -34,6 +34,24 @@ For YouTube, see [its own table](apps.md#youtube).
 | Input | The menu with all apps |
 | Power | Turns the screen off. Any button turns it on again |
 | Microphone | [Voice search](remotes.md#voice-search), once it is turned on |
+
+## Game controllers
+
+Controllers of Xbox, PlayStation, Switch and most others work by cable or Bluetooth, while VibeCast is in front. A line at the bottom shows what the buttons do, with the signs of the controller in hand.
+
+| Button | Browsing | Playing a Plex film |
+| --- | --- | --- |
+| Cross, left stick | Move | Left and Right skip |
+| Lowest of the four (A, ✕) | Open | Pause |
+| Right one (B, ○) | One step back | Hide the controls, then stop |
+| Upper one (Y, △) | More for this title. A space while typing | Audio, subtitles and timing |
+| Left one (X, □) | Deletes while typing | Pause |
+| Shoulders | One screen | 1 minute |
+| Triggers | | 5 minutes |
+| Start, Menu, Options, + | The menu with all apps. Enter while typing | The same |
+| Home | Home page, unless Windows opens something of its own | The same |
+
+In a [retro game](retro-games.md), the game has the controller to itself. **Settings > VibeCast > Game controllers** turns this off.
 
 ## Mouse
 
