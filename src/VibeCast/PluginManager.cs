@@ -29,7 +29,6 @@ public sealed class PluginManager
     private readonly List<RunningPlugin> _running = [];
     private readonly Dictionary<string, string> _problems = [];
     private readonly Dictionary<string, (string Name, string Folder)> _dev = [];
-    private readonly HashSet<string> _updated = [];
     private static readonly string LogFile = Path.Combine(Settings.Folder, "plugins.log");
 
     public PluginStore Store { get; } = new(Path.Combine(Settings.Folder, "plugins"));
@@ -51,9 +50,10 @@ public sealed class PluginManager
         _timer.Tick += async (_, _) =>
         {
             if (_window.Undisturbed) { _timer.Interval = TimeSpan.FromMinutes(1); return; }
-            _timer.Interval = TimeSpan.FromHours(6);
+            _timer.Interval = TimeSpan.FromHours(1);
             await Refresh();
             if (_window.Settings.AutoUpdate) await UpdateAll();
+            await BringDownloads();
         };
     }
 
@@ -70,8 +70,24 @@ public sealed class PluginManager
     public bool IsOn(string id) => _dev.ContainsKey(id) || Store.States.Plugins.GetValueOrDefault(id)?.Enabled == true;
     public string? Problem(string id) => _problems.GetValueOrDefault(id);
     public bool Runs(string id) => _running.Any(r => r.Manifest.Id == id);
-    /// <summary>A newer version is here already, and takes over at the next start.</summary>
-    public bool Waits(string id) => _updated.Contains(id);
+    /// <summary>The version that runs while a newer one is here already, which takes over at the next start. Null when there is nothing to wait for.</summary>
+    public string? RunsStill(string id) =>
+        _loaded.TryGetValue(id, out var old) && Installed.FirstOrDefault(m => m.Id == id) is { } m && old.Manifest.Version != m.Version ? old.Manifest.Version : null;
+    /// <summary>The plugins that take over with a restart.</summary>
+    public IReadOnlyList<PluginManifest> Waiting => Installed.Where(m => RunsStill(m.Id) is not null).ToList();
+    /// <summary>The plugins of which a newer version can be fetched.</summary>
+    public IReadOnlyList<PluginManifest> Outdated => Installed.Where(m => NewerOf(m) is not null).ToList();
+    /// <summary>When the list was read last.</summary>
+    public DateTime? Looked { get; private set; }
+
+    /// <summary>What came after one version, up to another, with the newest first.</summary>
+    public List<string> Brings(string id, string after, string upTo) => Registry?.Plugins.FirstOrDefault(p => p.Id == id)?.Versions
+        .Where(v => Core.Plugins.Parse(v.Version) > Core.Plugins.Parse(after) && Core.Plugins.Parse(v.Version) <= Core.Plugins.Parse(upTo))
+        .OrderByDescending(v => Core.Plugins.Parse(v.Version)).SelectMany(v => v.Changes).ToList() ?? [];
+
+    /// <summary>A version that only a newer VibeCast can run, or null.</summary>
+    public string? TooNew(PluginManifest m) => Registry?.Plugins.FirstOrDefault(p => p.Id == m.Id)?.Versions
+        .Where(v => v.Api > PluginApi.Version && Core.Plugins.Parse(v.Version) > Core.Plugins.Parse(m.Version)).MaxBy(v => Core.Plugins.Parse(v.Version))?.Version;
 
     /// <summary>The newer version of a plugin that is here, when the list has one that the others can live with.</summary>
     public PluginRelease? NewerOf(PluginManifest m) =>
@@ -225,6 +241,7 @@ public sealed class PluginManager
             }
             Registry = PluginRegistry.Read(json, OtherList is { Length: > 0 });
             ListProblem = null;
+            Looked = DateTime.Now;
         }
         catch (Exception e) when (Errors.IsNetwork(e) || e is UnauthorizedAccessException)
         {
@@ -252,7 +269,6 @@ public sealed class PluginManager
                 if (_dev.ContainsKey(plugin.Id)) continue;
                 using var file = await Fetch(release, n => Tell((double)(done + n) / all));
                 await Task.Run(() => Store.Install(file, plugin, release, plugin.Id != id));
-                if (_loaded.TryGetValue(plugin.Id, out var old) && old.Manifest.Version != release.Version) _updated.Add(plugin.Id); // Its old code stays until the next start.
                 Log(plugin.Id, $"{release.Version} added");
                 done += release.Size;
             }
@@ -307,10 +323,14 @@ public sealed class PluginManager
         catch { await file.DisposeAsync(); throw; }
     }
 
-    private async Task UpdateAll()
+    /// <summary>Fetches every newer version there is. Says what went wrong, by plugin.</summary>
+    public async Task<Dictionary<string, string>> UpdateAll()
     {
-        foreach (var m in Installed.Where(m => NewerOf(m) is not null)) await Add(m.Id);
-        await BringDownloads();
+        var problems = new Dictionary<string, string>();
+        // One may bring another along, so each is looked at again when it is its turn.
+        foreach (var id in Outdated.Select(m => m.Id))
+            if (Outdated.Any(m => m.Id == id) && await Add(id) is { } problem) problems[id] = problem;
+        return problems;
     }
 
     /// <param name="saved">Also deletes what the plugin saved.</param>
@@ -319,7 +339,6 @@ public sealed class PluginManager
         Turn(id, false);
         Store.Remove(id);
         _problems.Remove(id);
-        _updated.Remove(id);
         // What came along only for it goes too, unless something else needs it.
         foreach (var (other, state) in Store.States.Plugins.ToList())
             if (state.Dependency && !Installed.Any(m => m.Requires.ContainsKey(other))) { Turn(other, false); Store.Remove(other); }

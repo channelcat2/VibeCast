@@ -200,11 +200,16 @@ public sealed class PluginStore
         File.Move(tmp, StateFile, true);
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, PluginManifest> _read = new();
+
     /// <summary>The manifest of a plugin that was added, or null when its files are gone or damaged.</summary>
     public PluginManifest? Manifest(string id)
     {
         if (!States.Plugins.TryGetValue(id, out var state)) return null;
-        return ReadFolder(FolderOf(id, state.Version)) is { } m && m.Id == id && m.Version == state.Version ? m : null;
+        // The settings ask many times a second while something is fetched, and the files of a version never change.
+        if (_read.TryGetValue(id, out var known) && known.Version == state.Version) return known;
+        if (ReadFolder(FolderOf(id, state.Version)) is not { } m || m.Id != id || m.Version != state.Version) return null;
+        return _read[id] = m;
     }
 
     public static PluginManifest? ReadFolder(string folder)
@@ -299,6 +304,7 @@ public sealed class PluginStore
     public void Remove(string id)
     {
         if (!States.Plugins.Remove(id)) return;
+        _read.TryRemove(id, out _);
         Save();
         Delete(Path.Combine(_folder, id));
     }

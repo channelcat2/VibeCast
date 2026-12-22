@@ -14,6 +14,8 @@ VibeCast looks for a new release shortly after it starts and every 6 hours, and 
 
 The card lists what the new version brings, and shows it once more after the update. **Settings > What's new** has the whole list. **Settings > Version** shows the version and looks for a new one, and **Settings > Automatic updates** turns the automatic part off.
 
+Plugins are looked for every hour and fetched the same way. They take over when VibeCast restarts, which a card and the Esc menu offer. **Settings > Plugins** shows the version of each, what a newer one brings, **Update all** and **Check for updates**.
+
 Updates come from this repository's GitHub releases, read without an account, so they only work while the repository is public.
 
 ## Home page

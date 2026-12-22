@@ -202,6 +202,7 @@ public sealed class MainWindow : Window, IShell
         Deactivated += (_, _) => { if (_escape.AtPointer) _escape.Close(); };
 
         Plugins.Added += () => { _home.PluginsChanged(Plugins.Apps); _escape.Refresh(); };
+        Plugins.Changed += () => { if (PluginsToTell is not null) _noticeTimer.Start(); };
         Plugins.FiltersChanged += () => _playback?.UseFilter();
         Plugins.Start();
 
@@ -471,6 +472,7 @@ public sealed class MainWindow : Window, IShell
         get
         {
             if (Updates.Ready) yield return new("Restart to update", RestartToUpdate, Then.Leave) { Icon = MenuIcons.Update, Value = () => Updates.ReadyVersion ?? "", Help = "Takes about ten seconds. VibeCast comes back by itself." };
+            else if (Plugins.Waiting.Count > 0) yield return new("Restart to update plugins", Restart, Then.Leave) { Icon = MenuIcons.Update, Help = $"{string.Join(", ", Plugins.Waiting.Select(m => $"{m.Name} {m.Version}"))} takes over then. VibeCast comes back by itself." };
             yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
         }
     }
@@ -580,7 +582,8 @@ public sealed class MainWindow : Window, IShell
     private void OfferUpdate()
     {
         var version = Updates.ReadyVersion == _noticed ? null : Updates.ReadyVersion;
-        if (version is null && _brought.Count == 0) { _noticeTimer.Stop(); return; }
+        var plugins = Updates.Ready ? null : PluginsToTell; // An update of VibeCast brings them in as well.
+        if (version is null && _brought.Count == 0 && plugins is null) { _noticeTimer.Stop(); return; }
         if (_notice.IsOpen || _changes.IsOpen || _closing || _opening.Arriving || _playback.Active || _playback.Ending || _web.Active || _home.Covering || _escape.IsOpen || _keyboard.IsOpen || Page is { Busy: true }
             || WindowState == WindowState.Minimized || Environment.TickCount64 - _lastInput < 3000) return;
         Preview.Stop(); // A video window would lie over the card.
@@ -591,10 +594,20 @@ public sealed class MainWindow : Window, IShell
             _brought = [];
             return;
         }
+        if (version is null)
+        {
+            _noticedPlugins = plugins;
+            _notice.OfferPlugins(plugins!, Plugins.Waiting.SelectMany(m => Plugins.Brings(m.Id, Plugins.RunsStill(m.Id)!, m.Version)).ToList(), Restart);
+            return;
+        }
         _noticed = version;
         _home.OfferUpdate(RestartToUpdate);
         _notice.Offer(version!, Updates.ReadyChanges);
     }
+
+    private string? _noticedPlugins;
+    /// <summary>The plugins that wait for a restart, unless that has been told already.</summary>
+    private string? PluginsToTell => Plugins.Waiting is { Count: > 0 } w && string.Join(", ", w.Select(m => $"{m.Name} {m.Version}")) is var names && names != _noticedPlugins ? names : null;
 
     /// <summary>What is new since the version that ran last. Empty when that was this one, and at the very first start.</summary>
     private List<VersionChanges> Brought()

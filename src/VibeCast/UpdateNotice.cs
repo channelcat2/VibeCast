@@ -115,6 +115,15 @@ internal sealed class UpdateNotice : Grid
         Open();
     }
 
+    /// <summary>New versions of plugins are here, and take over with a restart.</summary>
+    public void OfferPlugins(string names, List<string> changes, Action restart)
+    {
+        if (IsOpen) return;
+        Fill("Your plugins have an update", $"{names}. VibeCast has to restart for it, and comes back by itself.", changes.Count > 0 ? [new(new Version(0, 0), changes)] : [],
+            ("Restart now", () => { Leave(true); restart(); }), ("Later", Close), false);
+        Open();
+    }
+
     /// <summary>A new version has just been put in. This one leaves by itself after a while.</summary>
     public void Tell(string version, IReadOnlyList<VersionChanges> changes)
     {
@@ -124,7 +133,7 @@ internal sealed class UpdateNotice : Grid
         _enough.Start();
     }
 
-    private void Fill(string title, string detail, IReadOnlyList<VersionChanges> changes, (string Label, Action Do) first, (string Label, Action Do)? last)
+    private void Fill(string title, string detail, IReadOnlyList<VersionChanges> changes, (string Label, Action Do) first, (string Label, Action Do)? last, bool more = true)
     {
         var items = changes.SelectMany(v => v.Items).ToList();
         // One line too many is as long as saying that there is one more.
@@ -136,7 +145,7 @@ internal sealed class UpdateNotice : Grid
         if (items.Count > shown) _words.Children.Add(Ui.Label($"And {items.Count - shown} more", 21, Ui.Dim).Margin(24, 4, 0, 4));
         _buttons.Clear();
         _buttons.Add(first.Label, first.Do);
-        if (items.Count > 0) _buttons.Add("See all changes", () => { _enough.Stop(); _all(); });
+        if (more && items.Count > 0) _buttons.Add("See all changes", () => { _enough.Stop(); _all(); });
         if (last is { } l) _buttons.Add(l.Label, l.Do);
         _words.Children.Add(_buttons.Margin(0, 20, 0, 0));
         foreach (UIElement w in _words.Children) w.RenderTransform = new TranslateTransform();

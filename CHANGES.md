@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Plugins: Settings shows the version of each, what a newer one brings, and has Update all and Check for updates
+- Plugins: new versions are looked for every hour, and a card says when they are ready and offers to restart
 
 ## 0.1.72
 - YouTube: subtitles stay in front of the video when the controls or comments are open, and within it on ultrawide screens
