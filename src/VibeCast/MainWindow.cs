@@ -197,10 +197,11 @@ public sealed class MainWindow : Window, IShell
         Trying = new FilterTry(this);
         _volumeKeys = new VolumeKeys(Receivers, () => _closing || RemoteActions!.Trying);
         Application.Current.Activated += (_, _) => HoldVolumeKeys();
-        Application.Current.Deactivated += (_, _) => HoldVolumeKeys(false);
+        Application.Current.Deactivated += (_, _) => { HoldVolumeKeys(false); _steam!.Left(); };
+        SourceInitialized += (_, _) => _steam!.Window = Handle;
         RemoteActions = new RemoteActions(this, _remotes);
         Voice = new VoiceSearch(this, _remotes, RemoteActions, Speech);
-        _pads = new Controllers(() => _padsOn, OnPad) { LogoDown = () => { if (KeepsLogo && MayHold) SteamAway.Hold(); } };
+        _pads = new Controllers(() => _padsOn, OnPad) { LogoDown = () => { if (KeepsLogo && MayHold) _steam!.Hold(); } };
         _steam = new SteamAway(() => { Program.LightScreen(); Activate(); }, () => HoldVolumeKeys());
         PadLooks.Set(Settings.PadLooks);
         PadLooks.Changed += () => { if (InHand.With == Hand.Controller && _lastPad is { } p) InHand.Take(Hand.Controller, p.Style); };
@@ -1758,8 +1759,7 @@ public sealed class MainWindow : Window, IShell
     {
         if (_closing || _pads.Trying) return;
         if (!Settings.PadsMove) return; // Only shown in the settings.
-        if (b == PadButton.Guide && KeepsLogo && MayHold) _steam.Pressed();
-        else if (b == PadButton.South && !InGame) _steam.Chosen();
+        if (b == PadButton.South && !InGame) _steam.Chosen();
         if (b == PadButton.Guide && !(pad.Unsure && PadPlace == PadHints.Place.Page))
         {
             _lastPad = pad;

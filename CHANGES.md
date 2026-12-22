@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Steam no longer flickers up when you press the logo button of a controller
 
 ## 0.1.93
 - Watch together with others on your VibeCast server: invite them, and the film stays in step for everybody

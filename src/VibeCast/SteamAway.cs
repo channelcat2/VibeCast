@@ -6,8 +6,9 @@ namespace VibeCast;
 
 /// <summary>
 /// Steam listens to the logo button of every controller, whatever is in front, and comes to the front itself. Nothing of Steam is changed against that.
-/// For a few seconds after a press VibeCast asks Windows to let no other program to the front. If Steam gets there all the same, VibeCast takes its place
-/// back and closes the Big Picture mode that was opened by it. Everything else, such as a click on another window, works as always.
+/// For a few seconds after a press VibeCast lies above all other windows, so that Steam opens under it and nobody sees it, and asks Windows to let no
+/// other program to the front. If Steam gets the keyboard all the same, VibeCast takes it back, and it closes the Big Picture mode that was opened by the
+/// press. When somebody goes to another window in that time, it all ends at once.
 /// </summary>
 internal sealed class SteamAway
 {
@@ -15,6 +16,7 @@ internal sealed class SteamAway
     private const int Tries = 12;
     private readonly DispatcherTimer _look;
     private readonly Action _back, _over;
+    private volatile nint _window;
     private long _since;
     private int _taken;
     private bool _wasBig, _closed;
@@ -31,10 +33,29 @@ internal sealed class SteamAway
     public bool Watching => _look.IsEnabled;
 
     /// <summary>Right at the press, on whatever thread heard it, as Steam hears it at the same time. Only while VibeCast is in front.</summary>
-    public static void Hold() => LockSetForegroundWindow(1);
+    public void Hold()
+    {
+        LockSetForegroundWindow(1);
+        Raise();
+        _look.Dispatcher.BeginInvoke(DispatcherPriority.Send, Watch); // Which also ends it.
+    }
 
-    /// <summary>The same press, on the interface thread.</summary>
-    public void Pressed()
+    /// <summary>The main window, once there is one.</summary>
+    public nint Window { set => _window = value; }
+
+    /// <summary>Above all others, with the menus that belong to it. Does not wait for the window, which may be busy.</summary>
+    private void Raise() { if (_window != 0) SetWindowPos(_window, -1, 0, 0, 0, 0, 0x4013); }
+
+    /// <summary>One window among others again. When another one is in front, it goes right behind that.</summary>
+    private void Lower()
+    {
+        var front = Front();
+        GetWindowThreadProcessId(front, out var id);
+        var under = front != 0 && id != Environment.ProcessId && !IsSteam(id) && (GetWindowLongW(front, -20) & 8) == 0;
+        SetWindowPos(_window, under ? front : -2, 0, 0, 0, 0, 0x13);
+    }
+
+    private void Watch()
     {
         (_since, _taken, _closed) = (Environment.TickCount64, 0, false);
         if (!Watching) _wasBig = Big(Ids());
@@ -49,6 +70,7 @@ internal sealed class SteamAway
         if (!Watching) return;
         _look.Stop();
         LockSetForegroundWindow(2);
+        Lower();
         if (_taken > 0 || _closed)
         {
             GetWindowThreadProcessId(Front(), out var front);
@@ -57,12 +79,15 @@ internal sealed class SteamAway
         _over();
     }
 
+    /// <summary>VibeCast is no longer in front. That is not the time to wait for the next look.</summary>
+    public void Left() { if (Watching) Look(); }
+
     private void Look()
     {
         if (Environment.TickCount64 - _since > For) { Stop(); return; }
         GetWindowThreadProcessId(Front(), out var front);
         var steam = front != Environment.ProcessId && IsSteam(front);
-        if (steam && _taken < Tries) { _taken++; _back(); LockSetForegroundWindow(1); }
+        if (steam && _taken < Tries) { _taken++; Raise(); _back(); LockSetForegroundWindow(1); }
         else if (!steam && front != 0 && front != Environment.ProcessId) { Stop(); return; } // Somebody went elsewhere.
         if (!_wasBig && !_closed && Environment.TickCount64 - _since > 200 && Big(Ids()))
         {
@@ -129,6 +154,8 @@ internal sealed class SteamAway
     private delegate bool Each(nint window, nint with);
     [DllImport("user32")] private static extern bool LockSetForegroundWindow(int code);
     [DllImport("user32")] private static extern nint GetForegroundWindow();
+    [DllImport("user32")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int w, int h, uint flags);
+    [DllImport("user32")] private static extern int GetWindowLongW(nint window, int which);
     [DllImport("user32")] private static extern uint GetWindowThreadProcessId(nint window, out int process);
     [DllImport("user32")] private static extern bool EnumWindows(Each each, nint with);
     [DllImport("user32")] private static extern bool IsWindowVisible(nint window);

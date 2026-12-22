@@ -316,7 +316,7 @@ internal static class Dev
                     case "padlet": Controllers.Hold(int.Parse(arg), false); await Task.Delay(150); break;
                     case "inhand": Out($"in hand {InHand.With} {(InHand.With == VibeCast.Core.Hand.Controller ? InHand.Pad : "")}: ok={InHand.Name(Nav.Select)} back={InHand.Name(Nav.Back)} menu={InHand.Name(Nav.Menu)} apps={InHand.Name(Nav.Escape)}"); break;
                     case "run": Process.Start(new ProcessStartInfo(arg.Split(',')[0], arg.Split(',')[1].Replace('|', ' ')) { UseShellExecute = false })?.Dispose(); break; // run:C:/x/steam.exe,500 on the same Windows desktop.
-                    case "front?": Out($"in front: {(GetForegroundWindow() == new WindowInteropHelper(w).Handle ? "VibeCast" : GetForegroundWindow() == 0 ? "nothing" : "something else")}, active {w.IsActive}"); break;
+                    case "front?": Out($"in front: {(GetForegroundWindow() == new WindowInteropHelper(w).Handle ? "VibeCast" : GetForegroundWindow() == 0 ? "nothing" : "something else")}, active {w.IsActive}, above all {(GetWindowLongW(new WindowInteropHelper(w).Handle, -20) & 8) != 0}, menu above all {w.Escape.IsOpen && (GetWindowLongW(new WindowInteropHelper(w.Escape.Window).Handle, -20) & 8) != 0}"); break;
                     case "gamebar": // gamebar:front and gamebar:back are what happens when VibeCast comes to the front or not. Debug builds have a key of their own for it.
                         if (arg != "") GameBar.Keep(w.Settings, arg == "front" && w.Settings.LogoAlone);
                         Out($"game bar off={GameBar.IsOff} before={w.Settings.GameBarBefore?.ToString() ?? "none"} away={w.Settings.LogoAlone}");
@@ -622,6 +622,7 @@ internal static class Dev
     private struct LastInput { public uint Size, Time; }
     [DllImport("user32")] private static extern bool GetLastInputInfo(ref LastInput i);
     [DllImport("user32")] private static extern nint GetForegroundWindow();
+    [DllImport("user32")] private static extern int GetWindowLongW(nint window, int which);
     [DllImport("user32")] private static extern nint GetFocus();
     private static System.Windows.Threading.DispatcherTimer? _watch;
     private static Window? _other;
