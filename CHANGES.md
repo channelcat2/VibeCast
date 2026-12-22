@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Plex: closing a video sends its last picture back to its thumbnail, and the thumbnail then lowers itself over it
+- Plex: a video opens from its thumbnail, which moves closer while it loads and then rises like a curtain
+- YouTube: videos open and close the same way, and YouTube's own page no longer flashes by while one opens
+- Twitch and the streaming apps: the picture rises off a video once it plays
 
 ## 0.1.109
 - Plex: the timeline stays where you left off while a film or episode loads, instead of going back to the start first

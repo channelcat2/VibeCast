@@ -584,6 +584,9 @@ function vibecastScreen(service) {
     bannerCheck();
     if (up) rising = vibecastCurtain(host, all, stage, () => { rising = null; if (host.matches(':popover-open')) host.hidePopover(); });
   }
+  // Full screen puts the player over everything. While its film starts this screen stays above it, and also while its curtain goes up.
+  const above = () => { if (enabled && (busy && !returning && !service.isHome(location.pathname) && service.film() || rising) && host.matches(':popover-open')) { host.hidePopover(); host.showPopover(); } };
+  for (const what of ['fullscreenchange', 'resize']) addEventListener(what, above);
   function raise() {
     rising?.();
     if (!host.isConnected) document.documentElement.append(host);
