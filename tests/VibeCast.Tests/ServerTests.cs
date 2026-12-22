@@ -436,6 +436,11 @@ public class ServerTests : IAsyncLifetime
         await Send(show, [3, 9]);
         Assert.Equal([1, 8], await Take(look));
         Assert.Equal([3, 9], await Take(look));
+        // Some things are only for those who asked for them.
+        await Send(show, [10, 2, 0, 1]);
+        await Send(show, [10, 0, 1, 2]);
+        await Send(show, [10, 5, 0, 3]);
+        Assert.Equal([10, 5, 0, 3], await Take(look));
         await Send(look, [20, 5]);
         Assert.Equal([0, 20, 5], await Take(show));
 

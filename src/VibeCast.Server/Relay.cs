@@ -7,11 +7,11 @@ namespace VibeCast.Server;
 /// <summary>
 /// Passes a game on that one person of a party runs: its picture and sound to everybody who looks on, and their buttons back. What is in the
 /// messages is between the VibeCasts. The server only knows the first byte of what is shown: 1 is a picture that stands on its own, 2 one that
-/// needs those before it, anything else must arrive. What comes back is given on with the number of who sent it in front.
+/// needs those before it, 10 is only for those whose bits are set in the two bytes after it, anything else must arrive. What comes back is given on with the number of who sent it in front.
 /// </summary>
 internal sealed class Relay(Func<string, string, bool> may)
 {
-    public const byte Whole = 1, Part = 2, Server = 255, Came = 1, Left = 2, WantsWhole = 3;
+    public const byte Whole = 1, Part = 2, Some = 10, Server = 255, Came = 1, Left = 2, WantsWhole = 3;
     private const int Most = 1 << 20, MostWatchers = 16;
 
     private sealed class Show(string key, string person)
@@ -45,7 +45,8 @@ internal sealed class Relay(Func<string, string, bool> may)
         {
             await Both(socket, show.Out, stop, message =>
             {
-                foreach (var w in show.Watchers.Values) if (w.Out.Put(message)) show.Ask();
+                var some = message[0] == Some && message.Length > 2 ? message[1] | message[2] << 8 : -1;
+                foreach (var (n, w) in show.Watchers) if ((some >> n & 1) != 0 && w.Out.Put(message)) show.Ask();
             });
         }
         finally
