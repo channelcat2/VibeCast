@@ -3,7 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- VibeCast can lie right behind a PC game, so nothing of the desktop shows before and after it. The new versions of the Steam and Xbox games plugins do that
+- Steam and Xbox games: nothing of the desktop shows before and after a game, once their plugins are updated
 
 ## 0.1.96
 - The menu of each app has the settings of that app, and Back returns to where you were. During a film, Plex has them there too
