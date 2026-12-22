@@ -472,6 +472,8 @@
     },
     back() {
       if (taken('back')) return;
+      // The simple screen has nowhere left to go. What the browser visited before it, such as a sign-in page, is not a step back.
+      if (window.__vibecastTv?.open || window.__vibecastTv?.covering) { send('start'); return; }
       if (controlsOpen()) { closeControls(); return; }
       const modal = scope();
       if (modal !== document && !full()) {

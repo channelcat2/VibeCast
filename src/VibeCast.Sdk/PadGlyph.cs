@@ -39,17 +39,8 @@ public static class PadGlyph
         var b = buttons[0];
         if (b is >= PadButton.Up and <= PadButton.Right) return Cross(size, buttons);
         var name = PadNames.Of(style, b);
-        if (b <= PadButton.North)
-        {
-            if (style is PadStyle.PlayStation5 or PadStyle.PlayStation4 or PadStyle.PlayStation3)
-                return Round(size, Line(b switch { PadButton.South => "M7.5 7.5L16.5 16.5M16.5 7.5L7.5 16.5", PadButton.East => "M12 6.8A5.2 5.2 0 1 0 12 17.2A5.2 5.2 0 1 0 12 6.8Z", PadButton.West => "M7.4 7.4H16.6V16.6H7.4Z", _ => "M12 6.4L17.6 16H6.4Z" }, Shapes[b], 1.9));
-            return Round(size, Word(name, 14, style == PadStyle.Switch ? Brushes.White : Letters[b]));
-        }
-        if (b is PadButton.Menu or PadButton.View)
-        {
-            if (style == PadStyle.Xbox) return Round(size, Line(b == PadButton.Menu ? "M7.5 8.5H16.5M7.5 12H16.5M7.5 15.5H16.5" : "M7 7H13.5V13H7ZM10.5 13V17H17V11H13.5", Brushes.White, 1.5));
-            if (style == PadStyle.Switch) return Round(size, Line(b == PadButton.Menu ? "M7.5 12H16.5M12 7.5V16.5" : "M7.5 12H16.5", Brushes.White, 2));
-        }
+        if (b <= PadButton.North || b is PadButton.Menu or PadButton.View && style is PadStyle.Xbox or PadStyle.Switch)
+            return Box(size, new Ellipse { Width = 23, Height = 23, Fill = Face, Stroke = Edge, StrokeThickness = 1.1, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, Mark(style, b, null));
         var t = Ui.Label(name, size * 0.5, Brushes.White, true);
         (t.TextWrapping, t.VerticalAlignment, t.HorizontalAlignment) = (TextWrapping.NoWrap, VerticalAlignment.Center, HorizontalAlignment.Center);
         return new Border
@@ -59,7 +50,18 @@ public static class PadGlyph
         };
     }
 
-    private static Viewbox Round(double size, UIElement on) => Box(size, new Ellipse { Width = 23, Height = 23, Fill = Face, Stroke = Edge, StrokeThickness = 1.1, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, on);
+    /// <summary>Only what is printed on it, for a button that is drawn already. Without a colour, in its own.</summary>
+    internal static Viewbox Sign(PadStyle style, PadButton b, double size, Brush? ink) => Box(size, Mark(style, b, ink));
+
+    private static UIElement Mark(PadStyle style, PadButton b, Brush? ink)
+    {
+        if (b is PadButton.Menu or PadButton.View)
+            return style == PadStyle.Xbox ? Line(b == PadButton.Menu ? "M7.5 8.5H16.5M7.5 12H16.5M7.5 15.5H16.5" : "M7 7H13.5V13H7ZM10.5 13V17H17V11H13.5", ink ?? Brushes.White, 1.5)
+                : Line(b == PadButton.Menu ? "M7.5 12H16.5M12 7.5V16.5" : "M7.5 12H16.5", ink ?? Brushes.White, 2);
+        if (style is PadStyle.PlayStation5 or PadStyle.PlayStation4 or PadStyle.PlayStation3)
+            return Line(b switch { PadButton.South => "M7.5 7.5L16.5 16.5M16.5 7.5L7.5 16.5", PadButton.East => "M12 6.8A5.2 5.2 0 1 0 12 17.2A5.2 5.2 0 1 0 12 6.8Z", PadButton.West => "M7.4 7.4H16.6V16.6H7.4Z", _ => "M12 6.4L17.6 16H6.4Z" }, ink ?? Shapes[b], 1.9);
+        return Word(PadNames.Of(style, b), 14, ink ?? (style == PadStyle.Switch ? Brushes.White : Letters[b]));
+    }
 
     private static Viewbox Box(double size, params UIElement[] parts)
     {

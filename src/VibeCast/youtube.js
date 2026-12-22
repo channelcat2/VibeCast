@@ -808,6 +808,7 @@
    */
   function shrink(done) {
     const p = document.querySelector('#movie_player'), film = p?.querySelector('video');
+    if (enabled && busy && !open) return true; // Already leaving. A second press would go one page too far.
     if (!enabled || open || busy || !(film?.readyState > 1) || location.pathname !== '/watch') return false;
     if (!opened || item() !== opened || !p.matches('.ytp-fullscreen, :popover-open')) {
       if (film.paused) return false;
@@ -936,7 +937,7 @@
     e.stopImmediatePropagation();
     const typing = root.activeElement === input, goBack = /^(Backspace|BrowserBack|GoBack)$/.test(e.key);
     if (typing && ((e.key === 'Backspace' && input.value) || (e.key === 'ArrowLeft' && input.selectionStart > 0) || (e.key === 'ArrowRight' && input.selectionEnd < input.value.length))) return;
-    if (goBack) { e.preventDefault(); if (!e.repeat && !back()) send('back'); }
+    if (goBack) { e.preventDefault(); if (!e.repeat && !back()) send('start'); }
     else if (/^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Enter)$/.test(e.key)) { e.preventDefault(); if (e.key !== 'Enter' || !e.repeat) key(e.key); }
     else if (!typing && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.altKey && !e.metaKey && !busy) {
       // Typing anywhere starts a search. The letter itself lands in the field, which has the focus by then.
@@ -1013,5 +1014,13 @@
   }
   if (document.documentElement) { cover(); begin(); }
   else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); cover(); begin(); } }).observe(document, { childList: true });
+  // Whatever led here, the website is not left in sight: this screen comes back over its pages, and a film fills the window again.
+  let bare = 0;
+  setInterval(() => {
+    const seen = enabled && !open && !busy;
+    if (seen) begin();
+    bare = seen && isFilm(location.pathname) && document.querySelector('#movie_player video')?.readyState > 2 && !document.querySelector('ytd-consent-bump-v2-lightbox') ? bare + 1 : 0;
+    if (bare > 1) window.__vibecast?.lay(); // Not at once, for it may just be leaving.
+  }, 1000);
   for (const what of ['yt-navigate-finish', 'popstate']) addEventListener(what, () => setTimeout(() => { if (returning && !isFilm(location.pathname)) settle(); else if (!open && !busy) begin(); }), true);
 })();
