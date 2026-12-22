@@ -34,6 +34,8 @@ Games of the PlayStation can stay in their `.zip` and `.7z` files. The first sta
 
 The PlayStation 2 needs a file from the console itself: the program it starts with, often called its BIOS, 4 MB large. It belongs to Sony, so it does not come with VibeCast. Put the one from your console into the folder with the games, under any name.
 
+The PlayStation works without a file, but with its own it starts the way it did back then, with Sony's logo and sound. This file is 512 KB large, mostly called `scph1001.bin` or similar, and goes into the folder with the games too, not inside a .zip file. When you carry on from a save, the intro is left out. The settings of Retro games turn it off for all games, and the settings of a game for that one. An American or European file is best, since a Japanese one only takes Japanese games.
+
 The Xbox needs two, which belong to Microsoft. One is the starting program in its chip, 512 bytes large, mostly called `mcpx_1.0.bin`. The other is its BIOS, 256 KB or 1 MB large, in the changed version that emulators need, mostly called `Complex_4627.bin`. Put both into the folder with the games. The first is known by what is in it. The second is found by its name, which has to have “Complex”, “4627” or “Xbox” in it and end with `.bin`.
 
 The PlayStation 3 needs its system software, a file called `PS3UPDAT.PUP`, which Sony gives away on its website. Put it into the folder with the games. The first start of the console unpacks it, and the first start of each game makes all of it ready for your computer, which can take many minutes. A copy of a disc that is still locked needs its key beside it, with the same name and ending with `.dkey`.
