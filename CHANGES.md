@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Ultrawide screens: home, Plex, settings and plugin pages stay 16:9 in the middle, instead of spreading to both edges
+- Ultrawide screens: menus and the controls over a film sit with the film, and films still use the whole screen
+- Ultrawide screens: the simple screens of YouTube and the other apps stay 16:9 too, with panels right beside the film
 
 ## 0.1.69
 - Plugins: add more to VibeCast under Settings > Plugins, and turn each one on or off
