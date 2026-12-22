@@ -135,8 +135,8 @@ public sealed class FakePlex : IDisposable
                 Bytes(c, Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(1, 58).Select(s => $"{s}\n00:00:{s:00},000 --> 00:00:{s:00},990\nThis is file {file[^2..]}\n\n"))), "text/plain");
                 return;
             case "/:/timeline" when q["state"] == "stopped" && int.TryParse(q["ratingKey"], out var left) && long.TryParse(q["time"], out var time):
-                // What was watched last comes first, as in Plex.
-                lock (_going) if (_going.Any(g => g.Key == left)) _going = [(left, time), .. _going.Where(g => g.Key != left)];
+                // What was watched last comes first, as in Plex. The numbered films give their places divided by 100.
+                lock (_going) if (_going.Any(g => g.Key == left)) _going = [(left, _films is null ? time * 100 : time), .. _going.Where(g => g.Key != left)];
                 c.Response.Close();
                 return;
             case "/:/timeline" or "/:/scrobble" or "/:/unscrobble": c.Response.Close(); return;
