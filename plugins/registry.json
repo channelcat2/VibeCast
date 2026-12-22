@@ -25,6 +25,19 @@
       "id": "filters",
       "versions": [
         {
+          "version": "1.1.0",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.1.0/filters-1.1.0.zip",
+          "sha256": "04a981ca8ec3cf7d4b6b9ac0130859e07fb45606c21e09cc3f27c4852bdd4126",
+          "size": 514119,
+          "requires": {},
+          "changes": [
+            "Five modern filters: Radiance, Ultra detail, Cinema colour, Cinema lens and Redrawn pixels. Evening and Crisp are gone, and whoever used them gets Cinema colour or Ultra detail",
+            "The phosphors of the picture tube fit the red, green and blue of your screen's own pixels, also on LG's OLED televisions, and stay pure in HDR",
+            "A new preset for bright HDR screens: Megatron monitor"
+          ]
+        },
+        {
           "version": "1.0.2",
           "api": 1,
           "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.0.2/filters-1.0.2.zip",
@@ -60,7 +73,7 @@
         }
       ],
       "name": "Video filters",
-      "description": "Changes how films and games look: a picture tube with real phosphors and scanlines, VHS, film grain, black and white, an evening tint and more.",
+      "description": "Changes how films and games look: a picture tube with real phosphors, brighter lights and more depth, ultra detail, cinema colours, smooth redrawn pixels, VHS, film grain and more.",
       "repo": "https://github.com/channelcat2/VibeCast-plugin-filters",
       "author": "channelcat2",
       "icon": "M4 5H20V16H4ZM8 20H16M8 5V16M12 5V16M16 5V16"
