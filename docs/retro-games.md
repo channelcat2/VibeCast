@@ -66,7 +66,7 @@ Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes f
 | GameCube | A is the lower button, B the left one, X the right one, Y the upper one. Right shoulder is Z, right stick the C stick | |
 | Xbox | Each button in its place. White is the left shoulder, Black the right one | |
 | PlayStation 3 | Each button in its place | |
-| Menu | Hold Back, or Start and Select together | Esc |
+| Menu | The logo button (Xbox, PS or Home), hold Back, or Start and Select together | Esc |
 | Fast forward | Right trigger, except on PlayStation, GameCube, Xbox and PlayStation 3 | |
 
 The menu in a game has everything else:

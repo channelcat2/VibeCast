@@ -73,7 +73,7 @@ public sealed class RemoteActions
             return;
         }
         if (!_window.ComeForward(b == RemoteButton.Home)) return; // Minimized. Only Home and the app buttons bring it back.
-        if (b == RemoteButton.Home) { _window.GoHome(); return; }
+        if (b == RemoteButton.Home) { _window.HomeButton(); return; }
         if (b == RemoteButton.Ok) { Hold(b, HoldMs); return; }
         if (Map(b) is not { } nav) return;
         _window.Dispatch(nav);
@@ -118,7 +118,7 @@ public sealed class RemoteActions
     {
         switch (action)
         {
-            case ButtonAction.Home: _window.GoHome(); break;
+            case ButtonAction.Home: _window.HomeButton(); break;
             case ButtonAction.Plex: _window.SwitchTo(null); break;
             case ButtonAction.YouTube or ButtonAction.Netflix or ButtonAction.Crunchyroll or ButtonAction.Twitch or ButtonAction.Disney or ButtonAction.Hulu or ButtonAction.Max or ButtonAction.Prime or ButtonAction.AppleTv:
                 _window.SwitchTo(WebApp.All.First(a => a.Id == action.ToString().ToLowerInvariant())); break;

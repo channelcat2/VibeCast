@@ -924,6 +924,19 @@ public sealed class MainWindow : Window, IShell
 #endif
         InFront && !_closing && _devSize is null;
 
+    /// <summary>A button that means the home page. On the home page itself it leaves the settings and goes to the apps.</summary>
+    internal void HomeButton()
+    {
+        _lastInput = Environment.TickCount64;
+        if (_closing) return;
+        Voice.Cancel();
+        Trying.Close();
+        if (_changes.IsOpen) _changes.Close();
+        if (_notice.IsOpen) _notice.Close();
+        if (_atHome && !_playback.Active) _home.ToApps();
+        GoHome();
+    }
+
     /// <summary>Shows the home page. Whatever is playing stops or pauses.</summary>
     internal async void GoHome()
     {
@@ -1695,6 +1708,7 @@ public sealed class MainWindow : Window, IShell
     internal void OnPluginPad(RunningPlugin plugin, Nav key)
     {
         if (InHand.With != Hand.Controller) InHand.Take(Hand.Controller, (_lastPad ?? _pads.All.FirstOrDefault())?.Style ?? PadStyle.Other);
+        if (key == Nav.Escape && _escape.IsOpen && _escape.OpenedAgo < 300) return; // The press that has just opened it, heard a second time.
         // Until this very moment VibeCast did not know that the plugin reads them, but it has read them itself all along.
         if (Settings.PadsMove || PadPlugin == plugin) Pad(plugin, () => Dispatch(key));
         else { _fromPad = true; try { Dispatch(key); } finally { _fromPad = false; } }
@@ -1704,6 +1718,13 @@ public sealed class MainWindow : Window, IShell
     {
         if (_closing || _pads.Trying) return;
         if (!Settings.PadsMove) return; // Only shown in the settings.
+        if (b == PadButton.Guide && !(pad.Unsure && PadPlace == PadHints.Place.Page))
+        {
+            _lastPad = pad;
+            InHand.Take(Hand.Controller, pad.Style);
+            OnLogo();
+            return;
+        }
         _lastPad = pad;
         InHand.Take(Hand.Controller, pad.Style);
         if (PadPlugin is null && Page is { Busy: true } && KeyPage is not null) return; // It is in the middle of something and has not said what controllers are to it.
@@ -1715,6 +1736,31 @@ public sealed class MainWindow : Window, IShell
             _padHints.Look();
         });
     }
+
+    /// <summary>
+    /// The button with the logo: the menu of a game while one is played, and the home page from everywhere else. A plugin may hear the same press, and
+    /// a game usually opens its menu by itself, but not every controller tells it. So this only does what has not happened by then.
+    /// </summary>
+    private async void OnLogo()
+    {
+        if (RemoteActions.Wake() || _opening.Arriving) { _opening.Skip(); return; }
+        if (RemoteActions.Trying) { Dispatch(Nav.Back); return; }
+        if (!InGame) { (_padBy, _padAt) = (this, Environment.TickCount64); HomeButton(); return; }
+        if (_escape.OpenedAgo < 300 || _padBy is RunningPlugin && Environment.TickCount64 - _padAt < 150) return;
+        if (!_escape.IsOpen)
+        {
+            var page = Page;
+            await Task.Delay(200);
+            if (_escape.IsOpen || _closing || page != Page || !InGame) return;
+        }
+        (_fromPad, _padBy, _padAt) = (true, this, Environment.TickCount64);
+        // Over the game lies a page of its own, such as the one of its saves. Behind that is the menu.
+        try { Dispatch(Page is { Busy: true } || _escape.IsOpen ? Nav.Escape : Nav.Back); }
+        finally { _fromPad = false; }
+    }
+
+    /// <summary>A game is played, and nothing but a page or menu of its own lies over it.</summary>
+    private bool InGame => !_atHome && !_playback.Active && !_web.Active && _stack.Any(p => p.Busy);
 
     /// <summary>
     /// Asks which controller it really is. An adapter doesn't say what is paired with it, so somebody has to, once. Closing the question the first time
@@ -1743,13 +1789,6 @@ public sealed class MainWindow : Window, IShell
     {
         // A menu, a notice or the like lies over everything and only knows the plain moves.
         var over = _escape.IsOpen || Trying.IsOpen || _changes.IsOpen || _notice.IsOpen || _home.Covering || _opening.Arriving || _playback.Ending || Voice.IsOpen;
-        if (b == PadButton.Guide)
-        {
-            // The logo opens the menu wherever that is possible, and closes it again.
-            if (!over && _keyboard.IsOpen) _keyboard.Close();
-            Dispatch(Nav.Escape);
-            return;
-        }
         if (!over && _keyboard.IsOpen && _keyboard.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), JoinScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), _ => false })) { _lastInput = Environment.TickCount64; return; }
         var film = !over && _playback.Active && !_playback.TracksOpen;
@@ -1893,7 +1932,7 @@ public sealed class MainWindow : Window, IShell
         var mods = Keyboard.Modifiers;
         if (key == Key.F10 && mods == ModifierKeys.None) { if (!repeat) Dispatch(Nav.Escape); return true; }
         if (mods == ModifierKeys.Alt && key == Key.Left) { if (!repeat) Dispatch(Nav.Back); return true; }
-        if (mods == ModifierKeys.Alt && key == Key.Home) { if (!repeat) GoHome(); return true; }
+        if (mods == ModifierKeys.Alt && key == Key.Home) { if (!repeat) HomeButton(); return true; }
         if (_web.Active && !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen) return false; // The rest is the page's own.
         if (mods == ModifierKeys.Control && key == Key.F && (HomeInFront || (KeyPage is not null && _connected && _plugin is null)))
         {
@@ -2055,7 +2094,7 @@ public sealed class MainWindow : Window, IShell
         // Media and TV remote buttons, whatever device they come from.
         if (RemoteActions.Trying) { handled = true; return 1; }
         if (((int)(l >> 16) & 0xFFF) == 5 && _remotes.All.Count > 0) { handled = true; return 1; } // The microphone button. Windows would open a search of its own.
-        if (((int)(l >> 16) & 0xFFF) == 7) { handled = true; GoHome(); return 1; }
+        if (((int)(l >> 16) & 0xFFF) == 7) { handled = true; HomeButton(); return 1; }
         Nav? nav = ((int)(l >> 16) & 0xFFF) switch
         {
             1 => Nav.Back, 11 => Nav.Next, 12 => Nav.Previous, 13 => Nav.Stop, 14 => Nav.PlayPause,

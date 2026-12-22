@@ -54,6 +54,9 @@ public sealed class PopupMenu
     private double _width = Wide, _height = High;
 
     public bool IsOpen { get; private set; }
+    private long _openedAt = -10_000;
+    /// <summary>How long ago it came up, in milliseconds.</summary>
+    public long OpenedAgo => Environment.TickCount64 - _openedAt;
     /// <summary>Opened at the pointer, rather than at the side.</summary>
     public bool AtPointer => IsOpen && _at is not null;
     internal Window Window => _overlay;
@@ -91,6 +94,7 @@ public sealed class PopupMenu
     public void Open(Point? at, Action closed, Func<IEnumerable<MenuItem>> items, string title = "VibeCast", MenuCard? card = null, IReadOnlyList<MenuApp>? apps = null, Color? light = null)
     {
         var arriving = !IsOpen || _at != at;
+        if (!IsOpen) _openedAt = Environment.TickCount64;
         (_at, _closed) = (at, closed);
         _turn++;
         IsOpen = true;

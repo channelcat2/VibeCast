@@ -835,6 +835,17 @@ public sealed partial class Launcher : Grid
         Touch();
     }
 
+    /// <summary>Out of the settings and up to the apps, for a button that means the home page.</summary>
+    public void ToApps()
+    {
+        if (Covering) return;
+        PutDown();
+        if (_sheet is null && _area == Area.Apps) return;
+        if (_area != Area.Apps) Focus(Area.Apps, _index);
+        if (_sheet is not null) LeaveSheet();
+        Sounds.Play(Cue.Home);
+    }
+
     // ---- Remote and mouse ----
 
     /// <summary>Returns false when the key was not used.</summary>
