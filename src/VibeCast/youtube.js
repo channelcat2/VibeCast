@@ -845,10 +845,11 @@
           return;
         }
       }
+      if (runs && busy && past > 380) window.__vibecast?.lay(); // The browser's full screen takes longer to come.
       const fills = p?.matches('.ytp-fullscreen, :popover-open');
-      if ((runs && past > 560 && (fills || past > 4000)) || !busy) reveal();
+      if ((runs && past > 440 && (fills || past > 4000)) || !busy) reveal();
       else if (!runs) { if (tooLate(past)) loud?.(); }
-    }, 50);
+    }, 16); // Often, for right after a film starts its page keeps the browser busy for a third of a second.
   }
 
   let rising = null; // Ends the curtain that is going up.

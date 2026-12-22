@@ -500,7 +500,7 @@
     /** Lays the film over its page at once, without the browser's own full screen. */
     lay() { if (!full()) fill(); },
     fullscreen() {
-      if (full()) return;
+      if (document.fullscreenElement) return; // A player that was laid over its page still goes there.
       // A page can hold a second, small player. Take the button that lies over the main video.
       const v = mainVideo()?.getBoundingClientRect();
       const over = b => { const r = b.getBoundingClientRect(); return r.width > 0 && v && r.left >= v.left - 5 && r.right <= v.right + 5 && r.top >= v.top - 5 && r.bottom <= v.bottom + 60; };
