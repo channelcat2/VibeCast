@@ -10,6 +10,7 @@ internal sealed class PluginsScreen : Screen
 {
     private readonly IShell _shell;
     private readonly PluginManager _all;
+    private readonly Action<string> _open;
     private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Border _detail = new()
     {
@@ -19,9 +20,9 @@ internal sealed class PluginsScreen : Screen
     private readonly Dictionary<string, string> _said = [];
     private string _shown = "", _explained = "";
 
-    public PluginsScreen(IShell shell)
+    public PluginsScreen(IShell shell, Action<string> open)
     {
-        (_shell, _all) = (shell, shell.Plugins);
+        (_shell, _all, _open) = (shell, shell.Plugins, open);
         _list.Highlighted += Explain;
         InHand.While(this, () => { if (_list.Selected is { } i) Explain(i); });
         _list.Pointed += () => { if (!_list.Active) shell.FocusContent(); };
@@ -112,13 +113,13 @@ internal sealed class PluginsScreen : Screen
         // First, so that OK twice on a plugin with an update fetches it.
         if (_all.NewerOf(m) is { } newer) items.Add(new($"Update to {newer.Version}", () => Add(id)) { Icon = MenuIcons.Update, Help = $"You have {m.Version}. It is fetched now, and takes over when VibeCast restarts." });
         if (_all.RunsStill(id) is not null) items.Add(new("Restart VibeCast", _shell.Restart, Then.Leave) { Icon = MenuIcons.Reload, Help = $"Version {m.Version} takes over then." });
+        if (SettingsScreen.HasSection(_shell, id)) items.Add(new("Its settings", () => _open(m.Name)) { Icon = MenuIcons.Settings });
         items.Add(
             new("On", () => _all.Turn(id, !_all.IsOn(id)), Then.Stay)
             {
                 Icon = MenuIcons.Exit, On = () => _all.IsOn(id),
                 Help = need.Count > 0 ? $"{string.Join(" and ", need)} needs it, and is turned off with it." : m.Requires.Count > 0 ? $"Turning it on also turns on {string.Join(" and ", m.Requires.Keys.Select(_all.NameOf))}." : "Works at once.",
             });
-        if (SettingsScreen.HasSection(_shell, id)) items.Add(new("Its settings", () => _shell.ShowSettings(m.Name)) { Icon = MenuIcons.Settings });
         items.Add(new("Remove", () => { })
         {
             Icon = MenuIcons.Trash, Help = "Takes it off this PC. It can be added again.",
@@ -160,6 +161,7 @@ internal sealed class PluginsScreen : Screen
             lines.Add((string.Join("   ·   ", new[] { m is not null ? $"Version {still ?? m.Version} runs now" : release is not null ? $"Version {release.Version}" : "", p?.Author is { Length: > 0 } a ? $"By {a}" : "",
                 m is null && release is not null ? $"{Math.Max(1, release.Size >> 20)} MB" : "" }.Where(s => s.Length > 0)), Ui.Dim));
             if (m is null) lines.Add(("Press OK to add it.", Ui.Text));
+            else if (newer is null && SettingsScreen.HasSection(_shell, m.Id)) lines.Add(("Press OK for its settings.", Ui.Text));
         }
         lines = [.. lines.Select(l => (InHand.Say(l.Text), l.Colour))];
         var key = item.Label + string.Join("\n", lines.Select(l => l.Text));

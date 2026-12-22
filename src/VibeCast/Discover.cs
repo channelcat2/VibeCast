@@ -464,7 +464,7 @@ public sealed class FoundScreen : Screen
             if (_chips.Children.Count == 0 && _group == 0 && _where.Children.Count > 0) Into(1);
         }
         if (!_asking)
-            _note.Text = options.Count > 0 ? "" : _shell.Downloads is null ? plexKey is null ? _shell.Plugins.Downloads is { } source ? $"Connect {source.Name} under Settings > {source.Name} to download it." : "To download it, add a plugin for that under Settings > Plugins." : ""
+            _note.Text = options.Count > 0 ? "" : _shell.Downloads is null ? plexKey is null ? _shell.Plugins.Downloads is { } source ? $"Connect {source.Name} under Settings > Plugins > {source.Name} to download it." : "To download it, add a plugin for that under Settings > Plugins." : ""
                 : _id == 0 ? "" : t.State == "available" ? "Nothing better to fetch right now." : _note.Text;
         // With such a plugin, follows a download closely, and anything else now and then. Plex's catalog is only asked once.
         if (_shell.Downloads is null || t.Options is null) return;

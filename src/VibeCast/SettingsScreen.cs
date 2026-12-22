@@ -7,7 +7,7 @@ namespace VibeCast;
 
 /// <summary>
 /// The settings. At the left is the list of sections, and beside it the one that is highlighted there. Right or OK goes into a section, and
-/// Left or Back returns to the list. The page buttons go from section to section.
+/// Left or Back returns to the list. Some sections lead to pages of their own, and Left or Back returns from those first. The page buttons go from section to section.
 /// </summary>
 public sealed class SettingsScreen : Screen
 {
@@ -16,10 +16,17 @@ public sealed class SettingsScreen : Screen
 
     internal const string ServerIcon = "M4 4H20V10H4ZM4 14H20V20H4ZM7.5 7V7.01M7.5 17V17.01M12 7H16.5M12 17H16.5";
 
+    private const string Apps = "Apps", Devices = "Devices", Playback = "Playback", Plugins = "Plugins", Subtitles = "Subtitles";
+
+    /// <summary>A page of the settings. The list at the left has those that are under nothing. The others open from the page they are under, and Back returns there.</summary>
+    private sealed record Section(string Name, string Icon, Func<Screen> Make, string? Under = null);
+
     private readonly IShell _shell;
-    private readonly List<(string Name, string Icon, Func<Screen> Make)> _sections;
-    private readonly Dictionary<int, Screen> _pages = [];
-    private readonly MenuList _side = new(62, 24) { RestOpacity = 0.22, FollowsPointer = false, Active = false, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly List<Section> _sections;
+    private readonly Dictionary<string, Screen> _pages = [];
+    private readonly Dictionary<string, RunningPlugin> _ofPlugin = []; // Whose pages were opened.
+    private readonly MenuList _side = new(68, 26) { RestOpacity = 0.22, FollowsPointer = false, Active = false, HorizontalAlignment = HorizontalAlignment.Left };
+    private Section? _at;
     private Screen? _page;
     private bool _active, _inside;
 
@@ -27,58 +34,58 @@ public sealed class SettingsScreen : Screen
     {
         _shell = shell;
         var all = OptionsPage.Build(shell);
-        Func<Screen> Options(string group) => () => new OptionsPage(shell, all.Where(o => o.Group == group).ToList());
+        Func<Screen> Options(params string[] groups) => () => new OptionsPage(shell, all.Where(o => groups.Contains(o.Group)).ToList(), Open);
         _sections =
         [
-            ("Picture", MenuIcons.Sun, Options("Picture")), ("Sound", MenuIcons.Sound, Options("Sound")), ("Receivers", MenuIcons.Receiver, () => new ReceiversScreen(shell)),
-            ("Remotes", MenuIcons.Remote, () => new RemotesScreen(shell)), ("Controllers", MenuIcons.Pad, () => new ControllersScreen(shell)), ("Playback", MenuIcons.Play, Options("Playback")), ("Subtitles", MenuIcons.Subtitles, Options("Subtitles")), ("Apps", MenuIcons.Rows, Options("Apps")), ("Accounts", MenuIcons.Person, () => OptionsPage.Accounts(shell)),
-            ("Server", ServerIcon, () => new ServerScreen(shell)),
-            ("Plugins", MenuIcons.Plugin, () => new PluginsScreen(shell)),
-            .. OfPlugins(),
-            ("VibeCast", MenuIcons.Logo, Options("VibeCast")),
+            new("Picture", MenuIcons.Sun, Options("Picture")),
+            new("Sound", MenuIcons.Sound, Options("Sound")),
+            new(Playback, MenuIcons.Play, Options(Playback, Subtitles)),
+            new(Devices, MenuIcons.Remote, Options(Devices)),
+            new("Remotes", MenuIcons.Remote, () => new RemotesScreen(shell), Devices),
+            new("Controllers", MenuIcons.Pad, () => new ControllersScreen(shell), Devices),
+            new("Receivers", MenuIcons.Receiver, () => new ReceiversScreen(shell), Devices),
+            new(Apps, MenuIcons.Rows, Options(Apps, OptionsPage.Simple)),
+            new("Accounts", MenuIcons.Person, () => OptionsPage.Accounts(shell), Apps),
+            new(Plugins, MenuIcons.Plugin, () => new PluginsScreen(shell, Open)),
+            new("Server", ServerIcon, () => new ServerScreen(shell)),
+            new("VibeCast", MenuIcons.Logo, Options("VibeCast")),
         ];
-        _side.Highlighted += _ => Show(_side.Index);
+        _side.Highlighted += item => Show(Find(item.Label)!);
         _side.Chosen += _ => { shell.FocusContent(); Enter(true); };
         _side.Margin = new Thickness(Side, 64, 0, 24);
         Children.Add(_side);
         SizeChanged += (_, e) => Arrange(e.NewSize.Width);
-        List(0);
+        _side.Fill(_sections.Where(s => s.Under is null).Select(s => new MenuItem(s.Name, () => { }, Then.Stay) { Icon = s.Icon }), 0);
         shell.Plugins.Changed += OnPlugins;
     }
 
-    private void List(int index) => _side.Fill(_sections.Select(s => new MenuItem(s.Name, () => { }, Then.Stay) { Icon = s.Icon }), index);
+    /// <summary>The section with this name. What a plugin has to set is under the plugins, by the plugin's name.</summary>
+    private Section? Find(string name) => _sections.FirstOrDefault(s => s.Name == name)
+        ?? (_shell.Plugins.Running.FirstOrDefault(r => r.Manifest.Name == name && HasSection(r)) is { } r ? new(name, r.Manifest.Icon ?? MenuIcons.Plugin, () => { _ofPlugin[name] = r; return OfPlugin(_shell, r); }, Plugins) : null);
 
-    private List<(string, string, Func<Screen>)> OfPlugins()
-    {
-        _running = _shell.Plugins.Running.Where(HasSection).ToList();
-        return [.. _running.Select(r => (r.Manifest.Name, r.Manifest.Icon ?? MenuIcons.Plugin, (Func<Screen>)(() => Section(_shell, r))))];
-    }
-    private List<RunningPlugin> _running = [];
-
-    /// <summary>A plugin was turned on or off, so its section comes or goes.</summary>
+    /// <summary>A plugin was turned on or off, or is another version now, so the page of its settings goes.</summary>
     private void OnPlugins()
     {
-        if (_shell.Plugins.Running.Where(HasSection).SequenceEqual(_running)) return;
-        var first = _sections.FindIndex(s => s.Name == "Plugins") + 1;
-        var (name, was) = (_sections[_side.Index].Name, _running.Count);
-        _sections.RemoveRange(first, was);
-        _sections.InsertRange(first, OfPlugins());
-        foreach (var i in _pages.Keys.Where(i => i >= first).ToList())
+        foreach (var (name, _) in _ofPlugin.Where(p => !_shell.Plugins.Running.Contains(p.Value)).ToList())
         {
-            if (_pages[i] == _page) _page = null;
-            Children.Remove(_pages[i]);
-            _pages[i].Close();
-            _pages.Remove(i);
+            var page = _pages[name];
+            _pages.Remove(name);
+            _ofPlugin.Remove(name);
+            if (page == _page)
+            {
+                _page = null;
+                Show(Find(name) ?? Find(Plugins)!);
+            }
+            Children.Remove(page);
+            page.Close();
         }
-        List(Math.Max(0, _sections.FindIndex(s => s.Name == name)));
-        Enter(_inside);
     }
 
     private static bool HasSection(RunningPlugin r) => r.Page is not null || r.Options is not null;
     internal static bool HasSection(IShell shell, string plugin) => shell.Plugins.Running.Any(r => r.Manifest.Id == plugin && HasSection(r));
 
     /// <summary>What a plugin has to set. One that fails at it only loses its section.</summary>
-    private static Screen Section(IShell shell, RunningPlugin r)
+    private static Screen OfPlugin(IShell shell, RunningPlugin r)
     {
         try
         {
@@ -89,17 +96,28 @@ public sealed class SettingsScreen : Screen
         return new MessageScreen("Nothing to set", $"{r.Manifest.Name} is off now, or its settings could not be shown.");
     }
 
-    /// <summary>Starts in this section.</summary>
+    /// <summary>Starts in this section, also when it is under another one.</summary>
     public SettingsScreen At(string section)
     {
-        _side.Focus(Math.Max(0, _sections.FindIndex(s => s.Name == section)), moving: false);
+        var to = Find(section == Subtitles ? Playback : section) ?? _sections[0];
+        _side.Focus(Enumerable.Range(0, _side.Count).First(i => _side[i].Label == (to.Under ?? to.Name)), moving: false);
+        Show(to);
+        if (section == Subtitles) (_page as OptionsPage)?.Go(section);
         Enter(true);
         return this;
     }
 
+    /// <summary>Goes from a section to one that is under it.</summary>
+    private void Open(string section)
+    {
+        if (Find(section) is not { } to) return;
+        Show(to);
+        Enter(true);
+    }
+
     private void Arrange(double width)
     {
-        _side.Width = width < 1500 ? 220 : Sections;
+        _side.Width = width < 1500 ? 230 : Sections;
         foreach (var p in _pages.Values) p.Margin = new Thickness(Side + _side.Width + Between, 0, 0, 0);
     }
 
@@ -112,26 +130,26 @@ public sealed class SettingsScreen : Screen
         detail.Width = Math.Clamp(size.Width - detail.Margin.Left - Side, 200, 760);
     }
 
-    private void Show(int index)
+    private void Show(Section to)
     {
-        if (!_pages.TryGetValue(index, out var page))
+        if (!_pages.TryGetValue(to.Name, out var page))
         {
-            _pages[index] = page = _sections[index].Make();
+            _pages[to.Name] = page = to.Make();
             page.Visibility = Visibility.Collapsed;
             page.PreviewMouseMove += (_, _) => { if (!_inside && !Pointer.Hidden) Enter(true); };
             Children.Add(page);
             if (ActualWidth > 0) Arrange(ActualWidth);
         }
         if (page == _page) return;
-        var from = 0.0;
+        var (from, deeper) = (0.0, to.Under is not null || _at?.Under == to.Name);
         if (_page is { } before)
         {
-            from = _pages.First(p => p.Value == before).Key < index ? 26 : -26; // The way the highlight goes.
+            from = deeper ? to.Under is not null ? 40 : -40 : _sections.IndexOf(_at!) < _sections.IndexOf(to) ? 26 : -26; // The way the highlight goes, or in and out.
             before.Visibility = Visibility.Collapsed;
             before.SetActive(false);
             before.OnHidden();
         }
-        _page = page;
+        (_at, _page) = (to, page);
         page.Visibility = Visibility.Visible;
         page.SetActive(_active && _inside);
         Ui.Animate(page, OpacityProperty, 1, 200, 0);
@@ -139,7 +157,7 @@ public sealed class SettingsScreen : Screen
         {
             var slide = new TranslateTransform();
             page.RenderTransform = slide;
-            Ui.Animate(slide, TranslateTransform.YProperty, 0, 280, from);
+            Ui.Animate(slide, deeper ? TranslateTransform.XProperty : TranslateTransform.YProperty, 0, 280, from);
         }
         page.OnShown();
     }
@@ -162,7 +180,13 @@ public sealed class SettingsScreen : Screen
         if (_inside)
         {
             if (_page!.OnNav(key)) return true;
-            if (key is Nav.Left or Nav.Back) { Enter(false); Sounds.Play(Cue.Move); return true; }
+            if (key is Nav.Left or Nav.Back)
+            {
+                if (_at!.Under is { } up) Show(Find(up)!);
+                else Enter(false);
+                Sounds.Play(Cue.Move);
+                return true;
+            }
             if (key is Nav.Right) return true;
         }
         else if (key == Nav.Right) { Enter(true); Sounds.Play(Cue.Move); return true; }
@@ -184,7 +208,7 @@ internal sealed class OptionsPage : Screen
     private Option? _shown;
     private string? _updateHelp;
 
-    public OptionsPage(IShell shell, List<Option> options)
+    public OptionsPage(IShell shell, List<Option> options, Action<string>? open = null)
     {
         _shell = shell;
         _list.Highlighted += item => { if (_byItem.TryGetValue(item, out var o)) Explain(o); };
@@ -192,6 +216,7 @@ internal sealed class OptionsPage : Screen
         _list.Pointed += () => { if (!_list.Active) shell.FocusContent(); };
         _list.Chosen += item =>
         {
+            if (_byItem[item].Page is { } page) { open?.Invoke(page); return; }
             if (item.Then == Then.Open) { Offer(_byItem[item]); return; }
             item.Do();
             _list.Refresh();
@@ -199,7 +224,7 @@ internal sealed class OptionsPage : Screen
         Children.Add(_list);
         Children.Add(_detail);
         SizeChanged += (_, e) => SettingsScreen.Split(_list, _detail, e.NewSize);
-        _list.Fill([MenuItem.Heading(options[0].Group), .. options.Select(Line)], 1);
+        _list.Fill(options.GroupBy(o => o.Group).SelectMany(g => g.Select(Line).Prepend(MenuItem.Heading(g.Key))), 1);
         shell.Updates.Changed += Updated;
     }
 
@@ -212,7 +237,8 @@ internal sealed class OptionsPage : Screen
 
     private MenuItem Line(Option o)
     {
-        MenuItem item = o.On is { } on ? new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, On = on }
+        MenuItem item = o.Page is not null ? new(o.Name, () => { }, Then.Stay) { Icon = o.Icon, Value = o.Value, Sub = () => [] } // Drawn as one that leads on.
+            : o.On is { } on ? new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, On = on }
             : o.Choices is not null ? new(o.Name, () => { }, Then.Open) { Icon = o.Icon, Value = () => Now(o) }
             : new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, Value = o.Value, Progress = o.Progress };
         _byItem[item] = o;
@@ -273,6 +299,12 @@ internal sealed class OptionsPage : Screen
     public override void SetActive(bool active) => _list.Active = active;
     public override void Close() => _shell.Updates.Changed -= Updated;
     public override bool OnNav(Nav key) => key is not (Nav.PageUp or Nav.PageDown) && _list.OnNav(key);
+
+    /// <summary>Highlights the first setting of this group.</summary>
+    public void Go(string group)
+    {
+        for (var i = 0; i < _list.Count; i++) if (_byItem.TryGetValue(_list[i], out var o) && o.Group == group) { _list.Focus(i, moving: false); return; }
+    }
 
     /// <summary>Draws the values again, after something outside the list changed them.</summary>
     public void Refresh() => _list.Refresh();
@@ -341,6 +373,8 @@ internal sealed class OptionsPage : Screen
 
     // ---- The settings themselves ----
 
+    internal const string Simple = "Simple screens";
+
     internal static List<Option> Build(IShell shell)
     {
         var s = shell.Settings;
@@ -348,7 +382,7 @@ internal sealed class OptionsPage : Screen
         devices.Insert(0, ("", "Windows default"));
         var displays = Displays.All();
         var display = Displays.Choose(s.Display);
-        const string picture = "Picture", sound = "Sound", playback = "Playback", apps = "Apps", general = "VibeCast";
+        const string picture = "Picture", sound = "Sound", playback = "Playback", gear = "Devices", apps = "Apps", general = "VibeCast";
 
         return
         [
@@ -364,7 +398,7 @@ internal sealed class OptionsPage : Screen
                 displays.Select(d => (d.Device, $"{d.Name} ({d.Width}×{d.Height})")).ToList(), () => Displays.Choose(s.Display).Device, v => s.Display = v),
 
             Pick(sound, MenuIcons.Surround, "Dolby Atmos and surround", "Sends Dolby and DTS sound untouched to a TV, soundbar or receiver over HDMI. Choose that for Atmos. "
-                + "Decode on this PC for headphones, a DAC or PC speakers. While sound goes to a receiver, its own volume counts. Add it under Receivers to turn it from here.",
+                + "Decode on this PC for headphones, a DAC or PC speakers. While sound goes to a receiver, its own volume counts. Add it under Devices > Receivers to turn it from here.",
                 [(false, "Decode on this PC"), (true, "Send to receiver")], () => s.Passthrough, v => s.Passthrough = v),
             Pick(sound, MenuIcons.Sound, "Sound output", "Where the sound goes. For Atmos, choose the HDMI output your TV or receiver is on.",
                 devices, () => s.AudioDevice ?? "", v => s.AudioDevice = v.Length > 0 ? v : null),
@@ -389,23 +423,33 @@ internal sealed class OptionsPage : Screen
 
             .. SubtitleLooks.Options("Subtitles", () => s.Subtitles, shell.SetSubtitles),
 
+            new(gear, MenuIcons.Remote, "Remotes", () => "Pair the remote of a Chromecast or Google TV, choose what its buttons do, and search by voice. The TV's own remote is here too.")
+                { Page = "Remotes", Value = () => Count(shell.Remotes.All.Count) },
+            new(gear, MenuIcons.Pad, "Controllers", () => "Which game controllers are connected, what they do in VibeCast, and a picture that lights up as you press their buttons.")
+                { Page = "Controllers", Value = () => Count(shell.Controllers.All.Count) },
+            new(gear, MenuIcons.Receiver, "Receivers", () => "Turn the volume of an audio receiver from VibeCast, with the buttons of your remote.")
+                { Page = "Receivers", Value = () => shell.Receivers.All.Count > 0 ? shell.Receivers.Status : "None yet" },
+
             new(apps, MenuIcons.Home, "Arrange the home page", () => "Move apps and rows, hide those you don't use, and bring them back.") { Do = shell.ArrangeHome },
-            Switch(apps, MenuIcons.Rows, "Simple YouTube", "Shows YouTube as rows of large pictures, with a preview of the highlighted video. Off shows YouTube's own website.", () => s.SimpleYouTube, v => s.SimpleYouTube = v),
-            Switch(apps, MenuIcons.Rows, "Simple Netflix", "Shows Netflix as rows of large pictures, with a description of the highlighted title. Off shows Netflix's own website.", () => s.SimpleNetflix, v => s.SimpleNetflix = v),
-            Switch(apps, MenuIcons.Rows, "Simple Crunchyroll", "Shows Crunchyroll as rows of large pictures, with a description of the highlighted series. Off shows Crunchyroll's own website.",
+            new(apps, MenuIcons.Person, "Accounts", () => "The services VibeCast is signed in to, and signing out of each.") { Page = "Accounts" },
+            Switch(Simple, MenuIcons.Rows, "Simple YouTube", "Shows YouTube as rows of large pictures, with a preview of the highlighted video. Off shows YouTube's own website.", () => s.SimpleYouTube, v => s.SimpleYouTube = v),
+            Switch(Simple, MenuIcons.Rows, "Simple Netflix", "Shows Netflix as rows of large pictures, with a description of the highlighted title. Off shows Netflix's own website.", () => s.SimpleNetflix, v => s.SimpleNetflix = v),
+            Switch(Simple, MenuIcons.Rows, "Simple Crunchyroll", "Shows Crunchyroll as rows of large pictures, with a description of the highlighted series. Off shows Crunchyroll's own website.",
                 () => s.SimpleCrunchyroll, v => s.SimpleCrunchyroll = v),
-            Switch(apps, MenuIcons.Rows, "Simple Twitch", "Shows Twitch as rows of large pictures, with a preview of the highlighted stream. Off shows Twitch's own website.", () => s.SimpleTwitch, v => s.SimpleTwitch = v),
-            Switch(apps, MenuIcons.Rows, "Simple Disney+", "Shows Disney+ as rows of large pictures, read from your Disney+ home page. Off shows Disney+'s own website.", () => s.SimpleDisney, v => s.SimpleDisney = v),
-            Switch(apps, MenuIcons.Rows, "Simple Hulu", "Shows Hulu as rows of large pictures, read from your Hulu home page. Off shows Hulu's own website.", () => s.SimpleHulu, v => s.SimpleHulu = v),
-            Switch(apps, MenuIcons.Rows, "Simple HBO Max", "Shows HBO Max as rows of large pictures, read from your HBO Max home page. Off shows HBO Max's own website.", () => s.SimpleMax, v => s.SimpleMax = v),
-            Switch(apps, MenuIcons.Rows, "Simple Prime Video", "Shows Prime Video as rows of large pictures, read from its home page. Off shows Prime Video's own website.", () => s.SimplePrime, v => s.SimplePrime = v),
-            Switch(apps, MenuIcons.Rows, "Simple Apple TV", "Shows Apple TV as rows of large pictures, read from its own pages. Off shows Apple TV's own website.", () => s.SimpleAppleTv, v => s.SimpleAppleTv = v),
+            Switch(Simple, MenuIcons.Rows, "Simple Twitch", "Shows Twitch as rows of large pictures, with a preview of the highlighted stream. Off shows Twitch's own website.", () => s.SimpleTwitch, v => s.SimpleTwitch = v),
+            Switch(Simple, MenuIcons.Rows, "Simple Disney+", "Shows Disney+ as rows of large pictures, read from your Disney+ home page. Off shows Disney+'s own website.", () => s.SimpleDisney, v => s.SimpleDisney = v),
+            Switch(Simple, MenuIcons.Rows, "Simple Hulu", "Shows Hulu as rows of large pictures, read from your Hulu home page. Off shows Hulu's own website.", () => s.SimpleHulu, v => s.SimpleHulu = v),
+            Switch(Simple, MenuIcons.Rows, "Simple HBO Max", "Shows HBO Max as rows of large pictures, read from your HBO Max home page. Off shows HBO Max's own website.", () => s.SimpleMax, v => s.SimpleMax = v),
+            Switch(Simple, MenuIcons.Rows, "Simple Prime Video", "Shows Prime Video as rows of large pictures, read from its home page. Off shows Prime Video's own website.", () => s.SimplePrime, v => s.SimplePrime = v),
+            Switch(Simple, MenuIcons.Rows, "Simple Apple TV", "Shows Apple TV as rows of large pictures, read from its own pages. Off shows Apple TV's own website.", () => s.SimpleAppleTv, v => s.SimpleAppleTv = v),
 
             Switch(general, MenuIcons.Update, "Automatic updates", "Fetches new versions of VibeCast and of your plugins when nothing is playing, and puts them in when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
                 { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = () => { if (shell.Updates.Ready) shell.RestartToUpdate(); else shell.Updates.Check(true); } },
             new(general, MenuIcons.Episodes, "What's new", () => "Shows what each version of VibeCast brought, up to the newest one that is out.") { Do = shell.ShowChanges },
         ];
+
+        static string Count(int n) => n > 0 ? $"{n}" : "None yet";
 
         Action Saved(Action change) => () => { change(); s.Save(); shell.SettingsChanged(); };
 

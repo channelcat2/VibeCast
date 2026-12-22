@@ -46,7 +46,7 @@ internal static class Setup
             foreach (var (name, value) in Values)
                 if (driver?.GetValue(name) as int? != value) throw new InvalidOperationException("Windows did not keep " + name);
         if (!Exists) Run("sc.exe", $"create {Service} binPath= \"\\\"{Program}\\\" service\" start= auto DisplayName= \"VibeCast remote helper\"");
-        Run("sc.exe", $"description {Service} \"Passes the buttons of a Chromecast remote on to VibeCast. Turn it off in VibeCast under Settings, Remotes.\"");
+        Run("sc.exe", $"description {Service} \"Passes the buttons of a Chromecast remote on to VibeCast. Turn it off in VibeCast under Settings, Devices, Remotes.\"");
         Run("sc.exe", $"failure {Service} reset= 86400 actions= restart/5000/restart/30000");
         using var service = new ServiceController(Service);
         service.Start();
