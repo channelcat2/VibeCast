@@ -1060,7 +1060,7 @@
       if (!v || open || location.pathname !== '/watch' || !about?.video_id) return null;
       const state = p.getPlayerState(), live = !!about.isLive;
       return { url: new URL(watchUrl(about.video_id), location.href).href, title: about.title || '', image: `https://i.ytimg.com/vi/${about.video_id}/hq720.jpg`, at: Math.round(p.getCurrentTime() * 1000), length: live ? 0 : Math.round(p.getDuration() * 1000),
-        paused: v.paused, busy: p.classList.contains('ad-showing') || v.seeking || state === 3 || state === -1, ended: state === 0, seek: !live };
+        paused: v.paused, busy: p.classList.contains('ad-showing') || v.seeking || state === 3 || state === -1, goes: v.seeking && !p.classList.contains('ad-showing'), ended: state === 0, seek: !live };
     },
     put(paused, ms) {
       const p = document.querySelector('#movie_player');

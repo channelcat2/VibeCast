@@ -39,7 +39,7 @@ public sealed class PartyWatch
 
     private readonly PartySync _sync = new();
     private string? _item, _over, _mine, _not;
-    private bool _came, _fresh;
+    private bool _came, _fresh, _leads;
     private long _at, _length, _here, _missing, _since, _without;
 
     /// <summary>The person here left the party's film. Nothing is opened for them until they come back.</summary>
@@ -77,7 +77,7 @@ public sealed class PartyWatch
             // Somebody who went their own way is asked, not pulled along.
             (_item, _came, _missing, _length, _at) = (item.Id, false, 0, 0, 0);
             _sync.Reset();
-            _fresh = !same;
+            (_fresh, _leads) = (!same, same && host); // They put on what they see, and may have moved on in it since.
             _not = same ? null : what; // The one before may still be on for a moment.
             if (Aside && !Browsing) Aside = false; // Only the last one could not be watched here.
             if (!same) return Aside ? default : new(PartyMove.Open, now.Where(clock), now.Paused);
@@ -103,11 +103,10 @@ public sealed class PartyWatch
         {
             _at = here.Player.At;
             if (here.Ended && clock - _here > 5000) return Over(PartyMove.Next);
-            if (_fresh)
-            {
-                _fresh = false;
-                if (host && !now.Paused && now.Where(clock) - here.Player.At is > 1000 and < Loading) return new(PartyMove.Tell, here.Player.At, here.Player.Paused);
-            }
+            var behind = now.Where(clock) - here.Player.At;
+            var tell = _leads ? Math.Abs(behind) > 700 || here.Player.Paused != now.Paused : _fresh && host && !now.Paused && behind is > 1000 and < Loading;
+            _fresh = _leads = false;
+            if (tell) { _sync.Tell(now, here.Player, clock); return new(PartyMove.Tell, here.Player.At, here.Player.Paused); }
         }
         var step = _sync.Step(now, here.Player with { Busy = busy }, clock, host || party.Open);
         return step.Do switch

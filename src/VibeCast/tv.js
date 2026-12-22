@@ -1178,7 +1178,7 @@ function vibecastScreen(service) {
       if (!v || open || service.isHome(location.pathname)) return null;
       const length = timeline?.length();
       return { url: location.href, title: service.about?.()?.title || '', at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
-        paused: !!isPaused(), busy: v.readyState < 3 || v.seeking || !!service.holding?.(), ended: v.ended, seek: canSeek() };
+        paused: !!isPaused(), busy: v.readyState < 3 || v.seeking || !!service.holding?.(), goes: v.seeking && !service.holding?.(), ended: v.ended, seek: canSeek() };
     },
     put(paused, ms) {
       if (canSeek() && Math.abs(seeker.at() * 1000 - ms) > 250) seeker.to(ms / 1000);

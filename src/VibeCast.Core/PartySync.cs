@@ -2,7 +2,8 @@ namespace VibeCast.Core;
 
 /// <summary>How a player is right now.</summary>
 /// <param name="Busy">It loads, or shows an advertisement, so where it is means nothing.</param>
-public readonly record struct PlayerNow(bool Ready, bool Paused, long At, bool Busy = false);
+/// <param name="Goes">It is busy because it goes to a place, and says that place already.</param>
+public readonly record struct PlayerNow(bool Ready, bool Paused, long At, bool Busy = false, bool Goes = false);
 
 public enum SyncDo
 {
@@ -28,33 +29,81 @@ public sealed class PartySync(long slack = 700)
     private const long Jump = 2500;
     /// <summary>A player takes this long to do what it was told.</summary>
     private const long Settle = 1500;
+    /// <summary>What was told from here comes back from the server within this time, or it did not arrive.</summary>
+    private const long Answer = 4000;
     /// <summary>One that can't keep up is not moved again and again.</summary>
     private const long Between = 8000;
 
     private PartyPlay? _seen;
     private long _lastAt, _lastTime, _quiet, _moved = long.MinValue / 2, _late;
-    private bool _known, _wasBusy, _measure;
+    private bool _known, _wasBusy, _measure, _there;
+    /// <summary>What was told from here and has not come back yet, the oldest first.</summary>
+    private readonly List<PartyPlay> _told = [];
+    /// <summary>Where the player went while it was busy, and when that was seen.</summary>
+    private (long At, long Time)? _went;
 
     /// <summary>Another film, or this one was opened again.</summary>
-    public void Reset() => (_seen, _known, _wasBusy, _quiet, _moved, _measure) = (null, false, false, 0, long.MinValue / 2, false);
+    public void Reset()
+    {
+        (_seen, _known, _wasBusy, _quiet, _moved, _measure, _went) = (null, false, false, 0, long.MinValue / 2, false, null);
+        _told.Clear();
+    }
+
+    /// <summary>The party is told how it is here. Until it knows, that counts here, so that nothing is taken back that was only just done.</summary>
+    public SyncStep Tell(PartyPlay party, PlayerNow here, long clock)
+    {
+        _told.Add(party with { Paused = here.Paused, At = here.At, Since = clock });
+        (_quiet, _measure, _known, _lastAt, _lastTime, _went) = (0, false, true, here.At, clock, null);
+        return new(SyncDo.Tell, here.At, here.Paused);
+    }
 
     /// <param name="clock">The clock of the server.</param>
     /// <param name="may">The person here may pause and move for everybody. If not, what they do is taken back.</param>
     public SyncStep Step(PartyPlay party, PlayerNow here, long clock, bool may)
     {
         if (!here.Ready) { _known = false; return default; }
-        if (here.Busy) { _wasBusy = true; return default; }
+        if (here.Busy)
+        {
+            // An advertisement has places of its own, so whether somebody went there shows when it is over.
+            _wasBusy = true;
+            if (_known && Jumped(here.At - _lastAt, clock - _lastTime))
+            {
+                // Some load a new place only when they go on, so while it is paused nobody waits for that.
+                if (may && here is { Goes: true, Paused: true }) return Tell(party, here, clock);
+                _went = (here.At, clock);
+            }
+            return default;
+        }
         var (lastAt, lastTime, known) = (_lastAt, _lastTime, _known);
         (_lastAt, _lastTime, _known) = (here.At, clock, true);
-        var goal = party.Where(clock);
+        var went = _went is { } w && here.At >= w.At - slack && here.At <= w.At + clock - w.Time + slack;
+        _went = null;
+        if (_told.Count > 0 && clock - _told[^1].Since > Answer) { _told.Clear(); _seen = party; if (may) return Tell(party, here, clock); }
         if (party != _seen)
         {
-            // Somebody else did something, or it is what was told from here and all is well already.
             _seen = party;
+            var mine = _told.FindIndex(t => t.At == party.At && t.Paused == party.Paused);
+            if (mine >= 0) _told.RemoveRange(0, mine + 1); // They may have gone on from there already, which is told below.
+            else _told.Clear();
+            if (mine < 0) return Other();
+        }
+        if (_told.Count > 0) party = _told[^1];
+        var goal = party.Where(clock);
+
+        SyncStep Other()
+        {
+            // Somebody else did something.
+            var goal = party.Where(clock);
             _wasBusy = false;
             return here.Paused != party.Paused || Math.Abs(here.At - goal) > (party.Paused ? 300 : slack) ? Follow(party, clock) : default;
         }
-        if (clock < _quiet) return default;
+        if (clock < _quiet)
+        {
+            // Once it is where it was sent, it is the person who moves it.
+            if (may && _there && known && Jumped(here.At - lastAt, clock - lastTime)) return Tell(party, here, clock);
+            _there |= Math.Abs(here.At - goal) <= slack;
+            return default;
+        }
         if (_measure && !here.Paused)
         {
             // How much later than meant it went on after the last move. The next one aims ahead by that.
@@ -63,22 +112,24 @@ public sealed class PartySync(long slack = 700)
         }
         // While it loads it may stand still, but it doesn't get anywhere else by itself. Whoever jumps to a new place waits for it to load too.
         var moved = here.At - lastAt;
-        var jumped = known && (moved < -Jump || moved > clock - lastTime + Jump);
-        var acted = jumped || !_wasBusy && (here.Paused != party.Paused || known && Math.Abs(moved - (here.Paused ? 0 : clock - lastTime)) > Jump);
+        var jumped = known && (went || Jumped(moved, clock - lastTime));
+        var acted = jumped || _wasBusy && may && known && party.Paused && !here.Paused
+            || !_wasBusy && (here.Paused != party.Paused || known && Math.Abs(moved - (here.Paused ? 0 : clock - lastTime)) > Jump);
         _wasBusy = false;
         if (acted)
         {
             if (!may) return Follow(party, clock);
-            _quiet = clock + 2 * Settle;
-            return new(SyncDo.Tell, here.At, here.Paused);
+            return Tell(party, here, clock);
         }
         if (here.Paused != party.Paused) return Follow(party, clock);
         return Math.Abs(here.At - goal) > slack && clock - _moved > Between ? Follow(party, clock) : default;
     }
 
+    private static bool Jumped(long moved, long time) => moved < -Jump || moved > time + Jump;
+
     private SyncStep Follow(PartyPlay party, long clock)
     {
-        (_quiet, _moved, _known, _measure) = (clock + Settle, clock, false, !party.Paused);
+        (_quiet, _moved, _known, _measure, _there) = (clock + Settle, clock, false, !party.Paused, false);
         return party.Paused ? new(SyncDo.Pause, party.At, true) : new(SyncDo.Play, party.Where(clock) + _late);
     }
 }

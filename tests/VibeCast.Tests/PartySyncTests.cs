@@ -103,6 +103,80 @@ public sealed class PartySyncTests
         Assert.InRange(Off(party, b.Item1), 0, 700);
     }
 
+    /// <summary>What the host tells takes a while to the server and back, and a skip takes the player a while to load.</summary>
+    [Theory]
+    [InlineData(250, 0, false)]
+    [InlineData(1000, 0, false)]
+    [InlineData(1000, 0, true)]
+    [InlineData(500, 2000, false)]
+    [InlineData(2000, 9000, false)]
+    public void Wherever_the_host_goes_the_others_go_and_the_host_is_never_moved_back(long way, long loads, bool paused)
+    {
+        var (host, guest) = ((P: new Player(200), S: new PartySync()), (P: new Player(1200), S: new PartySync()));
+        var party = new PartyPlay(Film, false, 600_000, _clock);
+        Run(ref party, 20_000, false, host, guest);
+        host.P.Paused = paused;
+        var under = new Queue<(long When, PartyPlay Play)>();
+        var (moved, until) = (0, 0L);
+        void Go(long ms, long[] skips, long every)
+        {
+            for (var t = 0L; t < ms; t += 250)
+            {
+                _clock += 250;
+                if (t % every == 0 && t / every < skips.Length) { host.P.At += skips[t / every]; if (loads > 0) (host.P.Busy, until) = (true, _clock + loads); }
+                if (_clock >= until) host.P.Busy = false;
+                while (under.TryPeek(out var u) && u.When <= _clock) party = under.Dequeue().Play;
+                foreach (var (p, s, may) in new[] { (host.P, host.S, true), (guest.P, guest.S, false) })
+                {
+                    p.Run(250);
+                    var step = s.Step(party, p.Now, _clock, may);
+                    if (step.Do == SyncDo.Tell) under.Enqueue((_clock + way, party with { Paused = step.Paused, At = step.At, Since = _clock }));
+                    else if (step.Do != SyncDo.Nothing) { p.Do(step); if (may) moved++; }
+                }
+            }
+        }
+        foreach (var every in new[] { 250L, 750, 1500, 3000 })
+        {
+            Go(45_000, [10_000, 10_000, 10_000, -30_000, 60_000, 10_000, -10_000, -10_000], every);
+            Assert.Equal(0, moved);
+            Assert.InRange(Math.Abs(host.P.At - guest.P.At), 0, 1000);
+            Assert.InRange(Off(party, host.P), 0, 700);
+            Assert.Equal(paused, party.Paused);
+        }
+    }
+
+    [Fact]
+    public void A_paused_film_need_not_load_a_place_before_the_others_go_there()
+    {
+        var (host, sync) = (new Player(200), new PartySync());
+        var party = new PartyPlay(Film, false, 600_000, _clock);
+        Run(ref party, 20_000, true, (host, sync));
+        host.Paused = true;
+        Run(ref party, 2000, true, (host, sync));
+        foreach (var to in new[] { 300_000, 200_000 })
+        {
+            var s = sync.Step(party, new(true, true, to, true, true), _clock += 600, true);
+            Assert.Equal(new SyncStep(SyncDo.Tell, to, true), s);
+            party = party with { At = to, Since = _clock };
+        }
+        // They go on, and it loads now.
+        Assert.Equal(default, sync.Step(party, new(true, false, 200_000, true, true), _clock += 600, true));
+        Assert.Equal(new SyncStep(SyncDo.Tell, 200_100, false), sync.Step(party, new(true, false, 200_100), _clock += 600, true));
+    }
+
+    [Fact]
+    public void What_did_not_arrive_is_told_again()
+    {
+        var (host, sync) = (new Player(200), new PartySync());
+        var party = new PartyPlay(Film, false, 600_000, _clock);
+        Run(ref party, 20_000, true, (host, sync));
+        host.At += 60_000;
+        Assert.Equal(SyncDo.Tell, sync.Step(party, host.Now, _clock += 250, true).Do);
+        Run(ref party, 10_000, true, (host, sync));
+        Assert.InRange(host.At, 680_000, 700_000);
+        Assert.InRange(Off(party, host), 0, 700);
+    }
+
     [Fact]
     public void Only_the_host_changes_it_when_the_host_wants_that()
     {

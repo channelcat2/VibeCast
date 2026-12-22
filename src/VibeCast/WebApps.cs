@@ -778,7 +778,7 @@ public sealed class WebHost : Grid
             var said = await core.ExecuteScriptAsync($"window.__vibecastTv?.{(chosen ? "chosen" : "now")}?.() ?? null");
             if (App != app || JsonSerializer.Deserialize<JsonElement>(said) is not { ValueKind: JsonValueKind.Object } o) return null;
             return new(app.Id, PartyPlaces.Key(app.Id, Text("url")), Text("title") is { Length: > 0 } t ? t[..Math.Min(t.Length, 200)] : app.Name, Text("image") is { } i && i.StartsWith("https://", StringComparison.Ordinal) ? i : null,
-                new(true, Flag("paused"), Number("at"), Flag("busy")), Number("length"), Flag("ended"), !Flag("seek"));
+                new(true, Flag("paused"), Number("at"), Flag("busy"), Flag("goes")), Number("length"), Flag("ended"), !Flag("seek"));
 
             string? Text(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             bool Flag(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
