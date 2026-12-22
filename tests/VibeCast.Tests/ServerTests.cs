@@ -137,6 +137,53 @@ public class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_game_is_shared_with_the_party_only()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", null);
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
+        using var cat = new ServerClient(_server.Address);
+        await cat.Join("Three", (await ann.Invite()).Code);
+        await cat.Add(new("Cat", "cat", 2));
+        using var wait = new CancellationTokenSource(10_000);
+        var party = (await ann.Party(new(PartyDo.Play, Item: new("", PartyItem.Game, "g1", "A game", null, "")))).Party!;
+        await ann.Party(new(PartyDo.Invite, b));
+        await ben.Party(new(PartyDo.Join, party.Id));
+
+        await Assert.ThrowsAnyAsync<Exception>(() => ben.Open("v1/game?watch=g1", wait.Token)); // It does not run yet.
+        await Assert.ThrowsAnyAsync<Exception>(() => ben.Open("v1/game?show=g1", wait.Token)); // It is Ann's.
+        using var show = await ann.Open("v1/game?show=g1", wait.Token);
+        await Assert.ThrowsAnyAsync<Exception>(() => cat.Open("v1/game?watch=g1", wait.Token));
+        using var look = await ben.Open("v1/game?watch=g1", wait.Token);
+        Assert.Equal([255, 1, 0, .. System.Text.Encoding.UTF8.GetBytes(b)], await Take(show));
+        Assert.Equal([255, 3], await Take(show));
+        await Send(show, [2, 7]); // Of no use without the one before.
+        await Send(show, [1, 8]);
+        await Send(show, [3, 9]);
+        Assert.Equal([1, 8], await Take(look));
+        Assert.Equal([3, 9], await Take(look));
+        await Send(look, [20, 5]);
+        Assert.Equal([0, 20, 5], await Take(show));
+
+        // Whoever leaves the party sees nothing more.
+        await ben.Party(new(PartyDo.Leave));
+        Assert.Null(await Take(look));
+        Assert.Equal([255, 2, 0], await Take(show));
+        Assert.Equal(a, (await ann.State()).Party!.Now!.Item.By);
+
+        async Task Send(System.Net.WebSockets.WebSocket s, byte[] m) => await s.SendAsync(m, System.Net.WebSockets.WebSocketMessageType.Binary, true, wait.Token);
+        async Task<byte[]?> Take(System.Net.WebSockets.WebSocket s)
+        {
+            var buffer = new byte[1000];
+            var got = await s.ReceiveAsync(buffer, wait.Token);
+            return got.MessageType == System.Net.WebSockets.WebSocketMessageType.Close ? null : buffer[..got.Count];
+        }
+    }
+
+    [Fact]
     public async Task People_watch_together()
     {
         using var ann = new ServerClient(_server.Address);

@@ -33,6 +33,7 @@ Hub? hub = null;
 var outside = new Outside(Env("ADDRESS"), port, () => hub?.Tell());
 var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)), data, anywhere, outside.Look);
 var parties = new Parties(data);
+var relay = new Relay(parties.Plays);
 hub = new Hub(store, parties, title, () => anywhere ? outside.Text : null);
 var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => hub.All(new Live("games")));
 var saves = new Saves(data);
@@ -55,7 +56,7 @@ app.Use(async (c, next) =>
 
 static string Me(HttpContext c) => (string)c.Items["device"]!;
 static IResult No(int status, string why) => Results.Json(new Refusal(why), statusCode: status);
-IResult Done(HttpContext c) { hub.Tell(); return Results.Json(hub.State(Me(c))); }
+IResult Done(HttpContext c) { relay.Check(); hub.Tell(); return Results.Json(hub.State(Me(c))); }
 static Profile? Check(Profile who) =>
     ServerText.Clean(who.Name, ServerText.NameLength) is { } name && who.Face is { Length: > 0 and <= 20 } && who.Face.All(char.IsAsciiLetterLower) && who.Colour is >= 0 and < 32 ? who with { Name = name } : null;
 
@@ -140,6 +141,21 @@ app.MapPost("/v1/messages", (HttpContext c, MessageAsk ask) =>
     foreach (var person in said.For) hub.To(person, told);
     return Results.Json(said.Message);
 });
+// A game that the party has on: "show" from whoever runs it, "watch" from the others.
+app.Map("/v1/game", async (HttpContext c, string? show, string? watch) =>
+{
+    var key = show ?? watch ?? "";
+    if (!c.WebSockets.IsWebSocketRequest || store.Device(Me(c))?.Person is not { } me || !parties.Plays(me, key) || (show is not null ? relay.Has(key) || !parties.Runs(me, key) : !relay.Has(key)))
+    {
+        c.Response.StatusCode = 409;
+        return;
+    }
+    using var socket = await c.WebSockets.AcceptWebSocketAsync();
+    if (show is null) { await relay.Look(key, me, socket, app.Lifetime.ApplicationStopping); return; }
+    await relay.Give(key, me, socket, app.Lifetime.ApplicationStopping);
+    // A line that broke can come back.
+    _ = Task.Run(async () => { await Task.Delay(10_000); if (!relay.Has(key) && parties.Over(key)) hub.Tell(); });
+});
 app.Map("/v1/live", async (HttpContext c) =>
 {
     if (!c.WebSockets.IsWebSocketRequest) { c.Response.StatusCode = 400; return; }
@@ -155,7 +171,7 @@ _ = games.Run(app.Lifetime.ApplicationStopping);
 _ = Task.Run(async () =>
 {
     using var every = new PeriodicTimer(TimeSpan.FromSeconds(10));
-    try { while (await every.WaitForNextTickAsync(app.Lifetime.ApplicationStopping)) if (parties.Look(hub.Online, Known, DateTime.UtcNow)) hub.Tell(); }
+    try { while (await every.WaitForNextTickAsync(app.Lifetime.ApplicationStopping)) if (parties.Look(hub.Online, Known, DateTime.UtcNow)) { relay.Check(); hub.Tell(); } }
     catch (OperationCanceledException) { }
 });
 if (Env("UPDATE") is { } folder)

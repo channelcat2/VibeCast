@@ -4,7 +4,11 @@ namespace VibeCast.Core;
 /// <param name="App">Such as "youtube" or "plex".</param>
 /// <param name="Key">What that app finds it by: the address of a page, or the id that Plex has for a film everywhere.</param>
 /// <param name="By">The id of the person who added it.</param>
-public sealed record PartyItem(string Id, string App, string Key, string Title, string? Picture, string By);
+public sealed record PartyItem(string Id, string App, string Key, string Title, string? Picture, string By)
+{
+    /// <summary>The app of a game that By runs, for the others to look on and play along. Its key is any that was not used before.</summary>
+    public const string Game = "retro";
+}
 
 /// <summary>What is on now. At the time Since of the server's clock it was At milliseconds in, and it has run on from there unless it is paused.</summary>
 public sealed record PartyPlay(PartyItem Item, bool Paused, long At, long Since)

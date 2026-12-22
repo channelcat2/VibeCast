@@ -90,7 +90,7 @@ internal sealed class Parties
                     room.Open = ask.On;
                     return null;
                 case PartyDo.Add:
-                    if (Good(ask.Item, me) is not { } item) return (400, "That can't be watched together.");
+                    if (Good(ask.Item, me) is not { } item || item.App == PartyItem.Game) return (400, "That can't be watched together.");
                     if (room.Queue.Count >= MostItems) return (409, "The queue is full.");
                     room.Queue.Add(item);
                     return null;
@@ -168,6 +168,23 @@ internal sealed class Parties
                 foreach (var i in room.Invited.Keys.Where(i => !known(i)).ToList()) changed |= room.Invited.Remove(i);
             }
             return changed;
+        }
+    }
+
+    // ---- Games ----
+
+    /// <summary>The party of this person has that game on.</summary>
+    public bool Plays(string person, string game) { lock (_gate) return Of(person)?.Now?.Item is { App: PartyItem.Game } i && i.Key == game; }
+    /// <summary>It is this person who put it on, so it runs there.</summary>
+    public bool Runs(string person, string game) { lock (_gate) return Of(person)?.Now?.Item is { App: PartyItem.Game } i && i.Key == game && i.By == person; }
+    /// <summary>The game has ended. True when a party had it on.</summary>
+    public bool Over(string game)
+    {
+        lock (_gate)
+        {
+            if (_rooms.Find(r => r.Now?.Item is { App: PartyItem.Game } i && i.Key == game) is not { } room) return false;
+            room.Now = null;
+            return true;
         }
     }
 
