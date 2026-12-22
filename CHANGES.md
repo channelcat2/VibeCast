@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.84
 - Crunchyroll keeps one look: VibeCast's bar comes up for OK, pause and the mouse, and Crunchyroll's own buttons stay away
 - Crunchyroll shows what is said in English dubs that have it. Press the subtitles button again for only signs and titles
 - Changing subtitles on Crunchyroll happens at once, without the episode loading again
