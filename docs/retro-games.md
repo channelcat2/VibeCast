@@ -1,6 +1,6 @@
 ---
 title: Retro games
-description: Play the console games and DOS games you own from the couch, with any controller.
+description: Play the console, DOS and Macintosh games you own from the couch, with any controller.
 ---
 
 ![The list of games](pictures/games.webp)
@@ -30,6 +30,7 @@ On a [VibeCast server](server.md#games-for-everybody), the games can be there fo
 | Xbox | `.iso` `.xiso`, not inside `.zip` |
 | PlayStation 3 | `.iso`, or a folder with `PS3_DISC.SFB` or `PARAM.SFO` in it, not inside `.zip` |
 | DOS PC | A folder for each game, or a `.zip` or `.dosz` for each |
+| Macintosh | Disk images, such as `.dsk` `.img` `.image` `.hfv` |
 
 Games of the PlayStation can stay in their `.zip` and `.7z` files. The first start of a game unpacks it, with a screen that says how far it is, and from then on it starts at once. What is unpacked may take 20 GB, which you can change under **Settings > Plugins > Retro games > Room for unpacked discs**. When that is full, games you have not played for the longest time make room. Your archives and saves stay.
 
@@ -52,6 +53,23 @@ Each game is a folder with all its files, or a `.zip` file of that folder, in th
 - **Remote**: the arrows and OK are the arrow keys and Enter, Play/Pause is Space, Page up is Esc and Page down is Ctrl. That is enough for calm games and menus.
 - **On-screen keyboard**, in the menu, types with a controller, a remote or the mouse. The left stick pressed in brings it too. **Start another program**, also there, shows all programs of the game, such as its SETUP.
 - Quit the game in the game itself, and you are back in VibeCast. Leave it by the menu, and you carry on from the same moment next time.
+
+## Games for the Macintosh
+
+Each game is an image of its disk: `.dsk`, `.img`, `.image`, `.dc42`, `.hfv`, `.hda`, `.toast`, `.cdr` or `.iso`, on its own or in a `.zip` file. What is in it tells that it is for a Macintosh, not its name. Several disks of a game are one game in the list, when their files are named “… Disk 1” and “… Disk 2”. Files packed with StuffIt (`.sit`) have to be unpacked onto a disk image on a Mac first.
+
+Two things belong to Apple, so they do not come with VibeCast. Put both into the folder with the games, under any name:
+
+- **The ROM of a Mac.** The one of a Macintosh Plus, 128 KB large, plays the games in black and white. The one of a Macintosh II, 256 KB large, plays those in colour. With both, each game gets the one that fits its year, and **Which Mac**, in the settings of a game, chooses the other.
+- **An image of a startup disk**, such as System 6 or System 7. It goes into the Mac before every game that has no system on its own disk. With several, **Starts from** chooses one for a game.
+
+When one of them is missing, the game says so. The Mac shows its desktop, as it did back then: open the disk of the game and then the game itself. Save there with **Save** in the menu, and next time you carry on from that moment. What is written on a disk is kept apart, so your files stay as they are.
+
+- **Keyboard and mouse** go to the Mac. Alt is its Option key. Hold Esc for the menu of VibeCast.
+- **Controller**: the sticks move the mouse, the left one quickly and the right one slowly, and B, the lower button, or the right trigger clicks. Y holds the mouse button until you press it again, for the menus of the Mac. A is the space bar, X is Tab, Start is Return, Back is Esc, and the cross is the arrow keys.
+- **Remote**: the arrows move the mouse and OK clicks. Play/Pause holds the mouse button until you press it again. **Arrows of a remote**, in the settings of a game, makes them the arrow keys instead.
+- **Type something**, in the menu, sends words to the Mac without a keyboard, and **Quit the program on the Mac** ends the program that runs.
+- **Speed of the Mac**, in the settings of a game, makes it faster than it was.
 
 ## Choose a game
 
