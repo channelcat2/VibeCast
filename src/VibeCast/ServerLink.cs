@@ -44,6 +44,7 @@ public sealed class ServerLink : IServer
     /// <summary>Its certificate, so it stays the same wherever the server moves.</summary>
     public string? Id => _settings.Link?.Pin[..16];
     public IReadOnlyList<Person> People => State?.People ?? [];
+    public Party? Party => Online ? State?.Party : null;
     /// <summary>For asking the server something. Null without one.</summary>
     public ServerClient? Client => _client;
 

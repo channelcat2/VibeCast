@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 7;
+    public const int Version = 8;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -125,6 +125,8 @@ public interface IServer
     /// <summary>Whoever uses this VibeCast.</summary>
     Person? Me { get; }
     IReadOnlyList<Person> People { get; }
+    /// <summary>The people they watch and play together with. Null without a party, and while the server is away. Since version 8.</summary>
+    Party? Party { get; }
     /// <summary>Anything of the above is another one now.</summary>
     event Action? Changed;
     /// <summary>The server or somebody on it sent a message.</summary>
@@ -142,7 +144,11 @@ public interface IServer
 }
 
 /// <summary>An app that a plugin adds. Open makes its first page, each time it is chosen.</summary>
-public sealed record PluginApp(string Id, Look Look, Func<Screen> Open);
+public sealed record PluginApp(string Id, Look Look, Func<Screen> Open)
+{
+    /// <summary>Makes the page for what somebody else in the party runs in this app, when the item of the party has its id. Since version 8.</summary>
+    public Func<PartyItem, Screen>? Join { get; init; }
+}
 
 /// <summary>Finds films and series and downloads them into Plex. VibeCast shows its rows on the home page, and its choices on the page of each title.</summary>
 public interface IDownloadSource

@@ -1390,6 +1390,8 @@ public sealed class MainWindow : Window, IShell
 
     public void CloseScreen() => Back();
     /// <summary>The page in front, when no app or film is.</summary>
+    /// <summary>The page is open, though others may lie over it.</summary>
+    internal bool Has(Screen page) => !_atHome && _stack.Contains(page);
     internal Screen? Page => _atHome || _stack.Count == 0 ? null : _stack.Peek();
 
     public void Watch(WebPlace place)

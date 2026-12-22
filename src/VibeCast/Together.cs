@@ -84,10 +84,12 @@ public sealed class Together
             if (b.Now is { } n && a.Now is { } o2 && n.Item.Id == o2.Item.Id && n.Paused != o2.Paused && With && !_told) Tell(null, n.Paused ? "Paused for everybody" : "It goes on", "");
         }
         _told = false;
-        var busy = now.Party?.Now is not null;
+        var game = now.Party?.Now?.Item is { App: PartyItem.Game } g ? g : null;
+        if (game?.Id != _game?.Id) Game(game);
+        var busy = now.Party?.Now is not null && game is null;
         if (busy && !_tick.IsEnabled) (_pinged, _pings) = (0, 0);
         _tick.IsEnabled = busy;
-        if (!busy) _watch.Step(now.Party, Me, default, 0);
+        if (!busy) _watch.Step(null, Me, default, 0);
         else _ = Look();
         Talk.Refresh();
     }
@@ -121,9 +123,9 @@ public sealed class Together
             if (time - _pinged > (_pings < 4 ? 500 : PingMs)) { (_pinged, _pings) = (time, _pings + 1); _link.Say(new Live("ping") { Text = $"{time}" }); }
             if (!_clock.Known || _window.Ends) return;
             var here = await Here();
-            if (Party is not { Now: { } now } party) return;
+            if (Party is not { Now: { Item.App: not PartyItem.Game } now } party) return;
             _here = here;
-            var alone = here.App is not null && !_watch.With || _window.InGame;
+            var alone = here.App is not null && !_watch.With || _window.InGame && !Plays;
             var step = _watch.Step(party, Me, here, _clock.At(Environment.TickCount64));
             switch (step.Do)
             {
@@ -139,6 +141,35 @@ public sealed class Together
             }
         }
         finally { _looking = false; }
+    }
+
+    // ---- Games ----
+
+    private PartyItem? _game;
+    private Screen? _page;
+    /// <summary>The page with somebody else's game is open.</summary>
+    private bool Plays => _page is { } p && _window.Has(p);
+
+    /// <summary>Somebody in the party runs a game now, or none any more. The page itself sees when it is over.</summary>
+    private void Game(PartyItem? game)
+    {
+        var with = With || Plays;
+        (_game, _page) = (game, game is null ? _page : null);
+        if (game is null || game.By == Me) { _wanted &= game is null; return; }
+        if (!_wanted && !with && (_window.Playback.Active || _window.Web.App is not null || _window.InGame))
+            Tell(game.By, $"{Name(game.By)} plays {game.Title}", "Open the menu, then Together, to look on and play along.");
+        else Join(game);
+    }
+
+    private void Join(PartyItem game)
+    {
+        _wanted = false;
+        if (_window.Plugins.Apps.FirstOrDefault(a => a.Id == game.App) is not { Join: { } join } app)
+        {
+            Tell(null, $"Can't show {game.Title}", "It needs the newest version of the app Retro games, which is in the settings under Plugins.");
+            return;
+        }
+        _window.OpenPlugin(app with { Open = () => _page = join(game) });
     }
 
     private void Put(bool paused, long at)
@@ -208,7 +239,7 @@ public sealed class Together
     {
         if (!There) yield break;
         foreach (var call in Calls)
-            yield return new($"Join {Name(call.From)}'s party", () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch the same thing at the same time, each in their own home." };
+            yield return new($"Join {Name(call.From)}'s party", () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play the same thing at the same time, each in their own home." };
         yield return new("Together", () => { })
         {
             Icon = MenuIcons.People, Help = "Watch together with others on your server, line up what comes next, and write to each other.",
@@ -226,7 +257,11 @@ public sealed class Together
         var party = Party;
         var here = Item();
         var on = party?.Now?.Item;
-        if (on is not null && !With) yield return new("Watch with the party", () => { _wanted = true; _watch.Return(); _ = Look(); }, Then.Leave) { Icon = MenuIcons.Play, Value = () => TitleMenus.Short(on.Title), Help = "Opens it here, where the others are." };
+        if (on is { App: PartyItem.Game })
+        {
+            if (on.By != Me && !Plays) yield return new($"Join {Name(on.By)}'s game", () => Join(on), Then.Leave) { Icon = MenuIcons.Pad, Value = () => TitleMenus.Short(on.Title), Help = "You see and hear it here. Who plays with which controller is up to the host." };
+        }
+        else if (on is not null && !With) yield return new("Watch with the party", () => { _wanted = true; _watch.Return(); _ = Look(); }, Then.Leave) { Icon = MenuIcons.Play, Value = () => TitleMenus.Short(on.Title), Help = "Opens it here, where the others are." };
         if (here is not null && !(on is not null && on.App == here.App && on.Key == here.Key))
         {
             if (party is null || Host)
