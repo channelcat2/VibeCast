@@ -82,6 +82,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.20.0",
+          "api": 8,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.20.0/retro-1.20.0.zip",
+          "sha256": "acdd994557dbc716ddf5828eb317683bf9b0762ea46ad9d31ce18463fa7f2e86",
+          "size": 87459828,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Press up from the top shelf of the game room to go to any console or letter, to what you played lately or to your favourites",
+            "The More menu opens smoothly in the game room",
+            "A message in the game room that comes a second time can be seen again"
+          ]
+        },
+        {
           "version": "1.19.0",
           "api": 8,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.19.0/retro-1.19.0.zip",
