@@ -20,13 +20,20 @@ The first rows show what you played last, what you played the most and games tha
 
 ## Playing
 
-**Play** starts the game through Steam. VibeCast steps aside when the game is there and leaves the controller to it. When you quit the game, VibeCast is back in front of you.
+**Play** starts the game through Steam, and Steam itself stays out of sight. VibeCast keeps the screen until the game's window is there, and says what is going on meanwhile: an update that is loaded first, saved games that come from the cloud, or Steam starting. It lies right behind the game while you play, so when you quit, you are back at once.
+
+- Steam need not be running. VibeCast starts it without its window.
+- A game with an update says **Update and play**. You can look around while it loads. **Update now** only updates it.
+- **Home** on a remote brings VibeCast to the front while the game goes on. From there you go back to the game or close it.
+- After the game, VibeCast says when Steam is still sending your saved games to the cloud.
+
+Some things only Steam can ask, in its own window: to sign in, to accept a game's agreement, to choose between two saved games, or how to start a game that offers more than one way. VibeCast shows that window, says what it is about, and covers it again afterwards. Launchers of other companies, such as those of EA and Ubisoft, are windows of their own too. You may need a mouse for them.
 
 A game that says **Controller** can be played entirely with one. With the others you may need a mouse and keyboard now and then.
 
 ## Installing
 
-**Install** asks which drive to use and shows the free space. The game and its cover then show how far the download is. If Steam wants to ask you something, its own window comes up, and VibeCast returns afterwards.
+**Install** asks which drive to use and shows the free space. The game and its cover then show how far the download is. If Steam wants to ask you something, its own window comes up, and VibeCast returns afterwards. **Go on with the download** continues one that is paused.
 
 **Uninstall** is on the same page, and asks first.
 

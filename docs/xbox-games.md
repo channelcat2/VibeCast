@@ -12,15 +12,15 @@ The Xbox app has to be installed and signed in. VibeCast itself never asks for y
 
 ## Playing
 
-Choose a game and press **Play**. VibeCast steps aside while the game runs, and comes back when it ends.
+Choose a game and press **Play**. VibeCast keeps the screen until the game's window is there, and lies right behind it while you play, so you are back at once when you quit. If Windows is just updating the game, it starts right after that.
+
+**Look for an update** and **Uninstall** are on the page of each game.
 
 ## Installing
 
-Games that are free in the store have an **Install** button, which starts the download right away.
+**Install** starts the download right away, for games that are free, that are in Game Pass or that you own. VibeCast shows how far it is, and you can pause it, go on or stop it there.
 
-For all others, **Install in the Xbox app** opens the page of the game there, where you confirm it. VibeCast then comes back.
-
-Either way, VibeCast shows how far the download is.
+When Windows refuses, because you have no membership or have to buy the game first, its page in the Xbox app opens. VibeCast never buys anything.
 
 **Search** finds every PC game in the Microsoft Store. What you can install depends on what you own and on your Game Pass membership. Without one, turn off **Show PC Game Pass** in the settings.
 
