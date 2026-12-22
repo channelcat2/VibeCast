@@ -57,6 +57,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.6.0",
+          "api": 3,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.6.0/retro-1.6.0.zip",
+          "sha256": "91734a47259b59b6551d0a134a3ac4c1434cddcef734d0fb12049e110264ee83",
+          "size": 11935174,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Game room: every game stands with its cover to the front on lit shelves, and floats out with its cartridge beside it. What you played lately and your favourites have their own shelves next to the television. Games without a picture get a cover of their own."
+          ]
+        },
+        {
           "version": "1.5.2",
           "api": 3,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.5.2/retro-1.5.2.zip",
