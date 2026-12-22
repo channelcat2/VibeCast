@@ -93,6 +93,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.26.2",
+          "api": 12,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.26.2/retro-1.26.2.zip",
+          "sha256": "da191bb30b1789346d8c989874ecffdd9da31fa0314bc9ad763238d88ccee854",
+          "size": 88645307,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Star Fox 64: the flickering along the top and the upper sides of the picture is gone"
+          ]
+        },
+        {
           "version": "1.26.0",
           "api": 12,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.26.0/retro-1.26.0.zip",
