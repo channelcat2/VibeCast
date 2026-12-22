@@ -1,6 +1,6 @@
 ---
 title: Retro games
-description: Play the console games you own from the couch, with any controller.
+description: Play the console games and DOS games you own from the couch, with any controller.
 ---
 
 ![The list of games](pictures/games.webp)
@@ -29,6 +29,7 @@ On a [VibeCast server](server.md#games-for-everybody), the games can be there fo
 | GameCube | `.iso` `.gcm` `.rvz` `.gcz` `.ciso`, not inside `.zip` |
 | Xbox | `.iso` `.xiso`, not inside `.zip` |
 | PlayStation 3 | `.iso`, or a folder with `PS3_DISC.SFB` or `PARAM.SFO` in it, not inside `.zip` |
+| DOS PC | A folder for each game, or a `.zip` or `.dosz` for each |
 
 Games of the PlayStation can stay in their `.zip` and `.7z` files. The first start of a game unpacks it, with a screen that says how far it is, and from then on it starts at once. What is unpacked may take 20 GB, which you can change under **Settings > Plugins > Retro games > Room for unpacked discs**. When that is full, games you have not played for the longest time make room. Your archives and saves stay.
 
@@ -41,6 +42,16 @@ The Xbox needs two, which belong to Microsoft. One is the starting program in it
 The PlayStation 3 needs its system software, a file called `PS3UPDAT.PUP`, which Sony gives away on its website. Put it into the folder with the games. The first start of the console unpacks it, and the first start of each game makes all of it ready for your computer, which can take many minutes. A copy of a disc that is still locked needs its key beside it, with the same name and ending with `.dkey`.
 
 A game on several discs is one game in the list, when its files are named “… (Disc 1)” and “… (Disc 2)”. **Change the disc** is in the menu while you play.
+
+## Games for DOS
+
+Each game is a folder with all its files, or a `.zip` file of that folder, in the folder with your games. The name of the folder is the name in the list, such as `Doom (1993)`: the year chooses how fast the PC is. Nothing else is needed. VibeCast finds the program that starts the game. If it takes the wrong one, choose another under **Starts with** in the settings of the game. What a game writes, such as its own saves, is kept apart, so your files stay as they are. A game that has to be installed from floppy disks or a CD first is best installed on another PC or in DOSBox, and its folder copied.
+
+- **Keyboard and mouse** go to the game, as on a PC. Because games use Esc themselves, hold Esc for the menu of VibeCast.
+- **Controller**: for many known games the emulator chooses fitting keys itself. In others the cross is the arrow keys, Start is Enter, Back is Esc, and the four buttons are Ctrl, Alt, Shift and Space. **Controller**, in the settings of a game, makes the left stick the mouse instead, or a gamepad or joystick of that time.
+- **Remote**: the arrows and OK are the arrow keys and Enter, Play/Pause is Space, Page up is Esc and Page down is Ctrl. That is enough for calm games and menus.
+- **On-screen keyboard**, in the menu, types with a controller, a remote or the mouse. The left stick pressed in brings it too. **Start another program**, also there, shows all programs of the game, such as its SETUP.
+- Quit the game in the game itself, and you are back in VibeCast. Leave it by the menu, and you carry on from the same moment next time.
 
 ## Choose a game
 
