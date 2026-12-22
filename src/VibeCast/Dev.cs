@@ -287,6 +287,7 @@ internal static class Dev
                         Out($"party {arg}: {await w.Link.Ask(c => c.Party(new VibeCast.Core.PartyAsk(does, id))) ?? "done"}");
                         break;
                     }
+                    case "words": w.Together.Talk.OnText(arg); break; // Into the messages, when they are open.
                     case "clip": // clip:aqz-KE-bpKQ opens that video of YouTube.
                         w.SwitchTo(WebApp.All.First(a => a.Id == "youtube"), new VibeCast.Core.WebPlace("youtube", arg, arg, "", null, 0, 0, 0)); await Task.Delay(300); break;
                     case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;
