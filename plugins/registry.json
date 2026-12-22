@@ -93,6 +93,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.25.0",
+          "api": 11,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.25.0/retro-1.25.0.zip",
+          "sha256": "bfa9a63de4c151e109450c2c4dc0fbfedd689204b3ad34c290b3d723f6ea8249",
+          "size": 88634230,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "The consoles above the shelves of the game room each have a small drawing in front of their name"
+          ]
+        },
+        {
           "version": "1.24.0",
           "api": 11,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.24.0/retro-1.24.0.zip",
