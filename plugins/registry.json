@@ -57,6 +57,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.5.2",
+          "api": 3,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.5.2/retro-1.5.2.zip",
+          "sha256": "3b9b918f9fad67864a5aeccb3696e10f02a9daeb1db4fe51be300c56a013bc83",
+          "size": 11930665,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Game room: only games not played for a month get blown on, games go back on the shelf much faster, one button swaps between the room and the list, and the box is no longer hidden on the lowest shelf."
+          ]
+        },
+        {
           "version": "1.5.1",
           "api": 3,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.5.1/retro-1.5.1.zip",
