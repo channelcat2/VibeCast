@@ -69,6 +69,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.15.0",
+          "api": 7,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.15.0/retro-1.15.0.zip",
+          "sha256": "95a1a7466af22a80cd1d17bfe4a44aab005b686e8425a52e0cf54e687010dc12",
+          "size": 87370784,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Games from the VibeCast server: they are in your list, and are fetched the first time you play them",
+            "Download games from the server ahead, choose how much room they may take, and copy your own there for everybody"
+          ]
+        },
+        {
           "version": "1.14.0",
           "api": 6,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.14.0/retro-1.14.0.zip",
