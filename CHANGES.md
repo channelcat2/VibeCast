@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- One button for the party at the top: your profiles, who is in it, inviting others and answering invitations
+- Parties: a retro game the host opens is on for everybody too, once Retro games is updated to 1.24
+- Parties: say no thanks to an invitation
 
 ## 0.1.101
 - Parties: when the host scrubs or skips, everybody goes along, and it no longer jumps back

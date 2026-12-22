@@ -311,7 +311,8 @@ public sealed class Together
         var with = With || Plays;
         (_game, _page) = (game, game is null ? _page : null);
         if (game is null || game.By == Me) { _wanted &= game is null; return; }
-        if (!_wanted && !with && (_window.Playback.Active || _window.Web.App is not null || _window.InGame))
+        // As with films, what the host opens is on for everybody. Only a game of somebody's own stays, for it may not be saved.
+        if (!_wanted && !with && _window.InGame)
             Tell(game.By, $"{Name(game.By)} plays {game.Title}", "Open the menu, then Party, to look on and play along.");
         else Join(game);
     }
@@ -321,7 +322,7 @@ public sealed class Together
         _wanted = false;
         if (_window.Plugins.Apps.FirstOrDefault(a => a.Id == game.App) is not { Join: { } join } app)
         {
-            Tell(null, $"Can't show {game.Title}", "It needs the newest version of the app Retro games, which is in the settings under Plugins.");
+            Tell(null, $"Can't join {game.Title}", _window.Plugins.Installed.Any(m => m.Id == game.App) ? "The app Retro games is too old for it, or turned off. See Settings, Plugins." : "It needs the app Retro games. Add it under Settings, Plugins. The game itself is not needed.");
             return;
         }
         _window.OpenPlugin(app with { Open = () => _page = join(game) });
