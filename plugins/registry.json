@@ -57,6 +57,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.3.0",
+          "api": 2,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.3.0/retro-1.3.0.zip",
+          "sha256": "c8ca5042745ae6472f68691e1f56b05930883761adc1c9611984936fa91ac7dc",
+          "size": 8468217,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Plays NES, Game Boy, Game Boy Color, Game Boy Advance, Genesis, Master System and Game Gear games as well"
+          ]
+        },
+        {
           "version": "1.2.0",
           "api": 2,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.2.0/retro-1.2.0.zip",
@@ -101,7 +114,7 @@
         }
       ],
       "name": "Retro games",
-      "description": "Plays your Super Nintendo games: browse them by cover with descriptions and players, use any controller, keep saves for each game, and see them on a picture tube.",
+      "description": "Plays your NES, Super Nintendo, Game Boy, Genesis, Master System and Game Gear games: browse them by cover with descriptions and players, use any controller, keep saves for each game, and see them on a picture tube.",
       "repo": "https://github.com/channelcat2/VibeCast-plugin-retro",
       "author": "channelcat2",
       "icon": "M7.5 7H16.5A5.5 5.5 0 0 1 21.6 14.4L21 16.6A2.4 2.4 0 0 1 17 17.6L15 15H9L7 17.6A2.4 2.4 0 0 1 3 16.6L2.4 14.4A5.5 5.5 0 0 1 7.5 7M8 9.5V12.5M6.5 11H9.5M15.5 10H15.51M17.5 12H17.51"
