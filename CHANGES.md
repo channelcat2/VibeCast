@@ -7,6 +7,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - The settings are tidier, with eight sections at the left
 - Remotes, controllers and receivers are now under Settings > Devices, and accounts under Settings > Apps
 - Subtitles are now under Settings > Playback. What a plugin has to set opens from Settings > Plugins
+- An empty text box has its caret at the start, not after the grey words
 
 ## 0.1.95
 - VibeCast server: everybody is a guest, member, admin or the owner, and an invitation says which

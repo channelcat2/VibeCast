@@ -117,12 +117,7 @@ public sealed class SearchScreen : BoardScreen
         _wait.Start();
     }
 
-    private void Paint()
-    {
-        _typed.Inlines.Clear();
-        _typed.Inlines.Add(new Run(_words.Length > 0 ? _words : "Search films, series and videos") { Foreground = _words.Length > 0 ? Ui.Text : Ui.Dim });
-        _typed.Inlines.Add(new Run("▏") { Foreground = Ui.Accent });
-    }
+    private void Paint() => WordPad.Write(_typed, _words, "Search films, series and videos");
 
     public override void OnLetter(char c)
     {

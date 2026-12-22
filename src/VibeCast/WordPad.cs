@@ -84,9 +84,16 @@ public sealed class WordPad : StackPanel
             _rows[i].Active = _active && i == _row;
             if (i == _row) _rows[i].Focus(_column);
         }
-        _typed.Inlines.Clear();
-        _typed.Inlines.Add(new Run(Text.Length > 0 ? Text : _empty) { Foreground = Text.Length > 0 ? Ui.Text : Ui.Dim });
-        _typed.Inlines.Add(new Run("▏") { Foreground = Ui.Accent });
+        Write(_typed, Text, _empty);
+    }
+
+    /// <summary>What was typed, with the caret after it. An empty box has the caret at its start, before the words that say what goes there.</summary>
+    internal static void Write(TextBlock box, string typed, string empty)
+    {
+        var caret = new Run("▏") { Foreground = Ui.Accent };
+        box.Inlines.Clear();
+        if (typed.Length > 0) box.Inlines.AddRange(new[] { new Run(typed) { Foreground = Ui.Text }, caret });
+        else box.Inlines.AddRange(new[] { caret, new Run(empty) { Foreground = Ui.Dim } });
     }
 
     private void Type(string text)
