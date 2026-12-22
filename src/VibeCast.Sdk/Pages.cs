@@ -16,6 +16,8 @@ public sealed record Option(string Group, string Icon, string Name, Func<string>
     /// <summary>What OK does, when there is no choice to make.</summary>
     public Action? Do { get; init; }
     public Func<double?>? Progress { get; init; }
+    /// <summary>Shown above the explanation in place of the icon, and drawn again after each change.</summary>
+    public Func<FrameworkElement>? Picture { get; init; }
 }
 
 /// <summary>What a menu is about, at its top: a film with its picture and how far it is, or the page that is open.</summary>

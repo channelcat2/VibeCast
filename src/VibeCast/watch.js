@@ -802,8 +802,11 @@
         }
         choices('Subtitles', options);
       }));
+      const { size: shared, sizes: sharedSizes } = window.__vibecastSubtitles || {};
+      // One size for every app, unless YouTube keeps a look of its own.
+      if (shared) rows.push(pair('Subtitle size', sharedSizes[shared][0], () => choices('Subtitle size', Object.entries(sharedSizes).map(([id, [name]]) => ({ name, on: id === shared, run: () => window.chrome?.webview?.postMessage({ vibecast: 'subtitles', size: id }) })))));
       const size = captions('fontSize') ?? 0, sizes = [['Small', -1], ['Normal', 0], ['Large', 1], ['Larger', 2], ['Largest', 3]];
-      rows.push(pair('Subtitle size', sizes.find(s => s[1] === size)?.[0] || 'Normal', () => choices('Subtitle size', sizes.map(([name, n]) => ({ name, on: n === size, run: () => p.setOption('captions', 'fontSize', n) })))));
+      if (!shared) rows.push(pair('Subtitle size', sizes.find(s => s[1] === size)?.[0] || 'Normal', () => choices('Subtitle size', sizes.map(([name, n]) => ({ name, on: n === size, run: () => p.setOption('captions', 'fontSize', n) })))));
     }
     const rate = p.getPlaybackRate(), speed = r => r === 1 ? 'Normal' : r + '×';
     rows.push(pair('Speed', speed(rate), () => choices('Speed', p.getAvailablePlaybackRates().map(r => ({ name: speed(r), on: r === rate, run: () => p.setPlaybackRate(r) })))));

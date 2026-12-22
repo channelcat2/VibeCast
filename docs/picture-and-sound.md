@@ -33,6 +33,14 @@ They are off at first. Windows has to be set up for 5.1 or 7.1 at that output, u
 
 Dolby and DTS that go to a receiver stay untouched, unless you turn on **Dolby and DTS too**. This PC then decodes them while a mode is on, which gives up Atmos. YouTube and the streaming services can't be changed.
 
+## Subtitles
+
+**Settings > Subtitles** sets one look for Plex and the streaming apps: size, font, colour, edge and background. A picture shows how it turns out. During a film, the same choices are under **Audio and subtitles**, and the film changes as you go.
+
+- Plex subtitles with a look of their own, as many anime films have, keep it. So do words with a colour of their own.
+- Subtitles that are pictures, as on Blu-rays and DVDs, stay as they are.
+- **Same look in streaming apps** turns it off for YouTube, Netflix and the others. It works where their players allow it. Crunchyroll often sends subtitles as part of the picture, and those can't be changed.
+
 ## Smooth motion
 
 **Settings > Picture > Match refresh rate** switches the screen to a multiple of the film's frame rate. A 120 Hz screen already fits films and ordinary video, and is left alone.

@@ -29,7 +29,7 @@ public sealed class SettingsScreen : Screen
         _sections =
         [
             ("Picture", MenuIcons.Sun, Options("Picture")), ("Sound", MenuIcons.Sound, Options("Sound")), ("Receivers", MenuIcons.Receiver, () => new ReceiversScreen(shell)),
-            ("Remotes", MenuIcons.Remote, () => new RemotesScreen(shell)), ("Controllers", MenuIcons.Pad, () => new ControllersScreen(shell)), ("Playback", MenuIcons.Play, Options("Playback")), ("Apps", MenuIcons.Rows, Options("Apps")), ("Accounts", MenuIcons.Person, () => OptionsPage.Accounts(shell)),
+            ("Remotes", MenuIcons.Remote, () => new RemotesScreen(shell)), ("Controllers", MenuIcons.Pad, () => new ControllersScreen(shell)), ("Playback", MenuIcons.Play, Options("Playback")), ("Subtitles", MenuIcons.Subtitles, Options("Subtitles")), ("Apps", MenuIcons.Rows, Options("Apps")), ("Accounts", MenuIcons.Person, () => OptionsPage.Accounts(shell)),
             ("Plugins", MenuIcons.Plugin, () => new PluginsScreen(shell)),
             .. OfPlugins(),
             ("VibeCast", MenuIcons.Logo, Options("VibeCast")),
@@ -233,7 +233,7 @@ internal sealed class OptionsPage : Screen
         var icon = MenuIcons.Draw(o.Icon, 38, Ui.Accent);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         var badge = new Border { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = Tint, Child = icon, HorizontalAlignment = HorizontalAlignment.Left };
-        var s = Ui.Stack(badge, Ui.Label(o.Name, 32, bold: true).Margin(0, 22, 0, 0), Ui.Label(PadInHand.Say(o.Help()), 22, Ui.Dim).Margin(0, 10, 0, 0));
+        var s = Ui.Stack(o.Picture?.Invoke() ?? badge, Ui.Label(o.Name, 32, bold: true).Margin(0, 22, 0, 0), Ui.Label(PadInHand.Say(o.Help()), 22, Ui.Dim).Margin(0, 10, 0, 0));
         if (o.Choices is { } choices)
         {
             var (all, at) = (choices(), o.At!());
@@ -382,6 +382,8 @@ internal sealed class OptionsPage : Screen
                 () => s.Previews, v => s.Previews = v),
             Pick(playback, MenuIcons.Wifi, "Network buffer", "A larger buffer starts a little slower but rides out a weak Wi-Fi connection.",
                 [(1500, "Normal"), (4000, "Large"), (10000, "Very large")], () => s.BufferMs switch { <= 1500 => 1500, <= 4000 => 4000, _ => 10000 }, v => s.BufferMs = v),
+
+            .. SubtitleLooks.Options("Subtitles", () => s.Subtitles, shell.SetSubtitles),
 
             new(apps, MenuIcons.Home, "Arrange the home page", () => "Move apps and rows, hide those you don't use, and bring them back.") { Do = shell.ArrangeHome },
             Switch(apps, MenuIcons.Rows, "Simple YouTube", "Shows YouTube as rows of large pictures, with a preview of the highlighted video. Off shows YouTube's own website.", () => s.SimpleYouTube, v => s.SimpleYouTube = v),

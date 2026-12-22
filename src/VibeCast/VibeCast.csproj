@@ -31,6 +31,7 @@
     <EmbeddedResource Include="youtube.js" LogicalName="youtube.js" />
     <EmbeddedResource Include="watch.js" LogicalName="watch.js" />
     <EmbeddedResource Include="common.js" LogicalName="common.js" />
+    <EmbeddedResource Include="subtitles.js" LogicalName="subtitles.js" />
     <EmbeddedResource Include="tv.js" LogicalName="tv.js" />
     <EmbeddedResource Include="twitch.js" LogicalName="twitch.js" />
     <EmbeddedResource Include="crunchyroll.js" LogicalName="crunchyroll.js" />

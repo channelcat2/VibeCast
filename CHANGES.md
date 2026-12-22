@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Subtitles are easier to read: clear letters with a fine outline and a soft shadow, in Plex and most streaming apps
+- Settings > Subtitles sets their size, font, colour, edge and background once for all apps, with a picture of the result
+- Change the look of subtitles while a film plays, under Audio and subtitles. Styled Plex subtitles keep their own look
 
 ## 0.1.78
 - Arrange the home page: hold OK on an app or a row and choose Move or Hide. Menu, F1 or a right-click do the same

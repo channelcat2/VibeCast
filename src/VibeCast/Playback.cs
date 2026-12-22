@@ -216,6 +216,7 @@ public sealed class Playback
             _filter ??= new(_host.Handle, _window.FilterFailed);
             UseFilter();
             UseSound(true);
+            UseSubtitles();
             engine.Player.Hwnd = _host.Handle;
 #if DEBUG
             Dev.Note("film opens");
@@ -270,6 +271,8 @@ public sealed class Playback
 
     public MenuItem ModesForDolby => new("Dolby and DTS too", SwitchDolby, Then.Stay) { On = () => _settings.ModesForDolby, Adjust = _ => SwitchDolby(), Help = MainWindow.DolbyHelp };
 
+    internal const string NextLine = "Shows at the next line. " + SubtitleLooks.Own;
+
     private void SwitchDolby()
     {
         _settings.ModesForDolby = !_settings.ModesForDolby;
@@ -291,6 +294,12 @@ public sealed class Playback
             var (from, to) => $"{Set(from)} in the film, {Set(to)} to your speakers.",
         };
         static string Set(int n) => n switch { 1 => "One channel", 2 => "Stereo", 6 => "5.1", 7 => "6.1", 8 => "7.1", _ => $"{n} channels" };
+    }
+
+    /// <summary>Puts the chosen look on subtitles without one of their own. A film that plays takes it up with the next line.</summary>
+    public void UseSubtitles()
+    {
+        if (Player is { } p) FilmSubtitles.Use(p.NativeReference, _settings.Subtitles);
     }
 
     private async Task PrepareDisplay(MediaChoice choice)
@@ -838,6 +847,7 @@ public sealed class Playback
         var tracks = Group("Audio", AudioChoices()).Concat(Group("Subtitles", SubtitleChoices())).ToList();
         _choices.Fill(tracks.Concat(
         [
+            .. _choice.Subtitles.Count > 0 ? SubtitleLooks.Menu(() => _settings.Subtitles, _window.SetSubtitles, NextLine).Prepend(MenuItem.Heading("Look of subtitles")) : [],
             MenuItem.Heading("Sound mode"),
             .. SoundMenu.Short(() => _settings.FilmSound, c => { SetSound(c); _window.SaveSoon(); }),
             .. _settings.Passthrough ? [ModesForDolby] : Array.Empty<MenuItem>(),

@@ -54,6 +54,10 @@ They show the rows of their own home page for your profile. OK on a title opens 
 
 It shows the rows of Apple's own originals, also without an account. **Sign in** opens Apple's own window.
 
+## Subtitles
+
+They get the look you choose under **Settings > Subtitles**, where the service's player allows it. See [picture and sound](picture-and-sound.md#subtitles).
+
 ## What to expect
 
 Most of these services send at most 1080p to a browser, and keep Dolby Atmos and 4K HDR for their own apps. VibeCast can't change that.

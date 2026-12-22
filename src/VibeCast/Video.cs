@@ -144,7 +144,7 @@ public sealed partial class VlcEngine : IDisposable
         var o = new List<string>
         {
             "--no-video-title-show", "--no-osd", "--no-snapshot-preview", "--no-sub-autodetect-file",
-            "--vout=direct3d11",
+            "--vout=direct3d11", FilmSubtitles.Option,
             s.HardwareDecoding ? "--avcodec-hw=d3d11va" : "--avcodec-hw=none",
             $"--network-caching={s.BufferMs}", "--http-reconnect",
             "--aout=mmdevice",

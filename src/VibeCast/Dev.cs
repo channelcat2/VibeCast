@@ -394,6 +394,10 @@ internal static class Dev
                         await Task.Delay(300);
                         Out($"sound {w.Settings.FilmSound.Name}, {FilmSound.Now}, {w.Playback.SoundNow()}");
                         break;
+                    case "subtitles": // subtitles:large,modern,yellow,soft,glass is a size, font, colour, edge and background.
+                        var look = arg.Split(',');
+                        w.SetSubtitles(new() { Size = look[0], Font = look[1], Colour = look[2], Edge = look[3], Back = look[4], Apps = look.Length < 6 });
+                        break;
                     case "trying": Out(w.Trying.Describe()); break;
                     case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
                     case "digits": foreach (var c in arg.Replace("+", "")) { w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;

@@ -116,7 +116,7 @@ public sealed class MainWindow : Window, IShell
 #if DEBUG
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
-        _web = new WebHost(_shelf);
+        _web = new WebHost(_shelf) { Subtitles = Settings.Subtitles };
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); });
         Atmos = new HdrSwitch(SpatialSound.Read, (o, on) => SpatialSound.Write(o, on, Settings), () => Settings.AtmosToRestore, o => { Settings.AtmosToRestore = o; Settings.Save(); }) { SettleMs = 200 };
@@ -201,6 +201,7 @@ public sealed class MainWindow : Window, IShell
             _backToPage = false;
             SwitchTo(null); // Back to the page it was opened from, such as a trailer from a title's page.
         };
+        _web.SubtitleSizeWanted += size => SetSubtitles(Settings.Subtitles with { Size = size });
         _web.MenuWanted += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) OpenEscape(); };
         _web.FullSiteWanted += () => { if (_web.App is { } a) ToggleSimple(a); };
         _web.Failed += why => { GoHome(); _home.ShowMessage("Can't open this app", why); };
@@ -456,6 +457,11 @@ public sealed class MainWindow : Window, IShell
         foreach (var item in VolumeItem) yield return item;
         if (app.HasSimple)
             yield return new("Simple screen", () => ToggleSimple(app)) { Icon = MenuIcons.Rows, On = () => Settings.IsSimple(app.Id), Help = $"Large pictures made for a remote. Off shows {app.Name}'s own website." };
+        yield return new("Look of subtitles", () => { })
+        {
+            Icon = MenuIcons.Subtitles, Value = () => Settings.Subtitles.Apps ? Settings.Subtitles.Name : $"{app.Name}'s own", Help = "Size, font and colour, the same in every app.",
+            Sub = () => SubtitleLooks.Menu(() => Settings.Subtitles, SetSubtitles, "").Append(new("Same look in streaming apps", () => SetSubtitles(Settings.Subtitles with { Apps = !Settings.Subtitles.Apps }), Then.Stay) { On = () => Settings.Subtitles.Apps, Help = "Off leaves each app's own look." }),
+        };
         if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
             yield return new("HDR", SwitchHdr, Then.Stay)
             {
@@ -526,6 +532,8 @@ public sealed class MainWindow : Window, IShell
         if (_playback.Started)
         {
             if (_playback.SubtitleChoices().Count > 0) yield return Tracks("Subtitles", MenuIcons.Subtitles, _playback.SubtitleChoices, "S on a keyboard turns them on and off.");
+            if (_playback.SubtitleChoices().Count > 0)
+                yield return new("Look of subtitles", () => { }) { Icon = MenuIcons.Subtitles, Value = () => Settings.Subtitles.Name, Help = Playback.NextLine, Sub = () => SubtitleLooks.Menu(() => Settings.Subtitles, SetSubtitles, "") };
             if (_playback.AudioChoices().Count > 0) yield return Tracks("Audio", MenuIcons.Sound, _playback.AudioChoices, "The languages and sound formats in this file.");
             yield return new("Sound mode", () => { })
             {
@@ -1290,6 +1298,14 @@ public sealed class MainWindow : Window, IShell
         return "Opened in your web browser.";
 
         static string Domain(string host) => string.Join('.', host.ToLowerInvariant().Split('.').TakeLast(2));
+    }
+
+    public void SetSubtitles(SubtitleStyle style)
+    {
+        Settings.Subtitles = style;
+        _playback.UseSubtitles();
+        _web.Subtitles = style;
+        SaveSoon();
     }
 
     public void SettingsChanged() { HoldVolumeKeys(); _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.

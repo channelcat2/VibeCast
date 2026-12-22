@@ -16,6 +16,8 @@ public interface IShell
     void Play(PlexItem item, bool fromStart = false);
     void FocusContent();
     void SettingsChanged();
+    /// <summary>A new look for subtitles, for the film or app that is open too.</summary>
+    void SetSubtitles(Core.SubtitleStyle style);
     string CecStatus { get; }
     Remotes Remotes { get; }
     RemoteActions RemoteActions { get; }

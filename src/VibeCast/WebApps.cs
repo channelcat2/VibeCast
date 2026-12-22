@@ -38,7 +38,7 @@ public sealed class WebHost : Grid
 {
     /// <summary>Pages are laid out for a screen this high, so text is readable from a sofa.</summary>
     private const double PageHeight = 900;
-    private static readonly string Script = Read("remote.js"), YouTube = $"(() => {{\n{Read("common.js")}\n{Read("youtube.js")}\n{Read("watch.js")}\n}})();", Preview = Read("preview.html");
+    private static readonly string Script = Read("remote.js"), YouTube = $"(() => {{\n{Read("common.js")}\n{Read("youtube.js")}\n{Read("watch.js")}\n}})();", Preview = Read("preview.html"), SubtitleScript = Read("subtitles.js");
     /// <summary>Where the page around the preview player lives. It is served from memory, under a name that nobody can register.</summary>
     private const string PreviewSite = "https://vibecast-preview.example/";
 
@@ -60,6 +60,8 @@ public sealed class WebHost : Grid
     public event Action? FullSiteWanted;
     /// <summary>VibeCast's menu was chosen on a simple screen.</summary>
     public event Action? MenuWanted;
+    /// <summary>Another size of subtitles was chosen beside a video. Carries the name of it.</summary>
+    public event Action<string>? SubtitleSizeWanted;
     private readonly HashSet<string> _fullSites = [];
     /// <summary>The living-room screen of each open service, as the browser knows it.</summary>
     private readonly Dictionary<string, string> _screens = [];
@@ -401,6 +403,7 @@ public sealed class WebHost : Grid
         Zoom(view);
         // Text from the on-screen keyboard must arrive while that keyboard, not the page, has the focus.
         await core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", """{"enabled":true}""");
+        await AddSubtitles(core, app.Id);
         if (app.HasSimple) await AddScreen(core, app.Id);
         if (app.Id == "youtube")
         {
@@ -426,6 +429,31 @@ public sealed class WebHost : Grid
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Dispatcher.BeginInvoke(() => Crashed(view));
             else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) Dispatcher.BeginInvoke(core.Reload);
         };
+    }
+
+    /// <summary>The script with the look of subtitles in each open service, as the browser knows it.</summary>
+    private readonly Dictionary<string, string> _subtitled = [];
+    private SubtitleStyle _subtitles = new();
+    /// <summary>How subtitles look, now and on later pages.</summary>
+    public SubtitleStyle Subtitles { get => _subtitles; set { if (_subtitles != value) { _subtitles = value; Restyle(); } } }
+
+    private string Look(string id) => $"window.__vibecastSubtitles?.({JsonSerializer.Serialize(_subtitles.Css(id))}, {JsonSerializer.Serialize(_subtitles.Apps ? _subtitles.Size : null)});";
+
+    private async Task AddSubtitles(CoreWebView2 core, string id) => _subtitled[id] = await core.AddScriptToExecuteOnDocumentCreatedAsync($"{SubtitleScript}\n{Look(id)}");
+
+    private async void Restyle()
+    {
+        var style = _subtitles;
+        foreach (var (id, view) in _views.ToList())
+            try
+            {
+                if (view.CoreWebView2 is not { } core || !_subtitled.Remove(id, out var old)) continue;
+                core.RemoveScriptToExecuteOnDocumentCreated(old);
+                await AddSubtitles(core, id);
+                await core.ExecuteScriptAsync(Look(id));
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+        if (_subtitles != style) Restyle(); // Changed again meanwhile.
     }
 
     private async Task AddScreen(CoreWebView2 core, string id)
@@ -475,6 +503,7 @@ public sealed class WebHost : Grid
     {
         if (_drawn.Remove(id, out var d)) d.TrySetResult();
         _screens.Remove(id);
+        _subtitled.Remove(id);
         _pictures.Remove(id);
         if (!_views.Remove(id, out var v)) return;
         Children.Remove(v);
@@ -634,6 +663,9 @@ public sealed class WebHost : Grid
             case "back": GoBack(); break;
             case "start": EndDirect(); BackAtStart?.Invoke(); break; // A simple screen has nothing left to go back to.
             case "menu": MenuWanted?.Invoke(); break;
+            case "subtitles":
+                if (doc.RootElement.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.String && SubtitleStyle.Sizes.Any(c => c.Id == size.GetString())) SubtitleSizeWanted?.Invoke(size.GetString()!);
+                break;
             case "site": FullSiteWanted?.Invoke(); break;
             case "fullscreen": FillScreen(); break;
             case "pointer":

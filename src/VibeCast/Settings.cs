@@ -32,6 +32,8 @@ public sealed class Settings
     public Core.SoundChoice FilmSound { get; set; } = new();
     /// <summary>With a sound mode on, also decode Dolby and DTS that would otherwise go to the receiver untouched.</summary>
     public bool ModesForDolby { get; set; }
+    /// <summary>How subtitles look in films and in the streaming apps.</summary>
+    public Core.SubtitleStyle Subtitles { get; set; } = new();
     public bool AutoHdr { get; set; } = true;
     /// <summary>Keep Windows HDR on while YouTube or Netflix is open. Websites only offer HDR when it already is.</summary>
     public bool StreamingHdr { get; set; }

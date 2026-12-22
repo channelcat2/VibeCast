@@ -26,7 +26,7 @@ A film has its own page, where you can choose subtitles and audio beforehand and
 Press Down to reach the buttons.
 
 - **Subtitles**: OK turns them on or off. The first time, that picks those in the language of your Windows.
-- **Audio and subtitles**: every track, and their timing.
+- **Audio and subtitles**: every track, their timing, and [how subtitles look](picture-and-sound.md#subtitles).
 - **Description**: what it is about, who is in it, and what the file holds.
 - **Details**: resolution, formats, bit rate and dropped frames, kept up to date.
 - **Next episode**, for a series.
