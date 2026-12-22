@@ -16,8 +16,9 @@ namespace VibeCast;
 /// </summary>
 internal static class Dev
 {
-    public static readonly FakeHdr? Hdr = Environment.GetEnvironmentVariable("VIBECAST_HDR")?.Split(',') is { } a
-        ? new FakeHdr(int.Parse(a[0]), a.Length > 1 ? int.Parse(a[1]) : 0) : null;
+    /// <summary>A Debug build never switches the real screen, which somebody is usually looking at. Only VIBECAST_HDR=real does.</summary>
+    public static readonly FakeHdr? Hdr = Environment.GetEnvironmentVariable("VIBECAST_HDR") is not { Length: > 0 } hdr ? new FakeHdr(300, 0)
+        : hdr == "real" ? null : hdr.Split(',') is var a ? new FakeHdr(int.Parse(a[0]), a.Length > 1 ? int.Parse(a[1]) : 0) : null;
 
     /// <summary>The same for the Atmos setting of the sound output: VIBECAST_ATMOS=300.</summary>
     public static readonly FakeHdr? Atmos = Environment.GetEnvironmentVariable("VIBECAST_ATMOS") is { } ms ? new FakeHdr(int.Parse(ms), 0) : null;
