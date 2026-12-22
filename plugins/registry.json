@@ -93,6 +93,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.31.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.31.0/retro-1.31.0.zip",
+          "sha256": "1d895d9241c565293d0d57d85777ac40d43519f33c84b83dd85837c955b7649b",
+          "size": 92213588,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "The game room has new sounds: boxes, cartridges, discs and consoles sound like what they are made of",
+            "Moving along the shelves, lids, disc trays and taking a game out again are heard too",
+            "A very quiet background for each room, which can be turned off in the settings"
+          ]
+        },
+        {
           "version": "1.30.3",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.30.3/retro-1.30.3.zip",
