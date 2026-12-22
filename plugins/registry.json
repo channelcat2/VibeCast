@@ -25,6 +25,17 @@
       "id": "filters",
       "versions": [
         {
+          "version": "1.0.1",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.0.1/filters-1.0.1.zip",
+          "sha256": "1cd918767283e640f6d6b3e811b68de9da798700d4cfe34edc09e1d9dafa8382",
+          "size": 492629,
+          "requires": {},
+          "changes": [
+            "Sharp pixels keep their own colours up to their edges, where they were blotchy"
+          ]
+        },
+        {
           "version": "1.0.0",
           "api": 1,
           "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.0.0/filters-1.0.0.zip",
@@ -45,6 +56,23 @@
     {
       "id": "retro",
       "versions": [
+        {
+          "version": "1.1.0",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.1.0/retro-1.1.0.zip",
+          "sha256": "743d9d74dee5055f2ed40aeab5b4e9aa10320f25abaab149a259344f1760f069",
+          "size": 3389202,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "The picture without a filter shows its pixels as they are, no longer blotchy",
+            "Sound filters: off at first, choose one or let it match the picture filter",
+            "Save and Load are two simple screens",
+            "The list of games moves smoothly, with the boxes ready before they come into view",
+            "A game shows at once, no longer black until the menu was opened"
+          ]
+        },
         {
           "version": "1.0.0",
           "api": 1,
