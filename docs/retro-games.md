@@ -30,7 +30,7 @@ On a [VibeCast server](server.md#games-for-everybody), the games can be there fo
 | Xbox | `.iso` `.xiso`, not inside `.zip` |
 | PlayStation 3 | `.iso`, or a folder with `PS3_DISC.SFB` or `PARAM.SFO` in it, not inside `.zip` |
 
-Games of the PlayStation can stay in their `.zip` and `.7z` files. The first start of a game unpacks it, with a screen that says how far it is, and from then on it starts at once. What is unpacked may take 20 GB, which you can change under **Settings > Retro games > Room for unpacked discs**. When that is full, games you have not played for the longest time make room. Your archives and saves stay.
+Games of the PlayStation can stay in their `.zip` and `.7z` files. The first start of a game unpacks it, with a screen that says how far it is, and from then on it starts at once. What is unpacked may take 20 GB, which you can change under **Settings > Plugins > Retro games > Room for unpacked discs**. When that is full, games you have not played for the longest time make room. Your archives and saves stay.
 
 The PlayStation 2 needs a file from the console itself: the program it starts with, often called its BIOS, 4 MB large. It belongs to Sony, so it does not come with VibeCast. Put the one from your console into the folder with the games, under any name.
 
@@ -73,7 +73,7 @@ Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes f
 | Menu | The logo button (Xbox, PS or Home), hold Back, or Start and Select together | Esc |
 | Fast forward | Right trigger, except on PlayStation, GameCube, Xbox and PlayStation 3 | |
 
-The first game you play after opening VibeCast says for a moment how the menu opens. **Settings > Retro games > Say how the menu opens** turns that off.
+The first game you play after opening VibeCast says for a moment how the menu opens. **Settings > Plugins > Retro games > Say how the menu opens** turns that off.
 
 The menu in a game has everything else:
 

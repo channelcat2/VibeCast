@@ -93,6 +93,24 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.21.1",
+          "api": 8,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.21.1/retro-1.21.1.zip",
+          "sha256": "f4c39e8d97ed2225980a7968e19b80b1b47c0b0caef84eb167616f27bb933d51",
+          "size": 88568503,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Only the first game after opening VibeCast says how the menu opens. Say",
+            "how",
+            "the",
+            "menu",
+            "opens in the settings of Retro games turns that off.",
+            "In the game room, another console begins at its middle letter, such as M."
+          ]
+        },
+        {
           "version": "1.21.0",
           "api": 8,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.21.0/retro-1.21.0.zip",
