@@ -7,6 +7,7 @@ services:
     environment:
       VIBECAST_SERVER_NAME: VibeCast server
       VIBECAST_SERVER_DATA: /data
+      # VIBECAST_SERVER_ANYWHERE: "1" # For other houses, together with port 30053 forwarded in the router.
     ports: ["30053:30053"]
     volumes:
       - ./server:/server

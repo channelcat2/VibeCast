@@ -1,6 +1,6 @@
 ---
 title: VibeCast server
-description: Bring the VibeCasts of your home together, with a name and an icon for everybody.
+description: Bring VibeCasts together, at home and in other houses, with a name and an icon for everybody.
 ---
 
 A VibeCast server is a small program for a NAS or another PC that is always on. Everybody who connects to it has a name and an icon there, and sees who else is on. VibeCast works without one too.
@@ -8,14 +8,18 @@ A VibeCast server is a small program for a NAS or another PC that is always on. 
 ## Connect to a server
 
 1. Open **Settings > Server** and choose **Connect to a server**. VibeCast looks for it on your home network by itself.
-2. Enter the code, if it asks for one. The very first VibeCast needs none, and whoever uses it owns the server.
+2. Enter the code, if it asks for one. The very first VibeCast at home needs none, and whoever uses it owns the server.
 3. Say who you are: choose yourself, or **Somebody new** with a name, an icon and a colour.
 
 You are then at the top of the home page, with how many others are on. Choose your name to change your profile, or to see who is there.
 
+If the server is in another house, somebody who is connected sends you an invitation. Choose **Enter an invitation** and type it, or paste it with Ctrl+V. It knows by itself where the server is, and you need no VPN.
+
 ## Invite somebody
 
 **Settings > Server > Invite somebody** shows six digits. On the other VibeCast they go in after **Connect to a server**. A code works once, for five minutes.
+
+On a server that is [reached from anywhere](#reach-it-from-other-houses), it shows an invitation of 15 letters and digits instead. Send it to whoever you invite. It works once, for a day.
 
 The owner can take people off the server again: choose them in the same list.
 
@@ -38,8 +42,20 @@ Without Docker: install the [ASP.NET Core 10 runtime](https://dotnet.microsoft.c
 | `VIBECAST_SERVER_NAME` | The name people see |
 | `VIBECAST_SERVER_DATA` | The folder for everything it keeps |
 | `VIBECAST_SERVER_PORT` | The port, 30053 unless you change it. VibeCast only finds that one by itself |
-| `VIBECAST_SERVER_ANYWHERE` | `1` also answers from outside your home. Leave it off unless you know that you need it |
+| `VIBECAST_SERVER_ANYWHERE` | `1` also answers [other houses](#reach-it-from-other-houses) |
+
+| `VIBECAST_SERVER_ADDRESS` | Its name on the internet, if it has one, such as `home.example.com`. Without it, the server finds out its address by itself |
+
+## Reach it from other houses
+
+1. Give the server the setting `VIBECAST_SERVER_ANYWHERE` with the value `1`, and start it again.
+2. In your router, forward TCP port 30053 to the computer that the server runs on.
+3. If nobody has connected yet, the server wrote the invitation of its owner into `data/owner-invite.txt`. Use that one on your own VibeCast.
+
+VibeCasts that are connected already stay connected, at home and away. They learn the new address of your home when it changes, as long as they are at home or connected at that time. A name that follows your address, set as `VIBECAST_SERVER_ADDRESS`, works at any time.
+
+The server asks ipify.org or Amazon for its address on the internet every ten minutes, unless it has a name.
 
 ## Is it safe?
 
-The server only answers your home network and private networks such as Tailscale. The connection is encrypted, and each VibeCast remembers the certificate of its server, so it talks to no other. Codes are never sent over the network.
+Unless you open it, the server only answers your home network and private networks such as Tailscale. Opened, it lets in nobody without an invitation, not even the first VibeCast. An invitation is too long to be guessed, and whoever tries wrong ones is turned away. The connection is encrypted, and each VibeCast remembers the certificate of its server, so it talks to no other. Codes are never sent over the network.
