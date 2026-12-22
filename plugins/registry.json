@@ -102,11 +102,7 @@
             "filters": "1.0.1"
           },
           "changes": [
-            "Only the first game after opening VibeCast says how the menu opens. Say",
-            "how",
-            "the",
-            "menu",
-            "opens in the settings of Retro games turns that off.",
+            "Only the first game after opening VibeCast says how the menu opens. “Say how the menu opens” in the settings of Retro games turns that off.",
             "In the game room, another console begins at its middle letter, such as M."
           ]
         },
