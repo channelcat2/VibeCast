@@ -280,6 +280,15 @@ internal static class Dev
                     case "link": Out(w.Link.Describe()); break;
                     case "pretend": // pretend:file.json is a message of a server that is not there.
                         w.Link.Pretend(System.Text.Json.JsonSerializer.Deserialize<VibeCast.Core.Live>(File.ReadAllText(Path.Combine(Settings.Folder, arg)), VibeCast.Core.ServerClient.Json)!); break;
+                    case "party": // party:invite,Bo or party:join does that at the server, with the name of a person. Without one it is the first invitation.
+                    {
+                        var (does, whom) = (arg.Split(',')[0], arg.Contains(',') ? arg.Split(',')[1] : null);
+                        var id = whom is not null ? w.Link.People.First(p => p.Name == whom).Id : w.Link.State?.Calls?.FirstOrDefault()?.Party;
+                        Out($"party {arg}: {await w.Link.Ask(c => c.Party(new VibeCast.Core.PartyAsk(does, id))) ?? "done"}");
+                        break;
+                    }
+                    case "clip": // clip:aqz-KE-bpKQ opens that video of YouTube.
+                        w.SwitchTo(WebApp.All.First(a => a.Id == "youtube"), new VibeCast.Core.WebPlace("youtube", arg, arg, "", null, 0, 0, 0)); await Task.Delay(300); break;
                     case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;
                     case "invite": File.WriteAllText(Path.Combine(Settings.Folder, "code.txt"), (await w.Link.Client!.Invite()).Code); break;
                     case "remotes": w.ShowSettings("Remotes"); await Task.Delay(500); break;
