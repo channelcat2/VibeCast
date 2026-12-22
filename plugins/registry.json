@@ -93,6 +93,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.22.1",
+          "api": 9,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.22.1/retro-1.22.1.zip",
+          "sha256": "c411ced1086d35a4dfac88caa7fcc902d55741ff8a948fe5d601c4ddcf5fac0d",
+          "size": 88615744,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Nintendo 64 games fill the picture: the black edges at the bottom and sides are hidden, as a television hid them. The settings of a game can show them.",
+            "Games of consoles for the television now begin with the look Living room television. A look you chose for a game stays."
+          ]
+        },
+        {
           "version": "1.22.0",
           "api": 9,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.22.0/retro-1.22.0.zip",
