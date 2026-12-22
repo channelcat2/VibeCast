@@ -1,0 +1,43 @@
+namespace VibeCast.Core;
+
+/// <summary>
+/// The order somebody gave the apps and rows of the home page. What is not there now, such as a row without titles or a plugin that was taken out,
+/// keeps its place in the saved list for when it comes back.
+/// </summary>
+public static class HomeOrder
+{
+    /// <summary>The saved order with everything in it that it does not know yet: at the end, or else right after what it follows by default.</summary>
+    /// <param name="ids">All there is now, in the order it has by default.</param>
+    public static List<string> Complete(IEnumerable<string> ids, IReadOnlyList<string> saved, bool newAtEnd)
+    {
+        var all = saved.Distinct().ToList();
+        string? before = null;
+        foreach (var id in ids.Distinct())
+        {
+            if (!all.Contains(id)) all.Insert(newAtEnd ? all.Count : before is null ? 0 : all.IndexOf(before) + 1, id);
+            before = id;
+        }
+        return all;
+    }
+
+    public static List<T> Sort<T>(IReadOnlyList<T> items, Func<T, string> id, IReadOnlyList<string> saved, bool newAtEnd)
+    {
+        var all = Complete(items.Select(id), saved, newAtEnd);
+        return [.. items.OrderBy(i => all.IndexOf(id(i)))];
+    }
+
+    /// <summary>The new order after one step, or null when there is nowhere to go.</summary>
+    /// <param name="all">What <see cref="Complete"/> gave.</param>
+    /// <param name="seen">Those that somebody sees while moving it, in the order they are in. It steps over the others.</param>
+    /// <param name="by">-1 or 1.</param>
+    public static List<string>? Move(IReadOnlyList<string> all, IReadOnlyList<string> seen, string id, int by)
+    {
+        var at = seen.ToList().IndexOf(id);
+        if (at < 0 || at + by < 0 || at + by >= seen.Count) return null;
+        var order = all.Where(i => i != id).ToList();
+        var next = order.IndexOf(seen[at + by]);
+        if (next < 0) return null;
+        order.Insert(by > 0 ? next + 1 : next, id);
+        return order;
+    }
+}

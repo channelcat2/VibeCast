@@ -32,6 +32,8 @@ public interface IShell
     /// <summary>Closes VibeCast and opens it again.</summary>
     void Restart();
     void ShowChanges();
+    /// <summary>The list to move, hide and bring back the apps and rows of the home page.</summary>
+    void ArrangeHome();
     /// <summary>Removes the Plex sign-in. Plex asks for a code again the next time it is opened.</summary>
     void SignOut();
     /// <summary>The name of the Plex account, empty while it is not known yet, or null when Plex is not signed in.</summary>

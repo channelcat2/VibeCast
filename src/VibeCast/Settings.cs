@@ -110,6 +110,12 @@ public sealed class Settings
     public double VolumeStep { get; set; } = 1;
     public double VolumeLimit { get; set; }
 
+    /// <summary>The home page as somebody arranged it: apps by their id, rows by their title. See <see cref="Core.HomeOrder"/>.</summary>
+    public List<string> AppOrder { get; set; } = [];
+    public List<string> HiddenApps { get; set; } = [];
+    public List<string> RowOrder { get; set; } = [];
+    public List<string> HiddenRows { get; set; } = [];
+
     public bool Fullscreen { get; set; } = true;
     /// <summary>Size of the window when not full screen, in screen pixels. 0 until it has been used.</summary>
     public int WindowWidth { get; set; }

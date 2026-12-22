@@ -141,6 +141,39 @@ public sealed class TileBoard : FrameworkElement
         Announce();
     }
 
+    /// <summary>The row in focus changes places with the one before or after it. Both glide there.</summary>
+    public void MoveRowBy(int by)
+    {
+        var (from, to) = (_row, _row + by);
+        if (to < 0 || to >= _rows.Count) return;
+        var was = (double[])_tops.Clone();
+        (_rows[from], _rows[to]) = (_rows[to], _rows[from]);
+        for (var i = 0; i < _rows.Count; i++) _tops[i + 1] = _tops[i] + RowHeight(_rows[i]);
+        int Now(int i) => i == from ? to : i == to ? from : i;
+        var live = _live.ToList();
+        _live.Clear();
+        foreach (var (i, r) in live)
+        {
+            _live[Now(i)] = r;
+            r.Visual.Offset = new Vector(0, _tops[Now(i)]);
+            if (was[i] != _tops[Now(i)]) r.Glide(was[i] - _tops[Now(i)]);
+            if (i != from) continue;
+            _canvas.Children.Remove(r.Visual); // The one that is moved passes over the other.
+            _canvas.Children.Add(r.Visual);
+        }
+        _row = to;
+        Arrange(true);
+    }
+
+    /// <summary>The other rows are darker while this one is moved.</summary>
+    public bool Lit
+    {
+        get => _lit;
+        set { _lit = value; foreach (var (i, r) in _live) r.Visual.Opacity = OpacityOf(i); }
+    }
+    private bool _lit;
+    private double OpacityOf(int row) => _lit && row != _row ? 0.35 : 1;
+
     public void Select(int row, int column)
     {
         if (IsEmpty) return;
@@ -274,6 +307,7 @@ public sealed class TileBoard : FrameworkElement
             {
                 _live[i] = rv = new RowVisual(this, _rows[i]);
                 rv.Visual.Offset = new Vector(0, _tops[i]);
+                rv.Visual.Opacity = OpacityOf(i);
                 _canvas.Children.Add(rv.Visual);
             }
             if (made || !onlyNew) rv!.Arrange(ActualWidth, animate && i == _row);
@@ -369,7 +403,9 @@ public sealed class TileBoard : FrameworkElement
         private readonly Dictionary<int, Tile> _tiles = [];
         private readonly Size _size;
         private int _focus = -1;
+        private readonly TranslateTransform _glide = new();
         public ContainerVisual Visual { get; } = new();
+        public void Glide(double from) => Ui.Move(_glide, TranslateTransform.YProperty, 0, 320, from: from + _glide.Y);
 
         public RowVisual(TileBoard board, BoardRow row)
         {
@@ -378,6 +414,7 @@ public sealed class TileBoard : FrameworkElement
             _size = board.TileSize(row.Shape);
             _scroll.X = -row.ScrollX;
             _strip.Transform = _scroll;
+            Visual.Transform = _glide;
             if (row.Title is not null)
             {
                 var header = new DrawingVisual();

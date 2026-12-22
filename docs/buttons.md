@@ -10,7 +10,7 @@ description: What every button does on a remote, a keyboard, a game controller a
 | Arrows | Move | Left and Right skip, Up shows progress, Down reaches the buttons |
 | OK, Enter, Space | Open | Pause, or skip the intro when that is offered |
 | Esc, Back, Backspace | One step back. While typing, Backspace deletes | Hide the controls, then stop |
-| Menu, F1 | More for this title | Audio, subtitles and timing |
+| Menu, F1 | More for this title. On the home page, move or hide the app or row | Audio, subtitles and timing |
 | F10 | The menu with all apps | Pause and open the menu |
 | Channel or Page up/down | One screen | 5 minutes |
 | Rewind, Fast forward | | 1 minute |
@@ -32,7 +32,7 @@ For YouTube, see [its own table](apps.md#youtube).
 
 | Button | What it does |
 | --- | --- |
-| Ring, OK | Move and choose. Hold OK for the menu of a title |
+| Ring, OK | Move and choose. Hold OK for the menu of a title, or to move or hide an app or row of the home page |
 | Back, Home | One step back, and the VibeCast home page |
 | Volume, Mute | The sound of the PC, or of a [receiver](receivers.md) |
 | YouTube, Netflix | Open that app |
@@ -49,7 +49,7 @@ Controllers of Xbox, PlayStation, Switch and most others work by cable or Blueto
 | Cross, left stick | Move | Left and Right skip |
 | Lowest of the four (A, ✕) | Open | Pause |
 | Right one (B, ○) | One step back | Hide the controls, then stop |
-| Upper one (Y, △) | More for this title. A space while typing | Audio, subtitles and timing |
+| Upper one (Y, △) | More for this title, or move and hide on the home page. A space while typing | Audio, subtitles and timing |
 | Left one (X, □) | Deletes while typing | Pause |
 | Shoulders | One screen | 1 minute |
 | Triggers | | 5 minutes |
@@ -65,5 +65,6 @@ An 8BitDo adapter shows Windows a controller of its own, and not the one that is
 ## Mouse
 
 - Right-click a film for its menu.
+- Drag an app on the home page to another place, or right-click it to move or hide it.
 - Click the picture to pause, and double-click it for full screen or a window.
 - Click or drag the timeline to move through a film.

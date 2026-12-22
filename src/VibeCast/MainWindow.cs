@@ -475,6 +475,7 @@ public sealed class MainWindow : Window, IShell
         if (_plugin is not null) yield return new("Settings", ShowSettings, Then.Leave) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote. Opens on the home page." };
         if (plex || _atHome) yield return new("Settings", plex ? _settingsChip!.Activate : _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
         foreach (var item in VolumeItem) yield return item;
+        if (_atHome) yield return new("Arrange the home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, hide and bring back apps and rows." };
         yield return ModeItem;
         foreach (var item in EndItems) yield return item;
     }
@@ -494,8 +495,13 @@ public sealed class MainWindow : Window, IShell
     {
         var film = _playback.Active;
         var all = new List<MenuApp> { new("VibeCast home", Ui.PanelHigh, Ui.Logo, GoHome, _atHome && !film) };
-        all.AddRange(AppLook.All.Select(l => new MenuApp(l.Name, l.Fill(), l.Mark, () => SwitchTo(l.App), film ? l.App is null : !_atHome && _plugin is null && l.App == _web.App)));
-        all.AddRange(Plugins.Apps.Select(p => new MenuApp(p.Look.Name, p.Look.Fill(), p.Look.Mark, () => OpenPlugin(p), !film && _plugin == p)));
+        // As on the home page. The one in use is there even when it is hidden.
+        foreach (var (look, plugin, hidden) in _home.Apps)
+        {
+            var app = (look as AppLook)?.App;
+            var here = plugin is not null ? !film && _plugin == plugin : film ? app is null : !_atHome && _plugin is null && app == _web.App;
+            if (here || !hidden) all.Add(new(look.Name, look.Fill(), look.Mark, () => { if (plugin is not null) OpenPlugin(plugin); else SwitchTo(app); }, here));
+        }
         return all;
     }
 
@@ -1186,6 +1192,7 @@ public sealed class MainWindow : Window, IShell
 
     public void ShowMenu(Point? at, Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null) => _escape.Open(at, () => { }, items, title, card);
     public void OpenMenu() => OpenEscape();
+    public void ArrangeHome() => _home.Arrange();
 
     private void Back()
     {
@@ -1553,7 +1560,7 @@ public sealed class MainWindow : Window, IShell
     private RunningPlugin? PadPlugin => _playback.Active || _web.Active || _home.Covering || Page is not { } page ? null : Plugins.Running.FirstOrDefault(r => r.ReadsPads && r.Made(page));
 
     /// <summary>What the buttons would be for now, for the line that says so.</summary>
-    internal PadHints.Place PadPlace => _closing || _escape.IsOpen || Trying.IsOpen || _changes.IsOpen || _notice.IsOpen || _keyboard.IsOpen || _home.Covering || _opening.Arriving || _playback.Ending || Voice.IsOpen ? PadHints.Place.None
+    internal PadHints.Place PadPlace => _closing || _escape.IsOpen || Trying.IsOpen || _changes.IsOpen || _notice.IsOpen || _keyboard.IsOpen || _home.Covering || _home.Moving || _home.Telling || _opening.Arriving || _playback.Ending || Voice.IsOpen ? PadHints.Place.None
         : _playback.Active ? _playback.TracksOpen ? PadHints.Place.None : PadHints.Place.Film : _web.Active ? PadHints.Place.Web
         : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen ? PadHints.Place.None : PadHints.Place.Page;
 
@@ -1671,6 +1678,7 @@ public sealed class MainWindow : Window, IShell
         if (key == Nav.Escape)
         {
             Preview.Stop();
+            _home.PutDown();
             if (_escape.IsOpen) _escape.Close();
             else if (_changes.IsOpen) _changes.Close();
             else if (_notice.IsOpen) _notice.Close();
@@ -1760,7 +1768,7 @@ public sealed class MainWindow : Window, IShell
     private bool Writing => !_escape.IsOpen && (_keyboard.IsOpen ? _keyboard.Real : KeyPage is SearchScreen { Writing: true });
 
     /// <summary>The home page itself, with nothing over it.</summary>
-    private bool HomeInFront => _atHome && _home.Sheet is null && !_playback.Active && !_playback.Ending && !_web.Active && !_home.Covering && !_opening.Arriving && !_closing
+    private bool HomeInFront => _atHome && !_home.Moving && _home.Sheet is null && !_playback.Active && !_playback.Ending && !_web.Active && !_home.Covering && !_opening.Arriving && !_closing
         && !_escape.IsOpen && !Trying.IsOpen && !_changes.IsOpen && !_notice.IsOpen && !_keyboard.IsOpen && !Voice.IsOpen;
 
     /// <summary>Keys that only a keyboard has. True when it was one that means something here.</summary>

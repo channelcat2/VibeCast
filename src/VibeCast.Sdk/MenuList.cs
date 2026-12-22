@@ -34,6 +34,8 @@ public sealed record MenuItem(string Label, Action Do, Then Then = Then.Close, b
     public Func<IEnumerable<MenuItem>>? Sub { get; init; }
     /// <summary>Left and Right change the value, with -1 and 1.</summary>
     public Action<int>? Adjust { get; init; }
+    /// <summary>Left and Right move the line itself up and down its list, with -1 and 1. So does dragging it. False when it can't go there.</summary>
+    internal Func<int, bool>? Shift { get; init; }
     /// <summary>A sentence about it, shown while it is highlighted.</summary>
     public string? Help { get; init; }
     /// <summary>One of several choices. Choosing it takes the mark off its neighbours.</summary>
@@ -121,7 +123,41 @@ public sealed class MenuList : Canvas
             _all.Width = e.NewSize.Width;
             if (e.HeightChanged) Follow(false);
         };
+        PreviewMouseMove += (_, e) =>
+        {
+            if (_grabbed is not { } row) return;
+            var y = e.GetPosition(_lines).Y;
+            var to = _rows.FindIndex(r => y >= r.Top && y < r.Top + r.Box.Height + Gap);
+            if (to >= 0 && _rows[Index] != row) Focus(_rows.IndexOf(row), scroll: false);
+            while (to >= 0 && to != Index && ShiftRow(Math.Sign(to - Index))) _carried = true;
+            e.Handled = true; // The highlight stays on the line that is moved.
+        };
+        PreviewMouseLeftButtonUp += (_, e) => { e.Handled = _carried; (_grabbed, _carried) = (null, false); };
+        MouseLeave += (_, _) => (_grabbed, _carried) = (null, false);
         MouseWheel += (_, e) => { e.Handled = true; OnNav(e.Delta > 0 ? Nav.Up : Nav.Down); };
+    }
+
+    private Row? _grabbed;
+    private bool _carried;
+
+    private bool ShiftRow(int by)
+    {
+        var (from, to) = (Index, Index + by);
+        if (to < 0 || to >= _rows.Count || _rows[to].Item.Shift is null || _rows[from].Item.Shift?.Invoke(by) != true) return false;
+        var (a, b) = (_rows[from], _rows[to]);
+        (_rows[from], _rows[to], a.Top, b.Top) = (b, a, b.Top, a.Top);
+        _lines.Children.Remove(a.Box);
+        _lines.Children.Insert(to, a.Box);
+        Panel.SetZIndex(a.Box, 1);
+        Panel.SetZIndex(b.Box, 0);
+        foreach (var (row, way) in new[] { (a, -by), (b, by) })
+        {
+            var move = new TranslateTransform();
+            row.Box.RenderTransform = move;
+            Ui.Animate(move, TranslateTransform.YProperty, 0, 170, way * (_rowHeight + Gap));
+        }
+        Focus(to);
+        return true;
     }
 
     private static Brush Gradient(Color a, Color b)
@@ -167,6 +203,7 @@ public sealed class MenuList : Canvas
                     Pointed?.Invoke();
                     if (_rows.IndexOf(row) is var i && i >= 0 && i != Index) Focus(i, scroll: false);
                 };
+                if (item.Shift is not null) row.Box.MouseLeftButtonDown += (_, _) => _grabbed = row;
                 row.Box.MouseLeftButtonUp += (_, e) =>
                 {
                     e.Handled = true;
@@ -295,6 +332,9 @@ public sealed class MenuList : Canvas
                 Sounds.Play(Cue.Move);
                 Refresh();
                 return true;
+            case Nav.Left or Nav.Right when _rows[Index].Item.Shift is not null:
+                if (ShiftRow(key == Nav.Left ? -1 : 1)) Sounds.Play(Cue.Move);
+                return true;
             case Nav.Right when _rows[Index].Item.Sub is not null:
             case Nav.Select:
                 Choose();
@@ -307,7 +347,7 @@ public sealed class MenuList : Canvas
     {
         public MenuItem Item { get; }
         public Grid Box { get; } = new() { Background = Brushes.Transparent, Cursor = Cursors.Hand };
-        public double Top { get; init; }
+        public double Top { get; set; }
         public bool Current { get; set; }
 
         private readonly Path? _icon, _mark;
@@ -379,7 +419,7 @@ public sealed class MenuList : Canvas
             if (_value is not null)
             {
                 var v = Item.Value!();
-                _value.Text = focused && Item.Adjust is not null ? $"‹  {v}  ›" : v;
+                _value.Text = focused && (Item.Adjust is not null || Item.Shift is not null) ? $"‹  {v}  ›" : v;
                 _value.Foreground = focused ? Ui.OnAccent : Ui.Dim;
             }
             if (_mark is not null)

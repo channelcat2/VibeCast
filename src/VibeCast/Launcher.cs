@@ -45,7 +45,7 @@ internal sealed record AppLook(WebApp? App, string Name, string Tagline, Color D
 /// The home page: the apps, and what to go on watching. Everything that moves is a transform or an opacity, so it costs little
 /// to draw, and the slow movement of the background stops while the page is hidden or nobody has touched the remote.
 /// </summary>
-public sealed class Launcher : Grid
+public sealed partial class Launcher : Grid
 {
     private const double CardWidth = 332, CardHeight = 220, CardGap = 30, PageWidth = Middle.Width, Side = 70, SplashMark = 160;
     private const double HeroTop = 112, AppsTop = 300, RowsTop = 548, AloneDrop = 130;
@@ -167,6 +167,7 @@ public sealed class Launcher : Grid
         _apps.Margin = new Thickness(Side, AppsTop, Side, 0);
         _apps.RenderTransform = _appsMove; // More apps than fit on one screen slide along with the highlight.
         foreach (var look in AppLook.All) AddCard(look, null);
+        ArrangeCards(false);
         _middle.Width = PageWidth;
         _middle.HorizontalAlignment = HorizontalAlignment.Center;
         _middle.RenderTransform = _middleMove;
@@ -179,6 +180,7 @@ public sealed class Launcher : Grid
         _content.Children.Add(_page);
         _content.Children.Add(_top);
         _content.Children.Add(BuildInfo());
+        _content.Children.Add(BuildHint());
         _content.Opacity = 0;
         _stage.RenderTransform = _depth;
         _stage.Children.Add(_content);
@@ -198,13 +200,17 @@ public sealed class Launcher : Grid
     {
         var art = plugin is null ? TileArt.Own(((AppLook)look).App?.Id ?? "plex")
             : _shell.Plugins.Running.FirstOrDefault(r => r.Apps.Contains(plugin)) is { } from ? TileArt.In(from.Folder, plugin.Id) : null;
-        var card = new Card(look, plugin, art);
-        foreach (var e in new FrameworkElement[] { card.Halo, card }) Canvas.SetLeft(e, _cards.Count * (CardWidth + CardGap));
+        var card = new Card(look, plugin, art)
+        {
+            Id = plugin is null ? ((AppLook)look).App?.Id ?? "plex" : $"{_shell.Plugins.Running.FirstOrDefault(r => r.Apps.Contains(plugin))?.Manifest.Id}/{plugin.Id}",
+        };
         Panel.SetZIndex(card.Halo, -1); // Lies under every card, so that its light falls on none of them.
         _apps.Children.Add(card.Halo);
-        card.MouseMove += (_, _) => { if (_moved && _cards.IndexOf(card) is var at && at >= 0 && (_area != Area.Apps || _index != at)) Focus(Area.Apps, at); };
+        card.MouseMove += (_, _) => { if (_moved && !Moving && _cards.IndexOf(card) is var at && at >= 0 && (_area != Area.Apps || _index != at)) Focus(Area.Apps, at); };
+        card.MouseLeftButtonDown += (_, e) => _press = (card, e.GetPosition(_apps));
+        card.MouseRightButtonUp += (_, e) => { e.Handled = true; OfferCard(card, e.GetPosition(Window.GetWindow(this) is MainWindow w ? w.Root : this)); };
         card.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (_cards.IndexOf(card) is var at and >= 0) { Focus(Area.Apps, at); Open(); } };
-        _cards.Add(card);
+        _all.Add(card);
         _apps.Children.Add(card);
         if (_tilePixels > 0) _ = card.Load(_tilePixels);
     }
@@ -220,14 +226,15 @@ public sealed class Launcher : Grid
     }
     private int _tilePixels;
 
-    /// <summary>What plugins add has changed: their apps come after the others, and Discover asks the one that downloads.</summary>
+    /// <summary>What plugins add has changed: their apps come after the others unless they were moved, and Discover asks the one that downloads.</summary>
     public void PluginsChanged(IReadOnlyList<PluginApp> plugins)
     {
-        if (!_cards.Where(c => c.Plugin is not null).Select(c => c.Plugin).SequenceEqual(plugins))
+        if (!_all.Where(c => c.Plugin is not null).Select(c => c.Plugin).SequenceEqual(plugins))
         {
-            foreach (var c in _cards.Where(c => c.Plugin is not null).ToList()) { _cards.Remove(c); _apps.Children.Remove(c); _apps.Children.Remove(c.Halo); }
+            PutDown();
+            foreach (var c in _all.Where(c => c.Plugin is not null).ToList()) { _all.Remove(c); _cards.Remove(c); _apps.Children.Remove(c); _apps.Children.Remove(c.Halo); }
             foreach (var p in plugins) AddCard(p.Look, p);
-            _index = Math.Min(_index, _cards.Count - 1);
+            ArrangeCards(false);
             foreach (var c in _cards.Where(c => c.Plugin is not null)) if (IsVisible) c.Rise(0);
             Paint(0);
         }
@@ -282,6 +289,7 @@ public sealed class Launcher : Grid
     /// <summary>Shows the page. The apps rise into place one after another.</summary>
     public void Enter()
     {
+        PutDown();
         _leaving = false;
         _touched = _entered = DateTime.UtcNow;
         EndSplash();
@@ -343,15 +351,16 @@ public sealed class Launcher : Grid
     /// <see cref="FadeIn"/> may come at any time, also while the card still grows. Done when the movement is.
     /// </summary>
     /// <param name="fromTile">Grows the picture in focus in the rows instead, for opening that title.</param>
-    public Task Cover(WebApp? app, bool fromTile = false) => _growing = Grow(_cards.First(c => c.Plugin is null && ((AppLook)c.Look).App == app), fromTile);
-    public Task Cover(PluginApp app) => _growing = _cards.FirstOrDefault(c => c.Plugin == app) is { } card ? Grow(card, false) : Task.CompletedTask;
+    public Task Cover(WebApp? app, bool fromTile = false) => _growing = Grow(_all.First(c => c.Plugin is null && ((AppLook)c.Look).App == app), fromTile);
+    public Task Cover(PluginApp app) => _growing = _all.FirstOrDefault(c => c.Plugin == app) is { } card ? Grow(card, false) : Task.CompletedTask;
 
     private async Task Grow(Card card, bool fromTile)
     {
 #if DEBUG
         (_covered, Timing) = (DateTime.UtcNow, "no picture");
 #endif
-        var fromCard = IsVisible && !Covering && ActualWidth > 0;
+        PutDown();
+        var fromCard = IsVisible && !Covering && ActualWidth > 0 && (fromTile || _cards.Contains(card));
         var tile = fromTile && fromCard && _board is { FocusArea: { IsEmpty: false } area } b && b.FocusImage is { } shown ? (Area: b.TransformToAncestor(this).TransformBounds(area), Image: shown) : ((Rect Area, ImageSource Image)?)null;
         _leaving = false;
         CloseSheet();
@@ -452,6 +461,7 @@ public sealed class Launcher : Grid
 
     private void NewBoard(ImageLoader images)
     {
+        PutDown();
         _rowBox.Children.Clear();
         _board = new TileBoard(images, false);
         _board.Clicked += () => Focus(Area.Rows, 0);
@@ -462,6 +472,7 @@ public sealed class Launcher : Grid
             else if (item.Found is not null) Discover.Open(_shell, item, _discover.SamePlex);
             else Details.Open(_shell, item);
         };
+        _board.MenuWanted += (_, at) => OfferRow(_board.TransformToAncestor(Window.GetWindow(this) is MainWindow w ? w.Root : this).Transform(at), true);
         Canvas.SetTop(_board, RowsTop);
         _rowBox.Children.Add(_board);
         ShowRows(_board);
@@ -505,6 +516,7 @@ public sealed class Launcher : Grid
 
     private void ShowRows(TileBoard board)
     {
+        if (_heldRow is not null) { _rowsWait = true; return; } // Nothing changes under a row that is being moved.
         var resume = _resume = WebShelf.Merge(_plexResume, _shelf.Places);
         var recommended = _recommended.Where(i => resume.All(r => r.RatingKey != i.RatingKey && r.GrandparentRatingKey != i.RatingKey)).ToList();
         var (selected, row, column) = (board.Selected, board.Row, board.Column);
@@ -515,6 +527,8 @@ public sealed class Launcher : Grid
         if (recommended.Count > 0)
             discover.Insert(Math.Max(0, discover.FindLastIndex(r => r.Title is "Downloading" or "More like what you watch") + 1), ("From your Plex", TileShape.Poster, recommended));
         lists.AddRange(discover);
+        _rowIds = [.. lists.Select(l => l.Title)];
+        lists = HomeOrder.Sort(lists.Where(l => !_shell.Settings.HiddenRows.Contains(l.Title)).ToList(), l => l.Title, HomeOrder.Complete(_rowIds, _shell.Settings.RowOrder, false), false);
         var rows = lists.Select(l => new BoardRow(l.Title, l.Shape, l.Items.Count, i => l.Items[i])).ToList();
         // Stay on the same title when a row comes or goes above it.
         if (selected is not null && _area == Area.Rows)
@@ -562,6 +576,7 @@ public sealed class Launcher : Grid
 
     private void Focus(Area area, int index)
     {
+        PutDown();
         var from = _index;
         _area = area;
         if (area == Area.Apps) _index = index;
@@ -610,12 +625,11 @@ public sealed class Launcher : Grid
     {
         const double step = CardWidth + CardGap, room = PageWidth - 2 * Side;
         var all = _cards.Count * step - CardGap;
-        if (all <= room) return;
         var x = _index * step + _appsShift;
         var shift = x < step * 0.5 ? -_index * step + (_index > 0 ? step * 0.5 : 0)
             : x + CardWidth > room - step * 0.5 ? room - CardWidth - _index * step - (_index < _cards.Count - 1 ? step * 0.5 : 0)
             : _appsShift;
-        shift = Math.Clamp(shift, room - all, 0);
+        shift = Math.Clamp(shift, Math.Min(0, room - all), 0);
         if (shift == _appsShift) return;
         _appsShift = shift;
         Move(_appsMove, TranslateTransform.XProperty, shift, 420);
@@ -753,6 +767,7 @@ public sealed class Launcher : Grid
 
     private async void OpenSheet(Screen screen, UIElement content)
     {
+        PutDown();
         CloseSheet();
         _sheet = screen;
         var turn = ++_sheetTurn;
@@ -824,6 +839,9 @@ public sealed class Launcher : Grid
             if (key == Nav.Back) { LeaveSheet(); Sounds.Play(Cue.Move); }
             return key != Nav.Menu;
         }
+        if (Moving) { Place(key); return true; }
+        if (key == Nav.Menu && _area == Area.Apps) { OfferCard(_cards[_index], null); return true; }
+        if (key == Nav.Menu && _area == Area.Rows && _board is { IsEmpty: false }) { OfferRow(null, false); return true; }
         switch (_area)
         {
             case Area.Top:
@@ -847,13 +865,14 @@ public sealed class Launcher : Grid
     }
 
 #if DEBUG
-    internal string Where => $"area={_area} app={_index} top={(_topChips.Children[_topChips.Index] as Chip)?.Label} row={_board?.Row},{_board?.Column}";
+    internal string Where => $"area={_area} app={_index} top={(_topChips.Children[_topChips.Index] as Chip)?.Label} row={_board?.Row},{_board?.Column} held={_held?.Look.Name ?? _heldRow} apps={string.Join(",", _cards.Select(c => c.Look.Name))} rows={string.Join(",", _rowTitles)}";
 #endif
 
     /// <summary>Home and End: to the first or last of the line in focus.</summary>
     internal void ToEnd(bool last)
     {
         Touch();
+        if (Moving) return;
         var to = last ? _cards.Count - 1 : 0;
         if (_area == Area.Top) _topChips.Focus(last ? _topChips.Children.Count - 1 : 0);
         else if (_area == Area.Rows) { _board?.ToEnd(last); Paint(last ? 1 : -1); }
@@ -866,7 +885,7 @@ public sealed class Launcher : Grid
         var p = e.GetPosition(this);
         _moved = _mouse.X >= 0 && (p - _mouse).Length > 1;
         _mouse = p;
-        if (_moved) Touch();
+        if (_moved) { Touch(); Drag(e); }
     }
 
     private void Touch()
@@ -991,7 +1010,7 @@ public sealed class Launcher : Grid
         public const double ArtWidth = CardWidth + 28, ArtHeight = ArtWidth * 530 / 800;
         private const double Inset = 26, MarkTall = 60, MarkWide = 122, Rest = 0.2;
         private readonly ScaleTransform _scale = new(), _markScale = new(), _backScale = new(), _frontScale = new();
-        private readonly TranslateTransform _lift = new(), _rise = new(), _sheenMove = new(-320, 0), _frontMove = new();
+        private readonly TranslateTransform _lift = new(), _rise = new(), _slide = new(), _sheenMove = new(-320, 0), _frontMove = new();
         private readonly Rectangle _dim;
         private readonly Border _ring;
         private readonly Canvas _mark;
@@ -1013,12 +1032,12 @@ public sealed class Launcher : Grid
             (Width, Height) = (CardWidth, CardHeight);
             Cursor = Cursors.Hand;
             RenderTransformOrigin = new Point(0.5, 0.5);
-            RenderTransform = new TransformGroup { Children = { _scale, _lift, _rise } };
+            RenderTransform = new TransformGroup { Children = { _scale, _lift, _rise, _slide } };
 
             var (r, g, b) = (look.Bright.R, look.Bright.G, look.Bright.B);
             var light = new RadialGradientBrush(Color.FromArgb(0xC0, r, g, b), Color.FromArgb(0, r, g, b));
             light.Freeze();
-            Halo = new Rectangle { Fill = light, Width = CardWidth + 260, Height = CardHeight + 240, Margin = new Thickness(-130, -120, 0, 0), Opacity = 0, IsHitTestVisible = false };
+            Halo = new Rectangle { Fill = light, Width = CardWidth + 260, Height = CardHeight + 240, Margin = new Thickness(-130, -120, 0, 0), Opacity = 0, IsHitTestVisible = false, RenderTransform = _slide };
 
             _back = Layer(_backScale);
             _front = Layer(new TransformGroup { Children = { _frontScale, _frontMove } });
@@ -1069,6 +1088,7 @@ public sealed class Launcher : Grid
             Children.Add(body);
             Children.Add(new Rectangle { Stroke = edge, StrokeThickness = 1.5, RadiusX = 22, RadiusY = 22, IsHitTestVisible = false });
             Children.Add(_ring);
+            foreach (var a in new[] { _left, _right }) Children.Add(a);
         }
 
         private static Image Layer(Transform move)
@@ -1152,6 +1172,41 @@ public sealed class Launcher : Grid
             Move(_dim, OpacityProperty, on ? 0 : Rest, 220);
             Move(_ring, OpacityProperty, on ? 1 : 0, 160);
             if (on) Move(_sheenMove, TranslateTransform.XProperty, CardWidth + 120, 900, 120, from: -320);
+        }
+
+        // ---- While it is moved ----
+
+        private readonly Border _left = Arrow("M14.5 5.5L8 12 14.5 18.5", HorizontalAlignment.Left), _right = Arrow("M9.5 5.5L16 12 9.5 18.5", HorizontalAlignment.Right);
+        /// <summary>What the order of the home page calls it.</summary>
+        public required string Id { get; init; }
+
+        private static Border Arrow(string shape, HorizontalAlignment side)
+        {
+            var mark = MenuIcons.Draw(shape, 26, Ui.OnAccent, 2.8);
+            mark.HorizontalAlignment = HorizontalAlignment.Center;
+            return new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(23), Background = Ui.Accent, Child = mark, HorizontalAlignment = side, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(-29, 0, -29, 0), Opacity = 0, IsHitTestVisible = false };
+        }
+
+        /// <summary>Picked up: larger, with arrows to the sides it can go.</summary>
+        public void Hold(bool on, bool left, bool right)
+        {
+            _ring.BorderBrush = on ? Ui.Accent : Brushes.White;
+            foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Move(_scale, p, on ? 1.16 : _on ? 1.1 : 1, 240);
+            Move(_left, OpacityProperty, on && left ? 1 : 0, 160);
+            Move(_right, OpacityProperty, on && right ? 1 : 0, 160);
+        }
+
+        /// <summary>Darker, while another one is moved.</summary>
+        public void Aside(bool on) => Move(_dim, OpacityProperty, on ? 0.5 : _on ? 0 : Rest, 220);
+
+        /// <summary>It has a new place, and glides there from where it was.</summary>
+        public void Glide(double from) => Move(_slide, TranslateTransform.XProperty, 0, 260, from: from + _slide.X);
+
+        /// <summary>So far from its place, under the pointer.</summary>
+        public void Follow(double x)
+        {
+            _slide.BeginAnimation(TranslateTransform.XProperty, null);
+            _slide.X = x;
         }
 
         public void Rise(int delay)

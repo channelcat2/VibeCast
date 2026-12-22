@@ -124,6 +124,15 @@ internal static class Dev
                     case "press": Out(w.Playback.PressTimeline(double.Parse(arg.Split(',')[0]), double.Parse(arg.Split(',')[1]))); break;
                     case "release": w.Playback.EndScrub(); break;
                     case "mouse": MouseAt(w, arg); await Task.Delay(120); break;
+                    case "capture":
+                        // capture:0.3,0.4 gives what is there the mouse, so that the steps of mouse: reach it even while another program's window lies over VibeCast.
+                        var spot = arg.Split(',').Select(double.Parse).ToArray();
+                        var over = w.PointAt(spot[0] * w.ViewSize.Width, spot[1] * w.ViewSize.Height);
+                        var dpiHere = VisualTreeHelper.GetDpi(w).DpiScaleX;
+                        var root = (UIElement)(w.Escape.Window.IsVisible ? w.Escape.Window.Content : w.Content);
+                        var on = root.InputHitTest(root.PointFromScreen(new Point(over.X * dpiHere, over.Y * dpiHere)));
+                        Out($"capture {arg} -> {on?.GetType().Name} {on?.CaptureMouse()}");
+                        break;
                     case "app": w.SwitchTo(WebApp.All.FirstOrDefault(a => a.Id == arg)); await Task.Delay(300); break;
                     case "home": w.GoHome(); await Task.Delay(300); break;
                     case "web": Out(w.Web.Describe()); break;
@@ -450,8 +459,8 @@ internal static class Dev
         var at = (nint)((p.Y << 16) | (p.X & 0xFFFF));
         // "still" is what Windows reports when something slides under a pointer that nobody moved.
         if (a[0] != "still") Pointer.Pretend = ((int)(dip.X * dpi), (int)(dip.Y * dpi));
-        foreach (var m in a[0] switch { "move" or "still" => new[] { 0x200u }, "right" => [0x204, 0x205], "double" => [0x201, 0x202, 0x203, 0x202], _ => [0x201, 0x202] })
-            PostMessageW(h, m, m switch { 0x201 or 0x203 => 1, 0x204 => 2, _ => 0 }, at);
+        foreach (var m in a[0] switch { "move" or "still" or "drag" => new[] { 0x200u }, "down" => [0x201], "up" => [0x202], "right" => [0x204, 0x205], "double" => [0x201, 0x202, 0x203, 0x202], _ => [0x201, 0x202] })
+            PostMessageW(h, m, m switch { 0x201 or 0x203 => 1, 0x204 => 2, _ => a[0] == "drag" ? 1 : 0 }, at);
     }
     private delegate bool EachWindow(nint h, nint l);
     [DllImport("user32")] private static extern bool EnumChildWindows(nint h, EachWindow each, nint l);

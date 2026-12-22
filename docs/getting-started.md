@@ -11,6 +11,14 @@ Left and Right choose an app, and OK opens it. Down leads to what you were watch
 
 Further down are the **Discover** rows: films and series that are trending, new, coming soon or most watchlisted, and more like what you watched lately. They need only your Plex sign-in. **From your Plex** suggests titles from your own library.
 
+### Arrange it
+
+![Moving an app on the home page](pictures/arrange.webp)
+
+Hold OK on an app or a title of a row. That is Menu or F1 on a keyboard, Y or △ on a controller, and a right-click with the mouse. **Move** picks up the app or the row: the arrows move it, OK puts it down, and Back returns it to where it was. **Hide** takes it off the page. An app can also be dragged with the mouse.
+
+**Arrange the home page**, in the menu, lists every app and row. Left and Right move one up and down, and OK shows or hides it. The last line puts everything back as it was at first. The line of apps in the menu follows the same order. Plugins you add later come after the other apps.
+
 To come home from anywhere, choose the VibeCast mark at the top of the menu, press Home on a Chromecast remote or Ctrl+0 on a keyboard, or keep pressing Back or Esc.
 
 ## Search
