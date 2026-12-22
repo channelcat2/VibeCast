@@ -209,10 +209,10 @@
   function filmLoaded() { if (!fresh(+localStorage.getItem(filming))) { if (fresh(keptList()?.when)) filmOpens(); else localStorage.removeItem(filming); } }
   /** Now and then during a film, however long it is. Not after the page has slept for long: then new recommendations are welcome. */
   function filmGoesOn() { const when = +localStorage.getItem(filming); if (fresh(when) && Date.now() - when > 20000) filmOpens(); }
-  /** The list to go back to after a film, once. Null when the page was loaded for another reason, or for somebody else. */
-  function listAfterFilm(who) {
+  /** The list to go back to after a film, once. A film's page only looks, because Back may load one more page. Null when the page was loaded for another reason, or for somebody else. */
+  function listAfterFilm(who, film = false) {
     const back = fresh(+localStorage.getItem(filming)), list = back ? keptList() : null;
-    localStorage.removeItem(filming);
+    if (!film) localStorage.removeItem(filming);
     return list?.who === who && list.screens?.length ? list : null;
   }
 
@@ -1066,7 +1066,7 @@
       home = location.pathname === '/' && window.ytInitialData ? read(window.ytInitialData) : null;
       let words = '';
       try { words = sessionStorage.getItem(spoken) || ''; sessionStorage.removeItem(spoken); } catch { /* Starts at home. */ }
-      const list = listAfterFilm(person());
+      const list = listAfterFilm(person(), isFilm(location.pathname));
       if (words) { query = input.value = words; show('search'); }
       else if (list) for (const old of list.screens) {
         query = input.value = old.query || '';

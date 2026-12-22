@@ -67,6 +67,7 @@ public class YouTubeFeedTests
     [InlineData("keep()", "me", false)] // Loaded anew without a film: new recommendations.
     [InlineData("keep(); filmOpens()", "somebody else", false)]
     [InlineData("keep(); filmOpens(); listAfterFilm('me')", "me", false)] // Only once.
+    [InlineData("keep(); filmLoaded(); listAfterFilm('me', true)", "me", true)] // The film's page looked at it first.
     public void AFilmLeadsBackToTheListItCameFrom(string steps, string who, bool kept)
     {
         const string before = "let now = 1e12; Date.now = () => now; const pass = m => now += m * 60000, store = {}; const localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = String(v), removeItem: k => delete store[k] };\n";
@@ -116,7 +117,7 @@ public class YouTubeFeedTests
     {
         var js = Source("youtube.js");
         // Not a first dozen with the rest cut off: the row is the feed, with its next page.
-        Assert.Contains("addRow('Recommended', () => start);", js);
+        Assert.Contains("addRow('Recommended', async () => start || page('/'));", js);
         Assert.DoesNotContain("f.items.slice(0, 12)", js);
         // Rows of search results go on through search, not through the site's pages.
         Assert.Contains("r.via === 'search' ? await ask({ continuation })", js);
