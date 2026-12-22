@@ -31,7 +31,7 @@ JOBS = {
     "play": ({}, [], {}, FILM + "wait:1500;Down;wait:900;shot:playing.png;about;wait:900;shot:description.png"),
     "remotes": ({}, [], {}, "wait:3000;section:Remotes;wait:900;shot:remotes.png"),
     "plugins": ({}, [], {}, "wait:3000;section:Plugins;wait:4000;shot:plugins.png"),
-    "filters": ({}, ["filters"], {}, FILM + "wait:6500;filter:crt,trinitron;wait:900;shot:f-crt.png;filter:vhs;wait:900;shot:f-vhs.png;filter:mono;wait:900;shot:f-mono.png;filter:grain;wait:900;shot:f-grain.png;filter:evening;wait:800;shot:f-evening.png"),
+    "filters": ({}, ["filters"], {}, FILM + "wait:6500;filter:crt,trinitron;wait:900;shot:f-crt.png;filter:vhs;wait:900;shot:f-vhs.png;filter:mono;wait:900;shot:f-mono.png;filter:grain;wait:900;shot:f-grain.png;filter:radiance,brilliant;wait:800;shot:f-radiance.png"),
     "games": ({}, ["filters", "retro"], GAMES, "wait:3000;plugin:open,retro;wait:9000;Down;wait:2500;Right;Right;wait:2500;shot:games.png;PlayPause;wait:7000;shot:game.png;Escape;wait:1000;shot:game-menu.png"),
     "room": ({}, ["filters", "retro"], GAMES, "wait:3000;plugin:open,retro;wait:11500;Right;Right;wait:1500;Select;wait:2900;shot:room.png"),
 }
@@ -86,7 +86,7 @@ def shot(png):
 
 def strips(data):
     """One picture of the film, with a filter on each fifth of it."""
-    names = ["crt", "vhs", "mono", "grain", "evening"]
+    names = ["crt", "vhs", "mono", "grain", "radiance"]
     whole = Image.new("RGB", (1920, 1080))
     for i, n in enumerate(names):
         left = 1920 * i // len(names)
