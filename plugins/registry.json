@@ -25,6 +25,18 @@
       "id": "filters",
       "versions": [
         {
+          "version": "1.2.1",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.2.1/filters-1.2.1.zip",
+          "sha256": "828cb9cd4d98f94d1cb3b8ff85bfa9775fbd3f81c9ed4cbc1c6c2fb17b667376",
+          "size": 516167,
+          "requires": {},
+          "changes": [
+            "Megatron monitor is no longer blown out: its phosphors stay apart in white, with HDR and without",
+            "New setting for the picture tube: Keep phosphors apart in white"
+          ]
+        },
+        {
           "version": "1.2.0",
           "api": 1,
           "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.2.0/filters-1.2.0.zip",

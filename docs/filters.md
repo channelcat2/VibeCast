@@ -36,7 +36,7 @@ Choose a preset, change what you like under **Adjust**, then choose **Save as a 
 
 - The picture tube looks best on a 4K screen, where each phosphor gets pixels of its own.
 - **Vivid television** has richer, brighter colours than **Living room television**, and its phosphors swell the brighter they are, also in HDR. With **Colour strength** and **Phosphors grow with light** you can set both yourself.
-- The preset **Megatron monitor** is made for bright HDR screens. Its phosphors shine at full strength, with nothing lit between them.
+- The preset **Megatron monitor** is made for bright HDR screens. Its phosphors shine at full strength, with nothing lit between them. Without HDR it is darker, so that white does not fill the gaps.
 - LG's OLED televisions have the colours in each pixel in another order than most screens. If yours is one, choose **Red, white, blue, green** under **Settings > Plugins > Video filters**.
 - On curved glass the phosphors stay straight, so that bright scenes show no curved lines. **Phosphors bend with the glass** bends them too, as on a real tube.
 - Filters work on Plex films and games. The streaming services draw their own picture, so they can't be filtered.
