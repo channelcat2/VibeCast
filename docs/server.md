@@ -35,10 +35,12 @@ A server can hold the games for [Retro games](retro-games.md). They are then in 
 
 This and what follows needs version 1.22 or newer of the app Retro games.
 
-**Settings > Plugins > Retro games > Games from the VibeCast server > Add games to the server** shows which of the games on your PC the server does not have. Copy everything at once, or choose consoles or single games first. **Another folder or drive** takes them from elsewhere, such as a USB drive, and files and folders can be dropped on the page with the mouse.
+**Settings > Plugins > Retro games > Games from the VibeCast server > Add games to the server** shows which of the games on your PC the server does not have. Copy everything at once, or choose first: Right on a console takes all of its games, and OK shows them one by one. The line **Copy what you chose** adds up their size and says about how long they will take. **Another folder or drive** takes them from elsewhere, such as a USB drive, and files and folders can be dropped on the page with the mouse.
 
 - Games of several discs or tracks are copied whole. Yours stay where they are.
-- When the connection breaks, it goes on by itself where it was. Even after you closed VibeCast, choosing the same games again only copies what is missing.
+- A page shows how far it is, the game it is at, the speed and the time that is left, with **Pause** and **Stop**. You can leave it: copying goes on in the background, and slows down while a film, an app or a game is on.
+- **Copying games** in VibeCast's menu says how far it is, wherever you are. When all is done, or something went wrong, a small note says so, and the page lists what was left out and why.
+- When the connection breaks or VibeCast is closed, it goes on by itself where it was.
 - Members and admins can do this, unless an admin turned it off for members.
 
 You can also put games into the folder `data/games` of the server yourself, for example over a network share of your NAS, which is the fastest way for very many. It looks there every minute, and what is new, changed or gone there is so for everybody.
