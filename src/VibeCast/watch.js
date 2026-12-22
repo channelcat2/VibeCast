@@ -146,8 +146,10 @@
     /* At the end YouTube slides the film up out of sight to bring up its own grid of videos, hidden above. The film stays, beside the panel. */
     ${own}:is(.ended-mode, .ytp-fullscreen-grid-active) .html5-main-video { top: 50vh !important; translate: 0 -50% }
     ${own} :is(.html5-video-container, .ytp-caption-window-container) { transform-origin: 0 0 !important; transition: transform .35s cubic-bezier(.2, .8, .2, 1) !important }
-    html[vibecast-watch="bar"] #movie_player:not(.ad-showing) .ytp-caption-window-container { transform: translateY(-240px) !important }
-    html[vibecast-watch="bar"][vibecast-deep] #movie_player:not(.ad-showing) .ytp-caption-window-container { transform: translateY(-560px) !important }
+    /* Moving the subtitles makes them one layer, which needs its own place above the film. YouTube places them by the width of the whole player, so on a wider screen they get the 16:9 middle. */
+    ${own} .ytp-caption-window-container { --in: max(0px, 50vw - 88.8889vh); z-index: 41 !important; left: var(--in) !important; width: calc(100vw - 2 * var(--in)) !important; transform-origin: calc(-1 * var(--in)) 0 !important }
+    html[vibecast-watch="bar"] #movie_player:not(.ad-showing) .ytp-caption-window-container { transform: translateY(-290px) !important }
+    html[vibecast-watch="bar"][vibecast-deep] #movie_player:not(.ad-showing) .ytp-caption-window-container { transform: translateY(-620px) !important }
     html[vibecast-watch="panel"] #movie_player:not(.ad-showing) :is(.html5-video-container, .ytp-caption-window-container) { transform: var(--vibecast-film) !important }
   `);
   document.adoptedStyleSheets.push(below);
