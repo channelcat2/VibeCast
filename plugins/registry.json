@@ -93,6 +93,23 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.22.0",
+          "api": 9,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.22.0/retro-1.22.0.zip",
+          "sha256": "f9ed415e59a16a3c945474a60fc556818f44ad3505d29bd2bde71521b308af56",
+          "size": 88613693,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Add games to a VibeCast server from your PC or any drive. Choose single games or whole consoles, and see their size and how long it will take.",
+            "Copying goes on in the background while you watch or play, and after a restart. A page shows its progress with Pause and Stop, and a note says when it is done.",
+            "Admins manage the games on the server: rename, replace or remove them. For a week, removed games can be brought back.",
+            "System files, such as the BIOS of a console, can come from the server too.",
+            "In a party, a shared game does not get the buttons with which you choose an emoji."
+          ]
+        },
+        {
           "version": "1.21.2",
           "api": 8,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.21.2/retro-1.21.2.zip",
