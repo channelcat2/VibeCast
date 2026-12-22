@@ -1172,6 +1172,20 @@ function vibecastScreen(service) {
       keep({ trail: [], now: { screen: 'search', arg: { query } } });
       return 'home';
     },
+    /** For watching together: the film that is on and where it is, in milliseconds, or null without one. */
+    now() {
+      const v = service.film();
+      if (!v || open || service.isHome(location.pathname)) return null;
+      const length = timeline?.length();
+      return { url: location.href, title: service.about?.()?.title || '', at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
+        paused: !!isPaused(), busy: v.readyState < 3 || v.seeking || !!service.holding?.(), ended: v.ended, seek: canSeek() };
+    },
+    put(paused, ms) {
+      if (canSeek() && Math.abs(seeker.at() * 1000 - ms) > 250) seeker.to(ms / 1000);
+      if (!!isPaused() !== paused) togglePlay();
+    },
+    /** What is highlighted on this screen, to put it into a queue. */
+    chosen() { const o = open && !busy && screen !== 'search' ? item() : null; return o?.url ? { url: new URL(o.url, location.href).href, title: o.title || '', image: o.image } : null; },
     describe: () => JSON.stringify({ open, covering, busy, late: late.classList.contains('in') ? late.innerText : '', screen, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },
       account: account.inside && account.shown().map(m => (m.person?.on ? '*' : '') + m.name),
       mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),

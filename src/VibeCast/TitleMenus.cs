@@ -36,6 +36,7 @@ public static class TitleMenus
                         yield return new("Audio", () => { }) { Icon = MenuIcons.Sound, Value = () => Short(c.CurrentAudio?.Label), Sub = () => AudioItems(shell, c, changed), Help = kept };
                 }
             }
+            foreach (var together in shell.Together.For(item.GuidUri is null ? full : item)) yield return together;
             if (item.Type == "episode" && item.GrandparentRatingKey is { } show)
                 yield return new("All episodes", () => shell.Open(new ShowScreen(shell, show, item.GrandparentTitle ?? "", item.ParentIndex)), Then.Leave) { Icon = MenuIcons.Episodes };
             else if (item.Type != "episode")

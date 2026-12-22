@@ -278,6 +278,7 @@ internal static class Dev
                     case "volkey": w.VolumeKeys.OnMessage(0x312, Convert.ToInt32(arg, 16), 0); await Task.Delay(100); break; // volkey:5601 is up, 5602 down, 5603 mute.
                     case "text": w.Home.Sheet?.OnText(arg); break;
                     case "link": Out(w.Link.Describe()); break;
+                    case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;
                     case "invite": File.WriteAllText(Path.Combine(Settings.Folder, "code.txt"), (await w.Link.Client!.Invite()).Code); break;
                     case "remotes": w.ShowSettings("Remotes"); await Task.Delay(500); break;
                     case "rc" or "rcw": // A press of the remote, such as rc:Up or rc:Ok,700. With rcw Windows knows the button too.
@@ -537,7 +538,7 @@ internal static class Dev
 
     private static void Shot(MainWindow w, string file)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())

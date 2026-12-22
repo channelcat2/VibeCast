@@ -744,6 +744,31 @@ public sealed class WebHost : Grid
         }
     }
 
+    /// <summary>A film of a service, as its page tells it. What it says is only a claim, because any script on that page could have said it.</summary>
+    /// <param name="Fixed">It can't be moved from here, such as something live.</param>
+    internal sealed record Film(string App, string? Key, string Title, string? Picture, PlayerNow Player, long Length, bool Ended, bool Fixed);
+
+    /// <summary>The film that is on, or with <paramref name="chosen"/> the one that is highlighted. Null without one.</summary>
+    internal async Task<Film?> FilmNow(bool chosen = false)
+    {
+        if (App is not { } app || Core is not { } core) return null;
+        try
+        {
+            var said = await core.ExecuteScriptAsync($"window.__vibecastTv?.{(chosen ? "chosen" : "now")}?.() ?? null");
+            if (App != app || JsonSerializer.Deserialize<JsonElement>(said) is not { ValueKind: JsonValueKind.Object } o) return null;
+            return new(app.Id, PartyPlaces.Key(app.Id, Text("url")), Text("title") is { Length: > 0 } t ? t[..Math.Min(t.Length, 200)] : app.Name, Text("image") is { } i && i.StartsWith("https://", StringComparison.Ordinal) ? i : null,
+                new(true, Flag("paused"), Number("at"), Flag("busy")), Number("length"), Flag("ended"), !Flag("seek"));
+
+            string? Text(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            bool Flag(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+            long Number(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? Math.Max(0, n) : 0;
+        }
+        catch (Exception e) when (e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException) { return null; }
+    }
+
+    /// <summary>Brings the film to this place, running or paused.</summary>
+    internal void Put(bool paused, long at) => Run(FormattableString.Invariant($"window.__vibecastTv?.put?.({(paused ? "true" : "false")}, {at})"));
+
     /// <summary>Esc: out of the field somebody types in, or else back.</summary>
     public void OnEscape() => Run("window.__vibecast ? window.__vibecast.escape() : history.back()");
 

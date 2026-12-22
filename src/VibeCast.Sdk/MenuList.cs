@@ -49,6 +49,7 @@ public sealed record MenuItem(string Label, Action Do, Then Then = Then.Close, b
 public static class MenuIcons
 {
     public const string
+        People = "M9 5A3.5 3.5 0 1 0 9 12A3.5 3.5 0 1 0 9 5M2.5 20C2.5 16.5 5.5 15 9 15S15.5 16.5 15.5 20M16 5.3A3.4 3.4 0 0 1 16 11.7M18 15.3C20.3 16 21.5 17.500 21.5 20",
         Person = "M12 4A4 4 0 1 0 12 12A4 4 0 1 0 12 4M4 21C4 17 8 15 12 15S20 17 20 21",
         Play = "M7 4.5L19 12 7 19.5Z", Pause = "M8 5V19M16 5V19", Stop = "M6 6H18V18H6Z", Restart = "M4 5V10H9M4.5 10A8 8 0 1 1 4.1 14",
         Subtitles = "M3 5H21V19H3ZM7 12H11M14 12H17M7 15.5H14M17 15.5H17.01", Sound = "M4 9.5V14.5H8L13 19V5L8 9.5ZM16.5 9A4.2 4.2 0 0 1 16.5 15M19 6.5A8 8 0 0 1 19 17.5",

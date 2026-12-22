@@ -149,6 +149,14 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
     public async Task<List<PlexItem>> FindByGuidAsync(string guid, CancellationToken ct = default) =>
         (await Get($"/library/all?guid={E(guid)}", ct).ConfigureAwait(false)).Metadata?.Where(i => i.Type is "movie" or "show").ToList() ?? [];
 
+    /// <summary>The film or episode that a party calls by this name, or null when this server doesn't have it.</summary>
+    public async Task<PlexItem?> FindForPartyAsync(string guid, CancellationToken ct = default)
+    {
+        var episode = guid.StartsWith("plex://episode/", StringComparison.Ordinal);
+        var found = (await Get($"/library/all?type={(episode ? 4 : 1)}&guid={E(guid)}", ct).ConfigureAwait(false)).Metadata?.FirstOrDefault(i => i.IsPlayable && i.GuidUri == guid);
+        return found is null ? null : await GetItemAsync(found.RatingKey, ct).ConfigureAwait(false) ?? found;
+    }
+
     /// <summary>Films and series like this one, as the server sees it.</summary>
     public async Task<List<PlexItem>> GetRelatedAsync(string ratingKey, CancellationToken ct = default) =>
         (await Get($"/library/metadata/{E(ratingKey)}/related?count=20&excludeFields=summary", ct).ConfigureAwait(false)).Hub?

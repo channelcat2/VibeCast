@@ -56,6 +56,8 @@ public interface IShell
     PluginManager Plugins { get; }
     /// <summary>The VibeCast server, and everything that is only there with one.</summary>
     ServerLink Link { get; }
+    /// <summary>Watching together with others on that server.</summary>
+    Together Together { get; }
     /// <summary>The plugin that downloads titles, or null when there is none or it is not connected.</summary>
     IDownloadSource? Downloads { get; }
     /// <summary>Plex's catalog online, for Discover.</summary>

@@ -383,6 +383,10 @@ public sealed class Playback
     /// <summary>VLC's clock starts a moment before the first picture is drawn.</summary>
     internal const int FirstPictureMs = 180;
 
+    /// <summary>Whether the next episode may start by itself. A party with a queue goes on with that instead.</summary>
+    public Func<bool>? MayGoOn { get; set; }
+    private bool GoesOn => _settings.AutoplayNext && MayGoOn?.Invoke() != false;
+
     private async Task OnEnd()
     {
         var item = _item!;
@@ -394,7 +398,7 @@ public sealed class Playback
         catch (Exception e) when (Errors.IsNetwork(e)) { }
         if (run != _run) return;
         PlexItem? next = null;
-        if (_settings.AutoplayNext && !_stay) next = _next ?? await Neighbour(item, 1);
+        if (GoesOn && !_stay) next = _next ?? await Neighbour(item, 1);
         if (run != _run) return;
         if (next is null) { await Finish(null); return; }
         if (Player is { } p) await Task.Run(p.Stop);
@@ -565,7 +569,7 @@ public sealed class Playback
         if (!_started || !_pictured) return;
         var at = Position;
         // Before the next one starts by itself, it says so and counts down. Back keeps it from starting.
-        if (_next is not null && _settings.AutoplayNext && Length > 3 * TailMs / 2) _tail ??= new PlexMarker { Type = "credits", StartTimeOffset = Length - TailMs, EndTimeOffset = Length };
+        if (_next is not null && GoesOn && Length > 3 * TailMs / 2) _tail ??= new PlexMarker { Type = "credits", StartTimeOffset = Length - TailMs, EndTimeOffset = Length };
         var tail = _tail is not null && at >= _tail.StartTimeOffset ? _tail : null;
         var m = tail ?? _item?.Marker?.FirstOrDefault(x => at >= x.StartTimeOffset && at < x.EndTimeOffset - 1500 && (x.Type == "intro" || (x.Type == "credits" && _next is not null)));
         if (m != _marker)
@@ -673,6 +677,17 @@ public sealed class Playback
         _paused = paused;
         Player?.SetPause(paused);
         ShowBar();
+    }
+
+    /// <summary>How it is, for watching together.</summary>
+    public PlayerNow Now => new(_started && _pictured, _paused, Position, _buffering && !_paused || _dragging || _seekTarget is not null);
+
+    /// <summary>Brings the film to this place, running or paused.</summary>
+    public void Put(bool paused, long at)
+    {
+        if (!_started) return;
+        if (Math.Abs(Position - at) > 250) { _seekTarget = Math.Clamp(at, 0, Math.Max(0, Length - 3000)); ApplySeek(); }
+        SetPaused(paused);
     }
 
     /// <summary>A click on the picture.</summary>

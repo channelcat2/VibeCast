@@ -997,6 +997,7 @@
   }
   Object.defineProperty(window, '__vibecastWatch', { value: Object.freeze({
     follow,
+    chosen: () => mode === 'bar' && deep ? picks[pickNext]?.n : null,
     describe: () => JSON.stringify({ active: active(), mode, deep, pickNext, picks: picks.length, recommended: picks[pickNext]?.n.title, button: shown()[pick]?.id, tab, over: !!over, chosen, items: items.length, scroll: Math.round(scroll), text: items[chosen]?.e.innerText.slice(0, 160), subtitles: subtitled(), liked: rated('like'), disliked: rated('dislike'), toast: toast.classList.contains('in') ? toast.textContent : '', track: trackName(captions('track')), tracks: tracks().length, goal, at: player()?.getProgressState?.().current, paused: film()?.paused, chapter: part.textContent, title: name.textContent, soon: !!soon }),
   }) });
   if (document.documentElement) follow();
