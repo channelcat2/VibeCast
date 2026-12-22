@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.74
 - Sound modes for Plex films: Cinema, Concert, Game, Big hall and Every speaker fill your surround speakers. Off at first
 - Clearer voices and Night: speech stands out, and loud scenes come down to the level of quiet ones. With a mode or alone
 - Sound mode in the film's menu: “Try them while it plays” goes through them with Left and Right
