@@ -539,6 +539,19 @@
       "id": "xbox",
       "versions": [
         {
+          "version": "1.1.0",
+          "api": 10,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.1.0/xbox-1.1.0.zip",
+          "sha256": "f4ec43a098df4ec95451645d52fa40a44ac6dfa48fa19af2c7e4a03c4e48ee0c",
+          "size": 158875,
+          "requires": {},
+          "changes": [
+            "A game starts and ends with nothing of the desktop showing",
+            "Install games of Game Pass and games you own from VibeCast, where Windows allows it",
+            "Pause, go on, update and uninstall"
+          ]
+        },
+        {
           "version": "1.0.2",
           "api": 4,
           "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.0.2/xbox-1.0.2.zip",
@@ -582,6 +595,19 @@
     {
       "id": "steam",
       "versions": [
+        {
+          "version": "1.1.0",
+          "api": 10,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-steam/releases/download/v1.1.0/steam-1.1.0.zip",
+          "sha256": "1a66bd9d0a911770b8517cbb56bcd043dbc7df3d3637d39ed95e43b9088e1276",
+          "size": 193757,
+          "requires": {},
+          "changes": [
+            "A game starts and ends with nothing of Steam showing",
+            "Says what Steam is doing: updates, downloads, saved games in the cloud, and why a game did not start",
+            "Update and repair games from VibeCast, and start Steam by itself when it is off"
+          ]
+        },
         {
           "version": "1.0.1",
           "api": 4,
