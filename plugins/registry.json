@@ -82,6 +82,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.19.0",
+          "api": 8,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.19.0/retro-1.19.0.zip",
+          "sha256": "79b7fa958378e6dcd4b6e94b57f3d9de366c26eaa7539c576363737dca9ef5c5",
+          "size": 87449954,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "PlayStation 2, GameCube, Xbox and PlayStation 3 stand in the game room, each with its own way to take a disc",
+            "A GameCube game that was started again no longer comes back with a purple picture",
+            "Long messages in the game room are no longer cut off"
+          ]
+        },
+        {
           "version": "1.18.0",
           "api": 8,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.18.0/retro-1.18.0.zip",
