@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.87
 - Plex: subtitles from a file of their own, such as those Plex downloads, show from the start when they are chosen
 - Plex: with several subtitle files, the one you choose is the one you get
 
