@@ -93,6 +93,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.28.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.28.0/retro-1.28.0.zip",
+          "sha256": "0bbb95adf9a92c15416107520a76259519359d23cef867ff29045e0ccf3dcb2b",
+          "size": 89736862,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Parties: the host can switch retro games from streaming to netplay, where every PC runs the game and only the buttons are sent",
+            "Netplay: whoever does not have the game, or whose PC is too slow, gets it streamed as before, and the menu says why"
+          ]
+        },
+        {
           "version": "1.27.1",
           "api": 12,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.27.1/retro-1.27.1.zip",
