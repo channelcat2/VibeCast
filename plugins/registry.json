@@ -57,6 +57,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.7.0",
+          "api": 3,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.7.0/retro-1.7.0.zip",
+          "sha256": "e513f22e3fef72faf524efd6cd8a4a4f7e897d18d9ecf70d2f9cc2293047111b",
+          "size": 11942241,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Game room: the Nintendo 64 and the PlayStation are there too. The cartridge goes into the top of the one, and the other opens its lid for the disc."
+          ]
+        },
+        {
           "version": "1.6.0",
           "api": 3,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.6.0/retro-1.6.0.zip",
