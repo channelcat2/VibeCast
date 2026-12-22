@@ -5,7 +5,7 @@ using VibeCast.Core;
 namespace VibeCast.Server;
 
 /// <summary>Every VibeCast that is connected right now, and what each is told as it happens.</summary>
-internal sealed class Hub(Store store, string title, Func<string?> outside)
+internal sealed class Hub(Store store, Parties parties, string title, Func<string?> outside)
 {
     private sealed class Line(string device, LiveSocket socket, CancellationTokenSource stop)
     {
@@ -21,13 +21,17 @@ internal sealed class Hub(Store store, string title, Func<string?> outside)
     private readonly ConcurrentDictionary<string, Line> _lines = []; // By device. A new connection of the same one takes over.
 
     /// <summary>Nobody would notice if the server were away for a few seconds.</summary>
-    public bool Quiet => true;
+    public bool Quiet => !parties.Any;
+
+    public bool Online(string person) => _lines.Keys.Any(d => store.Device(d)?.Person == person);
 
     public ServerState State(string device)
     {
         var here = _lines.Values.Select(l => (store.Device(l.Device)?.Person, l.Doing)).Where(l => l.Person is not null).ToLookup(l => l.Person!, l => l.Doing);
-        return new(title, device, store.Device(device)?.Person,
-            [.. store.People.Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Owner = p.Owner, Online = here.Contains(p.Id), Doing = here[p.Id].FirstOrDefault(d => d is not null) })]) { Outside = outside() };
+        var me = store.Device(device)?.Person;
+        var (party, calls) = parties.For(me);
+        return new(title, device, me,
+            [.. store.People.Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Owner = p.Owner, Online = here.Contains(p.Id), Doing = here[p.Id].FirstOrDefault(d => d is not null) })]) { Outside = outside(), Party = party, Calls = calls, Clock = Parties.Clock };
     }
 
     /// <summary>Tells everybody how things are now.</summary>
@@ -79,7 +83,7 @@ internal sealed class Hub(Store store, string title, Func<string?> outside)
     {
         switch (message.Kind)
         {
-            case "ping": Say(from, new Live("pong")); break;
+            case "ping": Say(from, new Live("pong") { Text = $"{message.Text}/{Parties.Clock}" }); break;
             case "doing" when ServerText.Clean(message.Text, 80) is var doing && doing != from.Doing: from.Doing = doing; Tell(); break;
         }
     }

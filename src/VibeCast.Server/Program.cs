@@ -32,7 +32,8 @@ var store = new Store(data);
 Hub? hub = null;
 var outside = new Outside(Env("ADDRESS"), port, () => hub?.Tell());
 var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)), data, anywhere, outside.Look);
-hub = new Hub(store, title, () => anywhere ? outside.Text : null);
+var parties = new Parties(data);
+hub = new Hub(store, parties, title, () => anywhere ? outside.Text : null);
 var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => hub.All(new Live("games")));
 var saves = new Saves(data);
 
@@ -80,6 +81,8 @@ app.MapDelete("/v1/people/{id}", (HttpContext c, string id) =>
     if (store.People.FirstOrDefault(p => p.Id == store.Device(Me(c))?.Person) is not { Owner: true } me) return No(403, "Only the owner of the server removes people.");
     if (me.Id == id) return No(409, "The owner can't be removed.");
     foreach (var gone in store.Remove(id)) hub.Drop(gone);
+    parties.Forget(id);
+    parties.Look(hub.Online, Known, DateTime.UtcNow);
     return Done(c);
 });
 app.MapDelete("/v1/device", (HttpContext c) =>
@@ -125,6 +128,18 @@ app.MapDelete("/v1/saves/{set}/{game}/{name}", async (HttpContext c, string set,
     Saved(c, set, game);
     return Results.Json(new { });
 });
+
+bool Known(string person) => store.People.Any(p => p.Id == person);
+app.MapPost("/v1/party", (HttpContext c, PartyAsk ask) => store.Device(Me(c))?.Person is not { } me ? No(403, nobody) : parties.Do(me, ask, Known) is { } wrong ? No(wrong.Status, wrong.Why) : Done(c));
+app.MapGet("/v1/messages", (HttpContext c, string? with) => store.Device(Me(c))?.Person is not { } me ? No(403, nobody) : Results.Json(parties.Read(me, with)));
+app.MapPost("/v1/messages", (HttpContext c, MessageAsk ask) =>
+{
+    if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
+    if (parties.Say(me, ask, Known) is not { } said) return No(400, "That message can't be sent.");
+    var told = new Live("message") { Data = System.Text.Json.JsonSerializer.SerializeToElement(said.Message, ServerClient.Json) };
+    foreach (var person in said.For) hub.To(person, told);
+    return Results.Json(said.Message);
+});
 app.Map("/v1/live", async (HttpContext c) =>
 {
     if (!c.WebSockets.IsWebSocketRequest) { c.Response.StatusCode = 400; return; }
@@ -137,6 +152,12 @@ Console.WriteLine($"{title} {Updater.Now.ToString(3)} is ready on port {port}{(s
 if (anywhere) _ = outside.Run(app.Lifetime.ApplicationStopping);
 if (await door.First() is { } first) Console.WriteLine($"Nobody owns this server yet. The invitation of its owner, also in owner-invite.txt: {ServerInvite.Show(first)}");
 _ = games.Run(app.Lifetime.ApplicationStopping);
+_ = Task.Run(async () =>
+{
+    using var every = new PeriodicTimer(TimeSpan.FromSeconds(10));
+    try { while (await every.WaitForNextTickAsync(app.Lifetime.ApplicationStopping)) if (parties.Look(hub.Online, Known, DateTime.UtcNow)) hub.Tell(); }
+    catch (OperationCanceledException) { }
+});
 if (Env("UPDATE") is { } folder)
     _ = new Updater(folder, "https://api.github.com/repos/channelcat2/VibeCast/releases/latest", () => hub.Quiet, app.Lifetime.StopApplication).Run(app.Lifetime.ApplicationStopping);
 await app.WaitForShutdownAsync();

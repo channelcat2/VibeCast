@@ -1,0 +1,209 @@
+using System.Text.Json;
+using VibeCast.Core;
+
+namespace VibeCast.Server;
+
+/// <summary>The parties there are right now, and what people write to each other. A party ends when nobody is left in it, and its messages with it.</summary>
+internal sealed class Parties
+{
+    public const int MostItems = 100, MostText = 500, MostKept = 200;
+    /// <summary>How long somebody may be away before the party goes on without them.</summary>
+    private static readonly TimeSpan Away = TimeSpan.FromMinutes(2);
+
+    private sealed class Room(string host)
+    {
+        public string Id { get; } = Store.NewId();
+        public string Host { get; set; } = host;
+        public List<string> Members { get; } = [host];
+        public Dictionary<string, string> Invited { get; } = []; // Who, and by whom.
+        public List<PartyItem> Queue { get; } = [];
+        public PartyPlay? Now { get; set; }
+        public bool Open { get; set; } = true;
+        public List<Message> Said { get; } = [];
+        public Dictionary<string, DateTime> Gone { get; } = [];
+        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open);
+    }
+
+    private readonly Lock _gate = new();
+    private readonly List<Room> _rooms = [];
+    private readonly List<Message> _letters;
+    private readonly string _file;
+
+    public Parties(string data)
+    {
+        _file = Path.Combine(data, "messages.json");
+        try { _letters = File.Exists(_file) ? JsonSerializer.Deserialize<List<Message>>(File.ReadAllBytes(_file)) ?? [] : []; }
+        catch (JsonException) { File.Move(_file, _file + ".bad", true); _letters = []; }
+    }
+
+    public static long Clock => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    public bool Any { get { lock (_gate) return _rooms.Count > 0; } }
+
+    private Room? Of(string person) => _rooms.Find(r => r.Members.Contains(person));
+    public (Party? Mine, List<PartyCall> Calls) For(string? person)
+    {
+        if (person is null) return (null, []);
+        lock (_gate) return (Of(person)?.Show(), [.. _rooms.Where(r => r.Invited.ContainsKey(person)).Select(r => new PartyCall(r.Id, r.Invited[person]))]);
+    }
+
+    /// <summary>Says what is wrong, or null when it is done.</summary>
+    public (int Status, string Why)? Do(string me, PartyAsk ask, Func<string, bool> known)
+    {
+        lock (_gate)
+        {
+            var room = Of(me);
+            if (ask.Do == PartyDo.Join)
+            {
+                if (_rooms.Find(r => r.Id == ask.Id) is not { } to || !to.Invited.Remove(me)) return (404, "This party is over, or the invitation was taken back.");
+                if (room is not null) Out(room, me);
+                to.Members.Add(me);
+                return null;
+            }
+            if (ask.Do == PartyDo.Decline) { _rooms.Find(r => r.Id == ask.Id)?.Invited.Remove(me); return null; }
+            // Whoever invites somebody or puts something on has a party from then on.
+            if (room is null && ask.Do is PartyDo.Invite or PartyDo.Add or PartyDo.Play)
+            {
+                if (ask.Do == PartyDo.Invite ? ask.Id is not { } who || who == me || !known(who) : Good(ask.Item, me) is null) return (400, "That does not work.");
+                _rooms.Add(room = new(me));
+            }
+            if (room is null) return (409, "You are in no party.");
+            var host = room.Host == me;
+            const string only = "Only the host of the party can do that.";
+            switch (ask.Do)
+            {
+                case PartyDo.Invite:
+                    if (ask.Id is not { } guest || !known(guest)) return (404, "That person is not on the server any more.");
+                    if (!room.Members.Contains(guest)) room.Invited[guest] = me;
+                    return null;
+                case PartyDo.Leave: Out(room, me); return null;
+                case PartyDo.Remove:
+                    if (!host) return (403, only);
+                    if (ask.Id is { } gone && gone != me) { room.Invited.Remove(gone); if (room.Members.Contains(gone)) Out(room, gone); }
+                    return null;
+                case PartyDo.Host:
+                    if (!host) return (403, only);
+                    if (ask.Id is not { } next || !room.Members.Contains(next)) return (404, "They are not in the party any more.");
+                    room.Host = next;
+                    return null;
+                case PartyDo.Open:
+                    if (!host) return (403, only);
+                    room.Open = ask.On;
+                    return null;
+                case PartyDo.Add:
+                    if (Good(ask.Item, me) is not { } item) return (400, "That can't be watched together.");
+                    if (room.Queue.Count >= MostItems) return (409, "The queue is full.");
+                    room.Queue.Add(item);
+                    return null;
+                case PartyDo.Drop:
+                    if (room.Queue.Find(i => i.Id == ask.Id) is not { } old) return null;
+                    if (!host && old.By != me) return (403, "Only the host and whoever added it can take it out.");
+                    room.Queue.Remove(old);
+                    return null;
+                case PartyDo.First:
+                    if (!host) return (403, only);
+                    if (room.Queue.Find(i => i.Id == ask.Id) is { } up) { room.Queue.Remove(up); room.Queue.Insert(0, up); }
+                    return null;
+                case PartyDo.Play:
+                    if (!host) return (403, only);
+                    var from = room.Queue.Find(i => i.Id == ask.Id);
+                    if ((from ?? Good(ask.Item, me)) is not { } play) return (404, "It is not in the queue any more.");
+                    if (from is not null) room.Queue.Remove(from);
+                    Put(room, play, ask.At);
+                    return null;
+                case PartyDo.Sync:
+                    // About something that is no longer on, so it is late.
+                    if (room.Now is not { } now || now.Item.Id != ask.Id) return null;
+                    if (!host && !room.Open) return (403, only);
+                    room.Now = now with { Paused = ask.On, At = Math.Max(0, ask.At), Since = Clock };
+                    return null;
+                case PartyDo.Next:
+                    // Everybody's film ends at about the same time. The first who says so moves on, and the others name one that is over.
+                    if (room.Now is not { } over || over.Item.Id != ask.Id) return null;
+                    if (!host && !room.Open && !ask.On) return (403, only);
+                    if (room.Queue.Count == 0) { room.Now = null; return null; }
+                    var first = room.Queue[0];
+                    room.Queue.RemoveAt(0);
+                    Put(room, first, 0);
+                    return null;
+                case PartyDo.Stop:
+                    if (!host) return (403, only);
+                    room.Now = null;
+                    return null;
+                default: return (400, "The server does not know that.");
+            }
+        }
+    }
+
+    private static void Put(Room room, PartyItem item, long at) => room.Now = new(item, false, Math.Max(0, at), Clock);
+
+    private static PartyItem? Good(PartyItem? item, string me) =>
+        item is not { Key.Length: > 0 and <= 1000 } || item.App is not { Length: > 0 and <= 30 } || !item.App.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-') || ServerText.Clean(item.Title, 200) is not { } title ? null
+        : item with { Id = Store.NewId(), Title = title, By = me, Picture = item.Picture is { Length: <= 1000 } p && p.StartsWith("https://", StringComparison.Ordinal) ? p : null };
+
+    private void Out(Room room, string who)
+    {
+        room.Members.Remove(who);
+        room.Gone.Remove(who);
+        if (room.Members.Count == 0) { _rooms.Remove(room); return; }
+        // Whoever is in it the longest and is there takes over.
+        if (room.Host == who) room.Host = room.Members.Find(m => !room.Gone.ContainsKey(m)) ?? room.Members[0];
+    }
+
+    /// <summary>Lets those go who have been away for long, or are no longer on the server. True when something changed.</summary>
+    public bool Look(Func<string, bool> online, Func<string, bool> known, DateTime now)
+    {
+        lock (_gate)
+        {
+            var changed = false;
+            foreach (var room in _rooms.ToList())
+            {
+                foreach (var m in room.Members.ToList())
+                {
+                    if (online(m)) { room.Gone.Remove(m); continue; }
+                    room.Gone.TryAdd(m, now);
+                    if (known(m) && now - room.Gone[m] < Away) continue;
+                    Out(room, m);
+                    changed = true;
+                }
+                foreach (var i in room.Invited.Keys.Where(i => !known(i)).ToList()) changed |= room.Invited.Remove(i);
+            }
+            return changed;
+        }
+    }
+
+    // ---- Messages ----
+
+    /// <summary>Keeps it, and gives it with everybody who should see it. Null when it can't be sent.</summary>
+    public (Message Message, List<string> For)? Say(string me, MessageAsk ask, Func<string, bool> known)
+    {
+        if (ServerText.Clean(ask.Text, MostText) is not { } text) return null;
+        var m = new Message(Store.NewId(), me, ask.To, text, Clock);
+        lock (_gate)
+        {
+            if (ask.To is null)
+            {
+                if (Of(me) is not { } room) return null;
+                room.Said.Add(m);
+                if (room.Said.Count > MostKept) room.Said.RemoveAt(0);
+                return (m, [.. room.Members]);
+            }
+            if (ask.To == me || !known(ask.To)) return null;
+            _letters.Add(m);
+            if (_letters.Count(l => Between(l, me, ask.To)) > MostKept) _letters.Remove(_letters.First(l => Between(l, me, ask.To)));
+            Store.WriteWhole(_file, JsonSerializer.SerializeToUtf8Bytes(_letters));
+            return (m, [me, ask.To]);
+        }
+    }
+
+    private static bool Between(Message m, string a, string b) => m.From == a && m.To == b || m.From == b && m.To == a;
+
+    /// <summary>What was written with somebody, or in the party with null.</summary>
+    public List<Message> Read(string me, string? with) { lock (_gate) return with is null ? [.. Of(me)?.Said ?? []] : [.. _letters.Where(l => Between(l, me, with))]; }
+
+    /// <summary>Nothing stays of somebody who was removed.</summary>
+    public void Forget(string person)
+    {
+        lock (_gate)
+            if (_letters.RemoveAll(l => l.From == person || l.To == person) > 0) Store.WriteWhole(_file, JsonSerializer.SerializeToUtf8Bytes(_letters));
+    }
+}

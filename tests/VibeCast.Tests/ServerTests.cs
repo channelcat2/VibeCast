@@ -137,6 +137,75 @@ public class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task People_watch_together()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", null);
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
+        using var cat = new ServerClient(_server.Address);
+        await cat.Join("Three", (await ann.Invite()).Code);
+        var c = (await cat.Add(new("Cat", "cat", 2))).Me!;
+        using var wait = new CancellationTokenSource(10_000);
+        using var one = new LiveSocket(await ann.Open(wait.Token));
+        using var two = new LiveSocket(await ben.Open(wait.Token));
+        static PartyItem Clip(string title) => new("", "youtube", "https://www.youtube.com/watch?v=" + title, title, null, "somebody");
+
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(ben.Party(new(PartyDo.Leave))));
+        var party = (await ann.Party(new(PartyDo.Invite, b))).Party!;
+        Assert.Equal((a, 1, 1), (party.Host, party.Members.Count, party.Invited.Count));
+        // Only who is invited gets in, or sees anything of it.
+        Assert.Equal(HttpStatusCode.NotFound, await Refused(cat.Party(new(PartyDo.Join, party.Id))));
+        Assert.Null((await cat.State()).Party);
+        Assert.Equal([new(party.Id, a)], (await ben.State()).Calls!);
+        await ben.Party(new(PartyDo.Join, party.Id));
+
+        // Everybody adds, the host puts it on.
+        await ben.Party(new(PartyDo.Add, Item: Clip("x")));
+        var queue = (await ann.Party(new(PartyDo.Add, Item: Clip("y")))).Party!.Queue;
+        Assert.Equal([("x", b), ("y", a)], queue.Select(i => (i.Title, i.By)));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Play, queue[0].Id))));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Drop, queue[1].Id))));
+        var on = (await ann.Party(new(PartyDo.Play, queue[0].Id))).Party!;
+        Assert.Equal(("x", false, 1), (on.Now!.Item.Title, on.Now.Paused, on.Queue.Count));
+
+        // Everybody pauses, until the host wants it otherwise.
+        var state = await ben.Party(new(PartyDo.Sync, on.Now.Item.Id, At: 5000, On: true));
+        Assert.Equal((true, 5000L), (state.Party!.Now!.Paused, state.Party.Now.Where(state.Clock + 9000)));
+        await ann.Party(new(PartyDo.Open, On: false));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Sync, on.Now.Item.Id, At: 1))));
+        state = await ann.Party(new(PartyDo.Sync, on.Now.Item.Id, At: 6000));
+        Assert.InRange(state.Party!.Now!.Where(state.Clock + 1000), 7000, 7500);
+
+        // It ends for both, and only one next thing comes on.
+        await ben.Party(new(PartyDo.Next, on.Now.Item.Id, On: true));
+        state = await ann.Party(new(PartyDo.Next, on.Now.Item.Id, On: true));
+        Assert.Equal(("y", 0), (state.Party!.Now!.Item.Title, state.Party.Queue.Count));
+
+        // Messages reach those they are for.
+        await ben.Say(new(null, " hi\nall "));
+        while (await one.Receive(wait.Token) is { } heard) if (heard.Kind == "message") { Assert.Equal("hi all", heard.Data!.Value.GetProperty("text").GetString()); break; }
+        Assert.Single(await ann.Messages(null));
+        Assert.Equal(HttpStatusCode.BadRequest, await Refused(cat.Say(new(null, "me too"))));
+        await cat.Say(new(b, "psst"));
+        Assert.Equal("psst", Assert.Single(await ben.Messages(c)).Text);
+        Assert.Empty(await ann.Messages(c));
+
+        // The clock of the server is known to a few milliseconds.
+        await one.Send(new("ping") { Text = "7" }, wait.Token);
+        while (await one.Receive(wait.Token) is { } heard) if (heard.Kind == "pong") { Assert.StartsWith("7/", heard.Text); break; }
+
+        // When the host leaves, somebody else is it. With the last one it ends.
+        await ann.Party(new(PartyDo.Leave));
+        Assert.Equal(b, (await ben.State()).Party!.Host);
+        await ben.Party(new(PartyDo.Leave));
+        Assert.Null((await ben.State()).Party);
+        Assert.Equal(HttpStatusCode.BadRequest, await Refused(ann.Party(new(PartyDo.Play, Item: new("", "Bad App", "x", "x", null, "")))));
+    }
+
+    [Fact]
     public async Task Saves_are_for_everybody_or_for_one()
     {
         using var ann = new ServerClient(_server.Address);

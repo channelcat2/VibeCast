@@ -1,0 +1,36 @@
+namespace VibeCast.Core;
+
+/// <summary>Something to watch together. Each VibeCast opens it in its own app, with the sign-in of whoever is there.</summary>
+/// <param name="App">Such as "youtube" or "plex".</param>
+/// <param name="Key">What that app finds it by: the address of a page, or the id that Plex has for a film everywhere.</param>
+/// <param name="By">The id of the person who added it.</param>
+public sealed record PartyItem(string Id, string App, string Key, string Title, string? Picture, string By);
+
+/// <summary>What is on now. At the time Since of the server's clock it was At milliseconds in, and it has run on from there unless it is paused.</summary>
+public sealed record PartyPlay(PartyItem Item, bool Paused, long At, long Since)
+{
+    /// <summary>Where it is at a time of the server's clock.</summary>
+    public long Where(long now) => Paused ? At : At + Math.Max(0, now - Since);
+}
+
+/// <summary>People who watch together. Everybody in it adds to the queue, and the host decides what is on.</summary>
+/// <param name="Open">Everybody may pause and move in the film, not only the host.</param>
+public sealed record Party(string Id, string Host, List<string> Members, List<string> Invited, List<PartyItem> Queue, PartyPlay? Now, bool Open);
+
+/// <summary>An invitation to a party, and who sent it.</summary>
+public sealed record PartyCall(string Party, string From);
+
+/// <summary>What somebody wants to do with their party. What is filled in depends on the first.</summary>
+/// <param name="Do">One of <see cref="PartyDo"/>.</param>
+/// <param name="Id">A person, a party or an item of the queue.</param>
+public sealed record PartyAsk(string Do, string? Id = null, PartyItem? Item = null, long At = 0, bool On = false);
+
+public static class PartyDo
+{
+    public const string Invite = "invite", Join = "join", Decline = "decline", Leave = "leave", Remove = "remove", Host = "host", Open = "open",
+        Add = "add", Drop = "drop", First = "first", Play = "play", Sync = "sync", Next = "next", Stop = "stop";
+}
+
+/// <summary>Something somebody wrote. To is a person, or null for the party of who wrote it.</summary>
+public sealed record Message(string Id, string From, string? To, string Text, long Time);
+public sealed record MessageAsk(string? To, string Text);

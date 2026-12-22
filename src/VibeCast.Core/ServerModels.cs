@@ -33,6 +33,11 @@ public sealed record ServerState(string Title, string Device, string? Me, List<P
 {
     /// <summary>Where the server is reached from other houses, or null when it isn't.</summary>
     public string? Outside { get; init; }
+    /// <summary>The party of this person, and those they are invited to.</summary>
+    public Party? Party { get; init; }
+    public List<PartyCall>? Calls { get; init; }
+    /// <summary>The server's clock when it said this, in milliseconds. 0 from one that knows no parties.</summary>
+    public long Clock { get; init; }
 }
 public sealed record UseAsk(string? Person);
 

@@ -114,6 +114,10 @@ public sealed class ServerClient : IDisposable
     public Task<ServerState> State(CancellationToken ct = default) => Send<ServerState>(HttpMethod.Get, "v1/state", null, ct);
     public Task<Invite> Invite(CancellationToken ct = default) => Send<Invite>(HttpMethod.Post, "v1/invite", null, ct);
     /// <summary>Says which person uses this VibeCast.</summary>
+    public Task<ServerState> Party(PartyAsk ask, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Post, "v1/party", ask, ct);
+    public Task<Message> Say(MessageAsk ask, CancellationToken ct = default) => Send<Message>(HttpMethod.Post, "v1/messages", ask, ct);
+    /// <summary>What was written with somebody, or in the party with null.</summary>
+    public Task<List<Message>> Messages(string? with, CancellationToken ct = default) => Send<List<Message>>(HttpMethod.Get, "v1/messages" + (with is null ? "" : "?with=" + Uri.EscapeDataString(with)), null, ct);
     public Task<ServerState> Use(string? person, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, "v1/use", new UseAsk(person), ct);
     /// <summary>Adds a person, who then uses this VibeCast.</summary>
     public Task<ServerState> Add(Profile who, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Post, "v1/people", who, ct);
