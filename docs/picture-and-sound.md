@@ -22,6 +22,17 @@ Under **Settings > Sound**, set **Dolby Atmos and surround** to **Send to receiv
 
 With headphones or PC speakers, leave it on **Decode on this PC**.
 
+## Sound modes
+
+Sound modes spread the sound of a Plex film over your surround speakers. Choose **Sound mode** in the film's menu, then **Try them while it plays**: Left and Right go through them.
+
+- **Cinema**, **Concert**, **Game**, **Big hall** and **Every speaker** fill the room in different ways.
+- **Clearer voices** makes speech stand out, and **Night** brings loud scenes down to the level of quiet ones. Use them with a mode or alone.
+
+They are off at first. Windows has to be set up for 5.1 or 7.1 at that output, under **Sound settings > More sound settings > Configure**.
+
+Dolby and DTS that go to a receiver stay untouched, unless you turn on **Dolby and DTS too**. This PC then decodes them while a mode is on, which gives up Atmos. YouTube and the streaming services can't be changed.
+
 ## Smooth motion
 
 **Settings > Picture > Match refresh rate** switches the screen to a multiple of the film's frame rate. A 120 Hz screen already fits films and ordinary video, and is left alone.

@@ -509,6 +509,10 @@ public sealed class MainWindow : Window, IShell
         {
             if (_playback.SubtitleChoices().Count > 0) yield return Tracks("Subtitles", MenuIcons.Subtitles, _playback.SubtitleChoices, "S on a keyboard turns them on and off.");
             if (_playback.AudioChoices().Count > 0) yield return Tracks("Audio", MenuIcons.Sound, _playback.AudioChoices, "The languages and sound formats in this file.");
+            yield return new("Sound mode", () => { })
+            {
+                Icon = SoundMenu.Icon, Value = () => TitleMenus.Short(Settings.FilmSound.Name), Help = _playback.SoundNow(), Sub = SoundItems,
+            };
             yield return new("Timing", _playback.OpenMenu) { Icon = MenuIcons.Clock, Help = "Move sound or subtitles earlier or later." };
             yield return new("Details", _playback.OpenDetails) { Icon = MenuIcons.Screen, Help = "What plays: picture, HDR or Dolby Vision, sound, bit rate and dropped frames." };
             yield return new("Description", _playback.OpenAbout) { Icon = MenuIcons.About, Help = "The story and the cast, beside the film." };
@@ -537,6 +541,14 @@ public sealed class MainWindow : Window, IShell
         };
     }
 
+    private IEnumerable<MenuItem> SoundItems()
+    {
+        yield return new("Try them while it plays", () => { _playback.SetPaused(false); _playback.OpenMenu(true); }) { Icon = MenuIcons.Play, Help = "The film goes on. Left and Right change the mode, which you hear after a second or two." };
+        foreach (var item in SoundMenu.Build(() => Settings.FilmSound, c => { _playback.SetSound(c); SaveSoon(); }, "The sound as it is in the film. Dolby and DTS then go out exactly as before.")) yield return item;
+        if (Settings.Passthrough) yield return _playback.ModesForDolby;
+    }
+    internal const string DolbyHelp = "On, this PC decodes them for the mode and Atmos is lost. Off, they go out untouched and modes wait.";
+
     private void SetFilter(FilterChoice c)
     {
         Settings.FilmFilter = c;
@@ -562,7 +574,7 @@ public sealed class MainWindow : Window, IShell
 
     private System.Windows.Threading.DispatcherTimer? _saveSoon;
     /// <summary>Saves when nothing was changed for a moment, for things that are turned step by step.</summary>
-    private void SaveSoon()
+    internal void SaveSoon()
     {
         _saveSoon ??= new(TimeSpan.FromSeconds(1), System.Windows.Threading.DispatcherPriority.Background, (_, _) => { _saveSoon!.Stop(); Settings.Save(); }, Dispatcher);
         _saveSoon.Stop();
