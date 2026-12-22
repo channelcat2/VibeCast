@@ -25,6 +25,17 @@
       "id": "filters",
       "versions": [
         {
+          "version": "1.2.2",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.2.2/filters-1.2.2.zip",
+          "sha256": "bd36ca69205dd930bce4a2ba1e25121a59b883efc7cd1431a96f5acad46e2002",
+          "size": 516150,
+          "requires": {},
+          "changes": [
+            "Vivid television shows colours at 100%, as the picture has them. It was 130%"
+          ]
+        },
+        {
           "version": "1.2.1",
           "api": 1,
           "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.2.1/filters-1.2.1.zip",
