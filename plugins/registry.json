@@ -25,6 +25,17 @@
       "id": "filters",
       "versions": [
         {
+          "version": "1.1.1",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.1.1/filters-1.1.1.zip",
+          "sha256": "8ed2b390015e7a4af02a1334cf4581cca522fce45f105a5fce18d89ca676b4b4",
+          "size": 515008,
+          "requires": {},
+          "changes": [
+            "Games that are drawn finer than their console did stay clear on the picture tube, as on the Nintendo 64"
+          ]
+        },
+        {
           "version": "1.1.0",
           "api": 1,
           "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.1.0/filters-1.1.0.zip",
@@ -81,6 +92,21 @@
     {
       "id": "retro",
       "versions": [
+        {
+          "version": "1.20.1",
+          "api": 8,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.20.1/retro-1.20.1.zip",
+          "sha256": "ec810ab42c78a46397432b09a6defe74d75b31cf15453904671e259a5fc4b014",
+          "size": 87460584,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Nintendo 64 games are clear on the picture tube, with small letters as sharp as on the console",
+            "The picture tube shows as many lines as the console sent: also in games with 480 lines, in European ones, and on PlayStation 2, GameCube, Xbox and PlayStation 3",
+            "Nintendo 64 textures are smoothed the way the console did it"
+          ]
+        },
         {
           "version": "1.20.0",
           "api": 8,
