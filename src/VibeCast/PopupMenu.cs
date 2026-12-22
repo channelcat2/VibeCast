@@ -391,6 +391,9 @@ public sealed class PopupMenu
         Choose(_list.Selected!);
     }
 
+    /// <summary>In front of what came up after it.</summary>
+    internal void Raise() { if (IsOpen) _overlay.Raise(); }
+
     /// <summary>Shows the switches as they are now.</summary>
     public void Refresh() { if (IsOpen) _list.Refresh(); }
 

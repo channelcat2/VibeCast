@@ -72,18 +72,22 @@ If two people went on from the same place at the same time, both are kept: the o
 
 ## Watch together
 
-Open the menu and choose **Together**. Everybody on the server is there: invite them to a party, or write them a message.
+Choose **Party** at the top of the home page or of Plex, or press F3 or the View button of a controller. The page of the party shows everybody with their icon and what they do, what is on, what comes next, and the messages. Choose somebody to invite them or to write to them. While something plays, **Party** in the menu has the same.
 
-- **The host** is whoever started the party. What they play opens for everybody, in any app, and stays at the same place. When they pause, move or skip, so do all. They sort the queue, can take somebody out or make somebody else the host, and may let others pause too, with **Everybody may pause**.
-- **Starting one**: play a film or video and choose **Watch this together** in the menu. In Plex, a title also offers **Watch together** before it plays.
-- **The queue**: everybody can add to it. In an app, highlight a video or play it, open the menu, and choose **Together** and then **Add to the queue**. When one ends, the next one starts for all.
-- **Looking around**: go to the home page, another app or another video, and what the party watches goes on in a small picture in the corner. It is silent while you play something yourself. **Back to the party** in the menu makes it large again, and **Small picture** under **Together** takes it away.
+- **The host** is whoever started the party, and wears the crown. What they play opens for everybody, in any app, and stays at the same place. When they pause, move or skip, so do all. They sort the queue, can take somebody out or make somebody else the host, and may let others pause too, with **Everybody may pause** under **More**.
+- **Starting one**: invite somebody, or play a film or video and choose **Party** and **Watch this together** in the menu. In Plex, a title also offers **Watch together** before it plays.
+- **The queue**: everybody can add to it. In an app, highlight a video or play it, open the menu, and choose **Party** and then **Add to the queue**. When one ends, the next one starts for all.
+- **Looking around**: go to the home page, another app or another video, and what the party watches goes on in a small picture in the corner. It is silent while you play something yourself.
+- **Back to the party**: click the small picture, press F3 or the View button of a controller, or press Back on the home page. **Back to the party** is also the first line of the menu. **Small picture** under **Party** takes the picture away.
+- **Leaving**: **Leave the party** is on its page and in the menu. The host can also choose **End it for everybody**.
+
+A button of a Bluetooth remote can lead to the party too: under **Settings > Devices > Remotes**, give it **The party**.
 
 ### Reactions
 
-Everybody in the party has their icon at the left edge of the screen when something happens there. Emojis fly out of it, and what somebody writes to the party stands beside it. After a few seconds they are gone again. **People on the screen**, under **Together**, turns this off for you.
+Everybody in the party has their icon at the left edge of the screen when something happens there. Emojis fly out of it, and what somebody writes to the party stands beside it. After a few seconds they are gone again. While the page of the party is open, that shows it all instead. **People on the screen**, under **Party** and **More**, keeps everybody there for as long as something is on, or turns this off for you.
 
-To send an emoji, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. Then each direction is an emoji, OK shows four more, and Back closes them. Nothing is paused by it, and a game doesn't get those buttons. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Together** in the menu.
+To send an emoji, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. Then each direction is an emoji, OK shows four more, and Back closes them. Nothing is paused by it, and a game doesn't get those buttons. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu.
 
 ### What to know
 

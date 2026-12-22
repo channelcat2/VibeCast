@@ -31,7 +31,7 @@ public sealed record PartyAsk(string Do, string? Id = null, PartyItem? Item = nu
 
 public static class PartyDo
 {
-    public const string Invite = "invite", Join = "join", Decline = "decline", Leave = "leave", Remove = "remove", Host = "host", Open = "open",
+    public const string Invite = "invite", Join = "join", Decline = "decline", Leave = "leave", End = "end", Remove = "remove", Host = "host", Open = "open",
         Add = "add", Drop = "drop", First = "first", Play = "play", Sync = "sync", Next = "next", Stop = "stop";
 }
 

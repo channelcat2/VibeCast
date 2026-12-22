@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties have a page of their own: everybody with their icon, what is on, what comes next, and the messages
+- The faces of your party are at the top of the home page and of Plex, and on the small picture
+- Back from the small picture in one press: click it, F3, View on a controller, or Back on the home page
+- Leave a party in one press, or end it for everybody
 
 ## 0.1.99
 - Parties: what the host plays opens for everybody and stays in step, and only the host chooses, pauses and skips

@@ -80,6 +80,8 @@ Films from Plex and games can be filtered. The streaming services can't: their p
 
 For something that takes long, such as a copy: `host.AddMenu` puts lines near the top of VibeCast's menu, over films and apps too, `host.Tell` says for a moment that it is over, and `host.Playing` tells when to go slowly. They are there since version 9.
 
+A page that shows the people of a [party](server.md#watch-together) itself says where with `host.PlacePeople`: the middle of each face on a page of 1920 by 1080, by the id of the person. Emojis and messages then come out of those faces, and VibeCast shows none of its own. Null when the page no longer shows them. It is there since `api` 11.
+
 ## Trying one
 
 `VIBECAST_PLUGIN_DEV` names folders with built plugins, with `;` between them. They run instead of the ones that were added. `VIBECAST_PLUGINS` names another list, an address or a file. What goes wrong is in `plugins.log`, in VibeCast's data folder. When VibeCast stops while a plugin starts, that plugin is off the next time.

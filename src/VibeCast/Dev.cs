@@ -157,7 +157,8 @@ internal static class Dev
                         var spot = arg.Split(',').Select(double.Parse).ToArray();
                         var over = w.PointAt(spot[0] * w.ViewSize.Width, spot[1] * w.ViewSize.Height);
                         var dpiHere = VisualTreeHelper.GetDpi(w).DpiScaleX;
-                        var root = (UIElement)(w.Escape.Window.IsVisible ? w.Escape.Window.Content : w.Content);
+                        var small = w.Together.Corner.Frame;
+                        var root = (UIElement)(w.Escape.Window.IsVisible ? w.Escape.Window.Content : small.IsVisible && new Rect(small.Left, small.Top, small.Width, small.Height).Contains(over) ? small.Content : w.Content);
                         var on = root.InputHitTest(root.PointFromScreen(new Point(over.X * dpiHere, over.Y * dpiHere)));
                         Out($"capture {arg} -> {on?.GetType().Name} {on?.CaptureMouse()}");
                         break;
@@ -511,7 +512,7 @@ internal static class Dev
         var dip = w.PointAt(double.Parse(a[1]) * w.ViewSize.Width, double.Parse(a[2]) * w.ViewSize.Height);
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         var p = new Pixel { X = (int)(dip.X * dpi), Y = (int)(dip.Y * dpi) };
-        var h = w.Playback.Overlays.Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Append(w).Select(o => new WindowInteropHelper(o).Handle)
+        var h = w.Playback.Overlays.Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.Together.Corner.Frame.IsVisible ? [w.Together.Corner.Frame] : []).Append(w).Select(o => new WindowInteropHelper(o).Handle)
             .First(o => GetWindowRect(o, out var r) && p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B);
         // Skips disabled and transparent children, as Windows does when it routes real clicks.
         for (var c = p; ; c = p)
@@ -548,6 +549,15 @@ internal static class Dev
     [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint h, System.Text.StringBuilder s, int max);
     [DllImport("user32")] private static extern bool PostMessageW(nint h, uint m, nint w, nint l);
 
+    /// <summary>How many windows lie in front of it, so that a picture has them in their true order.</summary>
+    private static int Depth(Window win)
+    {
+        var n = 0;
+        for (var h = new WindowInteropHelper(win).Handle; h != 0 && (h = GetWindow(h, 3)) != 0;) n++;
+        return n;
+    }
+    [DllImport("user32")] private static extern nint GetWindow(nint h, uint which);
+
     private static bool Do(Action a) { a(); return true; }
 
     private static void Out(string s) =>
@@ -559,7 +569,7 @@ internal static class Dev
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())
-            foreach (var win in all)
+            foreach (var win in all.OrderByDescending(Depth))
             {
                 // The window that darkens the page is not one of WPF's, so it is drawn here by hand.
                 if (win == w.Escape.Window) dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(w.Escape.Dim * 255), 0, 0, 0)), null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));

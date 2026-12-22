@@ -77,6 +77,10 @@ internal sealed class Parties
                     if (!room.Members.Contains(guest)) room.Invited[guest] = me;
                     return null;
                 case PartyDo.Leave: Out(room, me); return null;
+                case PartyDo.End:
+                    if (!host) return (403, only);
+                    _rooms.Remove(room);
+                    return null;
                 case PartyDo.Remove:
                     if (!host) return (403, only);
                     if (ask.Id is { } gone && gone != me) { room.Invited.Remove(gone); if (room.Members.Contains(gone)) Out(room, gone); }

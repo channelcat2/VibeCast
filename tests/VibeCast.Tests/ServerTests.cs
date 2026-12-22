@@ -525,6 +525,15 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal(b, (await ben.State()).Party!.Host);
         await ben.Party(new(PartyDo.Leave));
         Assert.Null((await ben.State()).Party);
+
+        // Only the host ends it for everybody, those who are only asked included.
+        party = (await ann.Party(new(PartyDo.Invite, b))).Party!;
+        await ann.Party(new(PartyDo.Invite, c));
+        await ben.Party(new(PartyDo.Join, party.Id));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.End))));
+        Assert.Null((await ann.Party(new(PartyDo.End))).Party);
+        Assert.Null((await ben.State()).Party);
+        Assert.Empty((await cat.State()).Calls!);
         Assert.Equal(HttpStatusCode.BadRequest, await Refused(ann.Party(new(PartyDo.Play, Item: new("", "Bad App", "x", "x", null, "")))));
     }
 

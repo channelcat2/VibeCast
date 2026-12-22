@@ -85,6 +85,8 @@ public sealed class Together
         foreach (var call in now.Calls ?? [])
             if (old?.Calls?.Contains(call) != true)
                 Tell(call.From, $"{Name(call.From)} invites you to watch together", InHand.With == Core.Hand.Controller ? "Open the VibeCast menu to join." : "Open the menu to join.");
+        if (old?.Party is { } ended && now.Party is null && !_leaves) Tell(ended.Host, "The party is over", $"{Name(ended.Host)} has ended it, or taken you out.");
+        _leaves = false;
         if (old?.Party is { } a && now.Party is { } b && a.Id == b.Id)
         {
             foreach (var m in b.Members.Except(a.Members)) Tell(m, $"{Name(m)} is in", b.Now is { } on ? $"Watching {on.Item.Title} with you." : "Ready to watch together.");
@@ -169,6 +171,7 @@ public sealed class Together
         var (people, places) = (Crowd(seen), _window.InGame ? _places : null);
         Faces.Come(people, places);
         _across.Come(people, places);
+        _window.Escape.Raise(); // They stay behind a menu.
     }
 
     internal void Gone() { Faces.Close(); _across.Close(); }
@@ -416,6 +419,7 @@ public sealed class Together
             Value = () => _unread.Values.Sum() is > 0 and var n ? $"{n} new" : Party is { } p ? p.Members.Count == 1 ? "Only you" : $"{p.Members.Count} people" : "",
             Sub = page ? null : Menu,
         };
+        if (page && Party is { } mine) yield return Leave(mine);
     }
 
     /// <summary>How to react without the menu, with what is in somebody's hand.</summary>
@@ -485,10 +489,10 @@ public sealed class Together
         void Set(bool come, bool stay) { (set.PartyFaces, set.PartyFacesStay) = (come, stay); set.Save(); if (come) ShowFaces(); else Gone(); }
         yield return new("People on the screen", () => { })
         {
-            Icon = MenuIcons.People, Value = () => !set.PartyFaces ? "Never" : set.PartyFacesStay ? "Always" : "When something happens", Help = "Everybody's icon over films, with reactions and messages. Only changes your own screen.",
+            Icon = MenuIcons.People, Value = () => !set.PartyFaces ? "Never" : set.PartyFacesStay ? "Always" : "Now and then", Help = "Everybody's icon over films, with reactions and messages. Only changes your own screen.",
             Sub = () =>
             [
-                new("When something happens", () => Set(true, false)) { Radio = true, On = () => set.PartyFaces && !set.PartyFacesStay, Help = "They come when somebody reacts, writes, joins or leaves, and go again." },
+                new("Now and then", () => Set(true, false)) { Radio = true, On = () => set.PartyFaces && !set.PartyFacesStay, Help = "They come when somebody reacts, writes, joins or leaves, and go again." },
                 new("Always", () => Set(true, true)) { Radio = true, On = () => set.PartyFaces && set.PartyFacesStay, Help = "They stay at the left edge for as long as something is on." },
                 new("Never", () => Set(false, false)) { Radio = true, On = () => !set.PartyFaces, Help = "Messages still show at the top right." },
             ],
@@ -500,7 +504,21 @@ public sealed class Together
         }
     }
 
-    private MenuItem Leave(Party party) => new("Leave the party", () => Ask(new(PartyDo.Leave))) { Icon = MenuIcons.Leave, Help = Host && party.Members.Count > 1 ? "The others go on, and one of them becomes the host." : "What is on here goes on for you alone." };
+    /// <summary>Leaving is one press. A host with others there has the choice what becomes of them.</summary>
+    private MenuItem Leave(Party party) => Host && party.Members.Count > 1
+        ? new("Leave or end the party", () => { }) { Icon = MenuIcons.Leave, Sub = Ways, Help = "Go alone and let the others carry on, or end it for everybody." }
+        : new(Host ? "End the party" : "Leave the party", () => Go(PartyDo.Leave)) { Icon = MenuIcons.Leave, Help = "What is on here goes on for you alone." };
+
+    private IEnumerable<MenuItem> Ways() =>
+    [
+        new("Leave the party", () => Go(PartyDo.Leave)) { Icon = MenuIcons.Leave, Help = "The others go on, and one of them becomes the host." },
+        new("End it for everybody", () => Go(PartyDo.End)) { Icon = MenuIcons.Stop, Help = "Nobody is in it any more, and what was written in it is gone. What is on goes on for each alone." },
+        new("Stay", () => { }) { Icon = MenuIcons.Previous },
+    ];
+
+    private async void Go(string how) { _leaves = true; if (!await Try(new(how))) _leaves = false; }
+    /// <summary>It was this one who left, so nobody needs to say so.</summary>
+    private bool _leaves;
 
     /// <summary>What there is to do on the page of the party, as buttons. The last says whether it is what most would want now.</summary>
     internal IEnumerable<(string Label, string Icon, Action Do, bool First)> Actions()
@@ -509,14 +527,15 @@ public sealed class Together
         foreach (var call in Calls) yield return ($"Join {Name(call.From)}'s party", MenuIcons.Check, () => Join(call), true);
         if (Party is not { } party) yield break;
         var on = party.Now;
-        if (MayGo) yield return (on!.Item.App == PartyItem.Game ? "Join the game" : "Watch with the party", MenuIcons.Play, Go, true);
+        if (MayGo) yield return (on!.Item.App == PartyItem.Game ? "Join the game" : "Watch", MenuIcons.Play, Go, true);
         if (Host && on is { Item.App: not PartyItem.Game })
-            yield return (on.Paused ? "Go on for everybody" : "Pause for everybody", on.Paused ? MenuIcons.Play : MenuIcons.Pause, () => Ask(new(PartyDo.Sync, on.Item.Id, At: on.Where(_clock.At(Environment.TickCount64)), On: !on.Paused)), false);
+            yield return (on.Paused ? "Go on" : "Pause", on.Paused ? MenuIcons.Play : MenuIcons.Pause, () => Ask(new(PartyDo.Sync, on.Item.Id, At: on.Where(_clock.At(Environment.TickCount64)), On: !on.Paused)), false);
         if (Host && party.Queue is [var first, ..]) yield return (on is null ? "Start the queue" : "Next", MenuIcons.Next, () => Come(new(PartyDo.Play, first.Id)), on is null);
         if (CanReact) yield return ("React", MenuIcons.Person, () => _window.React(), false);
         yield return ("Write", MenuIcons.Mail, () => Write(null), false);
         yield return ("More", MenuIcons.Settings, () => _window.ShowMenu(null, Rules, "The party"), false);
-        yield return ("Leave", MenuIcons.Leave, () => _window.ShowMenu(null, () => [Leave(party), new("Stay", () => { }) { Icon = MenuIcons.Previous }], "The party"), false);
+        if (Host && party.Members.Count > 1) yield return ("Leave or end", MenuIcons.Leave, () => _window.ShowMenu(null, Ways, "The party"), false);
+        else yield return (Host ? "End the party" : "Leave the party", MenuIcons.Leave, () => Go(PartyDo.Leave), false);
     }
 
     /// <summary>Brings up what was written, with keys to write on.</summary>
