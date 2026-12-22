@@ -13,7 +13,8 @@ var port = int.Parse(Env("PORT") ?? ServerClient.Port.ToString());
 var title = ServerText.Clean(Env("NAME"), 40) ?? "VibeCast server";
 var anywhere = Env("ANYWHERE") == "1";
 
-var builder = WebApplication.CreateSlimBuilder(args);
+// Else it watches the folder it was started in, with all below, for settings that it has none of. A file renamed there ended the program.
+var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory, Args = ["--hostBuilder:reloadConfigOnChange=false"] });
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 var certificate = Certificate.Load(data);
 builder.WebHost.UseKestrelHttpsConfiguration().ConfigureKestrel(k =>
