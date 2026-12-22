@@ -26,6 +26,7 @@ public sealed class MyPlugin : IPlugin
 - A page is a `Screen`. It gets the buttons of remotes, keyboards and controllers as `Nav`, and everything has to work with those alone.
 - A plugin that reads controllers itself calls `host.Press` for what they press. On its own pages it then has them to itself, and on all others VibeCast reads them. SDL3-CS comes from VibeCast, so that there is one SDL in the program. `PadGlyph` draws the buttons of a controller, `PadPicture` draws all of it, and `PadLooks.Of` says which one it is behind an adapter.
 - A hint names the button of what is used now, never of one device. `InHand.Say("Press OK to add it.")` turns a sentence for a remote into one for the keyboard, controller, remote or mouse, `InHand.Name(Nav.Menu)` is the name of one button, and `InHand.While` runs something again when another one is taken up.
+- `host.Server` is the [VibeCast server](server.md) this VibeCast is connected to, with who is on it. It is always there, and `Joined` and `Online` say whether there is one behind it.
 - It is laid out for a height of 1080, and enlarged from there.
 - `host.Data` is for what it saves. `host.Folder` is replaced with every update.
 

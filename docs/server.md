@@ -23,6 +23,19 @@ On a server that is [reached from anywhere](#reach-it-from-other-houses), it sho
 
 The owner can take people off the server again: choose them in the same list.
 
+## Games for everybody
+
+A server can hold the games for [Retro games](retro-games.md). They are then in the list of everybody who is connected, beside their own, with boxes and descriptions as usual.
+
+- **Playing**: a game is fetched the first time you play it, and stays on your PC while there is room.
+- **Ahead**: **Download** on the page of a game brings it now and keeps it. Then it can be played while the server is off.
+- **Your own**: under **Settings > Retro games > Games from the VibeCast server**, **Copy your games to the server** copies those that it does not have. Yours stay where they are, and nothing on the server is ever replaced.
+- **Room**: the same page says how much room they take on your PC, how much they may take, and removes them again. When it is full, those that were not played for the longest time go first.
+
+You can also put games into the folder `data/games` of the server yourself. It looks there every minute, and what is new, changed or gone there is so for everybody.
+
+Files that a console needs itself, such as its BIOS, are not shared. They belong into the folder with games on each PC.
+
 ## Set up a server
 
 It runs in a container, on anything with Docker, such as TrueNAS, Unraid or Synology.
@@ -41,6 +54,7 @@ Without Docker: install the [ASP.NET Core 10 runtime](https://dotnet.microsoft.c
 | --- | --- |
 | `VIBECAST_SERVER_NAME` | The name people see |
 | `VIBECAST_SERVER_DATA` | The folder for everything it keeps |
+| `VIBECAST_SERVER_GAMES` | The folder with the games, if it is not `games` in the folder above |
 | `VIBECAST_SERVER_PORT` | The port, 30053 unless you change it. VibeCast only finds that one by itself |
 | `VIBECAST_SERVER_ANYWHERE` | `1` also answers [other houses](#reach-it-from-other-houses) |
 
