@@ -68,7 +68,7 @@ Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes f
 | B, A, Y, X | The button in the same place | Z, X, A, S |
 | L, R | Shoulders | Q, W |
 | Start, Select | Start, Back | Enter, Space |
-| Nintendo 64 | Left stick is the stick, right stick the C buttons, left trigger is Z | Arrows are the stick |
+| Nintendo 64 | Left stick is the stick, right stick the four C buttons. A is the lower button, B the left one, left trigger is Z, right shoulder and right trigger are both R | Arrows are the stick |
 | GameCube | A is the lower button, B the left one, X the right one, Y the upper one. Right shoulder is Z, right stick the C stick | |
 | Xbox | Each button in its place. White is the left shoulder, Black the right one | |
 | PlayStation 3 | Each button in its place | |
@@ -80,7 +80,7 @@ The first game you play after opening VibeCast says for a moment how the menu op
 The menu in a game has everything else:
 
 - **Save and Load** keep up to 8 moments, each with a picture that has the filter of the game. It also saves by itself, so a game goes on where you left it. The PlayStation 3 can't keep moments, so there only the saves of the games themselves count. With a [VibeCast server](server.md), saves can follow you to another room, or be shared with everybody.
-- **Controllers**: up to five. Bind each button, for all consoles or for one, and choose who is which player.
+- **Controllers**: up to five. The page shows the real controller of each console, and its buttons light up as you press yours. Bind each button, for all consoles or for one, and choose who is which player.
 - **Picture filter**: games for the TV start on the picture tube of a living room television, those for a handheld on its small screen.
 - **Black edges**: the Nintendo 64 leaves a few lines black around its picture, which a TV hid. VibeCast finds and hides them. **Settings of this game** can show them.
 - **Sound filter**: a television, an arcade cabinet, a tape and more. Off at first.

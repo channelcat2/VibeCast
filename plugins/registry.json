@@ -93,6 +93,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.28.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.28.1/retro-1.28.1.zip",
+          "sha256": "e322a4373d848301a9eeab3a31c70375d1491f438a3c92de34499a7277a3f878",
+          "size": 89746463,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "The controls page shows the real controller of each console, and its buttons light up as you press yours",
+            "Nintendo 64: a new layout at first. A and B are the lower and the left button, the right stick is all four C buttons, the left trigger is Z, and the right shoulder and trigger are R"
+          ]
+        },
+        {
           "version": "1.28.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.28.0/retro-1.28.0.zip",
