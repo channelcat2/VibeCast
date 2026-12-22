@@ -149,6 +149,7 @@ public sealed class MainWindow : Window, IShell
         _ui.Visibility = Visibility.Collapsed;
         Link = new ServerLink(Settings, PlexAddressesAsync);
         _home = new Launcher(this, a => SwitchTo(a), _shelf, p => SwitchTo(WebApp.All.First(a => a.Id == p.App), p), OpenPlugin) { LayoutTransform = _scale };
+        OwnPresets.Start(Settings.FilterPresets, all => { Settings.FilterPresets = all; Settings.Save(); });
         Plugins = new PluginManager(this);
         _keyLog = new InputLog(() => Handle, () => $"on the screen: {Taker}{(_web.App is null ? "" : ", web=yes")}{(WindowState == WindowState.Minimized ? ", minimised" : "")}");
         _notice = new UpdateNotice(RestartToUpdate, ShowChanges) { LayoutTransform = _scale };
@@ -1962,6 +1963,7 @@ public sealed class MainWindow : Window, IShell
     {
         // A menu, a notice or the like lies over everything and only knows the plain moves.
         var over = _escape.IsOpen || Trying.IsOpen || _changes.IsOpen || _notice.IsOpen || _home.Covering || _opening.Arriving || _playback.Ending || Voice.IsOpen;
+        if (_escape.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && Together.Talk.IsOpen && Together.Talk.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && _keyboard.IsOpen && _keyboard.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), JoinScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), WriteScreen t => t.OnPad(b), _ => false })) { _lastInput = Environment.TickCount64; return; }
@@ -2069,6 +2071,7 @@ public sealed class MainWindow : Window, IShell
         if (_closing) return;
         if (_opening.Arriving || _playback.Ending || Voice.IsOpen || RemoteActions.Trying) { Dispatch(Nav.Back); return; }
         if (Typing && !_escape.IsOpen && !Trying.IsOpen && !_changes.IsOpen && !_notice.IsOpen) { Dispatch(Nav.Escape); return; } // Closes it.
+        _escape.OnEscape();
         if (KeyPage?.OnEscape() == true)
         {
             // A game shows a menu of its own.
@@ -2100,7 +2103,7 @@ public sealed class MainWindow : Window, IShell
 #endif
 
     /// <summary>Whether somebody is writing on a real keyboard, so that Space is a space and not OK.</summary>
-    private bool Writing => !_escape.IsOpen && (Together.Talk.IsOpen ? Together.Talk.Writing : _keyboard.IsOpen ? _keyboard.Real : (KeyPage ?? (_atHome ? _home.Sheet : null)) is { Writing: true });
+    private bool Writing => _escape.IsOpen ? _escape.Writing : (Together.Talk.IsOpen ? Together.Talk.Writing : _keyboard.IsOpen ? _keyboard.Real : (KeyPage ?? (_atHome ? _home.Sheet : null)) is { Writing: true });
 
     /// <summary>The home page itself, with nothing over it.</summary>
     internal bool HomeInFront => _atHome && !_home.Moving && _home.Sheet is null && !_playback.Active && !_playback.Ending && !_web.Active && !_home.Covering && !_opening.Arriving && !_closing
@@ -2184,9 +2187,9 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         if (KeyPage?.OnKey(e.Key == Key.System ? e.SystemKey : e.Key, true, e.IsRepeat) == true) { e.Handled = true; return; }
-        if (Together.Talk.IsOpen && !_escape.IsOpen)
+        if (_escape.Asks || Together.Talk.IsOpen && !_escape.IsOpen)
         {
-            if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; Together.Talk.Paste(); return; }
+            if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; if (_escape.Asks) _escape.Paste(); else Together.Talk.Paste(); return; }
             if (e.Key is (>= Key.D0 and <= Key.Z) or (>= Key.NumPad0 and <= Key.Divide) or (>= Key.Oem1 and <= Key.OemBackslash)) return; // They arrive as text.
         }
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D0 and <= Key.D9 && (e.Key - Key.D2) < WebApp.All.Length)
@@ -2265,6 +2268,7 @@ public sealed class MainWindow : Window, IShell
     private void TakeText(TextCompositionEventArgs e)
     {
         if (e.Text.Length == 0 || char.IsControl(e.Text[0])) return;
+        if (_escape.Asks) { e.Handled = true; _escape.OnText(e.Text); return; }
         if (!_escape.IsOpen && !Together.Talk.IsOpen && !_playback.Active && (_atHome ? _home.Sheet : PagesVisible && _stack.Count > 0 ? _stack.Peek() : null)?.OnText(e.Text) == true) { e.Handled = true; return; }
         if (HomeInFront && char.IsLetterOrDigit(e.Text[0])) { e.Handled = true; Pointer.Hide(); TypeToSearch(e.Text); return; }
         if (Together.Talk.IsOpen && !_escape.IsOpen) { e.Handled = true; Together.Talk.OnText(e.Text); return; }

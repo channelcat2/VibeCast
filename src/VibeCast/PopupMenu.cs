@@ -21,7 +21,7 @@ public sealed record MenuApp(string Name, Brush Fill, Func<double, FrameworkElem
 public sealed class PopupMenu
 {
     // In units of a screen 1080 high.
-    private const double Edge = 24, Wide = 600, High = 1080 - 2 * Edge, Pad = 24, Small = 430, Slim = 480, SmallPad = 10, HelpHigh = 84, CardHigh = 156, Shade = 0.55;
+    private const double Edge = 24, Wide = 600, High = 1080 - 2 * Edge, Pad = 24, Small = 430, Slim = 480, SmallPad = 10, HelpHigh = 84, CardHigh = 156, Shade = 0.55, KeysWide = 924;
 
     private sealed class Level(string title, Func<IEnumerable<MenuItem>> items)
     {
@@ -30,6 +30,8 @@ public sealed class PopupMenu
         public int? Index { get; set; }
         /// <summary>It changes the film or game under it, which therefore stays bright, with a narrow menu beside it.</summary>
         public bool Clear { get; set; }
+        /// <summary>It asks for a line of text and has no lines of its own.</summary>
+        public MenuWriting? Writing { get; init; }
     }
 
     private readonly MainWindow _window;
@@ -49,13 +51,18 @@ public sealed class PopupMenu
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly List<Level> _levels = [];
     private MenuList _list = new(50, 20);
+    private FrameworkElement _shown = new();
     private AppStrip? _apps;
     private Action? _closed;
     private Point? _at;
     private int _turn;
     private double _width = Wide, _height = High;
     private bool _clear;
+    private WordPad? _pad;
 
+    /// <summary>Somebody writes a line of text in it, and whether they do so on a real keyboard, where Space is a space.</summary>
+    public bool Asks => IsOpen && _pad is not null;
+    public bool Writing => Asks && _pad!.Real;
     public bool IsOpen { get; private set; }
     private long _openedAt = -10_000;
     /// <summary>How long ago it came up, in milliseconds.</summary>
@@ -128,8 +135,8 @@ public sealed class PopupMenu
         _content.Margin = slim ? new Thickness(SmallPad) : new Thickness(Pad, Pad - 8, Pad, 0);
         _help.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
         _help.Margin = _clear ? new Thickness(SmallPad + 16, 0, SmallPad + 16, 14) : new Thickness(Pad + 18, 0, Pad + 18, Pad);
-        _cardBox.Visibility = _appsBox.Visibility = _lightBox.Visibility = _clear ? Visibility.Collapsed : Visibility.Visible;
-        _width = small ? Small : Math.Min(_clear ? Slim : Wide, _window.Frame.Width / _window.UiScale - 2 * Edge);
+        _cardBox.Visibility = _appsBox.Visibility = _lightBox.Visibility = _clear || _pad is not null ? Visibility.Collapsed : Visibility.Visible;
+        _width = Math.Min(_pad is not null ? KeysWide : small ? Small : _clear ? Slim : Wide, _window.Frame.Width / _window.UiScale - 2 * Edge);
         _panel.Width = _width;
     }
 
@@ -147,6 +154,9 @@ public sealed class PopupMenu
     {
         var level = _levels[^1];
         var items = level.Items().ToList();
+        var had = _pad is not null;
+        _pad = null;
+        var body = level.Writing is { } writing ? Keys(writing) : null;
         // Only a film or a game is worth seeing. What a list leads to is about the same picture.
         level.Clear = _at is null && _window.PictureUnder && (items.Any(i => i.Pictured) || _levels.Count > 1 && _levels[^2].Clear);
         if (level.Clear != _clear)
@@ -155,9 +165,10 @@ public sealed class PopupMenu
             Shape();
             _dimmer.Fade(_clear ? 0 : Shade, 260);
         }
+        else if (had || _pad is not null) Shape();
         var small = _at is not null || _clear;
-        var help = _clear ? HelpHigh : 0;
-        var old = _list;
+        var help = _clear && body is null ? HelpHigh : 0;
+        var old = _shown;
         _list = new MenuList(small ? 50 : 56, small ? 20 : 23) { VerticalAlignment = VerticalAlignment.Top };
         _list.Highlighted += _ => SayHelp();
         _list.Chosen += Choose;
@@ -170,6 +181,8 @@ public sealed class PopupMenu
         _list.Focus(_list.Index, moving: false); // Now that it knows how much is in view.
         _list.Active = _apps is not { Active: true };
         SayHelp();
+        _shown = body ?? _list;
+        if (body is not null) { body.Measure(new Size(_width, High)); _list.Height = body.DesiredSize.Height; }
         _height = small ? _list.Height + _top.Height + 2 * SmallPad + help : High;
 
         _lists.Children.Clear();
@@ -178,19 +191,41 @@ public sealed class PopupMenu
         {
             // The old list leaves to one side while the new one comes from the other.
             old.IsHitTestVisible = false;
-            old.Height = Math.Min(old.Height, _list.Height);
+            old.Height = Math.Min(double.IsNaN(old.Height) ? old.ActualHeight : old.Height, _list.Height);
             _lists.Children.Add(old);
             var (gone, come) = (new TranslateTransform(), new TranslateTransform());
-            (old.RenderTransform, _list.RenderTransform) = (gone, come);
+            (old.RenderTransform, _shown.RenderTransform) = (gone, come);
             Ui.Animate(gone, TranslateTransform.XProperty, -way * 90, 200);
             Ui.Animate(old, UIElement.OpacityProperty, 0, 130);
             Ui.Animate(come, TranslateTransform.XProperty, 0, 280, way * 130);
-            Ui.Animate(_list, UIElement.OpacityProperty, 1, 220, 0);
+            Ui.Animate(_shown, UIElement.OpacityProperty, 1, 220, 0);
             if (_at is not null) Ui.Animate(_panel, FrameworkElement.HeightProperty, _height, 220, _panel.ActualHeight);
         }
-        _lists.Children.Add(_list);
+        _lists.Children.Add(_shown);
         _panel.Height = _height;
     }
+
+    /// <summary>The keys to write on, with what is wrong or what it is for under them.</summary>
+    private FrameworkElement Keys(MenuWriting w)
+    {
+        var said = Ui.Label(w.Help, 21, Ui.Dim, maxWidth: 840);
+        var pad = _pad = new WordPad("Name", "Save", OwnPresets.LongestName, true, text =>
+        {
+            if (_levels[^1].Writing != w) return; // Saved already, and on its way out.
+            if (w.Done(text) is { } wrong) { said.Text = wrong; said.Foreground = Ui.Danger; }
+            else Back(w.Backs);
+        });
+        pad.Offer(w.Start);
+        Keyboard.Focus(_window); // Not a browser under it.
+        return new Border { Child = Ui.Stack(pad, said.Margin(6, 8, 0, 0)), Padding = new Thickness(10, 4, 0, 12), VerticalAlignment = VerticalAlignment.Top };
+    }
+
+    // While somebody writes, these come here first.
+    public void OnText(string text) => _pad?.OnText(text);
+    public void Paste() => _pad?.Paste();
+    /// <summary>Esc never deletes, so the Back that follows leaves the keys.</summary>
+    public void OnEscape() => _pad?.OnEscape();
+    public bool OnPad(Core.PadButton b) => Asks && _pad!.OnPad(b);
 
     private void Header(string title, bool small)
     {
@@ -229,9 +264,19 @@ public sealed class PopupMenu
             Reposition();
             return;
         }
+        if (item.Write is { } write)
+        {
+            if (write() is not { } writing) return;
+            _levels[^1].Index = _list.Index;
+            _levels.Add(new(item.Label, () => []) { Writing = writing });
+            ShowLevel(1);
+            Reposition();
+            return;
+        }
         if (item.Then == Then.Stay)
         {
             item.Do();
+            if (item.Backs is { } backs) { Back(backs()); return; }
             if (IsOpen) _list.Refresh();
             return;
         }
@@ -240,10 +285,10 @@ public sealed class PopupMenu
         item.Do();
     }
 
-    private void Back()
+    private void Back(int lists = 1)
     {
-        if (_levels.Count < 2) { Close(); return; }
-        _levels.RemoveAt(_levels.Count - 1);
+        if (_levels.Count <= lists) { Close(); return; }
+        _levels.RemoveRange(_levels.Count - lists, lists);
         ShowLevel(-1);
         Reposition();
     }
@@ -373,7 +418,7 @@ public sealed class PopupMenu
         var (s, view) = (_window.UiScale, _window.ViewSize);
         if (_at is { } at)
         {
-            var width = Small * s;
+            var width = _width * s;
             var x = Math.Clamp(at.X, 0, Math.Max(0, view.Width - width - 12 * s));
             var wanted = at.Y / s;
             var y = Math.Clamp(wanted, 0, Math.Max(0, view.Height / s - _height - 12));
@@ -442,6 +487,11 @@ public sealed class PopupMenu
 
     public void OnNav(Nav key)
     {
+        if (_pad is { } pad)
+        {
+            if (!pad.OnNav(key) && key is Nav.Back or Nav.Menu) Back();
+            return;
+        }
         if (key == Nav.Back) Back();
         else if (key is Nav.Menu or Nav.Play or Nav.PlayPause) Close();
         else if (_apps is { Active: true })
@@ -458,7 +508,8 @@ public sealed class PopupMenu
 
     /// <summary>For checks: what is highlighted, and where.</summary>
     internal string Describe() => $"menu open={IsOpen} visible={_overlay.IsVisible} level={_levels.Count} title={(_levels.Count > 0 ? _levels[^1].Title : "")} apps={_apps?.Describe() ?? "no"} "
-        + $"index={_list.Index}/{_list.Count} item={_list.Selected?.Label} value={_list.Selected?.Value?.Invoke()} on={_list.Selected?.On?.Invoke()} dim={Dim:0.00}";
+        + $"index={_list.Index}/{_list.Count} item={_list.Selected?.Label} value={_list.Selected?.Value?.Invoke()} on={_list.Selected?.On?.Invoke()} dim={Dim:0.00}"
+        + (_pad is { } pad ? $" writing={pad.Text} real={pad.Real}" : "");
 
     /// <summary>The apps, one press away from any menu.</summary>
     private sealed class AppStrip : StackPanel

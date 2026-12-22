@@ -29,12 +29,14 @@ public abstract class VideoFilter
     /// <param name="device">An ID3D11Device of feature level 11.0 or higher. The filter adds its own reference if it keeps it.</param>
     public abstract IFilterPass Create(nint device);
 
-    /// <summary>The value of every setting: the filter's own, then the preset's, then what the person changed.</summary>
+    /// <summary>The value of every setting: the filter's own, then the preset's, then what the person changed or saved.</summary>
     public Dictionary<string, double> Values(FilterChoice choice)
     {
         var values = Settings.ToDictionary(s => s.Id, s => s.Default);
         if (Presets.FirstOrDefault(p => p.Id == choice.Preset) is { } preset) foreach (var (id, v) in preset.Values) values[id] = v;
-        foreach (var s in Settings) if (choice.Values.TryGetValue(s.Id, out var v)) values[s.Id] = Math.Clamp(v, s.Least, s.Most);
+        // A preset of their own is looked up, so that everything that uses it follows when it is changed.
+        var theirs = !choice.Adjusted && OwnPresets.Of(choice) is { } own ? own.Values : choice.Values;
+        foreach (var s in Settings) if (theirs.TryGetValue(s.Id, out var v)) values[s.Id] = Math.Clamp(v, s.Least, s.Most);
         return values;
     }
 }
@@ -92,8 +94,74 @@ public sealed class FilterChoice
     /// <summary>Null for no filter.</summary>
     public string? Filter { get; set; }
     public string? Preset { get; set; }
+    /// <summary>With a preset of their own, this is all of its values, so that the picture stays the same once that preset is removed.</summary>
     public Dictionary<string, double> Values { get; set; } = [];
-    public FilterChoice Copy() => new() { Filter = Filter, Preset = Preset, Values = new(Values) };
+    /// <summary>The preset of their own, see <see cref="OwnPresets"/>. Preset is the built-in one it was made from. Since version 14.</summary>
+    public string? Own { get; set; }
+    /// <summary>Something was changed since the preset of their own was chosen. Says nothing about built-in ones. Since version 14.</summary>
+    public bool Adjusted { get; set; }
+    public FilterChoice Copy() => new() { Filter = Filter, Preset = Preset, Values = new(Values), Own = Own, Adjusted = Adjusted };
+
+    /// <summary>It is not as its preset any more.</summary>
+    internal bool Changed => OwnPresets.Of(this) is null ? Values.Count > 0 : Adjusted;
+    /// <summary>The name of its preset. Null when it has none, or one that is not there any more.</summary>
+    internal string? NameOf(VideoFilter f) => OwnPresets.Of(this)?.Name ?? f.Presets.FirstOrDefault(p => p.Id == Preset)?.Name;
+}
+
+/// <summary>A preset somebody saved. From is the built-in one it was made from, and the values are all the filter had then.</summary>
+public sealed record OwnPreset(string Id, string Filter, string? From, string Name, Dictionary<string, double> Values);
+
+/// <summary>
+/// The presets people saved, for films and every plugin with moving pictures. VibeCast keeps them in its settings, and FilterMenu makes, changes
+/// and removes them. Those that come with a filter are never touched. May be read on any thread.
+/// </summary>
+public static class OwnPresets
+{
+    public const int LongestName = 30;
+    private static volatile IReadOnlyList<OwnPreset> _all = [];
+    private static Action<List<OwnPreset>>? _save;
+
+    public static IReadOnlyList<OwnPreset> All => _all;
+    /// <summary>The one that was chosen, or null when it is a built-in one or was removed.</summary>
+    public static OwnPreset? Of(FilterChoice choice) => choice.Own is { } id ? _all.FirstOrDefault(p => p.Id == id && p.Filter == choice.Filter) : null;
+
+    internal static void Start(IEnumerable<OwnPreset>? all, Action<List<OwnPreset>>? save) =>
+        (_all, _save) = ((all ?? []).Where(p => p is { Id: not null, Filter: not null, Name: not null, Values: not null }).ToList(), save);
+
+    internal static IEnumerable<OwnPreset> For(VideoFilter f) => _all.Where(p => p.Filter == f.Id);
+    internal static FilterChoice Choose(OwnPreset p) => new() { Filter = p.Filter, Preset = p.From, Own = p.Id, Values = new(p.Values) };
+
+    /// <summary>What is wrong with a name, or null.</summary>
+    /// <param name="but">The one that gets the name, which may keep its own.</param>
+    internal static string? Wrong(VideoFilter f, string name, OwnPreset? but = null) =>
+        f.Presets.Any(p => Same(p.Name, name)) ? $"“{name.Trim()}” comes with the filter. Choose another name."
+        : For(f).Any(p => p.Id != but?.Id && Same(p.Name, name)) ? $"You already have “{name.Trim()}”. Choose another name." : null;
+
+    private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.CurrentCultureIgnoreCase);
+
+    /// <summary>A name nobody has yet, such as "Arcade 2".</summary>
+    internal static string Suggest(VideoFilter f, FilterChoice choice)
+    {
+        var name = choice.NameOf(f) ?? f.Name;
+        if (name.LastIndexOf(' ') is > 0 and var cut && int.TryParse(name[(cut + 1)..], out _)) name = name[..cut];
+        if (name.Length > LongestName - 4) name = name[..(LongestName - 4)].TrimEnd();
+        var n = 2;
+        while (Wrong(f, $"{name} {n}") is not null) n++;
+        return $"{name} {n}";
+    }
+
+    /// <summary>Saves what is chosen as a new one.</summary>
+    internal static OwnPreset Add(VideoFilter f, FilterChoice choice, string name)
+    {
+        var p = new OwnPreset(Guid.NewGuid().ToString("N"), f.Id, choice.Preset, name.Trim(), f.Values(choice));
+        Keep([.. _all, p]);
+        return p;
+    }
+
+    /// <summary>Puts it in the place of the one with its id.</summary>
+    internal static void Change(OwnPreset p) => Keep([.. _all.Select(o => o.Id == p.Id ? p : o)]);
+    internal static void Remove(OwnPreset p) => Keep([.. _all.Where(o => o.Id != p.Id)]);
+    private static void Keep(List<OwnPreset> all) { _all = all; _save?.Invoke([.. all]); }
 }
 
 /// <summary>Goes through filters and their presets one by one. Each filter keeps the preset and the changes it had when it comes up again.</summary>
@@ -111,9 +179,25 @@ public sealed class FilterSteps(IReadOnlyList<VideoFilter> all, Func<FilterChoic
     /// <summary>The place in the list. The first is to have none.</summary>
     public int At => Now is { } f ? all.ToList().IndexOf(f) + 1 : 0;
     public int Count => all.Count + 1;
-    public int PresetCount => Now?.Presets.Count ?? 0;
-    public int PresetAt => Now is { } f ? Math.Max(0, f.Presets.ToList().FindIndex(p => p.Id == get().Preset)) : 0;
-    public string PresetName => Now is { Presets.Count: > 0 } f ? f.Presets[PresetAt].Name + (get().Values.Count > 0 ? ", adjusted" : "") : "";
+    /// <summary>The presets of the filter, then those people saved.</summary>
+    public int PresetCount => Now is { } f && Presets(f).Count is var n && (n > 1 || f.Presets.Count > 0) ? n : 0;
+    public int PresetAt => Now is { } f ? Place(f) : 0;
+    public string PresetName => PresetCount > 0 ? Presets(Now!)[PresetAt].Name + (get().Changed ? ", adjusted" : "") : "";
+
+    /// <summary>What a filter without presets of its own is called as it comes, beside those people saved.</summary>
+    internal const string Plain = "Standard";
+
+    internal static List<(string Name, string Help, FilterChoice Choice)> Presets(VideoFilter f) =>
+    [
+        .. f.Presets.Count == 0 ? [(Plain, "The filter as it comes.", new FilterChoice { Filter = f.Id })] : f.Presets.Select(p => (p.Name, p.Help, new FilterChoice { Filter = f.Id, Preset = p.Id })),
+        .. OwnPresets.For(f).Select(p => (p.Name, f.Presets.FirstOrDefault(b => b.Id == p.From) is { } from ? $"Yours, made from {from.Name}." : "Yours.", OwnPresets.Choose(p))),
+    ];
+
+    private int Place(VideoFilter f)
+    {
+        var (now, own) = (get(), OwnPresets.Of(get())?.Id);
+        return Math.Max(0, Presets(f).FindIndex(p => p.Choice.Own == own && (own is not null || p.Choice.Preset == now.Preset)));
+    }
 
     public void Filter(int way)
     {
@@ -126,57 +210,9 @@ public sealed class FilterSteps(IReadOnlyList<VideoFilter> all, Func<FilterChoic
 
     public void Preset(int way)
     {
-        if (Now is { Presets.Count: > 0 } f) set(new() { Filter = f.Id, Preset = f.Presets[(PresetAt + way + f.Presets.Count) % f.Presets.Count].Id });
+        if (PresetCount is > 0 and var n) set(Presets(Now!)[(PresetAt + way + n) % n].Choice);
     }
 
     /// <summary>Back to what was chosen at the start.</summary>
     public void Undo() => set(_before.Copy());
-}
-
-/// <summary>The lines of a menu that choose a filter, its preset and its settings.</summary>
-public static class FilterMenu
-{
-    public const string Icon = "M4 5H20M7 12H17M10.5 19H13.5";
-
-    public static string Describe(IReadOnlyList<VideoFilter> all, FilterChoice choice) =>
-        all.FirstOrDefault(f => f.Id == choice.Filter) is not { } f ? "Off" : f.Presets.FirstOrDefault(p => p.Id == choice.Preset) is { } p ? $"{f.Name}, {p.Name}" : f.Name;
-
-    /// <param name="get">What is chosen now.</param>
-    /// <param name="set">Takes the new choice. Called for each step, so that the picture follows.</param>
-    /// <param name="off">What having no filter is called.</param>
-    public static IEnumerable<MenuItem> Build(IReadOnlyList<VideoFilter> all, Func<FilterChoice> get, Action<FilterChoice> set, string off = "Off")
-    {
-        yield return new(off, () => set(new()), Then.Stay, get().Filter is null) { Radio = true, Pictured = true, Help = "The picture as it is." };
-        foreach (var f in all)
-            yield return new(f.Name, () => set(new() { Filter = f.Id, Preset = f.Presets.FirstOrDefault()?.Id }), Then.Stay, get().Filter == f.Id) { Radio = true, Help = f.Help };
-        if (all.FirstOrDefault(f => f.Id == get().Filter) is null && all.All(f => f.Presets.Count + f.Settings.Count == 0)) yield break;
-        yield return MenuItem.Heading("The chosen filter");
-        VideoFilter? Now() => all.FirstOrDefault(f => f.Id == get().Filter);
-        yield return new("Preset", () => { }, Then.Stay)
-        {
-            Icon = MenuIcons.Rows, Value = () => Now() is not { } f ? "–" : f.Presets.FirstOrDefault(p => p.Id == get().Preset)?.Name ?? (f.Presets.Count == 0 ? "–" : "Own"),
-            Adjust = way =>
-            {
-                if (Now() is not { Presets.Count: > 0 } f) return;
-                var at = f.Presets.ToList().FindIndex(p => p.Id == get().Preset);
-                set(new() { Filter = f.Id, Preset = f.Presets[(Math.Max(at, 0) + way + f.Presets.Count) % f.Presets.Count].Id });
-            },
-            Help = "Left and Right try each one. It starts from the preset's own values again.",
-        };
-        yield return new("Adjust", () => { })
-        {
-            Icon = MenuIcons.Settings, Help = "Every part of the filter by itself.",
-            Sub = () => Now() is not { } f ? [MenuItem.Heading("Choose a filter first")] : f.Settings.Select(s => new MenuItem(s.Name, () => { }, Then.Stay)
-            {
-                Value = () => s.Show(f.Values(get())[s.Id]), Help = s.Help,
-                Adjust = way =>
-                {
-                    var next = get().Copy();
-                    var v = f.Values(next)[s.Id] + way * s.Step;
-                    next.Values[s.Id] = s.Names is { } n ? (v + n.Length) % n.Length : Math.Clamp(Math.Round(v / s.Step) * s.Step, s.Least, s.Most);
-                    set(next);
-                },
-            }).Append(new MenuItem("Back to the preset", () => set(new() { Filter = f.Id, Preset = get().Preset }), Then.Stay) { Icon = MenuIcons.Restart, Help = "Forgets every change made here." }),
-        };
-    }
 }

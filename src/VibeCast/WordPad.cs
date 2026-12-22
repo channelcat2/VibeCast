@@ -18,7 +18,7 @@ public sealed class WordPad : StackPanel
     private readonly List<ChipRow> _rows = [];
     private readonly Action<string> _done;
     private int _row = 1, _column;
-    private bool _shift, _symbols, _active = true;
+    private bool _shift, _symbols, _active = true, _offered;
 
     public string Text { get; private set; } = "";
     /// <summary>The last key came from a real keyboard, so Space, Enter and Backspace mean what they say there.</summary>
@@ -38,8 +38,17 @@ public sealed class WordPad : StackPanel
 
     public void Set(string text)
     {
-        (Text, _shift) = (text, _names && text.Length == 0);
+        (Text, _shift, _offered) = (text, _names && text.Length == 0, false);
         Build();
+    }
+
+    /// <summary>Offers a text, marked as a whole: OK takes it at once, and the first key that writes or deletes replaces it.</summary>
+    public void Offer(string text)
+    {
+        (Text, _shift, _symbols, _offered, _row) = (text, _names, false, text.Length > 0, _rows.Count - 1);
+        Build();
+        _column = _rows[_row].Children.Count - 1;
+        Paint();
     }
 
     private void Build()
@@ -85,6 +94,7 @@ public sealed class WordPad : StackPanel
             if (i == _row) _rows[i].Focus(_column);
         }
         Write(_typed, Text, _empty);
+        if (_offered && _typed.Inlines.FirstInline is Run all) (all.Background, all.Foreground) = (Ui.Accent, Ui.OnAccent);
     }
 
     /// <summary>What was typed, with the caret after it. An empty box has the caret at its start, before the words that say what goes there.</summary>
@@ -98,6 +108,8 @@ public sealed class WordPad : StackPanel
 
     private void Type(string text)
     {
+        if (_offered && text != " ") (Text, _offered) = ("", false);
+        else if (_offered) { _offered = false; Paint(); return; } // A space goes on with it.
         if (Text.Length + text.Length > _most || text == " " && (Text.Length == 0 || Text.EndsWith(' '))) return;
         Text += text;
         if (Real) { Paint(); return; }
@@ -108,7 +120,8 @@ public sealed class WordPad : StackPanel
     private void Erase()
     {
         if (Text.Length == 0) return;
-        Text = Text[..^(Text.Length > 1 && char.IsLowSurrogate(Text[^1]) ? 2 : 1)];
+        if (_offered) (Text, _offered) = ("", false);
+        else Text = Text[..^(Text.Length > 1 && char.IsLowSurrogate(Text[^1]) ? 2 : 1)];
         if (_names && Text.Length == 0 && !_shift) { _shift = true; Build(); } else Paint();
     }
 

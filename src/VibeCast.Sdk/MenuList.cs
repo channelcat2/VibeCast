@@ -43,8 +43,19 @@ public sealed record MenuItem(string Label, Action Do, Then Then = Then.Close, b
     public bool IsHeading { get; init; }
     /// <summary>It changes the moving picture under the menu, so a list with it leaves that picture bright and covers little of it.</summary>
     internal bool Pictured { get; init; }
+    /// <summary>Asks for a line of text in the place of the list. Nothing happens while it is null.</summary>
+    internal Func<MenuWriting?>? Write { get; init; }
+    /// <summary>With Then.Stay: how many lists it goes back once it is done.</summary>
+    internal Func<int>? Backs { get; init; }
 
     public static MenuItem Heading(string text) => new(text, () => { }) { IsHeading = true };
+}
+
+/// <summary>What a line of a menu asks for. Start is offered: OK takes it, and the first letter replaces it. Done says what is wrong with the text, or null.</summary>
+internal sealed record MenuWriting(string Help, string Start, Func<string, string?> Done)
+{
+    /// <summary>How many lists it goes back once it is done. The first is the keys themselves.</summary>
+    public int Backs { get; init; } = 1;
 }
 
 /// <summary>Line drawings on a 24 by 24 square.</summary>
