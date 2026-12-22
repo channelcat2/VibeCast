@@ -93,6 +93,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.21.2",
+          "api": 8,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.21.2/retro-1.21.2.zip",
+          "sha256": "f46ce5ee3d5282f80fc8a32ac213a6070322f5a351bd488494cc8d7d1a6617bb",
+          "size": 88569989,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "PlayStation games start with the original Sony intro when the BIOS file of the console is in the folder with your games. Without the file they start as before.",
+            "The intro can be turned off in Settings, for all games or for one. It is left out when you carry on from a save.",
+            "In the game room, a game that is put away slows down softly as it reaches its shelf."
+          ]
+        },
+        {
           "version": "1.21.1",
           "api": 8,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.21.1/retro-1.21.1.zip",
