@@ -93,6 +93,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.30.3",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.30.3/retro-1.30.3.zip",
+          "sha256": "62d7556a0d91900ba02d4982cc9057ff122a76133507835a921a2178959f9ecf",
+          "size": 92191549,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Mario Party, Mario Party 2, GoldenEye, Resident Evil 2 and other games without a box and details have them now",
+            "A cartridge game whose file is not in the list of known games is recognized by its name"
+          ]
+        },
+        {
           "version": "1.30.2",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.30.2/retro-1.30.2.zip",

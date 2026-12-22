@@ -55,7 +55,7 @@ Each game is a folder with all its files, or a `.zip` file of that folder, in th
 
 ## Choose a game
 
-Each game shows its box, a description, the year, the maker and how many can play. The boxes come from [libretro-thumbnails](https://github.com/libretro-thumbnails), which can be turned off. A picture beside a game, with the same name, comes first. The labels of the cartridges and the prints of the discs in the game room come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com), under the same setting.
+Each game shows its box, a description, the year, the maker and how many can play. The boxes come from [libretro-thumbnails](https://github.com/libretro-thumbnails), which can be turned off. A picture beside a game, with the same name, comes first. A cartridge game is recognized by its contents, and when those are in no list, by the name of its file. The labels of the cartridges and the prints of the discs in the game room come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com), under the same setting.
 
 While something takes a moment, such as reading a large folder for the first time, fetching a game from a server or starting a later console, a moving picture says what is being done and how far it is.
 
