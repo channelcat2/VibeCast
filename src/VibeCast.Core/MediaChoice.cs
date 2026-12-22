@@ -22,6 +22,11 @@ public sealed class MediaChoice
         Part.Stream?.Where(s => s.StreamType == 3 && s.IsExternal).ToList() ?? [];
 
     public IReadOnlyList<PlexStream> Subtitles => [.. EmbeddedSubtitles, .. ExternalSubtitles];
+    /// <summary>
+    /// The subtitles by their number in VLC: those in the film, then the files beside it. VLC puts the files in the order of their priority, and does
+    /// not keep the order of equal ones. So each has one of its own, and the chosen file comes first.
+    /// </summary>
+    public IReadOnlyList<PlexStream> SubtitlesInVlc() => [.. EmbeddedSubtitles, .. ExternalSubtitles.OrderByDescending(s => s.Selected)];
     public PlexStream? CurrentAudio => Audio.FirstOrDefault(s => s.Selected) ?? Audio.FirstOrDefault();
     /// <summary>Null when subtitles are off.</summary>
     public PlexStream? CurrentSubtitle => Subtitles.FirstOrDefault(s => s.Selected);

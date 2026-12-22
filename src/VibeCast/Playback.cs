@@ -25,6 +25,7 @@ public sealed class Playback
     private MediaChoice? _choice;
     private int _run;            // Goes up whenever the current title changes, so late answers are ignored.
     private bool _pictured;      // The film's first picture is on the screen.
+    private IReadOnlyList<PlexStream> _subtitles = []; // By their number in VLC.
     private int? _spu;           // The subtitle picked here. VLC takes a moment to confirm one.
     private string? _lastSubtitle;
     private PlexMarker? _marker, _passed; // The intro or credits playing now, and the one the person has dealt with.
@@ -208,6 +209,7 @@ public sealed class Playback
         _seekTarget = null;
         _item = item;
         _choice = null;
+        _subtitles = [];
         ClosePanels();
         _skip.Hide();
         BuildButtons();
@@ -233,13 +235,16 @@ public sealed class Playback
             using var media = new Media(engine.Lib, new Uri(server.FileUrl(choice.Part.Key)));
             if (!fromStart && full.ViewOffset > 0)
                 media.AddOption(string.Create(System.Globalization.CultureInfo.InvariantCulture, $":start-time={full.ViewOffset / 1000.0:0.###}"));
-            // Follow the tracks chosen in Plex. 999 matches no track, which stops VLC turning subtitles on by itself.
+            // Follow the tracks chosen in Plex. 999 matches no track, which stops VLC turning subtitles on by itself. This number goes before
+            // everything else VLC is told, also for the files beside the film, which count on from the film's own subtitles.
             var audio = choice.Audio.ToList().FindIndex(s => s.Selected);
             if (audio >= 0) media.AddOption($":audio-track={audio}");
-            var sub = choice.EmbeddedSubtitles.ToList().FindIndex(s => s.Selected);
+            _subtitles = choice.SubtitlesInVlc();
+            var sub = _subtitles.ToList().FindIndex(s => s.Selected);
             media.AddOption($":sub-track={(sub >= 0 ? sub : 999)}");
-            foreach (var s in choice.ExternalSubtitles)
-                media.AddSlave(MediaSlaveType.Subtitle, s.Selected ? 4u : 0u, server.FileUrl(s.Key!));
+            var files = _subtitles.Where(s => s.IsExternal).ToList();
+            for (var i = 0; i < Math.Min(files.Count, Priorities); i++)
+                media.AddSlave(MediaSlaveType.Subtitle, (uint)(Priorities - 1 - i), server.FileUrl(files[i].Key!));
 
             _filter ??= new(_host.Handle, _window.FilterFailed);
             UseFilter();
@@ -365,12 +370,16 @@ public sealed class Playback
     {
         if (_pictured || !_started) return;
         _pictured = true;
+        foreach (var s in _subtitles.Where(s => s.IsExternal).Skip(Priorities)) // One after the other, so in this order.
+            Player?.AddSlave(MediaSlaveType.Subtitle, _server.FileUrl(s.Key!), false);
         BuildButtons(); // VLC knows its tracks now, and how long the film really is.
         PlaceTicks();
         var run = _run;
         await Task.Delay(FirstPictureMs);
         if (run == _run && Active) PictureReady?.Invoke();
     }
+    /// <summary>How many files VLC can be given in a certain order before the film opens. See <see cref="MediaChoice.SubtitlesInVlc"/>.</summary>
+    private const int Priorities = 5;
     /// <summary>VLC's clock starts a moment before the first picture is drawn.</summary>
     internal const int FirstPictureMs = 180;
 
@@ -543,6 +552,8 @@ public sealed class Playback
             BuildButtons();
             if (_onButtons && _buttons.Index > 0) _buttons.Focus(_buttons.Index + 1);
         }
+        // The last files of many are read after the film has started, and only then the names are known.
+        else if (_subButton is { } button && _bar.IsVisible && _subtitles.Count(s => s.IsExternal) > Priorities && SubtitleLabel is var label && button.Label != label) button.Label = label;
         FollowMarkers(now);
     }
 
@@ -1029,7 +1040,7 @@ public sealed class Playback
         : Tracks(p.AudioTrackDescription, p.AudioTrack, c.Audio, false, p.SetAudioTrack, s => _server.SelectStreamAsync(c.Part, s.Id, null));
 
     public List<TrackChoice> SubtitleChoices() => !_started || Player is not { } p || _choice is not { } c ? []
-        : Tracks(p.SpuDescription, _spu ?? p.Spu, c.Subtitles, true, PickSubtitle, s => _server.SelectStreamAsync(c.Part, null, s.Id));
+        : Tracks(p.SpuDescription, _spu ?? p.Spu, _subtitles, true, PickSubtitle, s => _server.SelectStreamAsync(c.Part, null, s.Id));
 
     private bool PickSubtitle(int id)
     {

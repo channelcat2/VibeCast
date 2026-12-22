@@ -101,6 +101,8 @@ internal static class Dev
                     case "pointer": Out($"pointer {(Pointer.Hidden ? "hidden" : "shows")}, WPF {System.Windows.Input.Mouse.OverrideCursor?.ToString() ?? "own"}, page {(w.Web.Active ? await w.Web.Evaluate(PageCursor) : "-")}"); break;
                     case "menu": Out(w.Escape.Describe()); break;
                     case "subs": w.Playback.ToggleSubtitles(); await Task.Delay(100); break;
+                    case "tracks": Out("subtitles " + string.Join(" | ", w.Playback.SubtitleChoices().Select(c => (c.Current ? "*" : "") + c.Label))); break;
+                    case "track": w.Playback.SubtitleChoices()[int.Parse(arg)].Pick(); break; // track:0 is off.
                     case "about": w.Playback.OpenAbout(); await Task.Delay(100); break;
                     case "details": w.Playback.OpenDetails(); await Task.Delay(100); break;
                     case "down": // down:Escape goes through the window as that key of a real keyboard does, without pressing it.

@@ -195,6 +195,16 @@ public class CoreTests
         Assert.Single(media.ExternalSubtitles);
     }
 
+    [Fact]
+    public async Task The_chosen_subtitle_file_comes_right_after_the_subtitles_in_the_film()
+    {
+        using var f = new FakePlex();
+        var media = MediaChoice.Best((await Server(f).GetItemAsync("7"))!)!;
+        Assert.Equal(["13", "23", "14", "20", "21", "22", "24", "25", "26"], media.SubtitlesInVlc().Select(s => s.Id));
+        foreach (var s in media.Subtitles) s.Selected = false;
+        Assert.Equal(media.Subtitles, media.SubtitlesInVlc());
+    }
+
     [Theory]
     [InlineData(true, 5, null, HdrKind.DolbyVisionOnly)]
     [InlineData(true, 8, "smpte2084", HdrKind.DolbyVision)]

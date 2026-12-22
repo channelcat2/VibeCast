@@ -127,6 +127,9 @@ public sealed class FakePlex : IDisposable
             case "/library/streams/14":
                 Bytes(c, Encoding.UTF8.GetBytes("1\n00:00:01,000 --> 00:01:30,000\nExternal subtitle\n"), "text/plain");
                 return;
+            case var file when file.StartsWith("/library/streams/2"): // Those of film 7. A line each second, so that a change shows at once.
+                Bytes(c, Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(1, 58).Select(s => $"{s}\n00:00:{s:00},000 --> 00:00:{s:00},990\nThis is file {file[^2..]}\n\n"))), "text/plain");
+                return;
             case "/:/timeline" or "/:/scrobble" or "/:/unscrobble": c.Response.Close(); return;
         }
         if (path.StartsWith("/library/parts/"))
@@ -185,24 +188,26 @@ public sealed class FakePlex : IDisposable
         thumb = $"/library/metadata/{i}/thumb/1", art = $"/library/metadata/{i}/art/1", duration = 60_000, viewOffset = offset / 100,
         viewCount = i % 5 == 0 ? 1 : 0, contentRating = "PG-13", audienceRating = 5 + i * 7 % 50 / 10.0, audienceRatingImage = "imdb://image.rating",
         rating = i % 3 == 0 ? 9.3 : (double?)null, ratingImage = "rottentomatoes://image.rating.ripe",
-        Genre = new[] { new { tag = i % 2 == 0 ? "Drama" : "Comedy" }, new { tag = "Mystery" } }, Media = Media(), tagline = "Every clock tells the same lie.",
+        Genre = new[] { new { tag = i % 2 == 0 ? "Drama" : "Comedy" }, new { tag = "Mystery" } }, Media = Media(files: i == 7 ? 7 : 0), tagline = "Every clock tells the same lie.",
         Image = Lettering(i), Chapter = Chapters(60_000), Extras = Trailer(i),
         guid = $"plex://movie/{i}", Guid = new[] { new { id = $"imdb://tt{i}" }, new { id = $"tmdb://{i}" } },
         Director = new[] { new { id = 500, tag = "Ines Moreau" } },
         Role = Cast(),
     };
 
-    private static object[] Media(bool english = false) =>
+    /// <param name="files">So many more subtitles beside the film, from 20 on. 23 is the chosen one.</param>
+    private static object[] Media(bool english = false, int files = 0) =>
     [
         new { videoResolution = "1080", width = 1920, height = 1080, bitrate = 8000, videoCodec = "h264", audioCodec = "aac", audioChannels = 2,
             Part = new[] { new { id = 1, key = "/library/parts/1/0/low.mkv" } } },
         new { videoResolution = "4k", width = 3840, height = 2160, bitrate = "60000", videoCodec = "hevc", audioCodec = "truehd", audioChannels = 8,
-            Part = new[] { new { id = 2, key = "/library/parts/2/0/file.mkv", indexes = "sd", Stream = new object[] {
+            Part = new[] { new { id = 2, key = "/library/parts/2/0/file.mkv", indexes = "sd", Stream = (object[])[
                 new { id = 10, streamType = 1, index = 0, codec = "hevc", colorTrc = "smpte2084", DOVIPresent = "1", DOVIProfile = 8, frameRate = 23.976, selected = true },
                 new { id = 11, streamType = 2, index = 1, codec = "truehd", channels = 8, displayTitle = "English (TRUEHD 7.1)", extendedDisplayTitle = "TrueHD Atmos 7.1 (English)", selected = english },
                 new { id = 12, streamType = 2, index = 2, codec = "ac3", channels = 6, displayTitle = "French (AC3 5.1)", selected = !english },
                 new { id = 13, streamType = 3, index = 3, codec = "srt", displayTitle = "English (SRT)" },
-                new { id = 14, streamType = 3, codec = "srt", key = "/library/streams/14", displayTitle = "German (SRT External)" } } } } },
+                new { id = 14, streamType = 3, codec = "srt", key = "/library/streams/14", displayTitle = "German (SRT External)" },
+                .. Enumerable.Range(20, files).Select(n => (object)new { id = n, streamType = 3, codec = "srt", key = $"/library/streams/{n}", displayTitle = $"File {n}", selected = n == 23 })] } } },
     ];
 
     private static object[] Lettering(int i) => [new { type = "coverPoster", url = $"/library/metadata/{i}/thumb/1" }, new { type = "clearLogo", url = $"/library/metadata/{i}/clearLogo/1" }];
