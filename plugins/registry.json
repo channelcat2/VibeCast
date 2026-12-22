@@ -93,6 +93,22 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.30.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.30.2/retro-1.30.2.zip",
+          "sha256": "56819b16b53b3e2b014fd10c5c9be10734bb1d07b1af973f3bb9adeae96137be",
+          "size": 92188537,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Games for DOS start when their program lies in a folder inside, as in many collections: before, they ended with an error",
+            "Games for DOS on CD: the discs in the folder are put in, and another one can be put in while you play",
+            "When a game for DOS asks for the sound card first, Sound Blaster is chosen by itself",
+            "The 7th Guest and about 1,500 other games for DOS are known by their name now, many with a box and a description"
+          ]
+        },
+        {
           "version": "1.30.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.30.0/retro-1.30.0.zip",
