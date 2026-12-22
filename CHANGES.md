@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Keys no longer go dead in the 3D game room: a card about updates could open behind the room, unseen, and take them all
+- VibeCast no longer stops when the home page's rows of films load at an unlucky moment
 
 ## 0.1.89
 - The VibeCast server can keep saves of retro games, shared or your own. Retro games 1.17.0 will use it

@@ -145,6 +145,7 @@ public sealed class MainWindow : Window, IShell
         Link = new ServerLink(Settings, PlexAddressesAsync);
         _home = new Launcher(this, a => SwitchTo(a), _shelf, p => SwitchTo(WebApp.All.First(a => a.Id == p.App), p), OpenPlugin) { LayoutTransform = _scale };
         Plugins = new PluginManager(this);
+        _keyLog = new InputLog(() => Handle, () => $"on the screen: {Taker}{(_web.App is null ? "" : ", web=yes")}{(WindowState == WindowState.Minimized ? ", minimised" : "")}");
         _notice = new UpdateNotice(RestartToUpdate, ShowChanges) { LayoutTransform = _scale };
         _changes = new ChangesPage { LayoutTransform = _scale };
         _opening = new Opening(this) { LayoutTransform = _scale, Visibility = Visibility.Collapsed };
@@ -633,10 +634,12 @@ public sealed class MainWindow : Window, IShell
         var version = Updates.ReadyVersion == _noticed ? null : Updates.ReadyVersion;
         var plugins = Updates.Ready ? null : PluginsToTell; // An update of VibeCast brings them in as well.
         if (version is null && _brought.Count == 0 && plugins is null) { _noticeTimer.Stop(); return; }
+        if (DrawsItself(false)) return; // Neither over a game room, nor while it is still being built.
         if (_notice.IsOpen || _changes.IsOpen || _closing || _opening.Arriving || _playback.Active || _playback.Ending || _web.Active || _home.Covering || _escape.IsOpen || _keyboard.IsOpen || Page is { Busy: true }
             || WindowState == WindowState.Minimized || Environment.TickCount64 - _lastInput < 3000) return;
         Preview.Stop(); // A video window would lie over the card.
         Sounds.Play(Cue.Home);
+        _untold = (_noticed, _noticedPlugins, _brought);
         if (_brought.Count > 0)
         {
             _notice.Tell(Updates.Version, _brought);
@@ -653,6 +656,48 @@ public sealed class MainWindow : Window, IShell
         _home.OfferUpdate(RestartToUpdate);
         _notice.Offer(version!, Updates.ReadyChanges);
     }
+
+    private (string? Version, string? Plugins, List<VersionChanges> Brought) _untold; // As it was before the card that is open now.
+
+#if DEBUG
+    internal void PretendUpdated() { _brought = [.. ChangesPage.Own.Take(1)]; _noticeTimer.Start(); }
+#endif
+
+    /// <summary>The page has a window of its own to draw in, as a game has. That lies over everything of WPF, whatever its order.</summary>
+    /// <param name="seen">Only one that can be seen now, and not one that is still being filled.</param>
+    private bool DrawsItself(bool seen)
+    {
+        return Page is { } page && Any(page);
+
+        bool Any(DependencyObject at)
+        {
+            if (at is HwndHost h) return !seen || h.IsVisible;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) if (Any(VisualTreeHelper.GetChild(at, i))) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// A card that such a window has come to lie over can't be seen, and would go on taking every key. So it goes, and comes again when
+    /// there is room for it.
+    /// </summary>
+    private void Uncard()
+    {
+        if (!_notice.IsOpen && !_changes.IsOpen || !DrawsItself(true)) return;
+        _keyLog.Say("A card was open behind the page, and is closed");
+        _changes.Close();
+        if (!_notice.IsOpen) return;
+        _notice.Close();
+        (_noticed, _noticedPlugins, _brought) = _untold;
+        _noticeTimer.Start();
+    }
+
+    private readonly InputLog _keyLog;
+
+    /// <summary>What a key goes to now, for the log. In the order of <see cref="Dispatch"/>.</summary>
+    private string Taker => _opening.Arriving ? "the opening" : Voice.IsOpen ? "the voice search" : _escape.IsOpen ? "the menu" : Trying.IsOpen ? "the filters" : _changes.IsOpen ? "the list of changes"
+        : _notice.IsOpen ? "the card about updates" : _keyboard.IsOpen ? "the on-screen keyboard" : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
+        : _playback.Active ? "the film" : _atHome ? _home.Sheet?.GetType().Name ?? "home" : _barFocused ? "the bar" : Page?.GetType().Name ?? "no page";
 
     private string? _noticedPlugins;
     /// <summary>The plugins that wait for a restart, unless that has been told already.</summary>
@@ -684,7 +729,7 @@ public sealed class MainWindow : Window, IShell
     /// <summary>What the update brings that was just asked for, while it arrives. Not over a film, or anything else opened since.</summary>
     private void ShowArriving()
     {
-        if (_closing || _playback.Active || _playback.Ending || _web.Active || _escape.IsOpen || _keyboard.IsOpen || _notice.IsOpen || Page is { Busy: true }) return;
+        if (_closing || _playback.Active || _playback.Ending || _web.Active || _escape.IsOpen || _keyboard.IsOpen || _notice.IsOpen || Page is { Busy: true } || DrawsItself(false)) return;
         Preview.Stop();
         _changes.Open(Updates.NewerChanges, Updates.Version, true);
         TellChanges();
@@ -919,6 +964,7 @@ public sealed class MainWindow : Window, IShell
     private void TakeKeys()
     {
         if (_closing || !IsActive || _web.MayFocus() || GetFocus() == Handle) return;
+        _keyLog.Say("The keyboard was elsewhere, and is taken back");
         SetFocus(Handle);
         Keyboard.Focus(this);
     }
@@ -1732,6 +1778,8 @@ public sealed class MainWindow : Window, IShell
         if (!_fromPad && InHand.With == Hand.Controller) InHand.Take(Settings.RemoteLast ? Hand.Remote : Hand.Keyboard); // From somewhere that doesn't say what it is.
         _lastInput = Environment.TickCount64;
         if (_closing) return;
+        Uncard();
+        _keyLog.Took(Taker);
         Pointer.Hide();
         if (_opening.Arriving) { _opening.Skip(); return; }
         if (Voice.OnNav(key)) return;
@@ -1884,7 +1932,15 @@ public sealed class MainWindow : Window, IShell
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
+        var (by, before) = (Taker, _keyLog.Count);
+        TakeKey(e);
+        if (e.Handled && _keyLog.Count == before) _keyLog.Took(by);
+    }
+
+    private void TakeKey(KeyEventArgs e)
+    {
         if (!Everywhere(e.Key == Key.System ? e.SystemKey : e.Key)) InHand.Take(Hand.Keyboard);
+        Uncard();
         if (KeyPage?.OnKey(e.Key == Key.System ? e.SystemKey : e.Key, true, e.IsRepeat) == true) { e.Handled = true; return; }
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D0 and <= Key.D9 && (e.Key - Key.D2) < WebApp.All.Length)
         {
@@ -1953,6 +2009,13 @@ public sealed class MainWindow : Window, IShell
 
     /// <summary>Typing on a real keyboard while the on-screen one is open goes to the page too.</summary>
     protected override void OnPreviewTextInput(TextCompositionEventArgs e)
+    {
+        var by = Taker;
+        TakeText(e);
+        if (e.Handled) _keyLog.Took(by);
+    }
+
+    private void TakeText(TextCompositionEventArgs e)
     {
         if (e.Text.Length == 0 || char.IsControl(e.Text[0])) return;
         if (!_escape.IsOpen && !_playback.Active && (_atHome ? _home.Sheet : PagesVisible && _stack.Count > 0 ? _stack.Peek() : null)?.OnText(e.Text) == true) { e.Handled = true; return; }

@@ -31,7 +31,7 @@ Open its ordinary website from the menu (F10), or turn its simple screen off und
 
 ## VibeCast stopped by itself
 
-The reason is in `crash.txt` in `%LOCALAPPDATA%\VibeCast`. Problems with plugins are in `plugins.log` there. [Report it on GitHub]({{ site.repo }}/issues), and read what you attach first, because reports are public.
+The reason is in `crash.txt` in `%LOCALAPPDATA%\VibeCast`. Problems with plugins are in `plugins.log` there. If keys or buttons seemed dead, `input.log` says where they went. It never says which keys were pressed or what was typed. [Report it on GitHub]({{ site.repo }}/issues), and read what you attach first, because reports are public.
 
 ## Where is my data?
 

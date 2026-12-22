@@ -81,6 +81,8 @@ public sealed class DiscoverFeed
     /// <summary>Loads the rows, unless they are fresh. The progress of downloads follows while they are shown.</summary>
     public async void Start()
     {
+        // What follows an await only comes back to the thread of the interface if it began there.
+        if (!_timer.Dispatcher.CheckAccess() || SynchronizationContext.Current is null) { _ = _timer.Dispatcher.BeginInvoke(Start); return; }
         if (_shell.Downloads is not null && !_timer.IsEnabled) _timer.Start();
         if (_shell.Downloads == _from && DateTime.UtcNow - _loaded < Fresh)
         {
@@ -96,7 +98,8 @@ public sealed class DiscoverFeed
 
     private void Say()
     {
-        Changed?.Invoke();
+        if (_timer.Dispatcher.CheckAccess()) Changed?.Invoke();
+        else _ = _timer.Dispatcher.BeginInvoke(() => Changed?.Invoke());
     }
 
     /// <summary>The rows of the plugin. False when it can't be reached, so Plex's own rows take their place.</summary>

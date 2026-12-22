@@ -217,6 +217,11 @@ internal static class Dev
                         w.Updates.Changed -= Say;
                         break;
                     case "settings": w.ShowSettings(); await Task.Delay(600); break;
+                    case "native": // native:2000 opens a page that draws in a window of its own, as a game does, after so long.
+                        w.OpenPlugin(new PluginApp("native", new Look("Native", "", Look.Rgb(0x2B1B5A), Look.Rgb(0x7E62C9), Look.Rgb(0xB9A7EE), []), () => new NativePage(int.Parse(arg))));
+                        break;
+                    case "pressed": Out(NativePage.Heard); break; // The keys that page has got.
+                    case "tell": w.PretendUpdated(); break; // The card about what an update brought waits for its moment.
                     case "notice": w.Notice.Offer(arg, ChangesPage.Own); break;
                     case "changes": w.ShowChanges(); break;
                     case "changed": Out($"changes open {w.ChangesOpen.IsOpen}, {w.ChangesOpen.Said}"); break;
@@ -601,6 +606,19 @@ internal static class Dev
     [DllImport("user32")] private static extern nint GetFocus();
     private static System.Windows.Threading.DispatcherTimer? _watch;
     private static Window? _other;
+
+    private sealed class NativePage : Screen
+    {
+        public static string Heard { get; private set; } = "";
+        public NativePage(int after)
+        {
+            Heard = "page got:";
+            var host = new VideoHost { Visibility = Visibility.Hidden };
+            Children.Add(host);
+            Loaded += async (_, _) => { await Task.Delay(after); host.Visibility = Visibility.Visible; };
+        }
+        public override bool OnNav(Nav key) { Heard += $" {key}"; return key != Nav.Back; }
+    }
 
     private static string Hears(MainWindow w)
     {
