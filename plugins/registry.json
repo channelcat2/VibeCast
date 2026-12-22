@@ -247,6 +247,29 @@
       "repo": "https://github.com/channelcat2/VibeCast-plugin-xbox",
       "author": "channelcat2",
       "icon": "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3M7 8C9.5 9 14.5 15 16.5 18M17 8C14.5 9 9.5 15 7.5 18"
+    },
+    {
+      "id": "steam",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "api": 4,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-steam/releases/download/v1.0.0/steam-1.0.0.zip",
+          "sha256": "6f2e5aa33088c32bdf794aa36b2d9a4b47d4564fcfa3368374b6ff195c597dd4",
+          "size": 176888,
+          "requires": {},
+          "changes": [
+            "Your Steam games by cover, with search, time played and achievements",
+            "Play them, and VibeCast comes back when the game has ended",
+            "Install and uninstall games, and see how far a download is"
+          ]
+        }
+      ],
+      "name": "Steam",
+      "description": "Your Steam games from the couch: browse the ones you own by cover, play them, install others, and see downloads, time played and achievements.",
+      "repo": "https://github.com/channelcat2/VibeCast-plugin-steam",
+      "author": "channelcat2",
+      "icon": "M7.5 7H16.5A5.5 5.5 0 0 1 21.6 14.4L21 16.6A2.4 2.4 0 0 1 17 17.6L15 15H9L7 17.6A2.4 2.4 0 0 1 3 16.6L2.4 14.4A5.5 5.5 0 0 1 7.5 7M8 9.5V12.5M6.5 11H9.5M15.5 10H15.51M17.5 12H17.51"
     }
   ]
 }
