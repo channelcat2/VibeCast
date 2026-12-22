@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.78
 - Arrange the home page: hold OK on an app or a row and choose Move or Hide. Menu, F1 or a right-click do the same
 - Drag an app to another place with the mouse
 - Arrange the home page, in the menu, lists every app and row, brings hidden ones back, and restores the usual order
