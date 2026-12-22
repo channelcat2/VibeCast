@@ -64,7 +64,7 @@ public sealed class ServerScreen : Screen
             yield return you;
         }
         yield return new(_link.Me is null ? "Say who you are" : "Change who this is", () => _shell.Open(new JoinScreen(_shell)), Then.Open) { Icon = MenuIcons.Leave, Help = "Changes who uses this VibeCast: another person on the server, or somebody new." };
-        yield return new("Invite somebody", Invite, Then.Stay) { Icon = MenuIcons.Plus, Help = "Shows a code that lets another VibeCast connect to this server. It works once, for five minutes." };
+        yield return new("Invite somebody", Invite, Then.Stay) { Icon = MenuIcons.Plus, Help = "Shows a code that lets another VibeCast connect to this server. Each works once." };
         var others = _link.State?.People.Where(p => p.Id != _link.Me?.Id).OrderByDescending(p => p.Online).ThenBy(p => p.Name).ToList() ?? [];
         if (others.Count > 0) yield return MenuItem.Heading("People");
         foreach (var p in others)
@@ -91,7 +91,7 @@ public sealed class ServerScreen : Screen
     private async void Invite()
     {
         if (_link.Client is not { } c) return;
-        try { (_invite, _until) = (await c.Invite() is var i ? $"{i.Code[..3]} {i.Code[3..]}" : null, DateTime.UtcNow.AddSeconds(ServerCode.Seconds)); _tick.Start(); }
+        try { (_invite, _until) = (await c.Invite() is var i ? i.Code.Length == ServerInvite.Length ? ServerInvite.Show(i.Code) : $"{i.Code[..3]} {i.Code[3..]}" : null, DateTime.UtcNow.AddSeconds(i.Seconds)); _tick.Start(); }
         catch (ServerRefused e) { _problem = e.Message; }
         catch (Exception e) when (ServerLink.IsNetwork(e)) { _problem = "The server does not answer. Check that it is on."; }
         Explain();
@@ -122,8 +122,10 @@ public sealed class ServerScreen : Screen
             : new Border { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = OptionsPage.Tint, Child = Centred(MenuIcons.Draw(item.Icon ?? SettingsScreen.ServerIcon, 38, Ui.Accent)) };
         _title.Text = item.Label;
         _code.Text = code ?? "";
+        _code.FontSize = code?.Length > 10 ? 46 : 84;
         _code.Visibility = code is null ? Visibility.Collapsed : Visibility.Visible;
-        _help.Text = _problem ?? (code is not null ? $"On the other VibeCast: Settings > Server > Connect to a server, then this code. It works once, for {Ui.Time((long)(_until - DateTime.UtcNow).TotalMilliseconds)} more."
+        _help.Text = _problem ?? (code?.Length > 10 ? "Send it to whoever you invite, wherever they are. On their VibeCast: Settings > Server > Connect to a server > Enter an invitation. It works once, until this time tomorrow."
+            : code is not null ? $"On the other VibeCast: Settings > Server > Connect to a server, then this code. It works once, for {Ui.Time((long)(_until - DateTime.UtcNow).TotalMilliseconds)} more."
             : who is null || who.Id == _link.Me?.Id ? item.Help ?? "" : (who.Online ? who.Doing ?? "Here now." : "Not here at the moment.") + (who.Owner ? " Owns this server." : "") + (_link.Me is { Owner: true } ? InHand.Say(" Press OK to remove them.") : ""));
     }
 

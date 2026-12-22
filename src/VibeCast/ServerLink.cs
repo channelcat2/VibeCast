@@ -14,13 +14,17 @@ public sealed class LinkInfo
     public string Pin { get; set; } = "";
     public string ProtectedToken { get; set; } = "";
     public string Title { get; set; } = "";
+    /// <summary>Where it answers other houses. Address is where it answered last.</summary>
+    public string? Outside { get; set; }
+    /// <summary>Where it answered inside its own home.</summary>
+    public string? Home { get; set; }
 }
 
 /// <summary>
 /// The connection to a VibeCast server, while there is one. It is kept open, comes back by itself, and follows a server that got a new address.
 /// Everything that is only there with a server asks here. All of it happens on the window's thread.
 /// </summary>
-public sealed class ServerLink
+public sealed class ServerLink : IServer
 {
     private readonly Settings _settings;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
@@ -37,6 +41,9 @@ public sealed class ServerLink
     public string Title => State?.Title ?? _settings.Link?.Title ?? "";
     /// <summary>Why it left the server by itself, until somebody joins one again.</summary>
     public string? Lost { get; private set; }
+    /// <summary>Its certificate, so it stays the same wherever the server moves.</summary>
+    public string? Id => _settings.Link?.Pin[..16];
+    public IReadOnlyList<Person> People => State?.People ?? [];
     /// <summary>For asking the server something. Null without one.</summary>
     public ServerClient? Client => _client;
 
@@ -74,8 +81,16 @@ public sealed class ServerLink
     /// <summary>Every server on the home network, each with a way to talk to it.</summary>
     public async Task<List<(ServerClient Client, ServerHello Hello)>> Find(CancellationToken ct)
     {
-        var addresses = Only is { } only ? [only] : await HomeNetwork.Scan(ServerClient.Port, await _hints(), ct);
-        if (Only is null) addresses.Add($"127.0.0.1:{ServerClient.Port}"); // On this very PC.
+        List<string> addresses = [];
+        if (Only is { } only) addresses.Add(only);
+        else
+        {
+            var hints = await _hints();
+            addresses.AddRange(await HomeNetwork.Scan(ServerClient.Port, hints, ct));
+            addresses.Add($"127.0.0.1:{ServerClient.Port}"); // On this very PC.
+            // It often runs beside the Plex server, whose address outside is known.
+            addresses.AddRange(hints.Where(h => IPAddress.TryParse(h, out var ip) && !HomeNetwork.IsHome(ip)).Select(h => $"{h}:{ServerClient.Port}"));
+        }
         var all = await Task.WhenAll(addresses.Select(a => Try(a, ct)));
         return [.. all.OfType<(ServerClient Client, ServerHello Hello)>().GroupBy(f => f.Hello.Id).Select(g => g.First())];
     }
@@ -121,7 +136,7 @@ public sealed class ServerLink
     public void Take(ServerState state)
     {
         State = state;
-        if (_settings.Link is { } l && l.Title != state.Title) { l.Title = state.Title; _settings.Save(); }
+        if (_settings.Link is { } l && (l.Title, l.Outside) != (state.Title, state.Outside)) { (l.Title, l.Outside) = (state.Title, state.Outside); _settings.Save(); }
         Changed?.Invoke();
     }
 
@@ -141,6 +156,7 @@ public sealed class ServerLink
                     if (message.State is { } state)
                     {
                         (tries, Online) = (0, true);
+                        Answered(client.Address);
                         Take(state);
                     }
                     else Heard?.Invoke(message);
@@ -151,16 +167,27 @@ public sealed class ServerLink
             if (ct.IsCancellationRequested) return;
             _live = null;
             if (Online) { Online = false; Changed?.Invoke(); }
-            try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(30, 1 << Math.Min(tries, 5))), ct); }
+            try { await Task.Delay(TimeSpan.FromSeconds(tries < 2 ? 1 : Math.Min(30, 1 << Math.Min(tries, 5))), ct); }
             catch (OperationCanceledException) { return; }
+            // At home and away it answers at different ones.
+            if (_settings.Link is { } link && new[] { link.Home, link.Outside, link.Address }.OfType<string>().Distinct().ToList() is { Count: > 1 } all)
+                client = _client = new ServerClient(all[(all.IndexOf(client.Address) + 1) % all.Count], client.Pin, Settings.Unprotect(link.ProtectedToken));
             // It may have another address by now. Only the same certificate is the same server.
-            if (tries is 3 or 20 && Only is null && await Moved(client, ct) is { } there && !ct.IsCancellationRequested)
+            if (tries is 4 or 20 && Only is null && await Moved(client, ct) is { } there && !ct.IsCancellationRequested)
             {
                 _settings.Link!.Address = there;
                 _settings.Save();
                 client = _client = new ServerClient(there, client.Pin, Settings.Unprotect(_settings.Link.ProtectedToken));
             }
         }
+    }
+
+    private void Answered(string address)
+    {
+        if (_settings.Link is not { } l || l.Address == address && l.Home is not null) return;
+        l.Address = address;
+        if (IPAddress.TryParse(address.Split(':')[0], out var ip) && HomeNetwork.IsHome(ip)) l.Home = address;
+        _settings.Save();
     }
 
     private async Task<string?> Moved(ServerClient lost, CancellationToken ct)
@@ -190,6 +217,12 @@ public sealed class ServerLink
         catch (ServerRefused e) { return e.Message; }
         catch (Exception e) when (IsNetwork(e)) { return "The server does not answer. Check that it is on."; }
     }
+
+    private ServerClient Now => _client ?? throw new HttpRequestException("There is no server");
+    Task<T> IServer.Ask<T>(HttpMethod how, string path, object? body, CancellationToken ct) => Now.Send<T>(how, path, body, ct);
+    Task<Stream> IServer.Read(string path, long from, long? count, CancellationToken ct) => Now.Read(path, from, count, ct);
+    Task IServer.Write(string path, Stream from, CancellationToken ct) => Now.Write(path, from, ct);
+    Task<WebSocket> IServer.Open(string path, CancellationToken ct) => Now.Open(path, ct);
 
     public static bool IsNetwork(Exception e) => Errors.IsNetwork(e) || e is ServerRefused or WebSocketException or ObjectDisposedException or InvalidOperationException;
 

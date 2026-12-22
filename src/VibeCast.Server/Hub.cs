@@ -5,13 +5,15 @@ using VibeCast.Core;
 namespace VibeCast.Server;
 
 /// <summary>Every VibeCast that is connected right now, and what each is told as it happens.</summary>
-internal sealed class Hub(Store store, string title)
+internal sealed class Hub(Store store, string title, Func<string?> outside)
 {
     private sealed class Line(string device, LiveSocket socket, CancellationTokenSource stop)
     {
         public string Device { get; } = device;
         public LiveSocket Socket { get; } = socket;
         public CancellationTokenSource Stop { get; } = stop;
+        /// <summary>What they are up to there, in their own words.</summary>
+        public string? Doing { get; set; }
         /// <summary>What waits to be sent. One that takes nothing for long is dropped, so that it holds up nobody else.</summary>
         public System.Threading.Channels.Channel<Live> Out { get; } = System.Threading.Channels.Channel.CreateBounded<Live>(256);
     }
@@ -23,13 +25,16 @@ internal sealed class Hub(Store store, string title)
 
     public ServerState State(string device)
     {
-        var online = _lines.Keys.Select(d => store.Device(d)?.Person).OfType<string>().ToHashSet();
+        var here = _lines.Values.Select(l => (store.Device(l.Device)?.Person, l.Doing)).Where(l => l.Person is not null).ToLookup(l => l.Person!, l => l.Doing);
         return new(title, device, store.Device(device)?.Person,
-            [.. store.People.Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Owner = p.Owner, Online = online.Contains(p.Id) })]);
+            [.. store.People.Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Owner = p.Owner, Online = here.Contains(p.Id), Doing = here[p.Id].FirstOrDefault(d => d is not null) })]) { Outside = outside() };
     }
 
     /// <summary>Tells everybody how things are now.</summary>
     public void Tell() { foreach (var l in _lines.Values) Say(l, new Live("state") { State = State(l.Device) }); }
+
+    /// <summary>The same for everybody.</summary>
+    public void All(Live message) { foreach (var l in _lines.Values) Say(l, message); }
 
     private static void Say(Line l, Live message) { if (!l.Out.Writer.TryWrite(message)) l.Stop.Cancel(); }
 
@@ -67,5 +72,12 @@ internal sealed class Hub(Store store, string title)
         }
     }
 
-    private static void Heard(Line from, Live message) { if (message.Kind == "ping") Say(from, new Live("pong")); }
+    private void Heard(Line from, Live message)
+    {
+        switch (message.Kind)
+        {
+            case "ping": Say(from, new Live("pong")); break;
+            case "doing" when ServerText.Clean(message.Text, 80) is var doing && doing != from.Doing: from.Doing = doing; Tell(); break;
+        }
+    }
 }

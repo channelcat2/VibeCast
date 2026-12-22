@@ -3,7 +3,9 @@ using VibeCast.Core;
 using VibeCast.Server;
 
 // VIBECAST_SERVER_DATA is where everything is kept, VIBECAST_SERVER_PORT the port, and VIBECAST_SERVER_NAME what people see.
-// VIBECAST_SERVER_UPDATE is the folder new versions are put in, see Updater. Only the home network is answered. VIBECAST_SERVER_ANYWHERE=1 lifts that, for a server that friends reach from outside.
+// VIBECAST_SERVER_GAMES is the folder with the games, "games" beside the rest without it.
+// VIBECAST_SERVER_UPDATE is the folder new versions are put in, see Updater. Only the home network is answered.
+// VIBECAST_SERVER_ANYWHERE=1 lifts that, for a server that people in other houses reach, and VIBECAST_SERVER_ADDRESS is its name on the internet, if it has one.
 string? Env(string name) => Environment.GetEnvironmentVariable("VIBECAST_SERVER_" + name) is { Length: > 0 } v ? v : null;
 var data = Path.GetFullPath(Env("DATA") ?? "data");
 Directory.CreateDirectory(data);
@@ -18,14 +20,19 @@ builder.WebHost.UseKestrelHttpsConfiguration().ConfigureKestrel(k =>
 {
     k.AddServerHeader = false;
     k.Limits.MaxRequestBodySize = 1 << 20;
+    k.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(10);
+    (k.Limits.MaxConcurrentConnections, k.Limits.MaxConcurrentUpgradedConnections) = (500, 200);
     k.ListenAnyIP(port, l => l.UseHttps(certificate));
 });
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull);
 var app = builder.Build();
 
 var store = new Store(data);
-var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)));
-var hub = new Hub(store, title);
+Hub? hub = null;
+var outside = new Outside(Env("ADDRESS"), port, () => hub?.Tell());
+var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)), data, anywhere, outside.Look);
+hub = new Hub(store, title, () => anywhere ? outside.Text : null);
+var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => hub.All(new Live("games")));
 
 app.UseWebSockets(new() { KeepAliveInterval = TimeSpan.FromSeconds(15), KeepAliveTimeout = TimeSpan.FromSeconds(15) });
 app.Use(async (c, next) =>
@@ -49,8 +56,8 @@ IResult Done(HttpContext c) { hub.Tell(); return Results.Json(hub.State(Me(c)));
 static Profile? Check(Profile who) =>
     ServerText.Clean(who.Name, ServerText.NameLength) is { } name && who.Face is { Length: > 0 and <= 20 } && who.Face.All(char.IsAsciiLetterLower) && who.Colour is >= 0 and < 32 ? who with { Name = name } : null;
 
-app.MapGet("/v1/hello", () => new ServerHello(ServerClient.Name, ServerClient.Api, store.Id, title, store.Claimed));
-app.MapPost("/v1/join", async (JoinAsk ask) => await door.Join(ask) is var (answer, why) && answer is not null ? Results.Json(answer) : No(403, why!));
+app.MapGet("/v1/hello", () => new ServerHello(ServerClient.Name, ServerClient.Api, store.Id, title, store.Claimed || anywhere) { Open = anywhere });
+app.MapPost("/v1/join", async (HttpContext c, JoinAsk ask) => await door.Join(ask, c.Connection.RemoteIpAddress ?? System.Net.IPAddress.None) is var (answer, why) && answer is not null ? Results.Json(answer) : No(403, why!));
 app.MapGet("/v1/state", (HttpContext c) => hub.State(Me(c)));
 app.MapPost("/v1/invite", door.Invite);
 app.MapPut("/v1/use", (HttpContext c, UseAsk ask) => store.Use(Me(c), ask.Person) ? Done(c) : No(404, "That person is not on the server any more."));
@@ -80,6 +87,14 @@ app.MapDelete("/v1/device", (HttpContext c) =>
     hub.Drop(Me(c));
     return state;
 });
+app.MapGet("/v1/games", (string? have) => have == games.Index.Rev ? Results.Json(new SharedIndex(games.Index.Rev, [])) : Results.Json(games.Index));
+app.MapGet("/v1/games/file", (string path) => games.Find(path) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "The server does not have this game any more."));
+app.MapPut("/v1/games/file", async (HttpContext c, string path, long time) =>
+{
+    if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = null;
+    return await games.Take(path, time, c.Request.ContentLength ?? 0, c.Request.Body, c.RequestAborted) is { } wrong ? No(wrong.Status, wrong.Why) : Results.Json(new { });
+});
+app.MapPost("/v1/games/look", async () => { await games.Look(); return Results.Json(new { }); });
 app.Map("/v1/live", async (HttpContext c) =>
 {
     if (!c.WebSockets.IsWebSocketRequest) { c.Response.StatusCode = 400; return; }
@@ -88,7 +103,10 @@ app.Map("/v1/live", async (HttpContext c) =>
 });
 
 await app.StartAsync();
-Console.WriteLine($"{title} {Updater.Now.ToString(3)} is ready on port {port}{(store.Claimed ? "" : ". The first VibeCast that connects needs no code")}.");
+Console.WriteLine($"{title} {Updater.Now.ToString(3)} is ready on port {port}{(store.Claimed || anywhere ? "" : ". The first VibeCast that connects needs no code")}.");
+if (anywhere) _ = outside.Run(app.Lifetime.ApplicationStopping);
+if (await door.First() is { } first) Console.WriteLine($"Nobody owns this server yet. The invitation of its owner, also in owner-invite.txt: {ServerInvite.Show(first)}");
+_ = games.Run(app.Lifetime.ApplicationStopping);
 if (Env("UPDATE") is { } folder)
     _ = new Updater(folder, "https://api.github.com/repos/channelcat2/VibeCast/releases/latest", () => hub.Quiet, app.Lifetime.StopApplication).Run(app.Lifetime.ApplicationStopping);
 await app.WaitForShutdownAsync();

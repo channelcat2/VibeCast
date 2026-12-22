@@ -508,6 +508,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public Task UseHdr(bool on) => on ? window.Hdr.On(window.Display.Device) : window.Hdr.Off();
     public string? PlexAddress => window.Settings.ServerUri;
     public Task<List<string>> PlexAddresses() => window.PlexAddressesAsync();
+    public IServer Server => window.Link;
     public string Protect(string secret) => Settings.Protect(secret);
     public string? Unprotect(string? secret) => Settings.Unprotect(secret);
     public void Later(Action action) => window.Dispatcher.BeginInvoke(action);

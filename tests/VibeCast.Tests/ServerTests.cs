@@ -12,6 +12,8 @@ public sealed class RunningServer : IAsyncLifetime
     public string Data { get; } = Directory.CreateTempSubdirectory("vibecast-server").FullName;
     public string Address { get; private set; } = "";
     private Process? _process;
+    /// <summary>Open to the internet.</summary>
+    public bool Open { get; init; }
 
     public async Task InitializeAsync()
     {
@@ -23,6 +25,7 @@ public sealed class RunningServer : IAsyncLifetime
     {
         var info = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "VibeCast.Server.dll")]) { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
         (info.Environment["VIBECAST_SERVER_DATA"], info.Environment["VIBECAST_SERVER_PORT"], info.Environment["VIBECAST_SERVER_NAME"]) = (Data, Address.Split(':')[1], "Test home");
+        if (Open) (info.Environment["VIBECAST_SERVER_ANYWHERE"], info.Environment["VIBECAST_SERVER_ADDRESS"]) = ("1", "127.0.0.1");
         _process = Process.Start(info)!;
         var line = await _process.StandardOutput.ReadLineAsync();
         Assert.Contains("is ready", line);
@@ -40,7 +43,10 @@ public sealed class RunningServer : IAsyncLifetime
     public async Task DisposeAsync()
     {
         await Stop();
-        Directory.Delete(Data, true);
+        // A program that was just stopped, or a virus scanner, can hold a file for a moment longer.
+        for (var tries = 0; ; tries++)
+            try { Directory.Delete(Data, true); return; }
+            catch (Exception e) when (tries < 20 && e is IOException or UnauthorizedAccessException && tries < 20) { await Task.Delay(100); }
     }
 }
 
@@ -123,6 +129,55 @@ public class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Games_are_listed_fetched_in_parts_and_taken()
+    {
+        using var a = new ServerClient(_server.Address);
+        await a.Join("One", null);
+        var folder = Path.Combine(_server.Data, "games");
+        var rom = new byte[0x8000];
+        rom[5] = 1;
+        var old = DateTime.UtcNow.AddDays(-1);
+        void Put(string name, byte[] what) { var f = Path.Combine(folder, name); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllBytes(f, what); File.SetLastWriteTimeUtc(f, old); }
+        Put("One.sfc", rom);
+        Put("in/Copied.smc", [.. new byte[512], .. rom]);
+        Put("Disc.cue", "FILE \"Disc.bin\" BINARY"u8.ToArray());
+        Put(".hidden", rom);
+        using (var zip = new MemoryStream())
+        {
+            using (var z = new System.IO.Compression.ZipArchive(zip, System.IO.Compression.ZipArchiveMode.Create, true)) using (var e = z.CreateEntry("Two.sfc").Open()) e.Write(rom);
+            Put("Two.zip", zip.ToArray());
+        }
+        using var wait = new CancellationTokenSource(10_000);
+        using var live = new LiveSocket(await a.Open(wait.Token));
+        await a.Send<object>(HttpMethod.Post, "v1/games/look");
+        while ((await live.Receive(wait.Token))!.Kind != "games") { }
+        var index = await a.Send<SharedIndex>(HttpMethod.Get, "v1/games?have=");
+        Assert.Equal(["Disc.cue", "in/Copied.smc", "One.sfc", "Two.zip"], index.Files.Select(f => f.Path).Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Single(index.Files.SelectMany(f => f.Roms ?? []).Select(r => (r.Crc, r.Length)).Distinct());
+        Assert.StartsWith("FILE", index.Files.Single(f => f.Text is not null).Text);
+        Assert.Empty((await a.Send<SharedIndex>(HttpMethod.Get, "v1/games?have=" + index.Rev)).Files);
+
+        await using (var part = await a.Read("v1/games/file?path=One.sfc", 4, 3))
+        {
+            var b = new MemoryStream();
+            await part.CopyToAsync(b);
+            Assert.Equal([0, 1, 0], b.ToArray());
+        }
+        foreach (var bad in new[] { "../server.json", ".hidden", "certificate.pfx", "/etc/passwd" }) Assert.Equal(HttpStatusCode.NotFound, await Refused(a.Read("v1/games/file?path=" + Uri.EscapeDataString(bad))));
+
+        Task Send(string to, byte[] what) => a.Write($"v1/games/file?path={Uri.EscapeDataString(to)}&time={old.Ticks}", new MemoryStream(what));
+        var large = new byte[3 << 20]; // More than anything else may be.
+        await Send("Super Nintendo/New one.sfc", large);
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(Send("Super Nintendo/New one.sfc", rom)));
+        foreach (var bad in new[] { "../out.sfc", "a/../../out.sfc", "/out.sfc", "C:/out.sfc", "a//b.sfc", "x.part", "" }) Assert.Equal(HttpStatusCode.BadRequest, await Refused(Send(bad, rom)));
+        await a.Send<object>(HttpMethod.Post, "v1/games/look");
+        var there = (await a.Send<SharedIndex>(HttpMethod.Get, "v1/games?have=")).Files.Single(f => f.Path == "Super Nintendo/New one.sfc");
+        Assert.Equal((large.Length, old.Ticks), (there.Size, there.Time));
+        using var stranger = new ServerClient(_server.Address);
+        Assert.Equal(HttpStatusCode.Unauthorized, await Refused(stranger.Read("v1/games/file?path=One.sfc")));
+    }
+
+    [Fact]
     public async Task A_new_version_is_put_beside_the_old_one()
     {
         using var web = new HttpListener();
@@ -151,6 +206,66 @@ public class ServerTests : IAsyncLifetime
         Assert.True(File.Exists(Path.Combine(_server.Data, "next", "VibeCast.Server.dll")));
         version = "v0.0.1";
         Assert.False(await updater.Fetch(default));
+    }
+
+}
+
+public class OpenServerTests : IAsyncLifetime
+{
+    private readonly RunningServer _server = new() { Open = true };
+    public Task InitializeAsync() => _server.InitializeAsync();
+    public Task DisposeAsync() => _server.DisposeAsync();
+
+    [Fact]
+    public async Task Nobody_owns_it_without_the_invitation_in_its_folder()
+    {
+        async Task<string> Why(Task asked) => (await Assert.ThrowsAsync<ServerRefused>(() => asked)).Message;
+        using var stranger = new ServerClient(_server.Address);
+        var hello = await stranger.Hello();
+        Assert.True(hello.Open && hello.Claimed); // An older VibeCast would else try without a code.
+        Assert.Contains("needs a code", await Why(stranger.Join("Stranger", null)));
+        var file = Path.Combine(_server.Data, "owner-invite.txt");
+        while (!File.Exists(file)) await Task.Delay(50);
+        var first = ServerInvite.Read(await File.ReadAllTextAsync(file))!;
+        Assert.Equal(IPAddress.Loopback, ServerInvite.Address(first));
+
+        using var owner = new ServerClient(_server.Address);
+        await owner.Join("One", first);
+        var state = await owner.Add(new("Ann", "fox", 0));
+        Assert.True(state.People.Single().Owner);
+        Assert.Equal(_server.Address, state.Outside);
+        Assert.False(File.Exists(file));
+        Assert.Contains("wrong", await Why(stranger.Join("Stranger", first))); // It worked once.
+
+        // Wrong ones end neither the invitation nor a restart does, and whoever goes on trying is turned away.
+        var invite = (await owner.Invite()).Code;
+        for (var i = 0; i < 9; i++) Assert.Contains("wrong", await Why(stranger.Join("Stranger", ServerInvite.Make(null))));
+        Assert.Contains("Too many", await Why(stranger.Join("Stranger", ServerInvite.Make(null))));
+        await _server.Stop();
+        await _server.Start();
+        using var friend = new ServerClient(_server.Address);
+        await friend.Join("Two", invite);
+        Assert.False((await friend.Add(new("Ben", "bear", 1))).People.Single(p => p.Name == "Ben").Owner);
+        Assert.False(File.Exists(file));
+    }
+}
+
+public class ServerWordsTests
+{
+    [Fact]
+    public void Invitations()
+    {
+        var at = IPAddress.Parse("203.0.113.7");
+        for (var i = 0; i < 200; i++)
+        {
+            var invite = ServerInvite.Make(at);
+            Assert.Equal(invite, ServerInvite.Read(" " + ServerInvite.Show(invite).ToLowerInvariant().Replace('0', 'o').Replace('1', 'l') + "\n"));
+            Assert.Equal(at, ServerInvite.Address(invite));
+        }
+        Assert.Null(ServerInvite.Address(ServerInvite.Make(null)));
+        var good = ServerInvite.Make(at);
+        Assert.True(Enumerable.Range(0, 32).Count(i => ServerInvite.Read(good[..7] + "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[i] + good[8..]) is not null) < 8); // Most mistakes are told.
+        Assert.Null(ServerInvite.Read("123456"));
     }
 
     [Theory]

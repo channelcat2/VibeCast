@@ -33,7 +33,7 @@ public sealed class ServerClient : IDisposable
         {
             ConnectTimeout = TimeSpan.FromSeconds(4), PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
             SslOptions = { RemoteCertificateValidationCallback = (_, c, _, _) => Trust(c) },
-        }) { BaseAddress = new Uri($"https://{address}/"), Timeout = TimeSpan.FromSeconds(20) };
+        }) { BaseAddress = new Uri($"https://{address}/"), Timeout = Timeout.InfiniteTimeSpan };
     }
 
     private bool Trust(X509Certificate? certificate)
@@ -54,9 +54,37 @@ public sealed class ServerClient : IDisposable
     public async Task<T> Send<T>(HttpMethod how, string path, object? body = null, CancellationToken ct = default)
     {
         using var ask = Ask(how, path, body is null ? null : JsonContent.Create(body, body.GetType(), options: Json));
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(TimeSpan.FromSeconds(20));
+        using var res = await _http.SendAsync(ask, wait.Token).ConfigureAwait(false);
+        await Check(res, wait.Token).ConfigureAwait(false);
+        return await res.Content.ReadFromJsonAsync<T>(Json, wait.Token).ConfigureAwait(false) ?? throw new HttpRequestException("Empty answer");
+    }
+
+    /// <summary>A file, or a part of it, as it arrives.</summary>
+    /// <param name="count">How many bytes, or null for all that follow.</param>
+    public async Task<Stream> Read(string path, long from = 0, long? count = null, CancellationToken ct = default)
+    {
+        using var ask = Ask(HttpMethod.Get, path, null);
+        if (from > 0 || count is not null) ask.Headers.Range = new(from, count is { } n ? from + n - 1 : null);
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(TimeSpan.FromSeconds(20));
+        var res = await _http.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead, wait.Token).ConfigureAwait(false);
+        try
+        {
+            await Check(res, wait.Token).ConfigureAwait(false);
+            if (from > 0 && res.StatusCode != HttpStatusCode.PartialContent) throw new HttpRequestException("The server did not go on where it was asked to");
+            return await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        }
+        catch { res.Dispose(); throw; }
+    }
+
+    /// <summary>Sends a file. The length of the stream has to be known.</summary>
+    public async Task Write(string path, Stream from, CancellationToken ct = default)
+    {
+        using var ask = Ask(HttpMethod.Put, path, new StreamContent(from, 1 << 17) { Headers = { ContentLength = from.Length } });
         using var res = await _http.SendAsync(ask, ct).ConfigureAwait(false);
         await Check(res, ct).ConfigureAwait(false);
-        return await res.Content.ReadFromJsonAsync<T>(Json, ct).ConfigureAwait(false) ?? throw new HttpRequestException("Empty answer");
     }
 
     private static async Task Check(HttpResponseMessage res, CancellationToken ct)
@@ -95,7 +123,8 @@ public sealed class ServerClient : IDisposable
     public Task<ServerState> Leave(CancellationToken ct = default) => Send<ServerState>(HttpMethod.Delete, "v1/device", null, ct);
 
     /// <summary>Opens the connection that everything arrives on as it happens.</summary>
-    public async Task<WebSocket> Open(CancellationToken ct = default)
+    public Task<WebSocket> Open(CancellationToken ct = default) => Open("v1/live", ct);
+    public async Task<WebSocket> Open(string path, CancellationToken ct = default)
     {
         var s = new ClientWebSocket();
         try
@@ -106,7 +135,7 @@ public sealed class ServerClient : IDisposable
             s.Options.CollectHttpResponseDetails = true;
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
             wait.CancelAfter(8000);
-            await s.ConnectAsync(new Uri($"wss://{Address}/v1/live"), wait.Token).ConfigureAwait(false);
+            await s.ConnectAsync(new Uri($"wss://{Address}/{path}"), wait.Token).ConfigureAwait(false);
             return s;
         }
         catch (WebSocketException) when (s.HttpStatusCode == HttpStatusCode.Unauthorized) { s.Dispose(); throw new ServerRefused(HttpStatusCode.Unauthorized, "This VibeCast was removed from the server."); }

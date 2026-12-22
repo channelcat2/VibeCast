@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 6;
+    public const int Version = 7;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -98,6 +98,9 @@ public interface IPluginHost
     /// <summary>Every address the person's Plex servers have, at home and outside.</summary>
     Task<List<string>> PlexAddresses();
 
+    /// <summary>The VibeCast server this VibeCast is connected to, for what people share there. Always there, also without one. Since version 7.</summary>
+    IServer Server { get; }
+
     /// <summary>Encrypts a secret for this Windows user, so that a file with it is useless elsewhere.</summary>
     string Protect(string secret);
     string? Unprotect(string? secret);
@@ -105,6 +108,37 @@ public interface IPluginHost
     void Later(Action action);
     /// <summary>Writes down a problem in plugins.log, in VibeCast's folder.</summary>
     void Log(string line);
+}
+
+/// <summary>
+/// The VibeCast server. What it offers a plugin is asked for by its path, so that both can grow without this library. Anything but asking comes
+/// on the interface thread. Asking throws a ServerRefused with a reason for the screen, or what a connection throws when it breaks.
+/// </summary>
+public interface IServer
+{
+    /// <summary>This VibeCast belongs to a server, whether or not that answers now.</summary>
+    bool Joined { get; }
+    bool Online { get; }
+    /// <summary>Tells servers apart. Null without one.</summary>
+    string? Id { get; }
+    string Title { get; }
+    /// <summary>Whoever uses this VibeCast.</summary>
+    Person? Me { get; }
+    IReadOnlyList<Person> People { get; }
+    /// <summary>Anything of the above is another one now.</summary>
+    event Action? Changed;
+    /// <summary>The server or somebody on it sent a message.</summary>
+    event Action<Live>? Heard;
+    /// <summary>Sends a message without waiting. Lost when the server is away.</summary>
+    void Say(Live message);
+
+    Task<T> Ask<T>(System.Net.Http.HttpMethod how, string path, object? body = null, CancellationToken ct = default);
+    /// <summary>A file, or a part of it, as it arrives.</summary>
+    Task<System.IO.Stream> Read(string path, long from = 0, long? count = null, CancellationToken ct = default);
+    /// <summary>Sends a file whose length is known.</summary>
+    Task Write(string path, System.IO.Stream from, CancellationToken ct = default);
+    /// <summary>A connection of its own, for what never stops.</summary>
+    Task<System.Net.WebSockets.WebSocket> Open(string path, CancellationToken ct = default);
 }
 
 /// <summary>An app that a plugin adds. Open makes its first page, each time it is chosen.</summary>

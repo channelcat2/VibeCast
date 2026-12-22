@@ -4,7 +4,11 @@ using System.Text;
 namespace VibeCast.Core;
 
 /// <summary>What a VibeCast server says to anybody who asks. "Claimed" is false until the first VibeCast has connected, which needs no code.</summary>
-public sealed record ServerHello(string Name, int Api, string Id, string Title, bool Claimed);
+public sealed record ServerHello(string Name, int Api, string Id, string Title, bool Claimed)
+{
+    /// <summary>It is reached from anywhere, and lets people in with a <see cref="ServerInvite"/>.</summary>
+    public bool Open { get; init; }
+}
 
 /// <summary>Asks to be let in. The code itself is never sent, see <see cref="ServerCode"/>.</summary>
 public sealed record JoinAsk(string Device, string? Nonce, string? Proof);
@@ -25,7 +29,11 @@ public sealed record Person(string Id, string Name, string Face, int Colour)
 public sealed record Profile(string Name, string Face, int Colour);
 
 /// <summary>A VibeCast that is connected: which person uses it, and everybody there is.</summary>
-public sealed record ServerState(string Title, string Device, string? Me, List<Person> People);
+public sealed record ServerState(string Title, string Device, string? Me, List<Person> People)
+{
+    /// <summary>Where the server is reached from other houses, or null when it isn't.</summary>
+    public string? Outside { get; init; }
+}
 public sealed record UseAsk(string? Person);
 
 /// <summary>One message of the open connection, in either direction. What is filled in depends on the kind.</summary>
@@ -33,6 +41,8 @@ public sealed record Live(string Kind)
 {
     public ServerState? State { get; init; }
     public string? Text { get; init; }
+    /// <summary>For kinds that only a part of VibeCast or a plugin knows.</summary>
+    public System.Text.Json.JsonElement? Data { get; init; }
 }
 
 /// <summary>

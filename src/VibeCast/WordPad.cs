@@ -115,6 +115,17 @@ public sealed class WordPad : StackPanel
         return true;
     }
 
+    /// <summary>Takes the text that was copied elsewhere, such as an invitation from a chat.</summary>
+    public void Paste()
+    {
+        string text;
+        try { text = Clipboard.GetText().Trim(); }
+        catch (System.Runtime.InteropServices.COMException) { return; } // Another program has it open.
+        if (text.Length == 0 || text.Length > _most || text.Any(char.IsControl)) return;
+        Real = true;
+        Set(text);
+    }
+
     /// <summary>Esc never deletes, as Backspace does.</summary>
     public void OnEscape() => Real = false;
 
