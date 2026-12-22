@@ -56,6 +56,8 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         var line = new Line(device, live, stop);
         _lines.AddOrUpdate(device, line, (_, old) => { old.Stop.Cancel(); return line; });
+        // It may have been removed while it was connecting, when there was nothing yet to drop.
+        if (store.Device(device) is null) stop.Cancel();
         Tell();
         var sending = Task.Run(async () =>
         {
