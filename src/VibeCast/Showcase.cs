@@ -35,6 +35,7 @@ public sealed class Showcase : Canvas
     private readonly TextBlock _title, _meta, _summary;
     private readonly WrapPanel _badges = new() { Margin = new Thickness(0, 10, 0, 0) };
     private readonly StackPanel _words;
+    private readonly FrameworkElement _right = Shade(new(1, 0), new(0.7, 0)); // On a wide screen the picture ends in the middle of it.
     private int _turn, _front;
     private string? _shown, _artShown;
 
@@ -46,7 +47,7 @@ public sealed class Showcase : Canvas
         _shell = shell;
         IsHitTestVisible = false;
         // Shades in the page's own colour, rather than a transparency mask, which would cost a second pass over the screen.
-        _box = new Grid { Width = ArtWidth, Height = ArtHeight, Children = { _art[0], _art[1], Shade(new(0, 0), new(0.6, 0)), Shade(new(0, 1), new(0, 0.45)) } };
+        _box = new Grid { Width = ArtWidth, Height = ArtHeight, Children = { _art[0], _art[1], Shade(new(0, 0), new(0.6, 0)), Shade(new(0, 1), new(0, 0.45)), _right } };
         Children.Add(_box);
         _title = Ui.Label("", 46, bold: true);
         _title.TextWrapping = TextWrapping.NoWrap;
@@ -59,11 +60,18 @@ public sealed class Showcase : Canvas
         SetLeft(_words, 70);
         SetTop(_words, top);
         if (words) Children.Add(_words);
+        _right.Visibility = Visibility.Collapsed;
         SetRight(_box, 0);
         SetTop(_box, underBar ? -112 : 0);
     }
 
     private static Image NewArt() => new() { Stretch = Stretch.UniformToFill, Opacity = 0 };
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == Middle.BesideProperty) _right.Visibility = (double)e.NewValue > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private static FrameworkElement Shade(Point from, Point to)
     {

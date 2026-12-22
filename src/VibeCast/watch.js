@@ -135,6 +135,7 @@
     .fact small { display: block; font-size: 16px; color: #aab1bc }
     .toast { position: absolute; left: 50%; top: 48px; transform: translate(-50%, -16px); display: flex; gap: 12px; align-items: center; padding: 14px 26px; border-radius: 30px; background: #14171cf0; font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .2s, transform .25s var(--ease) }
     .toast.in { opacity: 1; transform: translate(-50%, 0) }
+    ${vibecastWideWatch(side)}
   `);
 
   // The film moves aside for the panel, and subtitles move up for the bar. YouTube's own controls come back for adverts.
@@ -574,9 +575,8 @@
 
   /** Puts the film in the space beside the panel, whatever the shape of the screen. */
   function placeFilm() {
-    const v = film(), w = innerWidth, h = innerHeight, shape = v?.videoWidth / v?.videoHeight || 16 / 9, room = w - side;
-    const s = Math.min(1, (room - 56) / Math.min(w, h * shape));
-    document.documentElement.style.setProperty('--vibecast-film', `translate(${Math.round(room / 2 - s * w / 2)}px, ${Math.round(h / 2 - s * h / 2)}px) scale(${s.toFixed(4)})`);
+    const { x, y, s } = vibecastFilmBeside(film(), side);
+    document.documentElement.style.setProperty('--vibecast-film', `translate(${Math.round(x)}px, ${Math.round(y)}px) scale(${s.toFixed(4)})`);
   }
 
   function openPanel(id) {

@@ -76,6 +76,7 @@ internal sealed class UpdateNotice : Grid
         _card.Children.Add(body);
         _card.Children.Add(new Border { BorderBrush = edge, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(26), IsHitTestVisible = false });
         _card.Margin = new Thickness(0, 0, Edge, Edge);
+        SizeChanged += (_, e) => _card.Margin = new Thickness(0, 0, Edge + Middle.Beside(e.NewSize.Width), Edge);
         _card.RenderTransformOrigin = new Point(0.5, 0.5);
         _card.RenderTransform = new TransformGroup { Children = { _size, _slide } };
         _card.MouseLeftButtonUp += (_, e) => e.Handled = true;

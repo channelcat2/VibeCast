@@ -1,6 +1,37 @@
 // What every service's living-room screen has: its logo above the home page, and at the left who is signed in, with a menu of its own
 // for changing the profile, the settings and logging out. Used by tv.js and youtube.js.
 
+/**
+ * On a screen wider than 16:9 everything keeps that shape in the middle, and only pictures reach the sides. These are the space at each side
+ * of it, and at each side of a film with the panel next to it, in page pixels. The looks below have the same numbers as --beside and --aside.
+ */
+const vibecastBeside = () => innerWidth / innerHeight > 1.8 ? Math.floor(innerWidth / 2 - innerHeight * 8 / 9) : 0;
+const vibecastAside = side => innerWidth / innerHeight > 1.8 ? Math.max(0, Math.floor((innerWidth - innerHeight * 16 / 9 - side - 56) / 2)) : 0;
+/** Where the film goes to make room for the panel, whatever the shape of the screen and the film. */
+function vibecastFilmBeside(v, side) {
+  const w = innerWidth, h = innerHeight, shape = v?.videoWidth / v?.videoHeight || 16 / 9, aside = vibecastAside(side), room = w - side - 2 * aside;
+  const s = Math.min(1, (room - 56) / Math.min(w, h * shape));
+  return { x: aside + room / 2 - s * w / 2, y: h / 2 - s * h / 2, s };
+}
+const vibecastWideLooks = `
+  @media (min-aspect-ratio: 1801/1000) {
+    :host { --beside: round(down, 50vw - 88.8889vh, 1px) }
+    .rows { left: var(--beside); right: var(--beside); -webkit-mask: linear-gradient(270deg, transparent, #000 90px) }
+    .stage { left: var(--beside); width: calc(100vw - 2 * var(--beside)) }
+    .cover .stage { box-shadow: 0 0 0 100vw #000 }
+    .rail, .find, .hero, .logo { margin-left: var(--beside) }
+    .rail::before { left: calc(-1 * var(--beside)); background: linear-gradient(90deg, #0b0d10 calc(100% - 230px), transparent) }
+    .banner-on .shade { background: linear-gradient(90deg, #0b0d10e6 var(--beside), #0b0d1080 calc(var(--beside) + 57vh), transparent calc(var(--beside) + 110vh)), linear-gradient(0deg, #0b0d10 4%, #0b0d10cc 20%, transparent 48%), linear-gradient(180deg, #0b0d1099, transparent 16%) }
+  }`;
+const vibecastWideWatch = side => `
+  @media (min-aspect-ratio: 1801/1000) {
+    :host { --beside: round(down, 50vw - 88.8889vh, 1px); --aside: max(0px, round(down, 50vw - 88.8889vh - ${(side + 56) / 2}px, 1px)) }
+    .bar { padding-left: calc(64px + var(--beside)); padding-right: calc(64px + var(--beside)) }
+    .panel { right: var(--aside); transition: transform .35s var(--ease), opacity .2s }
+    .panel:not(.in) { opacity: 0; pointer-events: none }
+    .shelf { -webkit-mask: linear-gradient(270deg, transparent, #000 64px) }
+  }`;
+
 const vibecastCommonLooks = left => `
   .logo { position: absolute; left: ${left}px; top: 34px; height: 36px; display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; filter: drop-shadow(0 2px 8px #0008) }
   .logo.in { opacity: 1 }

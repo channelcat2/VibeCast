@@ -47,7 +47,7 @@ internal sealed record AppLook(WebApp? App, string Name, string Tagline, Color D
 /// </summary>
 public sealed class Launcher : Grid
 {
-    private const double CardWidth = 332, CardHeight = 220, CardGap = 30, PageWidth = 1920, Side = 70, MarkHeight = 84, SplashMark = 160;
+    private const double CardWidth = 332, CardHeight = 220, CardGap = 30, PageWidth = Middle.Width, Side = 70, MarkHeight = 84, SplashMark = 160;
     private const double HeroTop = 112, AppsTop = 300, RowsTop = 548, AloneDrop = 130;
     private static readonly TimeSpan ChooseAgain = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(1);
@@ -78,7 +78,7 @@ public sealed class Launcher : Grid
     private readonly Grid _heroFade = new();
     private readonly ChipRow _topChips = new();
     private readonly Canvas _rowBox = new(); // Lets the rows run past the bottom of the screen.
-    private readonly Grid _splash = new() { Visibility = Visibility.Collapsed }, _sheetBox = new() { Visibility = Visibility.Collapsed };
+    private readonly Grid _splash = new() { Visibility = Visibility.Collapsed }, _sheetBox = new() { Visibility = Visibility.Collapsed }, _sheetPage = new();
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(5) };
     private TileBoard? _board;
     private List<PlexItem> _plexResume = [], _resume = [], _recommended = [];
@@ -163,10 +163,11 @@ public sealed class Launcher : Grid
         _content.Children.Add(BuildInfo());
         _content.Opacity = 0;
         Children.Add(_content);
+        _sheetBox.Children.Add(_sheetPage);
         Children.Add(_sheetBox);
         Children.Add(_splash);
 
-        SizeChanged += (_, _) => { PlaceBlobs(); PlaceRow(); Paint(0); };
+        SizeChanged += (_, _) => { PlaceColumn(); PlaceBlobs(); PlaceRow(); Paint(0); };
         _tick.Tick += (_, _) => Tick();
         Paint(0);
     }
@@ -496,12 +497,22 @@ public sealed class Launcher : Grid
     /// <summary>The apps sit nearer the middle while there is nothing under them.</summary>
     private void Settle() => Move(_middleMove, TranslateTransform.YProperty, _board is { IsEmpty: false } ? 0 : AloneDrop, 500);
 
-    /// <summary>Lines the rows up with the apps. They run on to the edge of the screen.</summary>
+    /// <summary>Lines the rows up with the apps. They run on to the edge of the page.</summary>
     private void PlaceRow()
     {
         if (_board is null) return;
-        _board.Inset = Side + Math.Max(0, (ActualWidth - PageWidth) / 2);
-        (_board.Width, _board.Height) = (ActualWidth, _board.FullHeight);
+        (_rowBox.Width, _board.Width, _board.Height) = (RowWidth, RowWidth, _board.FullHeight);
+    }
+
+    private double RowWidth => Middle.Beside(ActualWidth) > 0 ? PageWidth : ActualWidth;
+
+    /// <summary>On a wide screen everything but the lights and the artwork stays 16:9, in the middle.</summary>
+    private void PlaceColumn()
+    {
+        var wide = Middle.Beside(ActualWidth) > 0;
+        _top.MaxWidth = wide ? PageWidth - 2 * Side : double.PositiveInfinity;
+        _sheetPage.MaxWidth = wide ? PageWidth : double.PositiveInfinity;
+        _middle.OpacityMask = _rowBox.OpacityMask = wide ? Middle.Fade : null;
     }
 
     // ---- Highlight ----
@@ -663,7 +674,7 @@ public sealed class Launcher : Grid
         CloseSheet();
         _sheet = screen;
         _sheetBox.Background = Ui.Background; // Solid, so that the words on the page never mix with those over it.
-        _sheetBox.Children.Add(content);
+        _sheetPage.Children.Add(content);
         _sheetBox.Visibility = Visibility.Visible;
         var up = new TranslateTransform();
         content.RenderTransform = up;
@@ -681,7 +692,7 @@ public sealed class Launcher : Grid
         if (_sheet is null) return;
         _sheet.Close();
         _sheet = null;
-        _sheetBox.Children.Clear();
+        _sheetPage.Children.Clear();
         _sheetBox.Visibility = Visibility.Collapsed;
         Touch();
     }

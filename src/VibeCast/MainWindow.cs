@@ -20,6 +20,9 @@ public sealed class MainWindow : Window, IShell
     private readonly VideoHost _small = new() { Visibility = Visibility.Hidden, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly Zoom _zoom = new();
     private readonly Grid _ui = new(), _pages = new(), _plex = new();
+    private readonly System.Windows.Shapes.Rectangle _behind = new(); // Beside the pages on a wide screen.
+    private readonly System.Windows.Shapes.Rectangle[] _sides = [Middle.Side(true), Middle.Side(false)];
+    private Brush? _surrounded;
     private readonly ScaleTransform _scale = new(1, 1);
     private readonly ChipRow _bar = new();
     private readonly FrameworkElement _barBox;
@@ -86,6 +89,8 @@ public sealed class MainWindow : Window, IShell
     public bool Fullscreen { get; private set; }
     /// <summary>The area inside the window frame.</summary>
     public Size ViewSize => new(_root.ActualWidth, _root.ActualHeight);
+    /// <summary>The part of it that pages and controls keep to: all of it, or 16:9 in the middle of a wider screen.</summary>
+    public Rect Frame => Middle.Beside(ViewSize.Width / UiScale) * UiScale is > 0 and var side ? new(side, 0, ViewSize.Width - 2 * side, ViewSize.Height) : new(ViewSize);
     public DisplayInfo Display => Displays.Of(Handle);
     /// <summary>Every change of Windows HDR goes through here.</summary>
     internal HdrSwitch Hdr { get; }
@@ -135,7 +140,16 @@ public sealed class MainWindow : Window, IShell
         _notice = new UpdateNotice(RestartToUpdate, ShowChanges) { LayoutTransform = _scale };
         _changes = new ChangesPage { LayoutTransform = _scale };
         _opening = new Opening(this) { LayoutTransform = _scale, Visibility = Visibility.Collapsed };
+        _behind.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(Visibility)) { Source = _ui });
+        _plex.Children.Add(_behind);
         _plex.Children.Add(_ui);
+        foreach (var side in _sides)
+        {
+            Grid.SetRowSpan(side, 2);
+            Panel.SetZIndex(side, 2);
+            _ui.Children.Add(side);
+        }
+        _pages.LayoutUpdated += (_, _) => Surround();
         Content = _root = new Grid { Children = { _video, _plex, _home, _zoom, _small, _web, _notice, _changes, _opening } };
         Panel.SetZIndex(_barBox, 1); // Artwork of the page reaches up behind the bar.
         Preview = new Preview(this, _small);
@@ -189,11 +203,15 @@ public sealed class MainWindow : Window, IShell
         Plugins.FiltersChanged += () => _playback?.UseFilter();
         Plugins.Start();
 
-        // Everything is laid out for a screen 1080 units high, then scaled. Wide screens get more columns, not bigger ones.
+        // Everything is laid out for a screen 1080 units high, then scaled. On wide screens it stays 16:9, in the middle.
         _root.SizeChanged += (_, e) =>
         {
             Uncover();
             _scale.ScaleX = _scale.ScaleY = Math.Max(0.2, e.NewSize.Height / 1080);
+            var beside = Middle.Beside(e.NewSize.Width / UiScale);
+            _ui.MaxWidth = beside > 0 ? Middle.Width : double.PositiveInfinity;
+            _ui.SetValue(Middle.BesideProperty, beside);
+            foreach (var side in _sides) side.Visibility = beside > 0 ? Visibility.Visible : Visibility.Collapsed;
             Preview.Stop(); // Its place has moved.
             Reposition();
         };
@@ -1028,6 +1046,16 @@ public sealed class MainWindow : Window, IShell
     }
 
     // ---- Pages ----
+
+    /// <summary>What lies beside the page on a wide screen has the page's own colour, such as black for a game.</summary>
+    private void Surround()
+    {
+        var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
+        if (colour == _surrounded) return;
+        _behind.Fill = _surrounded = colour;
+        var c = (colour as SolidColorBrush ?? (SolidColorBrush)Ui.Background).Color;
+        (_sides[0].Fill, _sides[1].Fill) = (Middle.SideFill(c, true), Middle.SideFill(c, false));
+    }
 
     private void ShowRoot(Screen s, bool withBar = false)
     {

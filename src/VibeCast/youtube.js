@@ -272,6 +272,7 @@
     .stage.film iframe { opacity: 1 }
     .away .rows { opacity: 0; transform: scale(1.06) }
     .away .rail, .away .find, .away .glow { opacity: 0 }
+    ${vibecastWideLooks}
   `);
 
   const below = new CSSStyleSheet();
@@ -453,7 +454,7 @@
     r.box.classList.toggle('on', on);
     if (i === at) {
       // Buttons keep the choice at the left. The picture under a mouse must not slide away from it.
-      const x = r.offset + r.index * step, room = innerWidth - left - 24;
+      const x = r.offset + r.index * step, room = innerWidth - 2 * vibecastBeside() - left - 24;
       if (!mouse) r.offset = -r.index * step;
       else if (x + big > room) r.offset += room - x - big;
       else if (x < 0) r.offset -= x;
@@ -550,7 +551,7 @@
 
   /** Lays the stage over the chosen card, or over everything. It is always drawn at full size, so a zoom is only a transform. */
   function stageAt(full) {
-    const r = row(), s = big / innerWidth;
+    const r = row(), s = big / (innerWidth - 2 * vibecastBeside());
     set(stage, 'transform', full || !r ? 'none' : `translate(${left + r.offset + r.index * step}px, ${r.y + head}px) scale(${s}, ${high(big) / innerHeight})`);
     set(stage, 'borderRadius', full ? '0px' : 16 / s + 'px');
   }
@@ -836,7 +837,7 @@
     all.getBoundingClientRect();
     all.classList.remove('away');
     put({ transition: 'transform .55s cubic-bezier(.3, .7, .1, 1), clip-path .55s cubic-bezier(.3, .7, .1, 1), opacity .3s .5s',
-      transform: `translate(${left + r.offset + r.index * step - s * x}px, ${r.y + head - s * y}px) scale(${s})`, 'clip-path': `inset(${y}px ${x}px round ${16 / s}px)`, opacity: '0' });
+      transform: `translate(${vibecastBeside() + left + r.offset + r.index * step - s * x}px, ${r.y + head - s * y}px) scale(${s})`, 'clip-path': `inset(${y}px ${x}px round ${16 / s}px)`, opacity: '0' });
     setTimeout(() => {
       film.pause();
       loud();
@@ -949,7 +950,7 @@
     all.classList.remove('still');
     clearTimeout(idle);
     idle = setTimeout(() => all.classList.add('still'), 3000);
-    if (zone === 'rail' && e.clientX > 330) { zone = 'rows'; paint(true); }
+    if (zone === 'rail' && e.clientX > 330 + vibecastBeside()) { zone = 'rows'; paint(true); }
   });
   input.onpointerdown = () => { zone = 'input'; paint(true); };
   host.addEventListener('wheel', e => {

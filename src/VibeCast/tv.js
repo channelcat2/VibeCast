@@ -146,6 +146,7 @@ function vibecastScreen(service) {
     .away .rows { opacity: 0; transform: scale(1.06) }
     .away :is(.rail, .find, .glow, .hero) { opacity: 0 }
     .cover :is(.rows, .rail, .find, .glow, .hero, .shade) { display: none }
+    ${vibecastWideLooks}
   `);
 
   const below = new CSSStyleSheet();
@@ -334,7 +335,7 @@ function vibecastScreen(service) {
     if (r.banner) { r.buttons.forEach((b, n) => b.classList.toggle('on', on && n === r.index)); return; }
     if (i === at || !r.placed) {
       // Buttons keep the choice at the left. The picture under a mouse must not slide away from it.
-      const x = r.offset + r.index * step, room = innerWidth - left - 24;
+      const x = r.offset + r.index * step, room = innerWidth - 2 * vibecastBeside() - left - 24;
       if (!mouse) r.offset = -r.index * step;
       else if (x + big > room) r.offset += room - x - big;
       else if (x < 0) r.offset -= x;
@@ -398,7 +399,7 @@ function vibecastScreen(service) {
 
   /** Lays the stage over the chosen card, or over everything. It is always drawn at full size, so a zoom is only a transform. */
   function stageAt(full) {
-    const r = row(), s = big / innerWidth;
+    const r = row(), s = big / (innerWidth - 2 * vibecastBeside());
     full ||= !r || r.banner;
     set(stage, 'transform', full ? 'none' : `translate(${left + r.offset + r.index * step}px, ${r.y + head}px) scale(${s}, ${high(big) / innerHeight})`);
     set(stage, 'borderRadius', full ? '0px' : 16 / s + 'px');
@@ -706,7 +707,7 @@ function vibecastScreen(service) {
     all.classList.remove('still');
     clearTimeout(idle);
     idle = setTimeout(() => all.classList.add('still'), 3000);
-    if (zone === 'rail' && e.clientX > 330) { zone = 'rows'; paint(true); }
+    if (zone === 'rail' && e.clientX > 330 + vibecastBeside()) { zone = 'rows'; paint(true); }
   });
   input.onpointerdown = () => { zone = 'input'; paint(true); };
   host.addEventListener('wheel', e => {
@@ -779,6 +780,7 @@ function vibecastScreen(service) {
     .line b { font-weight: 700 }
     .toast { position: absolute; left: 50%; top: 48px; transform: translate(-50%, -16px); padding: 14px 26px; border-radius: 30px; background: #14171cf0; font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .2s, transform .25s var(--ease) }
     .toast.in { opacity: 1; transform: translate(-50%, 0) }
+    ${vibecastWideWatch(side)}
   `);
   const glass = document.createElement('vibecast-watch');
   glass.setAttribute('popover', 'manual');
@@ -887,10 +889,10 @@ function vibecastScreen(service) {
     const v = service.film();
     if (mode === 'panel' && v) {
       // The film moves into the space beside the panel, whatever the shape of the screen.
-      const w = innerWidth, h = innerHeight, shape = v.videoWidth / v.videoHeight || 16 / 9, room = w - side, s = Math.min(1, (room - 56) / Math.min(w, h * shape));
+      const { x, y, s } = vibecastFilmBeside(v, side);
       // Some players place their film with a transform of their own, which this one has to contain.
       if (!document.documentElement.hasAttribute('vibecast-side')) { const m = new DOMMatrix(getComputedStyle(v).transform); shift = [m.e, m.f]; }
-      document.documentElement.style.setProperty('--vibecast-film', `translate(${Math.round(room / 2 - s * w / 2 + shift[0])}px, ${Math.round(h / 2 - s * h / 2 + shift[1])}px) scale(${s.toFixed(4)})`);
+      document.documentElement.style.setProperty('--vibecast-film', `translate(${Math.round(x + shift[0])}px, ${Math.round(y + shift[1])}px) scale(${s.toFixed(4)})`);
       document.documentElement.setAttribute('vibecast-side', '');
     } else document.documentElement.removeAttribute('vibecast-side');
   }

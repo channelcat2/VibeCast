@@ -27,13 +27,14 @@ internal sealed class ChangesPage : Grid
     {
         Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x13)); // Solid, so that nothing shines through the text.
         Visibility = Visibility.Collapsed;
-        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        RowDefinitions.Add(new RowDefinition());
-        Children.Add(Ui.Label("What's new", 50, bold: true).Margin(70, 54, 0, 18));
+        var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() } };
+        SizeChanged += (_, e) => page.MaxWidth = Middle.Beside(e.NewSize.Width) > 0 ? Middle.Width : double.PositiveInfinity;
+        page.Children.Add(Ui.Label("What's new", 50, bold: true).Margin(70, 54, 0, 18));
         _scroll = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false, RenderTransform = _rise };
-        _scroll.PreviewMouseWheel += (_, e) => { e.Handled = true; ScrollBy(-e.Delta); };
+        PreviewMouseWheel += (_, e) => { e.Handled = true; ScrollBy(-e.Delta); };
         SetRow(_scroll, 1);
-        Children.Add(_scroll);
+        page.Children.Add(_scroll);
+        Children.Add(page);
         MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); };
     }
 

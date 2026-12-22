@@ -472,7 +472,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public void Press(Nav key) => window.Dispatch(key);
     public bool InFront => window.TakesDevices;
     public Window Window => window;
-    public Size ViewSize => window.ViewSize;
+    public Size ViewSize => window.Frame.Size;
     public double UiScale => window.UiScale;
     public Task<BitmapSource?> Picture(string url, int width, CancellationToken ct = default) =>
         url.StartsWith("https://", StringComparison.Ordinal) ? ImageLoader.Web.LoadAsync(url, width, ct) : Task.FromResult<BitmapSource?>(null);

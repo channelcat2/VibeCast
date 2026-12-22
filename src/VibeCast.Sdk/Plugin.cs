@@ -74,7 +74,7 @@ public interface IPluginHost
     /// <summary>VibeCast is in front, so that a device it reads itself is meant for it.</summary>
     bool InFront { get; }
     Window Window { get; }
-    /// <summary>The size of the window, and how much a page laid out for 1080 lines is enlarged in it.</summary>
+    /// <summary>The size of a page, which is 16:9 in the middle of a wider screen, and how much a page laid out for 1080 lines is enlarged in it.</summary>
     Size ViewSize { get; }
     double UiScale { get; }
     /// <summary>A picture from the web, kept on the disk for the next time. Null when there is none. Only for https addresses.</summary>

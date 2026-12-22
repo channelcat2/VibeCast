@@ -101,7 +101,7 @@ public sealed class PopupMenu
         _content.Margin = small ? new Thickness(SmallPad) : new Thickness(Pad, Pad - 8, Pad, 0);
         _help.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
         _help.Margin = new Thickness(Pad + 18, 0, Pad + 18, Pad);
-        _width = small ? Small : Math.Min(Wide, _window.ViewSize.Width / _window.UiScale - 2 * Edge);
+        _width = small ? Small : Math.Min(Wide, _window.Frame.Width / _window.UiScale - 2 * Edge);
         _panel.Width = _width;
         Light(small ? null : light ?? Color.FromRgb(0xE5, 0xA0, 0x0D));
         ShowCard(small ? null : card);
@@ -346,8 +346,10 @@ public sealed class PopupMenu
             _overlay.Raise();
             return;
         }
-        _panel.Margin = new Thickness(Edge, Edge, 0, 0);
-        _overlay.ShowAt(_window.PointAt(0, 0), Math.Min(view.Width, (_width + 2 * Edge) * s), view.Height, s);
+        // On a wide screen it comes out of the dark beside the page, so its window needs some room there.
+        var side = Math.Min(_window.Frame.X, _width * 0.6 * s);
+        _panel.Margin = new Thickness(Edge + side / s, Edge, 0, 0);
+        _overlay.ShowAt(_window.PointAt(_window.Frame.X - side, 0), Math.Min(view.Width, side + (_width + 2 * Edge) * s), view.Height, s);
         _overlay.Raise();
         _dimmer.Place(_overlay);
     }

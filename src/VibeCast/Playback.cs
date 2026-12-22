@@ -67,6 +67,7 @@ public sealed class Playback
             return Player is { } p && p.Size(0, ref w, ref h) && w > 0 && h > 0 ? (double)w / h : 16.0 / 9;
         }
     }
+    private readonly StackPanel _controls;
     /// <summary>A right-click on the controls. Carries the place, in units of the main window.</summary>
     public event Action<Point>? RightClicked;
 
@@ -96,7 +97,7 @@ public sealed class Playback
         {
             Background = new LinearGradientBrush(Color.FromArgb(0, 14, 16, 19), Color.FromArgb(240, 14, 16, 19), 90),
             Padding = new Thickness(70, 70, 70, 34),
-            Child = Ui.Stack(new Grid { Children = { _title, _state } }, _sub, new Canvas { Children = { _hover } }, _scrub, new Grid { Children = { _now, _left } }, _buttons),
+            Child = _controls = Ui.Stack(new Grid { Children = { _title, _state } }, _sub, new Canvas { Children = { _hover } }, _scrub, new Grid { Children = { _now, _left } }, _buttons),
         });
         _buttons.Clicked += () => FocusButtons(true);
         _about = new OverlayWindow(window, Side(new Border { Padding = new Thickness(44, 44, 44, 20), Child = _aboutText }));
@@ -462,10 +463,10 @@ public sealed class Playback
     private void PlaceSkip()
     {
         if (_leaving) return;
-        var (s, view) = (_window.UiScale, _window.ViewSize);
+        var (s, view) = (_window.UiScale, _window.Frame);
         _skipChip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var (w, h) = (_skipChip.DesiredSize.Width * s, _skipChip.DesiredSize.Height * s);
-        _skip.ShowAt(_window.PointAt(view.Width - w - 70 * s, view.Height - (BarHeight + 30) * s - h), w + 1, h + 1, s);
+        _skip.ShowAt(_window.PointAt(view.Right - w - 70 * s, view.Height - (BarHeight + 30) * s - h), w + 1, h + 1, s);
     }
 
     private void SkipMarker()
@@ -635,13 +636,14 @@ public sealed class Playback
     private void PlaceBar()
     {
         var (s, view) = (_window.UiScale, _window.ViewSize);
+        _controls.MaxWidth = _window.Frame.Width < view.Width ? Middle.Width - 140 : double.PositiveInfinity; // The shade behind them goes on to the sides.
         _bar.ShowAt(_window.PointAt(0, view.Height - BarHeight * s), view.Width, BarHeight * s, s);
     }
 
     private void PlacePanel(OverlayWindow panel, double width)
     {
-        var (s, view) = (_window.UiScale, _window.ViewSize);
-        panel.ShowAt(_window.PointAt(view.Width - width * s, 0), width * s, view.Height, s);
+        var (s, view) = (_window.UiScale, _window.Frame);
+        panel.ShowAt(_window.PointAt(view.Right - width * s, 0), width * s, view.Height, s);
     }
 
     private void ShowBar()
