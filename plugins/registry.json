@@ -117,6 +117,47 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.31.3",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.31.3/retro-1.31.3.zip",
+          "sha256": "925622fb76267eda9cab84d7fb578c9ee6df24d4ef2ba287bee59cac5436e6a4",
+          "size": 92219065,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Labels in the game room are cut where they really are on each cartridge, so nothing is missing or left over on Genesis, Electronic Arts, Game Boy and Super Nintendo cartridges",
+            "Real labels and disc prints, those of Xbox discs too, also come when the first address of the LaunchBox database is down"
+          ]
+        },
+        {
+          "version": "1.31.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.31.2/retro-1.31.2.zip",
+          "sha256": "1dd848a9404a72f2468c69ff0507a3b28979ceab6fe5d45c2773def557f044a2",
+          "size": 92217660,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "No more flickering border in Super Smash Bros., and other Nintendo 64 games with such an edge are found by themselves"
+          ]
+        },
+        {
+          "version": "1.31.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.31.1/retro-1.31.1.zip",
+          "sha256": "1f0cbb5976cdd2e3232daf293abf26e4c2dbf46a7addaf54947c0939c56363c2",
+          "size": 92214807,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Game room: while the real label of a cartridge is not here, the whole cover of its box is on it, and nothing is cut off",
+            "Real labels and prints that could not be fetched are asked for again by themselves"
+          ]
+        },
+        {
           "version": "1.31.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.31.0/retro-1.31.0.zip",

@@ -3,6 +3,11 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.109
+- Plex: the timeline stays where you left off while a film or episode loads, instead of going back to the start first
+
+## 0.1.108
 - Filters: a short menu. The filter and its preset change with Left and Right, and Adjust is right below them
 - Filters: save what you adjusted as a preset of your own, for films and games, and rename, change or remove it
 - Filters: the presets that come with a filter always stay as they are

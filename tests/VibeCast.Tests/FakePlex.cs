@@ -122,7 +122,7 @@ public sealed class FakePlex : IDisposable
                 return;
             case "/library/metadata/5000": Container(c, new { Metadata = new[] { Show() } }); return;
             case "/library/metadata/5000/allLeaves":
-                Container(c, new { Metadata = (from s in Enumerable.Range(1, 3) from e in Enumerable.Range(1, 10) select Episode(s, e)).ToArray() });
+                Container(c, new { Metadata = (from s in Enumerable.Range(1, 3) from e in Enumerable.Range(1, 10) select Episode(s, e, Left(6000 + s * 100 + e))).ToArray() });
                 return;
             case "/photo/:/transcode":
                 if (_image?.Invoke(q["url"] + "|" + q["width"] + "|" + q["height"]) is { } img) Bytes(c, img, "image/jpeg");
@@ -155,7 +155,7 @@ public sealed class FakePlex : IDisposable
         }
         if (path.StartsWith("/library/metadata/") && int.TryParse(path[18..], out var key))
         {
-            Container(c, new { Metadata = new[] { key >= 90_000 ? Clip(key - 90_000, "trailer", "Official trailer") : key >= 6000 ? Episode((key - 6000) / 100, (key - 6000) % 100) : Movie(key) } });
+            Container(c, new { Metadata = new[] { key >= 90_000 ? Clip(key - 90_000, "trailer", "Official trailer") : key >= 6000 ? Episode((key - 6000) / 100, (key - 6000) % 100, Left(key)) : Movie(key, _films is null ? Left(key) : 0) } });
             return;
         }
         c.Response.StatusCode = 404;
@@ -171,6 +171,9 @@ public sealed class FakePlex : IDisposable
         ratingKey = "20", key = "/library/metadata/20", type = "movie", title = "Dune", year = 2021, thumb = "/library/metadata/20/thumb/1", art = "/library/metadata/20/art/1",
         duration = 9_300_000, Guid = new[] { new { id = "tmdb://438631" } },
     };
+
+    /// <summary>Where the titles of Continue Watching were left. The film of the invented ones is shorter than they say.</summary>
+    private static long Left(int key) => key switch { 3 => 1_500_000, 7 => 3_000_000, 6102 => 600_000, _ => 0 };
 
     private object Movie(int i, long offset = 0) => _films is null ? Numbered(i, offset) : Named(i % Movies, offset);
 
