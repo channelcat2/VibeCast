@@ -82,6 +82,22 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.18.0",
+          "api": 8,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.18.0/retro-1.18.0.zip",
+          "sha256": "f4bb82362f30f5a726b1d4ca7979a26b743499ea5cd1262557ade3c9dc0dc49f",
+          "size": 87441982,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Play a game together with your party on a VibeCast server: the game runs at yours, and the others see, hear and play it too",
+            "Choose who is which player, or let somebody only look on",
+            "The others need neither the game nor its emulator",
+            "The menu shows how long everybody's buttons take to be seen"
+          ]
+        },
+        {
           "version": "1.17.0",
           "api": 7,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.17.0/retro-1.17.0.zip",

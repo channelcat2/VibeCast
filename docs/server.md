@@ -60,6 +60,14 @@ Each VibeCast plays with its own sign-in, so everybody needs an account for the 
 
 Messages between two people are kept on the server. Those of a party are gone when it ends.
 
+## Play together
+
+Start a retro game, open its menu and choose **Play together**. Everybody in your party then sees and hears it at home and can play along, on any console. They need the app Retro games, but not the game.
+
+- **Who is which controller**: whoever joins becomes the next free player. In the menu of the game, under **Play together**, the one who runs it makes anybody another player, or lets them only look on.
+- **Pausing**: opening the menu pauses the game for everybody. Those who joined can open theirs without stopping it.
+- **Buttons over the internet** take a moment longer than at home. The menu shows how long. A cable helps more than Wi-Fi, and so does a fast upload where the game runs.
+
 ## Set up a server
 
 It runs in a container, on anything with Docker, such as TrueNAS, Unraid or Synology.
