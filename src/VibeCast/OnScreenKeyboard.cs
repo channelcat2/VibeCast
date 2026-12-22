@@ -101,6 +101,9 @@ public sealed class OnScreenKeyboard
 
     private static void Fit(Chip chip) => (chip.Width, chip.Padding) = (double.NaN, new Thickness(18, 10, 18, 12));
 
+    /// <summary>What was typed last came from a real keyboard.</summary>
+    public bool Real => _real;
+
     /// <summary>Text from a real keyboard, or the number buttons of a remote.</summary>
     public void OnText(string text)
     {

@@ -35,6 +35,7 @@ function vibecastScreen(service) {
     return s;
   };
   const icons = {
+    menu: 'M4 6h16M4 12h16M4 18h16',
     search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l5 5', home: 'M4 11l8-7l8 7v9h-5v-6h-6v6H4z', list: 'M6 4h12v16l-6-4.5L6 20z',
     signin: 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6', site: 'M3 5h18v14H3zM3 9h18M6 7h.01', heart: 'M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z',
     grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', subtitles: 'M3 5h18v14H3zM7 12h4M14 12h3M7 15.5h7M17 15.5h.01',
@@ -188,7 +189,7 @@ function vibecastScreen(service) {
   const place = () => ({ screen, arg, at, key: row()?.key, places: Object.fromEntries(rows.filter(r => r.index > 0).map(r => [r.key, r.index])) });
   const keep = more => { saved = { trail, now: place(), ...more }; try { sessionStorage.setItem(store, JSON.stringify(saved)); } catch { /* Only the way back is lost. */ } };
 
-  const menu = [['search', 'Search', icons.search], ['home', 'Home', icons.home], ...service.menu, ['signin', 'Sign in', icons.signin], ['site', 'Full website', icons.site]]
+  const menu = [['search', 'Search', icons.search], ['home', 'Home', icons.home], ...service.menu, ['signin', 'Sign in', icons.signin], ['site', 'Full website', icons.site], ['menu', 'VibeCast menu', icons.menu]]
     .map(([id, name, d]) => ({ id, name, e: el('div', 'item', icon(d), el('span', '', name)) }));
   function connect(m) {
     m.e.onclick = () => { railAt = shown().indexOf(m); choose(); };
@@ -388,6 +389,7 @@ function vibecastScreen(service) {
     if (account.press(m)) return;
     if (what === 'signin') location.href = service.signInUrl;
     else if (what === 'site') send('site');
+    else if (what === 'menu') send('menu');
     else if (what === 'search') { input.value = ''; trail = []; show('search'); askForText(); }
     else if (what) { trail = []; show(what); }
   }

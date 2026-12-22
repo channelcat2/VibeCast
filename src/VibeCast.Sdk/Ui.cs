@@ -29,7 +29,7 @@ public abstract class Screen : Grid
     public virtual (Rect Area, ImageSource? Image)? Picture => null;
     /// <summary>Keys of a real keyboard, before they become a <see cref="Nav"/>. True when the page used it. For games.</summary>
     public virtual bool OnKey(Key key, bool down, bool repeat) => false;
-    /// <summary>Esc was pressed, or the button that opens VibeCast's menu. True when the page shows a menu of its own instead.</summary>
+    /// <summary>Esc was pressed, or the button that opens VibeCast's menu. True when the page did something of its own with it, such as a game that shows its menu. Otherwise Esc goes back.</summary>
     public virtual bool OnEscape() => false;
     /// <summary>Something runs that must not be disturbed, such as a game: nothing is downloaded, and no notice comes up.</summary>
     public virtual bool Busy => false;

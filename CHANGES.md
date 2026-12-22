@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Esc goes back one step everywhere, and never deletes what you typed. In a game it still opens the game's menu
+- The menu with all apps is on F10, under Menu at the top of the home page and Plex, and beside YouTube, Netflix and others
+- Start typing on the home page to search. Ctrl+F searches from Plex too, and Space is a space while you type
+- Home and End go to the first and last of a row, Tab moves along it, and Alt+Left goes back
 - Game controllers steer all of VibeCast: home, Plex, films, search, settings and the streaming apps
 - With a controller in hand, a line shows what its buttons do. Xbox, PlayStation, Switch and others
 - Typing with a controller: one button deletes, one is the space, and Start is Enter

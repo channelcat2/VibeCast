@@ -175,7 +175,7 @@ public sealed class MainWindow : Window, IShell
         _escape = new PopupMenu(this);
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
-        _web.MayFocus = () => !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen;
+        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen;
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => WindowState == WindowState.Minimized };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
@@ -197,6 +197,7 @@ public sealed class MainWindow : Window, IShell
             _backToPage = false;
             SwitchTo(null); // Back to the page it was opened from, such as a trailer from a title's page.
         };
+        _web.MenuWanted += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) OpenEscape(); };
         _web.FullSiteWanted += () => { if (_web.App is { } a) ToggleSimple(a); };
         _web.Failed += why => { GoHome(); _home.ShowMessage("Can't open this app", why); };
         _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
@@ -1004,6 +1005,7 @@ public sealed class MainWindow : Window, IShell
         AddTab("Home", () => new HomeScreen(this));
         foreach (var l in libraries) AddTab(l.Title, () => new LibraryScreen(this, l));
         _settingsChip = AddTab("Settings", () => new SettingsScreen(this));
+        _bar.Add("Menu", OpenEscape, 22);
         _whoChip = _bar.Add("Account", OpenWho, 22);
         WhoIsIt(_connecting.Token);
         _connected = true;
@@ -1676,6 +1678,87 @@ public sealed class MainWindow : Window, IShell
         else if (key == Nav.Up) FocusBar(true);
     }
 
+    /// <summary>
+    /// Esc on a keyboard goes back one step, as Back does. Only on the home page, where nothing is left to go back from, does it bring up the menu.
+    /// Unlike Backspace it never deletes what was typed.
+    /// </summary>
+    internal void OnEscapeKey()
+    {
+        if (_closing) return;
+        if (_opening.Arriving || _playback.Ending || Voice.IsOpen || RemoteActions.Trying) { Dispatch(Nav.Back); return; }
+        if (_keyboard.IsOpen && !_escape.IsOpen && !Trying.IsOpen && !_changes.IsOpen && !_notice.IsOpen) { Dispatch(Nav.Escape); return; } // Closes it.
+        if (KeyPage?.OnEscape() == true)
+        {
+            // A game shows a menu of its own.
+            PadInHand.Take(null);
+            _lastInput = Environment.TickCount64;
+            Pointer.Hide();
+            Sounds.Play(Cue.Back);
+            return;
+        }
+        if (!_web.Active || _home.Covering || _escape.IsOpen) { Dispatch(Nav.Back); return; }
+        Keyboard.Focus(this); // Until the key is up. The browser would take its release as leaving full screen.
+        PadInHand.Take(null);
+        _lastInput = Environment.TickCount64;
+        Pointer.Hide();
+        _web.OnEscape();
+        _web.FocusPage();
+    }
+
+    /// <summary>Starts a search with what was typed on a page that has no other use for letters.</summary>
+    internal void TypeToSearch(string text)
+    {
+        if (Page is SearchScreen open) { open.OnText(text); return; }
+        var search = new SearchScreen(this, true);
+        Open(search);
+        search.OnText(text);
+    }
+
+#if DEBUG
+    /// <summary>For checks: where the focus is.</summary>
+    internal string Keys => $"bar={_barFocused} pages={_stack.Count} writing={Writing} " + (_atHome ? _home.Where : KeyPage is BoardScreen b ? b.Where : "");
+#endif
+
+    /// <summary>Whether somebody is writing on a real keyboard, so that Space is a space and not OK.</summary>
+    private bool Writing => !_escape.IsOpen && (_keyboard.IsOpen ? _keyboard.Real : KeyPage is SearchScreen { Writing: true });
+
+    /// <summary>The home page itself, with nothing over it.</summary>
+    private bool HomeInFront => _atHome && _home.Sheet is null && !_playback.Active && !_playback.Ending && !_web.Active && !_home.Covering && !_opening.Arriving && !_closing
+        && !_escape.IsOpen && !Trying.IsOpen && !_changes.IsOpen && !_notice.IsOpen && !_keyboard.IsOpen && !Voice.IsOpen;
+
+    /// <summary>Keys that only a keyboard has. True when it was one that means something here.</summary>
+    private bool Shortcut(Key key, bool repeat)
+    {
+        var mods = Keyboard.Modifiers;
+        if (key == Key.F10 && mods == ModifierKeys.None) { if (!repeat) Dispatch(Nav.Escape); return true; }
+        if (mods == ModifierKeys.Alt && key == Key.Left) { if (!repeat) Dispatch(Nav.Back); return true; }
+        if (mods == ModifierKeys.Alt && key == Key.Home) { if (!repeat) GoHome(); return true; }
+        if (_web.Active && !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen) return false; // The rest is the page's own.
+        if (mods == ModifierKeys.Control && key == Key.F && (HomeInFront || (KeyPage is not null && _connected && _plugin is null)))
+        {
+            if (!repeat) { Pointer.Hide(); TypeToSearch(""); }
+            return true;
+        }
+        if (key == Key.Tab && (mods is ModifierKeys.None or ModifierKeys.Shift))
+        {
+            // Along the line, and in a film down to its buttons. Windows would move a focus that nobody sees.
+            var (on, back) = _playback.Active && !_escape.IsOpen ? (Nav.Down, Nav.Up) : (Nav.Right, Nav.Left);
+            Dispatch(mods == ModifierKeys.Shift ? back : on);
+            return true;
+        }
+        if (mods == ModifierKeys.None && key is Key.Home or Key.End)
+        {
+            if (HomeInFront) _home.ToEnd(key == Key.End);
+            else if (KeyPage is BoardScreen page && !_barFocused) page.ToEnd(key == Key.End);
+            else return false;
+            _lastInput = Environment.TickCount64;
+            PadInHand.Take(null);
+            Pointer.Hide();
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>A page that reads the keyboard itself, such as a game, while nothing lies over it.</summary>
     private Screen? KeyPage => _playback.Active || _web.Active || _closing || _home.Covering || _escape.IsOpen || Trying.IsOpen || _changes.IsOpen || _notice.IsOpen || _keyboard.IsOpen ? null : Page;
 
@@ -1695,6 +1778,14 @@ public sealed class MainWindow : Window, IShell
             else SwitchTo(e.Key == Key.D1 ? null : WebApp.All[e.Key - Key.D2]);
             return;
         }
+        if (Shortcut(e.Key == Key.System ? e.SystemKey : e.Key, e.IsRepeat)) { e.Handled = true; return; }
+        if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) OnEscapeKey();
+            return;
+        }
+        if (e.Key == Key.Space && Writing) return; // It arrives as text.
         // Arrows take the same path from a keyboard as from a remote, and never move the focus out of the page.
         if (_web.Active && !_escape.IsOpen && !_keyboard.IsOpen && Keyboard.Modifiers == ModifierKeys.None
             && e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.PageUp or Key.PageDown)
@@ -1707,13 +1798,13 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         // The page handles its other keys. Its script turns arrows, OK and Back into moves.
-        if (_web.Active && !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen && e.Key is not (Key.Escape or Key.Apps or Key.F1 or Key.F11)
+        if (_web.Active && !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen && e.Key is not (Key.Apps or Key.F1 or Key.F11)
             && !(e.Key == Key.System && e.SystemKey == Key.Enter)) return;
         Nav? nav = e.Key switch
         {
             Key.Up => Nav.Up, Key.Down => Nav.Down, Key.Left => Nav.Left, Key.Right => Nav.Right,
             Key.Enter or Key.Space => Nav.Select,
-            Key.Escape => Nav.Escape, Key.Back => Nav.Back,
+            Key.Back => Nav.Back,
             Key.PageUp => Nav.PageUp, Key.PageDown => Nav.PageDown,
             Key.Apps or Key.F1 => Nav.Menu,
             _ => null,
@@ -1721,7 +1812,7 @@ public sealed class MainWindow : Window, IShell
         if (nav is { } n)
         {
             e.Handled = true;
-            if (!e.IsRepeat || n is not (Nav.Select or Nav.Back or Nav.Menu or Nav.Escape)) Dispatch(n);
+            if (!e.IsRepeat || n is not (Nav.Select or Nav.Back or Nav.Menu)) Dispatch(n);
         }
         else if (e.Key == Key.F11 || (e.Key == Key.System && e.SystemKey == Key.Enter) || (e.Key == Key.F && _playback.Active))
         {
@@ -1739,6 +1830,7 @@ public sealed class MainWindow : Window, IShell
         {
             e.Handled = true;
             Pointer.Hide();
+            if (_barFocused && _stack.Peek() is BoardScreen) FocusBar(false);
             _stack.Peek().OnLetter((char)('A' + (e.Key - Key.A)));
         }
     }
@@ -1748,6 +1840,7 @@ public sealed class MainWindow : Window, IShell
     {
         if (e.Text.Length == 0 || char.IsControl(e.Text[0])) return;
         if (!_escape.IsOpen && !_playback.Active && (_atHome ? _home.Sheet : PagesVisible && _stack.Count > 0 ? _stack.Peek() : null)?.OnText(e.Text) == true) { e.Handled = true; return; }
+        if (HomeInFront && char.IsLetterOrDigit(e.Text[0])) { e.Handled = true; Pointer.Hide(); TypeToSearch(e.Text); return; }
         if (!_keyboard.IsOpen) return;
         e.Handled = true;
         _keyboard.OnText(e.Text);

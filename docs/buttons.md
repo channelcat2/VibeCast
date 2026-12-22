@@ -9,17 +9,22 @@ description: What every button does on a remote, a keyboard, a game controller a
 | --- | --- | --- |
 | Arrows | Move | Left and Right skip, Up shows progress, Down reaches the buttons |
 | OK, Enter, Space | Open | Pause, or skip the intro when that is offered |
-| Back, Backspace | One step back | Hide the controls, then stop |
+| Esc, Back, Backspace | One step back. While typing, Backspace deletes | Hide the controls, then stop |
 | Menu, F1 | More for this title | Audio, subtitles and timing |
-| Esc | The menu with all apps | Pause and open the menu |
+| F10 | The menu with all apps | Pause and open the menu |
 | Channel or Page up/down | One screen | 5 minutes |
 | Rewind, Fast forward | | 1 minute |
 | Next, Previous | | Next or previous episode |
 | S, I | | Subtitles, description |
-| Letter keys | Jump to that letter in a library | |
+| Letter keys | Jump to that letter in a library. On the home pages they start a search | |
+| Home, End | The first or last of the row | |
+| Tab, Shift+Tab | Right and Left | Down to the buttons, and back up |
+| Ctrl+F | Search | |
 | F11, Alt+Enter | Full screen or a window | The same |
-| Ctrl+0 | Home page | The same |
+| Ctrl+0, Alt+Home | Home page | The same |
 | Ctrl+1 to Ctrl+9 | Plex and the other apps | The same |
+
+On the VibeCast home page there is nothing to go back to, so there Esc opens the menu. In a [retro game](retro-games.md) it opens the menu of the game. **Menu** at the top of the home page and of Plex opens the menu too, and so does **VibeCast menu** at the left of YouTube, Netflix, Crunchyroll and Twitch.
 
 For YouTube, see [its own table](apps.md#youtube).
 

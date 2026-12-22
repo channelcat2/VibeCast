@@ -464,6 +464,12 @@
     },
     /** Makes the next text take the place of what is in the field. */
     replace() { deepActive()?.select?.(); },
+    /** Esc. What was typed in a field stays, and only the field is left. */
+    escape() {
+      const e = deepActive();
+      if (typed && isText(e) && !window.__vibecastTv?.open) { typed = false; e.blur(); follow(200); return; }
+      api.back();
+    },
     back() {
       if (taken('back')) return;
       if (controlsOpen()) { closeControls(); return; }

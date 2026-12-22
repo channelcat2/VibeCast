@@ -3,7 +3,7 @@ title: YouTube, Netflix and more
 description: Nine streaming services as rows of large pictures, all worked with the same few buttons.
 ---
 
-Open a service from the home page, from the line of apps in the Esc menu, or with Ctrl+2 to Ctrl+9.
+Open a service from the home page, from the line of apps in the menu (F10), or with Ctrl+2 to Ctrl+9.
 
 Each one is the service's own website and player inside VibeCast. Your account, quality, adverts and watch history are the same as on the website.
 
@@ -28,7 +28,7 @@ While a video plays:
 | Channel up/down | Next or previous chapter |
 | Back | Closes what is open, then the video |
 
-Shorts are only on the full website, which **Full YouTube website** in the Esc menu opens.
+Shorts are only on the full website, which **Full YouTube website** in the menu (F10) opens.
 
 ## Netflix
 

@@ -150,6 +150,15 @@ public sealed class TileBoard : FrameworkElement
         if (Selected != was || Selected is null) Announce();
     }
 
+    /// <summary>To the first or last tile of the row, or of the whole grid.</summary>
+    public void ToEnd(bool last)
+    {
+        if (IsEmpty) return;
+        var was = (_row, Column);
+        Select(!_grid ? _row : last ? _rows.Count - 1 : 0, last ? int.MaxValue : 0);
+        if ((_row, Column) != was) Sounds.Play(Cue.Move);
+    }
+
     private void Announce()
     {
         _announced = Selected is not null;

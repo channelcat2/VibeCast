@@ -659,6 +659,7 @@ public sealed class Launcher : Grid
         _topChips.Clear();
         _topChips.Add("Search", () => _shell.Open(new SearchScreen(_shell, true)), 22);
         _topChips.Add("Settings", OpenSettings, 22);
+        _topChips.Add("Menu", _shell.OpenMenu, 22);
         if (_update is not null) _topChips.Add("Update now", _update, 22).Current = true;
         _topChips.Focus(Math.Max(0, _topChips.Children.Cast<Chip>().ToList().FindIndex(c => c.Label == at)));
     }
@@ -729,6 +730,20 @@ public sealed class Launcher : Grid
             case Nav.Select: Open(); return true;
             default: return false;
         }
+    }
+
+#if DEBUG
+    internal string Where => $"area={_area} app={_index} top={(_topChips.Children[_topChips.Index] as Chip)?.Label} row={_board?.Row},{_board?.Column}";
+#endif
+
+    /// <summary>Home and End: to the first or last of the line in focus.</summary>
+    internal void ToEnd(bool last)
+    {
+        Touch();
+        var to = last ? _cards.Count - 1 : 0;
+        if (_area == Area.Top) _topChips.Focus(last ? _topChips.Children.Count - 1 : 0);
+        else if (_area == Area.Rows) { _board?.ToEnd(last); Paint(last ? 1 : -1); }
+        else if (to != _index) { Focus(Area.Apps, to); Sounds.Play(Cue.Move); }
     }
 
     protected override void OnPreviewMouseMove(MouseEventArgs e)

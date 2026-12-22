@@ -58,6 +58,8 @@ public sealed class WebHost : Grid
     public event Action<string>? Failed;
     /// <summary>The person asked for the service's own pages instead of the simple screen.</summary>
     public event Action? FullSiteWanted;
+    /// <summary>VibeCast's menu was chosen on a simple screen.</summary>
+    public event Action? MenuWanted;
     private readonly HashSet<string> _fullSites = [];
     /// <summary>The living-room screen of each open service, as the browser knows it.</summary>
     private readonly Dictionary<string, string> _screens = [];
@@ -626,6 +628,7 @@ public sealed class WebHost : Grid
                 if (doc.RootElement.TryGetProperty("label", out var m) && m.ValueKind == JsonValueKind.String && m.GetString() is { Length: > 4 and < 200 } email) EmailUsed?.Invoke(email);
                 break;
             case "back": GoBack(); break;
+            case "menu": MenuWanted?.Invoke(); break;
             case "site": FullSiteWanted?.Invoke(); break;
             case "fullscreen": FillScreen(); break;
             case "pointer":
@@ -693,6 +696,9 @@ public sealed class WebHost : Grid
             case Nav.Previous: Run("window.__vibecast?.restart()"); break;
         }
     }
+
+    /// <summary>Esc: out of the field somebody types in, or else back.</summary>
+    public void OnEscape() => Run("window.__vibecast ? window.__vibecast.escape() : history.back()");
 
     /// <summary>The shoulders of a controller: through the pages of a list, or back and forth in a film.</summary>
     public async void OnShoulder(bool right)

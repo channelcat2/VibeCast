@@ -30,6 +30,16 @@ public abstract class BoardScreen : Screen
     /// <summary>Something about a title on this page was changed.</summary>
     protected virtual void Changed() => OnShown();
 
+#if DEBUG
+    internal string Where => $"at={Board.Row},{Board.Column} active={Board.Active} {Board.Selected?.Title}";
+#endif
+
+    /// <summary>Home and End: to the first or last title of the row.</summary>
+    internal virtual void ToEnd(bool last)
+    {
+        if (Board.Active) Board.ToEnd(last);
+    }
+
     /// <summary>Shows the title in focus. Previews only while the rows have the focus.</summary>
     protected void Follow() => Showcase.Show(Board.Selected, Board.Active ? () => TitleMenus.InWindow(Board, PreviewArea) : null);
 
@@ -81,6 +91,9 @@ public sealed class HomeScreen : BoardScreen
             Status.Text = Board.IsEmpty ? PadInHand.Say("Can't reach the server. Press OK to try again.") : "";
         }
     }
+
+    /// <summary>There is no alphabet to jump through here, so letters start a search.</summary>
+    public override void OnLetter(char c) => ((MainWindow)Shell).TypeToSearch(char.ToLowerInvariant(c).ToString());
 
     public override bool OnNav(Nav key)
     {

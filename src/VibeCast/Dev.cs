@@ -101,6 +101,17 @@ internal static class Dev
                     case "subs": w.Playback.ToggleSubtitles(); await Task.Delay(100); break;
                     case "about": w.Playback.OpenAbout(); await Task.Delay(100); break;
                     case "details": w.Playback.OpenDetails(); await Task.Delay(100); break;
+                    case "down": // down:Escape goes through the window as that key of a real keyboard does, without pressing it.
+                        w.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(w)!, 0, Enum.Parse<System.Windows.Input.Key>(arg)) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+                        await Task.Delay(120);
+                        break;
+                    case "write": // write:du goes in as the text that a real keyboard gives. "_" is a space.
+                        foreach (var c in arg)
+                        {
+                            w.RaiseEvent(new System.Windows.Input.TextCompositionEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, new System.Windows.Input.TextComposition(System.Windows.Input.InputManager.Current, w, c == '_' ? " " : c.ToString())) { RoutedEvent = System.Windows.Input.TextCompositionManager.PreviewTextInputEvent });
+                            await Task.Delay(60);
+                        }
+                        break;
                     case "mode": w.ToggleFullscreen(); await Task.Delay(400); break;
                     case "window":
                         Out($"full={w.Fullscreen} style={w.WindowStyle} at {w.Left:0},{w.Top:0} size {w.ActualWidth:0}x{w.ActualHeight:0} view {w.ViewSize.Width:0}x{w.ViewSize.Height:0} "
@@ -266,7 +277,7 @@ internal static class Dev
                         break;
                     case "ask": await w.Voice.Follow(arg); break;
                     case "voice": Out(w.Voice.Describe() + $", speech {w.Speech.Status}, trying={w.RemoteActions.Trying}"); break;
-                    case "where": Out($"app={w.Web.App?.Id ?? "none"} pages={w.PagesVisible} home={w.Home.IsVisible} playing={w.Playback.Active} paused={w.Playback.Paused} menu={w.Escape.IsOpen} typing={w.TypingInto ?? "no"}"); break;
+                    case "where": Out($"app={w.Web.App?.Id ?? "none"} pages={w.PagesVisible} home={w.Home.IsVisible} playing={w.Playback.Active} paused={w.Playback.Paused} menu={w.Escape.IsOpen} typing={w.TypingInto ?? "no"} page={w.Page?.GetType().Name ?? "none"} sheet={w.Home.Sheet?.GetType().Name ?? "none"} {w.Keys}"); break;
                     case "cecstatus": w.Cec.Refresh(w.Settings.CecInput); await Task.Delay(1500); Out("cec " + w.CecStatus); break;
                     case "sounds": Out("sounds " + string.Join(' ', Sounds.Played)); Sounds.Played.Clear(); break;
                     case "wave": foreach (var c in Enum.GetValues<Cue>()) File.WriteAllBytes(Path.Combine(Settings.Folder, c + ".wav"), Sounds.Data(c)); break;

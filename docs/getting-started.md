@@ -11,7 +11,7 @@ Left and Right choose an app, and OK opens it. Down leads to what you were watch
 
 Further down are the **Discover** rows: films and series that are trending, new, coming soon or most watchlisted, and more like what you watched lately. They need only your Plex sign-in. **From your Plex** suggests titles from your own library.
 
-To come home from anywhere, choose the VibeCast mark at the top of the Esc menu, press Home on a Chromecast remote or Ctrl+0 on a keyboard, or keep pressing Back.
+To come home from anywhere, choose the VibeCast mark at the top of the menu, press Home on a Chromecast remote or Ctrl+0 on a keyboard, or keep pressing Back or Esc.
 
 ## Search
 
@@ -23,7 +23,7 @@ A film or series opens a page with its scores, reviews, cast, trailer and every 
 
 ![The menu](pictures/menu.webp)
 
-Press Esc, or Input on a Chromecast remote. The line at the top switches to another app: press Up, then Left or Right. The app you leave is paused and keeps its place.
+Choose **Menu** at the top of the home page, or press F10 on a keyboard, Input on a Chromecast remote or Start on a controller. The line at the top switches to another app: press Up, then Left or Right. The app you leave is paused and keeps its place.
 
 Below it are the settings, full screen and exit. While something plays, subtitles, audio and more are there too.
 

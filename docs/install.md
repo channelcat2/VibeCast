@@ -23,7 +23,7 @@ Every version is on the [releases page]({{ site.repo }}/releases).
 
 VibeCast looks for a new version shortly after it starts and every 6 hours, and downloads it while nothing is playing. A card then lists what is new and offers **Update now** or **Later**. After **Later**, the update goes in when you exit.
 
-Plugins are looked for every hour. They take over when VibeCast restarts, which a card and the Esc menu offer.
+Plugins are looked for every hour. They take over when VibeCast restarts, which a card and VibeCast's menu offer.
 
 Under **Settings > VibeCast** you can look for an update, read what changed, or turn automatic updates off.
 

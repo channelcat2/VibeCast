@@ -309,6 +309,7 @@
     ['library', 'Library', 'M5 4v16M9.5 4v16M14 5l5 14.5M3 20h18'],
     ['signin', 'Sign in', 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6'],
     ['site', 'Full website', 'M3 5h18v14H3zM3 9h18M6 7h.01'],
+    ['menu', 'VibeCast menu', 'M4 6h16M4 12h16M4 18h16'],
   ].map(([id, name, d]) => ({ id, e: el('div', 'item', icon(d), el('span', '', name)) }));
   function connect(m) {
     m.e.onclick = () => { railAt = shown().indexOf(m); choose(); };
@@ -537,6 +538,7 @@
     if (account.press(m)) return;
     if (what === 'signin') signIn();
     else if (what === 'site') send('site');
+    else if (what === 'menu') send('menu');
     else if (what === 'search') { query = input.value = ''; show('search'); askForText(); }
     else if (what) show(what);
   }

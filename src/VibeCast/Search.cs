@@ -29,6 +29,9 @@ public sealed class SearchScreen : BoardScreen
     private string _words = "", _searched = "";
     private int _row, _turn;
     private bool _typing, _real, _closed;
+    private bool _wrote; // The words came from a real keyboard, which goes on with them after a look at the results.
+    /// <summary>Somebody is typing on a real keyboard.</summary>
+    internal bool Writing => _typing && _real;
 
     public SearchScreen(IShell shell, bool typing) : base(shell, false, 108, 436, false)
     {
@@ -123,15 +126,16 @@ public sealed class SearchScreen : BoardScreen
 
     public override void OnLetter(char c)
     {
-        _real = true;
+        _real = _wrote = true;
         if (!_typing) SetTyping(true);
         Type(char.ToLowerInvariant(c).ToString());
     }
 
     public override bool OnText(string text)
     {
+        if (text.Length == 0) { SetTyping(true); return true; }
         if (text.Length != 1 || !(char.IsLetterOrDigit(text[0]) || text[0] is ' ' or '\'' or '&' or '-' or ':' or '.' or ',' or '!' or '?')) return false;
-        _real = true;
+        _real = _wrote = true;
         if (!_typing) SetTyping(true);
         Type(text);
         return true;
@@ -140,17 +144,24 @@ public sealed class SearchScreen : BoardScreen
     public override bool OnNav(Nav key)
     {
         if (_typing) return TypingNav(key);
-        if (key == Nav.Back) { SetTyping(true); return true; }
+        if (key == Nav.Back) { SetTyping(true); _real = _wrote; return true; }
         if (key == Nav.Up && !Board.OnNav(key)) { Sounds.Play(Cue.Move); SetTyping(true); return true; }
         if (key == Nav.Menu && Board.Selected is { Web: not null } video) { Shell.Watch(video.Web); return true; }
         return base.OnNav(key);
+    }
+
+    /// <summary>Esc leaves the page and never deletes, as Backspace does.</summary>
+    public override bool OnEscape()
+    {
+        if (_typing) _real = false;
+        return false;
     }
 
     /// <summary>Buttons of a controller that type without going to a key. True when it was one.</summary>
     internal bool OnPad(PadButton b)
     {
         if (!_typing) return false;
-        _real = false;
+        _real = _wrote = false;
         if (b == PadButton.West) Erase();
         else if (b == PadButton.North) Type(" ");
         else return false;
@@ -169,6 +180,7 @@ public sealed class SearchScreen : BoardScreen
         if (_real && key == Nav.Back) { if (_words.Length == 0) return false; Erase(); return true; }
         if (_real && key == Nav.Select) { _real = false; if (!Board.IsEmpty) SetTyping(false); return true; }
         _real = false;
+        if (key == Nav.Select) _wrote = false;
         var row = _keys[_row];
         switch (key)
         {
