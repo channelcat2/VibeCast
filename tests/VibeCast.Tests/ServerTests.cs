@@ -126,7 +126,11 @@ public class ServerTests : IAsyncLifetime
     public async Task A_new_version_is_put_beside_the_old_one()
     {
         using var web = new HttpListener();
-        var at = $"http://127.0.0.1:{int.Parse(_server.Address.Split(':')[1]) + 1}/";
+        // The number after the one of the server may be in use.
+        var free = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        free.Start();
+        var at = $"http://127.0.0.1:{((IPEndPoint)free.LocalEndpoint).Port}/";
+        free.Stop();
         web.Prefixes.Add(at);
         web.Start();
         using var zip = new MemoryStream();
