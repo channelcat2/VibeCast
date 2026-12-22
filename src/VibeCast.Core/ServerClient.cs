@@ -113,11 +113,21 @@ public sealed class ServerClient : IDisposable
 
     public Task<ServerState> State(CancellationToken ct = default) => Send<ServerState>(HttpMethod.Get, "v1/state", null, ct);
     public Task<Invite> Invite(CancellationToken ct = default) => Send<Invite>(HttpMethod.Post, "v1/invite", null, ct);
-    /// <summary>Says which person uses this VibeCast.</summary>
+    public Task<Invite> Invite(InviteAsk ask, CancellationToken ct = default) => Send<Invite>(HttpMethod.Post, "v1/invite", ask, ct);
+    /// <summary>The invitations nobody has used yet.</summary>
+    public Task<List<Invite>> Invites(CancellationToken ct = default) => Send<List<Invite>>(HttpMethod.Get, "v1/invites", null, ct);
+    public Task<List<Invite>> TakeBack(string invite, CancellationToken ct = default) => Send<List<Invite>>(HttpMethod.Delete, $"v1/invites/{Uri.EscapeDataString(invite)}", null, ct);
+    /// <summary>What admins see.</summary>
+    public Task<ServerAdmin> Admin(CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Get, "v1/admin", null, ct);
+    public Task<ServerState> Set(ServerOptions options, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, "v1/admin", options, ct);
+    public Task<ServerState> SetLevel(string person, Level level, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, $"v1/people/{Uri.EscapeDataString(person)}/level", new LevelAsk(level), ct);
+    /// <summary>Lets another VibeCast in no more.</summary>
+    public Task<ServerState> Disconnect(string device, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Delete, $"v1/devices/{Uri.EscapeDataString(device)}", null, ct);
     public Task<ServerState> Party(PartyAsk ask, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Post, "v1/party", ask, ct);
     public Task<Message> Say(MessageAsk ask, CancellationToken ct = default) => Send<Message>(HttpMethod.Post, "v1/messages", ask, ct);
     /// <summary>What was written with somebody, or in the party with null.</summary>
     public Task<List<Message>> Messages(string? with, CancellationToken ct = default) => Send<List<Message>>(HttpMethod.Get, "v1/messages" + (with is null ? "" : "?with=" + Uri.EscapeDataString(with)), null, ct);
+    /// <summary>Says which person uses this VibeCast.</summary>
     public Task<ServerState> Use(string? person, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, "v1/use", new UseAsk(person), ct);
     /// <summary>Adds a person, who then uses this VibeCast.</summary>
     public Task<ServerState> Add(Profile who, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Post, "v1/people", who, ct);

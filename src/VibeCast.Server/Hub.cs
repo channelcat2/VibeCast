@@ -5,7 +5,7 @@ using VibeCast.Core;
 namespace VibeCast.Server;
 
 /// <summary>Every VibeCast that is connected right now, and what each is told as it happens.</summary>
-internal sealed class Hub(Store store, Parties parties, string title, Func<string?> outside)
+internal sealed class Hub(Store store, Parties parties, Func<string> title, Func<string?> outside)
 {
     private sealed class Line(string device, LiveSocket socket, CancellationTokenSource stop)
     {
@@ -30,9 +30,12 @@ internal sealed class Hub(Store store, Parties parties, string title, Func<strin
         var here = _lines.Values.Select(l => (store.Device(l.Device)?.Person, l.Doing)).Where(l => l.Person is not null).ToLookup(l => l.Person!, l => l.Doing);
         var me = store.Device(device)?.Person;
         var (party, calls) = parties.For(me);
-        return new(title, device, me,
-            [.. store.People.Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Owner = p.Owner, Online = here.Contains(p.Id), Doing = here[p.Id].FirstOrDefault(d => d is not null) })]) { Outside = outside(), Party = party, Calls = calls, Clock = Parties.Clock };
+        return new(title(), device, me,
+            [.. store.People.Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Owner = p.Owner, Level = p.Level, Online = here.Contains(p.Id), Doing = here[p.Id].FirstOrDefault(d => d is not null) })]) { Outside = outside(), Party = party, Calls = calls, Clock = Parties.Clock, May = store.May(device), Mine = store.Device(device)?.Mine };
     }
+
+    /// <summary>This VibeCast is connected right now.</summary>
+    public bool Here(string device) => _lines.ContainsKey(device);
 
     /// <summary>Tells everybody how things are now.</summary>
     public void Tell() { foreach (var l in _lines.Values) Say(l, new Live("state") { State = State(l.Device) }); }

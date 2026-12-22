@@ -17,7 +17,7 @@ If the server is in another house, somebody who is connected sends you an invita
 
 ## Invite somebody
 
-**Settings > Server > Invite somebody** shows six digits. On the other VibeCast they go in after **Connect to a server**. A code works once, for five minutes.
+**Settings > Server > Invite somebody** asks whom it is for, a new member, guest or admin, or another VibeCast of yours, and then shows six digits. On the other VibeCast they go in after **Connect to a server**. A code works once, for five minutes. **Another VibeCast of yours** connects with your name and your saves, so keep that code to yourself.
 
 On a server that is [reached from anywhere](#reach-it-from-other-houses), it shows an invitation of 15 letters and digits instead. Send it to whoever you invite. It works once, for a day.
 
@@ -91,9 +91,28 @@ Without Docker: install the [ASP.NET Core 10 runtime](https://dotnet.microsoft.c
 | `VIBECAST_SERVER_ANYWHERE` | `1` also answers [other houses](#reach-it-from-other-houses) |
 | `VIBECAST_SERVER_ADDRESS` | Its name on the internet, if it has one, such as `home.example.com`. Without it, the server finds out its address by itself |
 
+### Who may do what
+
+| Level | What they do |
+| --- | --- |
+| **Guest** | Plays the server's games with saves of their own, writes messages, and joins parties when invited |
+| **Member** | Starts parties too, plays on with the saves that everybody shares, and adds games unless an admin turns that off |
+| **Admin** | Invites people too, manages members and guests, and changes the server's settings |
+| **Owner** | Does everything, and is the only one who can make somebody an admin |
+
+Whoever connects first is the owner. Everybody who was on a server from before there were levels is a member.
+
+### Manage the server
+
+Admins find all of it under **Settings > Server**:
+
+- **People**: choose somebody to change what they may do, to disconnect a VibeCast of theirs that is lost, or to remove them. It counts at once.
+- **Open invitations**: every code that nobody has used yet, to read it again or to take it back.
+- **The server**: its name, whether members may invite people, and whether they may add games.
+
 ### Invite from the server itself
 
-Whoever runs the server can make an invitation there, without a VibeCast: `docker compose exec vibecast-server dotnet /server/app/VibeCast.Server.dll invite`, or `dotnet VibeCast.Server.dll invite` without Docker. It is the same kind as **Invite somebody** makes.
+Whoever runs the server can make an invitation there, without a VibeCast: `docker compose exec vibecast-server dotnet /server/app/VibeCast.Server.dll invite`, or `dotnet VibeCast.Server.dll invite` without Docker. It is for a new member. Put `guest` or `admin` behind it for another level, or `owner` to connect another VibeCast of the owner, such as when theirs is lost.
 
 ## Reach it from other houses
 

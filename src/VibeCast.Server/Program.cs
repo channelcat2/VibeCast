@@ -10,10 +10,10 @@ string? Env(string name) => Environment.GetEnvironmentVariable("VIBECAST_SERVER_
 var data = Path.GetFullPath(Env("DATA") ?? "data");
 Directory.CreateDirectory(data);
 var port = int.Parse(Env("PORT") ?? ServerClient.Port.ToString());
-var title = ServerText.Clean(Env("NAME"), 40) ?? "VibeCast server";
+var named = ServerText.Clean(Env("NAME"), 40) ?? "VibeCast server";
 var anywhere = Env("ANYWHERE") == "1";
 
-if (args is ["invite", ..]) return await Desk.Invite(data, port);
+if (args is ["invite", ..]) return await Desk.Invite(data, port, args.ElementAtOrDefault(1) ?? "member");
 // Else it watches the folder it was started in, with all below, for settings that it has none of. A file renamed there ended the program.
 var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory, Args = ["--hostBuilder:reloadConfigOnChange=false"] });
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
@@ -30,12 +30,13 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnore
 var app = builder.Build();
 
 var store = new Store(data);
+string Title() => store.Options.Title ?? named;
 Hub? hub = null;
 var outside = new Outside(Env("ADDRESS"), port, () => hub?.Tell());
 var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)), data, anywhere, outside.Look);
 var parties = new Parties(data);
 var relay = new Relay(parties.Plays);
-hub = new Hub(store, parties, title, () => anywhere ? outside.Text : null);
+hub = new Hub(store, parties, Title, () => anywhere ? outside.Text : null);
 var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => hub.All(new Live("games")));
 var saves = new Saves(data);
 var console = Desk.Key(data);
@@ -57,62 +58,130 @@ app.Use(async (c, next) =>
     await next();
 });
 
+const string nobody = "Say who you are first, under Settings > Server.";
 static string Me(HttpContext c) => (string)c.Items["device"]!;
 static IResult No(int status, string why) => Results.Json(new Refusal(why), statusCode: status);
 IResult Done(HttpContext c) { relay.Check(); hub.Tell(); return Results.Json(hub.State(Me(c))); }
 static Profile? Check(Profile who) =>
     ServerText.Clean(who.Name, ServerText.NameLength) is { } name && who.Face is { Length: > 0 and <= 20 } && who.Face.All(char.IsAsciiLetterLower) && who.Colour is >= 0 and < 32 ? who with { Name = name } : null;
 
-app.MapGet("/v1/hello", () => new ServerHello(ServerClient.Name, ServerClient.Api, store.Id, title, store.Claimed || anywhere) { Open = anywhere });
+app.MapGet("/v1/hello", () => new ServerHello(ServerClient.Name, ServerClient.Api, store.Id, Title(), store.Claimed || anywhere) { Open = anywhere });
 app.MapPost("/v1/join", async (HttpContext c, JoinAsk ask) => await door.Join(ask, c.Connection.RemoteIpAddress ?? System.Net.IPAddress.None) is var (answer, why) && answer is not null ? Results.Json(answer) : No(403, why!));
 app.MapGet("/v1/state", (HttpContext c) => hub.State(Me(c)));
-app.MapPost("/v1/invite", async () => store.Claimed ? Results.Json(await door.Invite()) : No(409, "Nobody owns this server yet, so its owner comes first."));
-app.MapPut("/v1/use", (HttpContext c, UseAsk ask) => store.Use(Me(c), ask.Person) ? Done(c) : No(404, "That person is not on the server any more."));
+app.MapPost("/v1/invite", async (HttpContext c) =>
+{
+    var ask = c.Request.HasJsonContentType() ? await c.Request.ReadFromJsonAsync<InviteAsk>(c.RequestAborted) : null;
+    ask ??= new(Level.Member);
+    if (store.Owner is not { } owner) return No(409, "Nobody owns this server yet, so its owner comes first.");
+    var (by, whose) = (default(string), default(string));
+    // Whoever is at the computer of the server may do as its owner does, and lets the owner back in.
+    if (!c.Items.ContainsKey("device"))
+    {
+        if (ask.Mine) whose = owner.Id;
+        else if (!Levels.Given.Contains(ask.Level)) return No(400, "That level can't be given.");
+    }
+    else
+    {
+        if (store.User(Me(c)) is not { } me) return No(403, nobody);
+        by = me.Id;
+        if (ask.Mine) whose = me.Id;
+        else if (!store.May(Me(c)).Invite) return No(403, "Only admins invite people to this server.");
+        else if (!Levels.Given.Contains(ask.Level) || ask.Level > Levels.Most(me.Level)) return No(403, "Only the owner of the server makes somebody an admin.");
+    }
+    return await door.Invite(by, ask.Level, whose) is { } made ? Results.Json(made) : No(409, "There are too many open invitations. Take some back first.");
+});
+app.MapGet("/v1/invites", (HttpContext c) => store.User(Me(c)) is { } me ? Results.Json(door.Seen(me)) : No(403, nobody));
+app.MapDelete("/v1/invites/{id}", (HttpContext c, string id) =>
+{
+    if (store.User(Me(c)) is not { } me) return No(403, nobody);
+    door.TakeBack(id, me);
+    return Results.Json(door.Seen(me));
+});
+app.MapPut("/v1/use", (HttpContext c, UseAsk ask) => store.Use(Me(c), ask.Person) ? Done(c)
+    : No(403, "This VibeCast can't be that person. They can let it in under Settings > Server > Invite somebody > Another VibeCast of yours."));
 app.MapPost("/v1/people", (HttpContext c, Profile who) =>
 {
     if (Check(who) is not { } good) return No(400, "That name can't be used.");
-    if (store.Add(good) is not { } added) return No(409, "The server is full.");
-    store.Use(Me(c), added.Id);
-    return Done(c);
+    if (!store.May(Me(c)).AddPerson) return No(403, "A guest's VibeCast is for one person.");
+    return store.Add(Me(c), good) is null ? No(409, "The server is full.") : Done(c);
 });
 app.MapPut("/v1/people/{id}", (HttpContext c, string id, Profile who) =>
 {
     if (store.Device(Me(c))?.Person != id) return No(403, "Everybody changes only their own profile.");
     return Check(who) is not { } good ? No(400, "That name can't be used.") : store.Change(id, good) ? Done(c) : No(404, "That person is not on the server any more.");
 });
+// What is in the way of managing somebody, or null. Admins manage those below them, so nobody ever takes the server from its owner.
+IResult? Below(HttpContext c, string id) =>
+    store.User(Me(c)) is not { Level: >= Level.Admin } me ? No(403, "Only admins manage the people on the server.")
+    : store.People.Find(p => p.Id == id) is not { } them ? No(404, "That person is not on the server any more.")
+    : Levels.Over(me.Level, them.Level) ? null : No(403, them.Owner ? "Nobody manages the owner of the server." : "Only the owner of the server manages admins.");
+app.MapPut("/v1/people/{id}/level", (HttpContext c, string id, LevelAsk ask) =>
+{
+    if (Below(c, id) is { } not) return not;
+    if (!Levels.Given.Contains(ask.Level) || ask.Level > Levels.Most(store.User(Me(c))!.Level)) return No(403, "Only the owner of the server makes somebody an admin.");
+    store.SetLevel(id, ask.Level);
+    door.Forget(id);
+    return Done(c);
+});
 app.MapDelete("/v1/people/{id}", (HttpContext c, string id) =>
 {
-    if (store.People.FirstOrDefault(p => p.Id == store.Device(Me(c))?.Person) is not { Owner: true } me) return No(403, "Only the owner of the server removes people.");
-    if (me.Id == id) return No(409, "The owner can't be removed.");
+    if (Below(c, id) is { } not) return not;
+    door.Forget(id);
     foreach (var gone in store.Remove(id)) hub.Drop(gone);
     parties.Forget(id);
     parties.Look(hub.Online, Known, DateTime.UtcNow);
     return Done(c);
 });
+// Without a VibeCast of the owner, nobody could make admins any more.
+const string last = "You own this server, and this is your only VibeCast on it. Let another one in first, under Invite somebody > Another VibeCast of yours.";
+bool Last(string device) => store.Owner is { } o && store.Devices.Where(d => d.Mine.Contains(o.Id)).ToList() is [var only] && only.Id == device;
 app.MapDelete("/v1/device", (HttpContext c) =>
 {
+    if (Last(Me(c))) return No(409, last);
     var state = hub.State(Me(c));
     store.Forget(Me(c));
     hub.Drop(Me(c));
-    return state;
+    return Results.Json(state);
+});
+app.MapDelete("/v1/devices/{id}", (HttpContext c, string id) =>
+{
+    if (store.User(Me(c)) is not { } me) return No(403, nobody);
+    if (store.Device(id) is not { } device) return Done(c);
+    // One's own, and those that only people below use.
+    var theirs = store.People.Where(p => device.Mine.Contains(p.Id)).ToList();
+    if (!theirs.All(p => p.Id == me.Id || Levels.Over(me.Level, p.Level)) || theirs.Count == 0 && me.Level < Level.Admin) return No(403, "Somebody else uses that VibeCast too.");
+    if (Last(id)) return No(409, last);
+    store.Forget(id);
+    hub.Drop(id);
+    return Done(c);
+});
+app.MapGet("/v1/admin", (HttpContext c) => store.May(Me(c)).Manage ? Results.Json(new ServerAdmin(new(Title(), store.Options.MembersInvite, store.Options.MembersAddGames),
+    [.. store.Devices.Select(d => new ServerDevice(d.Id, d.Name, d.Mine, hub.Here(d.Id)))], Updater.Now.ToString(3), games.Index.Files.Count, games.Index.Files.Sum(f => f.Size))) : No(403, "Only admins see this."));
+app.MapPut("/v1/admin", (HttpContext c, ServerOptions options) =>
+{
+    if (!store.May(Me(c)).Manage) return No(403, "Only admins change the server.");
+    if (ServerText.Clean(options.Title, 40) is not { } title) return No(400, "That name can't be used.");
+    store.Set(options with { Title = title });
+    return Done(c);
 });
 app.MapGet("/v1/games", (string? have) => have == games.Index.Rev ? Results.Json(new SharedIndex(games.Index.Rev, [])) : Results.Json(games.Index));
 app.MapGet("/v1/games/file", (string path) => games.Find(path) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "The server does not have this game any more."));
 app.MapPut("/v1/games/file", async (HttpContext c, string path, long time) =>
 {
     if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = null;
+    if (!store.May(Me(c)).AddGames) return No(403, "You can't add games to this server. Its admins decide who may.");
     return await games.Take(path, time, c.Request.ContentLength ?? 0, c.Request.Body, c.RequestAborted) is { } wrong ? No(wrong.Status, wrong.Why) : Results.Json(new { });
 });
 app.MapPost("/v1/games/look", async () => { await games.Look(); return Results.Json(new { }); });
 
 // "all" is for everybody, and "mine" for whoever uses this VibeCast. Null for somebody who has not said who they are.
-string? Whose(HttpContext c, string set) => set == SaveSets.All ? SaveSets.All : set == SaveSets.Mine && store.Device(Me(c))?.Person is { } person ? "of-" + person : null;
+// Guests always play on with their own, also where their VibeCast asks for those of everybody.
+string? Whose(HttpContext c, string set) => set == SaveSets.All && store.May(Me(c)).ShareSaves ? SaveSets.All : set is SaveSets.All or SaveSets.Mine && store.Device(Me(c))?.Person is { } person ? "of-" + person : null;
 void Saved(HttpContext c, string set, string game)
 {
     var told = new Live(SaveSets.Told) { Text = $"{set}/{game}" };
-    if (set == SaveSets.All) hub.All(told); else hub.To(store.Device(Me(c))?.Person, told);
+    if (Whose(c, set) == SaveSets.All) hub.All(told); else hub.To(store.Device(Me(c))?.Person, told);
 }
-const string nobody = "Say who you are first, under Settings > Server.";
 app.MapGet("/v1/saves/{set}/{game}", (HttpContext c, string set, string game) => Whose(c, set) is not { } whose ? No(403, nobody) : saves.List(whose, game) is { } all ? Results.Json(all) : No(400, "There is no such game."));
 app.MapGet("/v1/saves/{set}/{game}/{name}", (HttpContext c, string set, string game, string name, string rev) =>
     Whose(c, set) is not { } whose ? No(403, nobody) : saves.Find(whose, game, name, rev) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "This save is not there any more."));
@@ -134,7 +203,7 @@ app.MapDelete("/v1/saves/{set}/{game}/{name}", async (HttpContext c, string set,
 });
 
 bool Known(string person) => store.People.Any(p => p.Id == person);
-app.MapPost("/v1/party", (HttpContext c, PartyAsk ask) => store.Device(Me(c))?.Person is not { } me ? No(403, nobody) : parties.Do(me, ask, Known) is { } wrong ? No(wrong.Status, wrong.Why) : Done(c));
+app.MapPost("/v1/party", (HttpContext c, PartyAsk ask) => store.Device(Me(c))?.Person is not { } me ? No(403, nobody) : parties.Do(me, ask, Known, store.May(Me(c)).Host) is { } wrong ? No(wrong.Status, wrong.Why) : Done(c));
 app.MapGet("/v1/messages", (HttpContext c, string? with) => store.Device(Me(c))?.Person is not { } me ? No(403, nobody) : Results.Json(parties.Read(me, with)));
 app.MapPost("/v1/messages", (HttpContext c, MessageAsk ask) =>
 {
@@ -167,7 +236,7 @@ app.Map("/v1/live", async (HttpContext c) =>
 });
 
 await app.StartAsync();
-Console.WriteLine($"{title} {Updater.Now.ToString(3)} is ready on port {port}{(store.Claimed || anywhere ? "" : ". The first VibeCast that connects needs no code")}.");
+Console.WriteLine($"{Title()} {Updater.Now.ToString(3)} is ready on port {port}{(store.Claimed || anywhere ? "" : ". The first VibeCast that connects needs no code")}.");
 if (anywhere) _ = outside.Run(app.Lifetime.ApplicationStopping);
 if (await door.First() is { } first) Console.WriteLine($"Nobody owns this server yet. The invitation of its owner, also in owner-invite.txt: {ServerInvite.Show(first)}");
 _ = games.Run(app.Lifetime.ApplicationStopping);

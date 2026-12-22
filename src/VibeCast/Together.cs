@@ -264,7 +264,7 @@ public sealed class Together
         else if (on is not null && !With) yield return new("Watch with the party", () => { _wanted = true; _watch.Return(); _ = Look(); }, Then.Leave) { Icon = MenuIcons.Play, Value = () => TitleMenus.Short(on.Title), Help = "Opens it here, where the others are." };
         if (here is not null && !(on is not null && on.App == here.App && on.Key == here.Key))
         {
-            if (party is null || Host)
+            if (party is null ? _link.May.Host : Host)
                 yield return new(party is null ? "Watch this together" : "Put this on for everybody", () => PlayThis(here, _here.Player.At)) { Icon = MenuIcons.Screen, Help = party is null ? $"Starts a party with {here.Title}. Then you invite who should watch." : $"{here.Title} opens for everybody in the party." };
             if (party is not null) yield return Queue(here);
         }
@@ -315,7 +315,7 @@ public sealed class Together
         var party = Party;
         var inside = party?.Members.Contains(id) == true;
         if (Calls.Find(c => c.From == id) is { } call) yield return new($"Join {Name(id)}'s party", () => Join(call), Then.Leave) { Icon = MenuIcons.Check };
-        if (!inside) yield return new(party?.Invited.Contains(id) == true ? "Invite again" : "Invite to watch together", () => Invite(id)) { Icon = MenuIcons.Plus, Help = $"{Name(id)} is asked whether to join{(party is null ? " a party with you" : "")}." };
+        if (!inside && (party is not null || _link.May.Host)) yield return new(party?.Invited.Contains(id) == true ? "Invite again" : "Invite to watch together", () => Invite(id)) { Icon = MenuIcons.Plus, Help = $"{Name(id)} is asked whether to join{(party is null ? " a party with you" : "")}." };
         yield return Write("Write a message", id, $"Only you and {Name(id)} can read it.");
         if (!inside || !Host) yield break;
         yield return new("Make them the host", () => Ask(new(PartyDo.Host, id))) { Icon = MenuIcons.Screen, Help = $"{Name(id)} chooses what is on then." };
@@ -358,7 +358,7 @@ public sealed class Together
     internal IEnumerable<MenuItem> For(PlexItem title)
     {
         if (!There || !title.IsPlayable || Of(title) is not { } item) yield break;
-        if (Party is null || Host) yield return new(Party is null ? "Watch together" : "Put on for everybody", () => PlayThis(item, 0), Then.Leave) { Icon = MenuIcons.People, Help = "For others on your server who have it in the Plex library they use." };
+        if (Party is null ? _link.May.Host : Host) yield return new(Party is null ? "Watch together" : "Put on for everybody", () => PlayThis(item, 0), Then.Leave) { Icon = MenuIcons.People, Help = "For others on your server who have it in the Plex library they use." };
         if (Party is not null) yield return Queue(item);
     }
 

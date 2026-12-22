@@ -13,13 +13,59 @@ public sealed record ServerHello(string Name, int Api, string Id, string Title, 
 /// <summary>Asks to be let in. The code itself is never sent, see <see cref="ServerCode"/>.</summary>
 public sealed record JoinAsk(string Device, string? Nonce, string? Proof);
 public sealed record JoinAnswer(string Token, string? Proof);
-public sealed record Invite(string Code, int Seconds);
+/// <summary>Asks for an invitation: for somebody new with a level, or for another VibeCast of whoever asks.</summary>
+public sealed record InviteAsk(Level Level, bool Mine = false);
+public sealed record Invite(string Code, int Seconds)
+{
+    public string? Id { get; init; }
+    public Level Level { get; init; }
+    /// <summary>Who made it. Null when it was made on the server itself.</summary>
+    public string? By { get; init; }
+    /// <summary>Whoever comes with it is this person.</summary>
+    public string? For { get; init; }
+}
 public sealed record Refusal(string Error);
+
+/// <summary>What somebody may do on the server. Each may do all that the ones before it do.</summary>
+public enum Level { None, Guest, Member, Admin, Owner }
+
+public static class Levels
+{
+    /// <summary>Those that can be given to somebody. There is one owner, and that stays so.</summary>
+    public static readonly Level[] Given = [Level.Guest, Level.Member, Level.Admin];
+
+    public static string About(Level l) => l switch
+    {
+        Level.Guest => "Plays the server's games with saves of their own, writes messages, and joins parties when invited.",
+        Level.Member => "Starts parties, and can play on with the saves that everybody shares.",
+        Level.Admin => "Does all that members do, invites people, manages members and guests, and changes the server's settings.",
+        Level.Owner => "Does everything, and is the only one who can make somebody an admin.",
+        _ => "",
+    };
+
+    /// <summary>The highest one that somebody may give to others. Never more than they have.</summary>
+    public static Level Most(Level mine) => mine switch { Level.Owner => Level.Admin, Level.Admin or Level.Member => Level.Member, _ => Level.None };
+    /// <summary>Admins manage those below them, so not each other.</summary>
+    public static bool Over(Level mine, Level theirs) => mine >= Level.Admin && mine > theirs;
+}
+
+/// <summary>What the server lets somebody do, by their level and its settings.</summary>
+public sealed record Rights(bool Invite, bool AddGames, bool ShareSaves, bool Host, bool Manage, bool AddPerson);
+
+/// <summary>What admins choose for the server.</summary>
+public sealed record ServerOptions(string Title, bool MembersInvite, bool MembersAddGames);
+/// <summary>A VibeCast that was let in, and the people who use it.</summary>
+public sealed record ServerDevice(string Id, string Name, List<string> People, bool Online);
+/// <summary>What only admins see.</summary>
+public sealed record ServerAdmin(ServerOptions Options, List<ServerDevice> Devices, string Version, int Games, long GamesSize);
+public sealed record LevelAsk(Level Level);
 
 /// <summary>Somebody on the server. The face is one of a fixed set that every VibeCast draws itself, and the colour a number of the same kind.</summary>
 public sealed record Person(string Id, string Name, string Face, int Colour)
 {
     public bool Owner { get; init; }
+    /// <summary>None from a server that knows no levels yet.</summary>
+    public Level Level { get; init; }
     public bool Online { get; init; }
     /// <summary>Such as "Watching YouTube". Null when they keep it to themselves, or do nothing.</summary>
     public string? Doing { get; init; }
@@ -33,6 +79,10 @@ public sealed record ServerState(string Title, string Device, string? Me, List<P
 {
     /// <summary>Where the server is reached from other houses, or null when it isn't.</summary>
     public string? Outside { get; init; }
+    /// <summary>What this person may do. Null from a server that knows no levels yet, where everybody may do everything but remove people.</summary>
+    public Rights? May { get; init; }
+    /// <summary>The people who use this VibeCast, the only ones it can change to. Null from an older server.</summary>
+    public List<string>? Mine { get; init; }
     /// <summary>The party of this person, and those they are invited to.</summary>
     public Party? Party { get; init; }
     public List<PartyCall>? Calls { get; init; }

@@ -38,6 +38,8 @@ public sealed class ServerLink : IServer
     public bool Online { get; private set; }
     public ServerState? State { get; private set; }
     public Person? Me => State?.People.FirstOrDefault(p => p.Id == State.Me);
+    /// <summary>What whoever uses this VibeCast may do on the server. From an older server everything that is no matter of levels.</summary>
+    public Rights May => State is not { } s ? new(false, false, false, false, false, false) : s.May ?? new(true, true, true, true, false, true);
     public string Title => State?.Title ?? _settings.Link?.Title ?? "";
     /// <summary>Why it left the server by itself, until somebody joins one again.</summary>
     public string? Lost { get; private set; }
@@ -107,7 +109,7 @@ public sealed class ServerLink : IServer
     public async Task Join(ServerClient client, string? code, string title, CancellationToken ct)
     {
         var token = await client.Join(Environment.MachineName, code, ct);
-        await Leave();
+        await Leave(true);
         Lost = null;
         _settings.Link = new() { Address = client.Address, Pin = client.Pin!, ProtectedToken = Settings.Protect(token), Title = title };
         _settings.Save();
@@ -115,14 +117,16 @@ public sealed class ServerLink : IServer
         Use(client);
     }
 
-    /// <summary>Leaves the server, which forgets this VibeCast if it can be told.</summary>
-    public async Task Leave()
+    /// <summary>Leaves the server, which forgets this VibeCast if it can be told. Says why the server minds, or null when it is done.</summary>
+    public async Task<string?> Leave(bool anyway = false)
     {
-        if (_settings.Link is null) return;
+        if (_settings.Link is null) return null;
         if (_client is { } c)
             try { using var wait = new CancellationTokenSource(4000); await c.Leave(wait.Token); }
+            catch (ServerRefused e) when (!anyway && e.Status == HttpStatusCode.Conflict) { return e.Message; }
             catch (Exception e) when (IsNetwork(e)) { }
         Forget(null);
+        return null;
     }
 
     private void Forget(string? why)
@@ -234,6 +238,6 @@ public sealed class ServerLink : IServer
         Online = true;
         if (message.State is { } s) Take(s); else Heard?.Invoke(message);
     }
-    internal string Describe() => $"link joined={Joined} online={Online} me={Me?.Name ?? "nobody"} people={string.Join(",", State?.People.Select(p => p.Name + (p.Online ? "+" : "-")) ?? [])} lost={Lost}";
+    internal string Describe() => $"link joined={Joined} online={Online} me={Me?.Name ?? "nobody"} level={Me?.Level} may={May} people={string.Join(",", State?.People.Select(p => p.Name + (p.Online ? "+" : "-") + p.Level) ?? [])} lost={Lost}";
 #endif
 }

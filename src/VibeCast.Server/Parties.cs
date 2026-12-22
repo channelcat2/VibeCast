@@ -47,7 +47,7 @@ internal sealed class Parties
     }
 
     /// <summary>Says what is wrong, or null when it is done.</summary>
-    public (int Status, string Why)? Do(string me, PartyAsk ask, Func<string, bool> known)
+    public (int Status, string Why)? Do(string me, PartyAsk ask, Func<string, bool> known, bool mayHost)
     {
         lock (_gate)
         {
@@ -64,6 +64,7 @@ internal sealed class Parties
             if (room is null && ask.Do is PartyDo.Invite or PartyDo.Add or PartyDo.Play)
             {
                 if (ask.Do == PartyDo.Invite ? ask.Id is not { } who || who == me || !known(who) : Good(ask.Item, me) is null) return (400, "That does not work.");
+                if (!mayHost) return (403, "Guests can join parties, but not start one.");
                 _rooms.Add(room = new(me));
             }
             if (room is null) return (409, "You are in no party.");

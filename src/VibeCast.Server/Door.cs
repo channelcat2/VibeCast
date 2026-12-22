@@ -12,7 +12,7 @@ namespace VibeCast.Server;
 /// </summary>
 internal sealed class Door
 {
-    private const int Tries = 5, Most = 8, Waiting = 12;
+    private const int Tries = 5, Most = 5, MostOfAll = 20, Waiting = 12;
     private static readonly TimeSpan Closed = TimeSpan.FromMinutes(15);
     private readonly Store _store;
     private readonly string _pin, _file, _first;
@@ -27,7 +27,14 @@ internal sealed class Door
     /// <summary>Reached from anywhere.</summary>
     public bool Open { get; }
 
-    internal sealed class Pass { public string Code { get; set; } = ""; public DateTime Until { get; set; } public int Left = Tries; }
+    internal sealed class Pass { public string Code { get; set; } = ""; public DateTime Until { get; set; } public int Left = Tries;
+        public string Id { get; set; } = Store.NewId();
+        public Level Level { get; set; } = Level.Member;
+        /// <summary>Who made it. Null for the owner's, and those made on the server itself.</summary>
+        public string? By { get; set; }
+        /// <summary>Whose VibeCast comes with it. Null for somebody new.</summary>
+        public string? For { get; set; }
+    }
 
     /// <param name="outside">The address of the server on the internet.</param>
     public Door(Store store, string pin, string data, bool open, Func<Task<IPAddress?>> outside)
@@ -54,18 +61,37 @@ internal sealed class Door
 
     private void Clean() => _open.RemoveAll(p => p.Until < DateTime.UtcNow || p.Left <= 0);
 
-    public async Task<Invite> Invite()
+    /// <summary>Null when there are too many already.</summary>
+    /// <param name="by">Who makes it.</param>
+    /// <param name="whose">The person whose other VibeCast it is for, or null for somebody new.</param>
+    public async Task<Invite?> Invite(string? by, Level level, string? whose)
     {
         var (code, lasts) = Open ? (ServerInvite.Make(await _outside()), ServerInvite.Lasts) : (RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("000000"), TimeSpan.FromSeconds(ServerCode.Seconds));
+        Pass made;
         lock (_gate)
         {
             Clean();
-            if (_open.Count >= Most) _open.RemoveAt(0);
-            _open.Add(new() { Code = code, Until = DateTime.UtcNow + lasts });
+            if (_open.Where(p => p.By == by).ToList() is { Count: >= Most } old) _open.Remove(old[0]);
+            if (_open.Count >= MostOfAll) return null;
+            _open.Add(made = new() { Code = code, Until = DateTime.UtcNow + lasts, By = by, Level = level, For = whose });
             Keep();
         }
-        return new(code, (int)lasts.TotalSeconds);
+        return Show(made);
     }
+
+    private static Invite Show(Pass p) => new(p.Code, (int)Math.Max(0, (p.Until - DateTime.UtcNow).TotalSeconds)) { Id = p.Id, Level = p.Level, By = p.By, For = p.For };
+
+    /// <summary>Those that somebody may know: their own, and an admin also those for people below them. Whoever has one for somebody's own VibeCast could be them.</summary>
+    public List<Invite> Seen(Store.PersonRow me)
+    {
+        lock (_gate) { Clean(); return [.. _open.Where(p => May(p, me)).Select(Show)]; }
+    }
+    private static bool May(Pass p, Store.PersonRow me) => p.By == me.Id || p.For is null && Levels.Over(me.Level, p.Level);
+
+    public void TakeBack(string id, Store.PersonRow me) { lock (_gate) { _open.RemoveAll(p => p.Id == id && May(p, me)); Keep(); } }
+
+    /// <summary>Somebody was removed or may do something else now, so what they gave out counts no more.</summary>
+    public void Forget(string person) { lock (_gate) { _open.RemoveAll(p => p.By == person || p.For == person); Keep(); } }
 
     public async Task<(JoinAnswer? Answer, string? Why)> Join(JoinAsk ask, IPAddress from)
     {
@@ -91,7 +117,7 @@ internal sealed class Door
                 var key = ServerCode.Key(p.Code, _pin, ask.Nonce);
                 if (!ServerCode.Same(ask.Proof, ServerCode.Proof(key, false))) continue;
                 string? token;
-                lock (_gate) { if (!_open.Remove(p)) break; _wrong = 0; Keep(); token = _store.Admit(name, false); }
+                lock (_gate) { if (!_open.Remove(p)) break; _wrong = 0; Keep(); token = _store.Admit(name, false, p.Level, p.For); }
                 _from.TryRemove(from, out _);
                 File.Delete(_first);
                 return token is null ? (null, "The server is full.") : (new(token, ServerCode.Proof(key, true)), null);

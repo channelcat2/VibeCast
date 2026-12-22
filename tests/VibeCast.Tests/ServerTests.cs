@@ -40,9 +40,9 @@ public sealed class RunningServer : IAsyncLifetime
     }
 
     /// <summary>What somebody at the computer of the server asks it.</summary>
-    public async Task<(int Code, string Said)> Ask(string what)
+    public async Task<(int Code, string Said)> Ask(params string[] what)
     {
-        var info = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "VibeCast.Server.dll"), what]) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        var info = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "VibeCast.Server.dll"), .. what]) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         (info.Environment["VIBECAST_SERVER_DATA"], info.Environment["VIBECAST_SERVER_PORT"]) = (Data, Address.Split(':')[1]);
         using var p = Process.Start(info)!;
         var (said, wrong) = (p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
@@ -167,8 +167,170 @@ public class ServerTests : IAsyncLifetime
         using var wrong = new ServerClient(_server.Address, new string('0', 64), token);
         await Assert.ThrowsAsync<HttpRequestException>(() => wrong.State()); // Another certificate gets nothing.
         Assert.DoesNotContain(token, File.ReadAllText(Path.Combine(_server.Data, "server.json")));
+        // Without it, nobody could be made an admin any more.
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(again.Leave()));
+        using var other = new ServerClient(_server.Address);
+        await other.Join("Two", (await again.Invite(new InviteAsk(Level.None, true))).Code);
+        Assert.Equal("Ann", (await other.State()) is var s ? s.People.Single(p => p.Id == s.Me).Name : null);
         await again.Leave();
         Assert.Equal(HttpStatusCode.Unauthorized, await Refused(again.State()));
+    }
+
+    /// <summary>Lets somebody new in with an invitation of that level.</summary>
+    private async Task<(ServerClient Client, string Id)> Come(ServerClient by, string name, Level level)
+    {
+        var c = new ServerClient(_server.Address);
+        await c.Join(name + "'s PC", (await by.Invite(new InviteAsk(level))).Code);
+        return (c, (await c.Add(new(name, "bear", 1))).Me!);
+    }
+
+    [Fact]
+    public async Task Everybody_may_do_what_their_level_allows()
+    {
+        using var owner = new ServerClient(_server.Address);
+        await owner.Join("One", null);
+        var first = await owner.Add(new("Ann", "fox", 0));
+        Assert.Equal((Level.Owner, true), (first.People.Single().Level, first.May!.Manage));
+        var (admin, adminId) = await Come(owner, "Abe", Level.Admin);
+        var (admin2, admin2Id) = await Come(owner, "Ada", Level.Admin);
+        var (member, memberId) = await Come(admin, "Mia", Level.Member);
+        var (guest, guestId) = await Come(admin, "Gus", Level.Guest);
+        async Task No(Task asked) => Assert.Equal(HttpStatusCode.Forbidden, await Refused(asked));
+
+        // Nobody becomes somebody else, above all not the owner.
+        foreach (var c in new[] { admin, member, guest }) await No(c.Use(first.Me));
+        Assert.Equal([memberId], (await member.State()).Mine!);
+        await No(guest.Add(new("Second", "owl", 1)));
+        // Somebody else on an admin's VibeCast is no admin.
+        var kid = await admin2.Add(new("Kid", "owl", 1));
+        Assert.Equal(Level.Member, kid.People.Single(p => p.Id == kid.Me).Level);
+        await No(admin2.Admin());
+        await admin2.Use(admin2Id);
+
+        // Invitations never lead above what admins may give.
+        await No(admin.Invite(new InviteAsk(Level.Admin)));
+        await No(owner.Invite(new InviteAsk(Level.Owner)));
+        await No(member.Invite(new InviteAsk(Level.Guest)));
+        await No(guest.Invite(new InviteAsk(Level.Guest)));
+        await No(member.Invite());
+
+        // Levels and removing, only downwards.
+        await No(admin.SetLevel(admin2Id, Level.Member));
+        await No(admin.SetLevel(first.Me!, Level.Guest));
+        await No(admin.SetLevel(memberId, Level.Admin));
+        await No(admin.SetLevel(adminId, Level.Owner));
+        await No(owner.SetLevel(memberId, Level.Owner));
+        await No(owner.SetLevel(first.Me!, Level.Guest));
+        await No(member.SetLevel(guestId, Level.Member));
+        await No(admin.Remove(first.Me!));
+        await No(admin.Remove(admin2Id));
+        await No(owner.Remove(first.Me!));
+        await No(guest.Remove(memberId));
+
+        // The settings of the server.
+        await No(member.Admin());
+        await No(member.Set(new("Mine", true, true)));
+        var info = await admin.Admin();
+        Assert.Equal(("Test home", false, true, 5), (info.Options.Title, info.Options.MembersInvite, info.Options.MembersAddGames, info.Devices.Count));
+        Assert.Equal("Attic", (await admin.Set(new(" Attic ", true, false))).Title);
+        Assert.Equal("Attic", (await guest.Hello()).Title);
+        await member.Invite(new InviteAsk(Level.Member));
+        await No(member.Invite(new InviteAsk(Level.Admin)));
+        await No(guest.Invite(new InviteAsk(Level.Guest)));
+
+        // Games, saves and parties.
+        var rom = new byte[0x8000];
+        await No(member.Write("v1/games/file?path=One.sfc&time=0", new MemoryStream(rom)));
+        await admin.Write("v1/games/file?path=One.sfc&time=0", new MemoryStream(rom));
+        await member.Write("v1/saves/all/0000abcd/1.state?rev=000000000000000000000001&had=&time=1", new MemoryStream(rom));
+        await guest.Write("v1/saves/all/0000abcd/1.state?rev=000000000000000000000002&had=&time=1", new MemoryStream(rom));
+        async Task<string> Rev(ServerClient c, string set) => Assert.Single(await c.Send<List<SharedSave>>(HttpMethod.Get, $"v1/saves/{set}/0000abcd")).Rev;
+        Assert.EndsWith("1", await Rev(admin, "all"));
+        Assert.EndsWith("2", await Rev(guest, "all")); // Their own, so nobody else's is ever changed.
+        Assert.EndsWith("2", await Rev(guest, "mine"));
+        await No(guest.Party(new(PartyDo.Invite, memberId)));
+        var call = (await member.Party(new(PartyDo.Invite, guestId))).Party!;
+        Assert.Equal(2, (await guest.Party(new(PartyDo.Join, call.Id))).Party!.Members.Count);
+
+        // A new level counts at once, and what somebody gave out before does no more.
+        var given = await member.Invite(new InviteAsk(Level.Guest));
+        await admin.SetLevel(memberId, Level.Guest);
+        using var late = new ServerClient(_server.Address);
+        await No(late.Join("Late", given.Code));
+        await No(member.Invite(new InviteAsk(Level.Guest)));
+        await owner.SetLevel(adminId, Level.Member);
+        await No(admin.Admin());
+
+        // Whoever is removed is out at once. The other person on the same VibeCast stays.
+        using var wait = new CancellationTokenSource(10_000);
+        using var live = new LiveSocket(await guest.Open(wait.Token));
+        await owner.Remove(guestId);
+        try { while (await live.Receive(wait.Token) is not null) { } } catch (System.Net.WebSockets.WebSocketException) { }
+        Assert.Equal(HttpStatusCode.Unauthorized, await Refused(guest.State()));
+        await owner.Remove(admin2Id);
+        Assert.Equal((null, 1), (await admin2.State()) is var left ? (left.Me, left.Mine!.Count) : default);
+        await No(admin2.Admin());
+        foreach (var c in new[] { admin, admin2, member, guest }) c.Dispose();
+    }
+
+    [Fact]
+    public async Task Open_invitations_are_seen_and_taken_back()
+    {
+        using var owner = new ServerClient(_server.Address);
+        await owner.Join("One", null);
+        await owner.Add(new("Ann", "fox", 0));
+        var (admin, _) = await Come(owner, "Abe", Level.Admin);
+        var guest = await admin.Invite(new InviteAsk(Level.Guest));
+        var mine = await admin.Invite(new InviteAsk(Level.None, true));
+        var boss = await owner.Invite(new InviteAsk(Level.Admin));
+        await owner.Invite(new InviteAsk(Level.None, true));
+        // Whoever holds the code for somebody's own VibeCast could be them, so nobody else sees it.
+        Assert.Equal([guest.Id, mine.Id], (await admin.Invites()).Select(i => i.Id));
+        Assert.DoesNotContain(await owner.Invites(), i => i.Id == mine.Id);
+        Assert.Contains(await admin.TakeBack(boss.Id!), i => i.Id == guest.Id);
+        Assert.Contains(await owner.Invites(), i => i.Id == boss.Id);
+        await admin.TakeBack(guest.Id!);
+        using var late = new ServerClient(_server.Address);
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(late.Join("Late", guest.Code)));
+        await late.Join("Abe's TV", mine.Code);
+        var state = await late.State();
+        Assert.Equal("Abe", state.People.Single(p => p.Id == state.Me).Name);
+
+        // A lost one is let in no more.
+        await admin.Disconnect(state.Device);
+        Assert.Equal(HttpStatusCode.Unauthorized, await Refused(late.State()));
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(owner.Disconnect((await owner.State()).Device)));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(admin.Disconnect((await owner.State()).Device)));
+        admin.Dispose();
+
+        // Whoever runs the server can always let the owner back in.
+        using var back = new ServerClient(_server.Address);
+        await back.Join("New PC", (await _server.Ask("invite", "owner")).Said.Split('\n')[0].Trim());
+        Assert.True((await back.State()).May!.Manage);
+        Assert.Equal(1, (await _server.Ask("invite", "king")).Code);
+    }
+
+    [Fact]
+    public async Task People_from_before_there_were_levels_keep_working()
+    {
+        using var a = new ServerClient(_server.Address);
+        var token = await a.Join("One", null);
+        await a.Add(new("Ann", "fox", 0));
+        var (b, id) = await Come(a, "Ben", Level.Guest);
+        await _server.Stop();
+        // As an older server wrote it.
+        var file = Path.Combine(_server.Data, "server.json");
+        var all = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!;
+        foreach (var p in all["People"]!.AsArray()) p!.AsObject().Remove("Level");
+        foreach (var d in all["Devices"]!.AsArray()) { d!.AsObject().Remove("Level"); d.AsObject().Remove("Mine"); }
+        foreach (var o in new[] { "Title", "MembersInvite", "MembersAddGames" }) all.AsObject().Remove(o);
+        File.WriteAllText(file, all.ToJsonString());
+        await _server.Start();
+        var state = await a.State();
+        Assert.Equal((Level.Owner, Level.Member), (state.People.Single(p => p.Id == state.Me).Level, state.People.Single(p => p.Id == id).Level));
+        Assert.Equal([id], (await b.State()).Mine!);
+        Assert.True((await b.State()).May!.AddGames);
+        b.Dispose();
     }
 
     [Fact]
@@ -338,6 +500,7 @@ public class ServerTests : IAsyncLifetime
     {
         using var a = new ServerClient(_server.Address);
         await a.Join("One", null);
+        await a.Add(new("Ann", "fox", 0));
         var folder = Path.Combine(_server.Data, "games");
         var rom = new byte[0x8000];
         rom[5] = 1;

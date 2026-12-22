@@ -26,14 +26,16 @@ internal static class Desk
     /// <summary>Only from the computer itself.</summary>
     public static bool Is(HttpContext c, string token, string key) => c.Connection.RemoteIpAddress is { } from && IPAddress.IsLoopback(from.IsIPv4MappedToIPv6 ? from.MapToIPv4() : from) && ServerCode.Same(token, key);
 
-    public static async Task<int> Invite(string data, int port)
+    public static async Task<int> Invite(string data, int port, string level)
     {
+        var mine = level == "owner";
+        if (!Enum.TryParse<Level>(level, true, out var l) || !mine && !Levels.Given.Contains(l)) { Console.Error.WriteLine("Say one of: guest, member, admin, or owner for another VibeCast of the owner."); return 1; }
         try
         {
             var pin = Certificate.Load(data).GetCertHashString(HashAlgorithmName.SHA256);
             using var server = new ServerClient($"127.0.0.1:{port}", pin, await File.ReadAllTextAsync(Path.Combine(data, File_)));
-            var made = await server.Invite();
-            Console.WriteLine($"{(made.Code.Length == ServerInvite.Length ? ServerInvite.Show(made.Code) : made.Code)}\nIt lets in one VibeCast, until {DateTime.Now.AddSeconds(made.Seconds):yyyy-MM-dd HH:mm}. There: Settings > Server > Connect to a server.");
+            var made = await server.Invite(new InviteAsk(l, mine));
+            Console.WriteLine($"{(made.Code.Length == ServerInvite.Length ? ServerInvite.Show(made.Code) : made.Code)}\nIt lets in one VibeCast, {(mine ? "of the owner" : $"with a new {level.ToLowerInvariant()}")}, until {DateTime.Now.AddSeconds(made.Seconds):yyyy-MM-dd HH:mm}. There: Settings > Server > Connect to a server.");
             return 0;
         }
         catch (ServerRefused e) { Console.Error.WriteLine(e.Message); }

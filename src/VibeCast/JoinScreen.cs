@@ -120,7 +120,8 @@ public sealed class JoinScreen : Screen
         {
             await _link.Join(client, code, hello.Title, _stop.Token);
             _found.Remove(client); // It is in use now.
-            Who();
+            // An invitation for somebody's own VibeCast says who it is.
+            if (_link.Me is not null) Done(); else Who();
             return null;
         }
         catch (ServerRefused e) { return e.Message; }
@@ -131,10 +132,11 @@ public sealed class JoinScreen : Screen
 
     private void Who()
     {
-        if (_link.State is not { People.Count: > 0 } state) { New(null); return; }
-        var ask = new ChoicesScreen("Who is this?", $"The people on {_link.Title}.");
-        foreach (var p in state.People) ask.Add(p.Name, Faces.Draw(p.Face, p.Colour, 58, p.Name), () => Be(p));
-        ask.Add("Somebody new", MenuIcons.Plus, () => New(Who));
+        var people = _link.State is { } state ? state.People.Where(p => state.Mine?.Contains(p.Id) != false).ToList() : [];
+        if (people.Count == 0) { New(null); return; }
+        var ask = new ChoicesScreen("Who is this?", _link.State?.Mine is null ? $"The people on {_link.Title}." : "Those who use this VibeCast.");
+        foreach (var p in people) ask.Add(p.Name, Faces.Draw(p.Face, p.Colour, 58, p.Name), () => Be(p));
+        if (_link.May.AddPerson) ask.Add("Somebody new", MenuIcons.Plus, () => New(Who));
         Show(ask);
     }
 
