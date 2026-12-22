@@ -25,8 +25,11 @@ It looks in the folders inside it as well, and knows the console by the file. No
 | PlayStation | `.cue` with its `.bin`, `.chd`, `.pbp`, `.m3u`, not inside `.zip` |
 | PlayStation 2 | `.iso` `.chd` `.cso` `.zso`, not inside `.zip` |
 | GameCube | `.iso` `.gcm` `.rvz` `.gcz` `.ciso`, not inside `.zip` |
+| Xbox | `.iso` `.xiso`, not inside `.zip` |
 
-Only the PlayStation 2 needs a file from the console itself: the program it starts with, often called its BIOS, 4 MB large. It belongs to Sony, so it does not come with VibeCast. Put the one from your console into the folder with the games, under any name.
+The PlayStation 2 needs a file from the console itself: the program it starts with, often called its BIOS, 4 MB large. It belongs to Sony, so it does not come with VibeCast. Put the one from your console into the folder with the games, under any name.
+
+The Xbox needs two, which belong to Microsoft. One is the starting program in its chip, 512 bytes large, mostly called `mcpx_1.0.bin`. The other is its BIOS, 256 KB or 1 MB large, in the changed version that emulators need, mostly called `Complex_4627.bin`. Put both into the folder with the games. The first is known by what is in it. The second is found by its name, which has to have “Complex”, “4627” or “Xbox” in it and end with `.bin`.
 
 A game on several discs is one game in the list, when its files are named “… (Disc 1)” and “… (Disc 2)”. **Change the disc** is in the menu while you play.
 
@@ -54,8 +57,9 @@ Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes f
 | Start, Select | Start, Back | Enter, Space |
 | Nintendo 64 | Left stick is the stick, right stick the C buttons, left trigger is Z | Arrows are the stick |
 | GameCube | A is the lower button, B the left one, X the right one, Y the upper one. Right shoulder is Z, right stick the C stick | |
+| Xbox | Each button in its place. White is the left shoulder, Black the right one | |
 | Menu | Hold Back, or Start and Select together | Esc |
-| Fast forward | Right trigger, except on PlayStation and GameCube | |
+| Fast forward | Right trigger, except on PlayStation, GameCube and Xbox | |
 
 The menu in a game has everything else:
 
