@@ -57,6 +57,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.3.1",
+          "api": 2,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.3.1/retro-1.3.1.zip",
+          "sha256": "39d6585645f1822b7092fc74752e05cd8c63bec997b2170d25c4d93a07796817",
+          "size": 8474186,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Hold Back (View, Create or Share) on a controller for the menu in a game. Another button can be chosen under Controllers",
+            "Says how to open the menu when a game starts"
+          ]
+        },
+        {
           "version": "1.3.0",
           "api": 2,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.3.0/retro-1.3.0.zip",
