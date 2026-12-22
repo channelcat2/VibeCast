@@ -57,6 +57,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.8.0",
+          "api": 5,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.8.0/retro-1.8.0.zip",
+          "sha256": "8c3cf0898feec3ec3faba80798663d44948b59e0b431cd5dc13f941edc3d9cbf",
+          "size": 11964650,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Shows which controller is in use as a picture, with the names that are on its buttons",
+            "A controller behind an 8BitDo adapter shows as the one you chose in Settings > Controllers"
+          ]
+        },
+        {
           "version": "1.7.0",
           "api": 3,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.7.0/retro-1.7.0.zip",
