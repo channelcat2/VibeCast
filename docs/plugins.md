@@ -53,6 +53,10 @@ A `VideoFilter` says what it is called and what can be turned. `Create` makes th
 
 Films from Plex and games can be filtered. The streaming services can't: their players draw the picture themselves, and most of them protect it.
 
+## Sound modes
+
+`SoundWork` in `VibeCast.Core` spreads sound over the speakers of a room: `new SoundWork(rate, from, to, choice, quick: true)`, and `Work` for each piece of sound. `SoundMenu.Build` makes the menu for a `SoundChoice`. Both are there since version 3. For films, `src/VibeCast/vlc` has the small part that hands VLC's sound over to it.
+
 ## Trying one
 
 `VIBECAST_PLUGIN_DEV` names folders with built plugins, with `;` between them. They run instead of the ones that were added. `VIBECAST_PLUGINS` names another list, an address or a file. What goes wrong is in `plugins.log`, in VibeCast's data folder. When VibeCast stops while a plugin starts, that plugin is off the next time.
