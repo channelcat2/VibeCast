@@ -71,7 +71,7 @@ Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes f
 
 The menu in a game has everything else:
 
-- **Save and Load** keep up to 8 moments, each with a picture that has the filter of the game. It also saves by itself, so a game goes on where you left it. The PlayStation 3 can't keep moments, so there only the saves of the games themselves count.
+- **Save and Load** keep up to 8 moments, each with a picture that has the filter of the game. It also saves by itself, so a game goes on where you left it. The PlayStation 3 can't keep moments, so there only the saves of the games themselves count. With a [VibeCast server](server.md), saves can follow you to another room, or be shared with everybody.
 - **Controllers**: up to five. Bind each button, for all consoles or for one, and choose who is which player.
 - **Picture filter**: games for the TV start on a picture tube, those for a handheld on its small screen.
 - **Sound filter**: a television, an arcade cabinet, a tape and more. Off at first.

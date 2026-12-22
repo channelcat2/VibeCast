@@ -82,6 +82,22 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.17.0",
+          "api": 7,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.17.0/retro-1.17.0.zip",
+          "sha256": "71bb3c42c3bb655d6c285523682743c6dc8d231d2899317c23a12e6f736e941f",
+          "size": 87409402,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "On a VibeCast server, your saves and saved moments are the same on every VibeCast you use",
+            "Choose for each game whether to go on with your own saves or with those that everybody on the server shares",
+            "When two people played on from the same place, both places are kept",
+            "Without the server you play on as usual, and your saves are sent once it is back"
+          ]
+        },
+        {
           "version": "1.16.1",
           "api": 7,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.16.1/retro-1.16.1.zip",
