@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Plex: a button among the controls goes to the series, at the episode you were watching, or to the film's page
 
 ## 0.1.110
 - Plex: closing a video sends its last picture back to its thumbnail, and the thumbnail then lowers itself over it

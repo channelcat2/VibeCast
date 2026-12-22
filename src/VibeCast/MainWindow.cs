@@ -1384,6 +1384,35 @@ public sealed class MainWindow : Window, IShell
         else Appear(s, 0.97);
     }
 
+    /// <summary>
+    /// Leaves the film for the page about it: of the film, or of the series with this episode in focus. That page lies ready before the film
+    /// goes, so that it comes back into it. Back leads on to where the film was started.
+    /// </summary>
+    internal async Task LeaveToPage(PlexItem item)
+    {
+        if (!_playback.Active || _closing) return;
+        var page = Page;
+        if (page is not TitleScreen { } open || !open.IsAbout(item))
+        {
+            if (_stack.Count == 0) return;
+            if (_atHome)
+            {
+                _turn++;
+                _atHome = false;
+                _homeDepth = _stack.Count;
+                _home.Hide();
+            }
+            _stack.Peek().Visibility = Visibility.Collapsed;
+            _barBox.Visibility = Visibility.Collapsed;
+            page = open = item.Type == "episode" ? new ShowScreen(this, item.GrandparentRatingKey!, item.GrandparentTitle ?? "", item.ParentIndex) : new MovieScreen(this, item);
+            _stack.Push(page);
+            _pages.Children.Add(page);
+            page.SetActive(true);
+        }
+        await Task.WhenAny(open.Seek(item), Task.Delay(800)); // The film goes on until then.
+        if (_playback.Active && !_closing) await _playback.Stop();
+    }
+
     /// <summary>A page comes forward when it opens, and settles back when the one over it closes.</summary>
     private static void Appear(Screen s, double from)
     {

@@ -70,6 +70,12 @@ public abstract class TitleScreen : BoardScreen
 
     protected abstract PlexItem? Title { get; }
 
+    /// <summary>The page of this film, or of the series this episode is from.</summary>
+    internal abstract bool IsAbout(PlexItem item);
+
+    /// <summary>Puts the focus on what was playing. Done when it can be seen.</summary>
+    internal abstract Task Seek(PlexItem item);
+
     /// <summary>The people, the short films and the similar titles, as far as they are known.</summary>
     protected IEnumerable<BoardRow> Extras()
     {
@@ -152,6 +158,14 @@ public sealed class MovieScreen : TitleScreen
     }
 
     protected override PlexItem Title => _item;
+    internal override bool IsAbout(PlexItem item) => item.RatingKey == _item.RatingKey;
+
+    internal override Task Seek(PlexItem item)
+    {
+        if (!_shown) OnShown();
+        FocusRow(Buttons);
+        return Task.CompletedTask;
+    }
     protected override IEnumerable<UIElement> Moving => base.Moving.Prepend(_words);
     protected override Rect PreviewArea => Corner;
 
@@ -293,6 +307,18 @@ public sealed class ShowScreen : TitleScreen
     }
 
     protected override PlexItem? Title => _show;
+    internal override bool IsAbout(PlexItem item) => item.GrandparentRatingKey == _showKey;
+
+    private string? _wanted; // The episode to open on.
+    private readonly TaskCompletionSource _ready = new();
+
+    internal override Task Seek(PlexItem item)
+    {
+        (_wanted, _played) = (item.RatingKey, null);
+        if (!_built) OnShown();
+        else if (_episodes.FindIndex(e => e.RatingKey == _wanted) is >= 0 and var i) { Board.Select(0, i); FocusRow(null); }
+        return _ready.Task;
+    }
     protected override IEnumerable<UIElement> Moving => base.Moving.Append(_tabBox).Append(_head);
     private bool OnEpisodes => Board.Row == 0 && _episodes.Count > 0;
     protected override Rect PreviewArea => OnEpisodes ? base.PreviewArea : Rect.Empty;
@@ -358,12 +384,14 @@ public sealed class ShowScreen : TitleScreen
             BuildTabs();
             BuildButtons();
             Board.SetRows(Rows(), row, column);
-            if (rise) Board.Rise();
+            if (rise && _wanted is null) Board.Rise(); // A film that comes back into its place needs it to be there.
+            _ready.TrySetResult();
             Status.Text = _episodes.Count == 0 ? "No episodes." : "";
             LoadRelated();
         }
         catch (Exception e) when (Errors.IsNetwork(e))
         {
+            _ready.TrySetResult();
             if (!_built) Status.Text = InHand.Say("Can't reach the server. Press Back and try again.");
         }
     }
@@ -418,9 +446,10 @@ public sealed class ShowScreen : TitleScreen
         return (0, next < 0 ? i : next);
     }
 
-    /// <summary>Opens on the chosen season, or on the first episode not yet watched.</summary>
+    /// <summary>Opens on the chosen episode or season, or on the first episode not yet watched.</summary>
     private int Start()
     {
+        if (_wanted is not null && _episodes.FindIndex(e => e.RatingKey == _wanted) is >= 0 and var at) return at;
         if (_seasons.FirstOrDefault(s => s.Number == _season) is not { } wanted) return Math.Max(0, _episodes.FindIndex(e => !e.IsWatched));
         var c = _episodes.FindIndex(wanted.First, wanted.Count, e => !e.IsWatched);
         return c < 0 ? wanted.First : c;

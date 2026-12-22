@@ -462,6 +462,8 @@ public sealed class Playback
     /// <summary>A trailer or the like. Plex keeps no place in it and does not count it as watched.</summary>
     public bool IsClip => _item?.Type == "clip";
     public PlexItem? Item => _item;
+    /// <summary>There is a page about it, or about its series.</summary>
+    private bool HasPage => _item is { Type: "movie" } or { Type: "episode", GrandparentRatingKey: not null };
     /// <summary>Where the film is, and how long it is, in milliseconds.</summary>
     public (long At, long Length) Time => (Position, Length);
     public bool Started => _started;
@@ -1094,6 +1096,7 @@ public sealed class Playback
         if (_episodes.Count > 1 && IsEpisode && _pictured) all.Add(new("episodes", MenuIcons.Rows, () => "Episodes", OpenEpisodes));
         if (chapters is not null) all.Add(new("chapters", MenuIcons.Episodes, () => "Chapters: " + chapters[ChapterAt(chapters, Position)].Name, OpenChapters));
         all.Add(new("restart", MenuIcons.Restart, () => "Start over", StartAgain, Apart: true));
+        if (HasPage) all.Add(new("page", MenuIcons.Leave, () => IsEpisode ? "Go to the series" : "Go to the film's page", () => _ = _window.LeaveToPage(_item!)));
         all.Add(new("about", MenuIcons.About, () => "Description", OpenAbout));
         all.Add(new("details", MenuIcons.Screen, () => "Details", OpenDetails));
         _buttons.Fill(all);
@@ -1290,6 +1293,15 @@ public sealed class Playback
         _facts.Children.Clear();
         foreach (var (name, value) in facts.Where(f => f.Item2.Length > 0))
             _facts.Children.Add(Ui.Stack(Ui.Label(name, 17, Ui.Dim), Ui.Label(value, 22, maxWidth: 552)).Margin(0, 0, 0, 14));
+    }
+
+    /// <summary>For checks: presses one of the buttons, wherever it is among them.</summary>
+    internal void Press(string id)
+    {
+        BuildButtons();
+        FocusButtons(true);
+        while (_buttons.Selected?.Id != id) if (!_buttons.OnNav(Nav.Right)) throw new ArgumentException("No button " + id);
+        _buttons.OnNav(Nav.Select);
     }
 
     /// <summary>For checks: the place that the timeline shows, as a share of it, and the time beside it.</summary>

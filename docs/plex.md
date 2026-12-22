@@ -49,6 +49,7 @@ Press Down to reach the buttons. The one in focus says what it is, and what is o
 - **Episodes**: all of the series beside the film, with what you have seen. OK goes to another one.
 - **Chapters**, if the file has them. In a film, the Next and Previous keys go from chapter to chapter.
 - **Start over**.
+- **Go to the series**, or **Go to the film's page**: leaves the film for its page, with the episode you were watching in focus. Plex keeps your place, and Back goes to where you started it.
 - **Description**: what it is about, who is in it, and what the file holds.
 - **Details**: resolution, formats, bit rate and dropped frames, kept up to date.
 
