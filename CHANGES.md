@@ -3,7 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- The settings are tidier: eight sections at the left. Remotes, controllers and receivers are under Devices, accounts under Apps, subtitles under Playback, and what a plugin has to set under Plugins
+- The settings are tidier, with eight sections at the left
+- Remotes, controllers and receivers are now under Settings > Devices, and accounts under Settings > Apps
+- Subtitles are now under Settings > Playback. What a plugin has to set opens from Settings > Plugins
 
 ## 0.1.95
 - VibeCast server: everybody is a guest, member, admin or the owner, and an invitation says which
