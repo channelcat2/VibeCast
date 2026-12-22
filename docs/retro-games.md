@@ -112,7 +112,7 @@ The menu in a game has everything else:
 
 - **Save and Load** keep up to 8 moments, each with a picture that has the filter of the game. It also saves by itself, so a game goes on where you left it. The PlayStation 3 can't keep moments, so there only the saves of the games themselves count. With a [VibeCast server](server.md), saves can follow you to another room, or be shared with everybody.
 - **Controllers**: up to five. The page shows the real controller of each console, and its buttons light up as you press yours. Bind each button, for all consoles or for one, and choose who is which player.
-- **Picture filter**: games for the TV start on the picture tube of a living room television, those for a handheld on its small screen.
+- **Picture filter**: games for the TV start on the picture tube of a living room television, those for a handheld on its small screen. What you choose in a game is for that game. **Use this filter for** below it gives it to all games of the console, or to all consoles with the same kind of screen: picture tubes, handhelds or computers. The menu says which choice is in use. Games and consoles with a filter of their own keep it, until you let them follow under **With their own filter**.
 - **Black edges**: the Nintendo 64 leaves a few lines black around its picture, which a TV hid. VibeCast finds and hides them. **Settings of this game** can show them.
 - **Sound filter**: a television, an arcade cabinet, a tape and more. Off at first.
 - **Sound mode**: Game, Cinema, Big hall and others fill your surround speakers with the stereo or mono sound of a game. Off at first. Windows has to be set up for 5.1 or 7.1.
