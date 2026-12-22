@@ -24,11 +24,13 @@ On a [VibeCast server](server.md#games-for-everybody), the games can be there fo
 | Nintendo 64 | `.z64` `.n64` `.v64` |
 | Genesis (Mega Drive) | `.md` `.gen` `.smd` `.bin` |
 | Master System, Game Gear | `.sms` `.gg` |
-| PlayStation | `.cue` with its `.bin`, `.chd`, `.pbp`, `.m3u`, not inside `.zip` |
+| PlayStation | `.cue` with its `.bin`, `.chd`, `.pbp`, `.m3u`, also inside `.zip` and `.7z` |
 | PlayStation 2 | `.iso` `.chd` `.cso` `.zso`, not inside `.zip` |
 | GameCube | `.iso` `.gcm` `.rvz` `.gcz` `.ciso`, not inside `.zip` |
 | Xbox | `.iso` `.xiso`, not inside `.zip` |
 | PlayStation 3 | `.iso`, or a folder with `PS3_DISC.SFB` or `PARAM.SFO` in it, not inside `.zip` |
+
+Games of the PlayStation can stay in their `.zip` and `.7z` files. The first start of a game unpacks it, with a screen that says how far it is, and from then on it starts at once. What is unpacked may take 20 GB, which you can change under **Settings > Retro games > Room for unpacked discs**. When that is full, games you have not played for the longest time make room. Your archives and saves stay.
 
 The PlayStation 2 needs a file from the console itself: the program it starts with, often called its BIOS, 4 MB large. It belongs to Sony, so it does not come with VibeCast. Put the one from your console into the folder with the games, under any name.
 
