@@ -191,7 +191,7 @@ public sealed class MainWindow : Window, IShell
         _playback.MayGoOn = () => !Together.HasNext;
         _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing;
         Speech = new Speech(_http);
-        Receivers = new Receivers(Settings) { Resting = () => WindowState == WindowState.Minimized };
+        Receivers = new Receivers(Settings) { Resting = () => Aside };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
         _volume = new VolumeView(this, Receivers);
         Trying = new FilterTry(this);
@@ -208,7 +208,7 @@ public sealed class MainWindow : Window, IShell
         if (Settings.RemoteLast || Program.FromRemote) InHand.Take(Hand.Remote, holds: Settings.RemoteHolds || Program.FromRemote);
         InHand.Changed += () => { if (InHand.With is Hand.Remote or Hand.Keyboard) (Settings.RemoteLast, Settings.RemoteHolds) = (InHand.With == Hand.Remote, InHand.Holds); }; // Saved when VibeCast ends.
         _padHints = new PadHints(this);
-        _cec = new Cec(key => { if (!_closing && WindowState != WindowState.Minimized) { InHand.Take(Hand.Remote); Dispatch(key); } });
+        _cec = new Cec(key => { if (!_closing && !Aside) { InHand.Take(Hand.Remote); Dispatch(key); } });
         _web.FocusTaken += TakeKeys;
         _web.KeyboardWanted += (label, kind) => { if (_escape.IsOpen || _home.Covering) return; Keyboard.Focus(this); _keyboard.Open(label, kind, Settings.Unprotect(Settings.ProtectedEmail)); };
         _web.EmailUsed += email => { Settings.ProtectedEmail = Settings.Protect(email); Settings.Save(); };
@@ -1643,10 +1643,13 @@ public sealed class MainWindow : Window, IShell
 
     // ---- What a Bluetooth remote asks for ----
 
-    /// <summary>Brings the window to the front for a button press. False when it is minimized and stays so.</summary>
+    /// <summary>Another program has the screen: the window is minimized, or a page that belongs behind a game is behind it.</summary>
+    internal bool Aside => WindowState == WindowState.Minimized || Page is { Behind: true } && !_playback.Active && !InFront;
+
+    /// <summary>Brings the window to the front for a button press. False when another program has the screen and keeps it.</summary>
     public bool ComeForward(bool restore)
     {
-        if (_closing || (WindowState == WindowState.Minimized && !restore)) return false;
+        if (_closing || (Aside && !restore)) return false;
         if (_devSize is not null) return true;
         if (WindowState == WindowState.Minimized) WindowState = Fullscreen || !_wasMaximized ? WindowState.Normal : WindowState.Maximized;
         if (!IsActive) Activate();

@@ -72,7 +72,7 @@ public sealed class RemoteActions
             Do(action);
             return;
         }
-        if (!_window.ComeForward(b == RemoteButton.Home)) return; // Minimized. Only Home and the app buttons bring it back.
+        if (!_window.ComeForward(b == RemoteButton.Home)) return; // A game or another program has the screen. Only Home and the app buttons bring it back.
         if (b == RemoteButton.Home) { _window.HomeButton(); return; }
         if (b == RemoteButton.Ok) { Hold(b, HoldMs); return; }
         if (Map(b) is not { } nav) return;
