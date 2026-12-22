@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- The VibeCast server can keep saves of retro games, shared or your own. Retro games 1.17.0 will use it
 
 ## 0.1.88
 - The keyboard no longer stops working after a streaming app was open and you come back to VibeCast from another window
