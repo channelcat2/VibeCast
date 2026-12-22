@@ -47,6 +47,19 @@ Switching changes nothing in either of them, and **Use this for every game** set
 
 If two people went on from the same place at the same time, both are kept: the one who left last finds theirs in an empty slot. Without the server you play on as usual, and your saves are sent once it is back. The PlayStation 3 is not part of this.
 
+## Watch together
+
+Open the menu and choose **Together**. Everybody on the server is there: invite them to a party, or write them a message.
+
+- **Put something on**: play a film or video and choose **Watch this together** in the menu. It opens for everybody in the party, and stays at the same place when somebody pauses or moves in it. In Plex, a title also offers **Watch together** before it plays.
+- **The queue**: everybody can add to it. In an app, highlight a video or play it, open the menu, and choose **Together** and then **Add to the queue**. When one ends, the next one starts for all.
+- **The host** is whoever started the party. They choose what is on, sort the queue, can take somebody out or make somebody else the host, and decide with **Everybody may pause** who else pauses and moves.
+- **Going your own way**: leave the film and nobody else notices. **Watch with the party** brings you back to where the others are.
+
+Each VibeCast plays with its own sign-in, so everybody needs an account for the service, or the title in the Plex library that they use. Adverts are waited for: whoever saw one catches up. Live streams open for everybody, but can't be kept in step.
+
+Messages between two people are kept on the server. Those of a party are gone when it ends.
+
 ## Set up a server
 
 It runs in a container, on anything with Docker, such as TrueNAS, Unraid or Synology.
@@ -68,7 +81,6 @@ Without Docker: install the [ASP.NET Core 10 runtime](https://dotnet.microsoft.c
 | `VIBECAST_SERVER_GAMES` | The folder with the games, if it is not `games` in the folder above |
 | `VIBECAST_SERVER_PORT` | The port, 30053 unless you change it. VibeCast only finds that one by itself |
 | `VIBECAST_SERVER_ANYWHERE` | `1` also answers [other houses](#reach-it-from-other-houses) |
-
 | `VIBECAST_SERVER_ADDRESS` | Its name on the internet, if it has one, such as `home.example.com`. Without it, the server finds out its address by itself |
 
 ## Reach it from other houses
