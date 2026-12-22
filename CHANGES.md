@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.95
 - VibeCast server: everybody is a guest, member, admin or the owner, and an invitation says which
 - Admins manage the server in Settings: its people and what they may do, open invitations, its name and more
 - An invitation for another VibeCast of yours connects it with your name and saves. Nobody else can choose your profile any more
