@@ -203,28 +203,98 @@ public sealed class Chip : Border
     /// <summary>Marks the page that is open, or the choice in use, when the focus is elsewhere.</summary>
     public bool Current { get => _current; set { _current = value; Paint(); } }
 
+    /// <summary>It stands in a row, whose highlight glides beneath the chips. So this one only makes way for it.</summary>
+    internal bool InRow { get; set { field = value; Paint(); } }
+    private Brush? _back, _backOf;
+    private readonly SolidColorBrush _ink = new(((SolidColorBrush)Ui.Text).Color);
+    private const int Fade = 150;
+
     private void Paint()
     {
-        Background = _focused ? Ui.Accent : _current ? Ui.PanelHigh : _rest;
-        _text.Foreground = _focused ? Ui.OnAccent : _current ? Ui.Accent : Ui.Text;
-        if (_icon is not null) _icon.Stroke = _text.Foreground;
+        var rest = _current ? Ui.PanelHigh : _rest;
+        if (!InRow) Background = _focused ? Ui.Accent : rest;
+        else
+        {
+            if (_backOf != rest) (_backOf, Background) = (rest, _back = rest.Clone());
+            Ease(_back!, Brush.OpacityProperty, _focused ? 0.0 : 1.0, () => new DoubleAnimation(_focused ? 0 : 1, TimeSpan.FromMilliseconds(Fade)));
+        }
+        var ink = ((SolidColorBrush)(_focused ? Ui.OnAccent : _current ? Ui.Accent : Ui.Text)).Color;
+        Ease(_ink, SolidColorBrush.ColorProperty, ink, () => new ColorAnimation(ink, TimeSpan.FromMilliseconds(Fade)));
+        _text.Foreground = _ink;
+        if (_icon is not null) _icon.Stroke = _ink;
+    }
+
+    /// <summary>Goes there gently while it can be seen, and at once otherwise.</summary>
+    private void Ease(Animatable what, DependencyProperty property, object to, Func<AnimationTimeline> how)
+    {
+        if (Equals(what.GetAnimationBaseValue(property), to)) return;
+        what.BeginAnimation(property, IsLoaded && InRow ? how() : null);
+        what.SetValue(property, to); // Under the animation, for whoever asks where it is going.
     }
 }
 
-/// <summary>A line of chips with one focus.</summary>
+/// <summary>A line of chips with one focus. The highlight glides from chip to chip.</summary>
 public sealed class ChipRow : StackPanel
 {
     private bool _active;
+
+    // Drawn beneath the chips, and moved without any layout.
+    private readonly DrawingVisual _pill = new();
+    private readonly RectangleGeometry _shape = new();
+    private readonly Brush _light = new LinearGradientBrush(Color.FromRgb(0xF7, 0xBC, 0x35), Color.FromRgb(0xE2, 0x98, 0x08), 90) { Opacity = 0 };
+    private Rect _at = Rect.Empty; // Where it is, or is on its way to. Empty while there is none.
+    private const int GlideMs = 200;
     public int Index { get; private set; }
     public event Action? Clicked;
     /// <summary>The focus follows the pointer, as in an ordinary menu.</summary>
     public bool HoverFocus { get; init; }
 
-    public ChipRow(bool vertical = false) => Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
+    public ChipRow(bool vertical = false)
+    {
+        Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
+        using (var dc = _pill.RenderOpen()) dc.DrawGeometry(_light, null, _shape);
+        AddVisualChild(_pill);
+    }
+
+    protected override int VisualChildrenCount => base.VisualChildrenCount + 1;
+    protected override Visual GetVisualChild(int index) => index == 0 ? _pill : base.GetVisualChild(index - 1);
+
+    protected override Size ArrangeOverride(Size size)
+    {
+        var used = base.ArrangeOverride(size);
+        PlacePill();
+        return used;
+    }
+
+    /// <summary>Under the chip in focus, once that has its place.</summary>
+    private void PlacePill()
+    {
+        if (!_active || Index >= Children.Count)
+        {
+            if (_at.IsEmpty) return;
+            _at = Rect.Empty;
+            Ui.Animate(_light, Brush.OpacityProperty, 0, 140);
+            return;
+        }
+        var chip = (Chip)Children[Index];
+        var to = new Rect((Point)VisualTreeHelper.GetOffset(chip), chip.RenderSize);
+        if (to == _at || to.Width <= 0) return;
+        _shape.RadiusX = _shape.RadiusY = chip.CornerRadius.TopLeft;
+        var from = _shape.Rect;
+        if (_at.IsEmpty)
+        {
+            // It opens up in its place, where nothing was lit before.
+            from = Rect.Inflate(to, -Math.Min(10, to.Width / 4), -Math.Min(6, to.Height / 4));
+            Ui.Animate(_light, Brush.OpacityProperty, 1, 120);
+        }
+        _at = to;
+        _shape.BeginAnimation(RectangleGeometry.RectProperty, IsLoaded ? new RectAnimation(from, to, TimeSpan.FromMilliseconds(GlideMs)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } } : null);
+        _shape.Rect = to;
+    }
 
     public Chip Add(string label, Action activate, double size = 24)
     {
-        var chip = new Chip(label, activate, size);
+        var chip = new Chip(label, activate, size) { InRow = true };
         if (Orientation == Orientation.Vertical) chip.Margin = new Thickness(0, 0, 0, 10);
         chip.MouseLeftButtonUp += (_, e) =>
         {
@@ -251,6 +321,7 @@ public sealed class ChipRow : StackPanel
     private void Paint()
     {
         for (var i = 0; i < Children.Count; i++) ((Chip)Children[i]).Focused = _active && i == Index;
+        if (IsArrangeValid) PlacePill(); // Otherwise as soon as the chips have their places.
         if (_active && Index < Children.Count) ((Chip)Children[Index]).BringIntoView();
     }
 

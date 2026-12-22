@@ -93,6 +93,7 @@ public sealed partial class Launcher : Grid
     private readonly Grid _splash = new() { Visibility = Visibility.Collapsed }, _sheetBox = new() { Visibility = Visibility.Collapsed }, _sheetPage = new();
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(5) };
     private TileBoard? _board;
+    private readonly RingLight _rowLight = new(((SolidColorBrush)Ui.Accent).Color, Color.FromRgb(0xFF, 0xF0, 0xC4));
     private List<PlexItem> _plexResume = [], _resume = [], _recommended = [];
     private readonly WebShelf _shelf;
     private readonly DiscoverFeed _discover;
@@ -464,7 +465,7 @@ public sealed partial class Launcher : Grid
     {
         PutDown();
         _rowBox.Children.Clear();
-        _board = new TileBoard(images, false);
+        _board = new TileBoard(images, false) { RingBrush = _rowLight.Brush };
         _board.Clicked += () => Focus(Area.Rows, 0);
         _board.Activated += item =>
         {
@@ -586,7 +587,11 @@ public sealed partial class Launcher : Grid
 
     private void Paint(int direction)
     {
-        for (var i = 0; i < _cards.Count; i++) _cards[i].SetFocus(_area == Area.Apps && i == _index);
+        var lit = _cards.FindIndex(c => c.On);
+        var beside = _area == Area.Apps && lit >= 0 && lit != _index;
+        var from = beside ? (lit - _index) * (CardWidth + CardGap) + _cards[lit].RingAt : 0; // The frame glides over from the card that had it.
+        for (var i = 0; i < _cards.Count; i++) _cards[i].SetFocus(_area == Area.Apps && i == _index, beside, from);
+        RunLights();
         _topChips.Active = _area == Area.Top;
         if (_board is not null) _board.Active = _area == Area.Rows;
         // Scrolls far enough to show all of the highlighted row. The words at the top make room for it.
@@ -945,11 +950,19 @@ public sealed partial class Launcher : Grid
     }
     private readonly Dictionary<(TranslateTransform, DependencyProperty), Action> _stops = [];
 
+    /// <summary>A light travels around the frame of what has the focus, as long as the rest of the page moves too.</summary>
+    private void RunLights()
+    {
+        foreach (var c in _all) c.Light.Running = _drifting && _area == Area.Apps && c.On;
+        _rowLight.Running = _drifting && _area == Area.Rows;
+    }
+
     private void Drift(bool on)
     {
         on &= Rich;
         if (_drifting == on) return;
         _drifting = on;
+        RunLights();
         foreach (var (move, property, by, seconds) in _drift)
         {
             // Taken away rather than paused, because even a paused animation keeps the processor busy.
@@ -1033,6 +1046,10 @@ public sealed partial class Launcher : Grid
         private readonly Image _back, _front;
         private int _loading;
         private bool _on;
+        private readonly TranslateTransform _ringMove = new();
+        public bool On => _on;
+        public double RingAt => _ringMove.X;
+        public RingLight Light { get; }
         public Look Look { get; }
         public PluginApp? Plugin { get; }
         /// <summary>The light around it, which lies under all cards.</summary>
@@ -1094,9 +1111,11 @@ public sealed partial class Launcher : Grid
             var body = new Grid { Clip = round, Children = { new Rectangle { Fill = look.Fill() }, picture, _dim, new Rectangle { Fill = shade }, face, new Canvas { Children = { sheen } } } };
             var edge = new LinearGradientBrush(Color.FromArgb(0x50, 255, 255, 255), Color.FromArgb(0x10, 255, 255, 255), 90);
             edge.Freeze();
+            // White with a trace of the app's own colour, which goes around.
+            Light = new RingLight(Colors.White, Color.FromRgb((byte)((r + 60) / 1.24), (byte)((g + 60) / 1.24), (byte)((b + 60) / 1.24)));
             _ring = new Border
             {
-                BorderBrush = Brushes.White, BorderThickness = new Thickness(4), CornerRadius = new CornerRadius(29),
+                RenderTransform = _ringMove, BorderBrush = Light.Brush, BorderThickness = new Thickness(4), CornerRadius = new CornerRadius(29),
                 Margin = new Thickness(-8), Opacity = 0, IsHitTestVisible = false,
             };
             Children.Add(body);
@@ -1163,7 +1182,9 @@ public sealed partial class Launcher : Grid
 
         public Point MarkCentre(Visual within) => _mark.TransformToAncestor(within).Transform(_markCentre);
 
-        public void SetFocus(bool on)
+        /// <param name="beside">The frame passes between this card and another one, instead of fading.</param>
+        /// <param name="from">How far away it comes from.</param>
+        public void SetFocus(bool on, bool beside, double from)
         {
             if (_on == on) return;
             _on = on;
@@ -1184,7 +1205,8 @@ public sealed partial class Launcher : Grid
             Move(_lift, TranslateTransform.YProperty, on ? -8 : 0, ms, ease: ease);
             Move(Halo, OpacityProperty, on ? 0.75 : 0, 300);
             Move(_dim, OpacityProperty, on ? 0 : Rest, 220);
-            Move(_ring, OpacityProperty, on ? 1 : 0, 160);
+            Move(_ring, OpacityProperty, on ? 1 : 0, beside ? 0 : 160);
+            if (on) Move(_ringMove, TranslateTransform.XProperty, 0, beside ? 300 : 0, from: from, ease: Gently);
             if (on) Move(_sheenMove, TranslateTransform.XProperty, CardWidth + 120, 900, 120, from: -320);
         }
 
@@ -1204,7 +1226,7 @@ public sealed partial class Launcher : Grid
         /// <summary>Picked up: larger, with arrows to the sides it can go.</summary>
         public void Hold(bool on, bool left, bool right)
         {
-            _ring.BorderBrush = on ? Ui.Accent : Brushes.White;
+            _ring.BorderBrush = on ? Ui.Accent : Light.Brush;
             foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Move(_scale, p, on ? 1.16 : _on ? 1.1 : 1, 240);
             Move(_left, OpacityProperty, on && left ? 1 : 0, 160);
             Move(_right, OpacityProperty, on && right ? 1 : 0, 160);
