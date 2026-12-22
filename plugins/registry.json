@@ -93,6 +93,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.21.0",
+          "api": 8,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.21.0/retro-1.21.0.zip",
+          "sha256": "1f7453243bb665c994a3f05297862968a7ef831cc5a4ef07cd76311f3808dad9",
+          "size": 88567988,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "PlayStation games play straight from .zip and .7z files, also with many tracks or several discs. The first start unpacks a game and shows how far it is, and from then on it starts at once.",
+            "Settings has the room that unpacked discs may take: 20 GB at first. Games not played for the longest time go first, and saves always stay."
+          ]
+        },
+        {
           "version": "1.20.2",
           "api": 8,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.20.2/retro-1.20.2.zip",
