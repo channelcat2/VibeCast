@@ -25,6 +25,18 @@
       "id": "filters",
       "versions": [
         {
+          "version": "1.0.2",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.0.2/filters-1.0.2.zip",
+          "sha256": "dd21131da5869321c62ba3396ab6f5742c92fd322660c912e48cf43030c0d7df",
+          "size": 492983,
+          "requires": {},
+          "changes": [
+            "Bright scenes show no more curved lines near the corners of the picture tube. The glass stays curved.",
+            "A new setting, Phosphors bend with the glass, brings the old look back."
+          ]
+        },
+        {
           "version": "1.0.1",
           "api": 1,
           "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.0.1/filters-1.0.1.zip",

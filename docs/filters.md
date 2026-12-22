@@ -23,6 +23,7 @@ Add **Video filters** under **Settings > Plugins**. During a film, press F10 for
 ## Good to know
 
 - The picture tube looks best on a 4K screen, where each phosphor gets pixels of its own.
+- On curved glass the phosphors stay straight, so that bright scenes show no curved lines. **Phosphors bend with the glass** bends them too, as on a real tube.
 - Filters work on Plex films and games. The streaming services draw their own picture, so they can't be filtered.
 - Without a filter, nothing touches the picture.
 
