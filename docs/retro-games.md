@@ -77,6 +77,19 @@ Each game shows its box, a description, the year, the maker and how many can pla
 
 While something takes a moment, such as reading a large folder for the first time, fetching a game from a server or starting a later console, a moving picture says what is being done and how far it is.
 
+### Boxes and manuals
+
+**Look at the box** and **Read the manual** are in the menu of each game, and on its page as **Box** and **Manual**. In the game room the box comes off the shelf into your hand, and the booklet comes out of the box. While you play, **Read the manual** in the menu holds it in front of the television, and the game waits.
+
+- Left and Right turn the box to its side and its back, or turn a page. Up and Down tip the box.
+- OK goes closer, and again farther. From near by, the arrows look around on a box. In a manual, Down alone reads it from the first page to the last.
+- Play/Pause or Menu takes the manual out of the box. Back closes it, and then puts the box back.
+- With a mouse, click at the sides to turn, in the middle to go closer, and right-click to go back.
+
+Not every game has a scan of its manual or of all sides of its box. A missing side is made from what is known about the game, and a missing manual is said. To add one of your own, put it beside the game as a PDF file with the same name.
+
+The sides of the boxes come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) and the manuals from the [Internet Archive](https://archive.org). Each is fetched when you open it, so the first look takes some seconds, and is then kept. The setting for boxes and pictures turns this off too.
+
 ### The game room
 
 ![A cartridge on its way into the console](pictures/room.webp)

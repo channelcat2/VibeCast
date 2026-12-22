@@ -128,6 +128,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.33.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.33.0/retro-1.33.0.zip",
+          "sha256": "4f8fa57173eb19bb360664184da19685485cf3653aa92a583853399f31bb7164",
+          "size": 95567228,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Look at the box of a game: turn it round to its side and its back, and read what is on it from near by. In the game room it comes off the shelf into your hand",
+            "Read the manual: in the game room the booklet comes out of its box and you turn its pages, also in front of the television while a game waits. In the list both have a page of their own",
+            "About 5,000 manuals are known. Your own goes beside the game as a PDF file with the same name"
+          ]
+        },
+        {
           "version": "1.32.2",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.32.2/retro-1.32.2.zip",
