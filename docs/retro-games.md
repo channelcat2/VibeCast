@@ -73,6 +73,8 @@ Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes f
 | Menu | The logo button (Xbox, PS or Home), hold Back, or Start and Select together | Esc |
 | Fast forward | Right trigger, except on PlayStation, GameCube, Xbox and PlayStation 3 | |
 
+The first game you play after opening VibeCast says for a moment how the menu opens. **Settings > Retro games > Say how the menu opens** turns that off.
+
 The menu in a game has everything else:
 
 - **Save and Load** keep up to 8 moments, each with a picture that has the filter of the game. It also saves by itself, so a game goes on where you left it. The PlayStation 3 can't keep moments, so there only the saves of the games themselves count. With a [VibeCast server](server.md), saves can follow you to another room, or be shared with everybody.
