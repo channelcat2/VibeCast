@@ -69,6 +69,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.16.0",
+          "api": 7,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.16.0/retro-1.16.0.zip",
+          "sha256": "8bb4c9a552795e5947521b027189cf90c1a329518ae3d943525ced62bd00bf57",
+          "size": 87383901,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "The game room opens at once instead of after some seconds of black",
+            "While something takes a moment, an animated screen says what is being done and how far it is",
+            "Looking through many games is much faster after an update"
+          ]
+        },
+        {
           "version": "1.15.0",
           "api": 7,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.15.0/retro-1.15.0.zip",

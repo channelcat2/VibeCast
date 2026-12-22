@@ -42,6 +42,8 @@ A game on several discs is one game in the list, when its files are named “…
 
 Each game shows its box, a description, the year, the maker and how many can play. The boxes come from [libretro-thumbnails](https://github.com/libretro-thumbnails), which can be turned off. A picture beside a game, with the same name, comes first.
 
+While something takes a moment, such as reading a large folder for the first time, fetching a game from a server or starting a later console, a moving picture says what is being done and how far it is.
+
 ### The game room
 
 ![A cartridge on its way into the console](pictures/room.webp)
