@@ -573,14 +573,18 @@ public sealed class WebHost : Grid
     public Func<bool> MayFocus { get; set; } = () => true;
     private bool _waiting;
 
+    /// <summary>Asked of the key itself. While a page has the keyboard, this window does not hear of its keys in time.</summary>
+    private static bool EscapeDown => GetAsyncKeyState(0x1B) < 0;
+    [System.Runtime.InteropServices.DllImport("user32")] private static extern short GetAsyncKeyState(int key);
+
     public async void FocusPage()
     {
         if (_waiting || _aside) return;
-        if (Keyboard.IsKeyDown(Key.Escape))
+        if (EscapeDown)
         {
             // The Esc that closed a menu is still down. The browser would take its release as leaving full screen.
             _waiting = true;
-            while (Keyboard.IsKeyDown(Key.Escape)) await Task.Delay(15);
+            while (EscapeDown) await Task.Delay(15);
             _waiting = false;
             if (!MayFocus()) return;
         }
@@ -628,6 +632,7 @@ public sealed class WebHost : Grid
                 if (doc.RootElement.TryGetProperty("label", out var m) && m.ValueKind == JsonValueKind.String && m.GetString() is { Length: > 4 and < 200 } email) EmailUsed?.Invoke(email);
                 break;
             case "back": GoBack(); break;
+            case "start": EndDirect(); BackAtStart?.Invoke(); break; // A simple screen has nothing left to go back to.
             case "menu": MenuWanted?.Invoke(); break;
             case "site": FullSiteWanted?.Invoke(); break;
             case "fullscreen": FillScreen(); break;

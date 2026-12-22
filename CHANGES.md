@@ -5,6 +5,7 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Settings > Controllers shows a picture of your controller, and its buttons light up as you press them
 - 8BitDo adapters: say once which controller is paired, such as a PS5 one, and VibeCast shows that one and its button names
+- Esc and Back no longer turn YouTube, Netflix, Crunchyroll or Twitch from their simple screens into the ordinary website
 
 ## 0.1.75
 - Esc goes back one step everywhere, and never deletes what you typed. In a game it still opens the game's menu

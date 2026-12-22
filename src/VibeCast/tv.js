@@ -691,7 +691,7 @@ function vibecastScreen(service) {
     e.stopImmediatePropagation();
     const typing = root.activeElement === input;
     if (typing && ((e.key === 'Backspace' && input.value) || (e.key === 'ArrowLeft' && input.selectionStart > 0) || (e.key === 'ArrowRight' && input.selectionEnd < input.value.length))) return;
-    if (goBack.test(e.key)) { e.preventDefault(); if (!e.repeat && !back()) send('back'); }
+    if (goBack.test(e.key)) { e.preventDefault(); if (!e.repeat && !back()) send('start'); }
     else if (arrows.test(e.key)) { e.preventDefault(); if (e.key !== 'Enter' || !e.repeat) key(e.key); }
     else if (!typing && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.altKey && !e.metaKey && !busy) {
       // Typing anywhere starts a search. The letter itself lands in the field, which has the focus by then.
@@ -1106,6 +1106,7 @@ function vibecastScreen(service) {
 
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     enable(on) { enabled = on; document.documentElement.toggleAttribute('vibecast-simple', on); if (on) appear(); else { leaveFilm(); hide(); } },
+    get open() { return open; },
     get covering() { return covering; },
     /** False when the browser's own way back is right. */
     leave() {
@@ -1132,6 +1133,7 @@ function vibecastScreen(service) {
   if (!begin()) new MutationObserver((_, o) => { if (begin()) o.disconnect(); }).observe(document, { childList: true });
   const check = () => setTimeout(() => { if (service.isHome(location.pathname)) { if (returning) settle(); else if (!busy) appear(); } else if (open && !busy) hide(); });
   window.navigation?.addEventListener('currententrychange', check);
+  setInterval(() => { if (enabled && !isOver()) check(); }, 1000); // Whatever led here, the website is not left in sight.
   for (const what of ['popstate', 'pageshow']) addEventListener(what, e => { if (e.persisted) hide(); check(); });
   return { check, forget: () => keep({ trail: [], now: null }) };
 }
