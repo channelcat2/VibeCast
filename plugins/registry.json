@@ -93,6 +93,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.20.2",
+          "api": 8,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.20.2/retro-1.20.2.zip",
+          "sha256": "7ee7c835a2b488570fe797ff2618f197d42055a8b8db992edea56f2018a4c664",
+          "size": 87460610,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Leave the game is now the second entry in the menu of a game, right below Go on."
+          ]
+        },
+        {
           "version": "1.20.1",
           "api": 8,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.20.1/retro-1.20.1.zip",
