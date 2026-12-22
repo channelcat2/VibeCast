@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.92
 - The logo button of a controller no longer opens the Xbox Game Bar or Steam over VibeCast. In other programs it works as before
 
 ## 0.1.91
