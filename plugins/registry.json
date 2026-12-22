@@ -93,6 +93,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.26.0",
+          "api": 12,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.26.0/retro-1.26.0.zip",
+          "sha256": "c2d810605716d210fd4704d74045dd28aea3b9528e62f984d7715ad68b0ba9ad",
+          "size": 88644670,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "In a party you see the games of the host, in the list and in the game room",
+            "When the host opens or closes a game, you see it go into its console and come back out in your game room",
+            "Choosing one of the games of the host suggests it to them"
+          ]
+        },
+        {
           "version": "1.25.0",
           "api": 11,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.25.0/retro-1.25.0.zip",

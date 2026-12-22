@@ -99,6 +99,8 @@ Messages between two people are kept on the server. Those of a party are gone wh
 
 As the host of a party, just start a retro game. Everybody in the party then sees and hears it at home and can play along, on any console. Without a party, **Play together** in the menu of the game starts one. They need the app Retro games, but not the game.
 
+- **The host's games**: while you are in somebody's party, Retro games shows what the host has, in the list and in the game room. When they open a game, you see in your game room how it goes into its console, and how it comes out again when they are done. The list goes straight into the game. **Show your own games**, in the menu of a game, brings yours back, and so does leaving the party. It needs version 1.26 of Retro games for the host and for you, and a server from version 0.1.104.
+- **Suggesting a game**: choose one of the host's games, and it waits in the queue of the party until the host opens it.
 - **For you alone**: **Stop playing together**, in the menu under **Play together**, lets the others go while you play on.
 - **Who is which controller**: whoever joins becomes the next free player. In the menu of the game, under **Play together**, the one who runs it makes anybody another player, or lets them only look on.
 - **Who presses what**: everybody is at the sides of the picture with their icon and the controller of the console, and its buttons light up as they press them. Whoever only looks on is there too. **People beside the game**, in the menu, turns this off for your own screen. It needs version 1.23 of the app Retro games, also where the game runs, and that a game opens for everybody by itself needs 1.24 there.
