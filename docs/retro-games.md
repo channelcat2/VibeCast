@@ -36,7 +36,7 @@ Each game shows its box, a description, the year, the maker and how many can pla
 
 ![A cartridge on its way into the console](pictures/room.webp)
 
-**Game room**, at the top, changes the list into a room. A lit wall shows the cover of every game, and the game you are at floats out to you with its cartridge beside it. What you played lately and your favourites have their own shelves next to the television. Choose a game, and the cartridge comes out of its box, goes into its console, and the television warms up. OK makes it go faster. A cartridge that was not played for a month gets blown on first.
+**Game room**, at the top, changes the list into a room. A lit wall shows the cover of every game, and the game you are at floats out to you with its cartridge beside it. What you played lately and your favourites have their own shelves next to the television. Choose a game, and the cartridge comes out of its box, goes into its console, and the television warms up. OK makes it go faster. A cartridge that was not played for a month gets blown on first. A PlayStation opens its lid for the disc.
 
 Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes from the room to the list and back.
 
