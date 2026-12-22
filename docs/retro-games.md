@@ -19,10 +19,14 @@ It looks in the folders inside it as well, and knows the console by the file. No
 | NES | `.nes` `.unf` `.unif` |
 | Super Nintendo | `.sfc` `.smc` |
 | Game Boy, Color, Advance | `.gb` `.gbc` `.gba` |
+| Nintendo 64 | `.z64` `.n64` `.v64` |
 | Genesis (Mega Drive) | `.md` `.gen` `.smd` `.bin` |
 | Master System, Game Gear | `.sms` `.gg` |
+| PlayStation | `.cue` with its `.bin`, `.chd`, `.pbp`, `.m3u`, not inside `.zip` |
 
 None of them needs a file from the console itself.
+
+A PlayStation game on several discs is one game in the list, when its files are named “… (Disc 1)” and “… (Disc 2)”. **Change the disc** is in the menu while you play.
 
 ## Choose a game
 
@@ -44,8 +48,9 @@ Each game shows its box, a description, the year, the maker and how many can pla
 | B, A, Y, X | The button in the same place | Z, X, A, S |
 | L, R | Shoulders | Q, W |
 | Start, Select | Start, Back | Enter, Space |
+| Nintendo 64 | Left stick is the stick, right stick the C buttons, left trigger is Z | Arrows are the stick |
 | Menu | Hold Back, or Start and Select together | Esc |
-| Fast forward | Right trigger | |
+| Fast forward | Right trigger, except on PlayStation | |
 
 The menu in a game has everything else:
 
