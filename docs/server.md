@@ -33,6 +33,8 @@ A server can hold the games for [Retro games](retro-games.md). They are then in 
 
 ### Add games
 
+This and what follows needs version 1.22 or newer of the app Retro games.
+
 **Settings > Plugins > Retro games > Games from the VibeCast server > Add games to the server** shows which of the games on your PC the server does not have. Copy everything at once, or choose consoles or single games first. **Another folder or drive** takes them from elsewhere, such as a USB drive, and files and folders can be dropped on the page with the mouse.
 
 - Games of several discs or tracks are copied whole. Yours stay where they are.

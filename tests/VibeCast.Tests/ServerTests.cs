@@ -344,6 +344,9 @@ public class ServerTests : IAsyncLifetime
         var folder = Path.Combine(_server.Data, "games");
         var disc = new byte[300_000];
         new Random(1).NextBytes(disc);
+        // How fast it takes something: nothing is kept.
+        await member.Write("v1/games/speed", new MemoryStream(new byte[2 << 20]));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(guest.Write("v1/games/speed", new MemoryStream(new byte[9]))));
         static string At(string path, int size, int at = 0, bool replace = false) => $"v1/games/file?path={Uri.EscapeDataString(path)}&time=5&size={size}&at={at}{(replace ? "&replace=true" : "")}";
         Task<SharedPart> Part(string path) => member.Send<SharedPart>(HttpMethod.Get, $"v1/games/part?path={Uri.EscapeDataString(path)}&time=5&size={disc.Length}");
         async Task<List<string>> All() { await owner.Send<object>(HttpMethod.Post, "v1/games/look"); return [.. (await guest.Send<SharedIndex>(HttpMethod.Get, "v1/games")).Files.Select(f => f.Path)]; }

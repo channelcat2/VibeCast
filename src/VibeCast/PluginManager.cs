@@ -480,7 +480,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     {
         if (Downloads is not null) Downloads.Changed -= Tell;
         foreach (var d in _filtersChanged?.GetInvocationList() ?? []) all.FiltersChanged -= (Action)d;
-        (Downloads, Options, Page, _filtersChanged) = (null, null, null, null);
+        (Downloads, Options, Page, Lines, _filtersChanged) = (null, null, null, null, null);
         Apps.Clear();
         Filters.Clear();
         _services.Clear();
@@ -491,6 +491,11 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public void GoHome() => window.GoHome();
     public void ShowSettings(string section) => window.ShowSettings(section);
     public bool ButtonsTaken => false; // Nothing does yet.
+    public void Tell(string title, string text, string icon) => window.Together.Note.Show(null, title, text, icon);
+    /// <summary>Its lines in the menu.</summary>
+    public Func<IEnumerable<MenuItem>>? Lines { get; private set; }
+    public void AddMenu(Func<IEnumerable<MenuItem>> items) => Lines = items;
+    public bool Playing => window.Playback.Active || window.Web.App is not null || window.InGame;
     public void Write(string title, string help, string start, int most, Func<string, Task<string?>> done)
     {
         var status = Ui.Label(help, 24, Ui.Dim, maxWidth: 1100);

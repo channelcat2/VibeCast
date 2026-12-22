@@ -76,6 +76,10 @@ Films from Plex and games can be filtered. The streaming services can't: their p
 
 `SoundWork` in `VibeCast.Core` spreads sound over the speakers of a room: `new SoundWork(rate, from, to, choice, quick: true)`, and `Work` for each piece of sound. `SoundMenu.Build` makes the menu for a `SoundChoice`. Both are there since version 3. For films, `src/VibeCast/vlc` has the small part that hands VLC's sound over to it.
 
+## Work in the background
+
+For something that takes long, such as a copy: `host.AddMenu` puts lines near the top of VibeCast's menu, over films and apps too, `host.Tell` says for a moment that it is over, and `host.Playing` tells when to go slowly. They are there since version 9.
+
 ## Trying one
 
 `VIBECAST_PLUGIN_DEV` names folders with built plugins, with `;` between them. They run instead of the ones that were added. `VIBECAST_PLUGINS` names another list, an address or a file. What goes wrong is in `plugins.log`, in VibeCast's data folder. When VibeCast stops while a plugin starts, that plugin is off the next time.

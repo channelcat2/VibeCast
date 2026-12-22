@@ -177,6 +177,14 @@ app.MapPut("/v1/games/file", async (HttpContext c, string path, long time, long?
     return (size is { } whole ? await games.Take(path, time, whole, at ?? 0, replace == true, c.Request.Body, c.RequestAborted)
         : await games.Take(path, time, c.Request.ContentLength ?? 0, c.Request.Body, c.RequestAborted)) is { } not ? No(not.Status, not.Why) : Results.Json(new { });
 });
+// Takes what comes and forgets it, for telling how long copying will take.
+app.MapPut("/v1/games/speed", async Task<IResult> (HttpContext c) =>
+{
+    if (!store.May(Me(c)).AddGames) return No(403, "You can't add games to this server. Its admins decide who may.");
+    if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = 64 << 20;
+    await c.Request.Body.CopyToAsync(Stream.Null, c.RequestAborted);
+    return Results.Json(new { });
+});
 app.MapGet("/v1/games/part", (string path, long time, long size) => games.Arrived(path, time, size) is { } part ? Results.Json(part) : No(400, "That file name can't be used."));
 app.MapGet("/v1/games/room", (HttpContext c) =>
 {

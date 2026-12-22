@@ -72,6 +72,13 @@ public interface IPluginHost
     /// or null, which closes the page. Since version 9.
     /// </summary>
     void Write(string title, string help, string start, int most, Func<string, Task<string?>> done);
+    /// <summary>A few words at the top right for a moment, over whatever is on. For something that is over while people do other things. Since version 9.</summary>
+    /// <param name="icon">One of MenuIcons.</param>
+    void Tell(string title, string text, string icon);
+    /// <summary>Lines near the top of VibeCast's menu, wherever it is opened. For what goes on in the background. Asked for each time. Since version 9.</summary>
+    void AddMenu(Func<IEnumerable<MenuItem>> items);
+    /// <summary>A film, a streaming app or a game is on, which something in the background should not disturb. Since version 9.</summary>
+    bool Playing { get; }
     /// <summary>Whether a menu lies over the page.</summary>
     bool MenuOpen { get; }
     /// <summary>

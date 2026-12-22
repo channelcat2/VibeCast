@@ -36,10 +36,10 @@ public sealed class NoteView
         _leave.Tick += (_, _) => Close();
     }
 
-    internal void Show(Person? who, string title, string text)
+    internal void Show(Person? who, string title, string text, string? icon = null)
     {
         if (_window.WindowState == WindowState.Minimized) return;
-        _face.Child = who is not null ? Faces.Draw(who.Face, who.Colour, 76, who.Name) : MenuIcons.Draw(MenuIcons.People, 52, Ui.Accent);
+        _face.Child = who is not null ? Faces.Draw(who.Face, who.Colour, 76, who.Name) : MenuIcons.Draw(icon ?? MenuIcons.People, 52, Ui.Accent);
         (_title.Text, _text.Text) = (title, text);
         _text.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         IsOpen = true;

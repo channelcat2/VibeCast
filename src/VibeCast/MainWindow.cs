@@ -488,7 +488,7 @@ public sealed class MainWindow : Window, IShell
     private IEnumerable<MenuItem> WebItems(WebApp app)
     {
         yield return new("Resume", () => { }) { Icon = MenuIcons.Play, Help = $"Back to {app.Name}, where you left it." };
-        foreach (var item in Together.Items()) yield return item;
+        foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
         yield return new($"{app.Name} home", _web.GoHome) { Icon = MenuIcons.Home, Help = $"The first page of {app.Name}." };
         yield return new("Reload the page", _web.Reload) { Icon = MenuIcons.Reload, Help = "Helps when a page is stuck or looks wrong." };
         foreach (var item in VolumeItem) yield return item;
@@ -521,7 +521,7 @@ public sealed class MainWindow : Window, IShell
     private IEnumerable<MenuItem> PageItems()
     {
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
-        foreach (var item in Together.Items()) yield return item;
+        foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
         var plex = !_atHome && _plugin is null && _bar.Children.Count > 0 && _connected;
         if (plex) yield return new("Plex home", _plexHome!.Activate) { Icon = MenuIcons.Home, Help = "What to go on watching, and what is new." };
         if (Page is not AppSettingsScreen)
@@ -538,6 +538,9 @@ public sealed class MainWindow : Window, IShell
         yield return ModeItem;
         foreach (var item in EndItems) yield return item;
     }
+
+    /// <summary>What plugins do in the background.</summary>
+    private IEnumerable<MenuItem> PluginLines => Plugins.Running.SelectMany(p => p.Lines?.Invoke() ?? []);
 
     private IEnumerable<MenuItem> EndItems
     {
@@ -581,7 +584,7 @@ public sealed class MainWindow : Window, IShell
     {
         yield return !playing ? new("Resume", () => _playback.SetPaused(false)) { Icon = MenuIcons.Play }
             : new(_playback.Paused ? "Play" : "Pause", () => _playback.SetPaused(!_playback.Paused)) { Icon = _playback.Paused ? MenuIcons.Play : MenuIcons.Pause };
-        foreach (var item in Together.Items()) yield return item;
+        foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
         foreach (var item in VolumeItem) yield return item;
         if (_playback.Started)
         {
