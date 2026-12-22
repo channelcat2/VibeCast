@@ -105,7 +105,7 @@ public sealed class PopupMenu
         if (small) _dimmer.Hide();
         _levels.Clear();
         _levels.Add(new(title, items));
-        _clear = false;
+        Clear(false);
         Shape();
         Light(small ? null : light ?? Color.FromRgb(0xE5, 0xA0, 0x0D));
         ShowCard(small ? null : card);
@@ -133,6 +133,14 @@ public sealed class PopupMenu
         _panel.Width = _width;
     }
 
+    /// <summary>Whether nothing but this menu lies over the film or game.</summary>
+    private void Clear(bool on)
+    {
+        if (_clear == on) return;
+        _clear = on;
+        _window.Playback.Bare = on;
+    }
+
     // ---- Levels ----
 
     private void ShowLevel(int way)
@@ -143,7 +151,7 @@ public sealed class PopupMenu
         level.Clear = _at is null && _window.PictureUnder && (items.Any(i => i.Pictured) || _levels.Count > 1 && _levels[^2].Clear);
         if (level.Clear != _clear)
         {
-            _clear = level.Clear;
+            Clear(level.Clear);
             Shape();
             _dimmer.Fade(_clear ? 0 : Shade, 260);
         }
@@ -242,7 +250,7 @@ public sealed class PopupMenu
 
     private void ToApps(bool on)
     {
-        if (_apps is null || _apps.Active == on) return;
+        if (_apps is null || _apps.Active == on || on && _clear) return;
         _apps.Active = on;
         _list.Active = !on;
         SayHelp();
@@ -387,6 +395,7 @@ public sealed class PopupMenu
     {
         if (!IsOpen) return;
         IsOpen = false;
+        Clear(false);
         Leave();
         var closed = _closed;
         _closed = null;
@@ -423,6 +432,7 @@ public sealed class PopupMenu
     public void Vanish()
     {
         _turn++;
+        Clear(false);
         _tick.Stop();
         _overlay.Hide();
         _dimmer.Hide();
@@ -441,7 +451,7 @@ public sealed class PopupMenu
         }
         else if (!_list.OnNav(key))
         {
-            if (key == Nav.Up && _apps is not null) { ToApps(true); Sounds.Play(Cue.Move); }
+            if (key == Nav.Up && _apps is not null && !_clear) { ToApps(true); Sounds.Play(Cue.Move); }
             else if (key == Nav.Left && _levels.Count > 1) Back();
         }
     }

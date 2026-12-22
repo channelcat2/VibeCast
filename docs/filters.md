@@ -5,7 +5,7 @@ description: Watch a film as on an old television, or play a game the way it was
 
 ![One film with five filters](pictures/filters.webp)
 
-Add **Video filters** under **Settings > Plugins**. During a film, press F10 for the menu and choose **Filter**. You can try them while the film goes on: Up and Down change the filter, Left and Right its preset. Every filter also has parts you can turn yourself.
+Add **Video filters** under **Settings > Plugins**. During a film, press F10 for the menu and choose **Filter**. You can try them while the film goes on: Up and Down change the filter, Left and Right its preset. Every filter also has parts you can turn yourself. While you choose, the picture stays bright, so you see what each one does.
 
 | Filter | What it does |
 | --- | --- |
