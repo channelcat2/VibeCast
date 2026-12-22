@@ -93,6 +93,33 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.27.1",
+          "api": 12,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.27.1/retro-1.27.1.zip",
+          "sha256": "ec58b4dc08a37751361ed56fea14189cfef05f0c42575e6b7deeb725a695ebd3",
+          "size": 89716122,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "The drawings of the consoles in the game room are larger and stand above their names"
+          ]
+        },
+        {
+          "version": "1.27.0",
+          "api": 12,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.27.0/retro-1.27.0.zip",
+          "sha256": "70b51b1e1f566961cc0695e603bf1d99368a8fa83d4afc16be9e1d2d9cacfb8d",
+          "size": 89716255,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Game room: cartridges wear their real labels and discs their real prints, for nearly every game",
+            "A game without a scan gets a label made from its box"
+          ]
+        },
+        {
           "version": "1.26.2",
           "api": 12,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.26.2/retro-1.26.2.zip",
