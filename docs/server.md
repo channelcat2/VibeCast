@@ -91,6 +91,10 @@ Without Docker: install the [ASP.NET Core 10 runtime](https://dotnet.microsoft.c
 | `VIBECAST_SERVER_ANYWHERE` | `1` also answers [other houses](#reach-it-from-other-houses) |
 | `VIBECAST_SERVER_ADDRESS` | Its name on the internet, if it has one, such as `home.example.com`. Without it, the server finds out its address by itself |
 
+### Invite from the server itself
+
+Whoever runs the server can make an invitation there, without a VibeCast: `docker compose exec vibecast-server dotnet /server/app/VibeCast.Server.dll invite`, or `dotnet VibeCast.Server.dll invite` without Docker. It is the same kind as **Invite somebody** makes.
+
 ## Reach it from other houses
 
 1. Give the server the setting `VIBECAST_SERVER_ANYWHERE` with the value `1`, and start it again.

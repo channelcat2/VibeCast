@@ -39,6 +39,17 @@ public sealed class RunningServer : IAsyncLifetime
         throw new IOException($"The server did not start: {line}\n{rest}");
     }
 
+    /// <summary>What somebody at the computer of the server asks it.</summary>
+    public async Task<(int Code, string Said)> Ask(string what)
+    {
+        var info = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "VibeCast.Server.dll"), what]) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        (info.Environment["VIBECAST_SERVER_DATA"], info.Environment["VIBECAST_SERVER_PORT"]) = (Data, Address.Split(':')[1]);
+        using var p = Process.Start(info)!;
+        var (said, wrong) = (p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
+        await p.WaitForExitAsync();
+        return (p.ExitCode, await said + await wrong);
+    }
+
     public async Task Stop()
     {
         if (_process is not { } p) return;
@@ -96,6 +107,30 @@ public class ServerTests : IAsyncLifetime
         Assert.Contains((await second.Change(state.Me!, new("Benny", "owl", 2))).People, p => p is { Name: "Benny", Face: "owl", Colour: 2 });
         await first.Remove(state.Me!);
         Assert.Equal(HttpStatusCode.Unauthorized, await Refused(second.State()));
+    }
+
+    [Fact]
+    public async Task Whoever_runs_the_server_invites_without_a_VibeCast()
+    {
+        Assert.Contains("Nobody owns", (await _server.Ask("invite")).Said);
+        using var first = new ServerClient(_server.Address);
+        await first.Join("Living room", null);
+        await first.Add(new("Ann", "fox", 3));
+
+        var (code, said) = await _server.Ask("invite");
+        Assert.True(code == 0, said);
+        using var second = new ServerClient(_server.Address);
+        await second.Join("Bedroom", said.Split('\n')[0].Trim());
+        Assert.False((await second.Add(new("Ben", "bear", 1))).People.Single(p => p.Name == "Ben").Owner);
+
+        // The key is good for nothing else, and only until the server starts again.
+        var key = File.ReadAllText(Path.Combine(_server.Data, "console.key"));
+        using var other = new ServerClient(_server.Address, first.Pin, key);
+        await other.Invite();
+        Assert.Equal(HttpStatusCode.Unauthorized, await Refused(other.State()));
+        await _server.Stop();
+        await _server.Start();
+        Assert.Equal(HttpStatusCode.Unauthorized, await Refused(other.Invite()));
     }
 
     [Fact]

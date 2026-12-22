@@ -13,6 +13,7 @@ var port = int.Parse(Env("PORT") ?? ServerClient.Port.ToString());
 var title = ServerText.Clean(Env("NAME"), 40) ?? "VibeCast server";
 var anywhere = Env("ANYWHERE") == "1";
 
+if (args is ["invite", ..]) return await Desk.Invite(data, port);
 // Else it watches the folder it was started in, with all below, for settings that it has none of. A file renamed there ended the program.
 var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory, Args = ["--hostBuilder:reloadConfigOnChange=false"] });
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
@@ -37,6 +38,7 @@ var relay = new Relay(parties.Plays);
 hub = new Hub(store, parties, title, () => anywhere ? outside.Text : null);
 var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => hub.All(new Live("games")));
 var saves = new Saves(data);
+var console = Desk.Key(data);
 
 app.UseWebSockets(new() { KeepAliveInterval = TimeSpan.FromSeconds(15), KeepAliveTimeout = TimeSpan.FromSeconds(15) });
 app.Use(async (c, next) =>
@@ -44,6 +46,7 @@ app.Use(async (c, next) =>
     if (!anywhere && (c.Connection.RemoteIpAddress is not { } from || !HomeNetwork.IsHome(from))) { c.Abort(); return; }
     if (c.Request.Path.Value is "/v1/hello" or "/v1/join") { await next(); return; }
     var token = c.Request.Headers.Authorization.ToString() is ['B', 'e', 'a', 'r', 'e', 'r', ' ', .. var t] ? t : null;
+    if (token is not null && c.Request.Path.Value == "/v1/invite" && Desk.Is(c, token, console)) { await next(); return; }
     if (token is null || store.Of(token) is not { } device)
     {
         c.Response.StatusCode = 401;
@@ -63,7 +66,7 @@ static Profile? Check(Profile who) =>
 app.MapGet("/v1/hello", () => new ServerHello(ServerClient.Name, ServerClient.Api, store.Id, title, store.Claimed || anywhere) { Open = anywhere });
 app.MapPost("/v1/join", async (HttpContext c, JoinAsk ask) => await door.Join(ask, c.Connection.RemoteIpAddress ?? System.Net.IPAddress.None) is var (answer, why) && answer is not null ? Results.Json(answer) : No(403, why!));
 app.MapGet("/v1/state", (HttpContext c) => hub.State(Me(c)));
-app.MapPost("/v1/invite", door.Invite);
+app.MapPost("/v1/invite", async () => store.Claimed ? Results.Json(await door.Invite()) : No(409, "Nobody owns this server yet, so its owner comes first."));
 app.MapPut("/v1/use", (HttpContext c, UseAsk ask) => store.Use(Me(c), ask.Person) ? Done(c) : No(404, "That person is not on the server any more."));
 app.MapPost("/v1/people", (HttpContext c, Profile who) =>
 {
@@ -177,3 +180,4 @@ _ = Task.Run(async () =>
 if (Env("UPDATE") is { } folder)
     _ = new Updater(folder, "https://api.github.com/repos/channelcat2/VibeCast/releases/latest", () => hub.Quiet, app.Lifetime.StopApplication).Run(app.Lifetime.ApplicationStopping);
 await app.WaitForShutdownAsync();
+return 0;
