@@ -99,12 +99,15 @@ public sealed class ServerScreen : Screen
 
     private void Manage(Person p)
     {
-        if (_link.Me is not { Owner: true }) return;
-        _shell.ShowMenu(null, () =>
+        var owner = _link.Me is { Owner: true };
+        if (!owner && !_shell.Together.There) return;
+        _shell.ShowMenu(null, () => _shell.Together.ForPerson(p.Id).Concat(owner ? [new($"Remove {p.Name}", () => { }) { Icon = MenuIcons.Trash, Sub = Sure, Help = "Takes them off the server." }] : Array.Empty<MenuItem>()), p.Name);
+
+        IEnumerable<MenuItem> Sure() =>
         [
             new($"Remove {p.Name}", async () => { _problem = await _link.Ask(c => c.Remove(p.Id)); Explain(); }) { Icon = MenuIcons.Trash, Help = "Takes them off the server, with every VibeCast they use. They need a new code to come back." },
             new("Leave it", () => { }) { Icon = MenuIcons.Previous },
-        ], p.Name);
+        ];
     }
 
     private void Leave() => _shell.ShowMenu(null, () =>
@@ -126,7 +129,7 @@ public sealed class ServerScreen : Screen
         _code.Visibility = code is null ? Visibility.Collapsed : Visibility.Visible;
         _help.Text = _problem ?? (code?.Length > 10 ? "Send it to whoever you invite, wherever they are. On their VibeCast: Settings > Server > Connect to a server > Enter an invitation. It works once, until this time tomorrow."
             : code is not null ? $"On the other VibeCast: Settings > Server > Connect to a server, then this code. It works once, for {Ui.Time((long)(_until - DateTime.UtcNow).TotalMilliseconds)} more."
-            : who is null || who.Id == _link.Me?.Id ? item.Help ?? "" : (who.Online ? who.Doing ?? "Here now." : "Not here at the moment.") + (who.Owner ? " Owns this server." : "") + (_link.Me is { Owner: true } ? InHand.Say(" Press OK to remove them.") : ""));
+            : who is null || who.Id == _link.Me?.Id ? item.Help ?? "" : (who.Online ? who.Doing ?? "Here now." : "Not here at the moment.") + (who.Owner ? " Owns this server." : "") + (_shell.Together.There ? InHand.Say(" Press OK to watch together or write to them.") : _link.Me is { Owner: true } ? InHand.Say(" Press OK to remove them.") : ""));
     }
 
     private static FrameworkElement Centred(FrameworkElement e) { e.HorizontalAlignment = HorizontalAlignment.Center; return e; }

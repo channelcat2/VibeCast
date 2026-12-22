@@ -278,6 +278,8 @@ internal static class Dev
                     case "volkey": w.VolumeKeys.OnMessage(0x312, Convert.ToInt32(arg, 16), 0); await Task.Delay(100); break; // volkey:5601 is up, 5602 down, 5603 mute.
                     case "text": w.Home.Sheet?.OnText(arg); break;
                     case "link": Out(w.Link.Describe()); break;
+                    case "pretend": // pretend:file.json is a message of a server that is not there.
+                        w.Link.Pretend(System.Text.Json.JsonSerializer.Deserialize<VibeCast.Core.Live>(File.ReadAllText(Path.Combine(Settings.Folder, arg)), VibeCast.Core.ServerClient.Json)!); break;
                     case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;
                     case "invite": File.WriteAllText(Path.Combine(Settings.Folder, "code.txt"), (await w.Link.Client!.Invite()).Code); break;
                     case "remotes": w.ShowSettings("Remotes"); await Task.Delay(500); break;

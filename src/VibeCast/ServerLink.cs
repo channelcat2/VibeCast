@@ -227,6 +227,12 @@ public sealed class ServerLink : IServer
     public static bool IsNetwork(Exception e) => Errors.IsNetwork(e) || e is ServerRefused or WebSocketException or ObjectDisposedException or InvalidOperationException;
 
 #if DEBUG
+    /// <summary>For looking at pages without a server: takes a message as if one had sent it.</summary>
+    internal void Pretend(Live message)
+    {
+        Online = true;
+        if (message.State is { } s) Take(s); else Heard?.Invoke(message);
+    }
     internal string Describe() => $"link joined={Joined} online={Online} me={Me?.Name ?? "nobody"} people={string.Join(",", State?.People.Select(p => p.Name + (p.Online ? "+" : "-")) ?? [])} lost={Lost}";
 #endif
 }

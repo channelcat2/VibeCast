@@ -262,7 +262,7 @@ public sealed class Together
 
     private MenuItem Queue(PartyItem item) => new("Add to the queue", () => Add(item)) { Icon = MenuIcons.Plus, Value = () => TitleMenus.Short(item.Title), Help = $"{item.Title} comes after what is lined up already." };
 
-    private MenuItem Write(string label, string? with, string help) => new(label, () => { _unread.Remove(with ?? ""); Talk.Open(with); })
+    private MenuItem Write(string label, string? with, string help) => new(label, () => { _unread.Remove(with ?? ""); _note.Close(); Talk.Open(with); })
     {
         Icon = MenuIcons.Mail, Help = help, Value = () => _unread.GetValueOrDefault(with ?? "") is > 0 and var n ? $"{n} new" : "",
     };
