@@ -69,6 +69,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.12.1",
+          "api": 6,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.12.1/retro-1.12.1.zip",
+          "sha256": "0d8385b54fdda1c624e00c32362a5c1678286e1cc7347fb7d3c617cf3d5a6fb2",
+          "size": 42838976,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "Hints name the buttons of what you used last: keys, a controller's own buttons, a remote or the mouse",
+            "Right-click opens the menu in the game room"
+          ]
+        },
+        {
           "version": "1.12.0",
           "api": 5,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.12.0/retro-1.12.0.zip",
