@@ -36,6 +36,17 @@ You can also put games into the folder `data/games` of the server yourself. It l
 
 Files that a console needs itself, such as its BIOS, are not shared, and neither are PlayStation 3 games that are folders. They belong into the folder with games on each PC.
 
+## Saves for you, or for everybody
+
+Each retro game has a choice on its page, **Saves**:
+
+- **Yours**: only you go on with them. They are also on every other VibeCast that you use, so you can start in one room and go on in another.
+- **Everybody's**: all people on the server share one set, the automatic save, the 8 slots and what the game itself remembers. Whoever plays next goes on where the last one left the game, and the page says who that was.
+
+Switching changes nothing in either of them, and **Use this for every game** sets it for all. Under **Load a save**, the Menu button copies a save from the one to the other.
+
+If two people went on from the same place at the same time, both are kept: the one who left last finds theirs in an empty slot. Without the server you play on as usual, and your saves are sent once it is back. The PlayStation 3 is not part of this.
+
 ## Set up a server
 
 It runs in a container, on anything with Docker, such as TrueNAS, Unraid or Synology.
