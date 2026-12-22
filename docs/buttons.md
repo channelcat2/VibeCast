@@ -28,6 +28,8 @@ VibeCast names the buttons of what you used last. Pick up a controller and the h
 
 On the VibeCast home page there is nothing to go back to, so there Esc opens the menu. In a [retro game](retro-games.md) it opens the menu of the game. **Menu** at the top of the home page and of Plex opens the menu too, and so does **VibeCast menu** at the left of YouTube, Netflix, Crunchyroll and Twitch.
 
+Inside an app, the menu has the settings of that app, such as **Plex settings** or **Retro games settings**. Back returns to where you were. **VibeCast settings** has all the others.
+
 For YouTube, see [its own table](apps.md#youtube).
 
 ## Chromecast and Google TV remotes

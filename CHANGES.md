@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- The menu of each app has the settings of that app, and Back returns to where you were. During a film, Plex has them there too
 - The settings are tidier, with eight sections at the left
 - Remotes, controllers and receivers are now under Settings > Devices, and accounts under Settings > Apps
 - Subtitles are now under Settings > Playback. What a plugin has to set opens from Settings > Plugins

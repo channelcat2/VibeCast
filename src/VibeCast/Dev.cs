@@ -579,6 +579,7 @@ internal static class Dev
             using (var dc = both.RenderOpen())
             {
                 dc.DrawImage(bmp, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
+                dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(w.Escape.Dim * 255), 0, 0, 0)), null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
                 dc.DrawImage(Of(w.Escape.Window), new Rect(w.Escape.Window.Left - w.Left, w.Escape.Window.Top - w.Top, w.Escape.Window.ActualWidth, w.Escape.Window.ActualHeight));
             }
             bmp = new RenderTargetBitmap(bmp.PixelWidth, bmp.PixelHeight, 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
