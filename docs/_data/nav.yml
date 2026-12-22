@@ -6,7 +6,7 @@
 - title: Watch
   pages:
     - { title: Plex, url: /plex.html }
-    - { title: YouTube, Netflix and more, url: /apps.html }
+    - { title: "YouTube, Netflix and more", url: /apps.html }
     - { title: Picture and sound, url: /picture-and-sound.html }
 - title: Control
   pages:

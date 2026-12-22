@@ -3,7 +3,7 @@ title: Make a plugin
 description: Add an app, a video filter, a source of downloads or a page of settings to VibeCast.
 ---
 
-Each plugin has its own repository. `plugins/registry.json` in VibeCast's lists them, and only what is listed there can be added under **Settings > Plugins**.
+Each plugin has its own repository. The list of them is `plugins/registry.json` in VibeCast's repository, and only what is listed there can be added under **Settings > Plugins**.
 
 > A plugin is a program. It runs inside VibeCast with the same rights, and nothing holds it back. The list names one exact file for each version, by its SHA-256 and size. Read the code of a plugin before you put it in the list.
 
