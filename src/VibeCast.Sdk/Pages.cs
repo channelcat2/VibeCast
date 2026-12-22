@@ -18,6 +18,8 @@ public sealed record Option(string Group, string Icon, string Name, Func<string>
     public Func<double?>? Progress { get; init; }
     /// <summary>The section of the settings that OK opens.</summary>
     internal string? Page { get; init; }
+    /// <summary>The apps it is about, by their ids. It is among their own settings too.</summary>
+    internal string[] Of { get; init; } = [];
     /// <summary>Shown above the explanation in place of the icon, and drawn again after each change.</summary>
     public Func<FrameworkElement>? Picture { get; init; }
 }

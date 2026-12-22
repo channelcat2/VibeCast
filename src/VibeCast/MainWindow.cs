@@ -492,6 +492,20 @@ public sealed class MainWindow : Window, IShell
         yield return new($"{app.Name} home", _web.GoHome) { Icon = MenuIcons.Home, Help = $"The first page of {app.Name}." };
         yield return new("Reload the page", _web.Reload) { Icon = MenuIcons.Reload, Help = "Helps when a page is stuck or looks wrong." };
         foreach (var item in VolumeItem) yield return item;
+        yield return new($"{app.Name} settings", () => { }) { Icon = MenuIcons.Settings, Help = $"What there is to set for {app.Name}. The page stays open.", Sub = () => WebSettings(app) };
+        if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
+            yield return new("HDR", SwitchHdr, Then.Stay)
+            {
+                Icon = MenuIcons.Sun, On = () => HdrWanted, Help = "Websites only offer HDR while the whole screen is in HDR.",
+            };
+        yield return ModeItem;
+        yield return new("VibeCast settings", () => { GoHome(); _home.OpenSettings(); }, Then.Leave) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Opens on the home page." };
+        foreach (var item in EndItems) yield return item;
+    }
+
+    /// <summary>What there is to set for a streaming app. In the menu, because its page lies over all pages of VibeCast.</summary>
+    private IEnumerable<MenuItem> WebSettings(WebApp app)
+    {
         if (app.HasSimple)
             yield return new("Simple screen", () => ToggleSimple(app)) { Icon = MenuIcons.Rows, On = () => Settings.IsSimple(app.Id), Help = $"Large pictures made for a remote. Off shows {app.Name}'s own website." };
         yield return new("Look of subtitles", () => { })
@@ -499,14 +513,8 @@ public sealed class MainWindow : Window, IShell
             Icon = MenuIcons.Subtitles, Value = () => Settings.Subtitles.Apps ? Settings.Subtitles.Name : $"{app.Name}'s own", Help = "Size, font and colour, the same in every app.",
             Sub = () => SubtitleLooks.Menu(() => Settings.Subtitles, SetSubtitles, "").Append(new("Same look in streaming apps", () => SetSubtitles(Settings.Subtitles with { Apps = !Settings.Subtitles.Apps }), Then.Stay) { On = () => Settings.Subtitles.Apps, Help = "Off leaves each app's own look." }),
         };
-        if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
-            yield return new("HDR", SwitchHdr, Then.Stay)
-            {
-                Icon = MenuIcons.Sun, On = () => HdrWanted, Help = "Websites only offer HDR while the whole screen is in HDR.",
-            };
-        yield return ModeItem;
-        yield return new("Settings", () => { GoHome(); _home.OpenSettings(); }, Then.Leave) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote. Opens on the home page." };
-        foreach (var item in EndItems) yield return item;
+        foreach (var o in OptionsPage.Build(this).Where(o => o.Of.Contains(app.Id))) yield return OptionsPage.InMenu(o);
+        yield return new("Accounts", () => { GoHome(); _home.OpenSettings("Accounts"); }, Then.Leave) { Icon = MenuIcons.Person, Help = $"Signing out of {app.Name} and the others. Opens on the home page." };
     }
 
     /// <summary>On the home page and the Plex pages.</summary>
@@ -516,8 +524,15 @@ public sealed class MainWindow : Window, IShell
         foreach (var item in Together.Items()) yield return item;
         var plex = !_atHome && _plugin is null && _bar.Children.Count > 0 && _connected;
         if (plex) yield return new("Plex home", _plexHome!.Activate) { Icon = MenuIcons.Home, Help = "What to go on watching, and what is new." };
-        if (_plugin is not null) yield return new("Settings", ShowSettings, Then.Leave) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote. Opens on the home page." };
-        if (plex || _atHome) yield return new("Settings", plex ? _settingsChip!.Activate : _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
+        if (Page is not AppSettingsScreen)
+        {
+            if (plex) yield return new("Plex settings", () => Open(new AppSettingsScreen("Plex settings", new OptionsPage(this, OptionsPage.OfPlex(this), OpenOver)))) { Icon = MenuIcons.Settings, Help = "Playback, subtitles, picture and sound of your films." };
+            if (PluginHere() is { } running && SettingsScreen.HasSection(running))
+                yield return new($"{running.Manifest.Name} settings", () => OpenOver(running.Manifest.Name)) { Icon = MenuIcons.Settings, Help = $"What there is to set for {running.Manifest.Name}." };
+        }
+        if (_plugin is not null) yield return new("VibeCast settings", ShowSettings, Then.Leave) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Opens on the home page." };
+        if (plex) yield return new("VibeCast settings", _settingsChip!.Activate) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote." };
+        if (_atHome) yield return new("Settings", _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
         foreach (var item in VolumeItem) yield return item;
         if (_atHome) yield return new("Arrange the home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, hide and bring back apps and rows." };
         yield return ModeItem;
@@ -596,6 +611,7 @@ public sealed class MainWindow : Window, IShell
             yield return new("Next episode", () => _playback.Jump(1)) { Icon = MenuIcons.Next };
             yield return new("Previous episode", () => _playback.Jump(-1)) { Icon = MenuIcons.Previous };
         }
+        yield return new("Plex settings", () => { }) { Icon = MenuIcons.Settings, Help = "The next episode, how far a jump goes, and more. The film stays open.", Sub = () => OptionsPage.Build(this).Where(o => o.Group == OptionsPage.PlayingBack).Select(OptionsPage.InMenu) };
         yield return ModeItem;
         yield return new("Stop watching", () => _ = _playback.Stop(), Then.Leave) { Icon = MenuIcons.Stop, Help = "Plex remembers the place." };
         if (!playing) yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
@@ -1689,8 +1705,20 @@ public sealed class MainWindow : Window, IShell
         return null;
     }
 
+    /// <summary>The plugin whose app is open.</summary>
+    private RunningPlugin? PluginHere() => _plugin is { } app ? Plugins.Running.FirstOrDefault(r => r.Apps.Contains(app)) : null;
+
+    /// <summary>One page of the settings over the app that is open, for that app alone.</summary>
+    private void OpenOver(string name)
+    {
+        if (name == "Accounts") Open(new AppSettingsScreen(name, OptionsPage.Accounts(this)));
+        else if (PluginHere() is { } r && r.Manifest.Name == name) Open(new AppSettingsScreen($"{name} settings", SettingsScreen.OfPlugin(this, r)));
+    }
+
     public void ShowSettings(string section)
     {
+        // An app that asks for its own settings gets only those, so Back leads straight to it.
+        if (!_atHome && PluginHere() is { } r && r.Manifest.Name == section && SettingsScreen.HasSection(r)) { OpenOver(section); return; }
         if (_atHome) _home.OpenSettings(section);
         else Open(new SettingsScreen(this).At(section));
     }

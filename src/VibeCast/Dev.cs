@@ -70,7 +70,7 @@ internal static class Dev
                 {
                     case "wait": await Task.Delay(int.Parse(arg)); break;
                     case "shot": Shot(w, arg); break;
-                    case "draw": Draw(w, arg); break; // As shot, but WPF draws the page itself. That works while the screen is off, when Windows only gives black. Film, web pages and menus are missing.
+                    case "draw": Draw(w, arg); break; // As shot, but WPF draws the page itself. That works while the screen is off, when Windows only gives black. Films and web pages are missing.
                     case "state": Out(w.Playback.Describe() + "\n" + w.Preview.Describe()); break;
                     case "playing":
                         // Waits for the film's first picture, for at most 20 seconds.
@@ -571,8 +571,19 @@ internal static class Dev
     private static void Draw(MainWindow w, string file)
     {
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
-        var bmp = new RenderTargetBitmap((int)(w.ActualWidth * dpi), (int)(w.ActualHeight * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
-        bmp.Render(w);
+        RenderTargetBitmap Of(Window win) { var b = new RenderTargetBitmap((int)(win.ActualWidth * dpi), (int)(win.ActualHeight * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32); b.Render(win); return b; }
+        var bmp = Of(w);
+        if (w.Escape.Window.IsVisible)
+        {
+            var both = new DrawingVisual();
+            using (var dc = both.RenderOpen())
+            {
+                dc.DrawImage(bmp, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
+                dc.DrawImage(Of(w.Escape.Window), new Rect(w.Escape.Window.Left - w.Left, w.Escape.Window.Top - w.Top, w.Escape.Window.ActualWidth, w.Escape.Window.ActualHeight));
+            }
+            bmp = new RenderTargetBitmap(bmp.PixelWidth, bmp.PixelHeight, 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
+            bmp.Render(both);
+        }
         using var f = File.Create(Path.Combine(Settings.Folder, file));
         new PngBitmapEncoder { Frames = { BitmapFrame.Create(bmp) } }.Save(f);
     }

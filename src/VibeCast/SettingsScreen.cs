@@ -86,11 +86,11 @@ public sealed class SettingsScreen : Screen
         }
     }
 
-    private static bool HasSection(RunningPlugin r) => r.Page is not null || r.Options is not null;
+    internal static bool HasSection(RunningPlugin r) => r.Page is not null || r.Options is not null;
     internal static bool HasSection(IShell shell, string plugin) => shell.Plugins.Running.Any(r => r.Manifest.Id == plugin && HasSection(r));
 
     /// <summary>What a plugin has to set. One that fails at it only loses its section.</summary>
-    private static Screen OfPlugin(IShell shell, RunningPlugin r)
+    internal static Screen OfPlugin(IShell shell, RunningPlugin r)
     {
         try
         {
@@ -209,6 +209,31 @@ public sealed class SettingsScreen : Screen
         if (key is Nav.PageUp or Nav.PageDown) { _side.OnNav(key == Nav.PageUp ? Nav.Up : Nav.Down); return true; }
         return !_inside && _side.OnNav(key);
     }
+}
+
+/// <summary>The settings of one app alone, over its page. Back returns to the app.</summary>
+internal sealed class AppSettingsScreen : Screen
+{
+    private readonly Screen _page;
+
+    public AppSettingsScreen(string title, Screen page)
+    {
+        _page = page;
+        Background = Ui.Background;
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition());
+        Children.Add(Ui.Label(title, 50, bold: true).Margin(SettingsScreen.Side, 54, 0, 10));
+        SetRow(page, 1);
+        page.Margin = new Thickness(SettingsScreen.Side, 0, 0, 0);
+        Children.Add(page);
+    }
+
+    public override void SetActive(bool active) => _page.SetActive(active);
+    public override void OnShown() => _page.OnShown();
+    public override void OnHidden() => _page.OnHidden();
+    public override bool OnText(string text) => _page.OnText(text);
+    public override bool OnNav(Nav key) => _page.OnNav(key);
+    public override void Close() => _page.Close();
 }
 
 /// <summary>The settings of one section, with an explanation of the highlighted one beside them. OK turns a switch, or shows all the choices.</summary>
@@ -389,7 +414,29 @@ internal sealed class OptionsPage : Screen
 
     // ---- The settings themselves ----
 
-    internal const string Simple = "Simple screens";
+    internal const string Simple = "Simple screens", Plex = "plex", PlayingBack = "Playback", Looks = "Subtitles";
+
+    /// <summary>What Plex has to set: the ones of the settings that are about its films, and of what downloads for it.</summary>
+    internal static List<Option> OfPlex(IShell shell)
+    {
+        var all = Build(shell);
+        return
+        [
+            .. all.Where(o => o.Group is PlayingBack or Looks), .. all.Where(o => o.Of.Contains(Plex)),
+            all.First(o => o.Page == "Accounts") with { Group = "Account" },
+            .. shell.Plugins.Running.Where(r => r.Downloads is not null && r.Options is not null).SelectMany(r => r.Options!()),
+        ];
+    }
+
+    /// <summary>The same setting as a line of a menu, with the first sentence of its explanation, since a menu has little room.</summary>
+    internal static MenuItem InMenu(Option o)
+    {
+        var help = o.Help();
+        if (help.IndexOf(". ", StringComparison.Ordinal) is > 0 and var end) help = help[..(end + 1)];
+        if (o.On is { } on) return new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, On = on, Help = help };
+        if (o.Choices is not { } choices) return new(o.Name, o.Do!) { Icon = o.Icon, Value = o.Value, Help = help };
+        return new(o.Name, () => { }) { Icon = o.Icon, Value = () => Now(o), Help = help, Sub = () => choices().Select((name, i) => new MenuItem(name, () => o.Pick!(i), Then.Stay, i == o.At!()) { Radio = true, Help = help }) };
+    }
 
     internal static List<Option> Build(IShell shell)
     {
@@ -404,11 +451,11 @@ internal sealed class OptionsPage : Screen
         [
             Switch(picture, MenuIcons.Sun, "Automatic HDR", "Turns Windows HDR on for HDR films and off again afterwards. "
                 + (Displays.GetHdr(display.Device).Supported ? "This display supports HDR." : "This display does not report HDR support, so HDR films are converted to normal colour."),
-                () => s.AutoHdr, v => s.AutoHdr = v),
+                () => s.AutoHdr, v => s.AutoHdr = v) with { Of = [Plex] },
             Switch(picture, MenuIcons.Sun, "HDR in YouTube and Netflix", "Turns Windows HDR on while YouTube or Netflix is open, because they only offer HDR films when it is already on. "
-                + "The whole screen changes to HDR, so menus and ordinary videos can look a little different.", () => s.StreamingHdr, v => s.StreamingHdr = v),
+                + "The whole screen changes to HDR, so menus and ordinary videos can look a little different.", () => s.StreamingHdr, v => s.StreamingHdr = v) with { Of = ["youtube", "netflix"] },
             Switch(picture, MenuIcons.Film, "Match refresh rate", $"Switches the screen to a rate that shows each film frame evenly. It is at {Displays.CurrentHz(display.Device)} Hz now. "
-                + "The screen goes black for a moment when it has to switch. At 120 Hz most films need no switch.", () => s.MatchRefreshRate, v => s.MatchRefreshRate = v),
+                + "The screen goes black for a moment when it has to switch. At 120 Hz most films need no switch.", () => s.MatchRefreshRate, v => s.MatchRefreshRate = v) with { Of = [Plex] },
             Switch(picture, MenuIcons.Chip, "Hardware decoding", "Uses the graphics card to decode video. Turn it off only if a film shows picture errors.", () => s.HardwareDecoding, v => s.HardwareDecoding = v),
             Pick(picture, MenuIcons.Screen, "Screen", "Which display VibeCast uses. Takes effect the next time VibeCast starts.",
                 displays.Select(d => (d.Device, $"{d.Name} ({d.Width}×{d.Height})")).ToList(), () => Displays.Choose(s.Display).Device, v => s.Display = v),
@@ -419,14 +466,14 @@ internal sealed class OptionsPage : Screen
             Pick(sound, MenuIcons.Sound, "Sound output", "Where the sound goes. For Atmos, choose the HDMI output your TV or receiver is on.",
                 devices, () => s.AudioDevice ?? "", v => s.AudioDevice = v.Length > 0 ? v : null),
             Pick(sound, SoundMenu.Icon, "Sound mode for films", "Spreads the sound of Plex films over your surround speakers. The menu of a film changes it while you listen. YouTube, Netflix and the other apps play their own sound, which it can't change.",
-                [(SoundMode.Off, "Off"), .. SoundMode.All.Select(m => (m.Id, m.Name))], () => SoundMode.Of(s.FilmSound.Mode)?.Id ?? SoundMode.Off, v => s.FilmSound = s.FilmSound with { Mode = v }),
+                [(SoundMode.Off, "Off"), .. SoundMode.All.Select(m => (m.Id, m.Name))], () => SoundMode.Of(s.FilmSound.Mode)?.Id ?? SoundMode.Off, v => s.FilmSound = s.FilmSound with { Mode = v }) with { Of = [Plex] },
             Pick(sound, SoundMenu.Icon, "Voices in films", "Makes speech stand out from music and effects, with or without a sound mode.",
-                [(0, "Normal"), (1, "Clearer"), (2, "Much clearer")], () => Math.Clamp(s.FilmSound.Voices, 0, 2), v => s.FilmSound = s.FilmSound with { Voices = v }),
-            Switch(sound, SoundMenu.Icon, "Night sound for films", "Loud parts are quieter and quiet ones louder, with less bass for the neighbours.", () => s.FilmSound.Night, v => s.FilmSound = s.FilmSound with { Night = v }),
+                [(0, "Normal"), (1, "Clearer"), (2, "Much clearer")], () => Math.Clamp(s.FilmSound.Voices, 0, 2), v => s.FilmSound = s.FilmSound with { Voices = v }) with { Of = [Plex] },
+            Switch(sound, SoundMenu.Icon, "Night sound for films", "Loud parts are quieter and quiet ones louder, with less bass for the neighbours.", () => s.FilmSound.Night, v => s.FilmSound = s.FilmSound with { Night = v }) with { Of = [Plex] },
             Switch(sound, SoundMenu.Icon, "Sound modes for Dolby and DTS", MainWindow.DolbyHelp + " Only matters while such sound goes to a receiver.", () => s.ModesForDolby, v => s.ModesForDolby = v),
             Switch(sound, MenuIcons.Surround, "Dolby Atmos in Netflix", "Sets Windows to Dolby Atmos for home theater while Netflix is open, and puts it back afterwards. A website cannot send Dolby untouched, so this is how its Atmos reaches a receiver. "
                 + (SpatialSound.Output() is { } output && SpatialSound.Read(output).Supported ? "The sound output Windows uses supports it." : "The sound output Windows uses does not offer it now. It needs a TV or receiver with Atmos on HDMI, and the Dolby Access app."),
-                () => s.StreamingAtmos, v => s.StreamingAtmos = v),
+                () => s.StreamingAtmos, v => s.StreamingAtmos = v) with { Of = ["netflix"] },
             Switch(sound, MenuIcons.Bell, "Menu sounds", "Plays quiet sounds as you move around the menus, through the sound output Windows uses. Films and websites are not affected.", () => s.Sounds, v => s.Sounds = v),
 
             Switch(playback, MenuIcons.Next, "Play next episode", "Starts the next episode when one ends.", () => s.AutoplayNext, v => s.AutoplayNext = v),
