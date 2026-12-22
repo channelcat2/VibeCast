@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.71
 - Filters: try them while the film or game goes on. Up and Down change the filter, Left and Right its preset
 
 ## 0.1.70
