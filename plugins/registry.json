@@ -69,6 +69,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.9.0",
+          "api": 5,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.9.0/retro-1.9.0.zip",
+          "sha256": "0c0c6313334eb332e5fa572a4c1cd67938d2cde4735be65e1924456a00f61526",
+          "size": 12006794,
+          "requires": {
+            "filters": "1.0.1"
+          },
+          "changes": [
+            "The game room is furnished for the years of each console, with real light, and its bookcase is only a few shelves long"
+          ]
+        },
+        {
           "version": "1.8.0",
           "api": 5,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.8.0/retro-1.8.0.zip",
