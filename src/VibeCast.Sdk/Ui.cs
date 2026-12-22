@@ -39,7 +39,7 @@ public abstract class Screen : Grid
     public virtual bool Busy => false;
     /// <summary>
     /// The page stands behind the window of another program, such as a game it has started. While that is in front, the buttons of remotes are left to
-    /// it, and only Home brings VibeCast back. So the page need not minimize the window, and nobody sees the desktop between the two. Since version 9.
+    /// it, and only Home brings VibeCast back. So the page need not minimize the window, and nobody sees the desktop between the two. Since version 10.
     /// </summary>
     public virtual bool Behind => false;
     /// <summary>VibeCast is about to be in the background or closing, so save what matters and stand still.</summary>
