@@ -218,11 +218,13 @@ public sealed partial class Together
     /// <summary>What the party has on opens here now, however long that takes.</summary>
     private async Task Opens(Func<Task> how)
     {
+        var turn = ++_openings;
         (_opens, _dueItem, _due) = (true, Party?.Now?.Item.Id, Environment.TickCount64 + 20_000);
         Rest();
         try { await how(); }
-        finally { _opens = false; }
+        finally { if (turn == _openings) _opens = false; }
     }
+    private int _openings;
 
     /// <summary>The page that shows what the host looks at by its name and picture, over whatever was here.</summary>
     private async Task Bring(bool over)

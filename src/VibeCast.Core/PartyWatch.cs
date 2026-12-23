@@ -41,6 +41,12 @@ public sealed class PartyWatch
     private string? _item, _over, _mine, _not;
     private bool _came, _fresh, _leads;
     private long _at, _length, _here, _missing, _since, _without;
+    /// <summary>What the host has just chosen, which is told to the party before it runs here, and when that was.</summary>
+    private (string What, long When)? _chosen;
+    /// <summary>The server has it within this time, or it did not arrive.</summary>
+    private const long Answer = 4000;
+    /// <summary>A film that has not come by then was given up.</summary>
+    private const long Comes = 20_000;
 
     /// <summary>The person here left the party's film. Nothing is opened for them until they come back.</summary>
     public bool Aside { get; private set; }
@@ -61,11 +67,15 @@ public sealed class PartyWatch
     /// <summary>The person here goes to look around, and need not wait until that is noticed.</summary>
     public void Leave() { if (With) (Aside, Browsing) = (true, true); }
 
+    /// <summary>The host here chose this, and the party is being told already. It opens here without being asked to.</summary>
+    public void Chose(string app, string key, long clock) => _chosen = ($"{app} {key}", clock);
+
     /// <param name="clock">The clock of the server.</param>
     public PartyStep Step(Party? party, string me, Seen here, long clock)
     {
         var what = here is { App: { } app, Key: { } key } ? $"{app} {key}" : null;
         Coming = false;
+        if (_chosen is { } c && clock - c.When > Comes) _chosen = null;
         if (party?.Now is not { } now)
         {
             // It is off for everybody, so what still runs here is each one's own.
@@ -84,6 +94,7 @@ public sealed class PartyWatch
             (_fresh, _leads) = (!same, same && host); // They put on what they see, and may have moved on in it since.
             _not = same ? null : what; // The one before may still be on for a moment.
             if (Aside && !Browsing) Aside = false; // Only the last one could not be watched here.
+            if (!same && host && _chosen?.What == $"{item.App} {item.Key}") { (Aside, Browsing) = (false, false); return default; }
             if (!same) return Aside ? default : new(PartyMove.Open, now.Where(clock), now.Paused);
         }
         if (Aside)
@@ -94,8 +105,14 @@ public sealed class PartyWatch
             _sync.Reset();
         }
         if (_over == item.Id) return default;
-        if (!same) return _came ? Away(party, here, host, clock) : default;
+        if (!same)
+        {
+            if (_came) return Away(party, here, host, clock);
+            if (host && _chosen is null && _fresh && now.Where(clock) > Comes && what is null) (Aside, Browsing) = (true, true); // Its host gave it up, and the others have it on.
+            return default;
+        }
         _missing = 0;
+        _chosen = null;
         if (!_came) (_came, _here) = (true, clock);
         if (!here.Player.Ready) return default; // Something live is where it is.
 
@@ -125,6 +142,7 @@ public sealed class PartyWatch
     /// <summary>The party's film was on here and is not any more: it is over, or the person here left.</summary>
     private PartyStep Away(Party party, Seen here, bool host, long clock)
     {
+        if (host && _chosen is not null) return Mine(null, here, clock); // The next one is on its way.
         if (_missing == 0) _missing = clock;
         var end = _length > 0 && _at > _length - Math.Min(Short, _length / 10);
         if (end && here.App == party.Now!.Item.App && here.Key is not null)
@@ -151,6 +169,7 @@ public sealed class PartyWatch
             return default;
         }
         _without = 0;
+        if (_chosen is { } c && what == c.What && clock - c.When < Answer) return default; // It has been told.
         if (what != _not) _not = null;
         Coming = what != _not && !here.Ended;
         if (what == _not || here.Ended || here.Player.Paused || here.Player.Busy) { _mine = null; return default; }

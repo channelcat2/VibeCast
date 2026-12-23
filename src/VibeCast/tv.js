@@ -579,6 +579,7 @@ function vibecastScreen(service) {
     opened = v;
     goal = { url: v.url, image: v.wide || v.image, tries: 0 };
     keep({ opening: { url: v.url, image: v.wide || v.image, when: Date.now() } });
+    send('chosen', { url: new URL(v.url, location.href).href, title: v.title || '', image: v.wide || v.image, at: 0, seek: true }); // For a party, so that the others can open it at the same time.
     busy = true;
     stage.classList.add('on', 'ringed');
     stage.getBoundingClientRect(); // The zoom starts from the card, with its ring.
@@ -591,14 +592,46 @@ function vibecastScreen(service) {
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => service.go(v.url), service.sameDocument ? 0 : service.leadIn ?? 420)));
     untilItPlays(service.sameDocument ? 560 : 1e9);
   }
+  /**
+   * The party goes on to another film: its picture comes at once, and the service opens it as from its own rows. One that is still on its way is given up.
+   * False when that is not possible now, and the film has to be opened with a page of its own.
+   */
+  function goOn({ url, image }) {
+    const there = new URL(url), path = there.pathname + there.search, from = location.pathname;
+    if (!enabled || returning || failed || !service.go || there.origin !== location.origin || service.mustSignIn?.() || service.blocked?.()) return false;
+    clearInterval(waiting);
+    clearTimeout(timer);
+    leaveFilm();
+    sayLate();
+    stopPreview();
+    service.film()?.pause();
+    opened = null;
+    goal = { url: path, image, tries: 0 };
+    if (screen && open) saved = { trail, now: place() };
+    Object.assign(saved, { opening: { url: path, image, when: Date.now(), direct: !!window.__vibecastDirect } });
+    try { sessionStorage.setItem(store, JSON.stringify(saved)); } catch { /* It opens without its picture. */ }
+    raise();
+    open = false;
+    busy = covering = true;
+    host.classList.add('cover');
+    all.classList.remove('away');
+    all.classList.add('cover');
+    poster.src = image || '';
+    stage.classList.add('on');
+    stageAt(true);
+    service.go(path);
+    untilItPlays(0, from === there.pathname ? null : from);
+    return true;
+  }
   /** The zoomed picture stays until the real player moves, or it is clear that the page wants something else first. */
-  function untilItPlays(least) {
+  /** @param before The page of another film, which is still there for a moment. */
+  function untilItPlays(least, before = null) {
     began = performance.now();
     let was;
     failed = false;
     clearInterval(waiting);
     waiting = setInterval(() => {
-      const there = !service.isHome(location.pathname), film = there && service.film(), past = performance.now() - began;
+      const there = !service.isHome(location.pathname) && location.pathname !== before, film = there && service.film(), past = performance.now() - began;
       if (film?.paused && film.readyState > 2 && past > 1500) film.play().catch(() => {});
       const runs = film && !film.paused && film.readyState > 2 && was !== undefined && film.currentTime > was;
       was = film ? film.currentTime : undefined;
@@ -1233,6 +1266,7 @@ function vibecastScreen(service) {
       if (canSeek() && Math.abs(seeker.at() * 1000 - ms) > 250) seeker.to(ms / 1000);
       if (!!isPaused() !== paused) togglePlay();
     },
+    goOn,
     /** What is highlighted on this screen, to put it into a queue. */
     chosen() { const o = open && !busy && screen !== 'search' ? item() : null; return o?.url ? { url: new URL(o.url, location.href).href, title: o.title || '', image: o.image } : null; },
     describe: () => JSON.stringify({ open, covering, busy, late: late.classList.contains('in') ? late.innerText : '', screen, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },

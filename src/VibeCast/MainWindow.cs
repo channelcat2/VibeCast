@@ -1140,6 +1140,15 @@ public sealed class MainWindow : Window, IShell
         if (title is null && url is null && app.HasSimple && !Settings.IsSimple(app.Id) && Settings.LayoutHints.GetValueOrDefault(app.Id) < 3 && _hinted.Add(app.Id)) HintLayout(app);
     }
 
+    /// <summary>The app is in front already and can go from one film to another by itself, which is much quicker than its whole page. False when it can't.</summary>
+    internal async Task<bool> GoesOnTo(WebApp app, PartyItem item, string url)
+    {
+        if (_web.App != app || _atHome || _playback.Active || _playback.Ending || _plugin is not null || _home.Covering || !Settings.IsSimple(app.Id)) return false;
+        _escape.Close();
+        _keyboard.Close();
+        return await _web.GoOn(url, item.Title, item.Picture);
+    }
+
     private PluginApp? _plugin; // The app of a plugin that is open. Its pages lie on the pages of Plex, as many as _homeDepth.
 
     /// <summary>
@@ -1850,6 +1859,7 @@ public sealed class MainWindow : Window, IShell
         if (!Together.MayLeave()) return;
         if (_playback.Active || _starting) return;
         _starting = true;
+        Together.Picked(Together.Of(item), fromStart ? 0 : item.ViewOffset);
         _cut?.TrySetResult();
         while (_playback.Ending) await Task.Delay(15);
         if (_playback.Active || _closing) { _starting = false; return; }
@@ -1890,11 +1900,13 @@ public sealed class MainWindow : Window, IShell
     internal async Task<PlexItem?> FindForParty(string key) => key.StartsWith("server/", StringComparison.Ordinal)
         ? PartyPlaces.OnServer(key, PlexId) is { } id ? await Server.GetItemAsync(id) : null : await Server.FindForPartyAsync(key);
 
-    internal async Task PlayFor(PlexItem item, bool fromStart)
+    /// <param name="still">Whether that is still so, for the host may have chosen another one by now.</param>
+    internal async Task PlayFor(PlexItem item, bool fromStart, Func<bool> still)
     {
         if (_playback.Active) await _playback.Stop(false);
         if (_web.Active || _plugin is not null) GoHome();
         for (var i = 0; i < 100 && (_home.Moving || _home.Covering || _playback.Ending || _playback.Active) && !_closing; i++) await Task.Delay(50);
+        if (!still()) return;
         _escape.Close();
         Play(item, fromStart);
     }

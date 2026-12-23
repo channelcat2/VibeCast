@@ -727,13 +727,19 @@
 
   /** Opens a film's page, without loading the whole site again. */
   const watchUrl = (id, from, list) => `/watch?v=${id}${list ? `&list=${encodeURIComponent(list)}` : ''}${from ? `&t=${from}s` : ''}`;
-  function go(id, from, list) {
+  /** @param told The party knows of it already, or it comes from there. */
+  function go(id, from, list, told = false) {
+    if (!told) chosen({ id, title: goal?.id === id ? goal.title : '' }, from);
     const url = watchUrl(id, from, list), app = document.querySelector('ytd-app');
     if (app?.fire) app.fire('yt-navigate', { endpoint: {
       commandMetadata: { webCommandMetadata: { url, webPageType: 'WEB_PAGE_TYPE_WATCH', rootVe: 3832 } },
       watchEndpoint: { videoId: id, ...(list && { playlistId: list }), ...(from && { startTimeSeconds: from }) },
     } });
     else location.assign(url);
+  }
+  /** For a party: what was chosen here, before it runs, so that the others can open it at the same time. */
+  function chosen(v, from) {
+    if (v.id?.length === 11) send('chosen', { url: new URL(watchUrl(v.id), location.href).href, title: v.title || '', image: `https://i.ytimg.com/vi/${v.id}/hq720.jpg`, at: Math.round((from || 0) * 1000), seek: true });
   }
   /** After several films in a row, goes back to the page they started from. False when that is simply the page before. */
   function leave() {
@@ -789,20 +795,30 @@
     if (o.direct) window.__vibecastDirect = true;
     filmLoaded();
     goal = { url: location.pathname + location.search, image: o.image, tries: o.tries || 0 };
+    coverAll();
+  }
+  /** The picture of what is being opened, over everything. */
+  function coverAll() {
     if (!host.isConnected) document.documentElement.append(host);
-    host.showPopover();
+    if (!host.matches(':popover-open')) host.showPopover();
     document.documentElement.setAttribute('vibecast-over', '');
     open = busy = covering = true;
-    began = performance.now();
     all.classList.add('cover');
-    poster.src = o.image || '';
+    poster.src = goal.image || '';
     stage.classList.add('on');
     set(stage, 'transform', 'none');
     set(stage, 'borderRadius', '0px');
+    untilItFills();
+  }
+  /** Waits until the film runs and fills the window. Its picture then dissolves. */
+  function untilItFills() {
+    clearInterval(waiting);
+    began = performance.now();
     let was, fills = 0;
     waiting = setInterval(() => {
       if (!busy) { hide(); return; }
-      const film = document.querySelector('#movie_player video'), past = performance.now() - began, there = isFilm(location.pathname) && film?.readyState > 2;
+      const p0 = document.querySelector('#movie_player'), film = p0?.querySelector('video'), past = performance.now() - began;
+      const mine = !goal.id || new URLSearchParams(location.search).get('v') === goal.id && p0?.getVideoData?.()?.video_id === goal.id, there = isFilm(location.pathname) && mine && film?.readyState > 2;
       if (there && film.paused && past > 1500) film.play().catch(() => {});
       const runs = there && !film.paused && was !== undefined && film.currentTime > was;
       was = there ? film.currentTime : undefined;
@@ -813,6 +829,29 @@
       else if (runs && past > 6000) { window.__vibecast?.lay(); if (past > 8000) hide(); }
       else if (!runs) tooLate(past);
     }, 50);
+  }
+  /**
+   * The party goes on to another film: its picture comes at once, and the player that is there already loads it. Another one that is still on its way is
+   * given up. False when that is not possible now, and the film has to be opened with a page of its own.
+   */
+  function goOn({ url, image, title }) {
+    const at = new URL(url), id = at.searchParams.get('v'), from = parseInt(at.searchParams.get('t')) || 0;
+    if (!enabled || !id || hurry || returning || failed || !document.querySelector('ytd-app')?.fire || (busy && !goal)) return false;
+    rising?.();
+    clearInterval(waiting);
+    clearTimeout(timer);
+    sayLate();
+    stopPreview();
+    document.querySelector('#movie_player')?.pauseVideo?.();
+    all.classList.remove('away');
+    if (screen && open && !covering) saveList();
+    filmOpens();
+    opened = null;
+    goal = { id, title, url: watchUrl(id, from), image, tries: 0 };
+    coverAll();
+    go(id, from, null, true);
+    untilItFills();
+    return true;
   }
   /** Leaves a film that does not start for this screen, which shows itself again when its page is there. */
   function goHome() {
@@ -859,7 +898,8 @@
     const from = playing && !v.live ? Math.ceil(previewAt()) : startOf(v);
     saveList();
     filmOpens();
-    goal = { url: watchUrl(v.id, from, v.list), image: v.image, tries: 0 };
+    goal = { id: v.id, title: v.title, url: watchUrl(v.id, from, v.list), image: v.image, tries: 0 };
+    chosen(v, from); // Its page comes only later.
     stage.classList.add('on', 'ringed');
     stage.getBoundingClientRect(); // The zoom starts from the card, with its ring.
     stage.classList.add('moving');
@@ -873,7 +913,7 @@
       if (!busy) return;
       const now = later && playing ? Math.ceil(previewAt()) : from;
       goal.url = watchUrl(v.id, now, v.list);
-      go(v.id, now, v.list);
+      go(v.id, now, v.list, true);
     }, later)));
     // The preview goes on while the player loads. The film starts behind it, muted, and is brought onto the very same picture: with a jump when it is far off, and
     // then by running a little faster or slower. When both are in step and everything around the film has come to rest, one melts into the other.
@@ -1219,6 +1259,7 @@
     get covering() { return covering; },
     leave,
     shrink,
+    goOn,
     /** For words that were spoken. Says whether it is done, or will be once the first page is open. */
     search(words) {
       if (!enabled) return '';

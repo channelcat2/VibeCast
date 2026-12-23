@@ -44,6 +44,7 @@ public sealed partial class Together
         Wheel = new(window, what => _link.Say(new Live(Reaction.Kind) { Text = what }));
         (Panel, Card, Tab) = (new(window, this), new(window, this), new(window, this));
         _gameTick.Tick += (_, _) => ReportGame();
+        window.Web.Chosen += film => Picked(Of(film), film.Player.At);
         link.Changed += OnChanged;
         link.Heard += OnHeard;
         Panel.Closed += () => { _note.Reposition(); Welcome(); };
@@ -341,9 +342,39 @@ public sealed partial class Together
 
     // ---- In step ----
 
+    /// <summary>Something changed during a look.</summary>
+    private bool _again;
+    private (PartyItem Item, long At, long When)? _pick;
+    private bool _picking;
+
+    /// <summary>
+    /// Somebody chose a film here. When it is the host, the others open it at the same time, and not only once it runs here. Of several
+    /// chosen quickly after each other only the last one goes out while the one before is still on its way.
+    /// </summary>
+    internal async void Picked(PartyItem? item, long at)
+    {
+        if (item is null || !Host || !_clock.Known || _window.InGame || Party is not { Members.Count: > 1 } party) return;
+        if (party.Now?.Item is { } on && on.App == item.App && on.Key == item.Key && _pick is null) return;
+        var time = Environment.TickCount64;
+        Dev.Mark($"picked {item.Key}");
+        _watch.Chose(item.App, item.Key, _clock.At(time));
+        _pick = (item, at, time);
+        if (_picking) return;
+        _picking = true;
+        try
+        {
+            while (_pick is { } next)
+            {
+                _pick = null;
+                await Try(new(PartyDo.Play, Item: next.Item, At: next.At + Environment.TickCount64 - next.When));
+            }
+        }
+        finally { _picking = false; }
+    }
+
     private async Task Look()
     {
-        if (_looking) return;
+        if (_looking) { _again = true; return; }
         _looking = true;
         try
         {
@@ -382,7 +413,7 @@ public sealed partial class Together
                     _wanted = false;
                     _failed = null;
                     Mirror(); // Opening it can take a while.
-                    await Opens(() => Open(now.Item, step.At));
+                    _ = Opens(() => Open(now.Item, step.At)); // The host may choose another one meanwhile.
                     break;
                 case PartyMove.Pause or PartyMove.Play:
                     if (!Host && !party.Open && here.Player.Paused != now.Paused && now == _steady && Environment.TickCount64 - _toldHost > 30_000)
@@ -398,7 +429,11 @@ public sealed partial class Together
             _steady = now;
             Mirror();
         }
-        finally { _looking = false; }
+        finally
+        {
+            _looking = false;
+            if (_again) { _again = false; _ = Look(); }
+        }
     }
 
     /// <summary>The last look saw this on already, so a player that is paused now was paused here.</summary>
@@ -547,6 +582,7 @@ public sealed partial class Together
 
     private async Task Open(PartyItem item, long at)
     {
+        Dev.Mark($"opens {item.Key}");
         if (item.App == PartyPlaces.Plex)
         {
             PlexItem? found = null;
@@ -558,7 +594,7 @@ public sealed partial class Together
                 catch (Exception e) when (Errors.IsNetwork(e)) { (why, short_) = ("Plex isn't responding.", "Their Plex server isn't responding."); }
             if (Party?.Now?.Item.Id != item.Id) return; // Something else is on by now.
             if (found is null) { _failed = (item.Id, short_); _watch.Skip(); Tell(null, $"Can't open {item.Title}", why); return; }
-            await _window.PlayFor(found, at < 60_000);
+            await _window.PlayFor(found, at < 60_000, () => Party?.Now?.Item.Id == item.Id);
             return;
         }
         if (WebApp.All.FirstOrDefault(a => a.Id == item.App) is not { } app || PartyPlaces.Address(item.App, item.Key) is not { } url)
@@ -568,6 +604,8 @@ public sealed partial class Together
             Tell(null, $"Can't open {item.Title}", "This VibeCast may need an update for it.");
             return;
         }
+        if (await _window.GoesOnTo(app, item, Address(item, at) ?? url)) return;
+        if (Party?.Now?.Item.Id != item.Id) return;
         if (item.App is "youtube" or "netflix") _window.SwitchTo(app, new WebPlace(item.App, item.Key, item.Title, "", item.Picture, at > 10_000 ? at / 1000.0 : 0, 0, 0));
         else _window.SwitchTo(app, null, url);
     }
