@@ -44,6 +44,9 @@ public sealed partial class Together
         Wheel = new(window, what => _link.Say(new Live(Reaction.Kind) { Text = what }));
         (Panel, Card, Tab) = (new(window, this), new(window, this), new(window, this));
         _gameTick.Tick += (_, _) => ReportGame();
+        window.Web.Shrunk += OnShrunk;
+        window.Web.SmallGone += () => { Corner.Release(); _ = Look(); };
+        window.Web.SmallChosen += Return;
         window.Web.Chosen += film => Picked(Of(film), film.Player.At);
         link.Changed += OnChanged;
         link.Heard += OnHeard;
@@ -403,7 +406,7 @@ public sealed partial class Together
             }
             else if (here.App is null) _noName = false;
             if (party.Now is not { } now) { Corner.Close(); return; }
-            await Small(party, now, here, clock);
+            await Small(party, now, here, clock, step.Do == PartyMove.Open);
             Corner.Refresh();
             switch (step.Do)
             {
@@ -447,16 +450,36 @@ public sealed partial class Together
     private bool _noCorner;
 
     /// <summary>The person here goes to another page or app. The party's film goes on small.</summary>
-    internal void Browse() { if (With) { _watch.Leave(); _ = Look(); } }
+    internal async Task Browse()
+    {
+        if (!With) return;
+        if (MayShrink && _window.Web.Active && await _window.Web.Shrink()) return;
+        _watch.Leave();
+        _ = Look();
+    }
 
-    private async Task Small(Party party, PartyPlay now, Seen here, long clock)
+    /// <summary>The film here is the party's, and goes on in the corner when it is left.</summary>
+    private bool MayShrink => _watch.With && !_noCorner && !_window.InGame && Party?.Now is not null;
+
+    /// <summary>A film went into the corner by itself, and plays on there.</summary>
+    private void OnShrunk()
+    {
+        if (Party?.Now is not { } now || now.Item.App != _window.Web.SmallApp?.Id || !_watch.With && !_watch.Browsing) { _window.Web.EndSmall(); return; }
+        _watch.Leave();
+        _small = new();
+        Corner.Adopt(now.Item);
+        _ = Look();
+    }
+
+    private async Task Small(Party party, PartyPlay now, Seen here, long clock, bool opens)
     {
         if (_watch.With) _noCorner = false;
-        if (!_watch.Browsing || _noCorner || _window.InGame) { Corner.Close(); return; }
+        if (!_watch.Browsing || _noCorner || _window.InGame) { if (!opens || !Corner.Lent || Corner.Item?.Id != now.Item.Id) Corner.Close(); return; }
         Corner.Silent = here.App is not null && !here.Player.Paused; // Two films at once can't be listened to.
         if (Corner.Item?.Id != now.Item.Id)
         {
             _small = new();
+            if (await Corner.GoOn(now.Item, now.Where(clock))) return;
             if (now.Item.App != PartyPlaces.Plex) await _window.Web.Forget(now.Item.App); // Some services let nobody watch in two places.
             _ = Corner.Open(now.Item, now.Where(clock));
             return;
@@ -567,7 +590,7 @@ public sealed partial class Together
         _film = null;
         if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.IsOpen }, play.Time.Length);
         if (_window.Playback.Ending || _window.Web.App is null) return default;
-        _film = await _window.Web.FilmNow();
+        _film = await _window.Web.FilmNow(false, MayShrink ? Corner.Spot : System.Windows.Rect.Empty);
         if (_film is not { } f) return default;
         return new(f.App, f.Key, f.Player with { Ready = !f.Fixed, Busy = f.Player.Busy || _window.Voice.IsOpen }, f.Length, f.Ended);
     }
@@ -583,6 +606,7 @@ public sealed partial class Together
     private async Task Open(PartyItem item, long at)
     {
         Dev.Mark($"opens {item.Key}");
+        if (Corner.Lent && Corner.Item?.Id == item.Id) { if (await _window.GrowSmall()) Corner.Release(); return; }
         if (item.App == PartyPlaces.Plex)
         {
             PlexItem? found = null;

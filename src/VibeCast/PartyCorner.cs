@@ -27,6 +27,8 @@ public sealed class PartyCorner
     private MediaPlayer? _player;
     private string? _key;
     private bool _started, _loading, _silent, _ended;
+    /// <summary>The page the film was on shows it, for it went on from there without a break.</summary>
+    private bool _lent;
     private long _length;
     private int _run;
 
@@ -56,6 +58,44 @@ public sealed class PartyCorner
             var round = 2;
             _ = DwmSetWindowAttribute(h, 33, ref round, 4); // Windows 10 knows no round corners, and leaves them.
         };
+    }
+
+    /// <summary>The film that was on here is the one in the corner, with the same player.</summary>
+    internal bool Lent => _lent;
+    /// <summary>Where the film goes, in parts of the window.</summary>
+    internal Rect Spot
+    {
+        get
+        {
+            var (s, view, all) = (_window.UiScale, _window.Frame, _window.ViewSize);
+            return new((view.Right - (Wide + Edge) * s) / all.Width, (view.Bottom - (Tall + Edge) * s) / all.Height, Wide * s / all.Width, High * s / all.Height);
+        }
+    }
+
+    /// <summary>Takes over the film that has just gone into the corner by itself.</summary>
+    internal void Adopt(PartyItem item)
+    {
+        Clear();
+        (Item, _lent, _started) = (item, true, true);
+        Reposition();
+        Silence();
+    }
+
+    /// <summary>The film has gone back to the whole window, with its player.</summary>
+    internal void Release()
+    {
+        _lent = false;
+        Close();
+    }
+
+    /// <summary>The page in the corner goes on to the party's next one. False when it has to be opened anew.</summary>
+    internal async Task<bool> GoOn(PartyItem item, long at)
+    {
+        if (!_lent || Item?.App != item.App || Together.Address(item, at) is not { } url) return false;
+        Item = item;
+        if (!await _window.Web.SmallGoOn(url)) return false;
+        Refresh();
+        return true;
     }
 
     /// <summary>Opens the party's film at this place.</summary>
@@ -121,13 +161,14 @@ public sealed class PartyCorner
         if (Item is not { } item) return default;
         if (_player is { } p)
             return new(PartyPlaces.Plex, _key, new(_started, p.State == VLCState.Paused, Math.Max(0, p.Time), _loading && p.State != VLCState.Paused), p.Length > 0 ? p.Length : _length, _ended);
-        if (_web is null || await _web.FilmNow() is not { } f || Item != item) return default;
-        if (!_started) { _started = true; _web.Silence(_silent); }
+        if ((_lent ? await _window.Web.SmallNow() : _web is { } w ? await w.FilmNow() : null) is not { } f || Item != item) return default;
+        if (!_started) { _started = true; _web?.Silence(_silent); }
         return new(f.App, f.Key, f.Player with { Ready = !f.Fixed }, f.Length, f.Ended);
     }
 
     internal void Put(bool paused, long at)
     {
+        if (_lent) _window.Web.PutSmall(paused, at);
         _web?.Put(paused, at);
         if (_player is not { } p || !_started) return;
         if (Math.Abs(p.Time - at) > 300) p.Time = at;
@@ -135,7 +176,7 @@ public sealed class PartyCorner
     }
 
     /// <summary>Somebody came or went, or the page behind it is another.</summary>
-    internal void Refresh() { if (Item is { } i && _own.IsVisible) _frame.Fill(i.Title); }
+    internal void Refresh() { if (Item is { } i && (_lent || _own.IsVisible)) { _frame.Fill(i.Title); if (_lent) _window.Web.RaiseSmall(); } }
 
     /// <summary>Whether something in front has the sound.</summary>
     internal bool Silent { get => _silent; set { if (_silent == value) return; _silent = value; Silence(); } }
@@ -143,6 +184,7 @@ public sealed class PartyCorner
     private int _track = -1;
     private void Silence()
     {
+        if (_lent) _window.Web.SilenceSmall(_silent);
         _web?.Silence(_silent);
         if (_player is not { } p || !_started) return;
         // Dolby goes to the receiver as it is, where no volume counts, so the track itself is taken away.
@@ -156,9 +198,13 @@ public sealed class PartyCorner
         if (_window.WindowState == WindowState.Minimized) { _own.Hide(); _frame.Hide(); return; }
         var (s, view) = (_window.UiScale, _window.Frame);
         var at = _window.PointAt(view.Right - (Wide + Edge) * s, view.Bottom - (Tall + Edge) * s);
-        (_own.Left, _own.Top, _own.Width, _own.Height) = (at.X, at.Y, Wide * s, High * s);
-        _own.Owner ??= _window;
-        if (!_own.IsVisible) _own.Show();
+        if (_lent) { _own.Hide(); _window.Web.PlaceSmall(Spot); }
+        else
+        {
+            (_own.Left, _own.Top, _own.Width, _own.Height) = (at.X, at.Y, Wide * s, High * s);
+            _own.Owner ??= _window;
+            if (!_own.IsVisible) _own.Show();
+        }
         _frame.Fill(Item!.Title);
         _frame.ShowAt(at, Wide * s, Tall * s, s);
     }
@@ -166,6 +212,8 @@ public sealed class PartyCorner
     private void Clear()
     {
         _run++;
+        if (_lent) _window.Web.EndSmall();
+        _lent = false;
         (Item, _key, _started, _loading, _ended, _length, _track) = (null, null, false, false, false, 0, -1);
         var (web, video, player) = (_web, _video, _player);
         (_web, _video, _player) = (null, null, null);
@@ -191,7 +239,7 @@ public sealed class PartyCorner
     }
 
     /// <summary>It plays a film that only a protected player shows, which must not be ended with that of another page.</summary>
-    internal bool Protected => _web is not null && Item?.App != "youtube";
+    internal bool Protected => (_web is not null || _lent) && Item?.App != "youtube";
 
     public void Close()
     {
@@ -199,6 +247,7 @@ public sealed class PartyCorner
         Clear();
         _own.Hide();
         _frame.Hide();
+        _window.CornerClosed();
     }
 
     /// <summary>VibeCast is closing.</summary>
@@ -213,7 +262,7 @@ public sealed class PartyCorner
         if (web is not null) await End(web);
     }
 
-    internal string Describe() => $"corner open={IsOpen} {Item?.App} started={_started} silent={_silent} at={_player?.Time} said={(_in.Children.Contains(_said) ? _said.Text : "")}";
+    internal string Describe() => $"corner open={IsOpen} {(_lent ? "lent " : "")}{Item?.App} started={_started} silent={_silent} at={_player?.Time} said={(_in.Children.Contains(_said) ? _said.Text : "")}";
 
     [DllImport("dwmapi")] private static extern int DwmSetWindowAttribute(nint window, int what, ref int value, int size);
     [DllImport("user32")] private static extern bool EnableWindow(nint window, bool on);

@@ -1048,13 +1048,14 @@ public sealed class MainWindow : Window, IShell
         _changes.Close();
         _welcome?.Close(true);
         _keyboard.Close();
-        if (app != _web.App || _playback.Active) Together.Browse();
         if (app == _web.App && url is null && title is null && _plugin is null && (!_atHome || _playback.Active))
         {
             if (_playback.Active) _playback.SetPaused(false);
             return;
         }
         var turn = ++_turn;
+        if (app != _web.App || _playback.Active) await Together.Browse();
+        if (_closing || turn != _turn) return;
         await _playback.Stop(!_atHome);
         if (_closing || turn != _turn) return;
         var fromHome = _atHome;
@@ -1083,10 +1084,10 @@ public sealed class MainWindow : Window, IShell
             TakeKeys(); // Back must work while it loads.
         }
         // The screen and the sound switch over while the card grows.
-        if (!app.HasHdr) _ = Hdr.Off();
+        if (!app.HasHdr) ScreenBack();
         else if (Settings.StreamingHdr) TurnHdrOn();
         var sound = Task.CompletedTask;
-        if (!app.HasAtmos || !Settings.StreamingAtmos) _ = Atmos.Off();
+        if (!app.HasAtmos || !Settings.StreamingAtmos) SoundBack();
         else if (SpatialSound.Output() is { } output) sound = Task.WhenAny(Atmos.On(output), Task.Delay(2500));
         // Starting a browser keeps this thread busy, which would make the movement stutter. One that is there, or was started ahead, only has to wake up.
         if (cover && !_web.StartsQuickly(app)) await moved;
@@ -1132,6 +1133,48 @@ public sealed class MainWindow : Window, IShell
         }
         _home.Hide();
         if (!_escape.IsOpen) _web.FocusPage();
+    }
+
+    // The screen and the sound switch with a moment of black and silence, which a film that goes on in the corner is spared.
+    private bool _screenWaits, _soundWaits;
+    private void ScreenBack() { if (Together.Corner.Lent) _screenWaits = true; else _ = Hdr.Off(); }
+    private void SoundBack() { if (Together.Corner.Lent) _soundWaits = true; else _ = Atmos.Off(); }
+    /// <summary>No film is in the corner any more.</summary>
+    internal void CornerClosed()
+    {
+        var (screen, sound) = (_screenWaits, _soundWaits);
+        (_screenWaits, _soundWaits) = (false, false);
+        if (_closing || _playback.Active || _web.App is not null) return; // What is in front has set them for itself.
+        if (screen) _ = Hdr.Off();
+        if (sound) _ = Atmos.Off();
+    }
+
+    /// <summary>The film in the corner takes the whole window again, over whatever is here. False when it is gone.</summary>
+    internal async Task<bool> GrowSmall()
+    {
+        if (!_web.HasSmall) return false;
+        _backToPage = false;
+        _escape.Close();
+        Together.Panel.Close();
+        _notice.Close();
+        _changes.Close();
+        _welcome?.Close(true);
+        _keyboard.Close();
+        if (_web.SmallInPage) { _web.Grow(); return true; }
+        var turn = ++_turn;
+        await _playback.Stop(!_atHome);
+        if (_closing || turn != _turn || !_web.HasSmall) return false;
+        _atHome = false;
+        LeavePlugin();
+        (_screenWaits, _soundWaits) = (false, false);
+        Preview.Stop();
+        _web.Grow();
+        await Task.Delay(50); // It is in front now. What is behind it can go.
+        if (_closing || turn != _turn) return true;
+        _ui.Visibility = Visibility.Collapsed;
+        _home.Hide();
+        if (!_escape.IsOpen) _web.FocusPage();
+        return true;
     }
 
     /// <summary>The app is in front already and can go from one film to another by itself, which is much quicker than its whole page. False when it can't.</summary>
@@ -1272,8 +1315,9 @@ public sealed class MainWindow : Window, IShell
         Together.Panel.Close();
         _keyboard.Close();
         if (_atHome && !_playback.Active || !Together.MayLeave()) return;
-        Together.Browse();
         var turn = ++_turn;
+        await Together.Browse();
+        if (_closing || turn != _turn) return;
         await _playback.Stop(!_atHome);
         if (_closing || turn != _turn || _atHome) return; // A film started from the home page has already gone back to it.
         _atHome = true;
@@ -1281,8 +1325,8 @@ public sealed class MainWindow : Window, IShell
         _homeDepth = 0;
         Sounds.Play(Cue.Home);
         _web.Leave();
-        _ = Hdr.Off();
-        _ = Atmos.Off();
+        ScreenBack();
+        SoundBack();
         Keyboard.Focus(this);
         Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
@@ -1316,8 +1360,8 @@ public sealed class MainWindow : Window, IShell
     {
         _keyboard.Close();
         _web.Leave();
-        _ = Hdr.Off();
-        _ = Atmos.Off();
+        ScreenBack();
+        SoundBack();
         _ui.Visibility = Visibility.Visible;
         Keyboard.Focus(this);
         if (_stack.Count > 0) _stack.Peek().OnShown();

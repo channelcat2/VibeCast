@@ -187,6 +187,12 @@ function vibecastScreen(service) {
   const store = 'vibecast-tv';
   let saved = {};
   try { saved = JSON.parse(sessionStorage.getItem(store)) || {}; } catch { /* Starts fresh. */ }
+  // The film of this page went on in the corner, with its browser. The one that comes after it begins where that was.
+  try {
+    const left = JSON.parse(localStorage.getItem(store + '-left'));
+    if (left && !sessionStorage.getItem(store) && Date.now() - left.when < 15000) saved = left.saved;
+    if (left) localStorage.removeItem(store + '-left');
+  } catch { /* Starts at home. */ }
   let rows = [], at = 0, top = 0, zone = 'rows', screen = '', arg = null, railAt = 0, trail = [];
   let arrived = false; // From a film to a card in the middle of its page, and not moved since. Back then leaves that page at once.
   let open = false, busy = false, covering = false, mouse = false;
@@ -722,6 +728,61 @@ function vibecastScreen(service) {
   // What the page below starts by itself stays quiet while this screen covers it.
   addEventListener('playing', e => { if (open && !busy && e.target.tagName === 'VIDEO') { if (e.target === service.banner?.film()) bannerCheck(); else e.target.pause(); } }, true);
 
+  // ---- Small, while a party watches it ----
+
+  // Where the small picture of the party belongs, in parts of the window, as VibeCast says it again and again while the film may go there.
+  let corner = null, tiny = null;
+  const smallMs = 450, lone = new CSSStyleSheet();
+  lone.replaceSync(`html[vibecast-small], html[vibecast-small] body { background: #0b0d10 !important } html[vibecast-small] body * { visibility: hidden !important }
+    html[vibecast-small] ::backdrop { background: #0b0d10 !important }
+    html[vibecast-small] video[vibecast-small] { visibility: visible !important; transform-origin: 0 0 !important; will-change: transform; transition: transform ${smallMs}ms cubic-bezier(.3, .7, .1, 1) !important; transform: var(--vibecast-small) !important }`);
+  /** Moves the film into the corner, from wherever its player has it. */
+  function toPlace() {
+    const { r, shift } = tiny, w = innerWidth, h = innerHeight, cw = corner.w * w, ch = corner.h * h, s = Math.min(cw / r.width, ch / r.height);
+    document.documentElement.style.setProperty('--vibecast-small', `translate(${corner.x * w + (cw - r.width * s) / 2 - r.x + shift.x}px, ${corner.y * h + (ch - r.height * s) / 2 - r.y + shift.y}px) scale(${s * shift.s})`);
+  }
+  /** The film goes into the corner and plays on there, with nothing around it. VibeCast then shows only that part of the page. False when it can't. */
+  function toCorner() {
+    const v = service.film();
+    if (tiny) return true;
+    if (busy || isOver() || !corner || Date.now() - corner.when > 4000 || !(v?.readyState > 1) || v.getRootNode() !== document || service.isHome(location.pathname)) return false;
+    leaveFilm();
+    rising?.();
+    document.documentElement.removeAttribute('vibecast-side');
+    if (!document.adoptedStyleSheets.includes(lone)) document.adoptedStyleSheets.push(lone);
+    const m = new DOMMatrix(getComputedStyle(v).transform), r = v.getBoundingClientRect();
+    if (r.width * r.height < innerWidth * innerHeight * .5) return false;
+    tiny = { v, r: { x: r.x, y: r.y, width: r.width, height: r.height }, shift: { x: m.e, y: m.f, s: m.a || 1 }, is: 'in' };
+    v.setAttribute('vibecast-small', '');
+    document.documentElement.style.setProperty('--vibecast-small', getComputedStyle(v).transform);
+    document.documentElement.setAttribute('vibecast-small', '');
+    v.getBoundingClientRect();
+    toPlace();
+    const mine = tiny;
+    setTimeout(() => {
+      if (tiny !== mine || mine.is !== 'in') return;
+      mine.is = 'on';
+      try { if (!window.__vibecastDirect) localStorage.setItem(store + '-left', JSON.stringify({ when: Date.now(), saved: { ...saved, opening: null } })); } catch { /* The next one starts at home. */ }
+      send('small', { alone: true });
+    }, smallMs + 20);
+    return true;
+  }
+  function unSmall() {
+    tiny.v.removeAttribute('vibecast-small');
+    tiny = null;
+    document.documentElement.removeAttribute('vibecast-small');
+  }
+  /** Back from the corner to the whole window. */
+  function grow() {
+    if (!tiny) return false;
+    tiny.is = 'out';
+    const { shift } = tiny, mine = tiny;
+    document.documentElement.style.setProperty('--vibecast-small', `translate(${shift.x}px, ${shift.y}px) scale(${shift.s})`);
+    setTimeout(() => { if (tiny === mine) unSmall(); }, smallMs + 20);
+    return true;
+  }
+  function dropSmall() { if (tiny) { tiny.v.pause(); unSmall(); send('small', { gone: true }); } }
+
   // ---- Buttons and mouse while browsing ----
 
   /** Goes one step back within this screen. False when there is nowhere left. */
@@ -731,6 +792,7 @@ function vibecastScreen(service) {
       if (!returning) goHome();
       return true;
     }
+    if (tiny) return true;
     if (covering) { hide(); return false; }
     if (busy) return true;
     if (zone === 'rail' && account.inside) { account.inside = false; railAt = 0; }
@@ -746,6 +808,7 @@ function vibecastScreen(service) {
   function toRail() { zone = 'rail'; const list = shown(), find = id => list.findIndex(m => m.id === id); railAt = find(trail[0]?.screen || screen); if (railAt < 0) railAt = find('home'); }
 
   function key(k) {
+    if (tiny) return;
     if (failed && k === 'Enter') { again(); return; }
     if (busy) return;
     all.classList.add('still');
@@ -777,7 +840,7 @@ function vibecastScreen(service) {
   }
 
   const arrows = /^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Enter)$/, goBack = /^(Backspace|BrowserBack|GoBack)$/;
-  const isOver = () => open || covering;
+  const isOver = () => open || covering || !!tiny;
   // This script is added before the one for other pages, so it sees each button first.
   addEventListener('keydown', e => {
     if (!isOver()) { if (watchKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
@@ -1258,7 +1321,10 @@ function vibecastScreen(service) {
       return 'home';
     },
     /** For watching together: the film that is on and where it is, in milliseconds, or null without one. */
-    now() {
+    /** @param inCorner The one in the corner is meant. @param to Where the corner is, or null when the film should not go there. */
+    now(inCorner = false, to) {
+      if (to !== undefined) { corner = to && { ...to, when: Date.now() }; if (corner && tiny && tiny.is !== 'out') toPlace(); }
+      if ((!!tiny && tiny.is !== 'out') !== inCorner) return null;
       const v = service.film();
       if (!v || open || service.isHome(location.pathname)) return null;
       const length = timeline?.length();
@@ -1270,6 +1336,12 @@ function vibecastScreen(service) {
       if (!!isPaused() !== paused) togglePlay();
     },
     goOn,
+    get small() { return !!tiny; },
+    toCorner,
+    grow,
+    dropSmall,
+    alone() { },
+    shrink: toCorner,
     /** What is highlighted on this screen, to put it into a queue. */
     chosen() { const o = open && !busy && screen !== 'search' ? item() : null; return o?.url ? { url: new URL(o.url, location.href).href, title: o.title || '', image: o.image } : null; },
     describe: () => JSON.stringify({ open, covering, busy, site, late: late.classList.contains('in') ? late.innerText : '', screen, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },

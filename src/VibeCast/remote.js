@@ -63,7 +63,7 @@
   const covered = () => !!full() && (full() !== document.documentElement || area(playerBox()) > innerWidth * innerHeight * 0.9);
   function fill() {
     const e = playerBox();
-    if (!e || covered() || !watchPage()) return;
+    if (!e || covered() || !watchPage() || window.__vibecastTv?.small) return;
     filled = e;
     e.dataset.vibecastStyle ??= e.getAttribute('style') || '';
     e.setAttribute('popover', 'manual');
@@ -540,13 +540,14 @@
   const idOf = () => location.pathname + (new URLSearchParams(location.search).get('v') || '');
   /** A page that is still starting ignores its own button, so this asks again, and in the end fills the window without it. */
   function askFull(id, tries = 3) {
-    if (covered() || idOf() !== id) return;
+    if (covered() || idOf() !== id || window.__vibecastTv?.small) return;
     if (!tries || full()) { fill(); return; }
     send('fullscreen');
     setTimeout(askFull, 500, id, tries - 1);
   }
   function check() {
     const id = idOf();
+    if (window.__vibecastTv?.small) return;
     if (filled && !watchPage()) unfill();
     if (asked === id || !watchPage()) return;
     const v = mainVideo();
