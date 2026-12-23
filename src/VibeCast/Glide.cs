@@ -32,10 +32,14 @@ public sealed unsafe class Glide : IDisposable
     private Glide(nint hwnd, Size size) => (_hwnd, _size) = (hwnd, size);
 
     /// <summary>Takes over how a child window is shown. Null when Windows cannot do this: then show and hide the window as it is.</summary>
-    public static Glide? Take(nint main, nint child, Look at)
+    public static Glide? Take(nint main, nint child, Look at) => GetClientRect(child, out var r) && r.R > 0 && r.B > 0 ? Take(main, child, 0, new(r.R, r.B), at) : null;
+
+    /// <summary>Shows a still picture over everything in the main window, to move it in the same way. It has to stay until this is disposed.</summary>
+    internal static Glide? Of(nint main, Still still, Look at) => Take(main, 0, still.Content, new(still.Width, still.Height), at);
+
+    private static Glide? Take(nint main, nint child, nint content, Size size, Look at)
     {
-        if (!GetClientRect(child, out var r) || r.R <= 0 || r.B <= 0) return null;
-        var g = new Glide(child, new Size(r.R, r.B));
+        var g = new Glide(child, size);
         try
         {
             if (_device == 0)
@@ -43,16 +47,19 @@ public sealed unsafe class Glide : IDisposable
                 var id = new Guid("C37EA93A-E7AA-450D-B16F-9746CB0407F3"); // IDCompositionDevice
                 Check(DCompositionCreateDevice(0, in id, out _device));
             }
-            Offer(child);
+            if (child != 0) Offer(child);
             nint p;
             Check(((delegate* unmanaged<nint, nint, int, nint*, int>)At(_device, 6))(_device, main, 1, &p)); g._target = p;
             Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 7))(_device, &p)); g._frame = p;
             Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 7))(_device, &p)); g._picture = p;
-            Check(((delegate* unmanaged<nint, nint, nint*, int>)At(_device, 11))(_device, child, &p)); g._surface = p;
+            if (child != 0)
+            {
+                Check(((delegate* unmanaged<nint, nint, nint*, int>)At(_device, 11))(_device, child, &p)); g._surface = p;
+            }
             Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 23))(_device, &p)); g._effect = p;
             Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 24))(_device, &p)); g._clip = p;
             Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 13))(_device, &p)); g._scale = p;
-            Set(g._picture, 15, g._surface);
+            Set(g._picture, 15, child != 0 ? g._surface : content);
             Set(g._picture, 7, g._scale);
             Set(g._picture, 11, 1); // Smooth when scaled.
             Set(g._frame, 10, g._effect);
@@ -60,7 +67,7 @@ public sealed unsafe class Glide : IDisposable
             Check(((delegate* unmanaged<nint, nint, int, nint, int>)At(g._frame, 16))(g._frame, g._picture, 1, 0));
             Set(g._target, 3, g._frame);
             g.Move(at, at, 0);
-            Cloak(child, true);
+            if (child != 0) Cloak(child, true);
             return g;
         }
         catch (Exception e) when (e is COMException or DllNotFoundException or EntryPointNotFoundException)
@@ -172,7 +179,7 @@ public sealed unsafe class Glide : IDisposable
     /// <summary>Gives the window back. It shows itself again unless it has been hidden in the meantime.</summary>
     public void Dispose()
     {
-        Cloak(_hwnd, false);
+        if (_hwnd != 0) Cloak(_hwnd, false);
         if (_target != 0)
         {
             ((delegate* unmanaged<nint, nint, int>)At(_target, 3))(_target, 0);
@@ -180,7 +187,7 @@ public sealed unsafe class Glide : IDisposable
         }
         foreach (var p in new[] { _target, _frame, _picture, _surface, _effect, _clip, _scale, _over }) if (p != 0) Marshal.Release(p);
         _target = _frame = _picture = _surface = _effect = _clip = _scale = _over = 0;
-        SetWindowLongPtrW(_hwnd, -20, GetWindowLongPtrW(_hwnd, -20) & ~Layered);
+        if (_hwnd != 0) SetWindowLongPtrW(_hwnd, -20, GetWindowLongPtrW(_hwnd, -20) & ~Layered);
     }
 
     private const nint Layered = 0x80000;
