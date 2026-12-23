@@ -7,6 +7,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Plex: the mouse wheel over the tabs changes pages too, and so do LT and RT on a controller
 - Plex: libraries show twice as many posters, with the picture, ratings and description of the selected title at the right
 - Plex: Settings, Party and profiles are in the menu now, behind the ☰ button. An invitation still shows at the top
+- Home page: Settings and Party are in the menu now. An invitation shows at the top until you answer it
 - Plex: each tab stays where you left it when you go to another
 
 ## 0.1.141

@@ -730,15 +730,19 @@ public sealed partial class Launcher : Grid
 
     internal const string Magnifier = "M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4M15.3 15.3L20 20";
 
-    private void BuildChips()
+    /// <summary>Search and the menu, which has everything else. An invitation stands beside them until it is answered.</summary>
+    internal void BuildChips()
     {
         static string Of(Chip c) => c.Tag as string ?? c.Label;
         var at = _topChips.Children.Count > 0 ? Of((Chip)_topChips.Children[_topChips.Index]) : null;
         _topChips.Clear();
-        if (_shell.Link.Joined && _shell.Together is { } together) together.Chip(_topChips);
         _topChips.Add("Search", () => _shell.Open(new SearchScreen(_shell, true)), 22).Icon(Magnifier);
-        _topChips.Add("Settings", OpenSettings, 22).Icon(MenuIcons.Settings);
-        _topChips.Add("Menu", _shell.OpenMenu, 22).Icon("M4 6.5H20M4 12H20M4 17.5H20");
+        var menu = _topChips.Add("Menu", _shell.OpenMenu, 22).Icon("M4 6.5H20M4 12H20M4 17.5H20");
+        if (_shell.Together is { } together)
+        {
+            menu.Dot = together.HasNews;
+            if (together.Invited is { } call) together.Invitation(_topChips, call).Tag = "party";
+        }
         if (_update is not null) _topChips.Add("Update now", _update, 22).Icon(MenuIcons.Update).Current = true;
         foreach (Chip c in _topChips.Children) (c.Rest, c.CornerRadius) = (Glassy, new CornerRadius(14));
         _topChips.Focus(Math.Max(0, _topChips.Children.Cast<Chip>().ToList().FindIndex(c => Of(c) == at)));

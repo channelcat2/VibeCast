@@ -813,29 +813,16 @@ public sealed partial class Together
         Panel.Fill();
     }
 
-    /// <summary>What leads to the party at the top of a page: the faces of those in it, only one's own without others, or who asks to come along.</summary>
-    internal Chip Chip(ChipRow row)
-    {
-        var (party, call) = (Party, Calls.FirstOrDefault());
-        var asked = party is null && call is not null;
-        var chip = row.Add(!There ? _link.Online && _link.Me is null ? "Choose profile" : _link.State is null ? "Party" : "Party (offline)" : asked ? $"{Name(call!.From)} invites you" : party is { Members.Count: > 1 } ? $"Party of {party.Members.Count}" : "Party", There ? Press : _window.OpenParty, 22);
-        chip.Tag = "party";
-        if (asked && Who(call!.From) is { } who) { chip.Show(PartyLook.Circle([who], 34)); chip.Current = true; }
-        else if (party is not null) chip.Show(PartyLook.Circle(Crowd(), 34, 4));
-        else if (_link.Me is { } me) chip.Show(PartyLook.Circle([me], 34));
-        else chip.Icon(MenuIcons.People);
-        chip.CornerRadius = new System.Windows.CornerRadius(14);
-        return chip;
-    }
-
     /// <summary>Somebody waits for an answer, or wrote something that was not read yet.</summary>
-    internal bool HasNews => There && (_unread.Values.Sum() > 0 || Party is null && Calls.Count > 0);
+    internal bool HasNews => There && (_unread.Values.Sum() > 0 || Invited is not null);
+    /// <summary>The invitation to answer. None while this one is in a party already.</summary>
+    internal PartyCall? Invited => Party is null ? Calls.FirstOrDefault() : null;
     internal string JoinLabel(PartyCall call) => $"Join {Name(call.From)}'s party";
 
     /// <summary>An invitation, for the end of a row of tabs.</summary>
-    internal Chip Invitation(ChipRow row, PartyCall call, Action open)
+    internal Chip Invitation(ChipRow row, PartyCall call)
     {
-        var chip = row.Add($"{Name(call.From)} invites you", open, 22);
+        var chip = row.Add($"{Name(call.From)} invites you", () => _window.OpenInvitation(call), 22);
         if (Who(call.From) is { } who) chip.Show(PartyLook.Circle([who], 34));
         (chip.Current, chip.CornerRadius) = (true, new System.Windows.CornerRadius(14));
         return chip;

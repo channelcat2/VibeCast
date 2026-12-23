@@ -198,7 +198,7 @@ public sealed class MainWindow : Window, IShell
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
         Together = new Together(this, Link, _shelf);
-        Together.Changed += TellParty;
+        Together.Changed += () => { TellParty(); _home.BuildChips(); };
         Together.Panel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
         Together.Quick.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
         Together.Talk.Closed += () => { if (_web.Active && !_home.Covering) _web.FocusPage(); };
@@ -571,7 +571,7 @@ public sealed class MainWindow : Window, IShell
         foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
         var plex = !_atHome && _plugin is null && _tabs.Count > 0 && _connected;
-        if (plex && Link.Joined && !Together.There) yield return new(Link.Online && Link.Me is null ? "Choose profile" : "Party (offline)", OpenParty, Then.Leave) { Icon = MenuIcons.People, Help = "Watch together with others on your server." };
+        if ((plex || _atHome) && Link.Joined && !Together.There) yield return new(Link.Online && Link.Me is null ? "Choose profile" : "Party (offline)", OpenParty, Then.Leave) { Icon = MenuIcons.People, Help = "Watch together with others on your server." };
         if (plex && _people.Count > 1) yield return new("Switch profile", () => { }) { Icon = MenuIcons.Person, Value = () => _who?.Name ?? "", Help = "Choose who is watching on Plex.", Sub = () => PlexPeople(null) };
         if (plex) yield return new("Plex home", _tabs[0].Chip.Activate) { Icon = MenuIcons.Home, Help = "Continue watching and new titles." };
         if (Page is not AppSettingsScreen)
@@ -1528,7 +1528,7 @@ public sealed class MainWindow : Window, IShell
     {
         if (_tabs.Count == 0) return;
         _menuChip!.Dot = Together.HasNews;
-        var call = Together.Party is null ? Together.Calls.FirstOrDefault() : null;
+        var call = Together.Invited;
         if (call?.Party == _invited) return;
         _invited = call?.Party;
         if (_invite is not null)
@@ -1539,8 +1539,11 @@ public sealed class MainWindow : Window, IShell
             _bar.Focus(Math.Min(at, _bar.Children.Count - 1));
         }
         if (call is null) return;
-        _invite = Together.Invitation(_bar, call, () => { OpenEscape(); _escape.Point(Together.JoinLabel(call)); });
+        _invite = Together.Invitation(_bar, call);
     }
+
+    /// <summary>The menu, with the answer to that invitation in focus.</summary>
+    internal void OpenInvitation(PartyCall call) { OpenEscape(); _escape.Point(Together.JoinLabel(call)); }
 
     // ---- Tabs ----
 
