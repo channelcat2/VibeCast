@@ -387,8 +387,9 @@ public sealed class PopupMenu
     {
         Set(_size, ScaleTransform.ScaleXProperty, 1);
         Set(_size, ScaleTransform.ScaleYProperty, 1);
-        Launcher.Move(_panel, UIElement.OpacityProperty, 1, 160, from: 0);
-        Launcher.Move(_slide, TranslateTransform.XProperty, 0, 380, from: -_width * 0.6);
+        var wait = _over ? 50 : 0; // Its window is drawn for the first time meanwhile, and a game may keep the graphics card busy.
+        Launcher.Move(_panel, UIElement.OpacityProperty, 1, 160, wait, from: 0);
+        Launcher.Move(_slide, TranslateTransform.XProperty, 0, _over ? 440 : 380, wait, from: -_width * 0.6);
         Launcher.Move(_lightMove, TranslateTransform.XProperty, 0, 1100, from: -220);
         if (!_over) _dimmer.Fade(_clear ? 0 : Shade, 260);
         if (_cardBox.Child is not null) Launcher.Move(_cardBox, UIElement.OpacityProperty, 1, 320, 70, from: 0);

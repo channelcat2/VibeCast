@@ -75,8 +75,8 @@ public sealed class ControllersScreen : Screen
         }, Then.Stay)
         {
             Icon = MenuIcons.Home, On = () => s.LogoAlone,
-            Help = "The button with the logo goes to the home page, and opens the menu of a game while you play. With this on, it doesn't open the Xbox Game Bar or Steam as well. "
-                + "While VibeCast is in front, it turns off Windows' own setting for the Game Bar, and puts it back when you leave. Nothing in Steam is changed.",
+            Help = "The button with the logo goes to the home page, and opens the menu while you play. With this on, it doesn't open the Xbox Game Bar or Steam as well. "
+                + "While VibeCast is in front, or a game it started runs, it turns off Windows' own setting for the Game Bar, and puts it back afterwards. Nothing in Steam is changed.",
         });
         items.Add(MenuItem.Heading("If something is wrong"));
         items.Add(new(Report, Copy, Then.Stay) { Icon = MenuIcons.About, Help = "Copies what Windows says about your controllers and about 8BitDo adapters, so that you can paste it into a message. Without serial numbers, and nothing is sent." });

@@ -194,6 +194,7 @@ internal sealed class OverGame(MainWindow window, Func<bool> may)
         SetWindowPos(window.Handle, 0, 0, 0, 0, 0, 0x13);
         window.Activate();
         SetForegroundWindow(window.Handle);
+        if (_game is not 0 and var game) SetWindowPos(game, window.Handle, 0, 0, 0, 0, 0x4213); // Whatever Windows made of that, the game is behind.
     }
 
     /// <summary>Swaps what is on the screen while it is dark for a moment. Does so at once when nothing can be drawn over it.</summary>
