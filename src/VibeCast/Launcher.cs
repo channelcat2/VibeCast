@@ -548,6 +548,7 @@ public sealed partial class Launcher : Grid
         (_area, _index, _infoShown) = (Area.Apps, 0, null);
         _discover.Forget();
         ArrangeCards(false);
+        _theme.Take(HomeTheme.Of(Kept.Theme));
         BuildChips();
         Paint(0);
     }

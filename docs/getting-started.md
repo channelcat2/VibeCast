@@ -35,7 +35,7 @@ Hold OK on an app or a title of a row. That is Menu or F1 on a keyboard, Y or â–
 | **Lighthouse** | Open sea, in 3D | Time of day and the moon |
 | **Ringed planet** | A giant planet and its rings, in 3D | |
 
-Themes rest while a film, an app or a game is open, and after ten minutes without a button. If the graphics card is busy, they are drawn with fewer pixels.
+Each profile has a theme of its own. Themes rest while a film, an app or a game is open, and after ten minutes without a button. If the graphics card is busy, they are drawn with fewer pixels.
 
 To come home from anywhere, choose the VibeCast mark at the top of the menu, press Home on a Chromecast remote or Ctrl+0 on a keyboard, or keep pressing Back or Esc.
 
