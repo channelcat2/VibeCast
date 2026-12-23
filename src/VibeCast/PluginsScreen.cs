@@ -157,7 +157,8 @@ internal sealed class PluginsScreen : Screen
             else if (still is not null) lines.Add(($"Version {m!.Version} is here, and takes over when VibeCast restarts.", Ui.Accent));
             if (m is not null && (newer is not null || still is not null))
                 foreach (var change in _all.Brings(m.Id, still ?? m.Version, newer?.Version ?? m.Version).Take(5)) lines.Add(("•  " + change, Ui.Text));
-            if (m is not null && _all.TooNew(m) is { } later) lines.Add(($"Version {later} needs a newer VibeCast. It can be fetched after VibeCast itself is updated.", Ui.Dim));
+            if (m is not null && _all.TooNew(m) is { } later) lines.Add((_all.Coming(m.Id) == later ? $"Version {later} is here, and takes over together with the next VibeCast."
+                : $"Version {later} needs a newer VibeCast. It is offered together with the update of VibeCast.", Ui.Dim));
             lines.Add((string.Join("   ·   ", new[] { m is not null ? $"Version {still ?? m.Version} runs now" : release is not null ? $"Version {release.Version}" : "", p?.Author is { Length: > 0 } a ? $"By {a}" : "",
                 m is null && release is not null ? $"{Math.Max(1, release.Size >> 20)} MB" : "" }.Where(s => s.Length > 0)), Ui.Dim));
             if (m is null) lines.Add(("Press OK to add it.", Ui.Text));

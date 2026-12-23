@@ -94,11 +94,26 @@ public sealed class PluginManager
         !_dev.ContainsKey(m.Id) && Registry?.Plugins.FirstOrDefault(p => p.Id == m.Id)?.Newest(PluginApi.Oldest, PluginApi.Version) is { } r && Core.Plugins.Parse(r.Version) > Core.Plugins.Parse(m.Version)
         && Installed.All(o => !o.Requires.TryGetValue(m.Id, out var need) || Core.Plugins.Suits(r.Version, need)) ? r : null;
 
+    /// <summary>
+    /// The plugins that have a newer version, with that version. With an update of VibeCast about to go in, that may also be one that only the newer
+    /// VibeCast can run. What is here already and waits for the restart is not among them.
+    /// </summary>
+    public IReadOnlyList<(PluginManifest Plugin, PluginRelease Release)> Updatable(bool withVibeCast) =>
+        Installed.Select(m => (Plugin: m, Release: withVibeCast && TooNew(m) is not null ? LaterOf(m) : NewerOf(m))).Where(u => u.Release is not null).Select(u => (u.Plugin, u.Release!)).ToList();
+
+    private PluginRelease? LaterOf(PluginManifest m) => _dev.ContainsKey(m.Id) || Store.States.Coming.GetValueOrDefault(m.Id)?.Version == TooNew(m) ? null
+        : Registry!.Plugins.First(p => p.Id == m.Id).Versions.First(v => v.Version == TooNew(m));
+
+    /// <summary>The version that is here already and takes over with a newer VibeCast, or null.</summary>
+    public string? Coming(string id) => Store.States.Coming.GetValueOrDefault(id)?.Version;
+
     // ---- Starting and stopping ----
 
     /// <summary>Starts every plugin that is on. The home page waits for this.</summary>
     public void Start()
     {
+        try { Store.TakeOver(PluginApi.Oldest, PluginApi.Version); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("VibeCast", $"plugins.json could not be saved: {e.Message}"); }
         Store.Clean();
         foreach (var folder in DevFolders)
             if (PluginStore.ReadFolder(folder) is { } dev) _dev[dev.Id] = (dev.Name, folder);
@@ -251,7 +266,8 @@ public sealed class PluginManager
     }
 
     /// <summary>Fetches a plugin, with those it needs, and starts it. For one that is here, that is an update. Says what went wrong, or null.</summary>
-    public async Task<string?> Add(string id)
+    /// <param name="later">Fetches the newest version even if only a newer VibeCast can run it, and keeps it for that one.</param>
+    public async Task<string?> Add(string id, bool later = false)
     {
         if (Fetching is not null) return "Another plugin is on its way. Try again when it is here.";
         Fetching = (id, 0);
@@ -261,17 +277,18 @@ public sealed class PluginManager
             if (Registry is null) await Refresh();
             if (Registry is not { } list) return ListProblem;
             var here = Installed.ToDictionary(m => m.Id, m => m.Version);
-            var (fetch, problem) = Core.Plugins.Plan(list, here, id, PluginApi.Oldest, PluginApi.Version);
+            var (fetch, problem) = Core.Plugins.Plan(list, here, id, PluginApi.Oldest, later ? int.MaxValue : PluginApi.Version);
             if (problem is not null) return problem;
             var (all, done) = (fetch.Sum(f => f.Release.Size), 0L);
             foreach (var (plugin, release) in fetch)
             {
                 if (_dev.ContainsKey(plugin.Id)) continue;
                 using var file = await Fetch(release, n => Tell((double)(done + n) / all));
-                await Task.Run(() => Store.Install(file, plugin, release, plugin.Id != id));
-                Log(plugin.Id, $"{release.Version} added");
+                await Task.Run(() => { if (later) Store.Place(file, plugin, release); else Store.Install(file, plugin, release, plugin.Id != id); });
+                Log(plugin.Id, $"{release.Version} {(later ? "is here for the next VibeCast" : "added")}");
                 done += release.Size;
             }
+            if (later) { Store.Await(fetch.Where(f => !_dev.ContainsKey(f.Plugin.Id)).Select(f => (f.Plugin.Id, f.Release.Version, f.Plugin.Id != id))); return null; }
             Turn(id, here.ContainsKey(id) ? IsOn(id) : true);
             return null;
         }
@@ -330,6 +347,20 @@ public sealed class PluginManager
         // One may bring another along, so each is looked at again when it is its turn.
         foreach (var id in Outdated.Select(m => m.Id))
             if (Outdated.Any(m => m.Id == id) && await Add(id) is { } problem) problems[id] = problem;
+        return problems;
+    }
+
+    /// <summary>Fetches everything of <see cref="Updatable"/>. Says what went wrong, by plugin.</summary>
+    public async Task<Dictionary<string, string>> UpdateAll(bool withVibeCast)
+    {
+        var problems = new Dictionary<string, string>();
+        foreach (var id in Updatable(withVibeCast).Select(u => u.Plugin.Id).ToList())
+        {
+            while (Fetching is not null) await Task.Delay(200); // The hourly look may be at it.
+            // One may have brought another along.
+            if (Updatable(withVibeCast).FirstOrDefault(u => u.Plugin.Id == id) is not { Release: { } release }) continue;
+            if (await Add(id, release.Api > PluginApi.Version) is { } problem) problems[id] = problem;
+        }
         return problems;
     }
 

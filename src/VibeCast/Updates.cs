@@ -52,7 +52,7 @@ public sealed class Updates
             // Soon after the start, then every few hours. While something plays, look again shortly.
             if (_settings.AutoUpdate && _busy()) { _timer.Interval = TimeSpan.FromSeconds(30); return; }
             _timer.Interval = TimeSpan.FromHours(6);
-            if (_settings.AutoUpdate) Check();
+            if (_settings.AutoUpdate) _ = Check();
         };
         _timer.Start();
         _look.Tick += (_, _) => Look();
@@ -161,7 +161,8 @@ public sealed class Updates
     }
 
     /// <param name="asked">The person pressed for it, so <see cref="Started"/> tells when something arrives.</param>
-    public async void Check(bool asked = false)
+    /// <returns>Done when it is known that there is nothing, or when the update is here.</returns>
+    public async Task Check(bool asked = false)
     {
         if (_manager is null) return;
         if (Busy)
@@ -210,6 +211,15 @@ public sealed class Updates
         try { _manager!.WaitExitThenApplyUpdates(_ready, silent: !restart || arguments is not null, restart: restart, restartArgs: arguments); }
         catch (Exception) { /* The next start tries again. */ }
     }
+
+#if DEBUG
+    /// <summary>For checks: as if this version were here, waiting for the restart.</summary>
+    internal void Pretend(string version)
+    {
+        _ready = new VelopackAsset { Version = SemanticVersion.Parse(version), NotesMarkdown = $"## {version}\n- Something new that this version brings\n- And something else, with a line that is long enough to need a second one on the card" };
+        Set(State.Ready);
+    }
+#endif
 
     private void Set(State s)
     {

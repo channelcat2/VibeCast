@@ -85,6 +85,8 @@ public sealed record PluginState
 public sealed class PluginStates
 {
     public Dictionary<string, PluginState> Plugins { get; set; } = [];
+    /// <summary>Versions that are here already, but need a newer VibeCast. They take over all together, at its first start.</summary>
+    public Dictionary<string, PluginState> Coming { get; set; } = [];
     /// <summary>The plugin that is being started. Still set at the next start when VibeCast stopped over it.</summary>
     public string? Starting { get; set; }
 }
@@ -187,6 +189,7 @@ public sealed class PluginStore
         try { States = JsonSerializer.Deserialize(File.ReadAllText(StateFile), PluginJson.Default.PluginStates) ?? new(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { States = new(); }
         foreach (var id in States.Plugins.Keys.Where(k => !Plugins.IsId(k) || Plugins.Parse(States.Plugins[k]?.Version) is null).ToList()) States.Plugins.Remove(id);
+        if ((States.Coming ??= []).Any(c => !Plugins.IsId(c.Key) || Plugins.Parse(c.Value?.Version) is null)) States.Coming.Clear();
     }
 
     private string StateFile => Path.Combine(_folder, "plugins.json");
@@ -225,9 +228,10 @@ public sealed class PluginStore
         foreach (var plugin in Directory.GetDirectories(_folder))
         {
             var kept = States.Plugins.GetValueOrDefault(Path.GetFileName(plugin))?.Version;
+            var coming = States.Coming.GetValueOrDefault(Path.GetFileName(plugin))?.Version;
             if (Path.GetFileName(plugin).StartsWith('~')) { Delete(plugin); continue; }
-            foreach (var version in Directory.GetDirectories(plugin)) if (Path.GetFileName(version) != kept) Delete(version);
-            if (kept is null) Delete(plugin);
+            foreach (var version in Directory.GetDirectories(plugin)) if (Path.GetFileName(version) != kept && Path.GetFileName(version) != coming) Delete(version);
+            if (kept is null && coming is null) Delete(plugin);
         }
     }
 
@@ -247,6 +251,42 @@ public sealed class PluginStore
     /// <summary>Unpacks a file that was fetched, after checking that it is the very one the list names.</summary>
     public PluginManifest Install(Stream package, PluginEntry plugin, PluginRelease release, bool dependency)
     {
+        var m = Place(package, plugin, release);
+        Use(plugin.Id, release.Version, dependency);
+        Save();
+        return m;
+    }
+
+    private void Use(string id, string version, bool dependency)
+    {
+        var had = States.Plugins.GetValueOrDefault(id);
+        States.Plugins[id] = new() { Version = version, Enabled = had?.Enabled ?? true, Dependency = had?.Dependency ?? dependency };
+    }
+
+    /// <summary>Notes versions that were placed here for a newer VibeCast. Until that runs, everything stays as it is.</summary>
+    public void Await(IEnumerable<(string Id, string Version, bool Dependency)> placed)
+    {
+        foreach (var (id, version, dependency) in placed) States.Coming[id] = new() { Version = version, Dependency = dependency };
+        Save();
+    }
+
+    /// <summary>Puts the versions to use that waited for this VibeCast. All or none, since they may need each other. For the start, before <see cref="Clean"/>.</summary>
+    public void TakeOver(int oldestApi, int api)
+    {
+        if (States.Coming.Count == 0) return;
+        var all = States.Coming.Select(c => (c.Key, c.Value, Manifest: ReadFolder(FolderOf(c.Key, c.Value.Version)))).ToList();
+        var whole = all.All(c => c.Manifest is { } m && m.Id == c.Key && m.Version == c.Value.Version && m.Api >= oldestApi);
+        if (whole && all.Any(c => c.Manifest!.Api > api)) return; // Not this VibeCast yet.
+        if (whole)
+            foreach (var (id, coming, _) in all)
+                if (!States.Plugins.TryGetValue(id, out var now) || Plugins.Parse(now.Version) < Plugins.Parse(coming.Version)) Use(id, coming.Version, coming.Dependency);
+        States.Coming.Clear();
+        Save();
+    }
+
+    /// <summary>Unpacks and checks it as <see cref="Install"/> does, without putting it to use.</summary>
+    public PluginManifest Place(Stream package, PluginEntry plugin, PluginRelease release)
+    {
         package.Position = 0;
         if (package.Length != release.Size || !Convert.ToHexString(SHA256.HashData(package)).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("The download is not the file that VibeCast's list of plugins names, so it was thrown away.");
@@ -262,9 +302,6 @@ public sealed class PluginStore
             // Still there when it is in use: removed and added again without a restart. Then it has to be the very same.
             if (!Directory.Exists(to)) Directory.Move(tmp, to);
             else if (!Same(tmp, to)) throw new InvalidDataException("An older copy of it is still in use. Restart VibeCast and try again.");
-            var had = States.Plugins.GetValueOrDefault(plugin.Id);
-            States.Plugins[plugin.Id] = new() { Version = release.Version, Enabled = had?.Enabled ?? true, Dependency = had?.Dependency ?? dependency };
-            Save();
             return m;
         }
         finally { if (Directory.Exists(tmp)) Delete(tmp); }
@@ -304,6 +341,7 @@ public sealed class PluginStore
     public void Remove(string id)
     {
         if (!States.Plugins.Remove(id)) return;
+        if (States.Coming.ContainsKey(id)) States.Coming.Clear(); // The others may have come along for it.
         _read.TryRemove(id, out _);
         Save();
         Delete(Path.Combine(_folder, id));

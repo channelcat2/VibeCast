@@ -467,6 +467,12 @@ public sealed class PopupMenu
         Choose(_list.Selected!);
     }
 
+    /// <summary>What closing the menu does, such as playing on. For a menu that takes its place.</summary>
+    internal Action Closed => IsOpen && _closed is { } c ? c : () => { };
+
+    /// <summary>Closes it without going on with what is under it, which is going away.</summary>
+    internal void Drop() { _closed = null; Close(); }
+
     /// <summary>In front of what came up after it.</summary>
     internal void Raise() { if (IsOpen) _overlay.Raise(); }
 

@@ -117,6 +117,50 @@ public sealed class PluginTests : IDisposable
     }
 
     [Fact]
+    public void WhatNeedsANewerVibeCastWaitsForIt()
+    {
+        var store = new PluginStore(_folder);
+        var (file, release) = Package("thing", "1.0.0");
+        store.Install(file, Entry("thing"), release, false);
+        store.States.Plugins["thing"].Enabled = false;
+        (file, release) = Package("thing", "2.0.0", manifest: """{ "id": "thing", "name": "T", "version": "2.0.0", "api": 7, "assembly": "a.dll", "requires": { "other": "1.0.0" } }""");
+        release = release with { Api = 7, Requires = new() { ["other"] = "1.0.0" } };
+        store.Place(file, Entry("thing"), release);
+        (file, release) = Package("other", "1.0.0");
+        store.Place(file, Entry("other"), release);
+        store.Await([("other", "1.0.0", true), ("thing", "2.0.0", false)]);
+
+        store = new PluginStore(_folder);
+        store.TakeOver(1, 6); // Still the old VibeCast: nothing of it is used, and nothing is lost.
+        store.Clean();
+        Assert.Equal(["thing"], store.States.Plugins.Keys);
+        Assert.Equal("1.0.0", store.Manifest("thing")?.Version);
+
+        store = new PluginStore(_folder);
+        store.TakeOver(1, 7);
+        store.Clean();
+        Assert.Equal("2.0.0", store.Manifest("thing")?.Version);
+        Assert.False(store.States.Plugins["thing"].Enabled);
+        Assert.True(store.States.Plugins["other"] is { Enabled: true, Dependency: true });
+        Assert.Empty(new PluginStore(_folder).States.Coming);
+        Assert.False(Directory.Exists(store.FolderOf("thing", "1.0.0")));
+    }
+
+    [Fact]
+    public void NothingTakesOverWhenAPartOfItIsMissing()
+    {
+        var store = new PluginStore(_folder);
+        var (file, release) = Package("thing", "1.0.0");
+        store.Install(file, Entry("thing"), release, false);
+        (file, release) = Package("thing", "1.1.0");
+        store.Place(file, Entry("thing"), release);
+        store.Await([("thing", "1.1.0", false), ("gone", "1.0.0", true)]);
+        store.TakeOver(1, 1);
+        Assert.Equal("1.0.0", store.Manifest("thing")?.Version);
+        Assert.Empty(store.States.Coming);
+    }
+
+    [Fact]
     public void ComesBackWhileItsOldFilesAreInUse()
     {
         var store = new PluginStore(_folder);

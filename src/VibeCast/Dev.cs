@@ -226,7 +226,7 @@ internal static class Dev
                         var (looked, told) = (Stopwatch.StartNew(), "");
                         void Say() { if (w.Updates.Status != told) Out($"{looked.ElapsedMilliseconds,6} ms {told = w.Updates.Status}, bar {w.Updates.Share:0.000}"); }
                         w.Updates.Changed += Say;
-                        w.Updates.Check(true);
+                        _ = w.Updates.Check(true);
                         if (arg == "") while (w.Updates.Busy) await Task.Delay(50);
                         w.Updates.Changed -= Say;
                         break;
@@ -240,7 +240,12 @@ internal static class Dev
                     case "changes": w.ShowChanges(); break;
                     case "changed": Out($"changes open {w.ChangesOpen.IsOpen}, {w.ChangesOpen.Said}"); break;
                     case "noticed": Out($"notice open {w.Notice.IsOpen}, {w.Notice.Said}"); break;
-                    case "restart": w.RestartToUpdate(); return;
+                    case "ready": // ready:9.0.0 is as if that version waited for the restart. Without a version there is none. Restarts are only noted from here on.
+                        w.InsteadOfRestart = what => Out($"would restart for {what}");
+                        if (arg != "") w.Updates.Pretend(arg);
+                        break;
+                    case "lookup": w.LookForUpdate(); break;
+                    case "restart": w.RestartToUpdate(); if (w.InsteadOfRestart is null) return; break;
                     case "mem": Out($"render tier {RenderCapability.Tier >> 16}, remote session {SystemParameters.IsRemoteSession}, memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
                     case "atmos":
                         var sink = SpatialSound.Output();
@@ -448,7 +453,7 @@ internal static class Dev
                     case "found": w.Open(arg.Split(',')[1] is var n && n.StartsWith("plex:") ? new FoundScreen(w, arg.Split(',')[0], 0, n[5..], null, false)
                         : new FoundScreen(w, arg.Split(',')[0], int.Parse(n), null, null, false)); await Task.Delay(300); break;
                     case "plugins":
-                        Out($"plugins {string.Join(", ", w.Plugins.Installed.Select(m => $"{m.Id} {m.Version} {(w.Plugins.Runs(m.Id) ? "runs" : "stopped")} {w.Plugins.Problem(m.Id)}"))}; apps {string.Join(", ", w.Plugins.Apps.Select(p => p.Id))}; "
+                        Out($"new {string.Join(", ", w.Plugins.Updatable(w.Updates.Ready).Select(u => $"{u.Plugin.Id} {u.Release.Version}"))}; coming {string.Join(", ", w.Plugins.Store.States.Coming.Select(c => $"{c.Key} {c.Value.Version}"))}; plugins {string.Join(", ", w.Plugins.Installed.Select(m => $"{m.Id} {m.Version} {(w.Plugins.Runs(m.Id) ? "runs" : "stopped")} {w.Plugins.Problem(m.Id)}"))}; apps {string.Join(", ", w.Plugins.Apps.Select(p => p.Id))}; "
                             + $"filters {string.Join(", ", w.Plugins.Filters.Select(f => f.Id))}; downloads {w.Plugins.Downloads?.Name} ready={w.Downloads is not null}; list {w.Plugins.Registry?.Plugins.Count.ToString() ?? w.Plugins.ListProblem ?? "not read"}");
                         break;
                     case "plugin":
