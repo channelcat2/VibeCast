@@ -7,6 +7,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Profiles can share your sign-ins or have their own, for all apps or for each one
 - Netflix, Crunchyroll and YouTube remember which profile each person uses there
 - Who's watching? appears when VibeCast starts. Switch at any time from the menu or your name at the top of the home page
+- Leaving an app is softer: it shrinks back into its tile while the home page comes nearer behind it, all there at once
 
 ## 0.1.145
 - YouTube, Crunchyroll and the other apps: a video keeps its length and progress bar while its preview shows

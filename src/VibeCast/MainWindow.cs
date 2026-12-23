@@ -1076,6 +1076,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_closing || turn != _turn) return;
         await _playback.Stop(!_atHome);
         if (_closing || turn != _turn) return;
+        EndHomeward();
         var fromHome = _atHome;
         _atHome = false;
         LeavePlugin();
@@ -1184,6 +1185,7 @@ public sealed partial class MainWindow : Window, IShell
         var turn = ++_turn;
         await _playback.Stop(!_atHome);
         if (_closing || turn != _turn || !_web.HasSmall) return false;
+        EndHomeward();
         _atHome = false;
         LeavePlugin();
         (_screenWaits, _soundWaits) = (false, false);
@@ -1233,6 +1235,7 @@ public sealed partial class MainWindow : Window, IShell
         var turn = ++_turn;
         await _playback.Stop(!_atHome);
         if (_closing || turn != _turn) return;
+        EndHomeward();
         LeavePlugin();
         Screen page;
         try { page = app.Open(); }
@@ -1285,7 +1288,8 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>Closes every page of the plugin's app, so that Plex is as it was.</summary>
     /// <param name="id">Only if it belongs to this plugin, which also stops being on the screen.</param>
-    internal void LeavePlugin(string? id = null)
+    /// <param name="screen">Takes the screen out of HDR too.</param>
+    internal void LeavePlugin(string? id = null, bool screen = true)
     {
         if (_plugin is not { } app) return;
         if (id is not null && Plugins.Running.All(r => r.Manifest.Id != id || !r.Apps.Contains(app))) return;
@@ -1299,7 +1303,7 @@ public sealed partial class MainWindow : Window, IShell
         _homeDepth = 0;
         if (_stack.Count > 0) _stack.Peek().Visibility = Visibility.Visible;
         if (_stack.Count == 1 && _tabs.Count > 0 && _connected) _barBox.Visibility = Visibility.Visible;
-        _ = Hdr.Off();
+        if (screen) _ = Hdr.Off();
         if (id is not null) GoHome();
     }
 
@@ -1339,28 +1343,128 @@ public sealed partial class MainWindow : Window, IShell
         var turn = ++_turn;
         await Together.Browse();
         if (_closing || turn != _turn) return;
+        // A film stands still until VLC has let go of it. In HDR the screen changes in between, and a party keeps the film in the corner.
+        if (_playback.Active && !_atHome && !Together.There && Settings.HdrToRestore is null) _early = LeaveBehind();
         await _playback.Stop(!_atHome);
-        if (_closing || turn != _turn || _atHome) return; // A film started from the home page has already gone back to it.
+        if (_closing || turn != _turn || _atHome) { DropEarly(); return; } // A film started from the home page has already gone back to it.
+        var (app, plugin) = (_web.App, _plugin);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var way = _early ?? LeaveBehind();
+        _early = null;
         _atHome = true;
-        LeavePlugin();
+        LeavePlugin(screen: false);
         _homeDepth = 0;
         Sounds.Play(Cue.Home);
         _web.Leave();
-        ScreenBack();
-        SoundBack();
         Keyboard.Focus(this);
         Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
-        _home.Enter();
+        _zoom.Clear(); // A film's picture was about to fly to the page of Plex.
+        StandStill();
+        var card = _home.Await(app, plugin);
+        _root.UpdateLayout();
+        _ = FlyHome(way, card, clock);
         PrepareWeb();
+    }
+
+    // ---- From an app to the home page ----
+
+    /// <summary>The app that was left, as a still picture on its way to its card. It lies over everything, so that whatever is under it can change unseen.</summary>
+    private sealed record Homeward(Still Still, Glide Glide, Glide.Look Full);
+    private Homeward? _homeward, _early;
+    private bool _owed; // The screen and the sound are still as the app wanted them.
+    private const int HomeMs = 520;
+
+    /// <summary>Null when there is no picture, or something else is moving over the window.</summary>
+    private Homeward? LeaveBehind()
+    {
+        EndHomeward();
+        _owed = true; // The screen goes black for a moment when it leaves HDR. That waits until the movement is over.
+        if (WindowState == WindowState.Minimized || !IsVisible || _smallFilm is not null || _cover is not null || _web.HasSmall) return null;
+        if (Still.Take(Handle) is not { } still) return null;
+        var all = new Rect(0, 0, still.Width, still.Height);
+        var full = new Glide.Look(all, all, 0, 1);
+        if (Glide.Of(Handle, still, full) is { } glide) return _homeward = new(still, glide, full);
+        still.Dispose();
+        return null;
+    }
+
+    /// <summary>The app shrinks into its card and melts into it, while the page behind comes nearer. Buttons work all the while.</summary>
+    private async Task FlyHome(Homeward? way, (Rect Area, double Corner)? card, System.Diagnostics.Stopwatch clock)
+    {
+        var ready = clock.ElapsedMilliseconds;
+        try
+        {
+            if (way is not null)
+            {
+                await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); // The page is drawn before it comes into view.
+                await Drawn();
+                if (_homeward != way) { _home.Arrive(0); return; }
+                var all = way.Full.Window;
+                if (card is { } c && !way.Still.Black && _home.Sheet is null && InSight(c.Area))
+                {
+                    var to = c.Area;
+                    to.Scale(Dpi, Dpi);
+                    way.Glide.Move(way.Full, Glide.In(to, all.Size, all.Width / all.Height, c.Corner * UiScale * Dpi), HomeMs);
+                    way.Glide.Fade(1, 0, HomeMs * 6 / 10, HomeMs * 4 / 10);
+                }
+                else
+                {
+                    var small = all;
+                    small.Inflate(-small.Width * 0.05, -small.Height * 0.05);
+                    way.Glide.Move(way.Full, new(small, small, 22 * UiScale * Dpi, 0), HomeMs * 7 / 10);
+                }
+            }
+            VlcEngine.Log($"home: {(way is null ? "no picture" : card is null ? "no card" : "to its card")}, ready after {ready} ms and moving after {clock.ElapsedMilliseconds}");
+            _home.Arrive(HomeMs);
+            await Task.Delay(HomeMs + 30);
+        }
+        catch (System.Runtime.InteropServices.COMException e) { VlcEngine.Log("home: " + e.Message); }
+        if (way is not null ? _homeward == way : _atHome && _homeward is null) EndHomeward();
+    }
+
+    /// <summary>What the page looks like now has reached the screen, and a browser that was moved aside is gone from it.</summary>
+    private static async Task Drawn()
+    {
+        var (left, done) = (2, new TaskCompletionSource());
+        void Next(object? s, EventArgs e) { if (--left == 0) done.TrySetResult(); }
+        CompositionTarget.Rendering += Next;
+        await Task.WhenAny(done.Task, Task.Delay(100));
+        CompositionTarget.Rendering -= Next;
+        await Task.WhenAny(Task.Run(DwmFlush), Task.Delay(100)); // Not for ever, should the screen be off.
+    }
+    [DllImport("dwmapi")] private static extern int DwmFlush();
+
+    private void DropEarly()
+    {
+        if (_early is null) return;
+        _early = null;
+        EndHomeward();
+    }
+
+    /// <summary>At once, because it is there or something else comes in front.</summary>
+    private void EndHomeward()
+    {
+        if (_homeward is { } way)
+        {
+            _homeward = _early = null;
+            way.Glide.Dispose();
+            way.Still.Dispose();
+        }
+        if (!_owed) return;
+        _owed = false;
+        if (_closing) return; // That takes care of both.
+        ScreenBack();
+        SoundBack();
     }
 
     /// <summary>Starts a browser ahead once the home page has settled, so that the next service opens sooner.</summary>
     private async void PrepareWeb()
     {
-        await Task.Delay(1200); // After the apps have risen into place, which it would hold up.
+        await Task.Delay(1200); // After the page has come into place, which it would hold up.
         await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         if (!_atHome || _closing || _playback.Active || _home.Covering) return;
+        _ = Still.Prepare();
         await _web.Prepare();
         TakeKeys(); // They must go on moving through VibeCast, not into the empty browser.
     }
@@ -1783,6 +1887,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_atHome)
         {
             _turn++;
+            EndHomeward();
             _atHome = false;
             _homeDepth = _stack.Count;
             _ui.Visibility = Visibility.Visible;
@@ -1863,13 +1968,19 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (_stack.Count > 1)
         {
+            // The last page of an app takes its windows along when it closes, so its picture is taken while they are there.
+            if (_stack.Count == _homeDepth + 1 && !_atHome) _early = LeaveBehind();
             Preview.Stop();
             var gone = _stack.Pop();
             _pages.Children.Remove(gone);
             gone.Close();
             _stack.Peek().Visibility = Visibility.Visible;
             if (_stack.Count == 1) _barBox.Visibility = Visibility.Visible;
-            if (_stack.Count == _homeDepth) Together.Anyway(GoHome); // The page may have closed by itself.
+            if (_stack.Count == _homeDepth)
+            {
+                Together.Anyway(GoHome); // The page may have closed by itself.
+                DropEarly(); // Not at once, then without it.
+            }
             else
             {
                 _stack.Peek().OnShown();
@@ -1998,6 +2109,7 @@ public sealed partial class MainWindow : Window, IShell
         _cut?.TrySetResult();
         while (_playback.Ending) await Task.Delay(15);
         if (_playback.Active || _closing) { _starting = false; return; }
+        EndHomeward();
         Sounds.Stop();
         var picture = PictureInFocus;
         _root.UpdateLayout();

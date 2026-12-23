@@ -42,6 +42,7 @@ public sealed partial class MainWindow
     public void AskWho(Viewer? at = null)
     {
         if (_closing || Settings.Viewers.Count < 2 || !Together.MayLeave()) return;
+        EndHomeward();
         _escape.Close();
         Together.Panel.Close();
         _keyboard.Close();
@@ -70,6 +71,7 @@ public sealed partial class MainWindow
         try
         {
             _turn++;
+            EndHomeward();
             await _playback.Stop(false);
             Together.Corner.Close();
             LeavePlugin();

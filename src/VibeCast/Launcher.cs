@@ -324,6 +324,56 @@ public sealed partial class Launcher : Grid
         _tick.Start();
     }
 
+    // ---- Back from an app ----
+
+    /// <summary>
+    /// Gets the page ready for an app that shrinks back into it, unseen: everything is in its place, and the app has the focus. Says where the app belongs,
+    /// in units of the window, and how round that is. Null when it has no place in sight, such as an app that is hidden here.
+    /// </summary>
+    public (Rect Area, double Corner)? Await(WebApp? web, PluginApp? plugin)
+    {
+        var place = Ready(web, plugin);
+        if (_sheet is not null) return null;
+        // As it looks when the movement begins, for it may be seen a moment before that.
+        AsOne(true);
+        (_depth.ScaleX, _depth.ScaleY, _sheetShade.Opacity) = (Far, Far, Dusk);
+        return place;
+    }
+    private const double Dusk = 0.5;
+
+    private (Rect Area, double Corner)? Ready(WebApp? web, PluginApp? plugin)
+    {
+        PutDown();
+        Return();
+        foreach (var c in _cards) c.Stand();
+        foreach (var e in new UIElement[] { _hero, _rowBox }) { e.BeginAnimation(OpacityProperty, null); e.Opacity = 1; }
+        var at = _cards.FindIndex(c => plugin is not null ? c.Plugin == plugin : c.Plugin is null && ((AppLook)c.Look).App == web);
+        if (_area == Area.Apps && at >= 0 && at != _index) Focus(Area.Apps, at); // It was opened from the menu.
+        Reload();
+        UpdateLayout();
+        if (_sheet is not null || Window.GetWindow(this) is not { } window) return null;
+        if (_area == Area.Rows)
+            return plugin is null && _board is { Selected: { } item } board && (item.Web is { } place ? place.App == web?.Id : web is null) && TitleMenus.InWindow(board, board.FocusArea) is { } tile ? (tile, 10) : null;
+        if (_area != Area.Apps || at < 0) return null;
+        var line = LineOf(_cards[at]);
+        // Where it comes to rest, for the line may still be sliding and the card growing.
+        var card = new Rect(Canvas.GetLeft(_cards[at]) + line.Shift - line.Slide.X, 0, CardWidth, CardHeight);
+        card.Inflate(CardWidth * (Card.Lit - 1) / 2, CardHeight * (Card.Lit - 1) / 2);
+        card.Offset(0, Card.Lift);
+        return (line.Cards.TransformToAncestor(window).TransformBounds(card), 22 * Card.Lit);
+    }
+
+    /// <summary>The page comes nearer and lights up, while what was in front of it shrinks or fades.</summary>
+    public async void Arrive(int ms)
+    {
+        if (_sheet is not null) return; // Settings that were opened with it have a movement of their own.
+        var turn = _sheetTurn;
+        Step(_depth, 1, ms, from: Far);
+        Move(_sheetShade, OpacityProperty, 0, ms, from: Dusk);
+        await Task.Delay(ms + 60);
+        if (turn == _sheetTurn) Settled();
+    }
+
     /// <summary>The picture in focus, when that is a film to go on watching.</summary>
     public (Rect Area, ImageSource? Image)? Picture =>
         _area == Area.Rows && _board is { Selected: { } item } && item.Web is null && _resume.Contains(item) && TitleMenus.InWindow(_board, _board.FocusArea) is { } r ? (r, _board.FocusImage) : null;
@@ -1139,6 +1189,8 @@ public sealed partial class Launcher : Grid
         private readonly TileArt? _art;
         private readonly Image _back, _front;
         private int _loading;
+        /// <summary>How much larger the highlighted one is, and how much higher.</summary>
+        public const double Lit = 1.1, Lift = -8;
         private bool _on;
         private readonly TranslateTransform _ringMove = new();
         public bool On => _on;
@@ -1290,13 +1342,13 @@ public sealed partial class Launcher : Grid
                 Move(s, ScaleTransform.ScaleXProperty, to, time, ease: how);
                 Move(s, ScaleTransform.ScaleYProperty, to, time, ease: how);
             }
-            Scale(_scale, on ? 1.1 : 1, ms, ease);
+            Scale(_scale, on ? Lit : 1, ms, ease);
             Scale(_markScale, on ? 1.08 : 1, ms + 120, ease);
             // What is in front comes nearer than what is behind it, which gives the picture depth.
             Scale(_backScale, on ? 1.03 : 1, on ? 900 : 400, Out);
             Scale(_frontScale, on ? 1.07 : 1, on ? 900 : 400, Out);
             Move(_frontMove, TranslateTransform.XProperty, on ? -5 : 0, on ? 900 : 400);
-            Move(_lift, TranslateTransform.YProperty, on ? -8 : 0, ms, ease: ease);
+            Move(_lift, TranslateTransform.YProperty, on ? Lift : 0, ms, ease: ease);
             Move(Halo, OpacityProperty, on ? 0.75 : 0, 300);
             Move(_dim, OpacityProperty, on ? 0 : Rest, 220);
             Move(_ring, OpacityProperty, on ? 1 : 0, beside ? 0 : 160);
@@ -1321,7 +1373,7 @@ public sealed partial class Launcher : Grid
         public void Hold(bool on, bool left, bool right)
         {
             _ring.BorderBrush = on ? Ui.Accent : Light.Brush;
-            foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Move(_scale, p, on ? 1.16 : _on ? 1.1 : 1, 240);
+            foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Move(_scale, p, on ? 1.16 : _on ? Lit : 1, 240);
             Move(_left, OpacityProperty, on && left ? 1 : 0, 160);
             Move(_right, OpacityProperty, on && right ? 1 : 0, 160);
         }
@@ -1337,6 +1389,14 @@ public sealed partial class Launcher : Grid
         {
             _slide.BeginAnimation(TranslateTransform.XProperty, null);
             _slide.X = x;
+        }
+
+        /// <summary>In its place at once, should it still be on its way there.</summary>
+        public void Stand()
+        {
+            BeginAnimation(OpacityProperty, null);
+            _rise.BeginAnimation(TranslateTransform.YProperty, null);
+            (Opacity, _rise.Y) = (1, 0);
         }
 
         public void Rise(int delay)
