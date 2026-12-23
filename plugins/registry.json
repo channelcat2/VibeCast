@@ -150,6 +150,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.55.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.55.0/retro-1.55.0.zip",
+          "sha256": "b8e892d5b6de1547bdd84977f5d1363997c65816db2e9d5ba3df1cb5a674f93b",
+          "size": 138012157,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Boxes have their real tops, bottoms and both narrow sides, from scans of unfolded boxes: nearly all American Super Nintendo games, and some for the NES, Nintendo 64 and Game Boy",
+            "What nobody has scanned is painted to match the rest of the box",
+            "In the hand, the left and the right side of a box are no longer the same picture where both were scanned"
+          ]
+        },
+        {
           "version": "1.54.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.54.0/retro-1.54.0.zip",

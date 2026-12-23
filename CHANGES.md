@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.129
 - Party: a new panel over films, apps and games shows who is there, quick actions and the queue; View button or F3 opens it
 - Party: see who is loading, ready, in sync, behind, browsing or can't open it, and bring everyone back in sync
 - Party: a card tells the host and everyone else when something new comes on, and who is still loading
