@@ -367,9 +367,11 @@
 
   // Where the person is. "top" is the row at the top of the screen, which a mouse can leave without scrolling.
   let rows = [], at = 0, top = 0, zone = 'rows', screen = '', railAt = 0, query = '';
+  let hurry = null, soon = ''; // While a film goes back to its card: what ends that at once, and the button that waits until its page is gone.
+  const stuck = () => busy && !hurry;
   let open = false, busy = false, mouse = false, home = null, kept = null, mine = null;
   const row = () => rows[at], item = () => row()?.items[row().index];
-  const moved = e => e.isTrusted && !busy && (e.movementX || e.movementY);
+  const moved = e => e.isTrusted && !stuck() && (e.movementX || e.movementY);
 
   function addRow(name, load) {
     const r = { load, items: [], cards: [], index: 0, offset: 0, y: 0, track: el('div', 'track'), state: 'new', name, list: rows };
@@ -396,7 +398,7 @@
       const card = el('div', 'card' + (v.live ? ' live' : ''), pic, el('div', 'words', el('div', 'title', v.title), el('div', 'about', v.about)));
       const here = () => { zone = 'rows'; at = rows.indexOf(r); r.index = i; paint(true); };
       card.onpointermove = e => { if (moved(e) && (row() !== r || r.index !== i || zone !== 'rows')) here(); };
-      card.onclick = () => { if (!busy) { here(); play(); } };
+      card.onclick = () => { if (!stuck()) { here(); if (hurry) hurry('Enter'); else play(); } };
       r.items.push(v);
       r.cards.push({ card, img, seen });
       r.track.append(card);
@@ -807,7 +809,7 @@
     return { updateCallbackDone: done, ready: done, finished: done, types: new Set(change?.types), skipTransition() { } };
   };
 
-  // Full screen puts the player over everything. While a film opens this screen stays above it, and also while its curtain goes up.
+  // Full screen puts the player over everything. While a film opens this screen stays above it, and also while its picture dissolves.
   const above = () => { if (enabled && (busy && (opened || covering) && !returning || rising) && host.matches(':popover-open')) { host.hidePopover(); host.showPopover(); } };
   for (const what of ['fullscreenchange', 'resize']) addEventListener(what, above);
 
@@ -870,11 +872,11 @@
     }, 16); // Often, for right after a film starts its page keeps the browser busy for a third of a second.
   }
 
-  let rising = null; // Ends the curtain that is going up.
-  /** @param curtain The film runs already, so its picture goes up over it. A preview of the same film just makes way. */
-  function hide(curtain = false) {
+  let rising = null; // Ends the dissolve of the picture over the film.
+  /** @param parts The film runs already, so its picture dissolves over it. A preview of the same film just makes way. */
+  function hide(parts = false) {
     rising?.();
-    const up = curtain === true && host.matches(':popover-open') && !stage.classList.contains('film') && poster.naturalWidth > 0;
+    const up = parts === true && host.matches(':popover-open') && !stage.classList.contains('film') && poster.naturalWidth > 0;
     clearInterval(waiting);
     open = busy = covering = failed = returning = false;
     sayLate();
@@ -883,7 +885,7 @@
     stopPreview();
     document.documentElement.removeAttribute('vibecast-over');
     all.classList.remove('away', 'cover');
-    if (up) rising = vibecastCurtain(host, all, stage, () => { rising = null; if (host.matches(':popover-open')) host.hidePopover(); });
+    if (up) rising = vibecastPart(host, all, stage, () => { rising = null; if (host.matches(':popover-open')) host.hidePopover(); });
   }
 
   /** Takes a film's sound down to nothing. Gives back what puts its volume back, for when it is paused or gone. */
@@ -931,39 +933,64 @@
     const fw = Math.min(w, h * 16 / 9), fh = fw * 9 / 16, x = (w - fw) / 2, y = (h - fh) / 2, s = big / fw, r = row();
     put({ position: 'fixed', inset: '0', width: '100vw', height: '100vh', 'max-width': 'none', 'max-height': 'none', margin: '0', padding: '0', border: '0', overflow: 'hidden', background: '#000',
       'transform-origin': '0 0', transform: 'none', 'clip-path': 'inset(0px 0px round 0px)', transition: 'none' });
-    // The card's own picture waits above the film, out of sight.
-    const lid = v.image && poster.src === v.image && poster.naturalWidth > 0 ? Object.assign(el('img'), { src: v.image }) : null;
+    // The card's own picture waits above the film, entirely dissolved.
+    const lid = v.image && poster.src === v.image && poster.naturalWidth > 0 ? el('div') : null;
     if (lid) {
-      lid.setAttribute('style', `position: absolute; left: ${x}px; top: ${y}px; width: ${fw}px; height: ${fh}px; max-width: none; object-fit: cover; z-index: 2147483647; transform: translateY(-101%)`);
+      lid.setAttribute('style', `position: absolute; left: ${x}px; top: ${y}px; width: ${fw}px; height: ${fh}px; z-index: 2147483647`);
       p.append(lid);
     }
     p.showPopover();
     p.getBoundingClientRect();
     all.getBoundingClientRect();
     all.classList.remove('away');
-    put({ transition: `transform .55s cubic-bezier(.3, .7, .1, 1), clip-path .55s cubic-bezier(.3, .7, .1, 1), opacity ${lid ? '.12s 1s' : '.3s .5s'}`,
+    put({ transition: `transform .55s cubic-bezier(.3, .7, .1, 1), clip-path .55s cubic-bezier(.3, .7, .1, 1), opacity ${lid ? '.12s 1.24s' : '.3s .5s'}`,
       transform: `translate(${vibecastBeside() + left + r.offset + r.index * step - s * x}px, ${r.y + head - s * y}px) scale(${s})`, 'clip-path': `inset(${y}px ${x}px round ${16 / s}px)`, opacity: '0' });
-    // It has landed. Its last picture stands still while the card's own one comes down over it.
-    if (lid) setTimeout(() => {
+    // It has landed. Its last picture stands still while the card's own one comes in over it, from the edges to the middle.
+    const landed = lid && setTimeout(() => {
       film.pause();
-      lid.animate([{ transform: 'translateY(-101%)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.65, 0, .35, 1)', fill: 'forwards' });
+      vibecastDissolve(poster, lid, false, 650);
     }, 600);
-    setTimeout(() => {
+    let gone = false;
+    const end = () => {
+      if (gone) return;
+      gone = true;
       film.pause();
       loud();
       lid?.remove();
       p.hidePopover();
       if (was === null) p.removeAttribute('popover'); else p.setAttribute('popover', was);
       if (before === null) p.removeAttribute('style'); else p.setAttribute('style', before);
-      done();
-      const since = performance.now(), wait = setInterval(() => {
-        if (location.pathname === '/watch' && performance.now() - since < 3000) return;
-        clearInterval(wait);
-        busy = false;
-        last = undefined;
-        if (open) focused();
-      }, 50);
-    }, lid ? 1130 : 820);
+      // Leaving the page keeps the browser busy for a moment, so a movement that has just begun gets its time first.
+      setTimeout(() => {
+        done();
+        const since = performance.now(), wait = setInterval(() => {
+          if (location.pathname === '/watch' && performance.now() - since < 3000) return;
+          clearInterval(wait);
+          const next = soon;
+          busy = false;
+          hurry = null;
+          soon = '';
+          last = undefined;
+          if (!open) return;
+          focused();
+          if (next === 'Enter') key(next);
+          else if (next && !back()) send('start');
+        }, 50);
+      }, hurried ? 260 : 0);
+    };
+    setTimeout(end, lid ? 1370 : 820);
+    let hurried = false;
+    // Any button: the film makes way, wherever it is, and the button does what it is for.
+    hurry = then => {
+      if (then) soon = then;
+      if (hurried || gone) return;
+      hurried = true;
+      clearTimeout(landed);
+      put({ opacity: '1' });
+      p.getBoundingClientRect();
+      put({ transition: 'transform .55s cubic-bezier(.3, .7, .1, 1), clip-path .55s cubic-bezier(.3, .7, .1, 1), opacity .12s', opacity: '0' });
+      setTimeout(end, 130);
+    };
     return true;
   }
 
@@ -1004,6 +1031,7 @@
       if (!returning) goHome();
       return true;
     }
+    if (hurry) { hurry('Back'); return true; }
     if (busy) return true;
     if (zone === 'rail' && account.inside) { account.inside = false; railAt = 0; }
     else if (zone === 'rows' && row()?.index > 0) row().index = 0;
@@ -1018,7 +1046,8 @@
 
   function key(k) {
     if (failed && k === 'Enter') { again(); return; }
-    if (busy) return;
+    if (stuck()) return;
+    if (hurry) { hurry(k === 'Enter' ? k : ''); if (k === 'Enter') return; }
     all.classList.add('still');
     const r = row(), down = k === 'ArrowDown' || k === 'PageDown', up = k === 'ArrowUp' || k === 'PageUp';
     if (zone === 'rail') {
@@ -1068,7 +1097,8 @@
   input.onpointerdown = () => { zone = 'input'; paint(true); };
   host.addEventListener('wheel', e => {
     e.preventDefault();
-    if (performance.now() - wheeled < 160 || busy) return;
+    if (performance.now() - wheeled < 160 || stuck()) return;
+    hurry?.();
     wheeled = performance.now();
     zone = 'rows';
     const by = e.deltaY || e.deltaX;

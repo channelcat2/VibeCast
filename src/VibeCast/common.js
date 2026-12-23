@@ -153,36 +153,77 @@ const vibecastLateLooks = `
  * Gives back whether the page itself stays, so that nothing has to cover its loading.
  */
 function vibecastWayBack(isFilm, home) {
-  const at = window.navigation?.currentEntry?.index ?? 0;
+  const here = window.navigation?.currentEntry?.key, at = window.navigation?.currentEntry?.index ?? 0;
   const start = at > 0 && navigation.entries().slice(0, at).findLast(e => e.url && !isFilm(new URL(e.url).pathname));
   if (!start) { location.assign(home); return false; }
   const { committed, finished } = navigation.traverseTo(start.key);
   for (const p of [committed, finished]) p?.catch(() => {});
-  setTimeout(() => { if (isFilm(location.pathname)) location.assign(home); }, 2500); // It did not go.
+  setTimeout(() => { if (isFilm(location.pathname) && navigation.currentEntry?.key === here) location.assign(home); }, 2500); // It did not go. Another film may be open by now.
   return start.sameDocument;
 }
 
 /** Whether the service can be reached. Loading a page without that would end on an error page of the browser. */
 const vibecastReachable = async url => { try { await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) }); return true; } catch { return false; } };
 
-/** The picture over a film that has begun goes up like the curtain of a theatre. Gives back what ends that early. */
-function vibecastCurtain(host, all, stage, done) {
+/**
+ * A picture that dissolves from the middle out, or comes back from the edges in to the middle, laid over the same picture in a box.
+ * It is a row of drawn pictures, each with a larger soft hole than the one before, and each goes over into the next. That is only a change of opacity,
+ * which the browser does away from the page, so it stays smooth while a film's page keeps itself busy.
+ * @param away It goes. Otherwise it comes.
+ * @returns the layer with the pictures, and the movement of the last one.
+ */
+function vibecastDissolve(image, box, away, ms) {
+  const steps = 14, wide = box.clientWidth, high = box.clientHeight, scale = Math.min(devicePixelRatio, 1920 / wide), w = Math.round(wide * scale), h = Math.round(high * scale);
+  const layer = document.createElement('div');
+  layer.setAttribute('style', `position: absolute; inset: 0; isolation: isolate; transform: ${getComputedStyle(image).transform}`);
+  const fill = Math.max(w / image.naturalWidth, h / image.naturalHeight), iw = image.naturalWidth * fill, ih = image.naturalHeight * fill;
+  let last;
+  // Where a hole is, how large it is at first and at last, and how soft. The smaller ones keep the edge from being a plain circle.
+  const holes = [[.5, .5, -.26, 1.26, .25], [.35, .43, -.42, .8, .2], [.64, .58, -.36, .8, .2], [.57, .32, -.5, .7, .18], [.43, .69, -.46, .7, .18]];
+  for (let k = 0; k <= steps; k++) {
+    const e = document.createElement('canvas'), c = e.getContext('2d');
+    [e.width, e.height] = [w, h];
+    e.setAttribute('style', `position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: plus-lighter; will-change: opacity; opacity: 0`);
+    if (k < steps) c.drawImage(image, (w - iw) / 2, (h - ih) / 2, iw, ih);
+    c.globalCompositeOperation = 'destination-out';
+    if (k && k < steps) for (const [x, y, from, to, soft] of holes) {
+      const size = from + (to - from) * k / steps, far = 2, g = c.createRadialGradient(0, 0, 0, 0, 0, far);
+      for (const [part, clear] of [[-1, 1], [-.6, .9], [0, .5], [.6, .1], [1, 0]]) g.addColorStop(Math.max(0, Math.min(1, (size + part * soft) / far)), `rgb(0 0 0 / ${clear})`);
+      if (size + soft <= 0) continue;
+      c.setTransform(Math.max(x, 1 - x) * w * Math.SQRT2, 0, 0, Math.max(y, 1 - y) * h * Math.SQRT2, x * w, y * h);
+      c.fillStyle = g;
+      c.fillRect(-4, -4, 8, 8);
+    }
+    layer.append(e);
+    const at = [k - 1, k, k + 1].filter(n => n >= 0 && n <= steps), frames = at.map(n => ({ offset: n / steps, opacity: n === k ? 1 : 0 }));
+    if (at[0] > 0) frames.unshift({ offset: 0, opacity: 0 });
+    if (at.at(-1) < steps) frames.push({ offset: 1, opacity: 0 });
+    last = e.animate(frames, { duration: ms, easing: 'cubic-bezier(.4, 0, .6, 1)', fill: 'both', direction: away ? 'normal' : 'reverse' });
+  }
+  box.append(layer);
+  return { layer, last };
+}
+
+/** The film runs under a still picture that fills the screen, which dissolves from the middle out. Gives back what ends that early. */
+function vibecastPart(host, all, stage, done) {
   let over = false;
   for (const e of [host, all]) e.classList.add('cover');
   stage.classList.add('on');
   stage.style.borderRadius = '0px';
   host.style.pointerEvents = 'none';
-  const up = stage.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-100%)' }], { duration: 540, easing: 'cubic-bezier(.65, 0, .35, 1)', fill: 'forwards' });
+  const image = stage.querySelector('img'), { layer, last } = vibecastDissolve(image, stage, true, 900);
+  image.style.visibility = 'hidden';
+  stage.style.background = 'transparent';
   const end = () => {
     if (over) return;
     over = true;
     done();
     stage.classList.remove('on');
     for (const e of [host, all]) e.classList.remove('cover');
-    host.style.pointerEvents = '';
-    up.cancel();
+    host.style.pointerEvents = image.style.visibility = stage.style.background = '';
+    layer.remove();
   };
-  up.onfinish = end;
-  setTimeout(end, 800); // Also when the page is too busy to say so.
+  last.onfinish = end;
+  setTimeout(end, 1300); // Also when the page is too busy to say so.
   return end;
 }

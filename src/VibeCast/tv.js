@@ -575,11 +575,11 @@ function vibecastScreen(service) {
     }, 50);
   }
 
-  let rising = null; // Ends the curtain that is going up.
-  /** @param curtain The film runs already, so its picture goes up over it. A preview of the same film just makes way. */
-  function hide(curtain = false) {
+  let rising = null; // Ends the dissolve of the picture over the film.
+  /** @param parts The film runs already, so its picture dissolves over it. A preview of the same film just makes way. */
+  function hide(parts = false) {
     rising?.();
-    const up = curtain === true && host.matches(':popover-open') && !stage.classList.contains('film') && poster.naturalWidth > 0;
+    const up = parts === true && host.matches(':popover-open') && !stage.classList.contains('film') && poster.naturalWidth > 0;
     clearInterval(waiting);
     open = busy = covering = failed = returning = false;
     sayLate();
@@ -590,9 +590,9 @@ function vibecastScreen(service) {
     host.classList.remove('cover');
     all.classList.remove('away', 'cover');
     bannerCheck();
-    if (up) rising = vibecastCurtain(host, all, stage, () => { rising = null; if (host.matches(':popover-open')) host.hidePopover(); });
+    if (up) rising = vibecastPart(host, all, stage, () => { rising = null; if (host.matches(':popover-open')) host.hidePopover(); });
   }
-  // Full screen puts the player over everything. While its film starts this screen stays above it, and also while its curtain goes up.
+  // Full screen puts the player over everything. While its film starts this screen stays above it, and also while its picture dissolves.
   const above = () => { if (enabled && (busy && !returning && !service.isHome(location.pathname) && service.film() || rising) && host.matches(':popover-open')) { host.hidePopover(); host.showPopover(); } };
   for (const what of ['fullscreenchange', 'resize']) addEventListener(what, above);
   function raise() {

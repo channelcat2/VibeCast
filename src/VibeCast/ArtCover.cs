@@ -9,7 +9,7 @@ namespace VibeCast;
 
 /// <summary>
 /// The artwork that grows until it fills the window while a film loads. It lies in a layer of its own over everything else, so it
-/// moves evenly however busy the app is, and it can fade away over the film without the film itself being touched.
+/// moves evenly however busy the app is, and it can dissolve over the film without the film itself being touched.
 /// </summary>
 public sealed class ArtCover : IDisposable
 {
@@ -25,6 +25,8 @@ public sealed class ArtCover : IDisposable
     {
         _from = from;
         _full = new(window, window, 0, 1);
+        _box = new(window.Width, window.Width * full.Height / full.Width);
+        if (_box.Height > window.Height) _box = new(window.Height * full.Width / full.Height, window.Height);
         _image = new Image { Source = image, Stretch = Stretch.UniformToFill };
         _source = Layer(main, window.Size, new Grid { Background = Brushes.Black, Children = { new Grid { Width = full.Width, Height = full.Height, ClipToBounds = true, Children = { _image } } } });
     }
@@ -80,21 +82,43 @@ public sealed class ArtCover : IDisposable
         return _full with { Window = r };
     }
 
-    /// <summary>Goes up like the curtain of a theatre, from wherever the slow movement has brought it. The film is under it.</summary>
-    public void Lift(int ms)
+    /// <summary>Gets the dissolve ready, which takes the graphics card a moment.</summary>
+    public async Task Prepare()
     {
-        var left = _drifting.IsRunning ? 1 - Math.Min(1, _drifting.Elapsed.TotalMilliseconds / DriftMs) : 1;
-        var from = Near(DriftBy * (1 - left * left * left));
-        var (window, seen) = (from.Window, from.Seen);
-        window.Offset(0, -seen.Height);
-        seen.Offset(0, -seen.Height);
-        _glide?.Move(from, new(window, seen, 0, 1), ms, both: true);
+        var dissolve = await Dissolve.Ready(_image.Source, (int)_full.Window.Width, (int)_full.Window.Height, _box, true, Now(0));
+        if (_gone) dissolve?.Dispose(); else _dissolve = dissolve;
     }
+
+    /// <summary>Dissolves from the middle out, while the slow movement goes on. The film is under it. Without the graphics card for it, it fades.</summary>
+    public async Task Part(int ms)
+    {
+        var from = _drifting.IsRunning ? _drifting.Elapsed.TotalMilliseconds : 0;
+        var (light, drifts) = (_image.Opacity, _drifting.IsRunning);
+        if (_glide is null) return;
+        if (_dissolve is null || !_glide.Lay(_dissolve, new(0, 0), true))
+        {
+            _glide.Fade(1, 0, ms);
+            await Task.Delay(ms);
+            return;
+        }
+        await _dissolve.Run(true, ms, at => new(1 + (drifts ? Drifted(from + at) : 0), light));
+    }
+    private Dissolve.Lie Now(double more) => new(1 + (_drifting.IsRunning ? Drifted(_drifting.Elapsed.TotalMilliseconds + more) : 0), _image.Opacity);
+    private static double Drifted(double ms)
+    {
+        var left = 1 - Math.Min(1, ms / DriftMs);
+        return DriftBy * (1 - left * left * left);
+    }
+    private Dissolve? _dissolve;
+    private readonly Size _box; // The picture itself, in the middle of a wide window.
+    private bool _gone;
 
     public void Dispose()
     {
         ShowWindow(_source.Handle, 0);
+        _gone = true;
         _glide?.Dispose();
+        _dissolve?.Dispose();
         _source.Dispose();
     }
 

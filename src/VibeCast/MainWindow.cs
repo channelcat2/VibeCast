@@ -1751,10 +1751,10 @@ public sealed class MainWindow : Window, IShell
     }
     private void Uncover() { _cover?.Dispose(); _cover = null; }
 
-    /// <summary>The film has a picture. A preview that filled the window while it loaded fades into it, and artwork goes up like a curtain. The film itself is left alone.</summary>
+    /// <summary>The film has a picture. A preview that filled the window while it loaded fades into it, and artwork dissolves from the middle out. The film itself is left alone.</summary>
     private async void ShowFilm()
     {
-        const int fade = 380, lift = 560, settle = 140; // VLC's window is empty for a few frames after it is shown.
+        const int fade = 380, part = 950, settle = 140; // VLC's window is empty for a few frames after it is shown.
         _video.Visibility = Visibility.Visible;
         _zoom.Hide();
         if (Preview.Lifted)
@@ -1764,15 +1764,14 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         if (_cover is not { } cover) return;
-        await Task.WhenAll(Task.Delay(settle), _grown);
+        await Task.WhenAll(Task.Delay(settle), _grown, cover.Prepare());
         if (_cover != cover) return;
-        cover.Lift(lift);
-        await Task.Delay(lift + 30);
+        await cover.Part(part);
         if (_cover == cover) Uncover();
     }
     private Task _grown = Task.CompletedTask;
 
-    private const int FlyMs = 460, RestMs = 70, LowerMs = 380, MeltMs = 110;
+    private const int FlyMs = 460, RestMs = 70, PartMs = 650, MeltMs = 110;
     private ImageSource? _still; // The last picture of a film in HDR, for when the screen is out of it.
     private double _stillShape;
 
@@ -1832,8 +1831,8 @@ public sealed class MainWindow : Window, IShell
     }
 
     /// <summary>
-    /// Shows the page, and brings the still picture of the film to the place it came from. There the page's own picture comes down over it
-    /// from above and takes its place. Any button ends it at once.
+    /// Shows the page, and brings the still picture of the film to the place it came from. There the page's own picture comes in over it
+    /// from the edges to the middle and takes its place. Any button ends it at once.
     /// </summary>
     private async Task FlyBack(Glide glide, Glide.Look full, double shape)
     {
@@ -1845,7 +1844,7 @@ public sealed class MainWindow : Window, IShell
         await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); // The page is drawn before it comes into view.
         var landing = _atHome ? _home.Landing : _stack.Peek() is BoardScreen board ? board.Landing
             : _stack.Peek().Picture is { } p ? (p.Area, (_, _) => null) : null;
-        HwndSource? lid = null;
+        Dissolve? lid = null;
         if (landing is { } place && InSight(place.Area))
         {
             var to = place.Area;
@@ -1857,15 +1856,11 @@ public sealed class MainWindow : Window, IShell
             Recede(true, FlyMs);
             // Windows moves the film, so there is time to draw this meanwhile.
             await Task.Delay(120);
-            if (!cut.Task.IsCompleted && place.Print((int)to.Width, (int)to.Height) is { } print)
-            {
-                lid = ArtCover.Layer(Handle, to.Size, new System.Windows.Controls.Image { Source = print, Stretch = Stretch.Fill });
-                await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
-            }
+            if (!cut.Task.IsCompleted && place.Print((int)to.Width, (int)to.Height) is { } print) lid = await Dissolve.Ready(print, (int)to.Width, (int)to.Height, to.Size, false, new(1, 1));
             await Task.WhenAny(flying, cut.Task);
             if (!cut.Task.IsCompleted)
             {
-                if (lid is not null && glide.Lay(lid.Handle, to, LowerMs)) await Task.WhenAny(Task.Delay(LowerMs + 20), cut.Task);
+                if (lid is not null && glide.Lay(lid, to.TopLeft, false)) await Task.WhenAny(lid.Run(false, PartMs, _ => new(1, 1)), cut.Task);
                 if (!cut.Task.IsCompleted)
                 {
                     var melt = lid is null ? 220 : MeltMs;
@@ -1884,7 +1879,7 @@ public sealed class MainWindow : Window, IShell
         }
         if (_cut == cut) _cut = null;
         StandStill();
-        if (lid is not null) { ShowWindow(lid.Handle, 0); glide.Unlay(); lid.Dispose(); }
+        if (lid is not null) { glide.Unlay(); lid.Dispose(); }
     }
 
     /// <summary>Most of it is on the screen. The page may have changed since the film was opened.</summary>

@@ -37,7 +37,7 @@ A series opens on the next episode you have not seen. All episodes are in one li
 
 ![A film with its controls](pictures/playing.webp)
 
-OK on a film lets its thumbnail grow to fill the screen, and it rises like a curtain once the film plays. Back takes the last picture back to where the film came from.
+OK on a film lets its thumbnail grow to fill the screen, and it dissolves from the middle out once the film plays. Back takes the last picture back to where the film came from, and the thumbnail comes in over it from the edges to the middle. You can move on at once, without waiting for that.
 
 Left and Right skip. The time and the chapter show over the timeline, with a small picture if your Plex server has made video preview thumbnails. The mouse over the timeline shows the same.
 

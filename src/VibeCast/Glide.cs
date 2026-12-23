@@ -27,7 +27,7 @@ public sealed unsafe class Glide : IDisposable
     private readonly nint _hwnd;
     private nint _target, _frame, _picture, _surface, _effect, _clip, _scale;
     private readonly Size _size;
-    private nint _lidWindow, _lid, _lidSurface; // See Lay.
+    private nint _over; // See Lay.
 
     private Glide(nint hwnd, Size size) => (_hwnd, _size) = (hwnd, size);
 
@@ -85,23 +85,21 @@ public sealed unsafe class Glide : IDisposable
         SetLayeredWindowAttributes(child, 0, 255, 2);
     }
 
-    /// <summary>Lowers another child window, as large as the area, over the picture from above. It is seen only inside of what the picture is seen through.
-    /// False when Windows cannot do this. The other window has to stay until this is disposed.</summary>
-    public bool Lay(nint child, Rect area, int ms)
+    /// <summary>Lays what a dissolve draws over the picture. It is seen only inside of what the picture is seen through. The dissolve has to stay until
+    /// <see cref="Unlay"/>, or until this is disposed. False when Windows cannot do this.</summary>
+    /// <param name="instead">The picture itself goes at the same moment, so what is under it shows through the dissolve.</param>
+    internal bool Lay(Dissolve dissolve, Point at, bool instead)
     {
         try
         {
-            Offer(child);
-            _lidWindow = child;
             nint p;
-            Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 7))(_device, &p)); _lid = p;
-            Check(((delegate* unmanaged<nint, nint, nint*, int>)At(_device, 11))(_device, child, &p)); _lidSurface = p;
-            Set(_lid, 15, _lidSurface);
-            Value(_lid, 4, area.X, area.X, 0, 0);
-            Value(_lid, 6, area.Y - area.Height, area.Y, ms, 0, true);
-            Check(((delegate* unmanaged<nint, nint, int, nint, int>)At(_frame, 16))(_frame, _lid, 1, _picture));
+            Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 7))(_device, &p)); _over = p;
+            Set(_over, 15, dissolve.Content);
+            Value(_over, 4, at.X, at.X, 0, 0);
+            Value(_over, 6, at.Y, at.Y, 0, 0);
+            Check(((delegate* unmanaged<nint, nint, int, nint, int>)At(_frame, 16))(_frame, _over, 1, _picture));
+            if (instead) Set(_picture, 15, 0);
             Check(((delegate* unmanaged<nint, int>)At(_device, 3))(_device));
-            Cloak(child, true);
             return true;
         }
         catch (COMException e)
@@ -111,12 +109,10 @@ public sealed unsafe class Glide : IDisposable
         }
     }
 
-    /// <summary>Takes that window off again, before it goes. What it covered is not to be seen any more, so nothing else changes.</summary>
+    /// <summary>Takes it off again, before it goes. What it covered is not to be seen any more, so nothing else changes.</summary>
     public void Unlay()
     {
-        if (_lid == 0) return;
-        Fade(0, 0, 0);
-        _lidWindow = 0;
+        if (_over != 0) Fade(0, 0, 0);
     }
 
     /// <summary>Goes from one look to another, quickly at first and then settling.</summary>
@@ -179,9 +175,8 @@ public sealed unsafe class Glide : IDisposable
             ((delegate* unmanaged<nint, nint, int>)At(_target, 3))(_target, 0);
             ((delegate* unmanaged<nint, int>)At(_device, 3))(_device);
         }
-        foreach (var p in new[] { _target, _frame, _picture, _surface, _effect, _clip, _scale, _lid, _lidSurface }) if (p != 0) Marshal.Release(p);
-        _target = _frame = _picture = _surface = _effect = _clip = _scale = _lid = _lidSurface = 0;
-        if (_lidWindow != 0) ShowWindow(_lidWindow, 0);
+        foreach (var p in new[] { _target, _frame, _picture, _surface, _effect, _clip, _scale, _over }) if (p != 0) Marshal.Release(p);
+        _target = _frame = _picture = _surface = _effect = _clip = _scale = _over = 0;
         SetWindowLongPtrW(_hwnd, -20, GetWindowLongPtrW(_hwnd, -20) & ~Layered);
     }
 
