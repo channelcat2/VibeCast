@@ -150,22 +150,24 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.70.0",
+          "version": "1.71.0",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.70.0/retro-1.70.0.zip",
-          "sha256": "5adbdac4e2e6f241622517aa7e167f4c7569a1db065bf07b029af715af471bf8",
-          "size": 163632988,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.71.0/retro-1.71.0.zip",
+          "sha256": "18e27700c1d564a5614ac7f1eba765f7ab2c14c42870bbd493a2496e323d718b",
+          "size": 163673730,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Sound modes now reach your TV or receiver in 7.1 or 5.1. Windows is switched from stereo and back by itself",
-            "Sound mode says Standard instead of Off when none is chosen"
+            "Take over: when it is your turn in a streamed game, choose Take over in the menu and the game runs on your PC, so your buttons work without the delay of the connection. Give back returns it to the host",
+            "Take over works for NES, Super Nintendo, Genesis, Master System, Game Gear, Game Boy, Game Boy Advance, Nintendo 64 and PlayStation. Without the game you get a temporary copy",
+            "The game room and running games use much less memory",
+            "Games answer at once again after the menu was open: no picture stands in line for the screen any more"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.70.0/retro-1.70.0-update.zip",
-            "sha256": "7c4d15fec75e6ed4bad2e2ce9ef7eaba5aad4ae6b5499d64f8dc675d7da680e3",
-            "size": 19462887,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.71.0/retro-1.71.0-update.zip",
+            "sha256": "53be4a3d6000f8c07e3248d796a0cc32b23a0fb67763fe0b0f58979517d7e535",
+            "size": 19503629,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -302,6 +304,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.70.0",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.70.0/retro-1.70.0.zip",
+          "sha256": "5adbdac4e2e6f241622517aa7e167f4c7569a1db065bf07b029af715af471bf8",
+          "size": 163632988,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Sound modes now reach your TV or receiver in 7.1 or 5.1. Windows is switched from stereo and back by itself",
+            "Sound mode says Standard instead of Off when none is chosen"
+          ]
         },
         {
           "version": "1.69.0",
