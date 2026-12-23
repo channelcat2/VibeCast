@@ -150,6 +150,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.61.0",
+          "api": 16,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.61.0/retro-1.61.0.zip",
+          "sha256": "1dddb191fbb1660592068910906b8fc8491ee99b940c5d67e103b510a6a12bdd",
+          "size": 139098168,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "In the game room, shelves now stand still or turn in place, and the world around them stays still",
+            "Six games no longer have cartridge colors their real ones never had, such as a gray Army Men - Sarge's Heroes",
+            "Gold and silver cartridges have fine metal flecks up close, and more special colors match the real ones, such as Pokemon Stadium 2"
+          ]
+        },
+        {
           "version": "1.60.0",
           "api": 16,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.60.0/retro-1.60.0.zip",

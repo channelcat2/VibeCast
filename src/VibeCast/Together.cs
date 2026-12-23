@@ -92,6 +92,7 @@ public sealed partial class Together
         _before = now;
         TakeHeres(now.Party);
         if (now.Party is null) _unread.Remove("");
+        var back = Missing(old, now);
         foreach (var call in now.Calls ?? [])
             if (old?.Calls?.Contains(call) != true)
                 Tell(call.From, $"{Name(call.From)} invites you to watch together", "", new("Join", () => Join(call), () => Calls.Contains(call)));
@@ -122,8 +123,18 @@ public sealed partial class Together
         Welcome();
         _told = false;
         Tab.On = now.Party is not null;
-        if (!CanReact) { Wheel.Close(); Gone(); }
+        var (came2, went) = old?.Party is { } o && now.Party is { } p && o.Id == p.Id ? (p.Members.Except(o.Members).ToList(), o.Members.Except(p.Members).Any(m => m != Me)) : ([], false);
+        if (went)
+        {
+            // Those who were not up yet come up first, so that they can wave.
+            if (!Faces.IsOpen && old!.Party!.Members.Count > 1) ShowFaces(crowd: Crowd(null, old.Party));
+            ShowFaces(bye: true);
+            if (!CanReact) Wheel.Close();
+        }
+        else if (!CanReact) { Wheel.Close(); Gone(); }
+        else if (back) ShowFaces();
         else if (!Talk.IsOpen && old?.Party is var was && (was?.Id != now.Party!.Id || !was.Members.SequenceEqual(now.Party.Members) || was.Now?.Item.Id != now.Party.Now?.Item.Id)) ShowFaces();
+        foreach (var m in came2) Faces.Greet(m);
         var game = now.Party?.Now?.Item is { App: PartyItem.Game } g ? g : null;
         if (game?.Id != _game?.Id) Game(game);
         var busy = now.Party is not null && game is null; // Also before anything is on, for what the host opens is for everybody.
@@ -163,13 +174,43 @@ public sealed partial class Together
     }
 
     internal bool IsHost => Host;
+
+    /// <summary>Whose connection was lost, and when. Most are back in a moment, so nobody is told before that is over.</summary>
+    private readonly Dictionary<string, long> _lost = [];
+    internal const int LostMs = 4000;
+    private bool Here(string person) => Who(person)?.Online == true || _lost.TryGetValue(person, out var at) && Environment.TickCount64 - at < LostMs;
+
+    /// <summary>Sees who lost the connection. True when somebody is back who was gone for the others.</summary>
+    private bool Missing(ServerState? old, ServerState now)
+    {
+        var back = false;
+        foreach (var gone in _lost.Keys.Where(m => now.Party?.Members.Contains(m) != true).ToList()) _lost.Remove(gone);
+        if (old?.Party?.Id != now.Party?.Id) return false;
+        foreach (var m in now.Party?.Members ?? [])
+        {
+            var (was, on) = (old!.People.Any(p => p.Id == m && p.Online), now.People.Any(p => p.Id == m && p.Online));
+            if (was && !on && _lost.TryAdd(m, Environment.TickCount64)) Doze(m, _lost[m]);
+            else if (on && _lost.Remove(m, out var at)) back |= Environment.TickCount64 - at >= LostMs;
+        }
+        return back;
+    }
+
+    private async void Doze(string who, long since)
+    {
+        await Task.Delay(LostMs + 50);
+        if (_lost.GetValueOrDefault(who) != since || !There || Party is null) return;
+        if (CanReact) ShowFaces();
+        Faces.Acts();
+        Heres?.Invoke();
+    }
+
     /// <summary>How the party's film or game goes for somebody in it: one of <see cref="PartyIs"/>.</summary>
-    internal string StateOf(string person) => Party is { } p ? PartyIs.Of(p, person, _heres.GetValueOrDefault(person), Who(person)?.Online == true) : PartyIs.Nothing;
+    internal string StateOf(string person) => Party is { } p ? PartyIs.Of(p, person, _heres.GetValueOrDefault(person), Here(person)) : PartyIs.Nothing;
     /// <summary>The same in words, or what they do while nothing is on.</summary>
     internal string SayOf(string person)
     {
         var how = StateOf(person);
-        return how != PartyIs.Nothing ? PartyIs.Say(how, _heres.GetValueOrDefault(person), Party?.Now) : Who(person) is { Online: true } p ? p.Doing ?? "Online" : "Offline";
+        return how != PartyIs.Nothing ? PartyIs.Say(how, _heres.GetValueOrDefault(person), Party?.Now) : Here(person) ? Who(person)?.Doing ?? "Online" : "Offline";
     }
 
     /// <summary>All of them in one line, with those first for whom it doesn't go well.</summary>
@@ -248,8 +289,9 @@ public sealed partial class Together
     internal bool CanReact => Party is { Members.Count: > 1 };
 
     /// <summary>Everybody in the party, this one first, and next whoever has to be seen now even if there are too many for all.</summary>
-    internal List<Person> Crowd(string? seen = null) =>
-        [.. (Party?.Members ?? []).OrderBy(m => m == Me ? 0 : 1).ThenBy(m => m == seen && Party!.Members.Count > PartyFaces.Most ? 0 : 1).Select(Who).OfType<Person>()];
+    internal List<Person> Crowd(string? seen = null) => Crowd(seen, Party);
+    private List<Person> Crowd(string? seen, Party? party) =>
+        [.. (party?.Members ?? []).OrderBy(m => m == Me ? 0 : 1).ThenBy(m => m == seen && party!.Members.Count > PartyFaces.Most ? 0 : 1).Select(Who).OfType<Person>()];
 
     /// <summary>Brings up the emojis to choose from, or closes them.</summary>
     internal bool OpenWheel()
@@ -271,12 +313,13 @@ public sealed partial class Together
     internal IReadOnlyDictionary<string, System.Windows.Point>? Places { set { _places = value; if (Faces.IsOpen || _across.IsOpen) ShowFaces(); } }
 
     /// <summary>Everybody comes for a moment, but not over the page that shows them anyway.</summary>
-    private void ShowFaces(string? seen = null)
+    private void ShowFaces(string? seen = null, List<Person>? crowd = null, bool bye = false)
     {
         if (PageShown || Panel.IsOpen && !_window.InGame) { Gone(); return; } // They are seen there already.
-        var (people, places) = (Crowd(seen), _window.InGame ? _places : null);
-        Faces.Come(people, places);
-        _across.Come(people, places);
+        var (people, places) = (crowd ?? Crowd(seen), _window.InGame ? _places : null);
+        var ms = people.Count < 2 ? 3200 : PartyFaces.StayMs;
+        Faces.Come(people, places, ms, bye);
+        _across.Come(people, places, ms, bye);
         _window.Escape.Raise(); // They stay behind a menu.
     }
 
