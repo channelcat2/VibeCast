@@ -32,6 +32,7 @@ On a [VibeCast server](server.md#games-for-everybody), the games can be there fo
 | PlayStation 3 | `.iso`, or a folder with `PS3_DISC.SFB` or `PARAM.SFO` in it, not inside `.zip` |
 | Arcade | A `.zip` for each game, as MAME names them, such as `pacman.zip` |
 | DOS PC | A folder for each game, or a `.zip` or `.dosz` for each |
+| Myst for Windows | Its folder, with `MYST.DAT` in it, or a `.zip` of it |
 | Macintosh | Disk images, such as `.dsk` `.img` `.image` `.hfv` |
 
 Games of the PlayStation can stay in their `.zip` and `.7z` files. The first start of a game unpacks it, with a screen that says how far it is, and from then on it starts at once. What is unpacked may take 20 GB, which you can change under **Settings > Plugins > Retro games > Storage for unpacked discs**. When that is full, games you have not played for the longest time make room. Your archives and saves stay.
@@ -66,6 +67,17 @@ Each game is a folder with all its files, or a `.zip` file of that folder, in th
 - **Sound card**, under **Sound** in the menu of a game, puts another one into its PC: Sound Blaster 16 or Pro, Sound Canvas, Roland MT-32, Gravis Ultrasound, AdLib, Game Blaster, Tandy or only the PC speaker. Those that the game offers when it starts are marked. It counts when the game begins, and **Restart game to apply** does that at once. **Open sound setup** starts the program that came with a game for that. The Sound Canvas plays the instruments that Windows has. The MT-32 needs two files of the real one, `MT32_CONTROL.ROM` and `MT32_PCM.ROM`, in the folder with your games. When a game brings them along, VibeCast finds them there.
 - **On-screen keyboard**, in the menu, types with a controller, a remote or the mouse. The left stick pressed in brings it too. **Start other program**, also there, shows all programs of the game, such as its SETUP.
 - Quit the game in the game itself, and you are back in VibeCast. Leave it by the menu, and you continue from the same moment next time.
+
+## Myst
+
+Myst was made for Windows, but you need no old Windows for it. ScummVM plays it from the files of the game. Copy the folder of the installed game, or everything on its CD, into a folder of its own in the folder with your games, or put a `.zip` of it there. It stands among the games for DOS.
+
+These editions work: the first one for Windows, Myst: Masterpiece Edition, and the 25th anniversary edition. realMyst and the new Myst from 2020 are different games and do not. When files are missing, the game says which.
+
+- **Controller**: the left stick or the cross moves the pointer, more slowly while you hold the left shoulder button. The bottom button clicks, the right one skips a video, the left one drops a page, the top one shows the map of the Masterpiece Edition, and Start opens the options of the game.
+- **Remote**: the arrows move the pointer and OK clicks. Play/Pause holds the button down until you press it again, for levers and wheels. Page up skips a video and Page down opens the options.
+- **Mouse**: works as on a PC.
+- When you leave the game, your progress is kept. Next time you begin at the linking book of the age you were in, as Myst always did. **Controls**, in the menu, lists all buttons. **Pointer speed** is under **Game settings**.
 
 ## Games for the Macintosh
 
