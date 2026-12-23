@@ -40,8 +40,8 @@ public sealed class Settings
     public Core.SubtitleStyle Subtitles { get; set; } = new();
     /// <summary>The icons of the people in the party, their reactions and messages, over what is on.</summary>
     public bool PartyFaces { get; set; } = true;
-    /// <summary>And they stay as long as something is on.</summary>
-    public bool PartyFacesStay { get; set; }
+    /// <summary>And they stay as long as a film is on.</summary>
+    public bool PartyStays { get; set; } = true;
     public bool AutoHdr { get; set; } = true;
     /// <summary>Keep Windows HDR on while YouTube or Netflix is open. Websites only offer HDR when it already is.</summary>
     public bool StreamingHdr { get; set; }

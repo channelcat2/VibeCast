@@ -15,7 +15,7 @@ namespace VibeCast;
 /// </summary>
 public sealed class AvatarView : Grid
 {
-    private readonly Image _image = new() { Stretch = Stretch.Fill };
+    private readonly Image _image = new() { Stretch = Stretch.Fill, Opacity = 0 };
     private readonly FrameworkElement _flat;
     private WriteableBitmap? _shown;
     internal AvatarShot Shot { get; private set; }
@@ -25,6 +25,13 @@ public sealed class AvatarView : Grid
     /// <summary>What moves. Touched by the drawing thread too, so what it is told goes through <see cref="Tell"/>.</summary>
     private readonly Avatar _who;
     public string Id => _who.Id;
+    /// <summary>Whose it is, as the server knows them.</summary>
+    public string? Whose { get; }
+
+    /// <summary>Says it to all that can be seen of somebody.</summary>
+    public static void TellAll(string whose, Action<Avatar> what) { foreach (var v in AvatarStudio.Of(whose)) v.Tell(what); }
+    /// <summary>The colour of its clothes.</summary>
+    public int Colour { get => _who.Colour; set => Tell(a => a.Colour = value); }
     public AvatarFrame Frame { get; init; } = AvatarFrame.Whole;
     public double Turn { get; init; }
     /// <summary>How often it is drawn each second.</summary>
@@ -43,7 +50,7 @@ public sealed class AvatarView : Grid
         Unloaded += (_, _) => AvatarStudio.Leave(this);
     }
 
-    public AvatarView(Person p, double width, double height) : this(Avatar.IdOf(p.Avatar, p.Face), p.Colour, width, height) { }
+    public AvatarView(Person p, double width, double height) : this(Avatar.IdOf(p.Avatar, p.Face), p.Colour, width, height) => Whose = p.Id;
 
     /// <summary>Says what it does, what it holds, or what it feels.</summary>
     public void Tell(Action<Avatar> what) { lock (_who) what(_who); }
@@ -100,6 +107,8 @@ internal static class AvatarStudio
         }
         if (!Pace.IsEnabled) { Pace.Interval = TimeSpan.FromMilliseconds(1); Pace.Start(); }
     }
+
+    public static List<AvatarView> Of(string whose) => [.. Views.Where(v => v.Whose == whose)];
 
     public static void Leave(AvatarView v)
     {

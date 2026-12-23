@@ -14,7 +14,8 @@ public enum AvatarFrame { /// <summary>All of it, in its chair.</summary>
 /// <summary>A character and the piece of the picture it goes to, in pixels.</summary>
 /// <param name="Turn">From where it is seen, in radians: more than 0 from its left, so that it looks to the left of the picture.</param>
 /// <param name="Glow">How bright the screen is that it looks at, from 0 to 1.</param>
-public readonly record struct AvatarShot(Avatar Who, int X, int Y, int W, int H, AvatarFrame Frame = AvatarFrame.Whole, float Turn = 0, float Glow = 0);
+/// <param name="Behind">In which row it is, from 0 to 3, where pieces lie over each other. Those with less are in front.</param>
+public readonly record struct AvatarShot(Avatar Who, int X, int Y, int W, int H, AvatarFrame Frame = AvatarFrame.Whole, float Turn = 0, float Glow = 0, int Behind = 0);
 
 /// <summary>
 /// Draws characters into a picture of its own with somebody's Direct3D 11 device, clear where nobody is, and with colours already multiplied by
@@ -43,11 +44,14 @@ public sealed unsafe class AvatarPainter : IDisposable
     /// <summary>Makes a character ready away from the interface, which takes a moment the first time in each run.</summary>
     public static Task Warm(string id, AvatarPad? pad = null) => Task.Run(() => { if (AvatarCast.Knows(id)) AvatarCast.Of(id); _ = AvatarCast.Props.Value; _ = (pad ?? AvatarPad.Plain).Parts; });
 
+    /// <summary>It can be drawn right away.</summary>
+    public static bool Made(Avatar a) => AvatarCast.Ready(a.Id) && AvatarCast.Props.IsValueCreated && (a.Pad ?? AvatarPad.Plain).Ready;
+
     private readonly HashSet<string> _asked = [];
     private bool Ready(Avatar a)
     {
         var pad = a.Pad ?? AvatarPad.Plain;
-        if (AvatarCast.Ready(a.Id) && AvatarCast.Props.IsValueCreated && pad.Ready) return true;
+        if (Made(a)) return true;
         if (_asked.Add($"{a.Id} {pad.GetHashCode()}")) _ = Warm(a.Id, pad);
         return false;
     }
@@ -123,7 +127,7 @@ public sealed unsafe class AvatarPainter : IDisposable
             (b[i * 3], b[i * 3 + 1], b[i * 3 + 2]) = (new(m.M11, m.M21, m.M31, m.M41), new(m.M12, m.M22, m.M32, m.M42), new(m.M13, m.M23, m.M33, m.M43));
         }
         ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(c, 48))(c, _scene, 0, 0, &n, 0, 0);
-        var port = stackalloc float[] { s.X, s.Y, s.W, s.H, 0, 1 };
+        var port = stackalloc float[] { s.X, s.Y, s.W, s.H, Math.Clamp(s.Behind, 0, 3) / 4f, (Math.Clamp(s.Behind, 0, 3) + 1) / 4f };
         ((delegate* unmanaged<nint, uint, float*, void>)At(c, 44))(c, 1, port);
 
         var tone = Faces.Tone(who.Colour);

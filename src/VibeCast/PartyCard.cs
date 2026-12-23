@@ -64,7 +64,7 @@ internal sealed class PartyCard
         if (IsOpen && _opening && _title.Text == title) return;
         _opening = true;
         Fresh();
-        Picture(VibeCast.Faces.Draw(host.Face, host.Colour, 120, host.Name));
+        Picture(VibeCast.Faces.Of(host, 120));
         Show(what, title);
     }
 

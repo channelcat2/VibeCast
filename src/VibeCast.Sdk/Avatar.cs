@@ -36,7 +36,7 @@ public sealed class Avatar
 
     public string Id { get; }
     /// <summary>The colour of its clothes, as for <see cref="Faces.Tone"/>.</summary>
-    public int Colour { get; }
+    public int Colour { get; set; }
     public AvatarAct Act { get; set; }
     /// <summary>Where what it watches is, from its own place: to the right of whoever looks, and up. Both from -1 to 1.</summary>
     public Vector2 Screen { get; set; }
@@ -65,6 +65,9 @@ public sealed class Avatar
         if (_mood != what || _now > _moodEnd) _moodStart = _now;
         (_mood, _moodEnd) = (what, _now + (what is Mood.Wave ? 2.2 : 3.2));
     }
+
+    /// <summary>It moves a lot right now, so it should be drawn often.</summary>
+    public bool Moved => _now < _moodEnd + 0.4 || _now < _talkEnd || _now - _biteStart < 2 || Act == AvatarAct.Play;
 
     /// <summary>It says something for so long.</summary>
     public void Talk(int ms) => _talkEnd = _now + ms / 1000.0;

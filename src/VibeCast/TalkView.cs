@@ -119,7 +119,7 @@ public sealed class TalkView
             {
                 var when = DateTimeOffset.FromUnixTimeMilliseconds(m.Time).LocalDateTime;
                 var head = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left, Margin = new Thickness(0, 14, 0, 4) };
-                if (!mine && together.Who(m.From) is { } p) head.Children.Add(Faces.Draw(p.Face, p.Colour, 36, p.Name));
+                if (!mine && together.Who(m.From) is { } p) head.Children.Add(Faces.Of(p, 36));
                 head.Children.Add(Ui.Label($"{together.Name(m.From)}, {(when.Date == day ? $"{when:t}" : $"{when:d}")}", 18, Ui.Dim).Margin(mine ? 0 : 10, 5, 0, 0));
                 into.Children.Add(head);
             }

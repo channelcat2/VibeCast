@@ -8,13 +8,14 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// Everybody in the party at an edge of the screen, with what they feel flying out of their icon and what they write beside it. They come when
-/// something happens and leave again, so that most of the time a film has the screen for itself and nothing has to be drawn over it.
+/// Everybody in the party over what is on, with what they feel flying out of them and what they write. In front of a film they are characters who
+/// watch it too, on a <see cref="PartyStage"/>. In a game that doesn't show them itself they are icons at the edge, which come when something
+/// happens and leave again. The large window here is only up while something flies or is said.
 /// </summary>
 public sealed class PartyFaces
 {
     // Films keep their subtitles, and games most of what they show, out of here.
-    private const double Wide = 600, High = 700, Face = 68, Step = 84, Low = 150, Aside = 28;
+    private const double Wide = 600, High = 850, Face = 68, Step = 84, Low = 150, Aside = 28;
     internal const int Most = 8;
     private const int MostFlying = 24, StayMs = 6000, Rate = 40;
 
@@ -26,6 +27,8 @@ public sealed class PartyFaces
         public double X = 8, Y;
         /// <summary>The page behind shows this one itself, so only what they feel and write is drawn here.</summary>
         public bool Placed;
+        /// <summary>Their character sits on the stage, so there is no icon either.</summary>
+        public bool Staged;
         public Border? Bubble;
         public long BubbleUntil;
     }
@@ -40,6 +43,9 @@ public sealed class PartyFaces
     private readonly Random _random = new();
     private long _until;
     private bool _leaving;
+    private readonly PartyStage? _stage;
+    /// <summary>What the characters say, the last one lowest.</summary>
+    private readonly StackPanel _said = new() { Width = Wide };
 
     public bool IsOpen { get; private set; }
     internal Window Window => _overlay;
@@ -51,10 +57,12 @@ public sealed class PartyFaces
         _all = new Grid { Children = { _faces, _flying }, IsHitTestVisible = false };
         _overlay = new OverlayWindow(window, _all);
         _tick.Tick += (_, _) => Look();
+        if (!right) _stage = new();
+        Canvas.SetLeft(_said, 0);
     }
 
     /// <summary>They don't leave while something is on.</summary>
-    private bool Stays => _window.Settings.PartyFacesStay && !_window.Shows;
+    private bool Stays => _window.Settings.PartyStays && !_window.Shows && !_window.InGame;
     private bool Wanted => _window.Settings.PartyFaces && _window.WindowState != WindowState.Minimized;
 
     /// <summary>Shows who is there, for a moment.</summary>
@@ -66,7 +74,7 @@ public sealed class PartyFaces
         Seats(here, places);
         _until = Math.Max(_until, Environment.TickCount64 + ms);
         if (_leaving || !IsOpen) { _leaving = false; Ui.Animate(_all, UIElement.OpacityProperty, 1, 150); }
-        if (IsOpen) return;
+        if (IsOpen) { if (_seats.Any(s => s.Staged) && _stage is { IsOpen: false }) Reposition(); else Cover(); return; }
         IsOpen = true;
         Reposition();
         _tick.Start();
@@ -76,38 +84,49 @@ public sealed class PartyFaces
     {
         // Somebody who only just did something is always among them.
         var there = people.Take(Most).ToList();
-        if (there.Count == _seats.Count && there.Zip(_seats).All(p => p.First.Id == p.Second.Who.Id && (p.First.Name, p.First.Face, p.First.Colour) == (p.Second.Who.Name, p.Second.Who.Face, p.Second.Who.Colour) && p.Second.Placed == (places?.ContainsKey(p.First.Id) == true)) && _places == places) return;
+        var stage = _stage is not null && !PartyStage.Broken && !_window.InGame;
+        bool Staged(Person p) => stage && places?.ContainsKey(p.Id) != true;
+        if (_stage is not null) _stage.Seat([.. there.Where(Staged)], _window.Together.ActOf);
+        if (there.Count == _seats.Count && there.Zip(_seats).All(p => p.First.Id == p.Second.Who.Id && Same(p.First, p.Second.Who) && p.Second.Staged == Staged(p.First) && p.Second.Placed == (places?.ContainsKey(p.First.Id) == true)) && _places == places) return;
         _places = places;
         foreach (var s in _seats.Where(s => there.All(p => p.Id != s.Who.Id)).ToList()) { Drop(s); _faces.Children.Remove(s.Icon); _seats.Remove(s); }
-        var y = High - Face - 12;
+        var y = High - Low - Face - 12;
         foreach (var p in there)
         {
             var seat = _seats.Find(s => s.Who.Id == p.Id);
             Point? place = places is not null && places.TryGetValue(p.Id, out var spot) ? spot : null;
-            if (seat is null || (seat.Who.Name, seat.Who.Face, seat.Who.Colour) != (p.Name, p.Face, p.Colour) || seat.Placed != place is not null)
+            if (seat is null || !Same(seat.Who, p) || seat.Placed != place is not null || seat.Staged != Staged(p))
             {
                 if (seat is not null) { Drop(seat); _faces.Children.Remove(seat.Icon); _seats.Remove(seat); }
-                var icon = new Border { CornerRadius = new CornerRadius(Face), Padding = new Thickness(3), Background = Ui.Background, Child = Faces.Draw(p.Face, p.Colour, Face - 6, p.Name), RenderTransformOrigin = new Point(0.5, 0.5) };
-                _seats.Add(seat = new() { Who = p, Icon = icon, Placed = place is not null });
-                if (seat.Placed) icon.Visibility = Visibility.Hidden;
+                var icon = new Border { CornerRadius = new CornerRadius(Face), Padding = new Thickness(3), Background = Ui.Background, Child = Staged(p) ? null : Faces.Of(p, Face - 6), RenderTransformOrigin = new Point(0.5, 0.5) };
+                _seats.Add(seat = new() { Who = p, Icon = icon, Placed = place is not null, Staged = Staged(p) });
+                if (seat.Placed || seat.Staged) icon.Visibility = Visibility.Hidden;
                 icon.RenderTransform = seat.Hop;
                 _faces.Children.Add(icon);
                 Spring(seat.Hop, 0.2, 1, 380);
             }
             if (place is { } at) (seat.X, seat.Y) = (Math.Clamp(at.X - Face / 2 - Origin.X, 0, Wide - Face), Math.Clamp(at.Y - Face / 2 - Origin.Y, 0, High - Face));
+            else if (seat.Staged && _stage!.HeadOf(p.Id) is { } head) (seat.X, seat.Y) = (head.X - Origin.X - Face / 2, High - head.Y - Face / 2);
             else (seat.X, seat.Y, y) = (8, y, y - Step);
             Canvas.SetLeft(seat.Icon, seat.X);
             Canvas.SetTop(seat.Icon, seat.Y);
-            if (seat.Bubble is { } b) Canvas.SetBottom(b, High - seat.Y - Face);
+            if (seat.Bubble is { } b) if (seat.Staged) b.Margin = Beside(seat); else Canvas.SetBottom(b, High - seat.Y - Face);
         }
+        if (stage) Canvas.SetBottom(_said, _stage!.Top + 4);
         _seats.Sort((a, b) => b.Y.CompareTo(a.Y));
     }
 
+    private static bool Same(Person a, Person b) => (a.Name, a.Face, a.Colour, a.Avatar) == (b.Name, b.Face, b.Colour, b.Avatar);
+    private static Thickness Beside(Seat s) => new(Math.Max(0, s.X - 6), 6, 0, 0);
+
     private IReadOnlyDictionary<string, Point>? _places;
     /// <summary>Where its window begins, on a page of 1920 by 1080.</summary>
-    private Point Origin => new(_right ? Middle.Width - Aside - Wide : Aside, 1080 - High - Low);
+    private Point Origin => new(_right ? Middle.Width - Aside - Wide : Aside, 1080 - High);
 
-    private void Drop(Seat s) { if (s.Bubble is { } b) _faces.Children.Remove(b); s.Bubble = null; }
+    private void Drop(Seat s) { if (s.Bubble is { } b) (b.Parent as Panel)?.Children.Remove(b); s.Bubble = null; }
+
+    /// <summary>How it goes for somebody has changed.</summary>
+    internal void Acts() { if (IsOpen) _stage?.Tell(_window.Together.ActOf); }
 
     private static void Spring(ScaleTransform s, double from, double to, int ms)
     {
@@ -122,10 +141,12 @@ public sealed class PartyFaces
     internal void Fly(string from, string what)
     {
         if (!IsOpen || _seats.Find(s => s.Who.Id == from) is not { } seat || _flying.Children.Count >= MostFlying) return;
+        _stage?.Tell(from, a => a.Feel(what));
         Spring(seat.Hop, 1.25, 1, 420);
         const double size = 76;
         var (over, up) = (90 + _random.NextDouble() * 260, Math.Min(seat.Y - 10, 230 + _random.NextDouble() * 170));
         Launch(_flying, what, size, new(seat.X + Face / 2, seat.Y + Face / 2), new(_right ? -over : over, -Math.Max(40, up)), _random, Rate);
+        Cover();
     }
 
     /// <summary>Sends an emoji on its way over a canvas, on which it ends by itself.</summary>
@@ -163,15 +184,26 @@ public sealed class PartyFaces
             Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = _right ? new CornerRadius(22, 22, 6, 22) : new CornerRadius(22, 22, 22, 6), Padding = new Thickness(18, 8, 20, 11),
             Child = Ui.Stack(Ui.Label(name, 17, new SolidColorBrush(Faces.Tone(seat.Who.Colour)), true), words), RenderTransformOrigin = new Point(_right ? 1 : 0, 1), RenderTransform = pop,
         };
-        if (_right) Canvas.SetRight(bubble, Wide - seat.X + 12);
-        else Canvas.SetLeft(bubble, seat.X + Face + 12);
-        Canvas.SetBottom(bubble, High - seat.Y - Face);
-        _faces.Children.Add(bubble); // Over an older one of somebody below.
+        if (seat.Staged)
+        {
+            (bubble.HorizontalAlignment, bubble.Margin) = (HorizontalAlignment.Left, Beside(seat));
+            _said.Children.Add(bubble);
+            if (_said.Parent is null) _faces.Children.Add(_said);
+        }
+        else
+        {
+            if (_right) Canvas.SetRight(bubble, Wide - seat.X + 12);
+            else Canvas.SetLeft(bubble, seat.X + Face + 12);
+            Canvas.SetBottom(bubble, High - seat.Y - Face);
+            _faces.Children.Add(bubble); // Over an older one of somebody below.
+        }
         Spring(pop, 0.4, 1, 320);
         Spring(seat.Hop, 1.2, 1, 420);
         var ms = 5000 + Math.Min(7000, text.Length * 50);
         seat.BubbleUntil = Environment.TickCount64 + ms;
         _until = Math.Max(_until, seat.BubbleUntil + 600);
+        _stage?.Tell(from, a => a.Talk(700 + Math.Min(4500, text.Length * 55)));
+        Cover();
         return true;
     }
 
@@ -183,12 +215,14 @@ public sealed class PartyFaces
             {
                 s.Bubble = null;
                 var fade = Paced(new DoubleAnimation(0, TimeSpan.FromMilliseconds(300)));
-                fade.Completed += (_, _) => _faces.Children.Remove(b);
+                fade.Completed += (_, _) => (b.Parent as Panel)?.Children.Remove(b);
                 b.BeginAnimation(UIElement.OpacityProperty, fade);
             }
+        Cover();
         if (now < _until || Stays) return;
         if (_leaving) { if (now > _until + 700) Close(); return; }
         _leaving = true;
+        _stage?.Leave();
         Ui.Animate(_all, UIElement.OpacityProperty, 0, 500);
     }
 
@@ -196,7 +230,23 @@ public sealed class PartyFaces
     {
         if (!IsOpen) return;
         var (s, view) = (_window.UiScale, _window.Frame);
-        _overlay.ShowAt(_window.PointAt(view.Left + Origin.X * s, view.Bottom - (High + Low) * s), Wide * s, High * s, s);
+        if (_seats.Any(x => x.Staged))
+        {
+            var dots = VisualTreeHelper.GetDpi(_window).DpiScaleX;
+            var at = _window.PointAt(view.Left, view.Bottom - PartyStage.High * s);
+            _stage!.ShowAt(new System.Windows.Interop.WindowInteropHelper(_window).Handle, (int)Math.Round(at.X * dots), (int)Math.Round(at.Y * dots), s * dots, Displays.CurrentHz(_window.Display.Device));
+        }
+        Cover(true);
+    }
+
+    /// <summary>The large window is there only while it shows something, for a film is drawn together with it.</summary>
+    private void Cover(bool moved = false)
+    {
+        if (!IsOpen) return;
+        if (_seats.All(s => s.Staged) && _flying.Children.Count == 0 && _said.Children.Count == 0) { if (_overlay.IsVisible) _overlay.Hide(); return; }
+        if (_overlay.IsVisible && !moved) return;
+        var (s, view) = (_window.UiScale, _window.Frame);
+        _overlay.ShowAt(_window.PointAt(view.Left + Origin.X * s, view.Bottom - High * s), Wide * s, High * s, s);
         _overlay.Raise();
     }
 
@@ -210,8 +260,11 @@ public sealed class PartyFaces
         _places = null;
         _faces.Children.Clear();
         _flying.Children.Clear();
+        _said.Children.Clear();
         _overlay.Hide();
+        _stage?.Close();
     }
 
-    internal string Describe() => $"faces{(_right ? " right" : "")} open={IsOpen} {string.Join(", ", _seats.Select(s => s.Who.Name + (s.Bubble is null ? "" : " says")))} flying={_flying.Children.Count}";
+    internal string Describe() => $"faces{(_right ? " right" : "")} open={IsOpen} {string.Join(", ", _seats.Select(s => s.Who.Name + (s.Bubble is null ? "" : " says")))} flying={_flying.Children.Count} cover={_overlay.IsVisible}{(_stage is { IsOpen: true } g ? $" stage {g.Pictures} pictures, {g.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, g.Pictures):0.00} ms each" : "")}{(PartyStage.Broken ? " stage broken" : "")}";
+    internal PartyStage? Stage => _stage;
 }

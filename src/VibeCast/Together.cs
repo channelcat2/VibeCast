@@ -179,6 +179,8 @@ public sealed class Together
     }
 
     /// <summary>The host is about to put something else on.</summary>
+    /// <summary>What somebody's character does right now.</summary>
+    internal AvatarAct ActOf(string person) => PartyLook.Act(StateOf(person), Party?.Now?.Item.App == PartyItem.Game);
     internal bool HostOpens => Party is { } p && StateOf(p.Host) == PartyIs.Opening;
 
     /// <summary>Tells the others how it goes here, when that is another.</summary>
@@ -204,6 +206,7 @@ public sealed class Together
         var how = StateOf(h.Who);
         if (h.Who == party.Host && h.Who != Me && how == PartyIs.Opening && h.Title is { } title && Who(h.Who) is { } host) Card.Opening(host, $"{host.Name} is changing what's playing", title);
         if (Host && h.Who != Me && how == PartyIs.Failed && before != how) Tell(h.Who, $"{Name(h.Who)} can't open this", h.Note ?? "");
+        Faces.Acts();
         Heres?.Invoke();
     }
 
@@ -218,7 +221,7 @@ public sealed class Together
         catch (System.Text.Json.JsonException) { return; }
         if (m is null) return;
         var with = m.To is null ? null : m.From == Me ? m.To : m.From;
-        if (m.To is null) Page?.Take(m);
+        if (m.To is null) { Page?.Take(m); AvatarView.TellAll(m.From, a => a.Talk(700 + Math.Min(4500, m.Text.Length * 55))); }
         if (Talk.Take(m, with) || m.To is null && PageShown) return;
         // What the party writes shows beside who wrote it, also what is written here, so that everybody sees the same.
         if (m.To is null && CanReact)
@@ -277,6 +280,7 @@ public sealed class Together
         try { r = live.Data is { } d ? System.Text.Json.JsonSerializer.Deserialize<Reaction>(d, ServerClient.Json) : null; }
         catch (System.Text.Json.JsonException) { return; }
         if (r is null || !CanReact || !Reaction.All.Contains(r.What) || !Party!.Members.Contains(r.From)) return;
+        AvatarView.TellAll(r.From, a => a.Feel(r.What));
         if (PageShown) { Page!.Fly(r.From, r.What); return; }
         ShowFaces(r.From);
         Faces.Fly(r.From, r.What);
@@ -295,7 +299,7 @@ public sealed class Together
             if (time - _pinged > (_pings < 4 ? 500 : PingMs)) { (_pinged, _pings) = (time, _pings + 1); _link.Say(new Live("ping") { Text = $"{time}" }); }
             if (!_clock.Known || _window.Ends) return;
             var here = await Here();
-            if (_window.Settings.PartyFacesStay && CanReact && !_window.Shows && !Faces.IsOpen && !_across.IsOpen) ShowFaces();
+            if (_window.Settings.PartyStays && CanReact && !_window.Shows && !Faces.IsOpen && !_across.IsOpen) ShowFaces();
             if (Party is not { Now: null or { Item.App: not PartyItem.Game } } party) return;
             _here = here;
             var clock = _clock.At(Environment.TickCount64);
@@ -620,14 +624,14 @@ public sealed class Together
     {
         if (Party is not { } party) yield break;
         var set = _window.Settings;
-        void Set(bool come, bool stay) { (set.PartyFaces, set.PartyFacesStay) = (come, stay); set.Save(); if (come) ShowFaces(); else Gone(); }
+        void Set(bool come, bool stay) { (set.PartyFaces, set.PartyStays) = (come, stay); set.Save(); if (come) ShowFaces(); else Gone(); }
         yield return new("Show people on screen", () => { })
         {
-            Icon = MenuIcons.People, Value = () => !set.PartyFaces ? "Never" : set.PartyFacesStay ? "Always" : "On activity", Help = "Shows everyone's icon during films, with reactions and messages. Only affects your screen.",
+            Icon = MenuIcons.People, Value = () => !set.PartyFaces ? "Never" : set.PartyStays ? "Always" : "On activity", Help = "Shows everyone's character during films, with reactions and messages. Only affects your screen.",
             Sub = () =>
             [
-                new("On activity", () => Set(true, false)) { Radio = true, On = () => set.PartyFaces && !set.PartyFacesStay, Help = "Icons appear briefly when someone reacts, sends a message, joins or leaves." },
-                new("Always", () => Set(true, true)) { Radio = true, On = () => set.PartyFaces && set.PartyFacesStay, Help = "Icons stay at the left edge during playback." },
+                new("On activity", () => Set(true, false)) { Radio = true, On = () => set.PartyFaces && !set.PartyStays, Help = "Characters appear briefly when someone reacts, sends a message, joins or leaves." },
+                new("Always", () => Set(true, true)) { Radio = true, On = () => set.PartyFaces && set.PartyStays, Help = "Characters watch along at the bottom left during playback." },
                 new("Never", () => Set(false, false)) { Radio = true, On = () => !set.PartyFaces, Help = "Messages still appear at the top right." },
             ],
         };

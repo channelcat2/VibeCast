@@ -19,7 +19,7 @@ internal static class PartyLook
             Width = size + 6, Height = size + 6, CornerRadius = new CornerRadius(size), Background = Ui.Background, Padding = new Thickness(3), Child = inside, Margin = new Thickness(row.Children.Count == 0 ? 0 : -size * 0.3, 0, 0, 0),
         });
         var shown = people.Count > most ? most - 1 : people.Count;
-        foreach (var p in people.Take(shown)) Add(Faces.Draw(p.Face, p.Colour, size, p.Name));
+        foreach (var p in people.Take(shown)) Add(Faces.Of(p, size));
         if (shown == people.Count) return row;
         var more = Ui.Label($"+{people.Count - shown}", size * 0.42, bold: true);
         (more.HorizontalAlignment, more.VerticalAlignment, more.TextWrapping) = (HorizontalAlignment.Center, VerticalAlignment.Center, TextWrapping.NoWrap);
@@ -47,7 +47,7 @@ internal static class PartyLook
     /// <param name="how">One of <see cref="PartyIs"/>.</param>
     public static FrameworkElement Member(Person who, double size, string how, bool host = false)
     {
-        var all = new Grid { Width = size + 6, Height = size + 6, Children = { Faces.Draw(who.Face, who.Colour, size, who.Name) }, Opacity = how == PartyIs.Offline ? 0.45 : 1 };
+        var all = new Grid { Width = size + 6, Height = size + 6, Children = { size < 80 ? Faces.Of(who, size, Act(how)) : Whole(who, size, how) }, Opacity = how == PartyIs.Offline ? 0.45 : 1 };
         ((FrameworkElement)all.Children[0]).HorizontalAlignment = HorizontalAlignment.Center;
         ((FrameworkElement)all.Children[0]).VerticalAlignment = VerticalAlignment.Center;
         var badge = Math.Max(20, size * 0.34);
@@ -59,6 +59,22 @@ internal static class PartyLook
         if (host) Badge(Crown, Ui.Accent, HorizontalAlignment.Left, VerticalAlignment.Top);
         if (Sign(how) is { Sign: { } sign } s) Badge(sign, s.Tone, HorizontalAlignment.Right, VerticalAlignment.Bottom);
         return all;
+    }
+
+    /// <summary>What somebody's character does while it goes for them like this.</summary>
+    public static AvatarAct Act(string how, bool game = false) => how switch
+    {
+        PartyIs.Opening or PartyIs.Loading or PartyIs.Buffering => AvatarAct.Wait,
+        PartyIs.Sync or PartyIs.Off or PartyIs.Small => game ? AvatarAct.Play : AvatarAct.Watch,
+        PartyIs.Offline => AvatarAct.Away,
+        _ => AvatarAct.Idle,
+    };
+
+    private static FrameworkElement Whole(Person who, double size, string how)
+    {
+        var view = new AvatarView(who, size * 1.1, size * 1.1) { Margin = new Thickness(-size * 0.05) };
+        view.Tell(a => a.Act = Act(how, (Application.Current.MainWindow as MainWindow)?.Together.Party?.Now?.Item.App == PartyItem.Game));
+        return view;
     }
     private static FrameworkElement Centred(FrameworkElement e) { (e.HorizontalAlignment, e.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); return e; }
 

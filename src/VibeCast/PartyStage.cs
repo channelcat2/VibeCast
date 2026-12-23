@@ -1,0 +1,254 @@
+using System.Diagnostics;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Windows;
+using VibeCast.Core;
+
+namespace VibeCast;
+
+/// <summary>
+/// The characters of a party in front of a film, like people in the front rows of a cinema. They have a small window of their own, clear where
+/// nobody sits, which their own thread draws with the graphics card. So neither the film nor the pages ever wait for them, and Windows only
+/// puts a small piece of the screen together again.
+/// </summary>
+internal sealed unsafe class PartyStage : IDisposable
+{
+    /// <summary>On a page of 1920 by 1080: the whole of it, from the lower left corner.</summary>
+    public const double Wide = 660, High = 320;
+    private const double Each = 160, Tall = 190, Step = 136, Behind = 98, Aside = 14, Below = 12;
+    private const float Turn = -0.36f;
+    private const int Calm = 30, Lively = 60; // Pictures each second.
+
+    private sealed class Actor
+    {
+        public required Person Who;
+        public required Avatar Is;
+        public int Row, Column;
+        public double X, Up, Speed; // Up is 1 when it sits in its place, and 0 below the edge.
+        public bool Leaves, Placed;
+    }
+
+    private readonly object _lock = new();
+    private readonly List<Actor> _actors = [];
+    private nint _window;
+    private int _width, _height, _hz;
+    private Thread? _thread;
+    private volatile bool _stop;
+    private double _scale = 1;
+    private volatile bool _empty = true;
+    private volatile byte[]? _photo;
+    private volatile bool _photograph;
+
+    /// <summary>The graphics card can't do it, so icons have to do.</summary>
+    public static bool Broken { get; private set; }
+    public bool IsOpen => _window != 0;
+    /// <summary>Nobody is seen any more.</summary>
+    public bool Empty => _empty;
+    internal long Pictures, Ticks;
+
+    // ---- Who sits there ----
+
+    private static int Across(int people) => people <= 6 ? 3 : 4;
+    private static double Left(int row, int column) => Aside + column * Step + (row % 2 == 1 ? Step / 2 : 0);
+
+    /// <summary>The middle of somebody's head, from the lower left corner of a page of 1920 by 1080: to the right, and up.</summary>
+    public Point? HeadOf(string id)
+    {
+        lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves) is { } a ? new(Left(a.Row, a.Column) + Each / 2, a.Row * Behind - Below + Tall * 0.62) : null;
+    }
+
+    /// <summary>Where the highest of them ends.</summary>
+    public double Top { get { lock (_lock) return Tall - Below + Behind * _actors.Where(a => !a.Leaves).Select(a => a.Row).DefaultIfEmpty(0).Max(); } }
+
+    /// <summary>These are in the party now. Whoever is new comes up from below, and whoever left goes down again.</summary>
+    public void Seat(IReadOnlyList<Person> people, Func<string, AvatarAct> act)
+    {
+        lock (_lock)
+        {
+            foreach (var a in _actors) if (people.All(p => p.Id != a.Who.Id)) a.Leaves = true;
+            var across = Across(people.Count);
+            for (var i = 0; i < people.Count; i++)
+            {
+                var p = people[i];
+                var id = Avatar.IdOf(p.Avatar, p.Face);
+                var a = _actors.Find(a => a.Who.Id == p.Id && a.Is.Id == id && a.Is.Colour == p.Colour);
+                if (a is null)
+                {
+                    var before = _actors.Find(a => a.Who.Id == p.Id);
+                    if (before is not null) _actors.Remove(before);
+                    _actors.Add(a = new() { Who = p, Is = new(id, p.Colour) { Screen = new(0.75f, 0.5f) }, Up = before?.Up ?? 0 });
+                }
+                (a.Who, a.Leaves, a.Row, a.Column, a.Is.Act) = (p, false, i / across, i % across, act(p.Id));
+                if (!a.Placed) (a.X, a.Placed) = (Left(a.Row, a.Column), true);
+            }
+        }
+    }
+
+    /// <summary>All go down, and the window goes when nobody is seen any more.</summary>
+    public void Leave() { lock (_lock) foreach (var a in _actors) a.Leaves = true; }
+
+    public void Tell(string id, Action<Avatar> what) { lock (_lock) if (_actors.Find(a => a.Who.Id == id) is { } a) what(a.Is); }
+    public void Tell(Func<string, AvatarAct> act) { lock (_lock) foreach (var a in _actors) a.Is.Act = act(a.Who.Id); }
+
+    // ---- Its window ----
+
+    /// <param name="x">In pixels of the screen, as all here.</param>
+    /// <param name="scale">Pixels for each one of a page of 1920 by 1080.</param>
+    public void ShowAt(nint owner, int x, int y, double scale, int hz)
+    {
+        if (Broken) return;
+        var (w, h) = ((int)Math.Round(Wide * scale), (int)Math.Round(High * scale));
+        if (_window != 0 && (_width, _height, _hz) != (w, h, hz)) Close();
+        if (_window == 0)
+        {
+            (_width, _height, _scale, _hz) = (w, h, scale, hz);
+            // Clicks go through it, it never takes the keyboard, and it has no picture of its own for Windows to keep.
+            _window = CreateWindowExW(0x08000000 | 0x80 | 0x20 | 0x80000 | 0x200000, "Static", null, 0x80000000, x, y, w, h, owner, 0, 0, 0);
+            if (_window == 0) { VlcEngine.Log($"characters: no window, {Marshal.GetLastWin32Error()}"); Broken = true; return; }
+            SetLayeredWindowAttributes(_window, 0, 255, 2);
+            (_stop, _empty) = (false, false);
+            var window = _window;
+            _thread = new Thread(() => Work(window)) { IsBackground = true, Name = "Characters", Priority = ThreadPriority.BelowNormal };
+            _thread.Start();
+        }
+        // Right above the film, and below everything that belongs to it.
+        var over = GetWindow(owner, 3);
+        while (over == _window && over != 0) over = GetWindow(over, 3);
+        SetWindowPos(_window, over, x, y, w, h, 0x10 | 0x40);
+    }
+
+    public void Close()
+    {
+        if (_window == 0) return;
+        _stop = true;
+        _thread?.Join(1000);
+        DestroyWindow(_window);
+        (_window, _thread, _empty) = (0, null, true);
+        lock (_lock) foreach (var a in _actors.ToList()) { if (a.Leaves) _actors.Remove(a); else a.Up = a.Speed = 0; }
+    }
+
+    public void Dispose() => Close();
+
+    /// <summary>What is on it, for a check.</summary>
+    internal (byte[] Bytes, int Width, int Height)? Photo()
+    {
+        if (!IsOpen) return null;
+        (_photo, _photograph) = (null, true);
+        for (var i = 0; i < 50 && _photo is null; i++) Thread.Sleep(10);
+        return _photo is { } p ? (p, _width, _height) : null;
+    }
+
+    // ---- Its thread ----
+
+    private void Work(nint window)
+    {
+        nint chain = 0, device = 0, target = 0, visual = 0, back = 0;
+        AvatarPainter? painter = null;
+        try
+        {
+            if (AvatarPainter.OwnDevice() is not { } own) throw new COMException("No Direct3D 11.");
+            painter = new(own.Device, own.Context);
+            Marshal.Release(own.Context);
+            Marshal.Release(own.Device);
+            nint p, dxgi = As(own.Device, "77db970f-6276-48ba-ba28-070143b4392c"), adapter = 0, factory = 0; // IDXGIDevice1
+            try
+            {
+                ((delegate* unmanaged<nint, int, int>)At(dxgi, 10))(dxgi, -5); // The film goes first.
+                Check(((delegate* unmanaged<nint, uint, int>)At(dxgi, 12))(dxgi, 1));
+                Check(((delegate* unmanaged<nint, nint*, int>)At(dxgi, 7))(dxgi, &p)); adapter = p;
+                var two = new Guid("50c83a1c-e072-4c48-87b0-3630fa36a6d0"); // IDXGIFactory2
+                Check(((delegate* unmanaged<nint, Guid*, nint*, int>)At(adapter, 6))(adapter, &two, &p)); factory = p;
+                var d = new ChainDesc { Width = (uint)_width, Height = (uint)_height, Format = 87, Samples = 1, Usage = 0x20, Buffers = 2, Effect = 3, Alpha = 1 };
+                Check(((delegate* unmanaged<nint, nint, ChainDesc*, nint, nint*, int>)At(factory, 24))(factory, own.Device, &d, 0, &p)); chain = p;
+                var composition = new Guid("C37EA93A-E7AA-450D-B16F-9746CB0407F3"); // IDCompositionDevice
+                Check(DCompositionCreateDevice(dxgi, in composition, out device));
+            }
+            finally { foreach (var x in new[] { dxgi, adapter, factory }) if (x != 0) Marshal.Release(x); }
+            var texture = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); // ID3D11Texture2D
+            Check(((delegate* unmanaged<nint, uint, Guid*, nint*, int>)At(chain, 9))(chain, 0, &texture, &p)); back = p;
+            Check(((delegate* unmanaged<nint, nint, int, nint*, int>)At(device, 6))(device, window, 1, &p)); target = p;
+            Check(((delegate* unmanaged<nint, nint*, int>)At(device, 7))(device, &p)); visual = p;
+            Check(((delegate* unmanaged<nint, nint, int>)At(visual, 15))(visual, chain));
+            Check(((delegate* unmanaged<nint, nint, int>)At(target, 3))(target, visual));
+            Check(((delegate* unmanaged<nint, int>)At(device, 3))(device));
+
+            var before = Stopwatch.GetTimestamp();
+            var shots = new List<AvatarShot>();
+            while (!_stop)
+            {
+                var now = Stopwatch.GetTimestamp();
+                var gone = Math.Min(0.1, (now - before) / (double)Stopwatch.Frequency);
+                before = now;
+                bool lively, any;
+                lock (_lock)
+                {
+                    lively = Move(gone);
+                    any = _actors.Count > 0;
+                    shots.Clear();
+                    foreach (var a in _actors.OrderByDescending(a => a.Row))
+                        shots.Add(new(a.Is, (int)Math.Round(a.X * _scale), (int)Math.Round((High - Tall + Below - a.Row * Behind + (1 - a.Up) * (Tall + a.Row * Behind)) * _scale), (int)(Each * _scale), (int)(Tall * _scale), AvatarFrame.Whole, Turn, 0.8f, a.Row));
+                    if (!painter.Draw(shots, _width, _height, now / (double)Stopwatch.Frequency))
+                        foreach (var a in _actors) if (!AvatarPainter.Made(a.Is)) a.Up = a.Speed = 0; // It comes up when it is made.
+                }
+                var context = own.Context;
+                ((delegate* unmanaged<nint, nint, nint, void>)At(context, 47))(context, back, painter.Flat);
+                (Pictures, Ticks) = (Pictures + 1, Ticks + Stopwatch.GetTimestamp() - now);
+                if (_photograph) { var b = new byte[_width * _height * 4]; if (painter.Read(b)) (_photo, _photograph) = (b, false); }
+                // Windows sets the pace, so each is seen for as long as the one before.
+                var wait = Math.Clamp((int)Math.Round((double)_hz / (lively ? Lively : Calm)), 1, 4);
+                Check(((delegate* unmanaged<nint, uint, uint, int>)At(chain, 8))(chain, (uint)wait, 0));
+                _empty = !any;
+                // A window that can't be seen is not waited for.
+                var least = 1000.0 / Lively / 2 - Stopwatch.GetElapsedTime(now).TotalMilliseconds;
+                if (least > 1 || !any) Thread.Sleep(any ? (int)least : 100);
+            }
+        }
+        catch (Exception e) when (e is COMException or DllNotFoundException or EntryPointNotFoundException or NotSupportedException)
+        {
+            VlcEngine.Log("characters: " + e.Message);
+            if (++_failed > 2) Broken = true; // Once can be a new driver.
+            _empty = true;
+        }
+        finally
+        {
+            if (target != 0) ((delegate* unmanaged<nint, nint, int>)At(target, 3))(target, 0);
+            if (device != 0) ((delegate* unmanaged<nint, int>)At(device, 3))(device);
+            foreach (var p in new[] { visual, target, device, back, chain }) if (p != 0) Marshal.Release(p);
+            painter?.Dispose();
+        }
+    }
+    private static int _failed;
+
+    /// <summary>Everybody to their place. True when it should be smooth, because something moves far.</summary>
+    private bool Move(double gone)
+    {
+        var lively = false;
+        for (var i = _actors.Count - 1; i >= 0; i--)
+        {
+            var a = _actors[i];
+            for (var left = gone; left > 0; left -= 0.008)
+            {
+                var dt = Math.Min(left, 0.008);
+                a.Speed += (((a.Leaves ? -0.1 : 1) - a.Up) * 130 - a.Speed * 17) * dt;
+                a.Up += a.Speed * dt;
+            }
+            var to = Left(a.Row, a.Column);
+            a.X = to + (a.X - to) * Math.Exp(-9 * gone);
+            lively |= a.Leaves || Math.Abs(a.Speed) > 0.01 || Math.Abs(a.X - to) > 0.5 || a.Is.Moved;
+            if (a.Leaves && a.Up < 0) _actors.RemoveAt(i);
+        }
+        return lively;
+    }
+
+    private static nint As(nint p, string id) { var guid = new Guid(id); Check(Marshal.QueryInterface(p, in guid, out var other)); return other; }
+    private static nint At(nint p, int slot) => (*(nint**)p)[slot];
+    private static void Check(int hr) { if (hr < 0) throw new COMException($"Direct3D 0x{hr:X8}", hr); }
+
+    private struct ChainDesc { public uint Width, Height, Format; public int Stereo; public uint Samples, Quality, Usage, Buffers, Scaling, Effect, Alpha, Flags; }
+    [DllImport("dcomp")] private static extern int DCompositionCreateDevice(nint dxgi, in Guid id, out nint device);
+    [DllImport("user32", CharSet = CharSet.Unicode, SetLastError = true)] private static extern nint CreateWindowExW(uint more, string kind, string? name, uint style, int x, int y, int w, int h, nint owner, nint menu, nint module, nint data);
+    [DllImport("user32")] private static extern bool DestroyWindow(nint window);
+    [DllImport("user32")] private static extern bool SetLayeredWindowAttributes(nint window, uint key, byte alpha, uint flags);
+    [DllImport("user32")] private static extern nint GetWindow(nint window, uint which);
+    [DllImport("user32")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int w, int h, uint flags);
+}

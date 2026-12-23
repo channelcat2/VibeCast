@@ -2,16 +2,21 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using VibeCast.Core;
 
 namespace VibeCast;
 
-/// <summary>Who somebody is on the server: a name, an icon and a colour. For new people and for changing it later.</summary>
+/// <summary>Who somebody is on the server: a name, a character and a colour. For new people and for changing it later.</summary>
 public sealed class ProfileScreen : Screen
 {
-    private const int Across = 10;
+    private const int Across = 8;
     private readonly Func<Profile, Task<string?>> _save;
-    private readonly Border _large = new() { Width = 260, Height = 260, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Border _large = new() { Width = 440, Height = 500, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly List<AvatarView> _small = [];
+    private readonly DispatcherTimer _show = new() { Interval = TimeSpan.FromMilliseconds(3600) };
+    private AvatarView? _shown;
+    private int _step;
     private readonly TextBlock _name = Ui.Label("", 44, bold: true, maxWidth: 420), _status = Ui.Label("", 22, Ui.Dim, maxWidth: 1000);
     private readonly StackPanel _choices = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Grid _page = new() { Width = 1560, HorizontalAlignment = HorizontalAlignment.Center };
@@ -23,23 +28,31 @@ public sealed class ProfileScreen : Screen
     private int _row, _column;
     private bool _busy;
 
-    /// <summary>One thing to choose: an icon or a colour.</summary>
+    /// <summary>One thing to choose: a character or a colour.</summary>
     private sealed record Spot(Border Ring, Func<bool> Chosen, Action Choose);
 
     public ProfileScreen(string title, Profile start, string saveLabel, Func<Profile, Task<string?>> save)
     {
-        (_now, _save) = (start, save);
+        (_now, _save) = (start with { Avatar = Avatar.IdOf(start.Avatar, start.Face) }, save);
         _name.HorizontalAlignment = HorizontalAlignment.Center;
         _name.TextAlignment = TextAlignment.Center;
-        var left = Ui.Stack(_large, _name.Margin(0, 26, 0, 0));
-        (left.VerticalAlignment, left.Width, left.HorizontalAlignment) = (VerticalAlignment.Center, 420, HorizontalAlignment.Left);
+        var left = Ui.Stack(_large, _name.Margin(0, 10, 0, 0));
+        (left.VerticalAlignment, left.Width, left.HorizontalAlignment) = (VerticalAlignment.Center, 460, HorizontalAlignment.Left);
 
         _choices.Children.Add(Ui.Label(title, 46, bold: true).Margin(0, 0, 0, 22));
         _nameRow.Add("Change the name", () => Write(true), 24).Icon("M4 20L5 15.5 16 4.5 19.5 8 8.5 19ZM14 6.5L17.5 10");
         _nameRow.Clicked += () => Go(0, 0);
         _choices.Children.Add(_nameRow);
-        _choices.Children.Add(Ui.Label("Icon", 22, Ui.Dim).Margin(4, 24, 0, 8));
-        foreach (var faces in Faces.All.Chunk(Across)) Line(faces.Select(f => Make(Faces.Draw(f, _now.Colour, 76), 88, () => _now.Face == f, () => _now = _now with { Face = f })));
+        _choices.Children.Add(Ui.Label("Character", 22, Ui.Dim).Margin(4, 24, 0, 8));
+        foreach (var some in Avatar.All.Select(a => a.Id).Chunk(Across))
+            Line(some.Select(a =>
+            {
+                var view = new AvatarView(a, _now.Colour, 96, 96) { Frame = AvatarFrame.Head, Rate = 30 };
+                view.Tell(v => v.Seated = false);
+                _small.Add(view);
+                // Older versions of VibeCast know icons only, so they get the one that comes closest.
+                return Make(view, 106, () => _now.Avatar == a, () => _now = _now with { Avatar = a, Face = Faces.Near(a) }, 24);
+            }));
         _choices.Children.Add(Ui.Label("Colour", 22, Ui.Dim).Margin(4, 20, 0, 8));
         Line(Enumerable.Range(0, Faces.Colours).Select(c => Make(new System.Windows.Shapes.Ellipse { Width = 46, Height = 46, Fill = new SolidColorBrush(Faces.Tone(c)) }, 60, () => _now.Colour == c, () => _now = _now with { Colour = c })));
         _endRow.Add(saveLabel, Save, 26);
@@ -53,6 +66,9 @@ public sealed class ProfileScreen : Screen
         (_writing.VerticalAlignment, _writing.HorizontalAlignment, _writing.Visibility) = (VerticalAlignment.Center, HorizontalAlignment.Center, Visibility.Collapsed);
         _page.Children.Add(left);
         _page.Children.Add(_choices);
+        _show.Tick += (_, _) => Next();
+        Loaded += (_, _) => _show.Start();
+        Unloaded += (_, _) => _show.Stop();
         Children.Add(_page);
         Children.Add(_writing);
         _row = start.Name.Length > 0 ? 1 : 0;
@@ -69,9 +85,9 @@ public sealed class ProfileScreen : Screen
         _rows.Add(row);
     }
 
-    private Spot Make(UIElement what, double size, Func<bool> chosen, Action choose)
+    private Spot Make(UIElement what, double size, Func<bool> chosen, Action choose, double round = 0)
     {
-        var ring = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), BorderThickness = new Thickness(4), Margin = new Thickness(0, 0, 8, 8), Child = what, Cursor = Cursors.Hand, Background = Brushes.Transparent };
+        var ring = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(round > 0 ? round : size / 2), BorderThickness = new Thickness(4), Margin = new Thickness(0, 0, 8, 8), Child = what, Cursor = Cursors.Hand, Background = round > 0 ? Ui.Panel : Brushes.Transparent };
         ((FrameworkElement)what).HorizontalAlignment = HorizontalAlignment.Center;
         ((FrameworkElement)what).VerticalAlignment = VerticalAlignment.Center;
         var spot = new Spot(ring, chosen, choose);
@@ -86,6 +102,7 @@ public sealed class ProfileScreen : Screen
     }
 
     private void Go(int row, int column) { (_row, _column) = (row, column); Paint(); }
+    internal string Describe() => $"profile {_now} at {_row},{_column}";
 
     private void Choose() { _rows[_row - 1][_column].Choose(); Paint(); }
 
@@ -100,9 +117,27 @@ public sealed class ProfileScreen : Screen
                 var (s, on) = (_rows[r][c], here && r == _row - 1 && c == _column);
                 s.Ring.BorderBrush = on ? Brushes.White : s.Chosen() ? Ui.Accent : Brushes.Transparent;
             }
-        _large.Child = Faces.Draw(_now.Face, _now.Colour, 260, _now.Name);
+        if (_shown?.Id != _now.Avatar)
+        {
+            _large.Child = _shown = new AvatarView(_now.Avatar!, _now.Colour, 440, 500);
+            _step = 0;
+            Next();
+        }
+        foreach (var v in _small.Append(_shown!)) if (v.Colour != _now.Colour) v.Colour = _now.Colour;
         _name.Text = _now.Name.Length > 0 ? _now.Name : "Your name";
         _name.Foreground = _now.Name.Length > 0 ? Ui.Text : Ui.Dim;
+    }
+
+    /// <summary>What there is to see of it, one after the other: it waves, watches a film, plays, and feels something in between.</summary>
+    private static readonly (AvatarAct Act, string? Feels)[] All =
+        [(AvatarAct.Idle, "\U0001F44B"), (AvatarAct.Watch, null), (AvatarAct.Watch, "\U0001F602"), (AvatarAct.Watch, "\U0001F62E"), (AvatarAct.Play, null), (AvatarAct.Play, "\U0001F525"), (AvatarAct.Idle, "\u2764"), (AvatarAct.Idle, "\U0001F622"), (AvatarAct.Idle, "\U0001F44F"), (AvatarAct.Idle, "\U0001F389")];
+
+    private void Next()
+    {
+        var (act, feels) = All[_step++ % All.Length];
+        _shown?.Tell(a => { a.Act = act; if (feels is not null) a.Feel(feels); });
+        _show.Stop();
+        _show.Start();
     }
 
     private bool Writing_ => _writing.Visibility == Visibility.Visible;

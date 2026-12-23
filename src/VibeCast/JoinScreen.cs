@@ -135,7 +135,7 @@ public sealed class JoinScreen : Screen
         var people = _link.State is { } state ? state.People.Where(p => state.Mine?.Contains(p.Id) != false).ToList() : [];
         if (people.Count == 0) { New(null); return; }
         var ask = new ChoicesScreen("Choose your profile", _link.State?.Mine is null ? $"Profiles on {_link.Title}." : "Profiles on this VibeCast.");
-        foreach (var p in people) ask.Add(p.Name, Faces.Draw(p.Face, p.Colour, 58, p.Name), () => Be(p));
+        foreach (var p in people) ask.Add(p.Name, Faces.Of(p, 58), () => Be(p));
         if (_link.May.AddPerson) ask.Add("New profile", MenuIcons.Plus, () => New(Who));
         Show(ask);
     }
@@ -150,9 +150,10 @@ public sealed class JoinScreen : Screen
     {
         // Somebody who has their name on Plex most likely wants the same one here.
         var name = ServerText.Clean(_shell.PlexAccountName?.Split('@')[0], ServerText.NameLength) ?? "";
-        var used = _link.State?.People.Select(p => p.Face).ToHashSet() ?? [];
-        var free = Faces.All.Where(f => !used.Contains(f)).ToList();
-        var start = new Profile(name, free.Count > 0 ? free[Random.Shared.Next(free.Count)] : Faces.All[0], Random.Shared.Next(Faces.Colours));
+        var used = _link.State?.People.Select(p => Avatar.IdOf(p.Avatar, p.Face)).ToHashSet() ?? [];
+        var free = Avatar.All.Select(a => a.Id).Where(a => !used.Contains(a)).ToList();
+        var one = free.Count > 0 ? free[Random.Shared.Next(free.Count)] : Avatar.All[0].Id;
+        var start = new Profile(name, Faces.Near(one), Random.Shared.Next(Faces.Colours)) { Avatar = one };
         Show(new ProfileScreen("Create your profile", start, "Done", async p =>
         {
             var wrong = await _link.Ask(c => c.Add(p, _stop.Token));

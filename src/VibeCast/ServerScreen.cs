@@ -137,7 +137,7 @@ public sealed class ServerScreen : Screen
     internal static void Edit(IShell shell)
     {
         if (shell.Link.Me is not { } me) return;
-        shell.Open(new ProfileScreen("Your profile", new(me.Name, me.Face, me.Colour), "Save", async p =>
+        shell.Open(new ProfileScreen("Your profile", new(me.Name, me.Face, me.Colour) { Avatar = me.Avatar }, "Save", async p =>
         {
             var wrong = await shell.Link.Ask(c => c.Change(me.Id, p));
             if (wrong is null) shell.CloseScreen();
@@ -236,7 +236,7 @@ public sealed class ServerScreen : Screen
         var who = _ofItem.GetValueOrDefault(item);
         var invite = _openItem.GetValueOrDefault(item) ?? (item.Icon == MenuIcons.Plus ? _made : null);
         var code = invite is null ? null : Code(invite);
-        _picture.Child = who is not null ? Faces.Draw(who.Face, who.Colour, 120, who.Name)
+        _picture.Child = who is not null ? Faces.Of(who, 120)
             : new Border { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = OptionsPage.Tint, Child = Centred(MenuIcons.Draw(item.Icon ?? SettingsScreen.ServerIcon, 38, Ui.Accent)) };
         _title.Text = invite is null ? item.Label : For(invite);
         _code.Text = code ?? "";

@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using VibeCast.Core;
 
 namespace VibeCast;
 
@@ -73,6 +74,30 @@ public static class Faces
         for (var i = 1; i < canvas.Children.Count; i++)
             if (canvas.Children[i] is Path p) p.RenderTransform = new MatrixTransform(p.RenderTransform.Value * new Matrix(0.8, 0, 0, 0.8, 10, 10));
         return new Viewbox { Width = size, Height = size, Child = canvas };
+    }
+
+    /// <summary>The icon that comes closest to a character, for a VibeCast that only knows icons.</summary>
+    public static string Near(string character) => Drawn.ContainsKey(character) ? character : character switch { "koala" => "bear", "raccoon" => "panda", "axolotl" => "octopus", "dragon" => "frog", _ => All[0] };
+
+    /// <summary>The flat icon of a character, for as long as the character itself can't be drawn.</summary>
+    internal static FrameworkElement Icon(string character, int colour, double size) => Draw(Near(character), colour, size);
+
+    /// <summary>Somebody's character looking out of a circle in their colour. It moves while it can be seen. Since version 16.</summary>
+    public static FrameworkElement Of(Person who, double size, AvatarAct act = AvatarAct.Idle)
+    {
+        var tone = Tone(who.Colour);
+        var fill = new LinearGradientBrush(Mix(tone, Colors.White, 0.30), Mix(tone, Colors.Black, 0.30), 60);
+        fill.Freeze();
+        // Ears may stand out over it, but below, the circle ends it.
+        var round = new CombinedGeometry(GeometryCombineMode.Union, new EllipseGeometry(new Point(size / 2, size / 2), size / 2, size / 2), new RectangleGeometry(new Rect(0, -size * 0.1, size, size * 0.6)));
+        round.Freeze();
+        var view = new AvatarView(who, size, size) { Frame = AvatarFrame.Head, Rate = 30 };
+        view.Tell(a => (a.Act, a.Seated) = (act, false));
+        return new Grid
+        {
+            Width = size, Height = size,
+            Children = { new Ellipse { Fill = fill }, new Grid { Clip = round, Children = { view } } },
+        };
     }
 
     private static Color Mix(Color a, Color b, double by) => Color.FromRgb((byte)(a.R + (b.R - a.R) * by), (byte)(a.G + (b.G - a.G) * by), (byte)(a.B + (b.B - a.B) * by));

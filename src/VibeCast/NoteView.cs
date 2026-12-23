@@ -39,7 +39,7 @@ public sealed class NoteView
     internal void Show(Person? who, string title, string text, string? icon = null)
     {
         if (_window.WindowState == WindowState.Minimized) return;
-        _face.Child = who is not null ? Faces.Draw(who.Face, who.Colour, 76, who.Name) : MenuIcons.Draw(icon ?? MenuIcons.People, 52, Ui.Accent);
+        _face.Child = who is not null ? Faces.Of(who, 76) : MenuIcons.Draw(icon ?? MenuIcons.People, 52, Ui.Accent);
         (_title.Text, _text.Text) = (title, text);
         _text.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         IsOpen = true;
