@@ -150,6 +150,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.50.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.50.1/retro-1.50.1.zip",
+          "sha256": "3edb8342e53c3bb47702ec24f8e0dad5dbc7b5ec33b8c4f7a39751e2690ea0a4",
+          "size": 137232307,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Games react sooner to the controller on every console, by up to 8 milliseconds",
+            "GoldenEye 007 starts every time. Before, it often ended right at the start"
+          ]
+        },
+        {
           "version": "1.50.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.50.0/retro-1.50.0.zip",
