@@ -4,6 +4,17 @@
       "id": "reelhound",
       "versions": [
         {
+          "version": "1.0.1",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-reelhound/releases/download/v1.0.1/reelhound-1.0.1.zip",
+          "sha256": "8d3a8ac05f8091853976c34ce5118c142fcbfe7f21d1bec83dd8eab8a437de5f",
+          "size": 60104,
+          "requires": {},
+          "changes": [
+            "Clearer wording: menus and messages use standard terms"
+          ]
+        },
+        {
           "version": "1.0.0",
           "api": 1,
           "url": "https://github.com/channelcat2/VibeCast-plugin-reelhound/releases/download/v1.0.0/reelhound-1.0.0.zip",
@@ -24,6 +35,17 @@
     {
       "id": "filters",
       "versions": [
+        {
+          "version": "1.2.3",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.2.3/filters-1.2.3.zip",
+          "sha256": "464aaed68474d47719ebd071cfe530eb7176582c85bbf85923770b308dffe4d8",
+          "size": 515601,
+          "requires": {},
+          "changes": [
+            "Clearer wording: filter settings use standard terms such as Mask type, Scanline strength and Saturation"
+          ]
+        },
         {
           "version": "1.2.2",
           "api": 1,
@@ -119,7 +141,7 @@
         }
       ],
       "name": "Video filters",
-      "description": "Changes how films and games look: a picture tube with real phosphors, brighter lights and more depth, ultra detail, cinema colours, smooth redrawn pixels, VHS, film grain and more.",
+      "description": "Changes how films and games look: a picture tube with real phosphors, brighter lights and more depth, ultra detail, cinema colours, smooth pixels, VHS, film grain and more.",
       "repo": "https://github.com/channelcat2/VibeCast-plugin-filters",
       "author": "channelcat2",
       "icon": "M4 5H20V16H4ZM8 20H16M8 5V16M12 5V16M16 5V16"
@@ -1221,6 +1243,17 @@
       "id": "xbox",
       "versions": [
         {
+          "version": "1.3.1",
+          "api": 15,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.3.1/xbox-1.3.1.zip",
+          "sha256": "b55e4da88d8697d8d73a3392a122ab85f7ef018f1297d843d4f3675696f68fba",
+          "size": 163546,
+          "requires": {},
+          "changes": [
+            "Clearer wording: menus and messages use standard terms"
+          ]
+        },
+        {
           "version": "1.3.0",
           "api": 15,
           "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.3.0/xbox-1.3.0.zip",
@@ -1312,6 +1345,17 @@
     {
       "id": "steam",
       "versions": [
+        {
+          "version": "1.2.1",
+          "api": 15,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-steam/releases/download/v1.2.1/steam-1.2.1.zip",
+          "sha256": "783e084942ac0534938466e1422c36fbe667bdeb12cf2ac5a05274fe549503e0",
+          "size": 194853,
+          "requires": {},
+          "changes": [
+            "Clearer wording: menus and messages use standard terms"
+          ]
+        },
         {
           "version": "1.2.0",
           "api": 15,
