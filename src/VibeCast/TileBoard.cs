@@ -44,6 +44,9 @@ public sealed class TileBoard : FrameworkElement
 
     private readonly ImageLoader _images;
     private readonly bool _grid, _stage;
+    /// <summary>Posters of another size than usual, and nothing written under them, for a wall of many. The page says beside it what the one in focus is.</summary>
+    internal Size? Wall { get; init; }
+    private Size Poster => Wall ?? new(210, 315);
     private bool _still; // Nothing should move: the rows are new, or the window changed size.
     private readonly ContainerVisual _canvas = new();
     private readonly TranslateTransform _scroll = new();
@@ -92,10 +95,10 @@ public sealed class TileBoard : FrameworkElement
     {
         TileShape.Landscape or TileShape.Wide when _stage => Episode,
         TileShape.Person => new(168, 168),
-        TileShape.Poster => new(210, 315), TileShape.Story => new(690, 240), _ => new(370, 208),
+        TileShape.Poster => Poster, TileShape.Story => new(690, 240), _ => new(370, 208),
     };
-    private static double LabelsOf(TileShape s) => s == TileShape.Story ? 12 : LabelHeight;
-    public static int ColumnsFor(double width) => Math.Max(1, (int)((width - 2 * Side + Gap) / (210 + Gap)));
+    private double LabelsOf(TileShape s) => Wall is not null ? 0 : s == TileShape.Story ? 12 : LabelHeight;
+    public int ColumnsFor(double width) => Math.Max(1, (int)((width - Side - (Wall is null ? Side : 10) + Gap) / (Poster.Width + Gap)));
 
     /// <summary>Space before the first tile of each row.</summary>
     public double Inset
@@ -223,6 +226,9 @@ public sealed class TileBoard : FrameworkElement
         Ui.Animate(this, OpacityProperty, 1, 300, 0);
     }
 
+    /// <summary>What is on the tiles was asked for again, and some of it is different. Drawn anew where it is.</summary>
+    public void Renew() { Clear(); Arrange(false); Announce(); }
+
     /// <summary>Redraws tiles whose data arrived after they were first shown.</summary>
     public void FillMissing()
     {
@@ -270,12 +276,22 @@ public sealed class TileBoard : FrameworkElement
     private double RowHeight(BoardRow r) =>
         (r.Title is null ? 0 : HeaderHeight) + TileSize(r.Shape).Height + LabelsOf(r.Shape) + RowGap;
 
+    /// <summary>The row at the top of a wall: the one before the focus, as long as both are in view, and at the end the first of those that fill the page. So no row is ever cut at the top.</summary>
+    private int WallTop()
+    {
+        var top = _row > 0 && _tops[_row + 1] - _tops[_row - 1] - RowGap + Top <= ActualHeight ? _row - 1 : _row;
+        while (top > 0 && _tops[^1] - _tops[top - 1] - RowGap + Top <= ActualHeight) top--;
+        return top;
+    }
+
     private void Arrange(bool animate)
     {
         if (IsEmpty || ActualHeight < 1 || ActualWidth < 1 || !IsLoaded) return;
         var max = Math.Max(0, _tops[^1] + Top - ActualHeight);
         // On a stage the row in focus is always at the top, under its description.
-        _targetY = _stage ? _tops[_row] - Top : Math.Clamp((_tops[_row] + _tops[_row + 1]) / 2 - ActualHeight / 2, 0, max);
+        _targetY = _stage ? _tops[_row] - Top
+            : Wall is not null ? _tops[WallTop()] - Top
+            : Math.Clamp((_tops[_row] + _tops[_row + 1]) / 2 - ActualHeight / 2, 0, max);
         _still = !animate;
 
         var from = -_scroll.Y;
@@ -788,6 +804,7 @@ public sealed class TileBoard : FrameworkElement
         private void DrawLabels(PlexItem item)
         {
             if (_shape == TileShape.Story) { DrawStory(item); return; }
+            if (_board.Wall is not null) return;
             var episodeRow = _shape == TileShape.Landscape && item.Web is null;
             var sub = episodeRow
                 ? $"Episode {item.Index}{(item.Duration > 0 ? " · " + Ui.Duration(item.Duration) : "")}"

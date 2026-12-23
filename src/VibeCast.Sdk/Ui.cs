@@ -194,6 +194,21 @@ public sealed class Chip : Border
         return this;
     }
     private System.Windows.Shapes.Path? _icon;
+
+    /// <summary>Only a line drawing. The label is what screen readers say.</summary>
+    internal Chip Only(string drawing)
+    {
+        _icon = MenuIcons.Draw(drawing, _text.FontSize * 1.25, _text.Foreground, 2.2);
+        _dot = new() { Width = 13, Height = 13, Fill = Ui.Accent, Stroke = Ui.Background, StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -6, -8, 0), Visibility = Visibility.Collapsed };
+        Padding = new Thickness(16, 12, 16, 12);
+        Child = new Grid { Children = { _icon, _dot } };
+        System.Windows.Automation.AutomationProperties.SetName(this, _text.Text);
+        return this;
+    }
+    private System.Windows.Shapes.Ellipse? _dot;
+    /// <summary>Something new is behind this button.</summary>
+    internal bool Dot { get => _dot is { IsVisible: true }; set { if (_dot is not null) _dot.Visibility = value ? Visibility.Visible : Visibility.Collapsed; } }
+
     /// <summary>What it is filled with while nothing is up with it.</summary>
     internal Brush Rest { get => _rest; set { _rest = value; Paint(); } }
     private Brush _rest = Ui.Panel;

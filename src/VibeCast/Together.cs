@@ -317,6 +317,7 @@ public sealed partial class Together
         }
         if (m.From == Me) return;
         _unread[with ?? ""] = _unread.GetValueOrDefault(with ?? "") + 1;
+        Changed?.Invoke();
         Tell(m.From, m.To is null ? $"{Name(m.From)} to the party" : Name(m.From), m.Text, new("Reply", () => Write(with)));
     }
 
@@ -827,13 +828,26 @@ public sealed partial class Together
         return chip;
     }
 
+    /// <summary>Somebody waits for an answer, or wrote something that was not read yet.</summary>
+    internal bool HasNews => There && (_unread.Values.Sum() > 0 || Party is null && Calls.Count > 0);
+    internal string JoinLabel(PartyCall call) => $"Join {Name(call.From)}'s party";
+
+    /// <summary>An invitation, for the end of a row of tabs.</summary>
+    internal Chip Invitation(ChipRow row, PartyCall call, Action open)
+    {
+        var chip = row.Add($"{Name(call.From)} invites you", open, 22);
+        if (Who(call.From) is { } who) chip.Show(PartyLook.Circle([who], 34));
+        (chip.Current, chip.CornerRadius) = (true, new System.Windows.CornerRadius(14));
+        return chip;
+    }
+
     /// <summary>What waits for an answer: what was just said on the screen, for a remote without a button for the party, and invitations.</summary>
     internal IEnumerable<MenuItem> Waiting()
     {
         if (!There) yield break;
         if (_note.Waits is { } act && act.Label is not ("Join" or "Party")) yield return new(act.Label, () => _note.Use(), Then.Leave) { Icon = MenuIcons.Bell, Value = () => TitleMenus.Short(_note.Title), Help = _note.Title };
         foreach (var call in Calls)
-            yield return new($"Join {Name(call.From)}'s party", () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
+            yield return new(JoinLabel(call), () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
     }
 
     /// <summary>The lines for VibeCast's own menu. None without a server.</summary>
@@ -1041,7 +1055,7 @@ public sealed partial class Together
         {
             foreach (var call in Calls)
             {
-                yield return new($"Join {Name(call.From)}'s party", MenuIcons.Check, () => Join(call), true);
+                yield return new(JoinLabel(call), MenuIcons.Check, () => Join(call), true);
                 yield return new("Decline", MenuIcons.Minus, () => Ask(new(PartyDo.Decline, call.Party)));
             }
             if (_link.May.Host && Item() is { } mine) yield return new("Watch together", MenuIcons.Play, () => PlayThis(mine, _here.Player.At), Calls.Count == 0, Detail: mine.Title);
@@ -1131,7 +1145,7 @@ public sealed partial class Together
     }
 
     /// <summary>Brings up what was written, with keys to write on.</summary>
-    internal void Write(string? with) { Panel.Close(); _unread.Remove(with ?? ""); _note.Close(); Talk.Open(with); }
+    internal void Write(string? with) { Panel.Close(); _unread.Remove(with ?? ""); Changed?.Invoke(); _note.Close(); Talk.Open(with); }
 
     private MenuItem Queue(PartyItem item) => new("Add to queue", () => Add(item)) { Icon = MenuIcons.Plus, Value = () => TitleMenus.Short(item.Title), Help = $"Adds {item.Title} to the end of the queue." };
 

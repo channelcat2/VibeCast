@@ -570,7 +570,7 @@ public sealed class PersonScreen : BoardScreen
 
     private void Build(bool force = false)
     {
-        var columns = TileBoard.ColumnsFor(Board.ActualWidth);
+        var columns = Board.ColumnsFor(Board.ActualWidth);
         if (_items is not { } items || Board.ActualWidth < 1 || (columns == _columns && !force)) return;
         var (index, first) = (Board.Row * Math.Max(1, _columns) + Board.Column, _columns == 0);
         _columns = columns;

@@ -26,7 +26,6 @@ public sealed class MainWindow : Window, IShell
     private readonly ScaleTransform _scale = new(1, 1);
     private readonly ChipRow _bar = new();
     private readonly FrameworkElement _barBox;
-    private Chip? _settingsChip, _whoChip, _plexHome;
     private readonly Stack<Screen> _stack = [];
     private readonly Size? _devSize;
     private bool _barFocused, _closing, _wasMaximized;
@@ -141,8 +140,10 @@ public sealed class MainWindow : Window, IShell
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
         };
         DockPanel.SetDock(plex, Dock.Left);
-        _barBox = new DockPanel { Margin = new Thickness(70, 34, 70, 12), Visibility = Visibility.Collapsed, Children = { plex, tabs } };
+        _barBox = new Border { Padding = new Thickness(70, 34, 70, 12), Background = Brushes.Transparent, Visibility = Visibility.Collapsed, Child = new DockPanel { Children = { plex, tabs } } }; // The wheel works on all of it.
         _bar.Clicked += () => FocusBar(true);
+        _barBox.PreviewMouseWheel += OnBarWheel;
+        _tabTimer.Tick += (_, _) => SettleTab();
         _ui.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _ui.RowDefinitions.Add(new RowDefinition());
         _ui.Children.Add(_barBox);
@@ -197,7 +198,7 @@ public sealed class MainWindow : Window, IShell
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
         Together = new Together(this, Link, _shelf);
-        Together.Changed += PartyChip;
+        Together.Changed += TellParty;
         Together.Panel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
         Together.Quick.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
         Together.Talk.Closed += () => { if (_web.Active && !_home.Covering) _web.FocusPage(); };
@@ -569,8 +570,10 @@ public sealed class MainWindow : Window, IShell
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
         foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
-        var plex = !_atHome && _plugin is null && _bar.Children.Count > 0 && _connected;
-        if (plex) yield return new("Plex home", _plexHome!.Activate) { Icon = MenuIcons.Home, Help = "Continue watching and new titles." };
+        var plex = !_atHome && _plugin is null && _tabs.Count > 0 && _connected;
+        if (plex && Link.Joined && !Together.There) yield return new(Link.Online && Link.Me is null ? "Choose profile" : "Party (offline)", OpenParty, Then.Leave) { Icon = MenuIcons.People, Help = "Watch together with others on your server." };
+        if (plex && _people.Count > 1) yield return new("Switch profile", () => { }) { Icon = MenuIcons.Person, Value = () => _who?.Name ?? "", Help = "Choose who is watching on Plex.", Sub = () => PlexPeople(null) };
+        if (plex) yield return new("Plex home", _tabs[0].Chip.Activate) { Icon = MenuIcons.Home, Help = "Continue watching and new titles." };
         if (Page is not AppSettingsScreen)
         {
             if (plex) yield return new("Plex settings", () => Open(new AppSettingsScreen("Plex settings", new OptionsPage(this, OptionsPage.OfPlex(this), OpenOver)))) { Icon = MenuIcons.Settings, Help = "Playback, subtitles, picture and sound for Plex." };
@@ -578,7 +581,7 @@ public sealed class MainWindow : Window, IShell
                 yield return new($"{running.Manifest.Name} settings", () => OpenOver(running.Manifest.Name)) { Icon = MenuIcons.Settings, Help = $"Settings for {running.Manifest.Name}." };
         }
         if (_plugin is not null) yield return new("VibeCast settings", ShowSettings, Then.Leave) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Opens on the home page." };
-        if (plex) yield return new("VibeCast settings", _settingsChip!.Activate) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote." };
+        if (plex) yield return new("VibeCast settings", () => Open(new SettingsScreen(this))) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote." };
         if (_atHome) yield return new("Settings", _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
         foreach (var item in VolumeItem) yield return item;
         if (_atHome) yield return new("Edit home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, show or hide apps and rows." };
@@ -1282,7 +1285,7 @@ public sealed class MainWindow : Window, IShell
         }
         _homeDepth = 0;
         if (_stack.Count > 0) _stack.Peek().Visibility = Visibility.Visible;
-        if (_stack.Count == 1 && _bar.Children.Count > 0 && _connected) _barBox.Visibility = Visibility.Visible;
+        if (_stack.Count == 1 && _tabs.Count > 0 && _connected) _barBox.Visibility = Visibility.Visible;
         _ = Hdr.Off();
         if (id is not null) GoHome();
     }
@@ -1500,42 +1503,140 @@ public sealed class MainWindow : Window, IShell
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Unauthorized) { SignOut(); return; }
         catch (Exception e) when (Errors.IsNetwork(e)) { Problem("Can't reach your Plex server", "It stopped responding."); return; }
 
+        _tabTimer.Stop();
+        foreach (var old in _tabs) old.Page?.Close();
+        _tabs.Clear();
+        (_tab, _invite, _invited) = (null, null, null);
         _bar.Clear();
-        _bar.Add("Search", () => { FocusBar(false); Open(new SearchScreen(this, true)); }, 22).Icon(Launcher.Magnifier);
-        var home = AddTab("Home", () => new HomeScreen(this)).Icon(MenuIcons.Home);
+        _menuChip = _bar.Add("Menu", OpenEscape, 24).Only("M4 6.5H20M4 12H20M4 17.5H20");
+        _bar.Add("Search", () => { FocusBar(false); Open(new SearchScreen(this, true)); }, 24).Only(Launcher.Magnifier);
+        AddTab("Home", () => new HomeScreen(this));
         foreach (var l in libraries) AddTab(l.Title, () => new LibraryScreen(this, l));
-        _settingsChip = AddTab("Settings", () => new SettingsScreen(this)).Icon(MenuIcons.Settings);
-        _bar.Add("Menu", OpenEscape, 22).Icon("M4 6.5H20M4 12H20M4 17.5H20");
-        _whoChip = _bar.Add("Account", OpenWho, 22);
+        foreach (Chip c in _bar.Children) (c.Rest, c.CornerRadius) = (Brushes.Transparent, new CornerRadius(14));
         WhoIsIt(_connecting.Token);
-        _partyChip = null;
-        PartyChip();
+        TellParty();
         _connected = true;
-        foreach (Chip c in _bar.Children) (c.Rest, c.CornerRadius) = (Showcase.Glassy, new CornerRadius(14));
-        _plexHome = home;
         _home.PlexConnected();
-        home.Activate();
+        ShowTab(_tabs[0], false);
         _ = _playback.Engine(); // Warm up VLC while the person is choosing.
     }
 
-    private Chip? _partyChip;
-    /// <summary>With a server, the button of the party is the one for everything about people. Without one, it is that of the Plex account.</summary>
-    private void PartyChip()
+    private Chip? _menuChip, _invite;
+    private string? _invited;
+    /// <summary>The party is in the menu. Only an invitation shows beside the tabs, until it is answered, and a dot on the menu button says that something is new.</summary>
+    private void TellParty()
     {
-        if (_bar.Children.Count == 0) return;
-        if (_partyChip is not null) _bar.Children.Remove(_partyChip);
-        (_partyChip, var at) = (Link.Joined ? Together.Chip(_bar) : null, _bar.Index);
-        if (_partyChip is not null) _partyChip.Rest = Showcase.Glassy;
-        if (_partyChip is not null) _bar.Children.Remove(_whoChip);
-        else if (!_bar.Children.Contains(_whoChip)) _bar.Children.Add(_whoChip!);
-        _bar.Focus(at);
+        if (_tabs.Count == 0) return;
+        _menuChip!.Dot = Together.HasNews;
+        var call = Together.Party is null ? Together.Calls.FirstOrDefault() : null;
+        if (call?.Party == _invited) return;
+        _invited = call?.Party;
+        if (_invite is not null)
+        {
+            var at = _bar.Index;
+            _bar.Children.Remove(_invite);
+            _invite = null;
+            _bar.Focus(Math.Min(at, _bar.Children.Count - 1));
+        }
+        if (call is null) return;
+        _invite = Together.Invitation(_bar, call, () => { OpenEscape(); _escape.Point(Together.JoinLabel(call)); });
     }
+
+    // ---- Tabs ----
+
+    /// <summary>Home and the libraries. Their pages are kept, so that going from one to the next shows at once what was there.</summary>
+    private sealed class Tab(Chip chip, Func<Screen> make)
+    {
+        public Chip Chip => chip;
+        public Screen? Page { get; private set; }
+        public Screen Open() => Page ??= make();
+    }
+    private readonly List<Tab> _tabs = [];
+    private Tab? _tab; // The one whose page is open.
+    // A short rest on a tab opens its page. Whoever runs along the tabs passes the others without loading them.
+    private readonly System.Windows.Threading.DispatcherTimer _tabTimer = new(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(170) };
+    private int _wheel;
+    private bool TabsShown => !_atHome && _plugin is null && _stack.Count == 1 && _tabs.Count > 0 && _barBox.IsVisible;
+
+    private void AddTab(string name, Func<Screen> make)
+    {
+        Tab tab = null!;
+        tab = new(_bar.Add(name, () => ShowTab(tab, false), 24), make);
+        _tabs.Add(tab);
+    }
+
+    private Tab? TabInFocus => _tabs.Find(t => _bar.Index < _bar.Children.Count && t.Chip == _bar.Children[_bar.Index]);
+
+    /// <summary>Another button of the bar has the focus. If it is a tab, its page follows.</summary>
+    private void FollowTab()
+    {
+        _tabTimer.Stop();
+        if (TabInFocus is { } t && t != _tab) _tabTimer.Start();
+    }
+
+    private void SettleTab()
+    {
+        _tabTimer.Stop();
+        if (_barFocused && TabsShown && TabInFocus is { } t && t != _tab) ShowTab(t, true);
+    }
+
+    /// <summary>To the tab before or after, from anywhere on the page.</summary>
+    private void StepTab(int by)
+    {
+        if (!TabsShown) return;
+        var from = _tabs.IndexOf((_barFocused ? TabInFocus : null) ?? _tab!);
+        var to = Math.Clamp(from + by, 0, _tabs.Count - 1);
+        if (!_barFocused) FocusBar(true);
+        _bar.Focus(_bar.Children.IndexOf(_tabs[to].Chip));
+        if (to != from) Sounds.Play(Cue.Move);
+        FollowTab();
+    }
+
+    private void OnBarWheel(object sender, MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        if (Math.Sign(_wheel) == -Math.Sign(e.Delta)) _wheel = 0;
+        _wheel += e.Delta; // Fine wheels and touchpads send many small steps.
+        if (Math.Abs(_wheel) < 120) return;
+        StepTab(_wheel > 0 ? -1 : 1);
+        _wheel = 0;
+    }
+
+    /// <param name="stay">The bar keeps the focus.</param>
+    private void ShowTab(Tab tab, bool stay)
+    {
+        _tabTimer.Stop();
+        if (tab == _tab && _stack.Count == 1 && _stack.Peek() == tab.Page) { FocusBar(stay); return; }
+        var way = Math.Sign(_tabs.IndexOf(tab) - (_tab is null ? 0 : _tabs.IndexOf(_tab)));
+        var old = _stack.Count == 1 ? _stack.Peek() as BoardScreen : null;
+        var page = tab.Open();
+        if (old is not null && old != page && _plugin is null) (page as BoardScreen)?.Follows(old);
+        _tab = tab;
+        ShowRoot(page, true, stay);
+        foreach (var t in _tabs) t.Chip.Current = t == tab;
+        if (way != 0 && _plugin is null) (page as BoardScreen)?.Enter(way);
+        WarmTabs();
+    }
+
+    /// <summary>Asks the server for what is on the tabs beside this one, once there is time. No pictures yet.</summary>
+    private void WarmTabs()
+    {
+        if (_tab is not { } at) return;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () =>
+        {
+            if (_closing || at != _tab || !TabsShown) return;
+            var i = _tabs.IndexOf(at);
+            foreach (var n in new[] { i + 1, i - 1 }) if (n >= 0 && n < _tabs.Count) _tabs[n].Open();
+        });
+    }
+
+    /// <summary>A page is gone for good, unless it belongs to a tab.</summary>
+    private void LetGo(Screen page) { if (_tabs.All(t => t.Page != page)) page.Close(); }
 
     // ---- Who is watching Plex ----
 
     private PlexUser? _who;
     private List<PlexUser> _people = [];
-    private Task<BitmapSource?>? _face;
     private string? Token => Settings.Unprotect(Settings.ProtectedToken)
 #if DEBUG
         ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null ? null : "dev")
@@ -1544,58 +1645,27 @@ public sealed class MainWindow : Window, IShell
 
     private async void WhoIsIt(CancellationToken ct)
     {
-        (_who, _people, _face) = (null, [], null);
+        (_who, _people) = (null, []);
         if (Token is not { } token) return;
         try
         {
             _who = await _account.GetUserAsync(token, ct);
-            _whoChip!.Label = _who.Name;
-            _face = Face(_who, ct);
             _people = await _account.GetHomeUsersAsync(Settings.Unprotect(Settings.ProtectedHomeToken) ?? token, ct);
-            if (await _face is { } face && !ct.IsCancellationRequested) _whoChip.Show(face);
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { } // The menu still has the rest.
     }
 
-    private async Task<BitmapSource?> Face(PlexUser user, CancellationToken ct)
-    {
-        if (!Uri.TryCreate(user.Thumb, UriKind.Absolute, out var at) || at.Scheme is not ("https" or "http")) return null;
-        try
-        {
-            var b = new BitmapImage();
-            b.BeginInit();
-            (b.CacheOption, b.DecodePixelWidth, b.StreamSource) = (BitmapCacheOption.OnLoad, 160, new MemoryStream(await _http.GetByteArrayAsync(at, ct)));
-            b.EndInit();
-            b.Freeze();
-            return b;
-        }
-        catch (Exception e) when (Errors.IsNetwork(e) || e is NotSupportedException or FileFormatException) { return null; }
-    }
-
-    private void OpenWho()
-    {
-        Preview.Stop();
-        _escape.Open(null, () => { }, WhoItems, _who?.Name ?? "Account");
-    }
-
     /// <summary>Those of the Plex home, when there are several.</summary>
-    internal IEnumerable<MenuItem> PlexPeople(string title)
+    /// <param name="title">The line over them, or null for a list of its own.</param>
+    internal IEnumerable<MenuItem> PlexPeople(string? title)
     {
         if (_people.Count < 2) yield break;
-        yield return MenuItem.Heading(title);
+        if (title is not null) yield return MenuItem.Heading(title);
         foreach (var p in _people)
             yield return new(p.Name, () => ChangeTo(p), Current: p.Uuid == _who?.Uuid)
             {
                 Icon = MenuIcons.Person, Help = p.Uuid == _who?.Uuid ? "Watching now." : p.Protected ? "PIN required." : "Switch to this profile.",
             };
-    }
-
-    private IEnumerable<MenuItem> WhoItems()
-    {
-        foreach (var p in PlexPeople("Who's watching?")) yield return p;
-        if (_people.Count > 1) yield return MenuItem.Heading("Account");
-        yield return new("Settings", _settingsChip!.Activate) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
-        yield return new("Accounts", () => ShowSettings("Accounts")) { Icon = MenuIcons.Person, Help = "Manage sign-ins for all services." };
     }
 
     private async void ChangeTo(PlexUser user)
@@ -1622,17 +1692,6 @@ public sealed class MainWindow : Window, IShell
         catch (Exception e) when (Errors.IsNetwork(e)) { return "Plex isn't responding. Check the internet connection."; }
     }
 
-    private Chip AddTab(string name, Func<Screen> make)
-    {
-        Chip chip = null!;
-        chip = _bar.Add(name, () =>
-        {
-            ShowRoot(make(), true);
-            foreach (Chip c in _bar.Children) c.Current = c == chip;
-        }, 22);
-        return chip;
-    }
-
     // ---- Pages ----
 
     /// <summary>What lies beside the page on a wide screen has the page's own colour, such as black for a game.</summary>
@@ -1645,14 +1704,15 @@ public sealed class MainWindow : Window, IShell
         (_sides[0].Fill, _sides[1].Fill) = (Middle.SideFill(c, true), Middle.SideFill(c, false));
     }
 
-    private void ShowRoot(Screen s, bool withBar = false)
+    /// <param name="stay">The bar keeps the focus.</param>
+    private void ShowRoot(Screen s, bool withBar = false, bool stay = false)
     {
         if (_plugin is not null)
         {
             // Plex became ready behind the app of a plugin, which stays where it is.
             var kept = new Stack<Screen>();
             while (_stack.Count > _homeDepth) kept.Push(_stack.Pop());
-            while (_stack.Count > 0) { var gone = _stack.Pop(); _pages.Children.Remove(gone); gone.Close(); }
+            while (_stack.Count > 0) { var gone = _stack.Pop(); _pages.Children.Remove(gone); LetGo(gone); }
             s.Visibility = Visibility.Collapsed;
             _stack.Push(s);
             _pages.Children.Insert(0, s);
@@ -1661,13 +1721,14 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         Preview.Stop();
-        while (_stack.Count > 0) _stack.Pop().Close();
+        while (_stack.Count > 0) LetGo(_stack.Pop());
         _homeDepth = 0;
         _pages.Children.Clear();
         _barBox.Visibility = withBar ? Visibility.Visible : Visibility.Collapsed;
         _stack.Push(s);
         _pages.Children.Add(s);
-        FocusBar(false);
+        s.Visibility = Visibility.Visible;
+        FocusBar(stay);
         s.OnShown();
         if (withBar && s is not BoardScreen) Appear(s, 0.985);
     }
@@ -1780,7 +1841,7 @@ public sealed class MainWindow : Window, IShell
     {
         _barFocused = on && _barBox.Visibility == Visibility.Visible;
         if (_barFocused && !_bar.Active)
-            for (var i = 0; i < _bar.Children.Count; i++) if (((Chip)_bar.Children[i]).Current) _bar.Focus(i); // Starts at the page that is open.
+            { if (_tab is not null) _bar.Focus(_bar.Children.IndexOf(_tab.Chip)); WarmTabs(); } // Starts at the page that is open.
         _bar.Active = _barFocused;
         if (_stack.Count > 0) _stack.Peek().SetActive(!_barFocused);
     }
@@ -2636,6 +2697,7 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         if (!over && (!Typing || Together.Panel.IsOpen) && !InGame && b == PadButton.View && Together.There) { _lastInput = Environment.TickCount64; Together.Press(); return; }
+        if (!over && b is PadButton.LeftTrigger or PadButton.RightTrigger && TabsShown) { _lastInput = Environment.TickCount64; StepTab(b == PadButton.LeftTrigger ? -1 : 1); return; }
         Nav? nav = b switch
         {
             PadButton.Up => Nav.Up, PadButton.Down => Nav.Down, PadButton.Left => Nav.Left, PadButton.Right => Nav.Right,
@@ -2722,8 +2784,10 @@ public sealed class MainWindow : Window, IShell
         }
         if (_barFocused)
         {
-            if (_bar.OnNav(key)) return;
-            if (key == Nav.Down) FocusBar(false);
+            if (key is Nav.PageUp or Nav.PageDown) { StepTab(key == Nav.PageUp ? -1 : 1); return; }
+            var was = _bar.Index;
+            if (_bar.OnNav(key)) { if (_bar.Index != was && _barFocused) FollowTab(); return; }
+            if (key == Nav.Down) { SettleTab(); FocusBar(false); }
             else if (key == Nav.Back) GoHome();
             else if (key == Nav.Menu) OpenEscape();
             return;
