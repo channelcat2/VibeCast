@@ -2,7 +2,10 @@
 Tests, builds and publishes a version of a plugin, and puts it in plugins/registry.json. The version is the one in its plugin.json.
 
   .\tools\plugin.ps1 ..\VibeCast-plugin-filters "One line that says what is new"
-  .\tools\plugin.ps1 ..\VibeCast-plugin-filters -DryRun      everything except publishing. The file is in its build folder
+  .\tools\plugin.ps1 ..\VibeCast-plugin-filters -DryRun      everything except publishing. The files are in its build folder, with a registry.json
+                                                             to try them with: VIBECAST_PLUGINS=<that file>
+
+Large files, such as emulators, are also put on GitHub one by one, once for all versions that have the same ones. An update then only fetches what is new.
 
 The plugin's repository is the origin of its folder, so any worktree will do. Everything in it must be committed. Commit and push registry.json
 afterwards: every VibeCast sees the new version once it is on main.
@@ -75,7 +78,65 @@ Copy-Item $file "$pack\last.zip" -Force
 $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
 $size = (Get-Item $file).Length
 Write-Host "$file, $size bytes, $hash"
-if ($DryRun) { Write-Host 'Dry run: nothing was published.' -ForegroundColor Green; return }
+
+# ---- For updates: the same without its large files, and those one by one ----
+$url = "$repo/releases/download/$tag/$($m.id)-$version.zip"
+$small = $null
+$new = @() # The large files that are not on GitHub yet.
+$large = @()
+$zip = [IO.Compression.ZipFile]::OpenRead($file)
+try { $large = @($zip.Entries | Where-Object { $_.CompressedLength -ge 300KB -and $_.FullName -ne $m.assembly } | ForEach-Object { @{ path = $_.FullName; size = $_.Length } }) }
+finally { $zip.Dispose() }
+if ($large) {
+    $less = "$dir\build\$($m.id)-$version-update.zip"
+    Copy-Item $file $less -Force
+    $zip = [IO.Compression.ZipFile]::Open($less, 'Update')
+    try { foreach ($f in $large) { $zip.GetEntry($f.path).Delete() } } finally { $zip.Dispose() }
+    $zip = [IO.Compression.ZipFile]::OpenRead($less)
+    try { if ($zip.Entries.Count + $large.Count -ne $files.Count) { throw "$less does not hold what it should." } } finally { $zip.Dispose() }
+
+    # Where the ones are that an earlier version brought. Only what GitHub still has, in the size it should have.
+    $known = @{}
+    $list = [IO.File]::ReadAllText("$here\plugins\registry.json") | ConvertFrom-Json
+    foreach ($v in ($list.plugins | Where-Object id -eq $m.id).versions) { foreach ($p in $v.small.parts) { if ($p -and -not $known[$p.sha256]) { $known[$p.sha256] = $p } } }
+    $assets = @{}
+    foreach ($t in @($known.Values | ForEach-Object { ($_.url -split '/')[-2] } | Select-Object -Unique)) {
+        (Invoke-RestMethod "https://api.github.com/repos/$owner/$name/releases/tags/$t" -Headers @{ 'User-Agent' = 'VibeCast-plugin-tool' }).assets | ForEach-Object { $assets["$t/$($_.name)"] = $_.size }
+    }
+    $parts = foreach ($f in $large) {
+        $sum = $sums[$f.path].ToLowerInvariant()
+        $k = $known[$sum]
+        if ($k -and $assets[(($k.url -split '/')[-2, -1] -join '/')] -eq $k.packed) { [ordered]@{ path = $f.path; url = $k.url; sha256 = $sum; size = $f.size; packed = $k.packed }; continue }
+        $as = "$(Split-Path $f.path -Leaf).$($sum.Substring(0, 12)).gz"
+        $gz = "$pack\$as"
+        if (-not (Test-Path $gz)) {
+            $in = [IO.File]::OpenRead($files[$f.path]); $out = [IO.File]::Create("$gz.tmp")
+            try { $z = New-Object IO.Compression.GZipStream($out, [IO.Compression.CompressionLevel]::Optimal); try { $in.CopyTo($z) } finally { $z.Dispose() } } finally { $in.Dispose(); $out.Dispose() }
+            Move-Item "$gz.tmp" $gz -Force
+        }
+        $in = [IO.File]::OpenRead($gz)
+        try { $z = New-Object IO.Compression.GZipStream($in, [IO.Compression.CompressionMode]::Decompress); $is = [BitConverter]::ToString($sha.ComputeHash($z)).Replace('-', '') } finally { $in.Dispose() }
+        if ($is -ne $sum) { Remove-Item $gz; throw "$as is not the file that was built. Try again." }
+        $new += @{ name = $as; file = $gz }
+        [ordered]@{ path = $f.path; url = "$repo/releases/download/$tag/$as"; sha256 = $sum; size = $f.size; packed = (Get-Item $gz).Length }
+    }
+    $small = [ordered]@{ url = "$repo/releases/download/$tag/$(Split-Path $less -Leaf)"; sha256 = (Get-FileHash $less -Algorithm SHA256).Hash.ToLowerInvariant(); size = (Get-Item $less).Length; parts = @($parts) }
+    Write-Host "An update without new large files: $($small.size) bytes. Large files: $($large.Count), new on GitHub: $($new.Count)"
+}
+$smallFile = "$dir\build\small.json"
+[IO.File]::WriteAllText($smallFile, $(if ($small) { $small | ConvertTo-Json -Depth 5 } else { 'null' }))
+
+if ($DryRun) {
+    # The same list as it will be, but with the files on this PC.
+    Copy-Item "$here\plugins\registry.json" "$dir\build\registry.json" -Force
+    $local = [IO.File]::ReadAllText($smallFile)
+    foreach ($n in $new) { $local = $local.Replace("$repo/releases/download/$tag/$($n.name)", $n.file.Replace('\', '/')) }
+    if ($small) { $local = $local.Replace($small.url, $less.Replace('\', '/')) }
+    [IO.File]::WriteAllText($smallFile, $local)
+    python -X utf8 "$PSScriptRoot\register.py" "$dir\build\registry.json" "$dir\plugin.json" $repo $file.Replace('\', '/') $hash $size $smallFile @Changes
+    Write-Host 'Dry run: nothing was published.' -ForegroundColor Green
+    return
+}
 
 # Asked for here and handed on in memory, never printed.
 $token = $env:GITHUB_TOKEN
@@ -94,23 +155,27 @@ $commit = git -C $dir rev-parse HEAD
 $body = @{ tag_name = $tag; target_commitish = $commit; name = "$($m.name) $version"; body = (($Changes | ForEach-Object { "- $_" }) -join "`n"); draft = $true } | ConvertTo-Json
 $release = Invoke-RestMethod "$api/releases" -Method Post -Headers $head -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json'
 # A draft until the file is there, so that nobody ever sees a release without it.
-$up = "https://uploads.github.com/repos/$owner/$name/releases/$($release.id)/assets?name=$($m.id)-$version.zip"
-[void](Invoke-RestMethod $up -Method Post -Headers $head -InFile $file -ContentType 'application/zip')
+$send = @(@{ name = "$($m.id)-$version.zip"; file = $file }) + $new
+if ($small) { $send += @{ name = (Split-Path $less -Leaf); file = $less } }
+foreach ($s in $send) { [void](Invoke-RestMethod "https://uploads.github.com/repos/$owner/$name/releases/$($release.id)/assets?name=$($s.name)" -Method Post -Headers $head -InFile $s.file -ContentType 'application/octet-stream') }
 [void](Invoke-RestMethod "$api/releases/$($release.id)" -Method Patch -Headers $head -Body '{"draft":false}' -ContentType 'application/json')
 
 # What people get is what was tested here.
-$url = "$repo/releases/download/$tag/$($m.id)-$version.zip"
 # GitHub says the checksum of what it holds. Without it the file is fetched and compared.
-$held = (Invoke-RestMethod "$api/releases/tags/$tag" -Headers $head).assets | Where-Object name -eq "$($m.id)-$version.zip"
-if ($held.digest) { $same = $held.digest -eq "sha256:$hash" }
-else {
-    $check = "$file.check"
-    Invoke-WebRequest $url -OutFile $check -UseBasicParsing
-    $same = (Get-FileHash $check -Algorithm SHA256).Hash -eq $hash
-    Remove-Item $check
+$held = (Invoke-RestMethod "$api/releases/tags/$tag" -Headers $head).assets
+foreach ($s in $send) {
+    $want = (Get-FileHash $s.file -Algorithm SHA256).Hash
+    $a = $held | Where-Object name -eq $s.name
+    if ($a.digest) { $same = $a.digest -eq "sha256:$want" }
+    else {
+        $check = "$file.check"
+        Invoke-WebRequest "$repo/releases/download/$tag/$($s.name)" -OutFile $check -UseBasicParsing
+        $same = (Get-FileHash $check -Algorithm SHA256).Hash -eq $want
+        Remove-Item $check
+    }
+    if (-not $same) { throw "$($s.name) on GitHub is not the file that was built. The version was not put in the list." }
 }
-if (-not $same) { throw "$url is not the file that was built. It was not put in the list." }
 
-python -X utf8 "$PSScriptRoot\register.py" "$here\plugins\registry.json" "$dir\plugin.json" $repo $url $hash $size @Changes
+python -X utf8 "$PSScriptRoot\register.py" "$here\plugins\registry.json" "$dir\plugin.json" $repo $url $hash $size $smallFile @Changes
 if ($LASTEXITCODE -ne 0) { throw 'registry.json was not changed.' }
 Write-Host "$repo/releases/tag/$tag is out. Now commit plugins/registry.json and push it to main." -ForegroundColor Green

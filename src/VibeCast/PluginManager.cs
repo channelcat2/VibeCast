@@ -298,8 +298,8 @@ public sealed class PluginManager
             foreach (var (plugin, release) in fetch)
             {
                 if (_dev.ContainsKey(plugin.Id)) continue;
-                using var file = await Fetch(release, n => Tell((double)(done + n) / all));
-                await Task.Run(() => { if (later) Store.Place(file, plugin, release); else Store.Install(file, plugin, release, plugin.Id != id); });
+                await Bring(plugin, release, share => Tell((done + share * release.Size) / all));
+                if (!later) Store.Enter(plugin.Id, release.Version, plugin.Id != id);
                 Log(plugin.Id, $"{release.Version} {(later ? "is here for the next VibeCast" : "added")}");
                 done += release.Size;
             }
@@ -326,19 +326,56 @@ public sealed class PluginManager
         }
     }
 
-    /// <summary>The file of a release, in a temporary file that goes when it is closed. Never more of it than the list says there is.</summary>
-    private async Task<FileStream> Fetch(PluginRelease release, Action<long> progress)
+    /// <summary>Fetches a version and puts its files in place. Of one that is here in an older version, only what is different, when that is known and less.</summary>
+    private async Task Bring(PluginEntry plugin, PluginRelease release, Action<double> progress)
+    {
+        try
+        {
+            if (release.Small is { } small && await Task.Run(() => Store.Have(plugin.Id, small)) is { } here)
+            {
+                var missing = small.Parts.Where(p => !here.ContainsKey(p)).ToList();
+                var (all, done) = (small.Size + missing.Sum(p => p.Packed), 0L);
+                if (all < release.Size)
+                {
+                    var fetched = new Dictionary<PluginPart, Stream>();
+                    try
+                    {
+                        using var file = await Fetch(small.Url, small.Size, n => progress((double)n / all));
+                        done = small.Size;
+                        foreach (var part in missing)
+                        {
+                            fetched[part] = await Fetch(part.Url, part.Packed, n => progress((double)(done + n) / all));
+                            done += part.Packed;
+                        }
+                        await Task.Run(() => Store.Place(file, plugin, release, here, fetched));
+                    }
+                    finally { foreach (var f in fetched.Values) f.Dispose(); }
+                    Log(plugin.Id, $"{release.Version}: fetched {all >> 10} KB of {release.Size >> 10} KB, {here.Count} large files were here, {missing.Count} new");
+                    return;
+                }
+            }
+        }
+        catch (Exception e) when (Errors.IsNetwork(e) || e is InvalidDataException or UnauthorizedAccessException)
+        {
+            Log(plugin.Id, $"{release.Version}: only the changes did not work, so all of it is fetched: {e.Message}");
+        }
+        using var whole = await Fetch(release.Url, release.Size, n => progress((double)n / release.Size));
+        await Task.Run(() => Store.Place(whole, plugin, release));
+    }
+
+    /// <summary>A file of a release, in a temporary file that goes when it is closed. Never more of it than the list says there is.</summary>
+    private async Task<FileStream> Fetch(string url, long size, Action<long> progress)
     {
         var file = new FileStream(Path.Combine(Path.GetTempPath(), $"vibecast-{Guid.NewGuid():N}.zip"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1 << 16, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
         try
         {
-            if (OtherList is { Length: > 0 } && !release.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+            if (OtherList is { Length: > 0 } && !url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
             {
-                await using var local = File.OpenRead(release.Url);
+                await using var local = File.OpenRead(url);
                 await local.CopyToAsync(file);
                 return file;
             }
-            using var answer = await _http.GetAsync(release.Url, HttpCompletionOption.ResponseHeadersRead);
+            using var answer = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
             answer.EnsureSuccessStatusCode();
             await using var from = await answer.Content.ReadAsStreamAsync();
             var buffer = new byte[1 << 16];
@@ -347,7 +384,7 @@ public sealed class PluginManager
                 using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 var n = await from.ReadAsync(buffer, stop.Token);
                 if (n == 0) return file;
-                if (file.Position + n > release.Size) throw new InvalidDataException("The download has the wrong size, so it was deleted.");
+                if (file.Position + n > size) throw new InvalidDataException("The download has the wrong size, so it was deleted.");
                 await file.WriteAsync(buffer.AsMemory(0, n));
                 progress(file.Position);
             }
