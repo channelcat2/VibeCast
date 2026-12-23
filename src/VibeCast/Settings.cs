@@ -118,6 +118,8 @@ public sealed class Settings
     [Personal] public List<string> HiddenRows { get; set; } = [];
     /// <summary>The background of the home page, by the id of its <see cref="HomeTheme"/>.</summary>
     [Personal] public string Theme { get; set; } = "classic";
+    /// <summary>How the page of a series or film looks in Crunchyroll and Netflix, by the id of its <see cref="Core.TitleTheme"/>.</summary>
+    [Personal] public string TitleTheme { get; set; } = Core.TitleTheme.Default;
     /// <summary>Where the themes look at the weather and the flights. Only a rough place, and only when somebody chose it.</summary>
     [Personal] public Core.RoughPlace? Place { get; set; }
     /// <summary>The apps for games stand in a row of their own, under the others.</summary>

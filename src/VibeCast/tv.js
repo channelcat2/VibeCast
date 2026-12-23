@@ -16,7 +16,10 @@ function vibecastScreen(service) {
   const big = 560, small = 352, gap = 22, left = 132, head = 50, side = 580, gold = '#E5A00D';
   const high = w => w * 9 / 16, step = small + gap, extra = big - small, under = service.described ? 142 : 92, bannerHigh = 560;
   const rowHeight = open => head + high(open ? big : small) + (open ? under : 92);
-  const heightOf = (r, open) => r?.banner ? bannerHigh : rowHeight(open);
+  // On the page of a title its theme says how large everything is, see looks.js. "S" has the sizes that count now.
+  const plain = { big, small, step, extra };
+  let S = plain;
+  const heightOf = (r, open) => r?.banner ? bannerHigh : themes?.layout ? head + high(S.big) + S.under : rowHeight(open);
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
   const el = (tag, cls, ...inside) => {
@@ -155,6 +158,7 @@ function vibecastScreen(service) {
     .same :is(.rows, .row, .card, .pic, .pic img, .words, h2, .stage, .rail, .item, .item span, .logo, .hero) { transition: none !important }
     .cover :is(.rows, .rail, .find, .glow, .hero, .shade) { display: none }
     ${vibecastMarkLooks(big, high(big))}
+    ${service.looks ? vibecastThemeLooks(left) : ''}
     ${vibecastWideLooks}
   `);
 
@@ -182,6 +186,7 @@ function vibecastScreen(service) {
   input.spellcheck = false;
   finder.append(input);
   root.append(all);
+  const themes = service.looks ? vibecastTitleThemes({ el, all, before: hero, left, accent: service.accent, runs: () => open && !busy && !held && !document.hidden }) : null;
 
   // ---- Where the person is ----
 
@@ -198,6 +203,7 @@ function vibecastScreen(service) {
   let rows = [], at = 0, top = 0, zone = 'rows', screen = '', arg = null, railAt = 0, trail = [];
   let arrived = false; // From a film to a card in the middle of its page, and not moved since. Back then leaves that page at once.
   let open = false, busy = false, covering = false, mouse = false;
+  let stale = false; // The theme was changed while a film was in front of this screen.
   let leaving = false; // This screen is in front already, but the page below is still that of the film which was closed.
   // Why the site's own page is in sight on the first page: 'asks', when it has a question first, or 'empty', when nothing could be loaded here.
   let site = '';
@@ -232,7 +238,8 @@ function vibecastScreen(service) {
   function addRow(name, load, index = 0) {
     const r = { load, guide, items: [], cards: [], index: 0, want: index, offset: 0, y: 0, track: el('div', 'track'), state: 'new', key: name, title: el('h2', '', name[0] === '#' ? '' : name), list: rows };
     r.box = el('div', 'row', r.title, r.track);
-    for (let i = 0; i < 5; i++) { const c = el('div', 'card blank', el('div', 'pic')); c.style.transform = `translateX(${i * step}px)`; r.track.append(c); }
+    for (let i = 0; i < 5; i++) { const c = el('div', 'card blank', el('div', 'pic')); c.style.transform = `translateX(${i * S.step}px)`; r.track.append(c); }
+    r.title.onclick = () => { if (busy || !themes?.layout || row() === r) return; zone = 'rows'; at = rows.indexOf(r); arrived = false; paint(); };
     rows.push(r);
     rowsBox.append(r.box);
   }
@@ -275,6 +282,8 @@ function vibecastScreen(service) {
       pic.append(...imgs);
       if (v.length) pic.append(el('div', 'length', v.length));
       const card = el('div', 'card' + (v.live ? ' live' : ''), pic, el('div', 'words', el('div', 'title', v.title), el('div', 'about', v.about || ''), el('div', 'more', v.words || '')));
+      if (v.number) card.append(el('div', 'number', String(v.number)));
+      if (v.length) card.querySelector('.about').dataset.length = v.length;
       vibecastShowSeen(card, v);
       const place = () => r.items.indexOf(v), here = () => { zone = 'rows'; at = rows.indexOf(r); r.index = place(); paint(true); };
       card.onpointermove = e => { if (moved(e) && (row() !== r || r.index !== place() || zone !== 'rows')) here(); };
@@ -389,13 +398,14 @@ function vibecastScreen(service) {
     mouse = byMouse;
     const choosing = zone === 'rows' && !!item(), from = screen === 'search' ? 112 : screen === 'home' ? (rows[0]?.banner ? 80 : 104) : !heroName.textContent ? 80 : heroWords.textContent ? 232 : 124;
     const span = (a, b) => rows.slice(a, b).reduce((sum, r) => sum + heightOf(r, false), 0);
-    if (!mouse) top = at;
+    const L = themes?.layout;
+    if (!mouse || L) top = at;
     else if (from + span(top, at) + heightOf(row(), true) > innerHeight + 60) top = at - 1;
     // Below the first row, the heading makes room for the pictures.
     let y = (top > 0 ? 80 : from) - span(0, top);
     logo.classList.toggle('in', screen === 'home' && top === 0 && zone !== 'rail');
     hero.classList.toggle('in', !!heroName.textContent && top === 0);
-    rows.forEach((r, i) => { placeRow(r, y, i); y += heightOf(r, i === at && choosing); });
+    if (L) placeSeasons(L); else rows.forEach((r, i) => { placeRow(r, y, i); y += heightOf(r, i === at && choosing); });
     finder.classList.toggle('in', screen === 'search');
     if (zone !== 'rail') account.inside = false;
     const here = shown();
@@ -418,14 +428,76 @@ function vibecastScreen(service) {
     focused();
   }
 
-  function placeRow(r, y, i) {
-    const on = i === at && zone === 'rows';
+  /** On a page with a theme only the chosen season is there. The next ones follow below it, or beside its name. */
+  function placeSeasons(L) {
+    let x = 0;
+    rows.forEach((r, i) => {
+      const after = i > at, tab = !!L.tabs && after;
+      r.box.classList.toggle('aside', i !== at);
+      r.box.classList.toggle('tab', tab);
+      placeRow(r, i < at ? L.first - 60 : L.first + (tab ? 0 : (i - at) * heightOf(r)), i, tab ? x : 0);
+      if (!L.tabs || i < at || i > at + 3) { if (tab) set(r.box, 'opacity', '0'); return; }
+      const wide = r.title.offsetWidth, fits = x + wide < (L.list ? 860 : 1440);
+      if (tab) set(r.box, 'opacity', fits && r.state === 'ready' ? '1' : '0');
+      x += fits ? wide + 44 : 1e4;
+    });
+    themes.at(item(), guide?.left);
+  }
+  /** Where the picture of the chosen card is, in the rows. */
+  function cardAt(r) {
+    const c = r.spot || { x: r.offset + r.index * S.step, y: 0, w: S.big, h: high(S.big) };
+    return { ...c, x: left + c.x, y: r.y + head + c.y };
+  }
+  /** The cards of a theme that has them below each other. */
+  function placeList(r, on) {
+    const { line, more } = S, room = innerHeight - S.first - head;
+    if (r.from === undefined || !mouse) r.from = Math.max(0, r.index - 2);
+    else r.from = clamp(r.from, Math.max(0, r.index - 4), r.index);
+    r.cards.forEach(({ card }, n) => {
+      const y = (n - r.from) * line + (on && n > r.index ? more : 0), gone = y < 0 || y > room;
+      set(card, 'transform', `translateY(${y}px)`);
+      hideCard(card, gone);
+    });
+    r.spot = { x: 60, y: (r.index - r.from) * line + 12, w: S.big, h: high(S.big) };
+  }
+  /** The cards of a theme that has them as panels of a page. Under a mouse the page stays as it is. */
+  function placePanels(r) {
+    const last = r.items.length - 1, page = () => vibecastPanels(Math.min(3, r.main), last - r.main);
+    if (r.main === undefined || !mouse || !page()[r.index - r.main]) r.main = r.index;
+    const all = page();
+    r.cards.forEach(({ card }, n) => {
+      const p = all[n - r.main];
+      hideCard(card, !p);
+      if (!p) return;
+      const [x, y, w, h, clip] = p;
+      set(card, 'transform', `translate(${x}px, ${y}px)`);
+      for (const [k, v] of [['--w', w + 'px'], ['--hi', h + 'px'], ['--clip', clip]]) if (card.style.getPropertyValue(k) !== v) card.style.setProperty(k, v);
+      const v = r.items[n], short = v.done ? 'Watched' : v.seen && v.left ? vibecastLeft(v.left) : v.length || (v.about?.length < 22 ? v.about : '');
+      const about = card.querySelector('.about');
+      if (about.dataset.short !== short) about.dataset.short = short;
+    });
+    const [x, y, w, h] = all[r.index - r.main] || all[0];
+    r.spot = { x: x + 5, y: y + 5, w: w - 10, h: h - 10 };
+  }
+  function hideCard(card, gone) { set(card, 'opacity', gone ? '0' : '1'); set(card, 'pointerEvents', gone ? 'none' : ''); }
+
+  function placeRow(r, y, i, x0 = 0) {
+    const on = i === at && zone === 'rows', { big, step, extra } = S;
     r.y = y;
-    set(r.box, 'transform', `translateY(${y}px)`);
+    set(r.box, 'transform', x0 ? `translate(${x0}px, ${y}px)` : `translateY(${y}px)`);
     set(r.box, 'opacity', i < top ? '0' : '1');
     set(r.box, 'visibility', i < top - 1 || i > top + 3 ? 'hidden' : 'visible');
     r.box.classList.toggle('on', on);
     if (r.banner) { r.buttons.forEach((b, n) => b.classList.toggle('on', on && n === r.index)); return; }
+    r.spot = null;
+    if (S.list || S.panels) {
+      if (S.list) placeList(r, on); else placePanels(r);
+      r.cards.forEach(({ card, imgs }, n) => {
+        card.classList.toggle('on', on && n === r.index);
+        if (i >= top - 1 && i < top + 2 && r.items[n].image && Math.abs(n - r.index) < 9) for (const m of imgs) if (!m.src) m.src = r.items[n].image;
+      });
+      return;
+    }
     if (i === at || !r.placed) {
       // Buttons keep the choice at the left. The picture under a mouse must not slide away from it.
       const x = r.offset + r.index * step, room = innerWidth - 2 * vibecastBeside() - left - 24;
@@ -439,9 +511,7 @@ function vibecastScreen(service) {
     r.cards.forEach(({ card, imgs }, n) => {
       set(card, 'transform', `translateX(${n * step + (on && n > r.index ? extra : 0)}px)`);
       card.classList.toggle('on', on && n === r.index);
-      const gone = n * step + r.offset < -10; // The side menu is there.
-      set(card, 'opacity', gone ? '0' : '1');
-      set(card, 'pointerEvents', gone ? 'none' : '');
+      hideCard(card, n * step + r.offset < -10); // The side menu is there.
       if (near && r.items[n].image && Math.abs(n - r.index) < 9) for (const m of imgs) if (!m.src) m.src = r.items[n].image;
     });
   }
@@ -463,6 +533,8 @@ function vibecastScreen(service) {
     at = top = 0;
     zone = 'rows';
     rowsBox.replaceChildren();
+    themes?.open(name === 'series' || name === 'film' ? what : null, () => service.looks(name, what));
+    S = themes?.layout ? { ...themes.layout, step: themes.layout.small + gap, extra: themes.layout.big - themes.layout.small } : plain;
     heroName.textContent = what?.title || '';
     heroWords.textContent = what?.words || '';
     if (name === 'search' && !what?.query) zone = 'input';
@@ -511,7 +583,7 @@ function vibecastScreen(service) {
   function titleMenu(at) {
     const v = open && !busy && zone === 'rows' && item(), page = v && v.url && service.pageOf?.(v, { screen, arg });
     if (!page) return false;
-    const r = row(), { x, y } = at || { x: left + r.offset + r.index * step + big * .12 + vibecastBeside(), y: r.y + head + high(big) * .62 };
+    const c = cardAt(row()), { x, y } = at || { x: c.x + c.w * .12 + vibecastBeside(), y: c.y + c.h * .62 };
     asked = { v, there: page.there() }; // Asked for already while the menu is read.
     asked.there.catch(() => {});
     send('title', { title: v.title || '', page: page.name, begun: !!v.seen, x: x / innerWidth, y: y / innerHeight });
@@ -560,12 +632,13 @@ function vibecastScreen(service) {
   /** Lays the stage over the chosen card, or over everything. It is always drawn at full size, so a zoom is only a transform. */
   /** @param framed It keeps the ring and round corners of its card for now. */
   function stageAt(full, framed = false) {
-    const r = row(), s = big / (innerWidth - 2 * vibecastBeside());
+    const r = row();
     full ||= !r || r.banner;
-    set(stage, 'transform', full ? 'none' : `translate(${left + r.offset + r.index * step}px, ${r.y + head}px) scale(${s}, ${high(big) / innerHeight})`);
-    if (full || !r) vibecastMarks(marks); else vibecastMarks(marks, r.cards[r.index]?.card, left + r.offset + r.index * step, r.y + head);
+    const c = full ? { w: big } : cardAt(r), s = c.w / (innerWidth - 2 * vibecastBeside());
+    set(stage, 'transform', full ? 'none' : `translate(${c.x}px, ${c.y}px) scale(${s}, ${c.h / innerHeight})`);
+    if (full) vibecastMarks(marks); else { vibecastMarks(marks, r.cards[r.index]?.card, c.x, c.y); set(marks, 'width', c.w + 'px'); set(marks, 'height', c.h + 'px'); }
     if (framed) return;
-    set(stage, 'borderRadius', full ? '0px' : 16 / s + 'px');
+    set(stage, 'borderRadius', full || /poster|manga/.test(themes?.theme) ? '0px' : 16 / s + 'px');
     stage.style.setProperty('--ring', full ? '0px' : 4 / s + 'px');
   }
   // The film behind the banner runs while the banner is on the screen, and at no other time.
@@ -593,6 +666,7 @@ function vibecastScreen(service) {
   }
   function focused() {
     bannerCheck();
+    themes?.wake();
     const v = open && zone === 'rows' && item() || null;
     if (v === last) { if (v && playing && !busy) stageAt(false); return; }
     last = v;
@@ -618,7 +692,7 @@ function vibecastScreen(service) {
     lit ^= 1;
     glows[lit].style.backgroundImage = v.image ? `url("${v.image}")` : '';
     glows.forEach((g, i) => g.classList.toggle('on', i === lit));
-    if (held) return;
+    if (held || S.still) return;
     wanted = v;
     const src = service.preview?.(v);
     if (src) {
@@ -918,6 +992,7 @@ function vibecastScreen(service) {
     document.documentElement.setAttribute('vibecast-over', '');
     open = true;
     for (const v of document.querySelectorAll('video')) if (v !== service.banner?.film()) v.pause();
+    if (stale && screen) rethemed();
     if (!screen) {
       trail = saved.trail || [];
       const now = saved.now?.screen ? saved.now : { screen: 'home' }, kept = Date.now() - saved.landed < 15000 && saved.kept;
@@ -1000,6 +1075,16 @@ function vibecastScreen(service) {
 
   // ---- Buttons and mouse while browsing ----
 
+  /** Another theme was chosen, here or while this screen was away. The page stays where it was. */
+  function rethemed() {
+    if (!themes || themes.theme === themes.wanted() || !/^(series|film)$/.test(screen)) return;
+    if (!open || busy) { stale = true; return; }
+    stale = false;
+    const kept = contents();
+    stopPreview();
+    last = undefined;
+    show(screen, arg, { ...place(), kept });
+  }
   /** Goes one step back within this screen. False when there is nowhere left. */
   function back() {
     if (service.stays && (covering || (busy && performance.now() - began > 1500))) {
@@ -1021,6 +1106,19 @@ function vibecastScreen(service) {
     return true;
   }
   function toRail() { zone = 'rail'; const list = shown(), find = id => list.findIndex(m => m.id === id); railAt = find(trail[0]?.screen || screen); if (railAt < 0) railAt = find('home'); }
+
+  /** With the episodes below each other, Up and Down go through them and on into the season before or after. Left and Right change the season. */
+  function alongList(k, r) {
+    const end = r.items.length - 1, by = k === 'ArrowUp' ? -1 : k === 'ArrowDown' ? 1 : 0;
+    if (by && r.index + by >= 0 && r.index + by <= end) r.index += by;
+    else if (k === 'ArrowLeft' && at === 0) toRail();
+    else {
+      const to = clamp(at + (by || (k === 'ArrowLeft' ? -1 : 1)), 0, rows.length - 1);
+      if (to === at) return;
+      at = to;
+      if (by) row().index = by > 0 ? 0 : Math.max(0, row().items.length - 1);
+    }
+  }
 
   function key(k) {
     if (tiny) return;
@@ -1047,6 +1145,7 @@ function vibecastScreen(service) {
       if (k === 'ArrowLeft') toRail();
     } else {
       if (k === 'Enter') { play(); return; }
+      if (S.list && r && k.startsWith('Arrow')) { alongList(k, r); paint(); return; }
       if (k === 'ArrowRight' && r) r.index = clamp(r.index + 1, 0, Math.max(0, r.items.length - 1));
       if (k === 'ArrowLeft') { if (r?.index > 0) r.index--; else toRail(); }
       if (down) at = clamp(at + 1, 0, Math.max(0, rows.length - 1));
@@ -1091,7 +1190,10 @@ function vibecastScreen(service) {
     arrived = false;
     zone = 'rows';
     const by = e.deltaY || e.deltaX;
-    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { const r = row(); if (r) r.index = clamp(r.index + Math.sign(by), 0, Math.max(0, r.items.length - 1)); }
+    if (S.list && row()) {
+      const across = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      if (!across || by > 0 || at > 0) alongList('Arrow' + (across ? by < 0 ? 'Left' : 'Right' : by < 0 ? 'Up' : 'Down'), row());
+    } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { const r = row(); if (r) r.index = clamp(r.index + Math.sign(by), 0, Math.max(0, r.items.length - 1)); }
     else at = clamp(at + Math.sign(by), 0, Math.max(0, rows.length - 1));
     paint();
   }, { passive: false });
@@ -1569,6 +1671,7 @@ function vibecastScreen(service) {
     /** The Menu button, or OK held on a remote. False when the highlighted title has no menu of its own. */
     menu: () => titleMenu(),
     chose,
+    rethemed,
     toCorner,
     grow,
     dropSmall,
@@ -1576,7 +1679,7 @@ function vibecastScreen(service) {
     shrink: toCorner,
     /** What is highlighted on this screen, to put it into a queue. */
     chosen() { const o = open && !busy && screen !== 'search' ? item() : null; return o?.url ? { url: new URL(o.url, location.href).href, title: o.title || '', image: o.image } : null; },
-    describe: () => JSON.stringify({ open, leaving, covering, busy, site, late: late.classList.contains('in') ? late.innerText : '', screen, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },
+    describe: () => JSON.stringify({ open, leaving, covering, busy, site, late: late.classList.contains('in') ? late.innerText : '', screen, theme: themes?.theme, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },
       account: account.inside && account.shown().map(m => (m.person?.on ? '*' : '') + m.name),
       mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
   }) });

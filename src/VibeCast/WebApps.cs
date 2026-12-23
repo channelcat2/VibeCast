@@ -693,7 +693,12 @@ public sealed class WebHost : Grid
         Zoom(view);
         // Text from the on-screen keyboard must arrive while that keyboard, not the page, has the focus.
         await core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", """{"enabled":true}""");
+#if DEBUG
+        // For checks: a script of one's own before all others, such as one that answers for the service.
+        if (System.Environment.GetEnvironmentVariable("VIBECAST_EARLY") is { Length: > 0 } early) await core.AddScriptToExecuteOnDocumentCreatedAsync(File.ReadAllText(early));
+#endif
         await AddSubtitles(core, app.Id);
+        _themed[app.Id] = await core.AddScriptToExecuteOnDocumentCreatedAsync(ThemeScript);
         // With one sign-in for several people, the service is told apart who of its own profiles each of them is. See vibecastWatcher in common.js.
         if (Viewer() is { } who && who.Browser(app.Id) is null)
             await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.__vibecastWatcher = {JsonSerializer.Serialize(new { id = who.Id, name = who.Name })};");
@@ -749,6 +754,28 @@ public sealed class WebHost : Grid
         if (_subtitles != style) Restyle(); // Changed again meanwhile.
     }
 
+    private readonly Dictionary<string, string> _themed = [];
+    private string _titleTheme = VibeCast.Core.TitleTheme.Default;
+    /// <summary>How the page of a series or film looks, now and on later pages. See looks.js.</summary>
+    public string TitleTheme { get => _titleTheme; set { if (_titleTheme != value) { _titleTheme = value; Retheme(); } } }
+
+    private string ThemeScript => $"window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastTv?.rethemed?.();";
+
+    private async void Retheme()
+    {
+        var theme = _titleTheme;
+        foreach (var (id, view) in _views.ToList())
+            try
+            {
+                if (view.CoreWebView2 is not { } core || !_themed.Remove(id, out var old)) continue;
+                core.RemoveScriptToExecuteOnDocumentCreated(old);
+                _themed[id] = await core.AddScriptToExecuteOnDocumentCreatedAsync(ThemeScript);
+                await core.ExecuteScriptAsync(ThemeScript);
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+        if (_titleTheme != theme) Retheme(); // Changed again meanwhile.
+    }
+
     private void Listen(WebView2 view, CoreWebView2Frame frame)
     {
         frame.WebMessageReceived += (_, e) => OnMessage(view, e.WebMessageAsJson);
@@ -776,6 +803,7 @@ public sealed class WebHost : Grid
     {
         if (_drawn.Remove(id, out var d)) d.TrySetResult();
         _subtitled.Remove(id);
+        _themed.Remove(id);
         _pictures.Remove(id);
         if (!_views.Remove(id, out var v)) return;
         Children.Remove(v);

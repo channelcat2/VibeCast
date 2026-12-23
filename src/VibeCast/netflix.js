@@ -203,7 +203,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   const episodesOf = async id => ((await ask('PreviewModalEpisodeSelectorSeasonEpisodes', { enableEntityCapabilityStates: false, provideCanonicalEntityView: true, includeEntitlementLock: true, seasonId: id, count: 100, opaqueImageFormat: 'WEBP', artworkContext: {} })).videos?.[0]?.episodes?.edges || []).map(e => e.node);
   const begun = b => b?.position > 60;
   const episode = (o, i, all) => ({
-    id: String(o.videoId), title: o.title, words: o.contextualSynopsis?.text || '', about: `Episode ${o.number}`, image: o.artwork?.url, wide: o.artwork?.url,
+    id: String(o.videoId), title: o.title, words: o.contextualSynopsis?.text || '', about: `Episode ${o.number}`, number: o.number, image: o.artwork?.url, wide: o.artwork?.url,
     length: o.runtimeSec ? minutes(o.runtimeSec) : '', ...progress(o.bookmark, o.runtimeSec, all.slice(i + 1).some(e => begun(e.bookmark))), url: '/watch/' + o.videoId,
   });
   /** Where the episode that Netflix would go on with is among the rows of its series, or null when that was never begun. */
@@ -216,6 +216,26 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       if (at >= 0) return i || at || now.bookmark?.position > 0 ? { key: `#${i + 1}`, id: String(now.videoId) } : null;
     }
     return null;
+  }
+
+  /**
+   * What the theme of a title is made of, from the page about it that Netflix shows to everybody. That one has its logo and its large picture,
+   * and is asked for without saying who asks.
+   */
+  const publicPage = (() => {
+    let known = null;
+    return id => {
+      if (known?.id !== id) known = { id, page: realFetch('/title/' + id, { credentials: 'omit' }).then(async r => { if (!r.ok) throw new Error(`Netflix answered ${r.status}`); return new DOMParser().parseFromString(await r.text(), 'text/html'); }) };
+      return known.page;
+    };
+  })();
+  async function looks(_, { id, wide }) {
+    const d = await publicPage(id).catch(e => { console.warn('VibeCast', e); return null; }), images = [...d?.querySelectorAll('[data-uia="hero"] img') || []].map(i => i.src);
+    const words = (d?.querySelector('[data-uia="more-details"]')?.textContent.split('Genres')[1] || '').split('This show is')[0];
+    const facts = [...d?.querySelector('[data-uia="metadata"]')?.querySelectorAll('li, span') || []].filter(e => !e.children.length).map(e => e.textContent.replace(/[\u2068\u2069]/g, '').trim()).filter(t => t && t.length < 22 && !/:$/.test(t));
+    const kinds = { horror: /Horror/, romance: /Romantic|Romance/, music: /Music|Kids/, nature: /Nature/, 'sci-fi': /Sci-Fi/, sports: /Sports/, fantasy: /Fantasy|Anime/, comedy: /Comed/, action: /Action|Thriller|Crime/ };
+    const hero = images[0] || wide;
+    return { hero, logo: images[2], facts: [...new Set(facts)].slice(0, 4), genres: Object.keys(kinds).filter(k => kinds[k].test(words)), colours: [hero && hero + (hero.includes('?') ? '&' : '?') + 'vc=1'] }; // The copy already in the cache came without leave to read it.
   }
 
   // ---- Over a playing film ----
@@ -381,6 +401,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
 
   const router = () => window.netflix?.appContext?.state?.history;
   const tv = vibecastScreen({
+    looks,
     name: 'Netflix', accent: '#E50914', described: true,
     isHome: path => /^\/browse\/?$/.test(path) && !asksFirst(),
     menu: [['list', 'My List', 'M12 5v14M5 12h14'], ['shows', 'Series', 'M3 7h18v12H3zM8 3l4 4l4-4'], ['movies', 'Films', 'M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4']],
@@ -425,6 +446,10 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       const seasons = screen === 'series' && seasonsOf(arg.id);
       if (seasons) { seasons.catch(() => {}); startAt(() => nextOf(arg.id, seasons)); }
       if (screen === 'series' || screen === 'film') add('Watch', () => ({ items: [{ id: 'go', title: arg.begun ? 'Continue' : 'Play', about: arg.begun ? 'Resume where you left off' : 'Play from the beginning', image: arg.wide, wide: arg.wide, url: '/watch/' + arg.id }] }));
+      if (screen === 'film') add('More like this', async () => {
+        const d = await publicPage(arg.id), ids = [...d.querySelectorAll('[data-uia="more-like-this"] [data-uia^="titleId-"]')].map(e => ({ id: +e.dataset.uia.slice(8) })).filter(v => v.id);
+        return { items: ids.length ? await films(ids) : [] };
+      });
       if (screen === 'series') {
         for (let i = 0; i < 40; i++) add(`#${i + 1}`, async () => { const s = (await seasons)[i]; return s ? { name: s.title, counted: true, items: (await episodesOf(s.videoId)).map(episode) } : { items: [] }; });
       }

@@ -431,7 +431,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   function episode(o, named = true, more = {}, exact = false) {
     const m = o.episode_metadata || o, n = m.episode || m.episode_number, minutes = Math.round(m.duration_ms / 60000);
     const about = [named && m.series_title, named && m.season_number && n ? `S${m.season_number} E${n}` : n && `Episode ${n}`].filter(Boolean).join(' · ');
-    return { id: o.id, title: o.title, words: o.description || '', about, image: picture(o, 600, 'thumbnail'), wide: picture(o, 1600, 'thumbnail'), length: minutes ? `${minutes} min` : '', url: '/watch/' + version(o, exact), ...(m.series_id ? { from: { id: o.id, series_id: m.series_id, series_title: m.series_title, season_id: m.season_id, film: isFilm(o) } } : {}), ...more };
+    return { id: o.id, title: o.title, words: o.description || '', about, number: n || '', image: picture(o, 600, 'thumbnail'), wide: picture(o, 1600, 'thumbnail'), length: minutes ? `${minutes} min` : '', url: '/watch/' + version(o, exact), ...(m.series_id ? { from: { id: o.id, series_id: m.series_id, series_title: m.series_title, season_id: m.season_id, film: isFilm(o) } } : {}), ...more };
   }
   const any = (o, more) => !o ? null : o.type === 'episode' || o.episode_metadata ? episode(o, true, more) : o.type === 'series' || o.type === 'movie_listing' ? { ...series(o), ...more } : null;
 
@@ -597,7 +597,16 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     return m && !n.never_watched && !n.fully_watched ? spotOf(n.panel.id, { series_id: id, ...m }) : null;
   }
 
+  /** What the theme of a series is made of. The pictures for its colours are on this site itself, because a page can't read those of the other one. */
+  async function looks(_, { id }) {
+    const [o, kinds] = await Promise.all([ask('cms/objects/' + id).then(a => a.data[0]), ask('discover/categories', { guid: id }).then(a => a.data || [], () => [])]);
+    // Some of the large pictures have empty bars at their edges, which the picture server can cut off.
+    const art = (kind, width, first = '') => o.images_localized?.[kind]?.url?.replace('{:param}', `${first}fit=contain,format=auto,quality=85,width=${width}`);
+    return { hero: art('hero_background', 1920, 'trim=border,') || picture(o, 1600, 'poster_wide'), logo: art('ultra_logo', 900), facts: series(o).about.split(' · '), genres: kinds.map(c => c.id), colours: [picture(o, 600, 'poster_wide'), picture(o, 240, 'poster_tall')] };
+  }
+
   vibecastScreen({
+    looks,
     name: 'Crunchyroll', accent: '#FF5E00', described: true,
     isHome: path => /^\/([a-z]{2}(-[a-z0-9]+)?\/)?(discover\/?)?$/i.test(path),
     menu: [['watchlist', 'Watchlist', 'M6 4h12v16l-6-4.5L6 20z', true], ['simulcast', 'This season', 'M4 5v5h5M4.5 10a8 8 0 1 1-.4 4M12 8v5l3 2'], ['genres', 'Genres', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z']],

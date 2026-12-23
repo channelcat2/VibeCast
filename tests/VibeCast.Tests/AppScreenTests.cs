@@ -342,6 +342,65 @@ public class AppProgressTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>Every theme shows the same episodes with their marks, and changing it while the page is there keeps the place.</summary>
+    [Fact]
+    public async Task TheThemesOfASeriesKeepThePlaceAndTheMarks()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("crunchyroll-film", "crunchyroll", "https://www.crunchyroll.com/", Heads + Series("'S1'") + "window.root = () => document.querySelector('vibecast-tv')?.shadowRoot; window.box = s => { const r = root().querySelector(s).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); };", end.Token);
+        await page.Until(d => NetflixScreenTests.IsOpen(d, "series") && d.TryGetProperty("title", out var t) && t.GetString() == "Third" && Theme(d) == "scene", "the series in the usual theme");
+        foreach (var theme in new[] { "list", "manga", "poster", "classic", "scene" })
+        {
+            await page.Evaluate($"window.__vibecastTitleTheme = '{theme}'; __vibecastTv.rethemed()");
+            await page.Until(d => Theme(d) == (theme == "classic" ? "" : theme) && d.GetProperty("title").GetString() == "Third", theme + " at the same episode");
+            await page.Wait("cards().at(-1).replace(/ \u00b7 /g, '') === '2 of 3 watched=First|watched||Watched,Second|watched||Watched,Third|50|Continue|12 min left'");
+            // The chosen one is on the screen, in the middle of its own card and not under anything.
+            await page.Wait("(() => { const c = root().querySelector('.card.on .pic').getBoundingClientRect(), e = root().elementFromPoint(c.x + c.width / 2, c.y + c.height / 2); return c.x > 100 && c.right <= innerWidth && c.bottom <= innerHeight && c.width > 200 && !!e?.closest('.card.on, .stage, .marks'); })()");
+        }
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>With the episodes below each other, Up and Down go through them and on into the next season. Left and Right change the season.</summary>
+    [Fact]
+    public async Task TheEpisodeListIsWalkedUpAndDown()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("crunchyroll-film", "crunchyroll", "https://www.crunchyroll.com/", "window.__vibecastTitleTheme = 'list';" + Heads + Series("'S1'"), end.Token);
+        await page.Until(d => Is(d, "Third") && Theme(d) == "list", "the list at the episode that comes next");
+        foreach (var (key, code, title) in new[] { ("ArrowUp", 38, "Second"), ("ArrowUp", 38, "First"), ("ArrowUp", 38, "Early"), ("ArrowDown", 40, "First"), ("ArrowLeft", 37, "Early"), ("ArrowRight", 39, "First") })
+        {
+            await page.Press(key, code);
+            await page.Until(d => Is(d, title), $"{title} after {key}");
+        }
+        await page.Press("ArrowLeft", 37);
+        await page.Press("ArrowLeft", 37);
+        await page.Until(d => d.GetProperty("zone").GetString() == "rail", "the menu left of the first season");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>The panels of a manga page hold still under a mouse, or the chosen one would run away from it.</summary>
+    [Fact]
+    public async Task ThePanelsHoldStillUnderAMouse()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("crunchyroll-film", "crunchyroll", "https://www.crunchyroll.com/", "window.__vibecastTitleTheme = 'manga';" + Heads + Series("'S1'") + """
+            window.at = i => { const c = [...document.querySelector('vibecast-tv').shadowRoot.querySelectorAll('.row.on .card, .row:not(.aside) .card')][i].getBoundingClientRect(); return JSON.stringify([c.x, c.y, c.width, c.height].map(Math.round)); };
+            """, end.Token);
+        await page.Until(d => Is(d, "Third") && Theme(d) == "manga", "the page at the episode that comes next");
+        await Task.Delay(600, end.Token); // The panels have come to their places.
+        var before = await page.Evaluate("[0, 1, 2].map(at)");
+        var spot = JsonSerializer.Deserialize<int[]>(JsonSerializer.Deserialize<string[]>(before)![0])!;
+        await page.Move(spot[0] + 40, spot[1] + 60);
+        await page.Move(spot[0] + 60, spot[1] + 70);
+        await page.Until(d => Is(d, "First"), "the panel under the mouse");
+        await Task.Delay(600, end.Token);
+        Assert.Equal(before, await page.Evaluate("[0, 1, 2].map(at)"));
+        Assert.Empty(page.Errors);
+    }
+
+    private static string? Theme(JsonElement d) => d.TryGetProperty("theme", out var t) ? t.GetString() : null;
+    private static bool Is(JsonElement d, string title) => d.TryGetProperty("title", out var t) && t.GetString() == title;
+
     /// <summary>A series that was never begun starts at its first episode, without a mark.</summary>
     [Fact]
     public async Task ANewSeriesStartsAtItsBeginning()
@@ -946,6 +1005,8 @@ public sealed class SamplePage(ClientWebSocket socket, string id, CancellationTo
     {
         foreach (var type in new[] { "rawKeyDown", "keyUp" }) await Call("Input.dispatchKeyEvent", new { type, key, code = key, windowsVirtualKeyCode = code });
     }
+
+    public Task Move(int x, int y) => Call("Input.dispatchMouseEvent", new { type = "mouseMoved", x, y });
 
     /// <summary>The value of an expression as JSON.</summary>
     public async Task<string> Evaluate(string expression)
