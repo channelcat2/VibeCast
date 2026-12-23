@@ -150,33 +150,27 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.67.0",
+          "version": "1.68.0",
           "api": 20,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/retro-1.67.0.zip",
-          "sha256": "e90a8984a54d73e0b99e7454fe8fc20eca52b9f75c1d05f7a8bd1f2ed958fe55",
-          "size": 144136244,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.68.0/retro-1.68.0.zip",
+          "sha256": "48187f5f357f5ddc12917bd68d363e8ba8542b05ce97d855a59b858662854461",
+          "size": 163631858,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Myst can be played, among the DOS games: put the folder of the installed game, or everything on its CD, into your games folder. The first Windows edition, the Masterpiece Edition and the 25th anniversary edition work, without Windows 95",
-            "Wii games, with names, box art and the console in the game room",
-            "Wii: your controller stands in for the Wii Remote. The right stick or the mouse moves the pointer, and each game starts with the controller that suits it",
-            "PlayStation 3: the system software it needs can be downloaded from Sony with one button, the first time you start a game",
-            "PlayStation 3: games now see only the controllers that are connected. Before, some games closed at the start",
-            "PlayStation 3: the key file of a locked disc is now copied to and from the VibeCast server together with the game",
-            "The Nintendo 64 in the game room and its controller now look like the real ones",
-            "Macintosh games packed with StuffIt (.sit) and compressed disk images start without being unpacked first",
-            "Macintosh games that come as an installer are installed automatically the first time",
-            "Macintosh CD images copied as raw tracks can be played, also from a .zip file",
-            "Macintosh games that need a newer Sound Manager get it from their own disc",
-            "Macintosh: places you saved with Save before this version start from the beginning once. What games saved themselves stays",
-            "DOS games in a folder with a long name start by themselves"
+            "Xbox 360 games: .iso and .zar files, folders with default.xex, and downloaded games, with names, box art and the console in the game room. No system files needed. Not every game runs well yet",
+            "Wii U games: .wua, .wux, .wud, .rpx and .wuhb files, and folders with title.tmd or code, content and meta. Encrypted discs need your own key",
+            "Wii U: show the TV, the GamePad or both. Press View and the right stick together to switch, and touch the GamePad with a controller or mouse",
+            "The Wii U, its GamePad, boxes and discs in the game room",
+            "DOS games can be copies of their CDs, as .iso or .cue files. All discs of a game are one game, and nobody has to change discs",
+            "Red Alert starts from its two discs without installing",
+            "Macintosh: an installer with a license agreement is shown to you instead of running hidden"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/retro-1.67.0-update.zip",
-            "sha256": "9e409c7b8f651c152aa98706a968d4a21e0a903f8ee2d8a482c1553147e20031",
-            "size": 18575950,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.68.0/retro-1.68.0-update.zip",
+            "sha256": "9336aadff6b5724b6aafc3d7862aa76093d3ab5edc658f3314d6f665021b50bd",
+            "size": 19461757,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -296,9 +290,48 @@
                 "sha256": "4ca91d96fb3b4af59fe7fe9b427f26296dfe814cae372f0abcb5773e58308fe9",
                 "size": 9119744,
                 "packed": 3823248
+              },
+              {
+                "path": "cemu_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.68.0/cemu_libretro.dll.11bdfa849bae.gz",
+                "sha256": "11bdfa849baea3bd0706c8531133aa934f3441ceb24ad1500fe086ccd5830c1a",
+                "size": 22610944,
+                "packed": 8530838
+              },
+              {
+                "path": "xenia_edge_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.68.0/xenia_edge_libretro.dll.8f1f6d07dcd3.gz",
+                "sha256": "8f1f6d07dcd3efbdae348671e0defe73140f8899e9fa9c138f998a00b2ba0c8b",
+                "size": 36141056,
+                "packed": 10078773
               }
             ]
           }
+        },
+        {
+          "version": "1.67.0",
+          "api": 20,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/retro-1.67.0.zip",
+          "sha256": "e90a8984a54d73e0b99e7454fe8fc20eca52b9f75c1d05f7a8bd1f2ed958fe55",
+          "size": 144136244,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Myst can be played, among the DOS games: put the folder of the installed game, or everything on its CD, into your games folder. The first Windows edition, the Masterpiece Edition and the 25th anniversary edition work, without Windows 95",
+            "Wii games, with names, box art and the console in the game room",
+            "Wii: your controller stands in for the Wii Remote. The right stick or the mouse moves the pointer, and each game starts with the controller that suits it",
+            "PlayStation 3: the system software it needs can be downloaded from Sony with one button, the first time you start a game",
+            "PlayStation 3: games now see only the controllers that are connected. Before, some games closed at the start",
+            "PlayStation 3: the key file of a locked disc is now copied to and from the VibeCast server together with the game",
+            "The Nintendo 64 in the game room and its controller now look like the real ones",
+            "Macintosh games packed with StuffIt (.sit) and compressed disk images start without being unpacked first",
+            "Macintosh games that come as an installer are installed automatically the first time",
+            "Macintosh CD images copied as raw tracks can be played, also from a .zip file",
+            "Macintosh games that need a newer Sound Manager get it from their own disc",
+            "Macintosh: places you saved with Save before this version start from the beginning once. What games saved themselves stays",
+            "DOS games in a folder with a long name start by themselves"
+          ]
         },
         {
           "version": "1.66.0",
@@ -1830,7 +1863,7 @@
         }
       ],
       "name": "Retro games",
-      "description": "Plays your NES, Super Nintendo, Nintendo 64, Game Boy, Genesis, Master System, Game Gear, PlayStation, PlayStation 2, Dreamcast, GameCube, Wii, Xbox, PlayStation 3, arcade, DOS and Macintosh games: browse them by cover, or take them from the shelf of a game room with the real consoles, use any controller, keep saves for each game, and see them on a picture tube.",
+      "description": "Plays your NES, Super Nintendo, Nintendo 64, Game Boy, Genesis, Master System, Game Gear, PlayStation, PlayStation 2, Dreamcast, GameCube, Wii, Xbox, Xbox 360, PlayStation 3, Wii U, arcade, DOS and Macintosh games: browse them by cover, or take them from the shelf of a game room with the real consoles, use any controller, keep saves for each game, and see them on a picture tube.",
       "repo": "https://github.com/channelcat2/VibeCast-plugin-retro",
       "author": "channelcat2",
       "icon": "M7.5 7H16.5A5.5 5.5 0 0 1 21.6 14.4L21 16.6A2.4 2.4 0 0 1 17 17.6L15 15H9L7 17.6A2.4 2.4 0 0 1 3 16.6L2.4 14.4A5.5 5.5 0 0 1 7.5 7M8 9.5V12.5M6.5 11H9.5M15.5 10H15.51M17.5 12H17.51"
