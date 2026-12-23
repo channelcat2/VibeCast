@@ -83,22 +83,25 @@ If two people went on from the same place at the same time, both are kept: the o
 
 ## Watch together
 
-Choose **Party** at the top of the home page or of Plex, or press F3 or the View button of a controller. Without a party, that opens its page, where you choose somebody to invite them or to write to them.
+Choose **Party** at the top of the home page or of Plex, or press F3 or the View button of a controller. Without a party, it shows the people on your server: choose a face to invite them, and the party starts.
 
 ### The party panel
 
 ![The party panel beside a film, with everybody in sync](pictures/party-panel.webp)
 
-In a party, the same button opens a panel at the right of the screen, over films, apps and games. Nothing is paused by it. It shows:
+The button opens a panel at the right of the screen, over films, apps and games. Nothing is paused by it. It shows, from the top:
 
-- **What is on**, and how far it is.
-- **Quick actions**, such as pausing for everybody, the next video, reactions, messages, inviting, adding what you see to the queue, and leaving. The host also gets **Sync all** when somebody is out of sync. **Full view** opens the page of the party.
-- **Everybody in the party**, with how it goes for them: **Loading**, **Ready** while it is paused, **In sync**, how many seconds they are behind or ahead, **Browsing**, **Picture-in-picture**, or **Can't open it**. Choose somebody for more.
+- **Everybody in the party** as their character, with how it goes for them: **Loading**, **Ready** while it is paused, **In sync**, how many seconds they are behind or ahead, **Browsing**, **Picture-in-picture**, or **Can't open it**. Choose somebody for more, or the free seat to invite others.
+- **Reactions**: one press sends an emoji, and the panel stays open.
+- **What is on**, and how far it is. Whoever may pause does it with a press on it, for everybody. If you are elsewhere, **Watch with the party** or **Join game** leads there.
+- **A few buttons**, only those that make sense right now: the next video, adding what you see to the queue, messages, more, and leaving. **Sync all** is there for the host when somebody is out of sync. **Full view**, under **More**, opens the page of the party.
 - **Up next**, the whole queue with who added what. Choose something for more.
 
-Press the button again to close it, or to return to what the party watches when you are somewhere else. In a game, press F3, or press both sticks in and then View. On a remote without a button for it, hold Back and then press Menu, or choose **Party** in the menu. When you move the mouse or press a button, the people of the party also show at the right edge for a moment, and a click on them opens the panel.
+Press the button again to close it, or to return to what the party watches when you are somewhere else. In a game, press F3, or press both sticks in and then View. On a remote without a button for it, hold Back and then press Menu, or choose **Party** in the menu, which is in the menu of every film, app and game. When a party starts, a short hint shows the button. When you move the mouse or press a button, the people of the party also show at the right edge for a moment, and a click on them opens the panel.
 
 When something else comes on, a card at the top says so to everybody, the host included, and shows for whom it still loads. The others see already while the host is opening it.
+
+Notifications of the party can be used too. Click one, or press the button of the party while it is up, to do what it offers, such as **Join**, **Reply**, **Watch** or **Start game**. With only a remote, open the menu: it is there for a moment as well. Until then, a notification takes nothing from what you are doing.
 
 How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 
