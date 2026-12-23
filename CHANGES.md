@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.149
 - Sound modes and surround films now reach your receiver in 7.1 or 5.1. Windows is switched from stereo and back by itself
 - Settings > Sound > Automatic surround output turns that off
 - Sound mode says Standard instead of Off when none is chosen
