@@ -150,6 +150,22 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.60.0",
+          "api": 16,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.60.0/retro-1.60.0.zip",
+          "sha256": "2832a213833ec8880747193c7fcbe6086f95e09ef227556b9871c42f5b04e70b",
+          "size": 139083923,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Shared games: the players are small now and sit low in the corners, out of the way of the game",
+            "Shared games: the buttons light up on the controller in the hands of each character, in place of the drawings beside the game",
+            "Cartridges and disks are remodeled from photos of the real ones, with the special shapes and colors some games had",
+            "Cartridges and disks slide straight out of their box"
+          ]
+        },
+        {
           "version": "1.59.0",
           "api": 16,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.59.0/retro-1.59.0.zip",
