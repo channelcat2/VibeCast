@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Crunchyroll: a video you leave shrinks back into its tile, and the page is there at once, as you left it
+- Crunchyroll: hold OK or the mouse button on a video for a menu with Go to series
 
 ## 0.1.142
 - The volume display is smaller and animated. It glides with quick presses, then fades away
