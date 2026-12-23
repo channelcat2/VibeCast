@@ -63,14 +63,14 @@ public sealed class ReceiversScreen : Screen
         yield return MenuItem.Heading("Your receivers");
         foreach (var r in Receivers.All)
         {
-            var item = new MenuItem(r.Title, () => Manage(r), Then.Open) { Icon = MenuIcons.Receiver, Value = () => r == Receivers.Current ? Receivers.Status : "Inactive" };
+            var item = new MenuItem(Receivers.All.Any(o => o != r && o.Title == r.Title) && r.Name.Length > 0 ? $"{r.Title}, {r.Name}" : r.Title, () => Manage(r), Then.Open) { Icon = MenuIcons.Receiver, Value = () => r == Receivers.Current ? Receivers.Status : "Inactive" };
             _ofItem[item] = r;
             yield return item;
         }
         yield return new("Add receiver", Search, Then.Open)
         {
             Icon = MenuIcons.Plus,
-            Help = "For receivers by Denon, Marantz, Yamaha (MusicCast), Onkyo, Integra, Pioneer and Emotiva. It must be turned on and on the same network as this PC.\n\nThe volume is then shown on screen, and the volume buttons of your remote control the receiver.",
+            Help = "For receivers by Denon, Marantz, Yamaha (MusicCast), Onkyo, Integra, Pioneer and Emotiva, and for Sonos and many other soundbars, speakers and TVs. It must be turned on and on the same network as this PC.\n\nThe volume is then shown on screen, and the volume buttons of your remote control the receiver.",
         };
         if (Receivers.All.Count == 0) yield break;
         yield return MenuItem.Heading("Volume");
@@ -125,7 +125,7 @@ public sealed class ReceiversScreen : Screen
         else yield return new("Use this receiver", () => { Receivers.Use(r); Fill(); }) { Icon = MenuIcons.Check, Help = "The volume buttons will control this receiver." };
         if (r.Kind != "emotiva") yield return new("Report how it works", () => Report(r))
         {
-            Icon = MenuIcons.About, Help = $"Support for {r.Brand} was built from the maker's documents and not yet tried on a real one. This opens a form on GitHub in your browser, with the model filled in. Nothing is sent until you submit it.",
+            Icon = MenuIcons.About, Help = (r.Kind == "upnp" ? "Speakers and soundbars like this one were built from an open standard and not yet tried on a real one." : $"Support for {r.Brand} was built from the maker's documents and not yet tried on a real one.") + " This opens a form on GitHub in your browser, with the model filled in. Nothing is sent until you submit it.",
         };
         yield return new("Remove receiver", () => { Receivers.Remove(r); Fill(1); }) { Icon = MenuIcons.Leave, Help = "Removes it from VibeCast. Nothing changes on the receiver." };
     }

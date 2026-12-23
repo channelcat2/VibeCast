@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Control the volume of Sonos and many other soundbars, speakers and TVs: Settings > Devices > Receivers > Add receiver
 
 ## 0.1.154
 - Use any remote: Settings > Devices > Remotes > Assign a button. Press the button, then choose what it does

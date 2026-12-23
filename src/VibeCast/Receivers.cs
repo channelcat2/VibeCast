@@ -186,7 +186,7 @@ public sealed class Receivers
         var all = (await Find(_ => { }, onlyEmotiva: onlyEmotiva)).Found;
         _finding = false;
         var same = all.Where(r => r.Model == lost.Model && r.Name == lost.Name && r.Kind == lost.Kind).ToList();
-        if (same.Count != 1 || Answers || Current != lost || All.Any(r => r.Address == same[0].Address)) return;
+        if (same.Count != 1 || Answers || Current != lost || same[0] == lost || All.Any(r => r != lost && r.Address == same[0].Address)) return;
         _settings.Receivers[_settings.Receivers.IndexOf(lost)] = same[0];
         Use(same[0]);
     }
