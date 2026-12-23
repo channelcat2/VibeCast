@@ -128,6 +128,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.44.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.2/retro-1.44.2.zip",
+          "sha256": "01ddd1aacc05b22b46df0734cbcd3abc76cd6986c4124e39766038fb71149ec0",
+          "size": 134624201,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "GameCube games run without stutter: the emulator was built without its speed optimization, and is now up to three times as fast",
+            "Beetle Adventure Racing runs at an even pace, and the logo of 1080 Snowboarding has no lines through it",
+            "Nintendo 64 games no longer hesitate the first time something new is seen, and the sound no longer clicks when a game is late for a moment"
+          ]
+        },
+        {
           "version": "1.44.1",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.1/retro-1.44.1.zip",
