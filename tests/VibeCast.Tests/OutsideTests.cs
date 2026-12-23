@@ -76,6 +76,18 @@ public class OutsideTests
     }
 
     [Fact]
+    public void Services_are_left_alone_when_they_are_down_or_nearly_used_up()
+    {
+        Assert.Equal([2, 4, 8, 16, 32, 60, 60], Enumerable.Range(1, 7).Select(n => OpenMeteo.Wait(n, 0.5).TotalMinutes));
+        Assert.Equal(60, OpenMeteo.Wait(1000, 0.5).TotalMinutes);
+        Assert.Equal([60, 60, 120, 300, 900], new int?[] { null, 499, 199, 79, 3 }.Select(n => Flights.Pause(n).TotalSeconds));
+        // The 500 of a day last for more than ten hours of looking at it without a break.
+        var (left, seconds) = (500, 0.0);
+        while (left > 0) seconds += Flights.Pause(--left).TotalSeconds;
+        Assert.InRange(seconds / 3600, 10, 24);
+    }
+
+    [Fact]
     public void A_route_is_only_shown_when_the_plane_can_be_on_it()
     {
         var route = Flights.ReadRoute(Json("""

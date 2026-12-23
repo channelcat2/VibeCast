@@ -62,6 +62,9 @@ public static class OpenMeteo
     {
         Timeout = TimeSpan.FromSeconds(15), DefaultRequestHeaders = { { "User-Agent", "VibeCast/1.0" } },
     };
+    /// <summary>How long to wait after so many failures in a row: two minutes at first, and in the end an hour. Not everybody comes back in the same moment.</summary>
+    public static TimeSpan Wait(int failures, double chance) => TimeSpan.FromMinutes(Math.Min(60, 2 * Math.Pow(2, Math.Clamp(failures, 1, 10) - 1)) * (0.8 + 0.4 * chance));
+
     private static string Number(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
 
     public static string WeatherAddress(RoughPlace at) => $"https://api.open-meteo.com/v1/forecast?latitude={Number(at.Latitude)}&longitude={Number(at.Longitude)}" +

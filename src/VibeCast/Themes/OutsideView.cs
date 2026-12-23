@@ -18,7 +18,7 @@ namespace VibeCast;
 /// </summary>
 internal sealed class OutsideView
 {
-    private static readonly TimeSpan WeatherLasts = TimeSpan.FromMinutes(15), FlightsLast = TimeSpan.FromSeconds(60), Again = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan WeatherLasts = TimeSpan.FromMinutes(15), WeatherOld = TimeSpan.FromHours(2);
     /// <summary>How far to look, in nautical miles. Where few planes fly it looks further.</summary>
     private static readonly int[] Ranges = [40, 80, 160];
     /// <summary>The edge of what is looked at, in the measure of the picture.</summary>
@@ -33,7 +33,10 @@ internal sealed class OutsideView
     private HomeTheme _theme = HomeTheme.Classic;
 
     private WeatherNow? _weather;
-    private DateTime _askWeather, _askFlights;
+    private DateTime _askWeather, _askFlights, _askRoutes, _weatherAt, _flightsAt;
+    private int _weatherFailed, _flightsFailed, _routesFailed;
+    private TimeSpan _pause = TimeSpan.FromMinutes(1);
+    private static TimeSpan Wait(int failures) => OpenMeteo.Wait(failures, Random.Shared.NextDouble());
     private bool _askingWeather, _askingFlights;
     private Vector4 _sky = new(0.35f, 0, 0, 0);
     private float _wind = 0.2f, _thunder, _turned, _lying;
@@ -74,7 +77,7 @@ internal sealed class OutsideView
         if (Place != _of)
         {
             _of = Place;
-            (_weather, _askWeather, _askFlights, _range, _answered) = (null, default, default, 0, false);
+            (_weather, _askWeather, _askFlights, _range, _answered, _weatherFailed, _flightsFailed) = (null, default, default, 0, false, 0, 0);
             _planes.Clear();
             _seen.Clear();
             _story = null;
@@ -82,6 +85,9 @@ internal sealed class OutsideView
         if (_of is { } at)
         {
             var now = DateTime.UtcNow;
+            // What is too old is not shown as if it were true now.
+            if (_weather is not null && now - _weatherAt > WeatherOld) _weather = null;
+            if (_answered && now - _flightsAt > _pause + TimeSpan.FromMinutes(3)) _answered = false;
             if (now >= _askWeather && !_askingWeather) AskWeather(at);
             if (_theme.Id == "planes" && now >= _askFlights && !_askingFlights) AskFlights(at);
         }
@@ -100,10 +106,11 @@ internal sealed class OutsideView
             var w = await FromOutside("weather.json", WeatherNow.Read) ?? await OpenMeteo.Weather(at);
             if (at != Place) return;
             _weather = w;
-            _askWeather = DateTime.UtcNow + WeatherLasts;
+            (_weatherAt, _weatherFailed) = (DateTime.UtcNow, 0);
+            _askWeather = _weatherAt + WeatherLasts;
             Say();
         }
-        catch (Exception e) when (IsTrouble(e)) { _askWeather = DateTime.UtcNow + Again; }
+        catch (Exception e) when (IsTrouble(e)) { _askWeather = DateTime.UtcNow + Wait(++_weatherFailed); }
         finally { _askingWeather = false; }
     }
 
@@ -163,22 +170,24 @@ internal sealed class OutsideView
         try
         {
             var range = _range;
-            var all = await FromOutside("flights.json", Flights.Read) ?? await Flights.Around(at, Ranges[range]);
+            int? left = null;
+            if (await FromOutside("flights.json", Flights.Read) is not { } all) (all, left) = await Flights.Around(at, Ranges[range]);
             if (at != Place) return;
+            (_flightsAt, _flightsFailed, _pause) = (DateTime.UtcNow, 0, Flights.Pause(left));
             _count = all.Count;
             // Further where few fly, and closer again where there are many.
             if (all.Count < 12 && range < Ranges.Length - 1) { _range++; _askFlights = DateTime.UtcNow + TimeSpan.FromSeconds(2); }
             else
             {
-                _askFlights = DateTime.UtcNow + FlightsLast;
+                _askFlights = DateTime.UtcNow + _pause;
                 if (all.Count > 150 && range > 0) _range--;
             }
             _answered = true;
             Take(all.OrderBy(p => p.From(at, 0) is var (e, n) ? e * e + n * n : 0).Take(44), at);
             Say();
         }
-        catch (FlightsBusy e) { _askFlights = DateTime.UtcNow + e.Wait; }
-        catch (Exception e) when (IsTrouble(e)) { _askFlights = DateTime.UtcNow + Again; }
+        catch (FlightsBusy e) { (_askFlights, _pause) = (DateTime.UtcNow + e.Wait, e.Wait < TimeSpan.FromMinutes(15) ? e.Wait : TimeSpan.FromMinutes(15)); }
+        catch (Exception e) when (IsTrouble(e)) { _askFlights = DateTime.UtcNow + Wait(++_flightsFailed); }
         finally { _askingFlights = false; }
     }
 
@@ -244,7 +253,7 @@ internal sealed class OutsideView
         {
             var later = (now - s.At).TotalSeconds;
             // Somebody nobody hears of any more flies on for a while, and not for ever.
-            if (later > 150 && Place is not null) s.Gone = true;
+            if (later > _pause.TotalSeconds + 90 && Place is not null) s.Gone = true;
             s.Seen = Math.Clamp(s.Seen + (s.Gone ? -ease / 1.5f : ease / 1.2f), 0, 1);
             if (s.Gone && s.Seen == 0) { _planes.Remove(hex); continue; }
             s.Off *= MathF.Exp(-ease * 0.5f);
@@ -383,9 +392,10 @@ internal sealed class OutsideView
 #if DEBUG
             if (Environment.GetEnvironmentVariable("VIBECAST_OUTSIDE") is not { Length: > 0 })
 #endif
-            route ??= await Flights.Route(next.Plane.Callsign!);
+            if (DateTime.UtcNow >= _askRoutes) route ??= await Flights.Route(next.Plane.Callsign!);
+            _routesFailed = 0;
         }
-        catch (Exception e) when (IsTrouble(e)) { }
+        catch (Exception e) when (IsTrouble(e)) { _askRoutes = DateTime.UtcNow + Wait(++_routesFailed); } // Without a route it still flies past.
         finally { _choosing = false; }
         if (at != Place || !_open || !_tick.IsEnabled) return;
         _seen.Add(next.Plane.Hex);
@@ -471,12 +481,12 @@ internal sealed class OutsideView
         }
         if (_theme.Id == "weather")
         {
-            (_big.Text, _said.Text, _where.Text, _source.Text) = _weather is { } w ? (w.Degrees(Metric), w.Words, City, "Weather data by Open-Meteo.com") : ("", "", _askWeather == default || _askingWeather ? "" : "Weather unavailable", "");
+            (_big.Text, _said.Text, _where.Text, _source.Text) = _weather is { } w ? (w.Degrees(Metric), w.Words, City, "Weather data by Open-Meteo.com") : ("", "", _weatherFailed == 0 ? "" : "Weather unavailable", "");
             return;
         }
         (_big.Text, _said.Text, _where.Text, _source.Text) = _answered
-            ? (_count.ToString(CultureInfo.CurrentCulture), "aircraft in the air", $"Within {Far(Ranges[_range] * Plane.KmPerNauticalMile)} of {City}", "Flight data by adsb.lol")
-            : ("", "", _askFlights == default || _askingFlights ? "" : "Flight data unavailable", "");
+            ? (_count.ToString(CultureInfo.CurrentCulture), "aircraft in the air", $"Within {Far(Ranges[_range] * Plane.KmPerNauticalMile)} of {City}", "Flights by adsb.lol, weather by Open-Meteo.com")
+            : ("", "", _flightsFailed == 0 && DateTime.UtcNow - _flightsAt > TimeSpan.FromHours(20) ? "" : "Flight data unavailable", "");
     }
 
 #if DEBUG

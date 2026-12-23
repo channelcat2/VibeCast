@@ -49,14 +49,22 @@ public static class Flights
 
     public static string Address(RoughPlace at, int miles) => string.Create(CultureInfo.InvariantCulture, $"https://api.adsb.lol/v2/point/{at.Latitude:0.#}/{at.Longitude:0.#}/{miles}");
 
+    /// <summary>
+    /// How long to leave the service alone after an answer. All VibeCasts of a house share its 500 a day, so with less left they ask less often,
+    /// and what is left always lasts for some hours.
+    /// </summary>
+    public static TimeSpan Pause(int? left) => TimeSpan.FromSeconds(left switch { null or >= 200 => 60, >= 80 => 120, >= 25 => 300, _ => 900 });
+
     /// <param name="miles">Nautical miles, up to 250.</param>
-    public static async Task<List<Plane>> Around(RoughPlace at, int miles, CancellationToken ct = default)
+    /// <returns>The planes, and how many answers are left today when the service says so.</returns>
+    public static async Task<(List<Plane> All, int? Left)> Around(RoughPlace at, int miles, CancellationToken ct = default)
     {
         using var r = await Http.GetAsync(Address(at, miles), ct).ConfigureAwait(false);
         if (r.StatusCode == HttpStatusCode.TooManyRequests) throw new FlightsBusy(r.Headers.RetryAfter?.Delta is { } d && d > TimeSpan.FromMinutes(5) ? d : TimeSpan.FromMinutes(5));
         r.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
-        return Read(doc.RootElement);
+        int? left = r.Headers.TryGetValues("x-ratelimit-remaining", out var said) && int.TryParse(said.First(), out var n) ? n : null;
+        return (Read(doc.RootElement), left);
     }
 
     /// <summary>All that are in the air, and known well enough to be drawn.</summary>
