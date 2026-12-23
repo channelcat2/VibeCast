@@ -38,6 +38,21 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     public List<PartySeat>? Players { get; init; }
     /// <summary>Which player somebody is, from 0. Below 0 when they only watch, and null when that is not known.</summary>
     public int? PlayerOf(string person, int index = 0) => Players?.Find(s => s.Person == person && s.Index == index)?.Player;
+
+    /// <summary>
+    /// The people in the order of the players, and those who only watch last. Where only so many can be shown, this one and whoever has to be
+    /// seen now are among those. Without a known order, this one is first.
+    /// </summary>
+    public List<string> Shown(string? me, string? seen, int most)
+    {
+        var first = Members.OrderBy(m => m == me ? 0 : 1).ThenBy(m => m == seen && Members.Count > most ? 0 : 1).ToList();
+        if (Players is null) return first;
+        var all = Members.OrderBy(m => PlayerOf(m) is >= 0 and var n ? n : int.MaxValue).ToList();
+        if (all.Count <= most) return all;
+        var must = first.Where(m => m == me || m == seen).ToList();
+        var shown = must.Concat(all.Except(must)).Take(most).ToHashSet();
+        return [.. all.OrderBy(m => shown.Contains(m) ? 0 : 1)];
+    }
     /// <summary>What comes on by itself when something is over. A game waits until the host opens it.</summary>
     public PartyItem? Next() => Queue.Find(i => i.App != PartyItem.Game);
 }

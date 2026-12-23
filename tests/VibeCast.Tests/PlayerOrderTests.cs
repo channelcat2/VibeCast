@@ -152,3 +152,25 @@ public sealed class PlayerOrderTests : IDisposable
         Assert.False(new Parties(_data).Any);
     }
 }
+
+/// <summary>In which order the people are shown.</summary>
+public sealed class CrowdTests
+{
+    private static Party Of(IEnumerable<string> members, Func<string, int>? player) => new("p", "a", [.. members], [], [], null, false) { Players = player is null ? null : [.. members.Select(m => new PartySeat(m, 0, player(m)))] };
+    private static readonly List<string> Few = ["a", "b", "me"], Many = [.. "abcdefghij".Select(c => c.ToString()), "me"];
+
+    [Fact]
+    public void An_older_server_knows_no_order_so_this_one_is_first() => Assert.Equal(["me", "a", "b"], Of(Few, null).Shown("me", null, 8));
+
+    [Fact]
+    public void Everybody_sees_the_order_of_the_players_and_those_who_watch_are_last() =>
+        Assert.Equal(["b", "me", "a"], Of(Few, m => m == "a" ? -1 : m == "b" ? 0 : 1).Shown("me", null, 8));
+
+    [Fact]
+    public void With_too_many_to_be_shown_this_one_and_who_has_to_be_seen_are_among_them()
+    {
+        var all = Of(Many, m => Many.IndexOf(m)).Shown("me", "j", 8);
+        Assert.Equal(["a", "b", "c", "d", "e", "f", "j", "me"], all.Take(8));
+        Assert.Equal(Many.Order(), all.Order());
+    }
+}

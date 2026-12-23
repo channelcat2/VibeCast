@@ -305,18 +305,7 @@ public sealed partial class Together
     /// </summary>
     internal List<Person> Crowd(string? seen = null) => Crowd(seen, Party);
     private List<Person> Crowd(string? seen, Party? party) =>
-        [.. InOrder(party?.Members ?? [], Me, seen, party?.Players is null ? null : m => party.PlayerOf(m)).Select(Who).OfType<Person>()];
-    internal static List<string> InOrder(List<string> members, string? me, string? seen, Func<string, int?>? player)
-    {
-        var first = members.OrderBy(m => m == me ? 0 : 1).ThenBy(m => m == seen && members.Count > PartyFaces.Most ? 0 : 1).ToList();
-        if (player is null) return first;
-        int At(string m) => player(m) is >= 0 and var n ? n : int.MaxValue; // Those who only watch come last.
-        var all = members.OrderBy(At).ToList();
-        if (all.Count <= PartyFaces.Most) return all;
-        var must = first.Where(m => m == me || m == seen).ToList();
-        var shown = must.Concat(all.Except(must)).Take(PartyFaces.Most).ToHashSet();
-        return [.. all.OrderBy(m => shown.Contains(m) ? 0 : 1)];
-    }
+        [.. (party?.Shown(Me, seen, PartyFaces.Most) ?? []).Select(Who).OfType<Person>()];
 
     /// <summary>The name with the number of the player, such as "P2 Bo", once there is more than one.</summary>
     internal string Numbered(string id) => PlaceOf(id) is { } n ? $"P{n + 1} {Name(id)}" : Name(id);
