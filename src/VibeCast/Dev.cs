@@ -109,6 +109,7 @@ internal static class Dev
                         Out($"bar after {arg}\n  " + string.Join("\n  ", places));
                         break;
                     case "underline": w.Playback.Press(arg); break; // underline:page presses the button of that name under the timeline.
+                    case "memory": Out(Census.Take(arg == "tidy")); break; // What its own memory consists of. memory:tidy cleans up first.
                     case "state": Out(w.Playback.Describe() + "\n" + w.Preview.Describe()); break;
                     case "playing":
                         // Waits for the film's first picture, for at most 20 seconds.

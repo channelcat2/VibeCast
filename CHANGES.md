@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- The log notes how much memory VibeCast and all programs use, to find out why some computers run out of it
 
 ## 0.1.149
 - Sound modes and surround films now reach your receiver in 7.1 or 5.1. Windows is switched from stereo and back by itself
