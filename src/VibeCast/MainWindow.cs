@@ -533,6 +533,7 @@ public sealed class MainWindow : Window, IShell
     {
         yield return new("Resume", () => { }) { Icon = MenuIcons.Play, Help = $"Return to {app.Name}." };
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
+        if (app.HasSimple && !Settings.IsSimple(app.Id)) yield return new("Turn on TV layout", () => ToggleSimple(app)) { Icon = MenuIcons.Rows, Help = $"Shows {app.Name} as rows of large pictures, designed for a remote." };
         yield return new($"{app.Name} home", _web.GoHome) { Icon = MenuIcons.Home, Help = $"Go to the start page of {app.Name}." };
         yield return new("Reload page", _web.Reload) { Icon = MenuIcons.Reload, Help = "Use this if the page is stuck or looks wrong." };
         foreach (var item in VolumeItem) yield return item;
@@ -1074,6 +1075,7 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         var cover = !_web.HasDrawn(app);
+        var steps = new WebSteps(app.Name);
         var moved = Task.CompletedTask;
         if (fromHome || cover)
         {
@@ -1092,8 +1094,10 @@ public sealed class MainWindow : Window, IShell
         if (_closing || turn != _turn) return;
         Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
-        // Before the page, so that a film does not lose its sound halfway through its first second.
-        await sound;
+        steps.Next("the card");
+        // Before a film, so that it does not lose its sound halfway through its first second. A home page can load meanwhile.
+        if (title is not null || url is not null) await sound;
+        steps.Next("Atmos");
         if (_closing || turn != _turn) return;
         if (app.HasSimple) _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
         _web.Open(app, fromHome || cover, title?.Url ?? url);
@@ -1113,7 +1117,9 @@ public sealed class MainWindow : Window, IShell
             if (cover)
             {
                 await Task.WhenAny(_web.Drawn(app), Task.Delay(8000));
+                steps.Next("the page");
                 if (!_closing && turn == _turn) await _web.Filled();
+                steps.Next("its pictures");
             }
             // Nothing can be drawn over a browser, nor can it fade. So a picture of the page fades in, and the page then takes its place.
             // One that was open before has a picture ready, so it fades in while the card still grows and the page wakes up.
@@ -1121,11 +1127,14 @@ public sealed class MainWindow : Window, IShell
                 await _home.FadeIn(new ImageBrush(picture) { Stretch = Stretch.Fill });
             if (_closing || turn != _turn) return;
             _web.Reveal();
+            steps.Next("fading in");
+            steps.Say();
             await Task.Delay(50); // It is in front now. What is behind it can go.
             if (_closing || turn != _turn) return;
         }
         _home.Hide();
         if (!_escape.IsOpen) _web.FocusPage();
+        if (title is null && url is null && app.HasSimple && !Settings.IsSimple(app.Id) && Settings.LayoutHints.GetValueOrDefault(app.Id) < 3 && _hinted.Add(app.Id)) HintLayout(app);
     }
 
     private PluginApp? _plugin; // The app of a plugin that is open. Its pages lie on the pages of Plex, as many as _homeDepth.
@@ -1291,6 +1300,16 @@ public sealed class MainWindow : Window, IShell
         Settings.SetSimple(app.Id, !Settings.IsSimple(app.Id));
         Settings.Save();
         _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
+        if (!Settings.IsSimple(app.Id)) HintLayout(app);
+    }
+
+    private readonly HashSet<string> _hinted = []; // Since VibeCast started.
+    /// <summary>Says how to get the TV layout back, which is easily turned off by mistake.</summary>
+    private void HintLayout(WebApp app)
+    {
+        Settings.LayoutHints[app.Id] = Settings.LayoutHints.GetValueOrDefault(app.Id) + 1;
+        Settings.Save();
+        _web.Hint("TV layout is off. To turn it on, press Menu and choose Turn on TV layout.");
     }
 
     /// <summary>What the switch in the menu shows. The screen itself takes a few seconds to follow.</summary>

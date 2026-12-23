@@ -59,10 +59,14 @@ public sealed class Settings
     public bool SimplePrime { get; set; } = true;
     public bool SimpleAppleTv { get; set; } = true;
 
+    /// <summary>How often each service has said that its TV layout is off. A few times are enough.</summary>
+    public Dictionary<string, int> LayoutHints { get; set; } = [];
+
     public bool IsSimple(string app) => app switch { "youtube" => SimpleYouTube, "twitch" => SimpleTwitch, "crunchyroll" => SimpleCrunchyroll, "netflix" => SimpleNetflix,
         "disney" => SimpleDisney, "hulu" => SimpleHulu, "max" => SimpleMax, "prime" => SimplePrime, "appletv" => SimpleAppleTv, _ => false };
     public void SetSimple(string app, bool on)
     {
+        LayoutHints.Remove(app);
         if (app == "youtube") SimpleYouTube = on;
         else if (app == "twitch") SimpleTwitch = on;
         else if (app == "crunchyroll") SimpleCrunchyroll = on;

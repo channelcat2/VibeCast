@@ -7,14 +7,17 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   let known = {}, manner, arrived;
   try { known = JSON.parse(localStorage.getItem(store)) || {}; } catch { /* Read again below. */ }
   const first = new Promise(r => arrived = r), late = (ms, what) => new Promise((_, no) => setTimeout(no, ms, new Error(what)));
-  const realFetch = window.fetch;
+  const realFetch = window.fetch, remember = () => { try { localStorage.setItem(store, JSON.stringify(known)); } catch { /* It is read again next time. */ } };
   window.fetch = function (what, options) {
     try {
       if (typeof options?.body === 'string' && new URL(what?.url || what, location.href).pathname === '/graphql') {
         const q = JSON.parse(options.body);
         if (q.operationName && q.extensions?.persistedQuery) {
           asked[q.operationName] = q;
+          const fresh = !manner;
           manner = { headers: Object.fromEntries(new Headers(options.headers)), version: q.extensions.persistedQuery.version };
+          // Kept, so that the next time this screen can ask at once, seconds before the page does. Nothing about the person is in it.
+          if (fresh) { known.manner = manner; remember(); }
           arrived();
         }
       }
@@ -29,14 +32,27 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     if (known.src !== src || !known.ids?.[name]) await (reading ??= (async () => {
       const text = await (await realFetch(src)).text(), ids = {};
       for (const n of wanted) ids[n] = text.match(new RegExp(`\\b${n}Document=\\{__meta__:\\{q:"([\\w-]+)"`))?.[1];
-      known = { src, ids };
-      try { localStorage.setItem(store, JSON.stringify(known)); } catch { /* It is read again next time. */ }
+      known = { ...known, src, ids };
+      remember();
     })());
     if (!known.ids[name]) throw new Error(`Netflix has no ${name} any more`);
     return known.ids[name];
   }
+  let renewed = false;
   async function ask(name, variables) {
-    if (!manner) await Promise.race([first, late(12000, 'Netflix did not start')]);
+    const kept = !manner && known.manner;
+    try {
+      if (!manner && !kept) await Promise.race([first, late(12000, 'Netflix did not start')]);
+      return await askAs(kept || manner, name, variables);
+    } catch (e) {
+      // What was kept may belong to an older version of the site, whose script has the same address as the new one. It is read again, once.
+      if (!kept && renewed) throw e;
+      if (!manner) await Promise.race([first, late(12000, 'Netflix did not start')]);
+      if (!renewed) { renewed = true; reading = null; known = { manner }; }
+      return askAs(manner, name, variables);
+    }
+  }
+  async function askAs(manner, name, variables) {
     const r = await realFetch('/graphql', {
       method: 'POST',
       headers: { ...manner.headers, 'x-netflix.context.operation-name': name, 'x-netflix.request.id': crypto.randomUUID().replaceAll('-', '') },
@@ -323,8 +339,10 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
 
   // ---- The screen ----
 
-  // "Who's watching?" can take the place of the home page, at the same address. It must stay in sight.
-  let gated = false;
+  // "Who's watching?" can take the place of the home page, at the same address. It must stay in sight, unless the profile is being picked
+  // here: then this screen stays in front of it, with the rows of that profile, which Netflix has put into the page already.
+  let gated = false, picking = false;
+  const asksFirst = () => gated && !(picking && (!last() || !used() || last() === used()));
   const gate = () => !!document.querySelector('.profiles-gate-container, .list-profiles, [data-uia="profile-choices-page"], [data-uia^="profile-gate"]');
   const browse = (path, add, going) => { const p = page(path, going); for (let i = 0; i < 40; i++) add(`#${i + 1}`, () => p.row(i)); };
 
@@ -341,7 +359,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   const router = () => window.netflix?.appContext?.state?.history;
   const tv = vibecastScreen({
     name: 'Netflix', accent: '#E50914', described: true,
-    isHome: path => /^\/browse\/?$/.test(path) && !gated,
+    isHome: path => /^\/browse\/?$/.test(path) && !asksFirst(),
     menu: [['list', 'My List', 'M12 5v14M5 12h14'], ['shows', 'Series', 'M3 7h18v12H3zM8 3l4 4l4-4'], ['movies', 'Films', 'M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4']],
     logo: () => document.querySelector('[data-uia="navigation+logo"] :is(img, svg)'),
     // The clip at the top of Netflix's own page. Only that film of the page is let through, over the whole screen.
@@ -411,13 +429,22 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   // A profile chosen in the side menu is picked here. One with a PIN then asks for it.
   let picked;
   const tileOf = id => id && document.querySelector(`[data-uia="profile-selector+tile-${CSS.escape(id)}"]`);
-  /** Clicks the tile of a profile once it is there. Calls back with false when it never comes, as when that profile is gone. */
+  const asksPin = () => !!document.querySelector('input[type=password], input[type=tel], input[maxlength="1"], [data-uia*="pin-entry"]');
+  /**
+   * Clicks the tile of a profile until the question is gone. The tiles are there long before Netflix's script has woken them up, and until then
+   * a click does nothing. Calls back with false when it stays, as when that profile is gone or asks for a PIN.
+   */
   const pick = (id, ms, done) => {
-    const end = Date.now() + ms, look = setInterval(() => {
-      const tile = tileOf(id);
-      if (tile || Date.now() > end) { clearInterval(look); done?.(!!tile); }
-      tile?.click();
-    }, 200);
+    const began = Date.now(), here = location.pathname;
+    let clicked = 0, since = 0;
+    const look = setInterval(() => {
+      const now = Date.now(), tile = tileOf(typeof id === 'function' ? id() : id), over = clicked && (!gate() || location.pathname !== here);
+      if (over || asksPin() || now - began > ms) { clearInterval(look); done?.(!!over); return; }
+      if (!tile) return;
+      since ||= now;
+      const awake = Object.keys(tile).some(k => k.startsWith('__react'));
+      if ((awake || now - since > 4000) && now - clicked > 2500) { clicked = now; tile.click(); }
+    }, 100);
   };
   const wish = sessionStorage.getItem('vibecast-profile');
   sessionStorage.removeItem('vibecast-profile');
@@ -436,12 +463,13 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       gated = !gated;
       // Netflix only changes the page, which still holds the rows of the profile before.
       if (!gated && picked && used() && picked !== used()) { keep(picked); tv.forget(); location.reload(); return; }
-      tv.check();
       if (gated && !skipped) {
-        skipped = true;
-        const id = last() || used();
-        if (id) { pick(id, 5000, found => { if (!found) tileOf(used())?.focus(); }); return; }
+        skipped = picking = true;
+        pick(() => last() || used(), 15000, found => { picking = false; tv.check(); if (!found) tileOf(used())?.focus(); });
+        tv.check();
+        return;
       }
+      tv.check();
       // The profile that was used last is already chosen, so that one press is enough.
       if (gated && used()) tileOf(used())?.focus();
     } else if (!gated) keep(picked || used());

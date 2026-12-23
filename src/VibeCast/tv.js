@@ -267,6 +267,7 @@ function vibecastScreen(service) {
     if (r.want) { r.index = Math.min(r.want, Math.max(0, r.items.length - 1)); r.want = 0; }
   }
 
+  let told = false;
   async function need(r) {
     if (r?.state !== 'new') return;
     r.state = 'loading';
@@ -274,8 +275,10 @@ function vibecastScreen(service) {
     let found = { items: [] }, failed = false;
     try { found = await r.load(); } catch (e) { failed = true; console.warn('VibeCast', e); }
     const i = list.indexOf(r), shows = list === rows;
-    if (found.items.length) fill(r, found);
-    else if (list.length > 1) {
+    if (found.items.length) {
+      fill(r, found);
+      if (open && shows && !told) { told = true; send('layout'); } // It can be shown, whatever the page underneath still loads.
+    } else if (list.length > 1) {
       // An empty row goes away, and the choice stays where it was.
       list.splice(i, 1);
       r.box.remove();

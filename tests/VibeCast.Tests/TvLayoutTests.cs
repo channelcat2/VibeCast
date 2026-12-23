@@ -57,6 +57,71 @@ public class TvLayoutTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>Netflix asks who is watching each time it opens. The profile is picked, and the layout does not make way for the question.</summary>
+    [Fact]
+    public async Task NetflixGoesPastTheQuestionWhoIsWatching()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("netflix-profiles", end.Token);
+        await page.AddScript(TvLayout.Script("netflix", Read));
+        await page.Go("https://www.netflix.com/browse");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2, "the TV layout in front of the question");
+        await page.Wait("!document.querySelector('[data-uia=\"profile-gate-screen\"]')");
+        Assert.Equal("[\"profile-selector+tile-SAMPLE\"]", await page.Evaluate("clicks"));
+        await Task.Delay(700, end.Token); // It looks every 300 ms.
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2, "the TV layout after the question");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>What was kept of an older version of Netflix's site is refused. The layout then reads it anew, instead of staying empty.</summary>
+    [Fact]
+    public async Task NetflixGetsOverWhatIsOutOfDate()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("netflix", end.Token);
+        await page.AddScript("""
+            localStorage.setItem('vibecast-netflix', JSON.stringify({ src: 'https://assets.nflxext.com/akiraClient.js', ids: { MiniModalQuery: 'old', VideoDetailsModalSimilars: 'old' }, manner: { headers: {}, version: 1 } }));
+            window.refused = 0;
+            const real = window.fetch;
+            window.fetch = (what, o) => /"id":"old"/.test(o?.body) ? (refused++, Promise.resolve(new Response('{"errors":[{"message":"PersistedQueryNotFound"}]}', { status: 400 }))) : real(what, o);
+            """);
+        await page.AddScript(TvLayout.Script("netflix", Read));
+        await page.Go("https://www.netflix.com/browse");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2, "the TV layout with titles");
+        Assert.Equal("true", await page.Evaluate("refused > 0"));
+        Assert.Contains("mini-1", await page.Evaluate("localStorage.getItem('vibecast-netflix')"));
+    }
+
+    [Fact]
+    public async Task NetflixShowsItsOwnQuestionForAPin()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("netflix-pin", end.Token);
+        await page.AddScript(TvLayout.Script("netflix", Read));
+        await page.Go("https://www.netflix.com/browse");
+        await page.Wait("document.querySelector('input[type=tel]')");
+        await page.Until(d => !d.GetProperty("open").GetBoolean(), "Netflix's question for the PIN");
+    }
+
+    /// <summary>Turned off, the website stays. Turned on again, the layout comes back without loading the page anew.</summary>
+    [Theory, MemberData(nameof(Apps))]
+    public async Task TheTvLayoutCanBeTurnedOffAndOn(string id, string home)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open(id, end.Token);
+        await page.AddScript("window.__vibecastSimple = false;\n" + TvLayout.Script(id, Read));
+        await page.AddScript(Read("remote.js"));
+        await page.Go(home);
+        await page.Wait("document.readyState === 'complete' && window.__vibecastTv");
+        await Task.Delay(1200, end.Token); // It looks once a second whether it should come back.
+        Assert.Equal("false", await page.Evaluate("__vibecastTv.open || !!document.querySelector(':popover-open')"));
+        await page.Evaluate("window.same = true; __vibecast.hint('Sample hint')");
+        Assert.Equal("\"Sample hint\"", await page.Evaluate("document.querySelector('vibecast-hint:popover-open').shadowRoot.textContent"));
+        await page.Evaluate("__vibecastTv.enable(true)");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2, "the TV layout after it was turned on");
+        Assert.Equal("true", await page.Evaluate("window.same === true"));
+    }
+
     /// <summary>What the scripts complain of reaches VibeCast's log, without the addresses in it.</summary>
     [Fact]
     public async Task TroubleIsTold()
@@ -167,6 +232,13 @@ public sealed class SamplePage(ClientWebSocket socket, string id, CancellationTo
     {
         var r = await Call("Runtime.evaluate", new { expression, returnByValue = true });
         return r.GetProperty("result").TryGetProperty("value", out var v) ? v.GetRawText() : "null";
+    }
+
+    /// <summary>Waits until something is so on the page.</summary>
+    public async Task Wait(string condition)
+    {
+        for (var clock = Stopwatch.StartNew(); await Evaluate($"!!({condition})") != "true"; await Task.Delay(50, end))
+            if (clock.Elapsed > TimeSpan.FromSeconds(20)) throw new Xunit.Sdk.XunitException($"{id} never came to: {condition}");
     }
 
     /// <summary>Waits until what the layout tells about itself is as wanted.</summary>

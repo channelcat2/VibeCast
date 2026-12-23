@@ -1,0 +1,8 @@
+[
+  { "url": "akiraClient.js", "type": "text/javascript", "text": "var MiniModalQueryDocument={__meta__:{q:\"mini-1\"}},VideoDetailsModalSimilarsDocument={__meta__:{q:\"similar-1\"}};" },
+  { "url": "/graphql", "body": "MiniModalQuery", "answer": { "data": { "unifiedEntities": [
+    { "__typename": "Movie", "videoId": 1, "title": "Sample One", "latestYear": 2020, "runtimeSec": 5400, "boxart": { "url": "https://occ.nflxso.net/1.jpg" } },
+    { "__typename": "Movie", "videoId": 2, "title": "Sample Two" }, { "__typename": "Movie", "videoId": 3, "title": "Sample Three" }, { "__typename": "Movie", "videoId": 4, "title": "Sample Four" } ] } } },
+  { "url": "/graphql", "body": "VideoDetailsModalSimilars", "answer": { "data": { "entities": [] } } },
+  { "url": "/graphql", "answer": { "data": {} } }
+]

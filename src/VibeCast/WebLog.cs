@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 
 namespace VibeCast;
@@ -22,4 +24,23 @@ internal static class WebLog
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
+}
+
+/// <summary>What the time was spent on between choosing a streaming app and seeing it.</summary>
+internal sealed class WebSteps(string app)
+{
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly List<string> _steps = [];
+    private long _last;
+
+    private static string Seconds(long ms) => (ms / 1000.0).ToString("0.0", CultureInfo.InvariantCulture);
+
+    public void Next(string step)
+    {
+        var now = _clock.ElapsedMilliseconds;
+        _steps.Add($"{step} {Seconds(now - _last)}");
+        _last = now;
+    }
+
+    public void Say() => WebLog.Say(app, $"in sight after {Seconds(_clock.ElapsedMilliseconds)} s ({string.Join(", ", _steps)})");
 }

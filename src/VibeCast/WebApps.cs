@@ -523,6 +523,9 @@ public sealed class WebHost : Grid
             core.RemoveScriptToExecuteOnDocumentCreated(script);
             await AddScreen(core, id);
             await core.ExecuteScriptAsync($"window.__vibecastTv?.enable({(on ? "true" : "false")})");
+            // The layout lies over the home page. From any other page of the website, except a playing film, it goes there, so that the switch is seen to work.
+            if (on && WebApp.All.First(a => a.Id == id) is var app && !_elsewhere.Contains(id)
+                && await core.ExecuteScriptAsync("(t => !!t && !t.open && !t.covering && !window.__vibecast?.watching())(window.__vibecastTv)") == "true") core.Navigate(app.Home);
         }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
     }
@@ -698,6 +701,9 @@ public sealed class WebHost : Grid
 
     public void Reload() => Core?.Reload();
 
+    /// <summary>A few words over the page, for a while. Nothing of VibeCast's own can be drawn over a browser.</summary>
+    public void Hint(string words) => Run($"window.__vibecast?.hint?.({JsonSerializer.Serialize(words)})");
+
     public void SetPaused(bool paused) => Run(paused ? "window.__vibecast?.hold()" : "window.__vibecast?.release()");
 
     /// <param name="source">The address of the page itself. Null for a frame in it.</param>
@@ -725,6 +731,11 @@ public sealed class WebHost : Grid
             if (app == "netflix" && source?.StartsWith("https://www.netflix.com/", StringComparison.Ordinal) == true && doc.RootElement.TryGetProperty("label", out var q) && q.ValueKind == JsonValueKind.String && q.GetString() is { Length: < 3000 } said)
                 try { File.WriteAllText(Path.Combine(Settings.Folder, "netflix-quality.txt"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{said}\n"); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.WriteLine(e); }
+            return;
+        }
+        if (kind.GetString() == "layout")
+        {
+            if (app is not null && source is not null && _drawn.TryGetValue(app, out var drawn)) drawn.TrySetResult();
             return;
         }
         if (View != view) return;

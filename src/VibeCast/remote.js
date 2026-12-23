@@ -457,6 +457,22 @@
     restart() { taken('restart'); },
     /** Puts the highlight on something the page offers first, such as Play on the page of a title. */
     choose(e) { if (!e?.isConnected) return; remote = true; focus(e); },
+    /** A few words over the page, for a while. */
+    hint(words) {
+      if (!top || !document.documentElement) return;
+      const box = document.createElement('vibecast-hint'), root = box.attachShadow({ mode: 'open' }), line = document.createElement('div'), looks = new CSSStyleSheet();
+      looks.replaceSync(`
+        :host { position: fixed; inset: auto auto 56px 50%; transform: translateX(-50%); margin: 0; padding: 0; border: 0; background: none; overflow: visible; pointer-events: none }
+        div { padding: 16px 30px; border-radius: 32px; background: #14171cf5; color: #fff; font: 600 22px "Segoe UI Variable", "Segoe UI", sans-serif; box-shadow: 0 6px 30px #0009; white-space: nowrap; animation: come .3s }
+        @keyframes come { from { opacity: 0; transform: translateY(14px) } }`);
+      root.adoptedStyleSheets = [looks];
+      line.textContent = words;
+      root.append(line);
+      box.setAttribute('popover', 'manual');
+      document.documentElement.append(box);
+      box.showPopover();
+      setTimeout(() => box.remove(), 9000);
+    },
     /** Text from the on-screen keyboard is complete. True when this has already sent it. */
     typed() {
       typed = true;

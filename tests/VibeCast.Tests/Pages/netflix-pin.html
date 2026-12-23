@@ -1,0 +1,22 @@
+<!DOCTYPE html><html><head><title>Netflix</title>
+<script src="https://assets.nflxext.com/akiraClient.js"></script>
+<script>
+  // One table in which the parts refer to each other, as Netflix writes it into its page.
+  const entity = (id, title) => ({ node: { __typename: 'PinotStandardBoxshotEntityTreatment', displayString: title, unifiedEntity: { __typename: 'Movie', videoId: id } } });
+  const line = (id, name, ...all) => ({ node: { __typename: 'PinotCarouselSection', id, displayString: name, entities: { totalCount: all.length, edges: all } } });
+  window.netflix = { reactContext: { models: { graphql: { data: {
+    ROOT_QUERY: { currentProfile: { __ref: 'Profile:1' }, account: { profiles: [{ __ref: 'Profile:1' }] } },
+    'Profile:1': { __typename: 'Profile', guid: 'SAMPLE', name: 'Sample' },
+    'Page:1': { __typename: 'PinotHomePage', id: 'page', 'sections({"first":8})': { pageInfo: { hasNextPage: false }, edges: [
+      line('a', 'Sample films', entity(1, 'Sample One'), entity(2, 'Sample Two')), line('b', 'More samples', entity(3, 'Sample Three'), entity(4, 'Sample Four'))] } },
+  } } } } };
+  // How the site asks, which the script listens for.
+  fetch('/graphql', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ operationName: 'FetchMoreSections', variables: {}, extensions: { persistedQuery: { id: 'x', version: 102 } } }) });
+</script>
+</head><body><div id="appMountPoint">The website itself</div><div data-uia="profile-gate-screen"><button data-uia="profile-selector+tile-OTHER">Other</button><button data-uia="profile-selector+tile-SAMPLE">Sample</button></div>
+<script>
+  // "Who's watching?" is there at once, but its buttons do nothing until the site's script has woken them up.
+  window.clicks = [];
+  addEventListener('click', e => clicks.push(e.target.dataset.uia), true);
+  setTimeout(() => { for (const b of document.querySelectorAll('[data-uia^="profile-selector+tile-"]')) { b.__reactProps$sample = {}; b.onclick = () => document.body.insertAdjacentHTML('beforeend', '<input type="tel" maxlength="1">'); } }, 1500);
+</script></body></html>
