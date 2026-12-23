@@ -128,6 +128,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.43.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.43.0/retro-1.43.0.zip",
+          "sha256": "f6c009b37d7bdfc7b5db3019c3e721bd144c0aa669b8b680cd18f46aaa505dc2",
+          "size": 138870776,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Look at the box is a button right under the game you are at in the game room, the box is held a little farther away, and Zoom in goes near",
+            "All pages of a manual are made ready as soon as it opens, so turning them does not wait",
+            "Much sharper manuals for PlayStation 2, Super Nintendo, Game Boy, Game Boy Color and Game Boy Advance, and manuals for many more games"
+          ]
+        },
+        {
           "version": "1.42.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.42.0/retro-1.42.0.zip",

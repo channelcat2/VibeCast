@@ -91,16 +91,16 @@ While something takes a moment, such as reading a large folder for the first tim
 
 ### Boxes and manuals
 
-**Look at the box** and **Read the manual** are in the menu of each game, and on its page as **Box** and **Manual**. In the game room the box comes off the shelf into your hand, and the booklet comes out of the box. While you play, **Read the manual** in the menu holds it in front of the television, and the game waits.
+**Look at the box** and **Read the manual** are in the menu of each game, and on its page as **Box** and **Manual**. In the game room, **Look at the box** is also a button right under the game you are at: press the right trigger (R2) on a controller, Fast forward on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet comes out of the box. While you play, **Read the manual** in the menu holds it in front of the television, and the game waits.
 
 - Left and Right turn the box to its side and its back, or turn a page. Up and Down tip the box.
-- OK goes closer, and again farther. From near by, the arrows look around on a box. In a manual, Down alone reads it from the first page to the last.
+- OK zooms in, and out again. From near by, the arrows look around on a box. In a manual, Down alone reads it from the first page to the last.
 - Play/Pause or Menu takes the manual out of the box. Back closes it, and then puts the box back.
-- With a mouse, click at the sides to turn, in the middle to go closer, and right-click to go back.
+- With a mouse, click at the sides to turn, in the middle to zoom in, and right-click to go back.
 
 Not every game has a scan of its manual or of all sides of its box. A missing side is made from what is known about the game, and a missing manual is said. To add one of your own, put it beside the game as a PDF file with the same name.
 
-The sides of the boxes come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) and the manuals from the [Internet Archive](https://archive.org). Each is fetched when you open it, so the first look takes some seconds, and is then kept. The setting for boxes and pictures turns this off too.
+The sides of the boxes come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) and the manuals from the [Internet Archive](https://archive.org). Each is fetched when you open it, so the first look takes some seconds, for the large PlayStation 2 manuals up to about 20, and is then kept. As soon as a manual is open, all its pages load ahead. The setting for boxes and pictures turns this off too.
 
 ### The game room
 
