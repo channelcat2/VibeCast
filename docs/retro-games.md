@@ -95,6 +95,7 @@ While something takes a moment, such as reading a large folder for the first tim
 **Box and manual** is in the menu of each game, and both are on its page as **Box** and **Manual**. **View cartridge** is there too, and is called **View disc**, **View disk** or **View game board** where a game comes on one of those. In the game room, **View box** is also at the bottom right, beside **Play** and **More**: press X or Square on a controller, Play/Pause on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet and the cartridge or disc come out of the box. While you play, **View manual** in the menu holds it in front of the television, and the game waits.
 
 - Left and Right turn the box, the cartridge or the disc around, or turn a page. Up and Down tip them. Up twice shows the contacts of a cartridge.
+- In the game room, the box opens for its manual. While it is loading, it looks out of the box, and then it comes out into your hands.
 - OK zooms in, and out again. From near by, the arrows look around on a box. In a manual, Down alone reads it from the first page to the last.
 - Play/Pause (X or Square on a controller, F4 on a keyboard) takes the cartridge or disc out of the box, and Menu the manual. Back puts them back in, and then the box on its shelf.
 - With a mouse, turning the wheel down over the box takes out the cartridge or disc, and up the manual.

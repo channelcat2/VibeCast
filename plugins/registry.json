@@ -150,6 +150,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.54.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.54.0/retro-1.54.0.zip",
+          "sha256": "d79d0ece33d50d13025fc2e1d3d6786662df541433eb2a9b7ef6ff19cdfe208a",
+          "size": 137756894,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "In the game room, the manual comes out of its box: the box opens, and the manual slides out and into your hands, and goes back in the same way",
+            "While a manual is loading, it looks out of the open box, farther the more of it is there",
+            "A manual shows its real pages while it closes, instead of white ones"
+          ]
+        },
+        {
           "version": "1.53.1",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.53.1/retro-1.53.1.zip",
