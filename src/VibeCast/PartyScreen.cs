@@ -102,11 +102,11 @@ public sealed class PartyScreen : Screen
 
     private FrameworkElement Of(Place s, Party? party)
     {
-        var face = PartyLook.Member(s.Who, FaceSize, s.In && party is not null ? _together.StateOf(s.Who.Id) : PartyIs.Nothing, party?.Host == s.Who.Id);
+        var face = PartyLook.Member(s.Who, FaceSize, s.In && party is not null ? _together.StateOf(s.Who.Id) : s.Who.Online ? PartyIs.Nothing : PartyIs.Offline, party?.Host == s.Who.Id);
         var hop = new ScaleTransform(1, 1);
         (face.RenderTransformOrigin, face.RenderTransform, face.HorizontalAlignment) = (new Point(0.5, 0.5), hop, HorizontalAlignment.Center);
-        if (!s.In) face.Opacity = s.Who.Online ? 0.6 : 0.3;
-        var top = new Grid { Width = FaceSize + 12, Height = FaceSize + 12, Children = { face } };
+        if (!s.In) face.Opacity = s.Who.Online ? 0.6 : 0.4;
+        var top = new Grid { Width = face.Width, Height = face.Height, Children = { face } };
         void Badge(string drawing, Brush fill, Brush ink) => top.Children.Add(new Border
         {
             Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = fill, BorderBrush = Ui.Background, BorderThickness = new Thickness(3), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
@@ -118,7 +118,7 @@ public sealed class PartyScreen : Screen
         var state = Ui.Label(s.State, 17, Ui.Dim, maxWidth: Seat - 20);
         (name.TextWrapping, name.HorizontalAlignment, state.HorizontalAlignment, state.TextAlignment, state.MaxHeight) = (TextWrapping.NoWrap, HorizontalAlignment.Center, HorizontalAlignment.Center, TextAlignment.Center, 46);
         var all = Ui.Stack(top, name.Margin(0, 8, 0, 0), state);
-        (all.Width, all.Height) = (Seat, 232);
+        (all.Width, all.Height) = (Seat, 256);
         return all;
     }
 

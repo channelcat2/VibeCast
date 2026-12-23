@@ -37,10 +37,13 @@ public sealed class AvatarView : Grid
     /// <summary>How often it is drawn each second.</summary>
     public int Rate { get; init; } = 60;
 
-    public AvatarView(string id, int colour, double width, double height)
+    public AvatarView(string id, int colour, double width, double height) : this(new Avatar(id, colour), width, height) { }
+
+    /// <param name="who">One that goes on as it was, such as after a page was built again.</param>
+    public AvatarView(Avatar who, double width, double height, string? whose = null)
     {
-        (Width, Height, _who) = (width, height, new(id, colour));
-        _flat = Faces.Icon(id, colour, Math.Min(width, height) * 0.8);
+        (Width, Height, _who, Whose) = (width, height, who, whose);
+        _flat = Faces.Icon(who.Id, who.Colour, Math.Min(width, height) * 0.8);
         (_flat.HorizontalAlignment, _flat.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
         Children.Add(_flat);
         Children.Add(_image);
@@ -50,7 +53,7 @@ public sealed class AvatarView : Grid
         Unloaded += (_, _) => AvatarStudio.Leave(this);
     }
 
-    public AvatarView(Person p, double width, double height) : this(Avatar.IdOf(p.Avatar, p.Face), p.Colour, width, height) => Whose = p.Id;
+    public AvatarView(Person p, double width, double height) : this(new Avatar(Avatar.IdOf(p.Avatar, p.Face), p.Colour), width, height, p.Id) { }
 
     /// <summary>Says what it does, what it holds, or what it feels.</summary>
     public void Tell(Action<Avatar> what) { lock (_who) what(_who); }

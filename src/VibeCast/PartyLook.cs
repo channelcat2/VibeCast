@@ -47,7 +47,8 @@ internal static class PartyLook
     /// <param name="how">One of <see cref="PartyIs"/>.</param>
     public static FrameworkElement Member(Person who, double size, string how, bool host = false)
     {
-        var all = new Grid { Width = size + 6, Height = size + 6, Children = { size < 80 ? Faces.Of(who, size, Act(how)) : Whole(who, size, how) }, Opacity = how == PartyIs.Offline ? 0.45 : 1 };
+        var whole = size >= 80;
+        var all = new Grid { Width = whole ? size * 1.24 : size + 6, Height = whole ? size * 1.34 : size + 6, Children = { whole ? Whole(who, size, how) : Faces.Of(who, size, Act(how)) }, Opacity = how == PartyIs.Offline ? 0.45 : 1 };
         ((FrameworkElement)all.Children[0]).HorizontalAlignment = HorizontalAlignment.Center;
         ((FrameworkElement)all.Children[0]).VerticalAlignment = VerticalAlignment.Center;
         var badge = Math.Max(20, size * 0.34);
@@ -70,10 +71,14 @@ internal static class PartyLook
         _ => AvatarAct.Idle,
     };
 
+    private static readonly Dictionary<string, Avatar> Kept = [];
     private static FrameworkElement Whole(Person who, double size, string how)
     {
-        var view = new AvatarView(who, size * 1.1, size * 1.1) { Margin = new Thickness(-size * 0.05) };
-        view.Tell(a => a.Act = Act(how, (Application.Current.MainWindow as MainWindow)?.Together.Party?.Now?.Item.App == PartyItem.Game));
+        // Pages build this again at each change, and it goes on where it was.
+        var id = Avatar.IdOf(who.Avatar, who.Face);
+        if (!Kept.TryGetValue(who.Id, out var a) || a.Id != id || a.Colour != who.Colour) Kept[who.Id] = a = new(id, who.Colour);
+        var view = new AvatarView(a, size * 1.24, size * 1.34, who.Id);
+        view.Tell(v => v.Act = Act(how, (Application.Current.MainWindow as MainWindow)?.Together.Party?.Now?.Item.App == PartyItem.Game));
         return view;
     }
     private static FrameworkElement Centred(FrameworkElement e) { (e.HorizontalAlignment, e.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); return e; }

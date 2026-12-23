@@ -1275,6 +1275,8 @@ public sealed class Playback
     }
 
     /// <summary>For checks: the place that the timeline shows, as a share of it, and the time beside it.</summary>
+    /// <summary>The title, the timeline and the buttons are over the film.</summary>
+    internal bool Controls => _bar.Open;
     internal string Shown => !_bar.IsVisible ? "no bar" : $"{(_track.ActualWidth > 0 ? _fill.ActualWidth / _track.ActualWidth * 100 : 0):0}% {_now.Text}, {_left.Text.Split(' ')[0]} left";
 
     /// <summary>For checks: what the engine reports right now.</summary>

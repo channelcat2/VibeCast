@@ -180,7 +180,7 @@ public sealed class Together
 
     /// <summary>The host is about to put something else on.</summary>
     /// <summary>What somebody's character does right now.</summary>
-    internal AvatarAct ActOf(string person) => PartyLook.Act(StateOf(person), Party?.Now?.Item.App == PartyItem.Game);
+    internal AvatarAct ActOf(string person) => StateOf(person) is var how && how == PartyIs.Nothing && !_window.Shows ? AvatarAct.Watch : PartyLook.Act(how, Party?.Now?.Item.App == PartyItem.Game);
     internal bool HostOpens => Party is { } p && StateOf(p.Host) == PartyIs.Opening;
 
     /// <summary>Tells the others how it goes here, when that is another.</summary>
@@ -265,7 +265,7 @@ public sealed class Together
     /// <summary>Everybody comes for a moment, but not over the page that shows them anyway.</summary>
     private void ShowFaces(string? seen = null)
     {
-        if (PageShown) { Gone(); return; }
+        if (PageShown || Panel.IsOpen && _window.Shows) { Gone(); return; } // They are seen there already.
         var (people, places) = (Crowd(seen), _window.InGame ? _places : null);
         Faces.Come(people, places);
         _across.Come(people, places);

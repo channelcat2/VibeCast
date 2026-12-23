@@ -38,7 +38,7 @@ public sealed class PartyFaces
     private readonly OverlayWindow _overlay;
     private readonly Canvas _faces = new() { Width = Wide, Height = High }, _flying = new() { Width = Wide, Height = High };
     private readonly Grid _all;
-    private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private readonly List<Seat> _seats = [];
     private readonly Random _random = new();
     private long _until;
@@ -207,8 +207,17 @@ public sealed class PartyFaces
         return true;
     }
 
+    /// <summary>The buttons of a film lie where they sit, and those of the apps too, which come with any button.</summary>
+    private bool Covered => _window.Playback.Active ? _window.Playback.Controls : _window.Web.Active && Environment.TickCount64 - _window.LastInput < 4000;
+
     private void Look()
     {
+        if (_stage is { IsOpen: true } stage && !_leaving && stage.Lifted != Covered)
+        {
+            stage.Lifted = Covered;
+            foreach (var s in _seats.Where(s => s.Staged)) if (stage.HeadOf(s.Who.Id) is { } head) s.Y = High - head.Y - Face / 2;
+            Canvas.SetBottom(_said, stage.Top + 4);
+        }
         var now = Environment.TickCount64;
         foreach (var s in _seats)
             if (s.Bubble is { } b && now > s.BubbleUntil)
