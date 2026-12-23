@@ -7,6 +7,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Party: open it by holding Back, with the left stick, F2, or the emoji at the right edge, and with both sticks in games
 - Party: VibeCast says so when a reaction or a message can't be sent
 - Party: click a character to open the party popup with the menu of that person, also beside shared games
+- Streaming apps always open in VibeCast's own look: the TV layout setting and Full website are gone
+- A service's own page only shows when it's needed, such as for a sign-in, a profile or a PIN
+- When a streaming app can't load, it says so and OK tries again
 
 ## 0.1.134
 - Party: the host can choose Lock to host, and everyone sees what they select. Retro games follows with version 1.63

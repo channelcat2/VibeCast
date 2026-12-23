@@ -28,7 +28,7 @@ While a video plays:
 | Channel up/down | Next or previous chapter |
 | Back | Closes what is open, then the video |
 
-Shorts are only on the full website, which **Full YouTube website** in the menu (F10) opens.
+Shorts are left out.
 
 ## Netflix
 
@@ -66,4 +66,4 @@ They get the look you choose under **Settings > Playback > Subtitles**, where th
 
 Most of these services send at most 1080p to a browser, and keep Dolby Atmos and 4K HDR for their own apps. VibeCast can't change that.
 
-If you like a service's ordinary website better, turn off its TV layout under **Settings > Apps**, or in the service itself: open the menu (F10) and choose its settings, such as **Netflix settings**. **Subtitle appearance** is there too. When the layout is off, **Turn on TV layout** is near the top of that menu.
+The service's own page comes into sight only when it is needed, such as for a sign-in, a profile or a PIN, and goes away again by itself. **Subtitle appearance** and other settings of a service are in the menu (F10), under its name, such as **Netflix settings**.

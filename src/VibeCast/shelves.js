@@ -1,7 +1,7 @@
 // For services whose catalogue is only known to their own pages: reads the rows of pictures that the page underneath has drawn, so the
 // living-room screen can show them. It reads what any such page has, a heading over a line of linked pictures, so it is not tied to how
 // a service writes its page, and it lets the page go on loading rows (by scrolling it, unseen) while the person looks at the first ones.
-function vibecastShelves({ titles, skip, clean = s => s, picture, titleOf }) {
+function vibecastShelves({ titles, skip, clean = s => s, picture, titleOf, asks }) {
   const words = s => (s || '').replace(/\s+/g, ' ').trim();
   const roots = (scope = document) => { const found = [scope]; for (const e of scope.querySelectorAll('*')) if (e.shadowRoot) found.push(...roots(e.shadowRoot)); return found; };
   const links = () => roots().flatMap(r => [...r.querySelectorAll('a[href]')]).filter(a => titles.test(new URL(a.href, location.href).pathname) && !skip?.(a));
@@ -95,15 +95,25 @@ function vibecastShelves({ titles, skip, clean = s => s, picture, titleOf }) {
     } finally { scrolling = false; }
   }
 
-  /** Waits until the page has drawn some lines, at most a while. */
+  /** The page came, but with nothing on it to choose, such as a note that the service is down. */
+  const dead = () => document.readyState === 'complete' && !roots().some(r => !r.host?.localName.startsWith('vibecast') && r.querySelector('a[href], button, input, [role=button], iframe'));
+
+  /** Waits until the page has drawn some lines, at most a while. Fails when nothing can come of it. */
   async function ready(ms = 15000) {
-    for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 250))) if (read().length) return true;
+    let asked = 0, nothing = 0;
+    for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 250))) {
+      if (read().length) return true;
+      asked = asks?.() ? asked + 1 : 0;
+      if (asked > 5) return false; // A sign-in, which nobody should have to wait for.
+      nothing = dead() ? nothing + 1 : 0;
+      if (nothing > 20) throw new Error('The page is empty');
+    }
     return false;
   }
 
   /** Rows for the living-room screen: as many as asked, each one read when its turn comes. */
   function rows(add, count = 24) {
-    let known = null;
+    let known = null, first = null;
     // Lines already read keep their place, also when the page drops them again as it scrolls on.
     const take = () => {
       for (const r of read()) {
@@ -113,7 +123,7 @@ function vibecastShelves({ titles, skip, clean = s => s, picture, titleOf }) {
       return known;
     };
     const now = async () => {
-      if (!known) { await ready(); known = []; take(); grow(); }
+      if (!known) { await (first ??= ready()); if (!known) { known = []; take(); grow(); } }
       return known;
     };
     for (let i = 0; i < count; i++) add(`#${i + 1}`, async () => {
@@ -137,7 +147,8 @@ function vibecastShelves({ titles, skip, clean = s => s, picture, titleOf }) {
  *   closePlayer(), video(): the playing film, where the page hides it }
  */
 function vibecastShelfScreen(s) {
-  const shelves = vibecastShelves({ titles: s.titles, picture: s.picture, clean: s.clean, titleOf: s.titleOf });
+  const asks = () => !!document.querySelector('input[type=password], input[type=email], input[autocomplete=username]');
+  const shelves = vibecastShelves({ titles: s.titles, picture: s.picture, clean: s.clean, titleOf: s.titleOf, asks });
   const area = v => { const r = v.getBoundingClientRect(); return r.width * r.height; };
   const isFilm = path => !!s.film?.(path);
   // Only the real player: a title's page plays a trailer across its top.
@@ -145,7 +156,6 @@ function vibecastShelfScreen(s) {
   const words = t => (t || '').replace(/\s+/g, ' ').trim();
   // A home page that shows no titles, but a sign-in or a welcome, belongs to the site itself.
   let gaveUp = '';
-  const asks = () => !!document.querySelector('input[type=password], input[type=email], input[autocomplete=username]');
   const isHome = path => s.home(path) && gaveUp !== path;
 
   // The page that lists a title: Play is chosen at once, so OK starts it. Once for each page, and not after the person has moved.
@@ -178,7 +188,16 @@ function vibecastShelfScreen(s) {
         if (found || !s.home(location.pathname)) return;
         gaveUp = location.pathname;
         screen.check();
-      });
+        // It may go on to its titles without another address, as after a profile was picked.
+        const look = setInterval(() => {
+          if (gaveUp && (gaveUp !== location.pathname || asks() || !shelves.read().length)) return;
+          clearInterval(look);
+          if (!gaveUp) return;
+          gaveUp = '';
+          screen.afresh();
+          screen.check();
+        }, 1000);
+      }, () => {}); // Each row says so.
     },
     /** Lets the site open the title itself, as a click would, so its own page is there at once. */
     go(url) {
@@ -197,7 +216,7 @@ function vibecastShelfScreen(s) {
   });
   if (!s.home(location.pathname)) addEventListener('load', () => choosePlay());
   // Back to the home page from a film or a title: forget that the home page was given up, in case the person has signed in meanwhile.
-  window.navigation?.addEventListener('currententrychange', () => { if (gaveUp && gaveUp !== location.pathname) gaveUp = ''; if (!s.home(location.pathname)) choosePlay(); });
+  window.navigation?.addEventListener('currententrychange', () => { if (gaveUp && gaveUp !== location.pathname) { gaveUp = ''; screen.afresh(); } if (!s.home(location.pathname)) choosePlay(); });
   // Back in a player that lies over the page of its title closes the player, and leaves the page.
   addEventListener('vibecast', e => { if (e.detail === 'back' && !e.defaultPrevented && s.closePlayer?.()) e.preventDefault(); });
   return screen;
