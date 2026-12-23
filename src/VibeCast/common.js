@@ -30,9 +30,46 @@ const vibecastMarkLooks = (width, height) => `
   .marks { position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px; border-radius: 16px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .2s }
   .stage.on:not(.moving) + .marks { opacity: 1; transition: none } /* At once, as those of the card are being covered. */
   .cover .marks { display: none }`;
+/** How far somebody is with a title: a line and the time left on one that was begun, a check on a darker picture for one that was watched, and which comes next. */
+const vibecastSeenLooks = accent => `
+  .seen { position: absolute; left: 0; bottom: 0; height: 7px; background: ${accent} }
+  .seen::after { content: ""; position: absolute; left: 100%; top: 0; width: 100vw; height: 100%; background: #ffffff59 }
+  .tick { position: absolute; right: 14px; top: 14px; width: 44px; height: 44px; border-radius: 50%; background: #f3f4f6; box-shadow: 0 2px 10px #0009 }
+  .tick::after { content: ""; position: absolute; left: 16px; top: 9px; width: 9px; height: 18px; border: solid #111; border-width: 0 4px 4px 0; transform: rotate(45deg) }
+  .next { position: absolute; left: 14px; top: 14px; padding: 4px 14px; border-radius: 8px; background: #f3f4f6; color: #111; font-size: 24px; font-weight: 700; box-shadow: 0 2px 10px #0009 }
+  .card.done:not(.on) .pic img.in { opacity: .4 }
+  .state { color: #f3f4f6; font-weight: 600 }
+  h2[data-count]::after { content: attr(data-count); margin-left: 18px; font-size: 19px; font-weight: 500; color: #aab1bc }`;
+const vibecastLeft = seconds => { const m = Math.max(1, Math.round(seconds / 60)); return (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`) + ' left'; };
+/**
+ * What a title says about it, from where it was left and how long it is, both in seconds: { seen: percent, left: seconds } or { done: true }.
+ * @param done The service's own word for it, if it has one. Otherwise the credits count as the end.
+ */
+function vibecastProgress(at, length, done) {
+  const share = at > 0 && length > 0 ? at / length * 100 : 0;
+  return done || (done === undefined && share >= 95) ? { done: true } : share > 1 ? { seen: Math.min(100, share), left: Math.max(0, length - at) } : {};
+}
+/** Draws that on a card, also on one that had something else before. */
+function vibecastShowSeen(card, v) {
+  const part = (box, cls, on) => {
+    let e = box.querySelector(`:scope > .${cls}`);
+    if (!on) { e?.remove(); return null; }
+    if (!e) { e = document.createElement(cls === 'state' ? 'span' : 'div'); e.className = cls; box.prepend(e); if (cls !== 'state') box.append(e); }
+    return e;
+  };
+  const pic = card.querySelector('.pic'), about = card.querySelector('.about'), begun = !v.done && v.seen > 0;
+  card.classList.toggle('done', !!v.done);
+  const line = part(pic, 'seen', begun);
+  if (line) line.style.width = v.seen + '%';
+  part(pic, 'tick', v.done);
+  const next = part(pic, 'next', v.next && !v.done);
+  if (next) next.textContent = begun ? 'Continue' : 'Up next';
+  const words = v.done ? 'Watched' : begun && v.left ? vibecastLeft(v.left) : '', state = part(about, 'state', words);
+  if (state) state.textContent = words + (v.about ? ' · ' : '');
+}
 /** Puts the marks of a card where the preview is, or takes them away when there is no card. */
 function vibecastMarks(marks, card, x, y) {
-  marks.replaceChildren(...card ? [...card.querySelectorAll('.seen, .length')].map(e => e.cloneNode(true)) : []);
+  marks.replaceChildren(...card ? [...card.querySelectorAll('.seen, .length, .tick, .next')].map(e => e.cloneNode(true)) : []);
   marks.classList.toggle('live', !!card && card.classList.contains('live'));
   if (card) marks.style.transform = `translate(${x}px, ${y}px)`;
 }

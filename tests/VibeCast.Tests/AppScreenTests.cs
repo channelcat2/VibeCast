@@ -274,6 +274,130 @@ public class TwitchScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
     private static string Rows(JsonElement d) => string.Join(',', d.GetProperty("rows").EnumerateArray().Select(r => r.GetString()));
 }
 
+/// <summary>What was watched, how far, and which episode comes next, as each service tells it.</summary>
+public class AppProgressTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
+{
+    // Every card of every row as "Title:mark|label|words", the rows with their count.
+    private const string Cards = """
+        window.cards = () => {
+            const r = [...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.stage'))?.shadowRoot;
+            return [...r?.querySelectorAll('.row') ?? []].filter(w => w.querySelector('.title')).map(w => (w.querySelector('h2')?.dataset.count || '') + '=' + [...w.querySelectorAll('.card')].map(c =>
+                [c.querySelector('.title').textContent, c.matches('.done') && c.querySelector('.tick') ? 'watched' : Math.round(parseFloat(c.querySelector('.seen')?.style.width || 0)), c.querySelector('.next')?.textContent || '', c.querySelector('.state')?.textContent || ''].join('|')).join(','));
+        };
+        """;
+
+    private async Task<SamplePage> Open(string sample, string id, string url, string before, CancellationToken end)
+    {
+        var page = await edge.Open(sample, end);
+        await page.AddScript(Cards + before);
+        await page.AddScript(AppScripts.Of(id, AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go(url);
+        return page;
+    }
+    private static string Series(string id) => $$"""sessionStorage.setItem('vibecast-tv', JSON.stringify({ trail: [{ screen: 'home' }], now: { screen: 'series', arg: { id: {{id}}, title: 'Sample Series' } } }));""";
+    /// <summary>Crunchyroll has a place for each dub, and tells which episode it would go on with.</summary>
+    private const string Heads = """
+        const heads = { E21: [1400, true], E22: [1300, false], E23EN: [700, false] }, real = window.fetch;
+        window.sent = [];
+        window.fetch = async (what, o) => {
+            const u = new URL(what?.url || what, location.href), answer = data => new Response(JSON.stringify({ data }));
+            if (/playheads/.test(u.pathname)) { sent.push(o?.method || 'GET'); return answer(u.searchParams.get('content_ids').split(',').filter(i => heads[i]).map(i => ({ content_id: i, playhead: heads[i][0], fully_watched: heads[i][1], last_modified: '2026-12-01T00:00:00Z' }))); }
+            if (/up_next/.test(u.pathname)) return answer([{ playhead: 700, fully_watched: false, never_watched: !!window.unseen, panel: { id: 'E23EN', type: 'episode', episode_metadata: { series_id: 'S1', season_id: 'B2EN' } } }]);
+            return real(what, o);
+        };
+        """;
+
+    [Fact]
+    public async Task ASeriesOpensAtTheNextEpisode()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("crunchyroll-film", "crunchyroll", "https://www.crunchyroll.com/", Heads + Series("'S1'"), end.Token);
+        await page.Until(d => NetflixScreenTests.IsOpen(d, "series") && d.TryGetProperty("title", out var t) && t.GetString() == "Third", "the series at the episode that comes next");
+        await page.Wait("cards().length === 2");
+        Assert.Equal("[\"=Early|0||\",\"2 of 3 watched=First|watched||Watched,Second|watched||Watched,Third|50|Continue|12 min left\"]", await page.Evaluate("cards().map(r => r.replace(/ \\u00b7 /g, ''))"));
+        Assert.Equal("true", await page.Evaluate("sent.length > 0 && sent.every(m => m === 'GET')"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>A series that was never begun starts at its first episode, without a mark.</summary>
+    [Fact]
+    public async Task ANewSeriesStartsAtItsBeginning()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("crunchyroll-film", "crunchyroll", "https://www.crunchyroll.com/", "window.unseen = true;" + Heads.Replace("E21: [1400, true], E22: [1300, false], E23EN: [700, false]", "") + Series("'S1'"), end.Token);
+        await page.Until(d => NetflixScreenTests.IsOpen(d, "series") && AppScreenTests.Filled(d) == 2, "the series");
+        Assert.Equal("[\"=Early|0||\",\"=First|0||,Second|0||,Third|0||\"]", await page.Evaluate("cards()"));
+        Assert.Equal("\"Early\"", await page.Evaluate("JSON.parse(__vibecastTv.describe()).title"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>Netflix only keeps places. One in the credits is the end, and those can be long.</summary>
+    [Fact]
+    public async Task NetflixCreditsAreTheEnd()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("netflix-film", "netflix", "https://www.netflix.com/browse", """
+            const real = window.fetch, at = { 521: 2350, 522: 1200 };
+            window.fetch = async (what, o) => {
+                const r = await real(what, o), name = typeof o?.body === 'string' && JSON.parse(o.body).operationName;
+                if (!/MiniModal|SeasonEpisodes/.test(name)) return r;
+                const a = await r.json();
+                for (const v of a.data.unifiedEntities || []) if (v.videoId === 50) v.currentEpisode = { videoId: 522, number: 2, title: 'Third', runtimeSec: 2600, bookmark: { position: 1200 }, parentSeason: { videoId: 52 } };
+                for (const e of a.data.videos?.[0]?.episodes?.edges || []) Object.assign(e.node, { runtimeSec: 2600, bookmark: at[e.node.videoId] ? { position: at[e.node.videoId] } : null });
+                return new Response(JSON.stringify(a));
+            };
+            """ + Series("50"), end.Token);
+        await page.Until(d => NetflixScreenTests.IsOpen(d, "series") && d.TryGetProperty("title", out var t) && t.GetString() == "Third", "the series at the episode that comes next");
+        await page.Wait("cards().some(r => r.startsWith('1 of 3 watched=Second|watched||') && r.includes('Third|46|Continue|23 min left') && r.endsWith('Fourth|0||'))");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>What a service's own cards show is on VibeCast's too, however the site draws it.</summary>
+    [Theory, InlineData("hulu", "https://www.hulu.com/hub/home"), InlineData("disney", "https://www.disneyplus.com/home"), InlineData("max", "https://play.hbomax.com/"),
+        InlineData("prime", "https://www.primevideo.com/storefront"), InlineData("appletv", "https://tv.apple.com/us/channel/apple-tv/tvs.sbd.4000")]
+    public async Task TheMarksOfTheSiteAreKept(string id, string home)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open(id, id, home, """
+            new MutationObserver((_, o) => {
+                const a = [...document.querySelectorAll('main a')];
+                if (a.length < 4) return;
+                o.disconnect();
+                a[0].insertAdjacentHTML('beforeend', '<div role="progressbar" aria-valuenow="40" aria-valuemax="100"></div><span>1h 5m left</span>');
+                a[1].insertAdjacentHTML('beforeend', '<div class="card-progress"><div style="width: 100%"><i style="width: 25%"></i></div></div>');
+                a[2].insertAdjacentHTML('beforeend', '<progress value="99" max="100"></progress>');
+            }).observe(document, { childList: true, subtree: true });
+            """, end.Token);
+        await page.Wait("cards().length >= 2");
+        Assert.Matches("\\|40\\|\\|1 h 5 min left.*\\|25\\|\\|.*\\|watched\\|\\|Watched.*\\|0\\|\\|", await page.Evaluate("cards().join()"));
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task YouTubeShowsWhatWasWatched()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("youtube", "youtube", "https://www.youtube.com/", "localStorage['vibecast-places'] = JSON.stringify({ sample00001: [750, 754, 1], sample00002: [100, 201, 1] });", end.Token);
+        await page.Wait("cards()[0]?.startsWith('=Sample One|watched||Watched') && cards()[0].includes('Sample Two|50||2 min left')");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>A past broadcast goes on where the account left it.</summary>
+    [Fact]
+    public async Task TwitchShowsHowFarABroadcastWas()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("twitch", "twitch", "https://www.twitch.tv/", """
+            const real = window.fetch;
+            window.fetch = async (what, o) => { const r = await real(what, o); return /viewingHistory/.test(o?.body) ? new Response((await r.text()).replace('"lengthSeconds"', '"self":{"viewingHistory":{"position":4069}},"lengthSeconds"')) : r; };
+            sessionStorage.setItem('vibecast-tv', JSON.stringify({ trail: [], now: { screen: 'channel', arg: { id: 'sample5', title: 'Sample' } } }));
+            """, end.Token);
+        await page.Wait("cards()[0]?.startsWith('=Sample Broadcast|50||1 h 8 min left')");
+        Assert.Empty(page.Errors);
+    }
+}
+
 /// <summary>The same for what only Netflix does. In a class and an Edge of its own, so that it runs beside the others.</summary>
 public class NetflixScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
 {

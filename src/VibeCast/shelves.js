@@ -19,6 +19,25 @@ function vibecastShelves({ titles, skip, clean = s => s, picture, titleOf, asks 
     }
     return best && { ...best, src: picture ? picture(best.src) : best.src };
   };
+  /** How far the person is with a title, as its card shows it: a bar with a value or a width, or words such as "12 min left". */
+  function marksOf(card) {
+    let share = 0;
+    for (const b of card.querySelectorAll('progress, meter, [role=progressbar], [role=meter], [class*="progress" i], [data-testid*="progress" i]')) {
+      const n = k => parseFloat(b.getAttribute(k)), low = n('aria-valuemin') || 0, high = n('aria-valuemax') || 100;
+      if (b.localName === 'progress' || b.localName === 'meter') share = b.hasAttribute('value') ? b.value / b.max * 100 : 0;
+      else if (n('aria-valuenow') >= 0) share = (n('aria-valuenow') - low) / (high - low) * 100;
+      else for (const e of [b, ...b.querySelectorAll('[style]')]) {
+        const s = e.style, wide = s?.width?.match(/^([\d.]+)%$/)?.[1], drawn = s?.transform?.match(/scaleX\(([\d.]+)\)/)?.[1];
+        if (wide !== undefined || drawn !== undefined) share = drawn !== undefined ? drawn * 100 : +wide;
+        if (share > 0 && share < 100) break;
+      }
+      if (share > 0) break;
+    }
+    if (!(share > 1)) return {};
+    if (share >= 95) return { done: true };
+    const m = [card.innerText, ...[card, ...card.querySelectorAll('[aria-label]')].map(e => e.getAttribute('aria-label'))].join(' ').match(/(?:(\d+)\s*h(?:r|rs|ours?)?\.?,?\s*)?(?:(\d+)\s*m(?:ins?|inutes?)?\.?\s*)(?:left|remaining)/i);
+    return { seen: share, ...m && { left: (+(m[1] || 0) * 60 + +m[2]) * 60 } };
+  }
   const heading = 'h1, h2, h3, h4, h5, [role=heading]';
   /** The box of one title: the largest thing around the link that holds no other title. */
   function cardOf(a, key) {
@@ -72,7 +91,7 @@ function vibecastShelves({ titles, skip, clean = s => s, picture, titleOf, asks 
         const title = clean(words(titleOf?.(c.card, c.a)) || words(named?.innerText) || words(label) || words(c.img.alt) || words(c.a.innerText).split(' · ')[0]);
         if (!title) continue;
         const r = c.card.getBoundingClientRect();
-        items.push({ id: c.key, title, image: c.img.src, wide: c.img.tall ? '' : c.img.src, tall: c.img.tall, url: c.a.href, x: r.left, link: c.a });
+        items.push({ id: c.key, title, image: c.img.src, wide: c.img.tall ? '' : c.img.src, tall: c.img.tall, ...marksOf(c.card), url: c.a.href, x: r.left, link: c.a });
       }
       // One picture alone, or the numbered slides of a banner, is not a row to choose from.
       if (items.length > 1) rows.push({ name: nameOf(shelf, cards.map(c => c.card)), items, y: shelf.getBoundingClientRect().top + scrollY, shelf });
@@ -118,11 +137,14 @@ function vibecastShelves({ titles, skip, clean = s => s, picture, titleOf, asks 
     const take = () => {
       for (const r of read()) {
         const same = known.find(k => k.shelf === r.shelf || (k.name === r.name && k.items[0]?.id === r.items[0]?.id));
+        // Cards show how far somebody is a little later than the rest, and differently after a film.
+        if (same) for (const v of r.items) { const o = same.items.find(o => o.id === v.id); if (o) { for (const k of ['seen', 'left', 'done']) delete o[k]; Object.assign(o, v.done ? { done: true } : v.seen ? { seen: v.seen, left: v.left } : {}); } }
         if (same) { if (r.items.length > same.items.length) same.items = r.items; same.shelf = r.shelf; } else known.push(r);
       }
       return known;
     };
     const now = async () => {
+      if (known?.length) take();
       if (!known) { await (first ??= ready()); if (!known) { known = []; take(); grow(); } }
       return known;
     };
@@ -175,6 +197,7 @@ function vibecastShelfScreen(s) {
     name: s.name, accent: s.accent, sameDocument: true,
     isHome,
     menu: [],
+    renews: true,
     logo: s.logo,
     signedIn: () => !gaveUp && (s.signedIn?.() ?? true),
     account: { who: s.who || (async () => ({})), menu: s.account || [] },

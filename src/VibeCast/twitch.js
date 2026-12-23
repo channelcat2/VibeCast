@@ -58,8 +58,8 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
     const all = (await ask('query($query: String!) { searchCategories(query: $query, first: 30) { edges { node { name viewersCount boxArtURL(width: 600, height: 800) } } } }', { query })).searchCategories?.edges || [];
     return { items: all.map(e => e.node).filter(g => g?.viewersCount).sort((a, b) => b.viewersCount - a.viewersCount).map(category) };
   }
-  const videos = login => page('query($login: String!, $after: Cursor) { user(login: $login) { videos(first: 30, after: $after, sort: TIME) { edges { cursor node { id title lengthSeconds publishedAt previewThumbnailURL(width: 640, height: 360) game { name } } } } } }', d => d.user?.videos, v => v && ({
-    id: v.id, title: v.title, about: [v.game?.name, new Date(v.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })].filter(Boolean).join(' · '), image: v.previewThumbnailURL, length: clock(v.lengthSeconds), url: '/videos/' + v.id,
+  const videos = login => page('query($login: String!, $after: Cursor) { user(login: $login) { videos(first: 30, after: $after, sort: TIME) { edges { cursor node { id title lengthSeconds publishedAt previewThumbnailURL(width: 640, height: 360) game { name } self { viewingHistory { position } } } } } } }', d => d.user?.videos, v => v && ({
+    id: v.id, title: v.title, about: [v.game?.name, new Date(v.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })].filter(Boolean).join(' · '), image: v.previewThumbnailURL, length: clock(v.lengthSeconds), ...vibecastProgress(v.self?.viewingHistory?.position, v.lengthSeconds), url: '/videos/' + v.id,
   }), { login });
 
   const login = () => location.pathname.split('/')[1];
@@ -140,6 +140,7 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
   vibecastScreen({
     name: 'Twitch', accent: '#9146FF', sameDocument: true,
     isHome: path => path === '/',
+    renews: true,
     stays: true,
     isFilm: path => /^\/(videos\/\d+|[^/]+)(\/home)?\/?$/.test(path) && !/^\/(directory|search|settings|subscriptions|drops|wallet|inventory|login|signup|logout|following|friends|messages|prime|turbo|store|jobs|downloads|privacy|products|bits|p|u|popout|moderator)(\/|$)/i.test(path),
     blocked: () => !!document.querySelector('[data-a-target*="content-classification-gate"], [data-a-target*="mature-accept"]'), // It asks first whether to show this.

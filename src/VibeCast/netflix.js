@@ -164,7 +164,14 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
 
   const minutes = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
   const badge = { VIDEO_DOLBY_VISION: 'Dolby Vision', AUDIO_DOLBY_ATMOS: 'Atmos' };
-  const progress = (b, long) => { const p = b?.position > 0 && long ? b.position / long * 100 : 0; return p > 1 && p < 97 ? p : 0; };
+  /**
+   * Netflix keeps where somebody stopped, not whether that was the end, and goes on to the next episode as the credits begin. Those take
+   * longer in some series, which counts once a later episode was begun.
+   */
+  function progress(b, long, later = false) {
+    const left = long - b?.position, credits = Math.min(later ? 270 : 150, long * .35);
+    return vibecastProgress(b?.position, long, b?.position > 0 && (left <= credits || left <= long * .08));
+  }
   async function films(list, going = false) {
     const ids = [...new Set(list.map(v => v.id))];
     const soft = p => p.catch(e => { console.warn('VibeCast', e); return []; });
@@ -182,7 +189,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
         id: String(id), title, words: text, image: a.boxartHighRes?.url || a.boxart?.url || b.boxart?.url, wide,
         about: [a.latestYear || b.latestYear, show ? b.numSeasonsLabel : long && minutes(long), (a.contentAdvisory || b.contentAdvisory)?.certificationValue, ...(a.playbackBadges || b.playbackBadges || []).map(x => badge[x]).filter(Boolean)].filter(Boolean).join(' · '),
         at: (show ? now : a.bookmark ? a : b)?.bookmark?.position, long: show ? now?.runtimeSec || now?.displayRuntimeSec : long, now: show && now?.number ? which(now.parentSeason?.number, now.number, now.title) : '',
-        seen: show ? going && progress(now?.bookmark, now?.runtimeSec || now?.displayRuntimeSec) : progress(a.bookmark || b.bookmark, long),
+        ...show ? going ? progress(now?.bookmark, now?.runtimeSec || now?.displayRuntimeSec) : {} : progress(a.bookmark || b.bookmark, long), current: show && now ? { ...b.currentEpisode, ...a.currentEpisode, parentSeason: { ...b.currentEpisode?.parentSeason, ...a.currentEpisode?.parentSeason } } : null,
         // What was begun goes on at once. Other series show their episodes first.
         ...(show && !going ? { enter: 'series', arg: { id, title, words: text, wide, begun: !!now?.bookmark?.position } } : { url: '/watch/' + id }),
       };
@@ -194,10 +201,22 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   };
   const seasonsOf = async id => ((await ask('PreviewModalEpisodeSelector', { showId: id, seasonCount: 60 })).videos?.[0]?.seasons?.edges || []).map(e => e.node);
   const episodesOf = async id => ((await ask('PreviewModalEpisodeSelectorSeasonEpisodes', { enableEntityCapabilityStates: false, provideCanonicalEntityView: true, includeEntitlementLock: true, seasonId: id, count: 100, opaqueImageFormat: 'WEBP', artworkContext: {} })).videos?.[0]?.episodes?.edges || []).map(e => e.node);
-  const episode = o => ({
+  const begun = b => b?.position > 60;
+  const episode = (o, i, all) => ({
     id: String(o.videoId), title: o.title, words: o.contextualSynopsis?.text || '', about: `Episode ${o.number}`, image: o.artwork?.url, wide: o.artwork?.url,
-    length: o.runtimeSec ? minutes(o.runtimeSec) : '', seen: progress(o.bookmark, o.runtimeSec), url: '/watch/' + o.videoId,
+    length: o.runtimeSec ? minutes(o.runtimeSec) : '', ...progress(o.bookmark, o.runtimeSec, all.slice(i + 1).some(e => begun(e.bookmark))), url: '/watch/' + o.videoId,
   });
+  /** Where the episode that Netflix would go on with is among the rows of its series, or null when that was never begun. */
+  async function nextOf(id, seasons) {
+    const [all, now] = await Promise.all([seasons, films([{ id: +id }]).then(f => f[0]?.current)]), mine = now?.parentSeason?.videoId;
+    if (!now?.videoId) return null;
+    const known = all.findIndex(s => s.videoId === mine), order = known >= 0 ? [known] : all.map((s, i) => i).slice(0, 12);
+    for (const i of order) {
+      const at = (await episodesOf(all[i].videoId)).findIndex(e => e.videoId === now.videoId);
+      if (at >= 0) return i || at || now.bookmark?.position > 0 ? { key: `#${i + 1}`, id: String(now.videoId) } : null;
+    }
+    return null;
+  }
 
   // ---- Over a playing film ----
 
@@ -392,7 +411,8 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
         ['logout', 'Log out', 'M14 4H5v16h9M10 12h11M17 8l4 4l-4 4', '/SignOut'],
       ],
     },
-    rows(screen, arg, { add, addBanner }) {
+    renews: true,
+    rows(screen, arg, { add, addBanner, startAt }) {
       if (screen === 'home') { addBanner(banner); browse('/browse', add); }
       if (screen === 'list') browse('/browse/my-list', add, false);
       if (screen === 'shows') browse('/browse/genre/83', add);
@@ -402,11 +422,11 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
         found.catch(() => {});
         for (let i = 0; i < 8; i++) add(`Results ${i + 1}`, async () => { const s = (await found)[i]; return s ? { name: s.name || 'Results', items: await films(s.list) } : { items: [] }; });
       }
+      const seasons = screen === 'series' && seasonsOf(arg.id);
+      if (seasons) { seasons.catch(() => {}); startAt(() => nextOf(arg.id, seasons)); }
       if (screen === 'series' || screen === 'film') add('Watch', () => ({ items: [{ id: 'go', title: arg.begun ? 'Continue' : 'Play', about: arg.begun ? 'Resume where you left off' : 'Play from the beginning', image: arg.wide, wide: arg.wide, url: '/watch/' + arg.id }] }));
       if (screen === 'series') {
-        const seasons = seasonsOf(arg.id);
-        seasons.catch(() => {});
-        for (let i = 0; i < 40; i++) add(`#${i + 1}`, async () => { const s = (await seasons)[i]; return s ? { name: s.title, items: (await episodesOf(s.videoId)).map(episode) } : { items: [] }; });
+        for (let i = 0; i < 40; i++) add(`#${i + 1}`, async () => { const s = (await seasons)[i]; return s ? { name: s.title, counted: true, items: (await episodesOf(s.videoId)).map(episode) } : { items: [] }; });
       }
     },
     // Netflix's own router opens the player in the same page, as its own tiles do. Back then returns to this screen as it was, at once.
