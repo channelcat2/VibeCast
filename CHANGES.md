@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Party: in a retro game, players, controllers and streaming or netplay are behind Game in the party popup
 
 ## 0.1.135
 - Party: a small card at your own character replaces the reaction wheel, with emojis, ready messages and typing
