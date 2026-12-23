@@ -3,9 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Plex: moving along the tabs at the top opens their pages by itself, without OK. The mouse wheel over them works too, and so do LT and RT on a controller
+- Plex: moving along the tabs at the top opens their pages by itself, without OK
+- Plex: the mouse wheel over the tabs changes pages too, and so do LT and RT on a controller
 - Plex: libraries show twice as many posters, with the picture, ratings and description of the selected title at the right
-- Plex: Settings, Party and profiles are in the menu now, which opens with the ☰ button or the Menu button. An invitation still shows at the top until you answer it
+- Plex: Settings, Party and profiles are in the menu now, behind the ☰ button. An invitation still shows at the top
 - Plex: each tab stays where you left it when you go to another
 
 ## 0.1.141
