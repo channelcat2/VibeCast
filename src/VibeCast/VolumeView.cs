@@ -13,7 +13,7 @@ namespace VibeCast;
 /// </summary>
 public sealed class VolumeView
 {
-    private const double Wide = 372, Narrow = 318, High = 56, Bar = 186, Thick = 6, Top = 34, Room = 10, Quietest = -80, Loudest = 11;
+    private const double Wide = 372, Narrow = 318, High = 56, Bar = 186, Thick = 6, Top = 34, UnderBar = 108, Room = 10, Quietest = -80, Loudest = 11;
     private const string Speaker = "M4 9.5V14.5H8L13 19V5L8 9.5Z", Near = "M16.3 9.2A4.1 4.1 0 0 1 16.3 14.8", Far = "M19 6.5A8 8 0 0 1 19 17.5", Cross = "M16.5 9.5L21 14.5M21 9.5L16.5 14.5";
     private const int StaysMs = 1300;
 
@@ -167,7 +167,8 @@ public sealed class VolumeView
         if (!IsOpen) return;
         var (s, view) = (_window.UiScale, _window.ViewSize);
         var (w, h) = ((Wide + 2 * Room) * s, (High + 2 * Room) * s);
-        var at = _window.PointAt((view.Width - w) / 2, (Top - Room) * s);
+        // The home page and Plex have their tabs and buttons at the top, which it must not hide.
+        var at = _window.PointAt((view.Width - w) / 2, ((_window.PadPlace == PadHints.Place.Page ? UnderBar : Top) - Room) * s);
         // Below whatever else is at the top just now, such as the card of a party.
         foreach (var other in _window.AtTop)
             if (other.IsVisible && other.Left < at.X + w && other.Left + other.Width > at.X && other.Top < at.Y + h && other.Top + other.Height > at.Y) at.Y = other.Top + other.Height;
