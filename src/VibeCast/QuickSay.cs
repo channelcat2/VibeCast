@@ -51,7 +51,7 @@ public sealed class QuickSay
     /// <summary>Somebody writes on a real keyboard, so Space is a space.</summary>
     internal bool Writing => IsOpen && _text.Length > 0;
     /// <summary>When it was last open.</summary>
-    internal long Used => IsOpen ? long.MaxValue : _closed;
+    internal long Used => IsOpen ? Environment.TickCount64 : _closed;
     internal Window Window => _overlay;
 
     internal QuickSay(MainWindow window, Together together)

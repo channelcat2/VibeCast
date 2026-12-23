@@ -182,7 +182,7 @@ internal sealed class PartyTab
     {
         var now = Environment.TickCount64;
         // A browser and a game get the mouse themselves, so where it is has to be asked.
-        if (Pointer.Place is var at && at != _mouse) { if (_window.HasPointer(at)) _moved = now; _mouse = at; }
+        if (Pointer.Place is var at && at != _mouse) { if (_window.HasPointer(at)) { _moved = now; Pointer.Moved(); } _mouse = at; } // A page that still loads doesn't say it either.
         _together.Touchable(now - _moved < StayMs && InHand.With == Hand.Mouse);
         if (now - Math.Max(_moved, _window.LastInput) > StayMs || !_window.WantsPartyTab) { Hide(); return; }
         Fill();

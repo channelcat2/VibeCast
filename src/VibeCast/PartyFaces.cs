@@ -241,7 +241,7 @@ public sealed class PartyFaces
     }
 
     /// <summary>The buttons of a film lie where they sit, and those of the apps too, which come with any button.</summary>
-    private bool Covered => _window.Playback.Active ? _window.Playback.Controls : _window.Web.Active && Environment.TickCount64 - Math.Max(_window.Together.Tab.Moved, _window.LastInput <= _window.Together.Quick.Used + 50 ? 0 : _window.LastInput) < 4000;
+    private bool Covered => _window.Playback.Active ? _window.Playback.Controls : _window.Web.Active && Environment.TickCount64 - Math.Max(_window.Together.Tab.Moved, _window.LastInput - _window.Together.Quick.Used <= 50 ? 0 : _window.LastInput) < 4000;
 
     private void Look()
     {
@@ -314,6 +314,6 @@ public sealed class PartyFaces
         _stage?.Close();
     }
 
-    internal string Describe() => $"faces{(_right ? " right" : "")} open={IsOpen} {string.Join(", ", _seats.Select(s => s.Who.Name + (s.Bubble is null ? "" : " says")))} flying={_flying.Children.Count} cover={_overlay.IsVisible}{(_stage is { IsOpen: true } g ? $" stage {g.Pictures} pictures, {g.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, g.Pictures):0.00} ms each" : "")}{(PartyStage.Broken ? " stage broken" : "")}";
+    internal string Describe() => $"faces{(_right ? " right" : "")} open={IsOpen} {string.Join(", ", _seats.Select(s => s.Who.Name + (s.Bubble is null ? "" : " says")))} flying={_flying.Children.Count} cover={_overlay.IsVisible}{(_stage is { IsOpen: true } g ? $" stage {g.Pictures} pictures, {(_stage.Down ? "down" : _stage.Above ? "above" : "seated")}, {g.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, g.Pictures):0.00} ms each" : "")}{(PartyStage.Broken ? " stage broken" : "")}";
     internal PartyStage? Stage => _stage;
 }
