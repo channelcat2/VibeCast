@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.135
 - Party: a small card at your own character replaces the reaction wheel, with emojis, ready messages and typing
 - Party: open it by holding Back, with the left stick, F2, or the emoji at the right edge, and with both sticks in games
 - Party: VibeCast says so when a reaction or a message can't be sent
