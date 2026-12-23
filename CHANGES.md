@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.152
 - Control receivers by Denon, Marantz, Yamaha (MusicCast), Onkyo, Integra and Pioneer: volume, mute, power, input and sound mode
 - Your receiver is found on your network. Go to Settings > Devices > Receivers > Add receiver
 - These brands aren't tried on real receivers yet. Choose Report how it works to tell us
