@@ -336,7 +336,7 @@ internal static class Dev
                     case "helperon": w.Remotes.Helper.Pretend(true, arg == "restart"); break; // Only how it looks.
                     case "nearby": w.Remotes.PretendNearby(arg); break;
                     case "section": w.ShowSettings(arg); await Task.Delay(500); break;
-                    case "volume": Out($"{w.VolumeView.Describe()}, status {w.Receivers.Status}, db {w.Receivers.Volume.Db}"); break;
+                    case "volume": Out($"{w.VolumeView.Describe()}, status {w.Receivers.Status}, level {w.Receivers.Volume.Level}, input {w.Receivers.Volume.Input}, sound {w.Receivers.Volume.Sound}"); break;
                     case "volkey": w.VolumeKeys.OnMessage(0x312, Convert.ToInt32(arg, 16), 0); await Task.Delay(100); break; // volkey:5601 is up, 5602 down, 5603 mute.
                     case "volfilm":
                         // volfilm:name,3000,5601@300,5603@900 presses those keys after so many milliseconds, keeps every picture of the volume and tells how evenly they came.

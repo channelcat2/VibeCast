@@ -7,6 +7,7 @@
     <Compile Include="..\..\src\VibeCast.RemoteHelper\Packets.cs" LinkBase="RemoteHelper" />
     <Compile Include="..\..\src\VibeCast.RemoteHelper\Keep.cs" LinkBase="RemoteHelper" />
     <Compile Include="..\..\src\VibeCast.Sdk\Filters.cs" LinkBase="Sdk" />
+    <Compile Include="..\..\tools\DemoReceivers\FakeReceivers.cs" LinkBase="Receivers" />
     <PackageReference Include="Acornima" Version="1.9.5" />
     <None Include="Pages\*" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
