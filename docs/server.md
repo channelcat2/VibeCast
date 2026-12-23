@@ -52,7 +52,7 @@ The server also keeps the boxes, cartridge labels and disc prints of its games. 
 - Copying a game to the server sends its box and label along by itself, right after the game.
 - Games that were there before get theirs bit by bit, while a PC that may add games is on and nothing plays. **Boxes and labels on the server**, on the page **Games from the VibeCast server**, says how many are there.
 - They lie in the folder `data/art` and take 20 GB at most.
-- This needs version VERSIONAPP of the server and version VERSIONRETRO of Retro games. With an older one, each PC gets its pictures from the internet as before.
+- This needs version 0.1.114 of the server and version 1.34.0 of Retro games. With an older one, each PC gets its pictures from the internet as before.
 
 ### Manage games
 
