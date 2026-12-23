@@ -81,7 +81,7 @@ When one of them is missing, the game says so. Otherwise the game opens by itsel
 - **Keyboard and mouse** go to the Mac. Alt is its Option key. Hold Esc for the menu of VibeCast.
 - **Controller**: the sticks move the mouse, the left one quickly and the right one slowly, and B, the lower button, or the right trigger clicks. Y holds the mouse button until you press it again, for the menus of the Mac. A is the space bar, X is Tab, Start is Return, Back is Esc, and the cross is the arrow keys.
 - **Remote**: the arrows move the mouse and OK clicks. Play/Pause holds the mouse button until you press it again. **Remote arrows**, in the settings of a game, makes them the arrow keys instead.
-- **Type text**, in the menu, sends words to the Mac without a keyboard, and **Quit Mac program** ends the program that runs.
+- **Type text**, in the menu, sends words to the Mac without a keyboard. When you leave a game, VibeCast quits it on the Mac too, so that it can write down what you reached.
 - **CPU speed**, in the settings of a game, makes it faster than it was.
 
 Most early games for the Mac were shareware and never came in a box. The best known of them have a cover that was made for VibeCast from the game's own screens, and says so at the bottom. To use another one, put a picture with the same name beside the game.
