@@ -54,7 +54,7 @@ internal sealed class FollowScreen : Screen
         if (host is not null) _face.Child = Faces.Of(host, 64);
         _who.Text = on is not null ? $"{name}'s party is {(on.App == PartyItem.Game ? "playing" : "watching")}" : sees is null ? $"Following {name}" : sees.App == Browsing.Home ? $"{name} is on the home page" : $"{name} is browsing {sees.Name ?? "an app"}";
         _title.Text = on?.Title ?? sees?.Title ?? (sees is null ? $"Waiting for {name}" : sees.Name ?? "Another app");
-        _detail.Text = on is not null ? "" : sees is null ? "What they select appears here." : sees.Title is null ? "What's selected on this page can't be shown here." : sees.Detail ?? "";
+        _detail.Text = on is not null ? "" : sees is null ? "What they select appears here." : sees.Title is null ? "There is nothing to show from this page yet." : sees.Detail ?? "";
         _detail.Visibility = _detail.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Draw(on is not null ? new(on.App) { Item = on.Key, Picture = on.Picture, Title = on.Title } : sees);
     }
