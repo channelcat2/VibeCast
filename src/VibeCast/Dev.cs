@@ -171,7 +171,8 @@ internal static class Dev
                         var over = w.PointAt(spot[0] * w.ViewSize.Width, spot[1] * w.ViewSize.Height);
                         var dpiHere = VisualTreeHelper.GetDpi(w).DpiScaleX;
                         var small = w.Together.Corner.Frame;
-                        var root = (UIElement)(w.Escape.Window.IsVisible ? w.Escape.Window.Content : small.IsVisible && new Rect(small.Left, small.Top, small.Width, small.Height).Contains(over) ? small.Content : w.Playback.Overlays.FirstOrDefault(o => new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? w.Content);
+                        var mine = new Window[] { w.Together.Tab.Window, w.Together.Card.Window, w.Together.Note.Window, w.Together.Panel.Window };
+                        var root = (UIElement)(mine.FirstOrDefault(o => o.IsVisible && !w.Escape.Window.IsVisible && new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? (w.Escape.Window.IsVisible ? w.Escape.Window.Content : small.IsVisible && new Rect(small.Left, small.Top, small.Width, small.Height).Contains(over) ? small.Content : w.Playback.Overlays.FirstOrDefault(o => new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? w.Content));
                         var on = root.InputHitTest(root.PointFromScreen(new Point(over.X * dpiHere, over.Y * dpiHere)));
                         Out($"capture {arg} -> {on?.GetType().Name} {on?.CaptureMouse()}");
                         break;
@@ -572,7 +573,7 @@ internal static class Dev
         var dip = w.PointAt(double.Parse(a[1]) * w.ViewSize.Width, double.Parse(a[2]) * w.ViewSize.Height);
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         var p = new Pixel { X = (int)(dip.X * dpi), Y = (int)(dip.Y * dpi) };
-        var h = w.Playback.Overlays.Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(new Window[] { w.Together.Corner.Frame, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Append(w).Select(o => new WindowInteropHelper(o).Handle)
+        var h = w.Playback.Overlays.Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(new Window[] { w.Together.Corner.Frame, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Note.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Append(w).Select(o => new WindowInteropHelper(o).Handle)
             .First(o => GetWindowRect(o, out var r) && p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B);
         // Skips disabled and transparent children, as Windows does when it routes real clicks.
         for (var c = p; ; c = p)

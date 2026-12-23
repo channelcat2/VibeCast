@@ -1709,7 +1709,7 @@ public sealed class MainWindow : Window, IShell
             Open(new PartyScreen(this));
             return;
         }
-        if (Together.Party is not null) { Together.OpenPanel(); return; }
+        if (Together.There) { Together.OpenPanel(); return; }
         if (!_escape.IsOpen) OpenEscape();
         _escape.Into("Party");
     }
@@ -2284,7 +2284,7 @@ public sealed class MainWindow : Window, IShell
         _lastPad = pad;
         InHand.Take(Hand.Controller, pad.Style);
         if (Reacts(b)) return;
-        if (b == PadButton.View && PadPlugin is not null && !InGame && Together.Party is not null && !_escape.IsOpen) { _lastInput = Environment.TickCount64; Together.Press(); return; } // The pages of a plugin have no use for it.
+        if (b == PadButton.View && PadPlugin is not null && !InGame && Together.There && !_escape.IsOpen) { _lastInput = Environment.TickCount64; Together.Press(); return; } // The pages of a plugin have no use for it.
         if (PadPlugin is null && Page is { Busy: true } && KeyPage is not null) return; // It is in the middle of something and has not said what controllers are to it.
         Pad(this, () =>
         {

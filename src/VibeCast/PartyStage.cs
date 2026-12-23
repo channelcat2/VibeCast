@@ -20,6 +20,8 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>What somebody writes goes this far up while the buttons of a film are there.</summary>
     private const double Room = 330;
     private const float Turn = -0.36f;
+    private const string Wave = "\U0001F44B";
+    private const double ByeFor = 1.5;
     private const int Calm = 30, Lively = 60; // Pictures each second.
 
     /// <summary>The buttons of a film are there, so they go down out of the way until those are gone.</summary>
@@ -33,6 +35,15 @@ internal sealed unsafe class PartyStage : IDisposable
         public int Column;
         public double X, Up, Speed; // Up is 1 when it sits in its place, and 0 below the edge.
         public bool Leaves, Placed;
+        /// <summary>It waves before it goes, once it is up. How much of that is left, in seconds.</summary>
+        public bool Bye;
+        public double Goes;
+        /// <summary>It has only just come, so it jumps up and waves.</summary>
+        public bool Hello;
+        /// <summary>From 0 to 1, how far it slid down in its chair, asleep.</summary>
+        public double Sunk;
+        /// <summary>From 0 to 1, how far it is turned to whoever sits in front of the screen.</summary>
+        public double Faces;
     }
 
     private readonly object _lock = new();
@@ -60,18 +71,23 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>The middle of somebody's head, from the lower left corner of a page of 1920 by 1080: to the right, and up.</summary>
     public Point? HeadOf(string id)
     {
-        lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves) is { } a ? new(Left(a.Column) + Each / 2, Tall * 0.62 - Below + Raised) : null;
+        lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves && !a.Bye) is { } a ? new(Left(a.Column) + Each / 2, Tall * 0.62 - Below + Raised) : null;
     }
 
     /// <summary>Where the highest of them ends.</summary>
     public double Top => Raised + Tall - Below;
 
-    /// <summary>These are in the party now. Whoever is new comes up from below, and whoever left goes down again.</summary>
+    /// <summary>These are in the party now. Whoever is new comes up from below, and whoever left waves if they are awake, and goes down again.</summary>
     public void Seat(IReadOnlyList<Person> people, Func<string, AvatarAct> act)
     {
         lock (_lock)
         {
-            foreach (var a in _actors) if (people.All(p => p.Id != a.Who.Id)) a.Leaves = true;
+            var room = PartyFaces.Most - people.Count;
+            foreach (var a in _actors.Where(a => !a.Leaves && people.All(p => p.Id != a.Who.Id)))
+            {
+                if (--room < 0 || a.Is.Act == AvatarAct.Away) a.Leaves = true;
+                else if (!a.Bye) (a.Bye, a.Goes) = (true, 0);
+            }
             for (var i = 0; i < people.Count; i++)
             {
                 var p = people[i];
@@ -83,17 +99,32 @@ internal sealed unsafe class PartyStage : IDisposable
                     if (before is not null) _actors.Remove(before);
                     _actors.Add(a = new() { Who = p, Is = new(id, p.Colour) { Screen = new(0.75f, 0.5f) }, Up = before?.Up ?? 0 });
                 }
-                (a.Who, a.Leaves, a.Column, a.Is.Act) = (p, false, i, act(p.Id));
-                if (!a.Placed) (a.X, a.Placed) = (Left(a.Column), true);
+                (a.Who, a.Leaves, a.Bye, a.Is.Act) = (p, false, false, act(p.Id));
             }
+            // Whoever still waves keeps their place among the others, who only then close the gap.
+            var row = people.Select(p => _actors.Find(a => a.Who.Id == p.Id)!).ToList();
+            foreach (var a in _actors.Where(a => a.Bye && !a.Leaves).OrderBy(a => a.Column)) row.Insert(Math.Min(a.Column, row.Count), a);
+            Row(row);
         }
     }
+
+    private static void Row(List<Actor> row)
+    {
+        for (var i = 0; i < row.Count; i++)
+        {
+            row[i].Column = i;
+            if (!row[i].Placed) (row[i].X, row[i].Placed) = (Left(i), true);
+        }
+    }
+
+    /// <summary>Somebody has only just joined.</summary>
+    public void Greet(string id) { lock (_lock) if (_actors.Find(a => a.Who.Id == id) is { } a) a.Hello = true; }
 
     /// <summary>All go down, and the window goes when nobody is seen any more.</summary>
     public void Leave() { lock (_lock) foreach (var a in _actors) a.Leaves = true; }
 
     public void Tell(string id, Action<Avatar> what) { lock (_lock) if (_actors.Find(a => a.Who.Id == id) is { } a) what(a.Is); }
-    public void Tell(Func<string, AvatarAct> act) { lock (_lock) foreach (var a in _actors) a.Is.Act = act(a.Who.Id); }
+    public void Tell(Func<string, AvatarAct> act) { lock (_lock) foreach (var a in _actors) if (!a.Bye) a.Is.Act = act(a.Who.Id); }
 
     // ---- Its window ----
 
@@ -191,7 +222,7 @@ internal sealed unsafe class PartyStage : IDisposable
                     any = _actors.Count > 0;
                     shots.Clear();
                     foreach (var a in _actors)
-                        shots.Add(new(a.Is, (int)Math.Round(a.X * _scale), (int)Math.Round((High - Tall + Below + (1 - a.Up) * Tall) * _scale), (int)(Each * _scale), (int)(Tall * _scale), AvatarFrame.Whole, Turn, 0.45f));
+                        shots.Add(new(a.Is, (int)Math.Round(a.X * _scale), (int)Math.Round((High - Tall + Below + (1 - a.Up) * Tall) * _scale), (int)(Each * _scale), (int)(Tall * _scale), AvatarFrame.Whole, Turn * (float)(1 - a.Faces), 0.45f));
                     if (!painter.Draw(shots, _width, _height, now / (double)Stopwatch.Frequency))
                         foreach (var a in _actors) if (!AvatarPainter.Made(a.Is)) a.Up = a.Speed = 0; // It comes up when it is made.
                 }
@@ -231,10 +262,19 @@ internal sealed unsafe class PartyStage : IDisposable
         for (var i = _actors.Count - 1; i >= 0; i--)
         {
             var a = _actors[i];
+            if (a.Hello && AvatarPainter.Made(a.Is)) { a.Hello = false; if (a.Up < 0.5) a.Speed = 7; a.Is.Feel(Wave); }
+            if (a.Bye && !a.Leaves && a.Up > 0.8)
+            {
+                if (a.Goes == 0) { a.Goes = ByeFor + 0.18 * _actors.Count(o => o != a && o.Goes > 0); a.Is.Act = AvatarAct.Idle; a.Is.Feel(Wave); }
+                if ((a.Goes -= gone) <= 0) { (a.Leaves, a.Goes) = (true, 0); Row([.. _actors.Where(o => !o.Leaves).OrderBy(o => o.Column)]); }
+            }
+            var sunk = !a.Leaves && a.Is.Act == AvatarAct.Away ? 1 : 0;
+            a.Sunk = sunk + (a.Sunk - sunk) * Math.Exp(-(sunk == 1 ? 1.1 : 6) * gone);
+            a.Faces = (a.Is.Waves ? 1 : 0) + (a.Faces - (a.Is.Waves ? 1 : 0)) * Math.Exp(-9 * gone);
             for (var left = gone; left > 0; left -= 0.008)
             {
                 var dt = Math.Min(left, 0.008);
-                a.Speed += (((a.Leaves || Lifted ? -0.1 : 1) - a.Up) * 130 - a.Speed * 17) * dt;
+                a.Speed += (((a.Leaves || Lifted ? -0.1 : 1 - 0.13 * a.Sunk) - a.Up) * 130 - a.Speed * 17) * dt;
                 a.Up += a.Speed * dt;
             }
             var to = Left(a.Column);

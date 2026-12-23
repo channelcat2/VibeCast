@@ -549,7 +549,19 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
         pad.Set(start);
         window.Open(page = new WriteScreen(title, status, pad));
     }
-    public void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null) { window.Trying.Close(); window.Escape.Open(null, closed ?? (() => { }), items, title, card); }
+    public void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null)
+    {
+        window.Trying.Close();
+        var game = window.InGame;
+        window.Escape.Open(null, closed ?? (() => { }), () => game ? WithParty([.. items()]) : items(), title, card);
+    }
+
+    /// <summary>The menu of a running game, which begins with the way back to it, has the party in the same place as every other menu.</summary>
+    private List<MenuItem> WithParty(List<MenuItem> lines)
+    {
+        if (lines is [{ Label: "Resume" }, ..] && lines.All(l => l.Label != "Party")) lines.InsertRange(1, window.Together.Items());
+        return lines;
+    }
     public void TryFilters(FilterSteps steps, Action? closed = null) => window.TryFilters(steps, closed);
     public void PlacePeople(IReadOnlyDictionary<string, Point>? places) => window.Together.Places = places;
     public bool ButtonsTaken => window.Together.Wheel.Takes || window.Together.Panel.Takes || window.Together.Steers;

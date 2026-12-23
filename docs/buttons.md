@@ -23,7 +23,7 @@ VibeCast names the buttons of what you used last. Pick up a controller and the h
 | Tab, Shift+Tab | Right and Left | Down to the buttons, and back up |
 | Ctrl+F | Search | |
 | F2 | In a party: [send an emoji](server.md#reactions) | The same |
-| F3 | Opens the [party panel](server.md#the-party-panel). Without a party, opens its page | The same in a party |
+| F3 | Opens the [party panel](server.md#the-party-panel). Without a party, invite people there | The same in a party |
 | F11, Alt+Enter | Full screen or a window | The same |
 | Ctrl+0, Alt+Home | Home page | The same |
 | Ctrl+1 to Ctrl+9 | Plex and the other apps | The same |
@@ -59,7 +59,7 @@ Controllers of Xbox, PlayStation, Switch and most others work by cable or Blueto
 | Left one (X, □) | Deletes while typing | Pause |
 | Shoulders | One screen | 1 minute |
 | Triggers | | 5 minutes |
-| View, Share, − | Opens the [party panel](server.md#the-party-panel). Without a party, opens its page | The same in a party. In a game, a controller needs both sticks first |
+| View, Share, − | Opens the [party panel](server.md#the-party-panel). Without a party, invite people there | The same in a party. In a game, a controller needs both sticks first |
 | Start, Menu, Options, + | The menu with all apps. Enter while typing | The same |
 | The logo: Xbox, PS or Home | The home page. On the home page, out of the settings and up to the apps | The same. The film keeps its place |
 

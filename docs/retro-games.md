@@ -121,21 +121,21 @@ Your games are in a 3D room at first, and **Theme**, at the top of the list, bri
 
 Press up from the top shelf to get around faster. A bar comes down with what you played lately, your favourites and all consoles, each with a detailed picture of it, and below them the letters of the console you chose. The shelf goes along with you. A console you go to begins at its middle letter, such as M, so that A and Z are equally near. Down or OK stays there, and Back returns to the game you came from.
 
-The room has ten themes. At first it is **Through the years**, a room from the time of each console. The others are places of their own, each with its own desk, television, seat and shelf.
+The room has ten themes. At first it is **Through the years**, a room from the time of each console. The others are places of their own, each with its own desk, television, seat and shelf. The shelves stand still while you go along them, or turn on their place while everything around them stays where it is.
 
 Press the right trigger (R2) on a controller, Fast forward on a remote or Tab on a keyboard, or click **Theme**, to see pictures of all themes at once. Left and Right move through them, and the room changes behind the pictures as you go. OK selects a theme, and Back cancels. **List view** comes first, before the rooms, and shows your games as covers in rows. While it is selected, the list is already seen behind the pictures. The same button works in the list. A remote without that button finds **Theme** in the menu of a game.
 
 ![Choosing a theme for the game room](pictures/room-themes.webp)
 
-- **Sunset drive**: a deck above a neon road, under a sun that never goes down. The television sits on the back of a car, and the games stand in one long line that you flip through.
+- **Sunset drive**: a deck above a neon road, under a sun that never goes down. The television sits on the back of a car, and the games stand on boards of dark glass and light.
 - **Midnight arcade**: rows of cabinets that play their own games, below a mirror ball. The games are in a claw machine, and its claw follows you.
-- **Orbit**: a space station with a ringed planet outside. The shelf is a round tower that turns to the game you want.
-- **Under the sea**: a sunken temple with jellyfish and shoals of fish. The television is a diving helmet, and rope shelves sway in the water.
-- **Neon rain**: a room high above a city on a rainy night. The games are in vending machines that stand around you.
-- **Inside the machine**: on a circuit board, between chips and turning fans. The shelves roll over like a drum when you go up and down.
-- **Dragon's keep**: a castle hall by torchlight, and something large flies outside. You sit on a throne, in front of a library that curves around you.
-- **Pixel land**: a sunny land of blocks, coins and small creatures. The shelves are islands that float.
-- **Haunted night**: a graveyard in the fog, with ghosts and an old house. The television is a gravestone, and the games float in open coffins.
+- **Orbit**: a space station with a ringed planet outside. The shelf is a round tower that turns on its place to the game you want.
+- **Under the sea**: a sunken temple with jellyfish and shoals of fish. The television is a diving helmet, and the shelves hang on ropes.
+- **Neon rain**: a room high above a city on a rainy night. The games are in a tower of vending machines that turns on its place.
+- **Inside the machine**: on a circuit board, between chips and turning fans. The games stand in rows of sockets with gold contacts.
+- **Dragon's keep**: a castle hall by torchlight, and something large flies outside. You sit on a throne, in front of a long library.
+- **Pixel land**: a sunny land of blocks, coins and small creatures. The shelves are islands in the air.
+- **Haunted night**: a graveyard in the fog, with ghosts and an old house. The television is a gravestone, and the games stand in open coffins.
 
 ![Nine themes of the game room](pictures/room-looks.webp)
 
