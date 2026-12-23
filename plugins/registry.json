@@ -128,6 +128,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.46.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.46.0/retro-1.46.0.zip",
+          "sha256": "e4e7510c18046ef37a4e0592e213472db53434ed36df3b39d57d76093d3943ad",
+          "size": 134645743,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Sound filter, sound mode and, for DOS, the sound card are in one Sound menu, in a game and before it",
+            "Settings: one line sets the sound for all games",
+            "Reset to defaults replaces Everything as it was made in the settings of a game"
+          ]
+        },
+        {
           "version": "1.45.1",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.45.1/retro-1.45.1.zip",
