@@ -99,6 +99,7 @@ The page of each game has its **Box**, its **Manual**, and its **Cartridge**, wh
 - In the game room, the right trigger, fast forward on a remote, Tab or a click with the middle mouse button opens the box, and closes it again. The manual and the cartridge or disc can be taken out of the open box.
 - OK zooms in, and out again. From near by, the arrows look around on a box. In a manual, Down alone reads it from the first page to the last.
 - Play/Pause (X or Square on a controller, F4 on a keyboard) takes the cartridge or disc out of the box, and Menu the manual. Back puts them back in, and then the box on its shelf.
+- Cartridges look like the real ones from all sides, with their screws, ribs, molded words and gold contacts. Games that came in a special one have it: the yellow Donkey Kong 64, the gold Zelda games on the NES, clear Game Boy Color cartridges, and the tall ones of Electronic Arts on the Genesis. European Super Nintendo games have the rounder European cartridge.
 - With a mouse, turning the wheel down over the box takes out the cartridge or disc, and up the manual.
 - With a mouse, click at the sides to turn, in the middle to zoom in, and right-click to go back.
 
