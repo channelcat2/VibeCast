@@ -10,7 +10,7 @@ description: Play the console, DOS and Macintosh games you own from the couch, w
 
 It looks in the folders inside it as well, and knows the console by the file. No games come with it.
 
-On a [VibeCast server](server.md#games-for-everybody), the games can be there for everybody instead. They are fetched when you play them.
+On a [VibeCast server](server.md#games-for-everybody), the games can be there for everybody instead. They are fetched when you play them, and their boxes and labels come from there too.
 
 ## Consoles
 

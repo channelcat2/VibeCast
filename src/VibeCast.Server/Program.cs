@@ -39,6 +39,7 @@ var relay = new Relay(parties.Plays);
 hub = new Hub(store, parties, Title, () => anywhere ? outside.Text : null);
 var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => hub.All(new Live("games")));
 var saves = new Saves(data);
+var pictures = new Pictures(data);
 var console = Desk.Key(data);
 
 app.UseWebSockets(new() { KeepAliveInterval = TimeSpan.FromSeconds(15), KeepAliveTimeout = TimeSpan.FromSeconds(15) });
@@ -199,6 +200,20 @@ app.MapGet("/v1/games/removed", (HttpContext c) => store.May(Me(c)).Manage ? Res
 app.MapPost("/v1/games/removed/{id}", (HttpContext c, string id) => Manage(c, () => games.BringBack(id)));
 app.MapDelete("/v1/games/removed", async Task<IResult> (HttpContext c) => await Manage(c, games.Empty));
 app.MapPost("/v1/games/look", async () => { await games.Look(); return Results.Json(new { }); });
+
+// The pictures of games. Whoever may add games may add these, and all may see them.
+app.MapGet("/v1/art", (HttpContext c, string? have) => pictures.Index with { Add = store.May(Me(c)).AddGames } is var all && have == all.Rev ? all with { Keys = [] } : all);
+app.MapGet("/v1/art/{key}", (string key) => pictures.Find(key) is { } file ? Results.File(file, "application/octet-stream") : No(404, "The server does not have this picture."));
+app.MapPut("/v1/art/{key}", async (HttpContext c, string key) =>
+{
+    if (!store.May(Me(c)).AddGames) return No(403, "You can't add games to this server. Its admins decide who may.");
+    if (c.Request.ContentLength is not (> 0 and <= Pictures.Largest and var size)) return No(413, "The picture is too large.");
+    if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = Pictures.Largest;
+    var not = await pictures.Keep(key, size, c.Request.Body, c.RequestAborted);
+    // An answer in the middle of a picture would look like a broken connection, so what is not needed is read too.
+    await c.Request.Body.CopyToAsync(Stream.Null, c.RequestAborted);
+    return not is { } wrong ? No(wrong.Status, wrong.Why) : Results.Json(new { });
+});
 
 // "all" is for everybody, and "mine" for whoever uses this VibeCast. Null for somebody who has not said who they are.
 // Guests always play on with their own, also where their VibeCast asks for those of everybody.

@@ -45,6 +45,15 @@ This and what follows needs version 1.22 or newer of the app Retro games.
 
 You can also put games into the folder `data/games` of the server yourself, for example over a network share of your NAS, which is the fastest way for very many. It looks there every minute, and what is new, changed or gone there is so for everybody.
 
+### Boxes and labels
+
+The server also keeps the boxes, cartridge labels and disc prints of its games. Each PC keeps what it has shown, asks the server for the rest, and goes to the internet only for what the server lacks. What it finds there is brought to the server for everybody else.
+
+- Copying a game to the server sends its box and label along by itself, right after the game.
+- Games that were there before get theirs bit by bit, while a PC that may add games is on and nothing plays. **Boxes and labels on the server**, on the page **Games from the VibeCast server**, says how many are there.
+- They lie in the folder `data/art` and take 20 GB at most.
+- This needs version VERSIONAPP of the server and version VERSIONRETRO of Retro games. With an older one, each PC gets its pictures from the internet as before.
+
 ### Manage games
 
 **Manage the games on the server**, on the same page, shows everything there by console, with its size and the room that is left, and finds games by name. Admins choose a game to:

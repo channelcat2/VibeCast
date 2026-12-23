@@ -32,3 +32,8 @@ public sealed record RemovedFiles(string Id, List<string> Files, long Size)
 {
     public const int Days = 7;
 }
+
+/// <summary>The pictures of games that the server keeps, by their keys, which are the first 16 bytes of the SHA-256 of the address each is from.</summary>
+/// <param name="Rev">Another one whenever something changed. Without a change, the keys are left out.</param>
+/// <param name="Add">Whoever asks may add some.</param>
+public sealed record SharedArt(string Rev, List<string> Keys, bool Add);
