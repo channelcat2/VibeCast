@@ -150,6 +150,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.47.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.47.0/retro-1.47.0.zip",
+          "sha256": "a59928736189d5940450f601b3eebde23ed6602028a650ca947bd1fcf553dfe6",
+          "size": 134570203,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "All 16 consoles in the game room are rebuilt after the real ones, with their true shapes, colours, buttons and sockets",
+            "Their controllers, games and cables are new too, down to the grips, triggers and sticks"
+          ]
+        },
+        {
           "version": "1.46.2",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.46.2/retro-1.46.2.zip",
