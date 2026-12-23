@@ -119,14 +119,14 @@ Everything in the room can be heard: boxes on their shelf, a cartridge taking ho
 | Xbox | Each button in its place. White is the left shoulder, Black the right one | |
 | PlayStation 3 | Each button in its place | |
 | Menu | The logo button (Xbox, PS or Home), hold Back, or Start and Select together | Esc |
-| Fast forward | Right trigger, except on PlayStation, GameCube, Xbox and PlayStation 3 | |
+| Fast forward | Hold the right stick in, or the right trigger. On PlayStation, Xbox and DOS the games have those buttons themselves, and on Nintendo 64, GameCube and Macintosh the trigger | |
 
 The first game you play after opening VibeCast says for a moment how the menu opens. **Settings > Plugins > Retro games > Say how the menu opens** turns that off.
 
 The menu in a game has everything else:
 
 - **Save and Load** keep up to 8 moments, each with a picture that has the filter of the game. It also saves by itself, so a game goes on where you left it. The PlayStation 3 can't keep moments, so there only the saves of the games themselves count. With a [VibeCast server](server.md), saves can follow you to another room, or be shared with everybody.
-- **Controllers**: up to five. The page shows the real controller of each console, and its buttons light up as you press yours. Bind each button, for all consoles or for one, and choose who is which player.
+- **Controllers**: up to five. The page shows the real controller of each console, and its buttons light up as you press yours. Bind each button, for all consoles or for one, and choose who is which player. **Bind one button** has fast forward too, also for a console that starts without it. In a party where everybody runs the game themselves, nobody can fast forward.
 - **Picture filter**: games for the TV start on a picture tube, with the preset **Vivid television**, those for a handheld on its small screen. What you choose in a game is for that game. **Use this filter for** below it gives it to all games of the console, or to all consoles with the same kind of screen: picture tubes, handhelds or computers. The menu says which choice is in use. Games and consoles with a filter of their own keep it, until you let them follow under **With their own filter**.
 - **Black edges**: the Nintendo 64 leaves a few lines black around its picture, which a TV hid. VibeCast finds and hides them. **Settings of this game** can show them.
 - **Sound filter**: a television, an arcade cabinet, a tape and more. Off at first.
