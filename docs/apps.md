@@ -48,7 +48,7 @@ Crunchyroll sends a code to your email to sign in. To use the password instead, 
 
 ## Twitch
 
-It shows who is live, the categories, and the channels you follow once you are signed in. While you watch, the buttons have the chat beside the stream, subtitles and the picture quality.
+It shows who is live, the categories, and the channels you follow once you are signed in. Search finds channels and categories. A channel that is not live opens its videos. While you watch, the buttons have the chat beside the stream, subtitles and the picture quality.
 
 ## Disney+, Hulu, HBO Max and Prime Video
 

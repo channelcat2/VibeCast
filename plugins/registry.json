@@ -150,29 +150,26 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.63.0",
-          "api": 18,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/retro-1.63.0.zip",
-          "sha256": "9cc5e696b9b2720f965cce4ac20dd72452e7e353c4010a4c79d855ffc52a835e",
-          "size": 139229082,
+          "version": "1.64.0",
+          "api": 19,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.64.0/retro-1.64.0.zip",
+          "sha256": "7e8aa424bba92c27400e33f47da02b1df5253608f7990c2360524640dea899e2",
+          "size": 139257792,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Your character walks along the shelves of the game room and sits down at the TV, computer or arcade cabinet when you start a game.",
-            "In a party, everyone's characters are in the room, each at the shelf where they are browsing. More > Characters turns them off.",
-            "In a party, your game list or game room goes to the game the host selects, with Follow host or Lock to host.",
-            "Seven themes of the game room show your games in a new way: in bubbles, treasury niches, neon signs, frames of light and tower pods, on star blocks, and at gravestones.",
-            "The manual and the cartridge, disc or floppy swap places in one move, and the swap turns around whenever you press again.",
-            "Fixed: the manual stayed in the air and ran into the disc when the box had been opened first.",
-            "A damaged game shows a message now and no longer closes or freezes VibeCast.",
-            "Jet Set Radio Future: the black bars of its cutscenes reach the edge of the picture.",
-            "Yoshi Topsy-Turvy, Drill Dozer, WarioWare: Twisted! and Boktai have their own larger cartridges."
+            "Reset works again in Macintosh games, and a game that got stuck on an empty Mac desktop opens again.",
+            "Quit Mac program is gone from the menu: leaving a Macintosh game now quits it on the Mac by itself.",
+            "Jumping to another console, letter or list in the game room takes less than a second, however far away it is.",
+            "Characters are only in the game room while you're in a party with others.",
+            "In a party, click a character in the game room to open that person's menu.",
+            "Players on the same network are connected directly, for less input lag."
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/retro-1.63.0-update.zip",
-            "sha256": "889da473ca2cf18a9a16a7bffe6ee1bd3a45dbda8dc846224c882397668c9a1f",
-            "size": 17491485,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.64.0/retro-1.64.0-update.zip",
+            "sha256": "f4d7d7a185a4ec829321b02fc76702281c8dbad490db67eb7d11332217f98dc1",
+            "size": 17520195,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -288,6 +285,27 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.63.0",
+          "api": 18,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/retro-1.63.0.zip",
+          "sha256": "9cc5e696b9b2720f965cce4ac20dd72452e7e353c4010a4c79d855ffc52a835e",
+          "size": 139229082,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Your character walks along the shelves of the game room and sits down at the TV, computer or arcade cabinet when you start a game.",
+            "In a party, everyone's characters are in the room, each at the shelf where they are browsing. More > Characters turns them off.",
+            "In a party, your game list or game room goes to the game the host selects, with Follow host or Lock to host.",
+            "Seven themes of the game room show your games in a new way: in bubbles, treasury niches, neon signs, frames of light and tower pods, on star blocks, and at gravestones.",
+            "The manual and the cartridge, disc or floppy swap places in one move, and the swap turns around whenever you press again.",
+            "Fixed: the manual stayed in the air and ran into the disc when the box had been opened first.",
+            "A damaged game shows a message now and no longer closes or freezes VibeCast.",
+            "Jet Set Radio Future: the black bars of its cutscenes reach the edge of the picture.",
+            "Yoshi Topsy-Turvy, Drill Dozer, WarioWare: Twisted! and Boktai have their own larger cartridges."
+          ]
         },
         {
           "version": "1.62.0",

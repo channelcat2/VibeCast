@@ -81,7 +81,7 @@ When one of them is missing, the game says so. Otherwise the game opens by itsel
 - **Keyboard and mouse** go to the Mac. Alt is its Option key. Hold Esc for the menu of VibeCast.
 - **Controller**: the sticks move the mouse, the left one quickly and the right one slowly, and B, the lower button, or the right trigger clicks. Y holds the mouse button until you press it again, for the menus of the Mac. A is the space bar, X is Tab, Start is Return, Back is Esc, and the cross is the arrow keys.
 - **Remote**: the arrows move the mouse and OK clicks. Play/Pause holds the mouse button until you press it again. **Remote arrows**, in the settings of a game, makes them the arrow keys instead.
-- **Type text**, in the menu, sends words to the Mac without a keyboard, and **Quit Mac program** ends the program that runs.
+- **Type text**, in the menu, sends words to the Mac without a keyboard. When you leave a game, VibeCast quits it on the Mac too, so that it can write down what you reached.
 - **CPU speed**, in the settings of a game, makes it faster than it was.
 
 Most early games for the Mac were shareware and never came in a box. The best known of them have a cover that was made for VibeCast from the game's own screens, and says so at the bottom. To use another one, put a picture with the same name beside the game.
@@ -141,7 +141,7 @@ Press the right trigger (R2) on a controller, Fast forward on a remote or Tab on
 
 **Settings > Plugins > Retro games > Theme** has them too.
 
-Your character is in the room too. It walks along the shelf with you, looks at the game you are at, and sits down in front of the television, the computer or the arcade cabinet when you start a game. In a party, everyone's characters are there, each at the shelf where its person is browsing. **More > Characters** turns them off.
+In a party with others, everyone's characters are in the room, yours too. Yours walks along the shelf with you and looks at the game you are at, and the others are each at the shelf where their person is browsing. Click one with the mouse to open the party with what there is to do with that person. When you start a game, they sit down in front of the television, the computer or the arcade cabinet. **More > Characters** turns them off.
 
 ![A character looking at a shelf in the game room](pictures/room-characters.webp)
 
