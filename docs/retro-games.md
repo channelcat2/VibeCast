@@ -141,7 +141,7 @@ Press the right trigger (R2) on a controller, Fast forward on a remote or Tab on
 
 **Settings > Plugins > Retro games > Theme** has them too.
 
-Your character is in the room too. It walks along the shelf with you, looks at the game you are at, and sits down in front of the television, the computer or the arcade cabinet when you start a game. In a party, everyone's characters are there, each at the shelf where its person is browsing. **More > Characters** turns them off.
+In a party with others, everyone's characters are in the room, yours too. Yours walks along the shelf with you and looks at the game you are at, and the others are each at the shelf where their person is browsing. When you start a game, they sit down in front of the television, the computer or the arcade cabinet. **More > Characters** turns them off.
 
 ![A character looking at a shelf in the game room](pictures/room-characters.webp)
 
