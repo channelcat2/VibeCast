@@ -225,7 +225,6 @@ public sealed class Playback
         Active = true;
         _started = _paused = _dragging = _onButtons = false;
         (_spu, _marker, _passed) = (null, null, null);
-        if (item.GrandparentRatingKey != _item?.GrandparentRatingKey) _episodes = [];
         (_next, _tail, _stay, _peekWanted, _peekShown, _peek.Source) = (null, null, false, -1, -1, null);
         HideHover();
         _ticks.Children.Clear();
@@ -440,7 +439,6 @@ public sealed class Playback
         try
         {
             var all = await _server.GetEpisodesAsync(item.GrandparentRatingKey);
-            if (item == _item) _episodes = all;
             var i = all.FindIndex(e => e.RatingKey == item.RatingKey);
             return i < 0 ? null : all.ElementAtOrDefault(i + by);
         }
@@ -807,35 +805,6 @@ public sealed class Playback
         _choices.Arrive(60, 80);
     }
 
-    private List<PlexItem> _episodes = []; // Of the series that plays.
-
-    /// <summary>Every episode of the series, season by season, starting at this one.</summary>
-    public void OpenEpisodes()
-    {
-        if (_item is not { } item || _episodes.Count < 2 || !_started) return;
-        ClosePanels();
-        _menuHead.Text = "Episodes";
-        List<MenuItem> lines = [];
-        var here = 0;
-        foreach (var season in _episodes.GroupBy(e => e.ParentIndex))
-        {
-            lines.Add(MenuItem.Heading($"Season {season.Key}"));
-            foreach (var e in season)
-            {
-                var current = e.RatingKey == item.RatingKey;
-                if (current) here = lines.Count;
-                lines.Add(new($"{e.Index}.  {e.Title}", () => { SlideOut(_menu); if (!current) _ = GoOnWith(e); }, Current: current)
-                {
-                    Radio = true, Value = () => current ? "" : e.IsWatched ? "Watched" : e.Remaining > 0 ? Ui.Duration(e.Remaining) + " left" : Ui.Duration(e.Duration),
-                });
-            }
-        }
-        _choices.Fill(lines, here);
-        HideBar();
-        SlideIn(_menu, 640);
-        _choices.Arrive(60, 80);
-    }
-
     /// <summary>Small gaps in the timeline where chapters start.</summary>
     private void PlaceTicks()
     {
@@ -1093,7 +1062,6 @@ public sealed class Playback
         if (_subtitled) all.Add(new("subtitles", MenuIcons.Subtitles, () => SubtitleLabel, ToggleSubtitles, () => SubtitlesOn));
         if (_pictured) all.Add(new("sound", MenuIcons.Sound, () => _subtitled ? "Audio and subtitles" : "Audio", OpenMenu));
         if (_next is { } next) all.Add(new("next", MenuIcons.Next, () => $"Next: {next.Title}", () => Jump(1)));
-        if (_episodes.Count > 1 && IsEpisode && _pictured) all.Add(new("episodes", MenuIcons.Rows, () => "Episodes", OpenEpisodes));
         if (chapters is not null) all.Add(new("chapters", MenuIcons.Episodes, () => "Chapters: " + chapters[ChapterAt(chapters, Position)].Name, OpenChapters));
         all.Add(new("restart", MenuIcons.Restart, () => "Start over", StartAgain, Apart: true));
         if (HasPage) all.Add(new("page", MenuIcons.Leave, () => IsEpisode ? "Go to series" : "Go to film", () => _ = _window.LeaveToPage(_item!)));

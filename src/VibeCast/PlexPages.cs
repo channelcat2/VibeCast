@@ -43,6 +43,9 @@ public abstract class BoardScreen : Screen
     /// <summary>What comes into place when the page opens. The artwork is not part of it, for the page before may have shown the same.</summary>
     protected virtual IEnumerable<UIElement> Moving => [Board];
 
+    /// <summary>How far from its place a part is at rest.</summary>
+    protected virtual double Rest(UIElement part) => 0;
+
     /// <summary>The page opens, or comes back when the one over it has closed.</summary>
     internal void Arrive(bool back)
     {
@@ -52,7 +55,8 @@ public abstract class BoardScreen : Screen
             var move = new TranslateTransform();
             part.RenderTransform = move;
             var delay = back ? 0 : 35 * i++;
-            Ui.Move(move, TranslateTransform.YProperty, 0, back ? 260 : 420, delay, back ? -18 : 44);
+            var rest = Rest(part);
+            Ui.Move(move, TranslateTransform.YProperty, rest, back ? 260 : 420, delay, rest + (back ? -18 : 44));
             Ui.Move(part, OpacityProperty, 1, back ? 200 : 300, delay, 0);
         }
     }

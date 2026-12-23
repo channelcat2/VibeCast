@@ -122,7 +122,7 @@ public sealed class FakePlex : IDisposable
                 return;
             case "/library/metadata/5000": Container(c, new { Metadata = new[] { Show() } }); return;
             case "/library/metadata/5000/allLeaves":
-                Container(c, new { Metadata = (from s in Enumerable.Range(1, 3) from e in Enumerable.Range(1, 10) select Episode(s, e, Left(6000 + s * 100 + e))).ToArray() });
+                Container(c, new { Metadata = (from s in Enumerable.Range(1, 3) from e in Enumerable.Range(1, s == 3 ? LastSeason : 10) select Episode(s, e, Left(6000 + s * 100 + e))).ToArray() });
                 return;
             case "/photo/:/transcode":
                 if (_image?.Invoke(q["url"] + "|" + q["width"] + "|" + q["height"]) is { } img) Bytes(c, img, "image/jpeg");
@@ -137,6 +137,14 @@ public sealed class FakePlex : IDisposable
             case "/:/timeline" when q["state"] == "stopped" && int.TryParse(q["ratingKey"], out var left) && long.TryParse(q["time"], out var time):
                 // What was watched last comes first, as in Plex. The numbered films give their places divided by 100.
                 lock (_going) if (_going.Any(g => g.Key == left)) _going = [(left, _films is null ? time * 100 : time), .. _going.Where(g => g.Key != left)];
+                c.Response.Close();
+                return;
+            case "/:/scrobble" or "/:/unscrobble" when int.TryParse(c.Request.QueryString["key"], out var marked):
+                lock (_going)
+                {
+                    _going = [.. _going.Where(g => g.Key != marked)];
+                    _seen[marked] = c.Request.Url!.AbsolutePath == "/:/scrobble";
+                }
                 c.Response.Close();
                 return;
             case "/:/timeline" or "/:/scrobble" or "/:/unscrobble": c.Response.Close(); return;
@@ -178,6 +186,9 @@ public sealed class FakePlex : IDisposable
     };
 
     /// <summary>Where the titles of Continue Watching were left. The film of the invented ones is shorter than they say.</summary>
+    private readonly Dictionary<int, bool> _seen = []; // What was marked while it runs.
+    /// <summary>FAKE_LAST=99 gives the last season so many episodes.</summary>
+    private static readonly int LastSeason = int.TryParse(Environment.GetEnvironmentVariable("FAKE_LAST"), out var n) ? Math.Min(n, 99) : 10;
     private long Left(int key) => _going.FirstOrDefault(g => g.Key == key).At;
     private List<(int Key, long At)> _going = [(3, 1_500_000), (6102, 600_000), (7, 3_000_000)];
 
@@ -255,7 +266,7 @@ public sealed class FakePlex : IDisposable
         parentRatingKey = "5000", parentTitle = "The Long Signal", thumb = "/library/metadata/5000/thumb/1", leafCount = 10, viewedLeafCount = 1,
     };
 
-    private static object Episode(int s, int e, long offset = 0) => new
+    private object Episode(int s, int e, long offset = 0) => new
     {
         ratingKey = $"{6000 + s * 100 + e}", key = $"/library/metadata/{6000 + s * 100 + e}", type = "episode", title = $"Part {e}", index = e, parentIndex = s,
         parentTitle = $"Season {s}", grandparentTitle = "The Long Signal", grandparentRatingKey = "5000", parentRatingKey = $"{5000 + s}",
@@ -263,7 +274,7 @@ public sealed class FakePlex : IDisposable
         art = "/library/metadata/5000/art/1", summary = "The crew follows the signal inland, and finds a station that was never on any map.",
         Image = Lettering(5000), Chapter = Chapters(60_000),
         Marker = new[] { new { type = "intro", startTimeOffset = 4_000, endTimeOffset = 20_000 }, new { type = "credits", startTimeOffset = 50_000, endTimeOffset = 60_000 } },
-        duration = 60_000, viewOffset = offset / 100, viewCount = s * 10 + e <= 21 ? 1 : 0, Media = Media(),
+        duration = 60_000, viewOffset = offset / 100, viewCount = _seen.TryGetValue(6000 + s * 100 + e, out var seen) ? seen ? 1 : 0 : s * 10 + e <= 21 ? 1 : 0, Media = Media(),
     };
 
     private static void Container(HttpListenerContext c, object o) => Json(c, new { MediaContainer = o });
