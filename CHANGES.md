@@ -6,6 +6,8 @@ The app shows this list when a new version is ready, after an update, and under 
 - Streaming apps always open in VibeCast's own look: the TV layout setting and Full website are gone
 - A service's own page only shows when it's needed, such as for a sign-in, a profile or a PIN
 - When a streaming app can't load, it says so and OK tries again
+- Twitch: search shows channels and categories in VibeCast's own look, and a channel's videos
+- Twitch: the channels you follow show again when they're live
 
 ## 0.1.133
 - Party: a new popup with everyone's character on top, one-press reactions, what's playing and what's next
