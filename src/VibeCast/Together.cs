@@ -509,7 +509,7 @@ public sealed partial class Together
         Panel.Close();
         if (_window.Plugins.Apps.FirstOrDefault(a => a.Id == game.App) is not { Join: { } join } app)
         {
-            Tell(null, $"Can't join {game.Title}", _window.Plugins.Installed.Any(m => m.Id == game.App) ? "The Retro games plugin is outdated or turned off." : "This requires the Retro games plugin. You don't need the game itself.", new("Open Plugins", () => _window.ShowSettings("Plugins")));
+            Tell(null, $"Can't join {game.Title}", _window.Plugins.Installed.Any(m => m.Id == game.App) ? "The Retro games plugin is outdated or turned off." : "This requires the Retro games plugin. You don't need the game itself.", Locked && !Host ? null : new("Open Plugins", () => _window.ShowSettings("Plugins")));
             return;
         }
         _ = Opens(() =>

@@ -424,11 +424,11 @@ public class ServerTests : IAsyncLifetime
         await ann.Party(new(PartyDo.Invite, b));
         await ben.Party(new(PartyDo.Join, party.Id));
 
-        await Assert.ThrowsAnyAsync<Exception>(() => ben.Open("v1/game?watch=g1", wait.Token)); // It does not run yet.
+        var early = ben.Open("v1/game?watch=g1", wait.Token); // It does not run yet, and waits for that.
         await Assert.ThrowsAnyAsync<Exception>(() => ben.Open("v1/game?show=g1", wait.Token)); // It is Ann's.
         using var show = await ann.Open("v1/game?show=g1", wait.Token);
         await Assert.ThrowsAnyAsync<Exception>(() => cat.Open("v1/game?watch=g1", wait.Token));
-        using var look = await ben.Open("v1/game?watch=g1", wait.Token);
+        using var look = await early;
         Assert.Equal([255, 1, 0, .. System.Text.Encoding.UTF8.GetBytes(b)], await Take(show));
         Assert.Equal([255, 3], await Take(show));
         await Send(show, [2, 7]); // Of no use without the one before.

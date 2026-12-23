@@ -171,7 +171,7 @@ internal static class Dev
                         var over = w.PointAt(spot[0] * w.ViewSize.Width, spot[1] * w.ViewSize.Height);
                         var dpiHere = VisualTreeHelper.GetDpi(w).DpiScaleX;
                         var small = w.Together.Corner.Frame;
-                        var mine = new Window[] { w.Together.Tab.Window, w.Together.Card.Window, w.Together.Note.Window, w.Together.Panel.Window };
+                        var mine = new Window[] { w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Note.Window, w.Together.Panel.Window };
                         var root = (UIElement)(mine.FirstOrDefault(o => o.IsVisible && !w.Escape.Window.IsVisible && new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? (w.Escape.Window.IsVisible ? w.Escape.Window.Content : small.IsVisible && new Rect(small.Left, small.Top, small.Width, small.Height).Contains(over) ? small.Content : w.Playback.Overlays.FirstOrDefault(o => new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? w.Content));
                         var on = root.InputHitTest(root.PointFromScreen(new Point(over.X * dpiHere, over.Y * dpiHere)));
                         Out($"capture {arg} -> {on?.GetType().Name} {on?.CaptureMouse()}");
@@ -626,7 +626,7 @@ internal static class Dev
 
     private static void Shot(MainWindow w, string file)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Wheel.Window, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Wheel.Window, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())

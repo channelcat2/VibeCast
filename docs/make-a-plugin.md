@@ -86,6 +86,8 @@ Since `api` 16 such a page can show the characters people chose. `AvatarView` is
 
 An app with a `Join` shows what somebody else in the party runs. With `Takes`, since `api` 12, its page that is open already goes on to that itself, and with `With` it says whether that is on now. Items of the queue that belong to the app come to both as well, when the host chose to open them. `Party`, since `api` 13, gives lines for the menu **More** on the page of the party, which only its host sees.
 
+Since `api` 17, others can follow what the host of the party selects. Call `host.Server.Browses(new Browsing("my-app") { Item = ..., Title = ..., Picture = ... })` whenever something else is in focus, and `Browses(null)` when nothing is. That alone shows its title and picture to those who follow. With `Follow` on the app, its own page goes to that item instead: it gets the page and what is in focus there, and returns whether it shows that.
+
 ## Trying one
 
 `VIBECAST_PLUGIN_DEV` names folders with built plugins, with `;` between them. They run instead of the ones that were added. `VIBECAST_PLUGINS` names another list, an address or a file. What goes wrong is in `plugins.log`, in VibeCast's data folder. When VibeCast stops while a plugin starts, that plugin is off the next time.
