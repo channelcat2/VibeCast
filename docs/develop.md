@@ -52,6 +52,8 @@ Whoever makes the change also releases it, from their own PC. Write what people 
 
 That runs the tests, builds the installer with [Velopack](https://velopack.io), pushes main and publishes the release with the next number. If any step fails, nothing is published. Add a number such as `0.2.0` to choose it yourself, or `-DryRun` to stop before pushing and publishing. It uses your Git sign-in for GitHub. Installed copies download only what changed since the version before.
 
+`tools/test.ps1 <folder>` runs all tests of a plugin and notes which files passed. `tools/plugin.ps1 <folder>` publishes a plugin, and does not repeat the tests when exactly those files passed them on this PC. `tools/ship.ps1` merges several finished branches, tests the result once and publishes it, for a plugin or for VibeCast. It says at its top how to run it. Releases and full test runs started with these scripts wait for each other, so two never run at once.
+
 ## Variables
 
 Debug builds read `VIBECAST_SERVER` (a stand-in server's address), `VIBECAST_WINDOW` (such as `1280x720`, which also keeps the windows on Desktop 1 and out of the front), `VIBECAST_DESKTOP` (`current` opens them on the desktop in use instead), `VIBECAST_HDR` (a stand-in HDR screen), `VIBECAST_MOTION` (`1` keeps the home page moving over remote desktop) and `VIBECAST_SCRIPT` (see `Dev.cs`). Every build reads `VIBECAST_DATA` (settings folder), `VIBECAST_UPDATES` (a folder or address with releases, in place of GitHub) and `VIBECAST_LOG` (VLC log file, with tokens removed).

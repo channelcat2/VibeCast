@@ -25,3 +25,11 @@ $env:VIBECAST_WINDOW = '1280x720'; $env:VIBECAST_DATA = "$scratch\data"; $env:VI
 - `README.md` stays short, with pictures. What people need to know goes into the pages in `docs`, which are https://channelcat2.github.io/VibeCast/. `docs/_data/nav.yml` is their menu. A push to `main` publishes them.
 - When a feature changes, change its page in the same commit. Describe only what is released.
 - Pictures come from `tools/site/shots.py`, with the invented films of `tools/site/films.json`. Never use a real library, account or poster. It says at its top how to run it.
+
+## Testing and releasing without waste
+
+- While working, run only the tests that belong to the change (`dotnet test ... --filter`). Run the full suite once at the end, and for a plugin with `tools/test.ps1 <folder>` on what is committed: `tools/plugin.ps1` then does not run it again.
+- Several finished branches go out together with `tools/ship.ps1`. Do not merge main and rerun the full suite in each branch first: the merged result is what gets tested.
+- `release.ps1`, `plugin.ps1` and `ship.ps1` wait for their turn by themselves. Do not poll GitHub for the release before.
+- `plugin.ps1` takes any worktree of a plugin. No fresh clone is needed: it would have to build everything anew.
+- A test must never depend on how fast the PC is. Wait for the thing itself, with a limit so long that it only matters when it never comes.
