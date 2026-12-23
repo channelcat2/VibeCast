@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Crunchyroll and Netflix: series and film pages now take their colors, artwork and effects from each title
+- Choose a theme for them in Settings > Apps > Series and film pages: Living scene, Episode list, Manga page, Color poster or Classic
 
 ## 0.1.155
 - Control the volume of Sonos and many other soundbars, speakers and TVs: Settings > Devices > Receivers > Add receiver

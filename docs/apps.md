@@ -40,6 +40,20 @@ While a video plays:
 
 Shorts are left out.
 
+## Themes for series and films
+
+On Crunchyroll and Netflix, the page of a series or film takes its colors, artwork and logo from that title. Choose how it looks in **Settings > Apps > Series and film pages**, or in the menu (F10) of either app.
+
+| Theme | How it looks |
+|---|---|
+| **Living scene** | The artwork fills the screen, with light moving effects that fit the genre. This is the default |
+| **Episode list** | Episodes are listed from top to bottom. Up and Down choose an episode, Left and Right change the season |
+| **Manga page** | Episodes are the panels of a printed page. The selected one is in color |
+| **Color poster** | Bold blocks in the colors of the title |
+| **Classic** | The plain page, without a theme |
+
+Each [profile](profiles.md) has its own choice. The effects stop while a video plays, and a few minutes after the last button press.
+
 ## Netflix
 
 Netflix asks who is watching, then shows that profile's rows, My List, series, films and search. A title says whether it has Dolby Vision or Atmos. While it plays, **Details** shows the resolution and format Netflix really uses.

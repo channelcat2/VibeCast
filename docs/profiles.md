@@ -29,6 +29,7 @@ To start with whoever watched last, turn off **Settings > VibeCast > Profiles > 
 
 - The home page: the order of apps and rows, what is hidden, and what you were watching
 - Search and suggestions, from their own Plex user
+- The theme for series and film pages on Crunchyroll and Netflix
 - Subtitles, the picture filter for films, previews, menu sounds and how far a skip goes
 - Retro games: the theme, filters, favourites and saves. This needs the latest version of the plugin
 - A person on the [VibeCast server](server.md), if you use one

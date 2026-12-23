@@ -102,7 +102,7 @@ function vibecastRays(canvas) {
     for (const b of [a - w, a + w]) g.lineTo(x + Math.cos(b) * W * 1.2, y + Math.sin(b) * W * 1.2);
     g.fill();
   }
-  g.clearRect(vibecastBeside(), 0, 104, canvas.height); // The icons of the menu are there.
+  g.clearRect(0, 0, vibecastBeside() + 104, canvas.height); // The icons of the menu are there.
 }
 
 /**
@@ -188,7 +188,7 @@ const vibecastThemeLooks = left => {
   .look-scene .card.on .pic { box-shadow: 0 0 0 4px var(--a), 0 18px 60px ${c('h', '90%', '40%', .5)} }
 
   .look-poster { background: ${c('h', 'max(45%, var(--deep))', '16%')} }
-  .look-poster .frame::before { content: ""; left: calc(-1 * var(--beside, 0px)); top: 0; width: var(--beside, 0px); height: 900px; background: ${c('h', 'min(85%, var(--strong))', '29%')} }
+  .look-poster .frame::before { content: ""; position: absolute; left: calc(-1 * var(--beside, 0px)); top: 0; width: var(--beside, 0px); height: 900px; background: ${c('h', 'min(85%, var(--strong))', '29%')} }
   .look-poster .shape { left: -100px; top: 0; width: 1100px; height: 900px; background: ${c('h', 'min(85%, var(--strong))', '29%')}; clip-path: polygon(0 0, 100% 0, 62% 100%, 0 100%) }
   .look-poster .pane { right: 0; top: 0; width: 980px; height: 500px; clip-path: polygon(23% 0, 100% 0, 100% 100%, 0 100%); overflow: hidden }
   .look-poster .bg { width: 100%; height: 100%; object-fit: cover; object-position: 82% 30% }
@@ -241,7 +241,7 @@ const vibecastThemeLooks = left => {
   .look-manga .title, .look-manga .card.on .title { display: block; white-space: nowrap; text-overflow: ellipsis; font-size: 16px }
   .look-manga .card.on .title { font-size: 21px }
   .look-manga .about, .look-manga .card.on .about { flex: none; font-size: 15px; font-weight: 600; color: #444; margin: 0; max-width: 60% }
-  .look-manga .about[data-short] { font-size: 0 !important }
+  .look-manga .about[data-short] { font-size: 0 !important; max-width: none !important }
   .look-manga .about[data-short]::after { content: attr(data-short); font-size: 15px }
   .look-manga .state { display: none }
   .look-manga .card .more { display: none }
@@ -265,7 +265,8 @@ const vibecastThemeLooks = left => {
   .look-list .words, .look-list .card.on .words { left: 220px; top: 16px; width: 620px; transform: none; transition: none }
   .look-list .card.on .words { left: 366px; width: 474px }
   .look-list .title { -webkit-line-clamp: 1 }
-  .look-list .about[data-length]::after { content: " · " attr(data-length) }`;
+  .look-list .about[data-length]::after { content: " · " attr(data-length) }
+  .look-list .about[data-length]:empty::after { content: attr(data-length) }`;
 };
 
 /**
