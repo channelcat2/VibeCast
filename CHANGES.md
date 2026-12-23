@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- The server helps Retro games copy as fast as the connection allows while a film, an app or a game is on
 
 ## 0.1.127
 - Netflix: Go to series, or Go to film, in the controls takes the place of the Episodes list and opens the title's page

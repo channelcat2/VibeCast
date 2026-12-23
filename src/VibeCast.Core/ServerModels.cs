@@ -8,6 +8,8 @@ public sealed record ServerHello(string Name, int Api, string Id, string Title, 
 {
     /// <summary>It is reached from anywhere, and lets people in with a <see cref="ServerInvite"/>.</summary>
     public bool Open { get; init; }
+    /// <summary>The server's clock, in milliseconds. It tells how long the way there alone takes, as against the way back. 0 from older servers.</summary>
+    public long Now { get; init; }
 }
 
 /// <summary>Asks to be let in. The code itself is never sent, see <see cref="ServerCode"/>.</summary>

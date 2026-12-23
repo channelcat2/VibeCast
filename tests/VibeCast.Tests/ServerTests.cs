@@ -771,6 +771,7 @@ public class OpenServerTests : IAsyncLifetime
         using var stranger = new ServerClient(_server.Address);
         var hello = await stranger.Hello();
         Assert.True(hello.Open && hello.Claimed); // An older VibeCast would else try without a code.
+        Assert.InRange(hello.Now, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 60_000, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         Assert.Contains("needs a code", await Why(stranger.Join("Stranger", null)));
         var file = Path.Combine(_server.Data, "owner-invite.txt");
         while (!File.Exists(file)) await Task.Delay(50);

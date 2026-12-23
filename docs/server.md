@@ -38,7 +38,7 @@ This and what follows needs version 1.22 or newer of the app Retro games.
 **Settings > Plugins > Retro games > Games from the VibeCast server > Add games to the server** shows which of the games on your PC the server does not have. Copy everything at once, or choose first: Right on a console takes all of its games, and OK shows them one by one. The line **Copy what you chose** adds up their size and says about how long they will take. **Another folder or drive** takes them from elsewhere, such as a USB drive, and files and folders can be dropped on the page with the mouse.
 
 - Games of several discs or tracks are copied whole. Yours stay where they are.
-- A page shows how far it is, the game it is at, the speed and the time that is left, with **Pause** and **Stop**. You can leave it: copying goes on in the background, and slows down while a film, an app or a game is on.
+- A page shows how far it is, the game it is at, the speed and the time that is left, with **Pause** and **Stop**. You can leave it: copying goes on in the background. While a film, an app or a game is on, it slows down as soon as your connection is full, so that nothing stutters.
 - **Copying games** in VibeCast's menu says how far it is, wherever you are. When all is done, or something went wrong, a small note says so, and the page lists what was left out and why.
 - When the connection breaks or VibeCast is closed, it goes on by itself where it was.
 - Members and admins can do this, unless an admin turned it off for members.
