@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.126
 - Netflix gets past its question Who's watching? again, so the TV layout comes up
 - Netflix opens faster, and loads while the sound switches to Dolby Atmos
 - When an app's TV layout is off, a short hint says so, and the menu has Turn on TV layout at the top
