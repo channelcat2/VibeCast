@@ -137,6 +137,7 @@ function vibecastScreen(service) {
     .find input:focus { box-shadow: 0 0 0 4px ${gold} }
     .find input::placeholder { color: #8a929e }
     .stage { position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; transform-origin: 0 0; overflow: hidden; background: #000; opacity: 0; pointer-events: none; transition: opacity .2s }
+    .stage.cut:not(.on), .stage.cut:not(.on) + .marks { transition: none } /* The card below has the same picture and moves away at once, so a fading one would stay behind as a ghost. */
     .stage.on { opacity: 1; will-change: transform } /* Drawn at its full size already while it is small. */
     /* Only what the compositor moves by itself, so that a busy page costs no frames. Not quite opaque, or the browser gives the preview a new surface of its own for every size it passes through. */
     .stage.moving { opacity: .999; transition: transform .55s cubic-bezier(.3, .7, .1, 1) }
@@ -602,29 +603,43 @@ function vibecastScreen(service) {
   }
   function stopPreview() {
     clearTimeout(timer);
+    if (stage.classList.contains('on')) stage.classList.toggle('cut', stage.classList.contains('drift'));
     stage.classList.remove('on', 'film', 'moving', 'ringed', 'drift');
     frame?.remove();
     frame = wanted = null;
     playing = false;
+  }
+  /** The large picture of a title, once it can be drawn. Until then the stage would show black, or the title before. */
+  async function large(v) {
+    const i = new Image();
+    i.src = v.wide;
+    await i.decode();
+    return i.src;
   }
   function preview(v) {
     lit ^= 1;
     glows[lit].style.backgroundImage = v.image ? `url("${v.image}")` : '';
     glows.forEach((g, i) => g.classList.toggle('on', i === lit));
     if (held) return;
-    poster.src = v.wide || v.image || '';
     wanted = v;
     const src = service.preview?.(v);
     if (src) {
+      poster.src = v.wide || v.image || '';
       frame = el('iframe');
       frame.allow = 'autoplay; encrypted-media';
       frame.src = src;
       stage.append(frame);
     } else if (v.wide) {
       // Nothing to play before it is opened, so the picture itself moves a little.
-      playing = true;
-      stageAt(false);
-      stage.classList.add('on', 'drift');
+      large(v).then(async src => {
+        if (wanted !== v || busy) return;
+        poster.src = src;
+        await poster.decode();
+        if (wanted !== v || busy) return;
+        playing = true;
+        stageAt(false);
+        stage.classList.add('on', 'drift');
+      }).catch(() => {}); // The card keeps its own picture.
     }
   }
   addEventListener('message', e => {
@@ -723,7 +738,12 @@ function vibecastScreen(service) {
     if (!v.url) return;
     if (service.mustSignIn?.()) { keep(); location.href = service.signInUrl; return; } // It comes back to this screen.
     clearTimeout(timer);
-    if (!playing || wanted !== v) { stopPreview(); poster.src = v.wide || v.image || ''; stageAt(false); }
+    if (!playing || wanted !== v) {
+      stopPreview();
+      poster.src = v.image || v.wide || ''; // The card shows it already.
+      if (v.wide && v.wide !== v.image) large(v).then(src => { if (busy && opened === v && !returning) poster.src = src; }).catch(() => {});
+      stageAt(false);
+    }
     opened = v;
     goal = { url: v.url, image: v.wide || v.image, tries: 0 };
     keep({ opening: { url: v.url, image: v.wide || v.image, when: Date.now() }, kept: service.closes && contents() });
