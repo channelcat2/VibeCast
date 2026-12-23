@@ -195,6 +195,7 @@ public sealed class MainWindow : Window, IShell
         _keyboard.Closed += _web.FocusPage;
         Together = new Together(this, Link, _shelf);
         Together.Changed += PartyChip;
+        Together.Panel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
         Together.Wheel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
         Together.Talk.Closed += () => { if (_web.Active && !_home.Covering) _web.FocusPage(); };
         _playback.MayGoOn = () => !Together.HasNext;
@@ -799,7 +800,7 @@ public sealed class MainWindow : Window, IShell
 
     /// <summary>What a key goes to now, for the log. In the order of <see cref="Dispatch"/>.</summary>
     private string Taker => _opening.Arriving ? "the opening" : Voice.IsOpen ? "the voice search" : _escape.IsOpen ? "the menu" : Trying.IsOpen ? "the filters" : _changes.IsOpen ? "the list of changes"
-        : _notice.IsOpen ? "the card about updates" : _welcome is { IsOpen: true } ? "the welcome" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Talk.IsOpen ? "the messages" : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
+        : _notice.IsOpen ? "the card about updates" : _welcome is { IsOpen: true } ? "the welcome" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Talk.IsOpen ? "the messages" : Together.Panel.IsOpen ? "the party" : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
         : _playback.Active ? "the film" : _atHome ? _home.Sheet?.GetType().Name ?? "home" : _barFocused ? "the bar" : Page?.GetType().Name ?? "no page";
 
     private string? _noticedPlugins;
@@ -1045,6 +1046,7 @@ public sealed class MainWindow : Window, IShell
     {
         _backToPage = false;
         _escape.Close();
+        Together.Panel.Close();
         _notice.Close();
         _changes.Close();
         _welcome?.Close(true);
@@ -1234,6 +1236,7 @@ public sealed class MainWindow : Window, IShell
         if (_notice.IsOpen) _notice.Close();
         _welcome?.Close();
         Together.Talk.Close();
+        Together.Panel.Close();
         if (_atHome && !_playback.Active) _home.ToApps();
         GoHome();
     }
@@ -1242,6 +1245,7 @@ public sealed class MainWindow : Window, IShell
     internal async void GoHome()
     {
         _escape.Close();
+        Together.Panel.Close();
         _keyboard.Close();
         if (_atHome && !_playback.Active) return;
         Together.Browse();
@@ -1683,6 +1687,7 @@ public sealed class MainWindow : Window, IShell
             Open(new PartyScreen(this));
             return;
         }
+        if (Together.Party is not null) { Together.OpenPanel(); return; }
         if (!_escape.IsOpen) OpenEscape();
         _escape.Into("Party");
     }
@@ -2253,6 +2258,7 @@ public sealed class MainWindow : Window, IShell
         _lastPad = pad;
         InHand.Take(Hand.Controller, pad.Style);
         if (Reacts(b)) return;
+        if (b == PadButton.View && PadPlugin is not null && !InGame && Together.Party is not null && !_escape.IsOpen) { _lastInput = Environment.TickCount64; Together.Press(); return; } // The pages of a plugin have no use for it.
         if (PadPlugin is null && Page is { Busy: true } && KeyPage is not null) return; // It is in the middle of something and has not said what controllers are to it.
         Pad(this, () =>
         {
@@ -2340,6 +2346,18 @@ public sealed class MainWindow : Window, IShell
             if (!InGame && b == PadButton.LeftStick || InGame && both || Together.Wheel.IsOpen) React();
             return !InGame && b == PadButton.LeftStick;
         }
+        if (Together.Wheel.IsOpen && b == PadButton.View) { Together.OpenPanel(); return true; }
+        // The plugin that reads controllers leaves them alone while the panel lies over its game, so they are taken here, also for a menu over the panel.
+        if (InGame && Together.Panel.IsOpen)
+        {
+            if (b == PadButton.View && !_escape.IsOpen) { Together.Press(); return true; }
+            if (b switch
+                {
+                    PadButton.Up => Nav.Up, PadButton.Down => Nav.Down, PadButton.Left => Nav.Left, PadButton.Right => Nav.Right, PadButton.South => Nav.Select, PadButton.East => Nav.Back, PadButton.West => Nav.PlayPause, PadButton.Menu => Nav.Escape,
+                    _ => (Nav?)null,
+                } is { } way) Dispatch(way);
+            return true;
+        }
         if (!Together.Wheel.IsOpen) return false;
         _lastInput = Environment.TickCount64;
         if (b switch
@@ -2365,7 +2383,7 @@ public sealed class MainWindow : Window, IShell
             _web.OnShoulder(b == PadButton.RightShoulder);
             return;
         }
-        if (!over && !Typing && !InGame && b == PadButton.View && Together.There) { _lastInput = Environment.TickCount64; Together.Go(); return; }
+        if (!over && (!Typing || Together.Panel.IsOpen) && !InGame && b == PadButton.View && Together.There) { _lastInput = Environment.TickCount64; Together.Press(); return; }
         Nav? nav = b switch
         {
             PadButton.Up => Nav.Up, PadButton.Down => Nav.Down, PadButton.Left => Nav.Left, PadButton.Right => Nav.Right,
@@ -2390,7 +2408,12 @@ public sealed class MainWindow : Window, IShell
         Pointer.Hide();
         if (_opening.Arriving) { _opening.Skip(); return; }
         if (Voice.OnNav(key)) return;
-        if (Together.Wheel.IsOpen) { Together.Wheel.OnNav(key); return; }
+        if (Together.Wheel.IsOpen)
+        {
+            if (key == Nav.Menu) Together.OpenPanel(); // For a remote, which has no button for the party.
+            else Together.Wheel.OnNav(key);
+            return;
+        }
         if (key == Nav.Escape && RemoteActions.Trying) key = Nav.Back; // Ends the trying, and opens no menu.
         if (_playback.Ending)
         {
@@ -2411,6 +2434,7 @@ public sealed class MainWindow : Window, IShell
             else if (_notice.IsOpen) _notice.Close();
             else if (_welcome is { IsOpen: true }) _welcome.OnNav(key);
             else if (Together.Talk.IsOpen) Together.Talk.Close();
+            else if (Together.Panel.IsOpen) Together.Panel.Close();
             else if (_keyboard.IsOpen) _keyboard.Close();
             else if (_playback.TracksOpen) _playback.OnNav(Nav.Back);
             else if (_web.Active || _playback.Active || Page?.OnEscape() != true) OpenEscape();
@@ -2422,6 +2446,7 @@ public sealed class MainWindow : Window, IShell
         if (_notice.IsOpen) { _notice.OnNav(key); return; }
         if (_welcome is { IsOpen: true }) { _welcome.OnNav(key); return; }
         if (Together.Talk.IsOpen) { Together.Talk.OnNav(key); return; }
+        if (Together.Panel.IsOpen) { Together.Panel.OnNav(key); return; }
         if (_keyboard.IsOpen) { _keyboard.OnNav(key); return; }
         if (_home.Covering)
         {
@@ -2536,7 +2561,21 @@ public sealed class MainWindow : Window, IShell
     }
 
     /// <summary>Keys to write on lie over the page.</summary>
-    private bool Typing => _keyboard.IsOpen || Together.Talk.IsOpen;
+    private bool Typing => _keyboard.IsOpen || Together.Talk.IsOpen || Together.Panel.IsOpen;
+    internal long LastInput => _lastInput;
+    /// <summary>Whether a point of the screen is in this window, while that is in front.</summary>
+    internal bool HasPointer((int X, int Y) at)
+    {
+#if DEBUG
+        if (Pointer.Pretend is null && !InFront) return false;
+#else
+        if (!InFront) return false;
+#endif
+        return GetWindowRect(new WindowInteropHelper(this).Handle, out var r) && at.X >= r.L && at.X < r.R && at.Y >= r.T && at.Y < r.B;
+    }
+    /// <summary>Others are in the party, and nothing here shows them or has a button for them.</summary>
+    internal bool WantsPartyTab => Together.CanReact && !_closing && WindowState != WindowState.Minimized && !Typing && !Together.Wheel.IsOpen && !_escape.IsOpen && !Trying.IsOpen && !Carded && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen
+        && (_playback.Active || _web.Active || !_atHome && _barBox.Visibility != Visibility.Visible && Page is not PartyScreen);
 
     /// <summary>A page that reads the keyboard itself, such as a game, while nothing lies over it.</summary>
     private Screen? KeyPage => _playback.Active || _web.Active || _closing || _home.Covering || _escape.IsOpen || Trying.IsOpen || Carded || Typing ? null : Page;
@@ -2568,10 +2607,10 @@ public sealed class MainWindow : Window, IShell
             else React();
             return;
         }
-        if (e.Key == Key.F3 && Keyboard.Modifiers == ModifierKeys.None && !InGame && Together.There && !Typing && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Carded)
+        if (e.Key == Key.F3 && Keyboard.Modifiers == ModifierKeys.None && (!InGame || Together.CanReact) && Together.There && (!Typing || Together.Panel.IsOpen) && !_escape.IsOpen && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Carded)
         {
             e.Handled = true;
-            if (!e.IsRepeat) Together.Go();
+            if (!e.IsRepeat) Together.Press();
             return;
         }
         if (Together.Wheel.IsOpen && e.Key is (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Space or Key.Back or Key.Escape))

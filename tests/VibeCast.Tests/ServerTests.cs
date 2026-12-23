@@ -552,6 +552,16 @@ public class ServerTests : IAsyncLifetime
         state = await ann.Party(new(PartyDo.Sync, on.Now.Item.Id, At: 6000));
         Assert.InRange(state.Party!.Now!.Where(state.Clock + 1000), 7000, 7500);
 
+        // How it goes for one of them reaches the others, whoever it claims to be about, and whoever comes later. Anybody else hears nothing.
+        System.Text.Json.JsonElement Goes(string how) => System.Text.Json.JsonSerializer.SerializeToElement(new PartyHere(a, how) { Item = on.Now!.Item.Id, Off = 4000 }, ServerClient.Json);
+        using var three = new LiveSocket(await cat.Open(wait.Token));
+        await three.Send(new(PartyHere.Kind) { Data = Goes("away") }, wait.Token);
+        await two.Send(new(PartyHere.Kind) { Data = Goes(PartyIs.Off) }, wait.Token);
+        PartyHere? here = null;
+        while (here is null && await one.Receive(wait.Token) is { } told) if (told.Kind == PartyHere.Kind) here = PartyHere.Read(told.Data!.Value);
+        Assert.Equal((b, PartyIs.Off, 4000L), (here!.Who, here.Is, here.Off));
+        Assert.Equal([here], (await ann.State()).Party!.Here!);
+
         // It ends for both, and only one next thing comes on.
         await ben.Party(new(PartyDo.Next, on.Now.Item.Id, On: true));
         state = await ann.Party(new(PartyDo.Next, on.Now.Item.Id, On: true));

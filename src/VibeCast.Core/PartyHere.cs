@@ -15,7 +15,7 @@ public sealed record PartyHere(string Who, string Is)
     public long Off { get; init; }
     /// <summary>What the host is about to put on.</summary>
     public string? Title { get; init; }
-    /// <summary>A few words about it: why it can't be opened there, or how a game runs, such as "Netplay".</summary>
+    /// <summary>Why it can't be opened there, in a few words.</summary>
     public string? Note { get; init; }
 
     public static PartyHere? Read(JsonElement data)
@@ -66,7 +66,7 @@ public static class PartyIs
     public static string Say(string how, PartyHere? here, PartyPlay? now) => how switch
     {
         Opening => "Changing title", Loading => "Loading", Buffering => "Buffering", Small => "Picture-in-picture", Away => "Browsing", Failed => "Can't open it", Offline => "Offline",
-        Sync => now?.Item.App == PartyItem.Game ? here?.Note ?? "Playing" : now?.Paused == true ? "Ready" : "In sync",
+        Sync => now?.Item.App == PartyItem.Game ? "Playing" : now?.Paused == true ? "Ready" : "In sync",
         Off => $"{Seconds(here!.Off)} {(here.Off > 0 ? "behind" : "ahead")}",
         _ => "",
     };
@@ -101,19 +101,24 @@ public sealed class PartyMirror
                 : Math.Abs(off) > (_is == PartyIs.Off ? Near : Slack) ? PartyIs.Off : PartyIs.Sync
             : watch.Aside ? failed is not null ? PartyIs.Failed : small ? PartyIs.Small : PartyIs.Away : PartyIs.Loading;
         // One that has only just begun is moved to its place, which is still loading for whoever looks on.
-        if (how == PartyIs.Off && _is == PartyIs.Loading && !Lasted(how, 6000)) how = PartyIs.Loading;
-        else if (how != _is && how is PartyIs.Off or PartyIs.Buffering && _is is PartyIs.Sync or PartyIs.Off && !Lasted(how, how == PartyIs.Off ? Lasts : Waits)) how = _is;
+        var wait = (_is, how) switch
+        {
+            (PartyIs.Loading, PartyIs.Off) => 6000,
+            (PartyIs.Sync, PartyIs.Off) => Lasts,
+            (PartyIs.Sync or PartyIs.Off, PartyIs.Buffering) => Waits,
+            _ => 0,
+        };
+        if (wait == 0) _next = "";
+        else
+        {
+            if (_next != how) (_next, _since) = (how, clock);
+            if (clock - _since < wait) how = _is;
+        }
         _was |= how == PartyIs.Sync;
         return Keep(how, now.Item.Id, how == PartyIs.Off ? off / 1000 * 1000 : 0) with { Note = how == PartyIs.Failed ? failed : null };
 
-        bool Lasted(string what, long ms)
-        {
-            if (_next != what) (_next, _since) = (what, clock);
-            return clock - _since >= ms;
-        }
         PartyHere Keep(string what, string? item, long by)
         {
-            if (what != _is && _next == what || what is PartyIs.Sync) _next = "";
             _is = what;
             return new(me, what) { Item = item, Off = by };
         }

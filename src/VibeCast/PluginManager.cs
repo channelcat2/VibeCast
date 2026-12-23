@@ -552,7 +552,6 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null, Action? closed = null) { window.Trying.Close(); window.Escape.Open(null, closed ?? (() => { }), items, title, card); }
     public void TryFilters(FilterSteps steps, Action? closed = null) => window.TryFilters(steps, closed);
     public void PlacePeople(IReadOnlyDictionary<string, Point>? places) => window.Together.Places = places;
-    public void TellParty(string? how) => window.Together.GameNote = how;
     public bool ButtonsTaken => window.Together.Wheel.Takes || window.Together.Panel.Takes;
     public bool MenuOpen => window.Escape.IsOpen;
     /// <summary>It reads controllers itself.</summary>

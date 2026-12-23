@@ -293,7 +293,7 @@ internal sealed class PadHints
         (PadButton[], string)[] party = _window.Together.Party is not null ? [([PadButton.View], "Party")] : [];
         _panel.Child = place switch
         {
-            Place.Film => PadGlyph.Row(style, Size, (ok, "Pause"), (back, "Stop"), ([PadButton.Left, PadButton.Right], "Skip"), (shoulders, "1 minute"), ([PadButton.Down], "Buttons"), (options, "Audio and subtitles"), (menu, "Menu")),
+            Place.Film => PadGlyph.Row(style, Size, [(ok, "Pause"), (back, "Stop"), ([PadButton.Left, PadButton.Right], "Skip"), (shoulders, "1 minute"), ([PadButton.Down], "Buttons"), (options, "Audio and subtitles"), .. party, (menu, "Menu")]),
             Place.Web => PadGlyph.Row(style, Size, [(ok, "Select"), (back, "Back"), (play, "Play or pause"), .. party, (menu, "Menu and apps")]),
             _ => PadGlyph.Row(style, Size, [(ok, "Select"), (back, "Back"), (options, "Options"), (shoulders, "Page"), .. party, (menu, "Menu and apps")]),
         };

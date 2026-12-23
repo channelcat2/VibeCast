@@ -61,6 +61,9 @@ public static class Pointer
         return !Hidden;
     }
 
+    /// <summary>On the screen, also over a browser or a game, which tell nobody.</summary>
+    internal static (int X, int Y) Place { get { var s = Now(); return (s.X, s.Y); } }
+
     private static Spot Now()
     {
 #if DEBUG
