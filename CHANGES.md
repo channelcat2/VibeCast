@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.151
 - Streaming apps show what you've watched: a check on finished videos, and a bar with the time left on those you started
 - Crunchyroll and Netflix: a series opens at your next episode, and each season says how many you've watched
 - Crunchyroll and Netflix: a tile you point at or select no longer flickers
