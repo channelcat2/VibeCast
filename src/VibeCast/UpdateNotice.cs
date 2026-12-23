@@ -14,7 +14,7 @@ namespace VibeCast;
 /// </summary>
 internal sealed class UpdateNotice : Grid
 {
-    private const double CardWidth = 860, Edge = 70, TextWidth = 600;
+    private const double CardWidth = 920, Edge = 70, TextWidth = 600;
     private const int MostLines = 4;
     private static readonly IEasingFunction Spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 },
         Out = new CubicEase { EasingMode = EasingMode.EaseOut }, In = new CubicEase { EasingMode = EasingMode.EaseIn }, Swing = new SineEase { EasingMode = EasingMode.EaseInOut };
