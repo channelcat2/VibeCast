@@ -33,6 +33,8 @@ A film has its own page. It says when the film would end, and lets you choose su
 
 A series opens on the next episode you have not seen. All episodes are in one line, and the seasons above it jump along. A ✓ marks a season you have seen.
 
+The bar above the episodes is the season, with a piece for each episode. What you have watched is filled in, the episode you are on has an outline, and the line below the bar marks the highlighted episode. The words above it say the same, such as *Episode 5 of 12, 7 left after this*, and how much of the whole series you have watched. With a mouse, click a piece to go to that episode.
+
 ## During a film
 
 ![A film with its controls](pictures/playing.webp)
@@ -46,7 +48,6 @@ Press Down to reach the buttons. The one in focus says what it is, and what is o
 - **Subtitles**: OK turns them on or off. The first time, that picks those in the language of your Windows.
 - **Audio and subtitles**: every track, their timing, and [how subtitles look](picture-and-sound.md#subtitles).
 - **Next**, for a series, with the name of the next episode.
-- **Episodes**: all of the series beside the film, with what you have seen. OK goes to another one.
 - **Chapters**, if the file has them. In a film, the Next and Previous keys go from chapter to chapter.
 - **Start over**.
 - **Go to series**, or **Go to film**: leaves the film for its page, with the episode you were watching in focus. Plex keeps your place, and Back goes to where you started it.

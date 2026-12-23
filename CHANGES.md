@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Plex: a series page shows the episode you are on and how many are left in the season, on a bar with a piece for each episode
+- Plex: the controls during a video no longer have the Episodes list; Go to series opens the page with all episodes
 
 ## 0.1.123
 - Fixed: Netflix, Crunchyroll and Twitch showed their web pages instead of the TV layout

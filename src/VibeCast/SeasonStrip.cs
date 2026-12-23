@@ -95,7 +95,7 @@ public sealed class SeasonStrip : Grid
         public void Show(double[] parts, int current, bool other, int delay)
         {
             if (!other && current == _current && parts.SequenceEqual(_parts)) return;
-            var from = other ? 0 : Math.Min(_front, Front(parts));
+            var from = other ? 0 : Math.Min(_front + Step, Front(parts));
             (_parts, _current) = (parts, current);
             Draw();
             _front = Front(parts);
