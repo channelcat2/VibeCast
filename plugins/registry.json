@@ -150,6 +150,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.51.4",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.4/retro-1.51.4.zip",
+          "sha256": "e3d7e43a270478e46c1be9e650e7ca0d32840786b2dca0952a7233ce615a84a9",
+          "size": 137261425,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "A game that is late now and then, such as Sonic Adventure 2, keeps its music clean and its full speed",
+            "Dreamcast, GameCube, PlayStation 2 and Xbox games get the graphics card before the picture filter does"
+          ]
+        },
+        {
           "version": "1.51.3",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.3/retro-1.51.3.zip",
