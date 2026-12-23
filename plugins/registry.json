@@ -150,6 +150,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.51.6",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.6/retro-1.51.6.zip",
+          "sha256": "6285e9f01b7c07a9f5bc79e59af7dbaec68c9823758e681b43b0728e84ecf584",
+          "size": 137262691,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Kirby's Pinball Land and other Game Boy games with the same kind of cartridge no longer crash",
+            "Virtua Racing for the Genesis says that it isn't supported yet, instead of closing VibeCast"
+          ]
+        },
+        {
           "version": "1.51.5",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.5/retro-1.51.5.zip",
