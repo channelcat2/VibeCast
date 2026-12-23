@@ -2032,14 +2032,24 @@ public sealed class MainWindow : Window, IShell
     private Rect _filmSpot;
     private const int SmallMs = 450;
     private Glide.Look WholeLook { get { var all = new Rect(0, 0, ViewSize.Width * Dpi, ViewSize.Height * Dpi); return new(all, all, 0, 1); } }
+    /// <summary>The picture of the film in the whole window, without what stays black beside it.</summary>
+    private Size FilmIn(Rect all) => all.Width / all.Height > _playback.Shape ? new(all.Height * _playback.Shape, all.Height) : new(all.Width, all.Width / _playback.Shape);
+    /// <summary>The whole window, but in a very wide one without its black sides, which would go along otherwise.</summary>
+    private Glide.Look MovingLook
+    {
+        get
+        {
+            var all = WholeLook.Window;
+            var w = Math.Min(all.Width, Math.Max(FilmIn(all).Width, all.Height * 16 / 9));
+            return new(all, new((all.Width - w) / 2, 0, w, all.Height), 0, 1);
+        }
+    }
     private Glide.Look SpotLook(Rect part)
     {
         var all = WholeLook.Window;
         var at = new Rect(Math.Round(part.X * all.Width), Math.Round(part.Y * all.Height), Math.Round(part.Width * all.Width), Math.Round(part.Height * all.Height));
-        // All of the picture, also in a very wide window, whose sides stay empty.
-        var k = Math.Min(at.Width / all.Width, at.Height / all.Height);
-        var wide = all.Width / all.Height > at.Width / at.Height + 0.01;
-        if (wide) k = at.Height / all.Height;
+        var film = FilmIn(all);
+        var k = Math.Min(at.Width / film.Width, at.Height / film.Height); // As large as it fits, whatever the window looks like.
         var (w, h) = (all.Width * k, all.Height * k);
         return new(new Rect(at.X + (at.Width - w) / 2, at.Y + (at.Height - h) / 2, w, h), at, 0, 1);
     }
@@ -2064,7 +2074,7 @@ public sealed class MainWindow : Window, IShell
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); // The page is drawn before it comes into view.
         }
         if (_smallFilm != glide) return true;
-        glide.Move(WholeLook, SpotLook(_filmSpot), SmallMs);
+        glide.Move(MovingLook, SpotLook(_filmSpot), SmallMs);
         if (!plain) { Recede(true, SmallMs); Settle(glide); }
         return true;
     }
@@ -2095,7 +2105,7 @@ public sealed class MainWindow : Window, IShell
         {
             Preview.Stop();
             glide.Refit();
-            glide.Move(SpotLook(_filmSpot), WholeLook, SmallMs);
+            glide.Move(SpotLook(_filmSpot), MovingLook, SmallMs);
             var flying = Task.Delay(SmallMs + 30);
             Recede(false, SmallMs);
             _turn++; // An app that is just opening stays away.
