@@ -4,7 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - The log notes how much memory VibeCast and all programs use, to find out why some computers run out of it
-- Parties: the popup says who hosts a retro game, and shared games with several players lose nothing on the way through the server
+- Party popup says who hosts a retro game, and shared games with three or more players run more reliably
 
 ## 0.1.149
 - Sound modes and surround films now reach your receiver in 7.1 or 5.1. Windows is switched from stereo and back by itself
