@@ -45,6 +45,8 @@ public sealed record MenuItem(string Label, Action Do, Then Then = Then.Close, b
     internal bool Pictured { get; init; }
     /// <summary>Asks for a line of text in the place of the list. Nothing happens while it is null.</summary>
     internal Func<MenuWriting?>? Write { get; init; }
+    /// <summary>In a menu with release notes beside it: whose notes are shown while this is highlighted. All of them when it is null.</summary>
+    internal string? About { get; init; }
     /// <summary>With Then.Stay: how many lists it goes back once it is done.</summary>
     internal Func<int>? Backs { get; init; }
 

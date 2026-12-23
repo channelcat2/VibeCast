@@ -53,6 +53,11 @@ public sealed record PluginEntry(string Id, string Name, string Description, str
     /// <summary>The newest version that this VibeCast can run.</summary>
     public PluginRelease? Newest(int oldestApi, int api) =>
         Versions.Where(v => v.Api >= oldestApi && v.Api <= api).MaxBy(v => Plugins.Parse(v.Version));
+
+    /// <summary>What each version after one brought, up to and including another, newest first. Null stands for no limit.</summary>
+    public List<VersionChanges> Notes(string? after, string? upTo) =>
+        Versions.Select(v => new VersionChanges(Plugins.Parse(v.Version), v.Changes ?? [])).Where(v => v.Items.Count > 0 && v.Number is not null
+            && (after is null || v.Number > Plugins.Parse(after)) && (upTo is null || v.Number <= Plugins.Parse(upTo))).OrderByDescending(v => v.Number).ToList();
 }
 
 /// <summary>plugins/registry.json in VibeCast's repository. Only what is listed there can be added.</summary>

@@ -213,4 +213,17 @@ public sealed class PluginTests : IDisposable
         Assert.Equal(System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("plugins").GetArrayLength(), list.Plugins.Count);
         foreach (var p in list.Plugins) Assert.Null(Plugins.Plan(list, new Dictionary<string, string>(), p.Id, 1, 99).Problem);
     }
+
+    [Fact]
+    public void Someone_who_skipped_versions_of_a_plugin_sees_all_they_missed()
+    {
+        PluginRelease Of(string version, params string[] changes) => new(version, 1, "", "", 1) { Changes = [.. changes] };
+        var plugin = new PluginEntry("retro", "Retro games", "", "") { Versions = [Of("1.9.0", "Nine"), Of("1.50.0", "Fifty", "More"), Of("1.49.1"), Of("1.42.0", "Has"), Of("1.51.0", "Later")] };
+        var missed = plugin.Notes("1.42.0", "1.50.0");
+        Assert.Equal(["1.50.0"], missed.Select(v => v.Number!.ToString())); // One without notes is left out.
+        Assert.Equal(["Fifty", "More"], missed[0].Items);
+        Assert.Equal(["1.50.0", "1.42.0"], plugin.Notes("1.9.0", "1.50.0").Select(v => v.Number!.ToString())); // By number, not as text.
+        Assert.Equal(4, plugin.Notes(null, null).Count);
+        Assert.Empty(plugin.Notes("1.51.0", null));
+    }
 }

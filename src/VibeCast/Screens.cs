@@ -36,7 +36,10 @@ public interface IShell
     void LookForUpdate();
     /// <summary>Closes VibeCast and opens it again.</summary>
     void Restart();
-    void ShowChanges();
+    /// <summary>Every version of VibeCast and its plugins, beginning with one of them.</summary>
+    void ShowChanges(string? at = null);
+    /// <summary>What the updates of the plugins bring.</summary>
+    void ShowPluginNews();
     /// <summary>The list to move, hide and bring back the apps and rows of the home page.</summary>
     void ArrangeHome();
     /// <summary>Removes the Plex sign-in. Plex asks for a code again the next time it is opened.</summary>
@@ -51,6 +54,8 @@ public interface IShell
     Preview Preview { get; }
     /// <summary>A list over the page: at the side, or at a point of the window.</summary>
     void ShowMenu(Point? at, Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null);
+    /// <summary>The same with release notes beside the lines.</summary>
+    internal void ShowMenu(Func<IEnumerable<MenuItem>> items, string title, IReadOnlyList<News> news);
     /// <summary>A title with its picture, for the top of a menu.</summary>
     MenuCard Card(PlexItem item, string detail, double progress);
     /// <summary>A menu was closed. What it changed may show on the page under it.</summary>

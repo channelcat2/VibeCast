@@ -15,7 +15,7 @@ namespace VibeCast;
 internal sealed class UpdateNotice : Grid
 {
     private const double CardWidth = 920, Edge = 70, TextWidth = 600;
-    private const int MostLines = 4;
+    private const int MostLines = 4, MostNamed = 4;
     private static readonly IEasingFunction Spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 },
         Out = new CubicEase { EasingMode = EasingMode.EaseOut }, In = new CubicEase { EasingMode = EasingMode.EaseIn }, Swing = new SineEase { EasingMode = EasingMode.EaseInOut };
 
@@ -26,7 +26,8 @@ internal sealed class UpdateNotice : Grid
     private readonly Rectangle _halo;
     private readonly StackPanel _words = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(206, 34, 24, 34) };
     private readonly DispatcherTimer _enough = new() { Interval = TimeSpan.FromSeconds(25) };
-    private readonly Action _update, _all;
+    private readonly Action _update;
+    private readonly Action<IReadOnlyList<News>> _all;
     private readonly UIElement[] _waves;
     private readonly ChipRow _buttons = new() { HoverFocus = true };
     private long _opened;
@@ -38,8 +39,8 @@ internal sealed class UpdateNotice : Grid
     internal string Said { get; private set; } = "";
 
     /// <param name="update">Starts the update.</param>
-    /// <param name="all">Opens the whole list of changes, over the card.</param>
-    public UpdateNotice(Action update, Action all)
+    /// <param name="all">Opens everything the card is about, over it.</param>
+    public UpdateNotice(Action update, Action<IReadOnlyList<News>> all)
     {
         (_update, _all) = (update, all);
         _enough.Tick += (_, _) => Close();
@@ -107,51 +108,63 @@ internal sealed class UpdateNotice : Grid
     }
 
     /// <summary>A new version is ready.</summary>
-    /// <param name="plugins">What goes in along with it, or could, as a sentence. Empty when there is nothing.</param>
+    /// <param name="news">What it brings, with the plugins that go in along with it, or could.</param>
+    /// <param name="plugins">Says that about the plugins. Empty when there are none.</param>
     /// <param name="both">Updates the plugins as well. Null when there is nothing to choose.</param>
-    public void Offer(string version, IReadOnlyList<VersionChanges> changes, string plugins = "", Action? both = null)
+    public void Offer(string version, IReadOnlyList<News> news, string plugins = "", Action? both = null)
     {
         if (IsOpen) return;
-        Fill("Update available", $"Version {version} is ready to install. VibeCast restarts automatically in about ten seconds.{(plugins == "" ? "" : "\n" + plugins)}", changes,
+        Fill("Update available", $"Version {version} is ready to install. VibeCast restarts automatically in about ten seconds.{(plugins == "" ? "" : "\n" + plugins)}", news,
             both is null ? [("Update now", () => { Leave(true); _update(); })] : [("Update all", () => { Close(); both(); }), ("VibeCast only", () => { Leave(true); _update(); })], ("Later", Close));
         Open();
     }
 
     /// <summary>New versions of plugins are here, and take over with a restart.</summary>
-    public void OfferPlugins(string names, List<string> changes, Action restart)
+    public void OfferPlugins(IReadOnlyList<News> news, Action restart)
     {
         if (IsOpen) return;
-        Fill("Plugin updates available", $"{names}. VibeCast needs to restart and reopens automatically.", changes.Count > 0 ? [new(new Version(0, 0), changes)] : [],
-            [("Restart now", () => { Leave(true); restart(); })], ("Later", Close), false);
+        Fill(news.Count == 1 ? "Plugin update available" : "Plugin updates available", "VibeCast needs to restart and reopens automatically.", news, [("Restart now", () => { Leave(true); restart(); })], ("Later", Close));
         Open();
     }
 
-    /// <summary>A new version has just been put in. This one leaves by itself after a while.</summary>
-    public void Tell(string version, IReadOnlyList<VersionChanges> changes)
+    /// <summary>New versions have just been put in. This one leaves by itself after a while.</summary>
+    public void Tell(IReadOnlyList<News> news)
     {
         if (IsOpen) return;
-        Fill("VibeCast was updated", $"What's new in version {version}", changes, [("OK", Close)], null);
+        var own = news.FirstOrDefault(n => n.Name == News.Own);
+        Fill(own is not null ? "VibeCast was updated" : news.Count == 1 ? $"{news[0].Name} was updated" : "Your plugins were updated",
+            news.Count > 1 ? "What's new since you last used VibeCast" : news[0].Versions.Count > 1 ? $"What's new since version {news[0].Has}" : $"What's new in version {news[0].Gets}", news, [("OK", Close)], null);
         Open();
         _enough.Start();
     }
 
-    private void Fill(string title, string detail, IReadOnlyList<VersionChanges> changes, (string Label, Action Do)[] first, (string Label, Action Do)? last, bool more = true)
+    private void Fill(string title, string detail, IReadOnlyList<News> news, (string Label, Action Do)[] first, (string Label, Action Do)? last)
     {
-        var items = changes.SelectMany(v => v.Items).ToList();
-        // One line too many is as long as saying that there is one more.
-        var shown = items.Count <= MostLines + 1 ? items.Count : MostLines;
         _words.Children.Clear();
         _words.Children.Add(Ui.Label(title, 38, bold: true, maxWidth: TextWidth));
         _words.Children.Add(Ui.Label(detail, 22, Ui.Dim, maxWidth: TextWidth).Margin(0, 6, 0, 14));
-        foreach (var item in items.Take(shown)) _words.Children.Add(ChangesPage.Line(item, 21, TextWidth).Margin(0, 4, 0, 4));
-        if (items.Count > shown) _words.Children.Add(Ui.Label($"And {items.Count - shown} more", 21, Ui.Dim).Margin(24, 4, 0, 4));
+        // Each gets its share of the lines, so that one that skipped many versions does not hide the others.
+        var named = news.Count > 1 || news.Any(n => n.Name != News.Own);
+        var each = news.Count switch { 1 => MostLines, 2 => 2, _ => 1 };
+        var said = new List<string>();
+        foreach (var n in news.Take(MostNamed))
+        {
+            var items = n.Versions.SelectMany(v => v.Items).ToList();
+            // One line too many is as long as saying that there is one more.
+            var shown = items.Count <= each + 1 && news.Count == 1 ? items.Count : Math.Min(each, items.Count);
+            if (named) _words.Children.Add(NewsView.Head(n, 23, items.Count > shown ? $"{items.Count} changes" : null).Margin(0, 10, 0, 2));
+            foreach (var item in items.Take(shown)) _words.Children.Add(NewsView.Line(item, 21, TextWidth).Margin(0, 4, 0, 4));
+            if (!named && items.Count > shown) _words.Children.Add(Ui.Label($"And {items.Count - shown} more", 21, Ui.Dim).Margin(24, 4, 0, 4));
+            said.Add($"{n.Name} {n.Range}: {string.Join(" | ", items.Take(shown))}{(items.Count > shown ? $" of {items.Count}" : "")}");
+        }
+        if (news.Count > MostNamed) _words.Children.Add(Ui.Label($"And {news.Count - MostNamed} more plugins", 21, Ui.Dim).Margin(0, 10, 0, 4));
         _buttons.Clear();
         foreach (var f in first) _buttons.Add(f.Label, f.Do);
-        if (more && items.Count > 0) _buttons.Add(first.Length > 1 ? "Changes" : "See all changes", () => { _enough.Stop(); _all(); });
+        if (news.Any(n => n.Versions.Count > 0)) _buttons.Add(first.Length > 1 ? "Changes" : "See all changes", () => { _enough.Stop(); _all(news); });
         if (last is { } l) _buttons.Add(l.Label, l.Do);
         _words.Children.Add(_buttons.Margin(0, 20, 0, 0));
         foreach (UIElement w in _words.Children) w.RenderTransform = new TranslateTransform();
-        Said = $"{title}: {detail} {string.Join(" | ", items.Take(shown))}";
+        Said = $"{title}: {detail} {string.Join(" / ", said)}";
     }
 
     private void Open()

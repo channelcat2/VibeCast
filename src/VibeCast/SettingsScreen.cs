@@ -514,7 +514,7 @@ internal sealed class OptionsPage : Screen
             Switch(general, MenuIcons.Update, "Automatic updates", "Downloads updates for VibeCast and your plugins when nothing is playing, and installs them when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
                 { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = shell.LookForUpdate },
-            new(general, MenuIcons.Episodes, "What's new", () => "Release notes for every version of VibeCast.") { Do = shell.ShowChanges },
+            new(general, MenuIcons.Episodes, "What's new", () => "Release notes for VibeCast and your plugins.") { Do = () => shell.ShowChanges() },
         ];
 
         static string Count(int n) => n > 0 ? $"{n}" : "None";

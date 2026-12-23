@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Updates of plugins show everything that is new since your version, grouped by plugin: right beside the question, in Settings > Plugins, and after the update
+- What's new has a tab for each of your plugins, with the notes of every version. Left and Right switch between them
 
 ## 0.1.123
 - Fixed: Netflix, Crunchyroll and Twitch showed their web pages instead of the TV layout

@@ -236,8 +236,8 @@ internal static class Dev
                         break;
                     case "pressed": Out(NativePage.Heard); break; // The keys that page has got.
                     case "tell": w.PretendUpdated(); break; // The card about what an update brought waits for its moment.
-                    case "notice": w.Notice.Offer(arg, ChangesPage.Own); break;
-                    case "changes": w.ShowChanges(); break;
+                    case "notice": w.Notice.Offer(arg, [new(News.Own, MenuIcons.Logo, Updates.Version, arg, ChangesPage.Own)]); break;
+                    case "changes": w.ShowChanges(arg == "" ? null : arg); break; // changes:Retro games begins with that plugin.
                     case "changed": Out($"changes open {w.ChangesOpen.IsOpen}, {w.ChangesOpen.Said}"); break;
                     case "noticed": Out($"notice open {w.Notice.IsOpen}, {w.Notice.Said}"); break;
                     case "ready": // ready:9.0.0 is as if that version waited for the restart. Without a version there is none. Restarts are only noted from here on.

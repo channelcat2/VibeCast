@@ -26,9 +26,9 @@ VibeCast looks for a new version shortly after it starts and every 6 hours, and 
 
 Plugins are looked for every hour. They take over when VibeCast restarts, which a card and VibeCast's menu offer.
 
-When your plugins have an update that is not here yet, updating VibeCast asks about them too. **Update all** fetches them first and restarts once for everything. **VibeCast only** leaves the plugins as they are. A plugin that needs the new VibeCast is fetched along with it, and takes over once that runs.
+When your plugins have an update that is not here yet, updating VibeCast asks about them too. Everything that is new since your versions stands beside the question, plugin by plugin. **Update all** fetches them first and restarts once for everything. **VibeCast only** leaves the plugins as they are. A plugin that needs the new VibeCast is fetched along with it, and takes over once that runs.
 
-Under **Settings > VibeCast** you can reach your [server](server.md), look for an update of VibeCast and your plugins, read what changed, or turn automatic updates off. When you start an update there, VibeCast shows everything it brings while it downloads. **What's new** also lists newer versions that you do not have yet.
+Under **Settings > VibeCast** you can reach your [server](server.md), look for an update of VibeCast and your plugins, read what changed, or turn automatic updates off. When you start an update there, VibeCast shows everything it brings while it downloads. **What's new** also lists newer versions that you do not have yet, and has a tab for each of your plugins. After an update, a card shows what VibeCast and your plugins got.
 
 ## Remove it
 

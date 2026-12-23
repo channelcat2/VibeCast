@@ -21,7 +21,7 @@ public sealed record MenuApp(string Name, Brush Fill, Func<double, FrameworkElem
 public sealed class PopupMenu
 {
     // In units of a screen 1080 high.
-    private const double Edge = 24, Wide = 600, High = 1080 - 2 * Edge, Pad = 24, Small = 430, Slim = 480, SmallPad = 10, HelpHigh = 84, CardHigh = 156, Shade = 0.55, KeysWide = 924;
+    private const double Edge = 24, Wide = 600, High = 1080 - 2 * Edge, Pad = 24, Small = 430, Slim = 480, SmallPad = 10, HelpHigh = 84, CardHigh = 156, Shade = 0.55, KeysWide = 924, NewsWide = 860;
 
     private sealed class Level(string title, Func<IEnumerable<MenuItem>> items)
     {
@@ -59,6 +59,11 @@ public sealed class PopupMenu
     private double _width = Wide, _height = High;
     private bool _clear, _over;
     private WordPad? _pad;
+    private NewsView? _notes;
+    private IReadOnlyList<News> _news = [];
+    private readonly Border _notesBox = new() { CornerRadius = new CornerRadius(20), BorderThickness = new Thickness(2), Padding = new Thickness(30, 26, 14, 0) };
+    private string? _about;
+    private bool _reading;
 
     /// <summary>Somebody writes a line of text in it, and whether they do so on a real keyboard, where Space is a space.</summary>
     public bool Asks => IsOpen && _pad is not null;
@@ -89,6 +94,9 @@ public sealed class PopupMenu
         _panel.Children.Add(_lightBox);
         _panel.Children.Add(_content);
         _panel.Children.Add(_help);
+        _panel.Children.Add(_notesBox);
+        _notesBox.Background = new SolidColorBrush(Color.FromArgb(0x66, 0, 0, 0));
+        _notesBox.MouseLeftButtonUp += (_, _) => Read(true);
         _panel.Children.Add(_rim);
         _panel.RenderTransform = new TransformGroup { Children = { _size, _slide } };
         _panel.MouseLeftButtonUp += (_, e) => e.Handled = true;
@@ -102,7 +110,8 @@ public sealed class PopupMenu
     /// unless the person picked an item that leaves. With <paramref name="over"/> it lies over the window of another program, which
     /// <see cref="OverGame"/> darkens. The items are asked for again whenever their list comes back.
     /// </summary>
-    public void Open(Point? at, Action closed, Func<IEnumerable<MenuItem>> items, string title = "VibeCast", MenuCard? card = null, IReadOnlyList<MenuApp>? apps = null, Color? light = null, bool over = false)
+    /// <param name="news">Release notes that stand beside the lines. See <see cref="MenuItem.About"/>.</param>
+    public void Open(Point? at, Action closed, Func<IEnumerable<MenuItem>> items, string title = "VibeCast", MenuCard? card = null, IReadOnlyList<MenuApp>? apps = null, Color? light = null, bool over = false, IReadOnlyList<News>? news = null)
     {
         var arriving = !IsOpen || _at != at;
         if (!IsOpen) _openedAt = Environment.TickCount64;
@@ -115,6 +124,14 @@ public sealed class PopupMenu
         if (small || over) _dimmer.Hide();
         _levels.Clear();
         _levels.Add(new(title, items));
+        (_news, _notes, _about, _reading) = (small ? [] : news ?? [], null, null, false);
+        if (_news.Count > 0) 
+        {
+            _notes = new NewsView(23, true);
+            _notes.Shaped += SayHelp;
+            _notes.Fill(_news);
+        }
+        _notesBox.Child = _notes;
         Clear(false);
         Shape();
         Light(small ? null : light ?? Color.FromRgb(0xE5, 0xA0, 0x0D));
@@ -140,6 +157,18 @@ public sealed class PopupMenu
         _help.Margin = _clear ? new Thickness(SmallPad + 16, 0, SmallPad + 16, 14) : new Thickness(Pad + 18, 0, Pad + 18, Pad);
         _cardBox.Visibility = _appsBox.Visibility = _lightBox.Visibility = _clear || _pad is not null ? Visibility.Collapsed : Visibility.Visible;
         _width = Math.Min(_pad is not null ? KeysWide : small ? Small : _clear ? Slim : Wide, _window.Frame.Width / _window.UiScale - 2 * Edge);
+        // The notes stand to the right of everything else, which keeps its width.
+        var beside = 0.0;
+        if (_notes is not null && _pad is null && !_clear)
+        {
+            beside = Math.Min(NewsWide, _window.Frame.Width / _window.UiScale - 2 * Edge - _width);
+            _notesBox.Margin = new Thickness(_width, Pad, Pad, Pad);
+            _width += beside;
+            _content.Margin = new Thickness(Pad, Pad - 8, Pad + beside, 0);
+            _help.Margin = new Thickness(Pad + 18, 0, Pad + 18 + beside, Pad);
+        }
+        _notesBox.Visibility = beside > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PaintNotes();
         _panel.Width = _width;
     }
 
@@ -173,15 +202,17 @@ public sealed class PopupMenu
         var help = _clear && body is null ? HelpHigh : 0;
         var old = _shown;
         _list = new MenuList(small ? 50 : 56, small ? 20 : 23) { VerticalAlignment = VerticalAlignment.Top };
-        _list.Highlighted += _ => SayHelp();
+        _list.Highlighted += i => { SayHelp(); ShowNotes(i.About); };
         _list.Chosen += Choose;
-        _list.Pointed += () => ToApps(false);
+        _list.Pointed += () => { ToApps(false); Read(false); };
         Header(level.Title, small);
         var room = small ? High - 2 * SmallPad - _top.Height - help
             : High - (Pad - 8) - _top.Height - (_cardBox.Child is null ? 0 : CardHigh + 16) - (_apps is null ? 0 : AppStrip.High) - 92;
         _list.Fill(items, level.Index);
         _list.Height = small ? Math.Min(room, _list.ContentHeight) : room;
         _list.Focus(_list.Index, moving: false); // Now that it knows how much is in view.
+        _reading = false;
+        PaintNotes();
         _list.Active = _apps is not { Active: true };
         SayHelp();
         _shown = body ?? _list;
@@ -279,6 +310,7 @@ public sealed class PopupMenu
         if (item.Then == Then.Stay)
         {
             item.Do();
+            if (item.About is not null) { Read(true); return; }
             if (item.Backs is { } backs) { Back(backs()); return; }
             if (IsOpen) _list.Refresh();
             return;
@@ -304,7 +336,35 @@ public sealed class PopupMenu
         SayHelp();
     }
 
-    private void SayHelp() => _help.Text = _apps is { Active: true } ? "" : InHand.Say(_list.Selected?.Help ?? "");
+    // ---- Release notes ----
+
+    /// <summary>Those of one, or all.</summary>
+    private void ShowNotes(string? about)
+    {
+        if (_notes is null || _news.All(n => n.Name != about)) about = null;
+        if (about == _about) return;
+        _about = about;
+        _notes?.Fill(about is null ? _news : _news.Where(n => n.Name == about).ToList());
+    }
+
+    /// <summary>Whether the keys scroll the notes. A list of lines is what they go back to.</summary>
+    private void Read(bool on)
+    {
+        if (_reading == on || on && (_notes is not { Scrolls: true } || _notesBox.Visibility != Visibility.Visible)) return;
+        _reading = on;
+        PaintNotes();
+        _list.Active = !on;
+        Sounds.Play(Cue.Move);
+        SayHelp();
+    }
+
+    private void PaintNotes()
+    {
+        _notesBox.BorderBrush = _reading ? Ui.Accent : Brushes.Transparent;
+        if (_notes is not null) _notes.Active = _reading;
+    }
+
+    private void SayHelp() => _help.Text = _apps is { Active: true } ? "" : _reading ? "Up and Down scroll. Left returns to the menu." : InHand.Say((_list.Selected?.Help ?? "") + (_list.Selected?.About is not null && _list.Selected.Then == Then.Stay && _notes is { Scrolls: true } ? " Press OK to scroll through them." : ""));
 
     // ---- Looks ----
 
@@ -506,7 +566,13 @@ public sealed class PopupMenu
             if (!pad.OnNav(key) && key is Nav.Back or Nav.Menu) Back();
             return;
         }
-        if (key == Nav.Back) Back();
+        if (_reading && key is not (Nav.Menu or Nav.Play or Nav.PlayPause))
+        {
+            if (key is Nav.Up or Nav.Down) _notes!.ScrollBy(key == Nav.Up ? -200 : 200);
+            else if (key is Nav.PageUp or Nav.PageDown) _notes!.ScrollBy(key == Nav.PageUp ? -700 : 700);
+            else if (key is Nav.Back or Nav.Left or Nav.Select) Read(false);
+        }
+        else if (key == Nav.Back) Back();
         else if (key is Nav.Menu or Nav.Play or Nav.PlayPause) Close();
         else if (_apps is { Active: true })
         {
@@ -517,12 +583,14 @@ public sealed class PopupMenu
         {
             if (key == Nav.Up && _apps is not null && !_clear) { ToApps(true); Sounds.Play(Cue.Move); }
             else if (key == Nav.Left && _levels.Count > 1) Back();
+            else if (key == Nav.Right) Read(true);
         }
     }
 
     /// <summary>For checks: what is highlighted, and where.</summary>
     internal string Describe() => $"menu open={IsOpen} visible={_overlay.IsVisible} level={_levels.Count} title={(_levels.Count > 0 ? _levels[^1].Title : "")} apps={_apps?.Describe() ?? "no"} "
         + $"index={_list.Index}/{_list.Count} item={_list.Selected?.Label} value={_list.Selected?.Value?.Invoke()} on={_list.Selected?.On?.Invoke()} dim={Dim:0.00}"
+        + (_notes is null ? "" : $" reading={_reading} at {_notes.At:0} notes [{_notes.Said}]")
         + (_pad is { } pad ? $" writing={pad.Text} real={pad.Real}" : "");
 
     /// <summary>The apps, one press away from any menu.</summary>

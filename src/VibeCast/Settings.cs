@@ -99,6 +99,8 @@ public sealed class Settings
     public bool AutoUpdate { get; set; } = true;
     /// <summary>The version that ran last, to show what is new after an update.</summary>
     public string? LastVersion { get; set; }
+    /// <summary>The same for each plugin, by its id. Null before that was noted for the first time.</summary>
+    public Dictionary<string, string>? LastPlugins { get; set; }
     /// <summary>The page that suggests plugins has still to be shown. Only ever set at the very first start. See <see cref="PluginWelcome"/>.</summary>
     public bool WelcomeDue { get; set; }
     /// <summary>There were settings to load, so this is not the first start.</summary>

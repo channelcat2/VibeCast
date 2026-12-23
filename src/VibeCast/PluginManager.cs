@@ -80,10 +80,25 @@ public sealed class PluginManager
     /// <summary>When the list was read last.</summary>
     public DateTime? Looked { get; private set; }
 
-    /// <summary>What came after one version, up to another, with the newest first.</summary>
-    public List<string> Brings(string id, string after, string upTo) => Registry?.Plugins.FirstOrDefault(p => p.Id == id)?.Versions
-        .Where(v => Core.Plugins.Parse(v.Version) > Core.Plugins.Parse(after) && Core.Plugins.Parse(v.Version) <= Core.Plugins.Parse(upTo))
-        .OrderByDescending(v => Core.Plugins.Parse(v.Version)).SelectMany(v => v.Changes).ToList() ?? [];
+    /// <summary>What came after one version, up to another, with the newest first. Null stands for no limit.</summary>
+    public List<Core.VersionChanges> Notes(string id, string? after, string? upTo) => Registry?.Plugins.FirstOrDefault(p => p.Id == id)?.Notes(after, upTo) ?? [];
+
+    /// <summary>What is new in a plugin from the version that runs to this one, whether that is here already or not.</summary>
+    internal News NewsOf(PluginManifest m, string upTo) => NewsOf(m, RunsStill(m.Id) ?? m.Version, upTo);
+    internal News NewsOf(PluginManifest m, string from, string upTo) => new(m.Name, m.Icon ?? MenuIcons.Plugin, from, upTo, Notes(m.Id, from, upTo));
+
+    /// <summary>Every version of a plugin there ever was.</summary>
+    internal News HistoryOf(PluginManifest m) => new(m.Name, m.Icon ?? MenuIcons.Plugin, RunsStill(m.Id) ?? m.Version, null, Notes(m.Id, null, null));
+
+    /// <summary>What is new in every plugin that has an update, fetched or not.</summary>
+    internal List<News> NewsOfAll(bool withVibeCast)
+    {
+        var more = Updatable(withVibeCast);
+        return [.. more.Select(u => NewsOf(u.Plugin, u.Release.Version)), .. Waiting.Where(w => more.All(u => u.Plugin.Id != w.Id)).Select(w => NewsOf(w, w.Version))];
+    }
+
+    /// <summary>The versions of the plugins that were added, for noticing at the next start which were updated.</summary>
+    internal Dictionary<string, string> Versions => Store.States.Plugins.Where(p => !_dev.ContainsKey(p.Key)).ToDictionary(p => p.Key, p => p.Value.Version);
 
     /// <summary>A version that only a newer VibeCast can run, or null.</summary>
     public string? TooNew(PluginManifest m) => Registry?.Plugins.FirstOrDefault(p => p.Id == m.Id)?.Versions
