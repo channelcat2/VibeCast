@@ -105,6 +105,9 @@ public sealed class Settings
     /// <summary>In decibels, as is the limit, which VibeCast never goes past.</summary>
     public double VolumeStep { get; set; } = 1;
     public double VolumeLimit { get; set; }
+    /// <summary>The same for receivers that have no decibels. Above 100 is no limit.</summary>
+    public int VolumeStepPercent { get; set; } = 2;
+    public int VolumeLimitPercent { get; set; } = 80;
 
     /// <summary>The home page as somebody arranged it: apps by their id, rows by their title. See <see cref="Core.HomeOrder"/>.</summary>
     [Personal] public List<string> AppOrder { get; set; } = [];

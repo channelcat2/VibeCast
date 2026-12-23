@@ -13,7 +13,7 @@ namespace VibeCast;
 /// </summary>
 public sealed class VolumeView
 {
-    private const double Wide = 372, Narrow = 318, High = 56, Bar = 186, Thick = 6, Top = 34, UnderBar = 108, Room = 10, Quietest = -80, Loudest = 11;
+    private const double Wide = 372, Narrow = 318, High = 56, Bar = 186, Thick = 6, Top = 34, UnderBar = 108, Room = 10;
     private const string Speaker = "M4 9.5V14.5H8L13 19V5L8 9.5Z", Near = "M16.3 9.2A4.1 4.1 0 0 1 16.3 14.8", Far = "M19 6.5A8 8 0 0 1 19 17.5", Cross = "M16.5 9.5L21 14.5M21 9.5L16.5 14.5";
     private const int StaysMs = 1300;
 
@@ -80,8 +80,7 @@ public sealed class VolumeView
         var v = _receivers.Volume;
         if (!_receivers.Answers || v.On == false) return new(0, false, "", Message: $"{r.Title}: {_receivers.Status}");
         // The bar is full where VibeCast stops, so it can be seen why it gets no louder.
-        var top = Math.Clamp(_window.Settings.VolumeLimit, Quietest + 1, Loudest);
-        return new(v.Db is { } db ? Math.Clamp((db - Quietest) / (top - Quietest), 0, 1) : 0, v.Muted, v.Muted && v.Db is { } was ? Receivers.Words(was) : _receivers.Status, v.AtLimit);
+        return new(_receivers.Share, v.Muted, v.Muted && v.Level is not null ? v.Words : _receivers.Status, v.AtLimit);
     }
 
     /// <summary>Shows it. What was before is where the bar sets out from, when it is not up already.</summary>

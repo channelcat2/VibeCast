@@ -63,7 +63,7 @@ public class EmotivaTests
         var v = At("-55.0");
         Assert.Contains("<volume value=\"0.5\"", Assert.Single(v.Turn(1, 0.5, 0, 1000)));
         Assert.Contains("<volume value=\"-2\"", Assert.Single(v.Turn(-1, 2, 0, 1100)));
-        Assert.Equal(-56.5, v.Db);
+        Assert.Equal(-56.5, v.Level);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class EmotivaTests
         Assert.Contains("value=\"1\"", Assert.Single(v.Turn(1, 2, 0, 1000)));
         Assert.Empty(v.Turn(1, 2, 0, 1100));
         Assert.True(v.AtLimit);
-        Assert.Equal(0, v.Db);
+        Assert.Equal(0, v.Level);
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public class EmotivaTests
     {
         var v = At("5.0");
         Assert.Empty(v.Turn(1, 1, 0, 1000));
-        Assert.Equal(5, v.Db);
+        Assert.Equal(5, v.Level);
         Assert.Single(v.Turn(-1, 1, 0, 1100));
     }
 
@@ -100,10 +100,10 @@ public class EmotivaTests
         Assert.Contains("mute_on", Assert.Single(v.ToggleMute(1000)));
         Assert.True(v.Read(Emotiva.ReadState(Update("Mute", "Off"))!.Value, 2000)); // Off as well now.
         v.Read(Emotiva.ReadState(Update("Mute"))!.Value, 3000);
-        Assert.Equal(-30, v.Db);
+        Assert.Equal(-30, v.Level);
         Assert.Equal(2, v.Turn(-1, 1, 0, 4000).Count);
         Assert.False(v.Muted);
-        Assert.Equal(-31, v.Db);
+        Assert.Equal(-31, v.Level);
     }
 
     [Fact]
@@ -112,9 +112,9 @@ public class EmotivaTests
         var v = At("-30.0");
         v.Turn(1, 1, 0, 1000);
         Assert.False(v.Read(Emotiva.ReadState(Update("-30.0"))!.Value, 1100));
-        Assert.Equal(-29, v.Db);
+        Assert.Equal(-29, v.Level);
         Assert.True(v.Read(Emotiva.ReadState(Update("-30.0"))!.Value, 1000 + ReceiverVolume.SettleMs)); // The press was lost.
-        Assert.Equal(-30, v.Db);
+        Assert.Equal(-30, v.Level);
     }
 
     [Fact]
