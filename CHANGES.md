@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.137
 - Party: everyone keeps their player number from game to game, and the popup shows it. Retro games follows with its next version
 - Party: a party goes on when the VibeCast server restarts
 - When Windows stops drawing VibeCast, it restarts by itself and returns to the party, film or app that was on
