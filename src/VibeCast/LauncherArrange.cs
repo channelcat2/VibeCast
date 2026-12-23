@@ -110,6 +110,7 @@ public sealed partial class Launcher
     private IEnumerable<MenuItem> MoreItems =>
     [
         new("Edit home page", Arrange, Then.Open) { Icon = MenuIcons.Rows },
+        new("Theme", _shell.ChooseTheme, Then.Leave) { Icon = HomeTheme.Icon },
         new("VibeCast menu", _shell.OpenMenu, Then.Open) { Icon = MenuIcons.Logo },
     ];
 

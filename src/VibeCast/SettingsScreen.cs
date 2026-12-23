@@ -501,6 +501,7 @@ internal sealed class OptionsPage : Screen
                 { Page = "Receivers", Value = () => shell.Receivers.All.Count > 0 ? shell.Receivers.Status : "None" },
 
             new(apps, MenuIcons.Home, "Edit home page", () => "Move, show or hide apps and rows.") { Do = shell.ArrangeHome },
+            new(apps, HomeTheme.Icon, "Theme", () => "Choose the background of the home page.") { Value = () => HomeTheme.Of(s.Theme).Name, Do = shell.ChooseTheme },
             new(apps, MenuIcons.Person, "Accounts", () => "Manage sign-ins for all services.") { Page = "Accounts" },
 
             new(general, MenuIcons.People, "Profiles", () => "Add people who use this VibeCast. Each has their own home page, history, settings and retro games, and can share sign-ins or use their own.")

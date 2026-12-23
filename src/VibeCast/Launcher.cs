@@ -139,7 +139,7 @@ public sealed partial class Launcher : Grid
             GradientStops = { new(Color.FromArgb(0x58, 14, 16, 19), 0), new(Color.FromArgb(0x30, 14, 16, 19), 0.3), new(Color.FromArgb(0xB8, 14, 16, 19), 0.62), new(Color.FromArgb(0xF2, 14, 16, 19), 1) }, // The rows lie on calm ground.
         };
         shade.Freeze();
-        Children.Add(new Rectangle { Fill = shade });
+        AddTheme(shade);
         Children.Add(new Rectangle { Fill = Grain(), IsHitTestVisible = false });
 
         // Darker behind the words, so that they stay readable on a bright picture.
@@ -700,6 +700,7 @@ public sealed partial class Launcher : Grid
             Move(_hero, OpacityProperty, 1, 320, from: 0);
             Move(_heroMove, TranslateTransform.XProperty, 0, 380, from: 36 * direction);
         }
+        _theme.Tint(look);
         Color[] colours = [look.Bright, look.Second, look.Deep];
         for (var i = 0; i < _blobs.Count; i++) Tint(_blobs[i].Brush, colours[i], _blobs[i].Alpha);
         Move(_parallax, TranslateTransform.XProperty, (2 - Column) * 60, 900);
@@ -776,7 +777,7 @@ public sealed partial class Launcher : Grid
     {
         var art = item?.Art ?? item?.Thumb;
         var turn = ++_artTurn;
-        if (art == _artShown) return;
+        if (art == _artShown || _themed) return;
         BitmapSource? image = null;
         if (art is not null)
         {
@@ -902,10 +903,10 @@ public sealed partial class Launcher : Grid
         var open = _sheet is not null;
         foreach (var d in new[] { _depth, _sheetDepth })
             foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) { d.BeginAnimation(p, null); d.SetValue(p, 1.0); }
-        foreach (var (e, opacity) in new (UIElement, double)[] { (_stage, 1), (_sheetBox, 1), (_sheetShade, open ? SheetShade : 0) }) { e.BeginAnimation(OpacityProperty, null); e.Opacity = opacity; }
+        foreach (var (e, opacity) in new (UIElement, double)[] { (_stage, 1), (_sheetBox, 1), (_sheetShade, open && _sheet is not ThemePicker ? SheetShade : 0) }) { e.BeginAnimation(OpacityProperty, null); e.Opacity = opacity; }
         _stage.Visibility = open ? Visibility.Hidden : Visibility.Visible;
         _sheetBox.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        if (!open) _sheetPage.Children.Clear();
+        if (!open) { _sheetPage.Children.Clear(); _theme.Free = 0; }
     }
     /// <summary>Dark enough to read on, and still with a trace of the light and the picture of the page.</summary>
     private const double SheetShade = 0.86;
@@ -959,6 +960,7 @@ public sealed partial class Launcher : Grid
         _sheet.Close();
         _sheet = null;
         var turn = ++_sheetTurn;
+        Uncover();
         _stage.Visibility = Visibility.Visible;
         AsOne(true);
         Step(_sheetDepth, Far, InTime);
@@ -1097,6 +1099,7 @@ public sealed partial class Launcher : Grid
     /// <summary>A light travels around the frame of what has the focus, as long as the rest of the page moves too.</summary>
     private void RunLights()
     {
+        RunTheme();
         foreach (var c in _all) c.Light.Running = _drifting && _area == Area.Apps && c.On;
         _rowLight.Running = _drifting && _area == Area.Rows;
     }
@@ -1104,7 +1107,7 @@ public sealed partial class Launcher : Grid
     private void Drift(bool on)
     {
         on &= Rich;
-        if (_drifting == on) return;
+        if (_drifting == on) { RunTheme(); return; }
         _drifting = on;
         RunLights();
         foreach (var (move, property, by, seconds) in _drift)
@@ -1113,7 +1116,7 @@ public sealed partial class Launcher : Grid
             var at = move.GetValue(property);
             if (_stops.Remove((move, property), out var stop)) stop();
             move.SetValue(property, at);
-            if (!on) continue;
+            if (!on || _glow.Visibility != Visibility.Visible) continue;
             var a = new DoubleAnimation(-by, by, TimeSpan.FromSeconds(seconds))
             {
                 AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = Swing, BeginTime = -_drifted.Elapsed, // Goes on from where it stopped.

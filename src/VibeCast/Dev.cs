@@ -264,6 +264,7 @@ internal static class Dev
                         if (arg == "") while (w.Updates.Busy) await Task.Delay(50);
                         w.Updates.Changed -= Say;
                         break;
+                    case "theme": if (arg == "") Out(w.Home.ThemeSays); else w.ChooseTheme(); await Task.Delay(100); break; // theme says how it is drawn, theme:choose opens the strip.
                     case "settings": w.ShowSettings(); await Task.Delay(600); break;
                     case "native": // native:2000 opens a page that draws in a window of its own, as a game does, after so long.
                         w.OpenPlugin(new PluginApp("native", new Look("Native", "", Look.Rgb(0x2B1B5A), Look.Rgb(0x7E62C9), Look.Rgb(0xB9A7EE), []), () => new NativePage(int.Parse(arg))));

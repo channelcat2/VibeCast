@@ -595,6 +595,7 @@ public sealed partial class MainWindow : Window, IShell
         foreach (var item in VolumeItem) yield return item;
         if (_atHome) yield return new("Edit home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, show or hide apps and rows." };
         foreach (var item in ViewerItems()) yield return item;
+        if (_atHome) yield return new("Theme", ChooseTheme, Then.Leave) { Icon = HomeTheme.Icon, Value = () => HomeTheme.Of(Settings.Theme).Name, Help = "Choose the background of the home page." };
         yield return ModeItem;
         foreach (var item in EndItems) yield return item;
     }
@@ -1963,6 +1964,7 @@ public sealed partial class MainWindow : Window, IShell
     public event Action? MenuClosed { add => _escape.Gone += value; remove => _escape.Gone -= value; }
     public void OpenMenu() => OpenEscape();
     public void ArrangeHome() => _home.Arrange();
+    public void ChooseTheme() { EndHomeward(); _home.ChooseTheme(); }
 
     private void Back()
     {
