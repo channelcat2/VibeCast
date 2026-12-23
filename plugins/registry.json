@@ -150,6 +150,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.46.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.46.2/retro-1.46.2.zip",
+          "sha256": "43329b4b4ef5511d6254b0cf6c369912ee8402a8a7dc71a140a771acdf5ea164",
+          "size": 134555961,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Dreamcast games keep their pace: in scenes that draw fewer pictures, the game and its music no longer race and stall, as in Sonic Adventure 2 and Crazy Taxi 2"
+          ]
+        },
+        {
           "version": "1.46.1",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.46.1/retro-1.46.1.zip",
