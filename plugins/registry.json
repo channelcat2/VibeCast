@@ -150,22 +150,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.70.0",
+          "version": "1.72.0",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.70.0/retro-1.70.0.zip",
-          "sha256": "5adbdac4e2e6f241622517aa7e167f4c7569a1db065bf07b029af715af471bf8",
-          "size": 163632988,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.72.0/retro-1.72.0.zip",
+          "sha256": "bc96ad729bb167cf9b5a60bb0a57a98cf67683e1157910a8e4ac02f05da9cdf0",
+          "size": 163674631,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Sound modes now reach your TV or receiver in 7.1 or 5.1. Windows is switched from stereo and back by itself",
-            "Sound mode says Standard instead of Off when none is chosen"
+            "Mario Kart: Double Dash!! responds two pictures sooner to every button, about 30 milliseconds",
+            "GameCube games read the controller at the last moment, so what you press shows sooner"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.70.0/retro-1.70.0-update.zip",
-            "sha256": "7c4d15fec75e6ed4bad2e2ce9ef7eaba5aad4ae6b5499d64f8dc675d7da680e3",
-            "size": 19462887,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.72.0/retro-1.72.0-update.zip",
+            "sha256": "1de86e329ea28f8a2f51852bc9f0a50b9d5505543e543b5c8c01b1866dd96e8a",
+            "size": 19504543,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -266,13 +266,6 @@
                 "packed": 4556836
               },
               {
-                "path": "dolphin_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/dolphin_libretro.dll.6353dbf5d51f.gz",
-                "sha256": "6353dbf5d51fae01d0a62b3889c4e97ab6eb9bda601c682773330648fa252871",
-                "size": 14844416,
-                "packed": 5993665
-              },
-              {
                 "path": "rpcs3_libretro.dll",
                 "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/rpcs3_libretro.dll.cc6d61386b0e.gz",
                 "sha256": "cc6d61386b0e6fa3e9ebcc700a6702964eab40894a0cf38048554ec20a74fc8d",
@@ -299,9 +292,46 @@
                 "sha256": "8f1f6d07dcd3efbdae348671e0defe73140f8899e9fa9c138f998a00b2ba0c8b",
                 "size": 36141056,
                 "packed": 10078773
+              },
+              {
+                "path": "dolphin_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.72.0/dolphin_libretro.dll.28019c75b340.gz",
+                "sha256": "28019c75b340845beb6873544b90d595d72cb0257ee1905182295cb43d2f79f0",
+                "size": 14846976,
+                "packed": 5993652
               }
             ]
           }
+        },
+        {
+          "version": "1.71.0",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.71.0/retro-1.71.0.zip",
+          "sha256": "18e27700c1d564a5614ac7f1eba765f7ab2c14c42870bbd493a2496e323d718b",
+          "size": 163673730,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Take over: when it is your turn in a streamed game, choose Take over in the menu and the game runs on your PC, so your buttons work without the delay of the connection. Give back returns it to the host",
+            "Take over works for NES, Super Nintendo, Genesis, Master System, Game Gear, Game Boy, Game Boy Advance, Nintendo 64 and PlayStation. Without the game you get a temporary copy",
+            "The game room and running games use much less memory",
+            "Games answer at once again after the menu was open: no picture stands in line for the screen any more"
+          ]
+        },
+        {
+          "version": "1.70.0",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.70.0/retro-1.70.0.zip",
+          "sha256": "5adbdac4e2e6f241622517aa7e167f4c7569a1db065bf07b029af715af471bf8",
+          "size": 163632988,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Sound modes now reach your TV or receiver in 7.1 or 5.1. Windows is switched from stereo and back by itself",
+            "Sound mode says Standard instead of Off when none is chosen"
+          ]
         },
         {
           "version": "1.69.0",

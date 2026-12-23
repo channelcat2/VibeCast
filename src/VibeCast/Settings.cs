@@ -90,6 +90,8 @@ public sealed class Settings
     public ButtonAction NetflixButton { get; set; } = ButtonAction.Netflix;
     public ButtonAction InputButton { get; set; } = ButtonAction.Apps;
     public ButtonAction PowerButton { get; set; } = ButtonAction.ScreenOff;
+    /// <summary>Buttons of other remotes that somebody assigned. See <see cref="OtherRemotes"/>.</summary>
+    public List<Core.AssignedButton> RemoteButtons { get; set; } = [];
     /// <summary>What a Bluetooth remote does while VibeCast is closed. Both need the helper, see <see cref="RemoteHelper"/>.</summary>
     public bool HomeStarts { get; set; } = true;
     public bool RemoteWakes { get; set; } = true;
@@ -105,6 +107,9 @@ public sealed class Settings
     /// <summary>In decibels, as is the limit, which VibeCast never goes past.</summary>
     public double VolumeStep { get; set; } = 1;
     public double VolumeLimit { get; set; }
+    /// <summary>The same for receivers that have no decibels. Above 100 is no limit.</summary>
+    public int VolumeStepPercent { get; set; } = 2;
+    public int VolumeLimitPercent { get; set; } = 80;
 
     /// <summary>The home page as somebody arranged it: apps by their id, rows by their title. See <see cref="Core.HomeOrder"/>.</summary>
     [Personal] public List<string> AppOrder { get; set; } = [];

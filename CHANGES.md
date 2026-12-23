@@ -3,8 +3,24 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.154
+- Use any remote: Settings > Devices > Remotes > Assign a button. Press the button, then choose what it does
+- Windows Media Center remotes: more buttons work without setup, such as fast forward, rewind and info
+- YouTube: Jump ahead shows after you skip forward in a part that most people skip
+
+## 0.1.153
+- Netflix: its own player controls no longer show for a moment before VibeCast's. A mouse or a pause opens VibeCast's too
+
+## 0.1.152
+- Control receivers by Denon, Marantz, Yamaha (MusicCast), Onkyo, Integra and Pioneer: volume, mute, power, input and sound mode
+- Your receiver is found on your network. Go to Settings > Devices > Receivers > Add receiver
+- These brands aren't tried on real receivers yet. Choose Report how it works to tell us
+
+## 0.1.151
 - Streaming apps show what you've watched: a check on finished videos, and a bar with the time left on those you started
 - Crunchyroll and Netflix: a series opens at your next episode, and each season says how many you've watched
+- Crunchyroll and Netflix: a tile you point at or select no longer flickers
 
 ## 0.1.150
 - The log notes how much memory VibeCast and all programs use, to find out why some computers run out of it

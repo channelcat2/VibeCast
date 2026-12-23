@@ -1,28 +1,25 @@
-using System.Net;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Windows.Threading;
 using VibeCast.Core;
 
 namespace VibeCast;
 
 /// <summary>
-/// The audio receivers that were added, and the volume of the one in use. It is asked for its volume again and again over one connection that
-/// this PC opened, rather than told to report changes: Windows' firewall lets answers in, and drops reports.
+/// The audio receivers that were added, and the volume of the one in use. How to talk to each kind is in <see cref="ReceiverKind"/>, and the
+/// connection in <see cref="ReceiverLink"/>. They are asked for their volume again and again over a connection that this PC opened: Windows' firewall lets answers in.
 /// </summary>
 public sealed class Receivers
 {
-    private const int PollMs = 1500, QuietPollMs = 10000, Misses = 3, ThrottleMs = 90, MuteThrottleMs = 300;
+    private const int PollMs = 1500, TellsPollMs = 4000, QuietPollMs = 10000, Misses = 3, ThrottleMs = 90, MuteThrottleMs = 300, FirstMs = 1000;
 
     private readonly Settings _settings;
+    private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _poll = new(DispatcherPriority.Background);
-    private Socket? _socket;
-    private IPAddress? _address;
+    private ReceiverLink? _link;
     private int _missed, _lost;
-    private long _turned, _muted;
-    private bool _known, _finding;
+    private long _turned, _muted, _backAt;
+    private bool _finding;
 
     /// <summary>The volume of the one in use.</summary>
     public ReceiverVolume Volume { get; private set; } = new();
@@ -52,11 +49,12 @@ public sealed class Receivers
     public void Start()
     {
         Stop();
-        if (Current is { } r && IPAddress.TryParse(r.Address, out _address))
+        if (Current is { } r && System.Net.IPAddress.TryParse(r.Address, out _) && ReceiverKind.Of(r.Kind) is { } kind)
         {
-            try { _socket = Open(r.Port); }
+            Volume = new(kind);
+            ReceiverLink? link = null;
+            try { _link = link = ReceiverLink.Open(r, kind, m => _ui.BeginInvoke(() => { if (_link is not null && _link == link) OnHeard(m); })); }
             catch (SocketException) { Blocked = true; }
-            if (_socket is { } s) Listen(s);
             Poll();
         }
         Changed?.Invoke();
@@ -65,53 +63,29 @@ public sealed class Receivers
     public void Stop()
     {
         _poll.Stop();
-        _socket?.Dispose();
-        _socket = null;
-        (Volume, Answers, Blocked, _known, _missed, _lost) = (new(), false, false, false, 0, 0);
+        _link?.Dispose();
+        _link = null;
+        (Volume, Answers, Blocked, _missed, _lost) = (new(), false, false, 0, 0);
     }
 
-    private static Socket Open(int port)
+    private void OnHeard(string message)
     {
-        var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { EnableBroadcast = true };
-        try
-        {
-            s.IOControl(unchecked((int)0x9800000C), [0], null); // A receiver that is gone must not break the socket.
-            s.Bind(new IPEndPoint(IPAddress.Any, port));
-            return s;
-        }
-        catch { s.Dispose(); throw; }
-    }
-
-    private async void Listen(Socket s)
-    {
-        var buffer = new byte[4096];
-        while (_socket == s)
-        {
-            try
-            {
-                var got = await s.ReceiveFromAsync(buffer, SocketFlags.None, new IPEndPoint(IPAddress.Any, 0));
-                if (_socket != s) return;
-                if (((IPEndPoint)got.RemoteEndPoint).Address.Equals(_address) && Emotiva.ReadState(Encoding.UTF8.GetString(buffer, 0, got.ReceivedBytes)) is { } state) OnState(state);
-            }
-            catch (ObjectDisposedException) { return; }
-            catch (SocketException) { if (_socket != s) return; await Task.Delay(500); }
-        }
-    }
-
-    private void OnState(ReceiverState state)
-    {
+        var (level, muted, on) = (Volume.Level, Volume.Muted, Volume.On);
+        var lists = Volume.Kind.Inputs.Count;
+        if (Volume.Kind.Read(message) is not { } state) { if (Volume.Kind.Inputs.Count != lists) Changed?.Invoke(); return; }
         var back = !Answers;
         (Answers, _missed, _lost) = (true, 0, 0);
+        if (back) _backAt = Environment.TickCount64;
         if (!Volume.Read(state, Environment.TickCount64)) { if (back) Changed?.Invoke(); return; }
         Changed?.Invoke();
-        if (_known && !back) Show?.Invoke(); // Turned at the receiver itself, or with its own remote.
-        _known = true;
+        // Turned at the receiver itself, or with its own remote. What it says one by one after connecting is no change.
+        if (Environment.TickCount64 - _backAt > FirstMs && level is not null && (level, muted, on) != (Volume.Level, Volume.Muted, Volume.On)) Show?.Invoke();
     }
 
     private void Poll()
     {
         _poll.Stop();
-        if (_socket is null)
+        if (_link is null)
         {
             if (!Blocked) return;
             if (_lost++ > 0) { Start(); return; } // The other program may be closed by now.
@@ -123,30 +97,28 @@ public sealed class Receivers
         {
             if (++_missed > Misses && Answers) { Answers = false; Changed?.Invoke(); }
             else if (_missed == Misses + 1) Changed?.Invoke(); // It never answered.
-            if (_missed > Misses && ++_lost % 6 == 2) Seek();
-            Send(Emotiva.Ask);
+            if (_missed > Misses && ++_lost % 6 == 2 && Volume.Kind is EmotivaKind) Seek(true);
+            _link.Ask(Volume.Kind.Ask);
         }
-        _poll.Interval = TimeSpan.FromMilliseconds(_missed <= Misses ? PollMs : QuietPollMs);
+        _poll.Interval = TimeSpan.FromMilliseconds(_missed > Misses ? QuietPollMs : Volume.Kind.Tells && Answers ? TellsPollMs : PollMs);
         _poll.Start();
     }
 
-    private void Send(string message)
-    {
-        if (_socket is null || _address is null || Current is not { } r) return;
-        try { _socket.SendTo(Encoding.UTF8.GetBytes(message), new IPEndPoint(_address, r.Port)); }
-        catch (SocketException) { } // No network. It shows as not answering.
-    }
-
     // ---- The volume ----
+
+    private bool InDecibels => Volume.Kind.InDecibels;
+    /// <summary>How far one press goes, and how high VibeCast may turn it, in the scale of the receiver.</summary>
+    private double Step => InDecibels ? _settings.VolumeStep : Math.Max(Volume.Kind.Unit, Math.Round(Volume.Highest * _settings.VolumeStepPercent / 100.0));
+    public double Limit => InDecibels ? _settings.VolumeLimit : _settings.VolumeLimitPercent > 100 ? double.MaxValue : Math.Floor(Volume.Highest * _settings.VolumeLimitPercent / 100.0);
 
     /// <summary>One press of a volume button. Keyboards repeat faster than anybody wants to get louder, so some are dropped.</summary>
     public void Turn(int way)
     {
         var now = Environment.TickCount64;
-        if (now - _turned < ThrottleMs) return;
+        if (now - _turned < ThrottleMs || _link is { Busy: true }) return;
         _turned = now;
-        if (Answers) Act(Volume.Turn(way, _settings.VolumeStep, _settings.VolumeLimit, now));
-        else Send(Emotiva.Ask);
+        if (Answers) Act(Volume.Turn(way, Step, Limit, now));
+        else _link?.Ask(Volume.Kind.Ask);
         Show?.Invoke();
     }
 
@@ -156,87 +128,67 @@ public sealed class Receivers
         if (now - _muted < MuteThrottleMs) return;
         _muted = now;
         if (Answers) Act(Volume.ToggleMute(now));
-        else Send(Emotiva.Ask);
+        else _link?.Ask(Volume.Kind.Ask);
         Show?.Invoke();
     }
 
-    private void Act(List<string> messages)
+    /// <summary>Whether it can be switched on and off from here.</summary>
+    public bool HasPower => Volume.Kind.Power(true) is not null;
+    public void SetPower(bool on) { if (Volume.Kind.Power(on) is { } m) Act([m], 1500); }
+    public void SetInput(string id) => Act([Volume.Kind.Input(id)]);
+    public void SetSound(string id) => Act([Volume.Kind.Sound(id)]);
+
+    private void Act(List<string> messages, int askAfter = ReceiverVolume.SettleMs + 60)
     {
-        foreach (var m in messages) Send(m);
+        _link?.Send(messages);
         // Soon after the last press it says where it really is.
         _poll.Stop();
-        _poll.Interval = TimeSpan.FromMilliseconds(ReceiverVolume.SettleMs + 60);
+        _poll.Interval = TimeSpan.FromMilliseconds(askAfter);
         _poll.Start();
         Changed?.Invoke();
     }
 
     /// <summary>The volume in words, or why there is none.</summary>
-    public string Status => Blocked ? "Port in use" : !Answers ? _missed > Misses ? "Not responding" : "Connecting…" : Volume.On == false ? "Off" : Volume.Muted ? "Muted" : Volume.Db is { } db ? Words(db) : "Connected";
-    public static string Words(double db) => $"{(db < 0 ? "−" : db > 0 ? "+" : "")}{Math.Abs(db):0.0} dB";
+    public string Status => Blocked ? "Port in use" : !Answers ? _missed > Misses ? "Not responding" : "Connecting…" : Volume.On == false ? "Off" : Volume.Muted ? "Muted" : Volume.Level is not null ? Volume.Words : "Connected";
 
-    // ---- Finding, adding and removing ----
-
-    /// <summary>Asks everything on the network, or one address, who is there. Passes on each one as soon as it answers, and gives back what went wrong.</summary>
-    public static async Task<string?> Find(Action<ReceiverInfo> found, string? address = null, CancellationToken ct = default)
+    /// <summary>How far the volume is on its way to where VibeCast stops, from 0 to 1.</summary>
+    public double Share
     {
-        Socket s;
-        try { s = Open(Emotiva.AnswerPort); }
-        catch (SocketException) { return "Another program on this PC is using the receiver connection. Close it and try again."; }
-        using (s)
+        get
         {
-            var seen = new HashSet<string>();
-            var ping = Encoding.UTF8.GetBytes(Emotiva.Ping);
-            var buffer = new byte[4096];
-            var sent = false;
-            for (var round = 0; round < 3 && !ct.IsCancellationRequested; round++)
-            {
-                foreach (var to in address is null ? Everywhere() : [IPAddress.Parse(address)])
-                    try { s.SendTo(ping, new IPEndPoint(to, Emotiva.PingPort)); sent = true; }
-                    catch (SocketException) { } // A network that is not connected.
-                using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                wait.CancelAfter(1200);
-                try
-                {
-                    while (true)
-                    {
-                        var got = await s.ReceiveFromAsync(buffer, SocketFlags.None, new IPEndPoint(IPAddress.Any, 0), wait.Token);
-                        var from = ((IPEndPoint)got.RemoteEndPoint).Address.ToString();
-                        if (Emotiva.ReadFound(Encoding.UTF8.GetString(buffer, 0, got.ReceivedBytes), from) is not { } r || !seen.Add(from)) continue;
-                        found(r);
-                        if (address is not null) return null;
-                    }
-                }
-                catch (OperationCanceledException) { }
-                catch (SocketException) { }
-            }
-            return sent ? null : "This PC is not connected to a network.";
+            if (Volume.Level is not { } at) return 0;
+            const double quietest = -80, loudest = 11;
+            return InDecibels ? Math.Clamp((at - quietest) / (Math.Clamp(Limit, quietest + 1, loudest) - quietest), 0, 1) : Math.Clamp(at / Math.Max(1, Math.Min(Limit, Volume.Highest)), 0, 1);
         }
     }
 
-    /// <summary>The address that reaches everybody, on each network of this PC.</summary>
-    private static List<IPAddress> Everywhere()
+    // ---- Finding, adding and removing ----
+
+    /// <summary>Asks everything on the network, or one address, who is there. Passes on each one as soon as it answers.</summary>
+    public static Task<ReceiverSearch.Result> Find(Action<ReceiverInfo> found, string? address = null, bool onlyEmotiva = false, CancellationToken ct = default)
     {
-        var all = new List<IPAddress> { IPAddress.Broadcast };
-        foreach (var n in NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback))
-            foreach (var u in n.GetIPProperties().UnicastAddresses.Where(u => u.Address.AddressFamily == AddressFamily.InterNetwork && u.PrefixLength is > 0 and < 31))
-            {
-                var (a, m) = (u.Address.GetAddressBytes(), u.IPv4Mask.GetAddressBytes());
-                all.Add(new IPAddress(a.Select((b, i) => (byte)(b | ~m[i])).ToArray()));
-            }
-        return all;
+        var ui = Dispatcher.CurrentDispatcher;
+        return ReceiverSearch.Find(r => ui.BeginInvoke(() => found(r)), address is not null ? [System.Net.IPAddress.Parse(address)] : Pretend, onlyEmotiva: onlyEmotiva, ct: ct);
     }
 
-    /// <summary>It may have been given another address. The same one under a new address takes the old one's place.</summary>
-    private async void Seek()
+    /// <summary>A check only asks receivers that are pretended on this PC, and never those of the person whose network it is.</summary>
+#if DEBUG
+    private static List<System.Net.IPAddress>? Pretend => Dev.Size is null ? null : [.. (Environment.GetEnvironmentVariable("VIBECAST_RECEIVERS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(System.Net.IPAddress.Parse).Where(System.Net.IPAddress.IsLoopback)];
+#else
+    private static List<System.Net.IPAddress>? Pretend => null;
+#endif
+
+    /// <summary>It may have been given another address. The same one under a new address takes the old one's place. While somebody has the page open, or with Emotiva's own ping for an Emotiva that is in use.</summary>
+    public async void Seek(bool onlyEmotiva = false)
     {
-        if (_finding || Current is not { } lost) return;
+        if (_finding || Answers || Current is not { } lost) return;
         _finding = true;
-        ReceiverInfo? there = null;
-        await Find(r => { if (r.Model == lost.Model && r.Name == lost.Name) there ??= r; });
+        var all = (await Find(_ => { }, onlyEmotiva: onlyEmotiva)).Found;
         _finding = false;
-        if (there is null || Answers || Current != lost || All.Any(r => r.Address == there.Address)) return;
-        _settings.Receivers[_settings.Receivers.IndexOf(lost)] = there;
-        Use(there);
+        var same = all.Where(r => r.Model == lost.Model && r.Name == lost.Name && r.Kind == lost.Kind).ToList();
+        if (same.Count != 1 || Answers || Current != lost || All.Any(r => r.Address == same[0].Address)) return;
+        _settings.Receivers[_settings.Receivers.IndexOf(lost)] = same[0];
+        Use(same[0]);
     }
 
     public void Add(ReceiverInfo r)

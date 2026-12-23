@@ -6,7 +6,8 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>What a button of a Bluetooth remote can be set to do. The numbers are saved.</summary>
-public enum ButtonAction { Nothing = 0, Home = 1, Plex = 2, YouTube = 3, Netflix = 4, Crunchyroll = 5, Twitch = 6, Apps = 7, PlayPause = 8, ScreenOff = 9, Sleep = 10, Exit = 11, Disney = 12, Hulu = 13, Max = 14, Prime = 15, AppleTv = 16, Party = 17 }
+public enum ButtonAction { Nothing = 0, Home = 1, Plex = 2, YouTube = 3, Netflix = 4, Crunchyroll = 5, Twitch = 6, Apps = 7, PlayPause = 8, ScreenOff = 9, Sleep = 10, Exit = 11, Disney = 12, Hulu = 13, Max = 14, Prime = 15, AppleTv = 16, Party = 17,
+    Up = 18, Down = 19, Left = 20, Right = 21, Ok = 22, Back = 23, Menu = 24, Play = 25, Pause = 26, Stop = 27, Next = 28, Previous = 29, Forward = 30, Rewind = 31, ChannelUp = 32, ChannelDown = 33, VolumeUp = 34, VolumeDown = 35, Mute = 36 }
 
 /// <summary>Turns the buttons of a Bluetooth remote into what VibeCast does: moves, apps, volume and the screen.</summary>
 public sealed class RemoteActions
@@ -18,6 +19,22 @@ public sealed class RemoteActions
         (ButtonAction.Home, "VibeCast home"), (ButtonAction.Apps, "Open menu"), (ButtonAction.PlayPause, "Play or pause"), (ButtonAction.Party, "Party"),
         (ButtonAction.ScreenOff, "Turn off screen"), (ButtonAction.Sleep, "Put PC to sleep"), (ButtonAction.Exit, "Exit VibeCast"), (ButtonAction.Nothing, "Do nothing"),
     ];
+    /// <summary>For the buttons of other remotes, which may lack even the simplest.</summary>
+    public static readonly List<(ButtonAction Do, string Name)> AllChoices =
+    [
+        .. Choices.SkipLast(1),
+        (ButtonAction.Back, "Back"), (ButtonAction.Menu, "Options for this title"), (ButtonAction.Ok, "OK"), (ButtonAction.Up, "Up"), (ButtonAction.Down, "Down"), (ButtonAction.Left, "Left"), (ButtonAction.Right, "Right"),
+        (ButtonAction.Play, "Play"), (ButtonAction.Pause, "Pause"), (ButtonAction.Stop, "Stop"), (ButtonAction.Next, "Next"), (ButtonAction.Previous, "Previous"),
+        (ButtonAction.Forward, "Fast forward"), (ButtonAction.Rewind, "Rewind"), (ButtonAction.ChannelUp, "Page up"), (ButtonAction.ChannelDown, "Page down"),
+        (ButtonAction.VolumeUp, "Volume up"), (ButtonAction.VolumeDown, "Volume down"), (ButtonAction.Mute, "Mute"), Choices[^1],
+    ];
+    /// <summary>The button of a remote that does the same, if there is one.</summary>
+    public static RemoteButton? Button(ButtonAction a) => a == ButtonAction.PlayPause ? RemoteButton.PlayPause : a >= ButtonAction.Up && Enum.TryParse<RemoteButton>(a.ToString(), out var b) ? b : null;
+    public static ButtonAction? For(RemoteButton b) => Enum.TryParse<ButtonAction>(b.ToString(), out var a) ? a : null;
+    /// <summary>It goes on while the button is held.</summary>
+    public static bool Repeats(ButtonAction a) => a is ButtonAction.Up or ButtonAction.Down or ButtonAction.Left or ButtonAction.Right or ButtonAction.ChannelUp or ButtonAction.ChannelDown
+        or ButtonAction.Forward or ButtonAction.Rewind or ButtonAction.VolumeUp or ButtonAction.VolumeDown;
+
     private const int HoldMs = 550, RepeatAfterMs = 400, LongestHoldMs = 20000, LongestLouderMs = 4000;
 
     private readonly MainWindow _window;
@@ -41,8 +58,24 @@ public sealed class RemoteActions
     /// <summary>The microphone button reports by way of the sound.</summary>
     public void Light(RemoteButton b, bool down) => Seen?.Invoke(b, down);
 
+    /// <summary>A button of another remote, held as long as it is down.</summary>
+    public void Press(RemoteButton b, bool down) => OnButton(b, down, false);
+
+    /// <summary>One press of something that is assigned to this, and that nobody sees being let go.</summary>
+    public void Act(ButtonAction action)
+    {
+        if (Wake()) return;
+        Pointer.Hide();
+        InHand.Take(Hand.Remote);
+        if (Button(action) is not { } b) Do(action);
+        else if (Volume(b) is { } key) Turn(b, key);
+        else if (b == RemoteButton.Ok) _window.Dispatch(Nav.Select);
+        else if (Map(b) is { } nav) _window.Dispatch(nav);
+    }
+
     private void OnButton(RemoteButton b, bool down, bool windowsToo)
     {
+        if (_window.OtherRemotes.Learning) { if (down) _window.OtherRemotes.Refuse(); return; }
         var trying = Trying; // Read first, because a press can end it.
         Seen?.Invoke(b, down);
         if (!down)

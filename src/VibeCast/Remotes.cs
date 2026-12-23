@@ -69,6 +69,8 @@ public sealed partial class Remotes
     public event Action? Changed;
     /// <summary>A button went down or up. The last part is true when Windows acts on this press by itself too.</summary>
     public event Action<RemoteButton, bool, bool>? Button;
+    /// <summary>A button of any other device went down or up, by its page and usage. See <see cref="OtherRemotes"/>.</summary>
+    public event Action<int, int, bool>? Loose;
     public event Action? VoiceStarted;
     public event Action<short[]>? Heard;
     public event Action<VoiceEnd>? VoiceEnded;
@@ -91,6 +93,7 @@ public sealed partial class Remotes
         _window = window;
         Note($"looking for remotes, {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds:0.0} s after the start");
         Helper.Said += OnHelper;
+        ListenToWindows(true);
         try
         {
             _watcher = DeviceInformation.CreateWatcher(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true), [], DeviceInformationKind.AssociationEndpoint);
@@ -145,7 +148,8 @@ public sealed partial class Remotes
             if (!mine || _closed || _links.ContainsKey(id)) { device.Dispose(); return; }
             var remote = new Remote(id, device.Name is { Length: > 0 } n ? n : "Remote", device.BluetoothAddress);
             _all.Add(remote);
-            if (_links.Count == 0) { ListenToWindows(true); Helper.Connect(); }
+            if (_links.Count == 0) Helper.Connect();
+            LetGo();
             var link = _links[id] = new Link(this, remote, device);
             Note($"there is a remote, {(remote.Connected ? "connected" : "not connected")}");
             if (_followed.Remove(link.Label, out var words)) Trace(link, words);
@@ -162,7 +166,7 @@ public sealed partial class Remotes
         _all.Remove(link.Remote);
         Untrace(link);
         foreach (var (number, l) in _tracedBefore.ToList()) if (l == link) _tracedBefore.Remove(number);
-        if (_links.Count == 0) { ListenToWindows(false); Helper.Disconnect(); }
+        if (_links.Count == 0) Helper.Disconnect();
         Changed?.Invoke();
     }
 
@@ -325,17 +329,16 @@ public sealed partial class Remotes
 
     private bool ListenToWindows(bool on)
     {
-        // The page of media and remote buttons, also while another window is in front.
-        var device = new RawDevice { Page = 0x0C, Usage = 1, Flags = on ? 0x100u : 1u, Window = on ? _window : 0 };
-        if (RegisterRawInputDevices([device], 1, (uint)Marshal.SizeOf<RawDevice>())) return true;
+        // The page of media and remote buttons, also while another window is in front, and the one of Media Center remotes.
+        RawDevice Page(int page, int usage) => new() { Page = (ushort)page, Usage = (ushort)usage, Flags = on ? 0x100u : 1u, Window = on ? _window : 0 };
+        if (RegisterRawInputDevices([Page(OtherButtons.ConsumerPage, 1), Page(OtherButtons.MediaCenterPage, OtherButtons.MediaCenterCollection)], 2, (uint)Marshal.SizeOf<RawDevice>())) return true;
         Debug.WriteLine($"Raw input: {Marshal.GetLastWin32Error()}");
         return false;
     }
 
-    /// <summary>The window got WM_INPUT. Ignores everything but the remotes in the list.</summary>
+    /// <summary>The window got WM_INPUT. From the remotes in the list, or from any other device.</summary>
     public unsafe void OnInput(nint input)
     {
-        if (_links.Count == 0) return;
         uint size = 0, head = (uint)sizeof(RawHeader);
         if (GetRawInputData(input, 0x10000003, null, ref size, head) != 0 || size < head + 8 || size > 4096) return;
         var data = new byte[size];
@@ -343,15 +346,17 @@ public sealed partial class Remotes
         {
             if (GetRawInputData(input, 0x10000003, p, ref size, head) != data.Length) return;
             var header = *(RawHeader*)p;
-            if (header.Type != 2 || Find(header.Device) is not { } link) return;
+            if (header.Type != 2) return;
+            var link = Find(header.Device);
             var (each, count) = (*(int*)(p + head), *(int*)(p + head + 4));
             if (each <= 0 || count <= 0 || head + 8 + (long)each * count > data.Length) return;
             for (var i = 0; i < count; i++)
             {
                 var report = p + head + 8 + i * each;
+                if (link is null) { ReadLoose(header.Device, report, each); continue; }
                 var known = Read(header.Device, report, each, out var button);
                 Note($"Windows: {Convert.ToHexString(new ReadOnlySpan<byte>(report, Math.Min(each, 16)))} = {(known ? button?.ToString() ?? "let go" : "unknown")}");
-                if (known) Report(link, button, true);
+                if (known) Report(link, button, true); else ReadLoose(header.Device, report, each);
             }
         }
     }
@@ -372,17 +377,48 @@ public sealed partial class Remotes
     }
 
     private readonly Dictionary<nint, byte[]> _layouts = [];
+    private byte[] Layout(nint device)
+    {
+        if (_layouts.TryGetValue(device, out var layout)) return layout;
+        uint size = 0;
+        GetRawInputDeviceInfoW(device, 0x20000005, (byte[]?)null, ref size);
+        layout = new byte[size];
+        if (size > 0) GetRawInputDeviceInfoW(device, 0x20000005, layout, ref size);
+        return _layouts[device] = layout;
+    }
+
+    private readonly Dictionary<(nint Device, byte Report), (int Page, ushort[] Usages)> _loose = [];
+    /// <summary>What is down on a device that is no remote of the list. Each kind of report only speaks of its own buttons.</summary>
+    private unsafe void ReadLoose(nint device, byte* report, int length)
+    {
+        var layout = Layout(device);
+        if (layout.Length == 0 || length < 1) return;
+        var usages = stackalloc ushort[16];
+        foreach (var page in (ReadOnlySpan<int>)[OtherButtons.ConsumerPage, OtherButtons.MediaCenterPage])
+        {
+            uint count = 16;
+            if (HidP_GetUsages(0, (ushort)page, 0, usages, ref count, layout, report, (uint)length) != 0x110000) continue;
+            var now = new ReadOnlySpan<ushort>(usages, (int)Math.Min(count, 16)).ToArray().Where(u => u != 0).Distinct().ToArray();
+            var before = _loose.TryGetValue((device, report[0]), out var was) ? was.Usages : [];
+            _loose[(device, report[0])] = (page, now);
+            foreach (var u in before.Except(now)) Loose?.Invoke(page, u, false);
+            foreach (var u in now.Except(before)) Loose?.Invoke(page, u, true);
+            return;
+        }
+    }
+
+    /// <summary>Whoever reads the next report may not know what was down, and then nobody would hear that it was let go.</summary>
+    private void LetGo()
+    {
+        var down = _loose.ToList();
+        _loose.Clear();
+        foreach (var ((_, _), (page, usages)) in down) foreach (var u in usages) Loose?.Invoke(page, u, false);
+    }
+
     private unsafe bool Read(nint device, byte* report, int length, out RemoteButton? button)
     {
         button = null;
-        if (!_layouts.TryGetValue(device, out var layout))
-        {
-            uint size = 0;
-            GetRawInputDeviceInfoW(device, 0x20000005, (byte[]?)null, ref size);
-            layout = new byte[size];
-            if (size > 0) GetRawInputDeviceInfoW(device, 0x20000005, layout, ref size);
-            _layouts[device] = layout;
-        }
+        var layout = Layout(device);
         if (layout.Length > 0)
         {
             var usages = stackalloc ushort[16];
@@ -397,9 +433,13 @@ public sealed partial class Remotes
     }
 
     /// <summary>Devices get new handles when they come back.</summary>
-    public void DevicesChanged() { _paths.Clear(); _layouts.Clear(); }
+    public void DevicesChanged() { _paths.Clear(); _layouts.Clear(); LetGo(); }
+
+    /// <summary>A FLIRC receiver is plugged in. Media Center's can't be told by their buttons, because wireless mice claim to have them too.</summary>
+    public static bool HasFlirc() => Inputs().Any(p => p.Contains("vid_20a0&pid_0006"));
 
 #if DEBUG
+    internal void PretendLoose(int page, int usage, bool down) => Loose?.Invoke(page, usage, down);
     /// <summary>Scripted checks have no remote, so they pretend.</summary>
     internal void Pretend(string name, int battery, bool connected) { _all.Add(new Remote(name, name, 1) { Connected = connected, Battery = battery, HasVoice = true }); Changed?.Invoke(); }
     internal string Check() => $"{_all.Count} remotes, {_others.Count} other devices, watcher {_watcher?.Status}, raw input {ListenToWindows(true)}";

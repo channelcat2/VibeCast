@@ -98,6 +98,9 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>What else can be at the top of the screen, in the middle.</summary>
     internal IEnumerable<Window> AtTop => [Together.Card.Window, _padHints.Window, Trying.Window];
     public RemoteActions RemoteActions { get; }
+    public OtherRemotes OtherRemotes { get; }
+    /// <summary>Buttons that Windows gives to nobody only count here while this window is in front.</summary>
+    internal bool TakesButtons => !_closing && (_devSize is not null || InFront);
     public Controllers Controllers => _pads;
     public void AskPad(PadInfo pad) => AskPad(pad, false);
     public VoiceSearch Voice { get; }
@@ -224,6 +227,7 @@ public sealed partial class MainWindow : Window, IShell
         Application.Current.Deactivated += (_, _) => { HoldVolumeKeys(false); _steam!.Left(); };
         SourceInitialized += (_, _) => _steam!.Window = Handle;
         RemoteActions = new RemoteActions(this, _remotes);
+        OtherRemotes = new OtherRemotes(this, _remotes);
         Voice = new VoiceSearch(this, _remotes, RemoteActions, Speech);
         OverGame = new OverGame(this, () => MayCover);
         _pads = new Controllers(() => _padsOn, OnPad)
@@ -3081,6 +3085,7 @@ public sealed partial class MainWindow : Window, IShell
 
     private void TakeKey(KeyEventArgs e)
     {
+        if (OtherRemotes.Learn(e)) { e.Handled = true; return; }
         if (!Everywhere(e.Key == Key.System ? e.SystemKey : e.Key)) InHand.Take(Hand.Keyboard);
         Uncard();
         if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.None && Together.There)
@@ -3103,6 +3108,7 @@ public sealed partial class MainWindow : Window, IShell
             return;
         }
         if (KeyPage?.OnKey(e.Key == Key.System ? e.SystemKey : e.Key, true, e.IsRepeat) == true) { e.Handled = true; return; }
+        if (OtherRemotes.OnKey(e, Typing || Writing || _escape.Asks || Together.Quick.IsOpen || _web.Active, (_playback.Active || _web.Active) && !Typing)) { e.Handled = true; return; }
         if (_escape.Asks || Together.Talk.IsOpen && !_escape.IsOpen)
         {
             if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; if (_escape.Asks) _escape.Paste(); else Together.Talk.Paste(); return; }
@@ -3219,6 +3225,8 @@ public sealed partial class MainWindow : Window, IShell
         if (msg == 0x219) _remotes.DevicesChanged();
         if (msg == 0x219 || (msg == 0x218 && w == 0x12)) { if (_devSize is null && !_closing) _cec.Refresh(Settings.CecInput, 2000); }
         if (msg == 0x218 && w == 0x8013 && Marshal.ReadInt32(l, 16) == 4) ScreenOff = Marshal.ReadInt32(l, 20) == 0;
+        if (msg == 0x312 && OtherRemotes.Learning && w is 0x5601 or 0x5602 or 0x5603) { OtherRemotes.Refuse(); handled = true; return 1; }
+        if (msg == 0x319 && !RemoteActions.Trying && OtherRemotes.OnApp((int)(l >> 16) & 0xFFF)) { handled = true; return 1; }
         if (_volumeKeys.OnMessage(msg, w, l)) { handled = true; return 1; }
         if (msg != 0x319) return 0;
         // Media and TV remote buttons, whatever device they come from.

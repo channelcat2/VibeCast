@@ -21,6 +21,7 @@ public interface IShell
     string CecStatus { get; }
     Remotes Remotes { get; }
     RemoteActions RemoteActions { get; }
+    OtherRemotes OtherRemotes { get; }
     Controllers Controllers { get; }
     /// <summary>Asks which controller it really is.</summary>
     void AskPad(PadInfo pad);
