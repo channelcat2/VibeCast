@@ -2098,12 +2098,12 @@ public sealed class MainWindow : Window, IShell
             glide.Move(SpotLook(_filmSpot), WholeLook, SmallMs);
             var flying = Task.Delay(SmallMs + 30);
             Recede(false, SmallMs);
-            if (_web.Active || _plugin is not null) GoHome(); // Under the film, where nobody sees it.
+            _turn++; // An app that is just opening stays away.
+            if (_web.Active || _plugin is not null || _home.Covering) { _atHome = false; GoHome(); } // Under the film, where nobody sees it.
             await flying;
             for (var i = 0; i < 100 && (_web.Active || _plugin is not null || _home.Moving || _home.Covering) && !_closing && _smallFilm == glide; i++) await Task.Delay(30);
             if (_smallFilm != glide || _closing) return false;
             if (!_playback.TakeBack()) { Together.Corner.Close(); return false; }
-            _turn++;
             _smallFilm = null;
             EnableWindow(_video.Handle, true);
             glide.Dispose();
