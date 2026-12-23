@@ -150,6 +150,22 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.51.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.0/retro-1.51.0.zip",
+          "sha256": "ce43cb58e8801a78ec59977e4cbc8c93c321fcb689d3f5a2f18d708efb70bc76",
+          "size": 137260145,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Arcade games are played on a full cabinet, with the sign of the game lit above it and a coin that goes in first",
+            "DOS games are played on a PC with its monitor, and Macintosh games on the screen of the Mac",
+            "The loading picture is on the screen of each of them",
+            "New pictures of the three in the bar above the shelves"
+          ]
+        },
+        {
           "version": "1.50.1",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.50.1/retro-1.50.1.zip",
