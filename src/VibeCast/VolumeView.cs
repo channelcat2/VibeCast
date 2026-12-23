@@ -61,7 +61,7 @@ public sealed class VolumeView
         if (_receivers.Current is not { } r) { Close(); return; }
         var v = _receivers.Volume;
         var works = _receivers.Answers && v.On != false;
-        _name.Text = works && v.AtLimit ? "Highest volume" : works && v.Muted && v.Db is { } was ? $"{r.Title}, {Receivers.Words(was)}" : r.Title;
+        _name.Text = works && v.AtLimit ? "Volume limit" : works && v.Muted && v.Db is { } was ? $"{r.Title}, {Receivers.Words(was)}" : r.Title;
         _value.Text = _receivers.Status;
         _value.FontSize = works ? 30 : 22;
         _value.Foreground = works && !v.Muted ? Ui.Text : Ui.Dim;

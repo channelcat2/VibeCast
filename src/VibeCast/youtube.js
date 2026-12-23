@@ -759,7 +759,7 @@
     try { sessionStorage.setItem(opening, JSON.stringify({ image, tries: tries + 1, when: Date.now(), direct: !!window.__vibecastDirect })); } catch { /* It opens without its picture. */ }
     location.assign(url);
   }
-  function fail(what, does = 'OK tries again. Back returns.') {
+  function fail(what, does = 'Press OK to try again or Back to return.') {
     clearInterval(waiting);
     failed = true;
     sayLate(what, does);
@@ -776,7 +776,7 @@
     if (there && document.querySelector('ytd-consent-bump-v2-lightbox')) { hide(); return true; }
     const { status, reason } = answer?.videoDetails?.videoId === new URLSearchParams(location.search).get('v') || !answer?.videoDetails ? answer?.playabilityStatus || {} : {};
     if (past > 2500 && status && status !== 'OK') fail(reason || 'YouTube does not play this');
-    else if (past > 12000 || (!there && past > 4000)) { if (goal.tries) fail('This did not start'); else again(); }
+    else if (past > 12000 || (!there && past > 4000)) { if (goal.tries) fail('Couldn\'t start playback'); else again(); }
     else { if (past > (playing ? 8000 : 3000)) sayLate('Loading…'); return false; }
     return true;
   }

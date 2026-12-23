@@ -37,7 +37,7 @@ public sealed class JoinScreen : Screen
     private async void Look()
     {
         var turn = new ChoicesScreen("Looking for a VibeCast server…", "On your home network and beside your Plex server. This takes a few seconds.");
-        turn.Add("Enter an invitation", MenuIcons.Mail, () => Invited(null));
+        turn.Add("Enter invitation code", MenuIcons.Mail, () => Invited(null));
         Show(turn);
         List<(ServerClient Client, ServerHello Hello)> all;
         try { all = await _link.Find(_stop.Token); }
@@ -45,12 +45,12 @@ public sealed class JoinScreen : Screen
         _found.AddRange(all.Select(f => f.Client));
         if (_closed || _step != turn) return;
         var next = all.Count > 0
-            ? new ChoicesScreen("Connect to a VibeCast server", "Everybody who connects to it has a name and an icon there, and sees who else is on.")
+            ? new ChoicesScreen("Connect to a VibeCast server", "Everyone who connects has a profile and can see who else is online.")
             : new ChoicesScreen("No VibeCast server found", "With an invitation you can connect to one in another house. How to set one up: channelcat2.github.io/VibeCast/server");
         foreach (var (client, hello) in all) next.Add(hello.Title, SettingsScreen.ServerIcon, () => Choose(client, hello));
-        next.Add("Enter an invitation", MenuIcons.Mail, () => Invited(null));
-        next.Add("Look again", MenuIcons.Reload, Look);
-        next.Add("Type its address", MenuIcons.Wifi, Type);
+        next.Add("Enter invitation code", MenuIcons.Mail, () => Invited(null));
+        next.Add("Search again", MenuIcons.Reload, Look);
+        next.Add("Enter address", MenuIcons.Wifi, Type);
         Show(next);
     }
 
@@ -61,28 +61,28 @@ public sealed class JoinScreen : Screen
         async void Try(string typed)
         {
             if (busy) return;
-            if (HomeNetwork.Address(typed.Trim(), ServerClient.Port) is not { } address) { status.Text = "That is not an address."; return; }
+            if (HomeNetwork.Address(typed.Trim(), ServerClient.Port) is not { } address) { status.Text = "That isn't a valid address."; return; }
             busy = true;
-            status.Text = "Asking…";
+            status.Text = "Connecting…";
             var there = await ServerLink.Try(address, _stop.Token);
             busy = false;
             if (_closed) { there?.Client.Dispose(); return; }
-            if (there is not { } t) { status.Text = $"No VibeCast server answers at {address}."; return; }
+            if (there is not { } t) { status.Text = $"No VibeCast server found at {address}."; return; }
             _found.Add(t.Client);
             Choose(t.Client, t.Hello);
         }
-        Show(new WriteScreen("Address of the server", status, new WordPad("Address", "Connect", 100, false, Try)), Look);
+        Show(new WriteScreen("Server address", status, new WordPad("Address", "Connect", 100, false, Try)), Look);
     }
 
     /// <summary>An invitation says by itself where the server is, unless one was chosen already.</summary>
     private void Invited((ServerClient Client, ServerHello Hello)? chosen)
     {
-        var status = Ui.Label("Somebody who is connected makes one under Settings > VibeCast > Server > Invite somebody.", 24, Ui.Dim, maxWidth: 1100);
+        var status = Ui.Label("Anyone already connected can create one in Settings > VibeCast > Server > Invite people.", 24, Ui.Dim, maxWidth: 1100);
         var busy = false;
         async void Try(string typed)
         {
             if (busy) return;
-            if (ServerInvite.Read(typed) is not { } invite) { status.Text = $"That is no invitation. It has {ServerInvite.Length} letters and digits. Check each of them."; return; }
+            if (ServerInvite.Read(typed) is not { } invite) { status.Text = $"That isn't a valid invitation code. It has {ServerInvite.Length} letters and digits. Check it and try again."; return; }
             busy = true;
             status.Text = "Connecting…";
             var there = chosen;
@@ -93,25 +93,25 @@ public sealed class JoinScreen : Screen
                 if (there is null) foreach (var f in await _link.Find(_stop.Token)) if (there is null && f.Hello.Open) there = f; else f.Client.Dispose();
                 if (there is { } t) _found.Add(t.Client);
             }
-            var wrong = there is not { } server ? "The server of this invitation does not answer. Check that it is on, and reached from the internet." : await Enter(server.Client, server.Hello, invite);
+            var wrong = there is not { } server ? "The server for this invitation isn't responding. Check that it's on and can be reached from the internet." : await Enter(server.Client, server.Hello, invite);
             busy = false;
             if (wrong is not null) status.Text = wrong;
         }
-        Show(new WriteScreen("Enter your invitation", status, new WordPad("XXXXX-XXXXX-XXXXX", "Connect", 24, false, Try)), Look);
+        Show(new WriteScreen("Enter invitation code", status, new WordPad("XXXXX-XXXXX-XXXXX", "Connect", 24, false, Try)), Look);
     }
 
     private void Choose(ServerClient client, ServerHello hello)
     {
-        if (hello.Api > ServerClient.Api) { Show(new ChoicesScreen("This VibeCast is too old for that server", "Update it under Settings > VibeCast, then connect again.").Add("Back", MenuIcons.Previous, Look), Look); return; }
+        if (hello.Api > ServerClient.Api) { Show(new ChoicesScreen("Update required", "This server needs a newer version of VibeCast. Update in Settings > VibeCast, then connect again.").Add("Back", MenuIcons.Previous, Look), Look); return; }
         if (hello.Open) { Invited((client, hello)); return; }
         if (!hello.Claimed) { First(client, hello); return; }
-        Show(new PinScreen($"Code for {hello.Title}", async code => await Enter(client, hello, code), ServerCode.Length, "On a VibeCast that is connected to it: Settings > VibeCast > Server > Invite somebody."), Look);
+        Show(new PinScreen($"Code for {hello.Title}", async code => await Enter(client, hello, code), ServerCode.Length, "To get a code, open Settings > VibeCast > Server > Invite people on a VibeCast that is already connected."), Look);
     }
 
     private async void First(ServerClient client, ServerHello hello)
     {
         Show(new ChoicesScreen($"Connecting to {hello.Title}…", null));
-        if (await Enter(client, hello, null) is { } wrong) Show(new ChoicesScreen("That did not work", wrong).Add("Try again", MenuIcons.Reload, Look), Look);
+        if (await Enter(client, hello, null) is { } wrong) Show(new ChoicesScreen("Couldn't connect", wrong).Add("Try again", MenuIcons.Reload, Look), Look);
     }
 
     private async Task<string?> Enter(ServerClient client, ServerHello hello, string? code)
@@ -125,7 +125,7 @@ public sealed class JoinScreen : Screen
             return null;
         }
         catch (ServerRefused e) { return e.Message; }
-        catch (Exception e) when (ServerLink.IsNetwork(e)) { return "The server stopped answering."; }
+        catch (Exception e) when (ServerLink.IsNetwork(e)) { return "The server stopped responding."; }
     }
 
     // ---- Who is using it ----
@@ -134,15 +134,15 @@ public sealed class JoinScreen : Screen
     {
         var people = _link.State is { } state ? state.People.Where(p => state.Mine?.Contains(p.Id) != false).ToList() : [];
         if (people.Count == 0) { New(null); return; }
-        var ask = new ChoicesScreen("Who is this?", _link.State?.Mine is null ? $"The people on {_link.Title}." : "Those who use this VibeCast.");
+        var ask = new ChoicesScreen("Choose your profile", _link.State?.Mine is null ? $"Profiles on {_link.Title}." : "Profiles on this VibeCast.");
         foreach (var p in people) ask.Add(p.Name, Faces.Draw(p.Face, p.Colour, 58, p.Name), () => Be(p));
-        if (_link.May.AddPerson) ask.Add("Somebody new", MenuIcons.Plus, () => New(Who));
+        if (_link.May.AddPerson) ask.Add("New profile", MenuIcons.Plus, () => New(Who));
         Show(ask);
     }
 
     private async void Be(Person who)
     {
-        if (await _link.Ask(c => c.Use(who.Id, _stop.Token)) is { } wrong) Show(new ChoicesScreen("That did not work", wrong).Add("Try again", MenuIcons.Reload, Who), Who);
+        if (await _link.Ask(c => c.Use(who.Id, _stop.Token)) is { } wrong) Show(new ChoicesScreen("Couldn't connect", wrong).Add("Try again", MenuIcons.Reload, Who), Who);
         else Done();
     }
 
@@ -153,7 +153,7 @@ public sealed class JoinScreen : Screen
         var used = _link.State?.People.Select(p => p.Face).ToHashSet() ?? [];
         var free = Faces.All.Where(f => !used.Contains(f)).ToList();
         var start = new Profile(name, free.Count > 0 ? free[Random.Shared.Next(free.Count)] : Faces.All[0], Random.Shared.Next(Faces.Colours));
-        Show(new ProfileScreen("This is you", start, "Done", async p =>
+        Show(new ProfileScreen("Create your profile", start, "Done", async p =>
         {
             var wrong = await _link.Ask(c => c.Add(p, _stop.Token));
             if (wrong is null) Done();

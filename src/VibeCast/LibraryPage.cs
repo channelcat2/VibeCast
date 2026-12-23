@@ -100,11 +100,11 @@ public sealed class LibraryScreen : BoardScreen
     {
         var index = _choices.Index;
         _choices.Clear();
-        _choices.Add(_view.SortName, () => Shell.ShowMenu(null, () => LibraryView.Sorts.Select(s => new MenuItem(s.Name, () => Use(_view with { Sort = s.Key }), Current: s.Key == _view.Sort) { Radio = true }), "Order"), 20).Icon(MenuIcons.Rows);
+        _choices.Add(_view.SortName, () => Shell.ShowMenu(null, () => LibraryView.Sorts.Select(s => new MenuItem(s.Name, () => Use(_view with { Sort = s.Key }), Current: s.Key == _view.Sort) { Radio = true }), "Sort by"), 20).Icon(MenuIcons.Rows);
         var unwatched = _choices.Add("Unwatched", () => Use(_view with { Unwatched = !_view.Unwatched }), 20).Icon(_view.Unwatched ? MenuIcons.Check : MenuIcons.Plus);
         var genre = _choices.Add(_genres.FirstOrDefault(g => g.Key == _view.Genre)?.Title ?? "All genres", () => Shell.ShowMenu(null, Genres, "Genre"), 20).Icon(MenuIcons.Film);
         _choices.Add("Surprise me", Surprise, 20).Icon("M4 7H7.5L16 17H20M4 17H7.5L10 14M13.5 9.8L16 7H20M17.5 4.5L20 7 17.5 9.5M17.5 14.5L20 17 17.5 19.5");
-        if (ByTitle && _letters.Count > 1) _choices.Add("Go to a letter", () => Shell.ShowMenu(null, () => _letters.Select(l => new MenuItem(l.Title, () => { FocusChoices(false); OnLetter(l.Title[0]); }) { Value = () => l.Size.ToString("N0") }), "Go to a letter"), 20).Icon("M4 18L8.5 6 13 18M5.6 14H11.4M15 6H20L15 18H20");
+        if (ByTitle && _letters.Count > 1) _choices.Add("Jump to letter", () => Shell.ShowMenu(null, () => _letters.Select(l => new MenuItem(l.Title, () => { FocusChoices(false); OnLetter(l.Title[0]); }) { Value = () => l.Size.ToString("N0") }), "Jump to letter"), 20).Icon("M4 18L8.5 6 13 18M5.6 14H11.4M15 6H20L15 18H20");
         foreach (Chip c in _choices.Children) (c.Rest, c.CornerRadius, c.Padding) = (Showcase.Glassy, new CornerRadius(13), new Thickness(16, 7, 20, 9));
         (unwatched.Current, genre.Current) = (_view.Unwatched, _view.Genre is not null);
         _choices.Focus(index);
@@ -195,7 +195,7 @@ public sealed class LibraryScreen : BoardScreen
                 else Board.FillMissing();
                 var shows = _library.Type == "show";
                 _count.Text = total == 1 ? shows ? "1 series" : "1 film" : $"{total:N0} {(shows ? "series" : "films")}";
-                Status.Text = total > 0 ? "" : _view is { Unwatched: false, Genre: null } ? "This library is empty." : "Nothing here fits. Choose something else above.";
+                Status.Text = total > 0 ? "" : _view is { Unwatched: false, Genre: null } ? "This library is empty." : "No results. Change the filters above.";
                 if (total == 0) { _count.Text = ""; FocusChoices(true); }
                 return;
             }

@@ -21,10 +21,10 @@ public sealed class PartyScreen : Screen
 
     private readonly IShell _shell;
     private readonly Together _together;
-    private readonly TextBlock _title = Ui.Label("The party", 52, bold: true), _about = Ui.Label("", 24, Ui.Dim, maxWidth: Left);
+    private readonly TextBlock _title = Ui.Label("Party", 52, bold: true), _about = Ui.Label("", 24, Ui.Dim, maxWidth: Left);
     private readonly Strip _people = new(Left), _next = new(Left);
     private readonly ChipRow _do = new() { HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly TextBlock _nextTitle = Ui.Label("What is on", 26, bold: true), _empty = Ui.Label("", 24, Ui.Dim, maxWidth: 1000);
+    private readonly TextBlock _nextTitle = Ui.Label("Now playing", 26, bold: true), _empty = Ui.Label("", 24, Ui.Dim, maxWidth: 1000);
     private readonly StackPanel _lines = new() { VerticalAlignment = VerticalAlignment.Bottom };
     private readonly Border _talk;
     private readonly Canvas _flying = new() { IsHitTestVisible = false };
@@ -70,9 +70,9 @@ public sealed class PartyScreen : Screen
         var party = _together.Party;
         if (_party != party?.Id) { (_party, _said) = (party?.Id, []); Read(); }
         _talk.Visibility = party is null ? Visibility.Collapsed : Visibility.Visible;
-        _about.Text = !_together.There ? _shell.Link.Online ? "Say who you are first, so that others can find you." : "The VibeCast server does not answer. The party goes on when it is back."
-            : party is null ? "Watch films and play games with others on your server, each at home. Choose somebody to invite, and what you play opens for them too."
-            : party.Host == _shell.Link.Me?.Id ? party.Open ? "You choose what is on. Everybody may pause." : "You choose what is on, and pause and skip for everybody." : $"{_together.Name(party.Host)} chooses what is on.";
+        _about.Text = !_together.There ? _shell.Link.Online ? "Choose a profile first, so others can find you." : "The VibeCast server isn't responding. The party resumes when it's back."
+            : party is null ? "Watch films and play games together with others on your server. Invite someone, and whatever you play opens for them too."
+            : party.Host == _shell.Link.Me?.Id ? party.Open ? "You're the host. Everyone can pause." : "You're the host. You control playback for everyone." : $"{_together.Name(party.Host)} is the host.";
         // Built again only when something is another, for faces should not blink and the focus has to stay.
         var seats = Seats().ToList();
         var now = string.Join('|', seats.Select(s => $"{s.Who} {s.In} {s.State}")) + $"#{party?.Host}#{party?.Now?.Item.Id} {string.Join(' ', party?.Queue.Select(i => i.Id) ?? [])}#{party?.Members.Contains(_shell.Link.Me?.Id ?? "")}";
@@ -95,9 +95,9 @@ public sealed class PartyScreen : Screen
         if (!_together.There) yield break;
         var (party, me) = (_together.Party, _shell.Link.Me?.Id);
         if (party is null && _shell.Link.Me is { } self) yield return new(self, true, "Your profiles");
-        foreach (var m in _together.Crowd()) yield return new(m, true, !m.Online ? "Away" : m.Doing ?? "Here");
+        foreach (var m in _together.Crowd()) yield return new(m, true, !m.Online ? "Offline" : m.Doing ?? "Online");
         foreach (var p in _shell.Link.People.Where(p => party?.Members.Contains(p.Id) != true && (party is not null || p.Id != me)).OrderByDescending(p => party?.Invited.Contains(p.Id) == true).ThenByDescending(p => p.Online).ThenBy(p => p.Name))
-            yield return new(p, false, party?.Invited.Contains(p.Id) == true ? "Invited" : p.Online ? "Here now" : "Away");
+            yield return new(p, false, party?.Invited.Contains(p.Id) == true ? "Invited" : p.Online ? "Online" : "Offline");
     }
 
     private FrameworkElement Of(Place s, Party? party)
@@ -133,16 +133,16 @@ public sealed class PartyScreen : Screen
     {
         _played = null;
         var all = new List<(FrameworkElement, string, Action)>();
-        if (party?.Now is { } on) all.Add((Tile(on.Item, "On now", true), on.Item.Id, () => { if (_together.MayGo) _together.Go(); else Now(); }));
+        if (party?.Now is { } on) all.Add((Tile(on.Item, "Now playing", true), on.Item.Id, () => { if (_together.MayGo) _together.Go(); else Now(); }));
         foreach (var i in party?.Queue ?? []) all.Add((Tile(i, i.By == _shell.Link.Me?.Id ? "Added by you" : $"Added by {_together.Name(i.By)}", false), i.Id, () => _shell.ShowMenu(null, () => _together.QueueItem(i), i.Title)));
         _next.Fill(all);
         _nextTitle.Visibility = party is null ? Visibility.Collapsed : Visibility.Visible;
-        _nextTitle.Text = party?.Now is null ? "What comes next" : party.Queue.Count > 0 ? "On now, and what comes next" : "On now";
+        _nextTitle.Text = party?.Now is null ? "Queue" : party.Queue.Count > 0 ? "Now playing and queue" : "Now playing";
         _empty.Visibility = party is not null && all.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        _empty.Text = party?.Host == _shell.Link.Me?.Id ? "Nothing yet. Play a film, a video or a game, and it opens for everybody." : "Nothing yet. Highlight or play a video, open the menu and choose Party to add it here.";
+        _empty.Text = party?.Host == _shell.Link.Me?.Id ? "Nothing playing. Play a film, video or game, and it opens for everyone." : "The queue is empty. Highlight or play a video, then choose Party in the menu to add it.";
     }
 
-    private void Now() => _shell.ShowMenu(null, () => _together.Rules(), "On now");
+    private void Now() => _shell.ShowMenu(null, () => _together.Rules(), "Now playing");
 
     private FrameworkElement Tile(PartyItem item, string by, bool now)
     {
@@ -222,7 +222,7 @@ public sealed class PartyScreen : Screen
     {
         _lines.Children.Clear();
         TalkView.Lines(_lines, _said.TakeLast(20), _together, _shell.Link.Me?.Id, 340);
-        if (_said.Count == 0) _lines.Children.Add(Ui.Label("Nothing written yet.", 20, Ui.Dim));
+        if (_said.Count == 0) _lines.Children.Add(Ui.Label("No messages yet.", 20, Ui.Dim));
     }
 
     // ---- Emojis ----

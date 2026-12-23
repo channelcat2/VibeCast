@@ -171,7 +171,7 @@ public sealed class Receivers
     }
 
     /// <summary>The volume in words, or why there is none.</summary>
-    public string Status => Blocked ? "Port in use" : !Answers ? _missed > Misses ? "Not answering" : "Connecting…" : Volume.On == false ? "Off" : Volume.Muted ? "Muted" : Volume.Db is { } db ? Words(db) : "Connected";
+    public string Status => Blocked ? "Port in use" : !Answers ? _missed > Misses ? "Not responding" : "Connecting…" : Volume.On == false ? "Off" : Volume.Muted ? "Muted" : Volume.Db is { } db ? Words(db) : "Connected";
     public static string Words(double db) => $"{(db < 0 ? "−" : db > 0 ? "+" : "")}{Math.Abs(db):0.0} dB";
 
     // ---- Finding, adding and removing ----
@@ -181,7 +181,7 @@ public sealed class Receivers
     {
         Socket s;
         try { s = Open(Emotiva.AnswerPort); }
-        catch (SocketException) { return "Another program on this PC is talking to receivers. Close it and try again."; }
+        catch (SocketException) { return "Another program on this PC is using the receiver connection. Close it and try again."; }
         using (s)
         {
             var seen = new HashSet<string>();

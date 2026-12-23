@@ -120,16 +120,16 @@ internal sealed class OverGame(MainWindow window, Func<bool> may)
 
     private IEnumerable<MenuItem> Items(GameUnder game)
     {
-        yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = $"Back to {game.Title}, where you left it." };
+        yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = $"Return to {game.Title}." };
         foreach (var item in window.ItemsOverGame()) yield return Wrap(item);
-        yield return new("VibeCast home", () => Forth(window.HomeButton), Then.Leave) { Icon = MenuIcons.Home, Help = "The game goes on meanwhile. The menu there leads back to it." };
-        yield return new("Close the game", () => { })
+        yield return new("VibeCast home", () => Forth(window.HomeButton), Then.Leave) { Icon = MenuIcons.Home, Help = "The game keeps running. Return to it from the menu." };
+        yield return new("Close game", () => { })
         {
-            Icon = MenuIcons.Stop, Help = "What you did since it was last saved is lost.",
+            Icon = MenuIcons.Stop, Help = "Unsaved progress will be lost.",
             Sub = () =>
             [
-                new("Keep playing", () => { }) { Icon = MenuIcons.Play },
-                new("Close it", game.Close) { Icon = MenuIcons.Stop, Help = "As with the cross in the corner of its window. What you did since it was last saved is lost, and the game may ask about that." },
+                new("Cancel", () => { }) { Icon = MenuIcons.Play },
+                new("Close game", game.Close) { Icon = MenuIcons.Stop, Help = "Same as closing its window. Unsaved progress will be lost. The game may ask you to confirm." },
             ],
         };
     }

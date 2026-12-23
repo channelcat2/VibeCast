@@ -116,7 +116,7 @@ public sealed class SignInScreen : Screen
                 {
                     var pin = await _account.CreatePinAsync(_cts.Token);
                     _code.Text = pin.Code;
-                    _status.Text = "Waiting for you to enter the code. This page continues by itself.";
+                    _status.Text = "Waiting for you to enter the code. This page continues automatically.";
                     if (await _account.WaitForTokenAsync(pin, TimeSpan.FromSeconds(2), _cts.Token) is { } token)
                     {
                         _signedIn(token);

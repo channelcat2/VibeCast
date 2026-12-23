@@ -237,7 +237,7 @@ public sealed class MovieScreen : TitleScreen
             if (c.Audio.Count > 1) Buttons.Add(TitleMenus.Short(c.CurrentAudio?.Label), () => TitleMenus.Audio(Shell, _item, null, BuildButtons), 22).Icon(MenuIcons.Sound);
         }
         AddTrailer();
-        Buttons.Add(_item.ViewCount > 0 ? "Watched" : "Mark watched", ToggleWatched, 22).Icon(_item.ViewCount > 0 ? MenuIcons.Check : MenuIcons.Plus);
+        Buttons.Add(_item.ViewCount > 0 ? "Watched" : "Mark as watched", ToggleWatched, 22).Icon(_item.ViewCount > 0 ? MenuIcons.Check : MenuIcons.Plus);
         Buttons.Add("About", () => Shell.Open(new AboutScreen(Shell, _item)), 22).Icon(MenuIcons.About);
         if (Shell.Downloads is not null && _item.TmdbId is not null) Buttons.Add("Downloads and quality", () => Discover.OpenFor(Shell, _item), 22).Icon(MenuIcons.Update);
         Glass(Buttons);
@@ -425,7 +425,7 @@ public sealed class ShowScreen : TitleScreen
             AddTrailer();
             Buttons.Add("About the series", () => Shell.Open(new AboutScreen(Shell, show)), 22).Icon(MenuIcons.About);
             if (Shell.Downloads is not null && show.TmdbId is not null) Buttons.Add("Downloads and quality", () => Discover.OpenFor(Shell, show), 22).Icon(MenuIcons.Update);
-            Buttons.Add(show.IsWatched ? "Mark all unwatched" : "Mark all watched", async () =>
+            Buttons.Add(show.IsWatched ? "Mark all as unwatched" : "Mark all as watched", async () =>
             {
                 try { await Shell.Server.SetWatchedAsync(show, !show.IsWatched); }
                 catch (Exception e) when (Errors.IsNetwork(e)) { return; }

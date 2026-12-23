@@ -10,16 +10,16 @@ description: Browse your library and play the original files.
 The title in focus shows its artwork behind the page, with its ratings, quality and description above. Rest on it and a little of it plays without sound. Plex is not told about that, so nothing counts as watched. **Settings > Playback > Previews** turns it off.
 
 - **Continue Watching** shows how much is left of each title. OK plays on from there.
-- The Menu button, or a right-click, offers more: play from the start, subtitles, audio, marking it watched, and taking it out of Continue Watching.
+- The Menu button, or a right-click, offers more: start over, subtitles, audio, marking it watched, and removing it from Continue Watching.
 
 ### In a library
 
 Press Up from the first row to reach the buttons over it.
 
-- The first one sets the order: A to Z, newest here, newest release, best rated or last watched. VibeCast remembers it for each library.
+- **Sort by** sets the order: A to Z, recently added, release date, highest rated or recently watched. VibeCast remembers it for each library.
 - **Unwatched** and **All genres** leave out the rest.
 - **Surprise me** goes to any title of what is shown.
-- **Go to a letter**, the letters at the right, or a letter key jump along the list from A to Z.
+- **Jump to letter**, the letters at the right, or a letter key jump along the list from A to Z.
 
 ## Films
 
@@ -49,7 +49,7 @@ Press Down to reach the buttons. The one in focus says what it is, and what is o
 - **Episodes**: all of the series beside the film, with what you have seen. OK goes to another one.
 - **Chapters**, if the file has them. In a film, the Next and Previous keys go from chapter to chapter.
 - **Start over**.
-- **Go to the series**, or **Go to the film's page**: leaves the film for its page, with the episode you were watching in focus. Plex keeps your place, and Back goes to where you started it.
+- **Go to series**, or **Go to film**: leaves the film for its page, with the episode you were watching in focus. Plex keeps your place, and Back goes to where you started it.
 - **Description**: what it is about, who is in it, and what the file holds.
 - **Details**: resolution, formats, bit rate and dropped frames, kept up to date.
 

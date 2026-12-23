@@ -36,10 +36,10 @@ public static class Levels
 
     public static string About(Level l) => l switch
     {
-        Level.Guest => "Plays the server's games with saves of their own, writes messages, and joins parties when invited.",
-        Level.Member => "Starts parties, and can play on with the saves that everybody shares.",
-        Level.Admin => "Does all that members do, invites people, manages members and guests, and changes the server's settings.",
-        Level.Owner => "Does everything, and is the only one who can make somebody an admin.",
+        Level.Guest => "Can play the server's games with their own saves, send messages, and join parties when invited.",
+        Level.Member => "Can also start parties and use shared saves.",
+        Level.Admin => "Can also invite people, manage members and guests, and change the server's settings.",
+        Level.Owner => "Has full control, and is the only one who can appoint admins.",
         _ => "",
     };
 

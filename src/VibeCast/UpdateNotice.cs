@@ -112,8 +112,8 @@ internal sealed class UpdateNotice : Grid
     public void Offer(string version, IReadOnlyList<VersionChanges> changes, string plugins = "", Action? both = null)
     {
         if (IsOpen) return;
-        Fill("A new VibeCast is ready", $"Version {version}. VibeCast restarts by itself, in about ten seconds.{(plugins == "" ? "" : "\n" + plugins)}", changes,
-            both is null ? [("Update now", () => { Leave(true); _update(); })] : [("Update all", () => { Close(); both(); }), ("Only VibeCast", () => { Leave(true); _update(); })], ("Later", Close));
+        Fill("Update available", $"Version {version} is ready to install. VibeCast restarts automatically in about ten seconds.{(plugins == "" ? "" : "\n" + plugins)}", changes,
+            both is null ? [("Update now", () => { Leave(true); _update(); })] : [("Update all", () => { Close(); both(); }), ("VibeCast only", () => { Leave(true); _update(); })], ("Later", Close));
         Open();
     }
 
@@ -121,7 +121,7 @@ internal sealed class UpdateNotice : Grid
     public void OfferPlugins(string names, List<string> changes, Action restart)
     {
         if (IsOpen) return;
-        Fill("Your plugins have an update", $"{names}. VibeCast has to restart for it, and comes back by itself.", changes.Count > 0 ? [new(new Version(0, 0), changes)] : [],
+        Fill("Plugin updates available", $"{names}. VibeCast needs to restart and reopens automatically.", changes.Count > 0 ? [new(new Version(0, 0), changes)] : [],
             [("Restart now", () => { Leave(true); restart(); })], ("Later", Close), false);
         Open();
     }
@@ -130,7 +130,7 @@ internal sealed class UpdateNotice : Grid
     public void Tell(string version, IReadOnlyList<VersionChanges> changes)
     {
         if (IsOpen) return;
-        Fill("VibeCast is updated", $"What's new in version {version}", changes, [("OK", Close)], null);
+        Fill("VibeCast was updated", $"What's new in version {version}", changes, [("OK", Close)], null);
         Open();
         _enough.Start();
     }

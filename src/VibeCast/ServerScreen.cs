@@ -19,7 +19,7 @@ public sealed class ServerScreen : Screen
     private readonly Dictionary<MenuItem, Invite> _openItem = new(ReferenceEqualityComparer.Instance);
     private List<Invite> _invites = [];
     private ServerAdmin? _admin;
-    private Invite? _made; // Shown beside "Invite somebody" until its time is over.
+    private Invite? _made; // Shown beside "Invite people" until its time is over.
     private string? _problem;
     private DateTime _asked;
     private int _turn;
@@ -63,8 +63,8 @@ public sealed class ServerScreen : Screen
     private TimeSpan Left(Invite i) => _asked.AddSeconds(i.Seconds) - DateTime.UtcNow;
     private static string Code(Invite i) => i.Code.Length == ServerInvite.Length ? ServerInvite.Show(i.Code) : $"{i.Code[..3]} {i.Code[3..]}";
     private static string Show(Level l) => l switch { Level.None => "", _ => l.ToString() };
-    private string For(Invite i) => i.For is { } id ? id == _link.Me?.Id ? "Another VibeCast of yours" : $"Another VibeCast of {Called(id)}" : $"New {i.Level.ToString().ToLowerInvariant()}";
-    private string Called(string id) => _link.People.FirstOrDefault(p => p.Id == id)?.Name ?? "somebody";
+    private string For(Invite i) => i.For is { } id ? id == _link.Me?.Id ? "Your other device" : $"Another device of {Called(id)}" : $"New {i.Level.ToString().ToLowerInvariant()}";
+    private string Called(string id) => _link.People.FirstOrDefault(p => p.Id == id)?.Name ?? "someone";
 
     private void Fill(int index)
     {
@@ -82,25 +82,25 @@ public sealed class ServerScreen : Screen
             yield return new("Connect to a server", () => _shell.Open(new JoinScreen(_shell)), Then.Open)
             {
                 Icon = SettingsScreen.ServerIcon,
-                Help = (_link.Lost is { } lost ? lost + "\n\n" : "") + "A VibeCast server runs on a NAS or another PC at home that is always on. Everybody who connects to it has a name and an icon there, and sees who else is on.\n\nIt is found by itself, so all you may need is a code.",
+                Help = (_link.Lost is { } lost ? lost + "\n\n" : "") + "A VibeCast server runs on a NAS or another PC at home that is always on. Everyone who connects has a profile and can see who else is online.\n\nIt's found automatically. You may need a code to connect.",
             };
             yield break;
         }
-        yield return MenuItem.Heading(_link.Title + (_link.Online ? "" : " (not answering)"));
+        yield return MenuItem.Heading(_link.Title + (_link.Online ? "" : " (not responding)"));
         if (_link.Me is { } me)
         {
-            var you = new MenuItem(me.Name, Edit, Then.Open) { Icon = MenuIcons.Person, Value = () => me.Level == Level.None ? "You" : $"You, {Show(me.Level).ToLowerInvariant()}", Help = "Change your name, icon and colour. Everybody on the server sees it at once." };
+            var you = new MenuItem(me.Name, Edit, Then.Open) { Icon = MenuIcons.Person, Value = () => me.Level == Level.None ? "You" : $"You, {Show(me.Level).ToLowerInvariant()}", Help = "Change your name, icon and colour. Everyone on the server sees the change." };
             _ofItem[you] = me;
             yield return you;
         }
-        if (_link.Me is null || _link.May.AddPerson || _link.State?.Mine?.Count > 1) yield return new(_link.Me is null ? "Say who you are" : "Change who this is", () => _shell.Open(new JoinScreen(_shell)), Then.Open) { Icon = MenuIcons.Leave, Help = "Changes who uses this VibeCast: somebody else who uses it, or somebody new." };
+        if (_link.Me is null || _link.May.AddPerson || _link.State?.Mine?.Count > 1) yield return new(_link.Me is null ? "Choose profile" : "Switch profile", () => _shell.Open(new JoinScreen(_shell)), Then.Open) { Icon = MenuIcons.Leave, Help = "Switch to another profile on this VibeCast, or create a new one." };
         // This one is left under "Disconnect".
         if (_link.Me is { } my && _admin?.Devices.Where(d => d.People.Contains(my.Id) && d.Id != _link.State?.Device).ToList() is { Count: > 0 } mine)
-            yield return new("Your other VibeCasts", () => _shell.ShowMenu(null, () => mine.Select(Theirs), "Your other VibeCasts"), Then.Open) { Icon = MenuIcons.Screen, Value = () => $"{mine.Count}", Help = "Where you are connected too. Disconnect one that is lost or sold." };
-        if (_link.State?.May is null) yield return new("Invite somebody", () => Invite(new(Level.Member)), Then.Stay) { Icon = MenuIcons.Plus, Help = "Shows a code that lets another VibeCast connect to this server. Each works once." };
-        else if (_link.May.Invite) yield return new("Invite somebody", Choose, Then.Stay) { Icon = MenuIcons.Plus, Help = "Makes a code that lets another VibeCast connect. You choose whom it is for and what they may do. Each works once." };
-        else if (_link.Me is not null) yield return new("Connect your other VibeCast", () => Invite(new(Level.None, true)), Then.Stay) { Icon = MenuIcons.Plus, Help = "Makes a code that lets another VibeCast of yours connect, with your name and saves. It works once." };
-        if (_invites.Count > 0) yield return MenuItem.Heading("Open invitations");
+            yield return new("Your other devices", () => _shell.ShowMenu(null, () => mine.Select(Theirs), "Your other devices"), Then.Open) { Icon = MenuIcons.Screen, Value = () => $"{mine.Count}", Help = "Other devices connected with your profile. Disconnect any you no longer use." };
+        if (_link.State?.May is null) yield return new("Invite people", () => Invite(new(Level.Member)), Then.Stay) { Icon = MenuIcons.Plus, Help = "Creates a code to connect another VibeCast to this server. Each code works once." };
+        else if (_link.May.Invite) yield return new("Invite people", Choose, Then.Stay) { Icon = MenuIcons.Plus, Help = "Creates a code to connect another VibeCast. You choose who it's for and their permissions. Each code works once." };
+        else if (_link.Me is not null) yield return new("Connect another device", () => Invite(new(Level.None, true)), Then.Stay) { Icon = MenuIcons.Plus, Help = "Creates a code to connect another of your devices with your profile and saves. The code works once." };
+        if (_invites.Count > 0) yield return MenuItem.Heading("Pending invitations");
         foreach (var i in _invites)
         {
             var item = new MenuItem(For(i), () => Manage(i), Then.Open) { Icon = MenuIcons.Mail, Value = () => $"{Ui.Time((long)Math.Max(0, Left(i).TotalMilliseconds))} left" };
@@ -111,25 +111,25 @@ public sealed class ServerScreen : Screen
         if (others.Count > 0) yield return MenuItem.Heading("People");
         foreach (var p in others)
         {
-            var item = new MenuItem(p.Name, () => Manage(p), Then.Open) { Icon = MenuIcons.Person, Value = () => (p.Level == Level.None ? "" : Show(p.Level) + ", ") + (p.Online ? "here now" : "away") };
+            var item = new MenuItem(p.Name, () => Manage(p), Then.Open) { Icon = MenuIcons.Person, Value = () => (p.Level == Level.None ? "" : Show(p.Level) + ", ") + (p.Online ? "online" : "offline") };
             _ofItem[item] = p;
             yield return item;
         }
         if (_admin is { } admin && _link.May.Manage)
         {
             var o = admin.Options;
-            yield return MenuItem.Heading("The server");
-            yield return new("Name", Rename, Then.Open) { Icon = SettingsScreen.ServerIcon, Value = () => o.Title, Help = "What everybody sees it as." };
-            yield return new("Members may invite", () => Set(o with { MembersInvite = !o.MembersInvite }), Then.Stay) { Icon = MenuIcons.People, On = () => o.MembersInvite, Help = "On, members invite new members and guests too. Off, only admins do." };
-            yield return new("Members may add games", () => Set(o with { MembersAddGames = !o.MembersAddGames }), Then.Stay) { Icon = MenuIcons.Pad, On = () => o.MembersAddGames, Help = "On, members copy retro games of their own to the server. Off, only admins do." };
-            yield return new("About the server", () => { }, Then.Stay)
+            yield return MenuItem.Heading("Server settings");
+            yield return new("Name", Rename, Then.Open) { Icon = SettingsScreen.ServerIcon, Value = () => o.Title, Help = "The name shown to everyone." };
+            yield return new("Members can invite people", () => Set(o with { MembersInvite = !o.MembersInvite }), Then.Stay) { Icon = MenuIcons.People, On = () => o.MembersInvite, Help = "When on, members can invite new members and guests. When off, only admins can." };
+            yield return new("Members can add games", () => Set(o with { MembersAddGames = !o.MembersAddGames }), Then.Stay) { Icon = MenuIcons.Pad, On = () => o.MembersAddGames, Help = "When on, members can copy their own retro games to the server. When off, only admins can." };
+            yield return new("About this server", () => { }, Then.Stay)
             {
                 Icon = MenuIcons.About, Value = () => admin.Version,
-                Help = $"It has {(admin.Games == 1 ? "1 game file" : $"{admin.Games:N0} game files")}, {admin.GamesSize / 1e9:0.0} GB, and lets in {(admin.Devices.Count == 1 ? "1 VibeCast" : $"{admin.Devices.Count} VibeCasts")}. New versions come by themselves, when no party is on.",
+                Help = $"{(admin.Games == 1 ? "1 game file" : $"{admin.Games:N0} game files")}, {admin.GamesSize / 1e9:0.0} GB, {(admin.Devices.Count == 1 ? "1 device" : $"{admin.Devices.Count} devices")}. The server updates automatically when no party is active.",
             };
         }
         yield return MenuItem.Heading("This VibeCast");
-        yield return new("Disconnect", Leave, Then.Open) { Icon = MenuIcons.Exit, Help = "This VibeCast leaves the server. Your profile stays there, for when you come back." };
+        yield return new("Disconnect", Leave, Then.Open) { Icon = MenuIcons.Exit, Help = "Disconnects this VibeCast from the server. Your profile stays on the server in case you reconnect." };
     }
 
     private void Edit() => Edit(_shell);
@@ -148,7 +148,7 @@ public sealed class ServerScreen : Screen
     /// <summary>Whom an invitation is for.</summary>
     private void Choose() => _shell.ShowMenu(null, () => new[] { Level.Member, Level.Guest, Level.Admin }.Where(l => l <= Levels.Most(_link.Me?.Level ?? Level.None))
         .Select(l => new MenuItem($"New {l.ToString().ToLowerInvariant()}", () => Invite(new(l))) { Icon = MenuIcons.Person, Help = Levels.About(l) })
-        .Append(new("Another VibeCast of yours", () => Invite(new(Level.None, true))) { Icon = MenuIcons.Screen, Help = "It connects as you, with your name and saves. Keep this code to yourself." }), "Invite somebody");
+        .Append(new("Your other device", () => Invite(new(Level.None, true))) { Icon = MenuIcons.Screen, Help = "Connects with your profile and saves. Don't share this code." }), "Invite people");
 
     private async void Invite(InviteAsk ask)
     {
@@ -161,19 +161,19 @@ public sealed class ServerScreen : Screen
             _ = Look();
         }
         catch (ServerRefused e) { _problem = e.Message; }
-        catch (Exception e) when (ServerLink.IsNetwork(e)) { _problem = "The server does not answer. Check that it is on."; }
+        catch (Exception e) when (ServerLink.IsNetwork(e)) { _problem = "The server isn't responding. Check that it's on."; }
         Explain();
     }
 
     private void Manage(Invite i) => _shell.ShowMenu(null, () =>
     [
-        new("Take it back", async () =>
+        new("Cancel invitation", async () =>
         {
             if (_link.Client is not { } c || i.Id is not { } id) return;
             try { (_invites, _asked) = (await c.TakeBack(id), DateTime.UtcNow); if (_made?.Id == id) _made = null; Fill(_list.Index); }
-            catch (Exception e) when (ServerLink.IsNetwork(e)) { _problem = e is ServerRefused ? e.Message : "The server does not answer. Check that it is on."; Explain(); }
-        }) { Icon = MenuIcons.Trash, Help = "The code lets nobody in any more." },
-        new("Leave it", () => { }) { Icon = MenuIcons.Previous },
+            catch (Exception e) when (ServerLink.IsNetwork(e)) { _problem = e is ServerRefused ? e.Message : "The server isn't responding. Check that it's on."; Explain(); }
+        }) { Icon = MenuIcons.Trash, Help = "The code will no longer work." },
+        new("Close", () => { }) { Icon = MenuIcons.Previous },
     ], For(i));
 
     private async void Do(Func<ServerClient, Task<ServerState>> what) { _problem = await _link.Ask(what); Explain(); }
@@ -182,13 +182,13 @@ public sealed class ServerScreen : Screen
     private void Rename()
     {
         if (_admin is not { } a) return;
-        var status = Ui.Label("What everybody sees the server as.", 24, Ui.Dim, maxWidth: 1100);
+        var status = Ui.Label("The name shown to everyone.", 24, Ui.Dim, maxWidth: 1100);
         var pad = new WordPad("Name", "Save", 40, true, async name =>
         {
             if (await _link.Ask(c => c.Set(a.Options with { Title = name })) is { } wrong) status.Text = wrong; else _shell.CloseScreen();
         });
         pad.Set(a.Options.Title);
-        _shell.Open(new WriteScreen("Name of the server", status, pad));
+        _shell.Open(new WriteScreen("Server name", status, pad));
     }
 
     private bool Over(Person p) => _link.State?.May is null ? _link.Me is { Owner: true } : _link.Me is { } me && Levels.Over(me.Level, p.Level);
@@ -203,31 +203,31 @@ public sealed class ServerScreen : Screen
     {
         if (p.Level != Level.None)
         {
-            yield return MenuItem.Heading("On the server");
-            yield return new("What they may do", () => { }) { Icon = MenuIcons.People, Value = () => Show(p.Level), Help = Levels.About(p.Level), Sub = () => Levels.Given.Where(l => l <= Levels.Most(_link.Me?.Level ?? Level.None))
+            yield return MenuItem.Heading("Permissions");
+            yield return new("Role", () => { }) { Icon = MenuIcons.People, Value = () => Show(p.Level), Help = Levels.About(p.Level), Sub = () => Levels.Given.Where(l => l <= Levels.Most(_link.Me?.Level ?? Level.None))
                 .Select(l => new MenuItem(l.ToString(), () => Do(c => c.SetLevel(p.Id, l))) { Radio = true, On = () => p.Level == l, Help = Levels.About(l) }) };
             var devices = _admin?.Devices.Where(d => d.People.Contains(p.Id)).ToList() ?? [];
-            if (devices.Count > 0) yield return new("Their VibeCasts", () => { }) { Icon = MenuIcons.Screen, Value = () => $"{devices.Count}", Help = "For one that is lost or sold.", Sub = () => devices.Select(Theirs) };
+            if (devices.Count > 0) yield return new("Their devices", () => { }) { Icon = MenuIcons.Screen, Value = () => $"{devices.Count}", Help = "Disconnect devices that are no longer used.", Sub = () => devices.Select(Theirs) };
         }
-        yield return new($"Remove {p.Name}", () => { }) { Icon = MenuIcons.Trash, Help = "Takes them off the server at once.", Sub = () => Sure($"Remove {p.Name}", "Takes them off the server, with every VibeCast that only they use. They need a new code to come back.", c => c.Remove(p.Id)) };
+        yield return new($"Remove {p.Name}", () => { }) { Icon = MenuIcons.Trash, Help = "Removes them from the server immediately.", Sub = () => Sure($"Remove {p.Name}", "Removes them and any devices only they use from the server. They need a new code to reconnect.", c => c.Remove(p.Id)) };
     }
 
     private MenuItem Theirs(ServerDevice d) => new(d.Name, () => { })
     {
-        Icon = MenuIcons.Screen, Value = () => d.Online ? "Here now" : "Away",
-        Sub = () => Sure($"Disconnect {d.Name}", "It needs a new code to come back. Whoever uses it stays on the server.", c => c.Disconnect(d.Id)),
+        Icon = MenuIcons.Screen, Value = () => d.Online ? "Online" : "Offline",
+        Sub = () => Sure($"Disconnect {d.Name}", "It needs a new code to reconnect. Its profiles stay on the server.", c => c.Disconnect(d.Id)),
     };
 
     private IEnumerable<MenuItem> Sure(string what, string help, Func<ServerClient, Task<ServerState>> how) =>
     [
         new(what, () => Do(how)) { Icon = MenuIcons.Trash, Help = help },
-        new("Leave it", () => { }) { Icon = MenuIcons.Previous },
+        new("Cancel", () => { }) { Icon = MenuIcons.Previous },
     ];
 
     private void Leave() => _shell.ShowMenu(null, () =>
     [
-        new("Disconnect", async () => { _problem = await _link.Leave(); if (!_closed) Explain(); }) { Icon = MenuIcons.Exit, Help = "You need a code to connect again, which somebody else on the server can show." },
-        new("Stay connected", () => { }) { Icon = MenuIcons.Check },
+        new("Disconnect", async () => { _problem = await _link.Leave(); if (!_closed) Explain(); }) { Icon = MenuIcons.Exit, Help = "To reconnect, you need a new code from someone else on the server." },
+        new("Cancel", () => { }) { Icon = MenuIcons.Check },
     ], _link.Title);
 
     private void Explain()
@@ -243,14 +243,14 @@ public sealed class ServerScreen : Screen
         _code.FontSize = code?.Length > 10 ? 46 : 84;
         _code.Visibility = code is null ? Visibility.Collapsed : Visibility.Visible;
         _help.Text = _problem ?? (invite is not null ? Explained(invite)
-            : who is null || who.Id == _link.Me?.Id ? item.Help ?? "" : (who.Online ? who.Doing ?? "Here now." : "Not here at the moment.") + (who.Owner ? " Owns this server." : "") + (_shell.Together.There ? InHand.Say(Over(who) ? " Press OK to watch together, write to them or change what they may do." : " Press OK to watch together or write to them.") : Over(who) ? InHand.Say(" Press OK to manage them.") : ""));
+            : who is null || who.Id == _link.Me?.Id ? item.Help ?? "" : (who.Online ? who.Doing ?? "Online." : "Offline.") + (who.Owner ? " Owns this server." : "") + (_shell.Together.There ? InHand.Say(Over(who) ? " Press OK to watch together, send a message or change their role." : " Press OK to watch together or send a message.") : Over(who) ? InHand.Say(" Press OK to manage them.") : ""));
     }
 
     private string Explained(Invite i)
     {
-        var left = $"It works once, for {Ui.Time((long)Math.Max(0, Left(i).TotalMilliseconds))} more.";
-        var how = i.Code.Length == ServerInvite.Length ? "On the other VibeCast: Settings > VibeCast > Server > Connect to a server > Enter an invitation." : "On the other VibeCast: Settings > VibeCast > Server > Connect to a server, then this code.";
-        var whom = i.For is not null ? "It connects as you, so keep this code to yourself." : i.Level == Level.None ? "" : $"For a new {i.Level.ToString().ToLowerInvariant()}. {Levels.About(i.Level)}";
+        var left = $"Works once. Expires in {Ui.Time((long)Math.Max(0, Left(i).TotalMilliseconds))}.";
+        var how = i.Code.Length == ServerInvite.Length ? "On the other VibeCast: Settings > VibeCast > Server > Connect to a server > Enter invitation code." : "On the other VibeCast: Settings > VibeCast > Server > Connect to a server, then enter this code.";
+        var whom = i.For is not null ? "It connects with your profile, so don't share this code." : i.Level == Level.None ? "" : $"For a new {i.Level.ToString().ToLowerInvariant()}. {Levels.About(i.Level)}";
         return $"{whom}\n\n{how} {left}".Trim();
     }
 

@@ -70,7 +70,7 @@ public sealed class VoiceSearch
         {
             _remotes.StopListening(false);
             _speech.Fetch();
-            Say("Voice search is not ready yet", _speech.Status, 3500);
+            Say("Voice search isn't ready yet", _speech.Status, 3500);
             return;
         }
         _sound.Clear();
@@ -94,17 +94,17 @@ public sealed class VoiceSearch
     {
         _actions.Light(RemoteButton.Voice, false);
         Level?.Invoke(0);
-        if (how == VoiceEnd.Refused && !_actions.Trying && !IsOpen) { Say("Hold the button while you talk", "Let go when you are done", 3000); return; }
+        if (how == VoiceEnd.Refused && !_actions.Trying && !IsOpen) { Say("Hold the button while you speak", "Release it when you're done", 3000); return; }
         if (!_listening) return;
         _listening = false;
         var turn = ++_turn;
         if (how == VoiceEnd.Cancelled) { Close(); return; }
-        if (how == VoiceEnd.Refused || _sound.Count < RemoteVoice.Rate * 3 / 10) { Fail("Hold the button while you talk", "Let go when you are done"); return; }
-        Say("One moment…", "");
+        if (how == VoiceEnd.Refused || _sound.Count < RemoteVoice.Rate * 3 / 10) { Fail("Hold the button while you speak", "Release it when you're done"); return; }
+        Say("Processing…", "");
         var heard = await _speech.Read([.. _sound]);
         _sound.Clear();
         if (turn != _turn || !IsOpen) return;
-        if (heard is null) { Fail("Voice search did not work", "Try once more. If it keeps happening, restart VibeCast"); return; }
+        if (heard is null) { Fail("Voice search failed", "Try again. If the problem continues, restart VibeCast"); return; }
         await Follow(heard);
     }
 
@@ -113,16 +113,16 @@ public sealed class VoiceSearch
     internal async Task Follow(string heard)
     {
         var asked = SpokenRequest.Read(heard);
-        if (asked.Kind == SpokenKind.Nothing) { Fail("I didn't hear anything", "Hold the button and talk into the top of the remote"); return; }
+        if (asked.Kind == SpokenKind.Nothing) { Fail("Didn't hear anything", "Hold the button and speak into the top of the remote"); return; }
         var kind = _window.TypingInto;
-        if (kind is "email" or "password" or "code") { Fail("This can't be filled in by voice", "Use the on-screen keyboard here"); return; }
+        if (kind is "email" or "password" or "code") { Fail("Voice input isn't available here", "Use the on-screen keyboard"); return; }
         Say(asked.Kind == SpokenKind.Search ? $"“{asked.Words}”" : heard.Trim(), asked.App is { } app ? AppLook.All.First(l => (l.App?.Id ?? "plex") == app).Name : "", 1800);
         var resume = _resume;
         _resume = null;
         if (asked.Kind == SpokenKind.Search)
         {
             if (kind is not null && asked.App is null) { resume?.Invoke(); _window.TypeSearch(asked.Words); return; }
-            if (await _window.Search(asked.Words, asked.App) is { } wrong) { _resume = resume; Fail("That can't be searched now", wrong); }
+            if (await _window.Search(asked.Words, asked.App) is { } wrong) { _resume = resume; Fail("Search isn't available right now", wrong); }
             return;
         }
         // A film that was paused to listen only goes on if nobody asked for something else.

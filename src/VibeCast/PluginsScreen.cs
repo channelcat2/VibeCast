@@ -47,18 +47,18 @@ internal sealed class PluginsScreen : Screen
         _ids.Clear();
         var items = new List<MenuItem> { MenuItem.Heading("Plugins") };
         foreach (var m in here) items.Add(Line(m.Id, m.Name, m.Icon, () => Offer(m.Id)));
-        if (here.Count == 0) items.Add(new("None yet", () => { }, Then.Stay) { Icon = MenuIcons.Plugin });
+        if (here.Count == 0) items.Add(new("No plugins installed", () => { }, Then.Stay) { Icon = MenuIcons.Plugin });
         items.Add(MenuItem.Heading("Updates"));
         if (_all.Waiting.Count > 0) items.Add(new(Restart, _shell.Restart, Then.Stay) { Icon = MenuIcons.Reload, Value = () => Names(_all.Waiting) });
-        if (_all.Outdated.Count > 0) items.Add(new(UpdateAll, () => Update(), Then.Stay) { Icon = MenuIcons.Update, Value = () => _all.Fetching is null ? Names(_all.Outdated) : "Fetching…" });
+        if (_all.Outdated.Count > 0) items.Add(new(UpdateAll, () => Update(), Then.Stay) { Icon = MenuIcons.Update, Value = () => _all.Fetching is null ? Names(_all.Outdated) : "Downloading…" });
         else items.Add(new("Check for updates", () => { if (!_looking) Look(); }, Then.Stay)
         {
-            Icon = MenuIcons.Check, Value = () => _looking || _all.Registry is null && _all.ListProblem is null ? "Looking…" : _all.ListProblem is not null ? "Can't be reached" : _all.Waiting.Count > 0 ? "All fetched" : "All up to date",
+            Icon = MenuIcons.Check, Value = () => _looking || _all.Registry is null && _all.ListProblem is null ? "Checking…" : _all.ListProblem is not null ? "Can't connect" : _all.Waiting.Count > 0 ? "Downloaded" : "Up to date",
         });
-        items.Add(MenuItem.Heading("More to add"));
+        items.Add(MenuItem.Heading("Available plugins"));
         foreach (var p in more) items.Add(Line(p.Id, p.Name, p.Icon, () => Add(p.Id)));
         if (_all.ListProblem is { } problem && _all.Registry is null) items.Add(new("Try again", () => _ = _all.Refresh(), Then.Stay) { Icon = MenuIcons.Reload, Help = problem });
-        else if (more.Count == 0) items.Add(new(_all.Registry is null ? "Looking…" : "You have them all", () => _ = _all.Refresh(), Then.Stay) { Icon = MenuIcons.Check });
+        else if (more.Count == 0) items.Add(new(_all.Registry is null ? "Checking…" : "All plugins installed", () => _ = _all.Refresh(), Then.Stay) { Icon = MenuIcons.Check });
         _list.Fill(items, Math.Max(1, items.FindIndex(i => was is not null ? _ids.GetValueOrDefault(i) == was : i.Label == label || label == UpdateAll && i.Label == Restart)));
     }
 
@@ -92,7 +92,7 @@ internal sealed class PluginsScreen : Screen
     }
 
     private string State(string id) => _all.Fetching is { } f && f.Id == id ? $"{f.Share:0%}" : _all.Installed.FirstOrDefault(m => m.Id == id) is not { } m ? "Add"
-        : _all.Problem(id) is not null ? "Has a problem" : _all.NewerOf(m) is { } newer ? $"Update to {newer.Version}"
+        : _all.Problem(id) is not null ? "Error" : _all.NewerOf(m) is { } newer ? $"Update to {newer.Version}"
         : _all.RunsStill(id) is not null ? $"Restart for {m.Version}" : $"{m.Version}   ·   {(_all.IsOn(id) ? "On" : "Off")}";
 
     private async void Add(string id)
@@ -111,23 +111,23 @@ internal sealed class PluginsScreen : Screen
         var need = _all.NeedIt(id);
         var items = new List<MenuItem>();
         // First, so that OK twice on a plugin with an update fetches it.
-        if (_all.NewerOf(m) is { } newer) items.Add(new($"Update to {newer.Version}", () => Add(id)) { Icon = MenuIcons.Update, Help = $"You have {m.Version}. It is fetched now, and takes over when VibeCast restarts." });
-        if (_all.RunsStill(id) is not null) items.Add(new("Restart VibeCast", _shell.Restart, Then.Leave) { Icon = MenuIcons.Reload, Help = $"Version {m.Version} takes over then." });
-        if (SettingsScreen.HasSection(_shell, id)) items.Add(new("Its settings", () => _open(m.Name)) { Icon = MenuIcons.Settings });
+        if (_all.NewerOf(m) is { } newer) items.Add(new($"Update to {newer.Version}", () => Add(id)) { Icon = MenuIcons.Update, Help = $"You have {m.Version}. The update downloads now and is installed when VibeCast restarts." });
+        if (_all.RunsStill(id) is not null) items.Add(new("Restart VibeCast", _shell.Restart, Then.Leave) { Icon = MenuIcons.Reload, Help = $"Installs version {m.Version}." });
+        if (SettingsScreen.HasSection(_shell, id)) items.Add(new("Settings", () => _open(m.Name)) { Icon = MenuIcons.Settings });
         items.Add(
             new("On", () => _all.Turn(id, !_all.IsOn(id)), Then.Stay)
             {
                 Icon = MenuIcons.Exit, On = () => _all.IsOn(id),
-                Help = need.Count > 0 ? $"{string.Join(" and ", need)} needs it, and is turned off with it." : m.Requires.Count > 0 ? $"Turning it on also turns on {string.Join(" and ", m.Requires.Keys.Select(_all.NameOf))}." : "Works at once.",
+                Help = need.Count > 0 ? $"{string.Join(" and ", need)} requires it and will also be turned off." : m.Requires.Count > 0 ? $"Turning it on also turns on {string.Join(" and ", m.Requires.Keys.Select(_all.NameOf))}." : "Takes effect immediately.",
             });
         items.Add(new("Remove", () => { })
         {
-            Icon = MenuIcons.Trash, Help = "Takes it off this PC. It can be added again.",
+            Icon = MenuIcons.Trash, Help = "Removes it from this PC. You can add it again later.",
             Sub = () =>
             [
-                new("Remove, keep what it saved", () => _all.Remove(id, false)) { Icon = MenuIcons.Trash, Help = "Its settings and saved files are there again if you add it later." },
-                new("Remove everything", () => _all.Remove(id, true)) { Icon = MenuIcons.Trash, Help = "Also deletes its settings and everything it saved. That can't be undone." },
-                new("Keep it", () => { }) { Icon = MenuIcons.Check },
+                new("Remove and keep data", () => _all.Remove(id, false)) { Icon = MenuIcons.Trash, Help = "Keeps its settings and saved files in case you add it again." },
+                new("Remove and delete data", () => _all.Remove(id, true)) { Icon = MenuIcons.Trash, Help = "Also deletes its settings and saved files. This can't be undone." },
+                new("Cancel", () => { }) { Icon = MenuIcons.Check },
             ],
         });
         return items;
@@ -141,25 +141,25 @@ internal sealed class PluginsScreen : Screen
         var release = p?.Newest(PluginApi.Oldest, PluginApi.Version);
         var requires = m?.Requires ?? release?.Requires;
         var lines = new List<(string Text, Brush Colour)>();
-        if (item.Label == Restart) lines.Add(($"New versions are here, and take over when VibeCast restarts: {string.Join(", ", _all.Waiting.Select(w => $"{w.Name} {w.Version}"))}. Press OK to restart. It comes back by itself.", Ui.Dim));
-        else if (item.Label == UpdateAll) lines.Add(($"{string.Join(". ", _all.Outdated.Select(o => $"{o.Name}: {o.Version} to {_all.NewerOf(o)!.Version}"))}. Press OK to fetch {(_all.Outdated.Count == 1 ? "it" : "them all")}.", Ui.Dim));
-        else if (item.Label == "Check for updates") lines.Add(($"{_all.ListProblem ?? (_all.Looked is { } at ? $"Last looked at {at:t}." : "")} New versions are {(_shell.Settings.AutoUpdate ? "looked for every hour and fetched by themselves when nothing is playing" : "only fetched when you say so, because automatic updates are off")}.", Ui.Dim));
-        else if (id is null) lines.Add((item.Help ?? "Plugins add things to VibeCast. Each one comes from the list in VibeCast's own repository on GitHub, and is checked against it before it is used.", Ui.Dim));
+        if (item.Label == Restart) lines.Add(($"Updates are ready and will be installed when VibeCast restarts: {string.Join(", ", _all.Waiting.Select(w => $"{w.Name} {w.Version}"))}. Press OK to restart. VibeCast reopens automatically.", Ui.Dim));
+        else if (item.Label == UpdateAll) lines.Add(($"{string.Join(". ", _all.Outdated.Select(o => $"{o.Name}: {o.Version} to {_all.NewerOf(o)!.Version}"))}. Press OK to download {(_all.Outdated.Count == 1 ? "it" : "them all")}.", Ui.Dim));
+        else if (item.Label == "Check for updates") lines.Add(($"{_all.ListProblem ?? (_all.Looked is { } at ? $"Last checked at {at:t}." : "")} Updates are {(_shell.Settings.AutoUpdate ? "checked every hour and downloaded automatically when nothing is playing" : "not downloaded automatically, because automatic updates are off")}.", Ui.Dim));
+        else if (id is null) lines.Add((item.Help ?? "Plugins add things to VibeCast. They come from VibeCast's repository on GitHub, and each download is verified before it's used.", Ui.Dim));
         else
         {
             lines.Add((p?.Description is { Length: > 0 } d ? d : m?.Description ?? "", Ui.Dim));
             if (id is not null && _said.GetValueOrDefault(id) is { } said) lines.Add((said, Ui.Danger));
             if (_all.Problem(id!) is { } problem) lines.Add((problem, Ui.Danger));
-            if (requires is { Count: > 0 }) lines.Add(($"Uses {string.Join(" and ", requires.Keys.Select(_all.NameOf))}{(m is null ? ", which comes along" : "")}.", Ui.Dim));
+            if (requires is { Count: > 0 }) lines.Add(($"Requires {string.Join(" and ", requires.Keys.Select(_all.NameOf))}{(m is null ? ", which will also be added" : "")}.", Ui.Dim));
             var newer = m is null ? null : _all.NewerOf(m);
             var still = m is null ? null : _all.RunsStill(m.Id);
-            if (newer is not null) lines.Add(($"Version {newer.Version} is out. Press OK to update.", Ui.Accent));
-            else if (still is not null) lines.Add(($"Version {m!.Version} is here, and takes over when VibeCast restarts.", Ui.Accent));
+            if (newer is not null) lines.Add(($"Version {newer.Version} is available. Press OK to update.", Ui.Accent));
+            else if (still is not null) lines.Add(($"Version {m!.Version} is ready and will be installed when VibeCast restarts.", Ui.Accent));
             if (m is not null && (newer is not null || still is not null))
                 foreach (var change in _all.Brings(m.Id, still ?? m.Version, newer?.Version ?? m.Version).Take(5)) lines.Add(("•  " + change, Ui.Text));
-            if (m is not null && _all.TooNew(m) is { } later) lines.Add((_all.Coming(m.Id) == later ? $"Version {later} is here, and takes over together with the next VibeCast."
-                : $"Version {later} needs a newer VibeCast. It is offered together with the update of VibeCast.", Ui.Dim));
-            lines.Add((string.Join("   ·   ", new[] { m is not null ? $"Version {still ?? m.Version} runs now" : release is not null ? $"Version {release.Version}" : "", p?.Author is { Length: > 0 } a ? $"By {a}" : "",
+            if (m is not null && _all.TooNew(m) is { } later) lines.Add((_all.Coming(m.Id) == later ? $"Version {later} is ready and will be installed with the next VibeCast update."
+                : $"Version {later} requires a newer version of VibeCast. Update VibeCast to get it.", Ui.Dim));
+            lines.Add((string.Join("   ·   ", new[] { m is not null ? $"Installed version: {still ?? m.Version}" : release is not null ? $"Version {release.Version}" : "", p?.Author is { Length: > 0 } a ? $"By {a}" : "",
                 m is null && release is not null ? $"{Math.Max(1, release.Size >> 20)} MB" : "" }.Where(s => s.Length > 0)), Ui.Dim));
             if (m is null) lines.Add(("Press OK to add it.", Ui.Text));
             else if (newer is null && SettingsScreen.HasSection(_shell, m.Id)) lines.Add(("Press OK for its settings.", Ui.Text));

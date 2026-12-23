@@ -71,7 +71,7 @@ public sealed class PartyCorner
             if (item.App == PartyPlaces.Plex) await Film(item, at, run);
             else Page(item, at);
         }
-        catch (Exception e) when (Errors.IsNetwork(e) || e is VLCException) { if (run == _run) Tell("Can't show it small right now"); }
+        catch (Exception e) when (Errors.IsNetwork(e) || e is VLCException) { if (run == _run) Tell("Picture-in-picture isn't available right now"); }
     }
 
     private void Tell(string text) { _said.Text = text; if (!_in.Children.Contains(_said)) _in.Children.Insert(0, _said); }
@@ -109,7 +109,7 @@ public sealed class PartyCorner
     {
         if (WebApp.All.FirstOrDefault(a => a.Id == item.App) is not { } app || Together.Address(item, at) is not { } url) { Tell("This VibeCast may need an update for it"); return; }
         _web = new WebHost(_shelf) { MayFocus = () => false, Subtitles = _window.Settings.Subtitles };
-        _web.Failed += _ => Tell("Can't show it small right now");
+        _web.Failed += _ => Tell("Picture-in-picture isn't available right now");
         _in.Children.Add(_web);
         _own.UpdateLayout();
         if (app.HasSimple) _web.SetSimple(app.Id, _window.Settings.IsSimple(app.Id));

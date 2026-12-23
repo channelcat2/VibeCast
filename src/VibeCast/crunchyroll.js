@@ -368,7 +368,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       if (m.versions?.some(v => v.audio_locale === to)) { prefs.series[m.series_id] = prefs.audio = to; save(); }
       tools.say(`Changing to ${tongue(to)}`);
       await speak(to, tools);
-    } catch (e) { console.warn('VibeCast', e); tools.say('The language did not change'); release(); }
+    } catch (e) { console.warn('VibeCast', e); tools.say('Couldn't change the language'); release(); }
   }
 
   // ---- Subtitles drawn here ----
@@ -406,7 +406,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     const to = all[(all.indexOf(kindNow()) + 1) % all.length];
     prefs.kinds[played.audioLocale] = to;
     save();
-    try { await captions.show(has[to] || []); } catch (e) { console.warn('VibeCast', e); say('Subtitles did not load'); return; }
+    try { await captions.show(has[to] || []); } catch (e) { console.warn('VibeCast', e); say('Couldn't load the subtitles'); return; }
     say({ words: 'Subtitles on', signs: has.words ? 'Only signs and titles' : 'This version only has subtitles for signs and titles', none: 'Subtitles off' }[to]);
   }
 
@@ -428,7 +428,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       subtitles = done === 'on' ? 'on' : 'none';
       // The player keeps the choice in the profile. It is kept here too, for the next time this language is chosen.
       setTimeout(async () => { const s = await readSubtitles().catch(() => null); if (audio && s) { prefs.subtitles[audio] = s; save(); } }, 1500);
-    } catch (e) { console.warn('VibeCast', e); say('Subtitles did not change'); }
+    } catch (e) { console.warn('VibeCast', e); say('Couldn't change the subtitles'); }
   }
   const audioWords = () => { const l = known?.id === watched() && known.episode_metadata?.audio_locale; return changing ? `${tongue(changing)}…` : l ? tongue(l) : 'Audio'; };
   // The player can draw subtitles into the picture even when the profile asks for none, as it does for a dub.
@@ -528,14 +528,14 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     try {
       const o = await now(), e = o && episode(o);
       openPanel(o?.title || 'About', e ? [e.about, o.description, o.episode_metadata?.maturity_ratings?.length && 'Rated ' + o.episode_metadata.maturity_ratings.join(', ')].filter(Boolean).join('\n\n') : 'Nothing is known about this one.');
-    } catch (e) { console.warn('VibeCast', e); openPanel('About', 'This did not load.'); }
+    } catch (e) { console.warn('VibeCast', e); openPanel('About', 'Couldn't load this.'); }
   }
   async function episodes({ openPanel }) {
     openPanel('Episodes', 'Loading…');
     try {
       const m = (await now())?.episode_metadata, all = m ? (await ask(`cms/seasons/${m.season_id}/episodes`)).data : [];
       openPanel(m?.season_title || 'Episodes', all.map(o => ({ title: o.title, about: `Episode ${o.episode || o.episode_number}`, on: o.id === watched(), run: () => { location.href = '/watch/' + o.id; } })));
-    } catch (e) { console.warn('VibeCast', e); openPanel('Episodes', 'This did not load.'); }
+    } catch (e) { console.warn('VibeCast', e); openPanel('Episodes', 'Couldn't load this.'); }
   }
 
   vibecastScreen({

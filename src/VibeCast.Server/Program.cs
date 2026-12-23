@@ -59,7 +59,7 @@ app.Use(async (c, next) =>
     await next();
 });
 
-const string nobody = "Say who you are first, under Settings > VibeCast > Server.";
+const string nobody = "Choose a profile first in Settings > VibeCast > Server.";
 static string Me(HttpContext c) => (string)c.Items["device"]!;
 static IResult No(int status, string why) => Results.Json(new Refusal(why), statusCode: status);
 IResult Done(HttpContext c) { relay.Check(); hub.Tell(); return Results.Json(hub.State(Me(c))); }
@@ -73,23 +73,23 @@ app.MapPost("/v1/invite", async (HttpContext c) =>
 {
     var ask = c.Request.HasJsonContentType() ? await c.Request.ReadFromJsonAsync<InviteAsk>(c.RequestAborted) : null;
     ask ??= new(Level.Member);
-    if (store.Owner is not { } owner) return No(409, "Nobody owns this server yet, so its owner comes first.");
+    if (store.Owner is not { } owner) return No(409, "Nobody owns this server yet. The owner has to connect first.");
     var (by, whose) = (default(string), default(string));
     // Whoever is at the computer of the server may do as its owner does, and lets the owner back in.
     if (!c.Items.ContainsKey("device"))
     {
         if (ask.Mine) whose = owner.Id;
-        else if (!Levels.Given.Contains(ask.Level)) return No(400, "That level can't be given.");
+        else if (!Levels.Given.Contains(ask.Level)) return No(400, "That role can't be assigned.");
     }
     else
     {
         if (store.User(Me(c)) is not { } me) return No(403, nobody);
         by = me.Id;
         if (ask.Mine) whose = me.Id;
-        else if (!store.May(Me(c)).Invite) return No(403, "Only admins invite people to this server.");
-        else if (!Levels.Given.Contains(ask.Level) || ask.Level > Levels.Most(me.Level)) return No(403, "Only the owner of the server makes somebody an admin.");
+        else if (!store.May(Me(c)).Invite) return No(403, "Only admins can invite people to this server.");
+        else if (!Levels.Given.Contains(ask.Level) || ask.Level > Levels.Most(me.Level)) return No(403, "Only the server owner can appoint admins.");
     }
-    return await door.Invite(by, ask.Level, whose) is { } made ? Results.Json(made) : No(409, "There are too many open invitations. Take some back first.");
+    return await door.Invite(by, ask.Level, whose) is { } made ? Results.Json(made) : No(409, "There are too many pending invitations. Cancel some first.");
 });
 app.MapGet("/v1/invites", (HttpContext c) => store.User(Me(c)) is { } me ? Results.Json(door.Seen(me)) : No(403, nobody));
 app.MapDelete("/v1/invites/{id}", (HttpContext c, string id) =>
@@ -99,27 +99,27 @@ app.MapDelete("/v1/invites/{id}", (HttpContext c, string id) =>
     return Results.Json(door.Seen(me));
 });
 app.MapPut("/v1/use", (HttpContext c, UseAsk ask) => store.Use(Me(c), ask.Person) ? Done(c)
-    : No(403, "This VibeCast can't be that person. They can let it in under Settings > VibeCast > Server > Invite somebody > Another VibeCast of yours."));
+    : No(403, "This device can't use that profile. Its owner can connect it in Settings > VibeCast > Server > Invite people > Your other device."));
 app.MapPost("/v1/people", (HttpContext c, Profile who) =>
 {
     if (Check(who) is not { } good) return No(400, "That name can't be used.");
-    if (!store.May(Me(c)).AddPerson) return No(403, "A guest's VibeCast is for one person.");
+    if (!store.May(Me(c)).AddPerson) return No(403, "A guest's device can only have one profile.");
     return store.Add(Me(c), good) is null ? No(409, "The server is full.") : Done(c);
 });
 app.MapPut("/v1/people/{id}", (HttpContext c, string id, Profile who) =>
 {
-    if (store.Device(Me(c))?.Person != id) return No(403, "Everybody changes only their own profile.");
-    return Check(who) is not { } good ? No(400, "That name can't be used.") : store.Change(id, good) ? Done(c) : No(404, "That person is not on the server any more.");
+    if (store.Device(Me(c))?.Person != id) return No(403, "You can only change your own profile.");
+    return Check(who) is not { } good ? No(400, "That name can't be used.") : store.Change(id, good) ? Done(c) : No(404, "That person is no longer on the server.");
 });
 // What is in the way of managing somebody, or null. Admins manage those below them, so nobody ever takes the server from its owner.
 IResult? Below(HttpContext c, string id) =>
-    store.User(Me(c)) is not { Level: >= Level.Admin } me ? No(403, "Only admins manage the people on the server.")
-    : store.People.Find(p => p.Id == id) is not { } them ? No(404, "That person is not on the server any more.")
-    : Levels.Over(me.Level, them.Level) ? null : No(403, them.Owner ? "Nobody manages the owner of the server." : "Only the owner of the server manages admins.");
+    store.User(Me(c)) is not { Level: >= Level.Admin } me ? No(403, "Only admins can manage people on the server.")
+    : store.People.Find(p => p.Id == id) is not { } them ? No(404, "That person is no longer on the server.")
+    : Levels.Over(me.Level, them.Level) ? null : No(403, them.Owner ? "The server owner can't be changed." : "Only the server owner can manage admins.");
 app.MapPut("/v1/people/{id}/level", (HttpContext c, string id, LevelAsk ask) =>
 {
     if (Below(c, id) is { } not) return not;
-    if (!Levels.Given.Contains(ask.Level) || ask.Level > Levels.Most(store.User(Me(c))!.Level)) return No(403, "Only the owner of the server makes somebody an admin.");
+    if (!Levels.Given.Contains(ask.Level) || ask.Level > Levels.Most(store.User(Me(c))!.Level)) return No(403, "Only the server owner can appoint admins.");
     store.SetLevel(id, ask.Level);
     door.Forget(id);
     return Done(c);
@@ -134,7 +134,7 @@ app.MapDelete("/v1/people/{id}", (HttpContext c, string id) =>
     return Done(c);
 });
 // Without a VibeCast of the owner, nobody could make admins any more.
-const string last = "You own this server, and this is your only VibeCast on it. Let another one in first, under Invite somebody > Another VibeCast of yours.";
+const string last = "You own this server, and this is your only device on it. Connect another one first with Invite people > Your other device.";
 bool Last(string device) => store.Owner is { } o && store.Devices.Where(d => d.Mine.Contains(o.Id)).ToList() is [var only] && only.Id == device;
 app.MapDelete("/v1/device", (HttpContext c) =>
 {
@@ -150,30 +150,30 @@ app.MapDelete("/v1/devices/{id}", (HttpContext c, string id) =>
     if (store.Device(id) is not { } device) return Done(c);
     // One's own, and those that only people below use.
     var theirs = store.People.Where(p => device.Mine.Contains(p.Id)).ToList();
-    if (!theirs.All(p => p.Id == me.Id || Levels.Over(me.Level, p.Level)) || theirs.Count == 0 && me.Level < Level.Admin) return No(403, "Somebody else uses that VibeCast too.");
+    if (!theirs.All(p => p.Id == me.Id || Levels.Over(me.Level, p.Level)) || theirs.Count == 0 && me.Level < Level.Admin) return No(403, "Someone else also uses that device.");
     if (Last(id)) return No(409, last);
     store.Forget(id);
     hub.Drop(id);
     return Done(c);
 });
 app.MapGet("/v1/admin", (HttpContext c) => store.May(Me(c)).Manage ? Results.Json(new ServerAdmin(new(Title(), store.Options.MembersInvite, store.Options.MembersAddGames),
-    [.. store.Devices.Select(d => new ServerDevice(d.Id, d.Name, d.Mine, hub.Here(d.Id)))], Updater.Now.ToString(3), games.Index.Files.Count, games.Index.Files.Sum(f => f.Size))) : No(403, "Only admins see this."));
+    [.. store.Devices.Select(d => new ServerDevice(d.Id, d.Name, d.Mine, hub.Here(d.Id)))], Updater.Now.ToString(3), games.Index.Files.Count, games.Index.Files.Sum(f => f.Size))) : No(403, "Only admins can see this."));
 app.MapPut("/v1/admin", (HttpContext c, ServerOptions options) =>
 {
-    if (!store.May(Me(c)).Manage) return No(403, "Only admins change the server.");
+    if (!store.May(Me(c)).Manage) return No(403, "Only admins can change the server settings.");
     if (ServerText.Clean(options.Title, 40) is not { } title) return No(400, "That name can't be used.");
     store.Set(options with { Title = title });
     return Done(c);
 });
 app.MapGet("/v1/games", (string? have) => have == games.Index.Rev ? Results.Json(new SharedIndex(games.Index.Rev, [])) : Results.Json(games.Index));
-app.MapGet("/v1/games/file", (string path) => games.Find(path) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "The server does not have this game any more."));
+app.MapGet("/v1/games/file", (string path) => games.Find(path) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "This game is no longer on the server."));
 // Games belong to everybody, so only admins change what is there.
-const string admins = "Only the admins of the server change the games on it.";
+const string admins = "Only admins can change the games on this server.";
 app.MapPut("/v1/games/file", async (HttpContext c, string path, long time, long? size, long? at, bool? replace) =>
 {
     if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = null;
     var may = store.May(Me(c));
-    if (!may.AddGames) return No(403, "You can't add games to this server. Its admins decide who may.");
+    if (!may.AddGames) return No(403, "You don't have permission to add games to this server.");
     if (replace == true && !may.Manage) return No(403, admins);
     return (size is { } whole ? await games.Take(path, time, whole, at ?? 0, replace == true, c.Request.Body, c.RequestAborted)
         : await games.Take(path, time, c.Request.ContentLength ?? 0, c.Request.Body, c.RequestAborted)) is { } not ? No(not.Status, not.Why) : Results.Json(new { });
@@ -181,7 +181,7 @@ app.MapPut("/v1/games/file", async (HttpContext c, string path, long time, long?
 // Takes what comes and forgets it, for telling how long copying will take.
 app.MapPut("/v1/games/speed", async Task<IResult> (HttpContext c) =>
 {
-    if (!store.May(Me(c)).AddGames) return No(403, "You can't add games to this server. Its admins decide who may.");
+    if (!store.May(Me(c)).AddGames) return No(403, "You don't have permission to add games to this server.");
     if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = 64 << 20;
     await c.Request.Body.CopyToAsync(Stream.Null, c.RequestAborted);
     return Results.Json(new { });
@@ -203,10 +203,10 @@ app.MapPost("/v1/games/look", async () => { await games.Look(); return Results.J
 
 // The pictures and manuals of games. Whoever may add games may add these, and all may see them.
 app.MapGet("/v1/art", (HttpContext c, string? have) => pictures.Index with { Add = store.May(Me(c)).AddGames } is var all && have == all.Rev ? all with { Keys = [] } : all);
-app.MapGet("/v1/art/{key}", (string key) => pictures.Find(key) is { } file ? Results.File(file, "application/octet-stream") : No(404, "The server does not have this picture."));
+app.MapGet("/v1/art/{key}", (string key) => pictures.Find(key) is { } file ? Results.File(file, "application/octet-stream") : No(404, "This picture isn't on the server."));
 app.MapPut("/v1/art/{key}", async (HttpContext c, string key) =>
 {
-    if (!store.May(Me(c)).AddGames) return No(403, "You can't add games to this server. Its admins decide who may.");
+    if (!store.May(Me(c)).AddGames) return No(403, "You don't have permission to add games to this server.");
     if (c.Request.ContentLength is not (> 0 and <= Pictures.Largest and var size)) return No(413, "The picture is too large.");
     if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = Pictures.Largest;
     var not = await pictures.Keep(key, size, c.Request.Body, c.RequestAborted);
@@ -225,12 +225,12 @@ void Saved(HttpContext c, string set, string game)
 }
 app.MapGet("/v1/saves/{set}/{game}", (HttpContext c, string set, string game) => Whose(c, set) is not { } whose ? No(403, nobody) : saves.List(whose, game) is { } all ? Results.Json(all) : No(400, "There is no such game."));
 app.MapGet("/v1/saves/{set}/{game}/{name}", (HttpContext c, string set, string game, string name, string rev) =>
-    Whose(c, set) is not { } whose ? No(403, nobody) : saves.Find(whose, game, name, rev) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "This save is not there any more."));
+    Whose(c, set) is not { } whose ? No(403, nobody) : saves.Find(whose, game, name, rev) is { } file ? Results.File(file, "application/octet-stream", enableRangeProcessing: true) : No(404, "This save no longer exists."));
 app.MapPut("/v1/saves/{set}/{game}/{name}", async (HttpContext c, string set, string game, string name, string rev, long time, string? had, string? note) =>
 {
     if (Whose(c, set) is not { } whose) return No(403, nobody);
     if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = null;
-    var by = store.People.FirstOrDefault(p => p.Id == store.Device(Me(c))?.Person)?.Name ?? "Somebody";
+    var by = store.People.FirstOrDefault(p => p.Id == store.Device(Me(c))?.Person)?.Name ?? "Someone";
     if (await saves.Keep(whose, game, new(name, rev, c.Request.ContentLength ?? 0, Math.Min(time, DateTime.UtcNow.Ticks), by, note), had ?? "", c.Request.Body, c.RequestAborted) is { } wrong) return No(wrong.Status, wrong.Why);
     Saved(c, set, game);
     return Results.Json(new { });

@@ -41,14 +41,14 @@ internal sealed class Saves(string data)
         if (Place(owner, game) is not { } place || !Fine(save.Name, 40) || !Fine(save.Rev, 64) || save.Note?.Length > 400) return (400, "That can't be saved.");
         if (save.Size is <= 0 or > Most) return (413, "This save is too large.");
         Directory.CreateDirectory(place);
-        if (new DriveInfo(place).AvailableFreeSpace < save.Size + Spare) return (507, "The server has no room left.");
+        if (new DriveInfo(place).AvailableFreeSpace < save.Size + Spare) return (507, "The server is out of storage space.");
         var part = Path.Combine(place, $".{Guid.NewGuid():N}.part");
         try
         {
             await using (var f = File.Create(part))
             {
                 await from.CopyToAsync(f, ct);
-                if (f.Length != save.Size) return (400, "The save did not arrive whole.");
+                if (f.Length != save.Size) return (400, "The upload is incomplete.");
             }
             await _one.WaitAsync(ct);
             try
@@ -56,7 +56,7 @@ internal sealed class Saves(string data)
                 var all = Items(place);
                 var was = all.Find(i => i.Save.Name == save.Name);
                 if (was?.Save.Rev == save.Rev) return null;
-                if ((was?.Save.Rev ?? "") != had) return (409, "Somebody saved here in the meantime.");
+                if ((was?.Save.Rev ?? "") != had) return (409, "Someone else saved here in the meantime.");
                 if (was is null && all.Count >= MostItems) return (409, "There are too many saves of this game.");
                 File.Move(part, Blob(place, save.Name, save.Rev), true);
                 if (was is not null) all.Remove(was);
@@ -78,7 +78,7 @@ internal sealed class Saves(string data)
         {
             var all = Items(place);
             if (all.Find(i => i.Save.Name == name) is not { } was) return null;
-            if (was.Save.Rev != had) return (409, "Somebody saved here in the meantime.");
+            if (was.Save.Rev != had) return (409, "Someone else saved here in the meantime.");
             all.Remove(was);
             Store.WriteWhole(Path.Combine(place, "index.json"), JsonSerializer.SerializeToUtf8Bytes(all));
             foreach (var rev in new[] { was.Save.Rev, was.Before }.OfType<string>()) File.Delete(Blob(place, name, rev));

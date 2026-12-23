@@ -65,7 +65,7 @@ public sealed class ServerLink : IServer
     public void Start()
     {
         if (_settings.Link is not { } link) return;
-        if (Settings.Unprotect(link.ProtectedToken) is not { } token) { Forget("The sign-in to the server can't be read on this PC any more. Connect again."); return; }
+        if (Settings.Unprotect(link.ProtectedToken) is not { } token) { Forget("The sign-in to the server can no longer be read on this PC. Connect again."); return; }
         Use(new ServerClient(link.Address, link.Pin, token));
     }
 
@@ -220,7 +220,7 @@ public sealed class ServerLink : IServer
         if (_client is not { } c) return "This VibeCast is not connected to a server.";
         try { Take(await what(c)); return null; }
         catch (ServerRefused e) { return e.Message; }
-        catch (Exception e) when (IsNetwork(e)) { return "The server does not answer. Check that it is on."; }
+        catch (Exception e) when (IsNetwork(e)) { return "The server isn't responding. Check that it's on."; }
     }
 
     private ServerClient Now => _client ?? throw new HttpRequestException("There is no server");

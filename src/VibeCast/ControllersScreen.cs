@@ -8,7 +8,7 @@ namespace VibeCast;
 /// <summary>The game controllers: which ones are connected, how they look, and which one is behind an adapter.</summary>
 public sealed class ControllersScreen : Screen
 {
-    private const string Report = "Copy a controller report";
+    private const string Report = "Copy controller report";
     private readonly IShell _shell;
     private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Border _picture = new() { Height = 330, Margin = new Thickness(0, 0, 0, 22) };
@@ -57,29 +57,29 @@ public sealed class ControllersScreen : Screen
             _byItem[item] = p;
             items.Add(item);
         }
-        if (all.Count == 0) items.Add(new("None yet", () => { }, Then.Stay) { Icon = MenuIcons.Pad, Help = "Plug one in with a cable or its adapter, or pair it in the Bluetooth settings of Windows. Xbox, PlayStation, Switch and most others work." });
-        else items.Add(new("Try the buttons", () => Try(true), Then.Open) { Icon = MenuIcons.Check, Help = "Press any button and see it light up here. Until you are done, the buttons do nothing else." });
-        items.Add(MenuItem.Heading("What they do"));
+        if (all.Count == 0) items.Add(new("No controllers connected", () => { }, Then.Stay) { Icon = MenuIcons.Pad, Help = "Plug one in with a cable or its adapter, or pair it in the Bluetooth settings of Windows. Xbox, PlayStation, Switch and most others work." });
+        else items.Add(new("Test buttons", () => Try(true), Then.Open) { Icon = MenuIcons.Check, Help = "Press any button and it lights up here. The buttons don't control VibeCast during the test." });
+        items.Add(MenuItem.Heading("Settings"));
         var s = _shell.Settings;
-        items.Add(new("Move through VibeCast", () => { s.PadsMove = !s.PadsMove; s.Save(); _shell.SettingsChanged(); }, Then.Stay)
+        items.Add(new("Navigate VibeCast", () => { s.PadsMove = !s.PadsMove; s.Save(); _shell.SettingsChanged(); }, Then.Stay)
         {
             Icon = MenuIcons.Pad, On = () => s.PadsMove,
             Help = (PadInHand.Style is { } pad ? $"{PadNames.Of(pad, PadButton.South)} selects, {PadNames.Of(pad, PadButton.East)} goes back, {PadNames.Of(pad, PadButton.North)} shows options, {PadNames.Of(pad, PadButton.Menu)} opens the menu and the logo button goes home."
-                : "The lowest of the four buttons selects, the right one goes back, the upper one shows options, Start opens the menu and the logo button goes home.") + " A game keeps the controller to itself. Once this is off, it takes a remote or keyboard to turn it on again.",
+                : "The lowest of the four buttons selects, the right one goes back, the upper one shows options, Start opens the menu and the logo button goes home.") + " Games always use the controller directly. If you turn this off, you need a remote or keyboard to turn it on again.",
         });
-        items.Add(new("Keep the Game Bar and Steam away", () =>
+        items.Add(new("Block Xbox Game Bar and Steam", () =>
         {
             s.LogoAlone = !s.LogoAlone;
             s.Save();
-            if (!GameBar.Keep(s, s.LogoAlone && s.PadsMove)) Tell("Not changed", "Windows did not allow it.");
+            if (!GameBar.Keep(s, s.LogoAlone && s.PadsMove)) Tell("Not changed", "Windows blocked the change.");
         }, Then.Stay)
         {
             Icon = MenuIcons.Home, On = () => s.LogoAlone,
-            Help = "The button with the logo goes to the home page, and opens the menu while you play. With this on, it doesn't open the Xbox Game Bar or Steam as well. "
-                + "While VibeCast is in front, or a game it started runs, it turns off Windows' own setting for the Game Bar, and puts it back afterwards. Nothing in Steam is changed.",
+            Help = "The logo button goes to the home page, or opens the menu during a game. With this on, it doesn't also open the Xbox Game Bar or Steam. "
+                + "While VibeCast or a game it started is active, VibeCast turns off the Windows setting for the Game Bar and restores it afterwards. Steam settings aren't changed.",
         });
-        items.Add(MenuItem.Heading("If something is wrong"));
-        items.Add(new(Report, Copy, Then.Stay) { Icon = MenuIcons.About, Help = "Copies what Windows says about your controllers and about 8BitDo adapters, so that you can paste it into a message. Without serial numbers, and nothing is sent." });
+        items.Add(MenuItem.Heading("Troubleshooting"));
+        items.Add(new(Report, Copy, Then.Stay) { Icon = MenuIcons.About, Help = "Copies diagnostic information about your controllers and 8BitDo adapters to the clipboard, so you can paste it into a message. Serial numbers are left out, and nothing is sent." });
         _list.Fill(items, Math.Min(at, items.Count - 1));
         Explain();
     }
@@ -89,7 +89,7 @@ public sealed class ControllersScreen : Screen
         var text = await Task.Run(_shell.Controllers.Report);
         if (_closed) return;
         try { Clipboard.SetText(text); Tell("Copied", "Paste it into a message with Ctrl+V."); }
-        catch (System.Runtime.InteropServices.COMException) { Tell("Not copied", "Another program is using the clipboard. Try once more."); }
+        catch (System.Runtime.InteropServices.COMException) { Tell("Not copied", "Another program is using the clipboard. Try again."); }
     }
 
     // ---- Trying the buttons ----
@@ -141,14 +141,14 @@ public sealed class ControllersScreen : Screen
         {
             var n = System.Numerics.BitOperations.PopCount(_tried);
             var back = PadNames.Of(_drawnAs, PadButton.East);
-            Tell("Try the buttons", $"{(n == 0 ? "Press every button. Each one lights up when it arrives." : $"{n} {(n == 1 ? "button works" : "buttons work")}.")}\n\nPress {back} twice when you are done.");
+            Tell("Test buttons", $"{(n == 0 ? "Press every button. Each one lights up when it's detected." : $"{n} {(n == 1 ? "button works" : "buttons work")}.")}\n\nPress {back} twice when you are done.");
             return;
         }
         if (_list.Selected is not { } item) return;
         if (pad is null) { Tell(item.Label, item.Help ?? ""); return; }
         var (vendor, product) = PadIds.Of(pad.Kind);
-        Tell(PadPicture.NameOf(pad.Style), (PadLooks.Chosen(pad.Kind) ? $"You said so. To Windows it is “{pad.Name}”" : $"To Windows it is “{pad.Name}”") + (vendor == 0 ? "." : $", {vendor:X4}:{product:X4}.")
-            + (PadIds.MayBeAdapter(pad.Kind) ? " An 8BitDo adapter doesn't say which controller is paired with it, so choose it here once." : "") + "\n\n" + InHand.Say("Press OK if it is another one."));
+        Tell(PadPicture.NameOf(pad.Style), (PadLooks.Chosen(pad.Kind) ? $"Selected by you. Windows calls it “{pad.Name}”" : $"Windows calls it “{pad.Name}”") + (vendor == 0 ? "." : $", {vendor:X4}:{product:X4}.")
+            + (PadIds.MayBeAdapter(pad.Kind) ? " An 8BitDo adapter doesn't say which controller is paired with it, so select it here once." : "") + "\n\n" + InHand.Say("Press OK to select a different one."));
     }
 
     // ---- The page ----

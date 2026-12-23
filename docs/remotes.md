@@ -15,7 +15,7 @@ What each button does is on [Buttons and keys](buttons.md).
 
 ![The settings for remotes](pictures/remotes.webp)
 
-1. Open **Settings > Devices > Remotes > Add a remote**.
+1. Open **Settings > Devices > Remotes > Add remote**.
 2. Hold **Back** and **Home** on the remote until its light blinks. VibeCast connects by itself.
 3. Press every button. Each one lights up on the drawing when it arrives.
 
@@ -29,7 +29,7 @@ Your PC turns the words into text by itself, with OpenAI's Whisper, so nothing y
 
 ### Make every button work
 
-With some Bluetooth adapters, Windows drops the presses of ordinary buttons. If some buttons stay dark on the drawing, turn on **Settings > Devices > Remotes > Make every button work**. It asks for an administrator's permission. Afterwards, unplug the Bluetooth adapter and plug it back in, or restart the PC.
+With some Bluetooth adapters, Windows drops the presses of ordinary buttons. If some buttons stay dark on the drawing, turn on **Settings > Devices > Remotes > Enable all buttons**. It asks for an administrator's permission. Afterwards, unplug the Bluetooth adapter and plug it back in, or restart the PC.
 
 It also lets the remote do two more things:
 

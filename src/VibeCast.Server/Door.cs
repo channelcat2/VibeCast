@@ -96,9 +96,9 @@ internal sealed class Door
     public async Task<(JoinAnswer? Answer, string? Why)> Join(JoinAsk ask, IPAddress from)
     {
         var name = ServerText.Clean(ask.Device, 60) ?? "VibeCast";
-        if (ask.Proof is null) return !Open && _store.Admit(name, true) is { } first ? (new(first, null), null) : (null, "This server needs a code. Somebody who is connected finds it under Settings > VibeCast > Server > Invite.");
-        if (ask.Nonce is not { Length: 32 } || ask.Proof.Length != 64) return (null, "That was no proper request.");
-        const string later = "Too many wrong codes. Try again in a quarter of an hour.";
+        if (ask.Proof is null) return !Open && _store.Admit(name, true) is { } first ? (new(first, null), null) : (null, "This server needs a code. Anyone already connected can create one in Settings > VibeCast > Server > Invite people.");
+        if (ask.Nonce is not { Length: 32 } || ask.Proof.Length != 64) return (null, "That request isn't valid.");
+        const string later = "Too many wrong codes. Try again in 15 minutes.";
         if (_from.TryGetValue(from, out var before) && before.Wrong >= 10 && before.Until > DateTime.UtcNow) return (null, later);
         // Somebody who only wants to keep the server busy gets no further than this.
         if (Interlocked.Increment(ref _waiting) > Waiting) { Interlocked.Decrement(ref _waiting); return (null, "The server is busy. Try again in a moment."); }
@@ -123,7 +123,7 @@ internal sealed class Door
                 return token is null ? (null, "The server is full.") : (new(token, ServerCode.Proof(key, true)), null);
             }
             Miss(from, passes);
-            return (null, "That code is wrong or too old. Ask for a new one.");
+            return (null, "That code is incorrect or has expired. Ask for a new one.");
         }
         finally { _one.Release(); Interlocked.Decrement(ref _waiting); }
     }

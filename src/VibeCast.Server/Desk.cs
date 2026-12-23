@@ -29,7 +29,7 @@ internal static class Desk
     public static async Task<int> Invite(string data, int port, string level)
     {
         var mine = level == "owner";
-        if (!Enum.TryParse<Level>(level, true, out var l) || !mine && !Levels.Given.Contains(l)) { Console.Error.WriteLine("Say one of: guest, member, admin, or owner for another VibeCast of the owner."); return 1; }
+        if (!Enum.TryParse<Level>(level, true, out var l) || !mine && !Levels.Given.Contains(l)) { Console.Error.WriteLine("Enter one of: guest, member, admin, or owner for another VibeCast of the owner."); return 1; }
         try
         {
             var pin = Certificate.Load(data).GetCertHashString(HashAlgorithmName.SHA256);
@@ -39,7 +39,7 @@ internal static class Desk
             return 0;
         }
         catch (ServerRefused e) { Console.Error.WriteLine(e.Message); }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"The server does not answer. Is it running? {e.Message}"); }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"The server isn't responding. Is it running? {e.Message}"); }
         return 1;
     }
 }

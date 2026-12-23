@@ -64,4 +64,4 @@ They get the look you choose under **Settings > Playback > Subtitles**, where th
 
 Most of these services send at most 1080p to a browser, and keep Dolby Atmos and 4K HDR for their own apps. VibeCast can't change that.
 
-If you like a service's ordinary website better, turn off its simple screen under **Settings > Apps**, or in the service itself: open the menu (F10) and choose its settings, such as **Netflix settings**. The look of subtitles is there too.
+If you like a service's ordinary website better, turn off its TV layout under **Settings > Apps**, or in the service itself: open the menu (F10) and choose its settings, such as **Netflix settings**. **Subtitle appearance** is there too.

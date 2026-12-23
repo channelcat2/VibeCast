@@ -49,7 +49,7 @@ public sealed class ProfileScreen : Screen
         _choices.Margin = new Thickness(520, 0, 0, 0);
 
         _pad = new WordPad("Your name", "Done", ServerText.NameLength, true, n => { _now = _now with { Name = n }; Write(false); });
-        _writing = Ui.Stack(Ui.Label("What should people call you?", 46, bold: true).Margin(0, 0, 0, 26), _pad);
+        _writing = Ui.Stack(Ui.Label("Enter your name", 46, bold: true).Margin(0, 0, 0, 26), _pad);
         (_writing.VerticalAlignment, _writing.HorizontalAlignment, _writing.Visibility) = (VerticalAlignment.Center, HorizontalAlignment.Center, Visibility.Collapsed);
         _page.Children.Add(left);
         _page.Children.Add(_choices);

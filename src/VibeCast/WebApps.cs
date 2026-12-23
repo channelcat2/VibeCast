@@ -392,7 +392,7 @@ public sealed class WebHost : Grid
             if (!Discard(view)) return;
             if (App == app) Failed?.Invoke(e is WebView2RuntimeNotFoundException
                 ? "This needs the Microsoft Edge WebView2 Runtime, which is free from Microsoft and normally part of Windows."
-                : $"The built-in browser did not start. {e.Message}");
+                : $"The built-in browser couldn't start. {e.Message}");
         }
     }
 

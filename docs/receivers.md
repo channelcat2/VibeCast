@@ -5,7 +5,7 @@ description: Turn an Emotiva processor up and down with the same remote as every
 
 VibeCast can turn the volume of Emotiva processors over your network. It was tried with an XMC-2.
 
-1. Switch the receiver on, and open **Settings > Devices > Receivers > Add a receiver**.
+1. Switch the receiver on, and open **Settings > Devices > Receivers > Add receiver**.
 2. Choose it once it is found, or enter its address.
 
 The volume and mute buttons of a Chromecast remote now turn the receiver. Those of a keyboard do too while VibeCast is in front. The volume shows at the top of the screen, also when somebody turns the receiver itself.

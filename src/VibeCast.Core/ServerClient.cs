@@ -73,7 +73,7 @@ public sealed class ServerClient : IDisposable
         try
         {
             await Check(res, wait.Token).ConfigureAwait(false);
-            if (from > 0 && res.StatusCode != HttpStatusCode.PartialContent) throw new HttpRequestException("The server did not go on where it was asked to");
+            if (from > 0 && res.StatusCode != HttpStatusCode.PartialContent) throw new HttpRequestException("The server couldn't resume the upload");
             return await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         }
         catch { res.Dispose(); throw; }
@@ -98,7 +98,7 @@ public sealed class ServerClient : IDisposable
 
     /// <summary>Checks that a VibeCast server is there.</summary>
     public async Task<ServerHello> Hello(CancellationToken ct = default) =>
-        await Send<ServerHello>(HttpMethod.Get, "v1/hello", null, ct).ConfigureAwait(false) is { Name: Name } h ? h : throw new HttpRequestException("Something else answered there");
+        await Send<ServerHello>(HttpMethod.Get, "v1/hello", null, ct).ConfigureAwait(false) is { Name: Name } h ? h : throw new HttpRequestException("That isn't a VibeCast server");
 
     /// <summary>Asks to be let in, with the code that another VibeCast shows, or without one as the very first. Gives the token to keep.</summary>
     public async Task<string> Join(string device, string? code, CancellationToken ct = default)
@@ -187,7 +187,7 @@ public sealed class LiveSocket(WebSocket socket) : IDisposable
             var got = await socket.ReceiveAsync(buffer.AsMemory(), ct).ConfigureAwait(false);
             if (got.MessageType == WebSocketMessageType.Close) return null;
             all.Write(buffer, 0, got.Count);
-            if (all.Length > Most) throw new IOException("Too long a message");
+            if (all.Length > Most) throw new IOException("The message is too long");
             if (got.EndOfMessage) return JsonSerializer.Deserialize<Live>(all.GetBuffer().AsSpan(0, (int)all.Length), ServerClient.Json);
         }
     }

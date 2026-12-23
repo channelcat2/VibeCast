@@ -144,14 +144,14 @@ function vibecastAccount({ el, icon, face, rail, account, signedIn, connect, rep
     paint(chosen) {
       load();
       if (chosen?.id !== 'logout' || !a.inside) sure = false;
-      for (const m of lines) if (m.id === 'logout') m.e.lastChild.textContent = sure ? 'Sure? Log out' : m.name;
+      for (const m of lines) if (m.id === 'logout') m.e.lastChild.textContent = sure ? 'Confirm log out' : m.name;
     },
     /** True when the line was one of these. */
     press(m) {
       if (m === first) { a.inside = !a.inside; repaint(a.inside ? 1 : 0); }
       else if (m?.person?.on) { a.inside = false; repaint(0); }
       else if (m?.person) {
-        m.e.querySelector('small').textContent = 'Changing…';
+        m.e.querySelector('small').textContent = 'Switching…';
         keep(true);
         // When it does not work from here, the site itself gets the screen.
         Promise.resolve().then(() => account.change(m.person)).catch(e => { console.warn('VibeCast', e); hide(); });

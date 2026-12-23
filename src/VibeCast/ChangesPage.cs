@@ -64,7 +64,7 @@ internal sealed class ChangesPage : Grid
     public void Open(IReadOnlyList<VersionChanges> versions, string running, bool arriving = false)
     {
         Arriving = arriving;
-        _title.Text = arriving ? "What this update brings" : "What's new";
+        _title.Text = arriving ? "What's new in this update" : "What's new";
         _shown = "-";
         Fill(versions, running);
         IsOpen = true;
@@ -83,7 +83,7 @@ internal sealed class ChangesPage : Grid
     {
         if (restart is not null && _restart is null) _since = Environment.TickCount64;
         (_restart, _said) = (restart, news);
-        _news.Text = restart is null ? news : news + " " + InHand.Say("Press OK to restart now, or Back to go on.", clicks: false);
+        _news.Text = restart is null ? news : news + " " + InHand.Say("Press OK to restart now, or Back to continue.", clicks: false);
         _news.Visibility = news == "" ? Visibility.Collapsed : Visibility.Visible;
         _bar.Visibility = share is not null ? Visibility.Visible : Arriving ? Visibility.Hidden : Visibility.Collapsed; // The list must not jump when the update is there.
         _share.Width = BarWidth * Math.Clamp(share ?? 0, 0, 1);
@@ -101,11 +101,11 @@ internal sealed class ChangesPage : Grid
             var number = v.Number?.ToString() ?? "Not released yet";
             var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 26, 0, 8) };
             head.Children.Add(Ui.Label(number, 30, number == running ? Ui.Accent : null, true));
-            if (number == running) head.Children.Add(Ui.Label("the version you have", 21, Ui.Dim).Margin(16, 8, 0, 0));
+            if (number == running) head.Children.Add(Ui.Label("installed", 21, Ui.Dim).Margin(16, 8, 0, 0));
             _list.Children.Add(head);
             foreach (var item in v.Items) _list.Children.Add(Line(item, 24, 1180).Margin(0, 5, 0, 5));
         }
-        if (versions.Count == 0) _list.Children.Add(Ui.Label("There is no list for this version.", 24, Ui.Dim));
+        if (versions.Count == 0) _list.Children.Add(Ui.Label("No release notes for this version.", 24, Ui.Dim));
     }
 
     public void Close()

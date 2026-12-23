@@ -131,9 +131,9 @@ public sealed class Cec
         try
         {
             var found = lib.FindAdapters("");
-            if (found.Length == 0) { _status = "No USB-CEC adapter found. It connects by itself when you plug one in."; return; }
+            if (found.Length == 0) { _status = "No USB-CEC adapter found. It connects automatically when you plug one in."; return; }
             ok = lib.Open(found[0].ComPort, 10000);
-            if (!ok) { _status = "The adapter did not answer. Close other programs that use it, such as CEC-Tray or Kodi."; return; }
+            if (!ok) { _status = "The adapter isn't responding. Close other programs that use it, such as CEC-Tray or Kodi."; return; }
             (_connection, _alive, _connectedInput) = (lib, lib.PingAdapter, _input);
             _status = "Connected. If buttons do nothing, turn on HDMI-CEC in the TV's own settings.";
         }

@@ -21,10 +21,10 @@ public sealed record SubtitleStyle
     public bool Apps { get; init; } = true;
 
     public static IReadOnlyList<SubtitleChoice> Sizes { get; } = [new("small", "Small"), new("normal", "Normal"), new("large", "Large"), new("larger", "Very large")];
-    public static IReadOnlyList<SubtitleChoice> Fonts { get; } = [new("modern", "Modern"), new("bold", "Bold"), new("classic", "Classic"), new("round", "Rounded"), new("serif", "Book"), new("typewriter", "Typewriter")];
+    public static IReadOnlyList<SubtitleChoice> Fonts { get; } = [new("modern", "Modern"), new("bold", "Bold"), new("classic", "Classic"), new("round", "Rounded"), new("serif", "Serif"), new("typewriter", "Typewriter")];
     public static IReadOnlyList<SubtitleChoice> Colours { get; } = [new("white", "White"), new("soft", "Soft white"), new("yellow", "Yellow")];
     public static IReadOnlyList<SubtitleChoice> Edges { get; } = [new("soft", "Outline and shadow"), new("outline", "Outline"), new("shadow", "Shadow"), new("none", "None")];
-    public static IReadOnlyList<SubtitleChoice> Backs { get; } = [new("none", "None"), new("glass", "See-through"), new("solid", "Black")];
+    public static IReadOnlyList<SubtitleChoice> Backs { get; } = [new("none", "None"), new("glass", "Transparent"), new("solid", "Black")];
 
     /// <summary>As a part of each service's own size.</summary>
     [JsonIgnore] public double Scale => Size switch { "small" => 0.8, "large" => 1.25, "larger" => 1.55, _ => 1 };

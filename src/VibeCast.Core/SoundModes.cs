@@ -13,15 +13,15 @@ public sealed record SoundMode(string Id, string Name, string Help)
 
     public static IReadOnlyList<SoundMode> All { get; } =
     [
-        new("cinema", "Cinema", "Voices come from the middle, the room and effects from around you. Good for most films.")
+        new("cinema", "Cinema", "Dialogue from the centre, effects and ambience around you. Good for most films.")
             { Mix = new() { Centre = 1, Ambience = 1.15f, Take = 0.45f, Rears = 1, Trim = 1 } },
-        new("concert", "Concert", "Music stays in front as it was mixed, with only its echo around you.")
+        new("concert", "Concert", "Music stays in front, with light reverb around you.")
             { Mix = new() { Centre = 0.25f, Ambience = 0.8f, Take = 0.15f, Rears = 1, Hall = 0.1f, HallTime = 1.1f, HallSize = 1, Trim = 1.1f } },
-        new("game", "Game", "Pulls the sides out around you in a small room, so that old stereo and mono games fill it.")
+        new("game", "Game", "Wide surround for stereo and mono games.")
             { Mix = new() { Centre = 0.6f, Ambience = 1.3f, Take = 0.45f, Wide = 0.8f, Rears = 1, Hall = 0.3f, HallTime = 0.4f, HallSize = 0.45f, Trim = 1.12f } },
-        new("hall", "Big hall", "As in a large hall, with an echo from behind. More of an effect than the others.")
+        new("hall", "Hall", "Strong reverb, as in a large hall.")
             { Mix = new() { Centre = 0.6f, Ambience = 1, Take = 0.3f, Rears = 1, Hall = 0.42f, HallTime = 2.1f, HallSize = 1.35f, Trim = 1.05f } },
-        new("every", "Every speaker", "The same from every speaker. Good for a party, or when nobody sits in the middle.")
+        new("every", "All speakers", "The same sound from all speakers. Good for parties.")
             { Mix = new() { Centre = 0.6f, Every = 0.8f, Take = 0, Trim = 0.72f } },
     ];
 
@@ -43,7 +43,7 @@ public sealed record SoundChoice
     /// <summary>Whether there is anything to do. If not, the sound is left alone altogether.</summary>
     [JsonIgnore] public bool Active => SoundMode.Of(Mode) is not null || Voices > 0 || Night;
 
-    [JsonIgnore] public string Name => string.Join(", ", new[] { SoundMode.Of(Mode)?.Name, Voices > 1 ? "Much clearer voices" : Voices > 0 ? "Clearer voices" : null, Night ? "Night" : null }.OfType<string>()) is { Length: > 0 } n ? n : "Off";
+    [JsonIgnore] public string Name => string.Join(", ", new[] { SoundMode.Of(Mode)?.Name, Voices > 1 ? "Dialogue boost (high)" : Voices > 0 ? "Dialogue boost" : null, Night ? "Night mode" : null }.OfType<string>()) is { Length: > 0 } n ? n : "Off";
 
     internal SoundMix Mix
     {
