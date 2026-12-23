@@ -150,6 +150,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.50.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.50.0/retro-1.50.0.zip",
+          "sha256": "cf39a6b80111f5d72fc6a7f96643fbb8faf70145c0a8c693d19da4b7ce00c8b4",
+          "size": 137230513,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The game boxes in the game room are built like the real ones: plastic cases with hinges, jewel cases with a clear lid, cardboard with flaps",
+            "Clear film and glossy card shine as you turn a box, and sides that nobody has scanned are printed to match"
+          ]
+        },
+        {
           "version": "1.49.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.49.0/retro-1.49.0.zip",
