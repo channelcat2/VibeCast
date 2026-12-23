@@ -128,6 +128,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.44.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.0/retro-1.44.0.zip",
+          "sha256": "4ceb65f629f019467cdaebc2362805782aabb40559919b235b695b755d33eded",
+          "size": 138879661,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The boxes on the shelves of the game room look like the real ones, front and spine, wherever a scan is known",
+            "With a VibeCast server, manuals and all sides of the boxes come from it, and are kept there for every PC (server 0.1.120 or newer)"
+          ]
+        },
+        {
           "version": "1.43.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.43.0/retro-1.43.0.zip",
