@@ -440,6 +440,9 @@ public sealed class PopupMenu
         if (!_over) _dimmer.Place(_overlay);
     }
 
+    /// <summary>It was closed, whatever opened it.</summary>
+    public event Action? Gone;
+
     public void Close()
     {
         if (!IsOpen) return;
@@ -449,6 +452,7 @@ public sealed class PopupMenu
         var closed = _closed;
         _closed = null;
         closed?.Invoke();
+        Gone?.Invoke();
     }
 
     private async void Leave()

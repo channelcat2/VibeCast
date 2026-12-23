@@ -268,6 +268,7 @@ internal sealed class OptionsPage : Screen
         _list.Fill(options.GroupBy(o => o.Group).SelectMany(g => g.Select(Line).Prepend(MenuItem.Heading(g.Key))), 1);
         shell.Updates.Changed += Updated;
         shell.Link.Changed += _list.Refresh;
+        shell.MenuClosed += _list.Refresh;
     }
 
     /// <summary>While an update arrives this comes several times a second, so the explanation is only drawn again when it changed.</summary>
@@ -339,7 +340,7 @@ internal sealed class OptionsPage : Screen
 
     public override void OnShown() { _list.Arrive(-40, 40); _onShown?.Invoke(); }
     public override void SetActive(bool active) => _list.Active = active;
-    public override void Close() { _shell.Updates.Changed -= Updated; _shell.Link.Changed -= _list.Refresh; }
+    public override void Close() { _shell.Updates.Changed -= Updated; _shell.Link.Changed -= _list.Refresh; _shell.MenuClosed -= _list.Refresh; }
     public override bool OnNav(Nav key) => key is not (Nav.PageUp or Nav.PageDown) && _list.OnNav(key);
 
     /// <summary>Highlights the first setting of this group.</summary>

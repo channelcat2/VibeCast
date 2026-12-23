@@ -1614,6 +1614,7 @@ public sealed class MainWindow : Window, IShell
     }
 
     public void ShowMenu(Point? at, Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null) => _escape.Open(at, () => { }, items, title, card);
+    public event Action? MenuClosed { add => _escape.Gone += value; remove => _escape.Gone -= value; }
     public void OpenMenu() => OpenEscape();
     public void ArrangeHome() => _home.Arrange();
 
