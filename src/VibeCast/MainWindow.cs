@@ -285,7 +285,7 @@ public sealed class MainWindow : Window, IShell
             var d = _devSize is null ? Displays.Choose(Settings.Display) : Displays.Choose(null);
             SetWindowPos(Handle, 0, d.X, d.Y, d.Width / 2, d.Height / 2, 0x14); // Onto the chosen display first.
             ApplyMode(Settings.Fullscreen);
-            if (Curtain.JustUpdated) return; // The update screen leads into the page by itself.
+            if (Curtain.JustUpdated || Rescue.TookOver) return; // The update screen leads into the page by itself, and after a crash nobody wants to wait.
             _opening.Visibility = Visibility.Visible;
             _opening.Prepare();
         };
@@ -313,7 +313,7 @@ public sealed class MainWindow : Window, IShell
         ContentRendered += async (_, _) => // Not before, or the first frames of the movement are lost.
         {
             void Enter() { if (!_atHome || _playback.Active || _closing) return; if (_welcome is not null) _welcome.Open(); else { _home.Enter(); PrepareWeb(); } }
-            if (!_opening.Arriving) { Enter(); return; }
+            if (!_opening.Arriving) { Enter(); GoBack(); return; }
             _home.ShowsLogo = false; // Until the flying one lands on it.
             if (_welcome is not null) _welcome.ShowsLogo = false;
             await _opening.Arrive(() => _home.LogoOn(_opening), Enter);
@@ -1938,6 +1938,45 @@ public sealed class MainWindow : Window, IShell
         if (!still()) return;
         _escape.Close();
         Play(item, fromStart);
+    }
+
+    /// <summary>What is on now, for the one that starts after this one can't go on. It asks nothing that may take a while.</summary>
+    internal Rescue.Place? WasOn()
+    {
+        _keyLog.Say("NOTHING CAN BE DRAWN ANY MORE, so VibeCast starts again");
+        if (_playback is { Active: true, Item: { } film }) return new(film.RatingKey, null, null, film.Title, 0); // Plex knows the place.
+        if (_web.App is not { } app) return null;
+        var seen = Together.Seen;
+        return seen.App == app.Id ? new(null, app.Id, seen.Key, Together.SeenTitle, seen.Player.At / 1000.0) : new(null, app.Id, null, null, 0);
+    }
+
+    /// <summary>A game saves where it is. The rest keeps its place by itself.</summary>
+    internal void SaveAll() { foreach (var page in _stack) page.Close(); }
+
+    /// <summary>After a crash: to what the party has on, which it opens by itself, or to what was on here.</summary>
+    private async void GoBack()
+    {
+        if (!Rescue.TookOver) return;
+        _keyLog.Say("This one took over");
+        for (var i = 0; i < 80 && Link.Joined && !Together.There && !_closing; i++) await Task.Delay(100);
+        if (_closing || !_atHome || _playback.Active) return;
+        Together.Restarted();
+        if (Together.Party?.Now?.Item is { } on && on.App != PartyItem.Game || Rescue.Was is not { } was) return;
+        try
+        {
+            if (was.Plex is { } id)
+            {
+                for (var i = 0; i < 50 && !HasPlex && !_closing; i++) await Task.Delay(100);
+                if (HasPlex && await Server.GetItemAsync(id) is { } film) await PlayFor(film, false, () => _atHome && !_closing);
+            }
+            else if (WebApp.All.FirstOrDefault(a => a.Id == was.Web) is { } app)
+            {
+                if (was.Key is not { } key) SwitchTo(app);
+                else if (app.Id is "youtube" or "netflix") SwitchTo(app, new WebPlace(app.Id, key, was.Title ?? "", "", null, was.At, 0, 0));
+                else SwitchTo(app, null, PartyPlaces.Address(app.Id, key));
+            }
+        }
+        catch (Exception e) when (Errors.IsNetwork(e)) { } // It stays at home.
     }
 
     private bool _starting;

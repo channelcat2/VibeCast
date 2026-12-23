@@ -90,6 +90,8 @@ Since `api` 17, others can follow what the host of the party selects. Call `host
 
 Since `api` 18 a page with a 3D room of its own can have the characters walk around in that. `AvatarFigure` gives the shapes of a character and how its bones stand at a moment, to be drawn with the page's own light. An `Avatar` stands with `Standing`, takes steps with `Walk`, and looks at a shelf with `AvatarAct.Browse`.
 
+Since `api` 20 the party knows who is which player. `host.Server.Party.PlayerOf(person.Id)` gives the number from 0, below 0 for somebody who only watches, and null with an older server. Use it in a game for several, so that everybody stays the same player from one app to the next.
+
 ## Trying one
 
 `VIBECAST_PLUGIN_DEV` names folders with built plugins, with `;` between them. They run instead of the ones that were added. `VIBECAST_PLUGINS` names another list, an address or a file. What goes wrong is in `plugins.log`, in VibeCast's data folder. When VibeCast stops while a plugin starts, that plugin is off the next time.

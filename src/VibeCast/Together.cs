@@ -175,8 +175,25 @@ public sealed partial class Together
     {
         _heres.Clear();
         foreach (var h in party?.Here ?? []) _heres[h.Who] = h;
-        if (!_heres.ContainsKey(Me)) _sent = null; // It doesn't know yet, or forgot while it was away.
+        // It doesn't know yet, forgot while it was away, or never got the last one. An older answer may also have come after a newer word.
+        if (_sent is { } said && (!_heres.TryGetValue(Me, out var known) || (known.Is, known.Item) != (said.Is, said.Item))) _sent = null;
+        LogHeres();
     }
+
+    private string _logged = "";
+    /// <summary>Writes down who is ready, so that a party which hangs can be explained afterwards. By number, and never by name.</summary>
+    private void LogHeres()
+    {
+        var now = Party is not { } p ? "no party" : string.Join(", ", p.Members.Select((m, i) => $"{(m == Me ? "this one" : $"member {i + 1}")}{(m == p.Host ? " (host)" : "")} {(StateOf(m) is { Length: > 0 } how ? how : "idle")}"));
+        if (now == _logged) return;
+        _logged = now;
+        _window.PartyLog(now);
+    }
+
+    internal Seen Seen => _here;
+    internal string? SeenTitle => _film?.Title;
+    /// <summary>This one took over from one that could not go on.</summary>
+    internal void Restarted() => Tell(null, "VibeCast restarted", "Windows stopped drawing it, so it started again where you were.");
 
     internal bool IsHost => Host;
 
@@ -235,13 +252,18 @@ public sealed partial class Together
     /// <summary>The host is about to put something else on.</summary>
     /// <summary>What somebody's character does right now.</summary>
     internal AvatarAct ActOf(string person) => StateOf(person) is var how && how == PartyIs.Nothing && !_window.Shows ? AvatarAct.Watch : PartyLook.Act(how, Party?.Now?.Item.App == PartyItem.Game);
+    /// <summary>The party's film is on here and runs.</summary>
+    internal bool RunsHere => StateOf(Me) is PartyIs.Sync or PartyIs.Off;
     internal bool HostOpens => Party is { } p && StateOf(p.Host) == PartyIs.Opening;
+
+    /// <summary>One that got lost on the way, or that the server had no time for, is said again after this long.</summary>
+    private const int AgainMs = 15_000;
 
     /// <summary>Tells the others how it goes here, when that is another.</summary>
     private void Report(PartyHere h)
     {
         var time = Environment.TickCount64;
-        if (_link.State?.Party?.Here is null || h == _sent || h.Is == _sent?.Is && h.Item == _sent.Item && time - _sentAt < 900) return; // How far off somebody is may change with each look.
+        if (_link.State?.Party?.Here is null || h == _sent && time - _sentAt < AgainMs || h.Is == _sent?.Is && h.Item == _sent.Item && time - _sentAt < 900) return; // How far off somebody is may change with each look.
         (_sent, _sentAt) = (h, time);
         _link.Say(new Live(PartyHere.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(h, ServerClient.Json) });
     }
@@ -258,6 +280,7 @@ public sealed partial class Together
         var before = StateOf(h.Who);
         _heres[h.Who] = h;
         var how = StateOf(h.Who);
+        LogHeres();
         if (h.Who == party.Host && h.Who != Me && how == PartyIs.Opening && h.Title is { } title && Who(h.Who) is { } host) Card.Opening(host, $"{host.Name} is changing what's playing", title);
         if (Host && h.Who != Me && how == PartyIs.Failed && before != how) Tell(h.Who, $"{Name(h.Who)} can't open this", h.Note ?? "");
         Faces.Acts();
@@ -302,10 +325,18 @@ public sealed partial class Together
     /// <summary>Somebody else is in the party to see it.</summary>
     internal bool CanReact => Party is { Members.Count: > 1 };
 
-    /// <summary>Everybody in the party, this one first, and next whoever has to be seen now even if there are too many for all.</summary>
+    /// <summary>
+    /// Everybody in the party, in the order of the players, which is the same for all of them. With too many for all to be seen, this one and
+    /// whoever has to be seen now are among the first. An older server knows no order, and then this one is first.
+    /// </summary>
     internal List<Person> Crowd(string? seen = null) => Crowd(seen, Party);
     private List<Person> Crowd(string? seen, Party? party) =>
-        [.. (party?.Members ?? []).OrderBy(m => m == Me ? 0 : 1).ThenBy(m => m == seen && party!.Members.Count > PartyFaces.Most ? 0 : 1).Select(Who).OfType<Person>()];
+        [.. (party?.Shown(Me, seen, PartyFaces.Most) ?? []).Select(Who).OfType<Person>()];
+
+    /// <summary>The name with the number of the player, such as "P2 Bo", once there is more than one.</summary>
+    internal string Numbered(string id) => PlaceOf(id) is { } n ? $"P{n + 1} {Name(id)}" : Name(id);
+    /// <summary>Which player somebody is in the party's games, from 0. Null for somebody who only watches, and while nobody else is there.</summary>
+    internal int? PlaceOf(string id) => Party is { Members.Count: > 1 } p && p.PlayerOf(id) is >= 0 and var n ? n : null;
 
     /// <summary>Brings up the emojis and short messages to choose from, or closes them.</summary>
     internal void OpenQuick(bool beside = false)

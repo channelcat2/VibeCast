@@ -150,26 +150,25 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.64.0",
+          "version": "1.65.0",
           "api": 19,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.64.0/retro-1.64.0.zip",
-          "sha256": "7e8aa424bba92c27400e33f47da02b1df5253608f7990c2360524640dea899e2",
-          "size": 139257792,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.65.0/retro-1.65.0.zip",
+          "sha256": "ba58195d8da3c8f3fe742ed20368aaa4859af33adc93e555e143085153b14dad",
+          "size": 139258482,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Reset works again in Macintosh games, and a game that got stuck on an empty Mac desktop opens again.",
-            "Quit Mac program is gone from the menu: leaving a Macintosh game now quits it on the Mac by itself.",
-            "Jumping to another console, letter or list in the game room takes less than a second, however far away it is.",
-            "Characters are only in the game room while you're in a party with others.",
-            "In a party, click a character in the game room to open that person's menu.",
-            "Players on the same network are connected directly, for less input lag."
+            "GTA San Andreas on PS2: the sky, edges and colors are right, and it runs much more smoothly.",
+            "PS2 games keep their fixes and exact sound after continuing from a save.",
+            "PS2 and GameCube games need less work for each picture, so they run more smoothly.",
+            "Gran Turismo 4: no more thin lines over the race.",
+            "Party in a game's menu now has everything about playing together."
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.64.0/retro-1.64.0-update.zip",
-            "sha256": "f4d7d7a185a4ec829321b02fc76702281c8dbad490db67eb7d11332217f98dc1",
-            "size": 17520195,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.65.0/retro-1.65.0-update.zip",
+            "sha256": "eeb34605433183b9a1d161772e266f0c6a52a799aab19cde9a89bf4ee11551cd",
+            "size": 17520857,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -235,13 +234,6 @@
                 "packed": 1805525
               },
               {
-                "path": "pcsx2_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/pcsx2_libretro.dll.a3f1442d6c87.gz",
-                "sha256": "a3f1442d6c87b7ef10f4dabfa9c3615d6e5ed7e04f46c943d6cbeee3fd70a87a",
-                "size": 14113280,
-                "packed": 4556808
-              },
-              {
                 "path": "pcsx_rearmed_libretro.dll",
                 "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/pcsx_rearmed_libretro.dll.30e8c8b40144.gz",
                 "sha256": "30e8c8b401444708a74ec7a03f17141f47fdc15e156c46116495675c9f1f3dc4",
@@ -282,9 +274,34 @@
                 "sha256": "3dac4992af4cd53f32cef84d39ac3016d57008e6c3a8bdfe4de918d8e0b61bdd",
                 "size": 3123712,
                 "packed": 1557214
+              },
+              {
+                "path": "pcsx2_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.65.0/pcsx2_libretro.dll.fe9b453ad8aa.gz",
+                "sha256": "fe9b453ad8aa6f733d831e3ca5979b4bf0aaa8c911237f40523ecae3721a2eb4",
+                "size": 14113280,
+                "packed": 4556836
               }
             ]
           }
+        },
+        {
+          "version": "1.64.0",
+          "api": 19,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.64.0/retro-1.64.0.zip",
+          "sha256": "7e8aa424bba92c27400e33f47da02b1df5253608f7990c2360524640dea899e2",
+          "size": 139257792,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Reset works again in Macintosh games, and a game that got stuck on an empty Mac desktop opens again.",
+            "Quit Mac program is gone from the menu: leaving a Macintosh game now quits it on the Mac by itself.",
+            "Jumping to another console, letter or list in the game room takes less than a second, however far away it is.",
+            "Characters are only in the game room while you're in a party with others.",
+            "In a party, click a character in the game room to open that person's menu.",
+            "Players on the same network are connected directly, for less input lag."
+          ]
         },
         {
           "version": "1.63.0",

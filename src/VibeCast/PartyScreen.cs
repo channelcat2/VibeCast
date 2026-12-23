@@ -75,7 +75,7 @@ public sealed class PartyScreen : Screen
             : party.Host == _shell.Link.Me?.Id ? party.Open ? "You're the host. Everyone can pause." : "You're the host. You control playback for everyone." : $"{_together.Name(party.Host)} is the host.";
         // Built again only when something is another, for faces should not blink and the focus has to stay.
         var seats = Seats().ToList();
-        var now = string.Join('|', seats.Select(s => $"{s.Who} {s.In} {s.State}")) + $"#{party?.Host}#{party?.Now?.Item.Id} {string.Join(' ', party?.Queue.Select(i => i.Id) ?? [])}#{party?.Members.Contains(_shell.Link.Me?.Id ?? "")}";
+        var now = string.Join('|', seats.Select(s => $"{s.Who} {s.In} {s.State} {_together.PlaceOf(s.Who.Id)}")) + $"#{party?.Host}#{party?.Now?.Item.Id} {string.Join(' ', party?.Queue.Select(i => i.Id) ?? [])}#{party?.Members.Contains(_shell.Link.Me?.Id ?? "")}";
         if (now != _shown)
         {
             _shown = now;
@@ -114,7 +114,7 @@ public sealed class PartyScreen : Screen
         });
         if (!s.In) Badge(s.State == "Invited" ? MenuIcons.Clock : MenuIcons.Plus, Ui.PanelHigh, Ui.Text);
         if (s.In) _faces[s.Who.Id] = (face, hop);
-        var name = Ui.Label(s.Who.Id == _shell.Link.Me?.Id ? "You" : s.Who.Name, 23, s.In ? Ui.Text : Ui.Dim, true, Seat - 20);
+        var name = Ui.Label(s.In ? _together.Numbered(s.Who.Id) : s.Who.Name, 23, s.In ? Ui.Text : Ui.Dim, true, Seat - 20);
         var state = Ui.Label(s.State, 17, Ui.Dim, maxWidth: Seat - 20);
         (name.TextWrapping, name.HorizontalAlignment, state.HorizontalAlignment, state.TextAlignment, state.MaxHeight) = (TextWrapping.NoWrap, HorizontalAlignment.Center, HorizontalAlignment.Center, TextAlignment.Center, 46);
         var all = Ui.Stack(top, name.Margin(0, 8, 0, 0), state);

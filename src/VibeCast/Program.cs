@@ -14,6 +14,7 @@ public static class Program
     {
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Crashed(e.ExceptionObject);
         VelopackApp.Build().SetAutoApplyOnStartup(false).OnBeforeUninstallFastCallback(_ => { GameBar.Leave(); RemoteHelper.Leave(); }).Run(); // First: the installer also starts the app, to set it up or remove it.
+        Rescue.TakeOver(Environment.GetCommandLineArgs());
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
 #if DEBUG
         if (Dev.Size is { } size)
@@ -23,6 +24,8 @@ public static class Program
             var w = new MainWindow(size) { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.CenterScreen };
             w.SourceInitialized += (_, _) => FirstDesktop.Prepare(new WindowInteropHelper(w).Handle);
             w.Loaded += (_, _) => Dev.Run(w);
+            _window = w;
+            app.DispatcherUnhandledException += (_, e) => { if (Rescue.Is(e.Exception)) Crashed(e.Exception); };
             app.Run(w);
             return;
         }
@@ -33,9 +36,9 @@ public static class Program
         var settings = Settings.Load();
         GameBar.Keep(settings, false); // It is still kept away if VibeCast was cut off the last time.
         if (Updates.ApplyAtStart(() => MainWindow.StartArea(settings, null), settings.Fullscreen)) return;
-        var window = new MainWindow();
-        // An error in the code of a plugin ends that plugin, and not VibeCast.
-        app.DispatcherUnhandledException += (_, e) => e.Handled = window.Plugins.Blame(e.Exception);
+        var window = _window = new MainWindow();
+        // An error in the code of a plugin ends that plugin, and not VibeCast. When nothing can be drawn any more, that is nobody's fault.
+        app.DispatcherUnhandledException += (_, e) => { if (Rescue.Is(e.Exception)) Crashed(e.Exception); else e.Handled = window.Plugins.Blame(e.Exception); };
         app.Run(window);
         single.Dispose();
         if (StartAgain && Environment.ProcessPath is { } self) Process.Start(self);
@@ -66,6 +69,8 @@ public static class Program
         }
     }
 
+    private static MainWindow? _window;
+
     /// <summary>Says why VibeCast stopped instead of just disappearing. Uses no WPF, which may be what failed.</summary>
     private static void Crashed(object error)
     {
@@ -76,13 +81,15 @@ public static class Program
         {
             Directory.CreateDirectory(Settings.Folder);
             file = Path.Combine(Settings.Folder, "crash.txt");
-            File.WriteAllText(file, $"{DateTime.Now:u} VibeCast {Updates.Version}, {Environment.OSVersion}\n{error}\n");
+            File.WriteAllText(file, $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz} VibeCast {Updates.Version}, {Environment.OSVersion}\n{error}\n");
         }
         catch (Exception) { file = ""; }
+        if (Rescue.Is(error) && _window is { } w) Rescue.Go(w.WasOn, w.SaveAll);
+        Rescue.HideAll(); // They would stay as they are, and may lie over the message.
 #if DEBUG
         if (Dev.Size is not null) return; // Nobody is there to close the message.
 #endif
-        MessageBoxW(0, $"{(error as Exception)?.Message}\n\n{(file == "" ? "" : "Details are in " + file)}", "VibeCast stopped working", 0x10);
+        MessageBoxW(0, $"{(error as Exception)?.Message}\n\n{(file == "" ? "" : "Details are in " + file)}", "VibeCast stopped working", 0x50010);
     }
 
     [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int MessageBoxW(nint owner, string text, string title, uint type);
