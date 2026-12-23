@@ -82,12 +82,14 @@ These editions work: the first one for Windows, Myst: Masterpiece Edition, and t
 
 ## Games for the Macintosh
 
-Each game is an image of its disk: `.dsk`, `.img`, `.image`, `.dc42`, `.hfv`, `.hda`, `.toast`, `.cdr` or `.iso`, on its own or in a `.zip` file. What is in it tells that it is for a Macintosh, not its name. Several disks of a game are one game in the list, when their files are named “… Disk 1” and “… Disk 2”. Files packed with StuffIt (`.sit`) have to be unpacked onto a disk image on a Mac first.
+Each game is an image of its disk: `.dsk`, `.img`, `.image`, `.dc42`, `.hfv`, `.hda`, `.toast`, `.cdr` or `.iso`, on its own or in a `.zip` file. What is in it tells that it is for a Macintosh, not its name. Several disks of a game are one game in the list, when their files are named “… Disk 1” and “… Disk 2”. Files packed for the Mac work as they are too: StuffIt archives (`.sit`), also inside `.bin` or `.hqx`, and compressed disk images. They are unpacked the first time.
+
+A game that comes only as an installer is installed by itself the first time, in a Mac you don't see. A few games ask for the name and the serial number from their box when they first start. Type them with a keyboard. They are kept with your saves of the game. When a game brings a newer Sound Manager than the startup disk has, it goes onto a copy of that disk. Before System 7.1 it also needs QuickTime, which is taken from any other Mac disk in your games folder.
 
 Two things belong to Apple, so they do not come with VibeCast. Put both into the folder with the games, under any name:
 
 - **The ROM of a Mac.** The one of a Macintosh Plus, 128 KB large, plays the games in black and white. The one of a Macintosh II, 256 KB large, plays those in colour. With both, each game gets the one that fits its year, and **Mac model**, in the settings of a game, chooses the other.
-- **An image of a startup disk**, such as System 6 or System 7. It goes into the Mac before every game that has no system on its own disk. One on the VibeCast server serves every PC: it is downloaded with the first game that needs it. The system must already be installed on the disk, so neither its installer disks nor a StuffIt archive (.sit) will do. With several, **Startup disk** chooses one for a game.
+- **An image of a startup disk**, such as System 6 or System 7. It goes into the Mac before every game that has no system on its own disk. One on the VibeCast server serves every PC: it is downloaded with the first game that needs it. The system must already be installed on the disk, so its installer disks will not do. With several, **Startup disk** chooses one for a game.
 
 When one of them is missing, the game says so. Otherwise the game opens by itself, without the startup of the Mac and its desktop, and when you quit the game you are back in VibeCast. **Startup program**, in the settings of a game, chooses another program on its disks, or **Mac desktop**, where you open the disk and then the game yourself, as it was back then. A disk with many programs shows the desktop by itself. Save with **Save** in the menu, and next time you continue from that moment. An update of the emulated Mac makes a new start of such saved places, so save in the game too where it can. What is written on a disk is kept apart, so your files stay as they are.
 
