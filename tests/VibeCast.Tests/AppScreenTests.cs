@@ -296,6 +296,50 @@ public class NetflixScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Empty(page.Errors);
     }
 
+    private async Task<SamplePage> OpenShared(string before, string path, CancellationToken end)
+    {
+        var page = await edge.Open("netflix-profiles", end);
+        await page.AddScript("window.__vibecastWatcher = { id: 'b', name: 'Ben' };" + before);
+        await page.AddScript(AppScripts.Of("netflix", Read));
+        await page.Go("https://www.netflix.com" + path);
+        return page;
+    }
+    private const string Asks = "document.querySelector('[data-uia=\"profile-gate-screen\"]')";
+
+    /// <summary>Somebody who shares the sign-in chooses their Netflix profile once.</summary>
+    [Fact]
+    public async Task NetflixAsksSomebodyNewWhoTheyAre()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenShared("", "/browse", end.Token);
+        await Task.Delay(2500, end.Token); // The tiles are awake by then, and nothing has been picked.
+        Assert.Equal("[true,0]", await page.Evaluate($"[!!{Asks}, clicks.length]"));
+        await page.Until(d => !d.GetProperty("open").GetBoolean(), "Netflix's own question");
+        await page.Evaluate("document.querySelector('[data-uia$=\"+tile-OTHER\"]').click()");
+        Assert.Equal("\"OTHER\"", await page.Evaluate("JSON.parse(localStorage.getItem('vibecast-watchers')).of.b.id"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>After that it is chosen for them, also when somebody else used Netflix last.</summary>
+    [Fact]
+    public async Task NetflixGoesOnAsWhoeverWatches()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenShared("localStorage.setItem('vibecast-netflix-last-profile', 'SAMPLE'); localStorage.vibecastBefore || localStorage.setItem('vibecast-watchers', JSON.stringify({ by: 'main', of: { main: { id: 'SAMPLE' }, b: { id: 'OTHER' } } })); localStorage.vibecastBefore = 1;", "/browse", end.Token);
+        await page.Wait("window.clicks?.length");
+        Assert.Equal("[\"profile-selector+tile-OTHER\"]", await page.Evaluate("clicks"));
+    }
+
+    /// <summary>A film from VibeCast's own home page waits until the profile is right.</summary>
+    [Fact]
+    public async Task NetflixChangesTheProfileBeforeAFilm()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenShared("", "/watch/1", end.Token);
+        await page.Wait($"location.pathname === '/browse' && {Asks}");
+        Assert.Equal("\"https://www.netflix.com/watch/1\"", await page.Evaluate("sessionStorage.getItem('vibecast-watcher-after')"));
+    }
+
     /// <summary>What was kept of an older version of Netflix's site is refused. The screen then reads it anew, instead of staying empty.</summary>
     [Fact]
     public async Task NetflixGetsOverWhatIsOutOfDate()
@@ -440,6 +484,27 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessE
         await page.AddScript(AppScreenTests.Read("remote.js"));
         await page.Go("https://www.crunchyroll.com" + path);
         return page;
+    }
+
+    /// <summary>Somebody who shares the sign-in: a profile of that name is theirs without asking. Otherwise they choose in the side menu.</summary>
+    [Theory, InlineData("ben", true), InlineData("Zoe", false)]
+    public async Task SomebodyElseHasTheirOwnProfile(string name, bool same)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("crunchyroll", end.Token);
+        await page.AddScript($"window.__vibecastWatcher = {{ id: 'b', name: '{name}' }};" + """
+            const real = window.fetch;
+            window.fetch = async (what, o) => /multiprofile/.test(what?.url || what) ? new Response(JSON.stringify({ profiles: [{ profile_id: 'sample', profile_name: 'Ann', is_selected: true }, { profile_id: 'two', profile_name: 'Ben' }] })) : real(what, o);
+            """);
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com/");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && AppScreenTests.Filled(d) >= 2, "the screen");
+        await page.Wait($"sessionStorage.getItem('vibecast-watcher-{(same ? "tried" : "asked")}')");
+        Assert.Equal(same ? "null" : "\"list\"", await page.Evaluate("sessionStorage.getItem('vibecast-watcher-asked')"));
+        // The one who was there before is remembered as the first one's.
+        Assert.Equal("\"sample\"", await page.Evaluate("JSON.parse(localStorage.getItem('vibecast-watchers')).of.main.id"));
+        Assert.Empty(page.Errors);
     }
 
     /// <summary>From a dub, which the series lists under another number, to its season and episode, and back to where it was started.</summary>

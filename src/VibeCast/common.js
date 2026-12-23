@@ -255,7 +255,7 @@ function vibecastAccount({ el, icon, face, rail, account, signedIn, connect, rep
   /** Several people of VibeCast may share this sign-in. */
   function settle(all) {
     const page = account.menu.find(([id]) => id === 'profiles')?.[3]; // Where the service asks who is watching, when it can't be done from here.
-    if (!vibecastWatcher || !all.length && !page) return;
+    if (!vibecastWatcher || !all.length && !page || account.asking?.()) return; // Its own question is there already.
     vibecastWatcher.settle(all, p => { keep(true); Promise.resolve().then(() => account.change(p)).catch(e => { console.warn('VibeCast', e); hide(); }); }, () => {
       if (account.ask || !people.length) { keep(true); if (account.ask) account.ask(); else location.href = page; return 'page'; }
       enter();

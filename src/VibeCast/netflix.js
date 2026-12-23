@@ -385,6 +385,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       // Netflix changes it on its own page "Who's watching?", which also asks for a PIN when there is one.
       change({ id }) { sessionStorage.setItem('vibecast-profile', id); location.href = '/ProfilesGate'; },
       ask() { location.href = '/ProfilesGate'; },
+      asking: () => gate(),
       menu: [
         ['settings', 'Profile settings', 'M4 7h9M18 7h2M15.500 4.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600M4 17h2M11 17h9M8.500 14.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600', '/account/profiles'],
         ['membership', 'Account', 'M3 6h18v12H3zM3 10h18M7 14.500h4', '/account'],

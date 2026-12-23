@@ -5,8 +5,9 @@
   const entity = (id, title) => ({ node: { __typename: 'PinotStandardBoxshotEntityTreatment', displayString: title, unifiedEntity: { __typename: 'Movie', videoId: id } } });
   const line = (id, name, ...all) => ({ node: { __typename: 'PinotCarouselSection', id, displayString: name, entities: { totalCount: all.length, edges: all } } });
   window.netflix = { reactContext: { models: { graphql: { data: {
-    ROOT_QUERY: { currentProfile: { __ref: 'Profile:1' }, account: { profiles: [{ __ref: 'Profile:1' }] } },
+    ROOT_QUERY: { currentProfile: { __ref: 'Profile:1' }, account: { profiles: [{ __ref: 'Profile:1' }, { __ref: 'Profile:2' }] } },
     'Profile:1': { __typename: 'Profile', guid: 'SAMPLE', name: 'Sample' },
+    'Profile:2': { __typename: 'Profile', guid: 'OTHER', name: 'Other' },
     'Page:1': { __typename: 'PinotHomePage', id: 'page', 'sections({"first":8})': { pageInfo: { hasNextPage: false }, edges: [
       line('a', 'Sample films', entity(1, 'Sample One'), entity(2, 'Sample Two')), line('b', 'More samples', entity(3, 'Sample Three'), entity(4, 'Sample Four'))] } },
   } } } } };
