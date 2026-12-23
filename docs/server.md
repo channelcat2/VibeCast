@@ -107,7 +107,7 @@ How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 
 ### Host and queue
 
-- **The host** is whoever started the party, and wears the crown. What they play opens for everybody, in any app, and stays at the same place. When they pause, move or skip, so do all. They sort the queue, can take somebody out or make somebody else the host, and may let others pause too, with **Everyone can pause** under **More**.
+- **The host** is whoever started the party, and wears the crown. What they choose opens for everybody at the same time, in any app, and stays at the same place. Of several quick choices, the last one counts. When they pause, move or skip, so do all. They sort the queue, can take somebody out or make somebody else the host, and may let others pause too, with **Everyone can pause** under **More**.
 - **Starting one**: invite somebody, or play a film or video and choose **Party** and **Watch together** in the menu. In Plex, a title also offers **Watch together** before it plays.
 - **The queue**: everybody can add to it. In an app, highlight a video or play it, open the menu, and choose **Party** and then **Add to queue**. When one ends, the next one starts for all.
 - **Looking around**: go to the home page, another app or another video, and what the party watches goes on in a small picture in the corner. It is silent while you play something yourself.

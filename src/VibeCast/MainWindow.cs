@@ -240,7 +240,6 @@ public sealed class MainWindow : Window, IShell
         };
         _web.SubtitleSizeWanted += size => SetSubtitles(Settings.Subtitles with { Size = size });
         _web.MenuWanted += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) OpenEscape(); };
-        _web.FullSiteWanted += () => { if (_web.App is { } a) ToggleSimple(a); };
         _web.Failed += why => { GoHome(); _home.ShowMessage("Can't open this app", why); };
         _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
         _video.DoubleClicked += ToggleFullscreen;
@@ -534,7 +533,6 @@ public sealed class MainWindow : Window, IShell
     {
         yield return new("Resume", () => { }) { Icon = MenuIcons.Play, Help = $"Return to {app.Name}." };
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
-        if (app.HasSimple && !Settings.IsSimple(app.Id)) yield return new("Turn on TV layout", () => ToggleSimple(app)) { Icon = MenuIcons.Rows, Help = $"Shows {app.Name} as rows of large pictures, designed for a remote." };
         yield return new($"{app.Name} home", _web.GoHome) { Icon = MenuIcons.Home, Help = $"Go to the start page of {app.Name}." };
         yield return new("Reload page", _web.Reload) { Icon = MenuIcons.Reload, Help = "Use this if the page is stuck or looks wrong." };
         foreach (var item in VolumeItem) yield return item;
@@ -552,8 +550,6 @@ public sealed class MainWindow : Window, IShell
     /// <summary>What there is to set for a streaming app. In the menu, because its page lies over all pages of VibeCast.</summary>
     private IEnumerable<MenuItem> WebSettings(WebApp app)
     {
-        if (app.HasSimple)
-            yield return new("TV layout", () => ToggleSimple(app)) { Icon = MenuIcons.Rows, On = () => Settings.IsSimple(app.Id), Help = $"Large pictures, designed for a remote. Turn off to use the {app.Name} website." };
         yield return new("Subtitle appearance", () => { })
         {
             Icon = MenuIcons.Subtitles, Value = () => Settings.Subtitles.Apps ? Settings.Subtitles.Name : $"{app.Name} default", Help = "Size, font and colour for all apps.",
@@ -1102,7 +1098,6 @@ public sealed class MainWindow : Window, IShell
         if (title is not null || url is not null) await sound;
         steps.Next("Atmos");
         if (_closing || turn != _turn) return;
-        if (app.HasSimple) _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
         _web.Open(app, fromHome || cover, title?.Url ?? url);
         if (title is not null)
         {
@@ -1137,13 +1132,12 @@ public sealed class MainWindow : Window, IShell
         }
         _home.Hide();
         if (!_escape.IsOpen) _web.FocusPage();
-        if (title is null && url is null && app.HasSimple && !Settings.IsSimple(app.Id) && Settings.LayoutHints.GetValueOrDefault(app.Id) < 3 && _hinted.Add(app.Id)) HintLayout(app);
     }
 
     /// <summary>The app is in front already and can go from one film to another by itself, which is much quicker than its whole page. False when it can't.</summary>
     internal async Task<bool> GoesOnTo(WebApp app, PartyItem item, string url)
     {
-        if (_web.App != app || _atHome || _playback.Active || _playback.Ending || _plugin is not null || _home.Covering || !Settings.IsSimple(app.Id)) return false;
+        if (_web.App != app || _atHome || _playback.Active || _playback.Ending || _plugin is not null || _home.Covering) return false;
         _escape.Close();
         _keyboard.Close();
         return await _web.GoOn(url, item.Title, item.Picture);
@@ -1327,23 +1321,6 @@ public sealed class MainWindow : Window, IShell
         _ui.Visibility = Visibility.Visible;
         Keyboard.Focus(this);
         if (_stack.Count > 0) _stack.Peek().OnShown();
-    }
-
-    private void ToggleSimple(WebApp app)
-    {
-        Settings.SetSimple(app.Id, !Settings.IsSimple(app.Id));
-        Settings.Save();
-        _web.SetSimple(app.Id, Settings.IsSimple(app.Id));
-        if (!Settings.IsSimple(app.Id)) HintLayout(app);
-    }
-
-    private readonly HashSet<string> _hinted = []; // Since VibeCast started.
-    /// <summary>Says how to get the TV layout back, which is easily turned off by mistake.</summary>
-    private void HintLayout(WebApp app)
-    {
-        Settings.LayoutHints[app.Id] = Settings.LayoutHints.GetValueOrDefault(app.Id) + 1;
-        Settings.Save();
-        _web.Hint("TV layout is off. To turn it on, press Menu and choose Turn on TV layout.");
     }
 
     /// <summary>What the switch in the menu shows. The screen itself takes a few seconds to follow.</summary>

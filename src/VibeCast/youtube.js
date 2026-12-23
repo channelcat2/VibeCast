@@ -1,4 +1,4 @@
-// A simple living-room screen for YouTube, laid over the website: rows of large pictures, a preview of the highlighted one,
+// The screen for YouTube, laid over the website: rows of large pictures, a preview of the highlighted one,
 // and a zoom to full screen when it is opened. The website underneath still plays every film, so quality, adverts and history are its own.
 (() => {
   /** Tells for each picture of a film where in the film it is, and when it is on the screen, in seconds on a clock that all pages share. */
@@ -355,7 +355,6 @@
     ['history', 'History', 'M4 5v5h5M4.5 10a8 8 0 1 1-.4 4M12 8v5l3 2'],
     ['library', 'Library', 'M5 4v16M9.5 4v16M14 5l5 14.5M3 20h18'],
     ['signin', 'Sign in', 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6'],
-    ['site', 'Full website', 'M3 5h18v14H3zM3 9h18M6 7h.01'],
     ['menu', 'VibeCast menu', 'M4 6h16M4 12h16M4 18h16'],
   ].map(([id, name, d]) => ({ id, e: el('div', 'item', icon(d), el('span', '', name)) }));
   function connect(m) {
@@ -429,14 +428,16 @@
     for (const r of rows) r.cards.forEach((c, i) => { if (places[r.items[i].id]) set(c.seen, 'width', seenOf(r.items[i]) + '%'); });
   }
 
+  let site = false; // Nothing could be loaded here, so YouTube's own page is in sight.
+  const nothing = vibecastNothing({ el, name: 'YouTube', site: () => { site = true; hide(); }, anew(first) { if (first) location.reload(); else show(screen); } });
   async function need(r) {
     if (r?.state !== 'new') return;
     r.state = 'loading';
     const list = r.list;
     let found = { items: [] };
-    try { found = await r.load(); } catch (e) { console.warn('VibeCast', e); }
+    try { found = await r.load(); } catch (e) { list.failed = true; console.warn('VibeCast', e); }
     const i = list.indexOf(r), shows = list === rows;
-    if (found.items.length) fill(r, found);
+    if (found.items.length) { fill(r, found); if (shows && screen === 'home') nothing.loaded(); }
     else if (list.length > 1) {
       // An empty row goes away, and the choice stays where it was.
       list.splice(i, 1);
@@ -447,7 +448,8 @@
     } else {
       r.state = 'empty';
       r.track.replaceChildren();
-      r.box.append(el('div', 'note', screen === 'search' ? 'Nothing found.' : 'Nothing here yet.'));
+      if (shows && open && !busy && (list.failed || screen === 'home')) nothing.say(r, screen === 'home');
+      else r.box.append(el('div', 'note', screen === 'search' ? 'Nothing found.' : 'Nothing here yet.'));
     }
     if (shows) paint(mouse);
   }
@@ -533,7 +535,7 @@
   const pack = (screen, { rows, at, top }, more) => ({ screen, at, top, ...more, rows: rows.map(r => ({ name: r.name, index: r.index, offset: r.offset, more: r.more || r.asking, via: r.via, items: r.items })) });
   /** Keeps what is on screen, and the home page behind it, for a page that loads anew. */
   function saveList(when = Date.now()) {
-    if (!screen) return;
+    if (!screen || rows[0]?.again) return; // Nothing worth keeping.
     const screens = [pack(screen, { rows, at, top }, { query, mouse, mine })];
     if (screen !== 'home' && kept && fresh(kept.when)) screens.unshift(pack('home', kept, { when: kept.when }));
     keepList({ who: person(), when, screens });
@@ -620,7 +622,6 @@
     const m = shown()[railAt], what = m?.id;
     if (account.press(m)) return;
     if (what === 'signin') signIn();
-    else if (what === 'site') send('site');
     else if (what === 'menu') send('menu');
     else if (what === 'search') { query = input.value = ''; show('search'); askForText(); }
     else if (what) show(what);
@@ -743,8 +744,8 @@
   }
   /** After several films in a row, goes back to the page they started from. False when that is simply the page before. */
   function leave() {
-    if (enabled && !open) remember();
-    if (!enabled || location.pathname !== '/watch') return false;
+    if (!open) remember();
+    if (location.pathname !== '/watch') return false;
     vibecastWayBack(isFilm, '/');
     return true;
   }
@@ -788,7 +789,7 @@
   }
   /** On a film's page that loads as a whole: keeps it out of sight until the film moves. */
   function cover() {
-    if (!enabled || !isFilm(location.pathname) || !document.documentElement) return;
+    if (!isFilm(location.pathname) || !document.documentElement) return;
     let o;
     try { o = JSON.parse(sessionStorage.getItem(opening)); sessionStorage.removeItem(opening); } catch { /* Without a picture. */ }
     if (!o || Date.now() - o.when > 15000) o = {};
@@ -836,7 +837,7 @@
    */
   function goOn({ url, image, title }) {
     const at = new URL(url), id = at.searchParams.get('v'), from = parseInt(at.searchParams.get('t')) || 0;
-    if (!enabled || !id || hurry || returning || failed || !document.querySelector('ytd-app')?.fire || (busy && !goal)) return false;
+    if (!id || hurry || returning || failed || !document.querySelector('ytd-app')?.fire || (busy && !goal)) return false;
     rising?.();
     clearInterval(waiting);
     clearTimeout(timer);
@@ -873,19 +874,18 @@
   }
 
   // YouTube dissolves from page to page, and the browser draws that over everything, so its page would be seen while a film opens.
-  const dissolve = document.startViewTransition?.bind(document);
-  if (dissolve) document.startViewTransition = change => {
-    if (!enabled) return dissolve(change);
+  if (document.startViewTransition) document.startViewTransition = change => {
     const done = (async () => { await (typeof change === 'function' ? change : change?.update)?.(); })();
     return { updateCallbackDone: done, ready: done, finished: done, types: new Set(change?.types), skipTransition() { } };
   };
 
   // Full screen puts the player over everything. While a film opens this screen stays above it, and also while its picture dissolves.
-  const above = () => { if (enabled && (busy && (opened || covering) && !returning || rising) && host.matches(':popover-open')) { host.hidePopover(); host.showPopover(); } };
+  const above = () => { if ((busy && (opened || covering) && !returning || rising) && host.matches(':popover-open')) { host.hidePopover(); host.showPopover(); } };
   for (const what of ['fullscreenchange', 'resize']) addEventListener(what, above);
 
   let began = 0, opened = null, impatient = false, swap = null; // How the last film took over from its preview, for describe.
   function play() {
+    if (zone === 'rows' && !busy && row()?.again) { row().again(); return; }
     const v = zone === 'rows' && item();
     if (!v || busy) return;
     clearTimeout(timer);
@@ -1035,8 +1035,8 @@
    */
   function shrink(done) {
     const p = document.querySelector('#movie_player'), film = p?.querySelector('video');
-    if (enabled && busy && !open) return true; // Already leaving. A second press would go one page too far.
-    if (!enabled || open || busy || !(film?.readyState > 1) || location.pathname !== '/watch') return false;
+    if (busy && !open) return true; // Already leaving. A second press would go one page too far.
+    if (open || busy || !(film?.readyState > 1) || location.pathname !== '/watch') return false;
     if (!opened || item() !== opened || !p.matches('.ytp-fullscreen, :popover-open')) {
       if (film.paused) return false;
       busy = true;
@@ -1125,7 +1125,7 @@
   }
 
   function appear() {
-    if (open || !enabled || /^\/(watch|shorts|live|signin|account|embed)/.test(location.pathname)) return;
+    if (open || site || vibecastAsksPerson() || /^\/(watch|shorts|live|signin|account|embed)/.test(location.pathname)) return;
     rising?.();
     if (!host.isConnected) document.documentElement.append(host);
     document.activeElement?.blur?.();
@@ -1240,7 +1240,7 @@
   // What the app asks of the page comes here first while this screen is open.
   addEventListener('vibecast', e => {
     const what = e.detail;
-    if (!open) { if (what === 'wake' && !busy) begin(); return; } // Should the website ever have been left in sight.
+    if (!open) { if (what === 'wake' && !busy) { if (site && !nothing.lately()) location.reload(); else begin(); } return; } // Should the website ever have been left in sight.
     if (what === 'back' && !back()) return;
     e.preventDefault();
     if (what === 'hold' || what === 'pause') { held = true; if (!busy) { last = undefined; stopPreview(); } }
@@ -1250,11 +1250,8 @@
 
   // ---- Start ----
 
-  let enabled = window.__vibecastSimple !== false;
   const spoken = 'vibecast-search';
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
-    enable(on) { enabled = on; if (on) begin(); else hide(); window.__vibecastWatch?.follow(); },
-    get enabled() { return enabled; },
     get open() { return open; },
     get covering() { return covering; },
     leave,
@@ -1262,7 +1259,6 @@
     goOn,
     /** For words that were spoken. Says whether it is done, or will be once the first page is open. */
     search(words) {
-      if (!enabled) return '';
       if (open && !busy) { query = input.value = words; show('search'); return 'done'; }
       try { sessionStorage.setItem(spoken, words); } catch { return ''; }
       return 'home';
@@ -1284,10 +1280,9 @@
     /** What is highlighted, here or in the row under a playing film, to put it into a queue. */
     chosen() { const v = open ? !busy && item() : window.__vibecastWatch?.chosen?.(); return v?.id?.length === 11 ? { url: new URL(watchUrl(v.id), location.href).href, title: v.title || '', image: `https://i.ytimg.com/vi/${v.id}/hq720.jpg` } : null; },
     kit: { el, set, text, find, read, post, icon, go, seenOf, startOf, signedIn, signIn }, // For watch.js, the screen over a playing film.
-    describe: () => JSON.stringify({ swap, open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, previewAt: previewAt(), sound, busy, state, covering, late: late.classList.contains('in') ? late.innerText : '' }),
+    describe: () => JSON.stringify({ swap, open, site, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, previewAt: previewAt(), sound, busy, state, covering, late: late.classList.contains('in') ? late.innerText : '' }),
   }) });
   function begin() {
-    if (!enabled) return;
     appear();
     if (!open || screen) return;
     const start = () => {
@@ -1311,7 +1306,8 @@
   addEventListener('pagehide', () => { if (open && !busy && !isFilm(location.pathname)) saveList(inSight); }); // VibeCast may be opening a film itself.
   setInterval(() => {
     if (isFilm(location.pathname)) filmGoesOn(); else if (open) inSight = Date.now();
-    const seen = enabled && !open && !busy;
+    if (open && !busy && vibecastAsksPerson()) hide();
+    const seen = !open && !busy;
     if (seen) begin();
     bare = seen && isFilm(location.pathname) && document.querySelector('#movie_player video')?.readyState > 2 && !document.querySelector('ytd-consent-bump-v2-lightbox') ? bare + 1 : 0;
     if (bare > 1) window.__vibecast?.lay(); // Not at once, for it may just be leaving.

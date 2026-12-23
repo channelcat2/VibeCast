@@ -142,7 +142,7 @@ public sealed class PartyWatch
     /// <summary>The party's film was on here and is not any more: it is over, or the person here left.</summary>
     private PartyStep Away(Party party, Seen here, bool host, long clock)
     {
-        if (host && _chosen is not null) return Mine(null, here, clock); // The next one is on its way.
+        if (host && _chosen is { } c) return Mine(here is { App: { } on, Key: { } id } && c.What == $"{on} {id}" ? c.What : null, here, clock); // The next one is on its way.
         if (_missing == 0) _missing = clock;
         var end = _length > 0 && _at > _length - Math.Min(Short, _length / 10);
         if (end && here.App == party.Now!.Item.App && here.Key is not null)

@@ -95,8 +95,8 @@
       dispatchEvent(new Event('resize'));
       setTimeout(() => { if (document.fullscreenElement && filled === e) unfill(); }, 700);
     } else if (document.fullscreenElement) unfill();
-    // The simple YouTube screen has no page around a film to go back to, so the film keeps the window however full screen ended.
-    else if (window.__vibecastWatch && window.__vibecastTv.enabled && performance.now() - left > 1500) for (const ms of [0, 100, 400, 1000]) setTimeout(keep, ms);
+    // The YouTube screen has no page around a film to go back to, so the film keeps the window however full screen ended.
+    else if (window.__vibecastWatch && performance.now() - left > 1500) for (const ms of [0, 100, 400, 1000]) setTimeout(keep, ms);
   });
 
   // Apple TV keeps its player inside web components. Their videos are looked for there too, but not its muted previews of titles.
@@ -497,7 +497,7 @@
     },
     back() {
       if (taken('back')) return;
-      // The simple screen has nowhere left to go. What the browser visited before it, such as a sign-in page, is not a step back.
+      // The screen has nowhere left to go. What the browser visited before it, such as a sign-in page, is not a step back.
       if (window.__vibecastTv?.open || window.__vibecastTv?.covering) { send('start'); return; }
       if (controlsOpen()) { closeControls(); return; }
       const modal = scope();

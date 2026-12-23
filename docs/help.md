@@ -27,11 +27,11 @@ Windows drops them with some Bluetooth adapters. Turn on [Make every button work
 
 ## A streaming service looks wrong
 
-Open its ordinary website: in the menu (F10), choose the settings of the service and turn **TV layout** off. It is also under **Settings > Apps**. Services change their pages, so an update may already fix it.
+Open the menu (F10) and choose **Reload page**. If VibeCast can't load a service, it says so, and OK tries again. If that doesn't help either, it shows the service's own website, which works with the remote too. Services change their pages, so an update may already fix it.
 
 ## VibeCast stopped by itself
 
-The reason is in `crash.txt` in `%LOCALAPPDATA%\VibeCast`. Problems with plugins are in `plugins.log` there. If keys or buttons seemed dead, `input.log` says where they went. It never says which keys were pressed or what was typed. `web.log` says how long streaming apps took to open and why a TV layout did not come up, never what you watched. [Report it on GitHub]({{ site.repo }}/issues), and read what you attach first, because reports are public.
+The reason is in `crash.txt` in `%LOCALAPPDATA%\VibeCast`. Problems with plugins are in `plugins.log` there. If keys or buttons seemed dead, `input.log` says where they went. It never says which keys were pressed or what was typed. `web.log` says how long streaming apps took to open and why one did not come up, never what you watched. [Report it on GitHub]({{ site.repo }}/issues), and read what you attach first, because reports are public.
 
 ## Where is my data?
 

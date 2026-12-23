@@ -112,7 +112,6 @@ public sealed class PartyCorner
         _web.Failed += _ => Tell("Picture-in-picture isn't available right now");
         _in.Children.Add(_web);
         _own.UpdateLayout();
-        if (app.HasSimple) _web.SetSimple(app.Id, _window.Settings.IsSimple(app.Id));
         _web.Open(app, false, url);
     }
 

@@ -45,7 +45,7 @@ public sealed class SettingsScreen : Screen
             new("Remotes", MenuIcons.Remote, () => new RemotesScreen(shell), Devices),
             new("Controllers", MenuIcons.Pad, () => new ControllersScreen(shell), Devices),
             new("Receivers", MenuIcons.Receiver, () => new ReceiversScreen(shell), Devices),
-            new(Apps, MenuIcons.Rows, Options(Apps, OptionsPage.Simple)),
+            new(Apps, MenuIcons.Rows, Options(Apps)),
             new("Accounts", MenuIcons.Person, () => OptionsPage.Accounts(shell), Apps),
             new(Plugins, MenuIcons.Plugin, () => new PluginsScreen(shell, Open)),
             new(General, MenuIcons.Logo, Options(General)),
@@ -416,7 +416,7 @@ internal sealed class OptionsPage : Screen
 
     // ---- The settings themselves ----
 
-    internal const string Simple = "TV layout", Plex = "plex", PlayingBack = "Playback", Looks = "Subtitles";
+    internal const string Plex = "plex", PlayingBack = "Playback", Looks = "Subtitles";
 
     /// <summary>What Plex has to set: the ones of the settings that are about its films, and of what downloads for it.</summary>
     internal static List<Option> OfPlex(IShell shell)
@@ -497,16 +497,6 @@ internal sealed class OptionsPage : Screen
 
             new(apps, MenuIcons.Home, "Edit home page", () => "Move, show or hide apps and rows.") { Do = shell.ArrangeHome },
             new(apps, MenuIcons.Person, "Accounts", () => "Manage sign-ins for all services.") { Page = "Accounts" },
-            Switch(Simple, MenuIcons.Rows, "TV layout for YouTube", "Shows YouTube as rows of large pictures, with a preview of the highlighted video. Off shows YouTube's own website.", () => s.SimpleYouTube, v => s.SimpleYouTube = v),
-            Switch(Simple, MenuIcons.Rows, "TV layout for Netflix", "Shows Netflix as rows of large pictures, with a description of the highlighted title. Off shows Netflix's own website.", () => s.SimpleNetflix, v => s.SimpleNetflix = v),
-            Switch(Simple, MenuIcons.Rows, "TV layout for Crunchyroll", "Shows Crunchyroll as rows of large pictures, with a description of the highlighted series. Off shows Crunchyroll's own website.",
-                () => s.SimpleCrunchyroll, v => s.SimpleCrunchyroll = v),
-            Switch(Simple, MenuIcons.Rows, "TV layout for Twitch", "Shows Twitch as rows of large pictures, with a preview of the highlighted stream. Off shows Twitch's own website.", () => s.SimpleTwitch, v => s.SimpleTwitch = v),
-            Switch(Simple, MenuIcons.Rows, "TV layout for Disney+", "Shows Disney+ as rows of large pictures, read from your Disney+ home page. Off shows Disney+'s own website.", () => s.SimpleDisney, v => s.SimpleDisney = v),
-            Switch(Simple, MenuIcons.Rows, "TV layout for Hulu", "Shows Hulu as rows of large pictures, read from your Hulu home page. Off shows Hulu's own website.", () => s.SimpleHulu, v => s.SimpleHulu = v),
-            Switch(Simple, MenuIcons.Rows, "TV layout for HBO Max", "Shows HBO Max as rows of large pictures, read from your HBO Max home page. Off shows HBO Max's own website.", () => s.SimpleMax, v => s.SimpleMax = v),
-            Switch(Simple, MenuIcons.Rows, "TV layout for Prime Video", "Shows Prime Video as rows of large pictures, read from its home page. Off shows Prime Video's own website.", () => s.SimplePrime, v => s.SimplePrime = v),
-            Switch(Simple, MenuIcons.Rows, "TV layout for Apple TV", "Shows Apple TV as rows of large pictures, read from its own pages. Off shows Apple TV's own website.", () => s.SimpleAppleTv, v => s.SimpleAppleTv = v),
 
             new(general, SettingsScreen.ServerIcon, "Server", () => shell.Link.Joined ? "Manage your server, its people and invitations."
                     : "Connect to a VibeCast server to watch and play together and share games.")
