@@ -150,22 +150,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.69.0",
-          "api": 21,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.69.0/retro-1.69.0.zip",
-          "sha256": "c55b602f73f2d2bc63f6ccde5c9b24f40db01b137430a518baadc0a6ad3272c2",
-          "size": 163632915,
+          "version": "1.70.0",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.70.0/retro-1.70.0.zip",
+          "sha256": "5adbdac4e2e6f241622517aa7e167f4c7569a1db065bf07b029af715af471bf8",
+          "size": 163632988,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Each VibeCast profile has its own theme, filters, favourites, game settings and saves",
-            "No more dust floats around a box when you look at it or open it"
+            "Sound modes now reach your TV or receiver in 7.1 or 5.1. Windows is switched from stereo and back by itself",
+            "Sound mode says Standard instead of Off when none is chosen"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.69.0/retro-1.69.0-update.zip",
-            "sha256": "301a5a8ee05dd8dd3b6fc2bda40a8bd33f3ae5849d578e0135e29690a5f91472",
-            "size": 19462814,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.70.0/retro-1.70.0-update.zip",
+            "sha256": "7c4d15fec75e6ed4bad2e2ce9ef7eaba5aad4ae6b5499d64f8dc675d7da680e3",
+            "size": 19462887,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -302,6 +302,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.69.0",
+          "api": 21,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.69.0/retro-1.69.0.zip",
+          "sha256": "c55b602f73f2d2bc63f6ccde5c9b24f40db01b137430a518baadc0a6ad3272c2",
+          "size": 163632915,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Each VibeCast profile has its own theme, filters, favourites, game settings and saves",
+            "No more dust floats around a box when you look at it or open it"
+          ]
         },
         {
           "version": "1.68.0",
