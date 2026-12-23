@@ -564,7 +564,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     }
     public void TryFilters(FilterSteps steps, Action? closed = null) => window.TryFilters(steps, closed);
     public void PlacePeople(IReadOnlyDictionary<string, Point>? places) => window.Together.Places = places;
-    public bool ButtonsTaken => window.Together.Wheel.Takes || window.Together.Panel.Takes;
+    public bool ButtonsTaken => window.Together.Wheel.Takes || window.Together.Panel.Takes || window.Together.Steers;
     public bool MenuOpen => window.Escape.IsOpen;
     /// <summary>It reads controllers itself.</summary>
     public bool ReadsPads { get; private set; }

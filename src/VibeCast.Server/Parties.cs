@@ -25,7 +25,11 @@ internal sealed class Parties
         public Dictionary<string, DateTime> Gone { get; } = [];
         /// <summary>How it goes for each, as their VibeCast says it.</summary>
         public Dictionary<string, PartyHere> Here { get; } = [];
-        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values] };
+        public bool Locked { get; set; }
+        public HashSet<string> Follows { get; } = [];
+        /// <summary>What each looks at.</summary>
+        public Dictionary<string, Browsing> Looks { get; } = [];
+        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Follows = [.. Follows], Looks = [.. Looks.Values] };
     }
 
     private readonly Lock _gate = new();
@@ -93,10 +97,19 @@ internal sealed class Parties
                     if (!host) return (403, only);
                     if (ask.Id is not { } next || !room.Members.Contains(next)) return (404, "They are no longer in the party.");
                     room.Host = next;
+                    room.Follows.Remove(next);
+                    room.Locked = false; // Whoever is the host now has not asked for it.
                     return null;
                 case PartyDo.Open:
                     if (!host) return (403, only);
                     room.Open = ask.On;
+                    return null;
+                case PartyDo.Lock:
+                    if (!host) return (403, only);
+                    room.Locked = ask.On;
+                    return null;
+                case PartyDo.Follow:
+                    if (ask.On && !host) room.Follows.Add(me); else room.Follows.Remove(me);
                     return null;
                 case PartyDo.Add:
                     if (Good(ask.Item, me) is not { } item || item.App == PartyItem.Game && room.Shelf is null) return (400, "That can't be watched together.");
@@ -155,9 +168,14 @@ internal sealed class Parties
         room.Members.Remove(who);
         room.Gone.Remove(who);
         room.Here.Remove(who);
+        room.Follows.Remove(who);
+        room.Looks.Remove(who);
         if (room.Members.Count == 0) { _rooms.Remove(room); return; }
         // Whoever is in it the longest and is there takes over.
-        if (room.Host == who) room.Host = room.Members.Find(m => !room.Gone.ContainsKey(m)) ?? room.Members[0];
+        if (room.Host != who) return;
+        room.Host = room.Members.Find(m => !room.Gone.ContainsKey(m)) ?? room.Members[0];
+        room.Follows.Remove(room.Host);
+        room.Locked = false;
     }
 
     /// <summary>Lets those go who have been away for long, or are no longer on the server. True when something changed.</summary>
@@ -189,6 +207,17 @@ internal sealed class Parties
         {
             if (Of(me) is not { } room) return null;
             return room.Here[me] = here.Clean(me);
+        }
+    }
+
+    /// <summary>What somebody looks at now, or null when they no longer browse. Gives what the others should hear, or null when they are in no party.</summary>
+    public Browsed? Browses(string me, Browsing? what)
+    {
+        lock (_gate)
+        {
+            if (Of(me) is not { } room) return null;
+            if (what?.Clean(me, Clock) is not { } at) { room.Looks.Remove(me); return new(me, null); }
+            return new(me, room.Looks[me] = at);
         }
     }
 
