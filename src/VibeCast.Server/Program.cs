@@ -201,7 +201,7 @@ app.MapPost("/v1/games/removed/{id}", (HttpContext c, string id) => Manage(c, ()
 app.MapDelete("/v1/games/removed", async Task<IResult> (HttpContext c) => await Manage(c, games.Empty));
 app.MapPost("/v1/games/look", async () => { await games.Look(); return Results.Json(new { }); });
 
-// The pictures of games. Whoever may add games may add these, and all may see them.
+// The pictures and manuals of games. Whoever may add games may add these, and all may see them.
 app.MapGet("/v1/art", (HttpContext c, string? have) => pictures.Index with { Add = store.May(Me(c)).AddGames } is var all && have == all.Rev ? all with { Keys = [] } : all);
 app.MapGet("/v1/art/{key}", (string key) => pictures.Find(key) is { } file ? Results.File(file, "application/octet-stream") : No(404, "The server does not have this picture."));
 app.MapPut("/v1/art/{key}", async (HttpContext c, string key) =>
