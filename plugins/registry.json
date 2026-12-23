@@ -150,6 +150,25 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.62.0",
+          "api": 16,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.62.0/retro-1.62.0.zip",
+          "sha256": "113137b4276c7c8c18ef694a70594d4f6c56424228a957e59711eacaee37d89f",
+          "size": 139118654,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Mac games open directly in the game, and quitting brings you back to VibeCast.",
+            "Marathon 2's sky, landscape, music and sounds are right, and quitting it no longer crashes.",
+            "Golf no longer stops at its first hole, and Glider 4 and Cap'n Magneto open in black and white, as they need.",
+            "Moments saved with Save in earlier Mac games start afresh after this update.",
+            "DOS games such as Duke Nukem 3D no longer flicker at high resolutions.",
+            "Hold the right trigger, Tab, the middle mouse button or Fast forward to slide a floppy disk's shutter open.",
+            "Shared games: characters doze off when the connection drops, wake up on the return, and wave when they come or go."
+          ]
+        },
+        {
           "version": "1.61.0",
           "api": 16,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.61.0/retro-1.61.0.zip",
