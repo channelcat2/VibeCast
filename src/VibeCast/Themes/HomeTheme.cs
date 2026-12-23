@@ -8,6 +8,8 @@ internal sealed record HomeTheme(string Id, string Name, string About, string Ki
     public string? Follows { get; init; }
     /// <summary>It also draws a number of small things over its picture.</summary>
     public bool Things { get; init; }
+    /// <summary>It shows what is outside, so it asks for a location. Without one it makes something up.</summary>
+    public bool Outside { get; init; }
 
     internal const string Icon = "M12 3.5A8.5 8.5 0 1 0 12 20.5C13.4 20.5 14 19.6 14 18.7C14 17.3 12.9 17 12.9 15.8C12.9 14.8 13.7 14.2 14.8 14.2H16.8C19 14.2 20.5 12.7 20.5 10.6C20.5 6.6 16.8 3.5 12 3.5M8 10.2V10.3M12 7.7V7.8M16 10.2V10.3M7.8 14.4V14.5";
 
@@ -22,6 +24,8 @@ internal sealed record HomeTheme(string Id, string Name, string About, string Ki
         new("valley", "Paper valley", "A valley cut out of paper, from cherry blossom to snow.", "2D") { Follows = "Time of day, seasons and moon" },
         new("holidays", "Holiday town", "A small town that decorates for each holiday, and for the seasons in between.", "2D") { Follows = "Holidays and seasons" },
         new("sea", "Lighthouse", "Open sea with a lighthouse, under the sky of this hour.", "3D") { Follows = "Time of day and moon" },
+        new("weather", "Weather", "Hills and mountains under the weather outside: clouds, rain, snow, fog and thunderstorms.", "3D") { Follows = "Weather, time of day, seasons and moon", Outside = true },
+        new("planes", "Airplanes", "The aircraft around you right now, high above the land.", "3D") { Follows = "Flights, weather and time of day", Outside = true, Things = true },
         new("planet", "Ringed planet", "A giant planet with its rings and moons, among the stars.", "3D"),
     ];
 

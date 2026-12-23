@@ -12,7 +12,9 @@ public sealed partial class Launcher
     private static readonly TimeSpan ThemeRests = TimeSpan.FromMinutes(10);
 
     private ThemeView _theme = null!;
-    private bool _themed;
+    private OutsideView _outside = null!;
+    private readonly Grid _outsideBox = new() { IsHitTestVisible = false };
+    private bool _themed, _themeRuns;
     private DateTime _themeDrawn;
     private readonly Rectangle _themeShade = new() { Opacity = 0, IsHitTestVisible = false };
     private Rectangle _shade = null!;
@@ -20,9 +22,10 @@ public sealed partial class Launcher
     /// <summary>Goes in between the artwork and the page.</summary>
     private void AddTheme(LinearGradientBrush shade)
     {
-        _theme = new ThemeView(() => null);
+        _outside = new OutsideView(_shell.Settings);
+        _theme = new ThemeView(_outside);
         _theme.Showing += on => { _themed = on; Uncover(); if (!on) { _artShown = null; Paint(0); } };
-        _theme.IsVisibleChanged += (_, _) => { if (_theme.IsVisible) _theme.Wake(); else _theme.Leave(); };
+        _theme.IsVisibleChanged += (_, _) => { if (_theme.IsVisible) { _theme.Wake(); RunTheme(); } else { _theme.Leave(); _outside.Look(HomeTheme.Of(Kept.Theme), false, false); } };
         // Lighter than over artwork: a theme is there to be seen. The rows still lie on calm ground.
         var light = new LinearGradientBrush
         {
@@ -35,6 +38,9 @@ public sealed partial class Launcher
         Children.Add(_theme);
         Children.Add(_shade);
         Children.Add(_themeShade);
+        Children.Add(_outside.Names);
+        _outsideBox.Margin = new Thickness(Side, 0, Side, 0);
+        _outsideBox.Children.Add(_outside.Card);
         _theme.Take(HomeTheme.Of(Kept.Theme));
     }
 
@@ -59,12 +65,17 @@ public sealed partial class Launcher
     }
 
     /// <summary>Down in the rows there are more small words, and less of the theme to see.</summary>
-    private void ShadeTheme() => Move(_shade, OpacityProperty, !_themed ? 1 : _topHidden && _sheet is not ThemePicker ? 0.7 : 0, 500);
+    private void ShadeTheme()
+    {
+        Move(_shade, OpacityProperty, !_themed ? 1 : _topHidden && _sheet is not ThemePicker ? 0.7 : 0, 500);
+        RunTheme();
+    }
 
     /// <summary>Whether the theme moves just now.</summary>
     private void RunTheme()
     {
-        _theme.Moves = IsVisible && !Covering && !_leaving && _sheet is null or ThemePicker && DateTime.UtcNow - _touched < ThemeRests && Window.GetWindow(this)?.WindowState != WindowState.Minimized;
+        _theme.Moves = _themeRuns = IsVisible && !Covering && !_leaving && _sheet is null or ThemePicker && DateTime.UtcNow - _touched < ThemeRests && Window.GetWindow(this)?.WindowState != WindowState.Minimized;
+        _outside.Look(HomeTheme.Of(Kept.Theme), _theme.IsVisible && _themeRuns, _sheet is null && !_topHidden);
         if (DateTime.UtcNow - _themeDrawn < TimeSpan.FromMinutes(1)) return;
         _themeDrawn = DateTime.UtcNow;
         _theme.Refresh(); // The time of day goes on, also while it stands still.
@@ -84,6 +95,7 @@ public sealed partial class Launcher
             Kept.Save();
             _theme.Take(theme);
             LeaveSheet();
+            if (theme.Outside && Kept.Place is null) _shell.Open(new PlaceScreen(_shell));
         });
         _sheet = picker;
         var turn = ++_sheetTurn;
@@ -110,6 +122,6 @@ public sealed partial class Launcher
     }
 
 #if DEBUG
-    internal string ThemeSays => _theme.Describe();
+    internal string ThemeSays => _theme.Describe() + "\n" + _outside.Describe();
 #endif
 }

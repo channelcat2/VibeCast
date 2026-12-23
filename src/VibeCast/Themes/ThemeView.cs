@@ -22,7 +22,8 @@ internal sealed class ThemeView : FrameworkElement
     private const double Slow = 7;
 
     private readonly D3DImage _image = new();
-    private readonly Func<RoughPlace?> _place;
+    private readonly OutsideView _outside;
+    private readonly Vector4[] _things = new Vector4[ThemePainter.MostThings * ThemePainter.Each];
     private Worker? _worker;
     private HomeTheme _theme = HomeTheme.Classic;
     private bool _moves, _hears, _locked, _fresh, _front = true;
@@ -40,9 +41,9 @@ internal sealed class ThemeView : FrameworkElement
     /// <summary>How much of the page is out of the way, from 0 to 1. Themes may show more then.</summary>
     public double Free { get; set; }
 
-    public ThemeView(Func<RoughPlace?> place)
+    public ThemeView(OutsideView outside)
     {
-        _place = place;
+        _outside = outside;
         ThemePainter.Kept = Path.Combine(Settings.Folder, "themes");
         (Opacity, IsHitTestVisible) = (0, false);
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
@@ -142,20 +143,22 @@ internal sealed class ThemeView : FrameworkElement
         var dpi = VisualTreeHelper.GetDpi(this).DpiScaleY * ((Parent as FrameworkElement)?.LayoutTransform is ScaleTransform s ? s.ScaleY : 1);
         var high = Math.Min(MostHigh, ActualHeight * dpi) * Sizes[worker.Step];
         var (h, w) = ((int)Math.Ceiling(high / 8) * 8, (int)Math.Ceiling(high * ActualWidth / ActualHeight / 8) * 8);
-        worker.Ask(_theme, _turn, Moment(), w, h);
+        var moment = Moment(gone * _speed);
+        var count = _theme.Things ? _outside.Fill(_things, _seconds, gone, _free) : 0;
+        worker.Ask(_theme, _turn, moment, w, h, _things.AsSpan(0, count * ThemePainter.Each), count);
         // It has come to rest: this is the last one until somebody comes back.
         if (!_moves && _speed == 0 && _free == Free && !_fresh) Hear(false);
     }
 
-    private ThemeMoment Moment()
+    private ThemeMoment Moment(double gone)
     {
-        var m = ThemeSky.At(Now, _place(), South);
+        var m = ThemeSky.At(Now, _outside.Place, South);
         m.Time.X = (float)_seconds;
         m.Time.W = (float)_free;
         (m.Bright, m.Second, m.Deep) = (_bright, _second, _deep);
-        m.Weather = new(0.35f, 0, 0, 0);
-        m.Wind = new(0.2f, 0, 0, 0);
         m.Holiday = new((float)Almanac.Celebrated(Now.LocalDateTime, RegionInfo.CurrentRegion.TwoLetterISORegionName == "US"), 0, 0, 0);
+        if (_theme.Outside) _outside.Fill(ref m, gone);
+        else { m.Weather = new(0.35f, 0, 0, 0); m.Wind = new(0.2f, 0, 0, 0.2f); }
         return m;
     }
 
@@ -232,7 +235,8 @@ internal sealed class ThemeView : FrameworkElement
         private readonly System.Windows.Threading.Dispatcher _page = System.Windows.Threading.Dispatcher.CurrentDispatcher;
         private readonly AutoResetEvent _wanted = new(false);
         private volatile bool _busy, _stop;
-        private (HomeTheme Theme, int Turn, ThemeMoment Moment, int Width, int Height) _ask;
+        private (HomeTheme Theme, int Turn, ThemeMoment Moment, int Width, int Height, int Things) _ask;
+        private readonly Vector4[] _things = new Vector4[ThemePainter.MostThings * ThemePainter.Each];
         private nint _nine, _device, _surface, _old;
         private double _took;
         private int _slow, _count;
@@ -248,9 +252,10 @@ internal sealed class ThemeView : FrameworkElement
             new Thread(Work) { IsBackground = true, Name = "Theme", Priority = ThreadPriority.BelowNormal }.Start();
         }
 
-        public void Ask(HomeTheme theme, int turn, ThemeMoment moment, int width, int height)
+        public void Ask(HomeTheme theme, int turn, ThemeMoment moment, int width, int height, ReadOnlySpan<Vector4> things, int count)
         {
-            _ask = (theme, turn, moment, width, height);
+            things.CopyTo(_things); // It is not drawing now, or nobody would ask.
+            _ask = (theme, turn, moment, width, height, count);
             _busy = true;
             _wanted.Set();
         }
@@ -287,7 +292,7 @@ internal sealed class ThemeView : FrameworkElement
                         _surface = fresh = Lend(painter);
                     }
                     var began = Stopwatch.GetTimestamp();
-                    painter.Draw(ask.Moment, default, 0);
+                    painter.Draw(ask.Moment, _things.AsSpan(0, ask.Things * ThemePainter.Each), ask.Things);
                     var took = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
                     _took += (took - _took) * (_count++ == 0 ? 1 : 0.06);
                     // Not for one slow picture, but when they stay slow.

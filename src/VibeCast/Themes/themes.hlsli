@@ -7,7 +7,7 @@ cbuffer Moment : register(b0)
     float4 Moon;    // Where it is, and its phase: 0.5 is full.
     float4 Bright, Second, Deep; // Of what is highlighted.
     float4 Weather; // Clouds, rain, snow, fog.
-    float4 Wind;    // To the right, thunder, flash, where that is.
+    float4 Wind;    // To the right, thunder, how far windmills have turned, how hard it blows.
     float4 Holiday;
 };
 Texture2D<float2> Chance : register(t0);
@@ -74,16 +74,17 @@ float smin(float a, float b, float k) { float h = saturate(0.5 + 0.5 * (b - a) /
 float2 place(float2 uv) { return float2((uv.x - 0.5) * Size.x * Size.w, uv.y); }
 
 /// Light to what a screen shows. Bright things keep their colour, and a trace of noise hides the steps of dark skies.
-float4 shown(float3 c, float2 at)
+float4 shown(float3 c, float2 at, float clear)
 {
     c = max(c, 0);
     c = c * (1 + c * 0.12) / (1 + c * 0.42);
     c = sqrt(c / max(0.3 + 0.7 * sqrt(c), 1e-4)); // The way back of rgb().
     // While the page lies over it, bright places are dimmer, so that white words stay readable on them.
-    c *= lerp(lerp(1, 0.68, smoothstep(0.22, 0.80, dot(c, float3(0.3, 0.59, 0.11)))), 1, Time.w);
+    c *= lerp(lerp(1, 0.68, smoothstep(0.22, 0.80, dot(c, float3(0.3, 0.59, 0.11)))), 1, clear);
     float n = frac(52.9829189 * frac(dot(at, float2(0.06711056, 0.00583715))));
     return float4(saturate(c + (n - 0.5) / 255), 1);
 }
+float4 shown(float3 c, float2 at) { return shown(c, at, Time.w); }
 
 /// Small stars that twinkle. p is any plane, one star at most in each square of it.
 float3 stars(float2 p, float many, float t)

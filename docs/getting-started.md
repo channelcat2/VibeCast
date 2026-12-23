@@ -33,7 +33,15 @@ Hold OK on an app or a title of a row. That is Menu or F1 on a keyboard, Y or â–
 | **Paper valley** | A valley cut out of paper | Time of day, seasons and the moon |
 | **Holiday town** | A small town that decorates | Nine holidays, and the seasons in between |
 | **Lighthouse** | Open sea, in 3D | Time of day and the moon |
+| **Weather** | Hills and mountains under the weather outside, in 3D | Weather, time of day, seasons and the moon |
+| **Airplanes** | The aircraft around you right now, in 3D | Flights, weather and time of day |
 | **Ringed planet** | A giant planet and its rings, in 3D | |
+
+![Airplanes](pictures/flights.webp)
+
+**Weather** and **Airplanes** ask for a city the first time, and Settings > Apps > Location changes or removes it. Airplanes shows each aircraft where it really flies, with the names of some of them. Every now and then one flies past close by, and a card says what it is, how high and fast it flies and, when that is known, where it comes from and goes to. Where few aircraft fly, it looks further away.
+
+Only the area of the city, to about 10 km, is sent, and only while one of these themes is on the screen. The weather and the city search come from [Open-Meteo](https://open-meteo.com) (CC BY 4.0) with places from [GeoNames](https://www.geonames.org), the aircraft from [adsb.lol](https://www.adsb.lol) (ODbL), and the routes from the public domain data of [Virtual Radar Server](https://github.com/vradarserver/standing-data). None of them needs an account.
 
 Each profile has a theme of its own. Themes rest while a film, an app or a game is open, and after ten minutes without a button. If the graphics card is busy, they are drawn with fewer pixels.
 

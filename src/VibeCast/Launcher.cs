@@ -182,6 +182,7 @@ public sealed partial class Launcher : Grid
         _page.Children.Add(_rowBox);
         _page.RenderTransform = _pageMove;
         _content.Children.Add(_page);
+        _content.Children.Add(_outsideBox);
         _content.Children.Add(_top);
         _content.Children.Add(BuildInfo());
         _content.Children.Add(BuildHint());
@@ -648,7 +649,7 @@ public sealed partial class Launcher : Grid
     private void PlaceColumn()
     {
         var wide = Middle.Beside(ActualWidth) > 0;
-        _top.MaxWidth = wide ? PageWidth - 2 * Side : double.PositiveInfinity;
+        _outsideBox.MaxWidth = _top.MaxWidth = wide ? PageWidth - 2 * Side : double.PositiveInfinity;
         _heroShade.Margin = new Thickness(Middle.Beside(ActualWidth) - 420, -260, 0, 0);
         _sheetPage.MaxWidth = wide ? PageWidth : double.PositiveInfinity;
         _middle.OpacityMask = _rowBox.OpacityMask = wide ? Middle.Fade : null;

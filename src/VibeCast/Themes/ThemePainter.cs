@@ -22,7 +22,7 @@ internal struct ThemeMoment
     public Vector4 Bright, Second, Deep;
     /// <summary>From 0 to 1: clouds, rain, snow and fog.</summary>
     public Vector4 Weather;
-    /// <summary>Wind to the right, how near a thunderstorm is, how hard a lightning flashes now, and where.</summary>
+    /// <summary>Wind to the right, how near a thunderstorm is, how far windmills have turned, and how hard it blows.</summary>
     public Vector4 Wind;
     /// <summary>Which holiday it is, see <see cref="Core.Holiday"/>. Then whether there is snow outside, and two that are free.</summary>
     public Vector4 Holiday;
@@ -44,7 +44,7 @@ internal sealed unsafe class ThemePainter : IDisposable
     public nint Shared { get; private set; }
     public (int Width, int Height) Size => (_width, _height);
     /// <summary>The most things a theme can draw, and how many numbers of four each has.</summary>
-    public const int MostThings = 64, Each = 4;
+    public const int MostThings = 128, Each = 4;
 
     public ThemePainter()
     {

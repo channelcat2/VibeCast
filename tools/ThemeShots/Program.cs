@@ -1,5 +1,5 @@
 // Draws a theme of the home page into a picture: ThemeShots <folder> <theme>[:key=value...] ... at 1280x720, or SIZE=2560x1440.
-// Keys: hour=21.5 season=3.0 holiday=9 cloud= rain= snow= fog= wind= thunder= flash= t=seconds sun=degrees(height) phase= free=1 (no page over it)
+// Keys: hour=21.5 season=3.0 holiday=9 cloud= rain= snow= fog= wind= thunder= turned= white=(snow on the ground) t=seconds sun=degrees(height) phase= free=1 (no page over it)
 // PAGE=1 lays the shade and the places of the home page over it. It says how long the graphics card takes for each.
 using System.Diagnostics;
 using System.Globalization;
@@ -37,8 +37,8 @@ foreach (var shot in args.Skip(1))
         m.Time.W = Key("free", 0);
         (m.Bright, m.Second, m.Deep) = (new(0.898f, 0.627f, 0.051f, 1), new(0.541f, 0.184f, 0.420f, 1), new(0.353f, 0.196f, 0, 1));
         m.Weather = new(Key("cloud", 0.35f), Key("rain", 0), Key("snow", 0), Key("fog", 0));
-        m.Wind = new(Key("wind", 0.2f), Key("thunder", 0), Key("flash", 0), Key("where", 0.2f));
-        m.Holiday = new(Key("holiday", 0), Key("white", 1), 0, 0);
+        m.Wind = new(Key("wind", 0.2f), Key("thunder", 0), Key("turned", 0.4f), Math.Abs(Key("wind", 0.2f)));
+        m.Holiday = new(Key("holiday", 0), Key("white", 0), 0, 0);
         painter.Draw(m, default, 0);
         var bytes = painter.Read();
         var times = new List<double>();

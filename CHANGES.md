@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- New theme Weather: hills and mountains in 3D under the real weather of your city, with rain, snow, fog and thunderstorms
+- New theme Airplanes: the real flights around you in 3D. Now and then one flies past and shows its route, height and speed
+- Settings > Apps > Location sets the city for both themes. Only the rough area is ever sent
 
 ## 0.1.147
 - Home page: choose Theme in the menu for silk, northern lights, a lighthouse, a ringed planet and more, with live preview
