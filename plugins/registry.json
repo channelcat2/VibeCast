@@ -150,6 +150,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.48.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.48.0/retro-1.48.0.zip",
+          "sha256": "2e489c3d935699b00b77f52b8824ea634b9fb851a3701ef4090c5863ebf673a8",
+          "size": 137167368,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The bar at the top of the game room is new: detailed pictures of all consoles, a softly blurred background, and a highlight in the color of the room look"
+          ]
+        },
+        {
           "version": "1.47.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.47.0/retro-1.47.0.zip",
