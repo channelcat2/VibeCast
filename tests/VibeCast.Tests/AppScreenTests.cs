@@ -94,6 +94,28 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>The large picture of a title comes over its card only once it can be drawn. Before that it would be black, or the title before.</summary>
+    [Fact]
+    public async Task AChosenCardKeepsItsPictureWhileTheLargeOneLoads()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("crunchyroll", end.Token);
+        await page.AddScript("""
+            const real = HTMLImageElement.prototype.decode, slow = new Promise(r => window.arrive = r);
+            HTMLImageElement.prototype.decode = function () { window.asked = true; return slow.then(() => real.call(this)); };
+            """);
+        await page.AddScript(AppScripts.Of("crunchyroll", Read));
+        await page.Go("https://www.crunchyroll.com/");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2, "the screen with its rows");
+        await page.Evaluate("window.inside = s => [...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.stage')).shadowRoot.querySelector(s)");
+        await page.Wait("window.asked");
+        await Task.Delay(300, end.Token);
+        Assert.Equal("true", await page.Evaluate("!inside('.stage.on')"));
+        await page.Evaluate("arrive()");
+        await page.Wait("inside('.stage.on.drift') && inside('.stage img').complete && inside('.stage img').naturalWidth > 0");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>What the scripts complain of reaches VibeCast's log, without the addresses in it.</summary>
     [Fact]
     public async Task TroubleIsTold()
