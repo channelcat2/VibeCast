@@ -54,13 +54,12 @@
     .rest { left: 0; right: 0; background: #ffffff38 }
     .loaded, .done { left: 0; width: 100%; transform-origin: 0 0; transform: scaleX(0) }
     .loaded { background: #ffffff40 }
-    .done { background: #f03; transition: transform var(--glide, .25s) linear }
+    .done { background: #f03 }
     :is(.done, .knob, .spot) { will-change: transform }
-    .bar.jump :is(.done, .knob, .spot) { transition: none }
     .cut { width: 4px; margin-left: -2px; border-radius: 0; background: #000 }
-    .knob { position: absolute; left: 0; top: 12px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; transition: box-shadow .15s, transform var(--glide, .25s) linear }
+    .knob { position: absolute; left: 0; top: 12px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; transition: box-shadow .15s }
     .bar.line-on .knob { box-shadow: 0 0 0 5px ${accent} }
-    .spot { position: absolute; left: 0; bottom: 48px; width: 256px; margin-left: -128px; text-align: center; font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .15s, transform var(--glide, .25s) linear; text-shadow: 0 1px 6px #000 }
+    .spot { position: absolute; left: 0; bottom: 48px; width: 256px; margin-left: -128px; text-align: center; font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .15s; text-shadow: 0 1px 6px #000 }
     .spot.in { opacity: 1 }
     .bar:has(.spot.in) :is(.name, .below) { opacity: 0 }
     .name, .below { transition: opacity .15s }
@@ -424,7 +423,6 @@
   function tick() {
     if (!active() || current?.id !== watched()) { hide(); return; }
     if (mode !== 'panel' && !dragging && performance.now() > until && !film()?.paused) { hide(); return; }
-    if (goal === null && !pointed) glide(250);
     paintTime();
     if (soon) countDown();
   }
@@ -467,8 +465,8 @@
 
   const chapterAt = at => current?.info?.chapters.findLast(c => c.at <= at)?.title;
   let lineWidth = 0, snap = true;
-  /** How long the line takes to glide to its next place: about the time until the next one comes. */
-  const glide = ms => bar.style.setProperty('--glide', `${Math.round(ms)}ms`);
+  const lineGlide = vibecastGlider([done, x => `scaleX(${x.toFixed(5)})`], [knob, x => `translateX(${(x * lineWidth).toFixed(2)}px)`]);
+  const spotGlide = vibecastGlider([spot, x => `translateX(${clamp(x * lineWidth, 128, lineWidth - 128).toFixed(2)}px)`]);
   function paintTime() {
     const s = player()?.getProgressState?.();
     if (!s) return;
@@ -478,11 +476,8 @@
     const jump = snap || dragging || width !== lineWidth;
     lineWidth = width;
     snap = false;
-    if (jump) bar.classList.add('jump');
-    set(done, 'transform', `scaleX(${share.toFixed(5)})`);
+    if (jump) lineGlide.put(share); else if (goal === null) lineGlide.go(share, 250); else lineGlide.go(share);
     set(loaded, 'transform', `scaleX(${clamp((s.loaded - from) / length, 0, 1).toFixed(4)})`);
-    set(knob, 'transform', `translateX(${(share * width).toFixed(1)}px)`);
-    if (jump) { bar.offsetWidth; bar.classList.remove('jump'); }
     const chapter = !live && chapterAt(at) || '';
     if (part.textContent !== chapter) part.textContent = chapter;
     time.classList.toggle('live', live);
@@ -493,10 +488,8 @@
   /** The picture and chapter at a place on the timeline. */
   function paintSpot(at) {
     if (isLive()) return;
-    const s = player().getProgressState(), width = line.clientWidth, fresh = !spot.classList.contains('in');
-    if (fresh) bar.classList.add('jump');
-    set(spot, 'transform', `translateX(${clamp(at / (s.duration || 1) * width, 128, width - 128).toFixed(1)}px)`);
-    if (fresh) { bar.offsetWidth; bar.classList.remove('jump'); }
+    const s = player().getProgressState();
+    if (at === goal) spotGlide.join(lineGlide); else spotGlide.put(clamp(at / (s.duration || 1), 0, 1)); // With the knob, or right under the mouse.
     spotTime.textContent = clock(at);
     spotName.textContent = chapterAt(at) || '';
     // Each level is one size of small pictures, many to a sheet: width # height # how many # across # down # every so many ms # file # key.
@@ -530,7 +523,6 @@
     const now = performance.now(), gap = now - lastPress;
     lastPress = now;
     steps = repeat || gap < 450 ? steps + 1 : 0;
-    glide(clamp(gap, 90, 160));
     seekTo((goal ?? player().getProgressState().current) + sign * (steps > 30 ? 60 : steps > 10 ? 30 : 10));
   }
   /** The first press acts at once. While more follow, only the timeline moves, and the film goes there at the end. */
@@ -951,7 +943,6 @@
     if (!e.isTrusted || (!e.movementX && !e.movementY) || mode === 'panel' || !active()) return;
     if (mode !== 'bar') pick = -1; // A mouse shows the buttons without choosing one.
     pointed = dragging || e.composedPath().includes(line);
-    if (pointed) glide(0); // Right under the mouse.
     show('bar', pointed ? 10000 : 3000);
     if (dragging) { goal = placeOf(e); paintTime(); }
     if (pointed) paintSpot(placeOf(e)); else if (goal === null) spot.classList.remove('in');

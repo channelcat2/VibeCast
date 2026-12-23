@@ -759,12 +759,11 @@ function vibecastScreen(service) {
     .timeline.none { visibility: hidden }
     .rest, .done { position: absolute; top: 19px; height: 6px; border-radius: 3px }
     .rest { left: 0; right: 0; background: #ffffff38 }
-    .done { left: 0; width: 100%; transform-origin: 0 0; transform: scaleX(0); background: ${service.accent || gold}; transition: transform var(--glide, .25s) linear }
+    .done { left: 0; width: 100%; transform-origin: 0 0; transform: scaleX(0); background: ${service.accent || gold} }
     :is(.done, .knob, .spot) { will-change: transform }
-    .bar.jump :is(.done, .knob, .spot) { transition: none }
-    .knob { position: absolute; left: 0; top: 12px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; transition: box-shadow .15s, transform var(--glide, .25s) linear }
+    .knob { position: absolute; left: 0; top: 12px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; transition: box-shadow .15s }
     .bar.line-on .knob { box-shadow: 0 0 0 5px ${gold} }
-    .spot { position: absolute; left: 0; bottom: 48px; width: 320px; margin-left: -160px; text-align: center; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .15s, transform var(--glide, .25s) linear; text-shadow: 0 1px 6px #000 }
+    .spot { position: absolute; left: 0; bottom: 48px; width: 320px; margin-left: -160px; text-align: center; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .15s; text-shadow: 0 1px 6px #000 }
     .spot.in { opacity: 1 }
     .still { width: 320px; aspect-ratio: 16 / 9; margin-bottom: 8px; border-radius: 12px; overflow: hidden; background: #111; box-shadow: 0 0 0 3px #fff, 0 10px 40px #000c }
     .still img { display: block; width: 100%; height: 100% }
@@ -888,7 +887,7 @@ function vibecastScreen(service) {
   function tick() {
     if (!filmOn()) { leaveFilm(); return; }
     if (mode !== 'panel' && target === null && !dragging && performance.now() > until && !isPaused()) { leaveFilm(); return; }
-    if (mode === 'line' || mode === 'bar') { bar.style.setProperty('--glide', '250ms'); tell(); }
+    if (mode === 'line' || mode === 'bar') tell();
   }
   function leaveFilm() {
     leavePanel?.();
@@ -991,6 +990,8 @@ function vibecastScreen(service) {
   // the ones that follow quickly only move the timeline, in larger steps the longer they go on, and the film goes there once at the end.
   // "pointed" while a mouse is on the timeline.
   let dragging = false, pointed = false, target = null, sentTo = null, seekSteps = 0, lastPress = 0, seekSettle, seekBare, snap = true, lineWidth = 0;
+  const lineGlide = vibecastGlider([done, x => `scaleX(${x.toFixed(5)})`], [knob, x => `translateX(${(x * lineWidth).toFixed(2)}px)`]);
+  const spotGlide = vibecastGlider([spot, x => `translateX(${clamp(x * lineWidth, 160, lineWidth - 160).toFixed(2)}px)`]);
   /** The player shows its own controls after each jump. They stay out of sight while this bar is up, and until they have gone again. */
   function bare(on) {
     clearTimeout(seekBare);
@@ -1007,7 +1008,6 @@ function vibecastScreen(service) {
     if (!(long > 0)) return;
     seekSteps = gap < 450 ? seekSteps + 1 : 0;
     lastPress = now;
-    bar.style.setProperty('--glide', `${clamp(gap, 90, 160).toFixed(0)}ms`);
     seekTo((target ?? (s.at() || 0)) + sign * (seekSteps > 24 ? 60 : seekSteps > 8 ? 30 : 10));
   }
   function seekTo(to) {
@@ -1030,10 +1030,7 @@ function vibecastScreen(service) {
       const share = clamp(at / long, 0, 1), width = line.clientWidth, jump = snap || dragging || width !== lineWidth;
       lineWidth = width;
       snap = false;
-      if (jump) bar.classList.add('jump');
-      set(done, 'transform', `scaleX(${share.toFixed(5)})`);
-      set(knob, 'transform', `translateX(${(share * width).toFixed(1)}px)`);
-      if (jump) { bar.offsetWidth; bar.classList.remove('jump'); }
+      if (jump) lineGlide.put(share); else if (target === null) lineGlide.go(share, 250); else lineGlide.go(share);
     }
     const ahead = target !== null ? Math.round(target - now) : 0, words = live ? 'Live' : long > 0 ? `${clock(at)} / ${clock(long)}` : '';
     const jump = Math.abs(ahead) >= 5 ? `${ahead > 0 ? '+' : '−'}${clock(Math.abs(ahead))}` : '';
@@ -1044,10 +1041,7 @@ function vibecastScreen(service) {
   function paintSpot(at) {
     const long = timeline?.length() || 0;
     if (!(long > 0)) return;
-    const width = line.clientWidth, fresh = !spot.classList.contains('in');
-    if (fresh) bar.classList.add('jump');
-    set(spot, 'transform', `translateX(${clamp(at / long * width, 160, width - 160).toFixed(1)}px)`);
-    if (fresh) { bar.offsetWidth; bar.classList.remove('jump'); }
+    if (at === target) spotGlide.join(lineGlide); else spotGlide.put(clamp(at / long, 0, 1)); // With the knob, or right under the mouse.
     spotTime.textContent = clock(at);
     paintPicture(at);
     spot.classList.add('in');

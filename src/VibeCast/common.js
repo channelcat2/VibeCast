@@ -32,6 +32,50 @@ const vibecastWideWatch = side => `
     .shelf { -webkit-mask: linear-gradient(270deg, transparent, #000 64px) }
   }`;
 
+/**
+ * What moves along a timeline: the knob, the coloured line and the picture above them. A new place while they still move bends the movement
+ * they are in, so held and repeated buttons make one even glide, however uneven the presses come. The browser plays each movement away
+ * from the page, so it goes on while the page is busy fetching the film.
+ * @param parts Pairs of an element and what gives its transform for a share of the line, 0 to 1.
+ */
+function vibecastGlider(...parts) {
+  const pull = 16, lasts = 700; // How firmly it is drawn to its place, per second, and when it is there, in milliseconds.
+  let from = 0, speed = 0, to = 0, since = 0, even = 0, running = []; // "even" is the length of a movement at one speed, or 0 for a drawn one.
+  /** The place and the speed so many milliseconds after the movement began. */
+  function when(ms) {
+    if (even) return ms < even ? [from + (to - from) * ms / even, (to - from) / even * 1000] : [to, 0];
+    if (ms >= lasts) return [to, 0];
+    const t = Math.max(0, ms) / 1000, away = from - to, b = speed + pull * away, fade = Math.exp(-pull * t);
+    return [to + (away + b * t) * fade, (b - pull * (away + b * t)) * fade];
+  }
+  function play() {
+    const long = even || lasts, count = even ? 1 : 35, old = running;
+    const places = from === to && !speed ? null : Array.from({ length: count + 1 }, (_, i) => Math.max(0, Math.min(1, when(i / count * long)[0])));
+    running = !places ? [] : parts.map(([e, look]) => {
+      const a = e.animate(places.map(p => ({ transform: look(p) })), { duration: long, fill: 'backwards' });
+      a.startTime = since;
+      return a;
+    });
+    for (const [e, look] of parts) { const end = look(to); if (e.style.transform !== end) e.style.transform = end; }
+    for (const a of old) a.cancel();
+  }
+  return {
+    /** Straight there. */
+    put(share) { from = to = share; speed = even = 0; play(); },
+    /** There from wherever it is by now. With a length it goes at one speed, as a playing film does. */
+    go(share, ms = 0) {
+      if (share === to && !ms && !even) return;
+      const now = performance.now();
+      [from, speed] = when(now - since);
+      [to, since, even] = [share, now, ms];
+      play();
+    },
+    /** The same movement as another one is in. */
+    join(other) { [from, speed, to, since, even] = other.now(); play(); },
+    now: () => [from, speed, to, since, even],
+  };
+}
+
 const vibecastCommonLooks = left => `
   .logo { position: absolute; left: ${left}px; top: 34px; height: 36px; display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; filter: drop-shadow(0 2px 8px #0008) }
   .logo.in { opacity: 1 }
