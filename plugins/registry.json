@@ -150,6 +150,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.51.3",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.3/retro-1.51.3.zip",
+          "sha256": "392bd8749dc42c9a3998c2a90559afb33dd36b27a8acdb6f80b2bf8ec1762f6d",
+          "size": 137260809,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Super Nintendo games with the Super FX chip, such as Yoshi's Island, run smoothly",
+            "The sound of Super Nintendo games comes more evenly"
+          ]
+        },
+        {
           "version": "1.51.2",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.2/retro-1.51.2.zip",
