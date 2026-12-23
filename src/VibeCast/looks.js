@@ -250,6 +250,10 @@ const vibecastThemeLooks = left => {
   .look-list .veil { inset: 0; background: linear-gradient(90deg, ${deep('9%')} calc(var(--beside, 0px) + 730px), ${deep('9%', .82)} calc(var(--beside, 0px) + 930px), transparent calc(var(--beside, 0px) + 1280px)) }
   .look-list .plate .mark { top: 36px; width: 400px; height: 124px }
   .look-list .plate .called { top: 36px; width: 760px; height: 124px; font-size: 42px }
+  .plate .called.long span { -webkit-line-clamp: 3 }
+  .plate .called.long { font-size: 36px !important }
+  .look-manga .plate .called.long { font-size: 28px !important }
+  .look-list .plate .called.long { font-size: 32px !important }
   .look-list .plate .facts { top: 176px; width: 800px; color: ${c('h', '80%', '82%')} }
   .look-list .plate .story { display: none }
   .look-list .blank { display: none }
@@ -371,7 +375,7 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
       if (!layout) { mark.removeAttribute('src'); return; }
       all.classList.add('themed', 'look-' + theme);
       paint(base);
-      named.textContent = what.title || '';
+      named.textContent = what.title || ''; called.classList.toggle('long', named.textContent.length > 36);
       story.textContent = words = what.words || '';
       facts.textContent = '';
       if (theme === 'manga') plate.replaceChildren(el('div', 'board'), mark, called, el('div', 'say', facts, story)); else plate.replaceChildren(mark, called, facts, story);
