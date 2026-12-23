@@ -134,8 +134,8 @@ public static class OwnPresets
     /// <summary>What is wrong with a name, or null.</summary>
     /// <param name="but">The one that gets the name, which may keep its own.</param>
     internal static string? Wrong(VideoFilter f, string name, OwnPreset? but = null) =>
-        f.Presets.Any(p => Same(p.Name, name)) ? $"“{name.Trim()}” comes with the filter. Choose another name."
-        : For(f).Any(p => p.Id != but?.Id && Same(p.Name, name)) ? $"You already have “{name.Trim()}”. Choose another name." : null;
+        f.Presets.Any(p => Same(p.Name, name)) ? $"“{name.Trim()}” is a built-in preset. Choose another name."
+        : For(f).Any(p => p.Id != but?.Id && Same(p.Name, name)) ? $"A preset named “{name.Trim()}” already exists. Choose another name." : null;
 
     private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.CurrentCultureIgnoreCase);
 
@@ -189,8 +189,8 @@ public sealed class FilterSteps(IReadOnlyList<VideoFilter> all, Func<FilterChoic
 
     internal static List<(string Name, string Help, FilterChoice Choice)> Presets(VideoFilter f) =>
     [
-        .. f.Presets.Count == 0 ? [(Plain, "The filter as it comes.", new FilterChoice { Filter = f.Id })] : f.Presets.Select(p => (p.Name, p.Help, new FilterChoice { Filter = f.Id, Preset = p.Id })),
-        .. OwnPresets.For(f).Select(p => (p.Name, f.Presets.FirstOrDefault(b => b.Id == p.From) is { } from ? $"Yours, made from {from.Name}." : "Yours.", OwnPresets.Choose(p))),
+        .. f.Presets.Count == 0 ? [(Plain, "The default settings.", new FilterChoice { Filter = f.Id })] : f.Presets.Select(p => (p.Name, p.Help, new FilterChoice { Filter = f.Id, Preset = p.Id })),
+        .. OwnPresets.For(f).Select(p => (p.Name, f.Presets.FirstOrDefault(b => b.Id == p.From) is { } from ? $"Custom preset based on {from.Name}." : "Custom preset.", OwnPresets.Choose(p))),
     ];
 
     private int Place(VideoFilter f)

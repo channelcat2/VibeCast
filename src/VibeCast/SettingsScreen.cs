@@ -98,7 +98,7 @@ public sealed class SettingsScreen : Screen
             if (r.Options?.Invoke().ToList() is { Count: > 0 } options) return new OptionsPage(shell, options);
         }
         catch (Exception e) { r.Log($"its settings failed: {e}"); }
-        return new MessageScreen("Nothing to set", $"{r.Manifest.Name} is off now, or its settings could not be shown.");
+        return new MessageScreen("No settings available", $"{r.Manifest.Name} is turned off, or its settings couldn't be loaded.");
     }
 
     /// <summary>Starts in this section, also when it is under another one.</summary>
@@ -268,6 +268,7 @@ internal sealed class OptionsPage : Screen
         _list.Fill(options.GroupBy(o => o.Group).SelectMany(g => g.Select(Line).Prepend(MenuItem.Heading(g.Key))), 1);
         shell.Updates.Changed += Updated;
         shell.Link.Changed += _list.Refresh;
+        shell.MenuClosed += _list.Refresh;
     }
 
     /// <summary>While an update arrives this comes several times a second, so the explanation is only drawn again when it changed.</summary>
@@ -339,7 +340,7 @@ internal sealed class OptionsPage : Screen
 
     public override void OnShown() { _list.Arrive(-40, 40); _onShown?.Invoke(); }
     public override void SetActive(bool active) => _list.Active = active;
-    public override void Close() { _shell.Updates.Changed -= Updated; _shell.Link.Changed -= _list.Refresh; }
+    public override void Close() { _shell.Updates.Changed -= Updated; _shell.Link.Changed -= _list.Refresh; _shell.MenuClosed -= _list.Refresh; }
     public override bool OnNav(Nav key) => key is not (Nav.PageUp or Nav.PageDown) && _list.OnNav(key);
 
     /// <summary>Highlights the first setting of this group.</summary>
@@ -367,7 +368,7 @@ internal sealed class OptionsPage : Screen
         bool Out(WebApp app) => !checking && web?.TryGetValue(app.Id, out var st) == true && st.State == SignInState.SignedOut;
 
         void Confirm(string name, string detail, Action signOut) => shell.ShowMenu(null, () =>
-            [new MenuItem($"Sign out of {name}", signOut) { Icon = MenuIcons.Leave, Help = detail }, new MenuItem("Stay signed in", () => { }) { Icon = MenuIcons.Check }], name);
+            [new MenuItem($"Sign out of {name}", signOut) { Icon = MenuIcons.Leave, Help = detail }, new MenuItem("Cancel", () => { }) { Icon = MenuIcons.Check }], name);
 
         async void Check()
         {
@@ -398,14 +399,14 @@ internal sealed class OptionsPage : Screen
             },
             .. WebApp.All.Select(app => new Option(accounts, MenuIcons.Person, app.Name, () => Out(app)
                     ? $"Not signed in to {app.Name} on this PC. Open it from the home page to sign in."
-                    : $"Choose this to sign out of {app.Name} on this PC. Its cookies and saved pages are removed, and the other services stay signed in."
+                    : $"Choose this to sign out of {app.Name} on this PC. This removes its cookies and saved pages. Other services stay signed in."
                       + (app.Id == "youtube" ? " This also signs the built-in browser out of your Google account." : app.Id == "prime" ? " This also signs the built-in browser out of Amazon." : ""))
             {
                 Value = () => State(app),
                 Do = () => { if (!checking && !Out(app)) Confirm(app.Name, $"Removes your {app.Name} sign-in from this PC.", () => SignOutOf(app)); },
             }),
-            new(accounts, MenuIcons.Mail, "Sign-in email", () => "The address you last signed in with, offered as one button when you sign in to another service. It stays on this PC, encrypted. Passwords are never kept. Choose it to forget the address.")
-                { Value = () => Settings.Unprotect(shell.Settings.ProtectedEmail) ?? "None yet", Do = () => { shell.Settings.ProtectedEmail = null; shell.Settings.Save(); shell.SettingsChanged(); } },
+            new(accounts, MenuIcons.Mail, "Sign-in email", () => "The email address you last signed in with, suggested when you sign in to another service. It's stored encrypted on this PC. Passwords are never saved. Press OK to delete it.")
+                { Value = () => Settings.Unprotect(shell.Settings.ProtectedEmail) ?? "None", Do = () => { shell.Settings.ProtectedEmail = null; shell.Settings.Save(); shell.SettingsChanged(); } },
         ];
         page = new OptionsPage(shell, all) { _onShown = Check };
         return page;
@@ -415,7 +416,7 @@ internal sealed class OptionsPage : Screen
 
     // ---- The settings themselves ----
 
-    internal const string Simple = "Simple screens", Plex = "plex", PlayingBack = "Playback", Looks = "Subtitles";
+    internal const string Simple = "TV layout", Plex = "plex", PlayingBack = "Playback", Looks = "Subtitles";
 
     /// <summary>What Plex has to set: the ones of the settings that are about its films, and of what downloads for it.</summary>
     internal static List<Option> OfPlex(IShell shell)
@@ -451,72 +452,72 @@ internal sealed class OptionsPage : Screen
         return
         [
             Switch(picture, MenuIcons.Sun, "Automatic HDR", "Turns Windows HDR on for HDR films and off again afterwards. "
-                + (Displays.GetHdr(display.Device).Supported ? "This display supports HDR." : "This display does not report HDR support, so HDR films are converted to normal colour."),
+                + (Displays.GetHdr(display.Device).Supported ? "This display supports HDR." : "This display doesn't support HDR, so HDR films are converted to SDR."),
                 () => s.AutoHdr, v => s.AutoHdr = v) with { Of = [Plex] },
             Switch(picture, MenuIcons.Sun, "HDR in YouTube and Netflix", "Turns Windows HDR on while YouTube or Netflix is open, because they only offer HDR films when it is already on. "
                 + "The whole screen changes to HDR, so menus and ordinary videos can look a little different.", () => s.StreamingHdr, v => s.StreamingHdr = v) with { Of = ["youtube", "netflix"] },
             Switch(picture, MenuIcons.Film, "Match refresh rate", $"Switches the screen to a rate that shows each film frame evenly. It is at {Displays.CurrentHz(display.Device)} Hz now. "
                 + "The screen goes black for a moment when it has to switch. At 120 Hz most films need no switch.", () => s.MatchRefreshRate, v => s.MatchRefreshRate = v) with { Of = [Plex] },
-            Switch(picture, MenuIcons.Chip, "Hardware decoding", "Uses the graphics card to decode video. Turn it off only if a film shows picture errors.", () => s.HardwareDecoding, v => s.HardwareDecoding = v),
+            Switch(picture, MenuIcons.Chip, "Hardware decoding", "Uses the graphics card to decode video. Only turn this off if you see picture errors.", () => s.HardwareDecoding, v => s.HardwareDecoding = v),
             Pick(picture, MenuIcons.Screen, "Screen", "Which display VibeCast uses. Takes effect the next time VibeCast starts.",
                 displays.Select(d => (d.Device, $"{d.Name} ({d.Width}×{d.Height})")).ToList(), () => Displays.Choose(s.Display).Device, v => s.Display = v),
 
-            Pick(sound, MenuIcons.Surround, "Dolby Atmos and surround", "Sends Dolby and DTS sound untouched to a TV, soundbar or receiver over HDMI. Choose that for Atmos. "
-                + "Decode on this PC for headphones, a DAC or PC speakers. While sound goes to a receiver, its own volume counts. Add it under Devices > Receivers to turn it from here.",
+            Pick(sound, MenuIcons.Surround, "Dolby Atmos and surround", "Sends Dolby and DTS audio unchanged to a TV, soundbar or receiver over HDMI. Required for Atmos. "
+                + "For headphones, a DAC or PC speakers, choose Decode on this PC. When audio is sent to a receiver, use the receiver's volume. To control it from VibeCast, add it in Devices > Receivers.",
                 [(false, "Decode on this PC"), (true, "Send to receiver")], () => s.Passthrough, v => s.Passthrough = v),
-            Pick(sound, MenuIcons.Sound, "Sound output", "Where the sound goes. For Atmos, choose the HDMI output your TV or receiver is on.",
+            Pick(sound, MenuIcons.Sound, "Sound output", "The device that plays the sound. For Atmos, choose the HDMI output your TV or receiver is connected to.",
                 devices, () => s.AudioDevice ?? "", v => s.AudioDevice = v.Length > 0 ? v : null),
-            Pick(sound, SoundMenu.Icon, "Sound mode for films", "Spreads the sound of Plex films over your surround speakers. The menu of a film changes it while you listen. YouTube, Netflix and the other apps play their own sound, which it can't change.",
+            Pick(sound, SoundMenu.Icon, "Sound mode for films", "Plays Plex films through all your surround speakers. You can also change it in the menu during a film. Doesn't apply to YouTube, Netflix and other apps.",
                 [(SoundMode.Off, "Off"), .. SoundMode.All.Select(m => (m.Id, m.Name))], () => SoundMode.Of(s.FilmSound.Mode)?.Id ?? SoundMode.Off, v => s.FilmSound = s.FilmSound with { Mode = v }) with { Of = [Plex] },
-            Pick(sound, SoundMenu.Icon, "Voices in films", "Makes speech stand out from music and effects, with or without a sound mode.",
-                [(0, "Normal"), (1, "Clearer"), (2, "Much clearer")], () => Math.Clamp(s.FilmSound.Voices, 0, 2), v => s.FilmSound = s.FilmSound with { Voices = v }) with { Of = [Plex] },
-            Switch(sound, SoundMenu.Icon, "Night sound for films", "Loud parts are quieter and quiet ones louder, with less bass for the neighbours.", () => s.FilmSound.Night, v => s.FilmSound = s.FilmSound with { Night = v }) with { Of = [Plex] },
-            Switch(sound, SoundMenu.Icon, "Sound modes for Dolby and DTS", MainWindow.DolbyHelp + " Only matters while such sound goes to a receiver.", () => s.ModesForDolby, v => s.ModesForDolby = v),
-            Switch(sound, MenuIcons.Surround, "Dolby Atmos in Netflix", "Sets Windows to Dolby Atmos for home theater while Netflix is open, and puts it back afterwards. A website cannot send Dolby untouched, so this is how its Atmos reaches a receiver. "
-                + (SpatialSound.Output() is { } output && SpatialSound.Read(output).Supported ? "The sound output Windows uses supports it." : "The sound output Windows uses does not offer it now. It needs a TV or receiver with Atmos on HDMI, and the Dolby Access app."),
+            Pick(sound, SoundMenu.Icon, "Dialogue boost for films", "Makes speech louder than music and effects. Works with or without a sound mode.",
+                [(0, "Off"), (1, "Medium"), (2, "High")], () => Math.Clamp(s.FilmSound.Voices, 0, 2), v => s.FilmSound = s.FilmSound with { Voices = v }) with { Of = [Plex] },
+            Switch(sound, SoundMenu.Icon, "Night mode for films", "Evens out loud and quiet scenes and reduces bass.", () => s.FilmSound.Night, v => s.FilmSound = s.FilmSound with { Night = v }) with { Of = [Plex] },
+            Switch(sound, SoundMenu.Icon, "Sound modes for Dolby and DTS", MainWindow.DolbyHelp + " Only applies when audio is sent to a receiver.", () => s.ModesForDolby, v => s.ModesForDolby = v),
+            Switch(sound, MenuIcons.Surround, "Dolby Atmos in Netflix", "Sets Windows to Dolby Atmos for home theater while Netflix is open, and restores the previous setting afterwards. Websites can't use passthrough, so this is required for Atmos on a receiver. "
+                + (SpatialSound.Output() is { } output && SpatialSound.Read(output).Supported ? "Your sound output supports it." : "Your sound output doesn't support it right now. It requires a TV or receiver with Atmos over HDMI, and the Dolby Access app."),
                 () => s.StreamingAtmos, v => s.StreamingAtmos = v) with { Of = ["netflix"] },
-            Switch(sound, MenuIcons.Bell, "Menu sounds", "Plays quiet sounds as you move around the menus, through the sound output Windows uses. Films and websites are not affected.", () => s.Sounds, v => s.Sounds = v),
+            Switch(sound, MenuIcons.Bell, "Menu sounds", "Plays sounds when you navigate menus, through the default Windows sound output.", () => s.Sounds, v => s.Sounds = v),
 
             Switch(playback, MenuIcons.Next, "Play next episode", "Starts the next episode when one ends.", () => s.AutoplayNext, v => s.AutoplayNext = v),
-            Pick(playback, MenuIcons.Skip, "Skip length", "How far Left and Right jump during playback.",
+            Pick(playback, MenuIcons.Skip, "Skip length", "How far Left and Right skip during playback.",
                 new[] { 5, 10, 15, 30 }.Select(n => (n, $"{n} seconds")).ToList(), () => s.SkipSeconds, v => s.SkipSeconds = v),
-            Switch(playback, MenuIcons.Play, "Previews", "Plays a little of the highlighted film or episode in Plex, without sound. It reads the original file, so turn it off if the connection to your server is slow.",
+            Switch(playback, MenuIcons.Play, "Previews", "Plays a silent preview of the highlighted film or episode in Plex. Turn this off if the connection to your server is slow.",
                 () => s.Previews, v => s.Previews = v),
-            Pick(playback, MenuIcons.Wifi, "Network buffer", "A larger buffer starts a little slower but rides out a weak Wi-Fi connection.",
+            Pick(playback, MenuIcons.Wifi, "Network buffer", "A larger buffer takes longer to start, but helps with a weak Wi-Fi connection.",
                 [(1500, "Normal"), (4000, "Large"), (10000, "Very large")], () => s.BufferMs switch { <= 1500 => 1500, <= 4000 => 4000, _ => 10000 }, v => s.BufferMs = v),
 
             .. SubtitleLooks.Options("Subtitles", () => s.Subtitles, shell.SetSubtitles),
 
-            new(gear, MenuIcons.Remote, "Remotes", () => "Pair the remote of a Chromecast or Google TV, choose what its buttons do, and search by voice. The TV's own remote is here too.")
+            new(gear, MenuIcons.Remote, "Remotes", () => "Pair the remote of a Chromecast or Google TV, choose what its buttons do, and search by voice. TV remotes are supported too.")
                 { Page = "Remotes", Value = () => Count(shell.Remotes.All.Count) },
-            new(gear, MenuIcons.Pad, "Controllers", () => "Which game controllers are connected, what they do in VibeCast, and a picture that lights up as you press their buttons.")
+            new(gear, MenuIcons.Pad, "Controllers", () => "View connected game controllers, test their buttons and change controller settings.")
                 { Page = "Controllers", Value = () => Count(shell.Controllers.All.Count) },
-            new(gear, MenuIcons.Receiver, "Receivers", () => "Turn the volume of an audio receiver from VibeCast, with the buttons of your remote.")
-                { Page = "Receivers", Value = () => shell.Receivers.All.Count > 0 ? shell.Receivers.Status : "None yet" },
+            new(gear, MenuIcons.Receiver, "Receivers", () => "Control the volume of an audio receiver from VibeCast with your remote.")
+                { Page = "Receivers", Value = () => shell.Receivers.All.Count > 0 ? shell.Receivers.Status : "None" },
 
-            new(apps, MenuIcons.Home, "Arrange the home page", () => "Move apps and rows, hide those you don't use, and bring them back.") { Do = shell.ArrangeHome },
-            new(apps, MenuIcons.Person, "Accounts", () => "The services VibeCast is signed in to, and signing out of each.") { Page = "Accounts" },
-            Switch(Simple, MenuIcons.Rows, "Simple YouTube", "Shows YouTube as rows of large pictures, with a preview of the highlighted video. Off shows YouTube's own website.", () => s.SimpleYouTube, v => s.SimpleYouTube = v),
-            Switch(Simple, MenuIcons.Rows, "Simple Netflix", "Shows Netflix as rows of large pictures, with a description of the highlighted title. Off shows Netflix's own website.", () => s.SimpleNetflix, v => s.SimpleNetflix = v),
-            Switch(Simple, MenuIcons.Rows, "Simple Crunchyroll", "Shows Crunchyroll as rows of large pictures, with a description of the highlighted series. Off shows Crunchyroll's own website.",
+            new(apps, MenuIcons.Home, "Edit home page", () => "Move, show or hide apps and rows.") { Do = shell.ArrangeHome },
+            new(apps, MenuIcons.Person, "Accounts", () => "Manage sign-ins for all services.") { Page = "Accounts" },
+            Switch(Simple, MenuIcons.Rows, "TV layout for YouTube", "Shows YouTube as rows of large pictures, with a preview of the highlighted video. Off shows YouTube's own website.", () => s.SimpleYouTube, v => s.SimpleYouTube = v),
+            Switch(Simple, MenuIcons.Rows, "TV layout for Netflix", "Shows Netflix as rows of large pictures, with a description of the highlighted title. Off shows Netflix's own website.", () => s.SimpleNetflix, v => s.SimpleNetflix = v),
+            Switch(Simple, MenuIcons.Rows, "TV layout for Crunchyroll", "Shows Crunchyroll as rows of large pictures, with a description of the highlighted series. Off shows Crunchyroll's own website.",
                 () => s.SimpleCrunchyroll, v => s.SimpleCrunchyroll = v),
-            Switch(Simple, MenuIcons.Rows, "Simple Twitch", "Shows Twitch as rows of large pictures, with a preview of the highlighted stream. Off shows Twitch's own website.", () => s.SimpleTwitch, v => s.SimpleTwitch = v),
-            Switch(Simple, MenuIcons.Rows, "Simple Disney+", "Shows Disney+ as rows of large pictures, read from your Disney+ home page. Off shows Disney+'s own website.", () => s.SimpleDisney, v => s.SimpleDisney = v),
-            Switch(Simple, MenuIcons.Rows, "Simple Hulu", "Shows Hulu as rows of large pictures, read from your Hulu home page. Off shows Hulu's own website.", () => s.SimpleHulu, v => s.SimpleHulu = v),
-            Switch(Simple, MenuIcons.Rows, "Simple HBO Max", "Shows HBO Max as rows of large pictures, read from your HBO Max home page. Off shows HBO Max's own website.", () => s.SimpleMax, v => s.SimpleMax = v),
-            Switch(Simple, MenuIcons.Rows, "Simple Prime Video", "Shows Prime Video as rows of large pictures, read from its home page. Off shows Prime Video's own website.", () => s.SimplePrime, v => s.SimplePrime = v),
-            Switch(Simple, MenuIcons.Rows, "Simple Apple TV", "Shows Apple TV as rows of large pictures, read from its own pages. Off shows Apple TV's own website.", () => s.SimpleAppleTv, v => s.SimpleAppleTv = v),
+            Switch(Simple, MenuIcons.Rows, "TV layout for Twitch", "Shows Twitch as rows of large pictures, with a preview of the highlighted stream. Off shows Twitch's own website.", () => s.SimpleTwitch, v => s.SimpleTwitch = v),
+            Switch(Simple, MenuIcons.Rows, "TV layout for Disney+", "Shows Disney+ as rows of large pictures, read from your Disney+ home page. Off shows Disney+'s own website.", () => s.SimpleDisney, v => s.SimpleDisney = v),
+            Switch(Simple, MenuIcons.Rows, "TV layout for Hulu", "Shows Hulu as rows of large pictures, read from your Hulu home page. Off shows Hulu's own website.", () => s.SimpleHulu, v => s.SimpleHulu = v),
+            Switch(Simple, MenuIcons.Rows, "TV layout for HBO Max", "Shows HBO Max as rows of large pictures, read from your HBO Max home page. Off shows HBO Max's own website.", () => s.SimpleMax, v => s.SimpleMax = v),
+            Switch(Simple, MenuIcons.Rows, "TV layout for Prime Video", "Shows Prime Video as rows of large pictures, read from its home page. Off shows Prime Video's own website.", () => s.SimplePrime, v => s.SimplePrime = v),
+            Switch(Simple, MenuIcons.Rows, "TV layout for Apple TV", "Shows Apple TV as rows of large pictures, read from its own pages. Off shows Apple TV's own website.", () => s.SimpleAppleTv, v => s.SimpleAppleTv = v),
 
-            new(general, SettingsScreen.ServerIcon, "Server", () => shell.Link.Joined ? "Who is on your server, inviting others, and what the server allows."
-                    : "A VibeCast server connects you with others, to watch and play together and to share games. Connect to one here.")
-                { Page = "Server", Value = () => !shell.Link.Joined ? "Not connected" : shell.Link.Online ? shell.Link.Title : "Not answering" },
-            Switch(general, MenuIcons.Update, "Automatic updates", "Fetches new versions of VibeCast and of your plugins when nothing is playing, and puts them in when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
+            new(general, SettingsScreen.ServerIcon, "Server", () => shell.Link.Joined ? "Manage your server, its people and invitations."
+                    : "Connect to a VibeCast server to watch and play together and share games.")
+                { Page = "Server", Value = () => !shell.Link.Joined ? "Not connected" : shell.Link.Online ? shell.Link.Title : "Not responding" },
+            Switch(general, MenuIcons.Update, "Automatic updates", "Downloads updates for VibeCast and your plugins when nothing is playing, and installs them when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
                 { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = shell.LookForUpdate },
-            new(general, MenuIcons.Episodes, "What's new", () => "Shows what each version of VibeCast brought, up to the newest one that is out.") { Do = shell.ShowChanges },
+            new(general, MenuIcons.Episodes, "What's new", () => "Release notes for every version of VibeCast.") { Do = shell.ShowChanges },
         ];
 
-        static string Count(int n) => n > 0 ? $"{n}" : "None yet";
+        static string Count(int n) => n > 0 ? $"{n}" : "None";
 
         Action Saved(Action change) => () => { change(); s.Save(); shell.SettingsChanged(); };
 

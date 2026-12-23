@@ -285,7 +285,7 @@ function vibecastScreen(service) {
     } else {
       r.state = 'empty';
       r.track.replaceChildren();
-      r.box.append(el('div', 'note', failed ? `${service.name} did not answer. Choose Home in the menu at the left to try again.` : screen === 'search' ? 'Nothing found.' : 'Nothing here yet.'));
+      r.box.append(el('div', 'note', failed ? `${service.name} isn't responding. Choose Home in the menu to try again.` : screen === 'search' ? 'Nothing found.' : 'Nothing here yet.'));
     }
     if (shows) paint(mouse);
   }
@@ -506,7 +506,7 @@ function vibecastScreen(service) {
   function fail(what) {
     clearInterval(waiting);
     failed = true;
-    sayLate(what, 'OK tries again. Back returns.');
+    sayLate(what, 'Press OK to try again or Back to return.');
     if (host.matches(':popover-open')) host.hidePopover();
     raise(); // Over a player that fills the screen by now.
     // It may only have been slow.
@@ -570,7 +570,7 @@ function vibecastScreen(service) {
       if (!busy || (runs && past > least)) hide(busy);
       else if (there && past > 1200 && service.blocked?.()) { hide(); if (service.stays) window.__vibecast?.lay(); }
       else if (!service.stays) { if (past > 12000) { if (there) hide(); else settle(); } }
-      else if (past > 12000 || (!there && past > 4000)) { if (goal.tries) fail('This did not start'); else again(); }
+      else if (past > 12000 || (!there && past > 4000)) { if (goal.tries) fail('Couldn\'t start playback'); else again(); }
       else if (past > 3000) sayLate('Loading…');
     }, 50);
   }
@@ -1070,7 +1070,7 @@ function vibecastScreen(service) {
       seekSettle = setTimeout(() => { target = null; spot.classList.remove('in'); if (mode) tell(); }, 1000);
     } else {
       service.restart();
-      say('From the start');
+      say('Start over');
     }
     if (isPaused()) togglePlay();
   }

@@ -539,7 +539,7 @@ public sealed partial class Launcher : Grid
         // Plex's own picks from the library are one more row of Discover, after what is like what was watched.
         var discover = _discover.Rows.Select(r => (r.Title, Shape: TileShape.Poster, r.Items)).ToList();
         if (recommended.Count > 0)
-            discover.Insert(Math.Max(0, discover.FindLastIndex(r => r.Title is "Downloading" or "More like what you watch") + 1), ("From your Plex", TileShape.Poster, recommended));
+            discover.Insert(Math.Max(0, discover.FindLastIndex(r => r.Title is "Downloading" or "Recommended for you") + 1), ("From your Plex", TileShape.Poster, recommended));
         lists.AddRange(discover);
         _rowIds = [.. lists.Select(l => l.Title)];
         lists = HomeOrder.Sort(lists.Where(l => !_shell.Settings.HiddenRows.Contains(l.Title)).ToList(), l => l.Title, HomeOrder.Complete(_rowIds, _shell.Settings.RowOrder, false), false);

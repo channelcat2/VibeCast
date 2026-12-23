@@ -29,7 +29,7 @@ public sealed class TalkView
     internal TalkView(MainWindow window, Together together, ServerLink link)
     {
         (_window, _together, _link) = (window, together, link);
-        _pad = new WordPad("Write something", "Send", 300, true, Send);
+        _pad = new WordPad("Type a message", "Send", 300, true, Send);
         var body = new DockPanel();
         var foot = Ui.Stack(_pad, _hint.Margin(0, 8, 0, 0));
         DockPanel.SetDock(_title, Dock.Top);
@@ -49,7 +49,7 @@ public sealed class TalkView
         (_with, _all, IsOpen) = (with, [], true);
         System.Windows.Input.Keyboard.Focus(_window); // Not a browser under it.
         var turn = ++_turn;
-        _title.Text = with is null ? "The party" : _together.Name(with);
+        _title.Text = with is null ? "Party" : _together.Name(with);
         _pad.Set("");
         _pad.OnEscape();
         Hint();
@@ -64,7 +64,7 @@ public sealed class TalkView
             _all = [.. all, .. _all.Where(m => all.All(o => o.Id != m.Id))];
             Fill(null);
         }
-        catch (Exception e) when (ServerLink.IsNetwork(e)) { if (turn == _turn) Fill("The server does not answer."); }
+        catch (Exception e) when (ServerLink.IsNetwork(e)) { if (turn == _turn) Fill("The server isn't responding."); }
     }
 
     /// <summary>A new message. True when it belongs to what is open.</summary>
@@ -96,7 +96,7 @@ public sealed class TalkView
         }
         // What was written stays, to try again.
         catch (ServerRefused e) { if (turn == _turn) Fill(e.Message); }
-        catch (Exception e) when (ServerLink.IsNetwork(e)) { if (turn == _turn) Fill("The server does not answer. It was not sent."); }
+        catch (Exception e) when (ServerLink.IsNetwork(e)) { if (turn == _turn) Fill("The server isn't responding. The message wasn't sent."); }
     }
 
     private void Fill(string? problem)
@@ -104,7 +104,7 @@ public sealed class TalkView
         _lines.Children.Clear();
         Lines(_lines, _all.TakeLast(Most), _together, _link.Me?.Id, 620);
         if (problem is { Length: > 0 }) _lines.Children.Add(Ui.Label(problem, 22, Ui.Danger).Margin(0, 14, 0, 0));
-        else if (problem is null && _all.Count == 0) _lines.Children.Add(Ui.Label("Nothing written yet.", 22, Ui.Dim));
+        else if (problem is null && _all.Count == 0) _lines.Children.Add(Ui.Label("No messages yet.", 22, Ui.Dim));
     }
 
     /// <summary>Messages as bubbles, one's own at the right.</summary>

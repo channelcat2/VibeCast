@@ -328,9 +328,9 @@ public sealed class Playback
         UseSound();
     }
 
-    public MenuItem ModesForDolby => new("Dolby and DTS too", SwitchDolby, Then.Stay) { On = () => _settings.ModesForDolby, Adjust = _ => SwitchDolby(), Help = MainWindow.DolbyHelp };
+    public MenuItem ModesForDolby => new("Apply to Dolby and DTS", SwitchDolby, Then.Stay) { On = () => _settings.ModesForDolby, Adjust = _ => SwitchDolby(), Help = MainWindow.DolbyHelp };
 
-    internal const string NextLine = "Shows at the next line. " + SubtitleLooks.Own;
+    internal const string NextLine = "Changes apply from the next line. " + SubtitleLooks.Own;
 
     private void SwitchDolby()
     {
@@ -343,16 +343,16 @@ public sealed class Playback
     public string SoundNow()
     {
         var c = _settings.FilmSound;
-        if (!c.Active) return "Fills your surround speakers, makes voices clearer, or evens out loud scenes at night.";
-        if (!_pictured) return "Works on every film from Plex until you turn it off.";
+        if (!c.Active) return "Surround sound, dialogue boost and night mode.";
+        if (!_pictured) return "Applies to all Plex films until you turn it off.";
         return FilmSound.Now switch
         {
-            null when _settings.Passthrough => "This film goes to your receiver untouched, so the mode waits. See “Dolby and DTS too”.",
-            null => "This film has no sound that a mode can work on.",
-            (_, <= 2) when SoundMode.Of(c.Mode) is not null => "Windows sends only stereo here. Set up 5.1 or 7.1 in its sound settings for surround.",
+            null when _settings.Passthrough => "This film is sent to your receiver unchanged, so sound modes don't apply. See “Apply to Dolby and DTS”.",
+            null => "Sound modes don't support this film's audio.",
+            (_, <= 2) when SoundMode.Of(c.Mode) is not null => "Windows is set to stereo. For surround, set up 5.1 or 7.1 in the Windows sound settings.",
             var (from, to) => $"{Set(from)} in the film, {Set(to)} to your speakers.",
         };
-        static string Set(int n) => n switch { 1 => "One channel", 2 => "Stereo", 6 => "5.1", 7 => "6.1", 8 => "7.1", _ => $"{n} channels" };
+        static string Set(int n) => n switch { 1 => "Mono", 2 => "Stereo", 6 => "5.1", 7 => "6.1", 8 => "7.1", _ => $"{n} channels" };
     }
 
     /// <summary>Puts the chosen look on subtitles without one of their own. A film that plays takes it up with the next line.</summary>
@@ -826,7 +826,7 @@ public sealed class Playback
                 if (current) here = lines.Count;
                 lines.Add(new($"{e.Index}.  {e.Title}", () => { SlideOut(_menu); if (!current) _ = GoOnWith(e); }, Current: current)
                 {
-                    Radio = true, Value = () => current ? "" : e.IsWatched ? "Seen" : e.Remaining > 0 ? Ui.Duration(e.Remaining) + " left" : Ui.Duration(e.Duration),
+                    Radio = true, Value = () => current ? "" : e.IsWatched ? "Watched" : e.Remaining > 0 ? Ui.Duration(e.Remaining) + " left" : Ui.Duration(e.Duration),
                 });
             }
         }
@@ -1096,7 +1096,7 @@ public sealed class Playback
         if (_episodes.Count > 1 && IsEpisode && _pictured) all.Add(new("episodes", MenuIcons.Rows, () => "Episodes", OpenEpisodes));
         if (chapters is not null) all.Add(new("chapters", MenuIcons.Episodes, () => "Chapters: " + chapters[ChapterAt(chapters, Position)].Name, OpenChapters));
         all.Add(new("restart", MenuIcons.Restart, () => "Start over", StartAgain, Apart: true));
-        if (HasPage) all.Add(new("page", MenuIcons.Leave, () => IsEpisode ? "Go to the series" : "Go to the film's page", () => _ = _window.LeaveToPage(_item!)));
+        if (HasPage) all.Add(new("page", MenuIcons.Leave, () => IsEpisode ? "Go to series" : "Go to film", () => _ = _window.LeaveToPage(_item!)));
         all.Add(new("about", MenuIcons.About, () => "Description", OpenAbout));
         all.Add(new("details", MenuIcons.Screen, () => "Details", OpenDetails));
         _buttons.Fill(all);
@@ -1184,11 +1184,11 @@ public sealed class Playback
         var tracks = Group("Audio", AudioChoices()).Concat(Group("Subtitles", SubtitleChoices())).ToList();
         _choices.Fill(tracks.Concat(
         [
-            .. _choice.Subtitles.Count > 0 ? SubtitleLooks.Menu(() => _settings.Subtitles, _window.SetSubtitles, NextLine).Prepend(MenuItem.Heading("Look of subtitles")) : [],
+            .. _choice.Subtitles.Count > 0 ? SubtitleLooks.Menu(() => _settings.Subtitles, _window.SetSubtitles, NextLine).Prepend(MenuItem.Heading("Subtitle appearance")) : [],
             MenuItem.Heading("Sound mode"),
             .. SoundMenu.Short(() => _settings.FilmSound, c => { SetSound(c); _window.SaveSoon(); }),
             .. _settings.Passthrough ? [ModesForDolby] : Array.Empty<MenuItem>(),
-            MenuItem.Heading("Timing"),
+            MenuItem.Heading("Audio and subtitle sync"),
             new("Audio delay", () => { }) { Value = () => $"{_settings.AudioDelayMs} ms", Adjust = by => DelayAudio(by * 25) },
             new("Subtitle delay", () => { }) { Value = () => $"{(Player?.SpuDelay ?? 0) / 1000} ms", Adjust = by => Player?.SetSpuDelay(Player.SpuDelay + by * 25_000L) },
         ]), sound ? tracks.Count + 1 : null);
@@ -1282,11 +1282,11 @@ public sealed class Playback
             ("Picture", $"{c.Media.Width} \u00d7 {c.Media.Height}, {c.Media.VideoCodec?.ToUpperInvariant()}{(v is { FrameRate: > 0 } ? $", {v.FrameRate:0.###} fps" : "")}"),
             ("Dynamic range", range),
             ("Sound", sound),
-            ("Sound goes", FilmSound.Now is null && _settings.Passthrough ? "To the receiver, untouched" : "Decoded here"),
+            ("Audio output", FilmSound.Now is null && _settings.Passthrough ? "Sent to receiver (passthrough)" : "Decoded on this PC"),
             ("Sound mode", !_settings.FilmSound.Active ? "" : FilmSound.Now is null ? $"{_settings.FilmSound.Name}, waiting" : _settings.FilmSound.Name),
             ("Subtitles", SubtitleChoices().Skip(1).FirstOrDefault(t => t.Current)?.Label ?? "Off"),
             ("Bit rate", rate),
-            ("Played", "The file itself from Plex, untouched, by VLC"),
+            ("Playback", "Original file from Plex, in VLC"),
             ("Screen", screen),
             ("Frames", $"{stats?.DisplayedPictures ?? 0:N0} shown, {stats?.LostPictures ?? 0:N0} dropped"),
         ];

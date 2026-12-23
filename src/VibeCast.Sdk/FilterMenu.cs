@@ -4,7 +4,7 @@ namespace VibeCast;
 public static class FilterMenu
 {
     public const string Icon = "M4 5H20M7 12H17M10.5 19H13.5";
-    private const string None = "–", First = "Choose a filter first";
+    private const string None = "–", First = "Select a filter first";
 
     public static string Describe(IReadOnlyList<VideoFilter> all, FilterChoice choice) =>
         all.FirstOrDefault(f => f.Id == choice.Filter) is not { } f ? "Off" : choice.NameOf(f) is { } p ? $"{f.Name}, {p}" : f.Name;
@@ -20,26 +20,26 @@ public static class FilterMenu
 
         yield return new("Filter", () => { }, Then.Stay)
         {
-            Icon = Icon, Pictured = true, Value = () => steps.Name, Adjust = steps.Filter, Help = "Left and Right try each one. OK shows them all.",
+            Icon = Icon, Pictured = true, Value = () => steps.Name, Adjust = steps.Filter, Help = "Left and Right change it. OK shows the full list.",
             Sub = () => all.Select(f => new MenuItem(f.Name, () => set(new() { Filter = f.Id, Preset = f.Presets.FirstOrDefault()?.Id }), Then.Stay, Now() == f) { Radio = true, Help = f.Help })
-                .Prepend(new(off, () => set(new()), Then.Stay, Now() is null) { Radio = true, Help = "The picture as it is." }),
+                .Prepend(new(off, () => set(new()), Then.Stay, Now() is null) { Radio = true, Help = "Shows the original picture." }),
         };
         if (all.All(f => f.Presets.Count + f.Settings.Count == 0)) yield break;
         yield return new("Preset", () => { }, Then.Stay)
         {
             Icon = MenuIcons.Rows, Value = () => steps.PresetCount > 0 ? steps.PresetName : None, Adjust = steps.Preset,
-            Help = "Left and Right try each one, with its own values again. OK shows them all.",
+            Help = "Left and Right change it. OK shows the full list.",
             Sub = () => Now() is not { } f ? [MenuItem.Heading(First)]
-                : FilterSteps.Presets(f).Select((p, i) => new MenuItem(p.Name, () => set(p.Choice.Copy()), Then.Stay, i == steps.PresetAt) { Radio = true, Help = p.Help, Value = p.Choice.Own is null ? null : () => "Yours" }),
+                : FilterSteps.Presets(f).Select((p, i) => new MenuItem(p.Name, () => set(p.Choice.Copy()), Then.Stay, i == steps.PresetAt) { Radio = true, Help = p.Help, Value = p.Choice.Own is null ? null : () => "Custom" }),
         };
-        yield return new("Adjust", () => { })
+        yield return new("Customize", () => { })
         {
-            Icon = MenuIcons.Settings, Help = "Every part of the filter by itself.",
+            Icon = MenuIcons.Settings, Help = "Adjust each setting of this filter.",
             Sub = () => Now() is not { } f ? [MenuItem.Heading(First)] : Parts(f, get, set),
         };
         yield return SaveNew(Now, get, set);
         if (OwnPresets.All.Any(p => all.Any(f => f.Id == p.Filter)))
-            yield return new("Your presets", () => { }) { Icon = MenuIcons.Person, Value = () => OwnPresets.All.Count(p => all.Any(f => f.Id == p.Filter)).ToString(), Help = "Rename or remove the ones you saved.", Sub = () => Yours(all, get, set) };
+            yield return new("Manage custom presets", () => { }) { Icon = MenuIcons.Person, Value = () => OwnPresets.All.Count(p => all.Any(f => f.Id == p.Filter)).ToString(), Help = "Use, rename or delete the presets you saved.", Sub = () => Yours(all, get, set) };
     }
 
     private static IEnumerable<MenuItem> Parts(VideoFilter f, Func<FilterChoice> get, Action<FilterChoice> set)
@@ -57,17 +57,17 @@ public static class FilterMenu
                     set(next);
                 },
             };
-        yield return MenuItem.Heading("What you changed");
+        yield return MenuItem.Heading("Preset");
         if (OwnPresets.Of(get()) is { } own) yield return Into(f, own, get, set);
         yield return SaveNew(() => f, get, set);
-        yield return new("Back to the preset", () => set(OwnPresets.Of(get()) is { } p ? OwnPresets.Choose(p) : new() { Filter = f.Id, Preset = get().Preset }), Then.Stay)
-            { Icon = MenuIcons.Restart, Help = "Forgets every change since the preset was chosen." };
+        yield return new("Reset to defaults", () => set(OwnPresets.Of(get()) is { } p ? OwnPresets.Choose(p) : new() { Filter = f.Id, Preset = get().Preset }), Then.Stay)
+            { Icon = MenuIcons.Restart, Help = "Discards your changes and restores the preset's values." };
     }
 
-    private static MenuItem SaveNew(Func<VideoFilter?> now, Func<FilterChoice> get, Action<FilterChoice> set) => new("Save as a new preset", () => { }, Then.Stay)
+    private static MenuItem SaveNew(Func<VideoFilter?> now, Func<FilterChoice> get, Action<FilterChoice> set) => new("Save as new preset", () => { }, Then.Stay)
     {
-        Icon = MenuIcons.Plus, Value = () => now() is null ? First : "", Help = "Keeps the picture as it is now, for films and games. The preset it came from stays as it was.",
-        Write = () => now() is not { } f ? null : new("Yours will be in the list of presets of this filter, for films and games.", OwnPresets.Suggest(f, get()), name =>
+        Icon = MenuIcons.Plus, Value = () => now() is null ? First : "", Help = "Saves the current settings as a custom preset for films and games. The original preset isn't changed.",
+        Write = () => now() is not { } f ? null : new("Enter a name. The preset appears in this filter's preset list, for films and games.", OwnPresets.Suggest(f, get()), name =>
         {
             if (OwnPresets.Wrong(f, name) is { } wrong) return wrong;
             set(OwnPresets.Choose(OwnPresets.Add(f, get(), name)));
@@ -76,14 +76,14 @@ public static class FilterMenu
     };
 
     /// <summary>Puts the changes into the preset of their own that is chosen.</summary>
-    private static MenuItem Into(VideoFilter f, OwnPreset p, Func<FilterChoice> get, Action<FilterChoice> set) => new($"Save in “{p.Name}”", () =>
+    private static MenuItem Into(VideoFilter f, OwnPreset p, Func<FilterChoice> get, Action<FilterChoice> set) => new($"Save changes to “{p.Name}”", () =>
     {
         if (OwnPresets.Of(get()) is not { } now || now.Id != p.Id || !get().Changed) return;
         now = now with { Values = f.Values(get()) };
         OwnPresets.Change(now);
         set(OwnPresets.Choose(now));
     }, Then.Stay)
-    { Icon = MenuIcons.Check, Value = () => OwnPresets.Of(get())?.Id == p.Id && get().Changed ? "" : "Saved", Help = "Changes your preset, wherever it is used." };
+    { Icon = MenuIcons.Check, Value = () => OwnPresets.Of(get())?.Id == p.Id && get().Changed ? "" : "Saved", Help = "Updates this preset everywhere it's used." };
 
     private static IEnumerable<MenuItem> Yours(IReadOnlyList<VideoFilter> all, Func<FilterChoice> get, Action<FilterChoice> set) =>
         from p in OwnPresets.All
@@ -94,26 +94,26 @@ public static class FilterMenu
     private static IEnumerable<MenuItem> One(IReadOnlyList<VideoFilter> all, VideoFilter f, OwnPreset p, Func<FilterChoice> get, Action<FilterChoice> set)
     {
         p = OwnPresets.All.FirstOrDefault(o => o.Id == p.Id) ?? p;
-        yield return new("Use it", () => set(OwnPresets.Choose(p)), Then.Stay) { Icon = MenuIcons.Play, Value = () => OwnPresets.Of(get())?.Id == p.Id && !get().Changed ? "It is on" : "", Help = $"Shows the picture with {f.Name} and this preset." };
+        yield return new("Apply", () => set(OwnPresets.Choose(p)), Then.Stay) { Icon = MenuIcons.Play, Value = () => OwnPresets.Of(get())?.Id == p.Id && !get().Changed ? "In use" : "", Help = $"Applies {f.Name} with this preset." };
         if (OwnPresets.Of(get())?.Id == p.Id && get().Changed) yield return Into(f, p, get, set);
         yield return new("Rename", () => { }, Then.Stay)
         {
             Icon = MenuIcons.Rows,
-            Write = () => new("Whatever uses this preset goes on using it.", p.Name, name =>
+            Write = () => new("Films and games that use this preset keep using it.", p.Name, name =>
             {
                 if (OwnPresets.Wrong(f, name, p) is { } wrong) return wrong;
                 OwnPresets.Change((OwnPresets.All.FirstOrDefault(o => o.Id == p.Id) ?? p) with { Name = name.Trim() });
                 return null;
             }) { Backs = 2 }, // This list has the old name over it.
         };
-        yield return new("Remove", () => { })
+        yield return new("Delete", () => { })
         {
-            Icon = MenuIcons.Trash, Help = "Films and games that use it keep their picture.",
+            Icon = MenuIcons.Trash, Help = "Films and games that use it keep their current settings.",
             Sub = () =>
             [
-                new("Keep it", () => { }, Then.Stay) { Icon = MenuIcons.Previous, Backs = () => 1 },
+                new("Cancel", () => { }, Then.Stay) { Icon = MenuIcons.Previous, Backs = () => 1 },
                 // The list of them goes too with the last one.
-                new($"Remove “{p.Name}”", () => OwnPresets.Remove(p), Then.Stay) { Icon = MenuIcons.Trash, Help = "This can't be undone. Films and games that use it keep their picture.", Backs = () => OwnPresets.All.Any(o => all.Any(x => x.Id == o.Filter)) ? 2 : 3 },
+                new($"Delete “{p.Name}”", () => OwnPresets.Remove(p), Then.Stay) { Icon = MenuIcons.Trash, Help = "This can't be undone. Films and games that use it keep their current settings.", Backs = () => OwnPresets.All.Any(o => all.Any(x => x.Id == o.Filter)) ? 2 : 3 },
             ],
         };
     }

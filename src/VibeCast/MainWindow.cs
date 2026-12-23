@@ -488,7 +488,7 @@ public sealed class MainWindow : Window, IShell
 
     /// <summary>For remotes without volume buttons, and to see where it is.</summary>
     private IEnumerable<MenuItem> VolumeItem => Receivers.Current is null ? [] :
-        [new("Volume", Receivers.ToggleMute, Then.Stay) { Icon = MenuIcons.Sound, Value = () => Receivers.Status, Adjust = Receivers.Turn, Help = "Left and Right turn the receiver down and up. OK mutes it." }];
+        [new("Volume", Receivers.ToggleMute, Then.Stay) { Icon = MenuIcons.Sound, Value = () => Receivers.Status, Adjust = Receivers.Turn, Help = "Left and Right change the volume of the receiver. OK mutes it." }];
 
     /// <summary>A point in the window as a place for another window.</summary>
     public Point PointAt(double x, double y)
@@ -530,12 +530,12 @@ public sealed class MainWindow : Window, IShell
 
     private IEnumerable<MenuItem> WebItems(WebApp app)
     {
-        yield return new("Resume", () => { }) { Icon = MenuIcons.Play, Help = $"Back to {app.Name}, where you left it." };
+        yield return new("Resume", () => { }) { Icon = MenuIcons.Play, Help = $"Return to {app.Name}." };
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
-        yield return new($"{app.Name} home", _web.GoHome) { Icon = MenuIcons.Home, Help = $"The first page of {app.Name}." };
-        yield return new("Reload the page", _web.Reload) { Icon = MenuIcons.Reload, Help = "Helps when a page is stuck or looks wrong." };
+        yield return new($"{app.Name} home", _web.GoHome) { Icon = MenuIcons.Home, Help = $"Go to the start page of {app.Name}." };
+        yield return new("Reload page", _web.Reload) { Icon = MenuIcons.Reload, Help = "Use this if the page is stuck or looks wrong." };
         foreach (var item in VolumeItem) yield return item;
-        yield return new($"{app.Name} settings", () => { }) { Icon = MenuIcons.Settings, Help = $"What there is to set for {app.Name}. The page stays open.", Sub = () => WebSettings(app) };
+        yield return new($"{app.Name} settings", () => { }) { Icon = MenuIcons.Settings, Help = $"Settings for {app.Name}. The page stays open.", Sub = () => WebSettings(app) };
         if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
             yield return new("HDR", SwitchHdr, Then.Stay)
             {
@@ -550,14 +550,14 @@ public sealed class MainWindow : Window, IShell
     private IEnumerable<MenuItem> WebSettings(WebApp app)
     {
         if (app.HasSimple)
-            yield return new("Simple screen", () => ToggleSimple(app)) { Icon = MenuIcons.Rows, On = () => Settings.IsSimple(app.Id), Help = $"Large pictures made for a remote. Off shows {app.Name}'s own website." };
-        yield return new("Look of subtitles", () => { })
+            yield return new("TV layout", () => ToggleSimple(app)) { Icon = MenuIcons.Rows, On = () => Settings.IsSimple(app.Id), Help = $"Large pictures, designed for a remote. Turn off to use the {app.Name} website." };
+        yield return new("Subtitle appearance", () => { })
         {
-            Icon = MenuIcons.Subtitles, Value = () => Settings.Subtitles.Apps ? Settings.Subtitles.Name : $"{app.Name}'s own", Help = "Size, font and colour, the same in every app.",
-            Sub = () => SubtitleLooks.Menu(() => Settings.Subtitles, SetSubtitles, "").Append(new("Same look in streaming apps", () => SetSubtitles(Settings.Subtitles with { Apps = !Settings.Subtitles.Apps }), Then.Stay) { On = () => Settings.Subtitles.Apps, Help = "Off leaves each app's own look." }),
+            Icon = MenuIcons.Subtitles, Value = () => Settings.Subtitles.Apps ? Settings.Subtitles.Name : $"{app.Name} default", Help = "Size, font and colour for all apps.",
+            Sub = () => SubtitleLooks.Menu(() => Settings.Subtitles, SetSubtitles, "").Append(new("Use in streaming apps", () => SetSubtitles(Settings.Subtitles with { Apps = !Settings.Subtitles.Apps }), Then.Stay) { On = () => Settings.Subtitles.Apps, Help = "Turn off to use each app's own subtitle style." }),
         };
         foreach (var o in OptionsPage.Build(this).Where(o => o.Of.Contains(app.Id))) yield return OptionsPage.InMenu(o);
-        yield return new("Accounts", () => { GoHome(); _home.OpenSettings("Accounts"); }, Then.Leave) { Icon = MenuIcons.Person, Help = $"Signing out of {app.Name} and the others. Opens on the home page." };
+        yield return new("Accounts", () => { GoHome(); _home.OpenSettings("Accounts"); }, Then.Leave) { Icon = MenuIcons.Person, Help = $"Sign out of {app.Name} and other services. Opens on the home page." };
     }
 
     /// <summary>On the home page and the Plex pages.</summary>
@@ -567,18 +567,18 @@ public sealed class MainWindow : Window, IShell
         foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
         var plex = !_atHome && _plugin is null && _bar.Children.Count > 0 && _connected;
-        if (plex) yield return new("Plex home", _plexHome!.Activate) { Icon = MenuIcons.Home, Help = "What to go on watching, and what is new." };
+        if (plex) yield return new("Plex home", _plexHome!.Activate) { Icon = MenuIcons.Home, Help = "Continue watching and new titles." };
         if (Page is not AppSettingsScreen)
         {
-            if (plex) yield return new("Plex settings", () => Open(new AppSettingsScreen("Plex settings", new OptionsPage(this, OptionsPage.OfPlex(this), OpenOver)))) { Icon = MenuIcons.Settings, Help = "Playback, subtitles, picture and sound of your films." };
+            if (plex) yield return new("Plex settings", () => Open(new AppSettingsScreen("Plex settings", new OptionsPage(this, OptionsPage.OfPlex(this), OpenOver)))) { Icon = MenuIcons.Settings, Help = "Playback, subtitles, picture and sound for Plex." };
             if (PluginHere() is { } running && SettingsScreen.HasSection(running))
-                yield return new($"{running.Manifest.Name} settings", () => OpenOver(running.Manifest.Name)) { Icon = MenuIcons.Settings, Help = $"What there is to set for {running.Manifest.Name}." };
+                yield return new($"{running.Manifest.Name} settings", () => OpenOver(running.Manifest.Name)) { Icon = MenuIcons.Settings, Help = $"Settings for {running.Manifest.Name}." };
         }
         if (_plugin is not null) yield return new("VibeCast settings", ShowSettings, Then.Leave) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Opens on the home page." };
         if (plex) yield return new("VibeCast settings", _settingsChip!.Activate) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote." };
         if (_atHome) yield return new("Settings", _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
         foreach (var item in VolumeItem) yield return item;
-        if (_atHome) yield return new("Arrange the home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, hide and bring back apps and rows." };
+        if (_atHome) yield return new("Edit home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, show or hide apps and rows." };
         yield return ModeItem;
         foreach (var item in EndItems) yield return item;
     }
@@ -590,8 +590,8 @@ public sealed class MainWindow : Window, IShell
     {
         get
         {
-            if (Updates.Ready) yield return new("Restart to update", RestartToUpdate, Then.Open) { Icon = MenuIcons.Update, Value = () => Updates.ReadyVersion ?? "", Help = "Takes about ten seconds. VibeCast comes back by itself." };
-            else if (Plugins.Waiting.Count > 0) yield return new("Restart to update plugins", Restart, Then.Leave) { Icon = MenuIcons.Update, Help = $"{string.Join(", ", Plugins.Waiting.Select(m => $"{m.Name} {m.Version}"))} takes over then. VibeCast comes back by itself." };
+            if (Updates.Ready) yield return new("Restart to update", RestartToUpdate, Then.Open) { Icon = MenuIcons.Update, Value = () => Updates.ReadyVersion ?? "", Help = "Takes about ten seconds. VibeCast reopens automatically." };
+            else if (Plugins.Waiting.Count > 0) yield return new("Restart to update plugins", Restart, Then.Leave) { Icon = MenuIcons.Update, Help = $"{string.Join(", ", Plugins.Waiting.Select(m => $"{m.Name} {m.Version}"))} will be installed. VibeCast reopens automatically." };
             yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
         }
     }
@@ -632,35 +632,35 @@ public sealed class MainWindow : Window, IShell
         foreach (var item in VolumeItem) yield return item;
         if (_playback.Started)
         {
-            if (_playback.SubtitleChoices().Count > 0) yield return Tracks("Subtitles", MenuIcons.Subtitles, _playback.SubtitleChoices, "S on a keyboard turns them on and off.");
+            if (_playback.SubtitleChoices().Count > 0) yield return Tracks("Subtitles", MenuIcons.Subtitles, _playback.SubtitleChoices, "Keyboard shortcut: S.");
             if (_playback.SubtitleChoices().Count > 0)
-                yield return new("Look of subtitles", () => { }) { Icon = MenuIcons.Subtitles, Value = () => Settings.Subtitles.Name, Help = Playback.NextLine, Sub = () => SubtitleLooks.Menu(() => Settings.Subtitles, SetSubtitles, "") };
-            if (_playback.AudioChoices().Count > 0) yield return Tracks("Audio", MenuIcons.Sound, _playback.AudioChoices, "The languages and sound formats in this file.");
+                yield return new("Subtitle appearance", () => { }) { Icon = MenuIcons.Subtitles, Value = () => Settings.Subtitles.Name, Help = Playback.NextLine, Sub = () => SubtitleLooks.Menu(() => Settings.Subtitles, SetSubtitles, "") };
+            if (_playback.AudioChoices().Count > 0) yield return Tracks("Audio", MenuIcons.Sound, _playback.AudioChoices, "Audio tracks in this file.");
             yield return new("Sound mode", () => { })
             {
                 Icon = SoundMenu.Icon, Value = () => TitleMenus.Short(Settings.FilmSound.Name), Help = _playback.SoundNow(), Sub = SoundItems,
             };
-            yield return new("Timing", _playback.OpenMenu) { Icon = MenuIcons.Clock, Help = "Move sound or subtitles earlier or later." };
-            yield return new("Details", _playback.OpenDetails) { Icon = MenuIcons.Screen, Help = "What plays: picture, HDR or Dolby Vision, sound, bit rate and dropped frames." };
-            yield return new("Description", _playback.OpenAbout) { Icon = MenuIcons.About, Help = "The story and the cast, beside the film." };
+            yield return new("Audio and subtitle sync", _playback.OpenMenu) { Icon = MenuIcons.Clock, Help = "Adjust the audio or subtitle delay." };
+            yield return new("Details", _playback.OpenDetails) { Icon = MenuIcons.Screen, Help = "Resolution, HDR format, audio, bit rate and dropped frames." };
+            yield return new("Description", _playback.OpenAbout) { Icon = MenuIcons.About, Help = "Plot summary and cast." };
             if (_playback.Item?.Chapter is { Count: > 1 }) yield return new("Chapters", _playback.OpenChapters) { Icon = MenuIcons.Episodes };
-            yield return new("Play from the start", _playback.StartAgain) { Icon = MenuIcons.Restart };
+            yield return new("Start over", _playback.StartAgain) { Icon = MenuIcons.Restart };
         }
         if (Plugins.Filters is { Count: > 0 } filters)
             yield return new("Filter", () => { })
             {
-                Icon = FilterMenu.Icon, Value = () => Settings.FilmFilter.Filter is { } chosen && chosen == _filterFailed ? "Doesn't work on this PC" : FilterMenu.Describe(filters, Settings.FilmFilter), Help = "Changes how films look, such as a picture tube or film grain. Dolby Vision and HDR stay untouched when it is off.",
+                Icon = FilterMenu.Icon, Value = () => Settings.FilmFilter.Filter is { } chosen && chosen == _filterFailed ? "Not supported on this PC" : FilterMenu.Describe(filters, Settings.FilmFilter), Help = "Adds a visual effect, such as a picture tube or film grain. When off, the picture and HDR are unchanged.",
                 Sub = () => FilterMenu.Build(filters, () => Settings.FilmFilter, SetFilter)
-                    .Prepend(new("Try them while it plays", TryFilters) { Icon = MenuIcons.Play, Help = "The film goes on. Up and Down change the filter, Left and Right its preset." }),
+                    .Prepend(new("Live preview", TryFilters) { Icon = MenuIcons.Play, Help = "Try filters during playback. Up and Down change the filter, Left and Right the preset." }),
             };
         if (_playback.IsEpisode)
         {
             yield return new("Next episode", () => _playback.Jump(1)) { Icon = MenuIcons.Next };
             yield return new("Previous episode", () => _playback.Jump(-1)) { Icon = MenuIcons.Previous };
         }
-        yield return new("Plex settings", () => { }) { Icon = MenuIcons.Settings, Help = "The next episode, how far a jump goes, and more. The film stays open.", Sub = () => OptionsPage.Build(this).Where(o => o.Group == OptionsPage.PlayingBack).Select(OptionsPage.InMenu) };
+        yield return new("Plex settings", () => { }) { Icon = MenuIcons.Settings, Help = "Autoplay, skip length and more. Playback stays open.", Sub = () => OptionsPage.Build(this).Where(o => o.Group == OptionsPage.PlayingBack).Select(OptionsPage.InMenu) };
         yield return ModeItem;
-        yield return new("Stop watching", () => _ = _playback.Stop(), Then.Leave) { Icon = MenuIcons.Stop, Help = "Plex remembers the place." };
+        yield return new("Stop", () => _ = _playback.Stop(), Then.Leave) { Icon = MenuIcons.Stop, Help = "Plex saves your position." };
         if (!playing) yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
 
         static MenuItem Tracks(string name, string icon, Func<List<Playback.TrackChoice>> all, string help) => new(name, () => { })
@@ -672,11 +672,11 @@ public sealed class MainWindow : Window, IShell
 
     private IEnumerable<MenuItem> SoundItems()
     {
-        yield return new("Try them while it plays", () => { _playback.SetPaused(false); _playback.OpenMenu(true); }) { Icon = MenuIcons.Play, Help = "The film goes on. Left and Right change the mode, which you hear after a second or two." };
-        foreach (var item in SoundMenu.Build(() => Settings.FilmSound, c => { _playback.SetSound(c); SaveSoon(); }, "The sound as it is in the film. Dolby and DTS then go out exactly as before.")) yield return item;
+        yield return new("Live preview", () => { _playback.SetPaused(false); _playback.OpenMenu(true); }) { Icon = MenuIcons.Play, Help = "Try sound modes during playback. Left and Right change the mode. It takes a second or two to apply." };
+        foreach (var item in SoundMenu.Build(() => Settings.FilmSound, c => { _playback.SetSound(c); SaveSoon(); }, "Plays the original sound. Dolby and DTS are sent unchanged.")) yield return item;
         if (Settings.Passthrough) yield return _playback.ModesForDolby;
     }
-    internal const string DolbyHelp = "On, this PC decodes them for the mode and Atmos is lost. Off, they go out untouched and modes wait.";
+    internal const string DolbyHelp = "When on, this PC decodes Dolby and DTS so sound modes can be applied, and Atmos is lost. When off, they are sent unchanged and sound modes don't apply.";
 
     private void SetFilter(FilterChoice c)
     {
@@ -692,7 +692,7 @@ public sealed class MainWindow : Window, IShell
         if (!_playback.Active) return;
         _playback.SetPaused(false);
         _playback.Bare = true;
-        Trying.Open(new(Plugins.Filters, () => Settings.FilmFilter, SetFilter), () => _playback.Active, () => _playback.Bare = false, f => f is not null && f.Id == _filterFailed ? "This filter doesn't work on this PC." : null);
+        Trying.Open(new(Plugins.Filters, () => Settings.FilmFilter, SetFilter), () => _playback.Active, () => _playback.Bare = false, f => f is not null && f.Id == _filterFailed ? "This filter isn't supported on this PC." : null);
     }
 
     /// <summary>The same for the page in front, such as a game.</summary>
@@ -750,7 +750,7 @@ public sealed class MainWindow : Window, IShell
         _home.OfferUpdate(RestartToUpdate);
         var more = NewPlugins;
         var along = Plugins.Waiting.Select(m => $"{m.Name} {m.Version}").ToList();
-        _notice.Offer(version!, Updates.ReadyChanges, more.Count > 0 ? $"Also new: {PluginNames(more)}." : along.Count > 0 ? $"{Listed(along)} {(along.Count == 1 ? "goes" : "go")} in with it." : "",
+        _notice.Offer(version!, Updates.ReadyChanges, more.Count > 0 ? $"Also new: {PluginNames(more)}." : along.Count > 0 ? $"{Listed(along)} will also be installed." : "",
             more.Count > 0 ? () => FetchPlugins(() => { }) : null);
     }
 
@@ -858,13 +858,13 @@ public sealed class MainWindow : Window, IShell
         var more = NewPlugins;
         if (Updates.Ready)
         {
-            if (more.Count > 0) yield return new("Update all", () => FetchPlugins(_escape.Closed), Then.Open) { Icon = MenuIcons.Update, Help = $"Fetches {PluginNames(more)}, then restarts once for everything." };
-            yield return new("Only VibeCast", RestartNow, Then.Leave) { Icon = MenuIcons.Logo, Value = () => Updates.ReadyVersion ?? "", Help = "Restarts now. The plugins stay as they are and can be updated later." };
+            if (more.Count > 0) yield return new("Update all", () => FetchPlugins(_escape.Closed), Then.Open) { Icon = MenuIcons.Update, Help = $"Downloads {PluginNames(more)}, then restarts once to install everything." };
+            yield return new("Update VibeCast only", RestartNow, Then.Leave) { Icon = MenuIcons.Logo, Value = () => Updates.ReadyVersion ?? "", Help = "Restarts now. You can update the plugins later." };
         }
-        else if (more.Count > 0) yield return new(more.Count == 1 ? "Update it" : "Update them all", () => FetchPlugins(_escape.Closed), Then.Open) { Icon = MenuIcons.Update, Help = "Fetches what is new, then restarts VibeCast. It comes back by itself." };
-        else yield return new("Restart now", Restart, Then.Leave) { Icon = MenuIcons.Reload, Help = "The new versions are here already, and take over then. VibeCast comes back by itself." };
-        yield return new("Not now", () => { }) { Icon = MenuIcons.Check, Help = "Everything stays as it is for now." };
-        yield return MenuItem.Heading("New in your plugins");
+        else if (more.Count > 0) yield return new(more.Count == 1 ? "Update" : "Update all", () => FetchPlugins(_escape.Closed), Then.Open) { Icon = MenuIcons.Update, Help = "Downloads the updates, then restarts VibeCast. It reopens automatically." };
+        else yield return new("Restart now", Restart, Then.Leave) { Icon = MenuIcons.Reload, Help = "The updates are downloaded and will be installed. VibeCast reopens automatically." };
+        yield return new("Not now", () => { }) { Icon = MenuIcons.Check, Help = "You can update later." };
+        yield return MenuItem.Heading("What's new in your plugins");
         foreach (var (m, r) in more) yield return Line(m, r.Version, m.Version);
         foreach (var m in Plugins.Waiting.Where(w => more.All(u => u.Plugin.Id != w.Id))) yield return Line(m, m.Version, Plugins.RunsStill(m.Id)!);
 
@@ -881,7 +881,7 @@ public sealed class MainWindow : Window, IShell
         var app = Updates.Ready;
         _escape.Open(null, () => { open = false; if (!off) closed(); }, () => all.Select(u => new MenuItem(u.Plugin.Name, () => { }, Then.Stay)
         {
-            Icon = u.Plugin.Icon ?? MenuIcons.Plugin, Progress = () => Plugins.Fetching is { } f && f.Id == u.Plugin.Id ? f.Share : null, Help = "VibeCast restarts by itself when everything is here. Back stays.",
+            Icon = u.Plugin.Icon ?? MenuIcons.Plugin, Progress = () => Plugins.Fetching is { } f && f.Id == u.Plugin.Id ? f.Share : null, Help = "VibeCast restarts automatically when the downloads finish. Press Back to cancel.",
             Value = () => Plugins.Fetching is { } f && f.Id == u.Plugin.Id ? $"{f.Share:0%}" : done.Contains(u.Plugin.Id) ? "Ready" : u.Release.Version,
         }), "Updating plugins");
         Plugins.Changed += Paint;
@@ -899,9 +899,9 @@ public sealed class MainWindow : Window, IShell
         _escape.Open(null, closed, () =>
         [
             new("Try again", () => FetchPlugins(closed), Then.Open) { Icon = MenuIcons.Reload, Help = string.Join(" ", problems.Select(p => $"{Plugins.NameOf(p.Key)}: {p.Value}")) },
-            .. app ? new MenuItem[] { new("Update VibeCast anyway", RestartNow, Then.Leave) { Icon = MenuIcons.Logo, Help = "The plugins can be updated later." } } : [],
-            new("Not now", () => { }) { Icon = MenuIcons.Check, Help = "Everything stays as it is for now." },
-        ], "Some plugins did not come");
+            .. app ? new MenuItem[] { new("Update VibeCast only", RestartNow, Then.Leave) { Icon = MenuIcons.Logo, Help = "You can update the plugins later." } } : [],
+            new("Not now", () => { }) { Icon = MenuIcons.Check, Help = "You can update later." },
+        ], "Some plugins couldn't be updated");
 
         void Paint()
         {
@@ -972,7 +972,7 @@ public sealed class MainWindow : Window, IShell
         Close();
     }
 
-    private MenuItem ModeItem => new("Full screen", ToggleFullscreen, Then.Stay) { Icon = MenuIcons.Full, On = () => Fullscreen, Help = "F11 on a keyboard does the same." };
+    private MenuItem ModeItem => new("Full screen", ToggleFullscreen, Then.Stay) { Icon = MenuIcons.Full, On = () => Fullscreen, Help = "Keyboard shortcut: F11." };
 
     private void ResumeWeb()
     {
@@ -1325,7 +1325,7 @@ public sealed class MainWindow : Window, IShell
                 Use(found, s.AccessToken!, s.ClientIdentifier);
                 return;
             }
-            Problem("Can't reach your Plex server", $"{servers[0].Name} isn't answering. Check that it is turned on.");
+            Problem("Can't reach your Plex server", $"{servers[0].Name} isn't responding. Check that it is turned on.");
         }
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Unauthorized) { SignOut(); }
         catch (Exception e) when (Errors.IsNetwork(e))
@@ -1365,7 +1365,7 @@ public sealed class MainWindow : Window, IShell
         List<PlexDirectory> libraries;
         try { libraries = await Server.GetLibrariesAsync(); }
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Unauthorized) { SignOut(); return; }
-        catch (Exception e) when (Errors.IsNetwork(e)) { Problem("Can't reach your Plex server", "It stopped answering."); return; }
+        catch (Exception e) when (Errors.IsNetwork(e)) { Problem("Can't reach your Plex server", "It stopped responding."); return; }
 
         _bar.Clear();
         _bar.Add("Search", () => { FocusBar(false); Open(new SearchScreen(this, true)); }, 22).Icon(Launcher.Magnifier);
@@ -1453,7 +1453,7 @@ public sealed class MainWindow : Window, IShell
         foreach (var p in _people)
             yield return new(p.Name, () => ChangeTo(p), Current: p.Uuid == _who?.Uuid)
             {
-                Icon = MenuIcons.Person, Help = p.Uuid == _who?.Uuid ? "Watching now." : p.Protected ? "Asks for their PIN." : "Changes to their own lists and what they were watching.",
+                Icon = MenuIcons.Person, Help = p.Uuid == _who?.Uuid ? "Watching now." : p.Protected ? "PIN required." : "Switch to this profile.",
             };
     }
 
@@ -1462,7 +1462,7 @@ public sealed class MainWindow : Window, IShell
         foreach (var p in PlexPeople("Who's watching?")) yield return p;
         if (_people.Count > 1) yield return MenuItem.Heading("Account");
         yield return new("Settings", _settingsChip!.Activate) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
-        yield return new("Accounts", () => ShowSettings("Accounts")) { Icon = MenuIcons.Person, Help = "The services VibeCast is signed in to, and signing out of each." };
+        yield return new("Accounts", () => ShowSettings("Accounts")) { Icon = MenuIcons.Person, Help = "Manage sign-ins for all services." };
     }
 
     private async void ChangeTo(PlexUser user)
@@ -1470,7 +1470,7 @@ public sealed class MainWindow : Window, IShell
         if (user.Uuid == _who?.Uuid) return;
         FocusBar(false); // The buttons are for the page that opens now.
         if (user.Protected) Open(new PinScreen($"PIN for {user.Name}", pin => Change(user, pin)));
-        else if (await Change(user, null) is { } wrong) Open(new MessageScreen($"{user.Name} can't watch here", wrong, ("Back", Back)));
+        else if (await Change(user, null) is { } wrong) Open(new MessageScreen($"Can't switch to {user.Name}", wrong, ("Back", Back)));
     }
 
     /// <summary>Says what was wrong, or nothing when the other person's pages are opening.</summary>
@@ -1480,13 +1480,13 @@ public sealed class MainWindow : Window, IShell
         if (main is null) return "Sign in to Plex again.";
         try
         {
-            if (await _account.SwitchUserAsync(main, user, pin) is not { } token) return pin is null ? "Plex did not allow it." : "That is not the PIN.";
+            if (await _account.SwitchUserAsync(main, user, pin) is not { } token) return pin is null ? "Plex denied access." : "Incorrect PIN.";
             (Settings.ProtectedHomeToken, Settings.ProtectedToken, Settings.ProtectedServerToken) = (Settings.Protect(main), Settings.Protect(token), null);
             Settings.Save();
             Connect();
             return null;
         }
-        catch (Exception e) when (Errors.IsNetwork(e)) { return "Plex did not answer. Check the internet connection."; }
+        catch (Exception e) when (Errors.IsNetwork(e)) { return "Plex isn't responding. Check the internet connection."; }
     }
 
     private Chip AddTab(string name, Func<Screen> make)
@@ -1614,6 +1614,7 @@ public sealed class MainWindow : Window, IShell
     }
 
     public void ShowMenu(Point? at, Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null) => _escape.Open(at, () => { }, items, title, card);
+    public event Action? MenuClosed { add => _escape.Gone += value; remove => _escape.Gone -= value; }
     public void OpenMenu() => OpenEscape();
     public void ArrangeHome() => _home.Arrange();
 
@@ -1685,7 +1686,7 @@ public sealed class MainWindow : Window, IShell
 
     public string? OpenOffer(string url, string title)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != "https") return "That address can't be opened.";
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != "https") return "Can't open that address.";
         var host = u.Host.ToLowerInvariant();
         // Netflix and YouTube go straight to the film, which then plays.
         if ((host == "netflix.com" || host.EndsWith(".netflix.com")) && System.Text.RegularExpressions.Regex.Match(u.AbsolutePath, @"^/(?:[a-z-]+/)?(?:title|watch)/(\d{1,12})$") is { Success: true } n)
@@ -1714,7 +1715,7 @@ public sealed class MainWindow : Window, IShell
         }
         // A service VibeCast has no page for yet.
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); }
-        catch (System.ComponentModel.Win32Exception) { return "No web browser could open it."; }
+        catch (System.ComponentModel.Win32Exception) { return "Couldn't open a web browser."; }
         return "Opened in your web browser.";
 
         static string Domain(string host) => string.Join('.', host.ToLowerInvariant().Split('.').TakeLast(2));
@@ -2116,9 +2117,9 @@ public sealed class MainWindow : Window, IShell
         _escape.Open(null, () => resume?.Invoke(), () =>
         [
             new("Turn on voice search", () => { Settings.VoiceSearch = true; Settings.Save(); Speech.Fetch(); })
-                { Icon = MenuIcons.Microphone, Help = "Downloads 190 MB once. What you say is then understood on this PC and never sent anywhere. English only." },
+                { Icon = MenuIcons.Microphone, Help = "Downloads 190 MB once. Speech is processed on this PC and never sent anywhere. English only." },
             new("Not now", () => { }) { Icon = MenuIcons.Previous },
-        ], "Search with your voice");
+        ], "Voice search");
     }
 
     // ---- Game controllers ----
@@ -2216,7 +2217,7 @@ public sealed class MainWindow : Window, IShell
     internal bool InGame => !_atHome && !_playback.Active && !_web.Active && _stack.Any(p => p.Busy);
 
     /// <summary>
-    /// Asks which controller it really is. An adapter doesn't say what is paired with it, so somebody has to, once. Closing the question the first time
+    /// Asks which controller it really is. The adapter can't report which controller is paired, so somebody has to, once. Closing the question the first time
     /// leaves it at what it says, and it is not asked again.
     /// </summary>
     internal void AskPad(PadInfo pad, bool first)
@@ -2232,9 +2233,9 @@ public sealed class MainWindow : Window, IShell
         if (first) Say(pad.Own);
         _escape.Open(null, () => { }, () =>
         [
-            .. all.Select(s => new MenuItem(s == PadStyle.Other ? "Another one" : PadPicture.NameOf(s), () => Say(s), Current: PadLooks.Chosen(pad.Kind) && !first && pad.Style == s) { Radio = true }),
-            new("What it says itself", () => Say(null), Current: !PadLooks.Chosen(pad.Kind)) { Radio = true, Value = () => PadPicture.NameOf(pad.Own) },
-        ], "Which controller is it?", new MenuCard("Which controller is it?", first ? "An adapter doesn't say what is paired with it" : pad.Name,
+            .. all.Select(s => new MenuItem(s == PadStyle.Other ? "Other controller" : PadPicture.NameOf(s), () => Say(s), Current: PadLooks.Chosen(pad.Kind) && !first && pad.Style == s) { Radio = true }),
+            new("Detect automatically", () => Say(null), Current: !PadLooks.Chosen(pad.Kind)) { Radio = true, Value = () => PadPicture.NameOf(pad.Own) },
+        ], "Select controller type", new MenuCard("Select controller type", first ? "The adapter can't report which controller is paired" : pad.Name,
             Mark: size => MenuIcons.Draw(MenuIcons.Pad, size, System.Windows.Media.Brushes.White), Fill: Ui.PanelHigh));
     }
 

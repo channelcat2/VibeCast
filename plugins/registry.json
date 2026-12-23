@@ -4,6 +4,17 @@
       "id": "reelhound",
       "versions": [
         {
+          "version": "1.0.1",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-reelhound/releases/download/v1.0.1/reelhound-1.0.1.zip",
+          "sha256": "8d3a8ac05f8091853976c34ce5118c142fcbfe7f21d1bec83dd8eab8a437de5f",
+          "size": 60104,
+          "requires": {},
+          "changes": [
+            "Clearer wording: menus and messages use standard terms"
+          ]
+        },
+        {
           "version": "1.0.0",
           "api": 1,
           "url": "https://github.com/channelcat2/VibeCast-plugin-reelhound/releases/download/v1.0.0/reelhound-1.0.0.zip",
@@ -24,6 +35,17 @@
     {
       "id": "filters",
       "versions": [
+        {
+          "version": "1.2.3",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.2.3/filters-1.2.3.zip",
+          "sha256": "464aaed68474d47719ebd071cfe530eb7176582c85bbf85923770b308dffe4d8",
+          "size": 515601,
+          "requires": {},
+          "changes": [
+            "Clearer wording: filter settings use standard terms such as Mask type, Scanline strength and Saturation"
+          ]
+        },
         {
           "version": "1.2.2",
           "api": 1,
@@ -119,7 +141,7 @@
         }
       ],
       "name": "Video filters",
-      "description": "Changes how films and games look: a picture tube with real phosphors, brighter lights and more depth, ultra detail, cinema colours, smooth redrawn pixels, VHS, film grain and more.",
+      "description": "Changes how films and games look: a picture tube with real phosphors, brighter lights and more depth, ultra detail, cinema colours, smooth pixels, VHS, film grain and more.",
       "repo": "https://github.com/channelcat2/VibeCast-plugin-filters",
       "author": "channelcat2",
       "icon": "M4 5H20V16H4ZM8 20H16M8 5V16M12 5V16M16 5V16"
@@ -127,6 +149,136 @@
     {
       "id": "retro",
       "versions": [
+        {
+          "version": "1.48.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.48.0/retro-1.48.0.zip",
+          "sha256": "2e489c3d935699b00b77f52b8824ea634b9fb851a3701ef4090c5863ebf673a8",
+          "size": 137167368,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The bar at the top of the game room is new: detailed pictures of all consoles, a softly blurred background, and a highlight in the color of the room look"
+          ]
+        },
+        {
+          "version": "1.47.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.47.0/retro-1.47.0.zip",
+          "sha256": "a59928736189d5940450f601b3eebde23ed6602028a650ca947bd1fcf553dfe6",
+          "size": 134570203,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "All 16 consoles in the game room are rebuilt after the real ones, with their true shapes, colours, buttons and sockets",
+            "Their controllers, games and cables are new too, down to the grips, triggers and sticks"
+          ]
+        },
+        {
+          "version": "1.46.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.46.2/retro-1.46.2.zip",
+          "sha256": "43329b4b4ef5511d6254b0cf6c369912ee8402a8a7dc71a140a771acdf5ea164",
+          "size": 134555961,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Dreamcast games keep their pace: in scenes that draw fewer pictures, the game and its music no longer race and stall, as in Sonic Adventure 2 and Crazy Taxi 2"
+          ]
+        },
+        {
+          "version": "1.46.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.46.1/retro-1.46.1.zip",
+          "sha256": "9151457f464f8241b340165d7ca9445bc2454577c48f5c74400624db118d42a1",
+          "size": 134647152,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Pages of a manual are shown whole again, also on a display with scaling, where they were zoomed in",
+            "Look at the box is at the bottom right of the game room, beside Play, List and More",
+            "The RT and R2 buttons are drawn whole"
+          ]
+        },
+        {
+          "version": "1.46.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.46.0/retro-1.46.0.zip",
+          "sha256": "e4e7510c18046ef37a4e0592e213472db53434ed36df3b39d57d76093d3943ad",
+          "size": 134645743,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Sound filter, sound mode and, for DOS, the sound card are in one Sound menu, in a game and before it",
+            "Settings: one line sets the sound for all games",
+            "Reset to defaults replaces Everything as it was made in the settings of a game"
+          ]
+        },
+        {
+          "version": "1.45.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.45.1/retro-1.45.1.zip",
+          "sha256": "dd9235a793f03bdca1c45cae1573b953bb19e3418ed4957a73579cc8f613000b",
+          "size": 134645297,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "DOS games: choose the sound card in the menu of a game, before or while you play. There are nine, from the Sound Blaster 16 to the PC speaker, and those that the game offers are marked.",
+            "The Sound Canvas plays music with the instruments that Windows has.",
+            "With Tandy chosen, SimCity finds the sound card that it looks for.",
+            "Set up its sound starts the setup program that came with a game."
+          ]
+        },
+        {
+          "version": "1.45.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.45.0/retro-1.45.0.zip",
+          "sha256": "30e4883d83df36afea5882512f50b903b04ff77131bdd45f84cc1be1a1480fcd",
+          "size": 134625050,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Netplay: whoever does not have the game gets it from the VibeCast server if it is there, whatever its size, and otherwise from the host",
+            "Netplay: when the server can not deliver the game, the copy of the host steps in by itself"
+          ]
+        },
+        {
+          "version": "1.44.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.2/retro-1.44.2.zip",
+          "sha256": "01ddd1aacc05b22b46df0734cbcd3abc76cd6986c4124e39766038fb71149ec0",
+          "size": 134624201,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "GameCube games run without stutter: the emulator was built without its speed optimization, and is now up to three times as fast",
+            "Beetle Adventure Racing runs at an even pace, and the logo of 1080 Snowboarding has no lines through it",
+            "Nintendo 64 games no longer hesitate the first time something new is seen, and the sound no longer clicks when a game is late for a moment"
+          ]
+        },
+        {
+          "version": "1.44.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.1/retro-1.44.1.zip",
+          "sha256": "c51a379a75d7e913d8ed72adeb2086b5ffe0391f4f05fae1230665a23238c836",
+          "size": 138884595,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Boxes that didn't arrive are asked for again, instead of staying blank until VibeCast is restarted.",
+            "Real boxes for about 50 prototypes and rare games, and for PlayStation games in .chd files.",
+            "All boxes are fetched ahead while the game room is open."
+          ]
+        },
         {
           "version": "1.44.0",
           "api": 13,
@@ -1131,6 +1283,17 @@
       "id": "xbox",
       "versions": [
         {
+          "version": "1.3.1",
+          "api": 15,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.3.1/xbox-1.3.1.zip",
+          "sha256": "b55e4da88d8697d8d73a3392a122ab85f7ef018f1297d843d4f3675696f68fba",
+          "size": 163546,
+          "requires": {},
+          "changes": [
+            "Clearer wording: menus and messages use standard terms"
+          ]
+        },
+        {
           "version": "1.3.0",
           "api": 15,
           "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.3.0/xbox-1.3.0.zip",
@@ -1222,6 +1385,17 @@
     {
       "id": "steam",
       "versions": [
+        {
+          "version": "1.2.1",
+          "api": 15,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-steam/releases/download/v1.2.1/steam-1.2.1.zip",
+          "sha256": "783e084942ac0534938466e1422c36fbe667bdeb12cf2ac5a05274fe549503e0",
+          "size": 194853,
+          "requires": {},
+          "changes": [
+            "Clearer wording: menus and messages use standard terms"
+          ]
+        },
         {
           "version": "1.2.0",
           "api": 15,

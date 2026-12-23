@@ -74,7 +74,7 @@ public sealed class PluginTests : IDisposable
         var list = new PluginRegistry([Entry("aa", Release("aa", "1.0.0", 1, ("bb", "1.0.0"))), Entry("bb", Release("bb", "1.0.0", 1, ("aa", "1.0.0"))), Entry("new", Release("new", "1.0.0", 2)),
             Entry("lost", Release("lost", "1.0.0", 1, ("nowhere", "1.0.0"))), Entry("greedy", Release("greedy", "1.0.0", 1, ("bb", "2.0.0")))]);
         string? Why(string id) => Plugins.Plan(list, new Dictionary<string, string>(), id, 1, 1).Problem;
-        Assert.Contains("circle", Why("aa"));
+        Assert.Contains("require each other", Why("aa"));
         Assert.Contains("newer version of VibeCast", Why("new"));
         Assert.Contains("nowhere", Why("lost"));
         Assert.Contains("only 1.0.0", Why("greedy"));

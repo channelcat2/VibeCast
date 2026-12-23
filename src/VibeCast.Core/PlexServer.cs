@@ -10,7 +10,7 @@ public sealed record LibraryView(string Sort = "titleSort", bool Unwatched = fal
 {
     public static readonly (string Key, string Name)[] Sorts =
     [
-        ("titleSort", "A to Z"), ("addedAt:desc", "Newest here"), ("originallyAvailableAt:desc", "Newest release"), ("audienceRating:desc", "Best rated"), ("lastViewedAt:desc", "Last watched"),
+        ("titleSort", "A to Z"), ("addedAt:desc", "Recently added"), ("originallyAvailableAt:desc", "Release date"), ("audienceRating:desc", "Highest rated"), ("lastViewedAt:desc", "Recently watched"),
     ];
     public string SortName => Sorts.FirstOrDefault(s => s.Key == Sort).Name ?? Sorts[0].Name;
 

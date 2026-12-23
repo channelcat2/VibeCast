@@ -77,7 +77,7 @@ public sealed partial class Launcher
             if (_cards.Count > 1)
             {
                 yield return new("Move", () => { if (_cards.Contains(card)) PickUp(card, at is not null); }) { Icon = Arrows };
-                yield return new("Hide", () => { ShowApp(card, false); Tell($"{card.Look.Name} is hidden. Arrange the home page, in the menu, brings it back."); }) { Icon = Hidden };
+                yield return new("Hide", () => { ShowApp(card, false); Tell($"{card.Look.Name} is hidden. To show it again, choose Edit home page in the menu."); }) { Icon = Hidden };
             }
             foreach (var item in MoreItems) yield return item;
         }
@@ -91,8 +91,8 @@ public sealed partial class Launcher
 
         IEnumerable<MenuItem> Items()
         {
-            if (_rowTitles.Count > 1) yield return new("Move this row", () => PickUp(row, pointer)) { Icon = Arrows };
-            yield return new("Hide this row", () => { ShowRow(row, false); Tell($"“{row}” is hidden. Arrange the home page, in the menu, brings it back."); }) { Icon = Hidden };
+            if (_rowTitles.Count > 1) yield return new("Move row", () => PickUp(row, pointer)) { Icon = Arrows };
+            yield return new("Hide row", () => { ShowRow(row, false); Tell($"“{row}” is hidden. To show it again, choose Edit home page in the menu."); }) { Icon = Hidden };
             foreach (var item in MoreItems) yield return item;
         }
     }
@@ -102,7 +102,7 @@ public sealed partial class Launcher
 
     private IEnumerable<MenuItem> MoreItems =>
     [
-        new("Arrange the home page", Arrange, Then.Open) { Icon = MenuIcons.Rows },
+        new("Edit home page", Arrange, Then.Open) { Icon = MenuIcons.Rows },
         new("VibeCast menu", _shell.OpenMenu, Then.Open) { Icon = MenuIcons.Logo },
     ];
 
@@ -112,11 +112,11 @@ public sealed partial class Launcher
     public void Arrange()
     {
         PutDown();
-        _shell.ShowMenu(null, Items, "Arrange the home page");
+        _shell.ShowMenu(null, Items, "Edit home page");
 
         IEnumerable<MenuItem> Items()
         {
-            const string help = "Left and Right move it up and down. OK shows or hides it.";
+            const string help = "Left and Right change its position. OK shows or hides it.";
             yield return MenuItem.Heading("Apps");
             foreach (var c in Ordered)
                 yield return new(c.Look.Name, () => ShowApp(c, !_cards.Contains(c)), Then.Stay)
@@ -134,8 +134,8 @@ public sealed partial class Launcher
                         Shift = by => { if (!MoveRow(r, AllRows, by)) return false; if (_board is { } b) ShowRows(b); return true; },
                     };
             }
-            yield return MenuItem.Heading("Start over");
-            yield return new("Put everything back", () => { }) { Icon = MenuIcons.Restart, Help = "The usual order, with nothing hidden.", Sub = () => [new("Yes, put everything back", Reset, Then.Open) { Icon = MenuIcons.Check, Help = "Your own order is gone then." }] };
+            yield return MenuItem.Heading("Reset");
+            yield return new("Reset to defaults", () => { }) { Icon = MenuIcons.Restart, Help = "Restores the default order and shows all apps and rows.", Sub = () => [new("Reset home page", Reset, Then.Open) { Icon = MenuIcons.Check, Help = "This can't be undone." }] };
         }
     }
 
@@ -321,9 +321,9 @@ public sealed partial class Launcher
     {
         var card = _held is not null;
         if (PadInHand.Style is { } style)
-            Show(PadGlyph.Row(style, 34, (card ? [PadButton.Left, PadButton.Right] : [PadButton.Up, PadButton.Down], "Move"), ([PadButton.South], "Put it here"), ([PadButton.East], "Back to where it was")));
+            Show(PadGlyph.Row(style, 34, (card ? [PadButton.Left, PadButton.Right] : [PadButton.Up, PadButton.Down], "Move"), ([PadButton.South], "Done"), ([PadButton.East], "Cancel")));
         else
-            Show(Ui.Label(_dragging ? "Let go to put it here" : _follows ? card ? "A click puts it here" : "The wheel moves it, and a click puts it here" : (card ? "Left and Right" : "Up and Down") + InHand.Say(" move it.   OK puts it here.   Back returns it to where it was."), 23));
+            Show(Ui.Label(_dragging ? "Release to drop" : _follows ? card ? "Click to drop" : "Scroll to move, click to drop" : (card ? "Left and Right" : "Up and Down") + InHand.Say(" to move.   OK to confirm or Back to cancel."), 23));
     }
 
     private void Tell(string? text)

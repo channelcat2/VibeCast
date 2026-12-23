@@ -56,7 +56,7 @@ public sealed class OnScreenKeyboard
     }
 
     private string _label = "";
-    private void Title() => _title.Text = _label.Length > 0 ? _label : InHand.Say("Type with the arrows and OK", clicks: false);
+    private void Title() => _title.Text = _label.Length > 0 ? _label : InHand.Say("Use the arrows and OK to type", clicks: false);
 
     private void Build()
     {

@@ -108,9 +108,9 @@ internal sealed class PluginWelcome : Grid
 
     private static readonly Dictionary<string, About> Known = new()
     {
-        ["steam"] = new("Play your Steam games from the couch, and install more.", "It's on the home page now, after the other apps.", 0x0B1A33, 0x2A78B8, 0x3FB6E0, 1, HasSteam, "Steam is on this PC"),
-        ["xbox"] = new("Your PC games from the Xbox app, and all of Game Pass.", "It's on the home page now, after the other apps.", 0x0B3D0B, 0x2E9E2E, 0x9BE09B, 2, HasXboxGames, "Xbox games are on this PC"),
-        ["filters"] = new("Watch films as on an old television, in cinema colours and more.", "Choose Filter in the menu while a film plays.", 0x3A0F3F, 0xC23A78, 0xF2A03D, 3, () => true, "Good with every film"),
+        ["steam"] = new("Play your Steam games from the couch, and install more.", "Added to your home page.", 0x0B1A33, 0x2A78B8, 0x3FB6E0, 1, HasSteam, "Steam is on this PC"),
+        ["xbox"] = new("Your PC games from the Xbox app, and all of Game Pass.", "Added to your home page.", 0x0B3D0B, 0x2E9E2E, 0x9BE09B, 2, HasXboxGames, "Xbox games are on this PC"),
+        ["filters"] = new("Visual effects for films, such as a CRT television or cinema colours.", "Choose Filter in the menu while a film plays.", 0x3A0F3F, 0xC23A78, 0xF2A03D, 3, () => true, "Good with every film"),
         ["retro"] = new("Your own classic games, in a game room with the real consoles.", "Open it on the home page and choose the folder with your games.", 0x2B1B5A, 0x7E62C9, 0xB9A7EE, 4),
         ["reelhound"] = new("Downloads into Plex, for those who run the Reelhound bot.", "Connect it in Settings > Plugins.", 0x052C3A, 0x12A596, 0x2C6BE0, 100),
     };
@@ -255,32 +255,32 @@ internal sealed class PluginWelcome : Grid
         switch (stage)
         {
             case Stage.Looking:
-                Say("Welcome to VibeCast", "One moment, looking for what it can do for you.", first);
+                Say("Welcome to VibeCast", "Looking for plugins that suit this PC…", first);
                 Chips([("Not now", () => Leave())]);
                 Go(true, false);
                 break;
             case Stage.Failed:
-                Say("Welcome to VibeCast", $"{_all.ListProblem} Plugins can be added any time in Settings > Plugins.", first);
-                Chips([("Go to the home page", () => Leave()), ("Try again", () => { Show(Stage.Looking); _ = _all.Refresh(); })]);
+                Say("Welcome to VibeCast", $"{_all.ListProblem} You can add plugins any time in Settings > Plugins.", first);
+                Chips([("Go to home page", () => Leave()), ("Try again", () => { Show(Stage.Looking); _ = _all.Refresh(); })]);
                 Go(true, false);
                 break;
             case Stage.Choosing:
-                Say("Welcome to VibeCast", "Make it yours: pick what you'd like to have. You can change it any time in Settings > Plugins.", first);
+                Say("Welcome to VibeCast", "Choose the plugins you want. You can change this any time in Settings > Plugins.", first);
                 _index = 0;
                 Place(0);
                 Offer();
                 Go(false, false);
                 break;
             case Stage.Fetching:
-                Say("Getting everything ready", "You can go on already. The rest arrives by itself.", first);
-                Chips([("Go to the home page", () => Leave())]);
+                Say("Installing plugins", "You can start now. The installation continues in the background.", first);
+                Chips([("Go to home page", () => Leave())]);
                 Place(620);
                 Go(true, false);
                 break;
             case Stage.Done:
                 var bad = _problems.Count;
-                Say(bad == 0 ? "You're all set" : bad == Shown.Count ? "That didn't work" : "Almost everything is here", bad == 0 ? "Have fun." : _problems.Values.First() + " You can also add " + (bad == 1 ? "it" : "them") + " later in Settings > Plugins.", first);
-                Chips(bad == 0 ? [("Start", () => Leave())] : [("Try again", () => Fetch()), ("Go to the home page", () => Leave())]);
+                Say(bad == 0 ? "You're all set" : bad == Shown.Count ? "Couldn't install plugins" : "Some plugins couldn't be installed", bad == 0 ? "Have fun." : _problems.Values.First() + " You can also add " + (bad == 1 ? "it" : "them") + " later in Settings > Plugins.", first);
+                Chips(bad == 0 ? [("Start", () => Leave())] : [("Try again", () => Fetch()), ("Go to home page", () => Leave())]);
                 Go(true, false);
                 if (bad == 0) { Sounds.Play(Cue.Open); foreach (var (p, i) in Shown.Select((p, i) => (p, i))) p.Cheer(120 * i); }
                 break;
@@ -301,7 +301,7 @@ internal sealed class PluginWelcome : Grid
 
     private void SayHint()
     {
-        var text = _stage != Stage.Choosing ? "" : InHand.Say("Press OK to pick a plugin or leave it out.");
+        var text = _stage != Stage.Choosing ? "" : InHand.Say("Press OK to select or clear a plugin.");
         if (_hint.Text == text) return;
         _hint.Text = text;
         Ui.Move(_hint, OpacityProperty, 1, 420, 500, from: 0);
@@ -327,8 +327,8 @@ internal sealed class PluginWelcome : Grid
     private void Offer()
     {
         var chosen = _picks.Where(p => p.Wanted).ToList();
-        Chips(chosen.Count == 0 ? [("Go on without plugins", () => Leave())]
-            : [(chosen.Count == 1 ? $"Add {chosen[0].Title}" : $"Add these {chosen.Count} plugins", () => Fetch()), ("Not now", () => Leave())]);
+        Chips(chosen.Count == 0 ? [("Continue without plugins", () => Leave())]
+            : [(chosen.Count == 1 ? $"Add {chosen[0].Title}" : $"Add {chosen.Count} plugins", () => Fetch()), ("Not now", () => Leave())]);
     }
 
     private void Toggle(Pick pick)
@@ -366,7 +366,7 @@ internal sealed class PluginWelcome : Grid
             await Task.Delay(450); // Long enough to see that it is done.
         }
         if (IsOpen) { await Task.Delay(500); if (IsOpen) Show(Stage.Done); }
-        else if (_problems.Count > 0) _tell(_problems.Count == 1 ? $"{_all.NameOf(_problems.Keys.First())} was not added" : "Some plugins were not added", "Try again in Settings > Plugins.");
+        else if (_problems.Count > 0) _tell(_problems.Count == 1 ? $"{_all.NameOf(_problems.Keys.First())} couldn't be added" : "Some plugins couldn't be added", "Try again in Settings > Plugins.");
     }
 
     /// <summary>How far each one is.</summary>
@@ -640,7 +640,7 @@ internal sealed class PluginWelcome : Grid
 
         private void Paint(bool moving)
         {
-            Tell(Chosen ? Suits ? _about.Why : $"Picked  ·  {Megabytes}" : Along is { } by ? $"Comes along with {by}" : Suits ? _about.Why : Megabytes, Wanted ? Ui.Accent : Ui.Dim);
+            Tell(Chosen ? Suits ? _about.Why : $"Selected  ·  {Megabytes}" : Along is { } by ? $"Required by {by}" : Suits ? _about.Why : Megabytes, Wanted ? Ui.Accent : Ui.Dim);
             Ui.Move(_dim, OpacityProperty, On || Wanted ? 0 : 0.35, 240);
             if (_ticked == Wanted) return;
             _ticked = Wanted;
@@ -719,7 +719,7 @@ internal sealed class PluginWelcome : Grid
         public void Progress(double share)
         {
             if (_done || _failed) return;
-            Tell(share >= 0.995 ? "Putting it in" : share > 0 ? $"Fetching  ·  {share:0%}" : "Fetching", Ui.Text);
+            Tell(share >= 0.995 ? "Installing" : share > 0 ? $"Downloading  ·  {share:0%}" : "Downloading", Ui.Text);
             _share.Opacity = share > 0 ? 1 : 0;
             Ui.Move(_share, Shape.StrokeDashOffsetProperty, Around * (1 - Math.Clamp(share, 0, 1)), 350);
         }
@@ -750,7 +750,7 @@ internal sealed class PluginWelcome : Grid
             _failed = true;
             _share.Opacity = 0;
             Ui.Move(_wait, OpacityProperty, 0, 240);
-            Tell("Not added", Ui.Danger);
+            Tell("Not installed", Ui.Danger);
         }
 
         /// <summary>All are here. This one says what comes next.</summary>

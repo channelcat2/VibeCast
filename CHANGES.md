@@ -4,6 +4,9 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 
+## 0.1.122
+- Clearer wording everywhere: menus, settings and messages use standard terms, such as Reset to defaults, Cancel and Sort by
+
 ## 0.1.121
 - Steam and Xbox games: the Xbox or PS button opens VibeCast's menu over the game, instead of the Game Bar or Steam
 - Steam and Xbox games: the screen fades softly between VibeCast and the game

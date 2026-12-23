@@ -15,7 +15,7 @@ Your games are there right away. VibeCast never asks for your Steam password: it
 The first rows show what you played last, what you played the most and games that work well with a controller. All games follow from A to Z. Those that aren't installed are darker.
 
 - The button at the top shows only some of them, such as the installed ones.
-- **Search** finds a game while you type. **Go to a letter** jumps, and so do page up and down.
+- **Search** finds a game while you type. **Jump to letter** jumps, and so do page up and down.
 - OK opens the page of a game, with its description, pictures, time played and achievements. Play on a remote starts it right away.
 
 ## Playing
@@ -34,7 +34,7 @@ A game that says **Controller** can be played entirely with one. With the others
 
 ## Installing
 
-**Install** asks which drive to use and shows the free space. The game and its cover then show how far the download is. If Steam wants to ask you something, its own window comes up, and VibeCast returns afterwards. **Go on with the download** continues one that is paused.
+**Install** asks which drive to use and shows the free space. The game and its cover then show how far the download is. If Steam wants to ask you something, its own window comes up, and VibeCast returns afterwards. **Resume download** continues one that is paused.
 
 **Uninstall** is on the same page, and asks first.
 

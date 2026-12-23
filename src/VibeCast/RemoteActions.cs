@@ -15,8 +15,8 @@ public sealed class RemoteActions
     [
         (ButtonAction.YouTube, "Open YouTube"), (ButtonAction.Netflix, "Open Netflix"), (ButtonAction.Plex, "Open Plex"), (ButtonAction.Crunchyroll, "Open Crunchyroll"), (ButtonAction.Twitch, "Open Twitch"),
         (ButtonAction.Disney, "Open Disney+"), (ButtonAction.Hulu, "Open Hulu"), (ButtonAction.Max, "Open HBO Max"), (ButtonAction.Prime, "Open Prime Video"), (ButtonAction.AppleTv, "Open Apple TV"),
-        (ButtonAction.Home, "VibeCast home"), (ButtonAction.Apps, "Menu with all apps"), (ButtonAction.PlayPause, "Play or pause"), (ButtonAction.Party, "The party"),
-        (ButtonAction.ScreenOff, "Screen off"), (ButtonAction.Sleep, "PC to sleep"), (ButtonAction.Exit, "Exit VibeCast"), (ButtonAction.Nothing, "Nothing"),
+        (ButtonAction.Home, "VibeCast home"), (ButtonAction.Apps, "Open menu"), (ButtonAction.PlayPause, "Play or pause"), (ButtonAction.Party, "Party"),
+        (ButtonAction.ScreenOff, "Turn off screen"), (ButtonAction.Sleep, "Put PC to sleep"), (ButtonAction.Exit, "Exit VibeCast"), (ButtonAction.Nothing, "Do nothing"),
     ];
     private const int HoldMs = 550, RepeatAfterMs = 400, LongestHoldMs = 20000, LongestLouderMs = 4000;
 

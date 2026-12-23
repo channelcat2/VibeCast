@@ -248,14 +248,14 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     try {
       const { video: v, season, episode: e } = await now();
       openPanel(v.title, [e && [season.longName || season.title, numbered(e)].filter(n => n && n !== v.title).join(' · '), e?.synopsis || v.synopsis, [e?.year || v.year, v.rating].filter(Boolean).join(' · ')].filter(Boolean).join('\n\n'));
-    } catch (x) { console.warn('VibeCast', x); openPanel('About', 'This did not load.'); }
+    } catch (x) { console.warn('VibeCast', x); openPanel('About', 'Couldn't load this.'); }
   }
   async function episodes({ openPanel }) {
     openPanel('Episodes', 'Loading…');
     try {
       const { season, episode: e } = await now();
       openPanel(season?.longName || season?.title || 'Episodes', season ? season.episodes.map(o => ({ title: o.title, about: numbered(o) === o.title ? '' : `Episode ${o.seq}`, on: o === e, run: () => location.assign('/watch/' + (o.episodeId || o.id)) })) : 'This is a film, so it has no episodes.');
-    } catch (x) { console.warn('VibeCast', x); openPanel('Episodes', 'This did not load.'); }
+    } catch (x) { console.warn('VibeCast', x); openPanel('Episodes', 'Couldn't load this.'); }
   }
 
   // ---- What Netflix really sends ----
@@ -381,7 +381,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       if (screen === 'series') {
         const seasons = seasonsOf(arg.id);
         seasons.catch(() => {});
-        add('Watch', () => ({ items: [{ id: 'go', title: arg.begun ? 'Continue' : 'Play', about: arg.begun ? 'Where you stopped' : 'From the start', image: arg.wide, wide: arg.wide, url: '/watch/' + arg.id }] }));
+        add('Watch', () => ({ items: [{ id: 'go', title: arg.begun ? 'Continue' : 'Play', about: arg.begun ? 'Resume where you left off' : 'Play from the beginning', image: arg.wide, wide: arg.wide, url: '/watch/' + arg.id }] }));
         for (let i = 0; i < 40; i++) add(`#${i + 1}`, async () => { const s = (await seasons)[i]; return s ? { name: s.title, items: (await episodesOf(s.videoId)).map(episode) } : { items: [] }; });
       }
     },

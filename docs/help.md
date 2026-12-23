@@ -27,7 +27,7 @@ Windows drops them with some Bluetooth adapters. Turn on [Make every button work
 
 ## A streaming service looks wrong
 
-Open its ordinary website: in the menu (F10), choose the settings of the service and turn **Simple screen** off. It is also under **Settings > Apps**. Services change their pages, so an update may already fix it.
+Open its ordinary website: in the menu (F10), choose the settings of the service and turn **TV layout** off. It is also under **Settings > Apps**. Services change their pages, so an update may already fix it.
 
 ## VibeCast stopped by itself
 

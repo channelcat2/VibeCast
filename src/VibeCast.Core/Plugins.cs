@@ -120,10 +120,10 @@ public static partial class Plugins
         {
             if (done.Contains(id)) return null;
             if (least is not null && installed.TryGetValue(id, out var has) && Suits(has, least)) return null;
-            if (!open.Add(id)) return "These plugins need each other in a circle, so none can be first.";
-            if (registry.Plugins.FirstOrDefault(p => p.Id == id) is not { } entry) return $"It needs the plugin \"{id}\", which is not in the list.";
-            if (entry.Newest(oldestApi, api) is not { } release) return $"{entry.Name} needs a newer version of VibeCast.";
-            if (least is not null && !Suits(release.Version, least)) return $"It needs {entry.Name} {least}, and only {release.Version} can be had.";
+            if (!open.Add(id)) return "These plugins require each other and can't be installed.";
+            if (registry.Plugins.FirstOrDefault(p => p.Id == id) is not { } entry) return $"It requires the plugin \"{id}\", which isn't available.";
+            if (entry.Newest(oldestApi, api) is not { } release) return $"{entry.Name} requires a newer version of VibeCast.";
+            if (least is not null && !Suits(release.Version, least)) return $"It requires {entry.Name} {least}, but only {release.Version} is available.";
             foreach (var (other, version) in release.Requires) if (Add(other, version) is { } problem) return problem;
             open.Remove(id);
             done.Add(id);
@@ -143,14 +143,14 @@ public static partial class Plugins
         {
             if (order.Contains(m)) return true;
             if (problems.ContainsKey(m.Id)) return false;
-            if (m.Api > api) return Fail("It needs a newer version of VibeCast.");
-            if (m.Api < oldestApi) return Fail("It was made for an older version of VibeCast, and needs an update.");
-            if (!open.Add(m.Id)) return Fail("It needs itself, by way of another plugin.");
+            if (m.Api > api) return Fail("It requires a newer version of VibeCast.");
+            if (m.Api < oldestApi) return Fail("It was made for an older version of VibeCast and needs an update.");
+            if (!open.Add(m.Id)) return Fail("It requires itself through another plugin.");
             foreach (var (id, least) in m.Requires)
             {
-                if (all.FirstOrDefault(o => o.Id == id) is not { } other) return Fail($"It needs the plugin \"{id}\", which is off or missing.");
-                if (!Suits(other.Version, least)) return Fail($"It needs {other.Name} {least}, and {other.Version} is here.");
-                if (!Visit(other)) return Fail($"It needs {other.Name}, which did not start.");
+                if (all.FirstOrDefault(o => o.Id == id) is not { } other) return Fail($"It requires the plugin \"{id}\", which is turned off or missing.");
+                if (!Suits(other.Version, least)) return Fail($"It requires {other.Name} {least}, but {other.Version} is installed.");
+                if (!Visit(other)) return Fail($"It requires {other.Name}, which couldn't start.");
             }
             order.Add(m);
             return true;
@@ -289,15 +289,15 @@ public sealed class PluginStore
     {
         package.Position = 0;
         if (package.Length != release.Size || !Convert.ToHexString(SHA256.HashData(package)).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("The download is not the file that VibeCast's list of plugins names, so it was thrown away.");
+            throw new InvalidDataException("The download couldn't be verified, so it was deleted.");
         package.Position = 0;
         var to = FolderOf(plugin.Id, release.Version);
         var tmp = Path.Combine(_folder, plugin.Id, "~" + Guid.NewGuid().ToString("N"));
         try
         {
             Unpack(package, tmp);
-            if (ReadFolder(tmp) is not { } m || m.Id != plugin.Id || m.Version != release.Version || m.Api != release.Api) throw new InvalidDataException("The plugin's files do not fit its entry in the list.");
-            if (!m.Requires.OrderBy(r => r.Key).SequenceEqual(release.Requires.OrderBy(r => r.Key))) throw new InvalidDataException("The plugin needs other plugins than the list says.");
+            if (ReadFolder(tmp) is not { } m || m.Id != plugin.Id || m.Version != release.Version || m.Api != release.Api) throw new InvalidDataException("The plugin's files don't match its entry in the list.");
+            if (!m.Requires.OrderBy(r => r.Key).SequenceEqual(release.Requires.OrderBy(r => r.Key))) throw new InvalidDataException("The plugin's requirements don't match its entry in the list.");
             if (Directory.Exists(to)) Delete(to);
             // Still there when it is in use: removed and added again without a restart. Then it has to be the very same.
             if (!Directory.Exists(to)) Directory.Move(tmp, to);

@@ -440,6 +440,9 @@ public sealed class PopupMenu
         if (!_over) _dimmer.Place(_overlay);
     }
 
+    /// <summary>It was closed, whatever opened it.</summary>
+    public event Action? Gone;
+
     public void Close()
     {
         if (!IsOpen) return;
@@ -449,6 +452,7 @@ public sealed class PopupMenu
         var closed = _closed;
         _closed = null;
         closed?.Invoke();
+        Gone?.Invoke();
     }
 
     private async void Leave()
@@ -614,7 +618,7 @@ public sealed class PopupMenu
             }
             var full = _tiles.Count * (_tile + Gap) - Gap;
             Ui.Animate(_slide, TranslateTransform.XProperty, -Math.Clamp(_index * (_tile + Gap) - (_wide - _tile) / 2, 0, Math.Max(0, full - _wide)), 220);
-            _name.Text = !_active ? "Open another app" : _all[_index].Current ? $"{_all[_index].Name}, open now" : _all[_index].Name;
+            _name.Text = !_active ? "Switch app" : _all[_index].Current ? $"{_all[_index].Name}, open now" : _all[_index].Name;
             _name.Foreground = _active ? Ui.Text : Ui.Dim;
         }
 

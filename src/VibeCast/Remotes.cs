@@ -222,7 +222,7 @@ public sealed partial class Remotes
             scanner.Start();
             return null;
         }
-        catch (Exception e) when (Expected(e)) { _scanner = null; return "Bluetooth did not answer. " + e.Message; }
+        catch (Exception e) when (Expected(e)) { _scanner = null; return "Bluetooth isn't responding. " + e.Message; }
     }
 
     public void StopScan()
@@ -236,12 +236,12 @@ public sealed partial class Remotes
     /// <summary>Pairs a remote with this PC. Says what went wrong, or nothing.</summary>
     public async Task<string?> Pair(NearbyRemote found)
     {
-        const string again = "Hold Back and Home again until its light blinks, then try once more.";
+        const string again = "Hold Back and Home again until its light blinks, then try again.";
         StopScan();
         try
         {
             using var device = await BluetoothLEDevice.FromBluetoothAddressAsync(found.Address, found.Kind);
-            if (device is null) return "The remote went away. " + again;
+            if (device is null) return "The connection to the remote was lost. " + again;
             var pairing = device.DeviceInformation.Pairing;
             if (pairing.IsPaired) return null;
             pairing.Custom.PairingRequested += (_, e) => { if (e.PairingKind == DevicePairingKinds.ConfirmOnly) e.Accept(); };
@@ -249,11 +249,11 @@ public sealed partial class Remotes
             return result.Status switch
             {
                 DevicePairingResultStatus.Paired or DevicePairingResultStatus.AlreadyPaired => null,
-                DevicePairingResultStatus.AccessDenied or DevicePairingResultStatus.RejectedByHandler => "Windows did not allow it. Try pairing it in Windows: Settings, Bluetooth & devices, Add device.",
-                _ => "The remote did not accept. " + again,
+                DevicePairingResultStatus.AccessDenied or DevicePairingResultStatus.RejectedByHandler => "Windows blocked the connection. Try pairing it in Windows: Settings, Bluetooth & devices, Add device.",
+                _ => "The remote refused the connection. " + again,
             };
         }
-        catch (Exception e) when (Expected(e)) { return $"It did not work. {e.Message} {again}"; }
+        catch (Exception e) when (Expected(e)) { return $"Couldn't connect. {e.Message} {again}"; }
     }
 
     /// <summary>Removes the pairing from Windows.</summary>

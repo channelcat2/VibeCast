@@ -170,6 +170,10 @@ public sealed class Settings
         {
             var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new();
             s.Existed = true;
+            // Rows are kept by their title. These were renamed, and keep the place somebody gave them.
+            foreach (var rows in new[] { s.RowOrder, s.HiddenRows })
+                for (var i = 0; i < rows.Count; i++)
+                    if (rows[i] == "More like what you watch") rows[i] = "Recommended for you";
             return s;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }

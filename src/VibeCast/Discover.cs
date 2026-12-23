@@ -71,7 +71,7 @@ public sealed class DiscoverFeed
             var rows = new List<(string Title, List<PlexItem> Items)>();
             if (_downloading.Count > 0) rows.Add(("Downloading", _downloading));
             if (_finished.Count > 0) rows.Add(("Recently downloaded", _finished));
-            if (_recommended.Count > 0) rows.Add(("More like what you watch", _recommended));
+            if (_recommended.Count > 0) rows.Add(("Recommended for you", _recommended));
             rows.AddRange(_rows);
             if (_shell.Downloads is null && rows.Count > 0 && _shell.Plugins.Downloads is { } source) rows.Add(("Downloads", [Discover.ConnectTile(source)]));
             return rows;
@@ -211,7 +211,7 @@ public sealed class FoundScreen : Screen
     private readonly TextBlock _scores = Ui.Label("", 24, Ui.Accent, true, Words).Margin(0, 14, 0, 0), _people = Ui.Label("", 21, Ui.Dim, maxWidth: Words).Margin(0, 14, 0, 0);
     private readonly TextBlock _summary = Ui.Label("", 23, maxWidth: Words).Margin(0, 16, 0, 0), _state = Ui.Label("", 25, Ui.Accent, true, Words).Margin(0, 26, 0, 0);
     private readonly TextBlock _note = Ui.Label("", 21, Ui.Dim, maxWidth: Words).Margin(0, 14, 0, 0), _whereNote = Ui.Label("", 21, Ui.Dim, maxWidth: Words).Margin(0, 6, 0, 12);
-    private readonly TextBlock _whereHead = Heading("Where to watch"), _criticsHead = Heading("What critics say"), _talkHead = Heading("Talked about on Reddit");
+    private readonly TextBlock _whereHead = Heading("Where to watch"), _criticsHead = Heading("Critic reviews"), _talkHead = Heading("Reddit discussions");
     private readonly StackPanel _critics = new(), _talk = new();
     private readonly Rectangle _done = new() { Fill = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Left, RadiusX = 4, RadiusY = 4 };
     private readonly Grid _bar;
@@ -372,8 +372,8 @@ public sealed class FoundScreen : Screen
         foreach (var p in platforms) Offer(p.Service == "Plex" && p.Costs ? "Plex Store" : p.Service, p.Detail, () => Open(p.Url));
         _where.Focus(index);
         var country = new System.Globalization.RegionInfo(_shell.Catalog.Country).EnglishName;
-        _whereNote.Text = _catalog is null ? "" : platforms.Count == 0 ? $"It isn't on any service in {country} right now."
-            : platforms.Any(p => p.Costs) ? $"Prices are for {country}, from JustWatch. Something you bought already may still show a price." : "";
+        _whereNote.Text = _catalog is null ? "" : platforms.Count == 0 ? $"Not available on any service in {country} right now."
+            : platforms.Any(p => p.Costs) ? $"Prices are for {country}, from JustWatch. Titles you already own may still show a price." : "";
         _whereHead.Visibility = _catalog is null ? Visibility.Collapsed : Visibility.Visible;
         _whereNote.Visibility = _whereNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -437,9 +437,9 @@ public sealed class FoundScreen : Screen
         var plexKey = _plexKey ?? (_samePlex && t.State is "available" or "partial" ? t.PlexKey : null);
         _state.Text = t.Progress is { } p ? p.Describe(now) : t.State switch
         {
-            "available" => "In your Plex", "partial" => "Partly in your Plex", "requested" => "Requested. Waiting for a copy to be found.",
+            "available" => "In your Plex", "partial" => "Partly in your Plex", "requested" => "Requested. Searching for a copy.",
             _ when plexKey is not null => "In your Plex",
-            _ when (t.Coming ?? _online?.Coming) is { } day => $"Comes out {day}",
+            _ when (t.Coming ?? _online?.Coming) is { } day => $"Releases {day}",
             _ => "Not in your Plex",
         };
         _bar.Visibility = t.Progress is { Percent: { } } ? Visibility.Visible : Visibility.Collapsed;
@@ -465,7 +465,7 @@ public sealed class FoundScreen : Screen
         }
         if (!_asking)
             _note.Text = options.Count > 0 ? "" : _shell.Downloads is null ? plexKey is null ? _shell.Plugins.Downloads is { } source ? $"Connect {source.Name} under Settings > Plugins > {source.Name} to download it." : "To download it, add a plugin for that under Settings > Plugins." : ""
-                : _id == 0 ? "" : t.State == "available" ? "Nothing better to fetch right now." : _note.Text;
+                : _id == 0 ? "" : t.State == "available" ? "No better version is available right now." : _note.Text;
         // With such a plugin, follows a download closely, and anything else now and then. Plex's catalog is only asked once.
         if (_shell.Downloads is null || t.Options is null) return;
         _timer.Interval = TimeSpan.FromSeconds(t.Progress is not null || t.State == "requested" ? 5 : 30);
@@ -487,9 +487,9 @@ public sealed class FoundScreen : Screen
         {
             await _shell.Online.SetWatchlistAsync(_plexId, !on);
             _watchlisted = !on;
-            _note.Text = on ? "Taken off your Plex watchlist." : "On your Plex watchlist now.";
+            _note.Text = on ? "Removed from your Plex watchlist." : "Added to your Plex watchlist.";
         }
-        catch (Exception e) when (Errors.IsNetwork(e)) { _note.Text = "Plex did not answer. Try again in a moment."; }
+        catch (Exception e) when (Errors.IsNetwork(e)) { _note.Text = "Plex isn't responding. Try again in a moment."; }
         _asking = false;
         if (!_closed) Load();
     }
@@ -498,11 +498,11 @@ public sealed class FoundScreen : Screen
     {
         if (_asking || _shell.Downloads is not { } d) return;
         _asking = true;
-        _note.Text = "Asking…";
+        _note.Text = "Requesting…";
         try
         {
-            _note.Text = await d.ActAsync(_type, _id, o.Id) ?? (o.Label.StartsWith("Upgrade") ? "Upgrading. The better copy takes the place of the old one when it arrives."
-                : "Asked for. Its progress shows here, under Downloading, and in Discord.");
+            _note.Text = await d.ActAsync(_type, _id, o.Id) ?? (o.Label.StartsWith("Upgrade") ? "Upgrading. The better version replaces the current one when the download finishes."
+                : "Requested. Progress is shown here, under Downloading, and in Discord.");
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { _note.Text = d.Why(e); }
         _asking = false;

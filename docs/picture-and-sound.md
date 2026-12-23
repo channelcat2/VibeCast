@@ -24,14 +24,14 @@ With headphones or PC speakers, leave it on **Decode on this PC**.
 
 ## Sound modes
 
-Sound modes spread the sound of a Plex film over your surround speakers. Choose **Sound mode** in the film's menu, then **Try them while it plays**: Left and Right go through them.
+Sound modes spread the sound of a Plex film over your surround speakers. Choose **Sound mode** in the film's menu, then **Live preview**: Left and Right go through them.
 
-- **Cinema**, **Concert**, **Game**, **Big hall** and **Every speaker** fill the room in different ways.
-- **Clearer voices** makes speech stand out, and **Night** brings loud scenes down to the level of quiet ones. Use them with a mode or alone.
+- **Cinema**, **Concert**, **Game**, **Hall** and **All speakers** fill the room in different ways.
+- **Dialogue boost** makes speech louder than music and effects, and **Night mode** evens out loud and quiet scenes. Use them with a mode or alone.
 
 They are off at first. Windows has to be set up for 5.1 or 7.1 at that output, under **Sound settings > More sound settings > Configure**.
 
-Dolby and DTS that go to a receiver stay untouched, unless you turn on **Dolby and DTS too**. This PC then decodes them while a mode is on, which gives up Atmos. YouTube and the streaming services can't be changed.
+Dolby and DTS that go to a receiver stay untouched, unless you turn on **Apply to Dolby and DTS**. This PC then decodes them while a mode is on, which gives up Atmos. YouTube and the streaming services can't be changed.
 
 ## Subtitles
 
@@ -39,7 +39,7 @@ Dolby and DTS that go to a receiver stay untouched, unless you turn on **Dolby a
 
 - Plex subtitles with a look of their own, as many anime films have, keep it. So do words with a colour of their own.
 - Subtitles that are pictures, as on Blu-rays and DVDs, stay as they are.
-- **Same look in streaming apps** turns it off for YouTube, Netflix and the others. It works where their players allow it. On Crunchyroll that is what is said in a dub. Its translated subtitles keep the look and the places their makers gave them.
+- Turn off **Use in streaming apps** to leave it out for YouTube, Netflix and the others. It works where their players allow it. On Crunchyroll that is what is said in a dub. Its translated subtitles keep the look and the places their makers gave them.
 - On YouTube, each line comes in with a short fade. It leaves that out while animations are off in Windows.
 
 ## Smooth motion

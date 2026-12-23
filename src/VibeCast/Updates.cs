@@ -109,20 +109,20 @@ public sealed class Updates
     private static Version Number(VelopackAsset a) => new(a.Version.Major, a.Version.Minor, a.Version.Patch);
 
     /// <summary>One line about how this copy stands to the newest version, for above the list of changes.</summary>
-    public string News => _state is State.Downloading ? $"Version {_coming} is on its way. {_now.Text}"
-        : Ready ? $"Version {ReadyVersion} is ready, and goes in when VibeCast restarts."
+    public string News => _state is State.Downloading ? $"Downloading version {_coming}. {_now.Text}"
+        : Ready ? $"Version {ReadyVersion} is ready and will be installed when VibeCast restarts."
         : _asked && _state is State.Failed ? _error
-        : _looking || _state is State.Checking ? "Looking for newer versions…"
-        : Newest is { } n ? _manager is null ? $"Version {n} is out." : $"Version {n} is out. Settings > VibeCast > Version gets it."
-        : _lookFailed ? "Can't reach GitHub, so a newer version may be missing here."
-        : _looked is null ? "" : "You have the newest version.";
+        : _looking || _state is State.Checking ? "Checking for updates…"
+        : Newest is { } n ? _manager is null ? $"Version {n} is available." : $"Version {n} is available. Update in Settings > VibeCast > Version."
+        : _lookFailed ? "Can't reach GitHub to check for updates."
+        : _looked is null ? "" : "VibeCast is up to date.";
     public string? ReadyVersion => _ready?.Version.ToString();
 
     public string Status => _manager is null ? Version : _state switch
     {
         State.Checking => "Checking…",
         State.Downloading => _now.Text,
-        State.Ready => $"Restart to get {_ready!.Version}",
+        State.Ready => $"Restart to install {_ready!.Version}",
         State.UpToDate => $"{Version}, up to date",
         State.Failed => _error,
         _ => Version,
@@ -132,10 +132,10 @@ public sealed class Updates
     public double? Share => _state is State.Downloading ? _now.Share : null;
 
     public string Help => _manager is null
-        ? "This copy of VibeCast was not put here by its installer, so it can't update itself."
-        : _state is State.Downloading ? $"Version {_coming} is on its way. First it is downloaded, then it is prepared on this PC. You can keep using VibeCast meanwhile."
-        : Ready ? "The new version is ready. Press OK to restart into it now, or it goes in by itself when you exit."
-        : "Press OK to look for a new version.";
+        ? "This copy of VibeCast wasn't installed with the installer, so it can't update automatically."
+        : _state is State.Downloading ? $"Version {_coming} is being downloaded and prepared. You can keep using VibeCast in the meantime."
+        : Ready ? "The update is ready. Press OK to restart and install it now, or it's installed when you exit."
+        : "Press OK to check for updates.";
 
     /// <summary>Asks what is out, without fetching it. For the list of changes, in every copy of VibeCast.</summary>
     public async void LookUp()

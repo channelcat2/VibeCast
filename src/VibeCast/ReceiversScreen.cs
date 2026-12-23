@@ -56,22 +56,22 @@ public sealed class ReceiversScreen : Screen
         yield return MenuItem.Heading("Your receivers");
         foreach (var r in Receivers.All)
         {
-            var item = new MenuItem(r.Title, () => Manage(r), Then.Open) { Icon = MenuIcons.Receiver, Value = () => r == Receivers.Current ? Receivers.Status : "Not in use" };
+            var item = new MenuItem(r.Title, () => Manage(r), Then.Open) { Icon = MenuIcons.Receiver, Value = () => r == Receivers.Current ? Receivers.Status : "Inactive" };
             _ofItem[item] = r;
             yield return item;
         }
-        yield return new("Add a receiver", Search, Then.Open)
+        yield return new("Add receiver", Search, Then.Open)
         {
             Icon = MenuIcons.Plus,
-            Help = "For Emotiva processors that can be controlled over the network, such as the XMC-2. It has to be on, and on the same network as this PC.\n\nThe volume then shows on the screen, and the volume buttons of your remote turn the receiver.",
+            Help = "For Emotiva processors that can be controlled over the network, such as the XMC-2. It must be turned on and on the same network as this PC.\n\nThe volume is then shown on screen, and the volume buttons of your remote control the receiver.",
         };
         if (Receivers.All.Count == 0) yield break;
         yield return MenuItem.Heading("Volume");
-        yield return Choice("Volume buttons turn", MenuIcons.Remote, [(true, "The receiver"), (false, "This PC")], () => s.ReceiverVolume, v => s.ReceiverVolume = v,
-            "For the volume and mute buttons of a Chromecast remote, and those of a keyboard while VibeCast is in front. While sound goes to the receiver untouched, the volume of this PC does nothing.");
-        yield return Choice("Each press", MenuIcons.Sound, [(0.5, "0.5 dB"), (1.0, "1 dB"), (2.0, "2 dB")], () => s.VolumeStep, v => s.VolumeStep = v, "How far one press goes. A held button keeps going.");
-        yield return Choice("Highest volume", MenuIcons.Surround, [(-20.0, "−20 dB"), (-10.0, "−10 dB"), (0.0, "0 dB"), (99.0, "No limit")], () => s.VolumeLimit, v => s.VolumeLimit = v,
-            "VibeCast never turns the receiver up past this. The receiver's own remote still can.");
+        yield return Choice("Volume buttons control", MenuIcons.Remote, [(true, "The receiver"), (false, "This PC")], () => s.ReceiverVolume, v => s.ReceiverVolume = v,
+            "Applies to the volume and mute buttons of a Chromecast remote, and of a keyboard while VibeCast is active. This PC's volume has no effect when audio is sent to the receiver unchanged.");
+        yield return Choice("Volume step", MenuIcons.Sound, [(0.5, "0.5 dB"), (1.0, "1 dB"), (2.0, "2 dB")], () => s.VolumeStep, v => s.VolumeStep = v, "How much each press changes the volume. Hold the button to keep changing it.");
+        yield return Choice("Volume limit", MenuIcons.Surround, [(-20.0, "−20 dB"), (-10.0, "−10 dB"), (0.0, "0 dB"), (99.0, "No limit")], () => s.VolumeLimit, v => s.VolumeLimit = v,
+            "VibeCast won't go above this volume. The receiver's own remote still can.");
     }
 
     private MenuItem Choice<T>(string name, string icon, List<(T Value, string Name)> all, Func<T> get, Action<T> set, string help) where T : notnull
@@ -97,12 +97,12 @@ public sealed class ReceiversScreen : Screen
     {
         if (r == Receivers.Current)
         {
-            yield return new("Louder", () => Receivers.Turn(1), Then.Stay) { Icon = MenuIcons.Plus, Value = () => Receivers.Status, Help = "One step up, to try it." };
-            yield return new("Quieter", () => Receivers.Turn(-1), Then.Stay) { Icon = MenuIcons.Minus, Help = "One step down." };
+            yield return new("Volume up", () => Receivers.Turn(1), Then.Stay) { Icon = MenuIcons.Plus, Value = () => Receivers.Status, Help = "Raises the volume by one step." };
+            yield return new("Volume down", () => Receivers.Turn(-1), Then.Stay) { Icon = MenuIcons.Minus, Help = "Lowers the volume by one step." };
             yield return new("Mute", Receivers.ToggleMute, Then.Stay) { Icon = MenuIcons.Sound, On = () => Receivers.Volume.Muted };
         }
-        else yield return new("Use this one", () => { Receivers.Use(r); Fill(); }) { Icon = MenuIcons.Check, Help = "The volume buttons turn this one from now on." };
-        yield return new("Remove this receiver", () => { Receivers.Remove(r); Fill(1); }) { Icon = MenuIcons.Leave, Help = "VibeCast forgets it. Nothing changes on the receiver." };
+        else yield return new("Use this receiver", () => { Receivers.Use(r); Fill(); }) { Icon = MenuIcons.Check, Help = "The volume buttons will control this receiver." };
+        yield return new("Remove receiver", () => { Receivers.Remove(r); Fill(1); }) { Icon = MenuIcons.Leave, Help = "Removes it from VibeCast. Nothing changes on the receiver." };
     }
 
     // ---- Adding one ----
@@ -113,14 +113,14 @@ public sealed class ReceiversScreen : Screen
         foreach (var r in _found)
             yield return new(r.Title, () => Add(r), Then.Open)
             {
-                Icon = MenuIcons.Receiver, Value = () => Receivers.All.Any(a => a.Address == r.Address) ? "Added" : "Add", Help = $"It calls itself “{r.Name}” and is at {r.Address}. Press OK to add it.",
+                Icon = MenuIcons.Receiver, Value = () => Receivers.All.Any(a => a.Address == r.Address) ? "Added" : "Add", Help = $"Name: “{r.Name}”. Address: {r.Address}. Press OK to add it.",
             };
-        if (_search is null) yield return new("Look again", Search, Then.Open) { Icon = MenuIcons.Reload, Help = NotFound };
-        yield return new("Enter its address", OpenPad, Then.Open) { Icon = MenuIcons.Wifi, Help = "For a receiver that is not found by itself. Its own menu shows the address, such as 192.168.1.50." };
+        if (_search is null) yield return new("Search again", Search, Then.Open) { Icon = MenuIcons.Reload, Help = NotFound };
+        yield return new("Enter address", OpenPad, Then.Open) { Icon = MenuIcons.Wifi, Help = "For a receiver that isn't found automatically. You can find the address in the receiver's menu, such as 192.168.1.50." };
         yield return new("Cancel", CloseToList, Then.Open) { Icon = MenuIcons.Previous };
     }
 
-    private const string NotFound = "Check that the receiver is on, and connected to the same network as this PC. Then look again.";
+    private const string NotFound = "Check that the receiver is on, and connected to the same network as this PC. Then search again.";
 
     private async void Search()
     {
@@ -172,7 +172,7 @@ public sealed class ReceiversScreen : Screen
         ReceiverInfo? found = null;
         var wrong = await Receivers.Find(r => found = r, address);
         if (_closed || !Padding) return null;
-        if (found is null) return wrong ?? $"No receiver answered at {address}.";
+        if (found is null) return wrong ?? $"No receiver found at {address}.";
         Add(found);
         return null;
     }
@@ -183,15 +183,15 @@ public sealed class ReceiversScreen : Screen
     {
         if (_list.Selected is not { } item) return;
         _level.Visibility = Visibility.Collapsed;
-        if (_adding && _problem is not null) { (_title.Text, _help.Text) = ("That did not work", _problem); return; }
+        if (_adding && _problem is not null) { (_title.Text, _help.Text) = ("Couldn't connect", _problem); return; }
         if (!_ofItem.TryGetValue(item, out var r)) { (_title.Text, _help.Text) = (item.Label, InHand.Say(item.Help ?? "")); return; }
         _title.Text = r.Title;
-        if (r != Receivers.Current) { _help.Text = InHand.Say("Added, but the volume buttons turn another one. Press OK to change that or to remove it."); return; }
+        if (r != Receivers.Current) { _help.Text = InHand.Say("Added, but the volume buttons control another receiver. Press OK to change this or to remove it."); return; }
         _level.Text = Receivers.Status;
         _level.Visibility = Receivers.Answers ? Visibility.Visible : Visibility.Collapsed;
-        _help.Text = Receivers.Blocked ? "Another program on this PC is talking to receivers. VibeCast tries again by itself."
-            : !Receivers.Answers ? "It does not answer. Check that it is on and connected to the network. VibeCast keeps trying by itself."
-            : (_shell.Settings.ReceiverVolume ? "The volume buttons of your remote turn this one." : "The volume buttons turn this PC's own volume.") + $" It is at {r.Address}. {InHand.Say("Press OK to try it or to remove it.")}";
+        _help.Text = Receivers.Blocked ? "Another program on this PC is using the receiver connection. VibeCast will keep trying."
+            : !Receivers.Answers ? "The receiver isn't responding. Check that it's on and connected to the network. VibeCast will keep trying."
+            : (_shell.Settings.ReceiverVolume ? "The volume buttons of your remote control this receiver." : "The volume buttons control this PC's volume.") + $" Address: {r.Address}. {InHand.Say("Press OK to test or remove it.")}";
     }
 
     // ---- The page ----
@@ -231,7 +231,7 @@ public sealed class AddressPad : StackPanel
     private string _address = "";
     private bool _active, _atEnds, _asking;
 
-    public AddressPad(Func<string, Task<string?>> enter, Action cancel, string title = "Address of the receiver")
+    public AddressPad(Func<string, Task<string?>> enter, Action cancel, string title = "Receiver address")
     {
         _enter = enter;
         for (var i = 1; i <= 11; i++)
@@ -284,7 +284,7 @@ public sealed class AddressPad : StackPanel
         if (_asking) return;
         if (_address.Count(c => c == '.') != 3 || !IPAddress.TryParse(_address, out _)) { _status.Text = "An address has four numbers, such as 192.168.1.50."; return; }
         _asking = true;
-        _status.Text = "Asking…";
+        _status.Text = "Connecting…";
         _status.Text = await _enter(_address) ?? "";
         _asking = false;
     }

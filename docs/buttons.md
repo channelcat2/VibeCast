@@ -65,7 +65,7 @@ Controllers of Xbox, PlayStation, Switch and most others work by cable or Blueto
 
 In a [retro game](retro-games.md), the game has the controller to itself. **Settings > Devices > Controllers** turns this off, and shows which controllers are connected.
 
-The logo button opens the menu of the game there, and closes it again. In a Steam or Xbox game that you started from VibeCast, it brings VibeCast's menu in over the game. Everywhere else it goes home, and Start opens the menu. The Xbox Game Bar and Steam stay away while VibeCast is in front or such a game runs. For the Game Bar, VibeCast turns off Windows' own setting, and puts it back afterwards. VibeCast stays above Steam when the button opens it, and nothing in Steam is changed. **Keep the Game Bar and Steam away**, in the same place, turns this off.
+The logo button opens the menu of the game there, and closes it again. In a Steam or Xbox game that you started from VibeCast, it brings VibeCast's menu in over the game. Everywhere else it goes home, and Start opens the menu. The Xbox Game Bar and Steam stay away while VibeCast is in front or such a game runs. For the Game Bar, VibeCast turns off Windows' own setting, and puts it back afterwards. VibeCast stays above Steam when the button opens it, and nothing in Steam is changed. **Block Xbox Game Bar and Steam**, in the same place, turns this off.
 
 An 8BitDo adapter shows Windows a controller of its own, and not the one that is paired with it. VibeCast asks once which one it is, and then shows the names of its buttons. Choose another one in the same place.
 

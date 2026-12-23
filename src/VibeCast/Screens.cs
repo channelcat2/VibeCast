@@ -53,6 +53,8 @@ public interface IShell
     void ShowMenu(Point? at, Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null);
     /// <summary>A title with its picture, for the top of a menu.</summary>
     MenuCard Card(PlexItem item, string detail, double progress);
+    /// <summary>A menu was closed. What it changed may show on the page under it.</summary>
+    event Action? MenuClosed;
     /// <summary>The app's own menu.</summary>
     void OpenMenu();
     List<(string Id, string Name)> AudioDevices();
@@ -116,7 +118,7 @@ public sealed class SignInScreen : Screen
                 {
                     var pin = await _account.CreatePinAsync(_cts.Token);
                     _code.Text = pin.Code;
-                    _status.Text = "Waiting for you to enter the code. This page continues by itself.";
+                    _status.Text = "Waiting for you to enter the code. This page continues automatically.";
                     if (await _account.WaitForTokenAsync(pin, TimeSpan.FromSeconds(2), _cts.Token) is { } token)
                     {
                         _signedIn(token);

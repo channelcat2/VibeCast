@@ -29,7 +29,7 @@ public sealed class Speech(HttpClient http)
 
     public bool Ready { get; private set; } = System.IO.File.Exists(Model);
     public bool Fetching => _fetching is { IsCompleted: false };
-    public string Status => Ready ? "Ready" : Fetching ? $"Downloading {_percent}%" : _problem ?? "Not downloaded yet";
+    public string Status => Ready ? "Ready" : Fetching ? $"Downloading {_percent}%" : _problem ?? "Not downloaded";
     public event Action? Changed;
 
     /// <summary>Fetches the model, unless it is here already or on its way.</summary>
@@ -46,7 +46,7 @@ public sealed class Speech(HttpClient http)
             catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException or InvalidDataException)
             {
                 Debug.WriteLine(e);
-                _problem = "The download failed. It is tried again at the next start";
+                _problem = "The download failed. VibeCast tries again the next time it starts";
             }
             _fetching = null;
             Changed?.Invoke();
@@ -80,7 +80,7 @@ public sealed class Speech(HttpClient http)
             if (!Convert.ToHexString(hash.GetHashAndReset()).Equals(Hash, StringComparison.OrdinalIgnoreCase))
             {
                 System.IO.File.Delete(part);
-                throw new InvalidDataException("The speech model did not arrive in one piece.");
+                throw new InvalidDataException("The speech model download is incomplete.");
             }
         }
         System.IO.File.Move(part, Model, true);

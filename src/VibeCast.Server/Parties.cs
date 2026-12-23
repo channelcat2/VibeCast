@@ -56,7 +56,7 @@ internal sealed class Parties
             var room = Of(me);
             if (ask.Do == PartyDo.Join)
             {
-                if (_rooms.Find(r => r.Id == ask.Id) is not { } to || !to.Invited.Remove(me)) return (404, "This party is over, or the invitation was taken back.");
+                if (_rooms.Find(r => r.Id == ask.Id) is not { } to || !to.Invited.Remove(me)) return (404, "This party has ended, or the invitation was cancelled.");
                 if (room is not null) Out(room, me);
                 to.Members.Add(me);
                 return null;
@@ -65,17 +65,17 @@ internal sealed class Parties
             // Whoever invites somebody or puts something on has a party from then on.
             if (room is null && ask.Do is PartyDo.Invite or PartyDo.Add or PartyDo.Play)
             {
-                if (ask.Do == PartyDo.Invite ? ask.Id is not { } who || who == me || !known(who) : Good(ask.Item, me) is null) return (400, "That does not work.");
-                if (!mayHost) return (403, "Guests can join parties, but not start one.");
+                if (ask.Do == PartyDo.Invite ? ask.Id is not { } who || who == me || !known(who) : Good(ask.Item, me) is null) return (400, "That isn't possible.");
+                if (!mayHost) return (403, "Guests can join parties but can't start one.");
                 _rooms.Add(room = new(me));
             }
-            if (room is null) return (409, "You are in no party.");
+            if (room is null) return (409, "You aren't in a party.");
             var host = room.Host == me;
             const string only = "Only the host of the party can do that.";
             switch (ask.Do)
             {
                 case PartyDo.Invite:
-                    if (ask.Id is not { } guest || !known(guest)) return (404, "That person is not on the server any more.");
+                    if (ask.Id is not { } guest || !known(guest)) return (404, "That person is no longer on the server.");
                     if (!room.Members.Contains(guest)) room.Invited[guest] = me;
                     return null;
                 case PartyDo.Leave: Out(room, me); return null;
@@ -89,7 +89,7 @@ internal sealed class Parties
                     return null;
                 case PartyDo.Host:
                     if (!host) return (403, only);
-                    if (ask.Id is not { } next || !room.Members.Contains(next)) return (404, "They are not in the party any more.");
+                    if (ask.Id is not { } next || !room.Members.Contains(next)) return (404, "They are no longer in the party.");
                     room.Host = next;
                     return null;
                 case PartyDo.Open:
@@ -104,7 +104,7 @@ internal sealed class Parties
                     return null;
                 case PartyDo.Drop:
                     if (room.Queue.Find(i => i.Id == ask.Id) is not { } old) return null;
-                    if (!host && old.By != me) return (403, "Only the host and whoever added it can take it out.");
+                    if (!host && old.By != me) return (403, "Only the host or the person who added it can remove it.");
                     room.Queue.Remove(old);
                     return null;
                 case PartyDo.First:
@@ -114,8 +114,8 @@ internal sealed class Parties
                 case PartyDo.Play:
                     if (!host) return (403, only);
                     var from = room.Queue.Find(i => i.Id == ask.Id);
-                    if ((from ?? Good(ask.Item, me)) is not { } play) return (404, "It is not in the queue any more.");
-                    if (from?.App == PartyItem.Game) return (409, "Open this game in Retro games. Then it is on for everybody.");
+                    if ((from ?? Good(ask.Item, me)) is not { } play) return (404, "It's no longer in the queue.");
+                    if (from?.App == PartyItem.Game) return (409, "Open this game in Retro games to play it for everyone.");
                     if (from is not null) room.Queue.Remove(from);
                     Put(room, play, ask.At);
                     return null;
@@ -137,7 +137,7 @@ internal sealed class Parties
                     if (!host) return (403, only);
                     room.Now = null;
                     return null;
-                default: return (400, "The server does not know that.");
+                default: return (400, "The server doesn't support this action.");
             }
         }
     }

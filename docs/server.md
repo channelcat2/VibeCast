@@ -9,15 +9,15 @@ A VibeCast server is a small program for a NAS or another PC that is always on. 
 
 1. Open **Settings > VibeCast > Server** and choose **Connect to a server**. VibeCast looks for it on your home network by itself.
 2. Enter the code, if it asks for one. The very first VibeCast at home needs none, and whoever uses it owns the server.
-3. Say who you are: choose yourself, or **Somebody new** with a name, an icon and a colour.
+3. Say who you are: choose yourself, or **New profile** with a name, an icon and a colour.
 
 Your icon is then on the button **Party** at the top of the home page and of Plex. It leads to the page of the party, where **Profiles** changes your name and icon or who you are, and **Invite** asks others to join you.
 
-If the server is in another house, somebody who is connected sends you an invitation. Choose **Enter an invitation** and type it, or paste it with Ctrl+V. It knows by itself where the server is, and you need no VPN.
+If the server is in another house, somebody who is connected sends you an invitation. Choose **Enter invitation code** and type it, or paste it with Ctrl+V. It knows by itself where the server is, and you need no VPN.
 
-## Invite somebody
+## Invite people
 
-**Settings > VibeCast > Server > Invite somebody** asks whom it is for, a new member, guest or admin, or another VibeCast of yours, and then shows six digits. On the other VibeCast they go in after **Connect to a server**. A code works once, for five minutes. **Another VibeCast of yours** connects with your name and your saves, so keep that code to yourself.
+**Settings > VibeCast > Server > Invite people** asks whom it is for, a new member, guest or admin, or another VibeCast of yours, and then shows six digits. On the other VibeCast they go in after **Connect to a server**. A code works once, for five minutes. **Your other device** connects with your name and your saves, so keep that code to yourself.
 
 On a server that is [reached from anywhere](#reach-it-from-other-houses), it shows an invitation of 15 letters and digits instead. Send it to whoever you invite. It works once, for a day.
 
@@ -83,18 +83,18 @@ If two people went on from the same place at the same time, both are kept: the o
 
 Choose **Party** at the top of the home page or of Plex, or press F3 or the View button of a controller. The page of the party shows everybody with their icon and what they do, what is on, what comes next, and the messages. Choose somebody to invite them or to write to them. While something plays, **Party** in the menu has the same.
 
-- **The host** is whoever started the party, and wears the crown. What they play opens for everybody, in any app, and stays at the same place. When they pause, move or skip, so do all. They sort the queue, can take somebody out or make somebody else the host, and may let others pause too, with **Everybody may pause** under **More**.
-- **Starting one**: invite somebody, or play a film or video and choose **Party** and **Watch this together** in the menu. In Plex, a title also offers **Watch together** before it plays.
-- **The queue**: everybody can add to it. In an app, highlight a video or play it, open the menu, and choose **Party** and then **Add to the queue**. When one ends, the next one starts for all.
+- **The host** is whoever started the party, and wears the crown. What they play opens for everybody, in any app, and stays at the same place. When they pause, move or skip, so do all. They sort the queue, can take somebody out or make somebody else the host, and may let others pause too, with **Everyone can pause** under **More**.
+- **Starting one**: invite somebody, or play a film or video and choose **Party** and **Watch together** in the menu. In Plex, a title also offers **Watch together** before it plays.
+- **The queue**: everybody can add to it. In an app, highlight a video or play it, open the menu, and choose **Party** and then **Add to queue**. When one ends, the next one starts for all.
 - **Looking around**: go to the home page, another app or another video, and what the party watches goes on in a small picture in the corner. It is silent while you play something yourself.
-- **Back to the party**: click the small picture, press F3 or the View button of a controller, or press Back on the home page. **Back to the party** is also the first line of the menu. **Small picture** under **Party** takes the picture away.
-- **Leaving**: **Leave the party** is on its page and in the menu. The host can also choose **End it for everybody**.
+- **Return to party**: click the small picture, press F3 or the View button of a controller, or press Back on the home page. **Return to party** is also the first line of the menu. **Picture-in-picture** under **Party** takes the picture away.
+- **Leaving**: **Leave party** is on its page and in the menu. The host can also choose **End for everyone**.
 
 A button of a Bluetooth remote can lead to the party too: under **Settings > Devices > Remotes**, give it **The party**.
 
 ### Reactions
 
-Everybody in the party has their icon at the left edge of the screen when something happens there. Emojis fly out of it, and what somebody writes to the party stands beside it. After a few seconds they are gone again. While the page of the party is open, that shows it all instead. **People on the screen**, under **Party** and **More**, keeps everybody there for as long as something is on, or turns this off for you.
+Everybody in the party has their icon at the left edge of the screen when something happens there. Emojis fly out of it, and what somebody writes to the party stands beside it. After a few seconds they are gone again. While the page of the party is open, that shows it all instead. **Show people on screen**, under **Party** and **More**, keeps everybody there for as long as something is on, or turns this off for you.
 
 To send an emoji, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. Then each direction is an emoji, OK shows four more, and Back closes them. Nothing is paused by it, and a game doesn't get those buttons. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu.
 
@@ -113,10 +113,10 @@ As the host of a party, just start a retro game. Everybody in the party then see
 - **For you alone**: **Stop playing together**, in the menu under **Play together**, lets the others go while you play on.
 - **Who is which controller**: whoever joins becomes the next free player. In the menu of the game, under **Play together**, the one who runs it makes anybody another player, or lets them only look on.
 - **Who presses what**: everybody is at the sides of the picture with their icon and the controller of the console, and its buttons light up as they press them. Whoever only looks on is there too. **People beside the game**, in the menu, turns this off for your own screen. It needs version 1.23 of the app Retro games, also where the game runs, and that a game opens for everybody by itself needs 1.24 there.
-- **Leaving**: **Leave the party** is in the menu of whoever joined, and **End the party for everybody** under **Play together** of the one who runs the game.
+- **Leaving**: **Leave party** is in the menu of whoever joined, and **End for everyone** under **Play together** of the one who runs the game.
 - **Pausing**: opening the menu pauses the game for everybody. Those who joined can open theirs without stopping it.
 - **Streamed or netplay**: the host chooses how a game gets to the others, under **More** on the page of the party, or under **Play together** in the menu of the game. **Streamed** is how it starts: the picture and the sound come from the host's PC, and the others need nothing. With **Netplay** everybody's PC runs the game and only the buttons are sent. The picture is as sharp as at home, and your own buttons work at once, or nearly so when the way is long. Change it whenever you like, also in the middle of a game. It needs version 1.28 of the app Retro games.
-- **What netplay needs**: the same version of Retro games on every PC. Whoever doesn't have the game gets a copy from the host. They watch the stream until it has arrived, and then their PC takes over by itself. Their menu says how far it is. How long that takes depends on the host's upload: a cartridge is there soon, a disc of the PlayStation can take many minutes. The copy goes only to people in the party and is removed when the party is over. This needs version 1.30 of Retro games on both sides. Whoever has a PC that is too slow gets the game streamed as before, and the menu says why. The later consoles, from the PlayStation 2 and the GameCube on, are always streamed. On the Genesis, the Nintendo 64 and the PlayStation your buttons take as long as the way to the host and back.
+- **What netplay needs**: the same version of Retro games on every PC. Whoever doesn't have the game gets the game itself, without doing anything: from the server if it is there, and otherwise from the host. They watch the stream until it has arrived, and then their PC takes over by itself. Their menu says how far it is. A cartridge is there soon, a disc of the PlayStation can take many minutes, above all from the host, whose upload is often slow. A copy from the host goes only to people in the party and is removed when the party is over. If the server can't deliver a game, it comes from the host too. Whoever has a PC that is too slow gets the game streamed as before, and the menu says why. The later consoles, from the PlayStation 2 and the GameCube on, are always streamed. On the Genesis, the Nintendo 64 and the PlayStation your buttons take as long as the way to the host and back.
 - **Saves with netplay**: everybody plays on with the host's game and saves. Your own saves of that game are left alone.
 - **Buttons over the internet** take a moment longer than at home. The menu shows how long. A cable helps more than Wi-Fi, and so does a fast upload where the game runs.
 
@@ -159,8 +159,8 @@ Whoever connects first is the owner. Everybody who was on a server from before t
 Admins find all of it under **Settings > VibeCast > Server**:
 
 - **People**: choose somebody to change what they may do, to disconnect a VibeCast of theirs that is lost, or to remove them. It counts at once.
-- **Open invitations**: every code that nobody has used yet, to read it again or to take it back.
-- **The server**: its name, whether members may invite people, and whether they may add games.
+- **Pending invitations**: every code that nobody has used yet, to read it again or to take it back.
+- **Server**: its name, whether members may invite people, and whether they may add games.
 
 ### Invite from the server itself
 

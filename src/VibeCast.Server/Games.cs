@@ -136,14 +136,14 @@ internal sealed class Games
         if (Place(path) is not { } to) return (400, Unusable);
         if (File.Exists(to)) return (409, "The server has a file with this name already.");
         if (size is <= 0 or > Most) return (413, "The file is too large.");
-        if (new DriveInfo(_folder).AvailableFreeSpace < size + Spare) return (507, "The server has no room left.");
+        if (new DriveInfo(_folder).AvailableFreeSpace < size + Spare) return (507, "The server is out of storage space.");
         var part = Path.Combine(_folder, $".{Guid.NewGuid():N}.part");
         try
         {
             await using (var f = File.Create(part))
             {
                 await from.CopyToAsync(f, ct);
-                if (f.Length != size) return (400, "The file did not arrive whole.");
+                if (f.Length != size) return (400, "The upload is incomplete.");
             }
             if (time > DateTime.UnixEpoch.Ticks && time < DateTime.UtcNow.Ticks) File.SetLastWriteTimeUtc(part, new DateTime(time, DateTimeKind.Utc));
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
@@ -173,9 +173,9 @@ internal sealed class Games
         if (Place(path) is not { } to) return (400, Unusable);
         if (File.Exists(to) && !replace) return (409, Taken);
         if (size is <= 0 or > Most) return (413, "The file is too large.");
-        if (Free < size - at) return (507, "The server has no room left.");
+        if (Free < size - at) return (507, "The server is out of storage space.");
         var part = Part(path, time, size);
-        lock (_coming) if (!_coming.Add(part)) return (423, "This file is being copied already.");
+        lock (_coming) if (!_coming.Add(part)) return (423, "This file is already being copied.");
         try
         {
             await using (var f = new FileStream(part, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, 1 << 17))
@@ -238,14 +238,14 @@ internal sealed class Games
     {
         await _looking.WaitAsync();
         try { return await Task.Run(() => { try { return what(); } finally { Search(); } }); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.WriteLine($"The games can't be changed: {e.Message}"); return (409, "The server can't change these files. It may not have the right to write in the folder with the games."); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.WriteLine($"The games can't be changed: {e.Message}"); return (409, "The server can't change these files. It may not have write permission for the games folder."); }
         finally { _looking.Release(); }
     }
 
     public Task<(int Status, string Why)?> Remove(List<string> paths) => Change(() =>
     {
         var there = paths.Distinct().Where(p => Find(p) is not null).ToList();
-        if (there.Count == 0) return (404, "The server does not have this game any more.");
+        if (there.Count == 0) return (404, "This game is no longer on the server.");
         Away(there);
         return null;
     });
@@ -253,7 +253,7 @@ internal sealed class Games
     /// <summary>Gives files other names, all of them or none.</summary>
     public Task<(int Status, string Why)?> Move(List<FileMove> files) => Change(() =>
     {
-        if (files.Count == 0 || files.Any(f => Find(f.From) is null)) return (404, "The server does not have this game any more.");
+        if (files.Count == 0 || files.Any(f => Find(f.From) is null)) return (404, "This game is no longer on the server.");
         if (files.Any(f => Place(f.To) is null)) return (400, Unusable);
         if (files.Any(f => File.Exists(Place(f.To))) || files.DistinctBy(f => f.To, StringComparer.OrdinalIgnoreCase).Count() < files.Count) return (409, Taken);
         var done = new List<FileMove>();
@@ -283,7 +283,7 @@ internal sealed class Games
 
     public Task<(int Status, string Why)?> BringBack(string id) => Change(() =>
     {
-        if (Removed().Find(r => r.Id == id) is not { } r) return (404, "That is gone for good.");
+        if (Removed().Find(r => r.Id == id) is not { } r) return (404, "It has been permanently deleted.");
         if (r.Files.Any(f => File.Exists(Path.Combine(_folder, f)))) return (409, "The server has another file with this name now. Rename or remove that one first.");
         foreach (var f in r.Files)
         {

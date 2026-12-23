@@ -26,7 +26,7 @@ public static class TitleMenus
             if (item.IsPlayable)
             {
                 yield return new(item.ViewOffset > 0 ? $"Resume from {Ui.Time(item.ViewOffset)}" : "Play", () => shell.Play(item), Then.Leave) { Icon = MenuIcons.Play };
-                if (item.ViewOffset > 0) yield return new("Play from the start", () => shell.Play(item, true), Then.Leave) { Icon = MenuIcons.Restart };
+                if (item.ViewOffset > 0) yield return new("Start over", () => shell.Play(item, true), Then.Leave) { Icon = MenuIcons.Restart };
                 if (MediaChoice.Best(full) is { } c)
                 {
                     const string kept = "Plex remembers the choice for this title.";
@@ -47,14 +47,14 @@ public static class TitleMenus
                 catch (Exception e) when (Errors.IsNetwork(e)) { return; }
                 shell.Titles.Forget(item.RatingKey);
                 changed();
-            }) { Icon = MenuIcons.Check, On = () => item.IsWatched, Help = item.IsWatched ? "Turn it off to see this as new again." : "Marks this as seen without playing it." };
+            }) { Icon = MenuIcons.Check, On = () => item.IsWatched, Help = item.IsWatched ? "Turn off to mark as unwatched." : "Marks this as watched without playing it." };
             if (item.Progress > 0 && item.IsPlayable)
-                yield return new("Take out of Continue Watching", async () =>
+                yield return new("Remove from Continue Watching", async () =>
                 {
                     try { await shell.Server.ForgetProgressAsync(item); }
                     catch (Exception e) when (Errors.IsNetwork(e)) { return; }
                     changed();
-                }) { Icon = MenuIcons.Minus, Help = "Plex keeps your place. It comes back when you play it again." };
+                }) { Icon = MenuIcons.Minus, Help = "Plex keeps your position. It reappears when you play it again." };
             yield return new("VibeCast menu", shell.OpenMenu, Then.Open) { Icon = MenuIcons.Logo, Help = "Other apps, settings and exit." };
         }
     }

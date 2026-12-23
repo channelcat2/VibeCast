@@ -35,7 +35,7 @@ public sealed class RemoteHelper
     /// <summary>How many parts of the remotes can wake the PC as far as Windows knows. Null until the helper has looked.</summary>
     public int? Wakers { get; private set; }
 
-    public string Status => _busy ? "One moment…" : !Installed ? "Off" : NeedsRestart ? "One more step" : _error != 0 ? $"Error {_error}" : _wanted is not null && !_ready ? "Not answering" : _old ? "Update it" : "On";
+    public string Status => _busy ? "Please wait…" : !Installed ? "Off" : NeedsRestart ? "Action needed" : _error != 0 ? $"Error {_error}" : _wanted is not null && !_ready ? "Not responding" : _old ? "Update available" : "On";
 
     public event Action? Changed;
     /// <summary>Something it said, such as "button 010 07".</summary>
@@ -84,17 +84,17 @@ public sealed class RemoteHelper
 
     private async Task<string?> Run(string program, string arguments)
     {
-        if (_busy) return "It is being changed already.";
+        if (_busy) return "A change is already in progress.";
         _busy = true;
         Changed?.Invoke();
         try
         {
             using var p = Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = true, Verb = "runas" });
-            if (p is null) return "Windows did not start it.";
+            if (p is null) return "Windows couldn't start it.";
             await p.WaitForExitAsync();
             return p.ExitCode == 0 ? null : $"It ended with error {p.ExitCode}: {new Win32Exception(p.ExitCode).Message}";
         }
-        catch (Win32Exception e) { return e.NativeErrorCode == 1223 ? "It needs an administrator's yes. Nothing was changed." : e.Message; }
+        catch (Win32Exception e) { return e.NativeErrorCode == 1223 ? "Administrator permission is required. Nothing was changed." : e.Message; }
         finally
         {
             _busy = false;

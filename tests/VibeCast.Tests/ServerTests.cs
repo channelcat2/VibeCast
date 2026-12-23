@@ -783,11 +783,11 @@ public class OpenServerTests : IAsyncLifetime
         Assert.True(state.People.Single().Owner);
         Assert.Equal(_server.Address, state.Outside);
         Assert.False(File.Exists(file));
-        Assert.Contains("wrong", await Why(stranger.Join("Stranger", first))); // It worked once.
+        Assert.Contains("incorrect", await Why(stranger.Join("Stranger", first))); // It worked once.
 
         // Wrong ones end neither the invitation nor a restart does, and whoever goes on trying is turned away.
         var invite = (await owner.Invite()).Code;
-        for (var i = 0; i < 9; i++) Assert.Contains("wrong", await Why(stranger.Join("Stranger", ServerInvite.Make(null))));
+        for (var i = 0; i < 9; i++) Assert.Contains("incorrect", await Why(stranger.Join("Stranger", ServerInvite.Make(null))));
         Assert.Contains("Too many", await Why(stranger.Join("Stranger", ServerInvite.Make(null))));
         await _server.Stop();
         await _server.Start();

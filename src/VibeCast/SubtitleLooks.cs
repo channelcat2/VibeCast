@@ -9,17 +9,17 @@ namespace VibeCast;
 /// <summary>The lines for the look of subtitles, in the menus and the settings, and a picture of that look.</summary>
 internal static class SubtitleLooks
 {
-    public const string Own = "Subtitles with a look of their own, as many anime films have, keep it.";
+    public const string Own = "Subtitles with built-in styling, common in anime, keep their style.";
 
     private sealed record Part(string Name, string Help, IReadOnlyList<SubtitleChoice> All, Func<SubtitleStyle, string> Get, Func<SubtitleStyle, string, SubtitleStyle> With);
 
     private static readonly Part[] Parts =
     [
-        new("Subtitle size", "How large subtitles are, in Plex and the streaming apps.", SubtitleStyle.Sizes, s => s.Size, (s, v) => s with { Size = v }),
-        new("Subtitle font", "The letters of subtitles. " + Own, SubtitleStyle.Fonts, s => s.Font, (s, v) => s with { Font = v }),
-        new("Subtitle colour", "Soft white is easier on the eyes in a dark room and in HDR. Words with a colour of their own keep it.", SubtitleStyle.Colours, s => s.Colour, (s, v) => s with { Colour = v }),
-        new("Subtitle edge", "Keeps the letters readable over bright pictures.", SubtitleStyle.Edges, s => s.Edge, (s, v) => s with { Edge = v }),
-        new("Subtitle background", "A box behind the words.", SubtitleStyle.Backs, s => s.Back, (s, v) => s with { Back = v }),
+        new("Subtitle size", "The size of subtitles in Plex and streaming apps.", SubtitleStyle.Sizes, s => s.Size, (s, v) => s with { Size = v }),
+        new("Subtitle font", "The font of subtitles. " + Own, SubtitleStyle.Fonts, s => s.Font, (s, v) => s with { Font = v }),
+        new("Subtitle colour", "Soft white is easier on the eyes in a dark room and in HDR. Text with a custom colour keeps it.", SubtitleStyle.Colours, s => s.Colour, (s, v) => s with { Colour = v }),
+        new("Subtitle edge", "Keeps text readable over bright scenes.", SubtitleStyle.Edges, s => s.Edge, (s, v) => s with { Edge = v }),
+        new("Subtitle background", "A box behind the text.", SubtitleStyle.Backs, s => s.Back, (s, v) => s with { Back = v }),
     ];
 
     /// <summary>For a menu, where Left and Right go through the choices.</summary>
@@ -38,8 +38,8 @@ internal static class SubtitleLooks
                 Choices = () => p.All.Select(c => c.Name).ToList(), At = () => p.All.ToList().IndexOf(SubtitleStyle.Of(p.All, p.Get(get()))), Pick = i => set(p.With(get(), p.All[Math.Clamp(i, 0, p.All.Count - 1)].Id)),
                 Picture = () => Picture(get()),
             };
-        yield return new(group, MenuIcons.Rows, "Same look in streaming apps", () => "Gives subtitles in YouTube, Netflix and the other apps this look too, where their players allow it. Off leaves each app's own look. "
-            + "Crunchyroll's translated subtitles keep their own look.")
+        yield return new(group, MenuIcons.Rows, "Use in streaming apps", () => "Also applies this style to subtitles in YouTube, Netflix and other apps, where supported. When off, each app uses its own style. "
+            + "Crunchyroll's translated subtitles keep their own style.")
             { On = () => get().Apps, Do = () => set(get() with { Apps = !get().Apps }), Picture = () => Picture(get()) };
     }
 

@@ -26,10 +26,10 @@ VibeCast looks for a new version shortly after it starts and every 6 hours, and 
 
 Plugins are looked for every hour. They take over when VibeCast restarts, which a card and VibeCast's menu offer.
 
-When your plugins have an update that is not here yet, updating VibeCast asks about them too. **Update all** fetches them first and restarts once for everything. **Only VibeCast** leaves the plugins as they are. A plugin that needs the new VibeCast is fetched along with it, and takes over once that runs.
+When your plugins have an update that is not here yet, updating VibeCast asks about them too. **Update all** fetches them first and restarts once for everything. **VibeCast only** leaves the plugins as they are. A plugin that needs the new VibeCast is fetched along with it, and takes over once that runs.
 
 Under **Settings > VibeCast** you can reach your [server](server.md), look for an update of VibeCast and your plugins, read what changed, or turn automatic updates off. When you start an update there, VibeCast shows everything it brings while it downloads. **What's new** also lists newer versions that you do not have yet.
 
 ## Remove it
 
-Uninstall VibeCast under Windows' **Settings > Apps**. If you turned on **Make every button work** for a Chromecast remote, [turn that off](remotes.md#make-every-button-work) first.
+Uninstall VibeCast under Windows' **Settings > Apps**. If you turned on **Enable all buttons** for a Chromecast remote, [turn that off](remotes.md#make-every-button-work) first.

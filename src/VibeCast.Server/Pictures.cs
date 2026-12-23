@@ -57,12 +57,12 @@ internal sealed class Pictures
         if (size is <= 0 or > Largest) return (413, "The picture is too large.");
         // Its first bytes say what it is.
         var start = new byte[(int)Math.Min(1024, size)];
-        if (await from.ReadAtLeastAsync(start, start.Length, false, ct) < start.Length) return (400, "The picture did not arrive whole.");
+        if (await from.ReadAtLeastAsync(start, start.Length, false, ct) < start.Length) return (400, "The upload is incomplete.");
         var room = IsPicture(start) ? _pictures : start.AsSpan().IndexOf("%PDF-"u8) >= 0 ? _manuals : null;
         if (room is null) return (400, "That is not a picture.");
         if (room == _pictures && size > Picture) return (413, "The picture is too large.");
-        lock (_lock) if (room.Used + size > room.Most) return (507, $"The server has no room left for {(room == _pictures ? "pictures" : "manuals")}.");
-        if (new DriveInfo(room.Folder).AvailableFreeSpace < size + Spare) return (507, "The server has no room left.");
+        lock (_lock) if (room.Used + size > room.Most) return (507, $"The server is out of storage space for {(room == _pictures ? "pictures" : "manuals")}.");
+        if (new DriveInfo(room.Folder).AvailableFreeSpace < size + Spare) return (507, "The server is out of storage space.");
         var (to, part) = (Place(room, key), Path.Combine(room.Folder, $"{Guid.NewGuid():N}.part"));
         try
         {
@@ -70,7 +70,7 @@ internal sealed class Pictures
             {
                 await f.WriteAsync(start, ct);
                 await from.CopyToAsync(f, ct);
-                if (f.Length != size) return (400, "The picture did not arrive whole.");
+                if (f.Length != size) return (400, "The upload is incomplete.");
             }
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             lock (_lock)

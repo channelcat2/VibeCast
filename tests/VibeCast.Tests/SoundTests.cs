@@ -62,7 +62,7 @@ public class SoundTests(ITestOutputHelper say)
         Assert.False(new SoundChoice { Behind = 2 }.Active);
         Assert.Equal("Off", Nothing.Name);
         Assert.Equal("Off", new SoundChoice { Mode = "gone" }.Name);
-        Assert.Equal("Cinema, Clearer voices, Night", new SoundChoice { Mode = "cinema", Voices = 1, Night = true }.Name);
+        Assert.Equal("Cinema, Dialogue boost, Night mode", new SoundChoice { Mode = "cinema", Voices = 1, Night = true }.Name);
         var saved = System.Text.Json.JsonSerializer.Serialize(new SoundChoice { Mode = "hall", Voices = 2, Behind = -1 });
         Assert.Equal(new SoundChoice { Mode = "hall", Voices = 2, Behind = -1 }, System.Text.Json.JsonSerializer.Deserialize<SoundChoice>(saved));
         Assert.DoesNotContain("Active", saved);

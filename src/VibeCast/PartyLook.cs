@@ -47,7 +47,7 @@ internal sealed class PartyFrame
     public PartyFrame(MainWindow window, double wide, double high)
     {
         _window = window;
-        var back = Ui.Label("Back to the party", 20, bold: true);
+        var back = Ui.Label("Return to party", 20, bold: true);
         (back.TextWrapping, _title.TextWrapping) = (TextWrapping.NoWrap, TextWrapping.NoWrap);
         var words = Ui.Stack(back, _title);
         words.VerticalAlignment = VerticalAlignment.Center;

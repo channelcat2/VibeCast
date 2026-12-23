@@ -123,7 +123,7 @@ public sealed class PluginManager
             // VibeCast stopped while this one was starting. Without it, the next start would only end the same way.
             Store.States.Starting = null;
             if (Store.States.Plugins.TryGetValue(guilty, out var state)) state.Enabled = false;
-            _problems[guilty] = "VibeCast stopped while this was starting, so it was turned off.";
+            _problems[guilty] = "Turned off because VibeCast stopped working while it was starting.";
             Save();
         }
         StartAll();
@@ -146,7 +146,7 @@ public sealed class PluginManager
     private void StartOne(PluginManifest m)
     {
         _problems.Remove(m.Id);
-        foreach (var need in m.Requires.Keys) if (!Runs(need)) { _problems[m.Id] = $"It needs {NameOf(need)}, which did not start."; return; }
+        foreach (var need in m.Requires.Keys) if (!Runs(need)) { _problems[m.Id] = $"It requires {NameOf(need)}, which couldn't start."; return; }
         var clock = Stopwatch.StartNew();
         RunningPlugin? run = null;
         try
@@ -165,7 +165,7 @@ public sealed class PluginManager
         {
             e = e is TargetInvocationException { InnerException: { } inner } ? inner : e;
             Log(m.Id, $"{m.Version} did not start: {e}");
-            _problems[m.Id] = $"It did not start: {e.Message}";
+            _problems[m.Id] = $"Couldn't start: {e.Message}";
             run?.Clear();
         }
         if (Store.States.Starting is null) return;
@@ -230,9 +230,9 @@ public sealed class PluginManager
                     Log(m.Id, $"stopped over an error: {e}");
                     _window.LeavePlugin(m.Id);
                     var off = Core.Plugins.Dependents(_running.Select(r => r.Manifest), m.Id);
-                    foreach (var r in _running.Where(r => off.Contains(r.Manifest.Id)).Reverse().ToList()) { StopOne(r); _problems[r.Manifest.Id] = $"It needs {m.Name}, which stopped."; }
+                    foreach (var r in _running.Where(r => off.Contains(r.Manifest.Id)).Reverse().ToList()) { StopOne(r); _problems[r.Manifest.Id] = $"It requires {m.Name}, which stopped."; }
                     StopOne(run);
-                    _problems[m.Id] = $"It stopped over an error: {e.Message}";
+                    _problems[m.Id] = $"Stopped because of an error: {e.Message}";
                     Added?.Invoke();
                     FiltersChanged?.Invoke();
                     Changed?.Invoke();
@@ -260,7 +260,7 @@ public sealed class PluginManager
         }
         catch (Exception e) when (Errors.IsNetwork(e) || e is UnauthorizedAccessException)
         {
-            ListProblem = e is System.Text.Json.JsonException ? "The list of plugins can't be read." : "Can't reach GitHub, where the list of plugins is.";
+            ListProblem = e is System.Text.Json.JsonException ? "The list of plugins can't be read." : "Can't reach GitHub to load the list of plugins.";
         }
         Changed?.Invoke();
     }
@@ -269,7 +269,7 @@ public sealed class PluginManager
     /// <param name="later">Fetches the newest version even if only a newer VibeCast can run it, and keeps it for that one.</param>
     public async Task<string?> Add(string id, bool later = false)
     {
-        if (Fetching is not null) return "Another plugin is on its way. Try again when it is here.";
+        if (Fetching is not null) return "Another plugin is downloading. Try again when it's finished.";
         Fetching = (id, 0);
         Changed?.Invoke();
         try
@@ -295,7 +295,7 @@ public sealed class PluginManager
         catch (Exception e) when (Errors.IsNetwork(e) || e is InvalidDataException or UnauthorizedAccessException)
         {
             Log(id, $"not added: {e.Message}");
-            return e is InvalidDataException ? e.Message : e is IOException or UnauthorizedAccessException ? "It could not be saved. Check that the disk has room." : "The download failed. Check the internet connection.";
+            return e is InvalidDataException ? e.Message : e is IOException or UnauthorizedAccessException ? "Couldn't save the plugin. Check that there is enough free disk space." : "The download failed. Check the internet connection.";
         }
         finally
         {
@@ -332,7 +332,7 @@ public sealed class PluginManager
                 using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 var n = await from.ReadAsync(buffer, stop.Token);
                 if (n == 0) return file;
-                if (file.Position + n > release.Size) throw new InvalidDataException("The download is larger than the list says, so it was thrown away.");
+                if (file.Position + n > release.Size) throw new InvalidDataException("The download has the wrong size, so it was deleted.");
                 await file.WriteAsync(buffer.AsMemory(0, n));
                 progress(file.Position);
             }

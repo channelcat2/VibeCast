@@ -147,7 +147,7 @@ internal sealed class Curtain : Form
         if (!_stuck && _startedAt >= 0 && now - _startedAt > 30)
         {
             _stuck = true;
-            Say("VibeCast did not open. Press OK to close this, then start it again.");
+            Say("VibeCast couldn't open. Press OK to close this window, then start VibeCast again.");
         }
     }
 
