@@ -149,6 +149,7 @@ public sealed partial class Remotes
             var remote = new Remote(id, device.Name is { Length: > 0 } n ? n : "Remote", device.BluetoothAddress);
             _all.Add(remote);
             if (_links.Count == 0) Helper.Connect();
+            LetGo();
             var link = _links[id] = new Link(this, remote, device);
             Note($"there is a remote, {(remote.Connected ? "connected" : "not connected")}");
             if (_followed.Remove(link.Label, out var words)) Trace(link, words);
@@ -386,7 +387,7 @@ public sealed partial class Remotes
         return _layouts[device] = layout;
     }
 
-    private readonly Dictionary<(nint Device, byte Report), ushort[]> _loose = [];
+    private readonly Dictionary<(nint Device, byte Report), (int Page, ushort[] Usages)> _loose = [];
     /// <summary>What is down on a device that is no remote of the list. Each kind of report only speaks of its own buttons.</summary>
     private unsafe void ReadLoose(nint device, byte* report, int length)
     {
@@ -398,12 +399,20 @@ public sealed partial class Remotes
             uint count = 16;
             if (HidP_GetUsages(0, (ushort)page, 0, usages, ref count, layout, report, (uint)length) != 0x110000) continue;
             var now = new ReadOnlySpan<ushort>(usages, (int)Math.Min(count, 16)).ToArray().Where(u => u != 0).Distinct().ToArray();
-            var before = _loose.GetValueOrDefault((device, report[0]), []);
-            _loose[(device, report[0])] = now;
+            var before = _loose.TryGetValue((device, report[0]), out var was) ? was.Usages : [];
+            _loose[(device, report[0])] = (page, now);
             foreach (var u in before.Except(now)) Loose?.Invoke(page, u, false);
             foreach (var u in now.Except(before)) Loose?.Invoke(page, u, true);
             return;
         }
+    }
+
+    /// <summary>Whoever reads the next report may not know what was down, and then nobody would hear that it was let go.</summary>
+    private void LetGo()
+    {
+        var down = _loose.ToList();
+        _loose.Clear();
+        foreach (var ((_, _), (page, usages)) in down) foreach (var u in usages) Loose?.Invoke(page, u, false);
     }
 
     private unsafe bool Read(nint device, byte* report, int length, out RemoteButton? button)
@@ -424,7 +433,7 @@ public sealed partial class Remotes
     }
 
     /// <summary>Devices get new handles when they come back.</summary>
-    public void DevicesChanged() { _paths.Clear(); _layouts.Clear(); _loose.Clear(); }
+    public void DevicesChanged() { _paths.Clear(); _layouts.Clear(); LetGo(); }
 
     /// <summary>A FLIRC receiver is plugged in. Media Center's can't be told by their buttons, because wireless mice claim to have them too.</summary>
     public static bool HasFlirc() => Inputs().Any(p => p.Contains("vid_20a0&pid_0006"));
