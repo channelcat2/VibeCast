@@ -33,3 +33,4 @@ $env:VIBECAST_WINDOW = '1280x720'; $env:VIBECAST_DATA = "$scratch\data"; $env:VI
 - `release.ps1`, `plugin.ps1` and `ship.ps1` wait for their turn by themselves. Do not poll GitHub for the release before.
 - `plugin.ps1` takes any worktree of a plugin. No fresh clone is needed: it would have to build everything anew.
 - A test must never depend on how fast the PC is. Wait for the thing itself, with a limit so long that it only matters when it never comes.
+- When a publishing command is refused or needs the person's OK, stop and say so. Never try the same thing in another way.
