@@ -21,7 +21,7 @@ public static partial class ReceiverSearch
 
     /// <summary>Asks everything on the network, or only some addresses. Passes on each receiver as soon as it answers, on any thread.</summary>
     /// <param name="only">With one address, it ends at the first answer.</param>
-    public static async Task<Result> Find(Action<ReceiverInfo> found, IReadOnlyList<IPAddress>? only = null, int upnpPort = 1900, int onkyoPort = OnkyoKind.Port, CancellationToken ct = default)
+    public static async Task<Result> Find(Action<ReceiverInfo> found, IReadOnlyList<IPAddress>? only = null, int upnpPort = 1900, int onkyoPort = OnkyoKind.Port, bool onlyEmotiva = false, CancellationToken ct = default)
     {
         var all = new List<ReceiverInfo>();
         using var end = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -37,8 +37,8 @@ public static partial class ReceiverSearch
         }
         var broadcast = only ?? Everywhere();
         var emotiva = AskEmotiva(broadcast, Add, end.Token);
-        var onkyo = AskOnkyo(broadcast, onkyoPort, Add, end.Token);
-        var upnp = AskUpnp(only, upnpPort, Add, onkyo, end.Token);
+        var onkyo = onlyEmotiva ? Task.FromResult(true) : AskOnkyo(broadcast, onkyoPort, Add, end.Token);
+        var upnp = onlyEmotiva ? Task.FromResult(true) : AskUpnp(only, upnpPort, Add, onkyo, end.Token);
         await Task.WhenAll(emotiva, onkyo, upnp).ConfigureAwait(false);
         lock (all)
             return new([.. all], all.Count > 0 || ct.IsCancellationRequested ? null

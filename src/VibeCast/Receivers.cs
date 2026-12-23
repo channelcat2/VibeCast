@@ -97,6 +97,7 @@ public sealed class Receivers
         {
             if (++_missed > Misses && Answers) { Answers = false; Changed?.Invoke(); }
             else if (_missed == Misses + 1) Changed?.Invoke(); // It never answered.
+            if (_missed > Misses && ++_lost % 6 == 2 && Volume.Kind is EmotivaKind) Seek(true);
             _link.Ask(Volume.Kind.Ask);
         }
         _poll.Interval = TimeSpan.FromMilliseconds(_missed > Misses ? QuietPollMs : Volume.Kind.Tells && Answers ? TellsPollMs : PollMs);
@@ -164,10 +165,10 @@ public sealed class Receivers
     // ---- Finding, adding and removing ----
 
     /// <summary>Asks everything on the network, or one address, who is there. Passes on each one as soon as it answers.</summary>
-    public static Task<ReceiverSearch.Result> Find(Action<ReceiverInfo> found, string? address = null, CancellationToken ct = default)
+    public static Task<ReceiverSearch.Result> Find(Action<ReceiverInfo> found, string? address = null, bool onlyEmotiva = false, CancellationToken ct = default)
     {
         var ui = Dispatcher.CurrentDispatcher;
-        return ReceiverSearch.Find(r => ui.BeginInvoke(() => found(r)), address is not null ? [System.Net.IPAddress.Parse(address)] : Pretend, ct: ct);
+        return ReceiverSearch.Find(r => ui.BeginInvoke(() => found(r)), address is not null ? [System.Net.IPAddress.Parse(address)] : Pretend, onlyEmotiva: onlyEmotiva, ct: ct);
     }
 
     /// <summary>A check only asks receivers that are pretended on this PC, and never those of the person whose network it is.</summary>
@@ -177,12 +178,12 @@ public sealed class Receivers
     private static List<System.Net.IPAddress>? Pretend => null;
 #endif
 
-    /// <summary>It may have been given another address. The same one under a new address takes the old one's place. Only while somebody has the page open.</summary>
-    public async void Seek()
+    /// <summary>It may have been given another address. The same one under a new address takes the old one's place. While somebody has the page open, or with Emotiva's own ping for an Emotiva that is in use.</summary>
+    public async void Seek(bool onlyEmotiva = false)
     {
         if (_finding || Answers || Current is not { } lost) return;
         _finding = true;
-        var all = (await Find(_ => { })).Found;
+        var all = (await Find(_ => { }, onlyEmotiva: onlyEmotiva)).Found;
         _finding = false;
         var same = all.Where(r => r.Model == lost.Model && r.Name == lost.Name && r.Kind == lost.Kind).ToList();
         if (same.Count != 1 || Answers || Current != lost || All.Any(r => r.Address == same[0].Address)) return;
