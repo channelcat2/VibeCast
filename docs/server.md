@@ -81,13 +81,32 @@ If two people went on from the same place at the same time, both are kept: the o
 
 ## Watch together
 
-Choose **Party** at the top of the home page or of Plex, or press F3 or the View button of a controller. The page of the party shows everybody with their icon and what they do, what is on, what comes next, and the messages. Choose somebody to invite them or to write to them. While something plays, **Party** in the menu has the same.
+Choose **Party** at the top of the home page or of Plex, or press F3 or the View button of a controller. Without a party, that opens its page, where you choose somebody to invite them or to write to them.
+
+### The party panel
+
+![The party panel beside a film, with everybody in sync](pictures/party-panel.webp)
+
+In a party, the same button opens a panel at the right of the screen, over films, apps and games. Nothing is paused by it. It shows:
+
+- **What is on**, and how far it is.
+- **Quick actions**, such as pausing for everybody, the next video, reactions, messages, inviting, adding what you see to the queue, and leaving. The host also gets **Sync all** when somebody is out of sync. **Full view** opens the page of the party.
+- **Everybody in the party**, with how it goes for them: **Loading**, **Ready** while it is paused, **In sync**, how many seconds they are behind or ahead, **Browsing**, **Picture-in-picture**, or **Can't open it**. Choose somebody for more.
+- **Up next**, the whole queue with who added what. Choose something for more.
+
+Press the button again to close it, or to return to what the party watches when you are somewhere else. In a game, press F3, or press both sticks in and then View. On a remote without a button for it, hold Back and then press Menu, or choose **Party** in the menu. When you move the mouse or press a button, the people of the party also show at the right edge for a moment, and a click on them opens the panel.
+
+When something else comes on, a card at the top says so to everybody, the host included, and shows for whom it still loads. The others see already while the host is opening it.
+
+How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
+
+### Host and queue
 
 - **The host** is whoever started the party, and wears the crown. What they play opens for everybody, in any app, and stays at the same place. When they pause, move or skip, so do all. They sort the queue, can take somebody out or make somebody else the host, and may let others pause too, with **Everyone can pause** under **More**.
 - **Starting one**: invite somebody, or play a film or video and choose **Party** and **Watch together** in the menu. In Plex, a title also offers **Watch together** before it plays.
 - **The queue**: everybody can add to it. In an app, highlight a video or play it, open the menu, and choose **Party** and then **Add to queue**. When one ends, the next one starts for all.
 - **Looking around**: go to the home page, another app or another video, and what the party watches goes on in a small picture in the corner. It is silent while you play something yourself.
-- **Return to party**: click the small picture, press F3 or the View button of a controller, or press Back on the home page. **Return to party** is also the first line of the menu. **Picture-in-picture** under **Party** takes the picture away.
+- **Return to party**: click the small picture, press F3 or the View button of a controller twice, or press Back on the home page. **Return to party** is also the first line of the menu. **Picture-in-picture** under **Party** takes the picture away.
 - **Leaving**: **Leave party** is on its page and in the menu. The host can also choose **End for everyone**.
 
 A button of a Bluetooth remote can lead to the party too: under **Settings > Devices > Remotes**, give it **The party**.

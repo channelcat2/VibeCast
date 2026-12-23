@@ -106,7 +106,12 @@ internal sealed class PartyCard
         var (s, view) = (_window.UiScale, _window.Frame);
         _overlay.ShowAt(_window.PointAt(view.Left + (view.Width - (Wide + _together.Panel.Width) * s) / 2, 36 * s), Wide * s, High * s, s);
         _overlay.Raise();
+        _window.Escape.Raise();
+        _together.Note.Reposition(); // Under this.
     }
+
+    /// <summary>How far down a note has to go for it.</summary>
+    internal double Height => IsOpen ? High + 12 : 0;
 
     public void Close()
     {
@@ -115,6 +120,7 @@ internal sealed class PartyCard
         _tick.Stop();
         _gone.Cancel();
         _overlay.Vanish(300);
+        _together.Note.Reposition();
     }
 
     internal string Describe() => $"card open={IsOpen} {(IsOpen ? $"{_what.Text} / {_title.Text} / {_sum.Text}" : "")}";

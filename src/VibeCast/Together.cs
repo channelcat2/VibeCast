@@ -708,6 +708,11 @@ public sealed class Together
             if (Host) yield return new("Play for all", MenuIcons.Screen, () => PlayThis(here, _here.Player.At));
             if (party.Queue.All(i => i.Key != here.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(here));
         }
+        else if (_window.Shows && _window.Page is BoardScreen { Choice: { IsPlayable: true, Found: null, Catalog: null } title } && Of(title) is { } own && party.Queue.All(i => i.Key != own.Key))
+        {
+            if (Host) yield return new("Play for all", MenuIcons.Screen, async () => { if (Of(await Whole(title)) is { } it) PlayThis(it, 0); });
+            yield return new("Add to queue", MenuIcons.Plus, async () => { if (Of(await Whole(title)) is { } it) Add(it); });
+        }
         else if (Of(_chosen) is { } chosen && party.Queue.All(i => i.Key != chosen.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(chosen));
         if (CanReact) yield return new("React", MenuIcons.Heart, () => { Panel.Close(); _window.React(); });
         yield return new("Messages", MenuIcons.Mail, () => { Panel.Close(); Write(null); }, Count: _unread.GetValueOrDefault(""));
@@ -715,6 +720,13 @@ public sealed class Together
         if (_window.Shows) yield return new("Full view", MenuIcons.Full, () => { Panel.Close(); _window.OpenParty(); });
         yield return new("More", MenuIcons.Settings, () => _window.ShowMenu(null, Menu, "Party"));
         yield return new(Host ? others.Count > 0 ? "Leave or end" : "End party" : "Leave", MenuIcons.Leave, () => { if (Host && others.Count > 0) _window.ShowMenu(null, Ways, "Party"); else Go(PartyDo.Leave); });
+    }
+
+    /// <summary>With the name that every Plex server knows it by, which lists can leave out.</summary>
+    private async Task<PlexItem> Whole(PlexItem i)
+    {
+        try { return i.GuidUri is null ? await ((IShell)_window).Titles.Get(i.RatingKey) ?? i : i; }
+        catch (Exception e) when (Errors.IsNetwork(e)) { return i; }
     }
 
     internal int Unread => _unread.GetValueOrDefault("");

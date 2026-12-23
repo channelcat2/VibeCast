@@ -53,7 +53,7 @@ public sealed class NoteView
     {
         if (!IsOpen) return;
         var (s, view) = (_window.UiScale, _window.Frame);
-        _overlay.ShowAt(_window.PointAt(view.Right - (Wide + 44) * s, 44 * s), Wide * s, High * s, s);
+        _overlay.ShowAt(_window.PointAt(view.Right - (Wide + 44 + _window.Together.Panel.Width) * s, (44 + _window.Together.Card.Height) * s), Wide * s, High * s, s);
         _overlay.Raise();
     }
 
