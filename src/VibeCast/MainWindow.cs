@@ -1044,6 +1044,7 @@ public sealed class MainWindow : Window, IShell
     /// <param name="url">A page of that service to open, such as a film chosen in the search.</param>
     internal async void SwitchTo(WebApp? app, WebPlace? title = null, string? url = null)
     {
+        if (!Together.MayLeave()) return;
         _backToPage = false;
         _escape.Close();
         Together.Panel.Close();
@@ -1156,6 +1157,7 @@ public sealed class MainWindow : Window, IShell
     /// <summary>Goes to the app of a plugin. Its card grows until its first page takes over.</summary>
     internal async void OpenPlugin(PluginApp app)
     {
+        if (!Together.MayLeave()) return;
         _escape.Close();
         _notice.Close();
         _changes.Close();
@@ -1194,6 +1196,25 @@ public sealed class MainWindow : Window, IShell
         catch (Exception e) when (Plugins.Blame(e)) { return null; }
         _escape.Close();
         return page;
+    }
+
+    internal PluginApp? AppOfPlugin => _playback.Active || _web.Active ? null : _plugin;
+    internal bool AtHome => _atHome;
+
+    /// <summary>Brings up the page of those who follow the host, whatever is here. False when that isn't possible.</summary>
+    /// <param name="over">The app of the plugin stays open under it.</param>
+    internal async Task<bool> OpenFollow(Screen page, bool over)
+    {
+        if (!over)
+        {
+            if (_playback.Active) await _playback.Stop(false);
+            if (_web.Active || _plugin is not null) GoHome();
+            for (var i = 0; i < 100 && (_web.Active || _plugin is not null || _home.Moving || _home.Covering || _playback.Ending || _playback.Active) && !_closing; i++) await Task.Delay(50);
+            if (_web.Active || _playback.Active) return false;
+        }
+        if (_closing || _stack.Count == 0) return false;
+        Open(page);
+        return true;
     }
 
     /// <summary>Closes every page of the plugin's app, so that Plex is as it was.</summary>
@@ -1247,7 +1268,7 @@ public sealed class MainWindow : Window, IShell
         _escape.Close();
         Together.Panel.Close();
         _keyboard.Close();
-        if (_atHome && !_playback.Active) return;
+        if (_atHome && !_playback.Active || !Together.MayLeave()) return;
         Together.Browse();
         var turn = ++_turn;
         await _playback.Stop(!_atHome);
@@ -1619,6 +1640,7 @@ public sealed class MainWindow : Window, IShell
 
     public void Open(Screen s)
     {
+        if (_plugin is null && s is not (FollowScreen or PartyScreen) && !Together.MayLeave()) return;
         if (_atHome)
         {
             _turn++;
@@ -1708,7 +1730,7 @@ public sealed class MainWindow : Window, IShell
             gone.Close();
             _stack.Peek().Visibility = Visibility.Visible;
             if (_stack.Count == 1) _barBox.Visibility = Visibility.Visible;
-            if (_stack.Count == _homeDepth) GoHome();
+            if (_stack.Count == _homeDepth) Together.Anyway(GoHome); // The page may have closed by itself.
             else
             {
                 _stack.Peek().OnShown();
@@ -1825,6 +1847,7 @@ public sealed class MainWindow : Window, IShell
 
     public async void Play(PlexItem item, bool fromStart = false)
     {
+        if (!Together.MayLeave()) return;
         if (_playback.Active || _starting) return;
         _starting = true;
         _cut?.TrySetResult();
@@ -2151,6 +2174,7 @@ public sealed class MainWindow : Window, IShell
             return null;
         }
         if (!_connected) return "VibeCast is not connected to Plex";
+        if (!Together.MayLeave()) return "The party is locked to the host";
         _escape.Close();
         _notice.Close();
         _changes.Close();
@@ -2177,6 +2201,7 @@ public sealed class MainWindow : Window, IShell
 
     public void ShowSettings(string section)
     {
+        if (!Together.MayLeave()) return;
         // An app that asks for its own settings gets only those, so Back leads straight to it.
         if (!_atHome && PluginHere() is { } r && r.Manifest.Name == section && SettingsScreen.HasSection(r)) { OpenOver(section); return; }
         if (_atHome) _home.OpenSettings(section);
@@ -2185,6 +2210,7 @@ public sealed class MainWindow : Window, IShell
 
     public void ShowSettings()
     {
+        if (!Together.MayLeave()) return;
         GoHome();
         _home.OpenSettings();
     }
@@ -2214,7 +2240,7 @@ public sealed class MainWindow : Window, IShell
     internal Controllers Pads => _pads;
 
     /// <summary>The plugin that reads controllers itself, while the page in front is its own. It steers there, for only it knows what a game or its pages need.</summary>
-    private RunningPlugin? PadPlugin => _playback.Active || _web.Active || _home.Covering || Page is not { } page ? null : Plugins.Running.FirstOrDefault(r => r.ReadsPads && r.Made(page));
+    private RunningPlugin? PadPlugin => Together.Steers || _playback.Active || _web.Active || _home.Covering || Page is not { } page ? null : Plugins.Running.FirstOrDefault(r => r.ReadsPads && r.Made(page));
 
     /// <summary>What the buttons would be for now, for the line that says so.</summary>
     internal PadHints.Place PadPlace => _closing || _escape.IsOpen || Trying.IsOpen || Carded || Typing || _home.Covering || _home.Moving || _home.Telling || _opening.Arriving || _playback.Ending || Voice.IsOpen ? PadHints.Place.None
@@ -2485,6 +2511,7 @@ public sealed class MainWindow : Window, IShell
             return;
         }
         if (_playback.Active) { _playback.OnNav(key); return; }
+        if (Together.TakesNav(key)) return;
         if (_atHome)
         {
             if (_home.OnNav(key)) return;
@@ -2603,7 +2630,7 @@ public sealed class MainWindow : Window, IShell
         && (_playback.Active || _web.Active || !_atHome && _barBox.Visibility != Visibility.Visible && Page is not PartyScreen);
 
     /// <summary>A page that reads the keyboard itself, such as a game, while nothing lies over it.</summary>
-    private Screen? KeyPage => _playback.Active || _web.Active || _closing || _home.Covering || _escape.IsOpen || Trying.IsOpen || Carded || Typing ? null : Page;
+    private Screen? KeyPage => Together.Steers || _playback.Active || _web.Active || _closing || _home.Covering || _escape.IsOpen || Trying.IsOpen || Carded || Typing ? null : Page;
 
     protected override void OnPreviewKeyUp(KeyEventArgs e)
     {

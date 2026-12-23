@@ -273,6 +273,9 @@ app.MapPost("/v1/messages", (HttpContext c, MessageAsk ask) =>
 app.Map("/v1/game", async (HttpContext c, string? show, string? watch) =>
 {
     var key = show ?? watch ?? "";
+    // The others hear of a game before its host has begun to show it, so they wait here for that.
+    if (show is null && store.Device(Me(c))?.Person is { } early)
+        for (var n = 0; n < 100 && !relay.Has(key) && parties.Plays(early, key); n++) await Task.Delay(50, c.RequestAborted);
     if (!c.WebSockets.IsWebSocketRequest || store.Device(Me(c))?.Person is not { } me || !parties.Plays(me, key) || (show is not null ? relay.Has(key) || !parties.Runs(me, key) : !relay.Has(key)))
     {
         c.Response.StatusCode = 409;

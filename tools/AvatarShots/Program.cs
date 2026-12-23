@@ -9,6 +9,7 @@ using VibeCast;
 //   all [size]              everybody as they sit there
 //   moods <id> [size]       one of them with every reaction, and in everything it does
 //   film <id> <mood|act> [size]   one movement, picture after picture
+//   steps <id> [size]      standing, walking, looking along a shelf, and sitting down
 //   pace [people] [size]    how long the drawing takes
 var (file, what) = (args[0], args.Length > 1 ? args[1] : "all");
 var (device, context) = AvatarPainter.OwnDevice()!.Value;
@@ -80,6 +81,24 @@ switch (what)
             all.Add((a, 0.05 + i * 0.22, 0, 0, AvatarFrame.Whole));
         }
         Save(all, 8, w, w * 5 / 4);
+        break;
+    }
+    case "steps":
+    {
+        var (id, w) = (args[2], Size(3, 300));
+        AvatarPainter.Warm(id).Wait();
+        var all = new List<(Avatar, double, float, float, AvatarFrame)>();
+        void One(Avatar a, float seconds, float speed, float turn)
+        {
+            for (var t = 0f; t < seconds; t += 1 / 60f) { a.Walk(speed / 60); a.Step(t); }
+            all.Add((a, 0, turn, 0, AvatarFrame.Whole));
+        }
+        Avatar New(AvatarAct act = AvatarAct.Idle, Vector2 at = default) => new(id, 6) { Standing = true, Seated = false, Act = act, Screen = at };
+        One(New(), 1, 0, 0); One(New(), 1, 0, 1.2f); One(New(), 1, 0, 3.1f);
+        for (var i = 0; i < 7; i++) One(New(), 1 + i * 0.075f, 3, 1.35f);
+        for (var i = 0; i < 5; i++) One(New(AvatarAct.Browse, new(i % 2 == 0 ? -0.8f : 0.8f, 0.7f)), 1 + i * 1.3f, 0, i < 3 ? 0.5f : 2.8f);
+        for (var i = 0; i < 5; i++) { var a = New(); for (var t = 0f; t < 1; t += 1 / 60f) a.Step(t); (a.Standing, a.Act) = (false, AvatarAct.Play); for (var t = 1f; t < 1 + i * 0.09f; t += 1 / 60f) a.Step(t); all.Add((a, 0, 0.9f, 0, AvatarFrame.Whole)); }
+        Save(all, 5, w, w * 5 / 4);
         break;
     }
     case "pace":

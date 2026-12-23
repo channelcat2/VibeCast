@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 17;
+    public const int Version = 19;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -103,7 +103,7 @@ public interface IPluginHost
     void PlacePeople(IReadOnlyDictionary<string, Point>? places);
     /// <summary>
     /// Somebody of the party was clicked on a page that shows them: opens the party with what there is to do with them. Those of
-    /// <see cref="PlacePeople"/> over a game that runs answer to the mouse without this. Since version 17.
+    /// <see cref="PlacePeople"/> over a game that runs answer to the mouse without this. Since version 19.
     /// </summary>
     void OpenPerson(string id);
     /// <summary>
@@ -167,6 +167,15 @@ public interface IServer
     event Action<Live>? Heard;
     /// <summary>Sends a message without waiting. Lost when the server is away.</summary>
     void Say(Live message);
+    /// <summary>
+    /// What is in focus on the page of the plugin, for those in the party who follow along. App is the id of the plugin's app. Say it as often as it
+    /// changes; it goes out a few times a second at most, and stops counting when the app is left. Since version 17.
+    /// </summary>
+    void Browses(Browsing? now);
+    /// <summary>What somebody in the party looks at, when they have said it. Since version 17.</summary>
+    Browsing? BrowsingOf(string person);
+    /// <summary>The person with this id looks at something else. Since version 17.</summary>
+    event Action<string>? BrowsingChanged;
 
     Task<T> Ask<T>(System.Net.Http.HttpMethod how, string path, object? body = null, CancellationToken ct = default);
     /// <summary>A file, or a part of it, as it arrives.</summary>
@@ -200,6 +209,11 @@ public sealed record PluginApp(string Id, Look Look, Func<Screen> Open)
     public Func<Screen, PartyItem, bool>? Takes { get; init; }
     /// <summary>What somebody else runs is on in this app right now, for one where the same page shows other things too. Since version 12.</summary>
     public Func<bool>? With { get; init; }
+    /// <summary>
+    /// Shows on the page in front what somebody else looks at, whom the person here follows. False when that page can't, such as when it lacks the
+    /// item: then its title is shown over the page. It must do nothing when it shows that already. Since version 17.
+    /// </summary>
+    public Func<Screen, Browsing, bool>? Follow { get; init; }
     /// <summary>What the host of a party chooses about this app, beside the other things about the party. Asked for each time. Since version 13.</summary>
     public Func<IEnumerable<MenuItem>>? Party { get; init; }
 }
