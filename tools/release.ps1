@@ -13,6 +13,8 @@ param([string]$Version, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 $repo = 'https://github.com/channelcat2/VibeCast'
 Set-Location (Split-Path $PSScriptRoot)
+. "$PSScriptRoot\turn.ps1"
+Enter-Turn 'Release'
 
 function Invoke-Step([string]$Name, [scriptblock]$Do, [string]$Otherwise = 'Nothing was published.') {
     Write-Host "== $Name" -ForegroundColor Cyan
@@ -55,6 +57,12 @@ if (-not $token -and -not $DryRun) {
 }
 
 $out = Join-Path (Get-Location) 'build\release'
+# The package of the last release is needed again, for the small update. It is usually still here.
+$before = "VibeCastApp-$last-full.nupkg"
+$keep = Join-Path (Get-Location) 'build\last'
+New-Item -ItemType Directory -Force $keep | Out-Null
+Get-ChildItem $keep | Where-Object Name -ne $before | Remove-Item
+if (Test-Path "$out\packages\$before") { Move-Item "$out\packages\$before" "$keep\$before" -Force }
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
 # What was Next is this version from here on. Put back below if anything fails.
@@ -64,7 +72,9 @@ $committed = $false
 try {
 # A merge that was not finished must never go out. The pages' scripts are only text to the compiler, so it would not notice.
 if (git grep -lE '^(<{7}|>{7}) ') { throw 'A file still has the marks of an unfinished merge.' }
-Invoke-Step 'Test' { dotnet test tests/VibeCast.Tests -c Release }
+Enter-Turn 'Tests'
+Invoke-Step 'Test' { dotnet test tests/VibeCast.Tests -c Release "-p:Version=$Version" }
+Exit-Turn 'Tests'
 # Self-contained: brings .NET along, so a PC without it works too.
 Invoke-Step 'Build' { dotnet publish src/VibeCast -c Release --self-contained -o "$out\app" "-p:Version=$Version" }
 # For a NAS or another PC that is always on. Runs on anything with .NET, and fetches later versions of itself from the releases.
@@ -73,7 +83,22 @@ Compress-Archive "$out\server\*" "$out\VibeCast.Server.zip"
 Invoke-Step 'Get the packaging tool' { dotnet tool restore }
 if ($last -gt [version]'0.0.0') {
     # With the last release at hand, the new one includes a small update holding only what changed.
-    Invoke-Step 'Download the last release' { dotnet vpk download github --repoUrl $repo -o "$out\packages" }
+    $same = $false
+    if (Test-Path "$keep\$before") {
+        # Only when it is exactly the file that people got.
+        try {
+            $asked = @{ Uri = "https://api.github.com/repos/channelcat2/VibeCast/releases/tags/v$last"; Headers = if ($token) { @{ Authorization = "Bearer $token" } } else { @{} } }
+            $sum = ((Invoke-RestMethod @asked).assets | Where-Object name -eq $before).digest
+            $same = $sum -eq "sha256:$((Get-FileHash "$keep\$before" -Algorithm SHA256).Hash)"
+        }
+        catch { Write-Host "The checksum of the last release could not be read: $($_.Exception.Message)" }
+    }
+    if ($same) {
+        Write-Host '== The last release is still here' -ForegroundColor Cyan
+        New-Item -ItemType Directory -Force "$out\packages" | Out-Null
+        Copy-Item "$keep\$before" "$out\packages"
+    }
+    else { Invoke-Step 'Download the last release' { dotnet vpk download github --repoUrl $repo -o "$out\packages" } }
 }
 # The last ten versions, because someone may have skipped a few.
 $notes = [regex]::Matches($changes, '(?ms)^## \d.*?(?=^## |\z)') | Select-Object -First 10 | ForEach-Object { $_.Value.TrimEnd() }

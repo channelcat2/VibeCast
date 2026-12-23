@@ -4,7 +4,7 @@ Tests, builds and publishes a version of a plugin, and puts it in plugins/regist
   .\tools\plugin.ps1 ..\VibeCast-plugin-filters "One line that says what is new"
   .\tools\plugin.ps1 ..\VibeCast-plugin-filters -DryRun      everything except publishing. The file is in its build folder
 
-The plugin's repository is its folder name, on the same GitHub account. Everything in it must be committed. Commit and push registry.json
+The plugin's repository is the origin of its folder, so any worktree will do. Everything in it must be committed. Commit and push registry.json
 afterwards: every VibeCast sees the new version once it is on main.
 #>
 param([Parameter(Mandatory)][string]$Plugin, [Parameter(ValueFromRemainingArguments)][string[]]$Changes = @(), [switch]$DryRun)
@@ -13,17 +13,18 @@ $ErrorActionPreference = 'Stop'
 $here = Split-Path $PSScriptRoot
 $dir = (Resolve-Path $Plugin).Path.TrimEnd('\')
 $owner = 'channelcat2'
-$name = Split-Path $dir -Leaf
-$repo = "https://github.com/$owner/$name"
+$repo = (git -C $dir remote get-url origin) -replace '\.git$', ''
+if ($repo -notmatch "^https://github\.com/$owner/([^/]+)$") { throw "$dir does not come from a repository of $owner." }
+$name = $Matches[1]
+. "$PSScriptRoot\turn.ps1"
+Enter-Turn 'Release'
 $m = [IO.File]::ReadAllText("$dir\plugin.json") | ConvertFrom-Json
 $version = $m.version
 $tag = "v$version"
 
 if (git -C $dir status --porcelain) { throw "$name has changes that are not committed." }
-if (Test-Path "$dir\tests") {
-    dotnet test "$dir\tests" -c Release --nologo
-    if ($LASTEXITCODE -ne 0) { throw 'A test failed. Nothing was published.' }
-}
+# Not again when exactly these files passed them already.
+& "$PSScriptRoot\test.ps1" $dir
 dotnet build "$dir\src" -c Release --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw 'The build failed. Nothing was published.' }
 $bin = Get-ChildItem "$dir\src\bin\Release" -Directory | Where-Object { Test-Path "$($_.FullName)\$($m.assembly)" } | Sort-Object { (Get-Item "$($_.FullName)\$($m.assembly)").LastWriteTime } | Select-Object -Last 1
@@ -38,13 +39,39 @@ New-Item -ItemType Directory -Force "$dir\build" | Out-Null
 $file = "$dir\build\$($m.id)-$version.zip"
 if (Test-Path $file) { Remove-Item $file }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-$zip = [IO.Compression.ZipFile]::Open($file, 'Create')
+$files = [ordered]@{}
+Get-ChildItem $bin.FullName -Recurse -File | Where-Object { $_.Name -notmatch '\.(pdb|runtimeconfig\.json)$' } | ForEach-Object { $files[$_.FullName.Substring($bin.FullName.Length + 1).Replace('\', '/')] = $_.FullName }
+foreach ($f in 'LICENSE', 'README.md') { if (Test-Path "$dir\$f") { $files[$f] = "$dir\$f" } }
+$sums = @{}
+foreach ($f in $files.Keys) { $sums[$f] = (Get-FileHash $files[$f] -Algorithm SHA256).Hash }
+# Most of it, such as the emulators, is the same as last time. Then it is taken over as it was packed, from a copy that all worktrees share.
+$pack = Join-Path (git -C $dir rev-parse --path-format=absolute --git-common-dir) 'vibecast-pack'
+New-Item -ItemType Directory -Force $pack | Out-Null
+$had = @{}
+if ((Test-Path "$pack\last.zip") -and (Test-Path "$pack\last.json")) {
+    ([IO.File]::ReadAllText("$pack\last.json") | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $had[$_.Name] = $_.Value }
+    Copy-Item "$pack\last.zip" $file
+}
+$zip = [IO.Compression.ZipFile]::Open($file, 'Update')
 try {
-    $all = Get-ChildItem $bin.FullName -Recurse -File | Where-Object { $_.Name -notmatch '\.(pdb|runtimeconfig\.json)$' }
-    foreach ($f in $all) { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $f.FullName.Substring($bin.FullName.Length + 1).Replace('\', '/'), 'Optimal') }
-    foreach ($f in 'LICENSE', 'README.md') { if (Test-Path "$dir\$f") { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$dir\$f", $f, 'Optimal') } }
+    foreach ($e in @($zip.Entries)) { if ($sums[$e.FullName] -ne $had[$e.FullName] -or -not $sums[$e.FullName]) { $e.Delete() } }
+    foreach ($f in $files.Keys) { if (-not $zip.GetEntry($f)) { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $files[$f], $f, 'Optimal') } }
 }
 finally { $zip.Dispose() }
+# Whatever way it came together: each file in it is the one that was built, and there are no others.
+$zip = [IO.Compression.ZipFile]::OpenRead($file)
+try {
+    if ($zip.Entries.Count -ne $files.Count) { throw "$file holds $($zip.Entries.Count) files, not $($files.Count)." }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    foreach ($e in $zip.Entries) {
+        $s = $e.Open()
+        try { $sum = [BitConverter]::ToString($sha.ComputeHash($s)).Replace('-', '') } finally { $s.Dispose() }
+        if ($sum -ne $sums[$e.FullName]) { Remove-Item "$pack\last.*"; throw "$($e.FullName) in $file is not the file that was built. Try again." }
+    }
+}
+finally { $zip.Dispose() }
+Copy-Item $file "$pack\last.zip" -Force
+[IO.File]::WriteAllText("$pack\last.json", ($sums | ConvertTo-Json))
 $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
 $size = (Get-Item $file).Length
 Write-Host "$file, $size bytes, $hash"
@@ -73,10 +100,15 @@ $up = "https://uploads.github.com/repos/$owner/$name/releases/$($release.id)/ass
 
 # What people get is what was tested here.
 $url = "$repo/releases/download/$tag/$($m.id)-$version.zip"
-$check = "$file.check"
-Invoke-WebRequest $url -OutFile $check -UseBasicParsing
-$same = (Get-FileHash $check -Algorithm SHA256).Hash -eq $hash
-Remove-Item $check
+# GitHub says the checksum of what it holds. Without it the file is fetched and compared.
+$held = (Invoke-RestMethod "$api/releases/tags/$tag" -Headers $head).assets | Where-Object name -eq "$($m.id)-$version.zip"
+if ($held.digest) { $same = $held.digest -eq "sha256:$hash" }
+else {
+    $check = "$file.check"
+    Invoke-WebRequest $url -OutFile $check -UseBasicParsing
+    $same = (Get-FileHash $check -Algorithm SHA256).Hash -eq $hash
+    Remove-Item $check
+}
 if (-not $same) { throw "$url is not the file that was built. It was not put in the list." }
 
 python -X utf8 "$PSScriptRoot\register.py" "$here\plugins\registry.json" "$dir\plugin.json" $repo $url $hash $size @Changes

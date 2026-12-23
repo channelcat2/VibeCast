@@ -13,6 +13,8 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
+    <!-- VLC brings its files for other processors along, 91 MB that nobody can use. -->
+    <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
