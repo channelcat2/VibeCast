@@ -128,6 +128,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.39.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.39.0/retro-1.39.0.zip",
+          "sha256": "f0b6a1866a56f2a25b36925dcf47e0a520e501e95c691eda38ef166cde0a182a",
+          "size": 95598022,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The loading screen runs smoothly, also right after the zoom from the home page"
+          ]
+        },
+        {
           "version": "1.38.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.38.0/retro-1.38.0.zip",
