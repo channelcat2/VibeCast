@@ -110,9 +110,9 @@ The sides of the boxes come from the [LaunchBox Games Database](https://gamesdb.
 
 Press up from the top shelf to get around faster. A bar comes down with what you played lately, your favourites and all consoles, each with a small drawing of it, and below them the letters of the console you chose. The shelf goes along with you. A console you go to begins at its middle letter, such as M, so that A and Z are equally near. Down or OK stays there, and Back returns to the game you came from.
 
-The room has ten looks. At first it is **Through the years**, a room from the time of each console. The others are places of their own, each with its own desk, television, seat and shelf.
+The room has ten themes. At first it is **Through the years**, a room from the time of each console. The others are places of their own, each with its own desk, television, seat and shelf.
 
-Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes through them while you watch: Left and Right change the look, OK keeps it, and Back leaves it as it was. The same button once more shows the plain list, and from the list it takes you back to the room. A remote without that button finds all of it under **Look of the room**, in the menu of a game.
+Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes through them while you watch: Left and Right change the theme, OK selects it, and Back cancels. The same button once more switches to the list, and from the list it takes you back to the room. A remote without that button finds all of it under **Room theme**, in the menu of a game.
 
 - **Sunset drive**: a deck above a neon road, under a sun that never goes down. The television sits on the back of a car, and the games stand in one long line that you flip through.
 - **Midnight arcade**: rows of cabinets that play their own games, below a mirror ball. The games are in a claw machine, and its claw follows you.
@@ -124,9 +124,9 @@ Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes t
 - **Pixel land**: a sunny land of blocks, coins and small creatures. The shelves are islands that float.
 - **Haunted night**: a graveyard in the fog, with ghosts and an old house. The television is a gravestone, and the games float in open coffins.
 
-![Nine looks of the game room](pictures/room-looks.webp)
+![Nine themes of the game room](pictures/room-looks.webp)
 
-**Settings > Plugins > Retro games > Look of the game room** has them too.
+**Settings > Plugins > Retro games > Game room theme** has them too.
 
 Walking along the shelves plays a tune, very quietly: each step is its next note. Every console has tunes from its own games, such as the melody of Tetris on the Game Boy or the Moonlight Sonata of Resident Evil on the PlayStation, and each visit begins another one. All of them are old songs and classical music, for newer game music can't be included.
 
