@@ -6,7 +6,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Party: everyone is a 3D character now, with 24 to choose from under Party > Profiles
 - Party: the characters watch films and videos with you, eat popcorn, and laugh, cry or clap with your reactions
 - Party: Show people on screen, under Party > More, keeps them there, or only when something happens, or never
-- Shared games: characters hold the console's controller and press what each player presses, with Retro games 1.56
+- Shared games: characters hold the console's controller and press what each player presses, with Retro games 1.57
 
 ## 0.1.129
 - Party: a new panel over films, apps and games shows who is there, quick actions and the queue; View button or F3 opens it
