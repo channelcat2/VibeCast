@@ -6,6 +6,10 @@ The app shows this list when a new version is ready, after an update, and under 
 - Party: the host can choose Lock to host, and everyone sees what they select, in Retro games and in every app
 - Party: choose Follow host to see what the host selects while they browse. Press Back to stop
 - Party: joining a game that has just started no longer fails the first time
+- Party: a small card at your own character replaces the reaction wheel, with emojis, ready messages and typing
+- Party: open it by holding Back, with the left stick, F2, or the emoji at the right edge, and with both sticks in games
+- Party: clicks and keys on reactions work everywhere now, also over YouTube, and VibeCast says when something can't be sent
+- Party: click a character to open the party popup with the menu of that person, also beside shared games
 
 ## 0.1.133
 - Party: a new popup with everyone's character on top, one-press reactions, what's playing and what's next

@@ -28,11 +28,12 @@ public sealed partial class Together
 
     internal TalkView Talk { get; }
     internal PartyFaces Faces { get; }
-    internal ReactionWheel Wheel { get; }
+    internal QuickSay Quick { get; }
     internal PartyCorner Corner { get; }
     internal PartyPanel Panel { get; }
     internal PartyCard Card { get; }
     internal PartyTab Tab { get; }
+    internal PartyTouch Touch { get; }
 
     internal Together(MainWindow window, ServerLink link, WebShelf shelf)
     {
@@ -41,7 +42,7 @@ public sealed partial class Together
         Talk = new(window, this, link);
         (Faces, _across) = (new(window), new(window, true));
         Corner = new(window, shelf);
-        Wheel = new(window, what => _link.Say(new Live(Reaction.Kind) { Text = what }));
+        (Quick, Touch) = (new(window, this), new(window, this));
         (Panel, Card, Tab) = (new(window, this), new(window, this), new(window, this));
         _gameTick.Tick += (_, _) => ReportGame();
         link.Changed += OnChanged;
@@ -88,7 +89,7 @@ public sealed partial class Together
     private void OnChanged()
     {
         var (old, now) = (_before, There ? _link.State : null);
-        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Wheel.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
+        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
         TakeHeres(now.Party);
         if (now.Party is null) _unread.Remove("");
@@ -129,9 +130,9 @@ public sealed partial class Together
             // Those who were not up yet come up first, so that they can wave.
             if (!Faces.IsOpen && old!.Party!.Members.Count > 1) ShowFaces(crowd: Crowd(null, old.Party));
             ShowFaces(bye: true);
-            if (!CanReact) Wheel.Close();
+            if (!CanReact) Quick.Close();
         }
-        else if (!CanReact) { Wheel.Close(); Gone(); }
+        else if (!CanReact) { Quick.Close(); Gone(); }
         else if (back) ShowFaces();
         else if (!Talk.IsOpen && old?.Party is var was && (was?.Id != now.Party!.Id || !was.Members.SequenceEqual(now.Party.Members) || was.Now?.Item.Id != now.Party.Now?.Item.Id)) ShowFaces();
         foreach (var m in came2) Faces.Greet(m);
@@ -268,7 +269,16 @@ public sealed partial class Together
         Message? m;
         try { m = System.Text.Json.JsonSerializer.Deserialize<Message>(data, ServerClient.Json); }
         catch (System.Text.Json.JsonException) { return; }
-        if (m is null) return;
+        if (m is not null) Heard(m);
+    }
+
+    private string? _heard;
+    private void Heard(Message m)
+    {
+        if (m.Id == _heard) return; // One's own comes twice: as the answer, and as what everybody hears.
+        _heard = m.Id;
+        _window.PartyLog($"a message arrived{(m.From == Me ? ", one's own" : "")}");
+        if (m.To is null) Keep(m);
         var with = m.To is null ? null : m.From == Me ? m.To : m.From;
         if (m.To is null) { Page?.Take(m); AvatarView.TellAll(m.From, a => a.Talk(700 + Math.Min(4500, m.Text.Length * 55))); }
         if (Talk.Take(m, with) || m.To is null && PageShown) return;
@@ -276,7 +286,7 @@ public sealed partial class Together
         if (m.To is null && CanReact)
         {
             ShowFaces(m.From);
-            if (Faces.Say(m.From, Name(m.From), m.Text) || _across.Say(m.From, Name(m.From), m.Text)) { if (m.From != Me) _unread[""] = _unread.GetValueOrDefault("") + 1; return; }
+            if (Faces.Say(m.From, Name(m.From), m.Text) || _across.Say(m.From, Name(m.From), m.Text)) { if (m.From != Me && !Quick.IsOpen) _unread[""] = _unread.GetValueOrDefault("") + 1; return; }
         }
         if (m.From == Me) return;
         _unread[with ?? ""] = _unread.GetValueOrDefault(with ?? "") + 1;
@@ -293,15 +303,107 @@ public sealed partial class Together
     private List<Person> Crowd(string? seen, Party? party) =>
         [.. (party?.Members ?? []).OrderBy(m => m == Me ? 0 : 1).ThenBy(m => m == seen && party!.Members.Count > PartyFaces.Most ? 0 : 1).Select(Who).OfType<Person>()];
 
-    /// <summary>Brings up the emojis to choose from, or closes them.</summary>
-    internal bool OpenWheel()
+    /// <summary>Brings up the emojis and short messages to choose from, or closes them.</summary>
+    internal void OpenQuick(bool beside = false)
     {
-        if (!CanReact || Talk.IsOpen) return false;
+        if (!CanReact) return;
+        if (Quick.IsOpen) { Quick.Close(); return; }
+        if (!Panel.IsOpen) ShowFaces(); // It comes up at one's own character.
+        Quick.Open(beside); // Before the others go, whose end would give the keyboard back to the page of a service.
         Panel.Close();
+        Talk.Close();
         _note.Close();
         ShowFaces();
-        Wheel.Open();
-        return true;
+        _unread.Remove("");
+        System.Windows.Input.Keyboard.Focus(_window);
+        Remember();
+    }
+
+    /// <summary>The middle of one's own face, on a page of 1920 by 1080, wherever that is shown.</summary>
+    internal System.Windows.Point? OwnHead => _window.InGame && _places?.TryGetValue(Me, out var at) == true ? at : Faces.HeadOf(Me);
+
+    /// <summary>Why somebody can't react, with a way to change that.</summary>
+    internal void Alone()
+    {
+        _window.PartyLog("no reactions, nobody else is there");
+        if (Party is null) Tell(null, "You're not in a party", "Start one to react and send messages.", new("Party", OpenPanel));
+        else Tell(null, "No one else is in the party", "Invite someone to react and send messages.", new("Invite", InviteMenu));
+    }
+
+    private readonly Patience _patience = new(6, 350);
+    private readonly Queue<long> _mine = [];
+
+    /// <summary>One's own character does it at once, and not only when the server says so.</summary>
+    internal async void Send(string emoji)
+    {
+        if (!CanReact || !_patience.Take(Environment.TickCount64)) return;
+        _mine.Enqueue(Environment.TickCount64);
+        Show(new(Me, emoji));
+        if (await _link.Send(new Live(Reaction.Kind) { Text = emoji })) { _window.PartyLog("a reaction was sent"); return; }
+        _window.PartyLog("a reaction couldn't be sent");
+        Tell(null, "Reaction not sent", "The server isn't responding.");
+    }
+
+    /// <summary>Something for everybody in the party.</summary>
+    internal async void Say(string text)
+    {
+        var wrong = "The server isn't responding.";
+        if (_link.Client is { } c)
+            try { Heard(await c.Say(new(null, text))); _window.PartyLog("a message was sent"); return; }
+            catch (ServerRefused e) { wrong = e.Message; }
+            catch (Exception e) when (ServerLink.IsNetwork(e)) { }
+        _window.PartyLog("a message couldn't be sent");
+        Tell(null, "Message not sent", wrong, new("Try again", () => Say(text), () => CanReact));
+    }
+
+    // ---- What was written last ----
+
+    private readonly List<Message> _recent = [];
+    private string? _recentOf;
+    internal IReadOnlyList<Message> Recent => _recentOf == Party?.Id ? _recent : [];
+
+    private void Keep(Message m)
+    {
+        if (_recentOf != Party?.Id) { _recent.Clear(); _recentOf = Party?.Id; }
+        if (_recent.All(o => o.Id != m.Id)) _recent.Add(m);
+        if (_recent.Count > 20) _recent.RemoveAt(0);
+        Quick.Last();
+    }
+
+    /// <summary>What was written before this VibeCast was there to hear it.</summary>
+    private async void Remember()
+    {
+        if (_recentOf == Party?.Id || _link.Client is not { } c) return;
+        var id = _recentOf = Party?.Id;
+        _recent.Clear();
+        try
+        {
+            var all = await c.Messages(null);
+            if (id != Party?.Id) return;
+            _recent.InsertRange(0, all.Where(m => _recent.All(o => o.Id != m.Id)).TakeLast(20));
+            Quick.Last();
+        }
+        catch (Exception e) when (ServerLink.IsNetwork(e) || e is ServerRefused) { _recentOf = null; }
+    }
+
+    // ---- The mouse ----
+
+    /// <summary>With the mouse in use, everybody who is seen can be clicked.</summary>
+    internal void Touchable(bool mouse)
+    {
+        if (!mouse || !_window.MayTouch) { Touch.Hide(); return; }
+        var spots = Faces.Spots;
+        if (_window.InGame && _places is { } places) spots = spots.Concat(places.Where(p => Who(p.Key) is not null).Select(p => (p.Key, new System.Windows.Rect(p.Value.X - 62, p.Value.Y - 70, 124, 150))));
+        Touch.Show([.. spots]);
+    }
+
+    /// <summary>The panel, with what there is to do with somebody beside it.</summary>
+    internal void OpenPerson(string id)
+    {
+        OpenPanel();
+        if (!Panel.IsOpen || Who(id) is not { } who) return;
+        Panel.Go("who/" + id);
+        _window.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (Panel.IsOpen) Person(who); });
     }
 
     // ---- The faces at the edges ----
@@ -331,6 +433,13 @@ public sealed partial class Together
         try { r = live.Data is { } d ? System.Text.Json.JsonSerializer.Deserialize<Reaction>(d, ServerClient.Json) : null; }
         catch (System.Text.Json.JsonException) { return; }
         if (r is null || !CanReact || !Reaction.All.Contains(r.What) || !Party!.Members.Contains(r.From)) return;
+        while (_mine.TryPeek(out var at) && Environment.TickCount64 - at > 5000) _mine.Dequeue();
+        if (r.From == Me && _mine.TryDequeue(out _)) return; // It was shown when it was chosen.
+        Show(r);
+    }
+
+    private void Show(Reaction r)
+    {
         AvatarView.TellAll(r.From, a => a.Feel(r.What));
         Panel.Fly(r.From, r.What);
         if (PageShown) { Page!.Fly(r.From, r.What); return; }
@@ -455,7 +564,7 @@ public sealed partial class Together
     internal void OpenPanel()
     {
         if (!There || Panel.IsOpen) return;
-        Wheel.Close();
+        Quick.Close();
         Talk.Close();
         _new = false; // Whoever opens it knows how.
         Card.Close();
@@ -622,9 +731,9 @@ public sealed partial class Together
     }
 
     /// <summary>How to react without the menu, with what is in somebody's hand.</summary>
-    private static string Quick => InHand.With switch
+    private static string Shortcut => InHand.With switch
     {
-        Core.Hand.Remote => "hold Back", Core.Hand.Controller => "press the left stick in, or both in a game", _ => "F2",
+        Core.Hand.Remote => "hold Back", Core.Hand.Controller => "press the left stick in, or both in a game", _ => "press F2",
     };
 
     private bool _new;
@@ -635,7 +744,7 @@ public sealed partial class Together
         _new = false;
         var button = !_window.InGame && InHand.With is Core.Hand.Controller or Core.Hand.Keyboard;
         Tell(party.Host, party.Host == Me ? "Party started" : $"You're in {Name(party.Host)}'s party",
-            button ? "This button opens Party any time." : InHand.With == Core.Hand.Mouse ? "Move the mouse, then click the faces at the right." : "Open the menu, then Party, at any time.", button ? new("Party", OpenPanel) : null);
+            button ? $"This button opens Party. To react, {(InHand.With == Core.Hand.Controller ? "press the left stick in" : Shortcut)}." : InHand.With == Core.Hand.Mouse ? "Click a character at any time, or the emoji at the right to react." : $"To react, {Shortcut}.", button ? new("Party", OpenPanel) : null);
     }
 
     private void Join(PartyCall call) => Come(new(PartyDo.Join, call.Party));
@@ -675,7 +784,7 @@ public sealed partial class Together
                 if (Host) yield return new(on is null ? "Start queue" : "Skip to next", () => { if (Party is { Queue: [var first, ..] }) Start(first); }) { Icon = MenuIcons.Next, Value = () => TitleMenus.Short(Party?.Queue.FirstOrDefault()?.Title) };
             }
             if (CanReact)
-                yield return new("React", () => OpenWheel()) { Icon = MenuIcons.Person, Help = $"Sends an emoji that appears on everyone's screen. Shortcut: {Quick}." };
+                yield return new("React", () => OpenQuick(), Then.Leave) { Icon = MenuIcons.Person, Help = $"Sends an emoji or a short message that appears on everyone's screen. To do that at any time, {Shortcut}." };
             yield return WriteLine("Messages", null, "Messages from everyone in the party.");
         }
         yield return MenuItem.Heading(party is null ? "People" : "In the party");
@@ -759,7 +868,7 @@ public sealed partial class Together
         if (Host && on is { Item.App: not PartyItem.Game })
             yield return (on.Paused ? "Resume" : "Pause", on.Paused ? MenuIcons.Play : MenuIcons.Pause, () => Ask(new(PartyDo.Sync, on.Item.Id, At: on.Where(_clock.At(Environment.TickCount64)), On: !on.Paused)), false);
         if (Host && party.Queue is [var first, ..]) yield return (on is null ? "Start queue" : "Next", MenuIcons.Next, () => Start(first), on is null);
-        if (CanReact) yield return ("React", MenuIcons.Person, () => _window.React(), false);
+        if (CanReact) yield return ("React", MenuIcons.Person, () => OpenQuick(), false);
         yield return ("Write", MenuIcons.Mail, () => Write(null), false);
         yield return ("Invite", MenuIcons.Plus, () => _window.ShowMenu(null, Asked, "Invite"), party.Members.Count == 1);
         yield return ("More", MenuIcons.Settings, () => _window.ShowMenu(null, () => Rules().Concat(Mine()), "Party"), false);
@@ -853,7 +962,7 @@ public sealed partial class Together
     /// <summary>What there is to do with somebody in the party.</summary>
     internal void Person(Person p)
     {
-        if (p.Id == Me) Over(() => [.. Mine(), .. Rules()], "Profiles");
+        if (p.Id == Me) Over(() => [.. Mine(), .. Rules(), .. Party is { } party ? [Leave(party)] : Array.Empty<MenuItem>()], "Profiles");
         else Over(() => ForPerson(p.Id), p.Name);
     }
 
@@ -921,11 +1030,10 @@ public sealed partial class Together
         if (!inside && (party is not null || _link.May.Host)) yield return new(party?.Invited.Contains(id) == true ? "Invite again" : "Invite to watch together", () => Invite(id)) { Icon = MenuIcons.Plus, Help = $"Invites {Name(id)} to join{(party is null ? " a party with you" : "")}." };
         yield return WriteLine("Send message", id, $"Only you and {Name(id)} can see it.");
         if (!inside || !Host) yield break;
+        if (With && StateOf(id) == PartyIs.Off) yield return new("Sync all", SyncAll) { Icon = MenuIcons.Reload, Help = "Brings everyone to the party's position." };
         yield return new("Make host", () => Ask(new(PartyDo.Host, id))) { Icon = MenuIcons.Screen, Help = $"{Name(id)} will control what plays." };
         yield return new("Remove from party", () => Ask(new(PartyDo.Remove, id))) { Icon = MenuIcons.Minus };
     }
-
-    internal void Send(string emoji) => _link.Say(new Live(Reaction.Kind) { Text = emoji });
 
     internal async void Invite(string id)
     {
@@ -967,11 +1075,11 @@ public sealed partial class Together
         if (Party is not null) yield return Queue(item);
     }
 
-    internal void Reposition() { _note.Reposition(); Talk.Reposition(); Faces.Reposition(); _across.Reposition(); Wheel.Reposition(); Corner.Reposition(); Tab.Reposition(); Card.Reposition(); Panel.Reposition(); Bar.Reposition(); }
-    internal void Close() { _tick.Stop(); _note.Close(); Talk.Close(); Gone(); Wheel.Close(); Corner.Close(); _gameTick.Stop(); Tab.On = false; Card.Close(); Panel.Close(); _see.Stop(); Bar.Close(); }
+    internal void Reposition() { _note.Reposition(); Talk.Reposition(); Faces.Reposition(); _across.Reposition(); Quick.Reposition(); Touch.Hide(); Corner.Reposition(); Tab.Reposition(); Card.Reposition(); Panel.Reposition(); Bar.Reposition(); }
+    internal void Close() { _tick.Stop(); _note.Close(); Talk.Close(); Gone(); Quick.Close(); Touch.Close(); Corner.Close(); _gameTick.Stop(); Tab.On = false; Card.Close(); Panel.Close(); _see.Stop(); Bar.Close(); }
 
 #if DEBUG
     internal string Describe() => $"together there={There} party={(Party is { } p ? $"{p.Members.Count} host={Name(p.Host)} queue={p.Queue.Count} now={p.Now?.Item.Title} paused={p.Now?.Paused}" : "none")} calls={Calls.Count} with={With} aside={_watch.Aside} "
-        + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} talk={Talk.IsOpen} note={_note.Said} wheel={Wheel.IsOpen} {Faces.Describe()} {_across.Describe()} {Page?.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} {Panel.Describe()} {Card.Describe()} {Tab.Describe()} {FollowState}";
+        + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} talk={Talk.IsOpen} note={_note.Said} {Quick.Describe()} touch={Touch.IsOpen} over={Touch.Over} {Faces.Describe()} {_across.Describe()} {Page?.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} {Panel.Describe()} {Card.Describe()} {Tab.Describe()} {FollowState}";
 #endif
 }

@@ -17,16 +17,20 @@ internal sealed unsafe class PartyStage : IDisposable
     public const double Wide = 700, High = 130;
     // One low row in the corner: lower than the black below a wide film, and beside the subtitles.
     private const double Each = 100, Tall = 118, Step = 82, Aside = 14, Below = 12;
-    /// <summary>What somebody writes goes this far up while the buttons of a film are there.</summary>
-    private const double Room = 330;
+    /// <summary>So high are the buttons of a film.</summary>
+    public const double Room = 330;
     private const float Turn = -0.36f;
     private const string Wave = "\U0001F44B";
     private const double ByeFor = 1.5;
     private const int Calm = 30, Lively = 60; // Pictures each second.
 
     /// <summary>The buttons of a film are there, so they go down out of the way until those are gone.</summary>
-    public bool Lifted { get; set; }
-    private double Raised => Lifted ? Room : 0;
+    public bool Down { get; set; }
+    /// <summary>They sit over the buttons of a film, where the mouse can reach them. Whoever sets it has to show it at its new place.</summary>
+    public bool Above { get; set; }
+    /// <summary>All of them are below the edge.</summary>
+    public bool Sunk { get { lock (_lock) return _actors.All(a => a.Up < 0.04); } }
+    private double Raised => Down || Above ? Room : 0;
 
     private sealed class Actor
     {
@@ -72,6 +76,12 @@ internal sealed unsafe class PartyStage : IDisposable
     public Point? HeadOf(string id)
     {
         lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves && !a.Bye) is { } a ? new(Left(a.Column) + Each / 2, Tall * 0.62 - Below + Raised) : null;
+    }
+
+    /// <summary>Where they sit now, for the mouse, on a page of 1920 by 1080.</summary>
+    public List<(string Id, Rect At)> Places()
+    {
+        lock (_lock) return Down || !IsOpen ? [] : [.. _actors.Where(a => !a.Leaves && a.Up > 0.6).Select(a => (a.Who.Id, new Rect(a.X + 10, 1080 - Raised - Tall + Below + 4, Each - 20, Tall - Below - 4)))];
     }
 
     /// <summary>Where the highest of them ends.</summary>
@@ -274,7 +284,7 @@ internal sealed unsafe class PartyStage : IDisposable
             for (var left = gone; left > 0; left -= 0.008)
             {
                 var dt = Math.Min(left, 0.008);
-                a.Speed += (((a.Leaves || Lifted ? -0.1 : 1 - 0.13 * a.Sunk) - a.Up) * 130 - a.Speed * 17) * dt;
+                a.Speed += (((a.Leaves || Down ? -0.1 : 1 - 0.13 * a.Sunk) - a.Up) * 130 - a.Speed * 17) * dt;
                 a.Up += a.Speed * dt;
             }
             var to = Left(a.Column);
