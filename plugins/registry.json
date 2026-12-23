@@ -128,6 +128,22 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.45.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.45.1/retro-1.45.1.zip",
+          "sha256": "dd9235a793f03bdca1c45cae1573b953bb19e3418ed4957a73579cc8f613000b",
+          "size": 134645297,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "DOS games: choose the sound card in the menu of a game, before or while you play. There are nine, from the Sound Blaster 16 to the PC speaker, and those that the game offers are marked.",
+            "The Sound Canvas plays music with the instruments that Windows has.",
+            "With Tandy chosen, SimCity finds the sound card that it looks for.",
+            "Set up its sound starts the setup program that came with a game."
+          ]
+        },
+        {
           "version": "1.45.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.45.0/retro-1.45.0.zip",
