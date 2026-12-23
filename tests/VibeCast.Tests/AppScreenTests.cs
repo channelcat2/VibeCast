@@ -405,6 +405,45 @@ public class AppProgressTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>After skipping forward in a part that most people skip, OK makes YouTube's own jump. Otherwise OK pauses, as always.</summary>
+    [Fact]
+    public async Task YouTubeOffersToJumpAhead()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Open("youtube-film", "youtube", "https://www.youtube.com/watch?v=sample00001", "", end.Token);
+        const string say = "JSON.parse(window.__vibecastWatch.describe())";
+        await page.Wait($"window.__vibecastWatch && {say}.active");
+        await page.Press("ArrowRight", 39); // To 0:30, before that part.
+        await page.Wait($"{say}.title === 'Sample One' && {say}.goal === null && sample.now === 30");
+        Assert.Equal("\"\"", await page.Evaluate($"{say}.jump"));
+        await page.Press("Enter", 13);
+        await page.Wait("sample.paused");
+        await page.Press("Enter", 13);
+        await page.Wait("!sample.paused");
+
+        await page.Wait($"{say}.goal === null");
+        await page.Evaluate("sample.now = 50");
+        await page.Press("ArrowRight", 39);
+        await page.Wait($"{say}.jump === 'Jump ahead, chosen'");
+        await page.Press("Enter", 13);
+        await page.Wait($"sample.now === 149 && {say}.jump === '' && {say}.toast === 'Jumping ahead'");
+        Assert.Equal("false", await page.Evaluate("sample.paused"));
+
+        // Back puts the offer away, and skipping back makes none. It stays in sight beside the bar, but OK pauses.
+        await page.Wait($"{say}.goal === null");
+        await page.Evaluate("sample.now = 60");
+        await page.Press("ArrowRight", 39);
+        await page.Wait($"{say}.jump === 'Jump ahead, chosen'");
+        await page.Evaluate("dispatchEvent(new CustomEvent('vibecast', { detail: 'back', cancelable: true }))");
+        await page.Wait($"{say}.jump === '' && {say}.mode === ''");
+        await page.Wait($"{say}.goal === null");
+        await page.Press("ArrowLeft", 37);
+        await page.Wait($"{say}.jump === 'Jump ahead'");
+        await page.Press("Enter", 13);
+        await page.Wait("sample.paused && sample.now < 100");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>A past broadcast goes on where the account left it.</summary>
     [Fact]
     public async Task TwitchShowsHowFarABroadcastWas()

@@ -36,6 +36,8 @@ While a video plays:
 | Channel up/down | Next or previous chapter |
 | Back | Closes what is open, then the video |
 
+**Jump ahead**: when you skip forward in a part that most people skip, such as a sponsor's message, a button offers to go to where they carry on watching. A dot on the timeline shows the place. Press OK while the button is white, or click it. After a few seconds it goes away by itself, and Back closes it at once. This is YouTube's own feature. It needs YouTube Premium, and YouTube doesn't have it for every video.
+
 Shorts are left out.
 
 ## Netflix

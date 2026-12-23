@@ -83,6 +83,16 @@
     .button.off { opacity: .5 }
     .button.on { background: #f3f4f6; color: #111; opacity: 1; transform: scale(1.15); box-shadow: 0 6px 24px #000a }
     .button.on.lit svg { color: #b87900 }
+    /* YouTube's "Jump ahead", at the right above the bar, or alone in the corner. White while OK presses it. */
+    .jump { position: absolute; right: calc(64px + var(--beside, 0px)); bottom: 64px; display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 28px 0 22px; border-radius: 30px; background: #14171ce6; font-size: 22px; font-weight: 600; cursor: pointer; opacity: 0; visibility: hidden;
+      transition: opacity .2s, visibility .2s, bottom .3s var(--ease), background .15s, color .15s }
+    .jump.in { opacity: 1; visibility: visible; pointer-events: auto }
+    .jump.on { background: #f3f4f6; color: #111; box-shadow: 0 6px 24px #000a }
+    .jump svg { fill: currentColor; stroke: none }
+    .bar.in ~ .jump { bottom: 276px }
+    .bar.in ~ .jump.high { bottom: 420px }
+    .goal { position: absolute; left: 0; top: 16px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #0009; opacity: 0; transition: opacity .2s }
+    .goal.in { opacity: 1 }
     .panel { position: absolute; top: 0; right: 0; bottom: 0; width: ${side}px; background: #14171c; display: flex; flex-direction: column; transform: translateX(100%); transition: transform .35s var(--ease); pointer-events: auto }
     .panel.in { transform: none }
     .tabs { display: flex; gap: 8px; padding: 28px 28px 0 }
@@ -161,11 +171,12 @@
   const root = host.attachShadow({ mode: 'open' });
   root.adoptedStyleSheets = [sheet];
   const name = el('div', 'name'), by = el('div', 'by'), part = el('div', 'chapter'), loaded = el('div', 'loaded'), done = el('div', 'done'), cuts = el('div'), knob = el('div', 'knob');
-  const still = el('div', 'still'), spotTime = el('div'), spotName = el('small'), spot = el('div', 'spot', still, spotTime, spotName), time = el('div', 'time');
+  const still = el('div', 'still'), spotTime = el('div'), spotName = el('small'), spot = el('div', 'spot', still, spotTime, spotName), landing = el('div', 'goal'), time = el('div', 'time');
   const strip = el('div', 'strip'), shelf = el('div', 'shelf', el('div', 'heading', 'Recommended'), strip);
-  const line = el('div', 'line', el('div', 'rest'), loaded, done, cuts, knob, spot), under = el('div', 'under'), bar = el('div', 'bar', name, el('div', 'below', by, part), line, under, shelf);
+  const line = el('div', 'line', el('div', 'rest'), loaded, done, cuts, landing, knob, spot), under = el('div', 'under'), bar = el('div', 'bar', name, el('div', 'below', by, part), line, under, shelf);
   const tabs = el('div', 'tabs'), list = el('div', 'list'), body = el('div', 'body', list), panel = el('div', 'panel', tabs, body), toast = el('div', 'toast');
-  root.append(bar, panel, toast);
+  const jumpName = el('span'), jumpButton = el('div', 'jump');
+  root.append(bar, jumpButton, panel, toast);
 
   const icons = {
     subtitles: 'M3 5h18v14H3zM7 12h4M14 12h3M7 15.5h7M17 15.5h.01',
@@ -174,11 +185,13 @@
     chapters: 'M4 6h.01M8.5 6H20M4 12h.01M8.5 12H20M4 18h.01M8.5 18H20',
     next: 'M5 5l9 7l-9 7zM18.5 5v14', restart: 'M6 5v14M19 5.5l-9.5 6.5l9.5 6.5z',
     play: 'M8 4.5v15l12-7.5z', pause: 'M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z',
+    ahead: 'M4 5.5l8 6.5l-8 6.5zM12.5 5.5l8 6.5l-8 6.5z',
     more: 'M5 12h.01M12 12h.01M19 12h.01', details: 'M4 20v-6M10 20V9M16 20v-9M21 20V4',
     settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6',
     like: 'M7 11v9H4v-9zM7 11l4-8c2 0 2.500 1.500 2 3l-.5 3H19l1.500 2l-2 8l-1.500 1H7',
     dislike: 'M7 13V4H4v9zM7 13l4 8c2 0 2.500-1.500 2-3l-.5-3H19l1.500-2l-2-8l-1.500-1H7',
   };
+  jumpButton.append(icon(icons.ahead), jumpName);
   const names = { about: 'Description', comments: 'Comments', chapters: 'Chapters', next: 'Up next', settings: 'Settings', details: 'Details' };
 
   // ---- What YouTube knows about the film ----
@@ -215,10 +228,20 @@
       return f.info = {
         title: text(a?.title), views: text(a?.viewCount?.videoViewCountRenderer?.viewCount), date: text(a?.dateText), rated: /\d/.test(likes) ? likes : '', likes: /\d/.test(likes) ? likes + ' likes' : '',
         channel: text(o?.title), picture: o?.thumbnail?.thumbnails?.at(-1)?.url, subscribers: text(o?.subscriberCountText),
-        words: b?.attributedDescription?.content || text(b?.description), chapters: chapters.length > 1 ? chapters.sort((x, y) => x.at - y.at) : [], comments, said: /\d/.test(said) ? said : '',
+        words: b?.attributedDescription?.content || text(b?.description), chapters: chapters.length > 1 ? chapters.sort((x, y) => x.at - y.at) : [], jumps: jumpsOf(n), comments, said: /\d/.test(said) ? said : '',
         ...(r => ({ next: r.items.filter(v => v.id !== f.id), nextMore: r.more }))(read(n.contents?.twoColumnWatchNextResults?.secondaryResults || {})),
       };
     }).catch(e => { f.load = null; throw e; });
+  }
+
+  /** The parts that most people skip, and where they go on watching. YouTube tells them only to people with Premium. */
+  function jumpsOf(n) {
+    const all = find(n.playerOverlays, 'timelyActionsOverlayViewModel'), jumps = [];
+    each(all, 'timelyActionViewModel', a => {
+      const from = a.startTimeMilliseconds / 1000, until = a.endTimeMilliseconds / 1000, to = find(a.rendererContext, 'seekToVideoTimestampCommand')?.offsetFromVideoStartMilliseconds / 1000;
+      if (from >= 0 && until > from && to > from) jumps.push({ from, until: Math.min(until, to), to, name: text(a.content?.buttonViewModel?.title) || 'Jump ahead', ms: +a.maxVisibleDurationMilliseconds || 8000 });
+    });
+    return jumps;
   }
 
   /** One page of comments or replies. */
@@ -386,7 +409,7 @@
   addEventListener('fullscreenchange', again, true);
   function lower() {
     clearTimeout(lowering);
-    lowering = setTimeout(() => { if (!mode && !toast.classList.contains('in') && host.matches(':popover-open')) host.hidePopover(); }, 400);
+    lowering = setTimeout(() => { if (!mode && !jumpButton.classList.contains('in') && !toast.classList.contains('in') && host.matches(':popover-open')) host.hidePopover(); }, 400);
   }
 
   function show(what, ms = 4000) {
@@ -398,18 +421,21 @@
     ticker ||= setInterval(tick, 250);
     paint();
   }
-  function hide() {
+  /** "stay" leaves an offered jump on the screen when only the time of the bar is over. */
+  function hide(stay = false) {
     stopSoon();
     mode = '';
+    if (!stay) skipped = -Infinity;
     deep = false;
     lineFrom = -1;
     if (dragging) goal = null;
     dragging = pointed = false;
     over = null;
     spot.classList.remove('in');
+    paint();
+    if (jumpOffered()) return; // The clock goes on for it.
     clearInterval(ticker);
     ticker = 0;
-    paint();
     lower();
   }
   function begin() {
@@ -425,7 +451,7 @@
 
   function tick() {
     if (!active() || current?.id !== watched()) { hide(); return; }
-    if (mode !== 'panel' && !dragging && performance.now() > until && !film()?.paused) { hide(); return; }
+    if (mode !== 'panel' && !dragging && performance.now() > until && !film()?.paused) { hide(true); return; } // Without the bar, this ends the jump that was still offered.
     paintTime();
     if (soon) countDown();
   }
@@ -444,6 +470,7 @@
       set(strip, 'transform', `translateX(${-Math.max(0, pickNext - 1) * pickStep}px)`);
     }
     panel.classList.toggle('in', mode === 'panel');
+    paintJump();
     if (!mode) return;
     const data = player()?.getVideoData?.() || {}, i = current?.info, here = shown(), on = subtitled(), any = tracks().length > 0, button = id => buttons.find(b => b.id === id);
     name.textContent = i?.title || data.title || '';
@@ -486,7 +513,45 @@
     time.classList.toggle('live', live);
     const words = !live ? `${clock(at)} / ${clock(to)}` : to - at < 15 ? 'Live' : `${clock(to - at)} behind live`;
     if (time.textContent !== words) time.textContent = words;
+    paintJump();
   }
+
+  // ---- YouTube's "Jump ahead" ----
+
+  let skipped = -Infinity; // When somebody last skipped forward.
+  /** The jump of the part that the film is in now. */
+  function jumpHere() {
+    const all = current?.id === watched() && !isLive() && current.info?.jumps;
+    if (!all?.length) return;
+    const at = goal ?? player().getProgressState().current;
+    return all.find(j => at >= j.from && at < j.until);
+  }
+  /** The jump that OK makes: for a few seconds after skipping forward in such a part, unless one of the bar's buttons is chosen. */
+  function jumpOffered() {
+    if (deep || mode === 'panel' || (mode === 'bar' && pick >= 0) || !active()) return;
+    const j = jumpHere();
+    return j && performance.now() - skipped < j.ms ? j : undefined;
+  }
+  /** It also shows with the bar, for a mouse. */
+  function paintJump() {
+    const on = jumpOffered(), j = on || ((mode === 'line' || mode === 'bar') && !deep ? jumpHere() : undefined);
+    jumpButton.classList.toggle('in', !!j);
+    jumpButton.classList.toggle('on', !!on);
+    landing.classList.toggle('in', !!j);
+    if (!j) return;
+    if (jumpName.textContent !== j.name) jumpName.textContent = j.name;
+    const length = player().getProgressState().duration || 1;
+    set(landing, 'left', clamp(j.to / length, 0, 1) * 100 + '%');
+    jumpButton.classList.toggle('high', spot.classList.contains('in') && (goal ?? j.from) / length > .7); // Not over the picture above the knob.
+  }
+  function jump(j = jumpHere()) {
+    if (!j) return;
+    skipped = -Infinity;
+    goal = null; // The film goes there at once, also in the middle of skipping.
+    seekTo(j.to);
+    say('Jumping ahead', 'ahead');
+  }
+  jumpButton.onclick = () => jump();
 
   /** The picture and chapter at a place on the timeline. */
   function paintSpot(at) {
@@ -526,6 +591,7 @@
     const now = performance.now(), gap = now - lastPress;
     lastPress = now;
     steps = repeat || gap < 450 ? steps + 1 : 0;
+    skipped = sign > 0 ? now : -Infinity;
     seekTo((goal ?? player().getProgressState().current) + sign * (steps > 30 ? 60 : steps > 10 ? 30 : 10));
   }
   /** The first press acts at once. While more follow, only the timeline moves, and the film goes there at the end. */
@@ -901,7 +967,7 @@
       if (k === 'Enter') {
         if (repeat) return;
         const b = shown()[pick];
-        if (b) b.run(); else togglePlay();
+        if (b) b.run(); else if (jumpOffered()) jump(); else togglePlay();
         if (mode === 'bar') show('bar', 8000);
         return;
       }
@@ -912,7 +978,7 @@
       return;
     }
     if (across) seekBy(across, repeat);
-    else if (k === 'Enter') { if (!repeat) togglePlay(); }
+    else if (k === 'Enter') { if (repeat) return; if (jumpOffered()) jump(); else togglePlay(); }
     else if (along > 0) { pick = mode === 'line' && lineFrom >= 0 ? lineFrom : 0; lineFrom = -1; show('bar', 8000); } // Back to the button Up left.
     else if (along < 0 && mode === 'line') { if (!repeat) hide(); }
     else show('line');
@@ -931,7 +997,7 @@
   addEventListener('vibecast', e => { if (e.detail === 'restart' && !e.defaultPrevented && active() && restart()) e.preventDefault(); });
   // Back leaves a list, then the panel or the bar, then the film.
   addEventListener('vibecast', e => {
-    if (e.detail !== 'back' || e.defaultPrevented || !mode || !active()) return;
+    if (e.detail !== 'back' || e.defaultPrevented || !active() || (!mode && !jumpOffered())) return;
     if (over) { settings(over.back); over = null; e.preventDefault(); return; }
     const last = film()?.ended || (mode === 'line' && film()?.paused);
     hide();
@@ -965,6 +1031,7 @@
     if (!dragging) return;
     dragging = false;
     goal = null;
+    if (placeOf(e) > player().getProgressState().current) skipped = performance.now();
     pointed = e.clientY >= line.getBoundingClientRect().top && e.clientY <= line.getBoundingClientRect().bottom;
     seekTo(placeOf(e));
   };
@@ -979,14 +1046,14 @@
 
   // Media buttons and clicks reach the player by themselves. The bar follows what it does.
   const main = e => e.target === film() && e.target.currentTime > 0 && active();
-  addEventListener('pause', e => { if (!main(e)) return; if (!e.target.ended && mode !== 'panel' && mode !== 'bar' && goal === null) show('line'); else if (mode) paint(); }, true);
+  addEventListener('pause', e => { if (!main(e)) return; skipped = -Infinity; if (!e.target.ended && mode !== 'panel' && mode !== 'bar' && goal === null) show('line'); else if (mode) paint(); }, true);
   addEventListener('play', e => { if (!main(e)) return; if (mode === 'line') show('line', 1500); else if (mode) paint(); }, true);
   addEventListener('ended', e => { if (main(e)) ended(); }, true);
   addEventListener('resize', () => { if (mode === 'panel') placeFilm(); });
 
   Object.defineProperty(window, '__vibecastWatch', { value: Object.freeze({
     chosen: () => mode === 'bar' && deep ? picks[pickNext]?.n : null,
-    describe: () => JSON.stringify({ active: active(), mode, deep, pickNext, picks: picks.length, recommended: picks[pickNext]?.n.title, button: shown()[pick]?.id, tab, over: !!over, chosen, items: items.length, scroll: Math.round(scroll), text: items[chosen]?.e.innerText.slice(0, 160), subtitles: subtitled(), liked: rated('like'), disliked: rated('dislike'), toast: toast.classList.contains('in') ? toast.textContent : '', track: trackName(captions('track')), tracks: tracks().length, goal, at: player()?.getProgressState?.().current, paused: film()?.paused, chapter: part.textContent, title: name.textContent, soon: !!soon }),
+    describe: () => JSON.stringify({ active: active(), mode, jump: !jumpButton.classList.contains('in') ? '' : jumpName.textContent + (jumpButton.classList.contains('on') ? ', chosen' : ''), deep, pickNext, picks: picks.length, recommended: picks[pickNext]?.n.title, button: shown()[pick]?.id, tab, over: !!over, chosen, items: items.length, scroll: Math.round(scroll), text: items[chosen]?.e.innerText.slice(0, 160), subtitles: subtitled(), liked: rated('like'), disliked: rated('dislike'), toast: toast.classList.contains('in') ? toast.textContent : '', track: trackName(captions('track')), tracks: tracks().length, goal, at: player()?.getProgressState?.().current, paused: film()?.paused, chapter: part.textContent, title: name.textContent, soon: !!soon }),
   }) });
   if (document.documentElement) paint();
   else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); paint(); } }).observe(document, { childList: true });
