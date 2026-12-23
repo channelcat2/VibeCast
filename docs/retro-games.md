@@ -1,6 +1,6 @@
 ---
 title: Retro games
-description: Play the console, DOS and Macintosh games you own from the couch, with any controller.
+description: Play the console, arcade, DOS and Macintosh games you own from the couch, with any controller.
 ---
 
 ![The list of games](pictures/games.webp)
@@ -26,9 +26,11 @@ On a [VibeCast server](server.md#games-for-everybody), the games can be there fo
 | Master System, Game Gear | `.sms` `.gg` |
 | PlayStation | `.cue` with its `.bin`, `.chd`, `.pbp`, `.m3u`, also inside `.zip` and `.7z` |
 | PlayStation 2 | `.iso` `.chd` `.cso` `.zso`, not inside `.zip` |
+| Dreamcast | `.chd` `.cdi`, `.gdi` or `.cue` with its tracks, not inside `.zip` |
 | GameCube | `.iso` `.gcm` `.rvz` `.gcz` `.ciso`, not inside `.zip` |
 | Xbox | `.iso` `.xiso`, not inside `.zip` |
 | PlayStation 3 | `.iso`, or a folder with `PS3_DISC.SFB` or `PARAM.SFO` in it, not inside `.zip` |
+| Arcade | A `.zip` for each game, as MAME names them, such as `pacman.zip` |
 | DOS PC | A folder for each game, or a `.zip` or `.dosz` for each |
 | Macintosh | Disk images, such as `.dsk` `.img` `.image` `.hfv` |
 
@@ -43,6 +45,16 @@ The Xbox needs two, which belong to Microsoft. One is the starting program in it
 The PlayStation 3 needs its system software, a file called `PS3UPDAT.PUP`, which Sony gives away on its website. Put it into the folder with the games. The first start of the console unpacks it, and the first start of each game makes all of it ready for your computer, which can take many minutes. A copy of a disc that is still locked needs its key beside it, with the same name and ending with `.dkey`.
 
 A game on several discs is one game in the list, when its files are named “… (Disc 1)” and “… (Disc 2)”. **Change the disc** is in the menu while you play.
+
+## Arcade games
+
+Arcade games are known by the names of their files, so keep names like `mslug.zip` as they are. The files go by the list of MAME, version 0.289. A set from another version mostly works, and a game says so when files are missing in it.
+
+- **Coins**: Select (Back, View or Create) puts one in, then Start begins. It costs nothing.
+- **Buttons**: 1, 2, 3 and 4 are the lower, right, left and upper button, 5 and 6 the shoulders. The triggers are gas and brake. Trackballs, wheels and guns are moved with the left stick.
+- **Boards**: many games need the files of the board they ran on, such as `neogeo.zip` for Metal Slug. Put them beside the games. They don't show up as games, and a game says which one it lacks.
+- **Disks**: a few games, such as Killer Instinct, had a hard disk or a CD inside. That is a `.chd` file, in a folder with the name of the game: `kinst.zip` beside `kinst/kinst.chd`.
+- Some games check their settings at the very first start and ask for a button.
 
 ## Games for DOS
 
@@ -131,6 +143,8 @@ Everything in the room can be heard: boxes on their shelf, a cartridge taking ho
 | L, R | Shoulders | Q, W |
 | Start, Select | Start, Back | Enter, Space |
 | Nintendo 64 | Left stick is the stick, right stick the four C buttons. A is the lower button, B the left one, left trigger is Z, right shoulder and right trigger are both R | Arrows are the stick |
+| Dreamcast | Each button in its place, L and R are the triggers | |
+| Arcade | Select is a coin. See [Arcade games](#arcade-games) | |
 | GameCube | A is the lower button, B the left one, X the right one, Y the upper one. Right shoulder is Z, right stick the C stick | |
 | Xbox | Each button in its place. White is the left shoulder, Black the right one | |
 | PlayStation 3 | Each button in its place | |
