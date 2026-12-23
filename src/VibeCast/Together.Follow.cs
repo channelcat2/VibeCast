@@ -130,6 +130,8 @@ public sealed partial class Together
     private bool _opens;
     private long _due;
     private string? _dueItem;
+    /// <summary>What keeps the party's film or game from opening here, or null.</summary>
+    internal string? WhyNot(PartyItem on) => on.App == PartyItem.Game && _window.Plugins.Apps.All(a => a.Join is null) ? "This requires the Retro games plugin. You don't need the game itself." : _failed is { } f && f.Item == on.Id ? f.Why : null;
     private bool MayStart
     {
         get
@@ -153,6 +155,14 @@ public sealed partial class Together
         return false;
     }
 
+    /// <summary>Goes somewhere without the person here having chosen it, so it ends no following.</summary>
+    internal void Anyway(Action go)
+    {
+        var was = _moving;
+        _moving = true;
+        try { go(); } finally { _moving = was; }
+    }
+
     private void SayLocked() => Tell(Party!.Host, $"Locked to {Name(Party.Host)}", "Everyone sees what the host selects. You can leave the party at any time.");
 
     /// <summary>A press while following. The page here shows what the host does, so it isn't for that.</summary>
@@ -167,6 +177,7 @@ public sealed partial class Together
     /// <summary>Brings what is here to where the host is.</summary>
     private void Follows()
     {
+        if (With && !_opens) (_dueItem, _due) = (Party?.Now?.Item.Id, 0); // It has begun, so whoever leaves it isn't waiting for it.
         var along = Along;
         if (Following != _was || Locked != _locked)
         {
@@ -204,7 +215,6 @@ public sealed partial class Together
         else { Bar.Close(); _view.Show(sees, Party.Now?.Item); }
     }
 
-    /// <summary>The page that shows what the host looks at by its name and picture, over whatever was here.</summary>
     /// <summary>What the party has on opens here now, however long that takes.</summary>
     private async Task Opens(Func<Task> how)
     {
@@ -214,6 +224,7 @@ public sealed partial class Together
         finally { _opens = false; }
     }
 
+    /// <summary>The page that shows what the host looks at by its name and picture, over whatever was here.</summary>
     private async Task Bring(bool over)
     {
         _moving = true;

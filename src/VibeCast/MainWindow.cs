@@ -1730,7 +1730,7 @@ public sealed class MainWindow : Window, IShell
             gone.Close();
             _stack.Peek().Visibility = Visibility.Visible;
             if (_stack.Count == 1) _barBox.Visibility = Visibility.Visible;
-            if (_stack.Count == _homeDepth) GoHome();
+            if (_stack.Count == _homeDepth) Together.Anyway(GoHome); // The page may have closed by itself.
             else
             {
                 _stack.Peek().OnShown();

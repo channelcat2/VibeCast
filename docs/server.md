@@ -112,6 +112,8 @@ How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 - **The queue**: everybody can add to it. In an app, highlight a video or play it, open the menu, and choose **Party** and then **Add to queue**. When one ends, the next one starts for all.
 - **Looking around**: go to the home page, another app or another video, and what the party watches goes on in a small picture in the corner. It is silent while you play something yourself.
 - **Return to party**: click the small picture, press F3 or the View button of a controller twice, or press Back on the home page. **Return to party** is also the first line of the menu. **Picture-in-picture** under **Party** takes the picture away.
+- **Follow host**: choose it in the party panel to see what the host selects while they browse, before anything plays. Retro games goes to the same game in your own list or game room, and for other apps you see the title and its picture. Press Back, or go anywhere yourself, to stop. It continues after a film or game ends.
+- **Lock to host**: with this switch in the party panel, the host makes everybody follow. The others can't browse on their own until it is off again, but they can still open the party panel, send messages and leave the party. It turns off when somebody else becomes the host.
 - **Leaving**: **Leave party** is on its page and in the menu. The host can also choose **End for everyone**.
 
 A button of a Bluetooth remote can lead to the party too: under **Settings > Devices > Remotes**, give it **The party**.

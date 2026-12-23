@@ -509,7 +509,7 @@ public sealed partial class Together
         Panel.Close();
         if (_window.Plugins.Apps.FirstOrDefault(a => a.Id == game.App) is not { Join: { } join } app)
         {
-            Tell(null, $"Can't join {game.Title}", _window.Plugins.Installed.Any(m => m.Id == game.App) ? "The Retro games plugin is outdated or turned off." : "This requires the Retro games plugin. You don't need the game itself.", new("Open Plugins", () => _window.ShowSettings("Plugins")));
+            Tell(null, $"Can't join {game.Title}", _window.Plugins.Installed.Any(m => m.Id == game.App) ? "The Retro games plugin is outdated or turned off." : "This requires the Retro games plugin. You don't need the game itself.", Locked && !Host ? null : new("Open Plugins", () => _window.ShowSettings("Plugins")));
             return;
         }
         _ = Opens(() =>
@@ -827,8 +827,8 @@ public sealed partial class Together
             yield return new("Add to queue", MenuIcons.Plus, async () => { if (Of(await Whole(title)) is { } it) Add(it); });
         }
         else if (Of(_chosen) is { } chosen && party.Queue.All(i => i.Key != chosen.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(chosen));
-        if (CanLock && others.Count > 0) yield return new(Locked ? "Unlock" : "Lock to host", LockIcon, () => Lock(!Locked));
-        else if (CanFollow) yield return new(Following ? "Stop following" : "Follow host", FollowIcon, () => Follow(!Following));
+        if (CanLock && others.Count > 0) yield return new("Lock to host", LockIcon, () => Lock(!Locked)) { On = Locked };
+        else if (CanFollow) yield return new("Follow host", FollowIcon, () => Follow(!Following)) { On = Following };
         if (others.Count > 0) yield return new("Messages", MenuIcons.Mail, () => { Panel.Close(); Write(null); }, Count: _unread.GetValueOrDefault(""));
         if (invite) yield return new("Invite", MenuIcons.Plus, InviteMenu);
         yield return new("More", MenuIcons.Settings, () => Over(Menu, "Party"));

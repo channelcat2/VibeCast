@@ -48,15 +48,16 @@ internal sealed class FollowScreen : Screen
         Buttons(on);
         var host = _together.Who(party.Host);
         var name = host?.Name ?? "The host";
-        var now = $"{host} {sees?.App} {sees?.Place} {sees?.Item} {sees?.Title} {sees?.Detail} {sees?.Picture} {on?.Id}";
+        var why = on is null ? null : _together.WhyNot(on);
+        var now = $"{host} {sees?.App} {sees?.Place} {sees?.Item} {sees?.Title} {sees?.Detail} {sees?.Picture} {on?.Id} {why}";
         if (now == _shown) return;
         _shown = now;
         if (host is not null) _face.Child = Faces.Of(host, 64);
         _who.Text = on is not null ? $"{name}'s party is {(on.App == PartyItem.Game ? "playing" : "watching")}" : sees is null ? $"Following {name}" : sees.App == Browsing.Home ? $"{name} is on the home page" : $"{name} is browsing {sees.Name ?? "an app"}";
         _title.Text = on?.Title ?? sees?.Title ?? (sees is null ? $"Waiting for {name}" : sees.Name ?? "Another app");
-        _detail.Text = on is not null ? "" : sees is null ? "What they select appears here." : sees.Title is null ? "What's selected on this page can't be shown here." : sees.Detail ?? "";
+        _detail.Text = on is not null ? why ?? "" : sees is null ? "What they select appears here." : sees.Title is null ? "There is nothing to show from this page yet." : sees.Detail ?? "";
         _detail.Visibility = _detail.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Draw(on is not null ? new(on.App) { Item = on.Key, Picture = on.Picture, Title = on.Title } : sees);
+        Draw(on is not null ? new(on.App == PartyItem.Game ? "retro" : on.App) { Item = on.Key, Picture = on.Picture, Title = on.Title } : sees);
     }
 
     // ---- Its picture ----
@@ -93,7 +94,7 @@ internal sealed class FollowScreen : Screen
         var box = new Grid { Width = w, Height = h, Clip = clip, Background = look?.Fill() ?? Ui.PanelHigh, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         if (picture is null)
         {
-            var mark = look?.Mark(High * 0.36) ?? Ui.Logo(High * 0.36);
+            FrameworkElement mark = look?.Mark(High * 0.36) ?? (b?.App == "retro" ? (FrameworkElement)MenuIcons.Draw(MenuIcons.Pad, High * 0.36, Ui.Dim, 1.1) : null) ?? Ui.Logo(High * 0.36);
             (mark.HorizontalAlignment, mark.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
             box.Children.Add(mark);
         }
@@ -206,7 +207,7 @@ internal sealed class FollowBar
     {
         if (!IsOpen) return;
         var (s, view) = (_window.UiScale, _window.Frame);
-        _overlay.ShowAt(_window.PointAt(view.Left + (view.Width - _wide * s) / 2, view.Top + 18 * s), _wide * s, High * s, s);
+        _overlay.ShowAt(_window.PointAt(view.Left + (view.Width - _wide * s) / 2, view.Bottom - (High + 14) * s), _wide * s, High * s, s);
         _overlay.Raise();
     }
 
