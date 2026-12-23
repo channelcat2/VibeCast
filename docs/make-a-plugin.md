@@ -93,5 +93,5 @@ An app with a `Join` shows what somebody else in the party runs. With `Takes`, s
 ## Publishing one
 
 1. Give it a higher `version` in `plugin.json`, and commit.
-2. Run `tools/plugin.ps1 <its folder> "What is new"`. It tests, builds, makes the release in the plugin's repository, downloads it again to compare, and puts it in `plugins/registry.json`.
+2. Run `tools/plugin.ps1 <its folder> "What is new"`. It tests, builds, makes the release in the plugin's repository, downloads it again to compare, and puts it in `plugins/registry.json`. Large files, such as emulators, also go on GitHub one by one. An update then fetches only the ones that changed, and the rest comes from the version that is installed.
 3. Commit `plugins/registry.json` and push it to `main`. VibeCast reads the list from there, so no new version of VibeCast is needed.
