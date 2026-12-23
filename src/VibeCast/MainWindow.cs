@@ -2542,6 +2542,8 @@ public sealed class MainWindow : Window, IShell
 
     /// <summary>Somebody else is in the party, and nothing lies over what is on.</summary>
     internal bool MayReact => Together.CanReact && !Typing && Free;
+    /// <summary>The same buttons lead to the party's panel in a game while nobody else is there, for its menu has no line for that.</summary>
+    internal bool MayGather => InGame && Together.There && !Together.CanReact && (!Typing || Together.Panel.IsOpen) && Free;
     private bool Free => !_closing && !_escape.IsOpen && !Trying.IsOpen && !Carded && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen;
     /// <summary>The characters can be clicked: nothing lies over them.</summary>
     internal bool MayTouch => Together.CanReact && Free && !Together.Quick.IsOpen && !Together.Talk.IsOpen && WindowState != WindowState.Minimized;
@@ -2560,7 +2562,12 @@ public sealed class MainWindow : Window, IShell
         _lastInput = Environment.TickCount64;
         _reacts?.Stop();
         if (Together.Quick.IsOpen) { Together.Quick.Close(); return; }
-        if (!Together.CanReact) { Together.Alone(); return; }
+        if (!Together.CanReact)
+        {
+            if (InGame && _escape is { IsOpen: true, Asks: false }) _escape.Close();
+            if (MayGather) Together.Press(); else Together.Alone();
+            return;
+        }
         if (Together.Panel.IsOpen && !_escape.IsOpen) { Together.Panel.Go("emoji/"); return; }
         if (_escape is { IsOpen: true, Asks: false }) _escape.Close();
         if (Together.Talk.IsOpen) Together.Talk.Close();
@@ -2583,7 +2590,7 @@ public sealed class MainWindow : Window, IShell
     /// </summary>
     private bool Reacts(PadButton b)
     {
-        if (b is (PadButton.LeftStick or PadButton.RightStick) && (Together.Quick.IsOpen || MayReact || Together.Party is not null && Free && (!Typing || Together.Panel.IsOpen)))
+        if (b is (PadButton.LeftStick or PadButton.RightStick) && (Together.Quick.IsOpen || MayReact || MayGather || Together.Party is not null && Free && (!Typing || Together.Panel.IsOpen)))
         {
             var (now, both) = (Environment.TickCount64, _stick != b && Environment.TickCount64 - _stickAt < 250);
             (_stick, _stickAt) = (b, both ? 0 : now);

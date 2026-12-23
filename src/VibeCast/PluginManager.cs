@@ -590,13 +590,13 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     {
         window.Trying.Close();
         var game = window.InGame;
-        window.Escape.Open(null, closed ?? (() => { }), () => game ? WithParty([.. items()]) : items(), title, card);
+        window.Escape.Open(null, closed ?? (() => { }), () => game ? WithNews([.. items()]) : items(), title, card);
     }
 
-    /// <summary>The menu of a running game, which begins with the way back to it, has the party in the same place as every other menu.</summary>
-    private List<MenuItem> WithParty(List<MenuItem> lines)
+    /// <summary>The menu of a running game, which begins with the way back to it, has only what waits for an answer from the party. The rest is in its panel.</summary>
+    private List<MenuItem> WithNews(List<MenuItem> lines)
     {
-        if (lines is [{ Label: "Resume" }, ..] && lines.All(l => l.Label != "Party")) lines.InsertRange(1, window.Together.Items());
+        if (lines is [{ Label: "Resume" }, ..]) lines.InsertRange(1, window.Together.Waiting());
         return lines;
     }
     public void TryFilters(FilterSteps steps, Action? closed = null) => window.TryFilters(steps, closed);

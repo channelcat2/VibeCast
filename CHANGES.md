@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Retro games: Party is gone from the menu of a running game. F3, or both sticks and then View, open the popup as before
+- Party: alone in a retro game, hold Back, press both sticks or F2 to open the popup and invite people
 
 ## 0.1.139
 - The log notes how much graphics memory is in use, to find out why Windows runs out of it on some computers

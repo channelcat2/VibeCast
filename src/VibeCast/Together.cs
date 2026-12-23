@@ -827,14 +827,20 @@ public sealed partial class Together
         return chip;
     }
 
+    /// <summary>What waits for an answer: what was just said on the screen, for a remote without a button for the party, and invitations.</summary>
+    internal IEnumerable<MenuItem> Waiting()
+    {
+        if (!There) yield break;
+        if (_note.Waits is { } act && act.Label is not ("Join" or "Party")) yield return new(act.Label, () => _note.Use(), Then.Leave) { Icon = MenuIcons.Bell, Value = () => TitleMenus.Short(_note.Title), Help = _note.Title };
+        foreach (var call in Calls)
+            yield return new($"Join {Name(call.From)}'s party", () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
+    }
+
     /// <summary>The lines for VibeCast's own menu. None without a server.</summary>
     internal IEnumerable<MenuItem> Items()
     {
         if (!There) yield break;
-        // What was just said on the screen, for a remote without a button for the party.
-        if (_note.Waits is { } act && act.Label is not ("Join" or "Party")) yield return new(act.Label, () => _note.Use(), Then.Leave) { Icon = MenuIcons.Bell, Value = () => TitleMenus.Short(_note.Title), Help = _note.Title };
-        foreach (var call in Calls)
-            yield return new($"Join {Name(call.From)}'s party", () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
+        foreach (var item in Waiting()) yield return item;
         if (Corner.IsOpen && Party?.Now is { } small) yield return new("Return to party", Return, Then.Leave) { Icon = MenuIcons.Screen, Value = () => TitleMenus.Short(small.Item.Title), Help = "Returns to full screen at the party's position." };
         // While nothing is on, it has the whole screen.
         var page = _window.Shows;

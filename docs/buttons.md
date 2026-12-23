@@ -22,7 +22,7 @@ VibeCast names the buttons of what you used last. Pick up a controller and the h
 | Home, End | The first or last of the row | |
 | Tab, Shift+Tab | Right and Left | Down to the buttons, and back up |
 | Ctrl+F | Search | |
-| F2 | In a party: [react or write a message](server.md#reactions) | The same |
+| F2 | In a party: [react or write a message](server.md#reactions) | The same. In a retro game with nobody else in the party, it opens the party panel |
 | F3 | Opens the [party panel](server.md#the-party-panel). Without a party, invite people there | The same in a party |
 | F11, Alt+Enter | Full screen or a window | The same |
 | Ctrl+0, Alt+Home | Home page | The same |

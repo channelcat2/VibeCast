@@ -97,7 +97,7 @@ The button opens a panel at the right of the screen, over films, apps and games.
 - **A few buttons**, only those that make sense right now: the next video, adding what you see to the queue, messages, more, and leaving. **Sync all** is there for the host when somebody is out of sync. **Full view**, under **More**, opens the page of the party.
 - **Up next**, the whole queue with who added what. Choose something for more.
 
-Press the button again to close it, or to return to what the party watches when you are somewhere else. In a game, press F3, or press both sticks in and then View. On a remote without a button for it, hold Back and then press Menu, or choose **Party** in the menu, which is in the menu of every film, app and game. When a party starts, a short hint shows the button. When you move the mouse or press a button, the people of the party also show at the right edge for a moment, and a click on them opens the panel.
+Press the button again to close it, or to return to what the party watches when you are somewhere else. In a game, press F3, or press both sticks in and then View. On a remote without a button for it, hold Back and then press Menu, or choose **Party** in the menu of a film or app. The menu of a retro game doesn't have it. While nobody else is in the party, or without one, hold Back, both sticks or F2 open the panel straight away in a game. When a party starts, a short hint shows the button. When you move the mouse or press a button, the people of the party also show at the right edge for a moment, and a click on them opens the panel.
 
 When something else comes on, a card at the top says so to everybody, the host included, and shows for whom it still loads. The others see already while the host is opening it.
 
@@ -130,7 +130,7 @@ To react, hold **Back** on the remote, press the left stick of a controller in, 
 - **A ready message**, such as **Pause please** or **Be right back**: move down and press OK.
 - **A message of your own**: start typing on a keyboard, or choose **Write a message** for the keyboard on the screen. The microphone button of a remote writes what you say.
 
-The last three messages of the party stand above the card. It closes with Back, and by itself when you don't use it. Nothing is paused by it, and a game doesn't get the buttons you press there. If something can't be sent, VibeCast says so. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu.
+The last three messages of the party stand above the card. It closes with Back, and by itself when you don't use it. Nothing is paused by it, and a game doesn't get the buttons you press there. If something can't be sent, VibeCast says so. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu of a film or app.
 
 **Click a character** to open the party panel with what you can do with that person, such as sending a message or making them the host. That also works beside a shared game. While you use the mouse over a film, the characters move up above its buttons.
 
@@ -142,11 +142,11 @@ Messages between two people are kept on the server. Those of a party are gone wh
 
 ## Play together
 
-As the host of a party, just start a retro game. Everybody in the party then sees and hears it at home and can play along, on any console. Without a party, open the menu of the game, choose **Party** and invite somebody: once they join, the game is on for them too. They need the app Retro games, but not the game.
+As the host of a party, just start a retro game. Everybody in the party then sees and hears it at home and can play along, on any console. Without a party, hold **Back** on the remote, press both sticks of a controller in, or press F2, and invite somebody: once they join, the game is on for them too. They need the app Retro games, but not the game.
 
 - **The host's games**: while you are in somebody's party, Retro games shows what the host has, in the list and in the game room. When they open a game, you see in your game room how it goes into its console, and how it comes out again when they are done. The list goes straight into the game. **Show your own games**, in the menu of a game, brings yours back, and so does leaving the party. It needs version 1.26 of Retro games for the host and for you, and a server from version 0.1.104.
 - **Suggesting a game**: choose one of the host's games, and it waits in the queue of the party until the host opens it.
-- **Party in the menu of the game** opens the party's popup, as everywhere. While you are the host, **Game** is there too, with the players and their controllers, and how the game gets to the others.
+- **The party's popup** opens over the game with F3, with both sticks and then View, or on a remote with Back held and then Menu. While you are the host, **Game** is there too, with the players and their controllers, and how the game gets to the others.
 - **For you alone**: **Stop for everyone**, under **More** in the popup, lets the others go while you play on. **Play for everyone**, in the same place, shares the game again.
 - **Who is which player**: the party has one order, which everybody sees: **P1**, **P2** and so on, before the names in the popup. It stays the same from game to game, after films, and when somebody else becomes the host. Whoever joins is last. Whoever leaves and comes back has their old place again when the next game begins. Under **Game** in the party's popup, the host gives anybody another place, or lets them only watch. When a console has fewer controllers, the first in the order play and the rest watch. On a console for one, the host plays. A second controller at the same PC has a place of its own.
 - **Who presses what**: everybody's character sits small in the lower corners, beside the picture where it leaves room, with the controller of the console in its hands. It presses what they press, and the buttons light up. Whoever only looks on is there too, with popcorn. **People beside the game**, in the menu, turns this off for your own screen. It needs version 1.58 of the app Retro games for the characters, also where the game runs, and that a game opens for everybody by itself needs 1.24 there.

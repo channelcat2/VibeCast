@@ -74,7 +74,7 @@ public sealed class RemoteActions
         }
         if (!_window.ComeForward(b == RemoteButton.Home)) return; // A game or another program has the screen. Only Home and the app buttons bring it back.
         if (b == RemoteButton.Home) { _window.HomeButton(); return; }
-        if (b == RemoteButton.Ok || b == RemoteButton.Back && _window.MayReact) { Hold(b, HoldMs); return; }
+        if (b == RemoteButton.Ok || b == RemoteButton.Back && (_window.MayReact || _window.MayGather)) { Hold(b, HoldMs); return; }
         if (Map(b) is not { } nav) return;
         _window.Dispatch(nav);
         if (nav is Nav.Up or Nav.Down or Nav.Left or Nav.Right or Nav.PageUp or Nav.PageDown or Nav.Forward or Nav.Rewind) Hold(b, RepeatAfterMs);
