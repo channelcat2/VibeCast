@@ -27,6 +27,7 @@ FILM = "wait:3500;Down;Select;playing;"
 JOBS = {
     "home": ({}, [], {}, "wait:4500;shot:home.png;Down;wait:1500;Down;wait:2500;shot:home-rows.png"),
     "menu": ({"Previews": False}, [], {}, "wait:3500;Down;wait:900;Down;wait:1800;Escape;wait:1000;shot:menu.png"),
+    "themes": ({"Previews": False, "Theme": "sea"}, [], {"VIBECAST_NOW": "2026-06-20T20:50"}, "wait:6000;theme:choose;wait:2500;shot:themes.png"),
     "arrange": ({"Previews": False}, [], {}, "wait:3500;Right;Right;wait:600;Menu;wait:600;Select;wait:500;Right;wait:900;shot:arrange.png"),
     "profiles": ({"ViewerNow": "main", "Viewers": [{"Id": "main", "Name": "Alex", "Avatar": "robot", "Colour": 4}, {"Id": "a1", "Name": "Emma", "Avatar": "penguin", "Colour": 6},
         {"Id": "a2", "Name": "Noah", "Avatar": "fox", "Colour": 0}]}, [], {}, "wait:4500;Right;wait:900;shot:profiles.png"),

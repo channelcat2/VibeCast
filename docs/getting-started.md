@@ -19,6 +19,24 @@ Hold OK on an app or a title of a row. That is Menu or F1 on a keyboard, Y or â–
 
 **Edit home page**, in the menu, lists every app and row. Left and Right move one up and down, and OK shows or hides it. The last line puts everything back as it was at first. The line of apps in the menu follows the same order. Plugins you add later come after the other apps. **Games in their own row** puts the games back into one row with the other apps when you turn it off.
 
+### Themes
+
+![Choosing a theme](pictures/themes.webp)
+
+**Theme**, in the menu of the home page and under Settings > Apps, changes what moves behind the page. Left and Right go through the themes, each one shows at once as large as the screen, OK keeps it, and Back leaves everything as it was.
+
+| Theme | | Changes with |
+| --- | --- | --- |
+| **Classic** | Soft light and artwork from your titles | The highlighted app |
+| **Silk** | Folds of silk | The highlighted app |
+| **Northern lights** | Curtains of light over a still lake | |
+| **Paper valley** | A valley cut out of paper | Time of day, seasons and the moon |
+| **Holiday town** | A small town that decorates | Nine holidays, and the seasons in between |
+| **Lighthouse** | Open sea, in 3D | Time of day and the moon |
+| **Ringed planet** | A giant planet and its rings, in 3D | |
+
+Themes rest while a film, an app or a game is open, and after ten minutes without a button. If the graphics card is busy, they are drawn with fewer pixels.
+
 To come home from anywhere, choose the VibeCast mark at the top of the menu, press Home on a Chromecast remote or Ctrl+0 on a keyboard, or keep pressing Back or Esc.
 
 ## Search

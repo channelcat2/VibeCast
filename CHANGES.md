@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Home page: choose Theme in the menu for silk, northern lights, a lighthouse, a ringed planet and more, with live preview
+- Themes in 2D and 3D follow the time of day, the seasons, the moon and the holidays
 
 ## 0.1.146
 - Profiles: everyone who uses VibeCast can have their own home page, history and settings. Choose Add profile in the menu
