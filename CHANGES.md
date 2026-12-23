@@ -4,6 +4,9 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 
+## 0.1.141
+- Opening Plex, Retro games or another plugin's app no longer uses up a little more graphics memory each time
+
 ## 0.1.140
 - Retro games: Party is gone from the menu of a running game. F3, or both sticks and then View, open the popup as before
 - Party: alone in a retro game, hold Back, press both sticks or F2 to open the popup and invite people
