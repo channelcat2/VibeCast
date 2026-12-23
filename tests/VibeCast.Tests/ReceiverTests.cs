@@ -271,6 +271,20 @@ public class ReceiverTests
         Assert.Empty(await Find(u.Port));
     }
 
+    [Fact]
+    public async Task Finds_two_speakers_at_once()
+    {
+        var (one, two) = (IPAddress.Parse("127.0.0.21"), IPAddress.Parse("127.0.0.22"));
+        using var beam = new FakeSpeaker(one, "Sonos, Inc.", "Sonos Beam", "Cinema", true);
+        using var bar = new FakeSpeaker(two, "Sony Corporation", "HT-A7000", "", false);
+        using var a = new FakeUpnp(one, "", "", "", elsewhere: beam.Page);
+        using var b = new FakeUpnp(two, "", "", "", port: a.Port, elsewhere: bar.Page);
+        var told = new List<string>();
+        var all = await ReceiverSearch.Find(r => told.Add(r.Model), [one, two], a.Port, 9);
+        Assert.Equal(["HT-A7000", "Sonos Beam"], all.Found.Select(r => r.Model).Order());
+        Assert.Equal(2, told.Count);
+    }
+
     [Theory]
     [InlineData("LG Electronics", "LG")] [InlineData("Sony Corporation", "Sony")] [InlineData("Samsung Electronics", "Samsung")] [InlineData("Bose Corporation", "Bose")] [InlineData("Bluesound", "Bluesound")]
     public void Brands_are_named_as_people_know_them(string maker, string brand) => Assert.Equal(brand, ReceiverSearch.ReadOther(About(maker, "/c", "/d"), new("http://10.0.0.9:80/p.xml"))!.Brand);

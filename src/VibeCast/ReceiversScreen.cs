@@ -125,7 +125,7 @@ public sealed class ReceiversScreen : Screen
         else yield return new("Use this receiver", () => { Receivers.Use(r); Fill(); }) { Icon = MenuIcons.Check, Help = "The volume buttons will control this receiver." };
         if (r.Kind != "emotiva") yield return new("Report how it works", () => Report(r))
         {
-            Icon = MenuIcons.About, Help = (r.Kind == "upnp" ? "Speakers and soundbars like this one were built from an open standard and not yet tried on a real one." : $"Support for {r.Brand} was built from the maker's documents and not yet tried on a real one.") + " This opens a form on GitHub in your browser, with the model filled in. Nothing is sent until you submit it.",
+            Icon = MenuIcons.About, Help = "Not yet tried on a real one. Opens a form on GitHub. Nothing is sent until you submit it.",
         };
         yield return new("Remove receiver", () => { Receivers.Remove(r); Fill(1); }) { Icon = MenuIcons.Leave, Help = "Removes it from VibeCast. Nothing changes on the receiver." };
     }
@@ -164,9 +164,10 @@ public sealed class ReceiversScreen : Screen
         (_adding, _problem) = (true, null);
         _found.Clear();
         Fill(1);
-        var wrong = (await Receivers.Find(r => { if (_search != search) return; _found.Add(r); Fill(1); }, ct: search.Token)).Problem;
+        var (all, wrong) = await Receivers.Find(r => { if (_search != search) return; _found.Add(r); Fill(1); }, ct: search.Token);
         if (_search != search) return;
         _search = null;
+        _found.AddRange(all.Where(r => !_found.Contains(r))); // The last ones may still be on their way here.
         _problem = wrong;
         if (_adding) Fill();
     }
