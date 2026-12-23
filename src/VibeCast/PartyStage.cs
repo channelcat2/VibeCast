@@ -17,7 +17,7 @@ internal sealed unsafe class PartyStage : IDisposable
     public const double Wide = 660, High = 320;
     private const double Each = 160, Tall = 190, Step = 136, Behind = 98, Aside = 14, Below = 12;
     /// <summary>How far they go up to make room for the buttons of a film.</summary>
-    private const double Room = 280;
+    private const double Room = 330;
     private const float Turn = -0.36f;
     private const int Calm = 30, Lively = 60; // Pictures each second.
 

@@ -1,17 +1,19 @@
 ---
 title: VibeCast server
-description: Bring VibeCasts together, at home and in other houses, with a name and an icon for everybody.
+description: Bring VibeCasts together, at home and in other houses, with a name and a character for everybody.
 ---
 
-A VibeCast server is a small program for a NAS or another PC that is always on. Everybody who connects to it has a name and an icon there, and sees who else is on. VibeCast works without one too.
+A VibeCast server is a small program for a NAS or another PC that is always on. Everybody who connects to it has a name and a character there, and sees who else is on. VibeCast works without one too.
 
 ## Connect to a server
 
 1. Open **Settings > VibeCast > Server** and choose **Connect to a server**. VibeCast looks for it on your home network by itself.
 2. Enter the code, if it asks for one. The very first VibeCast at home needs none, and whoever uses it owns the server.
-3. Say who you are: choose yourself, or **New profile** with a name, an icon and a colour.
+3. Say who you are: choose yourself, or **New profile** with a name, a character and a colour. There are 24 characters, from a fox and an axolotl to a robot and a bucket of popcorn, and the large one shows how it waves, watches, plays and laughs.
 
-Your icon is then on the button **Party** at the top of the home page and of Plex. It leads to the page of the party, where **Profiles** changes your name and icon or who you are, and **Invite** asks others to join you.
+![Choosing one of the characters](pictures/characters.webp)
+
+Your character is then on the button **Party** at the top of the home page and of Plex. It leads to the page of the party, where **Profiles** changes your name and character or who you are, and **Invite** asks others to join you.
 
 If the server is in another house, somebody who is connected sends you an invitation. Choose **Enter invitation code** and type it, or paste it with Ctrl+V. It knows by itself where the server is, and you need no VPN.
 
@@ -113,7 +115,9 @@ A button of a Bluetooth remote can lead to the party too: under **Settings > Dev
 
 ### Reactions
 
-Everybody in the party has their icon at the left edge of the screen when something happens there. Emojis fly out of it, and what somebody writes to the party stands beside it. After a few seconds they are gone again. While the page of the party is open, that shows it all instead. **Show people on screen**, under **Party** and **More**, keeps everybody there for as long as something is on, or turns this off for you.
+The characters of everybody in the party sit at the lower left and watch the film with you, with popcorn. An emoji that somebody sends flies out of their character, who feels it too: it laughs, cries, claps or falls in love. What somebody writes to the party stands above them while they talk. They fidget while it loads for somebody, sleep when somebody is offline, and move up when the buttons of the film are there. Films play as smoothly as without them. **Show people on screen**, under **Party** and **More**, lets them come only when something happens, or turns them off for you.
+
+![Four characters watch a film, and one of them laughs](pictures/party-film.webp)
 
 To send an emoji, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. Then each direction is an emoji, OK shows four more, and Back closes them. Nothing is paused by it, and a game doesn't get those buttons. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu.
 
@@ -131,7 +135,7 @@ As the host of a party, just start a retro game. Everybody in the party then see
 - **Suggesting a game**: choose one of the host's games, and it waits in the queue of the party until the host opens it.
 - **For you alone**: **Stop playing together**, in the menu under **Play together**, lets the others go while you play on.
 - **Who is which controller**: whoever joins becomes the next free player. In the menu of the game, under **Play together**, the one who runs it makes anybody another player, or lets them only look on.
-- **Who presses what**: everybody is at the sides of the picture with their icon and the controller of the console, and its buttons light up as they press them. Whoever only looks on is there too. **People beside the game**, in the menu, turns this off for your own screen. It needs version 1.23 of the app Retro games, also where the game runs, and that a game opens for everybody by itself needs 1.24 there.
+- **Who presses what**: everybody's character sits at the sides of the picture with the controller of the console in its hands, and presses what they press. A drawing of the controller below lights up too. Whoever only looks on is there too. **People beside the game**, in the menu, turns this off for your own screen. It needs version 1.56 of the app Retro games for the characters, also where the game runs, and that a game opens for everybody by itself needs 1.24 there.
 - **Leaving**: **Leave party** is in the menu of whoever joined, and **End for everyone** under **Play together** of the one who runs the game.
 - **Pausing**: opening the menu pauses the game for everybody. Those who joined can open theirs without stopping it.
 - **Streamed or netplay**: the host chooses how a game gets to the others, under **More** on the page of the party, or under **Play together** in the menu of the game. **Streamed** is how it starts: the picture and the sound come from the host's PC, and the others need nothing. With **Netplay** everybody's PC runs the game and only the buttons are sent. The picture is as sharp as at home, and your own buttons work at once, or nearly so when the way is long. Change it whenever you like, also in the middle of a game. It needs version 1.28 of the app Retro games.
