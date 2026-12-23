@@ -27,6 +27,8 @@ public abstract class BoardScreen : Screen
 
     /// <summary>Where a silent preview may play, in units of the board.</summary>
     protected virtual Rect PreviewArea => Board.FocusArea;
+    /// <summary>The title that has the focus, or that the page is about.</summary>
+    internal virtual PlexItem? Choice => Board.Active ? Board.Selected : null;
     /// <summary>Something about a title on this page was changed.</summary>
     protected virtual void Changed() => OnShown();
 

@@ -88,6 +88,7 @@ public sealed class PartyPanel
         Fill();
         First();
         Reposition();
+        _together.Note.Reposition(); // One that is still up makes room.
         _tick.Start();
     }
 
@@ -261,7 +262,7 @@ public sealed class PartyPanel
     {
         if (_together.Party?.Now is not { } on || _time is null || _played is null) return;
         _played.Width = (Inner - 32) * (_together.Part ?? 0);
-        _time.Text = on.Item.App == PartyItem.Game ? $"Runs at {_together.Name(on.Item.By) switch { "You" => "your PC", var n => $"{n}'s PC" }}" : _together.Place;
+        _time.Text = on.Item.App == PartyItem.Game ? $"Runs on {_together.Name(on.Item.By) switch { "You" => "your PC", var n => $"{n}'s PC" }}" : _together.Place;
     }
 
     // ---- Moving ----
@@ -336,7 +337,15 @@ public sealed class PartyPanel
         if (!IsOpen) return;
         var (s, view) = (_window.UiScale, _window.Frame);
         _overlay.ShowAt(_window.PointAt(view.Right - Wide * s, 0), Wide * s, view.Height, s);
+        Raise();
+    }
+
+    /// <summary>What a film shows over itself stays under this, and a menu over it.</summary>
+    internal void Raise()
+    {
+        if (!IsOpen) return;
         _overlay.Raise();
+        _window.Escape.Raise();
     }
 
     public event Action? Closed;

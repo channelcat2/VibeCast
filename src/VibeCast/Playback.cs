@@ -647,6 +647,7 @@ public sealed class Playback
         offer.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var (w, h) = (offer.DesiredSize.Width * s, offer.DesiredSize.Height * s);
         _skip.ShowAt(_window.PointAt(view.Right - w - 70 * s, view.Height - (FullBar + 30) * s - h), w + 1, h + 1, s);
+        _window.Together.Panel.Raise();
     }
 
     private void SkipMarker()
@@ -976,6 +977,7 @@ public sealed class Playback
         _controls.MaxWidth = _window.Frame.Width < view.Width ? Middle.Width - 140 : double.PositiveInfinity; // The shade behind them goes on to the sides.
         var height = FullBar;
         _bar.ShowAt(_window.PointAt(0, view.Height - height * s), view.Width, height * s, s);
+        _window.Together.Panel.Raise();
     }
 
     private void PlacePanel(OverlayWindow panel, double width)

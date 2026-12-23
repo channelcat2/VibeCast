@@ -320,6 +320,14 @@ internal static class Dev
                         Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: new("", "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;
                     case "partysay": await w.Link.Client!.Say(new(null, arg)); break; // Something for the party.
                     case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;
+                    case "enter": // enter:code.txt,Cy,cat,3 joins the server of VIBECAST_LINK with that code, as somebody new.
+                    {
+                        var who = arg.Split(',');
+                        var (joins, hello) = (await w.Link.Find(default)).First();
+                        await w.Link.Join(joins, File.ReadAllText(who[0]).Trim(), hello.Title, default);
+                        w.Link.Take(await joins.Add(new(who[1], who[2], int.Parse(who[3]))));
+                        break;
+                    }
                     case "invite": File.WriteAllText(Path.Combine(Settings.Folder, "code.txt"), (await w.Link.Client!.Invite()).Code); break;
                     case "remotes": w.ShowSettings("Remotes"); await Task.Delay(500); break;
                     case "rc" or "rcw": // A press of the remote, such as rc:Up or rc:Ok,700. With rcw Windows knows the button too.
