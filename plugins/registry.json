@@ -150,6 +150,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.53.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.53.1/retro-1.53.1.zip",
+          "sha256": "372c8ba322d754f7244a84b38e4f253b12d11bbadd4401ea86d5823359e72fb9",
+          "size": 137753089,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Xbox: after loading a saved place, the sound is clean instead of robotic. Places saved before this version sound right too.",
+            "Xbox: games respond a little sooner to the controller."
+          ]
+        },
+        {
           "version": "1.53.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.53.0/retro-1.53.0.zip",
