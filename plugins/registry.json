@@ -128,6 +128,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.41.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.41.2/retro-1.41.2.zip",
+          "sha256": "682e2d456fb2b10b79f6ba5fffe062fef2fec95b927e897857e4fbb1bb05496f",
+          "size": 95952499,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The Lost Vikings and other DOS games that ended with Illegal command start now.",
+            "DOS games that ask for the sound card or the version first go straight to the game: with Sound Blaster, and with the CD version when there is one.",
+            "Games that look for their files on drive C, such as Dune on CD, find them."
+          ]
+        },
+        {
           "version": "1.41.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.41.0/retro-1.41.0.zip",
