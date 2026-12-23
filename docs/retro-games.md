@@ -30,6 +30,7 @@ On a [VibeCast server](server.md#games-for-everybody), the games can be there fo
 | GameCube | `.iso` `.gcm` `.rvz` `.gcz` `.ciso`, not inside `.zip` |
 | Xbox | `.iso` `.xiso`, not inside `.zip` |
 | PlayStation 3 | `.iso`, or a folder with `PS3_DISC.SFB` or `PARAM.SFO` in it, not inside `.zip` |
+| Wii U | `.wua` `.wux` `.wud` `.rpx` `.wuhb`, or a folder with `title.tmd` or `code`, `content` and `meta` in it, not inside `.zip` |
 | Arcade | A `.zip` for each game, as MAME names them, such as `pacman.zip` |
 | DOS PC | A folder for each game, or a `.zip` or `.dosz` for each |
 | Macintosh | Disk images, such as `.dsk` `.img` `.image` `.hfv` |
@@ -43,6 +44,8 @@ The PlayStation works without a file, but with its own it starts the way it did 
 The Xbox needs two, which belong to Microsoft. One is the starting program in its chip, 512 bytes large, mostly called `mcpx_1.0.bin`. The other is its BIOS, 256 KB or 1 MB large, in the changed version that emulators need, mostly called `Complex_4627.bin`. Put both into the folder with the games. The first is known by what is in it. The second is found by its name, which has to have “Complex”, “4627” or “Xbox” in it and end with `.bin`.
 
 The PlayStation 3 needs its system software, a file called `PS3UPDAT.PUP`, which Sony gives away on its website. Put it into the folder with the games. The first start of the console unpacks it, and the first start of each game makes all of it ready for your computer, which can take many minutes. A copy of a disc that is still locked needs its key beside it, with the same name and ending with `.dkey`.
+
+The Wii U needs no file from the console, but a copy of a whole disc (`.wud` or `.wux`) is locked with a key of its own. Put that key beside the game, with the same name and ending with `.key`, or into a file called `keys.txt` in the folder with the games. A `.wua` file and a folder with `code`, `content` and `meta` need none. While a game is new, it can stutter for a moment when something is seen for the first time.
 
 A game on several discs is one game in the list, when its files are named “… (Disc 1)” and “… (Disc 2)”. **Change disc** is in the menu while you play.
 
@@ -165,6 +168,7 @@ Everything in the room can be heard: boxes on their shelf, a cartridge taking ho
 | GameCube | A is the lower button, B the left one, X the right one, Y the upper one. Right shoulder is Z, right stick the C stick | |
 | Xbox | Each button in its place. White is the left shoulder, Black the right one | |
 | PlayStation 3 | Each button in its place | |
+| Wii U | Each button in its place. The first controller is the GamePad, the others are Pro Controllers | |
 | Menu | The logo button (Xbox, PS or Home), hold Back, or Start and Select together | Esc |
 | Fast forward | Hold the right stick in, or the right trigger. On PlayStation, Xbox and DOS the games have those buttons themselves, and on Nintendo 64, GameCube and Macintosh the trigger | |
 
@@ -172,9 +176,10 @@ The first game you play after opening VibeCast says for a moment how the menu op
 
 The menu in a game has everything else:
 
-- **Save and Load** keep up to 8 moments, each with a picture that has the filter of the game. It also saves by itself, so a game goes on where you left it. The PlayStation 3 can't keep moments, so there only the saves of the games themselves count. With a [VibeCast server](server.md), saves can follow you to another room, or be shared with everybody.
+- **Save and Load** keep up to 8 moments, each with a picture that has the filter of the game. It also saves by itself, so a game goes on where you left it. The PlayStation 3 and the Wii U can't keep moments, so there only the saves of the games themselves count. With a [VibeCast server](server.md), saves can follow you to another room, or be shared with everybody.
 - **Controllers**: up to five. **Assign buttons**, in the menu of a game under Controllers, shows the real controller of each console, and its buttons light up as you press yours. Press OK on a button in the list, and then the one you want on your controller. It goes for all consoles or for one. **Fast forward** is in the list too, also for a console that starts without it. The same page chooses who is which player. In a party where everybody runs the game themselves, nobody can fast forward.
 - **Picture filter**: games for the TV start on a picture tube, with the preset **Vivid television**, those for a handheld on its small screen. What you choose in a game is for that game. **Apply to** below it gives it to all games of the console, or to all consoles with the same kind of screen: picture tubes, handhelds or computers. The menu says which choice is in use. Games and consoles with a filter of their own keep it, until you let them follow under **Custom filters**.
+- **Screen layout**: the Wii U has a second screen, in its GamePad. The settings of a game show the TV, the GamePad, or both. While you play, Back (View, Create or −) and the right stick pressed in together switch to the GamePad and back. When the GamePad is seen, press the right stick in to touch its screen: the stick moves a pointer and A touches. Press it again to give the stick back to the game. A mouse touches too.
 - **Black borders**: the Nintendo 64 leaves a few lines black around its picture, which a TV hid. VibeCast finds and hides them. **Game settings** can show them.
 - **Sound**: the filter and the mode, in one menu. Left and Right change them, and OK shows the full list. Both are off by default. The **Sound filter** is a television, an arcade cabinet, a tape and more. The **Sound mode**, such as Game, Cinema or Hall, fills your surround speakers with the stereo or mono sound of a game. Windows has to be set up for 5.1 or 7.1. **Apply to: All games** uses both for all games.
 
