@@ -5,7 +5,10 @@ description: Pair a Chromecast remote, use a media remote, or connect the one th
 
 | Remote | What it takes |
 | --- | --- |
-| USB or Bluetooth media remote, air mouse, infrared media remote | Nothing. If Windows sees it as a keyboard, it works |
+| USB media remote, air mouse | Nothing. If Windows sees it as a keyboard, it works |
+| Windows Media Center remote | Nothing. Its buttons and the shortcuts it sends are known |
+| Any infrared remote, such as an old TV remote or a Logitech Harmony | A [FLIRC](#flirc) or Media Center receiver on the PC |
+| Other Bluetooth remote | [Pair it in Windows](#other-bluetooth-remotes) |
 | Chromecast or Google TV remote | Bluetooth in the PC, and a minute to [pair it](#chromecast-and-google-tv-remotes) |
 | The TV's own remote | A [USB-CEC adapter](#the-tvs-own-remote), or a FLIRC receiver |
 
@@ -43,6 +46,33 @@ What it changes in Windows:
 - It installs a small service, `VibeCastRemote`, in `Program Files\VibeCast Remote Helper`. The service passes that remote's button presses to VibeCast and saves none of them. It remembers the remote's address and its settings in the registry.
 - It sets `EtwLogSensitiveData`, `MaxEtwBytes` and `EtwDropLargeEvents` under `HKLM\SYSTEM\CurrentControlSet\Services\BthPort\Parameters`. Microsoft does not document these.
 - Turning it off removes the service and puts the settings back. Windows follows once the adapter is plugged in again or the PC restarts.
+
+## When a button does nothing
+
+1. Open **Settings > Devices > Remotes > Assign a button**.
+2. Press the button on your remote.
+3. Choose what it does: open an app, go home, pause, change the volume and more.
+
+The button is then in the list, where you can change or remove it. If nothing happens when you press it, Windows doesn't receive that button, and VibeCast can't either.
+
+- Arrows, OK, Back, Home, volume and the play buttons already work, so they can't be assigned.
+- A letter or number key can be assigned, but it still types while you write, and it does nothing in streaming apps.
+- In a [retro game](retro-games.md), the game gets the keys it uses first.
+
+## FLIRC
+
+A FLIRC receiver learns the buttons of an infrared remote and sends keys to the PC. In the FLIRC app, teach it the keys on [Buttons and keys](buttons.md): arrows, Enter, Backspace for Back and F1 for the menu. Its Windows Media Center and media key buttons work too. For an app button, teach it a key you don't use, such as F7, and then assign that in VibeCast.
+
+## Other Bluetooth remotes
+
+Pair the remote in Windows, under **Settings > Bluetooth & devices**. Then try its buttons in VibeCast, and assign those that do nothing.
+
+- **Fire TV:** some people report that Windows refuses to pair the newer ones. It isn't tried with VibeCast yet.
+- **Siri Remote:** we know of no way to use it on Windows.
+
+## Which ones were tried
+
+The Chromecast remote was tried for real. FLIRC, Media Center, Harmony and Fire TV remotes weren't, and their buttons come from what Microsoft and others publish. [Tell us how yours works](https://github.com/channelcat2/VibeCast/issues/new).
 
 ## The TV's own remote
 

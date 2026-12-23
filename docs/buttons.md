@@ -46,6 +46,20 @@ For YouTube, see [its own table](apps.md#youtube).
 | Power | Turns the screen off. Any button turns it on again |
 | Microphone | [Voice search](remotes.md#voice-search), once it is turned on |
 
+## Other remotes
+
+Remotes that Windows sees as a keyboard use the keys above. VibeCast also knows these shortcuts of Windows Media Center, in films and in streaming apps:
+
+| Keys | What they do |
+| --- | --- |
+| Ctrl+Shift+P, Ctrl+P | Play, pause |
+| Ctrl+S | Stop |
+| Ctrl+F, Ctrl+B | Next, previous |
+| Ctrl+Shift+F, Ctrl+Shift+B | Fast forward, rewind |
+| Win+Alt+Enter | Home page, anywhere |
+
+Any other button can be [assigned](remotes.md#when-a-button-does-nothing).
+
 ## Game controllers
 
 Controllers of Xbox, PlayStation, Switch and most others work by cable or Bluetooth, while VibeCast is in front. A line at the bottom shows what the buttons do, with the signs of the controller in hand.
