@@ -1,0 +1,14 @@
+<!DOCTYPE html><html><head><title>Crunchyroll</title>
+<script>
+  fetch('/auth/v1/token', { method: 'POST', body: 'grant_type=etp_rt_cookie' });
+  // Every film has a page of its own. The film is a picture that never changes, which is enough for a video that plays.
+  addEventListener('DOMContentLoaded', () => {
+    if (!/\/watch\//.test(location.pathname)) return;
+    const box = document.getElementById('content');
+    box.innerHTML = '<video muted autoplay style="position: fixed; inset: 0; width: 100vw; height: 100vh"></video>';
+    const film = document.createElement('canvas'), pen = film.getContext('2d');
+    setInterval(() => { pen.fillStyle = '#123'; pen.fillRect(0, 0, 300, 150); }, 40);
+    box.querySelector('video').srcObject = film.captureStream(25);
+  });
+</script>
+</head><body><div id="content">The website itself</div></body></html>

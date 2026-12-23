@@ -521,12 +521,33 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       openPanel(o?.title || 'About', e ? [e.about, o.description, o.episode_metadata?.maturity_ratings?.length && 'Rated ' + o.episode_metadata.maturity_ratings.join(', ')].filter(Boolean).join('\n\n') : 'Nothing is known about this one.');
     } catch (e) { console.warn('VibeCast', e); openPanel('About', 'Couldn\'t load this.'); }
   }
-  async function episodes({ openPanel }) {
-    openPanel('Episodes', 'Loading…');
+  /** Crunchyroll lists a film as a series of its own name, with a single episode that has no number. */
+  function kind() {
+    const m = known?.id === watched() && known.episode_metadata;
+    return !m ? '' : !m.episode && known.title?.startsWith(m.series_title) ? 'film' : 'show';
+  }
+  /** Leaves the film for the page of its series, at this episode. */
+  async function toPage({ leaveTo, say }) {
     try {
-      const m = (await now())?.episode_metadata, all = m ? (await ask(`cms/seasons/${m.season_id}/episodes`)).data : [];
-      openPanel(m?.season_title || 'Episodes', all.map(o => ({ title: o.title, about: `Episode ${o.episode || o.episode_number}`, on: o.id === watched(), run: () => { location.href = '/watch/' + o.id; } })));
-    } catch (e) { console.warn('VibeCast', e); openPanel('Episodes', 'Couldn\'t load this.'); }
+      const o = await now(), m = o?.episode_metadata, id = watched();
+      if (!m) throw new Error('Crunchyroll names no series for this');
+      const [show, place] = await Promise.all([
+        ask('cms/objects/' + m.series_id).then(a => a.data?.[0]).catch(() => null),
+        placeOf(id, m).catch(e => { console.warn('VibeCast', e); return {}; }), // Then the page starts at its first season.
+      ]);
+      if (watched() !== id) return; // It went on to the next episode meanwhile.
+      leaveTo('series', { id: m.series_id, title: show?.title || m.series_title, words: show ? series(show).words : '' }, place);
+    } catch (e) { console.warn('VibeCast', e); say('Couldn\'t load this.'); }
+  }
+  /** Where an episode is on the page of its series. Another dub of it, or of its season, can be the one that is listed there. */
+  async function placeOf(id, m) {
+    const listed = (o, id) => o.id === id || o.versions?.some(v => v.guid === id);
+    const seasons = (await ask(`cms/series/${m.series_id}/seasons`)).data || [];
+    let i = seasons.findIndex(s => s.id === m.season_id);
+    if (i < 0) i = seasons.findIndex(s => listed(s, m.season_id));
+    if (i < 0) return {};
+    const all = (await ask(`cms/seasons/${seasons[i].id}/episodes`)).data || [], e = all.find(o => o.id === id) || all.find(o => listed(o, id)), key = `Season ${i + 1}`;
+    return { key, places: e ? { [key]: e.id } : {} };
   }
 
   vibecastScreen({
@@ -606,6 +627,6 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     isFilm: path => /\/watch\//.test(path),
     blocked: () => /\/(login|register|premium)/.test(location.pathname) || !!document.querySelector('[data-testid="error-overlay"]') || (document.readyState === 'complete' && !document.querySelector('video') && !!document.querySelector('[data-t="upsell-btn"], [data-t="player-upsell"], [class*="upsell-overlay"]')),
     about: () => { const e = known?.id === watched() && episode(known); now().catch(() => {}); return { title: e ? e.title : document.title.replace(/ - Watch on Crunchyroll$/, ''), by: e ? e.about : '' }; },
-    buttons: tools => [['subtitles', subtitleWords, () => changeSubtitles(tools)], ['audio', audioWords, () => changeAudio(tools)], ['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)]],
+    buttons: tools => [['subtitles', subtitleWords, () => changeSubtitles(tools)], ['audio', audioWords, () => changeAudio(tools)], ['page', () => ({ show: 'Go to series', film: 'Go to film' })[kind()] || 'Go to title', () => toPage(tools)], ['about', 'Description', () => about(tools)]],
   });
 }
