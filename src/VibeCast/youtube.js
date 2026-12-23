@@ -1,6 +1,25 @@
 // A simple living-room screen for YouTube, laid over the website: rows of large pictures, a preview of the highlighted one,
 // and a zoom to full screen when it is opened. The website underneath still plays every film, so quality, adverts and history are its own.
 (() => {
+  /** Tells for each picture of a film where in the film it is, and when it is on the screen, in seconds on a clock that all pages share. */
+  const pictures = (film, tell) => {
+    const next = (_, about) => { if (tell(about.mediaTime - (performance.timeOrigin + about.expectedDisplayTime) / 1000) !== false) film.requestVideoFrameCallback(next); };
+    film.requestVideoFrameCallback(next);
+  };
+  if (location.hostname === 'www.youtube-nocookie.com' && location.pathname.startsWith('/embed/') && window !== window.top) {
+    // Inside the preview: says exactly where it is, so that the film can take over on the same picture.
+    const site = 'https://www.youtube.com', known = new WeakSet();
+    addEventListener('playing', e => {
+      if (e.target.tagName !== 'VIDEO' || known.has(e.target)) return;
+      known.add(e.target);
+      let n = 0;
+      pictures(e.target, ahead => { if (n++ % 4 === 0) window.top.postMessage({ vibecastAhead: ahead, high: e.target.videoHeight }, site); });
+    }, true);
+    // Nothing but its picture while the film opens, as the film itself begins without titles.
+    const plain = new CSSStyleSheet();
+    plain.replaceSync('.html5-video-player > :not(.html5-video-container) { opacity: 0 !important; transition: opacity .2s !important }');
+    addEventListener('message', e => { if (e.origin === site && 'vibecastPlain' in (e.data ?? {})) document.adoptedStyleSheets = e.data.vibecastPlain ? [...document.adoptedStyleSheets, plain] : document.adoptedStyleSheets.filter(s => s !== plain); });
+  }
   if (window !== window.top || location.hostname !== 'www.youtube.com' || window.__vibecastTv) return;
   const send = (vibecast, more) => window.chrome?.webview?.postMessage({ vibecast, ...more });
 
@@ -651,6 +670,8 @@
     wanted = null;
     playing = false;
     seconds = 0;
+    ahead = [];
+    plainPreview(false);
   }
   function preview(v) {
     lit ^= 1;
@@ -666,6 +687,17 @@
     frame.src = `${previewSite}/preview.html?v=${v.id}&t=${startOf(v)}`;
     stage.append(frame);
   }
+  // How far the preview is ahead of the clock, from its last few pictures, and how large its picture is.
+  let ahead = [], previewHigh = 0;
+  const middle = list => list.toSorted((a, b) => a - b)[list.length >> 1];
+  const plainPreview = on => { try { frame?.contentWindow?.frames[0]?.postMessage({ vibecastPlain: on }, 'https://www.youtube-nocookie.com'); } catch { /* It is not there yet. */ } };
+  addEventListener('message', e => {
+    if (e.origin !== 'https://www.youtube-nocookie.com' || typeof e.data?.vibecastAhead !== 'number' || !frame || e.source !== frame.contentWindow?.frames[0]) return;
+    e.stopImmediatePropagation();
+    if (Math.abs(e.data.vibecastAhead - (ahead.at(-1) ?? 0)) > .2) ahead = []; // It jumped, or waited for data.
+    ahead = [...ahead.slice(-6), e.data.vibecastAhead];
+    previewHigh = e.data.high;
+  }, true);
   addEventListener('message', e => {
     if (!frame || e.source !== frame.contentWindow || e.origin !== previewSite) return;
     e.stopImmediatePropagation();
@@ -745,7 +777,7 @@
     const { status, reason } = answer?.videoDetails?.videoId === new URLSearchParams(location.search).get('v') || !answer?.videoDetails ? answer?.playabilityStatus || {} : {};
     if (past > 2500 && status && status !== 'OK') fail(reason || 'YouTube does not play this');
     else if (past > 12000 || (!there && past > 4000)) { if (goal.tries) fail('This did not start'); else again(); }
-    else { if (past > 3000) sayLate('Loading…'); return false; }
+    else { if (past > (playing ? 8000 : 3000)) sayLate('Loading…'); return false; }
     return true;
   }
   /** On a film's page that loads as a whole: keeps it out of sight until the film moves. */
@@ -813,7 +845,7 @@
   const above = () => { if (enabled && (busy && (opened || covering) && !returning || rising) && host.matches(':popover-open')) { host.hidePopover(); host.showPopover(); } };
   for (const what of ['fullscreenchange', 'resize']) addEventListener(what, above);
 
-  let began = 0, opened = null;
+  let began = 0, opened = null, impatient = false, swap = null; // How the last film took over from its preview, for describe.
   function play() {
     const v = zone === 'rows' && item();
     if (!v || busy) return;
@@ -822,6 +854,8 @@
     busy = true;
     opened = v;
     began = performance.now();
+    impatient = false;
+    plainPreview(true);
     const from = playing && !v.live ? Math.ceil(previewAt()) : startOf(v);
     saveList();
     filmOpens();
@@ -834,20 +868,35 @@
     setTimeout(() => { if (busy) stageAt(true); }, 280); // In one step, just before its edges reach those of the screen.
     // Building the next page keeps the browser and the graphics card busy, which the zoom would show. A preview plays on, with its sound, so nobody waits
     // for the page and it comes after the zoom. Without one it comes at once, as soon as the zoom has got going.
-    const ahead = playing && !v.live ? 480 : 0;
+    const later = playing && !v.live ? 480 : 0;
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
       if (!busy) return;
-      const now = ahead && playing ? Math.ceil(previewAt()) : from;
+      const now = later && playing ? Math.ceil(previewAt()) : from;
       goal.url = watchUrl(v.id, now, v.list);
       go(v.id, now, v.list);
-    }, ahead)));
-    // The preview goes on while the player loads, so the film starts behind it. Muted, it catches up before it takes over.
-    let was, lead = .2, tries = 0, loud;
-    const reveal = () => { clearInterval(waiting); loud?.(); hide(busy); };
+    }, later)));
+    // The preview goes on while the player loads. The film starts behind it, muted, and is brought onto the very same picture: with a jump when it is far off, and
+    // then by running a little faster or slower. When both are in step and everything around the film has come to rest, one melts into the other.
+    let was, lead = .2, tries = 0, loud, film, filmAhead = [], steady = 0, settled = 0, laid = '', grown = 0, since = 0, first = 0, tick = began, calm = began, jumped = 0;
+    const reveal = same => {
+      clearInterval(waiting);
+      if (film) { film.playbackRate = rate; performance.mark('vc-swap'); swap = { same: !!same, after: Math.round(performance.now() - began), ran: Math.round(performance.now() - first), behind: Math.round((middle(ahead) - middle(filmAhead)) * 1000), jumps: tries, high: film.videoHeight, previewHigh, full: !!document.fullscreenElement }; }
+      loud?.();
+      hide(busy, same);
+    };
+    let rate = 1;
     clearInterval(waiting);
     waiting = setInterval(() => {
-      // The zoomed preview stays until the real player moves and fills the screen.
-      const film = document.querySelector('#movie_player video'), past = performance.now() - began;
+      const now = performance.now(), past = now - began, video = document.querySelector('#movie_player video');
+      if (now - tick > 45) calm = now; // The page was busy just now.
+      tick = now;
+      if (video && video !== film) {
+        film = video;
+        rate = film.playbackRate;
+        filmAhead = [];
+        const mine = film;
+        pictures(mine, a => { if (film !== mine || !busy) return false; if (Math.abs(a - (filmAhead.at(-1) ?? 0)) > .2) filmAhead = []; filmAhead = [...filmAhead.slice(-4), a]; });
+      }
       const there = location.pathname === '/watch' && new URLSearchParams(location.search).get('v') === v.id && film && !film.paused && film.readyState > 2;
       const runs = there && was !== undefined && film.currentTime > was && film.currentTime < was + 1;
       was = there ? film.currentTime : undefined;
@@ -856,36 +905,77 @@
         if (!film.muted) film.muted = true; // The player turns its sound on by itself when it starts.
       }
       const p = film?.closest('#movie_player');
-      if (runs && busy && playing && !v.live && tries < 4 && !p.classList.contains('ad-showing')) {
-        const behind = previewAt() - film.currentTime;
-        if (behind > .06 && behind < 12) {
-          if (tries++) lead = Math.min(1.5, lead + behind);
-          p.seekTo(previewAt() + lead, true);
-          was = undefined;
-          return;
-        }
-      }
       if (runs && busy && past > 380) window.__vibecast?.lay(); // The browser's full screen takes longer to come.
       const fills = p?.matches('.ytp-fullscreen, :popover-open');
-      if ((runs && past > 440 && (fills || past > 4000)) || !busy) reveal();
-      else if (!runs) { if (tooLate(past)) loud?.(); }
+      if (!busy) { reveal(); return; }
+      if (!runs) { if (tooLate(past)) loud?.(); return; }
+      first ||= now;
+      if (past < 440 || (!fills && past < 4000)) return;
+      // The player is put into its place over the page or in the browser's full screen, which must not be seen.
+      const place = [!!document.fullscreenElement, p.matches(':popover-open'), p.matches('.ytp-fullscreen'), film.clientWidth, film.clientHeight].join();
+      if (place !== laid) [laid, settled] = [place, now];
+      const rests = now - calm > 200 && now - settled > 250;
+      if (!playing || impatient || now - first > 4000) { reveal(); return; }
+      if (v.live || p.classList.contains('ad-showing')) { if (rests || now - first > 1200) reveal(); return; } // Nothing to be in step with.
+      if (now - jumped < 120 || filmAhead.length < 3 || ahead.length < 3) return;
+      const behind = middle(ahead) - middle(filmAhead);
+      if (Math.abs(behind) > .9 && tries < 4) {
+        if (tries++) lead = Math.max(0, Math.min(1.5, lead + behind));
+        jumped = now;
+        filmAhead = [];
+        film.playbackRate = rate;
+        p.seekTo(previewAt() + lead, true);
+        was = undefined;
+        return;
+      }
+      if (film.videoHeight !== grown) [grown, since] = [film.videoHeight, now];
+      const speed = Math.abs(behind) < .012 ? rate : rate * Math.max(.1, Math.min(2, 1 + behind * 4));
+      if (Math.abs(film.playbackRate - speed) > .01) film.playbackRate = speed;
+      if (speed !== rate) steady = 0; else steady ||= now;
+      // It may begin with a coarser picture than the preview, which gets better soon.
+      const sharp = grown >= previewHigh || now - since > 900;
+      if (steady && now - steady > 120 && rests && sharp) reveal(true);
     }, 16); // Often, for right after a film starts its page keeps the browser busy for a third of a second.
   }
 
   let rising = null; // Ends the dissolve of the picture over the film.
-  /** @param parts The film runs already, so its picture dissolves over it. A preview of the same film just makes way. */
-  function hide(parts = false) {
+  /** @param parts The film runs already, so its picture dissolves over it, and a preview melts into it.
+   *  @param same The preview shows the same picture as the film at this moment. */
+  function hide(parts = false, same = false) {
     rising?.();
+    const melts = parts === true && host.matches(':popover-open') && stage.classList.contains('film') && playing;
     const up = parts === true && host.matches(':popover-open') && !stage.classList.contains('film') && poster.naturalWidth > 0;
     clearInterval(waiting);
     open = busy = covering = failed = returning = false;
     sayLate();
     last = undefined;
-    if (!up && host.matches(':popover-open')) host.hidePopover();
-    stopPreview();
+    if (!up && !melts && host.matches(':popover-open')) host.hidePopover();
+    if (!melts) stopPreview(); else soundOff();
     document.documentElement.removeAttribute('vibecast-over');
     all.classList.remove('away', 'cover');
+    if (melts) rising = melt(same ? 160 : 450);
     if (up) rising = vibecastPart(host, all, stage, () => { rising = null; if (host.matches(':popover-open')) host.hidePopover(); });
+  }
+
+  /** The preview goes over into the film below it. Both play on. Gives back what ends that early. */
+  function melt(ms) {
+    let over = false;
+    for (const e of [host, all]) e.classList.add('cover');
+    host.style.pointerEvents = 'none';
+    const away = stage.animate([{ opacity: .999 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
+    const end = () => {
+      if (over) return;
+      over = true;
+      rising = null;
+      if (host.matches(':popover-open')) host.hidePopover();
+      stopPreview();
+      for (const e of [host, all]) e.classList.remove('cover');
+      host.style.pointerEvents = '';
+      away.cancel();
+    };
+    away.onfinish = end;
+    setTimeout(end, ms + 400); // Also when the page is too busy to say so.
+    return end;
   }
 
   /** Takes a film's sound down to nothing. Gives back what puts its volume back, for when it is paused or gone. */
@@ -1026,7 +1116,7 @@
 
   /** Goes one step back within this screen. False when there is nowhere left. */
   function back() {
-    if (covering || (busy && goal && performance.now() - began > 1500 && (failed || late.classList.contains('in')))) {
+    if (covering || (busy && goal && performance.now() - began > 1500 && (failed || playing || late.classList.contains('in')))) {
       if (window.__vibecastDirect) return false; // To VibeCast's home page.
       if (!returning) goHome();
       return true;
@@ -1046,7 +1136,7 @@
 
   function key(k) {
     if (failed && k === 'Enter') { again(); return; }
-    if (stuck()) return;
+    if (stuck()) { impatient = true; return; }
     if (hurry) { hurry(k === 'Enter' ? k : ''); if (k === 'Enter') return; }
     all.classList.add('still');
     const r = row(), down = k === 'ArrowDown' || k === 'PageDown', up = k === 'ArrowUp' || k === 'PageUp';
@@ -1153,7 +1243,7 @@
     /** What is highlighted, here or in the row under a playing film, to put it into a queue. */
     chosen() { const v = open ? !busy && item() : window.__vibecastWatch?.chosen?.(); return v?.id?.length === 11 ? { url: new URL(watchUrl(v.id), location.href).href, title: v.title || '', image: `https://i.ytimg.com/vi/${v.id}/hq720.jpg` } : null; },
     kit: { el, set, text, find, read, post, icon, go, seenOf, startOf, signedIn, signIn }, // For watch.js, the screen over a playing film.
-    describe: () => JSON.stringify({ open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, previewAt: previewAt(), sound, busy, state, covering, late: late.classList.contains('in') ? late.innerText : '' }),
+    describe: () => JSON.stringify({ swap, open, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, previewAt: previewAt(), sound, busy, state, covering, late: late.classList.contains('in') ? late.innerText : '' }),
   }) });
   function begin() {
     if (!enabled) return;
