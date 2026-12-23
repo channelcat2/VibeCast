@@ -26,7 +26,7 @@ public sealed unsafe class Glide : IDisposable
     private static nint _device;
     private readonly nint _hwnd;
     private nint _target, _frame, _picture, _surface, _effect, _clip, _scale;
-    private readonly Size _size;
+    private Size _size;
     private nint _over; // See Lay.
 
     private Glide(nint hwnd, Size size) => (_hwnd, _size) = (hwnd, size);
@@ -114,6 +114,9 @@ public sealed unsafe class Glide : IDisposable
     {
         if (_over != 0) Fade(0, 0, 0);
     }
+
+    /// <summary>The window may have another size than when it was taken.</summary>
+    public void Refit() { if (GetClientRect(_hwnd, out var r) && r.R > 0 && r.B > 0) _size = new(r.R, r.B); }
 
     /// <summary>Goes from one look to another, quickly at first and then settling.</summary>
     /// <param name="both">Sets off gently too.</param>

@@ -73,9 +73,8 @@ public sealed class WebHost : Grid
     {
         _shelf = shelf;
         Visibility = Visibility.Collapsed;
-        Background = Ui.Background;
         Pointer.Changed += TellPointer;
-        SizeChanged += (_, _) => { if (Margin != default) Margin = Beside; foreach (var v in _views.Values) Zoom(v); };
+        SizeChanged += (_, _) => { if (_away) Away = true; foreach (var v in _views.Values) Zoom(v); if (_small is { } s) { Zoom(s.View); Cut(s.View, _spot); } };
     }
 
     internal WebView2? View => App is { } a && _views.TryGetValue(a.Id, out var v) ? v : null;
@@ -179,10 +178,11 @@ public sealed class WebHost : Grid
         if (_spare is not null || App is not null || WebApp.All.All(a => _views.ContainsKey(a.Id)) || Parent is not FrameworkElement { ActualWidth: > 0 }) return;
         var view = _spare = NewView();
         Children.Add(view);
-        if (Visibility != Visibility.Visible)
+        view.Margin = Margin_;
+        if (!Shown)
         {
-            Margin = Beside; // It needs a place on the screen to start, and its empty page is the colour of the screen behind it.
-            Visibility = Visibility.Visible;
+            Away = true; // It needs a place on the screen to start, and its empty page is the colour of the screen behind it.
+            Shown = true;
         }
         try
         {
@@ -197,7 +197,7 @@ public sealed class WebHost : Grid
             DropSpare();
         }
         view.Visibility = Visibility.Collapsed;
-        if (App is null && !_views.Values.Any(v => v.Visibility == Visibility.Visible)) Visibility = Visibility.Collapsed;
+        if (App is null && !_views.Values.Any(v => v.Visibility == Visibility.Visible)) Shown = false;
     }
 
     /// <summary>Closes the browser started ahead, unless a service has taken it.</summary>
@@ -259,11 +259,185 @@ public sealed class WebHost : Grid
         }
     }
 
+    private bool _away, _shown;
+    private Thickness Margin_ => _away ? Beside : default;
+    /// <summary>The pages are beside the window. The small one stays where it is.</summary>
+    private bool Away
+    {
+        get => _away;
+        set
+        {
+            _away = value;
+            foreach (FrameworkElement v in Children) if (v != _small?.View) v.Margin = Margin_;
+            Back();
+        }
+    }
+    /// <summary>A page is in front, or gets ready beside the window.</summary>
+    private bool Shown { get => _shown; set { _shown = value; Back(); } }
+    private void Back()
+    {
+        Visibility = _shown || _small is not null ? Visibility.Visible : Visibility.Collapsed;
+        Background = _shown && !_away ? Ui.Background : null;
+    }
+
+    // ---- The party's film, small ----
+
+    /// <summary>The page whose film is in the corner while something else is in front. It keeps its full size, and only the corner of it is cut out and seen.</summary>
+    private (WebApp App, WebView2 View, bool Direct)? _small;
+    /// <summary>Its place, in parts of the window.</summary>
+    private Rect _spot;
+    private TaskCompletionSource<bool>? _shrinks;
+
+    /// <summary>The page in front has its film in the corner itself, with its own screen around it.</summary>
+    internal bool SmallInPage { get; private set; }
+    /// <summary>A film that was on here plays on in the corner.</summary>
+    internal bool HasSmall => _small is not null || SmallInPage;
+    private WebView2? Small => _small?.View ?? (SmallInPage ? View : null);
+    internal WebApp? SmallApp => _small?.App ?? (SmallInPage ? App : null);
+    /// <summary>A film arrived in the corner.</summary>
+    internal event Action? Shrunk;
+    /// <summary>The film in the corner made way for another one.</summary>
+    internal event Action? SmallGone;
+    /// <summary>The film in the corner was chosen in the list.</summary>
+    internal event Action? SmallChosen;
+
+    private static string Spot(Rect? at) => at is null ? "undefined" : at is { IsEmpty: false } r ? FormattableString.Invariant($"{{x:{r.X:0.#####},y:{r.Y:0.#####},w:{r.Width:0.#####},h:{r.Height:0.#####}}}") : "null";
+
+    /// <summary>Only this part of the page is seen, or all of it.</summary>
+    private void Cut(WebView2 view, Rect? part)
+    {
+        if (view.Handle == 0) return;
+        nint region = 0;
+        if (part is { } r)
+        {
+            var (w, h) = (ActualWidth * VisualTreeHelper.GetDpi(this).DpiScaleX, ActualHeight * VisualTreeHelper.GetDpi(this).DpiScaleY);
+            region = CreateRectRgn((int)Math.Round(r.X * w), (int)Math.Round(r.Y * h), (int)Math.Round(r.Right * w), (int)Math.Round(r.Bottom * h));
+        }
+        SetWindowRgn(view.Handle, region, true);
+        if (part is not null) RaiseSmall();
+    }
+    /// <summary>Keeps it over what else has a window of its own in here.</summary>
+    internal void RaiseSmall() { if (_small is { View.Handle: not 0 and var h }) SetWindowPos(h, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200); }
+
+    /// <summary>
+    /// The film in front goes into the corner now, because something else comes in front. True once it is there. Without one, or when the
+    /// page can't do that, false at once.
+    /// </summary>
+    internal async Task<bool> Shrink()
+    {
+        if (SmallInPage) return true;
+        if (App is not { } app || Core is not { } core || _aside) return false;
+        var done = _shrinks = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            if (await core.ExecuteScriptAsync("window.__vibecastTv?.toCorner?.(true) === true") != "true") return false;
+            return await Task.WhenAny(done.Task, Task.Delay(1500)) == done.Task && App == app;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
+        finally { if (_shrinks == done) _shrinks = null; }
+    }
+
+    /// <summary>The page in front makes way, and only the corner with its film stays.</summary>
+    private void Detach()
+    {
+        if (App is not { } app || View is not { } view) return;
+        SmallInPage = false;
+        _small = (app, view, _direct);
+        _direct = false;
+        App = null;
+        _views.Remove(app.Id);
+        _drawn.Remove(app.Id);
+        _pictures.Remove(app.Id);
+        _subtitled.Remove(app.Id);
+        Cut(view, _spot);
+        On(view, "window.__vibecastTv?.alone()");
+        Shown = false;
+    }
+
+    /// <summary>The film in the corner takes the whole window again. What is in front of it has to be gone, except for another service.</summary>
+    internal void Grow()
+    {
+        if (SmallInPage) SmallInPage = false;
+        else if (_small is { } s)
+        {
+            var other = View;
+            _small = null;
+            Cut(s.View, null);
+            SetWindowPos(s.View.Handle, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200);
+            if (App == s.App || App is null) { App = null; Remove(s.App.Id); }
+            else { Suspend(); Remove(s.App.Id); }
+            if (other is not null && other.Visibility == Visibility.Visible) other.Visibility = Visibility.Collapsed;
+            _views[s.App.Id] = s.View;
+            (_drawn[s.App.Id] = new()).SetResult();
+            (App, _direct, _aside) = (s.App, s.Direct, false);
+            _elsewhere.Remove(s.App.Id);
+            Away = false;
+            Shown = true;
+            Mute(s.View, false);
+            TellPointer();
+        }
+        else return;
+        if (View is { } v) On(v, "window.__vibecastTv?.grow()");
+        FocusPage();
+    }
+
+    /// <summary>The film in the corner ends.</summary>
+    internal async void EndSmall()
+    {
+        if (SmallInPage) { SmallInPage = false; if (View is { } v) On(v, "window.__vibecastTv?.dropSmall()"); return; }
+        if (_small is not { } s) return;
+        _small = null;
+        s.View.Visibility = Visibility.Collapsed;
+        Back();
+        if (s.App.Id == "crunchyroll") await EndStream(s.View);
+        Children.Remove(s.View);
+        s.View.Dispose();
+    }
+
+    /// <summary>Where the corner is now.</summary>
+    internal void PlaceSmall(Rect at)
+    {
+        if (at == _spot) return;
+        _spot = at;
+        if (Small is { } v) On(v, $"window.__vibecastTv?.now(true, {Spot(at)})");
+        if (_small is { } s) Cut(s.View, at);
+    }
+    internal void SilenceSmall(bool on) { if (_small is { } s) Mute(s.View, on); }
+    internal void PutSmall(bool paused, long at) { if (Small is { } v) On(v, FormattableString.Invariant($"window.__vibecastTv?.put?.({(paused ? "true" : "false")}, {at})")); }
+    internal async Task<Film?> SmallNow() => Small is { } v && SmallApp is { } app ? await Ask(v, app, "now?.(true)") : null;
+    /// <summary>Goes on to another film in the corner. False when the page can't.</summary>
+    internal async Task<bool> SmallGoOn(string url)
+    {
+        try { return Small?.CoreWebView2 is { } c && await c.ExecuteScriptAsync($"window.__vibecastTv?.goOn?.({JsonSerializer.Serialize(new { url })}) === true") == "true"; }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
+    }
+
+    private static async void On(WebView2 view, string script)
+    {
+        try { if (view.CoreWebView2 is { } c) await c.ExecuteScriptAsync(script); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+    }
+
+    private void OnSmall(JsonElement said)
+    {
+        bool Is(string what) => said.TryGetProperty(what, out var v) && v.ValueKind == JsonValueKind.True;
+        if (Is("gone")) { if (SmallInPage) { SmallInPage = false; SmallGone?.Invoke(); } return; }
+        if (Is("back")) { if (SmallInPage) SmallChosen?.Invoke(); return; }
+        if (App is not { } app) return;
+        if (_shrinks is { } waits) { Detach(); Shrunk?.Invoke(); waits.TrySetResult(true); return; }
+        if (!Is("alone")) { SmallInPage = true; Shrunk?.Invoke(); return; }
+        // Back was pressed, so what is behind the film comes: the page it was started from, or the list of the service.
+        var direct = _direct;
+        Detach();
+        Shrunk?.Invoke();
+        if (direct) BackAtStart?.Invoke(); else Open(app);
+    }
+
     /// <summary>Shows a service that was opened aside.</summary>
     public void Reveal()
     {
         _aside = false;
-        Margin = default;
+        Away = false;
     }
 
     /// <summary>
@@ -342,8 +516,8 @@ public sealed class WebHost : Grid
         _direct = url is not null && url != app.Home;
         App = app;
         _aside = aside;
-        Margin = aside ? Beside : default;
-        Visibility = Visibility.Visible;
+        Away = aside;
+        Shown = true;
         foreach (var (id, other) in _views) if (id != app.Id) other.Visibility = Visibility.Collapsed; // One may still be posing for its picture.
         if (_views.TryGetValue(app.Id, out var known))
         {
@@ -372,6 +546,7 @@ public sealed class WebHost : Grid
             view.Visibility = Visibility.Visible;
         }
         else Children.Add(view);
+        view.Margin = Margin_;
         _views[app.Id] = view;
         _drawn[app.Id] = new(TaskCreationOptions.RunContinuationsAsynchronously);
         try
@@ -509,6 +684,7 @@ public sealed class WebHost : Grid
 
     private void Crashed(WebView2 view)
     {
+        if (_small?.View == view) { EndSmall(); return; }
         if (_views.FirstOrDefault(p => p.Value == view).Key is not { } id) return;
         var shown = View == view;
         Remove(id);
@@ -538,15 +714,20 @@ public sealed class WebHost : Grid
         if (view.CoreWebView2 is not null && ActualHeight > 1) view.ZoomFactor = Math.Clamp(ActualHeight / PageHeight, 0.5, 4);
     }
 
+    [System.Runtime.InteropServices.DllImport("user32")] private static extern int SetWindowRgn(nint window, nint region, bool redraw);
+    [System.Runtime.InteropServices.DllImport("gdi32")] private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
+    [System.Runtime.InteropServices.DllImport("user32")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int cx, int cy, uint how);
+
     /// <summary>Hides the service on screen. It stops using the processor and keeps its place.</summary>
     public void Leave()
     {
+        if (SmallInPage) { Detach(); return; }
         var (view, app) = (View, App);
         if (view is not null && !_aside && HasDrawn(app!))
         {
             EndDirect();
             App = null;
-            Margin = Beside;
+            Away = true;
             Rest(view, app!.Id);
             return;
         }
@@ -554,7 +735,7 @@ public sealed class WebHost : Grid
         if (app is null) return; // Already left. The last one may still be posing for its picture.
         App = null;
         _aside = false;
-        Visibility = Visibility.Collapsed;
+        Shown = false;
     }
 
     /// <summary>Takes the picture that fades in when the service is opened again, out of sight, and then puts the page to sleep.</summary>
@@ -565,7 +746,7 @@ public sealed class WebHost : Grid
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return; }
         var size = RenderSize;
         if (App is null && await Capture(view) is { } packed && App is null && size == RenderSize) _pictures[id] = (packed, size);
-        if (App is null) Visibility = Visibility.Collapsed;
+        if (App is null) Shown = false;
         if (App?.Id != id) Retire(view, id);
     }
 
@@ -605,7 +786,14 @@ public sealed class WebHost : Grid
 #if DEBUG
         on |= Dev.Size is not null; // Scripted checks stay silent.
 #endif
-        try { if (Core is { } c) c.IsMuted = on; }
+        if (View is { } v) Mute(v, on);
+    }
+    private static void Mute(WebView2 view, bool on)
+    {
+#if DEBUG
+        on |= Dev.Size is not null;
+#endif
+        try { if (view.CoreWebView2 is { } c) c.IsMuted = on; }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
     }
 
@@ -617,6 +805,7 @@ public sealed class WebHost : Grid
 
     private void Suspend()
     {
+        if (SmallInPage) { Detach(); return; }
         if (View is not { } v) return;
         EndDirect();
         // A page that has not drawn yet cannot be put to sleep, so one left while loading is closed.
@@ -706,6 +895,7 @@ public sealed class WebHost : Grid
             return;
         }
         if (View != view) return;
+        if (kind.GetString() == "small") { OnSmall(doc.RootElement); return; }
         if (kind.GetString() == "chosen")
         {
             if (app is not null && source is not null && Read(app, doc.RootElement) is { Key: not null } chosen) Chosen?.Invoke(chosen);
@@ -799,14 +989,21 @@ public sealed class WebHost : Grid
     /// <param name="Fixed">It can't be moved from here, such as something live.</param>
     internal sealed record Film(string App, string? Key, string Title, string? Picture, PlayerNow Player, long Length, bool Ended, bool Fixed);
 
+    /// <param name="corner">Where the film may go when it is left, in parts of the window.</param>
     /// <summary>The film that is on, or with <paramref name="chosen"/> the one that is highlighted. Null without one.</summary>
-    internal async Task<Film?> FilmNow(bool chosen = false)
+    internal async Task<Film?> FilmNow(bool chosen = false, Rect? corner = null)
     {
-        if (App is not { } app || Core is not { } core) return null;
+        if (App is not { } app || View is not { } view) return null;
+        return await Ask(view, app, chosen ? "chosen?.()" : $"now?.(false, {Spot(corner)})") is { } film && App == app ? film : null;
+    }
+
+    private static async Task<Film?> Ask(WebView2 view, WebApp app, string what)
+    {
         try
         {
-            var said = await core.ExecuteScriptAsync($"window.__vibecastTv?.{(chosen ? "chosen" : "now")}?.() ?? null");
-            if (App != app || JsonSerializer.Deserialize<JsonElement>(said) is not { ValueKind: JsonValueKind.Object } o) return null;
+            if (view.CoreWebView2 is not { } core) return null;
+            var said = await core.ExecuteScriptAsync($"window.__vibecastTv?.{what} ?? null");
+            if (JsonSerializer.Deserialize<JsonElement>(said) is not { ValueKind: JsonValueKind.Object } o) return null;
             return Read(app.Id, o);
         }
         catch (Exception e) when (e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException) { return null; }
@@ -909,6 +1106,14 @@ public sealed class WebHost : Grid
     public async Task Shutdown()
     {
         App = null;
+        SmallInPage = false;
+        if (_small is { } s)
+        {
+            _small = null;
+            if (s.App.Id == "crunchyroll") await EndStream(s.View);
+            Children.Remove(s.View);
+            s.View.Dispose();
+        }
         if (_views.GetValueOrDefault("crunchyroll") is { } v) await EndStream(v);
         DropSpare();
         foreach (var id in _views.Keys.ToList()) Remove(id);

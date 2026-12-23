@@ -181,6 +181,8 @@ public sealed class MainWindow : Window, IShell
         _playback.Finished += OnFinished;
         _playback.PictureReady += ShowFilm;
         _playback.Leaving = LeaveFilm;
+        _playback.Lends = film => !_closing && WindowState != WindowState.Minimized && _video is { IsVisible: true } && Together!.Lends(film);
+        _playback.Shrinking = ShrinkFilm;
         _playback.Left += (film, at) => _leftAt = (film, at);
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true });
@@ -1048,13 +1050,14 @@ public sealed class MainWindow : Window, IShell
         _changes.Close();
         _welcome?.Close(true);
         _keyboard.Close();
-        if (app != _web.App || _playback.Active) Together.Browse();
         if (app == _web.App && url is null && title is null && _plugin is null && (!_atHome || _playback.Active))
         {
             if (_playback.Active) _playback.SetPaused(false);
             return;
         }
         var turn = ++_turn;
+        if (app != _web.App || _playback.Active) await Together.Browse();
+        if (_closing || turn != _turn) return;
         await _playback.Stop(!_atHome);
         if (_closing || turn != _turn) return;
         var fromHome = _atHome;
@@ -1083,10 +1086,10 @@ public sealed class MainWindow : Window, IShell
             TakeKeys(); // Back must work while it loads.
         }
         // The screen and the sound switch over while the card grows.
-        if (!app.HasHdr) _ = Hdr.Off();
+        if (!app.HasHdr) ScreenBack();
         else if (Settings.StreamingHdr) TurnHdrOn();
         var sound = Task.CompletedTask;
-        if (!app.HasAtmos || !Settings.StreamingAtmos) _ = Atmos.Off();
+        if (!app.HasAtmos || !Settings.StreamingAtmos) SoundBack();
         else if (SpatialSound.Output() is { } output) sound = Task.WhenAny(Atmos.On(output), Task.Delay(2500));
         // Starting a browser keeps this thread busy, which would make the movement stutter. One that is there, or was started ahead, only has to wake up.
         if (cover && !_web.StartsQuickly(app)) await moved;
@@ -1132,6 +1135,49 @@ public sealed class MainWindow : Window, IShell
         }
         _home.Hide();
         if (!_escape.IsOpen) _web.FocusPage();
+    }
+
+    // The screen and the sound switch with a moment of black and silence, which a film that goes on in the corner is spared.
+    private bool _screenWaits, _soundWaits;
+    private void ScreenBack() { if (Together.Corner.Lent) _screenWaits = true; else _ = Hdr.Off(); }
+    private void SoundBack() { if (Together.Corner.Lent) _soundWaits = true; else _ = Atmos.Off(); }
+    /// <summary>No film is in the corner any more.</summary>
+    internal void CornerClosed()
+    {
+        var (screen, sound) = (_screenWaits, _soundWaits);
+        (_screenWaits, _soundWaits) = (false, false);
+        if (_closing || _playback.Active || _web.App is not null) return; // What is in front has set them for itself.
+        if (screen) _ = Hdr.Off();
+        if (sound) _ = Atmos.Off();
+    }
+
+    /// <summary>The film in the corner takes the whole window again, over whatever is here. False when it is gone.</summary>
+    internal async Task<bool> GrowSmall()
+    {
+        if (!_web.HasSmall && _smallFilm is null) return false;
+        _backToPage = false;
+        _escape.Close();
+        Together.Panel.Close();
+        _notice.Close();
+        _changes.Close();
+        _welcome?.Close(true);
+        _keyboard.Close();
+        if (_smallFilm is { } film) return await GrowFilm(film);
+        if (_web.SmallInPage) { _web.Grow(); return true; }
+        var turn = ++_turn;
+        await _playback.Stop(!_atHome);
+        if (_closing || turn != _turn || !_web.HasSmall) return false;
+        _atHome = false;
+        LeavePlugin();
+        (_screenWaits, _soundWaits) = (false, false);
+        Preview.Stop();
+        _web.Grow();
+        await Task.Delay(50); // It is in front now. What is behind it can go.
+        if (_closing || turn != _turn) return true;
+        _ui.Visibility = Visibility.Collapsed;
+        _home.Hide();
+        if (!_escape.IsOpen) _web.FocusPage();
+        return true;
     }
 
     /// <summary>The app is in front already and can go from one film to another by itself, which is much quicker than its whole page. False when it can't.</summary>
@@ -1272,8 +1318,9 @@ public sealed class MainWindow : Window, IShell
         Together.Panel.Close();
         _keyboard.Close();
         if (_atHome && !_playback.Active || !Together.MayLeave()) return;
-        Together.Browse();
         var turn = ++_turn;
+        await Together.Browse();
+        if (_closing || turn != _turn) return;
         await _playback.Stop(!_atHome);
         if (_closing || turn != _turn || _atHome) return; // A film started from the home page has already gone back to it.
         _atHome = true;
@@ -1281,8 +1328,8 @@ public sealed class MainWindow : Window, IShell
         _homeDepth = 0;
         Sounds.Play(Cue.Home);
         _web.Leave();
-        _ = Hdr.Off();
-        _ = Atmos.Off();
+        ScreenBack();
+        SoundBack();
         Keyboard.Focus(this);
         Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
@@ -1316,8 +1363,8 @@ public sealed class MainWindow : Window, IShell
     {
         _keyboard.Close();
         _web.Leave();
-        _ = Hdr.Off();
-        _ = Atmos.Off();
+        ScreenBack();
+        SoundBack();
         _ui.Visibility = Visibility.Visible;
         Keyboard.Focus(this);
         if (_stack.Count > 0) _stack.Peek().OnShown();
@@ -1835,6 +1882,11 @@ public sealed class MainWindow : Window, IShell
     {
         if (!Together.MayLeave()) return;
         if (_playback.Active || _starting) return;
+        if (_smallFilm is not null)
+        {
+            if (!fromStart && Together.Returns(item)) return;
+            Together.Corner.Close(); // There is one player for whole films.
+        }
         _starting = true;
         Together.Picked(Together.Of(item), fromStart ? 0 : item.ViewOffset);
         _cut?.TrySetResult();
@@ -1974,6 +2026,119 @@ public sealed class MainWindow : Window, IShell
         await FlyBack(glide, full, _playback.Shape);
         HideVideo(); // Before it is given back, or it would flash.
     }
+
+    // A film the party watches goes into the corner with its player. Windows draws its window smaller there, and the film itself knows nothing of it.
+    private Glide? _smallFilm;
+    private Rect _filmSpot;
+    private Size _filmView;
+    private const int SmallMs = 450;
+    private Glide.Look WholeLook { get { var all = new Rect(0, 0, ViewSize.Width * Dpi, ViewSize.Height * Dpi); return new(all, all, 0, 1); } }
+    /// <summary>The picture of the film in the whole window, without what stays black beside it.</summary>
+    private Size FilmIn(Rect all) => all.Width / all.Height > _playback.Shape ? new(all.Height * _playback.Shape, all.Height) : new(all.Width, all.Width / _playback.Shape);
+    /// <summary>The whole window, but in a very wide one without its black sides, which would go along otherwise.</summary>
+    private Glide.Look MovingLook
+    {
+        get
+        {
+            var all = WholeLook.Window;
+            var w = Math.Min(all.Width, Math.Max(FilmIn(all).Width, all.Height * 16 / 9));
+            return new(all, new((all.Width - w) / 2, 0, w, all.Height), 0, 1);
+        }
+    }
+    private Glide.Look SpotLook(Rect part)
+    {
+        var all = WholeLook.Window;
+        var at = new Rect(Math.Round(part.X * all.Width), Math.Round(part.Y * all.Height), Math.Round(part.Width * all.Width), Math.Round(part.Height * all.Height));
+        var film = FilmIn(all);
+        var k = Math.Min(at.Width / film.Width, at.Height / film.Height); // As large as it fits, whatever the window looks like.
+        var (w, h) = (all.Width * k, all.Height * k);
+        return new(new Rect(at.X + (at.Width - w) / 2, at.Y + (at.Height - h) / 2, w, h), at, 0, 1);
+    }
+
+    private async Task<bool> ShrinkFilm(bool plain)
+    {
+        _escape.Close();
+        Preview.Stop();
+        Uncover();
+        if (_playback.Lent is not { } player || Glide.Take(Handle, _video.Handle, WholeLook) is not { } glide) return false;
+        EnableWindow(_video.Handle, false); // The mouse is for what is under it.
+        (_smallFilm, _filmSpot, _filmView, _left) = (glide, Together.Corner.Spot, ViewSize, true);
+        _screenWaits |= Settings.HdrToRestore is not null;
+        _zoom.Clear();
+        Together.TakeFilm(player, _playback.Time.Length, SmallMs + 30);
+        if (!plain)
+        {
+            StandStill();
+            if (_atHome) _home.Return(); else _ui.Visibility = Visibility.Visible;
+            _root.UpdateLayout();
+            TellLeft();
+            await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); // The page is drawn before it comes into view.
+        }
+        if (_smallFilm != glide) return true;
+        glide.Move(MovingLook, SpotLook(_filmSpot), SmallMs);
+        if (!plain) { Recede(true, SmallMs); Settle(glide); }
+        return true;
+    }
+
+    private async void Settle(Glide glide)
+    {
+        await Task.Delay(SmallMs + 30);
+        if (_smallFilm == glide && !_growing) StandStill();
+    }
+
+    /// <summary>The window or its corner has another size.</summary>
+    internal void PlaceFilm(Rect spot)
+    {
+        if (_smallFilm is not { } glide || _growing || spot == _filmSpot && ViewSize == _filmView) return;
+        (_filmSpot, _filmView) = (spot, ViewSize);
+        _video.UpdateLayout();
+        glide.Refit();
+        var at = SpotLook(spot);
+        glide.Move(at, at, 0);
+    }
+
+    private bool _growing;
+    private async Task<bool> GrowFilm(Glide glide)
+    {
+        if (_growing) return true;
+        _growing = true;
+        try
+        {
+            Preview.Stop();
+            glide.Refit();
+            glide.Move(SpotLook(_filmSpot), MovingLook, SmallMs);
+            var flying = Task.Delay(SmallMs + 30);
+            Recede(false, SmallMs);
+            _turn++; // An app that is just opening stays away.
+            if (_web.Active || _plugin is not null || _home.Covering) { _atHome = false; GoHome(); } // Under the film, where nobody sees it.
+            await flying;
+            for (var i = 0; i < 100 && (_web.Active || _plugin is not null || _home.Moving || _home.Covering) && !_closing && _smallFilm == glide; i++) await Task.Delay(30);
+            if (_smallFilm != glide || _closing) return false;
+            if (!_playback.TakeBack()) { Together.Corner.Close(); return false; }
+            _smallFilm = null;
+            EnableWindow(_video.Handle, true);
+            glide.Dispose();
+            _ui.Visibility = Visibility.Collapsed; // Nothing but video is drawn while a film plays.
+            _home.Hide();
+            if (_screenWaits && !_playback.IsHdr) _ = Hdr.Off();
+            if (_soundWaits) _ = Atmos.Off();
+            (_screenWaits, _soundWaits) = (false, false);
+            return true;
+        }
+        finally { _growing = false; StandStill(); }
+    }
+
+    /// <summary>The film in the corner ends.</summary>
+    internal void EndFilm()
+    {
+        if (_smallFilm is not { } glide) return;
+        _smallFilm = null;
+        HideVideo(); // Before it is given back, or it would flash.
+        glide.Dispose();
+        EnableWindow(_video.Handle, true);
+        _playback.EndSmall();
+    }
+    [DllImport("user32")] private static extern bool EnableWindow(nint hwnd, bool on);
 
     private void HideVideo()
     {

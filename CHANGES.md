@@ -5,6 +5,8 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Party: everyone keeps their player number from game to game, and the popup shows it. Retro games follows with its next version
 - Party: a party goes on when the VibeCast server restarts
+- Party: close a video and it shrinks into the corner at once, still playing, and grows back the same way
+- Party: that works for Plex, YouTube and the streaming apps, except Apple TV, which still loads the small picture anew
 
 ## 0.1.136
 - Party: in a retro game, players, controllers and streaming or netplay are behind Game in the party popup
