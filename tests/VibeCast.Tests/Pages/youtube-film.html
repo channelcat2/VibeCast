@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><head><title>A video - YouTube</title>
+<script>window.ytcfg = { get: k => ({ LOGGED_IN: false, INNERTUBE_CONTEXT: { client: { clientName: 'WEB' } } })[k] };</script>
+</head><body style="margin:0;background:#234"><ytd-app><div id="movie_player" class="html5-video-player ytp-fullscreen" style="position:fixed;inset:0"><div class="html5-video-container"><video class="html5-main-video" style="width:100%;height:100%"></video></div></div></ytd-app>
+<script>
+  // As much of YouTube's player as VibeCast asks for. It says that it plays, but where the video is only the test says.
+  const at = { now: 20, paused: false }, video = document.querySelector('video'), length = 600;
+  window.sample = at;
+  Object.defineProperties(video, { paused: { get: () => at.paused }, readyState: { get: () => 4 }, currentTime: { get: () => performance.now() / 1000 } });
+  Object.assign(document.querySelector('#movie_player'), {
+    getProgressState: () => ({ current: at.now, duration: length, loaded: length, seekableStart: 0, seekableEnd: length, allowSeeking: true }),
+    getVideoData: () => ({ video_id: 'sample00001', title: 'Sample One', author: 'Sample', isLive: false }),
+    getPlayerResponse: () => ({ videoDetails: { videoId: 'sample00001', title: 'Sample One', author: 'Sample', lengthSeconds: String(length) } }),
+    getOption: () => null, isSubtitlesOn: () => false,
+    seekTo(to) { at.now = to; }, playVideo() { at.paused = false; }, pauseVideo() { at.paused = true; },
+  });
+</script></body></html>

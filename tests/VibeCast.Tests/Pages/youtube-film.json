@@ -1,0 +1,134 @@
+[
+ {
+  "url": "/youtubei/v1/next",
+  "answer": {
+   "contents": {
+    "twoColumnWatchNextResults": {
+     "results": {
+      "results": {
+       "contents": [
+        {
+         "videoPrimaryInfoRenderer": {
+          "title": {
+           "simpleText": "Sample One"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "playerOverlays": {
+    "playerOverlayRenderer": {
+     "timelyActionsOverlayViewModel": {
+      "timelyActionsOverlayViewModel": {
+       "timelyActions": [
+        {
+         "timelyActionViewModel": {
+          "content": {
+           "buttonViewModel": {
+            "iconName": "fast_forward",
+            "title": "Jump ahead"
+           }
+          },
+          "cueRangeId": "0",
+          "startTimeMilliseconds": "43000",
+          "endTimeMilliseconds": "139000",
+          "maxVisibleDurationMilliseconds": "8000",
+          "onCueRangeEnter": {
+           "innertubeCommand": {
+            "changeTimelyActionVisibilityCommand": {
+             "id": "0",
+             "isVisible": true
+            }
+           }
+          },
+          "rendererContext": {
+           "accessibilityContext": {
+            "label": "Jump ahead"
+           },
+           "commandContext": {
+            "onTap": {
+             "serialCommand": {
+              "commands": [
+               {
+                "innertubeCommand": {
+                 "showTransientPlayerScrimOverlayCommand": {
+                  "durationMs": 650
+                 }
+                }
+               },
+               {
+                "innertubeCommand": {
+                 "seekToVideoTimestampCommand": {
+                  "videoId": "sample00001",
+                  "offsetFromVideoStartMilliseconds": "149000"
+                 }
+                }
+               }
+              ]
+             }
+            }
+           }
+          }
+         }
+        },
+        {
+         "timelyActionViewModel": {
+          "content": {
+           "buttonViewModel": {
+            "iconName": "fast_forward",
+            "title": "Jump ahead"
+           }
+          },
+          "cueRangeId": "1",
+          "startTimeMilliseconds": "300000",
+          "endTimeMilliseconds": "320000",
+          "maxVisibleDurationMilliseconds": "8000",
+          "onCueRangeEnter": {
+           "innertubeCommand": {
+            "changeTimelyActionVisibilityCommand": {
+             "id": "1",
+             "isVisible": true
+            }
+           }
+          },
+          "rendererContext": {
+           "accessibilityContext": {
+            "label": "Jump ahead"
+           },
+           "commandContext": {
+            "onTap": {
+             "serialCommand": {
+              "commands": [
+               {
+                "innertubeCommand": {
+                 "showTransientPlayerScrimOverlayCommand": {
+                  "durationMs": 650
+                 }
+                }
+               },
+               {
+                "innertubeCommand": {
+                 "seekToVideoTimestampCommand": {
+                  "videoId": "sample00001",
+                  "offsetFromVideoStartMilliseconds": "330000"
+                 }
+                }
+               }
+              ]
+             }
+            }
+           }
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  }
+ }
+]
