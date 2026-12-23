@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 15;
+    public const int Version = 16;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -101,6 +101,11 @@ public interface IPluginHost
     /// come out of there then, and nobody is shown twice. Null when it no longer does. Since version 11.
     /// </summary>
     void PlacePeople(IReadOnlyDictionary<string, Point>? places);
+    /// <summary>
+    /// How the party's game runs here, in a few words such as "Netplay" or "Streamed". Everybody in the party sees it with this person, as long as that
+    /// game is on. Null when there is nothing to say. Since version 16.
+    /// </summary>
+    void TellParty(string? how);
     /// <summary>
     /// The game of another program that the plugin has started has the screen, or null when it has ended. The logo button of a controller opens
     /// VibeCast's menu over it then, and neither the Game Bar nor Steam. Say it again when its window is another one. Since version 15.

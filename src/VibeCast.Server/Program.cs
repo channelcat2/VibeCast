@@ -64,7 +64,7 @@ static string Me(HttpContext c) => (string)c.Items["device"]!;
 static IResult No(int status, string why) => Results.Json(new Refusal(why), statusCode: status);
 IResult Done(HttpContext c) { relay.Check(); hub.Tell(); return Results.Json(hub.State(Me(c))); }
 static Profile? Check(Profile who) =>
-    ServerText.Clean(who.Name, ServerText.NameLength) is { } name && who.Face is { Length: > 0 and <= 20 } && who.Face.All(char.IsAsciiLetterLower) && who.Colour is >= 0 and < 32 ? who with { Name = name } : null;
+    ServerText.Clean(who.Name, ServerText.NameLength) is { } name && who.Face is { Length: > 0 and <= 20 } && who.Face.All(char.IsAsciiLetterLower) && who.Colour is >= 0 and < 32 && Profile.Fits(who.Avatar) ? who with { Name = name } : null;
 
 app.MapGet("/v1/hello", () => new ServerHello(ServerClient.Name, ServerClient.Api, store.Id, Title(), store.Claimed || anywhere) { Open = anywhere, Now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
 app.MapPost("/v1/join", async (HttpContext c, JoinAsk ask) => await door.Join(ask, c.Connection.RemoteIpAddress ?? System.Net.IPAddress.None) is var (answer, why) && answer is not null ? Results.Json(answer) : No(403, why!));

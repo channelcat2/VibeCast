@@ -8,7 +8,7 @@ namespace VibeCast.Server;
 /// <summary>Everybody on the server and every VibeCast that was let in, in one file. Each change is written before it is answered.</summary>
 internal sealed class Store
 {
-    public sealed record PersonRow(string Id, string Name, string Face, int Colour, bool Owner, Level Level = Level.None);
+    public sealed record PersonRow(string Id, string Name, string Face, int Colour, bool Owner, Level Level = Level.None, string? Avatar = null);
     /// <summary>Only the hash of the token is kept, so the file lets nobody in.</summary>
     public sealed record DeviceRow(string Id, string Name, string Token, string? Person)
     {
@@ -115,7 +115,7 @@ internal sealed class Store
             if (at < 0) return null;
             var d = _all.Devices[at];
             var level = _all.People.Count == 0 ? Level.Owner : d.Mine.Count == 0 && d.Level is Level.Guest or Level.Admin ? d.Level : Level.Member;
-            var p = new PersonRow(NewId(), who.Name, who.Face, who.Colour, level == Level.Owner, level);
+            var p = new PersonRow(NewId(), who.Name, who.Face, who.Colour, level == Level.Owner, level, who.Avatar);
             _all.People.Add(p);
             _all.Devices[at] = d with { Person = p.Id, Mine = [.. d.Mine, p.Id] };
             Save();
@@ -129,7 +129,7 @@ internal sealed class Store
         {
             var at = _all.People.FindIndex(p => p.Id == id);
             if (at < 0) return false;
-            _all.People[at] = _all.People[at] with { Name = who.Name, Face = who.Face, Colour = who.Colour };
+            _all.People[at] = _all.People[at] with { Name = who.Name, Face = who.Face, Colour = who.Colour, Avatar = who.Avatar ?? _all.People[at].Avatar };
             Save();
             return true;
         }

@@ -26,6 +26,8 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
 {
     /// <summary>Another one each time the host shows other games, which everybody in the party can read then. Null while there are none.</summary>
     public string? Shelf { get; init; }
+    /// <summary>How it goes for those in it, as far as they have said. Null from a server that doesn't pass that on.</summary>
+    public List<PartyHere>? Here { get; init; }
     /// <summary>What comes on by itself when something is over. A game waits until the host opens it.</summary>
     public PartyItem? Next() => Queue.Find(i => i.App != PartyItem.Game);
 }
