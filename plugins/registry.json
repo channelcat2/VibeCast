@@ -128,6 +128,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.33.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.33.1/retro-1.33.1.zip",
+          "sha256": "f3921c0a14f17ac6601fd489e531866b01c040aa46aa24be07a7e9fa36052eb5",
+          "size": 95569291,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Labels of cartridges and prints of discs are fetched ahead of time, the nearest games first and the others slowly in the background, and kept on the disk",
+            "A game without a scan gets something that looks like a real label, with the name of the console and the title on a field in the colour of its box",
+            "A label that comes late is laid over the first one with a sweep of light, instead of snapping in"
+          ]
+        },
+        {
           "version": "1.33.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.33.0/retro-1.33.0.zip",
