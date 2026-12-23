@@ -128,6 +128,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.34.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.34.0/retro-1.34.0.zip",
+          "sha256": "4182b249e414531970ac7f4e9aafcf0a56ec3ae74d22e2c6d33b374e045be3f5",
+          "size": 95579649,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Boxes, labels and disc prints are kept on this PC, and come from the VibeCast server when it has them",
+            "Adding games to the server sends their boxes and labels along"
+          ]
+        },
+        {
           "version": "1.33.2",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.33.2/retro-1.33.2.zip",
