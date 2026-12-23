@@ -302,10 +302,21 @@ _ = games.Run(app.Lifetime.ApplicationStopping);
 _ = Task.Run(async () =>
 {
     using var every = new PeriodicTimer(TimeSpan.FromSeconds(10));
-    try { while (await every.WaitForNextTickAsync(app.Lifetime.ApplicationStopping)) if (parties.Look(hub.Online, Known, DateTime.UtcNow)) { relay.Check(); hub.Tell(); } }
+    try
+    {
+        while (await every.WaitForNextTickAsync(app.Lifetime.ApplicationStopping))
+        {
+            if (parties.Look(hub.Online, Known, DateTime.UtcNow)) { relay.Check(); hub.Tell(); }
+            parties.Save();
+        }
+    }
     catch (OperationCanceledException) { }
 });
+// Games from before the server started again, whose host doesn't show them any more.
+if (parties.Games is { Count: > 0 } before)
+    _ = Task.Run(async () => { await Task.Delay(45_000); foreach (var key in before) if (!relay.Has(key) && parties.Over(key)) hub.Tell(); });
 if (Env("UPDATE") is { } folder)
     _ = new Updater(folder, "https://api.github.com/repos/channelcat2/VibeCast/releases/latest", () => hub.Quiet, app.Lifetime.StopApplication).Run(app.Lifetime.ApplicationStopping);
 await app.WaitForShutdownAsync();
+parties.Save();
 return 0;

@@ -34,8 +34,21 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     public List<string>? Follows { get; init; }
     /// <summary>What those in it look at, as far as they have said.</summary>
     public List<Browsing>? Looks { get; init; }
+    /// <summary>Who is which player, in every game of the party. The first player comes first, and those who only watch are last. Null from a server that doesn't keep that.</summary>
+    public List<PartySeat>? Players { get; init; }
+    /// <summary>Which player somebody is, from 0. Below 0 when they only watch, and null when that is not known.</summary>
+    public int? PlayerOf(string person, int index = 0) => Players?.Find(s => s.Person == person && s.Index == index)?.Player;
     /// <summary>What comes on by itself when something is over. A game waits until the host opens it.</summary>
     public PartyItem? Next() => Queue.Find(i => i.App != PartyItem.Game);
+}
+
+/// <summary>Which player somebody in a party is.</summary>
+/// <param name="Index">Above 0 for another controller at the same PC.</param>
+/// <param name="Player">From 0, or -1 for somebody who only watches.</param>
+public sealed record PartySeat(string Person, int Index, int Player)
+{
+    /// <summary>What <see cref="PartyDo.Seat"/> calls it.</summary>
+    public static string Id(string person, int index) => index == 0 ? person : $"{person}/{index}";
 }
 
 /// <summary>An invitation to a party, and who sent it.</summary>
@@ -50,7 +63,11 @@ public static class PartyDo
 {
     public const string Invite = "invite", Join = "join", Decline = "decline", Leave = "leave", End = "end", Remove = "remove", Host = "host", Open = "open",
         Add = "add", Drop = "drop", First = "first", Play = "play", Sync = "sync", Next = "next", Stop = "stop",
-        Lock = "lock", Follow = "follow";
+        Lock = "lock", Follow = "follow",
+        /// <summary>The host gives somebody another place in the order of the players, or lets them only watch with At -1.</summary>
+        Seat = "seat",
+        /// <summary>The host tells of a controller at somebody's PC, other than their first: with On it is there and gets a place, else it is off.</summary>
+        Pad = "pad";
 }
 
 /// <summary>Something somebody wrote. To is a person, or null for the party of who wrote it.</summary>

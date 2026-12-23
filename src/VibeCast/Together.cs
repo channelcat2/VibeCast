@@ -299,10 +299,29 @@ public sealed partial class Together
     /// <summary>Somebody else is in the party to see it.</summary>
     internal bool CanReact => Party is { Members.Count: > 1 };
 
-    /// <summary>Everybody in the party, this one first, and next whoever has to be seen now even if there are too many for all.</summary>
+    /// <summary>
+    /// Everybody in the party, in the order of the players, which is the same for all of them. With too many for all to be seen, this one and
+    /// whoever has to be seen now are among the first. An older server knows no order, and then this one is first.
+    /// </summary>
     internal List<Person> Crowd(string? seen = null) => Crowd(seen, Party);
     private List<Person> Crowd(string? seen, Party? party) =>
-        [.. (party?.Members ?? []).OrderBy(m => m == Me ? 0 : 1).ThenBy(m => m == seen && party!.Members.Count > PartyFaces.Most ? 0 : 1).Select(Who).OfType<Person>()];
+        [.. InOrder(party?.Members ?? [], Me, seen, party?.Players is null ? null : m => party.PlayerOf(m)).Select(Who).OfType<Person>()];
+    internal static List<string> InOrder(List<string> members, string? me, string? seen, Func<string, int?>? player)
+    {
+        var first = members.OrderBy(m => m == me ? 0 : 1).ThenBy(m => m == seen && members.Count > PartyFaces.Most ? 0 : 1).ToList();
+        if (player is null) return first;
+        int At(string m) => player(m) is >= 0 and var n ? n : int.MaxValue; // Those who only watch come last.
+        var all = members.OrderBy(At).ToList();
+        if (all.Count <= PartyFaces.Most) return all;
+        var must = first.Where(m => m == me || m == seen).ToList();
+        var shown = must.Concat(all.Except(must)).Take(PartyFaces.Most).ToHashSet();
+        return [.. all.OrderBy(m => shown.Contains(m) ? 0 : 1)];
+    }
+
+    /// <summary>The name with the number of the player, such as "P2 Bo", once there is more than one.</summary>
+    internal string Numbered(string id) => PlaceOf(id) is { } n ? $"P{n + 1} {Name(id)}" : Name(id);
+    /// <summary>Which player somebody is in the party's games, from 0. Null for somebody who only watches, and while nobody else is there.</summary>
+    internal int? PlaceOf(string id) => Party is { Members.Count: > 1 } p && p.PlayerOf(id) is >= 0 and var n ? n : null;
 
     /// <summary>Brings up the emojis and short messages to choose from, or closes them.</summary>
     internal void OpenQuick(bool beside = false)
