@@ -26,6 +26,11 @@ public sealed record PadInfo(uint Id, string Name, string Kind, PadStyle Own)
 public sealed unsafe class Controllers : IDisposable
 {
     private readonly Func<bool> _front;
+    /// <summary>A game started from VibeCast is in front. Only the logo button is listened to then, and the rest is the game's.</summary>
+    public Func<bool> Listens { get; init; } = () => false;
+    /// <summary>Something on a controller is held. On any thread.</summary>
+    public bool Holding => _holding;
+    private volatile bool _holding;
     private readonly Action<PadInfo, PadButton> _press;
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     private readonly ManualResetEventSlim _stop = new();
@@ -40,6 +45,8 @@ public sealed unsafe class Controllers : IDisposable
         public PadInfo Info => info;
         public PadPresses Presses { get; } = new();
         public uint Held;
+        /// <summary>It was read for the logo button alone, the last time.</summary>
+        public bool Listened, Logo;
     }
 
     /// <summary>Those that are connected now, while VibeCast is in front.</summary>
@@ -68,12 +75,12 @@ public sealed unsafe class Controllers : IDisposable
     /// </summary>
     private void OnLogo()
     {
-        if (_stop.IsSet || !_front()) return; // Asked right now. A moment later another program that hears the button may be in front.
+        if (_stop.IsSet || !_front() && !Listens()) return; // Asked right now. A moment later another program that hears the button may be in front.
         LogoDown?.Invoke();
         _ui.BeginInvoke(() => { if (!_stop.IsSet && All.FirstOrDefault() is { } pad) Logo(pad); });
     }
 
-    /// <summary>The logo button goes down while VibeCast is in front. Comes at once, on the thread that heard it.</summary>
+    /// <summary>The logo button goes down while VibeCast is in front, or a game over it. Comes at once, on the thread that heard it.</summary>
     public Action? LogoDown { get; set; }
 
     private void Logo(PadInfo pad)
@@ -96,13 +103,28 @@ public sealed unsafe class Controllers : IDisposable
             while (!_stop.IsSet)
             {
                 var front = _front();
-                if (Environment.TickCount64 - looked > 400 || !front && _open.Count > 0) { looked = Environment.TickCount64; Look(front); }
+                var listens = !front && Listens();
+                if (Environment.TickCount64 - looked > 400 || !front && !listens && _open.Count > 0) { looked = Environment.TickCount64; Look(front || listens, listens); }
                 if (_open.Count > 0)
                 {
                     SDL_UpdateGamepads();
+                    var holding = false;
                     foreach (var o in _open.Values)
                     {
                         var state = Read(o.Pad);
+                        holding |= state.Buttons != 0;
+                        if (listens)
+                        {
+                            var logo = (state.Buttons & 1u << (int)PadButton.Guide) != 0;
+                            if (logo && !o.Logo && o.Listened) // Held from before, it was meant for something else.
+                            {
+                                LogoDown?.Invoke();
+                                _ui.BeginInvoke(() => { if (!_stop.IsSet) Logo(o.Info); });
+                            }
+                            (o.Listened, o.Logo) = (true, logo);
+                            continue;
+                        }
+                        if (o.Listened) { o.Presses.Next(state, Environment.TickCount64, false); o.Listened = false; } // What is held was meant for the game.
                         if (state.Buttons != o.Held)
                         {
                             var held = o.Held = state.Buttons;
@@ -115,8 +137,9 @@ public sealed unsafe class Controllers : IDisposable
                             _ui.BeginInvoke(() => { if (_stop.IsSet || !logo && !_front()) return; if (b == PadButton.Guide) Logo(o.Info); else _press(o.Info, b); });
                         }
                     }
+                    _holding = holding;
                 }
-                _stop.Wait(_open.Count == 0 ? 250 : 12);
+                _stop.Wait(_open.Count == 0 ? 250 : 12); // A tap on the button is short, also while a game is on.
             }
         }
         catch (Exception e) when (e is DllNotFoundException or SEHException or EntryPointNotFoundException) { PluginManager.Log("controllers", $"stopped: {e}"); return; }
@@ -134,7 +157,8 @@ public sealed unsafe class Controllers : IDisposable
     }
 
     /// <summary>Opens the controllers that came, and lets go of those that left. Of all of them, while VibeCast is not in front.</summary>
-    private void Look(bool front)
+    /// <param name="logo">Only for the logo button. A Switch controller is told how to work when it is opened, so a game keeps that to itself.</param>
+    private void Look(bool front, bool logo = false)
     {
         var here = new HashSet<uint>();
         if (front)
@@ -148,6 +172,7 @@ public sealed unsafe class Controllers : IDisposable
         foreach (var gone in _open.Keys.Where(id => !here.Contains(id)).ToList()) { SDL_CloseGamepad(_open[gone].Pad); _open.Remove(gone); changed = true; }
         foreach (var id in here.Where(id => !_open.ContainsKey(id)))
         {
+            if (logo && StyleOf(SDL_GetGamepadTypeForID((SDL_JoystickID)id)) == PadStyle.Switch) continue;
             var pad = SDL_OpenGamepad((SDL_JoystickID)id);
             if (pad is null) continue;
             var guid = SDL_GetJoystickGUID(SDL_GetGamepadJoystick(pad));

@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 14;
+    public const int Version = 15;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -101,6 +101,13 @@ public interface IPluginHost
     /// come out of there then, and nobody is shown twice. Null when it no longer does. Since version 11.
     /// </summary>
     void PlacePeople(IReadOnlyDictionary<string, Point>? places);
+    /// <summary>
+    /// The game of another program that the plugin has started has the screen, or null when it has ended. The logo button of a controller opens
+    /// VibeCast's menu over it then, and neither the Game Bar nor Steam. Say it again when its window is another one. Since version 15.
+    /// </summary>
+    void UnderGame(GameUnder? game);
+    /// <summary>Darkens the whole screen, swaps what is on it, and lets it be seen. For the change between VibeCast and another program. Since version 15.</summary>
+    void Curtain(Action swap);
     /// <summary>VibeCast is in front, so that a device it reads itself is meant for it.</summary>
     bool InFront { get; }
     Window Window { get; }
@@ -163,6 +170,17 @@ public interface IServer
     Task Write(string path, System.IO.Stream from, CancellationToken ct = default);
     /// <summary>A connection of its own, for what never stops.</summary>
     Task<System.Net.WebSockets.WebSocket> Open(string path, CancellationToken ct = default);
+}
+
+/// <summary>A game of another program, which VibeCast's menu can lie over.</summary>
+/// <param name="Window">Its window.</param>
+/// <param name="Return">Gives it the screen and the keyboard, with VibeCast right behind it.</param>
+/// <param name="Close">Asks it to end.</param>
+public sealed record GameUnder(string Title, nint Window, Action Return, Action Close)
+{
+    /// <summary>For the top of the menu.</summary>
+    public string? Detail { get; init; }
+    public Task<BitmapSource?>? Picture { get; init; }
 }
 
 /// <summary>An app that a plugin adds. Open makes its first page, each time it is chosen.</summary>

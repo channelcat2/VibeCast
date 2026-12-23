@@ -111,7 +111,7 @@ public sealed class MainWindow : Window, IShell
     internal HdrSwitch Hdr { get; }
     /// <summary>And every change of Windows' Atmos setting through here.</summary>
     internal HdrSwitch Atmos { get; }
-    private nint Handle => new WindowInteropHelper(this).Handle;
+    internal nint Handle => new WindowInteropHelper(this).Handle;
 
     public MainWindow(Size? devSize = null)
     {
@@ -210,8 +210,17 @@ public sealed class MainWindow : Window, IShell
         SourceInitialized += (_, _) => _steam!.Window = Handle;
         RemoteActions = new RemoteActions(this, _remotes);
         Voice = new VoiceSearch(this, _remotes, RemoteActions, Speech);
-        _pads = new Controllers(() => _padsOn, OnPad) { LogoDown = () => { if (KeepsLogo && MayHold) _steam!.Hold(); } };
-        _steam = new SteamAway(() => { Program.LightScreen(); Activate(); }, () => HoldVolumeKeys());
+        OverGame = new OverGame(this, () => MayCover);
+        _pads = new Controllers(() => _padsOn, OnPad)
+        {
+            Listens = () => !_closing && KeepsLogo && OverGame.HasScreen,
+            LogoDown = () =>
+            {
+                if (OverGame.HasScreen) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, () => { if (_closing || !OverGame.HasScreen) return; OverGame.Show(); if (MayHold) _steam!.Hold(); });
+                else if (KeepsLogo && MayHold) _steam!.Hold();
+            },
+        };
+        _steam = new SteamAway(() => { if (_steam!.OverGame) { OverGame.Again(); return; } Program.LightScreen(); Activate(); }, () => HoldVolumeKeys()) { GameInFront = () => OverGame.HasScreen };
         PadLooks.Set(Settings.PadLooks);
         PadLooks.Changed += () => { if (InHand.With == Hand.Controller && _lastPad is { } p) InHand.Take(Hand.Controller, p.Style); };
         if (Settings.RemoteLast || Program.FromRemote) InHand.Take(Hand.Remote, holds: Settings.RemoteHolds || Program.FromRemote);
@@ -449,17 +458,29 @@ public sealed class MainWindow : Window, IShell
         if (_devSize is not null) return;
         var now = !_closing && (front ?? InFront);
         _volumeKeys.Hold(Handle, now);
-        GameBar.Keep(Settings, KeepsLogo && (now || _steam.Watching && !_closing)); // Not given back to the Game Bar while a press may still reach it.
+        GameBar.Keep(Settings, KeepsLogo && !_closing && (now || _steam.Watching || OverGame.Game is not null)); // Not given back to the Game Bar while a press may still reach it, or a game from here runs.
     }
 
     /// <summary>The logo button is for VibeCast alone while it is in front.</summary>
     private bool KeepsLogo => Settings.LogoAlone && Settings.PadsMove;
     private readonly SteamAway _steam;
 #if DEBUG
-    private bool MayHold => _devSize is null || FirstDesktop.Unseen; // A check must not hold the front of the PC it runs on.
+    private bool MayHold => _devSize is null || FirstDesktop.Unseen || Environment.GetEnvironmentVariable("VIBECAST_DESKTOP") == "current"; // A check must not hold the front of the PC it runs on.
 #else
     private static bool MayHold => true;
 #endif
+
+    internal bool MayCover => MayHold;
+    internal SteamAway Steam => _steam;
+
+    /// <summary>The menu over the game of another program.</summary>
+    internal OverGame OverGame { get; }
+    internal void UnderGame(GameUnder? game) { OverGame.Set(game); HoldVolumeKeys(); }
+    /// <summary>What the menu over such a game has besides what is about the game.</summary>
+    internal IEnumerable<MenuItem> ItemsOverGame() => Together.Items().Concat(PluginLines).Concat(VolumeItem);
+    internal List<MenuApp> Apps() => MenuApps();
+    internal Color? LightHere => (_plugin?.Look ?? Look(null)).Bright;
+    internal void OnVeilKey(KeyEventArgs e) { TakeKey(e); e.Handled = true; }
 
     private static bool InFront => GetWindowThreadProcessId(GetForegroundWindow(), out var id) != 0 && id == Environment.ProcessId;
     [DllImport("user32")] private static extern nint GetForegroundWindow();
@@ -543,6 +564,7 @@ public sealed class MainWindow : Window, IShell
     private IEnumerable<MenuItem> PageItems()
     {
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
+        foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
         var plex = !_atHome && _plugin is null && _bar.Children.Count > 0 && _connected;
         if (plex) yield return new("Plex home", _plexHome!.Activate) { Icon = MenuIcons.Home, Help = "What to go on watching, and what is new." };
@@ -1133,7 +1155,7 @@ public sealed class MainWindow : Window, IShell
     /// <summary>The window is in front, so a game controller is meant for VibeCast. A scripted check never takes anybody's.</summary>
     internal bool TakesDevices => !_closing &&
 #if DEBUG
-        Dev.Pads ||
+        Dev.Pads && !OverGame.HasScreen ||
 #endif
         InFront && !_closing && _devSize is null;
 
@@ -2002,6 +2024,7 @@ public sealed class MainWindow : Window, IShell
     public bool ComeForward(bool restore)
     {
         if (_closing || (Aside && !restore)) return false;
+        if (restore) OverGame.Leave();
         if (_devSize is not null) return true;
         if (WindowState == WindowState.Minimized) WindowState = Fullscreen || !_wasMaximized ? WindowState.Normal : WindowState.Maximized;
         if (!IsActive) Activate();
@@ -2172,6 +2195,7 @@ public sealed class MainWindow : Window, IShell
     {
         if (RemoteActions.Wake() || _opening.Arriving) { _opening.Skip(); return; }
         if (RemoteActions.Trying) { Dispatch(Nav.Back); return; }
+        if (OverGame.Press()) return;
         if (!InGame) { (_padBy, _padAt) = (this, Environment.TickCount64); HomeButton(); return; }
         if (_escape.OpenedAgo < 300 || _padBy is RunningPlugin && Environment.TickCount64 - _padAt < 150) return;
         if (!_escape.IsOpen)
@@ -2284,7 +2308,7 @@ public sealed class MainWindow : Window, IShell
     {
         if (!_fromPad && InHand.With == Hand.Controller) InHand.Take(Settings.RemoteLast ? Hand.Remote : Hand.Keyboard); // From somewhere that doesn't say what it is.
         _lastInput = Environment.TickCount64;
-        if (_closing) return;
+        if (_closing || OverGame.Moving) return;
         Uncard();
         _keyLog.Took(Taker);
         Pointer.Hide();

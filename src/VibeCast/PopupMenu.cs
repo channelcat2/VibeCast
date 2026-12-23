@@ -57,7 +57,7 @@ public sealed class PopupMenu
     private Point? _at;
     private int _turn;
     private double _width = Wide, _height = High;
-    private bool _clear;
+    private bool _clear, _over;
     private WordPad? _pad;
 
     /// <summary>Somebody writes a line of text in it, and whether they do so on a real keyboard, where Space is a space.</summary>
@@ -99,9 +99,10 @@ public sealed class PopupMenu
 
     /// <summary>
     /// Opens at the side, or small at a point in the window. <paramref name="closed"/> runs when the menu closes,
-    /// unless the person picked an item that leaves. The items are asked for again whenever their list comes back.
+    /// unless the person picked an item that leaves. With <paramref name="over"/> it lies over the window of another program, which
+    /// <see cref="OverGame"/> darkens. The items are asked for again whenever their list comes back.
     /// </summary>
-    public void Open(Point? at, Action closed, Func<IEnumerable<MenuItem>> items, string title = "VibeCast", MenuCard? card = null, IReadOnlyList<MenuApp>? apps = null, Color? light = null)
+    public void Open(Point? at, Action closed, Func<IEnumerable<MenuItem>> items, string title = "VibeCast", MenuCard? card = null, IReadOnlyList<MenuApp>? apps = null, Color? light = null, bool over = false)
     {
         var arriving = !IsOpen || _at != at;
         if (!IsOpen) _openedAt = Environment.TickCount64;
@@ -109,7 +110,9 @@ public sealed class PopupMenu
         _turn++;
         IsOpen = true;
         var small = at is not null;
-        if (small) _dimmer.Hide();
+        _over = over;
+        if (_overlay.Topmost != over) _overlay.Topmost = over && _window.MayCover;
+        if (small || over) _dimmer.Hide();
         _levels.Clear();
         _levels.Add(new(title, items));
         Clear(false);
@@ -163,7 +166,7 @@ public sealed class PopupMenu
         {
             Clear(level.Clear);
             Shape();
-            _dimmer.Fade(_clear ? 0 : Shade, 260);
+            if (!_over) _dimmer.Fade(_clear ? 0 : Shade, 260);
         }
         else if (had || _pad is not null) Shape();
         var small = _at is not null || _clear;
@@ -387,7 +390,7 @@ public sealed class PopupMenu
         Launcher.Move(_panel, UIElement.OpacityProperty, 1, 160, from: 0);
         Launcher.Move(_slide, TranslateTransform.XProperty, 0, 380, from: -_width * 0.6);
         Launcher.Move(_lightMove, TranslateTransform.XProperty, 0, 1100, from: -220);
-        _dimmer.Fade(_clear ? 0 : Shade, 260);
+        if (!_over) _dimmer.Fade(_clear ? 0 : Shade, 260);
         if (_cardBox.Child is not null) Launcher.Move(_cardBox, UIElement.OpacityProperty, 1, 320, 70, from: 0);
         _apps?.Arrive(110);
         _list.Arrive(-46, 130);
@@ -433,7 +436,7 @@ public sealed class PopupMenu
         _panel.Margin = new Thickness(Edge + side / s, Edge, 0, 0);
         _overlay.ShowAt(_window.PointAt(_window.Frame.X - side, 0), Math.Min(view.Width, side + (_width + 2 * Edge) * s), view.Height, s);
         _overlay.Raise();
-        _dimmer.Place(_overlay);
+        if (!_over) _dimmer.Place(_overlay);
     }
 
     public void Close()

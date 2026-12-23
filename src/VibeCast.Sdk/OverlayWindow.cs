@@ -39,7 +39,8 @@ public sealed class OverlayWindow : Window
     {
         (_scale.ScaleX, _scale.ScaleY) = (scale, scale);
         (Left, Top, Width, Height) = (topLeft.X, topLeft.Y, width, height);
-        Owner ??= _main; // Only allowed once the main window is on screen.
+        // Only allowed once the main window is on screen. Above the windows of other programs it stands alone, or it would bring the main window up with it.
+        if (Topmost) Owner = null; else Owner ??= _main;
         _turn++;
         if (IsVisible)
         {
@@ -80,7 +81,7 @@ public sealed class OverlayWindow : Window
     public int AppearAfter { get; set; }
 
     /// <summary>In front of the program's other windows, without taking the keyboard.</summary>
-    public void Raise() => SetWindowPos(new WindowInteropHelper(this).Handle, 0, 0, 0, 0, 0, 0x13);
+    public void Raise() => SetWindowPos(new WindowInteropHelper(this).Handle, 0, 0, 0, 0, 0, Topmost ? 0x213u : 0x13);
 
     [DllImport("user32")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
     [DllImport("user32")] private static extern nint GetWindowLongPtrW(nint hwnd, int index);

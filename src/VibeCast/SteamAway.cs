@@ -30,6 +30,13 @@ internal sealed class SteamAway
         _look.Tick += (_, _) => Look();
     }
 
+    /// <summary>A game of another program has the screen, or VibeCast's menu lies over it. That is above all others already, and the main window stays behind.</summary>
+    public bool OverGame { get; set; }
+    /// <summary>Whether that game is in front.</summary>
+    public Func<bool> GameInFront { get; init; } = () => false;
+    /// <summary>The game may have the front again. Steam is still watched for the rest of the time.</summary>
+    public void Free() => LockSetForegroundWindow(2);
+
     public bool Watching => _look.IsEnabled;
 
     /// <summary>Right at the press, on whatever thread heard it, as Steam hears it at the same time. Only while VibeCast is in front.</summary>
@@ -44,11 +51,12 @@ internal sealed class SteamAway
     public nint Window { set => _window = value; }
 
     /// <summary>Above all others, with the menus that belong to it. Does not wait for the window, which may be busy.</summary>
-    private void Raise() { if (_window != 0) SetWindowPos(_window, -1, 0, 0, 0, 0, 0x4013); }
+    private void Raise() { if (_window != 0 && !OverGame) SetWindowPos(_window, -1, 0, 0, 0, 0, 0x4013); }
 
     /// <summary>One window among others again. When another one is in front, it goes right behind that.</summary>
     private void Lower()
     {
+        if (OverGame) return;
         var front = Front();
         GetWindowThreadProcessId(front, out var id);
         var under = front != 0 && id != Environment.ProcessId && !IsSteam(id) && (GetWindowLongW(front, -20) & 8) == 0;
@@ -87,8 +95,8 @@ internal sealed class SteamAway
         if (Environment.TickCount64 - _since > For) { Stop(); return; }
         GetWindowThreadProcessId(Front(), out var front);
         var steam = front != Environment.ProcessId && IsSteam(front);
-        if (steam && _taken < Tries) { _taken++; Raise(); _back(); LockSetForegroundWindow(1); }
-        else if (!steam && front != 0 && front != Environment.ProcessId) { Stop(); return; } // Somebody went elsewhere.
+        if (steam && _taken < Tries) { _taken++; Raise(); _back(); if (!OverGame) LockSetForegroundWindow(1); }
+        else if (!steam && front != 0 && front != Environment.ProcessId && !(OverGame && GameInFront())) { Stop(); return; } // Somebody went elsewhere.
         if (!_wasBig && !_closed && Environment.TickCount64 - _since > 200 && Big(Ids()))
         {
             _closed = true;
@@ -100,7 +108,8 @@ internal sealed class SteamAway
         }
     }
 
-    private static nint Front()
+    /// <summary>The window in front.</summary>
+    internal static nint Front()
     {
 #if DEBUG
         if (FirstDesktop.Unseen) // Nothing is ever in front there, so the uppermost window has to do.

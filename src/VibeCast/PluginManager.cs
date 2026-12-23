@@ -544,6 +544,14 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     /// <summary>The page is one of this plugin's.</summary>
     public bool Made(Screen page) => System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(page.GetType().Assembly) == context;
     public void Press(Nav key) { ReadsPads = true; window.OnPluginPad(this, key); }
+    public void UnderGame(GameUnder? game)
+    {
+        if (game is null && !_game) return; // Another plugin's may be running.
+        _game = game is not null;
+        window.UnderGame(game);
+    }
+    private bool _game;
+    public void Curtain(Action swap) => window.OverGame.Curtain(swap);
     public bool InFront => window.TakesDevices;
     public Window Window => window;
     public Size ViewSize => window.Frame.Size;
