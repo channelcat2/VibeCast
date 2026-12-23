@@ -150,6 +150,22 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.55.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.55.1/retro-1.55.1.zip",
+          "sha256": "0099369e47832d549019e64b0a48524faa005a29a4320edcffd7a60457553ff1",
+          "size": 138013051,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "A startup disk for the Macintosh is also found on the VibeCast server and downloaded by itself, so Mac games there start on every PC",
+            "The speed of the Macintosh is chosen by the year of the game, so that music and 3D games such as Marathon 2 work",
+            "The message about a missing startup disk says which files work",
+            "Bolo has the right description"
+          ]
+        },
+        {
           "version": "1.55.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.55.0/retro-1.55.0.zip",
