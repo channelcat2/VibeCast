@@ -9,20 +9,20 @@ namespace VibeCast;
 public sealed class Settings
 {
     public string ClientId { get; set; } = Guid.NewGuid().ToString();
-    public string? ProtectedToken { get; set; }
+    [Personal] public string? ProtectedToken { get; set; }
     /// <summary>The sign-in that was entered here, while another person of the Plex Home is watching. It is what changes back.</summary>
-    public string? ProtectedHomeToken { get; set; }
+    [Personal] public string? ProtectedHomeToken { get; set; }
     /// <summary>The address last used to sign in to a streaming service, offered on the next one. Never a password.</summary>
-    public string? ProtectedEmail { get; set; }
-    public string? ServerId { get; set; }
-    public string? ServerUri { get; set; }
+    [Personal] public string? ProtectedEmail { get; set; }
+    [Personal] public string? ServerId { get; set; }
+    [Personal] public string? ServerUri { get; set; }
     /// <summary>The VibeCast server this one belongs to. See <see cref="ServerLink"/>.</summary>
     public LinkInfo? Link { get; set; }
     /// <summary>What a plugin does to the picture of films.</summary>
-    public FilterChoice FilmFilter { get; set; } = new();
+    [Personal] public FilterChoice FilmFilter { get; set; } = new();
     /// <summary>The presets of filters that people saved. See <see cref="OwnPresets"/>.</summary>
     public List<OwnPreset> FilterPresets { get; set; } = [];
-    public string? ProtectedServerToken { get; set; }
+    [Personal] public string? ProtectedServerToken { get; set; }
     /// <summary>From before Reelhound was a plugin: its address, the SHA-256 of its certificate, and this PC's token for it. The plugin takes them over, see <see cref="PluginManager"/>.</summary>
     public string? DownloadsAddress { get; set; }
     public string? DownloadsPin { get; set; }
@@ -37,22 +37,22 @@ public sealed class Settings
     /// <summary>With a sound mode on, also decode Dolby and DTS that would otherwise go to the receiver untouched.</summary>
     public bool ModesForDolby { get; set; }
     /// <summary>How subtitles look in films and in the streaming apps.</summary>
-    public Core.SubtitleStyle Subtitles { get; set; } = new();
+    [Personal] public Core.SubtitleStyle Subtitles { get; set; } = new();
     /// <summary>The icons of the people in the party, their reactions and messages, over what is on.</summary>
-    public bool PartyFaces { get; set; } = true;
+    [Personal] public bool PartyFaces { get; set; } = true;
     /// <summary>And they stay as long as a film is on.</summary>
-    public bool PartyStays { get; set; } = true;
+    [Personal] public bool PartyStays { get; set; } = true;
     public bool AutoHdr { get; set; } = true;
     /// <summary>Keep Windows HDR on while YouTube or Netflix is open. Websites only offer HDR when it already is.</summary>
     public bool StreamingHdr { get; set; }
     /// <summary>Switch Windows to Atmos while Netflix is open. See <see cref="SpatialSound"/>.</summary>
     public bool StreamingAtmos { get; set; } = true;
     /// <summary>Play a little of the highlighted Plex title, without sound.</summary>
-    public bool Previews { get; set; } = true;
+    [Personal] public bool Previews { get; set; } = true;
     public bool MatchRefreshRate { get; set; }
     public bool HardwareDecoding { get; set; } = true;
     /// <summary>Quiet sounds while moving through the menus.</summary>
-    public bool Sounds { get; set; } = true;
+    [Personal] public bool Sounds { get; set; } = true;
     /// <summary>Game controllers move through the menus. See <see cref="Controllers"/>.</summary>
     public bool PadsMove { get; set; } = true;
     /// <summary>Which controller it really is, by the kind it says it is. See <see cref="VibeCast.PadLooks"/>.</summary>
@@ -64,8 +64,8 @@ public sealed class Settings
     public bool LogoAlone { get; set; } = true;
     /// <summary>What Windows' setting for that was before VibeCast changed it. Null while it is not changed.</summary>
     public int? GameBarBefore { get; set; }
-    public bool AutoplayNext { get; set; } = true;
-    public int SkipSeconds { get; set; } = 10;
+    [Personal] public bool AutoplayNext { get; set; } = true;
+    [Personal] public int SkipSeconds { get; set; } = 10;
     public int BufferMs { get; set; } = 1500;
     /// <summary>Makes up for a receiver that plays sound late.</summary>
     public int AudioDelayMs { get; set; }
@@ -104,15 +104,36 @@ public sealed class Settings
     public double VolumeLimit { get; set; }
 
     /// <summary>The home page as somebody arranged it: apps by their id, rows by their title. See <see cref="Core.HomeOrder"/>.</summary>
-    public List<string> AppOrder { get; set; } = [];
-    public List<string> HiddenApps { get; set; } = [];
-    public List<string> RowOrder { get; set; } = [];
-    public List<string> HiddenRows { get; set; } = [];
+    [Personal] public List<string> AppOrder { get; set; } = [];
+    [Personal] public List<string> HiddenApps { get; set; } = [];
+    [Personal] public List<string> RowOrder { get; set; } = [];
+    [Personal] public List<string> HiddenRows { get; set; } = [];
     /// <summary>The apps for games stand in a row of their own, under the others.</summary>
-    public bool GamesRow { get; set; } = true;
+    [Personal] public bool GamesRow { get; set; } = true;
 
     /// <summary>The order each Plex library was put in, by its key. Only those that are not from A to Z any more.</summary>
-    public Dictionary<string, string> LibrarySort { get; set; } = [];
+    [Personal] public Dictionary<string, string> LibrarySort { get; set; } = [];
+
+    /// <summary>Everybody who uses this VibeCast, once there is more than one, and who of them watches now. See <see cref="Viewer"/>.</summary>
+    public List<Viewer> Viewers { get; set; } = [];
+    public string? ViewerNow { get; set; }
+    /// <summary>Ask who is watching each time VibeCast starts, when there are several.</summary>
+    public bool AskWho { get; set; } = true;
+    [System.Text.Json.Serialization.JsonIgnore] public Viewer? Now => Viewers.Find(v => v.Id == ViewerNow);
+
+    /// <summary>Somebody else watches: keeps the personal settings of whoever did, and brings theirs.</summary>
+    public void Change(Viewer to)
+    {
+        if (Now is not { } from || from == to) return;
+        from.Kept = Personal.Take(this);
+        Personal.Put(this, to.Kept);
+        (to.Kept, ViewerNow) = (null, to.Id); // Only one place has them, so the two can't differ.
+        Renamed();
+        Save();
+    }
+
+    /// <summary>Where the things of whoever watches are. Those of the first profile stay where they always were.</summary>
+    public static string FolderOf(Viewer? v) => v is null or { IsFirst: true } ? Folder : Path.Combine(Folder, "profiles", v.Id);
 
     public bool Fullscreen { get; set; } = true;
     /// <summary>Size of the window when not full screen, in screen pixels. 0 until it has been used.</summary>
@@ -146,15 +167,32 @@ public sealed class Settings
     {
         try
         {
-            var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new();
+            var s = Read(FilePath);
             s.Existed = true;
-            // Rows are kept by their title. These were renamed, and keep the place somebody gave them.
-            foreach (var rows in new[] { s.RowOrder, s.HiddenRows })
-                for (var i = 0; i < rows.Count; i++)
-                    if (rows[i] == "More like what you watch") rows[i] = "Recommended for you";
+            if (s.Viewers.Count > 0 && s.Now is null) s.ViewerNow = s.Viewers.Find(v => v.Kept is null)?.Id ?? s.Viewers[0].Id;
+            s.Renamed();
             return s;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
+    }
+
+    /// <summary>With several profiles much more is lost with this file, so the one before it is kept, for when it is damaged.</summary>
+    private static Settings Read(string file)
+    {
+        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(file)) ?? new(); }
+        catch (JsonException) when (File.Exists(file + ".before"))
+        {
+            File.Copy(file, file + ".bad", true);
+            return JsonSerializer.Deserialize<Settings>(File.ReadAllText(file + ".before")) ?? new();
+        }
+    }
+
+    /// <summary>Rows are kept by their title. These were renamed, and keep the place somebody gave them.</summary>
+    private void Renamed()
+    {
+        foreach (var rows in new[] { RowOrder, HiddenRows })
+            for (var i = 0; i < rows.Count; i++)
+                if (rows[i] == "More like what you watch") rows[i] = "Recommended for you";
     }
 
     public void Save()
@@ -162,7 +200,15 @@ public sealed class Settings
         Directory.CreateDirectory(Folder);
         var tmp = FilePath + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(this, Options));
-        File.Move(tmp, FilePath, true);
+        if (Viewers.Count > 0 && File.Exists(FilePath)) File.Replace(tmp, FilePath, FilePath + ".before", true);
+        else File.Move(tmp, FilePath, true);
+    }
+
+    /// <summary>The settings as they were before the first change of who watches, kept for good.</summary>
+    public static void KeepOriginal()
+    {
+        var to = Path.Combine(Folder, "settings-before-profiles.json");
+        if (File.Exists(FilePath) && !File.Exists(to)) File.Copy(FilePath, to);
     }
 
     // Tokens are encrypted for this Windows user, so the file is useless on another account or PC.

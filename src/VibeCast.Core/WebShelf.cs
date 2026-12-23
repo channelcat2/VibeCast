@@ -21,18 +21,27 @@ public sealed partial class WebShelf
     public const int Most = 12;
     private static readonly string[] PictureHosts = ["ytimg.com", "nflxso.net", "nflximg.net", "nflxext.com"];
 
-    private readonly string _file;
+    private string _file;
     private List<WebPlace> _places = [];
 
     /// <summary>Newest first.</summary>
     public IReadOnlyList<WebPlace> Places => _places;
     public event Action? Changed;
 
-    public WebShelf(string file)
+    public WebShelf(string file) => _places = Load(_file = file);
+
+    /// <summary>Somebody else watches, whose places are in this file.</summary>
+    public void Open(string file)
     {
-        _file = file;
-        try { _places = JsonSerializer.Deserialize<List<WebPlace>>(File.ReadAllText(file))?.Where(Valid).OrderByDescending(p => p.When).ToList() ?? []; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { /* Nothing kept yet. */ }
+        if (file == _file) return;
+        _places = Load(_file = file);
+        Changed?.Invoke();
+    }
+
+    private static List<WebPlace> Load(string file)
+    {
+        try { return JsonSerializer.Deserialize<List<WebPlace>>(File.ReadAllText(file))?.Where(Valid).OrderByDescending(p => p.When).ToList() ?? []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; /* Nothing kept yet. */ }
     }
 
     /// <summary>Takes in a message from a service's page. What it holds is checked, because any script on that page could have sent it.</summary>

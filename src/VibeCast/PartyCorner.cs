@@ -160,7 +160,7 @@ public sealed class PartyCorner
     private void Page(PartyItem item, long at)
     {
         if (WebApp.All.FirstOrDefault(a => a.Id == item.App) is not { } app || Together.Address(item, at) is not { } url) { Tell("This VibeCast may need an update for it"); return; }
-        _web = new WebHost(_shelf) { MayFocus = () => false, Subtitles = _window.Settings.Subtitles };
+        _web = new WebHost(_shelf) { Viewer = () => _window.Settings.Now, MayFocus = () => false, Subtitles = _window.Settings.Subtitles };
         _web.Failed += _ => Tell("Picture-in-picture isn't available right now");
         _in.Children.Add(_web);
         _own.UpdateLayout();

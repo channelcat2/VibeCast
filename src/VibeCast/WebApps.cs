@@ -101,15 +101,60 @@ public sealed class WebHost : Grid
         });
     }
 
+    /// <summary>Starts the browser of a page, with the sign-ins that are kept under this name. Null is where they were before there were profiles.</summary>
+    private async Task Begin(WebView2 view, string? login)
+    {
+        var all = await Environment();
+        if (login is null) { await view.EnsureCoreWebView2Async(all); return; }
+        var options = all.CreateCoreWebView2ControllerOptions();
+        options.ProfileName = login;
+        await view.EnsureCoreWebView2Async(all, options);
+    }
+
+    // ---- Who watches ----
+
+    /// <summary>Whoever watches now. Null while nobody but one person uses this VibeCast.</summary>
+    internal Func<Viewer?> Viewer { get; init; } = () => null;
+    private string? Login(string app) => Viewer()?.Browser(app);
+    /// <summary>The sign-ins the next app most likely needs.</summary>
+    private string? LikelyLogin => WebApp.All.Where(a => !_views.ContainsKey(a.Id)).GroupBy(a => Login(a.Id)).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key;
+
+    /// <summary>Somebody else watches from now on, so every page of whoever did goes.</summary>
+    public void Afresh()
+    {
+        Leave();
+        if (SmallInPage || _small is not null) EndSmall();
+        App = null;
+        foreach (var id in _views.Keys.ToList()) Remove(id);
+        DropSpare();
+        _elsewhere.Clear();
+        (_aside, _direct, Away, Shown) = (false, false, false, false);
+    }
+
+    /// <summary>Removes everything that is kept under this name, for a profile that is deleted. False when it could not be done now.</summary>
+    public async Task<bool> Erase(string login)
+    {
+        try
+        {
+            if (await AnyBrowser(login) is not { } core) return false;
+            core.Profile.Delete();
+            return true;
+        }
+        catch (Exception e) when (e is WebView2RuntimeNotFoundException or System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException or ArgumentException) { Debug.WriteLine(e); return false; }
+        finally { DropSpare(); }
+    }
+
     // ---- Sign-ins ----
 
-    /// <summary>A browser of the shared profile, to read and remove cookies with: one that is there already, or the one started ahead.</summary>
-    private async Task<CoreWebView2?> AnyBrowser()
+    /// <summary>A browser with these sign-ins, to read and remove cookies with: one that is there already, or the one started ahead.</summary>
+    private async Task<CoreWebView2?> AnyBrowser(string? login)
     {
-        if (_views.Values.Select(v => v.CoreWebView2).FirstOrDefault(c => c is not null) is { } open) return open;
-        if (_spare?.CoreWebView2 is { } spare) return spare;
-        await Prepare();
-        return _spare?.CoreWebView2 ?? _views.Values.Select(v => v.CoreWebView2).FirstOrDefault(c => c is not null);
+        CoreWebView2? Open() => _views.Where(v => Login(v.Key) == login).Select(v => v.Value.CoreWebView2).FirstOrDefault(c => c is not null);
+        if (Open() is { } open) return open;
+        await _preparing;
+        if (_spare is not null && _spareLogin != login) DropSpare();
+        if (_spare is null) await (_preparing = Prepare(login, true));
+        return _spare?.CoreWebView2 ?? Open();
     }
 
     /// <summary>Whether each service is signed in, or null when the browser could not start.</summary>
@@ -117,9 +162,14 @@ public sealed class WebHost : Grid
     {
         try
         {
-            if (await AnyBrowser() is not { } core) return null;
-            var cookies = (await core.CookieManager.GetCookiesAsync(null)).Select(c => (c.Domain, c.Name, c.Value)).ToList();
-            return SignInSites.All.ToDictionary(s => s.App, s => s.Read(cookies));
+            var all = new Dictionary<string, SignInStatus>();
+            foreach (var same in SignInSites.All.GroupBy(s => Login(s.App)))
+            {
+                if (await AnyBrowser(same.Key) is not { } core) return null;
+                var cookies = (await core.CookieManager.GetCookiesAsync(null)).Select(c => (c.Domain, c.Name, c.Value)).ToList();
+                foreach (var s in same) all[s.App] = s.Read(cookies);
+            }
+            return all;
         }
         catch (Exception e) when (e is WebView2RuntimeNotFoundException or System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException or ArgumentException)
         {
@@ -137,7 +187,7 @@ public sealed class WebHost : Grid
         _elsewhere.Remove(app.Id);
         try
         {
-            if (await AnyBrowser() is not { } core) return false;
+            if (await AnyBrowser(Login(app.Id)) is not { } core) return false;
             var cookies = core.CookieManager;
             foreach (var c in await cookies.GetCookiesAsync(null)) if (sites.Owns(c.Domain)) cookies.DeleteCookie(c);
             foreach (var origin in sites.Origins(app.Home))
@@ -157,13 +207,15 @@ public sealed class WebHost : Grid
     /// <summary>Its browser is there already, so opening it costs little.</summary>
     public bool IsRunning(WebApp app) => _views.TryGetValue(app.Id, out var v) && v.CoreWebView2 is not null;
     /// <summary>Opening it starts no browser now: its own is there, or the one started ahead is.</summary>
-    public bool StartsQuickly(WebApp app) => IsRunning(app) || (!_views.ContainsKey(app.Id) && _spare?.CoreWebView2 is not null);
+    public bool StartsQuickly(WebApp app) => IsRunning(app) || (!_views.ContainsKey(app.Id) && _spare?.CoreWebView2 is not null && _spareLogin == Login(app.Id));
 
     /// <summary>
     /// A browser started ahead with an empty page, for the next service that is opened for the first time. Starting one takes a moment and
     /// holds up this thread, so the card would have to finish growing first. With this one the service starts loading at once.
     /// </summary>
     private WebView2? _spare;
+    private string? _spareLogin;
+    private Task _preparing = Task.CompletedTask;
 
     private WebView2 NewView()
     {
@@ -176,10 +228,14 @@ public sealed class WebHost : Grid
     public event Action? FocusTaken;
 
     /// <summary>Starts a browser ahead, while nothing else is going on, unless every service has its own already.</summary>
-    public async Task Prepare()
+    public Task Prepare() => _spare is not null ? Task.CompletedTask : _preparing = Prepare(LikelyLogin, false);
+
+    /// <param name="asked">It is needed for something else than the next service.</param>
+    private async Task Prepare(string? login, bool asked)
     {
-        if (_spare is not null || App is not null || WebApp.All.All(a => _views.ContainsKey(a.Id)) || Parent is not FrameworkElement { ActualWidth: > 0 }) return;
+        if (_spare is not null || App is not null || !asked && WebApp.All.All(a => _views.ContainsKey(a.Id)) || Parent is not FrameworkElement { ActualWidth: > 0 }) return;
         var view = _spare = NewView();
+        _spareLogin = login;
         Children.Add(view);
         view.Margin = Margin_;
         if (!Shown)
@@ -189,7 +245,7 @@ public sealed class WebHost : Grid
         }
         try
         {
-            await view.EnsureCoreWebView2Async(await Environment());
+            await Begin(view, login);
             if (_spare != view) return; // Already taken by a service.
             view.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
             view.CoreWebView2.ProcessFailed += (_, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Dispatcher.BeginInvoke(DropSpare); };
@@ -542,6 +598,8 @@ public sealed class WebHost : Grid
             return;
         }
         var clock = Stopwatch.StartNew();
+        var login = Login(app.Id);
+        if (_spareLogin != login) DropSpare();
         var view = _spare ?? NewView();
         if (view == _spare)
         {
@@ -555,7 +613,7 @@ public sealed class WebHost : Grid
         try
         {
             if (view.CoreWebView2 is { } ready) ready.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; // Started ahead.
-            else await view.EnsureCoreWebView2Async(await Environment());
+            else await Begin(view, login);
             if (App != app) { Discard(view); return; } // Left before it started.
             await SetUp(view, app);
             view.CoreWebView2.DOMContentLoaded += (_, _) => { if (_drawn.TryGetValue(app.Id, out var d)) d.TrySetResult(); };
@@ -627,6 +685,9 @@ public sealed class WebHost : Grid
         // Text from the on-screen keyboard must arrive while that keyboard, not the page, has the focus.
         await core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", """{"enabled":true}""");
         await AddSubtitles(core, app.Id);
+        // With one sign-in for several people, the service is told apart who of its own profiles each of them is. See vibecastWatcher in common.js.
+        if (Viewer() is { } who && who.Browser(app.Id) is null)
+            await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.__vibecastWatcher = {JsonSerializer.Serialize(new { id = who.Id, name = who.Name })};");
         await core.AddScriptToExecuteOnDocumentCreatedAsync(AppScripts.Of(app.Id, Read));
         if (app.Id == "youtube")
         {
