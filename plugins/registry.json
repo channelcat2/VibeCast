@@ -128,6 +128,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.35.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.35.0/retro-1.35.0.zip",
+          "sha256": "3fc328d73f91db30cd8cb99280f0de291256ad01c0da7f0e93d20ceb9a0c4707",
+          "size": 95581547,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Reset instead of Start again: in the game room you stand at the console with its button about to be pressed. OK presses it, and Back leaves it alone"
+          ]
+        },
+        {
           "version": "1.34.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.34.0/retro-1.34.0.zip",
