@@ -126,20 +126,29 @@ public sealed partial class Remotes
     }
 
     /// <summary>The paths of everything Windows takes input from.</summary>
-    private static List<string> Inputs()
+    private static List<string> Inputs() => [.. Listed().Select(d => d.Path)];
+
+    private static (int Page, int Usage) CapsOf(byte[] layout)
+    {
+        var caps = new short[32];
+        HidP_GetCaps(layout, caps);
+        return ((ushort)caps[1], (ushort)caps[0]);
+    }
+
+    private static List<(nint Device, string Path)> Listed()
     {
         uint count = 0, size = (uint)Marshal.SizeOf<RawListed>();
         GetRawInputDeviceList(null, ref count, size);
         var all = new RawListed[count];
         if (count == 0 || GetRawInputDeviceList(all, ref count, size) == uint.MaxValue) return [];
-        var paths = new List<string>();
+        var paths = new List<(nint, string)>();
         foreach (var d in all)
         {
             uint length = 0;
             GetRawInputDeviceInfoW(d.Device, 0x20000007, (char[]?)null, ref length);
             var name = new char[length + 1];
             GetRawInputDeviceInfoW(d.Device, 0x20000007, name, ref length);
-            paths.Add(new string(name).TrimEnd('\0').ToLowerInvariant());
+            paths.Add((d.Device, new string(name).TrimEnd('\0').ToLowerInvariant()));
         }
         return paths;
     }
@@ -180,5 +189,6 @@ public sealed partial class Remotes
     [DllImport("hid", SetLastError = true)] [return: MarshalAs(UnmanagedType.U1)] private static extern bool HidD_GetPreparsedData(SafeFileHandle device, out nint layout);
     [DllImport("hid")] [return: MarshalAs(UnmanagedType.U1)] private static extern bool HidD_FreePreparsedData(nint layout);
     [DllImport("hid")] private static extern uint HidP_GetCaps(nint layout, [Out] short[] caps);
+    [DllImport("hid")] private static extern uint HidP_GetCaps(byte[] layout, [Out] short[] caps);
     [DllImport("hid", SetLastError = true)] [return: MarshalAs(UnmanagedType.U1)] private static extern bool HidD_GetInputReport(SafeFileHandle device, byte[] report, int length);
 }

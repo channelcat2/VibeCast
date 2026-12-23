@@ -17,7 +17,8 @@ public sealed class RemotesScreen : Screen
     private readonly Border _detail = new() { CornerRadius = new CornerRadius(26), Background = Ui.Panel, Padding = new Thickness(34, 30, 34, 30), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly DispatcherTimer _tryEnds = new() { Interval = TimeSpan.FromSeconds(45) };
     private readonly HashSet<RemoteButton> _tried = [];
-    private bool _adding, _pairing;
+    private readonly DispatcherTimer _learnEnds = new() { Interval = TimeSpan.FromSeconds(30) };
+    private bool _adding, _pairing, _learning, _works;
     private string? _problem;
     private RemoteButton? _before;
     private bool _twice;
@@ -41,6 +42,10 @@ public sealed class RemotesScreen : Screen
         shell.RemoteActions.Seen += OnButton;
         shell.Voice.Level += OnLevel;
         shell.Speech.Changed += _list.Refresh;
+        shell.OtherRemotes.Caught += OnCaught;
+        shell.OtherRemotes.Works += OnWorks;
+        shell.OtherRemotes.Cancelled += StopLearning;
+        _learnEnds.Tick += (_, _) => StopLearning();
         _tryEnds.Tick += (_, _) => Try(false);
         Fill(1);
     }
@@ -50,7 +55,7 @@ public sealed class RemotesScreen : Screen
     private void Fill(int? index = null)
     {
         var at = index ?? _list.Index;
-        _list.Fill(_adding ? Found() : Everything(), at);
+        _list.Fill(_adding ? Found() : _learning ? Awaited() : Everything(), at);
     }
 
     private IEnumerable<MenuItem> Everything()
@@ -63,7 +68,7 @@ public sealed class RemotesScreen : Screen
                 Icon = MenuIcons.Remote, Value = () => r.Status,
                 Help = $"{Heard(r)} {(r.HasVoice == false ? "It has no microphone VibeCast can use." : "")} Press OK to remove it.",
             };
-        yield return new("Add remote", Add, Then.Open) { Icon = MenuIcons.Plus, Help = "For Chromecast, Google TV and similar remotes. Takes about ten seconds." };
+        yield return new("Add remote", Add, Then.Open) { Icon = MenuIcons.Plus, Help = "For Chromecast, Google TV and similar remotes. Takes about ten seconds. Pair other Bluetooth remotes in Windows: Settings, Bluetooth & devices." };
         if (_shell.Remotes.All.Count > 0)
         {
             yield return new("Test buttons", () => Try(true), Then.Open) { Icon = MenuIcons.Check, Help = "Press any button and it lights up here. The buttons don't control VibeCast during the test." };
@@ -94,6 +99,12 @@ public sealed class RemotesScreen : Screen
                     + "Turning it on downloads 190 MB once. It understands English.",
             };
         }
+        yield return MenuItem.Heading("Other remotes");
+        foreach (var name in _shell.Remotes.Receivers())
+            yield return new(name, () => { }, Then.Stay) { Icon = MenuIcons.Remote, Value = () => "Connected", Help = "It works without any setup. If a button does nothing, choose Assign a button." };
+        yield return new(AssignOne, Learn, Then.Open) { Icon = MenuIcons.Plus, Help = "For a remote button that does nothing yet. Press it, then choose what it does. Works with infrared, USB, Bluetooth and air mouse remotes." };
+        foreach (var b in s.RemoteButtons)
+            yield return new(OtherRemotes.Name(b.Id), () => Choose(b.Id), Then.Open) { Icon = MenuIcons.Remote, Value = () => NameOf((ButtonAction)b.Action), Help = "Press OK to choose something else, or to remove it." };
         yield return MenuItem.Heading("TV remote");
         (int Input, string Name)[] inputs = [(Cec.Automatic, "Automatic"), (1, "HDMI 1"), (2, "HDMI 2"), (3, "HDMI 3"), (4, "HDMI 4"), (Cec.Off, "Off")];
         yield return Pick("TV remote (HDMI-CEC)", MenuIcons.Remote, [.. inputs.Select(i => (i.Input, i.Name))], () => s.CecInput < 0 ? Cec.Off : s.CecInput, v => s.CecInput = v,
@@ -123,6 +134,57 @@ public sealed class RemotesScreen : Screen
         _shell.Settings.VoiceSearch = on;
         Save();
         if (on) _shell.Speech.Fetch();
+    }
+
+    // ---- Buttons of other remotes ----
+
+    private const string AssignOne = "Assign a button";
+    private static string NameOf(ButtonAction a) => RemoteActions.AllChoices.FirstOrDefault(c => c.Do == a).Name ?? "";
+
+    private IEnumerable<MenuItem> Awaited()
+    {
+        yield return MenuItem.Heading(AssignOne);
+        yield return new("Cancel", StopLearning, Then.Open) { Icon = MenuIcons.Previous };
+    }
+
+    private void Learn()
+    {
+        (_learning, _works) = (true, false);
+        _shell.OtherRemotes.Learning = true;
+        _learnEnds.Stop();
+        _learnEnds.Start();
+        Fill(1);
+        Explain();
+    }
+
+    private void StopLearning()
+    {
+        if (!_learning) return;
+        _learning = false;
+        _learnEnds.Stop();
+        _shell.OtherRemotes.Learning = false;
+        if (!_closed) { Fill(1); _list.Select(AssignOne); Explain(); }
+    }
+
+    private void OnWorks()
+    {
+        _works = true;
+        _learnEnds.Stop();
+        _learnEnds.Start();
+        Explain();
+    }
+
+    private void OnCaught(string id) { StopLearning(); if (!_closed) Choose(id); }
+
+    private void Choose(string id)
+    {
+        var now = _shell.Settings.RemoteButtons.FirstOrDefault(b => b.Id == id);
+        void Set(ButtonAction? a) { _shell.OtherRemotes.Assign(id, a); Fill(); }
+        _shell.ShowMenu(null, () =>
+        [
+            .. RemoteActions.AllChoices.Select(c => new MenuItem(c.Name, () => Set(c.Do), Current: now?.Action == (int)c.Do) { Radio = true }),
+            .. now is null ? Array.Empty<MenuItem>() : [new("Remove", () => Set(null)) { Icon = MenuIcons.Leave, Help = "The button does what it did before." }],
+        ], OtherRemotes.Name(id));
     }
 
     // ---- The helper ----
@@ -289,6 +351,12 @@ public sealed class RemotesScreen : Screen
                 : $"{_tried.Count} {(_tried.Count == 1 ? "button works" : "buttons work")}.\n\nPress Back twice when you are done, or Esc on a keyboard.");
             return;
         }
+        if (_learning)
+        {
+            Tell("Press the button", (_works ? "That button already works. Press another one." : "Press the button on your remote that you want to assign.")
+                + "\n\nIf nothing happens, Windows doesn't receive the button.\n\nPress Esc on a keyboard to cancel. Otherwise this ends after 30 seconds.");
+            return;
+        }
         if (_adding)
         {
             if (_problem is not null) Tell("Couldn't connect", _problem);
@@ -309,13 +377,17 @@ public sealed class RemotesScreen : Screen
     // ---- The page ----
 
     public override void OnShown() => _list.Arrive(-40, 40);
-    public override void OnHidden() { if (_adding) StopAdding(); if (Trying) Try(false); }
+    public override void OnHidden() { StopLearning(); if (_adding) StopAdding(); if (Trying) Try(false); }
     public override void SetActive(bool active) => _list.Active = active;
 
     private bool _closed;
     public override void Close()
     {
         _closed = true;
+        StopLearning();
+        _shell.OtherRemotes.Caught -= OnCaught;
+        _shell.OtherRemotes.Works -= OnWorks;
+        _shell.OtherRemotes.Cancelled -= StopLearning;
         _adding = _pairing = false;
         _shell.Remotes.StopScan();
         Try(false);
@@ -330,6 +402,7 @@ public sealed class RemotesScreen : Screen
     {
         // A button Windows passes on by itself comes right with the press that was counted already. Anything else is a keyboard.
         if (Trying) { if (key is Nav.Back or Nav.Escape && Environment.TickCount64 - _pressed > 600) Try(false); return true; }
+        if (_learning) { if (key is Nav.Back or Nav.Escape) StopLearning(); return true; }
         if (_adding && key == Nav.Back) { StopAdding(); return true; }
         return key is not (Nav.PageUp or Nav.PageDown) && _list.OnNav(key); // Those go to the next section.
     }
