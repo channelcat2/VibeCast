@@ -300,6 +300,9 @@ internal static class Dev
                     case "link": Out(w.Link.Describe()); break;
                     case "pretend": // pretend:file.json is a message of a server that is not there.
                         w.Link.Pretend(System.Text.Json.JsonSerializer.Deserialize<VibeCast.Core.Live>(File.ReadAllText(Path.Combine(Settings.Folder, arg)), VibeCast.Core.ServerClient.Json)!); break;
+                    case "profile": // The page on which somebody chooses their character.
+                        w.Open(new ProfileScreen("Your profile", new("Michael", "fox", 1), "Save", _ => Task.FromResult<string?>(null))); await Task.Delay(300); break;
+                    case "avatars": Out($"avatars: {AvatarStudio.Pictures} pictures, {AvatarStudio.Ticks * 1000.0 / Stopwatch.Frequency / Math.Max(1, AvatarStudio.Pictures):0.00} ms each, {AvatarStudio.Trouble ?? "no trouble"}"); break;
                     case "party": // party:invite,Bo or party:join does that at the server, with the name of a person. Without one it is the first invitation.
                     {
                         var (does, whom) = (arg.Split(',')[0], arg.Contains(',') ? arg.Split(',')[1] : null);
@@ -621,6 +624,9 @@ internal static class Dev
                 // The window that darkens the page is not one of WPF's, so it is drawn here by hand.
                 if (win == w.Escape.Window) dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(w.Escape.Dim * 255), 0, 0, 0)), null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
                 dc.DrawImage(Capture(win), new Rect(win.Left - w.Left, win.Top - w.Top, win.ActualWidth, win.ActualHeight));
+                // Not one of WPF's either, and right above the main window.
+                if (win == w && w.Together.Faces.Stage?.Photo() is { } p)
+                    dc.DrawImage(BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Pbgra32, null, p.Bytes, p.Width * 4), new Rect(0, w.ActualHeight - p.Height / dpi, p.Width / dpi, p.Height / dpi));
             }
         var bmp = new RenderTargetBitmap((int)(w.ActualWidth * dpi), (int)(w.ActualHeight * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
         bmp.Render(dv);
