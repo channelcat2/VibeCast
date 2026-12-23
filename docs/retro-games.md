@@ -92,7 +92,7 @@ While something takes a moment, such as reading a large folder for the first tim
 
 ### Boxes and manuals
 
-**Look at the box** and **Read the manual** are in the menu of each game, and on its page as **Box** and **Manual**. In the game room, **Look at the box** is also a button right under the game you are at: press the right trigger (R2) on a controller, Fast forward on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet comes out of the box. While you play, **Read the manual** in the menu holds it in front of the television, and the game waits.
+**Look at the box** and **Read the manual** are in the menu of each game, and on its page as **Box** and **Manual**. In the game room, **Look at the box** is also at the bottom right, beside **Play** and **More**: press the right trigger (R2) on a controller, Fast forward on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet comes out of the box. While you play, **Read the manual** in the menu holds it in front of the television, and the game waits.
 
 - Left and Right turn the box to its side and its back, or turn a page. Up and Down tip the box.
 - OK zooms in, and out again. From near by, the arrows look around on a box. In a manual, Down alone reads it from the first page to the last.

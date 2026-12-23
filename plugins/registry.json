@@ -128,6 +128,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.46.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.46.1/retro-1.46.1.zip",
+          "sha256": "9151457f464f8241b340165d7ca9445bc2454577c48f5c74400624db118d42a1",
+          "size": 134647152,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Pages of a manual are shown whole again, also on a display with scaling, where they were zoomed in",
+            "Look at the box is at the bottom right of the game room, beside Play, List and More",
+            "The RT and R2 buttons are drawn whole"
+          ]
+        },
+        {
           "version": "1.46.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.46.0/retro-1.46.0.zip",
