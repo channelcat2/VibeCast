@@ -4,6 +4,9 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 
+## 0.1.123
+- Fixed: Netflix, Crunchyroll and Twitch showed their web pages instead of the TV layout
+
 ## 0.1.122
 - Clearer wording everywhere: menus, settings and messages use standard terms, such as Reset to defaults, Cancel and Sort by
 

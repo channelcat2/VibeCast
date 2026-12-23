@@ -248,14 +248,14 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     try {
       const { video: v, season, episode: e } = await now();
       openPanel(v.title, [e && [season.longName || season.title, numbered(e)].filter(n => n && n !== v.title).join(' · '), e?.synopsis || v.synopsis, [e?.year || v.year, v.rating].filter(Boolean).join(' · ')].filter(Boolean).join('\n\n'));
-    } catch (x) { console.warn('VibeCast', x); openPanel('About', 'Couldn't load this.'); }
+    } catch (x) { console.warn('VibeCast', x); openPanel('About', 'Couldn\'t load this.'); }
   }
   async function episodes({ openPanel }) {
     openPanel('Episodes', 'Loading…');
     try {
       const { season, episode: e } = await now();
       openPanel(season?.longName || season?.title || 'Episodes', season ? season.episodes.map(o => ({ title: o.title, about: numbered(o) === o.title ? '' : `Episode ${o.seq}`, on: o === e, run: () => location.assign('/watch/' + (o.episodeId || o.id)) })) : 'This is a film, so it has no episodes.');
-    } catch (x) { console.warn('VibeCast', x); openPanel('Episodes', 'Couldn't load this.'); }
+    } catch (x) { console.warn('VibeCast', x); openPanel('Episodes', 'Couldn\'t load this.'); }
   }
 
   // ---- What Netflix really sends ----

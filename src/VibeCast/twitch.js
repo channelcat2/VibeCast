@@ -93,7 +93,7 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
       const s = u?.stream, since = s && Math.round((Date.now() - new Date(s.createdAt)) / 60000);
       openPanel(u?.displayName || 'About', [s?.title || title, s && [s.game?.name, `${count(s.viewersCount)} viewers`, `live for ${Math.floor(since / 60)} h ${since % 60} min`].filter(Boolean).join(' · '),
         u?.description, u && `${count(u.followers?.totalCount)} followers`].filter(Boolean).join('\n\n'));
-    } catch (e) { console.warn('VibeCast', e); openPanel('About', title || 'Couldn't load this.'); }
+    } catch (e) { console.warn('VibeCast', e); openPanel('About', title || 'Couldn\'t load this.'); }
   }
 
   /** Twitch has no address for this, so it is chosen in the menu of its own page. */
