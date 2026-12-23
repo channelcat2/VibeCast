@@ -29,6 +29,7 @@ public sealed class PartyCorner
     private bool _started, _loading, _silent, _ended;
     /// <summary>The page the film was on shows it, for it went on from there without a break.</summary>
     private bool _lent;
+    private bool _arrives; // Its frame waits until the film is there.
     private long _length;
     private int _run;
 
@@ -73,17 +74,28 @@ public sealed class PartyCorner
     }
 
     /// <summary>Takes over the film that has just gone into the corner by itself.</summary>
-    internal void Adopt(PartyItem item)
+    /// <param name="player">For a film of Plex, which is on its way for so many milliseconds.</param>
+    internal async void Adopt(PartyItem item, MediaPlayer? player = null, long length = 0, int ms = 0)
     {
         Clear();
         (Item, _lent, _started) = (item, true, true);
+        if (player is not null) (_player, _key, _length) = (player, item.Key, length);
+        _arrives = ms > 0;
         Reposition();
         Silence();
+        if (!_arrives) return;
+        var run = _run;
+        await Task.Delay(ms);
+        if (run != _run) return;
+        _arrives = false;
+        Reposition();
     }
 
     /// <summary>The film has gone back to the whole window, with its player.</summary>
     internal void Release()
     {
+        if (_silent) { _silent = false; Silence(); }
+        if (_lent) _player = null;
         _lent = false;
         Close();
     }
@@ -91,7 +103,7 @@ public sealed class PartyCorner
     /// <summary>The page in the corner goes on to the party's next one. False when it has to be opened anew.</summary>
     internal async Task<bool> GoOn(PartyItem item, long at)
     {
-        if (!_lent || Item?.App != item.App || Together.Address(item, at) is not { } url) return false;
+        if (!_lent || _player is not null || Item?.App != item.App || Together.Address(item, at) is not { } url) return false;
         Item = item;
         if (!await _window.Web.SmallGoOn(url)) return false;
         Refresh();
@@ -160,7 +172,7 @@ public sealed class PartyCorner
     {
         if (Item is not { } item) return default;
         if (_player is { } p)
-            return new(PartyPlaces.Plex, _key, new(_started, p.State == VLCState.Paused, Math.Max(0, p.Time), _loading && p.State != VLCState.Paused), p.Length > 0 ? p.Length : _length, _ended);
+            return new(PartyPlaces.Plex, _key, new(_started, p.State == VLCState.Paused, Math.Max(0, p.Time), _loading && p.State != VLCState.Paused), p.Length > 0 ? p.Length : _length, _ended || p.State == VLCState.Ended);
         if ((_lent ? await _window.Web.SmallNow() : _web is { } w ? await w.FilmNow() : null) is not { } f || Item != item) return default;
         if (!_started) { _started = true; _web?.Silence(_silent); }
         return new(f.App, f.Key, f.Player with { Ready = !f.Fixed }, f.Length, f.Ended);
@@ -168,7 +180,7 @@ public sealed class PartyCorner
 
     internal void Put(bool paused, long at)
     {
-        if (_lent) _window.Web.PutSmall(paused, at);
+        if (_lent && _player is null) _window.Web.PutSmall(paused, at);
         _web?.Put(paused, at);
         if (_player is not { } p || !_started) return;
         if (Math.Abs(p.Time - at) > 300) p.Time = at;
@@ -176,7 +188,7 @@ public sealed class PartyCorner
     }
 
     /// <summary>Somebody came or went, or the page behind it is another.</summary>
-    internal void Refresh() { if (Item is { } i && (_lent || _own.IsVisible)) { _frame.Fill(i.Title); if (_lent) _window.Web.RaiseSmall(); } }
+    internal void Refresh() { if (Item is { } i && (_lent || _own.IsVisible)) { _frame.Fill(i.Title); if (_lent && _player is null) _window.Web.RaiseSmall(); } }
 
     /// <summary>Whether something in front has the sound.</summary>
     internal bool Silent { get => _silent; set { if (_silent == value) return; _silent = value; Silence(); } }
@@ -184,7 +196,7 @@ public sealed class PartyCorner
     private int _track = -1;
     private void Silence()
     {
-        if (_lent) _window.Web.SilenceSmall(_silent);
+        if (_lent && _player is null) _window.Web.SilenceSmall(_silent);
         _web?.Silence(_silent);
         if (_player is not { } p || !_started) return;
         // Dolby goes to the receiver as it is, where no volume counts, so the track itself is taken away.
@@ -198,13 +210,14 @@ public sealed class PartyCorner
         if (_window.WindowState == WindowState.Minimized) { _own.Hide(); _frame.Hide(); return; }
         var (s, view) = (_window.UiScale, _window.Frame);
         var at = _window.PointAt(view.Right - (Wide + Edge) * s, view.Bottom - (Tall + Edge) * s);
-        if (_lent) { _own.Hide(); _window.Web.PlaceSmall(Spot); }
+        if (_lent) { _own.Hide(); if (_player is null) _window.Web.PlaceSmall(Spot); else _window.PlaceFilm(Spot); }
         else
         {
             (_own.Left, _own.Top, _own.Width, _own.Height) = (at.X, at.Y, Wide * s, High * s);
             _own.Owner ??= _window;
             if (!_own.IsVisible) _own.Show();
         }
+        if (_arrives) return;
         _frame.Fill(Item!.Title);
         _frame.ShowAt(at, Wide * s, Tall * s, s);
     }
@@ -212,8 +225,9 @@ public sealed class PartyCorner
     private void Clear()
     {
         _run++;
-        if (_lent) _window.Web.EndSmall();
-        _lent = false;
+        if (_lent && _player is not null) { _player = null; _window.EndFilm(); }
+        else if (_lent) _window.Web.EndSmall();
+        _lent = _arrives = false;
         (Item, _key, _started, _loading, _ended, _length, _track) = (null, null, false, false, false, 0, -1);
         var (web, video, player) = (_web, _video, _player);
         (_web, _video, _player) = (null, null, null);
@@ -239,7 +253,7 @@ public sealed class PartyCorner
     }
 
     /// <summary>It plays a film that only a protected player shows, which must not be ended with that of another page.</summary>
-    internal bool Protected => (_web is not null || _lent) && Item?.App != "youtube";
+    internal bool Protected => (_web is not null || _lent && _player is null) && Item?.App != "youtube";
 
     public void Close()
     {
@@ -253,6 +267,7 @@ public sealed class PartyCorner
     /// <summary>VibeCast is closing.</summary>
     internal async Task Shutdown()
     {
+        if (_lent) _player = null; // It belongs to the big player, which ends it.
         var (web, video, player) = (_web, _video, _player);
         (_web, _video, _player, Item) = (null, null, null, null);
         _run++;

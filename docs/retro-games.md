@@ -76,7 +76,7 @@ Two things belong to Apple, so they do not come with VibeCast. Put both into the
 - **The ROM of a Mac.** The one of a Macintosh Plus, 128 KB large, plays the games in black and white. The one of a Macintosh II, 256 KB large, plays those in colour. With both, each game gets the one that fits its year, and **Mac model**, in the settings of a game, chooses the other.
 - **An image of a startup disk**, such as System 6 or System 7. It goes into the Mac before every game that has no system on its own disk. One on the VibeCast server serves every PC: it is downloaded with the first game that needs it. The system must already be installed on the disk, so neither its installer disks nor a StuffIt archive (.sit) will do. With several, **Startup disk** chooses one for a game.
 
-When one of them is missing, the game says so. The Mac shows its desktop, as it did back then: open the disk of the game and then the game itself. Save there with **Save** in the menu, and next time you continue from that moment. What is written on a disk is kept apart, so your files stay as they are.
+When one of them is missing, the game says so. Otherwise the game opens by itself, without the startup of the Mac and its desktop, and when you quit the game you are back in VibeCast. **Startup program**, in the settings of a game, chooses another program on its disks, or **Mac desktop**, where you open the disk and then the game yourself, as it was back then. A disk with many programs shows the desktop by itself. Save with **Save** in the menu, and next time you continue from that moment. An update of the emulated Mac makes a new start of such saved places, so save in the game too where it can. What is written on a disk is kept apart, so your files stay as they are.
 
 - **Keyboard and mouse** go to the Mac. Alt is its Option key. Hold Esc for the menu of VibeCast.
 - **Controller**: the sticks move the mouse, the left one quickly and the right one slowly, and B, the lower button, or the right trigger clicks. Y holds the mouse button until you press it again, for the menus of the Mac. A is the space bar, X is Tab, Start is Return, Back is Esc, and the cross is the arrow keys.
@@ -121,25 +121,29 @@ Your games are in a 3D room at first, and **Theme**, at the top of the list, bri
 
 Press up from the top shelf to get around faster. A bar comes down with what you played lately, your favourites and all consoles, each with a detailed picture of it, and below them the letters of the console you chose. The shelf goes along with you. A console you go to begins at its middle letter, such as M, so that A and Z are equally near. Down or OK stays there, and Back returns to the game you came from.
 
-The room has ten themes. At first it is **Through the years**, a room from the time of each console. The others are places of their own, each with its own desk, television, seat and shelf. The shelves stand still while you go along them, or turn on their place while everything around them stays where it is.
+The room has ten themes. At first it is **Through the years**, a room from the time of each console. The others are places of their own, each with its own desk, television, seat and way of showing your games. The shelves stand still while you go along them, or turn on their place while everything around them stays where it is.
 
 Press the right trigger (R2) on a controller, Fast forward on a remote or Tab on a keyboard, or click **Theme**, to see pictures of all themes at once. Left and Right move through them, and the room changes behind the pictures as you go. OK selects a theme, and Back cancels. **List view** comes first, before the rooms, and shows your games as covers in rows. While it is selected, the list is already seen behind the pictures. The same button works in the list. A remote without that button finds **Theme** in the menu of a game.
 
 ![Choosing a theme for the game room](pictures/room-themes.webp)
 
-- **Sunset drive**: a deck above a neon road, under a sun that never goes down. The television sits on the back of a car, and the games stand on boards of dark glass and light.
+- **Sunset drive**: a deck above a neon road, under a sun that never goes down. The television sits on the back of a car, and each game is on a neon sign beside the road.
 - **Midnight arcade**: rows of cabinets that play their own games, below a mirror ball. The games are in a claw machine, and its claw follows you.
-- **Orbit**: a space station with a ringed planet outside. The shelf is a round tower that turns on its place to the game you want.
-- **Under the sea**: a sunken temple with jellyfish and shoals of fish. The television is a diving helmet, and the shelves hang on ropes.
+- **Orbit**: a space station with a ringed planet outside. Each game is in a lit pod in the hull of a round tower, which turns on its place to the one you want.
+- **Under the sea**: a sunken temple with jellyfish and shoals of fish. The television is a diving helmet, and each game floats in a bubble of its own.
 - **Neon rain**: a room high above a city on a rainy night. The games are in a tower of vending machines that turns on its place.
-- **Inside the machine**: on a circuit board, between chips and turning fans. The games stand in rows of sockets with gold contacts.
-- **Dragon's keep**: a castle hall by torchlight, and something large flies outside. You sit on a throne, in front of a long library.
-- **Pixel land**: a sunny land of blocks, coins and small creatures. The shelves are islands in the air.
-- **Haunted night**: a graveyard in the fog, with ghosts and an old house. The television is a gravestone, and the games stand in open coffins.
+- **Inside the machine**: on a circuit board, between chips and turning fans. Chips hold each game in a frame of light.
+- **Dragon's keep**: a castle hall by torchlight, and something large flies outside. You sit on a throne, and the games are in the niches of a treasury, between candles, coins and jewels.
+- **Pixel land**: a sunny land of blocks, coins and small creatures. The games stand on golden star blocks, along steps of bricks.
+- **Haunted night**: a graveyard in the fog, with ghosts and an old house. The television is a gravestone, and each game leans on a gravestone, on a hill of old walls with candles and pumpkins.
 
 ![Nine themes of the game room](pictures/room-looks.webp)
 
 **Settings > Plugins > Retro games > Theme** has them too.
+
+Your character is in the room too. It walks along the shelf with you, looks at the game you are at, and sits down in front of the television, the computer or the arcade cabinet when you start a game. In a party, everyone's characters are there, each at the shelf where its person is browsing. **More > Characters** turns them off.
+
+![A character looking at a shelf in the game room](pictures/room-characters.webp)
 
 Walking along the shelves plays a tune, very quietly: each step is its next note. Every console has tunes from its own games, such as the melody of Tetris on the Game Boy or the Moonlight Sonata of Resident Evil on the PlayStation, and each visit begins another one. All of them are old songs and classical music, for newer game music can't be included.
 

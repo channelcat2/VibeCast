@@ -112,7 +112,7 @@ How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 - **The queue**: everybody can add to it. In an app, highlight a video or play it, open the menu, and choose **Party** and then **Add to queue**. When one ends, the next one starts for all.
 - **Looking around**: go to the home page, another app or another video, and what the party watches goes on in a small picture in the corner. It is silent while you play something yourself.
 - **Return to party**: click the small picture, press F3 or the View button of a controller twice, or press Back on the home page. **Return to party** is also the first line of the menu. **Picture-in-picture** under **Party** takes the picture away.
-- **Follow host**: choose it in the party panel to see what the host selects while they browse, before anything plays. Retro games goes to the same game in your own list or game room, and for other apps you see the title and its picture. Press Back, or go anywhere yourself, to stop. It continues after a film or game ends.
+- **Follow host**: choose it in the party panel to see what the host selects while they browse, before anything plays. Retro games, from version 1.63, goes to the same game in your own list or game room, and for other apps you see the title and its picture. Press Back, or go anywhere yourself, to stop. It continues after a film or game ends.
 - **Lock to host**: with this switch in the party panel, the host makes everybody follow. The others can't browse on their own until it is off again, but they can still open the party panel, send messages and leave the party. It turns off when somebody else becomes the host.
 - **Leaving**: **Leave party** is on its page and in the menu. The host can also choose **End for everyone**.
 
@@ -120,11 +120,19 @@ A button of a Bluetooth remote can lead to the party too: under **Settings > Dev
 
 ### Reactions
 
-The characters of everybody in the party sit small in the lower left corner and watch the film with you, with popcorn. They are low enough for the black bar below a wide film, and beside its subtitles. An emoji that somebody sends flies out of their character, who feels it too: it laughs, cries, claps or falls in love. What somebody writes to the party stands above them while they talk. They fidget while it loads for somebody, and go away while the buttons of the film are there. Whoever joins jumps up and waves, and whoever leaves waves before they go. When somebody loses the connection for more than a few seconds, their character yawns and dozes off, and their place in the party is kept for two minutes. It wakes with a stretch and a wave when they are back. Films play as smoothly as without them. **Show people on screen**, under **Party** and **More**, lets them come only when something happens, or turns them off for you.
+The characters of everybody in the party sit small in the lower left corner and watch the film with you, with popcorn. They are low enough for the black bar below a wide film, and beside its subtitles. An emoji that somebody sends flies out of their character, who feels it too: it laughs, cries, claps or falls in love. What somebody writes to the party stands above them while they talk. They fidget while it loads for somebody, and go away while the buttons of the film are there, unless you use the mouse. Whoever joins jumps up and waves, and whoever leaves waves before they go. When somebody loses the connection for more than a few seconds, their character yawns and dozes off, and their place in the party is kept for two minutes. It wakes with a stretch and a wave when they are back. Films play as smoothly as without them. **Show people on screen**, under **Party** and **More**, lets them come only when something happens, or turns them off for you.
 
 ![Four characters watch a film, and one of them laughs](pictures/party-film.webp)
 
-To send an emoji, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. Then each direction is an emoji, OK shows four more, and Back closes them. Nothing is paused by it, and a game doesn't get those buttons. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu.
+To react, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. With the mouse, click the emoji at the right edge. A small card opens at your own character, with the emoji you sent last already chosen:
+
+- **An emoji**: move to one and press OK. The card stays for a moment, so you can send more. On a keyboard, 1 to 8 send them.
+- **A ready message**, such as **Pause please** or **Be right back**: move down and press OK.
+- **A message of your own**: start typing on a keyboard, or choose **Write a message** for the keyboard on the screen. The microphone button of a remote writes what you say.
+
+The last three messages of the party stand above the card. It closes with Back, and by itself when you don't use it. Nothing is paused by it, and a game doesn't get the buttons you press there. If something can't be sent, VibeCast says so. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu.
+
+**Click a character** to open the party panel with what you can do with that person, such as sending a message or making them the host. That also works beside a shared game. While you use the mouse over a film, the characters move up above its buttons.
 
 ### What to know
 

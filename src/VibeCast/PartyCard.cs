@@ -143,6 +143,7 @@ internal sealed class PartyTab
     private readonly OverlayWindow _overlay;
     private readonly StackPanel _all = new();
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly Border _react;
     private string _shown = "";
     private double _high;
     private (int X, int Y) _mouse;
@@ -150,6 +151,8 @@ internal sealed class PartyTab
 
     internal Window Window => _overlay;
     public bool IsOpen { get; private set; }
+    /// <summary>When the mouse moved last over VibeCast.</summary>
+    internal long Moved => _moved;
 
     public PartyTab(MainWindow window, Together together)
     {
@@ -158,6 +161,12 @@ internal sealed class PartyTab
         {
             Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2, 2, 0, 2), CornerRadius = new CornerRadius(20, 0, 0, 20), Padding = new Thickness(9, 12, 9, 12), Cursor = Cursors.Hand, Child = _all,
         };
+        var smile = Emoji.Draw(Reaction.All[1], 34);
+        var react = new Border { Child = smile, Background = System.Windows.Media.Brushes.Transparent, Padding = new Thickness(7), CornerRadius = new CornerRadius(24), Margin = new Thickness(-3, 0, -3, 6), HorizontalAlignment = HorizontalAlignment.Center };
+        react.MouseEnter += (_, _) => react.Background = Ui.PanelHigh;
+        react.MouseLeave += (_, _) => react.Background = System.Windows.Media.Brushes.Transparent;
+        react.MouseLeftButtonUp += (_, e) => { e.Handled = true; Hide(); _together.OpenQuick(true); };
+        _react = react;
         box.MouseEnter += (_, _) => box.BorderBrush = Ui.Accent;
         box.MouseLeave += (_, _) => box.BorderBrush = Ui.PanelHigh;
         box.MouseLeftButtonUp += (_, e) => { e.Handled = true; _together.OpenPanel(); };
@@ -173,7 +182,8 @@ internal sealed class PartyTab
     {
         var now = Environment.TickCount64;
         // A browser and a game get the mouse themselves, so where it is has to be asked.
-        if (Pointer.Place is var at && at != _mouse) { if (_window.HasPointer(at)) _moved = now; _mouse = at; }
+        if (Pointer.Place is var at && at != _mouse) { if (_window.HasPointer(at)) { _moved = now; Pointer.Moved(); } _mouse = at; } // A page that still loads doesn't say it either.
+        _together.Touchable(now - _moved < StayMs && InHand.With == Hand.Mouse);
         if (now - Math.Max(_moved, _window.LastInput) > StayMs || !_window.WantsPartyTab) { Hide(); return; }
         Fill();
         if (IsOpen) return;
@@ -188,6 +198,7 @@ internal sealed class PartyTab
         if (now == _shown) return;
         _shown = now;
         _all.Children.Clear();
+        if (InHand.With == Hand.Mouse) _all.Children.Add(_react);
         foreach (var p in crowd.Take(crowd.Count > Most ? Most - 1 : Most)) _all.Children.Add(PartyLook.Member(p, Face, _together.StateOf(p.Id)).Margin(0, 0, 0, 6));
         void Word(string text, System.Windows.Media.Brush ink) { var t = Ui.Label(text, 17, ink, true); (t.HorizontalAlignment, t.TextWrapping) = (HorizontalAlignment.Center, TextWrapping.NoWrap); _all.Children.Add(t); }
         if (crowd.Count > Most) Word($"+{crowd.Count - Most + 1}", Ui.Dim);

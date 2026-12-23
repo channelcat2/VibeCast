@@ -232,11 +232,14 @@ public sealed class ServerLink : IServer
     }
 
     /// <summary>Sends without waiting. Nothing is kept for later while the server is away.</summary>
-    public async void Say(Live message)
+    public async void Say(Live message) => await Send(message);
+
+    /// <summary>The same, and whether it has gone out.</summary>
+    internal async Task<bool> Send(Live message)
     {
-        if (_live is not { } live) return;
-        try { await live.Send(message); }
-        catch (Exception e) when (IsNetwork(e)) { }
+        if (_live is not { } live) return false;
+        try { await live.Send(message); return true; }
+        catch (Exception e) when (IsNetwork(e)) { return false; }
     }
 
     /// <summary>Asks the server and says what was wrong, or null when it was done.</summary>
@@ -261,7 +264,9 @@ public sealed class ServerLink : IServer
     internal void Pretend(Live message)
     {
         Online = true;
-        if (message.State is { } s) Take(s); else Heard?.Invoke(message);
+        if (message.State is { } s) Take(s);
+        else if (message.Kind == Browsing.Kind && message.Data is { } data && Browsed.Read(data) is { } b) Look(b.Who, b.Now);
+        else Heard?.Invoke(message);
     }
     internal string Describe() => $"link joined={Joined} online={Online} me={Me?.Name ?? "nobody"} level={Me?.Level} may={May} people={string.Join(",", State?.People.Select(p => p.Name + (p.Online ? "+" : "-") + p.Level) ?? [])} lost={Lost}";
 #endif

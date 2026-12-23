@@ -22,6 +22,10 @@ public sealed class TalkView
     private int _turn;
 
     public bool IsOpen { get; private set; }
+    /// <summary>Buttons are meant for this, or were a moment ago, so a game leaves them alone. Asked from its own thread.</summary>
+    internal bool Takes => Volatile.Read(ref _takes) || Environment.TickCount64 - Volatile.Read(ref _closed) < 250;
+    private bool _takes;
+    private long _closed = -1000;
     internal Window Window => _overlay;
     /// <summary>Somebody writes on a real keyboard, so Space is a space.</summary>
     internal bool Writing => IsOpen && _pad.Real;
@@ -47,6 +51,8 @@ public sealed class TalkView
     public async void Open(string? with)
     {
         (_with, _all, IsOpen) = (with, [], true);
+        Volatile.Write(ref _takes, true);
+        _window.PartyLog("messages open");
         System.Windows.Input.Keyboard.Focus(_window); // Not a browser under it.
         var turn = ++_turn;
         _title.Text = with is null ? "Party" : _together.Name(with);
@@ -139,6 +145,8 @@ public sealed class TalkView
     }
     public bool OnPad(PadButton b) => _pad.OnPad(b);
     public void OnText(string text) => _pad.OnText(text);
+    /// <summary>What somebody spoke, to read before it is sent.</summary>
+    internal void Dictate(string text) => _pad.Set(text);
     public void Paste() => _pad.Paste();
 
     public void Reposition()
@@ -154,6 +162,9 @@ public sealed class TalkView
     {
         if (!IsOpen) return;
         IsOpen = false;
+        Volatile.Write(ref _closed, Environment.TickCount64);
+        Volatile.Write(ref _takes, false);
+        _window.PartyLog("messages closed");
         _turn++;
         _overlay.Hide();
         Closed?.Invoke();

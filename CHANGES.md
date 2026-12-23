@@ -3,13 +3,24 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.135
+- Party: a small card at your own character replaces the reaction wheel, with emojis, ready messages and typing
+- Party: open it by holding Back, with the left stick, F2, or the emoji at the right edge, and with both sticks in games
+- Party: VibeCast says so when a reaction or a message can't be sent
+- Party: click a character to open the party popup with the menu of that person, also beside shared games
+- Party: the popup no longer opens the profile menu by itself when a button is pressed twice
 - Party: when the host chooses another video, it opens for everyone at the same time, in about a second on YouTube
-- Party: the host can choose Lock to host, and everyone sees what they select, in Retro games and in every app
-- Party: choose Follow host to see what the host selects while they browse. Press Back to stop
-- Party: joining a game that has just started no longer fails the first time
 - Streaming apps always open in VibeCast's own look: the TV layout setting and Full website are gone
 - A service's own page only shows when it's needed, such as for a sign-in, a profile or a PIN
 - When a streaming app can't load, it says so and OK tries again
+
+## 0.1.134
+- Party: the host can choose Lock to host, and everyone sees what they select. Retro games follows with version 1.63
+- Party: choose Follow host to see what the host selects while they browse. Press Back to stop
+- Party: joining a game that has just started no longer fails the first time
+- Party: the reaction wheel can be clicked, and its keys also work when it was opened from a menu over YouTube and other apps
+- Updates of Retro games are much smaller: emulators that haven't changed are kept instead of downloaded again
 
 ## 0.1.133
 - Party: a new popup with everyone's character on top, one-press reactions, what's playing and what's next
