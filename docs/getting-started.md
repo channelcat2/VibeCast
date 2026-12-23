@@ -33,7 +33,7 @@ A film or series opens a page with its scores, reviews, cast, trailer and every 
 
 Choose **Menu** at the top of the home page, or press F10 on a keyboard, Input on a Chromecast remote or Start on a controller. The line at the top switches to another app: press Up, then Left or Right. The app you leave is paused and keeps its place.
 
-Below it are the settings, full screen and exit. While something plays, subtitles, audio and more are there too.
+Below it are the settings, [profiles](profiles.md), full screen and exit. While something plays, subtitles, audio and more are there too.
 
 ## Settings worth a look
 

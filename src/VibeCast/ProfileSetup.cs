@@ -190,7 +190,7 @@ internal sealed class ProfilesScreen : Screen
         {
             Icon = MenuIcons.Trash, Help = $"Removes {v.Name} from this PC.", Sub = () =>
             [
-                new($"Delete {v.Name}", async () => { await _window.RemoveViewer(v); Fill(1); }) { Icon = MenuIcons.Trash, Help = "Deletes this profile's settings, history and separate sign-ins on this PC. Shared sign-ins and game saves are kept. This can't be undone." },
+                new($"Delete {v.Name}", async () => { await _window.RemoveViewer(v); Fill(1); }) { Icon = MenuIcons.Trash, Help = "Deletes their settings, history and separate sign-ins. Game saves are kept. This can't be undone." },
                 new("Cancel", () => { }) { Icon = MenuIcons.Previous },
             ],
         };

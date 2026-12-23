@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Profiles: everyone who uses VibeCast can have their own home page, history and settings. Choose Add profile in the menu
+- Profiles can share your sign-ins or have their own, for all apps or for each one
+- Netflix, Crunchyroll and YouTube remember which profile each person uses there
+- Who's watching? appears when VibeCast starts. Switch at any time from the menu or your name at the top of the home page
 
 ## 0.1.145
 - YouTube, Crunchyroll and the other apps: a video keeps its length and progress bar while its preview shows

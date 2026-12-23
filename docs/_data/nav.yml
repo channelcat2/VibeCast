@@ -3,6 +3,7 @@
   pages:
     - { title: Install, url: /install.html }
     - { title: Getting started, url: /getting-started.html }
+    - { title: Profiles, url: /profiles.html }
 - title: Watch
   pages:
     - { title: Plex, url: /plex.html }

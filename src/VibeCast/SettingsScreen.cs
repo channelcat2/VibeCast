@@ -368,6 +368,10 @@ internal sealed class OptionsPage : Screen
             : st.State switch { SignInState.SignedIn => st.Account ?? "Signed in", SignInState.SignedOut => "Not signed in", _ => "Has saved data" };
         bool Out(WebApp app) => !checking && web?.TryGetValue(app.Id, out var st) == true && st.State == SignInState.SignedOut;
 
+        // Signing out of a shared sign-in reaches everybody who uses it.
+        string Others(string app) => shell.Settings is { Now: { } now } s && (now.IsFirst || !now.Own.Contains(app))
+            && s.Viewers.Where(v => v != now && (v.IsFirst || !v.Own.Contains(app))).Select(v => v.Name).ToList() is { Count: > 0 } them ? $" {(them.Count == 1 ? them[0] : string.Join(", ", them.SkipLast(1)) + " and " + them[^1])} also {(them.Count == 1 ? "uses" : "use")} it." : "";
+
         void Confirm(string name, string detail, Action signOut) => shell.ShowMenu(null, () =>
             [new MenuItem($"Sign out of {name}", signOut) { Icon = MenuIcons.Leave, Help = detail }, new MenuItem("Cancel", () => { }) { Icon = MenuIcons.Check }], name);
 
@@ -396,7 +400,7 @@ internal sealed class OptionsPage : Screen
                     : $"Signed in{(shell.PlexAccountName is { Length: > 0 } n ? $" as {n}" : "")}. Choose this to sign out of Plex on this PC. Plex asks for a code from plex.tv/link the next time you open it.")
             {
                 Value = Plex,
-                Do = () => { if (shell.PlexAccountName is not null) Confirm("Plex", "Removes your Plex sign-in from this PC.", () => { shell.SignOut(); page.Refresh(); }); },
+                Do = () => { if (shell.PlexAccountName is not null) Confirm("Plex", "Removes your Plex sign-in from this PC." + Others("plex"), () => { shell.SignOut(); page.Refresh(); }); },
             },
             .. WebApp.All.Select(app => new Option(accounts, MenuIcons.Person, app.Name, () => Out(app)
                     ? $"Not signed in to {app.Name} on this PC. Open it from the home page to sign in."
@@ -404,7 +408,7 @@ internal sealed class OptionsPage : Screen
                       + (app.Id == "youtube" ? " This also signs the built-in browser out of your Google account." : app.Id == "prime" ? " This also signs the built-in browser out of Amazon." : ""))
             {
                 Value = () => State(app),
-                Do = () => { if (!checking && !Out(app)) Confirm(app.Name, $"Removes your {app.Name} sign-in from this PC.", () => SignOutOf(app)); },
+                Do = () => { if (!checking && !Out(app)) Confirm(app.Name, $"Removes your {app.Name} sign-in from this PC." + Others(app.Id), () => SignOutOf(app)); },
             }),
             new(accounts, MenuIcons.Mail, "Sign-in email", () => "The email address you last signed in with, suggested when you sign in to another service. It's stored encrypted on this PC. Passwords are never saved. Press OK to delete it.")
                 { Value = () => Settings.Unprotect(shell.Settings.ProtectedEmail) ?? "None", Do = () => { shell.Settings.ProtectedEmail = null; shell.Settings.Save(); shell.SettingsChanged(); } },

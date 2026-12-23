@@ -28,6 +28,7 @@ public sealed class MyPlugin : IPlugin
 - A hint names the button of what is used now, never of one device. `InHand.Say("Press OK to add it.")` turns a sentence for a remote into one for the keyboard, controller, remote or mouse, `InHand.Name(Nav.Menu)` is the name of one button, and `InHand.While` runs something again when another one is taken up.
 - `host.Server` is the [VibeCast server](server.md) this VibeCast is connected to, with who is on it. It is always there, and `Joined` and `Online` say whether there is one behind it.
 - It is laid out for a height of 1080, and enlarged from there.
+- `host.ProfileData` is for what belongs to whoever uses VibeCast, such as their settings. For the first [profile](profiles.md) it is `host.Data` itself. `host.ProfileChanged` tells when somebody else is there, and no page of the plugin is open then. This needs `api` 21.
 - `host.Data` is for what it saves. `host.Folder` is replaced with every update.
 
 Beside the code lies `plugin.json`:
