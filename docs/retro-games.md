@@ -105,7 +105,9 @@ Not every game has a scan of its manual or of all sides of its box. A missing si
 
 In the game room the boxes are built like the real ones. A Genesis game comes in a black plastic case that opens like a book, with the paper a little inside its edge and under clear film. A Super Nintendo game comes in cardboard that opens at the end, and a PlayStation disc in a jewel case with a clear lid. The light runs over them as you turn them.
 
-The sides of the boxes come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) and the manuals from the [Internet Archive](https://archive.org). A manual is fetched when you open it, so the first look takes some seconds, for the large PlayStation 2 manuals up to about 20, and is then kept. As soon as a manual is open, all its pages load ahead. A [VibeCast server](server.md#boxes-labels-and-manuals) keeps the manuals and boxes of its games for every PC. The setting for boxes and pictures turns this off too.
+Cardboard boxes have their real tops, bottoms and narrow sides where somebody scanned them. That is nearly every American Super Nintendo game, and a few games for the NES, the Nintendo 64 and the Game Boys. For many others one narrow side is real, and the rest is painted to match. For PC games the tops and bottoms are always painted.
+
+The sides of the boxes come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) and the [Internet Archive](https://archive.org), and the manuals from the Internet Archive. A manual is fetched when you open it, so the first look takes some seconds, for the large PlayStation 2 manuals up to about 20, and is then kept. As soon as a manual is open, all its pages load ahead. A [VibeCast server](server.md#boxes-labels-and-manuals) keeps the manuals and boxes of its games for every PC. The setting for boxes and pictures turns this off too.
 
 ### The game room
 
