@@ -150,6 +150,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.52.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.52.1/retro-1.52.1.zip",
+          "sha256": "181d18906abaa23d7d93fd34f72affe11dcb2fdc6331538a035c2f7ed537dc94",
+          "size": 137270619,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The manual of Mario Party 2 has its right cover and back, and so do those of Donkey Kong 64 and Mario Tennis",
+            "About 20 more American Nintendo 64 games open the American manual instead of a scan from elsewhere",
+            "Some manuals that were shown two pages at a time, such as Duke Nukem: Zero Hour, are now turned page by page"
+          ]
+        },
+        {
           "version": "1.52.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.52.0/retro-1.52.0.zip",
