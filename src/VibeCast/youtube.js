@@ -654,6 +654,7 @@
   }
   /** The sound comes up with the picture, not before it, and gently while moving past many films. */
   function soundOn() {
+    if (tiny) return; // The party's film in the corner is what is heard.
     let level = 0;
     command('setVolume', 0);
     command('unMute');
@@ -837,6 +838,7 @@
    */
   function goOn({ url, image, title }) {
     const at = new URL(url), id = at.searchParams.get('v'), from = parseInt(at.searchParams.get('t')) || 0;
+    if (tiny && tiny.is !== 'out') { if (!id || !document.querySelector('ytd-app')?.fire) return false; go(id, from, null, true); return true; }
     if (!id || hurry || returning || failed || !document.querySelector('ytd-app')?.fire || (busy && !goal)) return false;
     rising?.();
     clearInterval(waiting);
@@ -888,6 +890,8 @@
     if (zone === 'rows' && !busy && row()?.again) { row().again(); return; }
     const v = zone === 'rows' && item();
     if (!v || busy) return;
+    if (tiny && document.querySelector('#movie_player')?.getVideoData?.()?.video_id === v.id) { send('small', { back: true }); return; }
+    dropSmall();
     clearTimeout(timer);
     if (!playing || wanted !== v.id) { stopPreview(); poster.src = v.image || ''; stageAt(false); }
     busy = true;
@@ -978,6 +982,98 @@
     }, 16); // Often, for right after a film starts its page keeps the browser busy for a third of a second.
   }
 
+  // ---- Small, while a party watches it ----
+
+  // Where the small picture of the party belongs, in parts of the window, as VibeCast says it again and again while the film may go there.
+  let corner = null;
+  /** The film that is small: 'in' on its way there, 'on', and 'out' on its way back. "alone" when nothing of this page is shown around it. */
+  let tiny = null;
+  const toward = ms => `transform ${ms}ms cubic-bezier(.3, .7, .1, 1), clip-path ${ms}ms cubic-bezier(.3, .7, .1, 1)`, glideMs = 450;
+  const around = new CSSStyleSheet();
+  around.replaceSync(`html[vibecast-small] #movie_player > :not(.html5-video-container, .ytp-caption-window-container) { display: none !important }
+    #movie_player::backdrop { background: transparent } html[vibecast-small=alone] #movie_player::backdrop { background: #0b0d10 }`);
+  const dress = styles => { for (const k in styles) tiny.p.style.setProperty(k, styles[k], 'important'); };
+  function atCorner() {
+    const w = innerWidth, h = innerHeight, fw = Math.min(w, h * 16 / 9), fh = fw * 9 / 16, x = (w - fw) / 2, y = (h - fh) / 2, s = corner.w * w / fw;
+    return { transform: `translate(${corner.x * w - s * x}px, ${corner.y * h - s * y}px) scale(${s})`, 'clip-path': `inset(${y}px ${x}px)` };
+  }
+  /** VibeCast shows only the corner of this page from now on, with something else around it. */
+  function alone() {
+    if (!tiny) return;
+    tiny.alone = true;
+    stopPreview();
+    document.documentElement.setAttribute('vibecast-small', 'alone');
+    if (host.matches(':popover-open')) host.hidePopover();
+  }
+  /** The film goes into the corner and plays on there. Around it is this screen, or nothing when VibeCast shows something else. False when it can't. */
+  function toCorner(elsewhere = false) {
+    const p = document.querySelector('#movie_player'), film = p?.querySelector('video');
+    if (tiny) { if (elsewhere) alone(); return true; }
+    if (busy || open || !corner || Date.now() - corner.when > 4000 || !(film?.readyState > 1) || location.pathname !== '/watch' || !p.matches('.ytp-fullscreen, :popover-open')) return false;
+    remember();
+    rising?.();
+    showSeen();
+    if (!document.adoptedStyleSheets.includes(around)) document.adoptedStyleSheets.push(around);
+    tiny = { p, film, style: p.getAttribute('style'), popover: p.getAttribute('popover'), alone: elsewhere || !screen || !!window.__vibecastDirect, is: 'in' };
+    opened = null;
+    open = true;
+    last = undefined;
+    document.documentElement.setAttribute('vibecast-small', tiny.alone ? 'alone' : '');
+    if (!tiny.alone) {
+      stopPreview();
+      all.classList.remove('away', 'cover');
+      all.classList.add('still');
+      host.showPopover();
+      document.documentElement.setAttribute('vibecast-over', '');
+      focused();
+    }
+    if (p.matches(':popover-open')) p.hidePopover();
+    p.setAttribute('popover', 'manual');
+    dress({ position: 'fixed', inset: '0', width: '100vw', height: '100vh', 'max-width': 'none', 'max-height': 'none', margin: '0', padding: '0', border: '0', overflow: 'hidden', background: '#000',
+      'transform-origin': '0 0', transform: 'none', 'clip-path': 'inset(0px 0px)', transition: 'none', 'will-change': 'transform' });
+    p.showPopover();
+    p.getBoundingClientRect();
+    dress({ transition: toward(glideMs), ...atCorner() });
+    const mine = tiny;
+    setTimeout(() => { if (tiny !== mine || mine.is !== 'in') return; mine.is = 'on'; send('small', { alone: mine.alone }); }, glideMs + 20);
+    return true;
+  }
+  /** The player is as it was before it became small. */
+  function unSmall() {
+    const { p, film, style, popover } = tiny;
+    tiny = null;
+    film.muted = false;
+    if (p.matches(':popover-open')) p.hidePopover();
+    if (popover === null) p.removeAttribute('popover'); else p.setAttribute('popover', popover);
+    if (style === null) p.removeAttribute('style'); else p.setAttribute('style', style);
+    document.documentElement.removeAttribute('vibecast-small');
+  }
+  /** The small film is over here, for another one opens or the party has gone. */
+  function dropSmall() {
+    if (!tiny) return;
+    document.querySelector('#movie_player')?.pauseVideo?.();
+    unSmall();
+    send('small', { gone: true });
+  }
+  /** Back from the corner to the whole window. */
+  function grow() {
+    if (!tiny) return false;
+    tiny.is = 'out';
+    clearTimeout(timer);
+    stopPreview();
+    all.classList.add('still');
+    tiny.p.getBoundingClientRect();
+    dress({ transition: toward(glideMs), transform: 'none', 'clip-path': 'inset(0px 0px)' });
+    const mine = tiny;
+    setTimeout(() => {
+      if (tiny !== mine) return;
+      unSmall();
+      hide();
+      window.__vibecast?.lay();
+    }, glideMs + 20);
+    return true;
+  }
+
   let rising = null; // Ends the dissolve of the picture over the film.
   /** @param parts The film runs already, so its picture dissolves over it, and a preview melts into it.
    *  @param same The preview shows the same picture as the film at this moment. */
@@ -1036,6 +1132,7 @@
   function shrink(done) {
     const p = document.querySelector('#movie_player'), film = p?.querySelector('video');
     if (busy && !open) return true; // Already leaving. A second press would go one page too far.
+    if (toCorner()) return true;
     if (open || busy || !(film?.readyState > 1) || location.pathname !== '/watch') return false;
     if (!opened || item() !== opened || !p.matches('.ytp-fullscreen, :popover-open')) {
       if (film.paused) return false;
@@ -1162,7 +1259,7 @@
       return true;
     }
     if (hurry) { hurry('Back'); return true; }
-    if (busy) return true;
+    if (busy || tiny?.alone || tiny?.is === 'out') return true;
     if (zone === 'rail' && account.inside) { account.inside = false; railAt = 0; }
     else if (zone === 'rows' && row()?.index > 0) row().index = 0;
     else if (zone === 'rows' && at > 0) at = 0;
@@ -1176,6 +1273,7 @@
 
   function key(k) {
     if (failed && k === 'Enter') { again(); return; }
+    if (tiny?.alone || tiny?.is === 'out') return;
     if (stuck()) { impatient = true; return; }
     if (hurry) { hurry(k === 'Enter' ? k : ''); if (k === 'Enter') return; }
     all.classList.add('still');
@@ -1257,6 +1355,11 @@
     leave,
     shrink,
     goOn,
+    get small() { return !!tiny; },
+    toCorner,
+    grow,
+    dropSmall,
+    alone,
     /** For words that were spoken. Says whether it is done, or will be once the first page is open. */
     search(words) {
       if (open && !busy) { query = input.value = words; show('search'); return 'done'; }
@@ -1264,9 +1367,13 @@
       return 'home';
     },
     /** For watching together: the film that is on and where it is, in milliseconds, or null without one. */
-    now() {
+    /** @param inCorner The one in the corner is meant. @param to Where the corner is, or null when the film should not go there. */
+    now(inCorner = false, to) {
+      if (to !== undefined) { corner = to && { ...to, when: Date.now() }; if (corner && tiny && tiny.is !== 'out') { dress({ transition: tiny.is === 'on' ? 'none' : toward(glideMs), ...atCorner() }); } }
+      const there = !!tiny && tiny.is !== 'out';
+      if (there !== inCorner) return null;
       const p = document.querySelector('#movie_player'), v = p?.querySelector('video'), about = p?.getVideoData?.();
-      if (!v || open || location.pathname !== '/watch' || !about?.video_id) return null;
+      if (!v || (open && !tiny) || location.pathname !== '/watch' || !about?.video_id) return null;
       const state = p.getPlayerState(), live = !!about.isLive;
       return { url: new URL(watchUrl(about.video_id), location.href).href, title: about.title || '', image: `https://i.ytimg.com/vi/${about.video_id}/hq720.jpg`, at: Math.round(p.getCurrentTime() * 1000), length: live ? 0 : Math.round(p.getDuration() * 1000),
         paused: v.paused, busy: p.classList.contains('ad-showing') || v.seeking || state === 3 || state === -1, goes: v.seeking && !p.classList.contains('ad-showing'), ended: state === 0, seek: !live };

@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Party: close a video and it shrinks into the corner at once, still playing, and grows back the same way
+- Party: that works for Plex, YouTube and the streaming apps, except Apple TV, which still loads the small picture anew
 
 ## 0.1.137
 - Party: everyone keeps their player number from game to game, and the popup shows it. Retro games follows with its next version

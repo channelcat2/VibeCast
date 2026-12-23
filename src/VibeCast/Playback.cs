@@ -185,6 +185,7 @@ public sealed class Playback
     /// <summary>Loads VLC in the background, so the first film starts quickly.</summary>
     public Task<VlcEngine> Engine()
     {
+        if (Small) return _engine!; // Another one would end the film in the corner.
         if (_engine is { IsFaulted: false } && _engineKey == VlcEngine.KeyFor(_settings)) return _engine;
         var old = _engine;
         _engineKey = VlcEngine.KeyFor(_settings);
@@ -510,15 +511,64 @@ public sealed class Playback
     /// <summary>The film is over, but VLC and the display are not ready for anything else yet.</summary>
     public bool Ending { get; private set; }
 
+    /// <summary>The film left the whole window but plays on in the corner. For everything else here, nothing is playing.</summary>
+    internal bool Small { get; private set; }
+    /// <summary>Whether this film goes into the corner instead of ending.</summary>
+    public Func<PlexItem, bool>? Lends { get; set; }
+    /// <summary>Takes it there, and shows the page again unless told not to. False when that isn't possible.</summary>
+    public Func<bool, Task<bool>>? Shrinking { get; set; }
+    /// <summary>The film needs the screen in HDR.</summary>
+    internal bool IsHdr => _choice?.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
+    internal MediaPlayer? Lent => Small ? Player : null;
+
+    /// <summary>The film in the corner has the whole window again, and all its controls. False when it is over.</summary>
+    internal bool TakeBack()
+    {
+        if (!Small || Player is not { State: VLCState.Playing or VLCState.Paused or VLCState.Buffering } p) return false;
+        Small = false;
+        _run++;
+        Active = _started = _pictured = true;
+        (_paused, _buffering, _dragging, _onButtons, _seekTarget, _held) = (p.State == VLCState.Paused, false, false, false, null, null);
+        BuildButtons();
+        PlaceTicks();
+        _tick.Start();
+        _host.PointerVisible = false;
+        Report(_paused ? "paused" : "playing");
+        if (_paused) ShowBar();
+        return true;
+    }
+
+    /// <summary>The film in the corner is no longer wanted.</summary>
+    internal void EndSmall()
+    {
+        if (!Small) return;
+        Small = false;
+        Ending = true;
+        _ending = Rest();
+        async Task Rest()
+        {
+            try
+            {
+                if (Player is { } p) await Task.Run(p.Stop);
+                _filter?.Rest();
+                if (_refreshChanged && _displayDevice is not null) Displays.RestoreRefreshRate(_displayDevice);
+                _refreshChanged = false;
+                Displays.KeepAwake(false);
+            }
+            finally { Ending = false; }
+        }
+    }
+
     private Task Finish(string? error, bool plain = true) => Active ? _ending = End(error, plain) : _ending;
 
     private async Task End(string? error, bool plain)
     {
         var live = !plain && _pictured && Player?.State is VLCState.Playing or VLCState.Paused;
+        var stays = error is null && _pictured && Player?.State is VLCState.Playing or VLCState.Paused && _item is { } film && Lends?.Invoke(film) == true;
         Ending = true;
         if (live)
         {
-            Player!.SetPause(true); // The picture that flies back is still, and there is no more sound.
+            if (!stays) Player!.SetPause(true); // The picture that flies back is still, and there is no more sound.
             // Plex keeps no place in the first minute, and counts what is nearly over as watched.
             if (_item is { } item && !IsClip && (item.ViewOffset > 0 || Position >= 60_000) && Length > 0 && Position is > 0 and var at && at < Length * 0.9) Left?.Invoke(item, at);
         }
@@ -529,6 +579,18 @@ public sealed class Playback
         HideBar();
         foreach (var o in Overlays.ToList()) o.Hide(); // At once, because the film is about to shrink.
         _host.PointerVisible = true;
+        if (stays)
+        {
+            Small = true;
+            if (await Shrinking!(plain))
+            {
+                Ending = false;
+                Finished?.Invoke(null);
+                return;
+            }
+            Small = false;
+            if (live) Player!.SetPause(true);
+        }
         // Stopping waits for VLC's own window thread, so it must not hold up this one.
         try
         {
@@ -564,6 +626,8 @@ public sealed class Playback
     public async Task Shutdown()
     {
         await Stop();
+        EndSmall();
+        await _ending;
         if (_engine is not null)
         {
             try { var e = await _engine; await Task.Run(e.Dispose); }
