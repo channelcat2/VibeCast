@@ -128,6 +128,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.44.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.1/retro-1.44.1.zip",
+          "sha256": "c51a379a75d7e913d8ed72adeb2086b5ffe0391f4f05fae1230665a23238c836",
+          "size": 138884595,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Boxes that didn't arrive are asked for again, instead of staying blank until VibeCast is restarted.",
+            "Real boxes for about 50 prototypes and rare games, and for PlayStation games in .chd files.",
+            "All boxes are fetched ahead while the game room is open."
+          ]
+        },
+        {
           "version": "1.44.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.0/retro-1.44.0.zip",
