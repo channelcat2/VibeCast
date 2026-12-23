@@ -28,7 +28,7 @@ internal sealed class Relay(Func<string, string, bool> may)
             var now = Environment.TickCount64;
             if (now - Interlocked.Read(ref _asked) < 300) return;
             Interlocked.Exchange(ref _asked, now);
-            Out.Put([Server, WantsWhole]);
+            Out.Pass([Server, WantsWhole]);
         }
     }
     private sealed record Watcher(string Person, Outbox Out, CancellationTokenSource Stop);
@@ -65,13 +65,13 @@ internal sealed class Relay(Func<string, string, bool> may)
         byte number = 0;
         while (number < MostWatchers && !show.Watchers.TryAdd(number, me)) number++;
         if (number == MostWatchers) return;
-        show.Out.Put([Server, Came, number, .. Encoding.UTF8.GetBytes(person)]);
+        show.Out.Pass([Server, Came, number, .. Encoding.UTF8.GetBytes(person)]);
         show.Ask();
-        try { await Both(socket, me.Out, stop, message => show.Out.Put([number, .. message])); }
+        try { await Both(socket, me.Out, stop, message => show.Out.Pass([number, .. message])); }
         finally
         {
             show.Watchers.TryRemove(number, out _);
-            show.Out.Put([Server, Left, number]);
+            show.Out.Pass([Server, Left, number]);
         }
     }
 
@@ -157,12 +157,20 @@ internal sealed class Outbox(bool waits = false)
                 if (!_skips && _all.Count(Picture) >= Pictures) { _all.RemoveAll(Picture); _skips = true; }
                 if (_skips) return true;
             }
-            if (_all.Count >= Most) return false; // It takes nothing at all, and is cut off soon.
-            _all.Add(message);
-            _there.Release();
+            Add(message);
             return false;
         }
         static bool Picture(byte[] m) => m[0] is Relay.Whole or Relay.Part;
+    }
+
+    /// <summary>Lines up what must arrive whatever it begins with, such as the number of who sent it, which can look like a picture.</summary>
+    public void Pass(byte[] message) { lock (_gate) Add(message); }
+
+    private void Add(byte[] message)
+    {
+        if (_all.Count >= Most) return; // It takes nothing at all, and is cut off soon.
+        _all.Add(message);
+        _there.Release();
     }
 
     public async Task<byte[]?> Take(CancellationToken ct)

@@ -47,4 +47,13 @@ public sealed class OutboxTests
         Assert.False(o.Put(Whole(2)));
         Assert.Equal([2], (await All(o)).Select(m => (int)m[1]));
     }
+
+    /// <summary>What a watcher sends begins with their number, and the second and third look like pictures by that.</summary>
+    [Fact]
+    public async Task What_watchers_send_is_never_left_out()
+    {
+        var o = new Outbox();
+        for (var i = 0; i < 40; i++) { o.Pass([Relay.Part, (byte)i]); o.Pass([Relay.Whole, (byte)(i + 40)]); }
+        Assert.Equal(80, (await All(o)).Count);
+    }
 }
