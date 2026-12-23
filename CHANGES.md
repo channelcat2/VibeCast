@@ -4,7 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Crunchyroll and Netflix: series and film pages now take their colors, artwork and effects from each title
-- Choose a theme for them in Settings > Apps > Series and film pages: Living scene, Episode list, Manga page, Color poster or Classic
+- Choose their theme in Settings > Apps > Series and film pages: Living scene, Episode list, Manga page, Color poster or Classic
 
 ## 0.1.155
 - Control the volume of Sonos and many other soundbars, speakers and TVs: Settings > Devices > Receivers > Add receiver
