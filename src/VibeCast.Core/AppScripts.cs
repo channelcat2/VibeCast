@@ -1,7 +1,7 @@
 namespace VibeCast.Core;
 
-/// <summary>Puts the scripts of a service's TV layout together. Here rather than in the app, so that the tests run exactly what the app runs.</summary>
-public static class TvLayout
+/// <summary>Puts the scripts of a streaming app together. Here rather than in the app, so that the tests run exactly what the app runs.</summary>
+public static class AppScripts
 {
     /// <summary>What the scripts report to the browser's console goes to VibeCast's log too. Addresses are left out, because they can say what was watched.</summary>
     private const string Tells = """
@@ -12,7 +12,7 @@ public static class TvLayout
         """;
 
     /// <param name="read">Gives the text of a script by its name, such as "tv.js".</param>
-    public static string Script(string id, Func<string, string> read)
+    public static string Of(string id, Func<string, string> read)
     {
         string[] parts = id switch
         {

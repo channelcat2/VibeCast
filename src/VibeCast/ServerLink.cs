@@ -232,11 +232,14 @@ public sealed class ServerLink : IServer
     }
 
     /// <summary>Sends without waiting. Nothing is kept for later while the server is away.</summary>
-    public async void Say(Live message)
+    public async void Say(Live message) => await Send(message);
+
+    /// <summary>The same, and whether it has gone out.</summary>
+    internal async Task<bool> Send(Live message)
     {
-        if (_live is not { } live) return;
-        try { await live.Send(message); }
-        catch (Exception e) when (IsNetwork(e)) { }
+        if (_live is not { } live) return false;
+        try { await live.Send(message); return true; }
+        catch (Exception e) when (IsNetwork(e)) { return false; }
     }
 
     /// <summary>Asks the server and says what was wrong, or null when it was done.</summary>

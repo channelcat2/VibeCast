@@ -1,0 +1,324 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using VibeCast.Core;
+
+namespace VibeCast;
+
+/// <summary>
+/// What one can say to the party without leaving what is on: an emoji, one of a few ready messages, or a line of one's own. It comes up beside one's
+/// own character with the last reaction already chosen, so that two presses are enough, and goes away by itself. A real keyboard writes straight into it.
+/// </summary>
+public sealed class QuickSay
+{
+    // Narrow, for in front of a film nothing of it may reach the subtitles in the middle.
+    private const double Inner = 312, Pad = 12, Wide = Inner + 2 * Pad + 4, Cell = Inner / Across, Line = 46, Tail = 14;
+    /// <summary>It overshoots a little when it comes, and needs room for that.</summary>
+    private const double Room = 14;
+    private const int Across = 4, StayMs = 6000, SentMs = 3000, AfterMs = 250, WriteMs = 60_000, MostLast = 3, MostText = 300;
+    private static readonly string[] Watching = ["Love this!", "Wait, what?", "Pause please", "Be right back", "I'm back", "Ready?"], Playing = ["Nice one!", "Oops!", "One sec", "Again?", "Good game", "Ready?"];
+
+    private sealed record Spot(Border Ring, string Id, Action Do);
+
+    private readonly MainWindow _window;
+    private readonly Together _together;
+    private readonly OverlayWindow _overlay;
+    private readonly StackPanel _last = new(), _lines = new();
+    private readonly Border _card, _write;
+    private readonly TextBlock _typed = Ui.Label("", 21, maxWidth: Inner - 30);
+    private readonly System.Windows.Shapes.Path _tail = new() { Data = Geometry.Parse("M0 0H28L14 14Z"), Fill = Ui.Background, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly StackPanel _all;
+    private readonly ScaleTransform _grow = new(1, 1);
+    private readonly Halo _halo = new();
+    private readonly Grid _body;
+    private readonly DispatcherTimer _leave = new();
+    private List<List<Spot>> _rows = [];
+    private (int Row, int At) _at;
+    private string _text = "";
+    private static string? _before;
+    private Point? _mouse;
+    private Point _head;
+    private bool _beside, _takes;
+    private long _wrote;
+    private long _closed = -AfterMs;
+
+    public bool IsOpen { get; private set; }
+    /// <summary>Buttons are meant for this, or were a moment ago, so a game leaves them alone. Asked from its own thread.</summary>
+    internal bool Takes => Volatile.Read(ref _takes) || Environment.TickCount64 - Volatile.Read(ref _closed) < AfterMs;
+    /// <summary>Somebody writes on a real keyboard, so Space is a space.</summary>
+    internal bool Writing => IsOpen && _text.Length > 0;
+    /// <summary>When it was last open.</summary>
+    internal long Used => IsOpen ? Environment.TickCount64 : _closed;
+    internal Window Window => _overlay;
+
+    internal QuickSay(MainWindow window, Together together)
+    {
+        (_window, _together) = (window, together);
+        _write = new Border { CornerRadius = new CornerRadius(16), Padding = new Thickness(14, 8, 14, 10), MinHeight = Line, Child = _typed, Background = Ui.Panel };
+        _body = new Grid { Width = Inner, Children = { _lines, _halo } };
+        _card = new Border { Width = Wide, Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(26), Padding = new Thickness(Pad), Child = _body };
+        _all = Ui.Stack(_last, _card, _tail.Margin(0, -2, 0, 0));
+        (_all.VerticalAlignment, _all.HorizontalAlignment, _all.RenderTransform) = (VerticalAlignment.Bottom, HorizontalAlignment.Left, _grow);
+        _overlay = new OverlayWindow(window, new Grid { Children = { _all }, Margin = new Thickness(Room) });
+        _leave.Tick += (_, _) =>
+        {
+            if (_text.Length > 0 && Environment.TickCount64 - _wrote < WriteMs || _window.Voice.IsOpen || _card.IsMouseOver) { Stay(StayMs); return; } // Somebody is at it.
+            Close();
+        };
+        _body.LayoutUpdated += (_, _) => { if (IsOpen) Show(); };
+        InHand.Changed += () => { if (IsOpen) Words(); };
+    }
+
+    /// <param name="beside">At the right edge, beside the tab that was clicked, and not at one's own character.</param>
+    internal void Open(bool beside = false)
+    {
+        if (IsOpen) { Close(); return; }
+        IsOpen = true;
+        Volatile.Write(ref _takes, true);
+        (_text, _mouse, _beside) = ("", null, beside);
+        // It keeps its place while it is open, also when the buttons of a film come up.
+        _head = _together.OwnHead ?? new(64, 1080 - 61);
+        _halo.Hide();
+        Fill();
+        Last();
+        var row = _rows.FindIndex(r => r.Any(s => s.Id == _before));
+        _at = row < 0 ? (0, 0) : (row, _rows[row].FindIndex(s => s.Id == _before));
+        Paint();
+        Reposition();
+        Come();
+        Stay(StayMs);
+        _window.PartyLog($"reactions open, {InHand.With}{(_window.InGame ? ", in a game" : "")}");
+    }
+
+    /// <summary>It grows out of one's own character, and the emojis pop up one just after the other.</summary>
+    private void Come()
+    {
+        _all.RenderTransformOrigin = _beside ? new Point(1, 0.5) : new Point(_tail.Margin.Left / Wide, 1);
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+            _grow.BeginAnimation(p, new DoubleAnimation(0.7, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = new BackEase { Amplitude = 0.45, EasingMode = EasingMode.EaseOut } });
+        foreach (var (i, s) in _rows.Take(2).SelectMany(r => r).Index()) Hop(s.Ring.Child, 0.2, 300, 30 + i * 22);
+    }
+
+    private static void Hop(UIElement e, double from, int ms, int after = 0)
+    {
+        var size = new ScaleTransform(from, from);
+        (e.RenderTransformOrigin, e.RenderTransform) = (new Point(0.5, 0.5), size);
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+            size.BeginAnimation(p, new DoubleAnimation(from, 1, TimeSpan.FromMilliseconds(ms)) { BeginTime = TimeSpan.FromMilliseconds(after), EasingFunction = new BackEase { Amplitude = 0.7, EasingMode = EasingMode.EaseOut } });
+    }
+
+    // ---- What it shows ----
+
+    private void Fill()
+    {
+        _lines.Children.Clear();
+        _rows = [];
+        foreach (var some in Reaction.All.Chunk(Across))
+            Row(some.Select(e =>
+            {
+                var face = Emoji.Draw(e, Cell - 26);
+                (face.HorizontalAlignment, face.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+                return Make(e, face, Cell, Cell - 6, () => React(e), 22);
+            }), 0);
+        foreach (var (i, some) in (_window.InGame ? Playing : Watching).Chunk(2).Index())
+            Row(some.Select(t =>
+            {
+                var words = Ui.Label(t, 19);
+                (words.HorizontalAlignment, words.VerticalAlignment, words.TextWrapping) = (HorizontalAlignment.Center, VerticalAlignment.Center, TextWrapping.NoWrap);
+                return Make("say/" + t, new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = words }, Inner / 2, Line, () => Say(t), 18);
+            }), i == 0 ? 6 : 0);
+        if (_write.Parent is Border was) was.Child = null;
+        _write.Margin = new Thickness(3);
+        Row([Make("write", _write, Inner, double.NaN, Write, 18)], 0);
+        Words();
+    }
+
+    private void Row(IEnumerable<Spot> spots, double above)
+    {
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, above, 0, 0) };
+        List<Spot> all = [.. spots];
+        foreach (var s in all) line.Children.Add(s.Ring);
+        _rows.Add(all);
+        _lines.Children.Add(line);
+    }
+
+    private Spot Make(string id, FrameworkElement what, double wide, double high, Action act, double round)
+    {
+        var ring = new Border { Child = what, Width = wide, Height = high, CornerRadius = new CornerRadius(round), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        var spot = new Spot(ring, id, act);
+        ring.MouseMove += (_, e) =>
+        {
+            // Something that comes up under a mouse that nobody moves is not pointed at.
+            var at = e.GetPosition(_overlay);
+            var moved = _mouse is { } was && was != at;
+            _mouse = at;
+            if (moved && !Pointer.Hidden) To(spot);
+        };
+        ring.MouseLeftButtonUp += (_, e) => { e.Handled = true; To(spot); Press(spot); };
+        return spot;
+    }
+
+    /// <summary>What the party wrote last, for whoever has missed it.</summary>
+    internal void Last()
+    {
+        if (!IsOpen) return;
+        _last.Children.Clear();
+        foreach (var m in _together.Recent.TakeLast(MostLast))
+        {
+            var words = Emoji.Words(m.Text, 20, maxWidth: Wide - 40);
+            (words.MaxHeight, words.TextTrimming) = (56, TextTrimming.CharacterEllipsis);
+            var tone = new SolidColorBrush(Faces.Tone(_together.Who(m.From)?.Colour ?? 0));
+            var bubble = new Border { Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(18), Padding = new Thickness(14, 5, 16, 8), Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = Wide, Cursor = Cursors.Hand, Child = Ui.Stack(Ui.Label(_together.Name(m.From), 16, tone, true), words) };
+            bubble.MouseLeftButtonUp += (_, e) => { e.Handled = true; Write(); };
+            _last.Children.Add(bubble);
+        }
+    }
+
+    private void Words()
+    {
+        if (_text.Length > 0) WordPad.Write(_typed, _text, "");
+        else { _typed.Inlines.Clear(); _typed.Foreground = Ui.Dim; _typed.Text = InHand.With is Hand.Keyboard or Hand.Mouse ? "Type a message" : "Write a message"; }
+    }
+
+    // ---- What it does ----
+
+    private void Stay(int ms) { _leave.Stop(); _leave.Interval = TimeSpan.FromMilliseconds(ms); _leave.Start(); }
+
+    private void Press(Spot s) { Stay(StayMs); s.Do(); }
+
+    private void React(string e)
+    {
+        _before = e;
+        if (_rows.SelectMany(r => r).FirstOrDefault(s => s.Id == e) is { } spot) Hop(spot.Ring.Child, 1.4, 340);
+        _together.Send(e);
+        Stay(SentMs); // For as many as somebody likes, but it is not in the way for long.
+    }
+
+    private void Say(string text) { Close(); _together.Say(text); }
+
+    /// <summary>Sends what was written here, or brings up the messages with keys to write on.</summary>
+    private void Write()
+    {
+        if (_text.Trim() is { Length: > 0 } text) { Say(text); return; }
+        _together.Write(null);
+        Close(); // Only now, so that the keyboard doesn't go to a page in between.
+    }
+
+    /// <summary>What somebody spoke is there to read before it is sent.</summary>
+    internal void Dictate(string text)
+    {
+        _text = text.Length > MostText ? text[..MostText] : text;
+        Wrote();
+    }
+
+    /// <summary>A real keyboard. The numbers are the emojis until something is written.</summary>
+    internal void OnText(string text)
+    {
+        if (_text.Length == 0 && text is [>= '1' and <= '8']) { var e = Reaction.All[text[0] - '1']; To(_rows.SelectMany(r => r).First(s => s.Id == e)); React(e); return; }
+        if (_text.Length + text.Length > MostText || text == " " && (_text.Length == 0 || _text.EndsWith(' '))) return;
+        _text += text;
+        Wrote();
+    }
+
+    private void Wrote()
+    {
+        _wrote = Environment.TickCount64;
+        Words();
+        _at = (_rows.Count - 1, 0);
+        Paint();
+        Stay(StayMs);
+    }
+
+    /// <summary>Takes every press while it is open, so that nothing under it pauses or moves.</summary>
+    internal void OnNav(Nav key)
+    {
+        Stay(StayMs);
+        switch (key)
+        {
+            case Nav.Select: Press(_rows[_at.Row][_at.At]); return;
+            case Nav.Back when _text.Length > 0: _text = _text[..^(_text.Length > 1 && char.IsLowSurrogate(_text[^1]) ? 2 : 1)]; Words(); return;
+            case Nav.Back or Nav.Menu or Nav.Escape: Close(); return;
+            case Nav.Up or Nav.Down:
+                var to = _at.Row + (key == Nav.Up ? -1 : 1);
+                if (to < 0 || to >= _rows.Count) return;
+                _at = (to, _at.At * _rows[to].Count / _rows[_at.Row].Count);
+                break;
+            case Nav.Left or Nav.Right:
+                var at = _at.At + (key == Nav.Left ? -1 : 1);
+                if (at < 0 || at >= _rows[_at.Row].Count) return;
+                _at.At = at;
+                break;
+            default: return;
+        }
+        Sounds.Play(Cue.Move);
+        Paint();
+    }
+
+    private void To(Spot spot)
+    {
+        var row = _rows.FindIndex(r => r.Contains(spot));
+        if (row < 0 || (row, _rows[row].IndexOf(spot)) is var at && at == _at) return;
+        _at = at;
+        Paint();
+    }
+
+    private void Paint()
+    {
+        var on = _rows[_at.Row][_at.At];
+        foreach (var s in _rows.SelectMany(r => r)) s.Ring.Background = s == on ? Lit : Brushes.Transparent;
+        if (Reaction.All.Contains(on.Id) && _halo.On != Rect.Empty) Hop(on.Ring.Child, 0.85, 220);
+        Show();
+    }
+    private static readonly Brush Lit = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+
+    /// <summary>The frame goes to what has the focus once that has its place.</summary>
+    private void Show()
+    {
+        var ring = _rows[_at.Row][_at.At].Ring;
+        if (!ring.IsArrangeValid || ring.ActualHeight <= 0 || !ring.IsDescendantOf(_body)) return;
+        var at = new Vector();
+        for (Visual? v = ring; v is not null && v != _body; v = VisualTreeHelper.GetParent(v) as Visual) at += VisualTreeHelper.GetOffset(v);
+        _halo.To(new(new Point(at.X, at.Y), ring.RenderSize), ring.CornerRadius.TopLeft);
+    }
+
+    // ---- Where it is ----
+
+    public void Reposition()
+    {
+        if (!IsOpen) return;
+        const double high = 760;
+        var (s, view) = (_window.UiScale, _window.Frame);
+        double x, bottom;
+        if (_beside) (x, bottom) = (1920 - Wide - 90, 800);
+        else
+        {
+            // Above one's own head, or beside it where there is no room above.
+            (x, bottom) = (Math.Clamp(_head.X - 50, 14, 1920 - Wide - 14), _head.Y - 45);
+            if (bottom < 640) (x, bottom) = (_head.X > 960 ? _head.X - Wide - 70 : _head.X + 70, Math.Max(640, _head.Y + 200));
+        }
+        var above = !_beside && bottom == _head.Y - 45;
+        _tail.Visibility = above ? Visibility.Visible : Visibility.Collapsed;
+        _tail.Margin = new Thickness(Math.Clamp(_head.X - x - Tail, 24, Wide - 60), -2, 0, 0);
+        _overlay.ShowAt(_window.PointAt(view.Left + (x - Room) * s, view.Bottom - (1080 - bottom + high + Room) * s), (Wide + 2 * Room) * s, (high + 2 * Room) * s, s);
+        _overlay.Raise();
+    }
+
+    public event Action? Closed;
+    public void Close()
+    {
+        if (!IsOpen) return;
+        IsOpen = false;
+        Volatile.Write(ref _closed, Environment.TickCount64);
+        Volatile.Write(ref _takes, false);
+        _leave.Stop();
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) _grow.BeginAnimation(p, new DoubleAnimation(0.85, TimeSpan.FromMilliseconds(130)));
+        _overlay.Vanish(130);
+        _window.PartyLog("reactions closed");
+        Closed?.Invoke();
+    }
+
+    internal string Describe() => $"quick={IsOpen}{(IsOpen ? $" on={_rows[_at.Row][_at.At].Id} typed={_text} last={_last.Children.Count}" : "")}";
+}

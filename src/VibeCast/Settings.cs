@@ -47,36 +47,6 @@ public sealed class Settings
     public bool StreamingHdr { get; set; }
     /// <summary>Switch Windows to Atmos while Netflix is open. See <see cref="SpatialSound"/>.</summary>
     public bool StreamingAtmos { get; set; } = true;
-    /// <summary>Large pictures and previews for YouTube, in place of its own pages.</summary>
-    public bool SimpleYouTube { get; set; } = true;
-    /// <summary>The same for the other services that have such a screen.</summary>
-    public bool SimpleTwitch { get; set; } = true;
-    public bool SimpleCrunchyroll { get; set; } = true;
-    public bool SimpleNetflix { get; set; } = true;
-    public bool SimpleDisney { get; set; } = true;
-    public bool SimpleHulu { get; set; } = true;
-    public bool SimpleMax { get; set; } = true;
-    public bool SimplePrime { get; set; } = true;
-    public bool SimpleAppleTv { get; set; } = true;
-
-    /// <summary>How often each service has said that its TV layout is off. A few times are enough.</summary>
-    public Dictionary<string, int> LayoutHints { get; set; } = [];
-
-    public bool IsSimple(string app) => app switch { "youtube" => SimpleYouTube, "twitch" => SimpleTwitch, "crunchyroll" => SimpleCrunchyroll, "netflix" => SimpleNetflix,
-        "disney" => SimpleDisney, "hulu" => SimpleHulu, "max" => SimpleMax, "prime" => SimplePrime, "appletv" => SimpleAppleTv, _ => false };
-    public void SetSimple(string app, bool on)
-    {
-        LayoutHints.Remove(app);
-        if (app == "youtube") SimpleYouTube = on;
-        else if (app == "twitch") SimpleTwitch = on;
-        else if (app == "crunchyroll") SimpleCrunchyroll = on;
-        else if (app == "netflix") SimpleNetflix = on;
-        else if (app == "disney") SimpleDisney = on;
-        else if (app == "hulu") SimpleHulu = on;
-        else if (app == "max") SimpleMax = on;
-        else if (app == "prime") SimplePrime = on;
-        else if (app == "appletv") SimpleAppleTv = on;
-    }
     /// <summary>Play a little of the highlighted Plex title, without sound.</summary>
     public bool Previews { get; set; } = true;
     public bool MatchRefreshRate { get; set; }
