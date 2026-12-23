@@ -12,6 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="VibeCast" />
+    <InternalsVisibleTo Include="AvatarShots" />
+    <EmbeddedResource Include="avatar.hlsl" LogicalName="avatar.hlsl" />
     <ProjectReference Include="..\VibeCast.Core\VibeCast.Core.csproj" />
   </ItemGroup>
 </Project>
