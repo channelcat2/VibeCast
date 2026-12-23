@@ -14,24 +14,23 @@ namespace VibeCast;
 internal sealed unsafe class PartyStage : IDisposable
 {
     /// <summary>On a page of 1920 by 1080: the whole of it, from the lower left corner.</summary>
-    public const double Wide = 660, High = 320;
-    private const double Each = 160, Tall = 190, Step = 136, Behind = 98, Aside = 14, Below = 12;
-    /// <summary>How far they go up to make room for the buttons of a film.</summary>
+    public const double Wide = 700, High = 130;
+    // One low row in the corner: lower than the black below a wide film, and beside the subtitles.
+    private const double Each = 100, Tall = 118, Step = 82, Aside = 14, Below = 12;
+    /// <summary>What somebody writes goes this far up while the buttons of a film are there.</summary>
     private const double Room = 330;
     private const float Turn = -0.36f;
     private const int Calm = 30, Lively = 60; // Pictures each second.
 
-    /// <summary>They sit above the buttons. They go down where they are and come up again there.</summary>
+    /// <summary>The buttons of a film are there, so they go down out of the way until those are gone.</summary>
     public bool Lifted { get; set; }
-    private bool _lifted;
-    private int _x, _y;
     private double Raised => Lifted ? Room : 0;
 
     private sealed class Actor
     {
         public required Person Who;
         public required Avatar Is;
-        public int Row, Column;
+        public int Column;
         public double X, Up, Speed; // Up is 1 when it sits in its place, and 0 below the edge.
         public bool Leaves, Placed;
     }
@@ -56,17 +55,16 @@ internal sealed unsafe class PartyStage : IDisposable
 
     // ---- Who sits there ----
 
-    private static int Across(int people) => people <= 6 ? 3 : 4;
-    private static double Left(int row, int column) => Aside + column * Step + (row % 2 == 1 ? Step / 2 : 0);
+    private static double Left(int column) => Aside + column * Step;
 
     /// <summary>The middle of somebody's head, from the lower left corner of a page of 1920 by 1080: to the right, and up.</summary>
     public Point? HeadOf(string id)
     {
-        lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves) is { } a ? new(Left(a.Row, a.Column) + Each / 2, a.Row * Behind - Below + Tall * 0.62 + Raised) : null;
+        lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves) is { } a ? new(Left(a.Column) + Each / 2, Tall * 0.62 - Below + Raised) : null;
     }
 
     /// <summary>Where the highest of them ends.</summary>
-    public double Top { get { lock (_lock) return Raised + Tall - Below + Behind * _actors.Where(a => !a.Leaves).Select(a => a.Row).DefaultIfEmpty(0).Max(); } }
+    public double Top => Raised + Tall - Below;
 
     /// <summary>These are in the party now. Whoever is new comes up from below, and whoever left goes down again.</summary>
     public void Seat(IReadOnlyList<Person> people, Func<string, AvatarAct> act)
@@ -74,7 +72,6 @@ internal sealed unsafe class PartyStage : IDisposable
         lock (_lock)
         {
             foreach (var a in _actors) if (people.All(p => p.Id != a.Who.Id)) a.Leaves = true;
-            var across = Across(people.Count);
             for (var i = 0; i < people.Count; i++)
             {
                 var p = people[i];
@@ -86,8 +83,8 @@ internal sealed unsafe class PartyStage : IDisposable
                     if (before is not null) _actors.Remove(before);
                     _actors.Add(a = new() { Who = p, Is = new(id, p.Colour) { Screen = new(0.75f, 0.5f) }, Up = before?.Up ?? 0 });
                 }
-                (a.Who, a.Leaves, a.Row, a.Column, a.Is.Act) = (p, false, i / across, i % across, act(p.Id));
-                if (!a.Placed) (a.X, a.Placed) = (Left(a.Row, a.Column), true);
+                (a.Who, a.Leaves, a.Column, a.Is.Act) = (p, false, i, act(p.Id));
+                if (!a.Placed) (a.X, a.Placed) = (Left(a.Column), true);
             }
         }
     }
@@ -107,10 +104,8 @@ internal sealed unsafe class PartyStage : IDisposable
         if (Broken) return;
         var (w, h) = ((int)Math.Round(Wide * scale), (int)Math.Round(High * scale));
         if (_window != 0 && (_width, _height, _hz) != (w, h, hz)) Close();
-        (_x, _y) = (x, y);
         if (_window == 0)
         {
-            _lifted = Lifted;
             (_width, _height, _scale, _hz) = (w, h, scale, hz);
             // Clicks go through it, it never takes the keyboard, and it has no picture of its own for Windows to keep.
             _window = CreateWindowExW(0x08000000 | 0x80 | 0x20 | 0x80000 | 0x200000, "Static", null, 0x80000000, x, y, w, h, owner, 0, 0, 0);
@@ -124,7 +119,7 @@ internal sealed unsafe class PartyStage : IDisposable
         // Right above the film, and below everything that belongs to it.
         var over = GetWindow(owner, 3);
         while (over == _window && over != 0) over = GetWindow(over, 3);
-        SetWindowPos(_window, over, x, y - (_lifted ? (int)(Room * scale) : 0), w, h, 0x10 | 0x40);
+        SetWindowPos(_window, over, x, y, w, h, 0x10 | 0x40);
     }
 
     public void Close()
@@ -140,12 +135,12 @@ internal sealed unsafe class PartyStage : IDisposable
     public void Dispose() => Close();
 
     /// <summary>What is on it, for a check.</summary>
-    internal (byte[] Bytes, int Width, int Height, int Up)? Photo()
+    internal (byte[] Bytes, int Width, int Height)? Photo()
     {
         if (!IsOpen) return null;
         (_photo, _photograph) = (null, true);
         for (var i = 0; i < 50 && _photo is null; i++) Thread.Sleep(10);
-        return _photo is { } p ? (p, _width, _height, _lifted ? (int)(Room * _scale) : 0) : null;
+        return _photo is { } p ? (p, _width, _height) : null;
     }
 
     // ---- Its thread ----
@@ -195,8 +190,8 @@ internal sealed unsafe class PartyStage : IDisposable
                     lively = Move(gone);
                     any = _actors.Count > 0;
                     shots.Clear();
-                    foreach (var a in _actors.OrderByDescending(a => a.Row))
-                        shots.Add(new(a.Is, (int)Math.Round(a.X * _scale), (int)Math.Round((High - Tall + Below - a.Row * Behind + (1 - a.Up) * (Tall + a.Row * Behind)) * _scale), (int)(Each * _scale), (int)(Tall * _scale), AvatarFrame.Whole, Turn, 0.8f, a.Row));
+                    foreach (var a in _actors)
+                        shots.Add(new(a.Is, (int)Math.Round(a.X * _scale), (int)Math.Round((High - Tall + Below + (1 - a.Up) * Tall) * _scale), (int)(Each * _scale), (int)(Tall * _scale), AvatarFrame.Whole, Turn, 0.45f));
                     if (!painter.Draw(shots, _width, _height, now / (double)Stopwatch.Frequency))
                         foreach (var a in _actors) if (!AvatarPainter.Made(a.Is)) a.Up = a.Speed = 0; // It comes up when it is made.
                 }
@@ -233,22 +228,16 @@ internal sealed unsafe class PartyStage : IDisposable
     private bool Move(double gone)
     {
         var lively = false;
-        if (_lifted != Lifted && _actors.All(a => a.Up < 0.02))
-        {
-            _lifted = Lifted;
-            SetWindowPos(_window, 0, _x, _y - (_lifted ? (int)(Room * _scale) : 0), 0, 0, 0x1 | 0x4 | 0x10 | 0x4000); // Not waited for: it belongs to another thread.
-            foreach (var a in _actors) (a.Up, a.Speed) = (-0.05, 0);
-        }
         for (var i = _actors.Count - 1; i >= 0; i--)
         {
             var a = _actors[i];
             for (var left = gone; left > 0; left -= 0.008)
             {
                 var dt = Math.Min(left, 0.008);
-                a.Speed += (((a.Leaves || _lifted != Lifted ? -0.1 : 1) - a.Up) * 130 - a.Speed * 17) * dt;
+                a.Speed += (((a.Leaves || Lifted ? -0.1 : 1) - a.Up) * 130 - a.Speed * 17) * dt;
                 a.Up += a.Speed * dt;
             }
-            var to = Left(a.Row, a.Column);
+            var to = Left(a.Column);
             a.X = to + (a.X - to) * Math.Exp(-9 * gone);
             lively |= a.Leaves || Math.Abs(a.Speed) > 0.01 || Math.Abs(a.X - to) > 0.5 || a.Is.Moved;
             if (a.Leaves && a.Up < 0) _actors.RemoveAt(i);

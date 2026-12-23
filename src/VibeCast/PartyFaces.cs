@@ -110,13 +110,15 @@ public sealed class PartyFaces
             else (seat.X, seat.Y, y) = (8, y, y - Step);
             Canvas.SetLeft(seat.Icon, seat.X);
             Canvas.SetTop(seat.Icon, seat.Y);
-            if (seat.Bubble is { } b) if (seat.Staged) b.Margin = Beside(seat); else Canvas.SetBottom(b, High - seat.Y - Face);
+            if (seat.Bubble is { } b) if (seat.Staged) b.Margin = Beside(seat); else Canvas.SetBottom(b, Under(seat));
         }
         if (stage) Canvas.SetBottom(_said, _stage!.Top + 4);
         _seats.Sort((a, b) => b.Y.CompareTo(a.Y));
     }
 
     private static bool Same(Person a, Person b) => (a.Name, a.Face, a.Colour, a.Avatar) == (b.Name, b.Face, b.Colour, b.Avatar);
+    /// <summary>Above the face on a page that shows it, where others can be beside it.</summary>
+    private static double Under(Seat s) => High - s.Y - (s.Placed ? -14 : Face);
     private static Thickness Beside(Seat s) => new(Math.Max(0, s.X - 6), 6, 0, 0);
 
     private IReadOnlyDictionary<string, Point>? _places;
@@ -143,8 +145,8 @@ public sealed class PartyFaces
         if (!IsOpen || _seats.Find(s => s.Who.Id == from) is not { } seat || _flying.Children.Count >= MostFlying) return;
         _stage?.Tell(from, a => a.Feel(what));
         Spring(seat.Hop, 1.25, 1, 420);
-        const double size = 76;
-        var (over, up) = (90 + _random.NextDouble() * 260, Math.Min(seat.Y - 10, 230 + _random.NextDouble() * 170));
+        const double size = 52;
+        var (over, up) = (30 + _random.NextDouble() * 110, Math.Min(seat.Y - 10, 120 + _random.NextDouble() * 90));
         Launch(_flying, what, size, new(seat.X + Face / 2, seat.Y + Face / 2), new(_right ? -over : over, -Math.Max(40, up)), _random, Rate);
         Cover();
     }
@@ -176,7 +178,7 @@ public sealed class PartyFaces
     {
         if (!IsOpen || _seats.Find(s => s.Who.Id == from) is not { } seat) return false;
         Drop(seat);
-        var words = Emoji.Words(text, 23, maxWidth: 420);
+        var words = Emoji.Words(text, 20, maxWidth: 340);
         (words.MaxHeight, words.TextTrimming) = (96, TextTrimming.CharacterEllipsis);
         var pop = new ScaleTransform(0.4, 0.4);
         var bubble = seat.Bubble = new Border
@@ -192,9 +194,11 @@ public sealed class PartyFaces
         }
         else
         {
-            if (_right) Canvas.SetRight(bubble, Wide - seat.X + 12);
+            if (seat.Placed && _right) Canvas.SetRight(bubble, Wide - seat.X - Face);
+            else if (seat.Placed) Canvas.SetLeft(bubble, seat.X);
+            else if (_right) Canvas.SetRight(bubble, Wide - seat.X + 12);
             else Canvas.SetLeft(bubble, seat.X + Face + 12);
-            Canvas.SetBottom(bubble, High - seat.Y - Face);
+            Canvas.SetBottom(bubble, Under(seat));
             _faces.Children.Add(bubble); // Over an older one of somebody below.
         }
         Spring(pop, 0.4, 1, 320);

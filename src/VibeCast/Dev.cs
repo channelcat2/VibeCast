@@ -634,7 +634,7 @@ internal static class Dev
                 dc.DrawImage(Capture(win), new Rect(win.Left - w.Left, win.Top - w.Top, win.ActualWidth, win.ActualHeight));
                 // Not one of WPF's either, and right above the main window.
                 if (win == w && w.Together.Faces.Stage?.Photo() is { } p)
-                    dc.DrawImage(BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Pbgra32, null, p.Bytes, p.Width * 4), new Rect(0, w.ActualHeight - p.Height / dpi - p.Up / dpi, p.Width / dpi, p.Height / dpi));
+                    dc.DrawImage(BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Pbgra32, null, p.Bytes, p.Width * 4), new Rect(0, w.ActualHeight - p.Height / dpi, p.Width / dpi, p.Height / dpi));
             }
         var bmp = new RenderTargetBitmap((int)(w.ActualWidth * dpi), (int)(w.ActualHeight * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
         bmp.Render(dv);
