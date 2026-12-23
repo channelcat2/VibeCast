@@ -20,7 +20,7 @@ internal sealed class PartyTouch(MainWindow window, Together together)
     private nint _window;
     private List<(string Id, Rect At)> _all = [];
     private (Point At, double Scale) _page;
-    private string? _over;
+    private string? _over, _down;
 
     /// <summary>Whom the mouse is on.</summary>
     internal string? Over => _over;
@@ -110,10 +110,12 @@ internal sealed class PartyTouch(MainWindow window, Together together)
 #endif
                 me.On(null);
                 return 0;
+            case 0x201:
+            case 0x204: me._down = me.At(l); return 0;
             case 0x202: // The left button, and then the right one.
             case 0x205:
                 Pointer.Show();
-                if (me.At(l) is { } id) me.window.Dispatcher.BeginInvoke(() => me.Press(id));
+                if (me.At(l) is { } id && id == me._down) me.window.Dispatcher.BeginInvoke(() => me.Press(id));
                 return 0;
         }
         return DefWindowProcW(hwnd, message, w, l);

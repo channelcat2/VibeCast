@@ -100,6 +100,7 @@ public sealed class PartyPanel
         Volatile.Write(ref _takes, true);
         Keyboard.Focus(_window); // Not a browser under it.
         _gone = new();
+        (_deaf, _down) = (Environment.TickCount64 + DeafMs, null);
         (_at, _moved, _rows, _sat, _had) = ((0, 0), 0, [], null, _together.Party is not null);
         _slide.BeginAnimation(TranslateTransform.YProperty, null);
         _slide.Y = 0;
@@ -116,6 +117,18 @@ public sealed class PartyPanel
         Arrive();
         _together.Note.Reposition(); // One that is still up makes room.
         _tick.Start();
+    }
+
+    private const int DeafMs = 500;
+    /// <summary>Until then a press is still the one that opened this, or its echo, and is meant for nothing in here.</summary>
+    private long _deaf;
+    /// <summary>What the button of the mouse went down on. It may have been pressed before this opened.</summary>
+    private string? _down;
+    private bool Heeds()
+    {
+        if (Environment.TickCount64 >= _deaf) return true;
+        _window.PartyLog("a press came too soon after the popup opened, and did nothing");
+        return false;
     }
 
     private double _high;
@@ -154,7 +167,9 @@ public sealed class PartyPanel
         if (row < 0) row = _rows.FindIndex(r => r[0].Id == "now");
         var at = 0;
         if (_together.Unread > 0 && _rows.FindIndex(r => r.Any(s => s.Id == "do/Messages")) is >= 0 and var news && (row < 0 || _rows[row][0].Id == "now")) (row, at) = (news, _rows[news].FindIndex(s => s.Id == "do/Messages"));
-        if (row < 0 && (row = _rows.FindIndex(r => r.Any(s => s.Id.StartsWith("ask/")))) >= 0) at = _rows[row].FindIndex(s => s.Id.StartsWith("ask/")); // Alone, somebody to invite.
+        // Alone, somebody to invite. Never oneself, for one press too many would open one's profiles.
+        foreach (var other in new[] { "ask/", "do/Messages", "invite", "emoji/", "do/", "who/" })
+            if (row < 0 && (row = _rows.FindIndex(r => r.Any(s => s.Id.StartsWith(other)))) >= 0) at = _rows[row].FindIndex(s => s.Id.StartsWith(other));
         _at = (Math.Max(0, row), at);
         Paint();
     }
@@ -220,6 +235,7 @@ public sealed class PartyPanel
         static string Same(string? id) => id is null ? "" : id.StartsWith("ask/") ? "who/" + id[4..] : id;
         var row = _rows.FindIndex(r => r.Any(s => Same(s.Id) == Same(focused)));
         if (row >= 0) _at = (row, _rows[row].FindIndex(s => Same(s.Id) == Same(focused)));
+        else if (focused is not null) { First(); _deaf = Environment.TickCount64 + DeafMs; } // What it was on is gone, and whoever was about to press it meant nothing else.
         _at.Row = Math.Clamp(_at.Row, 0, Math.Max(0, _rows.Count - 1));
         if (_rows.Count > 0) _at.At = Math.Clamp(_at.At, 0, _rows[_at.Row].Count - 1);
         Paint();
@@ -245,7 +261,17 @@ public sealed class PartyPanel
             _mouse = at;
             if (moved && !Pointer.Hidden && Focused != spot) To(spot, false);
         };
-        ring.MouseLeftButtonUp += (_, e) => { e.Handled = true; To(spot, false); Sounds.Play(Cue.Select); Press(spot); };
+        ring.MouseLeftButtonDown += (_, _) => _down = id;
+        ring.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            var here = _down == id;
+            _down = null;
+            if (!here || !Heeds()) return;
+            To(spot, false);
+            Sounds.Play(Cue.Select);
+            Press(spot);
+        };
         return spot;
     }
 
@@ -570,7 +596,7 @@ public sealed class PartyPanel
         switch (key)
         {
             case Nav.Back or Nav.Menu: Close(); return;
-            case Nav.Select: if (Focused is { } on) Press(on); return;
+            case Nav.Select: if (Heeds() && Focused is { } on) Press(on); return;
             case Nav.PlayPause or Nav.Play or Nav.Pause when _together.MayPause: _together.TogglePause(); return;
             case Nav.Up or Nav.Down:
                 var to = _at.Row + (key == Nav.Up ? -1 : 1);
