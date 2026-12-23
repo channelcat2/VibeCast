@@ -7,7 +7,7 @@ namespace VibeCast;
 /// Watching together with others on the VibeCast server: the party somebody is in, what it has on, its queue, and messages. While a party
 /// has something on, this opens it here, with the sign-in of whoever sits here, and keeps it in step with the others.
 /// </summary>
-public sealed class Together
+public sealed partial class Together
 {
     private const int LookMs = 600, PingMs = 10_000;
 
@@ -47,6 +47,7 @@ public sealed class Together
         link.Changed += OnChanged;
         link.Heard += OnHeard;
         _tick.Tick += async (_, _) => await Look();
+        StartFollow();
     }
 
     internal NoteView Note => _note;
@@ -85,7 +86,7 @@ public sealed class Together
     private void OnChanged()
     {
         var (old, now) = (_before, There ? _link.State : null);
-        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Wheel.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
+        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Wheel.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
         TakeHeres(now.Party);
         if (now.Party is null) _unread.Remove("");
@@ -127,6 +128,8 @@ public sealed class Together
         if (game is not null) ReportGame();
         if (!busy) { _watch.Step(null, Me, default, 0); Corner.Close(); }
         else _ = Look();
+        _see.IsEnabled = now.Party is { Members.Count: > 1 };
+        _ = See();
         Talk.Refresh();
         Corner.Refresh();
         Changed?.Invoke();
@@ -330,7 +333,7 @@ public sealed class Together
                     _wanted = false;
                     _failed = null;
                     Mirror(); // Opening it can take a while.
-                    await Open(now.Item, step.At);
+                    await Opens(() => Open(now.Item, step.At));
                     break;
                 case PartyMove.Pause or PartyMove.Play:
                     if (!Host && !party.Open && here.Player.Paused != now.Paused && now == _steady && Environment.TickCount64 - _toldHost > 30_000)
@@ -457,8 +460,12 @@ public sealed class Together
             Tell(null, $"Can't join {game.Title}", _window.Plugins.Installed.Any(m => m.Id == game.App) ? "The Retro games plugin is outdated or turned off. See Settings > Plugins." : "This requires the Retro games plugin. Add it in Settings > Plugins. You don't need the game itself.");
             return;
         }
-        if (_window.PluginTakes(app, game) is { } front) _page = front;
-        else _window.OpenPlugin(app with { Open = () => _page = join(game) });
+        _ = Opens(() =>
+        {
+            if (_window.PluginTakes(app, game) is { } front) _page = front;
+            else _window.OpenPlugin(app with { Open = () => _page = join(game) });
+            return Task.CompletedTask;
+        });
     }
 
     private void Put(bool paused, long at)
@@ -623,6 +630,7 @@ public sealed class Together
     internal IEnumerable<MenuItem> Rules()
     {
         if (Party is not { } party) yield break;
+        foreach (var item in FollowItems()) yield return item;
         var set = _window.Settings;
         void Set(bool come, bool stay) { (set.PartyFaces, set.PartyStays) = (come, stay); set.Save(); if (come) ShowFaces(); else Gone(); }
         yield return new("Show people on screen", () => { })
@@ -718,6 +726,8 @@ public sealed class Together
             yield return new("Add to queue", MenuIcons.Plus, async () => { if (Of(await Whole(title)) is { } it) Add(it); });
         }
         else if (Of(_chosen) is { } chosen && party.Queue.All(i => i.Key != chosen.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(chosen));
+        if (CanLock && others.Count > 0) yield return new(Locked ? "Unlock" : "Lock to host", LockIcon, () => Lock(!Locked));
+        else if (CanFollow) yield return new(Following ? "Stop following" : "Follow host", FollowIcon, () => Follow(!Following));
         if (CanReact) yield return new("React", MenuIcons.Heart, () => { Panel.Close(); _window.React(); });
         yield return new("Messages", MenuIcons.Mail, () => { Panel.Close(); Write(null); }, Count: _unread.GetValueOrDefault(""));
         yield return new("Invite", MenuIcons.Plus, () => _window.ShowMenu(null, Asked, "Invite"), party.Members.Count == 1 && on is null);
@@ -857,11 +867,11 @@ public sealed class Together
         if (Party is not null) yield return Queue(item);
     }
 
-    internal void Reposition() { _note.Reposition(); Talk.Reposition(); Faces.Reposition(); _across.Reposition(); Wheel.Reposition(); Corner.Reposition(); Tab.Reposition(); Card.Reposition(); Panel.Reposition(); }
-    internal void Close() { _tick.Stop(); _note.Close(); Talk.Close(); Gone(); Wheel.Close(); Corner.Close(); _gameTick.Stop(); Tab.On = false; Card.Close(); Panel.Close(); }
+    internal void Reposition() { _note.Reposition(); Talk.Reposition(); Faces.Reposition(); _across.Reposition(); Wheel.Reposition(); Corner.Reposition(); Tab.Reposition(); Card.Reposition(); Panel.Reposition(); Bar.Reposition(); }
+    internal void Close() { _tick.Stop(); _note.Close(); Talk.Close(); Gone(); Wheel.Close(); Corner.Close(); _gameTick.Stop(); Tab.On = false; Card.Close(); Panel.Close(); _see.Stop(); Bar.Close(); }
 
 #if DEBUG
     internal string Describe() => $"together there={There} party={(Party is { } p ? $"{p.Members.Count} host={Name(p.Host)} queue={p.Queue.Count} now={p.Now?.Item.Title} paused={p.Now?.Paused}" : "none")} calls={Calls.Count} with={With} aside={_watch.Aside} "
-        + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} talk={Talk.IsOpen} note={_note.Said} wheel={Wheel.IsOpen} {Faces.Describe()} {_across.Describe()} {Page?.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} {Panel.Describe()} {Card.Describe()} {Tab.Describe()}";
+        + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} talk={Talk.IsOpen} note={_note.Said} wheel={Wheel.IsOpen} {Faces.Describe()} {_across.Describe()} {Page?.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} {Panel.Describe()} {Card.Describe()} {Tab.Describe()} {FollowState}";
 #endif
 }
