@@ -26,9 +26,12 @@ if (Test-Path "$dir\tests") {
 }
 dotnet build "$dir\src" -c Release --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw 'The build failed. Nothing was published.' }
-$bin = Get-ChildItem "$dir\src\bin\Release" -Directory | Where-Object { Test-Path "$($_.FullName)\$($m.assembly)" } | Select-Object -First 1
+$bin = Get-ChildItem "$dir\src\bin\Release" -Directory | Where-Object { Test-Path "$($_.FullName)\$($m.assembly)" } | Sort-Object { (Get-Item "$($_.FullName)\$($m.assembly)").LastWriteTime } | Select-Object -Last 1
 if (-not $bin) { throw "$($m.assembly) was not built." }
 if (-not (Test-Path "$($bin.FullName)\plugin.json")) { throw 'plugin.json is not copied beside the built files.' }
+# A folder of an older target framework can still be there, with an old build in it.
+$built = ([IO.File]::ReadAllText("$($bin.FullName)\plugin.json") | ConvertFrom-Json).version
+if ($built -ne $version) { throw "$($bin.Name) holds version $built, not $version. Delete src\bin\Release and try again." }
 
 # One zip with the files at its top, and the licence.
 New-Item -ItemType Directory -Force "$dir\build" | Out-Null
