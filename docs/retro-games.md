@@ -101,6 +101,8 @@ While something takes a moment, such as reading a large folder for the first tim
 
 Not every game has a scan of its manual or of all sides of its box. A missing side is made from what is known about the game, and a missing manual is said. To add one of your own, put it beside the game as a PDF file with the same name.
 
+In the game room the boxes are built like the real ones. A Genesis game comes in a black plastic case that opens like a book, with the paper a little inside its edge and under clear film. A Super Nintendo game comes in cardboard that opens at the end, and a PlayStation disc in a jewel case with a clear lid. The light runs over them as you turn them.
+
 The sides of the boxes come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) and the manuals from the [Internet Archive](https://archive.org). A manual is fetched when you open it, so the first look takes some seconds, for the large PlayStation 2 manuals up to about 20, and is then kept. As soon as a manual is open, all its pages load ahead. A [VibeCast server](server.md#boxes-labels-and-manuals) keeps the manuals and boxes of its games for every PC. The setting for boxes and pictures turns this off too.
 
 ### The game room
