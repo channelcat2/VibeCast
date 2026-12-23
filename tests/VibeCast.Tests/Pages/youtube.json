@@ -1,0 +1,5 @@
+[
+  { "url": "/youtubei/v1/search", "answer": { "contents": [
+    { "videoRenderer": { "videoId": "sample00003", "title": { "simpleText": "Sample Three" }, "lengthText": { "simpleText": "1:00" } } },
+    { "videoRenderer": { "videoId": "sample00004", "title": { "simpleText": "Sample Four" }, "lengthText": { "simpleText": "2:00" } } } ] } }
+]

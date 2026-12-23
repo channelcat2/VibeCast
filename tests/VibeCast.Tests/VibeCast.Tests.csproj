@@ -8,6 +8,7 @@
     <Compile Include="..\..\src\VibeCast.RemoteHelper\Keep.cs" LinkBase="RemoteHelper" />
     <Compile Include="..\..\src\VibeCast.Sdk\Filters.cs" LinkBase="Sdk" />
     <PackageReference Include="Acornima" Version="1.9.5" />
+    <None Include="Pages\*" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />

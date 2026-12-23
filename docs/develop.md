@@ -38,7 +38,7 @@ The pages are Markdown files in `docs`. GitHub turns them into this site wheneve
 - `src/VibeCast.RemoteHelper`: the optional service that reads the button presses Windows drops. `Trace` listens to the Bluetooth driver, `Packets` picks out the remote, `Server` talks to VibeCast, `Launch` starts it when Home is pressed, `Wake` lets the remote wake the PC, `Keep` is what it remembers, and `Setup` installs and removes it.
 - `src/VibeCast.Updating`: the progress screen during an update, a small program of its own, because VibeCast is being replaced meanwhile. `Curtain.cs` opens and closes it.
 - `src/VibeCast.Sdk`: what plugins are made against, and the parts of the interface they share with VibeCast. `PluginManager` adds and starts them, and `FilmFilter` draws their filters on films.
-- `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server.
+- `tests/VibeCast.Tests`: tests, with `FakePlex`, a stand-in Plex server. `TvLayoutTests` opens the TV layout of every streaming app in Microsoft Edge without a window, on the invented pages in `Pages`. A new app needs a page there.
 - `tools/DemoServer`: runs that stand-in so the app can be tried without Plex. Make its artwork and film with `tools/make_demo_media.py`.
 - `tools/make_icon.py`: draws the app's icon.
 

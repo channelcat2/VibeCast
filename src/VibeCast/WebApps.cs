@@ -38,7 +38,7 @@ public sealed class WebHost : Grid
 {
     /// <summary>Pages are laid out for a screen this high, so text is readable from a sofa.</summary>
     private const double PageHeight = 900;
-    private static readonly string Script = Read("remote.js"), YouTube = $"(() => {{\n{Read("common.js")}\n{Read("youtube.js")}\n{Read("watch.js")}\n}})();", Preview = Read("preview.html"), SubtitleScript = Read("subtitles.js");
+    private static readonly string Script = Read("remote.js"), Preview = Read("preview.html"), SubtitleScript = Read("subtitles.js");
     /// <summary>Where the page around the preview player lives. It is served from memory, under a name that nobody can register.</summary>
     private const string PreviewSite = "https://vibecast-preview.example/";
 
@@ -468,7 +468,7 @@ public sealed class WebHost : Grid
 
     private async Task AddScreen(CoreWebView2 core, string id)
     {
-        var script = id == "youtube" ? YouTube : $"(() => {{\n{Read("common.js")}\n{Read("tv.js")}\n{Read("shelves.js")}\n{(id == "crunchyroll" ? Read("captions.js") : "")}\n{Read(id + ".js")}\n}})();";
+        var script = TvLayout.Script(id, Read);
         _screens[id] = await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.__vibecastSimple = {(_fullSites.Contains(id) ? "false" : "true")};\n{script}");
     }
 

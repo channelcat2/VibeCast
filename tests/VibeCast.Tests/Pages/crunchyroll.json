@@ -1,0 +1,10 @@
+[
+  { "url": "/auth/v1/token", "answer": { "access_token": "sample", "account_id": "sample", "profile_id": "sample", "expires_in": 300 } },
+  { "url": "/accounts/v1/me/multiprofile", "answer": { "profiles": [{ "profile_id": "sample", "profile_name": "Sample", "is_selected": true }] } },
+  { "url": "/accounts/v1/me/profile", "answer": { "profile_name": "Sample", "preferred_content_subtitle_language": "en-US" } },
+  { "url": "/discover/sample/history", "answer": { "data": [
+    { "playhead": 300, "panel": { "id": "E1", "type": "episode", "title": "Sample One", "episode_metadata": { "series_id": "S1", "series_title": "Sample", "season_number": 1, "episode": "1", "duration_ms": 1400000, "audio_locale": "ja-JP" } } },
+    { "playhead": 300, "panel": { "id": "E2", "type": "episode", "title": "Sample Two", "episode_metadata": { "series_id": "S2", "series_title": "Sample", "season_number": 1, "episode": "1", "duration_ms": 1400000, "audio_locale": "ja-JP" } } } ] } },
+  { "url": "/content/v2/", "answer": { "data": [
+    { "id": "S3", "type": "series", "title": "Sample Three", "series_metadata": { "season_count": 1 } }, { "id": "S4", "type": "series", "title": "Sample Four", "series_metadata": { "season_count": 2 } } ] } }
+]
