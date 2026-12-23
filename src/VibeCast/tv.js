@@ -528,7 +528,7 @@ function vibecastScreen(service) {
     const r = row(), s = big / (innerWidth - 2 * vibecastBeside());
     full ||= !r || r.banner;
     set(stage, 'transform', full ? 'none' : `translate(${left + r.offset + r.index * step}px, ${r.y + head}px) scale(${s}, ${high(big) / innerHeight})`);
-    vibecastMarks(marks, !full && r.cards[r.index]?.card, left + r.offset + r.index * step, r.y + head);
+    if (full || !r) vibecastMarks(marks); else vibecastMarks(marks, r.cards[r.index]?.card, left + r.offset + r.index * step, r.y + head);
     if (framed) return;
     set(stage, 'borderRadius', full ? '0px' : 16 / s + 'px');
     stage.style.setProperty('--ring', full ? '0px' : 4 / s + 'px');

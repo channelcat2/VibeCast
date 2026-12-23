@@ -33,7 +33,7 @@ const vibecastMarkLooks = (width, height) => `
 /** Puts the marks of a card where the preview is, or takes them away when there is no card. */
 function vibecastMarks(marks, card, x, y) {
   marks.replaceChildren(...card ? [...card.querySelectorAll('.seen, .length')].map(e => e.cloneNode(true)) : []);
-  marks.classList.toggle('live', !!card?.classList.contains('live'));
+  marks.classList.toggle('live', !!card && card.classList.contains('live'));
   if (card) marks.style.transform = `translate(${x}px, ${y}px)`;
 }
 const vibecastWideWatch = side => `
