@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.128
 - The server helps Retro games copy as fast as the connection allows while a film, an app or a game is on
 
 ## 0.1.127
