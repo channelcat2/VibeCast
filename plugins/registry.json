@@ -150,25 +150,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.65.0",
-          "api": 19,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.65.0/retro-1.65.0.zip",
-          "sha256": "ba58195d8da3c8f3fe742ed20368aaa4859af33adc93e555e143085153b14dad",
-          "size": 139258482,
+          "version": "1.66.0",
+          "api": 20,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.66.0/retro-1.66.0.zip",
+          "sha256": "2414ccfe3d2afc5f6582f0c08b70b49f9f7ef909e11f771f92757c1df224f843",
+          "size": 139264333,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "GTA San Andreas on PS2: the sky, edges and colors are right, and it runs much more smoothly.",
-            "PS2 games keep their fixes and exact sound after continuing from a save.",
-            "PS2 and GameCube games need less work for each picture, so they run more smoothly.",
-            "Gran Turismo 4: no more thin lines over the race.",
-            "Party in a game's menu now has everything about playing together."
+            "Party: everyone keeps their player number from game to game, also when someone leaves and comes back or the host changes",
+            "Party: the host can change their own player number too, under Game in the party popup"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.65.0/retro-1.65.0-update.zip",
-            "sha256": "eeb34605433183b9a1d161772e266f0c6a52a799aab19cde9a89bf4ee11551cd",
-            "size": 17520857,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.66.0/retro-1.66.0-update.zip",
+            "sha256": "bf12c4e13a3abf76f1de3f3ca6246d33fafdf542e028ef0f722f57b8aed7dd2e",
+            "size": 17526708,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -284,6 +281,23 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.65.0",
+          "api": 19,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.65.0/retro-1.65.0.zip",
+          "sha256": "ba58195d8da3c8f3fe742ed20368aaa4859af33adc93e555e143085153b14dad",
+          "size": 139258482,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "GTA San Andreas on PS2: the sky, edges and colors are right, and it runs much more smoothly.",
+            "PS2 games keep their fixes and exact sound after continuing from a save.",
+            "PS2 and GameCube games need less work for each picture, so they run more smoothly.",
+            "Gran Turismo 4: no more thin lines over the race.",
+            "Party in a game's menu now has everything about playing together."
+          ]
         },
         {
           "version": "1.64.0",
