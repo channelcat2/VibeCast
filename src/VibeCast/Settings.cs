@@ -108,6 +108,8 @@ public sealed class Settings
     public List<string> HiddenApps { get; set; } = [];
     public List<string> RowOrder { get; set; } = [];
     public List<string> HiddenRows { get; set; } = [];
+    /// <summary>The apps for games stand in a row of their own, under the others.</summary>
+    public bool GamesRow { get; set; } = true;
 
     /// <summary>The order each Plex library was put in, by its key. Only those that are not from A to Z any more.</summary>
     public Dictionary<string, string> LibrarySort { get; set; } = [];

@@ -6,6 +6,17 @@ namespace VibeCast.Core;
 /// </summary>
 public static class HomeOrder
 {
+    /// <summary>The apps that are for games, by their ids. A new plugin for games needs a line here.</summary>
+    private static readonly HashSet<string> Games = ["retro/retro", "steam/steam", "xbox/xbox"];
+    public static bool IsGames(string id) => Games.Contains(id);
+
+    /// <summary>The apps and, when games have a row of their own, those for games. That row is empty when there would be nothing above it.</summary>
+    public static (List<T> Apps, List<T> Games) Lines<T>(IReadOnlyList<T> items, Func<T, string> id, bool apart)
+    {
+        var games = items.Where(i => apart && IsGames(id(i))).ToList();
+        return games.Count == items.Count ? ([.. items], []) : ([.. items.Except(games)], games);
+    }
+
     /// <summary>The saved order with everything in it that it does not know yet: at the end, or else right after what it follows by default.</summary>
     /// <param name="ids">All there is now, in the order it has by default.</param>
     public static List<string> Complete(IEnumerable<string> ids, IReadOnlyList<string> saved, bool newAtEnd)

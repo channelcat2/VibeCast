@@ -48,7 +48,7 @@ internal sealed record AppLook(WebApp? App, string Name, string Tagline, Color D
 public sealed partial class Launcher : Grid
 {
     private const double CardWidth = 332, CardHeight = 220, CardGap = 30, PageWidth = Middle.Width, Side = 70, SplashMark = 160;
-    private const double HeroTop = 112, AppsTop = 300, RowsTop = 548, AloneDrop = 130;
+    private const double HeroTop = 112, AppsTop = 300, RowsTop = 548, AloneDrop = 130, LineStep = CardHeight + CardGap;
     private static readonly TimeSpan ChooseAgain = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(1);
     private static readonly IEasingFunction Out = new CubicEase { EasingMode = EasingMode.EaseOut },
@@ -68,14 +68,17 @@ public sealed partial class Launcher : Grid
     private readonly IShell _shell;
     private readonly Action<WebApp?> _open;
     private readonly Action<PluginApp> _openPlugin;
-    private readonly Canvas _apps = new() { Width = PageWidth - 2 * Side, Height = CardHeight, VerticalAlignment = VerticalAlignment.Top };
+    /// <summary>The apps, and under them those for games when they have a row of their own.</summary>
+    private readonly Line[] _lines = [new(0), new(1)];
+    /// <summary>What shows, line after line. The second line begins at <see cref="_split"/>.</summary>
     private readonly List<Card> _cards = [];
+    private int _split;
     private readonly Grid _stage = new() { RenderTransformOrigin = new Point(0.5, 0.5) }, _content = new(), _page = new(), _middle = new(), _top = new();
     private readonly Canvas _glow = new();
     private readonly List<(RadialGradientBrush Brush, byte Alpha)> _blobs = [];
     private readonly List<(TranslateTransform Move, DependencyProperty Property, double By, double Seconds)> _drift = [];
     private readonly System.Diagnostics.Stopwatch _drifted = new();
-    private readonly TranslateTransform _parallax = new(), _middleMove = new(0, AloneDrop), _heroMove = new(), _pageMove = new(), _appsMove = new();
+    private readonly TranslateTransform _parallax = new(), _middleMove = new(0, AloneDrop), _heroMove = new(), _pageMove = new();
     private readonly ScaleTransform _depth = new();
     private readonly Rectangle _heroShade = new() { Width = 1500, Height = 760, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
     private readonly Rectangle _sheetShade = new() { Fill = Ui.Background, Opacity = 0, IsHitTestVisible = false };
@@ -166,8 +169,6 @@ public sealed partial class Launcher : Grid
         (_title.TextWrapping, _title.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis); // Names of videos can be long.
         _hero = Ui.Stack(_title, _subtitle.Margin(2, 6, 0, 0)).Margin(Side, HeroTop, Side, 0);
         _hero.RenderTransform = _heroMove;
-        _apps.Margin = new Thickness(Side, AppsTop, Side, 0);
-        _apps.RenderTransform = _appsMove; // More apps than fit on one screen slide along with the highlight.
         foreach (var look in AppLook.All) AddCard(look, null);
         ArrangeCards(false);
         _middle.Width = PageWidth;
@@ -175,7 +176,8 @@ public sealed partial class Launcher : Grid
         _middle.RenderTransform = _middleMove;
         _heroFade.Children.Add(_hero);
         _middle.Children.Add(_heroFade);
-        _middle.Children.Add(_apps);
+        foreach (var l in _lines) _middle.Children.Add(l.Halos); // Under the cards of both lines, so that their light falls on none of them.
+        foreach (var l in _lines) _middle.Children.Add(l.Cards);
         _page.Children.Add(_middle);
         _page.Children.Add(_rowBox);
         _page.RenderTransform = _pageMove;
@@ -206,14 +208,12 @@ public sealed partial class Launcher : Grid
         {
             Id = plugin is null ? ((AppLook)look).App?.Id ?? "plex" : $"{_shell.Plugins.Running.FirstOrDefault(r => r.Apps.Contains(plugin))?.Manifest.Id}/{plugin.Id}",
         };
-        Panel.SetZIndex(card.Halo, -1); // Lies under every card, so that its light falls on none of them.
-        _apps.Children.Add(card.Halo);
         card.MouseMove += (_, _) => { if (_moved && !Moving && _cards.IndexOf(card) is var at && at >= 0 && (_area != Area.Apps || _index != at)) Focus(Area.Apps, at); };
-        card.MouseLeftButtonDown += (_, e) => _press = (card, e.GetPosition(_apps));
+        card.MouseLeftButtonDown += (_, e) => _press = (card, e.GetPosition(LineOf(card).Cards));
         card.MouseRightButtonUp += (_, e) => { e.Handled = true; OfferCard(card, e.GetPosition(Window.GetWindow(this) is MainWindow w ? w.Root : this)); };
         card.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (_cards.IndexOf(card) is var at and >= 0) { Focus(Area.Apps, at); Open(); } };
         _all.Add(card);
-        _apps.Children.Add(card);
+        _lines[0].Take(card);
         if (_tilePixels > 0) _ = card.Load(_tilePixels);
     }
 
@@ -234,7 +234,7 @@ public sealed partial class Launcher : Grid
         if (!_all.Where(c => c.Plugin is not null).Select(c => c.Plugin).SequenceEqual(plugins))
         {
             PutDown();
-            foreach (var c in _all.Where(c => c.Plugin is not null).ToList()) { _all.Remove(c); _cards.Remove(c); _apps.Children.Remove(c); _apps.Children.Remove(c.Halo); }
+            foreach (var c in _all.Where(c => c.Plugin is not null).ToList()) { _all.Remove(c); _cards.Remove(c); LineOf(c).Drop(c); }
             foreach (var p in plugins) AddCard(p.Look, p);
             ArrangeCards(false);
             foreach (var c in _cards.Where(c => c.Plugin is not null)) if (IsVisible) c.Rise(0);
@@ -486,7 +486,6 @@ public sealed partial class Launcher : Grid
             else Details.Open(_shell, item);
         };
         _board.MenuWanted += (_, at) => OfferRow(_board.TransformToAncestor(Window.GetWindow(this) is MainWindow w ? w.Root : this).Transform(at), true);
-        Canvas.SetTop(_board, RowsTop);
         _rowBox.Children.Add(_board);
         ShowRows(_board);
     }
@@ -565,13 +564,19 @@ public sealed partial class Launcher : Grid
     }
 
     /// <summary>The apps sit nearer the middle while there is nothing under them.</summary>
-    private void Settle() => Move(_middleMove, TranslateTransform.YProperty, _board is { IsEmpty: false } ? 0 : AloneDrop, 500);
+    private void Settle() => Move(_middleMove, TranslateTransform.YProperty, _board is { IsEmpty: false } ? 0 : AloneDrop - Lower / 2, 500);
+
+    private bool TwoLines => _split < _cards.Count;
+    /// <summary>How much further down everything under the apps is because of the line with games.</summary>
+    private double Lower => TwoLines ? LineStep : 0;
+    private double RowsAt => RowsTop + Lower;
 
     /// <summary>Lines the rows up with the apps. They run on to the edge of the page.</summary>
     private void PlaceRow()
     {
         if (_board is null) return;
         (_rowBox.Width, _board.Width, _board.Height) = (RowWidth, RowWidth, _board.FullHeight);
+        Canvas.SetTop(_board, RowsAt);
     }
 
     private double RowWidth => Middle.Beside(ActualWidth) > 0 ? PageWidth : ActualWidth;
@@ -600,19 +605,21 @@ public sealed partial class Launcher : Grid
     private void Paint(int direction)
     {
         var lit = _cards.FindIndex(c => c.On);
-        var beside = _area == Area.Apps && lit >= 0 && lit != _index;
+        var beside = _area == Area.Apps && lit >= 0 && lit != _index && lit >= _split == _index >= _split;
         var from = beside ? (lit - _index) * (CardWidth + CardGap) + _cards[lit].RingAt : 0; // The frame glides over from the card that had it.
         for (var i = 0; i < _cards.Count; i++) _cards[i].SetFocus(_area == Area.Apps && i == _index, beside, from);
         RunLights();
         _topChips.Active = _area == Area.Top;
         if (_board is not null) _board.Active = _area == Area.Rows;
         // Scrolls far enough to show all of the highlighted row. The words at the top make room for it.
-        var down = _area == Area.Rows && _board is { } rows && ActualHeight > 0 ? Math.Max(0, RowsTop + rows.BottomOfRow + 8 - ActualHeight) : 0;
+        var down = _area == Area.Rows && _board is { } rows && ActualHeight > 0 ? Math.Max(Lower, RowsAt + rows.BottomOfRow + 8 - ActualHeight) : 0;
         Move(_pageMove, TranslateTransform.YProperty, -down, 420);
         // Only the rows on the screen, and those it passes on the way, are drawn.
-        if (_board is { } board && ActualHeight > 0) board.See(Math.Min(_seen, down) - RowsTop, Math.Max(_seen, down) + ActualHeight - RowsTop);
+        if (_board is { } board && ActualHeight > 0) board.See(Math.Min(_seen, down) - RowsAt, Math.Max(_seen, down) + ActualHeight - RowsAt);
         _seen = down;
         Move(_heroFade, OpacityProperty, down > 0 ? 0 : 1, 260);
+        foreach (var l in _lines) // One that would lie under the words about the title goes.
+            foreach (var e in new[] { l.Cards, l.Halos }) Move(e, OpacityProperty, AppsTop + l.Number * LineStep - down < 200 ? 0 : 1, 260);
         if (down > 0 != _topHidden) // The bar at the top gives way too, once the rows run under it.
         {
             _topHidden = down > 0;
@@ -633,7 +640,7 @@ public sealed partial class Launcher : Grid
         }
         Color[] colours = [look.Bright, look.Second, look.Deep];
         for (var i = 0; i < _blobs.Count; i++) Tint(_blobs[i].Brush, colours[i], _blobs[i].Alpha);
-        Move(_parallax, TranslateTransform.XProperty, (2 - _index) * 60, 900);
+        Move(_parallax, TranslateTransform.XProperty, (2 - Column) * 60, 900);
         SlideApps();
         ShowArt(item ?? (plex && _area == Area.Apps ? _plexResume.FirstOrDefault() : null));
     }
@@ -642,17 +649,63 @@ public sealed partial class Launcher : Grid
     private void SlideApps()
     {
         const double step = CardWidth + CardGap, room = PageWidth - 2 * Side;
-        var all = _cards.Count * step - CardGap;
-        var x = _index * step + _appsShift;
-        var shift = x < step * 0.5 ? -_index * step + (_index > 0 ? step * 0.5 : 0)
-            : x + CardWidth > room - step * 0.5 ? room - CardWidth - _index * step - (_index < _cards.Count - 1 ? step * 0.5 : 0)
-            : _appsShift;
-        shift = Math.Clamp(shift, Math.Min(0, room - all), 0);
-        if (shift == _appsShift) return;
-        _appsShift = shift;
-        Move(_appsMove, TranslateTransform.XProperty, shift, 420);
+        foreach (var line in _lines)
+        {
+            var (start, count) = Span(line.Number);
+            var shift = line.Shift;
+            if (_index >= start && _index < start + count)
+            {
+                var x = Column * step + shift;
+                shift = x < step * 0.5 ? -Column * step + (Column > 0 ? step * 0.5 : 0)
+                    : x + CardWidth > room - step * 0.5 ? room - CardWidth - Column * step - (Column < count - 1 ? step * 0.5 : 0)
+                    : shift;
+            }
+            shift = Math.Clamp(shift, Math.Min(0, room - (count * step - CardGap)), 0);
+            if (shift == line.Shift) continue;
+            line.Shift = shift;
+            Move(line.Slide, TranslateTransform.XProperty, shift, 420);
+        }
     }
-    private double _appsShift;
+
+    private int LineNow => _index >= _split ? 1 : 0;
+    /// <summary>The place of the highlighted app in its line.</summary>
+    private int Column => _index - Span(LineNow).Start;
+    private (int Start, int Count) Span(int line) => line == 0 ? (0, _split) : (_split, _cards.Count - _split);
+    private List<Card> CardsBeside(Card card) => _cards.IndexOf(card) is var at && at < 0 ? [] : _cards.IndexOf(card) < _split ? _cards[.._split] : _cards[_split..];
+    private Line LineOf(Card card) => _lines[1].Has(card) ? _lines[1] : _lines[0];
+
+    /// <summary>The app of a line that is right above or below the highlighted one, as they are on the screen.</summary>
+    private int Nearest(int line)
+    {
+        var (start, count) = Span(line);
+        if (line == LineNow || count == 0) return _index;
+        return start + Math.Clamp((int)Math.Round(Column + (_lines[LineNow].Shift - _lines[line].Shift) / (CardWidth + CardGap)), 0, count - 1);
+    }
+
+    /// <summary>A line of apps. More of them than fit on one screen slide along with the highlight.</summary>
+    private sealed class Line
+    {
+        public int Number { get; }
+        public Canvas Cards { get; }
+        public Canvas Halos { get; }
+        public TranslateTransform Slide { get; } = new();
+        public double Shift { get; set; }
+
+        public Line(int number)
+        {
+            Number = number;
+            Canvas Place() => new()
+            {
+                Width = PageWidth - 2 * Side, Height = CardHeight, VerticalAlignment = VerticalAlignment.Top, RenderTransform = Slide,
+                Margin = new Thickness(Side, AppsTop + number * LineStep, Side, 0),
+            };
+            (Cards, Halos) = (Place(), Place());
+        }
+
+        public bool Has(Card card) => Cards.Children.Contains(card);
+        public void Take(Card card) { Cards.Children.Add(card); Halos.Children.Add(card.Halo); }
+        public void Drop(Card card) { Cards.Children.Remove(card); Halos.Children.Remove(card.Halo); }
+    }
 
     private static string TimeLeft(PlexItem i) => i.ViewOffset > 0 && i.Duration > i.ViewOffset ? Ui.Duration(i.Duration - i.ViewOffset) + " left" : "";
 
@@ -880,18 +933,20 @@ public sealed partial class Launcher : Grid
         switch (_area)
         {
             case Area.Top:
-                if (key is Nav.Down or Nav.Back) { Focus(Area.Apps, _index); Sounds.Play(Cue.Move); return true; }
+                if (key is Nav.Down or Nav.Back) { Focus(Area.Apps, key == Nav.Down ? Nearest(0) : _index); Sounds.Play(Cue.Move); return true; }
                 return _topChips.OnNav(key);
             case Area.Rows:
-                if (key == Nav.Back || (key == Nav.Up && _board?.Row == 0)) { Focus(Area.Apps, _index); Sounds.Play(Cue.Move); return true; }
+                if (key == Nav.Back || (key == Nav.Up && _board?.Row == 0)) { Focus(Area.Apps, key == Nav.Up && TwoLines ? Nearest(1) : _index); Sounds.Play(Cue.Move); return true; }
                 if (_board?.OnNav(key) != true) return false;
                 if (IsVisible && !Covering) Paint(key == Nav.Left ? -1 : 1);
                 return true;
         }
         switch (key)
         {
-            case Nav.Left: if (_index > 0) { Focus(Area.Apps, _index - 1); Sounds.Play(Cue.Move); } return true;
-            case Nav.Right: if (_index < _cards.Count - 1) { Focus(Area.Apps, _index + 1); Sounds.Play(Cue.Move); } return true;
+            case Nav.Left: if (Column > 0) { Focus(Area.Apps, _index - 1); Sounds.Play(Cue.Move); } return true;
+            case Nav.Right: if (Column < Span(LineNow).Count - 1) { Focus(Area.Apps, _index + 1); Sounds.Play(Cue.Move); } return true;
+            case Nav.Up when LineNow == 1: Focus(Area.Apps, Nearest(0)); Sounds.Play(Cue.Move); return true;
+            case Nav.Down when LineNow == 0 && TwoLines: Focus(Area.Apps, Nearest(1)); Sounds.Play(Cue.Move); return true;
             case Nav.Up: Focus(Area.Top, 0); Sounds.Play(Cue.Move); return true;
             case Nav.Down: if (_board is { IsEmpty: false }) { Focus(Area.Rows, 0); Sounds.Play(Cue.Move); } return true;
             case Nav.Select: Open(); return true;
@@ -904,7 +959,7 @@ public sealed partial class Launcher : Grid
         _area == Area.Rows && title(_board?.Selected, Browsing.Home) is { } t ? t : new(Browsing.Home) { Name = "VibeCast", Item = _cards[_index].Id, Title = _cards[_index].Look.Name, Detail = _cards[_index].Look.Tagline };
 
 #if DEBUG
-    internal string Where => $"area={_area} app={_index} top={(_topChips.Children[_topChips.Index] as Chip)?.Label} row={_board?.Row},{_board?.Column} held={_held?.Look.Name ?? _heldRow} apps={string.Join(",", _cards.Select(c => c.Look.Name))} rows={string.Join(",", _rowTitles)}";
+    internal string Where => $"area={_area} app={_index} top={(_topChips.Children[_topChips.Index] as Chip)?.Label} row={_board?.Row},{_board?.Column} held={_held?.Look.Name ?? _heldRow} apps={string.Join(",", _cards.Take(_split).Select(c => c.Look.Name))} games={string.Join(",", _cards.Skip(_split).Select(c => c.Look.Name))} rows={string.Join(",", _rowTitles)}";
 #endif
 
     /// <summary>Home and End: to the first or last of the line in focus.</summary>
@@ -912,7 +967,8 @@ public sealed partial class Launcher : Grid
     {
         Touch();
         if (Moving) return;
-        var to = last ? _cards.Count - 1 : 0;
+        var (start, count) = Span(LineNow);
+        var to = last ? start + count - 1 : start;
         if (_area == Area.Top) _topChips.Focus(last ? _topChips.Children.Count - 1 : 0);
         else if (_area == Area.Rows) { _board?.ToEnd(last); Paint(last ? 1 : -1); }
         else if (to != _index) { Focus(Area.Apps, to); Sounds.Play(Cue.Move); }

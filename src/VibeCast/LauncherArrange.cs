@@ -37,7 +37,8 @@ public sealed partial class Launcher
     public IEnumerable<(Look Look, PluginApp? Plugin, bool Hidden)> Apps => Ordered.Select(c => (c.Look, c.Plugin, !_cards.Contains(c)));
 
     private Settings Kept => _shell.Settings;
-    private List<Card> Ordered => HomeOrder.Sort(_all, c => c.Id, Kept.AppOrder, true);
+    private List<Card> Ordered => InLines(HomeOrder.Sort(_all, c => c.Id, Kept.AppOrder, true)) is var (apps, games) ? [.. apps, .. games] : [];
+    private (List<Card> Apps, List<Card> Games) InLines(List<Card> cards) => HomeOrder.Lines(cards, c => c.Id, Kept.GamesRow);
     /// <summary>The rows there are now, and hidden ones that may come back.</summary>
     private List<string> AllRows => HomeOrder.Sort([.. _rowIds.Union(Kept.HiddenRows)], r => r, Kept.RowOrder, false);
 
@@ -50,17 +51,23 @@ public sealed partial class Launcher
         if (shown.Count == 0) shown = [.. all.Take(1)]; // The plugin with the only app that showed may have gone.
         _cards.Clear();
         _cards.AddRange(shown);
+        _split = InLines(shown).Apps.Count;
         foreach (var c in _all) c.Visibility = c.Halo.Visibility = shown.Contains(c) ? Visibility.Visible : Visibility.Collapsed;
         for (var i = 0; i < shown.Count; i++)
         {
-            var (card, x) = (shown[i], i * (CardWidth + CardGap));
+            var (line, column) = i < _split ? (_lines[0], i) : (_lines[1], i - _split);
+            var (card, x) = (shown[i], column * (CardWidth + CardGap));
             var from = Canvas.GetLeft(card);
+            var stays = line.Has(card);
+            if (!stays) { LineOf(card).Drop(card); line.Take(card); }
             foreach (var e in new FrameworkElement[] { card.Halo, card }) Canvas.SetLeft(e, x);
             if (!glide) continue;
-            if (!was.Contains(card)) card.Rise(0);
+            if (!was.Contains(card) || !stays) card.Rise(0);
             else if (from != x) card.Glide(from - x);
         }
         _index = focused is not null && shown.IndexOf(focused) is var at and >= 0 ? at : Math.Clamp(_index, 0, shown.Count - 1);
+        PlaceRow();
+        Settle();
     }
 
     // ---- Menus ----
@@ -74,9 +81,9 @@ public sealed partial class Launcher
 
         IEnumerable<MenuItem> Items()
         {
+            if (CardsBeside(card).Count > 1) yield return new("Move", () => { if (_cards.Contains(card)) PickUp(card, at is not null); }) { Icon = Arrows };
             if (_cards.Count > 1)
             {
-                yield return new("Move", () => { if (_cards.Contains(card)) PickUp(card, at is not null); }) { Icon = Arrows };
                 yield return new("Hide", () => { ShowApp(card, false); Tell($"{card.Look.Name} is hidden. To show it again, choose Edit home page in the menu."); }) { Icon = Hidden };
             }
             foreach (var item in MoreItems) yield return item;
@@ -117,13 +124,26 @@ public sealed partial class Launcher
         IEnumerable<MenuItem> Items()
         {
             const string help = "Left and Right change its position. OK shows or hides it.";
-            yield return MenuItem.Heading("Apps");
-            foreach (var c in Ordered)
-                yield return new(c.Look.Name, () => ShowApp(c, !_cards.Contains(c)), Then.Stay)
+            var (apps, games) = InLines(Ordered);
+            foreach (var (name, some) in new[] { ("Apps", apps), ("Games", games) })
+            {
+                if (some.Count == 0) continue;
+                yield return MenuItem.Heading(name);
+                foreach (var c in some)
+                    yield return new(c.Look.Name, () => ShowApp(c, !_cards.Contains(c)), Then.Stay)
+                    {
+                        On = () => _cards.Contains(c), Value = () => $"{Listed(c).IndexOf(c.Id) + 1}", Help = help,
+                        Shift = by => MoveApp(c, Listed(c), by),
+                    };
+            }
+            if (_all.Any(c => HomeOrder.IsGames(c.Id)))
+            {
+                yield return MenuItem.Heading("Layout");
+                yield return new("Games in their own row", () => SplitGames(!Kept.GamesRow), Then.Stay)
                 {
-                    On = () => _cards.Contains(c), Value = () => $"{Ordered.IndexOf(c) + 1}", Help = help,
-                    Shift = by => MoveApp(c, [.. Ordered.Select(o => o.Id)], by),
+                    Relists = true, On = () => Kept.GamesRow, Help = "Shows Steam, Xbox games and Retro games in a row below the other apps.",
                 };
+            }
             if (AllRows is { Count: > 0 } rows)
             {
                 yield return MenuItem.Heading("Rows");
@@ -137,11 +157,22 @@ public sealed partial class Launcher
             yield return MenuItem.Heading("Reset");
             yield return new("Reset to defaults", () => { }) { Icon = MenuIcons.Restart, Help = "Restores the default order and shows all apps and rows.", Sub = () => [new("Reset home page", Reset, Then.Open) { Icon = MenuIcons.Check, Help = "This can't be undone." }] };
         }
+
+        // The ids of the list that the app is in.
+        List<string> Listed(Card c) => InLines(Ordered) is var (a, g) && g.Contains(c) ? [.. g.Select(o => o.Id)] : [.. a.Select(o => o.Id)];
+    }
+
+    private void SplitGames(bool on)
+    {
+        Kept.GamesRow = on;
+        Kept.Save();
+        ArrangeCards(true);
+        Paint(0);
     }
 
     private void Reset()
     {
-        (Kept.AppOrder, Kept.HiddenApps, Kept.RowOrder, Kept.HiddenRows) = ([], [], [], []);
+        (Kept.AppOrder, Kept.HiddenApps, Kept.RowOrder, Kept.HiddenRows, Kept.GamesRow) = ([], [], [], [], true);
         Kept.Save();
         ArrangeCards(true);
         if (_board is { } b) ShowRows(b); else Paint(0);
@@ -209,7 +240,7 @@ public sealed partial class Launcher
         ShowHint();
     }
 
-    private void ShowHeld() => _held?.Hold(true, _index > 0, _index < _cards.Count - 1);
+    private void ShowHeld() => _held?.Hold(true, Column > 0, Column < Span(LineNow).Count - 1);
 
     /// <summary>A key while something is held.</summary>
     private void Place(Nav key)
@@ -226,7 +257,7 @@ public sealed partial class Launcher
     {
         if (_held is { } card)
         {
-            if (!MoveApp(card, [.. _cards.Select(c => c.Id)], by)) return false;
+            if (!MoveApp(card, [.. CardsBeside(card).Select(c => c.Id)], by)) return false;
             ShowHeld();
         }
         else if (_heldRow is { } row && _board is { } board)
@@ -273,8 +304,9 @@ public sealed partial class Launcher
 
     private void Drag(MouseEventArgs e)
     {
-        var p = e.GetPosition(_apps);
-        if (!Moving && _press is { } press && Math.Abs(p.X - press.At.X) > 14 && _cards.Count > 1 && _cards.IndexOf(press.Card) is var index and >= 0)
+        if ((_held ?? _press?.Card) is not { } over) return;
+        var p = e.GetPosition(LineOf(over).Cards);
+        if (!Moving && _press is { } press && Math.Abs(p.X - press.At.X) > 14 && CardsBeside(press.Card).Count > 1 && _cards.IndexOf(press.Card) is var index and >= 0)
         {
             var left = Canvas.GetLeft(press.Card);
             PickUp(press.Card, true);
@@ -285,9 +317,10 @@ public sealed partial class Launcher
         if (_held is not { } card || !_follows) return;
         const double step = CardWidth + CardGap;
         var x = p.X - _grab;
-        var to = Math.Clamp((int)Math.Round(x / step), 0, _cards.Count - 1);
-        while (to != _index && Step(Math.Sign(to - _index))) { }
-        card.Follow(Math.Clamp(x, -CardGap, (_cards.Count - 1) * step + CardGap) - _index * step);
+        var last = Span(LineNow).Count - 1;
+        var to = Math.Clamp((int)Math.Round(x / step), 0, last);
+        while (to != Column && Step(Math.Sign(to - Column))) { }
+        card.Follow(Math.Clamp(x, -CardGap, last * step + CardGap) - Column * step);
     }
 
     protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)

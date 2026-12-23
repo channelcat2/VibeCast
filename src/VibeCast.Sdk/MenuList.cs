@@ -49,6 +49,8 @@ public sealed record MenuItem(string Label, Action Do, Then Then = Then.Close, b
     internal string? About { get; init; }
     /// <summary>With Then.Stay: how many lists it goes back once it is done.</summary>
     internal Func<int>? Backs { get; init; }
+    /// <summary>With Then.Stay: the list has other lines once it is done, or the same ones in another order.</summary>
+    internal bool Relists { get; init; }
 
     public static MenuItem Heading(string text) => new(text, () => { }) { IsHeading = true };
 }

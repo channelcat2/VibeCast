@@ -312,6 +312,12 @@ public sealed class PopupMenu
             item.Do();
             if (item.About is not null) { Read(true); return; }
             if (item.Backs is { } backs) { Back(backs()); return; }
+            if (item.Relists && IsOpen)
+            {
+                ShowLevel(0);
+                _list.Focus(Math.Max(0, _list.IndexOf(item.Label)), moving: false);
+                return;
+            }
             if (IsOpen) _list.Refresh();
             return;
         }

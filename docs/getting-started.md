@@ -7,7 +7,7 @@ description: Find your way around the home page, search everything, and switch b
 
 ## The home page
 
-Left and Right choose an app, and OK opens it. Down leads to what you were watching in Plex, where OK continues from where you stopped. Up leads to Search and the menu, which has the settings and the party. An invitation to a party shows beside them until you answer it.
+Left and Right choose an app, and OK opens it. Steam, Xbox games and Retro games, once you add them, have a row of their own below the other apps. Down leads there, and then to what you were watching in Plex, where OK continues from where you stopped. Up leads to Search and the menu, which has the settings and the party. An invitation to a party shows beside them until you answer it.
 
 Further down are the **Discover** rows: films and series that are trending, new, coming soon or most watchlisted, and those recommended for you, based on what you watched lately. They need only your Plex sign-in. **From your Plex** suggests titles from your own library.
 
@@ -17,7 +17,7 @@ Further down are the **Discover** rows: films and series that are trending, new,
 
 Hold OK on an app or a title of a row. That is Menu or F1 on a keyboard, Y or △ on a controller, and a right-click with the mouse. **Move** picks up the app or the row: the arrows move it, OK puts it down, and Back returns it to where it was. **Hide** takes it off the page. An app can also be dragged with the mouse.
 
-**Edit home page**, in the menu, lists every app and row. Left and Right move one up and down, and OK shows or hides it. The last line puts everything back as it was at first. The line of apps in the menu follows the same order. Plugins you add later come after the other apps.
+**Edit home page**, in the menu, lists every app and row. Left and Right move one up and down, and OK shows or hides it. The last line puts everything back as it was at first. The line of apps in the menu follows the same order. Plugins you add later come after the other apps. **Games in their own row** puts the games back into one row with the other apps when you turn it off.
 
 To come home from anywhere, choose the VibeCast mark at the top of the menu, press Home on a Chromecast remote or Ctrl+0 on a keyboard, or keep pressing Back or Esc.
 
