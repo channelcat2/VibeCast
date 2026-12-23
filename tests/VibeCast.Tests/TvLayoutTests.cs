@@ -57,6 +57,21 @@ public class TvLayoutTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>What the scripts complain of reaches VibeCast's log, without the addresses in it.</summary>
+    [Fact]
+    public async Task TroubleIsTold()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("twitch", end.Token);
+        await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m), addEventListener() {} }; window.fetch = () => Promise.reject(new Error('No answer from https://gql.twitch.tv/secret?a=b today'));");
+        await page.AddScript(TvLayout.Script("twitch", Read));
+        await page.Go("https://www.twitch.tv/");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && d.GetProperty("rows").GetArrayLength() == 1, "the layout without titles");
+        var told = await page.Evaluate("told.filter(m => m.vibecast === 'trouble').map(m => m.what)");
+        Assert.Contains("Error: No answer from (address) today", told);
+        Assert.DoesNotContain("secret", told);
+    }
+
     /// <summary>How many rows hold something. They are told as "Name:4".</summary>
     private static int Filled(JsonElement d) => d.GetProperty("rows").EnumerateArray().Count(r => !r.GetString()!.EndsWith(":0", StringComparison.Ordinal));
 }

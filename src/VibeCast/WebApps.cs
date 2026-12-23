@@ -367,6 +367,7 @@ public sealed class WebHost : Grid
             FocusPage();
             return;
         }
+        var clock = Stopwatch.StartNew();
         var view = _spare ?? NewView();
         if (view == _spare)
         {
@@ -384,6 +385,7 @@ public sealed class WebHost : Grid
             await SetUp(view, app);
             view.CoreWebView2.DOMContentLoaded += (_, _) => { if (_drawn.TryGetValue(app.Id, out var d)) d.TrySetResult(); };
             view.CoreWebView2.Navigate(url ?? app.Home);
+            _ = Time(view, app, clock, url is null || url == app.Home);
             if (App == app) FocusPage();
             else Suspend(view);
         }
@@ -394,6 +396,44 @@ public sealed class WebHost : Grid
                 ? "This needs the Microsoft Edge WebView2 Runtime, which is free from Microsoft and normally part of Windows."
                 : $"The built-in browser couldn't start. {e.Message}");
         }
+    }
+
+    /// <summary>Notes how long a service took to open, and why its TV layout did not come up.</summary>
+    private async Task Time(WebView2 view, WebApp app, Stopwatch clock, bool home)
+    {
+        string Now() => (clock.ElapsedMilliseconds / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s";
+        var look = $$"""
+            (() => {
+              const t = window.__vibecastTv;
+              if (location.hostname !== '{{new Uri(app.Home).Host}}') return 'elsewhere';
+              if (!t) return document.readyState === 'loading' ? 'waits' : 'missing';
+              if (!t.enabled) return 'off';
+              return t.open && JSON.parse(t.describe()).rows.some(r => !r.endsWith(':0')) ? 'ready' : t.open ? 'empty' : 'closed';
+            })()
+            """;
+        try
+        {
+            if (_drawn.TryGetValue(app.Id, out var drawn)) await Task.WhenAny(drawn.Task, Task.Delay(20000));
+            if (App != app || _views.GetValueOrDefault(app.Id) != view) { WebLog.Say(app.Name, $"left after {Now()}"); return; }
+            var page = drawn?.Task.IsCompleted == true ? $"page after {Now()}" : $"NO PAGE after {Now()}";
+            if (!app.HasSimple) { WebLog.Say(app.Name, page); return; }
+            for (var state = ""; ; await Task.Delay(250))
+            {
+                if (App != app || _views.GetValueOrDefault(app.Id) != view) { WebLog.Say(app.Name, $"{page}, left after {Now()} ({state})"); return; }
+                state = (await view.CoreWebView2.ExecuteScriptAsync(look)).Trim('"');
+                if (state == "missing")
+                {
+                    // Run once more, only to hear why it stopped.
+                    var again = await view.CoreWebView2.ExecuteScriptWithResultAsync(TvLayout.Script(app.Id, Read));
+                    WebLog.Say(app.Name, $"{page}, NO TV LAYOUT: {(again.Succeeded ? "it came only the second time" : $"{again.Exception.Message}, line {again.Exception.LineNumber + 1}")}");
+                    return;
+                }
+                if (state == "ready") { WebLog.Say(app.Name, $"{page}, TV layout with titles after {Now()}"); return; }
+                if (state is "off" or "elsewhere" || (state == "closed" && !home)) { WebLog.Say(app.Name, $"{page}, {state switch { "off" => "TV layout is turned off", "closed" => "opened at a title", _ => "at another site, such as a sign-in" }}"); return; }
+                if (clock.ElapsedMilliseconds > 30000) { WebLog.Say(app.Name, $"{page}, TV layout {(state == "empty" ? "WITHOUT TITLES" : "NOT OPEN, perhaps a question of the site")} after {Now()}"); return; }
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException or NotImplementedException or InvalidCastException) { WebLog.Say(app.Name, $"closed after {Now()}: {e.GetType().Name}"); }
     }
 
     private async Task SetUp(WebView2 view, WebApp app)
@@ -670,6 +710,13 @@ public sealed class WebHost : Grid
         {
             // Also from a page that was just left: pausing its film is what makes it say where that was.
             if (app is not null && source?.StartsWith($"https://www.{app}.com/", StringComparison.Ordinal) == true) _shelf.Take(app, doc.RootElement, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            return;
+        }
+        if (kind.GetString() == "trouble")
+        {
+            if (WebApp.All.FirstOrDefault(a => a.Id == app) is { } from && source?.StartsWith(new Uri(from.Home).GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal) == true
+                && doc.RootElement.TryGetProperty("what", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() is { Length: > 0 and <= 300 } trouble)
+                WebLog.Say(from.Name, "trouble: " + string.Concat(trouble.Select(c => char.IsControl(c) ? ' ' : c)));
             return;
         }
         if (kind.GetString() == "quality")
