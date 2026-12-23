@@ -150,6 +150,22 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.49.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.49.0/retro-1.49.0.zip",
+          "sha256": "eaca6979e992c18c8a94f9ba26eecfe76f15d7596d53205a690b8c646fdfb268",
+          "size": 137209473,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Every theme of the game room has its own desk, television, seat and shelf, and some have their own way of browsing: a long line to flip through, a tower that turns, shelves that roll, and a claw that follows you",
+            "One button previews all themes of the room, and pressed again it switches to the list. It is Play/Pause on a remote, X or Square on a controller, and Tab on a keyboard",
+            "Shorter menus: Jump to, Room theme, and all settings of a game in one place",
+            "Sunset drive: the palms no longer go through the desk"
+          ]
+        },
+        {
           "version": "1.48.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.48.0/retro-1.48.0.zip",
