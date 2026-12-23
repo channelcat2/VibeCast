@@ -128,6 +128,64 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.45.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.45.0/retro-1.45.0.zip",
+          "sha256": "30e4883d83df36afea5882512f50b903b04ff77131bdd45f84cc1be1a1480fcd",
+          "size": 134625050,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Netplay: whoever does not have the game gets it from the VibeCast server if it is there, whatever its size, and otherwise from the host",
+            "Netplay: when the server can not deliver the game, the copy of the host steps in by itself"
+          ]
+        },
+        {
+          "version": "1.44.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.2/retro-1.44.2.zip",
+          "sha256": "01ddd1aacc05b22b46df0734cbcd3abc76cd6986c4124e39766038fb71149ec0",
+          "size": 134624201,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "GameCube games run without stutter: the emulator was built without its speed optimization, and is now up to three times as fast",
+            "Beetle Adventure Racing runs at an even pace, and the logo of 1080 Snowboarding has no lines through it",
+            "Nintendo 64 games no longer hesitate the first time something new is seen, and the sound no longer clicks when a game is late for a moment"
+          ]
+        },
+        {
+          "version": "1.44.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.1/retro-1.44.1.zip",
+          "sha256": "c51a379a75d7e913d8ed72adeb2086b5ffe0391f4f05fae1230665a23238c836",
+          "size": 138884595,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Boxes that didn't arrive are asked for again, instead of staying blank until VibeCast is restarted.",
+            "Real boxes for about 50 prototypes and rare games, and for PlayStation games in .chd files.",
+            "All boxes are fetched ahead while the game room is open."
+          ]
+        },
+        {
+          "version": "1.44.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.0/retro-1.44.0.zip",
+          "sha256": "4ceb65f629f019467cdaebc2362805782aabb40559919b235b695b755d33eded",
+          "size": 138879661,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The boxes on the shelves of the game room look like the real ones, front and spine, wherever a scan is known",
+            "With a VibeCast server, manuals and all sides of the boxes come from it, and are kept there for every PC (server 0.1.120 or newer)"
+          ]
+        },
+        {
           "version": "1.43.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.43.0/retro-1.43.0.zip",

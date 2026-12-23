@@ -45,14 +45,14 @@ This and what follows needs version 1.22 or newer of the app Retro games.
 
 You can also put games into the folder `data/games` of the server yourself, for example over a network share of your NAS, which is the fastest way for very many. It looks there every minute, and what is new, changed or gone there is so for everybody.
 
-### Boxes and labels
+### Boxes, labels and manuals
 
-The server also keeps the boxes, cartridge labels and disc prints of its games. Each PC keeps what it has shown, asks the server for the rest, and goes to the internet only for what the server lacks. What it finds there is brought to the server for everybody else.
+The server also keeps the boxes of its games with all their sides, the cartridge labels, the disc prints and the manuals. Each PC keeps what it has shown, asks the server for the rest, and goes to the internet only for what the server lacks. What it finds there is brought to the server for everybody else.
 
-- Copying a game to the server sends its box and label along by itself, right after the game.
-- Games that were there before get theirs bit by bit, while a PC that may add games is on and nothing plays. **Boxes and labels on the server**, on the page **Games from the VibeCast server**, says how many are there.
-- They lie in the folder `data/art` and take 20 GB at most.
-- This needs version 0.1.114 of the server and version 1.34.0 of Retro games. With an older one, each PC gets its pictures from the internet as before.
+- Copying a game to the server sends its box and label along by itself, right after the game. Its manual follows a little later.
+- Games that were there before get theirs bit by bit, while a PC that may add games is on and nothing plays. Manuals are large, so they come one at a time with pauses between them, and many games take some hours. **Boxes, labels and manuals on the server**, on the page **Games from the VibeCast server**, says how many are there.
+- They lie in the folders `data/art` and `data/manuals`, take 40 GB each at most, and stop when the drive has only 10 GB left.
+- Manuals and the sides of the boxes need version 0.1.120 of the server and version 1.44.0 of Retro games. With an older one, each PC gets them from the internet.
 
 ### Manage games
 
@@ -116,7 +116,7 @@ As the host of a party, just start a retro game. Everybody in the party then see
 - **Leaving**: **Leave the party** is in the menu of whoever joined, and **End the party for everybody** under **Play together** of the one who runs the game.
 - **Pausing**: opening the menu pauses the game for everybody. Those who joined can open theirs without stopping it.
 - **Streamed or netplay**: the host chooses how a game gets to the others, under **More** on the page of the party, or under **Play together** in the menu of the game. **Streamed** is how it starts: the picture and the sound come from the host's PC, and the others need nothing. With **Netplay** everybody's PC runs the game and only the buttons are sent. The picture is as sharp as at home, and your own buttons work at once, or nearly so when the way is long. Change it whenever you like, also in the middle of a game. It needs version 1.28 of the app Retro games.
-- **What netplay needs**: the same version of Retro games on every PC. Whoever doesn't have the game gets a copy from the host. They watch the stream until it has arrived, and then their PC takes over by itself. Their menu says how far it is. How long that takes depends on the host's upload: a cartridge is there soon, a disc of the PlayStation can take many minutes. The copy goes only to people in the party and is removed when the party is over. This needs version 1.30 of Retro games on both sides. Whoever has a PC that is too slow gets the game streamed as before, and the menu says why. The later consoles, from the PlayStation 2 and the GameCube on, are always streamed. On the Genesis, the Nintendo 64 and the PlayStation your buttons take as long as the way to the host and back.
+- **What netplay needs**: the same version of Retro games on every PC. Whoever doesn't have the game gets the game itself, without doing anything: from the server if it is there, and otherwise from the host. They watch the stream until it has arrived, and then their PC takes over by itself. Their menu says how far it is. A cartridge is there soon, a disc of the PlayStation can take many minutes, above all from the host, whose upload is often slow. A copy from the host goes only to people in the party and is removed when the party is over. If the server can't deliver a game, it comes from the host too. Whoever has a PC that is too slow gets the game streamed as before, and the menu says why. The later consoles, from the PlayStation 2 and the GameCube on, are always streamed. On the Genesis, the Nintendo 64 and the PlayStation your buttons take as long as the way to the host and back.
 - **Saves with netplay**: everybody plays on with the host's game and saves. Your own saves of that game are left alone.
 - **Buttons over the internet** take a moment longer than at home. The menu shows how long. A cable helps more than Wi-Fi, and so does a fast upload where the game runs.
 
