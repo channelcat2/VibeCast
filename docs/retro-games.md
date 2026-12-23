@@ -100,6 +100,22 @@ Press up from the top shelf to get around faster. A bar comes down with what you
 
 Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes from the room to the list and back.
 
+The room has ten looks. At first it is **Through the years**, a room from the time of each console. **Change the look of the room**, in the menu of a game there, goes through the others while you watch: Left and Right change it, OK keeps it, Back leaves it as it was.
+
+- **Sunset drive**: a neon road under a sun that never goes down.
+- **Midnight arcade**: rows of cabinets that play their own games, below a mirror ball.
+- **Orbit**: a space station with a ringed planet outside.
+- **Under the sea**: a sunken temple with jellyfish and shoals of fish.
+- **Neon rain**: a room high above a city on a rainy night.
+- **Inside the machine**: on a circuit board, between chips and turning fans.
+- **Dragon's keep**: a castle hall by torchlight, and something large flies outside.
+- **Pixel land**: a sunny land of blocks, coins and small creatures.
+- **Haunted night**: a graveyard in the fog, with ghosts and an old house.
+
+![Nine looks of the game room](pictures/room-looks.webp)
+
+**Settings > Plugins > Retro games > Look of the game room** has them too.
+
 Walking along the shelves plays a tune, very quietly: each step is its next note. Every console has tunes from its own games, such as the melody of Tetris on the Game Boy or the Moonlight Sonata of Resident Evil on the PlayStation, and each visit begins another one. All of them are old songs and classical music, for newer game music can't be included.
 
 Everything in the room can be heard: boxes on their shelf, a cartridge taking hold of its contacts, the lid or the tray of a console, a disc that turns, the television. In the background there is, very quietly, what one hears through the window. **Settings > Plugins > Retro games > Sounds of the game room** turns off the background, or all of it.
