@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.133
 - Party: a new popup with everyone's character on top, one-press reactions, what's playing and what's next
 - Party: invite people with one press on their face, also before a party has started
 - Party: the popup opens over films, apps and games from the same button or from Party in every menu, also in games
