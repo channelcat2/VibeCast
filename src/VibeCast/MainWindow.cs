@@ -19,7 +19,7 @@ public sealed class MainWindow : Window, IShell
     private readonly VideoHost _video = new() { Visibility = Visibility.Hidden };
     private readonly VideoHost _small = new() { Visibility = Visibility.Hidden, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly Zoom _zoom = new();
-    private readonly Grid _ui = new(), _pages = new(), _plex = new();
+    private readonly Grid _ui = new(), _pages = new(), _plex = new(), _under = new();
     private readonly System.Windows.Shapes.Rectangle _behind = new(); // Beside the pages on a wide screen.
     private readonly System.Windows.Shapes.Rectangle[] _sides = [Middle.Side(true), Middle.Side(false)];
     private Brush? _surrounded;
@@ -168,7 +168,8 @@ public sealed class MainWindow : Window, IShell
             _ui.Children.Add(side);
         }
         _pages.LayoutUpdated += (_, _) => Surround();
-        Content = _root = new Grid { Children = { _video, _plex, _home, _zoom, _small, _web, _notice, _changes, _opening } };
+        _under.Children.Add(_plex);
+        Content = _root = new Grid { Children = { _video, _under, _home, _zoom, _small, _web, _notice, _changes, _opening } };
         Panel.SetZIndex(_barBox, 1); // Artwork of the page reaches up behind the bar.
         Preview = new Preview(this, _small);
         _small.Clicked += () =>
@@ -1193,15 +1194,14 @@ public sealed class MainWindow : Window, IShell
     private PluginApp? _plugin; // The app of a plugin that is open. Its pages lie on the pages of Plex, as many as _homeDepth.
 
     /// <summary>
-    /// Fades the pages in on the card that grows. They are drawn once for each picture and kept: otherwise all that is on them would be drawn twice, under the
-    /// home page and on the card, and there anew for each size.
+    /// Fades the pages in on the card that grows. Meanwhile they are drawn only there and not under the home page too, where nobody sees them. A BitmapCache
+    /// would do that as well, but WPF never gives back the graphics memory of one that a VisualBrush has shown: a whole screen for each opening.
     /// </summary>
     private async Task FadeInPages()
     {
-        var kept = new BitmapCache();
-        _ui.CacheMode = kept;
+        _under.Opacity = 0; // The brush shows the pages all the same.
         try { await _home.FadeIn(new VisualBrush(_plex) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(ViewSize) }); }
-        finally { if (_ui.CacheMode == kept) _ui.CacheMode = null; }
+        finally { _under.Opacity = 1; }
     }
 
     /// <summary>Goes to the app of a plugin. Its card grows until its first page takes over.</summary>
