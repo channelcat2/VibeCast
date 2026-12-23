@@ -5,6 +5,7 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - The volume display is smaller and animated. It glides with quick presses, then fades away
 - Changing this PC's volume in VibeCast shows the same display, and no longer the one from Windows
+- Crunchyroll: Go to series, or Go to film, takes the place of Episodes, and opens at the episode you were watching
 
 ## 0.1.141
 - Opening Plex, Retro games or another plugin's app no longer uses up a little more graphics memory each time

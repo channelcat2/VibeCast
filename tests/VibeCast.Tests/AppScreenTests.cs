@@ -367,14 +367,14 @@ public class NetflixScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         return page;
     }
 
-    private static bool IsOpen(JsonElement d, string screen) =>
+    internal static bool IsOpen(JsonElement d, string screen) =>
         d.GetProperty("open").GetBoolean() && !d.GetProperty("busy").GetBoolean() && d.GetProperty("screen").GetString() == screen && d.TryGetProperty("title", out _);
 
     /// <summary>Opens the buttons over a playing film with Down, goes to one of them and presses it.</summary>
-    private static async Task Choose(SamplePage page, string button)
+    internal static async Task Choose(SamplePage page, string button)
     {
         await page.Until(d => !d.GetProperty("open").GetBoolean() && !d.GetProperty("covering").GetBoolean(), "the film");
-        await page.Wait("document.querySelector('.watch-video video')?.currentTime > 0");
+        await page.Wait("document.querySelector('video')?.currentTime > 0");
         await page.Press("ArrowDown", 40);
         var now = await page.Until(d => d.GetProperty("mode").GetString() == "bar", "the buttons");
         for (var i = 0; i < 9 && now.GetProperty("button").GetString() != button; i++)
@@ -386,6 +386,66 @@ public class NetflixScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         }
         Assert.Equal(button, now.GetProperty("button").GetString());
         await page.Press("Enter", 13);
+    }
+}
+
+/// <summary>The same for Crunchyroll, where every film has a page of its own.</summary>
+public class CrunchyrollScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
+{
+    private static bool Shows(JsonElement d, string screen, string title) => NetflixScreenTests.IsOpen(d, screen) && d.GetProperty("title").GetString() == title;
+
+    private async Task<SamplePage> Open(string path, CancellationToken end)
+    {
+        var page = await edge.Open("crunchyroll-film", end);
+        // What the app is told outlives the page here.
+        await page.AddScript("(window.chrome ??= {}).webview = { postMessage: m => localStorage.setItem('told', (localStorage.getItem('told') || '') + JSON.stringify(m)), addEventListener() {} };");
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com" + path);
+        return page;
+    }
+
+    /// <summary>From a dub, which the series lists under another number, to its season and episode, and back to where it was started.</summary>
+    [Fact]
+    public async Task AnEpisodeLeadsToItsSeries()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/", end.Token);
+        await page.Until(d => Shows(d, "home", "Sample One"), "the screen");
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/E23EN'");
+        await NetflixScreenTests.Choose(page, "Go to series");
+        var there = await page.Until(d => Shows(d, "series", "Third"), "the series at the episode that was on");
+        Assert.Equal("Season Two:3", there.GetProperty("rows")[there.GetProperty("at").GetInt32()].GetString());
+        await page.Press("Backspace", 8);
+        await page.Until(d => Shows(d, "home", "Sample One"), "the first page after Back");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>An episode that was started on VibeCast's own home page: Back from the series leads to VibeCast.</summary>
+    [Fact]
+    public async Task TheSeriesLeadsBackToVibeCast()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/watch/E23EN", end.Token);
+        await page.Evaluate("window.__vibecastDirect = true");
+        await NetflixScreenTests.Choose(page, "Go to series");
+        await page.Until(d => Shows(d, "series", "Third"), "the series at the episode that was on");
+        await page.Press("Backspace", 8);
+        await page.Wait("localStorage.getItem('told').includes('\"start\"')");
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task AFilmLeadsToItsPage()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/watch/F1", end.Token);
+        await NetflixScreenTests.Choose(page, "Go to film");
+        await page.Until(d => Shows(d, "series", "Sample Film"), "the page of the film");
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/F1'");
+        Assert.Empty(page.Errors);
     }
 }
 

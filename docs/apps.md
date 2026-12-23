@@ -40,7 +40,7 @@ For 4K, Netflix wants a plan with Ultra HD and a 4K, 60 Hz screen with HDCP 2.2.
 
 ## Crunchyroll
 
-It shows what you were watching, suggestions, your watchlist, new episodes and genres. Up or Down during an episode opens the timeline or the buttons, with the episode list. A mouse opens the same bar.
+It shows what you were watching, suggestions, your watchlist, new episodes and genres. Up or Down during an episode opens the timeline or the buttons. A mouse opens the same bar. **Go to series**, or **Go to film**, leaves the video for its page, as in Netflix, with the episode you were watching highlighted.
 
 The subtitles button changes them at once, without loading the episode again. An English dub can have two kinds: everything that is said, or only signs and titles. Press it again for the next kind. Some dubs only come with the signs. The audio button swaps between Japanese and English and continues at the same spot, after a moment of dark picture.
 
