@@ -52,6 +52,26 @@ public static class Personal
         return all;
     }
 
+    /// <summary>
+    /// In a file the first profile always has the places the settings had before there were profiles, whoever watches. A VibeCast from before then still
+    /// finds that person's sign-ins there, and not somebody else's. This changes who has them in what was written or read.
+    /// </summary>
+    /// <param name="from">Has them now, and gets them as what is kept.</param>
+    public static void Turn<T>(JsonObject whole, string from, string to)
+    {
+        if (from == to || Viewer(from) is not { } was || Viewer(to) is not { } now) return;
+        var (mine, theirs) = (new JsonObject(), now[nameof(VibeCast.Core.Viewer.Kept)] as JsonObject);
+        foreach (var p in Of(typeof(T)))
+        {
+            if (whole.TryGetPropertyValue(p.Name, out var value)) mine[p.Name] = value?.DeepClone();
+            whole.Remove(p.Name);
+            if (theirs?.TryGetPropertyValue(p.Name, out var other) == true) whole[p.Name] = other?.DeepClone();
+        }
+        (was[nameof(VibeCast.Core.Viewer.Kept)], now[nameof(VibeCast.Core.Viewer.Kept)]) = (mine, null);
+
+        JsonObject? Viewer(string id) => (whole["Viewers"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(v => (string?)v["Id"] == id);
+    }
+
     /// <summary>What is not in there, such as a setting that came with a newer version, starts as it does for somebody new.</summary>
     public static void Put<T>(T settings, JsonObject? kept) where T : class, new()
     {

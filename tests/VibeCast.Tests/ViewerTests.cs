@@ -30,6 +30,20 @@ public class ViewerTests
         Assert.Equal(("a", false, "x,y", (int?)null, "small"), (s.Token, s.Sounds, string.Join(',', s.Rows), s.Skip, s.Screen));
     }
 
+    /// <summary>In the file the first one's are always where they were before there were profiles.</summary>
+    [Fact]
+    public void A_file_has_the_first_ones_in_their_old_places()
+    {
+        const string text = """{"Screen":"big","Token":"b","Sounds":false,"Viewers":[{"Id":"main","Kept":{"Token":"a","Rows":["x"]}},{"Id":"b1","Kept":null}]}""";
+        var whole = JsonNode.Parse(text)!.AsObject();
+        Personal.Turn<Sample>(whole, "b1", Viewer.First);
+        Assert.Equal("""{"Screen":"big","Viewers":[{"Id":"main","Kept":null},{"Id":"b1","Kept":{"Token":"b","Sounds":false}}],"Token":"a","Rows":["x"]}""", whole.ToJsonString());
+        Personal.Turn<Sample>(whole, Viewer.First, "b1");
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(text), whole));
+        Personal.Turn<Sample>(whole, "b1", "gone");
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(text), whole));
+    }
+
     [Fact]
     public void What_cannot_be_read_starts_anew()
     {

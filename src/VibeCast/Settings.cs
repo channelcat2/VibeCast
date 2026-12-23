@@ -3,6 +3,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace VibeCast;
 
@@ -169,7 +170,7 @@ public sealed class Settings
         {
             var s = Read(FilePath);
             s.Existed = true;
-            if (s.Viewers.Count > 0 && s.Now is null) s.ViewerNow = s.Viewers.Find(v => v.Kept is null)?.Id ?? s.Viewers[0].Id;
+            if (s.Viewers.Count == 0) s.FindViewers();
             s.Renamed();
             return s;
         }
@@ -179,12 +180,34 @@ public sealed class Settings
     /// <summary>With several profiles much more is lost with this file, so the one before it is kept, for when it is damaged.</summary>
     private static Settings Read(string file)
     {
-        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(file)) ?? new(); }
+        try { return Parse(File.ReadAllText(file)); }
         catch (JsonException) when (File.Exists(file + ".before"))
         {
             File.Copy(file, file + ".bad", true);
-            return JsonSerializer.Deserialize<Settings>(File.ReadAllText(file + ".before")) ?? new();
+            return Parse(File.ReadAllText(file + ".before"));
         }
+    }
+
+    private static Settings Parse(string text)
+    {
+        var s = JsonSerializer.Deserialize<Settings>(text) ?? new();
+        if (s.Viewers.Count == 0) return s;
+        if (s.Now is null) s.ViewerNow = Viewer.First; // The first one's are in the file, whoever watches.
+        if (s.Now is not { IsFirst: false } now) return s;
+        var whole = JsonNode.Parse(text)!.AsObject();
+        Personal.Turn<Settings>(whole, Viewer.First, now.Id);
+        return whole.Deserialize<Settings>() ?? s;
+    }
+
+    /// <summary>A VibeCast from before there were profiles was used in between, and wrote its settings without them. They are in the file before that.</summary>
+    private void FindViewers()
+    {
+        try
+        {
+            if (!File.Exists(FilePath + ".before") || JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath + ".before")) is not { Viewers.Count: > 0 } was) return;
+            (Viewers, ViewerNow, AskWho) = (was.Viewers, Viewer.First, was.AskWho);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
     }
 
     /// <summary>Rows are kept by their title. These were renamed, and keep the place somebody gave them.</summary>
@@ -199,7 +222,9 @@ public sealed class Settings
     {
         Directory.CreateDirectory(Folder);
         var tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(this, Options));
+        var whole = JsonSerializer.SerializeToNode(this, Options)!.AsObject();
+        if (Now is { IsFirst: false } now) Personal.Turn<Settings>(whole, now.Id, Viewer.First);
+        File.WriteAllText(tmp, whole.ToJsonString(Options));
         if (Viewers.Count > 0 && File.Exists(FilePath)) File.Replace(tmp, FilePath, FilePath + ".before", true);
         else File.Move(tmp, FilePath, true);
     }
