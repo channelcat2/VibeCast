@@ -248,6 +248,7 @@ public sealed class MainWindow : Window, IShell
             SwitchTo(null); // Back to the page it was opened from, such as a trailer from a title's page.
         };
         _web.SubtitleSizeWanted += size => SetSubtitles(Settings.Subtitles with { Size = size });
+        _web.TitleMenuWanted += OfferTitle;
         _web.MenuWanted += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) OpenEscape(); };
         _web.Failed += why => { GoHome(); _home.ShowMessage("Can't open this app", why); };
         _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
@@ -1402,6 +1403,27 @@ public sealed class MainWindow : Window, IShell
     // ---- Right-click menu ----
 
     /// <summary>The film keeps playing under this one.</summary>
+    /// <summary>The Menu button in a streaming app: what the highlighted title offers, or else VibeCast's own menu.</summary>
+    private async void OfferTitleOrMenu()
+    {
+        var app = _web.App;
+        if (await _web.TitleMenu()) return;
+        if (_web.Active && _web.App == app && !_home.Covering && !_escape.IsOpen) OpenEscape();
+    }
+
+    /// <summary>The menu of a title in a streaming app.</summary>
+    private void OfferTitle(WebHost.TitleAsked t)
+    {
+        if (!_web.Active || _home.Covering || _escape.IsOpen || _keyboard.IsOpen) return;
+        Keyboard.Focus(this); // The key that is still held must not reach the page any more.
+        ShowMenu(new Point(t.At.X * Root.ActualWidth, t.At.Y * Root.ActualHeight), () =>
+        [
+            new(t.Begun ? "Resume" : "Play", () => _web.Choose(false), Then.Leave) { Icon = MenuIcons.Play },
+            new(t.Film ? "Go to film" : "Go to series", () => _web.Choose(true), Then.Leave) { Icon = t.Film ? MenuIcons.About : MenuIcons.Episodes },
+            new("VibeCast menu", OpenMenu, Then.Open) { Icon = MenuIcons.Logo, Help = "Other apps, settings and exit." },
+        ], t.Title);
+    }
+
     private void OpenContext(Point at)
     {
         if (!_playback.Active) return;
@@ -2777,8 +2799,8 @@ public sealed class MainWindow : Window, IShell
         }
         if (_web.Active)
         {
-            if (key == Nav.Menu) OpenEscape();
-            else _web.OnNav(key);
+            if (key == Nav.Menu) OfferTitleOrMenu();
+            else _web.OnNav(key, _fromPad ? () => Pads.Holding : null);
             return;
         }
         if (_playback.Active) { _playback.OnNav(key); return; }

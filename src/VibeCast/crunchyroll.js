@@ -2,6 +2,8 @@
 if (window === window.top && location.hostname === 'www.crunchyroll.com' && !window.__vibecastTv) {
   // The page signs itself in to its own catalogue. This listens for that answer, and repeats the same request when it has run out.
   let pass = null, again = null, arrived;
+  // Back from a film, the screen is there before the page has signed in anew, so it goes on with the sign-in of the page before it.
+  try { if (Date.now() - JSON.parse(sessionStorage.getItem('vibecast-tv'))?.landed < 15000) pass = JSON.parse(sessionStorage.getItem('vibecast-pass')); } catch { /* The page brings one. */ }
   const first = new Promise(r => arrived = r);
   const isToken = url => new URL(url, location.href).pathname === '/auth/v1/token';
   const realFetch = window.fetch;
@@ -193,7 +195,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
 
   let starting = null; // Waited for once, not anew by each row.
   async function ready() {
-    if (!pass) await (starting ??= Promise.race([first, new Promise((_, no) => setTimeout(no, 12000, new Error('Crunchyroll did not start')))]));
+    if (!pass || (Date.now() > pass.until && !again)) await (starting ??= Promise.race([first, new Promise((_, no) => setTimeout(no, 12000, new Error('Crunchyroll did not start')))]));
     if (Date.now() > pass.until && again) await renew();
     return { authorization: 'Bearer ' + pass.token };
   }
@@ -428,7 +430,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   function episode(o, named = true, more = {}, exact = false) {
     const m = o.episode_metadata || o, n = m.episode || m.episode_number, minutes = Math.round(m.duration_ms / 60000);
     const about = [named && m.series_title, named && m.season_number && n ? `S${m.season_number} E${n}` : n && `Episode ${n}`].filter(Boolean).join(' · ');
-    return { id: o.id, title: o.title, words: o.description || '', about, image: picture(o, 600, 'thumbnail'), wide: picture(o, 1600, 'thumbnail'), length: minutes ? `${minutes} min` : '', url: '/watch/' + version(o, exact), ...more };
+    return { id: o.id, title: o.title, words: o.description || '', about, image: picture(o, 600, 'thumbnail'), wide: picture(o, 1600, 'thumbnail'), length: minutes ? `${minutes} min` : '', url: '/watch/' + version(o, exact), ...(m.series_id ? { from: { id: o.id, series_id: m.series_id, series_title: m.series_title, season_id: m.season_id, film: isFilm(o) } } : {}), ...more };
   }
   const any = (o, more) => !o ? null : o.type === 'episode' || o.episode_metadata ? episode(o, true, more) : o.type === 'series' || o.type === 'movie_listing' ? { ...series(o), ...more } : null;
 
@@ -522,22 +524,24 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     } catch (e) { console.warn('VibeCast', e); openPanel('About', 'Couldn\'t load this.'); }
   }
   /** Crunchyroll lists a film as a series of its own name, with a single episode that has no number. */
-  function kind() {
-    const m = known?.id === watched() && known.episode_metadata;
-    return !m ? '' : !m.episode && known.title?.startsWith(m.series_title) ? 'film' : 'show';
-  }
+  function isFilm(o) { const m = o.episode_metadata; return !!m && !m.episode && !!o.title?.startsWith(m.series_title); }
+  const kind = () => known?.id !== watched() || !known.episode_metadata ? '' : isFilm(known) ? 'film' : 'show';
   /** Leaves the film for the page of its series, at this episode. */
   async function toPage({ leaveTo, say }) {
     try {
       const o = await now(), m = o?.episode_metadata, id = watched();
       if (!m) throw new Error('Crunchyroll names no series for this');
-      const [show, place] = await Promise.all([
-        ask('cms/objects/' + m.series_id).then(a => a.data?.[0]).catch(() => null),
-        placeOf(id, m).catch(e => { console.warn('VibeCast', e); return {}; }), // Then the page starts at its first season.
-      ]);
-      if (watched() !== id) return; // It went on to the next episode meanwhile.
-      leaveTo('series', { id: m.series_id, title: show?.title || m.series_title, words: show ? series(show).words : '' }, place);
+      const { arg, place } = await seriesOf(id, m);
+      if (watched() === id) leaveTo('series', arg, place); // Else it went on to the next episode meanwhile.
     } catch (e) { console.warn('VibeCast', e); say('Couldn\'t load this.'); }
+  }
+  /** The page of the series that an episode belongs to, and where the episode is on it. */
+  async function seriesOf(id, m) {
+    const [show, place] = await Promise.all([
+      ask('cms/objects/' + m.series_id).then(a => a.data?.[0]).catch(() => null),
+      placeOf(id, m).catch(e => { console.warn('VibeCast', e); return {}; }), // Then the page starts at its first season.
+    ]);
+    return { arg: { id: m.series_id, title: show?.title || m.series_title, words: show ? series(show).words : '' }, place };
   }
   /** Where an episode is on the page of its series. Another dub of it, or of its season, can be the one that is listed there. */
   async function placeOf(id, m) {
@@ -601,6 +605,9 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
         for (const [name, type] of [['Series', 'series'], ['Films', 'movie_listing'], ['Episodes', 'episode']]) add(name, async () => ({ items: ((await found).data?.find(d => d.type === type)?.items || []).map(o => any(o)) }));
       }
     },
+    /** Where a title leads besides its film. An episode on the page of its own series leads nowhere else. */
+    pageOf: (v, { screen, arg }) => v.from && !(screen === 'series' && arg?.id === v.from.series_id) ? { name: v.from.film ? 'film' : 'series', there: () => seriesOf(v.from.id, v.from) } : null,
+    closes: true, // Every film has a page of its own, so closing one loads the first page anew.
     leadIn: 0, // go() waits for the zoom itself, while it asks for the stream. The picture stays while the player starts.
     async go(url) {
       // The film's page asks for its stream early only with a sign-in that still holds, which runs out after five minutes on this screen.

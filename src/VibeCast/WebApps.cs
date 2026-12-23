@@ -58,6 +58,9 @@ public sealed class WebHost : Grid
     public event Action<string>? Failed;
     /// <summary>VibeCast's menu was chosen in a service's side menu.</summary>
     public event Action? MenuWanted;
+    /// <summary>The menu of the highlighted title: its name, whether it was begun, what "Go to" leads to, and where the menu belongs, in parts of the window.</summary>
+    internal event Action<TitleAsked>? TitleMenuWanted;
+    internal sealed record TitleAsked(string Title, bool Begun, bool Film, Point At);
     /// <summary>Another size of subtitles was chosen beside a video. Carries the name of it.</summary>
     public event Action<string>? SubtitleSizeWanted;
     /// <summary>The person chose a film, which is only about to open.</summary>
@@ -915,6 +918,13 @@ public sealed class WebHost : Grid
             case "stay": EndDirect(); break; // From a title that was opened directly to a page of VibeCast's screen, which finds its own way back.
             case "start": EndDirect(); BackAtStart?.Invoke(); break; // The screen has nothing left to go back to.
             case "menu": MenuWanted?.Invoke(); break;
+            case "title":
+                var m2 = doc.RootElement;
+                if (m2.TryGetProperty("title", out var called) && called.ValueKind == JsonValueKind.String && Part("x") is { } tx && Part("y") is { } ty)
+                    TitleMenuWanted?.Invoke(new(called.GetString() is { Length: > 80 } much ? much[..79].TrimEnd() + "…" : called.GetString()!, m2.TryGetProperty("begun", out var b) && b.ValueKind == JsonValueKind.True,
+                        m2.TryGetProperty("page", out var pg) && pg.ValueKind == JsonValueKind.String && pg.GetString() == "film", new(tx, ty)));
+                double? Part(string name) => m2.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? Math.Clamp(d, 0, 1) : null;
+                break;
             case "subtitles":
                 if (doc.RootElement.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.String && SubtitleStyle.Sizes.Any(c => c.Id == size.GetString())) SubtitleSizeWanted?.Invoke(size.GetString()!);
                 break;
@@ -964,7 +974,8 @@ public sealed class WebHost : Grid
     }
 
     /// <summary>A button that did not reach the page by itself, such as one from a media remote.</summary>
-    public void OnNav(Nav key)
+    /// <param name="held">Whether the button is still down, when that is known. A title can have a menu for a button that is held.</param>
+    public void OnNav(Nav key, Func<bool>? held = null)
     {
         switch (key)
         {
@@ -972,7 +983,7 @@ public sealed class WebHost : Grid
             case Nav.Down: Press("ArrowDown", 0x28); break;
             case Nav.Left: Press("ArrowLeft", 0x25); break;
             case Nav.Right: Press("ArrowRight", 0x27); break;
-            case Nav.Select: Press("Enter", 0x0D, "\r"); break;
+            case Nav.Select: Press("Enter", 0x0D, "\r", held); break;
             case Nav.PageUp: Press("PageUp", 0x21); break;
             case Nav.PageDown: Press("PageDown", 0x22); break;
             case Nav.Back: Run("window.__vibecast ? window.__vibecast.back() : history.back()"); break;
@@ -1032,6 +1043,16 @@ public sealed class WebHost : Grid
     /// <summary>Esc: out of the field somebody types in, or else back.</summary>
     public void OnEscape() => Run("window.__vibecast ? window.__vibecast.escape() : history.back()");
 
+    /// <summary>Shows the menu of the highlighted title. False when it has none, or nothing is highlighted.</summary>
+    internal async Task<bool> TitleMenu()
+    {
+        try { return Core is { } c && await c.ExecuteScriptAsync("window.__vibecastTv?.menu?.() === true") == "true"; }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
+    }
+
+    /// <summary>What was chosen in that menu.</summary>
+    internal void Choose(bool page) => Run($"window.__vibecastTv?.chose?.('{(page ? "page" : "play")}')");
+
     /// <summary>The shoulders of a controller: through the pages of a list, or back and forth in a film.</summary>
     public async void OnShoulder(bool right)
     {
@@ -1043,11 +1064,12 @@ public sealed class WebHost : Grid
         OnNav(!film ? right ? Nav.PageDown : Nav.PageUp : app.Id == "youtube" ? right ? Nav.PageUp : Nav.PageDown : right ? Nav.Forward : Nav.Rewind);
     }
 
-    public async void Press(string key, int code, string? text = null)
+    public async void Press(string key, int code, string? text = null, Func<bool>? held = null)
     {
         await Call("Input.dispatchKeyEvent", text is null
             ? new { type = "rawKeyDown", key, code = key, windowsVirtualKeyCode = code }
             : new { type = "keyDown", key, code = key, windowsVirtualKeyCode = code, text });
+        for (var i = 0; i < 50 && held?.Invoke() == true; i++) await Task.Delay(15);
         await Call("Input.dispatchKeyEvent", new { type = "keyUp", key, code = key, windowsVirtualKeyCode = code });
     }
 

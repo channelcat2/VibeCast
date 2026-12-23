@@ -436,6 +436,48 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessE
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>Closing a film brings the screen back as it was, first on the page of the film and then on the site's first page.</summary>
+    [Fact]
+    public async Task AFilmShrinksIntoItsCard()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/", end.Token);
+        await page.Until(d => Shows(d, "home", "Sample One") && AppScreenTests.Filled(d) >= 3, "the screen");
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/E23EN' && document.querySelector('video')?.currentTime > 0 && !__vibecastTv.covering");
+        await page.Evaluate("window.first = null, setInterval(() => { const d = JSON.parse(__vibecastTv.describe()); if (d.leaving && !d.busy) localStorage.shrinks = d.title + ' ' + d.rows.filter(r => !r.endsWith(':0')).length; }, 20), __vibecast.back()");
+        await page.Wait("location.pathname === '/'");
+        await page.Until(d => Shows(d, "home", "Sample One") && !d.GetProperty("leaving").GetBoolean(), "the screen on its own page");
+        Assert.Matches("Sample One [3-9]", await page.Evaluate("localStorage.shrinks"));
+        // It is asked for anew, and still the same.
+        await Task.Delay(500, end.Token);
+        var after = await page.Until(d => Shows(d, "home", "Sample One"), "the screen afterwards");
+        Assert.Equal("Continue watching:2", after.GetProperty("rows")[0].GetString());
+        await page.Press("ArrowRight", 39);
+        await page.Until(d => Shows(d, "home", "Sample Film"), "the next title");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>OK held on an episode asks VibeCast for its menu, which can lead to the series. A short press still plays it.</summary>
+    [Fact]
+    public async Task AnEpisodeThatIsHeldOffersItsSeries()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/", end.Token);
+        await page.Until(d => Shows(d, "home", "Sample One"), "the screen");
+        await page.Evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))");
+        await page.Wait("localStorage.getItem('told').includes('\"vibecast\":\"title\"')");
+        await page.Evaluate("document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))");
+        Assert.Contains("series", await page.Evaluate("localStorage.getItem('told').match(/\"page\":\"\\w+\"/)[0]"));
+        await page.Until(d => Shows(d, "home", "Sample One"), "the screen, with nothing opened");
+        await page.Evaluate("__vibecastTv.chose('page')");
+        await page.Until(d => Shows(d, "series", "Third"), "the series at that episode");
+        Assert.Equal("false", await page.Evaluate("__vibecastTv.menu()")); // It is there already.
+        await page.Press("Backspace", 8);
+        await page.Until(d => Shows(d, "home", "Sample One"), "the first page after Back");
+        Assert.Empty(page.Errors);
+    }
+
     [Fact]
     public async Task AFilmLeadsToItsPage()
     {
