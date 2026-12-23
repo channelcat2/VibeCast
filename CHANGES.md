@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.150
 - The log notes how much memory VibeCast and all programs use, to find out why some computers run out of it
 - Party popup says who hosts a retro game, and shared games with three or more players run more reliably
 
