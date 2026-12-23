@@ -170,6 +170,7 @@ function vibecastCurtain(host, all, stage, done) {
   let over = false;
   for (const e of [host, all]) e.classList.add('cover');
   stage.classList.add('on');
+  stage.style.borderRadius = '0px';
   host.style.pointerEvents = 'none';
   const up = stage.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-100%)' }], { duration: 540, easing: 'cubic-bezier(.65, 0, .35, 1)', fill: 'forwards' });
   const end = () => {

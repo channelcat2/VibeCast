@@ -286,18 +286,25 @@
     :host(.cover) { background: transparent }
     .cover > :not(.stage, .late) { display: none }
     .stage { position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; transform-origin: 0 0; overflow: hidden; background: #000; opacity: 0; pointer-events: none; transition: opacity .2s }
-    .stage.on { opacity: 1 }
-    .stage.moving { transition: transform .55s cubic-bezier(.3, .7, .1, 1), border-radius .55s, opacity .2s }
+    .stage.on { opacity: 1; will-change: transform } /* Drawn at its full size already while it is small. */
+    /* Only what the compositor moves by itself, so that a busy page costs no frames. Not quite opaque, or the browser gives the preview a new surface of its own for every size it passes through. */
+    .stage.moving { opacity: .999; transition: transform .55s cubic-bezier(.3, .7, .1, 1) }
+    .stage.ringed { box-shadow: 0 0 0 var(--ring) #E5A00D }
+    /* The ring grows along with the picture. */
+    .away .card.on .pic { box-shadow: none; transition: none }
     .stage img, .stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover }
     .stage iframe { opacity: 0; transition: opacity .3s }
     .stage.film iframe { opacity: 1 }
-    .away .rows { opacity: 0; transform: scale(1.06) }
+    .away .rows { opacity: 0 }
     .away .rail, .away .find, .away .glow { opacity: 0 }
     ${vibecastWideLooks}
   `);
 
   const below = new CSSStyleSheet();
-  below.replaceSync('html[vibecast-over] { overflow: hidden !important }'); // No scroll bar of the page below.
+  // No scroll bar of the page below. Out of sight, that page is not drawn either, which took time from the zoom of a film.
+  below.replaceSync(`html[vibecast-over] { overflow: hidden !important }
+    html:is([vibecast-over], :has(#movie_player:popover-open)) ytd-app { visibility: hidden }
+    html #movie_player { visibility: visible }`);
   document.adoptedStyleSheets.push(below);
 
   const host = document.createElement('vibecast-youtube');
@@ -607,10 +614,13 @@
   const command = (func, ...args) => { if (ready) frame.contentWindow?.postMessage({ func, args }, previewSite); };
 
   /** Lays the stage over the chosen card, or over everything. It is always drawn at full size, so a zoom is only a transform. */
-  function stageAt(full) {
+  /** @param framed It keeps the ring and round corners of its card for now. */
+  function stageAt(full, framed = false) {
     const r = row(), s = big / (innerWidth - 2 * vibecastBeside());
     set(stage, 'transform', full || !r ? 'none' : `translate(${left + r.offset + r.index * step}px, ${r.y + head}px) scale(${s}, ${high(big) / innerHeight})`);
+    if (framed) return;
     set(stage, 'borderRadius', full ? '0px' : 16 / s + 'px');
+    stage.style.setProperty('--ring', full ? '0px' : 4 / s + 'px');
   }
 
   function focused() {
@@ -634,7 +644,7 @@
   function stopPreview() {
     clearTimeout(timer);
     soundOff();
-    stage.classList.remove('on', 'film', 'moving');
+    stage.classList.remove('on', 'film', 'moving', 'ringed');
     if (wanted) command('pauseVideo');
     wanted = null;
     playing = false;
@@ -814,13 +824,21 @@
     saveList();
     filmOpens();
     goal = { url: watchUrl(v.id, from, v.list), image: v.image, tries: 0 };
-    stage.classList.add('on');
-    stage.getBoundingClientRect(); // The zoom starts from the card.
+    stage.classList.add('on', 'ringed');
+    stage.getBoundingClientRect(); // The zoom starts from the card, with its ring.
     stage.classList.add('moving');
     all.classList.add('away', 'still');
-    stageAt(true);
-    // Building the next page keeps the browser busy for a moment, so let the zoom get going first.
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go, 0, v.id, from, v.list)));
+    stageAt(true, true);
+    setTimeout(() => { if (busy) stageAt(true); }, 280); // In one step, just before its edges reach those of the screen.
+    // Building the next page keeps the browser and the graphics card busy, which the zoom would show. A preview plays on, with its sound, so nobody waits
+    // for the page and it comes after the zoom. Without one it comes at once, as soon as the zoom has got going.
+    const ahead = playing && !v.live ? 480 : 0;
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+      if (!busy) return;
+      const now = ahead && playing ? Math.ceil(previewAt()) : from;
+      goal.url = watchUrl(v.id, now, v.list);
+      go(v.id, now, v.list);
+    }, ahead)));
     // The preview goes on while the player loads, so the film starts behind it. Muted, it catches up before it takes over.
     let was, lead = .2, tries = 0, loud;
     const reveal = () => { clearInterval(waiting); loud?.(); hide(busy); };

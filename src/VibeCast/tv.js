@@ -137,14 +137,18 @@ function vibecastScreen(service) {
     .find input:focus { box-shadow: 0 0 0 4px ${gold} }
     .find input::placeholder { color: #8a929e }
     .stage { position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; transform-origin: 0 0; overflow: hidden; background: #000; opacity: 0; pointer-events: none; transition: opacity .2s }
-    .stage.on { opacity: 1 }
-    .stage.moving { transition: transform .55s cubic-bezier(.3, .7, .1, 1), border-radius .55s, opacity .2s }
+    .stage.on { opacity: 1; will-change: transform } /* Drawn at its full size already while it is small. */
+    /* Only what the compositor moves by itself, so that a busy page costs no frames. Not quite opaque, or the browser gives the preview a new surface of its own for every size it passes through. */
+    .stage.moving { opacity: .999; transition: transform .55s cubic-bezier(.3, .7, .1, 1) }
+    .stage.ringed { box-shadow: 0 0 0 var(--ring) ${gold} }
+    /* The ring grows along with the picture. */
+    .away .card.on .pic { box-shadow: none; transition: none }
     .stage img, .stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover }
     .stage iframe { opacity: 0; transition: opacity .3s }
     .stage.film iframe { opacity: 1 }
     .stage.drift img { animation: drift 14s ease-in-out 4 alternate } /* Ends where it began, after a minute, so a page left alone comes to rest. */
     @keyframes drift { to { transform: scale(1.09) } }
-    .away .rows { opacity: 0; transform: scale(1.06) }
+    .away .rows { opacity: 0 }
     .away :is(.rail, .find, .glow, .hero) { opacity: 0 }
     .cover :is(.rows, .rail, .find, .glow, .hero, .shade) { display: none }
     ${vibecastWideLooks}
@@ -401,11 +405,14 @@ function vibecastScreen(service) {
   let frame, wanted = null, playing = false, timer, held = false, last, lit = 0;
 
   /** Lays the stage over the chosen card, or over everything. It is always drawn at full size, so a zoom is only a transform. */
-  function stageAt(full) {
+  /** @param framed It keeps the ring and round corners of its card for now. */
+  function stageAt(full, framed = false) {
     const r = row(), s = big / (innerWidth - 2 * vibecastBeside());
     full ||= !r || r.banner;
     set(stage, 'transform', full ? 'none' : `translate(${left + r.offset + r.index * step}px, ${r.y + head}px) scale(${s}, ${high(big) / innerHeight})`);
+    if (framed) return;
     set(stage, 'borderRadius', full ? '0px' : 16 / s + 'px');
+    stage.style.setProperty('--ring', full ? '0px' : 4 / s + 'px');
   }
   // The film behind the banner runs while the banner is on the screen, and at no other time.
   // Its sound is only heard while its own buttons are chosen. A mouse keeps it in sight over the rows below, so there it plays silently.
@@ -440,7 +447,7 @@ function vibecastScreen(service) {
   }
   function stopPreview() {
     clearTimeout(timer);
-    stage.classList.remove('on', 'film', 'moving', 'drift');
+    stage.classList.remove('on', 'film', 'moving', 'ringed', 'drift');
     frame?.remove();
     frame = wanted = null;
     playing = false;
@@ -538,11 +545,12 @@ function vibecastScreen(service) {
     goal = { url: v.url, image: v.wide || v.image, tries: 0 };
     keep({ opening: { url: v.url, image: v.wide || v.image, when: Date.now() } });
     busy = true;
-    stage.classList.add('on');
-    stage.getBoundingClientRect(); // The zoom starts from the card.
+    stage.classList.add('on', 'ringed');
+    stage.getBoundingClientRect(); // The zoom starts from the card, with its ring.
     stage.classList.add('moving');
     all.classList.add('away', 'still');
-    stageAt(true);
+    stageAt(true, true);
+    setTimeout(() => { if (busy) stageAt(true); }, 280); // In one step, just before its edges reach those of the screen.
     service.banner?.film()?.pause();
     // Building the next page keeps the browser busy for a moment, so let the zoom get going first.
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => service.go(v.url), service.sameDocument ? 0 : service.leadIn ?? 420)));
