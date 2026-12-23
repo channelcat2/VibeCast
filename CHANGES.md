@@ -3,10 +3,11 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Party: a new panel over films, apps and games shows who is in the party, quick actions and the queue; open it with the View button, F3 or the people at the right edge
-- Party: see for everybody whether they are loading, ready, in sync, behind, browsing or can't open it, and as the host bring all back in sync
-- Party: a card tells the host and everybody else when something new comes on, and for whom it is still loading
-- The server passes on how it goes for everybody in a party
+- Party: a new panel over films, apps and games shows who is there, quick actions and the queue; View button or F3 opens it
+- Party: see who is loading, ready, in sync, behind, browsing or can't open it, and bring everyone back in sync
+- Party: a card tells the host and everyone else when something new comes on, and who is still loading
+- Party: titles in Plex can be added to the queue from the panel
+- The server passes on how it goes for everyone in a party
 
 ## 0.1.128
 - The server helps Retro games copy as fast as the connection allows while a film, an app or a game is on
