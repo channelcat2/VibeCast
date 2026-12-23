@@ -206,7 +206,7 @@ public sealed class PartyPanel
         foreach (var bye in _byes.Values.OrderBy(b => b.Place)) crowd.Insert(Math.Min(bye.Place, crowd.Count), bye.Who);
         var more = _together.MayInvite;
         var full = (crowd.Count + invited.Count + asked.Count) % (int)Across == 0;
-        Part(_people, $"{party?.Host}#{more}#{string.Join('|', _byes.Keys)}#{string.Join('|', crowd.Select(p => $"{p} {_together.StateOf(p.Id)} {_together.SayOf(p.Id)}"))}#{string.Join('|', invited)}#{string.Join('|', asked)}", () =>
+        Part(_people, $"{party?.Host}#{more}#{string.Join('|', _byes.Keys)}#{string.Join('|', crowd.Select(p => $"{p} {_together.StateOf(p.Id)} {_together.SayOf(p.Id)} {_together.PlaceOf(p.Id)}"))}#{string.Join('|', invited)}#{string.Join('|', asked)}", () =>
         {
             _seats.Clear();
             var seats = crowd.Select(p => Member(p, party)).Concat(invited.Select(p => Asked(p, true))).Concat(asked.Select(p => Asked(p, false))).ToList();
@@ -342,7 +342,7 @@ public sealed class PartyPanel
         var how = _together.StateOf(p.Id);
         var face = PartyLook.Member(p, Body, how, party?.Host == p.Id);
         _seats[p.Id] = face;
-        return Seat($"who/{p.Id}", face, _together.Name(p.Id), party is null ? "Edit profile" : how == PartyIs.Nothing && party.Host == p.Id && p.Online ? "Host" : _together.SayOf(p.Id), how == PartyIs.Nothing ? Ui.Dim : PartyLook.Sign(how).Tone, () => _together.Person(p));
+        return Seat($"who/{p.Id}", face, _together.Numbered(p.Id), party is null ? "Edit profile" : how == PartyIs.Nothing && party.Host == p.Id && p.Online ? "Host" : _together.SayOf(p.Id), how == PartyIs.Nothing ? Ui.Dim : PartyLook.Sign(how).Tone, () => _together.Person(p));
     }
 
     /// <summary>Somebody who isn't in the party. One press invites them.</summary>

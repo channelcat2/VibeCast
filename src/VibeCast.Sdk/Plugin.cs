@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 19;
+    public const int Version = 20;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -159,7 +159,7 @@ public interface IServer
     /// <summary>Whoever uses this VibeCast.</summary>
     Person? Me { get; }
     IReadOnlyList<Person> People { get; }
-    /// <summary>The people they watch and play together with. Null without a party, and while the server is away. Since version 8.</summary>
+    /// <summary>The people they watch and play together with. Null without a party, and while the server is away. Since version 8. Who is which player is in it since version 20.</summary>
     Party? Party { get; }
     /// <summary>Anything of the above is another one now.</summary>
     event Action? Changed;

@@ -341,6 +341,9 @@ internal static class Dev
                     case "clip": // clip:aqz-KE-bpKQ opens that video of YouTube.
                         w.SwitchTo(WebApp.All.First(a => a.Id == "youtube"), new VibeCast.Core.WebPlace("youtube", arg, arg, "", null, 0, 0, 0)); await Task.Delay(300); break;
                     case "react": w.React(); break;
+                    case "undrawn": // As when Windows can't draw any more. The one that starts then goes on with VIBECAST_SCRIPT_AGAIN.
+                        _ = w.Dispatcher.BeginInvoke((Action)(() => throw new System.Runtime.InteropServices.COMException("UCEERR_RENDERTHREADFAILURE", unchecked((int)0x88980406))));
+                        await Task.Delay(8000); Out("still there"); break;
                     case "go": w.Together.Go(); await Task.Delay(300); break; // To what the party has on.
                     case "quick": w.Together.Press(); await Task.Delay(300); break; // The button of the party.
                     case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue.
