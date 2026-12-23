@@ -41,7 +41,15 @@ public sealed record PluginRelease(string Version, int Api, string Url, string S
     public Dictionary<string, string> Requires { get; set; } = [];
     /// <summary>What it brings, one line each.</summary>
     public List<string> Changes { get; set; } = [];
+    /// <summary>The same version for somebody who has an older one, without the large files that seldom change. Null when there is only the whole.</summary>
+    public PluginSmall? Small { get; set; }
 }
+
+/// <summary>A package without its large files, and what those are. Together they are exactly the files of the whole package.</summary>
+public sealed record PluginSmall(string Url, string Sha256, long Size, List<PluginPart> Parts);
+
+/// <summary>One large file. Whoever has it already, in any version, keeps it. The SHA-256 and the size are of the file itself, and what is fetched is packed with gzip.</summary>
+public sealed record PluginPart(string Path, string Url, string Sha256, long Size, long Packed);
 
 /// <summary>A plugin of the list in VibeCast's repository.</summary>
 public sealed record PluginEntry(string Id, string Name, string Description, string Repo)
@@ -69,13 +77,22 @@ public sealed record PluginRegistry(List<PluginEntry> Plugins)
     {
         var all = JsonSerializer.Deserialize(json, PluginJson.Default.PluginRegistry)?.Plugins ?? [];
         return new(all.Where(p => p is not null && Core.Plugins.IsId(p.Id) && p.Name?.Length > 0 && Regex.IsMatch(p.Repo ?? "", @"^https://github\.com/[\w.-]+/[\w.-]+$"))
-            .DistinctBy(p => p.Id).Select(p => p with { Versions = (p.Versions ?? []).Where(v => Fits(p, v, anywhere)).ToList() }).Where(p => p.Versions.Count > 0).ToList());
+            .DistinctBy(p => p.Id).Select(p => p with { Versions = (p.Versions ?? []).Where(v => Fits(p, v, anywhere)).Select(v => SmallFits(p, v.Small, anywhere) ? v : v with { Small = null }).ToList() }).Where(p => p.Versions.Count > 0).ToList());
     }
 
     private static bool Fits(PluginEntry p, PluginRelease v, bool anywhere) =>
         v is not null && Core.Plugins.Parse(v.Version) is not null && Regex.IsMatch(v.Sha256 ?? "", "^[0-9a-fA-F]{64}$") && v.Size is > 0 and <= PluginStore.Largest
         && (v.Requires ?? []).All(r => Core.Plugins.IsId(r.Key) && Core.Plugins.Parse(r.Value) is not null)
-        && (anywhere || v.Url?.StartsWith(p.Repo + "/releases/download/", StringComparison.Ordinal) == true && !v.Url.Contains(".."));
+        && From(p, v.Url, anywhere);
+
+    private static bool From(PluginEntry p, string? url, bool anywhere) => anywhere ? url?.Length > 0 : url?.StartsWith(p.Repo + "/releases/download/", StringComparison.Ordinal) == true && !url.Contains("..");
+
+    /// <summary>Without it there is still the whole package, so a mistake here costs nobody the version.</summary>
+    private static bool SmallFits(PluginEntry p, PluginSmall? s, bool anywhere) =>
+        s is null || Regex.IsMatch(s.Sha256 ?? "", "^[0-9a-fA-F]{64}$") && s.Size is > 0 and <= PluginStore.Largest && From(p, s.Url, anywhere) && s.Parts is { Count: > 0 and <= 500 }
+        && s.Parts.All(f => f is not null && f.Path?.Length > 0 && Regex.IsMatch(f.Sha256 ?? "", "^[0-9a-fA-F]{64}$") && f.Size is > 0 and <= PluginStore.LargestUnpacked
+            && f.Packed is > 0 and <= PluginStore.Largest && From(p, f.Url, anywhere))
+        && s.Parts.DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Count() == s.Parts.Count;
 }
 
 /// <summary>What is known here of a plugin that was added.</summary>
@@ -183,7 +200,7 @@ public static partial class Plugins
 public sealed class PluginStore
 {
     public const long Largest = 200L << 20;
-    private const long LargestUnpacked = 600L << 20;
+    internal const long LargestUnpacked = 600L << 20;
     private readonly string _folder;
 
     public PluginStates States { get; }
@@ -257,9 +274,15 @@ public sealed class PluginStore
     public PluginManifest Install(Stream package, PluginEntry plugin, PluginRelease release, bool dependency)
     {
         var m = Place(package, plugin, release);
-        Use(plugin.Id, release.Version, dependency);
-        Save();
+        Enter(plugin.Id, release.Version, dependency);
         return m;
+    }
+
+    /// <summary>Puts a version to use that was placed here.</summary>
+    public void Enter(string id, string version, bool dependency)
+    {
+        Use(id, version, dependency);
+        Save();
     }
 
     private void Use(string id, string version, bool dependency)
@@ -292,15 +315,103 @@ public sealed class PluginStore
     /// <summary>Unpacks and checks it as <see cref="Install"/> does, without putting it to use.</summary>
     public PluginManifest Place(Stream package, PluginEntry plugin, PluginRelease release)
     {
+        Verify(package, release.Sha256, release.Size);
+        return Place(plugin, release, tmp => Unpack(package, tmp));
+    }
+
+    private const string NotVerified = "The download couldn't be verified, so it was deleted.";
+    private static void Verify(Stream package, string sha256, long size)
+    {
         package.Position = 0;
-        if (package.Length != release.Size || !Convert.ToHexString(SHA256.HashData(package)).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("The download couldn't be verified, so it was deleted.");
+        if (package.Length != size || !Convert.ToHexString(SHA256.HashData(package)).Equals(sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(NotVerified);
         package.Position = 0;
+    }
+
+    /// <summary>
+    /// Which large files of a version are here already, in whatever version of the plugin, and where. Each is read as a whole, so that one that was
+    /// damaged or replaced is not among them. Null when no version is here.
+    /// </summary>
+    public Dictionary<PluginPart, string>? Have(string id, PluginSmall small)
+    {
+        var plugin = Path.Combine(_folder, id);
+        if (!Directory.Exists(plugin)) return null;
+        var versions = Directory.GetDirectories(plugin).Where(d => Plugins.Parse(Path.GetFileName(d)) is not null).ToList();
+        if (versions.Count == 0) return null;
+        var found = new System.Collections.Concurrent.ConcurrentDictionary<PluginPart, string>();
+        Parallel.ForEach(small.Parts, new ParallelOptions { MaxDegreeOfParallelism = 4 }, part =>
+        {
+            foreach (var v in versions)
+                try
+                {
+                    if (Inside(v, part.Path) is not { } path || new FileInfo(path) is not { Exists: true } info || info.Length != part.Size) continue;
+                    using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    if (!Convert.ToHexString(SHA256.HashData(file)).Equals(part.Sha256, StringComparison.OrdinalIgnoreCase)) continue;
+                    found[part] = path;
+                    return;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Then it is fetched.
+        });
+        return new(found);
+    }
+
+    /// <summary>Puts a version together from its small package, the large files that are here, and those that were fetched. The result is the same as with the whole package.</summary>
+    /// <param name="here">From <see cref="Have"/>.</param>
+    /// <param name="fetched">The others, still packed.</param>
+    public PluginManifest Place(Stream package, PluginEntry plugin, PluginRelease release, IReadOnlyDictionary<PluginPart, string> here, IReadOnlyDictionary<PluginPart, Stream> fetched)
+    {
+        var small = release.Small ?? throw new InvalidDataException(NotVerified);
+        Verify(package, small.Sha256, small.Size);
+        return Place(plugin, release, tmp =>
+        {
+            var left = LargestUnpacked - Unpack(package, tmp);
+            foreach (var part in small.Parts)
+            {
+                if ((left -= part.Size) < 0) throw new InvalidDataException("The plugin is too large.");
+                var path = Inside(tmp, part.Path) ?? throw new InvalidDataException("The plugin has a file outside its own folder.");
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                if (here.TryGetValue(part, out var old))
+                {
+                    using var from = new FileStream(old, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    Put(from, part, path);
+                }
+                else if (fetched.TryGetValue(part, out var packed))
+                {
+                    packed.Position = 0;
+                    using var from = new GZipStream(packed, CompressionMode.Decompress, leaveOpen: true);
+                    Put(from, part, path);
+                }
+                else throw new InvalidDataException(NotVerified);
+            }
+        });
+    }
+
+    /// <summary>Writes a large file, and makes sure that what was written is the one the list names.</summary>
+    private static void Put(Stream from, PluginPart part, string to)
+    {
+        using var file = new FileStream(to, FileMode.CreateNew, FileAccess.Write); // Never over one of the small package.
+        using var sum = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[1 << 18];
+        long total = 0;
+        for (int n; (n = from.Read(buffer)) > 0;)
+        {
+            if ((total += n) > part.Size) break;
+            sum.AppendData(buffer, 0, n);
+            file.Write(buffer, 0, n);
+        }
+        if (total != part.Size || !Convert.ToHexString(sum.GetHashAndReset()).Equals(part.Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(NotVerified);
+    }
+
+    /// <summary>Where a file of a package goes, or null when that is not inside the folder.</summary>
+    private static string? Inside(string folder, string name) =>
+        Path.GetFullPath(Path.Combine(folder, name)) is var path && path.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && !name.Contains(':') ? path : null;
+
+    private PluginManifest Place(PluginEntry plugin, PluginRelease release, Action<string> unpack)
+    {
         var to = FolderOf(plugin.Id, release.Version);
         var tmp = Path.Combine(_folder, plugin.Id, "~" + Guid.NewGuid().ToString("N"));
         try
         {
-            Unpack(package, tmp);
+            unpack(tmp);
             if (ReadFolder(tmp) is not { } m || m.Id != plugin.Id || m.Version != release.Version || m.Api != release.Api) throw new InvalidDataException("The plugin's files don't match its entry in the list.");
             if (!m.Requires.OrderBy(r => r.Key).SequenceEqual(release.Requires.OrderBy(r => r.Key))) throw new InvalidDataException("The plugin's requirements don't match its entry in the list.");
             if (Directory.Exists(to)) Delete(to);
@@ -319,16 +430,15 @@ public sealed class PluginStore
                && files.All(f => Path.Combine(b, Path.GetRelativePath(a, f)) is var other && File.Exists(other) && File.ReadAllBytes(f).AsSpan().SequenceEqual(File.ReadAllBytes(other)));
     }
 
-    private static void Unpack(Stream package, string to)
+    /// <summary>Returns how large the files are together.</summary>
+    private static long Unpack(Stream package, string to)
     {
         using var zip = new ZipArchive(package, ZipArchiveMode.Read, leaveOpen: true);
-        var root = Path.GetFullPath(to) + Path.DirectorySeparatorChar;
         long total = 0;
         if (zip.Entries.Count > 5000) throw new InvalidDataException("The plugin has too many files.");
         foreach (var e in zip.Entries)
         {
-            var path = Path.GetFullPath(Path.Combine(to, e.FullName));
-            if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase) || e.FullName.Contains(':')) throw new InvalidDataException("The plugin has a file outside its own folder.");
+            var path = Inside(to, e.FullName) ?? throw new InvalidDataException("The plugin has a file outside its own folder.");
             if (e.FullName.EndsWith('/') || e.FullName.EndsWith('\\')) { Directory.CreateDirectory(path); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using var from = e.Open();
@@ -340,6 +450,7 @@ public sealed class PluginStore
                 file.Write(buffer, 0, n);
             }
         }
+        return total;
     }
 
     /// <summary>Forgets a plugin. Its files go now, or at the next start when they are in use.</summary>
