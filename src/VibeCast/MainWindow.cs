@@ -115,6 +115,8 @@ public sealed partial class MainWindow : Window, IShell
     internal HdrSwitch Hdr { get; }
     /// <summary>And every change of Windows' Atmos setting through here.</summary>
     internal HdrSwitch Atmos { get; }
+    /// <summary>And every change between stereo and surround through here.</summary>
+    internal SurroundSwitch SurroundOut { get; }
     internal nint Handle => new WindowInteropHelper(this).Handle;
 
     public MainWindow(Size? devSize = null)
@@ -134,6 +136,8 @@ public sealed partial class MainWindow : Window, IShell
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); });
         Atmos = new HdrSwitch(SpatialSound.Read, (o, on) => SpatialSound.Write(o, on, Settings), () => Settings.AtmosToRestore, o => { Settings.AtmosToRestore = o; Settings.Save(); }) { SettleMs = 200 };
+        SurroundOut = new SurroundSwitch(new HdrSwitch(SurroundOutput.Read, (o, on) => SurroundOutput.Write(o, on, Settings), () => SurroundOutput.Owed(Settings), o => { Settings.SurroundToRestore = o; Settings.Save(); }) { SettleMs = 300, GiveUpMs = 3500 },
+            SurroundOutput.Default, () => Settings.AutoSurround);
 
         // Plex in its own colour, before the pages of the server.
         var mark = AppLook.All[0].Mark(40);
@@ -303,6 +307,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             _ = Hdr.Off(); // Left on only if the last run was cut short.
             _ = Atmos.Off();
+            _ = SurroundOut.End();
             Connect();
             Link.Start();
             if (_devSize is null) // A scripted check must not switch the TV over, or take somebody's remote.
@@ -364,7 +369,7 @@ public sealed partial class MainWindow : Window, IShell
             await Together.Corner.Shutdown();
             await _web.Shutdown();
             await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
-            await Task.WhenAll(Hdr.Off(), Atmos.Off()); // Last, so nothing is still drawing in HDR.
+            await Task.WhenAll(Hdr.Off(), Atmos.Off(), SurroundOut.End()); // Last, so nothing is still drawing in HDR.
             Updates.ApplyAfterExit(_restart, updated);
             Close();
         };

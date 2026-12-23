@@ -23,6 +23,9 @@ internal static class Dev
     /// <summary>The same for the Atmos setting of the sound output: VIBECAST_ATMOS=300.</summary>
     public static readonly FakeHdr? Atmos = Environment.GetEnvironmentVariable("VIBECAST_ATMOS") is { } ms ? new FakeHdr(int.Parse(ms), 0) : null;
 
+    /// <summary>The same for surround, which a Debug build never switches for real either: VIBECAST_SURROUND=300 or real.</summary>
+    public static readonly FakeHdr? Surround = Environment.GetEnvironmentVariable("VIBECAST_SURROUND") is not { Length: > 0 } wide ? new FakeHdr(300, 0) : wide == "real" ? null : new FakeHdr(int.Parse(wide), 0);
+
     internal sealed class FakeHdr(int ms, int ignored)
     {
         public volatile bool On;
@@ -286,6 +289,9 @@ internal static class Dev
                     case "atmos":
                         var sink = SpatialSound.Output();
                         Out($"atmos {(sink is null ? "no output" : SpatialSound.Read(sink))} owed={w.Settings.AtmosToRestore is not null}");
+                        break;
+                    case "surround":
+                        Out($"surround {(SurroundOutput.Default() is { } speakers ? SurroundOutput.Read(speakers) : "no output")} owed={w.Settings.SurroundToRestore is not null}");
                         break;
                     case "display":
                         // Writes back the state it read, which checks the call without changing the screen.

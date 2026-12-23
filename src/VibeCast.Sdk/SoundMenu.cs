@@ -15,7 +15,7 @@ public static class SoundMenu
     /// <param name="off">What it means to have no mode.</param>
     public static IEnumerable<MenuItem> Build(Func<SoundChoice> get, Action<SoundChoice> set, string off = "Plays the original sound.")
     {
-        yield return new("Off", () => set(get() with { Mode = SoundMode.Off }), Then.Stay, SoundMode.Of(get().Mode) is null) { Radio = true, Help = off };
+        yield return new(SoundMode.Standard, () => set(get() with { Mode = SoundMode.Off }), Then.Stay, SoundMode.Of(get().Mode) is null) { Radio = true, Help = off };
         foreach (var m in SoundMode.All) yield return new(m.Name, () => set(get() with { Mode = m.Id }), Then.Stay, get().Mode == m.Id) { Radio = true, Help = m.Help };
         yield return MenuItem.Heading("Enhancements");
         foreach (var item in Extras(get, set)) yield return item;
@@ -26,7 +26,7 @@ public static class SoundMenu
     {
         var ids = SoundMode.All.Select(m => m.Id).Prepend(SoundMode.Off).ToList();
         void Step(int way) => set(get() with { Mode = ids[(Math.Max(0, ids.IndexOf(get().Mode)) + way + ids.Count) % ids.Count] });
-        return Extras(get, set).Prepend(new("Mode", () => Step(1), Then.Stay) { Value = () => SoundMode.Of(get().Mode)?.Name ?? "Off", Adjust = Step });
+        return Extras(get, set).Prepend(new("Mode", () => Step(1), Then.Stay) { Value = () => SoundMode.Of(get().Mode)?.Name ?? SoundMode.Standard, Adjust = Step });
     }
 
     private static IEnumerable<MenuItem> Extras(Func<SoundChoice> get, Action<SoundChoice> set)

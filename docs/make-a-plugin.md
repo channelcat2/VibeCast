@@ -77,6 +77,8 @@ Films from Plex and games can be filtered. The streaming services can't: their p
 
 `SoundWork` in `VibeCast.Core` spreads sound over the speakers of a room: `new SoundWork(rate, from, to, choice, quick: true)`, and `Work` for each piece of sound. `SoundMenu.Build` makes the menu for a `SoundChoice`. Both are there since version 3. For films, `src/VibeCast/vlc` has the small part that hands VLC's sound over to it.
 
+Most TVs and receivers get stereo from Windows. Since `api` 22, wait for `host.UseSurround(choice.Surround)` before the sound starts, and call `host.UseSurround(false)` when it is over. Windows is then set to 7.1 or 5.1 in between, where that is possible.
+
 ## Work in the background
 
 For something that takes long, such as a copy: `host.AddMenu` puts lines near the top of VibeCast's menu, over films and apps too, `host.Tell` says for a moment that it is over, and `host.Playing` tells when to go slowly. They are there since version 9.

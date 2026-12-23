@@ -648,6 +648,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
         url.StartsWith("https://", StringComparison.Ordinal) ? ImageLoader.Web.LoadAsync(url, width, ct) : Task.FromResult<BitmapSource?>(null);
     public (bool Supported, bool On) Hdr => Displays.GetHdr(window.Display.Device);
     public Task UseHdr(bool on) => on ? window.Hdr.On(window.Display.Device) : window.Hdr.Off();
+    public Task UseSurround(bool on) => window.SurroundOut.Use(Manifest.Id, on);
     public string? PlexAddress => window.Settings.ServerUri;
     public Task<List<string>> PlexAddresses() => window.PlexAddressesAsync();
     public IServer Server => window.Link;

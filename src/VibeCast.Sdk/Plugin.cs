@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 21;
+    public const int Version = 22;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -138,6 +138,11 @@ public interface IPluginHost
     (bool Supported, bool On) Hdr { get; }
     /// <summary>Switches Windows to HDR, or back to how it was. VibeCast puts it back by itself when the app of the plugin is left.</summary>
     Task UseHdr(bool on);
+    /// <summary>
+    /// Has Windows send surround to the TV or receiver while a sound of the plugin needs it, and puts it back after that. Without it everything is mixed
+    /// down to stereo on most of them. Wait for it before the sound starts. Does nothing where only stereo is possible, or the person does not want it. Since version 22.
+    /// </summary>
+    Task UseSurround(bool on);
 
     /// <summary>Where the Plex server answers, such as https://192-168-1-20.abc.plex.direct:32400. Null without one.</summary>
     string? PlexAddress { get; }

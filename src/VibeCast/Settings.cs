@@ -37,6 +37,8 @@ public sealed class Settings
     public Core.SoundChoice FilmSound { get; set; } = new();
     /// <summary>With a sound mode on, also decode Dolby and DTS that would otherwise go to the receiver untouched.</summary>
     public bool ModesForDolby { get; set; }
+    /// <summary>Set Windows to surround while something plays that needs it. See <see cref="SurroundOutput"/>.</summary>
+    public bool AutoSurround { get; set; } = true;
     /// <summary>How subtitles look in films and in the streaming apps.</summary>
     [Personal] public Core.SubtitleStyle Subtitles { get; set; } = new();
     /// <summary>The icons of the people in the party, their reactions and messages, over what is on.</summary>
@@ -150,6 +152,10 @@ public sealed class Settings
     /// <summary>The same for the sound output that is set to Atmos, and the format it had before.</summary>
     public string? AtmosToRestore { get; set; }
     public string? SoundFormatBefore { get; set; }
+    /// <summary>The same for the sound output that is set to surround, and the format it had before.</summary>
+    public string? SurroundToRestore { get; set; }
+    public string? SurroundBefore { get; set; }
+    public string? SurroundSet { get; set; }
 
     public static string Folder { get; } = Environment.GetEnvironmentVariable("VIBECAST_DATA") ?? FindFolder();
 

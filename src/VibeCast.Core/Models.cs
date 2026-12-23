@@ -275,4 +275,6 @@ public sealed class PlexStream
 
     [JsonIgnore] public bool IsExternal => !string.IsNullOrEmpty(Key);
     [JsonIgnore] public string Label => ExtendedDisplayTitle ?? DisplayTitle ?? Title ?? Codec ?? "Unknown";
+    /// <summary>Sound that a receiver can decode itself.</summary>
+    [JsonIgnore] public bool IsBitstream => Codec is "ac3" or "eac3" or "truehd" or "mlp" || Codec?.StartsWith("dts", StringComparison.OrdinalIgnoreCase) == true || Codec?.StartsWith("dca", StringComparison.OrdinalIgnoreCase) == true;
 }

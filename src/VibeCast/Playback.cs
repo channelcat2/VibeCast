@@ -226,6 +226,7 @@ public sealed class Playback
         Active = true;
         _started = _paused = _dragging = _onButtons = false;
         (_spu, _marker, _passed) = (null, null, null);
+        _heard = null;
         (_next, _tail, _stay, _peekWanted, _peekShown, _peek.Source) = (null, null, false, -1, -1, null);
         HideHover();
         _ticks.Children.Clear();
@@ -325,7 +326,32 @@ public sealed class Playback
     public void SetSound(SoundChoice choice)
     {
         _settings.FilmSound = choice;
+        ChangeSound();
+    }
+
+    private const string Film = "film";
+    private PlexStream? _heard; // The sound track that was chosen during the film.
+    private int _soundTurn;
+
+    /// <summary>Whether Windows has to send surround for the film. What goes to the receiver undecoded doesn't pass through Windows' mixer.</summary>
+    private bool NeedsSurround => (_heard ?? _choice?.CurrentAudio) is { } track && !(_settings.Passthrough && !(_settings.FilmSound.Active && _settings.ModesForDolby) && track.IsBitstream)
+        && (_settings.FilmSound.Surround || track.Channels > 2);
+
+    /// <summary>The film goes on with another mode. Windows is set to surround first, since the mode looks at how many speakers there are.</summary>
+    private async void ChangeSound()
+    {
+        var (turn, run) = (++_soundTurn, _run);
+        var needs = Active && NeedsSurround;
+        if (needs) await _window.SurroundOut.Use(Film, true, _settings.AudioDevice);
+        if (turn != _soundTurn || run != _run) return; // Another step came meanwhile, and does this.
         UseSound();
+        if (Active && !needs) await _window.SurroundOut.Use(Film, false);
+    }
+
+    private async void PickedAudio(PlexStream track)
+    {
+        _heard = track;
+        if (Active) await _window.SurroundOut.Use(Film, NeedsSurround, _settings.AudioDevice);
     }
 
     public MenuItem ModesForDolby => new("Apply to Dolby and DTS", SwitchDolby, Then.Stay) { On = () => _settings.ModesForDolby, Adjust = _ => SwitchDolby(), Help = MainWindow.DolbyHelp };
@@ -335,7 +361,7 @@ public sealed class Playback
     private void SwitchDolby()
     {
         _settings.ModesForDolby = !_settings.ModesForDolby;
-        UseSound();
+        ChangeSound();
         _window.SaveSoon();
     }
 
@@ -349,7 +375,8 @@ public sealed class Playback
         {
             null when _settings.Passthrough => "This film is sent to your receiver unchanged, so sound modes don't apply. See “Apply to Dolby and DTS”.",
             null => "Sound modes don't support this film's audio.",
-            (_, <= 2) when SoundMode.Of(c.Mode) is not null => "Windows is set to stereo. For surround, set up 5.1 or 7.1 in the Windows sound settings.",
+            (_, <= 2) when SoundMode.Of(c.Mode) is not null => _settings.AutoSurround ? "This sound output only supports stereo. Surround requires a TV or receiver that supports 5.1 or 7.1."
+                : "Windows is set to stereo. For surround, turn on Automatic surround output in Settings > Sound.",
             var (from, to) => $"{Set(from)} in the film, {Set(to)} to your speakers.",
         };
         static string Set(int n) => n switch { 1 => "Mono", 2 => "Stereo", 6 => "5.1", 7 => "6.1", 8 => "7.1", _ => $"{n} channels" };
@@ -368,6 +395,8 @@ public sealed class Playback
         var run = _run;
         // VLC asks the display what it can show when it opens, so wait until the switch is real.
         await _window.Atmos.Off(); // It would be in the way of Dolby and DTS that go to the receiver untouched.
+        if (run != _run) return;
+        await _window.SurroundOut.Use(Film, NeedsSurround, _settings.AudioDevice); // VLC looks at the speakers when it opens.
         if (!wantHdr) await _window.Hdr.Off();
         else if (_settings.AutoHdr) await _window.Hdr.On(device);
         if (run != _run) return; // Stopped meanwhile, which has put the display back.
@@ -554,6 +583,7 @@ public sealed class Playback
                 if (_refreshChanged && _displayDevice is not null) Displays.RestoreRefreshRate(_displayDevice);
                 _refreshChanged = false;
                 Displays.KeepAwake(false);
+                _ = _window.SurroundOut.Use(Film, false);
             }
             finally { Ending = false; }
         }
@@ -605,6 +635,7 @@ public sealed class Playback
             // The pages wait for this. Anything they draw in between would show in the wrong colours, and a preview would keep them.
             await _window.Hdr.Off();
             Displays.KeepAwake(false);
+            _ = _window.SurroundOut.Use(Film, false); // Not waited for: it stays a moment, for the next episode.
         }
         finally { Ending = false; }
 #if DEBUG
@@ -1243,7 +1274,7 @@ public sealed class Playback
     public sealed record TrackChoice(string Label, bool Current, Action Pick);
 
     public List<TrackChoice> AudioChoices() => !_started || Player is not { } p || _choice is not { } c ? []
-        : Tracks(p.AudioTrackDescription, p.AudioTrack, c.Audio, false, p.SetAudioTrack, s => _server.SelectStreamAsync(c.Part, s.Id, null));
+        : Tracks(p.AudioTrackDescription, p.AudioTrack, c.Audio, false, p.SetAudioTrack, s => { PickedAudio(s); return _server.SelectStreamAsync(c.Part, s.Id, null); });
 
     public List<TrackChoice> SubtitleChoices() => !_started || Player is not { } p || _choice is not { } c ? []
         : Tracks(p.SpuDescription, _spu ?? p.Spu, _subtitles, true, PickSubtitle, s => _server.SelectStreamAsync(c.Part, null, s.Id));

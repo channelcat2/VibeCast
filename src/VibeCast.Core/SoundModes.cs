@@ -10,6 +10,8 @@ public sealed record SoundMode(string Id, string Name, string Help)
     internal SoundMix Mix { get; init; }
 
     public const string Off = "off";
+    /// <summary>What having no mode is called. "Off" would sound as if there were no sound.</summary>
+    public const string Standard = "Standard";
 
     public static IReadOnlyList<SoundMode> All { get; } =
     [
@@ -43,7 +45,10 @@ public sealed record SoundChoice
     /// <summary>Whether there is anything to do. If not, the sound is left alone altogether.</summary>
     [JsonIgnore] public bool Active => SoundMode.Of(Mode) is not null || Voices > 0 || Night;
 
-    [JsonIgnore] public string Name => string.Join(", ", new[] { SoundMode.Of(Mode)?.Name, Voices > 1 ? "Dialogue boost (high)" : Voices > 0 ? "Dialogue boost" : null, Night ? "Night mode" : null }.OfType<string>()) is { Length: > 0 } n ? n : "Off";
+    /// <summary>It needs more speakers than two.</summary>
+    [JsonIgnore] public bool Surround => SoundMode.Of(Mode) is not null;
+
+    [JsonIgnore] public string Name => string.Join(", ", new[] { SoundMode.Of(Mode)?.Name, Voices > 1 ? "Dialogue boost (high)" : Voices > 0 ? "Dialogue boost" : null, Night ? "Night mode" : null }.OfType<string>()) is { Length: > 0 } n ? n : SoundMode.Standard;
 
     internal SoundMix Mix
     {
