@@ -43,7 +43,7 @@ The PlayStation works without a file, but with its own it starts the way it did 
 
 The Xbox needs two, which belong to Microsoft. One is the starting program in its chip, 512 bytes large, mostly called `mcpx_1.0.bin`. The other is its BIOS, 256 KB or 1 MB large, in the changed version that emulators need, mostly called `Complex_4627.bin`. Put both into the folder with the games. The first is known by what is in it. The second is found by its name, which has to have “Complex”, “4627” or “Xbox” in it and end with `.bin`.
 
-The PlayStation 3 needs its system software, a file called `PS3UPDAT.PUP`, which Sony gives away on its website. Put it into the folder with the games. The first start of the console unpacks it, and the first start of each game makes all of it ready for your computer, which can take many minutes. A copy of a disc that is still locked needs its key beside it, with the same name and ending with `.dkey`.
+The PlayStation 3 needs its system software, a file called `PS3UPDAT.PUP`, which Sony gives away. The first time you start one of its games, choose **Download from Sony**, and VibeCast fetches it, about 200 MB. You can also put the file into the folder with the games yourself. The first start of the console unpacks it, and the first start of each game makes all of it ready for your computer, which can take many minutes. A copy of a disc that is still locked needs its key beside it, with the same name and ending with `.dkey`.
 
 A game on several discs is one game in the list, when its files are named “… (Disc 1)” and “… (Disc 2)”. **Change disc** is in the menu while you play.
 
