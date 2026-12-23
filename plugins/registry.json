@@ -150,6 +150,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.51.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.2/retro-1.51.2.zip",
+          "sha256": "85ac001af3dff9895bc2179537bcf3a281db4553d0a0d17e94774b21e2cf7294",
+          "size": 137260250,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Manuals: covers and pages that were scanned alone on a wide picture are no longer cut in half, as in Ocarina of Time",
+            "Manuals: pages that belong side by side stay side by side"
+          ]
+        },
+        {
           "version": "1.51.1",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.1/retro-1.51.1.zip",
