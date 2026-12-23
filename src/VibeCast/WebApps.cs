@@ -131,6 +131,15 @@ public sealed class WebHost : Grid
         (_aside, _direct, Away, Shown) = (false, false, false, false);
     }
 
+    /// <summary>One app gets other sign-ins, so its page goes.</summary>
+    public void Afresh(string app)
+    {
+        if (App?.Id == app) { Leave(); App = null; }
+        if (_small?.App.Id == app) EndSmall();
+        Remove(app);
+        DropSpare();
+    }
+
     /// <summary>Removes everything that is kept under this name, for a profile that is deleted. False when it could not be done now.</summary>
     public async Task<bool> Erase(string login)
     {

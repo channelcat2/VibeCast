@@ -136,7 +136,8 @@ public sealed class ServerLink : IServer
         Lost = null;
         _settings.Link = new() { Address = client.Address, Pin = client.Pin!, ProtectedToken = Settings.Protect(token), Title = title };
         _settings.Save();
-        Take(await client.State(ct));
+        Take(await client.State(ct), true); // An invitation for somebody's own VibeCast says who it is.
+        await Settled;
         Use(client);
     }
 
@@ -155,15 +156,84 @@ public sealed class ServerLink : IServer
     private void Forget(string? why)
     {
         _running?.Cancel();
-        (_settings.Link, _client, _live, State, Online, Lost) = (null, null, null, null, false, why);
+        (_settings.Link, _client, _live, State, _told, Online, Lost) = (null, null, null, null, null, false, why);
         _settings.Save();
         Changed?.Invoke();
     }
 
-    /// <summary>What the server answered to a change is how things are now.</summary>
-    public void Take(ServerState state)
+    // ---- Who of this VibeCast's profiles is who there ----
+
+    private ServerState? _told;
+    private bool _settling;
+    /// <summary>Done when the server knows who watches here, or could not be told.</summary>
+    internal Task Settled { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Somebody else watches, or they changed their name. Until the server knows it nobody is here for it, so that nothing of one person,
+    /// such as saves, ever goes to another one.
+    /// </summary>
+    internal void Rebind() { if (_told is { } told) Take(told); }
+
+    /// <param name="chosen">Whoever is there was just chosen or added by hand.</param>
+    private ServerState Belongs(ServerState state, bool chosen)
     {
-        State = state;
+        if (_settings.Now is not { } now || Id is not { } server) return state;
+        var step = _settling ? PersonStep.None : Persons.Next(now, _settings.Viewers, state, server, chosen);
+        if (step == PersonStep.Bind)
+        {
+            foreach (var v in _settings.Viewers.Where(v => v != now && v.PersonOn == server && v.Person == state.Me)) (v.Person, v.PersonOn) = (null, null);
+            (now.Person, now.PersonOn, step) = (state.Me, server, PersonStep.None);
+            _settings.Save();
+        }
+        var theirs = now.PersonOn == server && now.Person == state.Me;
+        if (theirs && state.People.Find(p => p.Id == state.Me) is { } me)
+        {
+            var look = Avatar.IdOf(me.Avatar, me.Face);
+            if ((me.Name, look, me.Colour) != (now.Name, now.Avatar, now.Colour))
+            {
+                // Changed on another VibeCast of theirs, unless it was changed here.
+                if (now.Edited) { if (!_settling) Settled = Settle(PersonStep.None, now); }
+                else { (now.Name, now.Avatar, now.Colour) = (me.Name, look, me.Colour); _settings.Save(); }
+            }
+            else now.Edited = false;
+        }
+        if (step != PersonStep.None) Settled = Settle(step, now);
+        return theirs || state.Me is null ? state : state with { Me = null, Party = null, Calls = null };
+    }
+
+    private async Task Settle(PersonStep step, Viewer now)
+    {
+        if (_client is not { } c) return;
+        _settling = true;
+        ServerState? after = null;
+        try
+        {
+            after = step switch
+            {
+                PersonStep.Use => await c.Use(now.Person),
+                PersonStep.Nobody => await c.Use(null),
+                PersonStep.Add => await c.Add(now.Profile()),
+                _ => await c.Change(now.Person!, now.Profile()),
+            };
+            if (step == PersonStep.Add && after.Me is { } me) (now.Person, now.PersonOn) = (me, Id);
+            now.Edited = false;
+        }
+        catch (ServerRefused) when (step == PersonStep.None) { now.Edited = false; } // Such as a name it does not take.
+        catch (Exception e) when (IsNetwork(e)) { } // Tried again with the next thing the server says.
+        _settling = false;
+        if (c != _client || _settings.Link is null) return;
+        _settings.Save();
+        if (after is not null) Take(after);
+        else if (_settings.Now != now) Rebind();
+    }
+
+    /// <summary>What the server answered to a change is how things are now.</summary>
+    public void Take(ServerState state) => Take(state, false);
+
+    private void Take(ServerState state, bool chosen)
+    {
+        _told = state;
+        State = state = Belongs(state, chosen);
         if (_settings.Link is { } l && (l.Title, l.Outside) != (state.Title, state.Outside)) { (l.Title, l.Outside) = (state.Title, state.Outside); _settings.Save(); }
         Changed?.Invoke();
         Looks(state.Party);
@@ -243,12 +313,15 @@ public sealed class ServerLink : IServer
     }
 
     /// <summary>Asks the server and says what was wrong, or null when it was done.</summary>
-    public async Task<string?> Ask(Func<ServerClient, Task<ServerState>> what)
+    /// <param name="chosen">It says who watches here.</param>
+    public async Task<string?> Ask(Func<ServerClient, Task<ServerState>> what, bool chosen = false)
     {
         if (_client is not { } c) return "This VibeCast is not connected to a server.";
-        try { Take(await what(c)); return null; }
+        if (chosen) { await Settled; _settling = true; } // What it pushes meanwhile is about the same change.
+        try { var after = await what(c); if (chosen) _settling = false; Take(after, chosen); return null; }
         catch (ServerRefused e) { return e.Message; }
         catch (Exception e) when (IsNetwork(e)) { return "The server isn't responding. Check that it's on."; }
+        finally { if (chosen) _settling = false; }
     }
 
     private ServerClient Now => _client ?? throw new HttpRequestException("There is no server");

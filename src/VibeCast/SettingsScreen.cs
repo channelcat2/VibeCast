@@ -47,6 +47,7 @@ public sealed class SettingsScreen : Screen
             new("Receivers", MenuIcons.Receiver, () => new ReceiversScreen(shell), Devices),
             new(Apps, MenuIcons.Rows, Options(Apps)),
             new("Accounts", MenuIcons.Person, () => OptionsPage.Accounts(shell), Apps),
+            new("Profiles", MenuIcons.People, () => new ProfilesScreen((MainWindow)shell), General),
             new(Plugins, MenuIcons.Plugin, () => new PluginsScreen(shell, Open)),
             new(General, MenuIcons.Logo, Options(General)),
             new("Server", ServerIcon, () => new ServerScreen(shell), General),
@@ -498,6 +499,8 @@ internal sealed class OptionsPage : Screen
             new(apps, MenuIcons.Home, "Edit home page", () => "Move, show or hide apps and rows.") { Do = shell.ArrangeHome },
             new(apps, MenuIcons.Person, "Accounts", () => "Manage sign-ins for all services.") { Page = "Accounts" },
 
+            new(general, MenuIcons.People, "Profiles", () => "Add people who use this VibeCast. Each has their own home page, history, settings and retro games, and can share sign-ins or use their own.")
+                { Page = "Profiles", Value = () => shell.Settings.Now?.Name ?? "None" },
             new(general, SettingsScreen.ServerIcon, "Server", () => shell.Link.Joined ? "Manage your server, its people and invitations."
                     : "Connect to a VibeCast server to watch and play together and share games.")
                 { Page = "Server", Value = () => !shell.Link.Joined ? "Not connected" : shell.Link.Online ? shell.Link.Title : "Not responding" },

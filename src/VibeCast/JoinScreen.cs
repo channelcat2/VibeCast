@@ -5,31 +5,17 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>Connects to a VibeCast server. It is found by itself, asks for a code unless this is the first VibeCast there, and then for who is using it.</summary>
-public sealed class JoinScreen : Screen
+public sealed class JoinScreen : StepsScreen
 {
     private readonly IShell _shell;
     private readonly ServerLink _link;
     private readonly CancellationTokenSource _stop = new();
     private readonly List<ServerClient> _found = [];
-    private Screen? _step;
-    private Action? _back;
-    private bool _closed;
 
     public JoinScreen(IShell shell)
     {
         (_shell, _link) = (shell, shell.Link);
         if (_link.Joined) Who(); else Look();
-    }
-
-    private void Show(Screen step, Action? back = null)
-    {
-        if (_closed) return;
-        _step?.Close();
-        Children.Clear();
-        (_step, _back) = (step, back);
-        step.SetActive(true);
-        Children.Add(step);
-        Ui.Animate(step, OpacityProperty, 1, 240, 0);
     }
 
     // ---- Which server ----
@@ -120,7 +106,6 @@ public sealed class JoinScreen : Screen
         {
             await _link.Join(client, code, hello.Title, _stop.Token);
             _found.Remove(client); // It is in use now.
-            // An invitation for somebody's own VibeCast says who it is.
             if (_link.Me is not null) Done(); else Who();
             return null;
         }
@@ -142,7 +127,7 @@ public sealed class JoinScreen : Screen
 
     private async void Be(Person who)
     {
-        if (await _link.Ask(c => c.Use(who.Id, _stop.Token)) is { } wrong) Show(new ChoicesScreen("Couldn't connect", wrong).Add("Try again", MenuIcons.Reload, Who), Who);
+        if (await _link.Ask(c => c.Use(who.Id, _stop.Token), true) is { } wrong) Show(new ChoicesScreen("Couldn't connect", wrong).Add("Try again", MenuIcons.Reload, Who), Who);
         else Done();
     }
 
@@ -150,13 +135,10 @@ public sealed class JoinScreen : Screen
     {
         // Somebody who has their name on Plex most likely wants the same one here.
         var name = ServerText.Clean(_shell.PlexAccountName?.Split('@')[0], ServerText.NameLength) ?? "";
-        var used = _link.State?.People.Select(p => Avatar.IdOf(p.Avatar, p.Face)).ToHashSet() ?? [];
-        var free = Avatar.All.Select(a => a.Id).Where(a => !used.Contains(a)).ToList();
-        var one = free.Count > 0 ? free[Random.Shared.Next(free.Count)] : Avatar.All[0].Id;
-        var start = new Profile(name, Faces.Near(one), Random.Shared.Next(Faces.Colours)) { Avatar = one };
+        var start = _shell.Settings.Now?.Profile() ?? ProfileSetup.Fresh(_shell, name);
         Show(new ProfileScreen("Create your profile", start, "Done", async p =>
         {
-            var wrong = await _link.Ask(c => c.Add(p, _stop.Token));
+            var wrong = await _link.Ask(c => c.Add(p, _stop.Token), true);
             if (wrong is null) Done();
             return wrong;
         }), back);
@@ -164,7 +146,32 @@ public sealed class JoinScreen : Screen
 
     private void Done() { if (!_closed) { Sounds.Play(Cue.Select); _shell.CloseScreen(); } }
 
-    // ---- The page ----
+    public override void Close()
+    {
+        base.Close();
+        _stop.Cancel();
+        foreach (var c in _found) c.Dispose();
+    }
+}
+
+/// <summary>A page that asks one thing after the other, each with a page of its own in its place. Back goes one question back.</summary>
+public abstract class StepsScreen : Screen
+{
+    private protected Screen? _step;
+    private Action? _back;
+    private protected bool _closed;
+
+    private protected void Show(Screen step, Action? back = null)
+    {
+        if (_closed) return;
+        _step?.Close();
+        Children.Clear();
+        (_step, _back) = (step, back);
+        step.SetActive(true);
+        Children.Add(step);
+        step.OnShown();
+        Ui.Animate(step, OpacityProperty, 1, 240, 0);
+    }
 
     internal bool OnPad(PadButton b) => (_step as ProfileScreen)?.OnPad(b) ?? (_step as WriteScreen)?.OnPad(b) ?? false;
     public override bool Writing => _step?.Writing == true;
@@ -183,9 +190,7 @@ public sealed class JoinScreen : Screen
     public override void Close()
     {
         _closed = true;
-        _stop.Cancel();
         _step?.Close();
-        foreach (var c in _found) c.Dispose();
     }
 }
 

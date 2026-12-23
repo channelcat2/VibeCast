@@ -21,6 +21,7 @@
     addEventListener('message', e => { if (e.origin === site && 'vibecastPlain' in (e.data ?? {})) document.adoptedStyleSheets = e.data.vibecastPlain ? [...document.adoptedStyleSheets, plain] : document.adoptedStyleSheets.filter(s => s !== plain); });
   }
   if (window !== window.top || location.hostname !== 'www.youtube.com' || window.__vibecastTv) return;
+  vibecastWatcher?.detour(path => /^\/(watch|shorts)\b/.test(path), '/');
   const send = (vibecast, more) => window.chrome?.webview?.postMessage({ vibecast, ...more });
 
   // Rows under the recommendations: the heading, what is searched for, and YouTube's code for "uploaded this month".
@@ -376,7 +377,8 @@
   const account = vibecastAccount({
     el, icon, rail, connect, signedIn, keep() {}, hide: () => hide(), face: 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6',
     repaint(line) { if (line !== undefined) railAt = line; paint(mouse); },
-    account: { who, change: p => { location.href = p.id; }, menu: [
+    enter() { zone = 'rail'; }, service: 'YouTube',
+    account: { anonymous: true, who, change: p => { location.href = p.id; }, menu: [
       ['settings', 'Settings', 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6', '/account'],
       ['logout', 'Log out', 'M14 4H5v16h9M10 12h11M17 8l4 4l-4 4', '/logout'],
     ] },

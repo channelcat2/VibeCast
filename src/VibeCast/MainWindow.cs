@@ -11,7 +11,7 @@ using VibeCast.Core;
 
 namespace VibeCast;
 
-public sealed class MainWindow : Window, IShell
+public sealed partial class MainWindow : Window, IShell
 {
     private readonly HttpClient _http = PlexAccount.CreateHttpClient();
     private readonly PlexAccount _account;
@@ -51,7 +51,7 @@ public sealed class MainWindow : Window, IShell
     private readonly ChangesPage _changes;
     private readonly PluginWelcome? _welcome; // Only at the first start.
     /// <summary>One of the cards or pages is open that lie over everything of VibeCast's own.</summary>
-    private bool Carded => _changes.IsOpen || _notice.IsOpen || _welcome is { IsOpen: true };
+    private bool Carded => _changes.IsOpen || _notice.IsOpen || _whoPage.IsOpen || _welcome is { IsOpen: true };
     private List<News> _brought = []; // What the update that was just put in brought, until it has been shown.
     private readonly System.Windows.Threading.DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string? _noticed;
@@ -130,7 +130,7 @@ public sealed class MainWindow : Window, IShell
 #if DEBUG
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
-        _web = new WebHost(_shelf) { Subtitles = Settings.Subtitles };
+        _web = new WebHost(_shelf) { Viewer = () => Settings.Now, Subtitles = Settings.Subtitles };
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); });
         Atmos = new HdrSwitch(SpatialSound.Read, (o, on) => SpatialSound.Write(o, on, Settings), () => Settings.AtmosToRestore, o => { Settings.AtmosToRestore = o; Settings.Save(); }) { SettleMs = 200 };
@@ -163,6 +163,7 @@ public sealed class MainWindow : Window, IShell
         _keyLog = new InputLog(() => Handle, () => $"on the screen: {Taker}{(_web.App is null ? "" : ", web=yes")}{(WindowState == WindowState.Minimized ? ", minimised" : "")}");
         _notice = new UpdateNotice(RestartNow, ShowNews) { LayoutTransform = _scale };
         _changes = new ChangesPage { LayoutTransform = _scale };
+        _whoPage = new WhoPage(this) { LayoutTransform = _scale };
         _opening = new Opening(this) { LayoutTransform = _scale, Visibility = Visibility.Collapsed };
         _behind.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(Visibility)) { Source = _ui });
         _plex.Children.Add(_behind);
@@ -175,7 +176,7 @@ public sealed class MainWindow : Window, IShell
         }
         _pages.LayoutUpdated += (_, _) => Surround();
         _under.Children.Add(_plex);
-        Content = _root = new Grid { Children = { _video, _under, _home, _zoom, _small, _web, _notice, _changes, _opening } };
+        Content = _root = new Grid { Children = { _video, _under, _home, _zoom, _small, _web, _whoPage, _notice, _changes, _opening } };
         Panel.SetZIndex(_barBox, 1); // Artwork of the page reaches up behind the bar.
         Preview = new Preview(this, _small);
         _small.Clicked += () =>
@@ -321,7 +322,9 @@ public sealed class MainWindow : Window, IShell
         };
         ContentRendered += async (_, _) => // Not before, or the first frames of the movement are lost.
         {
-            void Enter() { if (!_atHome || _playback.Active || _closing) return; if (_welcome is not null) _welcome.Open(); else { _home.Enter(); PrepareWeb(); } }
+            // Not after a restart that nobody asked who it was for, such as for an update.
+            var asks = Settings.AskWho && Settings.Viewers.Count > 1 && _opening.Arriving;
+            void Enter() { if (!_atHome || _playback.Active || _closing) return; if (_welcome is not null) _welcome.Open(); else if (asks) _whoPage.Open(entered: () => { _home.Enter(); PrepareWeb(); }); else { _home.Enter(); PrepareWeb(); } }
             if (!_opening.Arriving) { Enter(); GoBack(); return; }
             _home.ShowsLogo = false; // Until the flying one lands on it.
             if (_welcome is not null) _welcome.ShowsLogo = false;
@@ -578,7 +581,7 @@ public sealed class MainWindow : Window, IShell
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
         var plex = !_atHome && _plugin is null && _tabs.Count > 0 && _connected;
         if ((plex || _atHome) && Link.Joined && !Together.There) yield return new(Link.Online && Link.Me is null ? "Choose profile" : "Party (offline)", OpenParty, Then.Leave) { Icon = MenuIcons.People, Help = "Watch together with others on your server." };
-        if (plex && _people.Count > 1) yield return new("Switch profile", () => { }) { Icon = MenuIcons.Person, Value = () => _who?.Name ?? "", Help = "Choose who is watching on Plex.", Sub = () => PlexPeople(null) };
+        if (plex && _people.Count > 1) yield return new(Settings.Viewers.Count > 1 ? "Switch Plex user" : "Switch profile", () => { }) { Icon = MenuIcons.Person, Value = () => _who?.Name ?? "", Help = "Choose who is watching on Plex.", Sub = () => PlexPeople(null) };
         if (plex) yield return new("Plex home", _tabs[0].Chip.Activate) { Icon = MenuIcons.Home, Help = "Continue watching and new titles." };
         if (Page is not AppSettingsScreen)
         {
@@ -591,6 +594,7 @@ public sealed class MainWindow : Window, IShell
         if (_atHome) yield return new("Settings", _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
         foreach (var item in VolumeItem) yield return item;
         if (_atHome) yield return new("Edit home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, show or hide apps and rows." };
+        foreach (var item in ViewerItems()) yield return item;
         yield return ModeItem;
         foreach (var item in EndItems) yield return item;
     }
@@ -808,7 +812,7 @@ public sealed class MainWindow : Window, IShell
     private readonly InputLog _keyLog;
 
     /// <summary>What a key goes to now, for the log. In the order of <see cref="Dispatch"/>.</summary>
-    private string Taker => _opening.Arriving ? "the opening" : Voice.IsOpen ? "the voice search" : _escape.IsOpen ? "the menu" : Trying.IsOpen ? "the filters" : _changes.IsOpen ? "the list of changes"
+    private string Taker => _opening.Arriving ? "the opening" : Voice.IsOpen ? "the voice search" : _escape.IsOpen ? "the menu" : Trying.IsOpen ? "the filters" : _changes.IsOpen ? "the list of changes" : _whoPage.IsOpen ? "the profiles"
         : _notice.IsOpen ? "the card about updates" : _welcome is { IsOpen: true } ? "the welcome" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Quick.IsOpen ? "the reactions" : Together.Talk.IsOpen ? "the messages" : Together.Panel.IsOpen ? "the party" : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
         : _playback.Active ? "the film" : _atHome ? _home.Sheet?.GetType().Name ?? "home" : _barFocused ? "the bar" : Page?.GetType().Name ?? "no page";
 
@@ -1060,6 +1064,7 @@ public sealed class MainWindow : Window, IShell
         _notice.Close();
         _changes.Close();
         _welcome?.Close(true);
+        _whoPage.Close(true);
         _keyboard.Close();
         if (app == _web.App && url is null && title is null && _plugin is null && (!_atHome || _playback.Active))
         {
@@ -1172,6 +1177,7 @@ public sealed class MainWindow : Window, IShell
         _notice.Close();
         _changes.Close();
         _welcome?.Close(true);
+        _whoPage.Close(true);
         _keyboard.Close();
         if (_smallFilm is { } film) return await GrowFilm(film);
         if (_web.SmallInPage) { _web.Grow(); return true; }
@@ -1221,6 +1227,7 @@ public sealed class MainWindow : Window, IShell
         _notice.Close();
         _changes.Close();
         _welcome?.Close(true);
+        _whoPage.Close(true);
         _keyboard.Close();
         if (_plugin == app && !_playback.Active) return;
         var turn = ++_turn;
@@ -1315,6 +1322,7 @@ public sealed class MainWindow : Window, IShell
         if (_changes.IsOpen) _changes.Close();
         if (_notice.IsOpen) _notice.Close();
         _welcome?.Close();
+        _whoPage.Close();
         Together.Talk.Close();
         Together.Panel.Close();
         if (_atHome && !_playback.Active) _home.ToApps();
@@ -1526,9 +1534,12 @@ public sealed class MainWindow : Window, IShell
         Images = new ImageLoader(Server, id);
         Titles = new Titles(Server);
         List<PlexDirectory> libraries;
+        var ct = _connecting.Token;
         try { libraries = await Server.GetLibrariesAsync(); }
+        catch (Exception e) when (ct.IsCancellationRequested && Errors.IsNetwork(e)) { return; }
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Unauthorized) { SignOut(); return; }
         catch (Exception e) when (Errors.IsNetwork(e)) { Problem("Can't reach your Plex server", "It stopped responding."); return; }
+        if (ct.IsCancellationRequested) return; // Somebody else is there by now.
 
         _tabTimer.Stop();
         foreach (var old in _tabs) old.Page?.Close();
@@ -1679,8 +1690,11 @@ public sealed class MainWindow : Window, IShell
         if (Token is not { } token) return;
         try
         {
-            _who = await _account.GetUserAsync(token, ct);
-            _people = await _account.GetHomeUsersAsync(Settings.Unprotect(Settings.ProtectedHomeToken) ?? token, ct);
+            var who = await _account.GetUserAsync(token, ct);
+            if (ct.IsCancellationRequested) return;
+            _who = who;
+            var people = await _account.GetHomeUsersAsync(Settings.Unprotect(Settings.ProtectedHomeToken) ?? token, ct);
+            if (!ct.IsCancellationRequested) _people = people;
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { } // The menu still has the rest.
     }
@@ -2464,6 +2478,7 @@ public sealed class MainWindow : Window, IShell
         _notice.Close();
         _changes.Close();
         _welcome?.Close(true);
+        _whoPage.Close(true);
         _keyboard.Close();
         var turn = ++_turn;
         if (_playback.Active) await _playback.Stop(!_atHome);
@@ -2480,7 +2495,8 @@ public sealed class MainWindow : Window, IShell
     /// <summary>One page of the settings over the app that is open, for that app alone.</summary>
     private void OpenOver(string name)
     {
-        if (name == "Accounts") Open(new AppSettingsScreen(name, OptionsPage.Accounts(this)));
+        if (name == "Profiles") Open(new AppSettingsScreen(name, new ProfilesScreen(this)));
+        else if (name == "Accounts") Open(new AppSettingsScreen(name, OptionsPage.Accounts(this)));
         else if (PluginHere() is { } r && r.Manifest.Name == name) Open(new AppSettingsScreen($"{name} settings", SettingsScreen.OfPlugin(this, r)));
     }
 
@@ -2718,7 +2734,7 @@ public sealed class MainWindow : Window, IShell
         if (_escape.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && Together.Talk.IsOpen && Together.Talk.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && _keyboard.IsOpen && _keyboard.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
-        if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), JoinScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), WriteScreen t => t.OnPad(b), _ => false })) { _lastInput = Environment.TickCount64; return; }
+        if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), StepsScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), WriteScreen t => t.OnPad(b), _ => false })) { _lastInput = Environment.TickCount64; return; }
         var film = !over && _playback.Active && !_playback.TracksOpen && !Typing;
         if (!over && _web.Active && !Typing && b is PadButton.LeftShoulder or PadButton.RightShoulder)
         {
@@ -2777,6 +2793,7 @@ public sealed class MainWindow : Window, IShell
             else if (_changes.IsOpen) _changes.Close();
             else if (_notice.IsOpen) _notice.Close();
             else if (_welcome is { IsOpen: true }) _welcome.OnNav(key);
+            else if (_whoPage.IsOpen) _whoPage.OnNav(key);
             else if (Together.Talk.IsOpen) Together.Talk.Close();
             else if (Together.Panel.IsOpen) Together.Panel.Close();
             else if (_keyboard.IsOpen) _keyboard.Close();
@@ -2789,6 +2806,7 @@ public sealed class MainWindow : Window, IShell
         if (_changes.IsOpen) { _changes.OnNav(key); return; }
         if (_notice.IsOpen) { _notice.OnNav(key); return; }
         if (_welcome is { IsOpen: true }) { _welcome.OnNav(key); return; }
+        if (_whoPage.IsOpen) { _whoPage.OnNav(key); return; }
         if (Together.Talk.IsOpen) { Together.Talk.OnNav(key); return; }
         if (Together.Panel.IsOpen) { Together.Panel.OnNav(key); return; }
         if (_keyboard.IsOpen) { _keyboard.OnNav(key); return; }

@@ -93,7 +93,7 @@ public sealed class ServerScreen : Screen
             _ofItem[you] = me;
             yield return you;
         }
-        if (_link.Me is null || _link.May.AddPerson || _link.State?.Mine?.Count > 1) yield return new(_link.Me is null ? "Choose profile" : "Switch profile", () => _shell.Open(new JoinScreen(_shell)), Then.Open) { Icon = MenuIcons.Leave, Help = "Switch to another profile on this VibeCast, or create a new one." };
+        if (_link.Me is null || _link.May.AddPerson || _link.State?.Mine?.Count > 1) yield return new(_link.Me is null ? "Choose profile" : "Switch profile", () => { if (_link.Me is not null && _shell is MainWindow { Settings.Viewers.Count: > 1 } w) w.AskWho(); else _shell.Open(new JoinScreen(_shell)); }, Then.Open) { Icon = MenuIcons.Leave, Help = "Switch to another profile on this VibeCast, or create a new one." };
         // This one is left under "Disconnect".
         if (_link.Me is { } my && _admin?.Devices.Where(d => d.People.Contains(my.Id) && d.Id != _link.State?.Device).ToList() is { Count: > 0 } mine)
             yield return new("Your other devices", () => _shell.ShowMenu(null, () => mine.Select(Theirs), "Your other devices"), Then.Open) { Icon = MenuIcons.Screen, Value = () => $"{mine.Count}", Help = "Other devices connected with your profile. Disconnect any you no longer use." };

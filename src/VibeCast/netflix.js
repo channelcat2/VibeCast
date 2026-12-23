@@ -1,5 +1,6 @@
 // What the living-room screen shows for Netflix: its own rows for this profile, with descriptions, seasons, My List and search.
 if (window === window.top && location.hostname === 'www.netflix.com' && !window.__vibecastTv) {
+  vibecastWatcher?.detour(path => path.startsWith('/watch/'), '/browse');
   // Netflix names its questions by a number that changes with every version of the site. The page itself shows how it asks:
   // its requests are noted here, and the numbers of the questions it has not asked yet are read from its own script.
   const wanted = ['FetchMoreSections', 'SearchPageQueryResults', 'MiniModalQuery', 'VideoDetailsModalSimilars', 'PreviewModalEpisodeSelector', 'PreviewModalEpisodeSelectorSeasonEpisodes'];
@@ -383,6 +384,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       },
       // Netflix changes it on its own page "Who's watching?", which also asks for a PIN when there is one.
       change({ id }) { sessionStorage.setItem('vibecast-profile', id); location.href = '/ProfilesGate'; },
+      ask() { location.href = '/ProfilesGate'; },
       menu: [
         ['settings', 'Profile settings', 'M4 7h9M18 7h2M15.500 4.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600M4 17h2M11 17h9M8.500 14.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 0 0 0-4.600', '/account/profiles'],
         ['membership', 'Account', 'M3 6h18v12H3zM3 10h18M7 14.500h4', '/account'],
@@ -455,17 +457,23 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   // The profile watched last time. "Who's watching?" goes straight on to it once each time Netflix opens;
   // a profile is changed from the side menu, which shows the page as it is.
   const lastKey = 'vibecast-netflix-last-profile';
-  const last = () => { try { return localStorage.getItem(lastKey); } catch { return null; } };
-  const keep = id => { try { if (id && id !== last()) localStorage.setItem(lastKey, id); } catch { /* Kept next time. */ } };
+  // With several people of VibeCast on this sign-in, it is the one of whoever watches now, and they are asked once.
+  const last = () => { if (vibecastWatcher?.mine || vibecastWatcher?.other) return vibecastWatcher.mine?.id; try { return localStorage.getItem(lastKey); } catch { return null; } };
+  const keep = id => {
+    if (!id || vibecastWatcher?.other && id !== vibecastWatcher.mine?.id) return; // The profile of somebody else is still on, which is changed first.
+    vibecastWatcher?.keep({ id });
+    try { if (id !== localStorage.getItem(lastKey)) localStorage.setItem(lastKey, id); } catch { /* Kept next time. */ }
+  };
   let skipped = !!wish;
   const used = () => { const d = window.netflix?.reactContext?.models?.graphql?.data; return d?.[d.ROOT_QUERY?.currentProfile?.__ref]?.guid; };
-  addEventListener('click', e => { picked = e.target.closest?.('[data-uia^="profile-selector+tile-"]')?.dataset.uia.slice(22) || picked; }, true);
+  addEventListener('click', e => { picked = e.target.closest?.('[data-uia^="profile-selector+tile-"]')?.dataset.uia.slice(22) || picked; if (picked && vibecastWatcher?.other) vibecastWatcher.choose({ id: picked }); }, true);
   setInterval(() => {
     if (!/^\/browse\/?$/.test(location.pathname)) return;
     if (gate() !== gated) {
       gated = !gated;
       // Netflix only changes the page, which still holds the rows of the profile before.
       if (!gated && picked && used() && picked !== used()) { keep(picked); tv.forget(); location.reload(); return; }
+      if (gated && !skipped && vibecastWatcher?.other && !last()) { skipped = true; tv.check(); return; } // They choose who they are here.
       if (gated && !skipped) {
         skipped = picking = true;
         pick(() => last() || used(), 15000, found => { picking = false; tv.check(); if (!found) tileOf(used())?.focus(); });

@@ -193,7 +193,7 @@ function vibecastScreen(service) {
   // The film of this page went on in the corner, with its browser. The one that comes after it begins where that was.
   try {
     const left = JSON.parse(localStorage.getItem(store + '-left'));
-    if (left && !sessionStorage.getItem(store) && Date.now() - left.when < 15000) saved = left.saved;
+    if (left && !sessionStorage.getItem(store) && Date.now() - left.when < 15000 && left.who === window.__vibecastWatcher?.id) saved = left.saved;
     if (left) localStorage.removeItem(store + '-left');
   } catch { /* Starts at home. */ }
   let rows = [], at = 0, top = 0, zone = 'rows', screen = '', arg = null, railAt = 0, trail = [];
@@ -216,6 +216,7 @@ function vibecastScreen(service) {
   let profile; // Whose it is, as the service said.
   const account = vibecastAccount({
     el, icon, rail, connect, account: service.account && { ...service.account, who: async () => profile = saved.kept?.profile || await service.account.who() }, face: icons.signin, signedIn: () => service.signedIn(), hide: () => { site = 'asks'; hide(); },
+    enter() { zone = 'rail'; }, service: service.name,
     repaint(line) { if (line !== undefined) railAt = line; paint(mouse); },
     keep: afresh => keep(afresh ? { trail: [], now: null } : undefined),
   });
@@ -917,7 +918,7 @@ function vibecastScreen(service) {
     setTimeout(() => {
       if (tiny !== mine || mine.is !== 'in') return;
       mine.is = 'on';
-      try { if (!window.__vibecastDirect) localStorage.setItem(store + '-left', JSON.stringify({ when: Date.now(), saved: { ...saved, opening: null } })); } catch { /* The next one starts at home. */ }
+      try { if (!window.__vibecastDirect) localStorage.setItem(store + '-left', JSON.stringify({ when: Date.now(), who: window.__vibecastWatcher?.id, saved: { ...saved, opening: null } })); } catch { /* The next one starts at home. */ }
       send('small', { alone: true });
     }, smallMs + 20);
     return true;

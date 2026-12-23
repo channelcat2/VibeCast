@@ -144,10 +144,66 @@ function vibecastLogo({ el, name, find }) {
 }
 
 /**
+ * Several VibeCast profiles can share one sign-in, and each is somebody else inside the service. This remembers who, and brings that profile back
+ * when another person used the service last. Null when nobody shares: the app only says who watches (__vibecastWatcher) where a sign-in is shared.
+ * "by" is the VibeCast profile the service was left with, and "of" has each one's profile in the service.
+ */
+const vibecastWatcher = (() => {
+  const me = window.__vibecastWatcher, key = 'vibecast-watchers', first = 'main';
+  if (!me || window !== window.top) return null;
+  const read = () => { try { return { of: {}, ...JSON.parse(localStorage.getItem(key)) }; } catch { return { of: {} }; } };
+  const write = change => { try { const all = read(); change(all); localStorage.setItem(key, JSON.stringify(all)); } catch { /* They are asked again. */ } };
+  // For as long as this page's tab lives. Another person gets a new one.
+  const flag = (name, value) => { try { if (value === undefined) return sessionStorage.getItem('vibecast-watcher-' + name); if (value === null) sessionStorage.removeItem('vibecast-watcher-' + name); else sessionStorage.setItem('vibecast-watcher-' + name, value); } catch { return null; } };
+  const w = {
+    name: me.name,
+    /** Somebody else used the service last, so its profile is theirs. Before there were profiles in VibeCast that was the first one. */
+    get other() { return (read().by || first) !== me.id; },
+    /** Their profile here, once it is known. */
+    get mine() { return read().of[me.id]; },
+    /** They are this one, and the service has changed to it. */
+    keep(p) {
+      if (w.other || w.mine?.id !== p?.id) write(all => { all.by = me.id; if (p?.id) all.of[me.id] = { id: p.id, name: p.name }; });
+      const after = flag('after');
+      if (after) { flag('after', null); location.href = after; }
+    },
+    /** They want to be this one, which the service still has to change to. */
+    choose(p) { write(all => { all.by = 'nobody'; all.of[me.id] = { id: p.id, name: p.name }; }); flag('tried', '1'); },
+    /** A film was opened from outside. When the service is still somebody else's, the profile comes first, and the film after it. */
+    detour(isFilm, home) {
+      if (!w.other || flag('asked') || !isFilm(location.pathname)) return false;
+      flag('after', location.href);
+      location.replace(home);
+      return true;
+    },
+    /** Nobody is signed in, so there is nothing to change. */
+    through() { const after = flag('after'); if (after) { flag('asked', 'page'); flag('after', null); location.href = after; } },
+    /**
+     * Makes sure that the profile in use is theirs.
+     * @param all Every profile of the service, the one in use with "on".
+     * @param change Goes to a profile. @param ask Lets them choose, on a page of the service, or in a list when it gives back 'list'.
+     */
+    settle(all, change, ask) {
+      const on = all.find(p => p.on), asked = flag('asked');
+      if (!w.other || asked === 'page') { if (on || !all.length) w.keep(on); return; }
+      if (!read().by && on && me.id !== first) write(o => { o.of[first] ||= { id: on.id, name: on.name }; }); // It was the first one's until now.
+      const same = (a, b) => !!a && a.trim().toLowerCase() === b?.trim().toLowerCase();
+      const mine = w.mine, p = mine ? all.find(p => p.id === mine.id) || all.find(p => same(p.name, mine.name)) : all.find(p => same(p.name, me.name));
+      if (p?.on || all.length === 1) { w.keep(p || on); return; }
+      if (p && !flag('tried')) { flag('tried', '1'); change(p); return; }
+      if (asked) return;
+      flag('asked', 'page');
+      if (ask() === 'list') flag('asked', 'list');
+    },
+  };
+  return w;
+})();
+
+/**
  * The first line of the side menu says whose it is, and opens a menu of its own in the same place. "account" has who(), which answers
  * { name, picture, all: [{ id, name, picture, on }] }, change(person), and a menu of [id, name, icon, address or function].
  */
-function vibecastAccount({ el, icon, face, rail, account, signedIn, connect, repaint, keep, hide }) {
+function vibecastAccount({ el, icon, face, rail, account, signedIn, connect, repaint, keep, hide, enter, service }) {
   const line = (id, name, mark, does) => ({ id, name, does, e: el('div', 'item', mark, el('span', '', name)) });
   const first = line('account', 'Account', icon(face)), lines = account.menu.map(([id, name, d, does]) => line(id, name, icon(d), does));
   let people = [], asked = false, sure = false;
@@ -162,10 +218,11 @@ function vibecastAccount({ el, icon, face, rail, account, signedIn, connect, rep
     /** True when the line was one of these. */
     press(m) {
       if (m === first) { a.inside = !a.inside; repaint(a.inside ? 1 : 0); }
-      else if (m?.person?.on) { a.inside = false; repaint(0); }
+      else if (m?.person?.on) { vibecastWatcher?.keep(m.person); a.inside = false; repaint(0); }
       else if (m?.person) {
         m.e.querySelector('small').textContent = 'Switching…';
         keep(true);
+        vibecastWatcher?.choose(m.person);
         // When it does not work from here, the site itself gets the screen.
         Promise.resolve().then(() => account.change(m.person)).catch(e => { console.warn('VibeCast', e); hide(); });
       } else if (m?.id === 'logout' && !sure) { sure = true; repaint(); }
@@ -175,7 +232,8 @@ function vibecastAccount({ el, icon, face, rail, account, signedIn, connect, rep
     },
   };
   async function load() {
-    if (asked || !signedIn()) return;
+    if (asked) return;
+    if (!signedIn()) { if (account.anonymous) vibecastWatcher?.through(); return; }
     asked = true;
     try {
       const { name, picture, all = [] } = await account.who();
@@ -191,7 +249,21 @@ function vibecastAccount({ el, icon, face, rail, account, signedIn, connect, rep
         for (const m of people) { look(m.e, m.person.picture); connect(m); rail.insertBefore(m.e, lines[0]?.e || null); }
         repaint();
       }
+      settle(all);
     } catch (e) { console.warn('VibeCast', e); }
+  }
+  /** Several people of VibeCast may share this sign-in. */
+  function settle(all) {
+    const page = account.menu.find(([id]) => id === 'profiles')?.[3]; // Where the service asks who is watching, when it can't be done from here.
+    if (!vibecastWatcher || !all.length && !page) return;
+    vibecastWatcher.settle(all, p => { keep(true); Promise.resolve().then(() => account.change(p)).catch(e => { console.warn('VibeCast', e); hide(); }); }, () => {
+      if (account.ask || !people.length) { keep(true); if (account.ask) account.ask(); else location.href = page; return 'page'; }
+      enter();
+      a.inside = true;
+      repaint(1);
+      window.__vibecast?.hint?.(`Choose the ${service} profile for ${vibecastWatcher.name}`);
+      return 'list';
+    });
   }
   return a;
 }

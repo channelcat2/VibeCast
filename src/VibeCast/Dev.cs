@@ -363,6 +363,7 @@ internal static class Dev
                     case "link": Out(w.Link.Describe()); break;
                     case "pretend": // pretend:file.json is a message of a server that is not there.
                         w.Link.Pretend(System.Text.Json.JsonSerializer.Deserialize<VibeCast.Core.Live>(File.ReadAllText(Path.Combine(Settings.Folder, arg)), VibeCast.Core.ServerClient.Json)!); break;
+                    case "who": Out(w.Who.Describe() + $" now={w.Settings.Now?.Name ?? "nobody"} me={w.Link.Me?.Name ?? "nobody"}"); break;
                     case "profile": // The page on which somebody chooses their character.
                         w.Open(new ProfileScreen("Your profile", new("Michael", "fox", 1), "Save", _ => Task.FromResult<string?>(null))); await Task.Delay(300); break;
                     case "avatars": Out($"avatars: {AvatarStudio.Pictures} pictures, {AvatarStudio.Ticks * 1000.0 / Stopwatch.Frequency / Math.Max(1, AvatarStudio.Pictures):0.00} ms each, {AvatarStudio.Trouble ?? "no trouble"}"); break;

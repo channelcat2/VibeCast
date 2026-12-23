@@ -1117,14 +1117,18 @@ public sealed partial class Together
     {
         if (!There) yield break;
         var mine = _link.People.Where(p => _link.State?.Mine is { } all ? all.Contains(p.Id) : p.Id == Me).ToList();
+        var viewers = _window.Settings.Viewers;
         yield return MenuItem.Heading("Switch profile");
-        foreach (var p in mine)
+        foreach (var v in viewers.Count > 1 ? viewers : [])
+            yield return new(v.Name, () => { if (v != _window.Settings.Now) _window.AskWho(v); }, Then.Leave, v == _window.Settings.Now)
+                { Icon = MenuIcons.Person, Help = v == _window.Settings.Now ? "Current profile." : $"Switch to {v.Name}, with their home page, sign-ins and saves." };
+        foreach (var p in viewers.Count > 1 ? [] : mine)
             yield return new(p.Name, async () => { if (p.Id != Me && await _link.Ask(c => c.Use(p.Id)) is { } wrong) Tell(null, "Something went wrong", wrong); }, Current: p.Id == Me)
             {
                 Icon = MenuIcons.Person, Help = p.Id == Me ? "Current profile." : $"Switch to {p.Name}, with their name, icon and saves.",
             };
         yield return new("Edit profile", () => ServerScreen.Edit(_window), Then.Leave) { Icon = MenuIcons.Settings, Help = "Change your name, icon and colour. Everyone on the server sees the change." };
-        if (_link.May.AddPerson) yield return new("Add profile", () => _window.Open(new JoinScreen(_window)), Then.Leave) { Icon = MenuIcons.Plus, Help = "For someone else who uses this VibeCast. Choose New profile." };
+        if (viewers.Count < ViewerLooks.Most) yield return new("Add profile", _window.AddViewer, Then.Leave) { Icon = MenuIcons.Plus, Help = "For someone else who uses this VibeCast." };
         foreach (var p in _window.PlexPeople("Who's watching on Plex?")) yield return p;
         yield return MenuItem.Heading("More");
         yield return new("Server and people", () => _window.ShowSettings("Server"), Then.Leave) { Icon = SettingsScreen.ServerIcon, Help = "Manage people, invitations and your other devices." };

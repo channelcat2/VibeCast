@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 20;
+    public const int Version = 21;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -33,6 +33,18 @@ public interface IPluginHost
     string Folder { get; }
     /// <summary>Where the plugin keeps what it saves. Stays through updates, and until the plugin is removed.</summary>
     string Data { get; }
+
+    /// <summary>
+    /// Who uses VibeCast, by an id that stays theirs. Null for the first profile, and while there are none: everything a plugin saved before there
+    /// were profiles belongs to them. Since version 21.
+    /// </summary>
+    string? Profile { get; }
+    /// <summary>What the one who uses VibeCast is called. Null while there are no profiles. Since version 21.</summary>
+    string? ProfileName { get; }
+    /// <summary>Where the plugin keeps what belongs to them alone, such as their settings. For the first profile it is Data itself. Since version 21.</summary>
+    string ProfileData { get; }
+    /// <summary>Somebody else uses VibeCast now. No page of the plugin is open then. Since version 21.</summary>
+    event Action? ProfileChanged;
 
     // ---- What a plugin adds ----
 

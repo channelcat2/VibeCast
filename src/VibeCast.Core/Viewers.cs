@@ -27,6 +27,8 @@ public sealed class Viewer
     /// <summary>Who they are on the VibeCast server, and which server that is.</summary>
     public string? Person { get; set; }
     public string? PersonOn { get; set; }
+    /// <summary>Their name or look was changed here, and the server has yet to hear of it.</summary>
+    public bool Edited { get; set; }
     /// <summary>Their personal settings while somebody else watches. Those of whoever watches are in the settings themselves.</summary>
     public JsonObject? Kept { get; set; }
 
@@ -88,6 +90,7 @@ public static class Persons
         {
             if (state.Me == person) return PersonStep.None;
             if (state.Mine?.Contains(person) ?? state.People.Any(p => p.Id == person)) return PersonStep.Use;
+            return state.Me is null ? PersonStep.None : PersonStep.Nobody; // Somebody took them off the server, so they are not added again.
         }
         if (state.Me is { } me)
             return now.IsFirst && all.All(v => v == now || v.Person != me || v.PersonOn != server) ? PersonStep.Bind : PersonStep.Nobody;

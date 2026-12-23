@@ -1,5 +1,6 @@
 // What the living-room screen shows for Crunchyroll: its catalogue as rows, with a description of the highlighted series, and its seasons.
 if (window === window.top && location.hostname === 'www.crunchyroll.com' && !window.__vibecastTv) {
+  vibecastWatcher?.detour(path => path.includes('/watch/'), '/');
   // The page signs itself in to its own catalogue. This listens for that answer, and repeats the same request when it has run out.
   let pass = null, again = null, arrived;
   // Back from a film, the screen is there before the page has signed in anew, so it goes on with the sign-in of the page before it.

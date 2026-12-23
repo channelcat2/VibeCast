@@ -490,6 +490,18 @@ public sealed partial class Launcher : Grid
         ShowRows(_board);
     }
 
+    /// <summary>Somebody else watches. The page is as they arranged it, and nothing on it is from before.</summary>
+    public void Afresh()
+    {
+        PutDown();
+        if (_sheet is not null) LeaveSheet();
+        (_area, _index, _infoShown) = (Area.Apps, 0, null);
+        _discover.Forget();
+        ArrangeCards(false);
+        BuildChips();
+        Paint(0);
+    }
+
     /// <summary>Plex cannot be used yet. The note says why, under its name.</summary>
     public void PlexUnavailable(string note)
     {
@@ -795,6 +807,12 @@ public sealed partial class Launcher : Grid
         {
             menu.Dot = together.HasNews;
             if (together.Invited is { } call) together.Invitation(_topChips, call).Tag = "party";
+        }
+        if (_shell.Settings.Viewers.Count > 1 && _shell.Settings.Now is { } who)
+        {
+            var chip = _topChips.Add(who.Name, () => (_shell as MainWindow)?.AskWho(), 22);
+            chip.Show(who.Face(38));
+            chip.Tag = "profile";
         }
         if (_update is not null) _topChips.Add("Update now", _update, 22).Icon(MenuIcons.Update).Current = true;
         foreach (Chip c in _topChips.Children) (c.Rest, c.CornerRadius) = (Glassy, new CornerRadius(14));

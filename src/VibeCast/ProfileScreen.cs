@@ -31,7 +31,7 @@ public sealed class ProfileScreen : Screen
     /// <summary>One thing to choose: a character or a colour.</summary>
     private sealed record Spot(Border Ring, Func<bool> Chosen, Action Choose);
 
-    public ProfileScreen(string title, Profile start, string saveLabel, Func<Profile, Task<string?>> save)
+    public ProfileScreen(string title, Profile start, string saveLabel, Func<Profile, Task<string?>> save, string ask = "Enter your name")
     {
         (_now, _save) = (start with { Avatar = Avatar.IdOf(start.Avatar, start.Face) }, save);
         _name.HorizontalAlignment = HorizontalAlignment.Center;
@@ -61,8 +61,8 @@ public sealed class ProfileScreen : Screen
         _choices.Children.Add(_status.Margin(4, 18, 0, 0));
         _choices.Margin = new Thickness(520, 0, 0, 0);
 
-        _pad = new WordPad("Your name", "Done", ServerText.NameLength, true, n => { _now = _now with { Name = n }; Write(false); });
-        _writing = Ui.Stack(Ui.Label("Enter your name", 46, bold: true).Margin(0, 0, 0, 26), _pad);
+        _pad = new WordPad("Name", "Done", ServerText.NameLength, true, n => { _now = _now with { Name = n }; Write(false); });
+        _writing = Ui.Stack(Ui.Label(ask, 46, bold: true).Margin(0, 0, 0, 26), _pad);
         (_writing.VerticalAlignment, _writing.HorizontalAlignment, _writing.Visibility) = (VerticalAlignment.Center, HorizontalAlignment.Center, Visibility.Collapsed);
         _page.Children.Add(left);
         _page.Children.Add(_choices);
@@ -124,7 +124,7 @@ public sealed class ProfileScreen : Screen
             Next();
         }
         foreach (var v in _small.Append(_shown!)) if (v.Colour != _now.Colour) v.Colour = _now.Colour;
-        _name.Text = _now.Name.Length > 0 ? _now.Name : "Your name";
+        _name.Text = _now.Name.Length > 0 ? _now.Name : "Name";
         _name.Foreground = _now.Name.Length > 0 ? Ui.Text : Ui.Dim;
     }
 

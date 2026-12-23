@@ -426,12 +426,13 @@ public sealed class PluginManager
         foreach (var (other, state) in Store.States.Plugins.ToList())
             if (state.Dependency && !Installed.Any(m => m.Requires.ContainsKey(other))) { Turn(other, false); Store.Remove(other); }
         if (saved)
-            try { if (Directory.Exists(DataOf(id))) Directory.Delete(DataOf(id), true); }
+            try { foreach (var data in _window.Settings.Viewers.Select(v => DataOf(id, v)).Append(DataOf(id)).Distinct()) if (Directory.Exists(data)) Directory.Delete(data, true); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log(id, $"what it saved could not be deleted: {e.Message}"); }
         Changed?.Invoke();
     }
 
     internal static string DataOf(string id) => Path.Combine(Settings.Folder, "plugin-data", id);
+    internal static string DataOf(string id, Viewer? who) => Path.Combine(Settings.FolderOf(who), "plugin-data", id);
 
     /// <summary>
     /// Reelhound used to be a part of VibeCast. Whoever had connected it gets the plugin, with the connection, and notices nothing.
@@ -464,6 +465,15 @@ public sealed class PluginManager
     }
 
     internal void Say() { Added?.Invoke(); }
+    internal event Action? ProfileChanged;
+    /// <summary>Somebody else uses VibeCast now. A plugin that fails at it keeps nobody from it.</summary>
+    internal void SayProfile()
+    {
+        foreach (var told in ProfileChanged?.GetInvocationList() ?? [])
+            try { ((Action)told)(); }
+            catch (Exception e) { Log("profiles", $"a plugin failed at the change: {e}"); }
+    }
+
     internal void SayFilters() { FiltersChanged?.Invoke(); }
 
     private static readonly Lock Logging = new();
@@ -535,6 +545,17 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public string Folder => context.Folder;
     public string Data { get; } = Directory.CreateDirectory(PluginManager.DataOf(manifest.Id)).FullName;
 
+    private Viewer? Now => window.Settings.Now;
+    public string? Profile => Now is null or { IsFirst: true } ? null : Now.Id;
+    public string? ProfileName => Now?.Name;
+    public string ProfileData => Directory.CreateDirectory(PluginManager.DataOf(manifest.Id, Now)).FullName;
+    private Action? _profileChanged;
+    public event Action? ProfileChanged
+    {
+        add { _profileChanged += value; all.ProfileChanged += value; }
+        remove { _profileChanged -= value; all.ProfileChanged -= value; }
+    }
+
     /// <summary>What it is asked to add while it starts is announced once, for all plugins together.</summary>
     private bool Started => all.Running.Contains(this);
     public void AddApp(PluginApp app) { Apps.Add(app); if (Started) all.Say(); }
@@ -563,6 +584,8 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     {
         if (Downloads is not null) Downloads.Changed -= Tell;
         foreach (var d in _filtersChanged?.GetInvocationList() ?? []) all.FiltersChanged -= (Action)d;
+        foreach (var d in _profileChanged?.GetInvocationList() ?? []) all.ProfileChanged -= (Action)d;
+        _profileChanged = null;
         (Downloads, Options, Page, Lines, _filtersChanged) = (null, null, null, null, null);
         Apps.Clear();
         Filters.Clear();

@@ -78,6 +78,13 @@ public sealed class DiscoverFeed
         }
     }
 
+    /// <summary>Somebody else watches, so what was recommended is not for them.</summary>
+    public void Forget()
+    {
+        _turn++;
+        (_downloading, _finished, _recommended, _rows, _progressSeen, _from, _loaded) = ([], [], [], [], null, null, default);
+    }
+
     /// <summary>Loads the rows, unless they are fresh. The progress of downloads follows while they are shown.</summary>
     public async void Start()
     {
