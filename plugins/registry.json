@@ -128,6 +128,80 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.44.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.2/retro-1.44.2.zip",
+          "sha256": "01ddd1aacc05b22b46df0734cbcd3abc76cd6986c4124e39766038fb71149ec0",
+          "size": 134624201,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "GameCube games run without stutter: the emulator was built without its speed optimization, and is now up to three times as fast",
+            "Beetle Adventure Racing runs at an even pace, and the logo of 1080 Snowboarding has no lines through it",
+            "Nintendo 64 games no longer hesitate the first time something new is seen, and the sound no longer clicks when a game is late for a moment"
+          ]
+        },
+        {
+          "version": "1.44.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.1/retro-1.44.1.zip",
+          "sha256": "c51a379a75d7e913d8ed72adeb2086b5ffe0391f4f05fae1230665a23238c836",
+          "size": 138884595,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Boxes that didn't arrive are asked for again, instead of staying blank until VibeCast is restarted.",
+            "Real boxes for about 50 prototypes and rare games, and for PlayStation games in .chd files.",
+            "All boxes are fetched ahead while the game room is open."
+          ]
+        },
+        {
+          "version": "1.44.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.0/retro-1.44.0.zip",
+          "sha256": "4ceb65f629f019467cdaebc2362805782aabb40559919b235b695b755d33eded",
+          "size": 138879661,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The boxes on the shelves of the game room look like the real ones, front and spine, wherever a scan is known",
+            "With a VibeCast server, manuals and all sides of the boxes come from it, and are kept there for every PC (server 0.1.120 or newer)"
+          ]
+        },
+        {
+          "version": "1.43.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.43.0/retro-1.43.0.zip",
+          "sha256": "f6c009b37d7bdfc7b5db3019c3e721bd144c0aa669b8b680cd18f46aaa505dc2",
+          "size": 138870776,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Look at the box is a button right under the game you are at in the game room, the box is held a little farther away, and Zoom in goes near",
+            "All pages of a manual are made ready as soon as it opens, so turning them does not wait",
+            "Much sharper manuals for PlayStation 2, Super Nintendo, Game Boy, Game Boy Color and Game Boy Advance, and manuals for many more games"
+          ]
+        },
+        {
+          "version": "1.42.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.42.0/retro-1.42.0.zip",
+          "sha256": "fb7325309fa74c1bc84c6d2e8ad8d4d4f1a91cbfcc3f125ecae6aa17726090d0",
+          "size": 138806336,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Arcade games: 7,600 versions of games by the list of MAME, with their flyers, the signs of their machines and a control panel. Select puts in a coin, Start begins",
+            "Dreamcast games, with their boxes, manuals and the console in the game room. No file from the console is needed",
+            "A game that lacks the files of its board or its disk says which ones"
+          ]
+        },
+        {
           "version": "1.41.2",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.41.2/retro-1.41.2.zip",
@@ -1078,7 +1152,7 @@
         }
       ],
       "name": "Retro games",
-      "description": "Plays your NES, Super Nintendo, Nintendo 64, Game Boy, Genesis, Master System, Game Gear, PlayStation, PlayStation 2, GameCube, Xbox, PlayStation 3, DOS and Macintosh games: browse them by cover, or take them from the shelf of a game room with the real consoles, use any controller, keep saves for each game, and see them on a picture tube.",
+      "description": "Plays your NES, Super Nintendo, Nintendo 64, Game Boy, Genesis, Master System, Game Gear, PlayStation, PlayStation 2, Dreamcast, GameCube, Xbox, PlayStation 3, arcade, DOS and Macintosh games: browse them by cover, or take them from the shelf of a game room with the real consoles, use any controller, keep saves for each game, and see them on a picture tube.",
       "repo": "https://github.com/channelcat2/VibeCast-plugin-retro",
       "author": "channelcat2",
       "icon": "M7.5 7H16.5A5.5 5.5 0 0 1 21.6 14.4L21 16.6A2.4 2.4 0 0 1 17 17.6L15 15H9L7 17.6A2.4 2.4 0 0 1 3 16.6L2.4 14.4A5.5 5.5 0 0 1 7.5 7M8 9.5V12.5M6.5 11H9.5M15.5 10H15.51M17.5 12H17.51"
@@ -1086,6 +1160,17 @@
     {
       "id": "xbox",
       "versions": [
+        {
+          "version": "1.3.0",
+          "api": 15,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.3.0/xbox-1.3.0.zip",
+          "sha256": "34c7aadf925e083a72fadabb5e351450892b5b7b194bffd7fdfb03dc77097054",
+          "size": 163668,
+          "requires": {},
+          "changes": [
+            "The Xbox or PS button opens VibeCast's menu over the game, and the screen fades softly between the two"
+          ]
+        },
         {
           "version": "1.2.0",
           "api": 10,
@@ -1167,6 +1252,17 @@
     {
       "id": "steam",
       "versions": [
+        {
+          "version": "1.2.0",
+          "api": 15,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-steam/releases/download/v1.2.0/steam-1.2.0.zip",
+          "sha256": "137cf6da7c0d700be02e2c9b46202fae9073c68a7154d777ccc19b599998415e",
+          "size": 195065,
+          "requires": {},
+          "changes": [
+            "The Xbox or PS button opens VibeCast's menu over the game, and the screen fades softly between the two"
+          ]
+        },
         {
           "version": "1.1.1",
           "api": 10,

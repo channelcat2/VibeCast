@@ -1,6 +1,6 @@
 ---
 title: Retro games
-description: Play the console, DOS and Macintosh games you own from the couch, with any controller.
+description: Play the console, arcade, DOS and Macintosh games you own from the couch, with any controller.
 ---
 
 ![The list of games](pictures/games.webp)
@@ -10,7 +10,7 @@ description: Play the console, DOS and Macintosh games you own from the couch, w
 
 It looks in the folders inside it as well, and knows the console by the file. No games come with it.
 
-On a [VibeCast server](server.md#games-for-everybody), the games can be there for everybody instead. They are fetched when you play them, and their boxes and labels come from there too.
+On a [VibeCast server](server.md#games-for-everybody), the games can be there for everybody instead. They are fetched when you play them, and their boxes, labels and manuals come from there too.
 
 ## Consoles
 
@@ -26,9 +26,11 @@ On a [VibeCast server](server.md#games-for-everybody), the games can be there fo
 | Master System, Game Gear | `.sms` `.gg` |
 | PlayStation | `.cue` with its `.bin`, `.chd`, `.pbp`, `.m3u`, also inside `.zip` and `.7z` |
 | PlayStation 2 | `.iso` `.chd` `.cso` `.zso`, not inside `.zip` |
+| Dreamcast | `.chd` `.cdi`, `.gdi` or `.cue` with its tracks, not inside `.zip` |
 | GameCube | `.iso` `.gcm` `.rvz` `.gcz` `.ciso`, not inside `.zip` |
 | Xbox | `.iso` `.xiso`, not inside `.zip` |
 | PlayStation 3 | `.iso`, or a folder with `PS3_DISC.SFB` or `PARAM.SFO` in it, not inside `.zip` |
+| Arcade | A `.zip` for each game, as MAME names them, such as `pacman.zip` |
 | DOS PC | A folder for each game, or a `.zip` or `.dosz` for each |
 | Macintosh | Disk images, such as `.dsk` `.img` `.image` `.hfv` |
 
@@ -43,6 +45,16 @@ The Xbox needs two, which belong to Microsoft. One is the starting program in it
 The PlayStation 3 needs its system software, a file called `PS3UPDAT.PUP`, which Sony gives away on its website. Put it into the folder with the games. The first start of the console unpacks it, and the first start of each game makes all of it ready for your computer, which can take many minutes. A copy of a disc that is still locked needs its key beside it, with the same name and ending with `.dkey`.
 
 A game on several discs is one game in the list, when its files are named “… (Disc 1)” and “… (Disc 2)”. **Change the disc** is in the menu while you play.
+
+## Arcade games
+
+Arcade games are known by the names of their files, so keep names like `mslug.zip` as they are. The files go by the list of MAME, version 0.289. A set from another version mostly works, and a game says so when files are missing in it.
+
+- **Coins**: Select (Back, View or Create) puts one in, then Start begins. It costs nothing.
+- **Buttons**: 1, 2, 3 and 4 are the lower, right, left and upper button, 5 and 6 the shoulders. The triggers are gas and brake. Trackballs, wheels and guns are moved with the left stick.
+- **Boards**: many games need the files of the board they ran on, such as `neogeo.zip` for Metal Slug. Put them beside the games. They don't show up as games, and a game says which one it lacks.
+- **Disks**: a few games, such as Killer Instinct, had a hard disk or a CD inside. That is a `.chd` file, in a folder with the name of the game: `kinst.zip` beside `kinst/kinst.chd`.
+- Some games check their settings at the very first start and ask for a button.
 
 ## Games for DOS
 
@@ -79,22 +91,22 @@ While something takes a moment, such as reading a large folder for the first tim
 
 ### Boxes and manuals
 
-**Look at the box** and **Read the manual** are in the menu of each game, and on its page as **Box** and **Manual**. In the game room the box comes off the shelf into your hand, and the booklet comes out of the box. While you play, **Read the manual** in the menu holds it in front of the television, and the game waits.
+**Look at the box** and **Read the manual** are in the menu of each game, and on its page as **Box** and **Manual**. In the game room, **Look at the box** is also a button right under the game you are at: press the right trigger (R2) on a controller, Fast forward on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet comes out of the box. While you play, **Read the manual** in the menu holds it in front of the television, and the game waits.
 
 - Left and Right turn the box to its side and its back, or turn a page. Up and Down tip the box.
-- OK goes closer, and again farther. From near by, the arrows look around on a box. In a manual, Down alone reads it from the first page to the last.
+- OK zooms in, and out again. From near by, the arrows look around on a box. In a manual, Down alone reads it from the first page to the last.
 - Play/Pause or Menu takes the manual out of the box. Back closes it, and then puts the box back.
-- With a mouse, click at the sides to turn, in the middle to go closer, and right-click to go back.
+- With a mouse, click at the sides to turn, in the middle to zoom in, and right-click to go back.
 
 Not every game has a scan of its manual or of all sides of its box. A missing side is made from what is known about the game, and a missing manual is said. To add one of your own, put it beside the game as a PDF file with the same name.
 
-The sides of the boxes come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) and the manuals from the [Internet Archive](https://archive.org). Each is fetched when you open it, so the first look takes some seconds, and is then kept. The setting for boxes and pictures turns this off too.
+The sides of the boxes come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) and the manuals from the [Internet Archive](https://archive.org). A manual is fetched when you open it, so the first look takes some seconds, for the large PlayStation 2 manuals up to about 20, and is then kept. As soon as a manual is open, all its pages load ahead. A [VibeCast server](server.md#boxes-labels-and-manuals) keeps the manuals and boxes of its games for every PC. The setting for boxes and pictures turns this off too.
 
 ### The game room
 
 ![A cartridge on its way into the console](pictures/room.webp)
 
-**Game room**, at the top, changes the list into a room. A bookcase shows the cover of every game, and the game you are at floats out to you with its cartridge beside it. The cartridge wears its real label, and a disc its real print. They are fetched ahead of time, those near you first and the rest slowly in the background, and kept on the disk, about 175 KB for each game. A game without a scan gets a label made from its box, and so does every game until its real one is there. The room is furnished for the years of the console: a den of the 80s, a bedroom of the early 90s, a late evening in the 90s, or the first years of the 2000s. What you played lately and your favourites have their own shelves next to the television. Choose a game, and the cartridge comes out of its box, goes into its console, and the television warms up. OK makes it go faster. While a game is still coming from a VibeCast server, or takes long to start, the television shows its box coming together, with how much of it is here, and goes over to the console when that has a picture. A cartridge that was not played for a month gets blown on first. A PlayStation and a GameCube open their lids for the disc, which begins to turn while the lid comes down, a PlayStation 2 and an Xbox bring out their trays, and a PlayStation 3 pulls it into its slot. **Reset** in the menu of a game takes you to its console, with the reset button about to be pressed. OK presses it, and Back leaves it alone. A handheld is turned off and on instead.
+**Game room**, at the top, changes the list into a room. A bookcase shows the box of every game, with a scan of the real front and the real spine where there is one, and the game you are at floats out to you with its cartridge beside it. The cartridge wears its real label, and a disc its real print. They are fetched ahead of time, those near you first and the rest slowly in the background, and kept on the disk, about 400 KB for each game with its box. A game without a scan gets a label made from its box, and so does every game until its real one is there. The room is furnished for the years of the console: a den of the 80s, a bedroom of the early 90s, a late evening in the 90s, or the first years of the 2000s. What you played lately and your favourites have their own shelves next to the television. Choose a game, and the cartridge comes out of its box, goes into its console, and the television warms up. OK makes it go faster. While a game is still coming from a VibeCast server, or takes long to start, the television shows its box coming together, with how much of it is here, and goes over to the console when that has a picture. A cartridge that was not played for a month gets blown on first. A PlayStation and a GameCube open their lids for the disc, which begins to turn while the lid comes down, a PlayStation 2 and an Xbox bring out their trays, and a PlayStation 3 pulls it into its slot. **Reset** in the menu of a game takes you to its console, with the reset button about to be pressed. OK presses it, and Back leaves it alone. A handheld is turned off and on instead.
 
 Press up from the top shelf to get around faster. A bar comes down with what you played lately, your favourites and all consoles, each with a small drawing of it, and below them the letters of the console you chose. The shelf goes along with you. A console you go to begins at its middle letter, such as M, so that A and Z are equally near. Down or OK stays there, and Back returns to the game you came from.
 
@@ -131,6 +143,8 @@ Everything in the room can be heard: boxes on their shelf, a cartridge taking ho
 | L, R | Shoulders | Q, W |
 | Start, Select | Start, Back | Enter, Space |
 | Nintendo 64 | Left stick is the stick, right stick the four C buttons. A is the lower button, B the left one, left trigger is Z, right shoulder and right trigger are both R | Arrows are the stick |
+| Dreamcast | Each button in its place, L and R are the triggers | |
+| Arcade | Select is a coin. See [Arcade games](#arcade-games) | |
 | GameCube | A is the lower button, B the left one, X the right one, Y the upper one. Right shoulder is Z, right stick the C stick | |
 | Xbox | Each button in its place. White is the left shoulder, Black the right one | |
 | PlayStation 3 | Each button in its place | |
