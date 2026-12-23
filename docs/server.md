@@ -68,7 +68,7 @@ The server also keeps the boxes of its games with all their sides, the cartridge
 
 Files that a console needs itself, such as the BIOS of a PlayStation 2, can be added in the same way. The server keeps them in `System files`, in a folder for each console with the name it has in the list of games, such as `System files/PlayStation 2`. A PC without them gets them from there when a game needs them. They don't come with VibeCast, so use the ones of your own console.
 
-PlayStation 3 games that are folders are not shared. They belong into the folder with games on each PC.
+PlayStation 3, Xbox 360 and Wii U games that are folders, and downloaded Xbox 360 games, are not shared. They belong into the folder with games on each PC.
 
 ## Saves for you, or for everybody
 
@@ -79,7 +79,7 @@ Each retro game has a choice on its page, **Saves**:
 
 Switching changes nothing in either of them, and **Use this for every game** sets it for all. Under **Load a save**, the Menu button copies a save from the one to the other.
 
-If two people went on from the same place at the same time, both are kept: the one who left last finds theirs in an empty slot. Without the server you play on as usual, and your saves are sent once it is back. The PlayStation 3 is not part of this.
+If two people went on from the same place at the same time, both are kept: the one who left last finds theirs in an empty slot. Without the server you play on as usual, and your saves are sent once it is back. The Xbox 360, the PlayStation 3 and the Wii U are not part of this.
 
 ## Watch together
 
