@@ -19,6 +19,7 @@ root = Path(__file__).resolve().parents[2]
 work = Path(sys.argv[1]).resolve()
 pictures = root / "docs" / "pictures"
 PORT = int(os.environ.get("PORT", 32611))  # Another one while a second copy of this runs.
+# SIZE=1600x900 for a screen that has no room for 1920x1080, where Windows would make the window narrower.
 GAMES = {"VIBECAST_RETRO_QUIET": "1", "VIBECAST_RETRO_PADS": "2"}  # No sound, and two controllers that are not there.
 FILM = "wait:3500;Down;Select;playing;"
 
@@ -40,7 +41,7 @@ JOBS = {
 
 def app(data, script, more):
     exe = next(root.glob("src/VibeCast/bin/Debug/*/win-x64/VibeCast.exe"))
-    env = os.environ | more | {"VIBECAST_SERVER": f"http://127.0.0.1:{PORT}", "VIBECAST_WINDOW": "1920x1080", "VIBECAST_DATA": str(data), "VIBECAST_MOTION": "1", "VIBECAST_SCRIPT": script + ";quit"}
+    env = os.environ | more | {"VIBECAST_SERVER": f"http://127.0.0.1:{PORT}", "VIBECAST_WINDOW": os.environ.get("SIZE", "1920x1080"), "VIBECAST_DATA": str(data), "VIBECAST_MOTION": "1", "VIBECAST_SCRIPT": script + ";quit"}
     subprocess.run([exe], env=env, timeout=110, capture_output=True)
     said = (data / "dev.txt").read_text("utf-8", "replace")
     if "NOT MOVED" in said or "Exception" in said:

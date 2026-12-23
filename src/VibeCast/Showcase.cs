@@ -39,6 +39,9 @@ public sealed class Showcase : Canvas
     private readonly StackPanel _words;
     private readonly ScaleTransform _settle = new();
     private readonly FrameworkElement _right = Shade(new(1, 0), new(0.7, 0)); // On a wide screen the picture ends in the middle of it.
+    private readonly double _level;
+    private readonly System.Windows.Shapes.Rectangle? _picture; // The title's picture over the words, where they stand beside a grid. Previews play in it.
+    private readonly ImageBrush? _print;
     private int _turn, _front;
     private string? _shown, _artShown;
 
@@ -46,28 +49,67 @@ public sealed class Showcase : Canvas
     /// <param name="words">False for a page that has its own description.</param>
     /// <param name="underBar">The bar is above the page, and the artwork reaches up behind it to the top of the window.</param>
     /// <param name="letters">Shows the title in its own lettering.</param>
-    public Showcase(IShell shell, double top, bool words = true, bool underBar = false, bool letters = true)
+    /// <param name="aside">The words stand in a column at the right, for a page that is a grid.</param>
+    public Showcase(IShell shell, double top, bool words = true, bool underBar = false, bool letters = true, bool aside = false)
     {
         _shell = shell;
         IsHitTestVisible = false;
         // Shades in the page's own colour, rather than a transparency mask, which would cost a second pass over the screen.
         _box = new Grid { Width = ArtWidth, Height = ArtHeight, ClipToBounds = true,
             Children = { new Grid { Children = { _art[0], _art[1] }, RenderTransform = _settle, RenderTransformOrigin = new Point(0.7, 0.3) }, Shade(new(0, 0), new(0.85, 0), true), Shade(new(0, 1), new(0, 0.2), true), _right } };
+        if (underBar) _box.Children.Add(new System.Windows.Shapes.Rectangle { Fill = UnderBar, Height = 200, VerticalAlignment = VerticalAlignment.Top }); // The names of the tabs lie over it.
         Children.Add(_box);
         _letters = letters;
-        _title = new Lettering(1060, letters ? 96 : 58, 46);
+        _level = aside ? 0.5 : ArtLevel;
+        _title = aside ? new Lettering(AsideWidth, 78, 38) : new Lettering(1060, letters ? 96 : 58, 46);
         _meta = Ui.Label("", 22, Soft).Margin(0, letters ? 10 : 6, 0, 0);
-        _meta.TextWrapping = TextWrapping.NoWrap;
+        if (!aside) _meta.TextWrapping = TextWrapping.NoWrap;
         _summary = Ui.Label("", 22).Margin(0, 14, 0, 0);
-        _summary.MaxHeight = 90;
+        _summary.MaxHeight = aside ? 300 : 90;
         _words = Ui.Stack(_title, _meta, _badges, _summary);
         _words.MaxWidth = 1060;
-        SetLeft(_words, 70);
+        if (aside)
+        {
+            _picture = new() { Width = AsideWidth, Height = AsideWidth * 9 / 16, RadiusX = 10, RadiusY = 10, Fill = _print = new ImageBrush { Stretch = Stretch.UniformToFill }, Margin = new Thickness(0, 0, 0, 8) };
+            _words.Children.Insert(0, _picture);
+            _words.Width = AsideWidth;
+            _title.Margin = new Thickness(0, 2, 0, 0);
+            SetRight(_words, 70);
+        }
+        else SetLeft(_words, 70);
         SetTop(_words, top);
         if (words) Children.Add(_words);
         _right.Visibility = Visibility.Collapsed;
         SetRight(_box, 0);
         SetTop(_box, underBar ? -112 : 0);
+    }
+
+    public const double AsideWidth = 432;
+    private static readonly Brush UnderBar = MakeUnderBar();
+    private static Brush MakeUnderBar()
+    {
+        var page = ((SolidColorBrush)Ui.Background).Color;
+        var b = new LinearGradientBrush(Color.FromArgb(0xB0, page.R, page.G, page.B), Color.FromArgb(0, page.R, page.G, page.B), 90);
+        b.Freeze();
+        return b;
+    }
+
+    internal FrameworkElement Words => _words;
+    /// <summary>Where the picture over the words is, in units of the window. Null while there is none to be seen.</summary>
+    internal Rect? PicturePlace() => _picture is null ? null : TitleMenus.InWindow(_picture, new Rect(0, 0, _picture.Width, _picture.Height));
+
+    /// <summary>The page of another tab gives its artwork to this one, so that it changes over and is never gone in between. That page keeps none, and with it nothing on the graphics card.</summary>
+    internal void TakeOver(Showcase before)
+    {
+        var (front, back) = (_art[_front], _art[1 - _front]);
+        foreach (var i in _art) i.BeginAnimation(OpacityProperty, null);
+        (back.Source, back.Opacity) = (null, 0);
+        (front.Source, front.Opacity) = (before._art[before._front].Source, before._level);
+        Ui.Animate(front, OpacityProperty, _level, 300, before._level);
+        (_artShown, _shown) = (before._artShown, null);
+        before._turn++;
+        foreach (var i in before._art) i.Source = null;
+        (before._artShown, before._shown) = (null, null);
     }
 
     private static Image NewArt() => new() { Stretch = Stretch.UniformToFill, Opacity = 0 };
@@ -89,8 +131,6 @@ public sealed class Showcase : Canvas
 
     /// <summary>The artwork behind the page, and where it is in the window.</summary>
     public (Rect Area, ImageSource? Image)? Art => TitleMenus.InWindow(_box, new Rect(0, 0, ArtWidth, ArtHeight)) is { } r ? (r, _art[_front].Source) : null;
-    /// <summary>For a page with something else close under the words.</summary>
-    public void KeepShort() => _summary.MaxHeight = 60;
     /// <summary>For checks.</summary>
     internal bool Lettered => _title.Drawn;
 
@@ -105,6 +145,13 @@ public sealed class Showcase : Canvas
         b.Freeze();
         return new System.Windows.Shapes.Rectangle { Fill = b, Margin = new Thickness(-1) };
     }
+
+    /// <summary>The same in a narrow column: what kind of thing it is, what it is about, and how good it is.</summary>
+    private static string Lines(PlexItem i) => string.Join("\n", new[]
+    {
+        string.Join("   ·   ", new[] { i.Year?.ToString() ?? "", i.LeafCount is > 0 ? $"{i.LeafCount} episodes" : i.Duration > 0 ? Ui.Duration(i.Duration) : "", i.ContentRating ?? "" }.Where(t => t.Length > 0)),
+        string.Join(", ", i.Genres.Take(3)), string.Join("   ·   ", i.Ratings),
+    }.Where(t => t.Length > 0));
 
     /// <param name="named">The series is named beside it already.</param>
     public static string Meta(PlexItem i, bool named = false) => string.Join("   ·   ", new[]
@@ -160,29 +207,31 @@ public sealed class Showcase : Canvas
         var logo = _letters ? item.Logo : null;
         _title.Visibility = !_letters && item.Type == "show" ? Visibility.Collapsed : Visibility.Visible; // The page has its name above.
         _title.Show(_shell, item.Type != "episode" ? item.DisplayTitle : logo is null ? item.Title : item.GrandparentTitle ?? item.Title, logo);
-        _meta.Text = item.Type == "episode" && logo is not null ? $"{item.Title}   ·   {Meta(item, true)}" : Meta(item, !_letters);
+        _meta.Text = _print is not null ? Lines(item) : item.Type == "episode" && logo is not null ? $"{item.Title}   ·   {Meta(item, true)}" : Meta(item, !_letters);
     }
 
     private async void ShowArt(PlexItem item, string? art)
     {
-        if (art == _artShown) return;
+        if (art == _artShown) { if (_print is not null) _print.ImageSource = _art[_front].Source; return; }
         var (from, key) = art is null ? default : ImageLoader.For(item, art, 1920, 1080, _shell.Images);
         if (_artShown is null && art is not null && from.TryGet(key) is { } there)
         {
             // The page before this one showed it too. It stays as it is while everything else changes over it.
             _artShown = art;
             _art[_front].Source = there;
-            _art[_front].Opacity = ArtLevel;
+            _art[_front].Opacity = _level;
+            if (_print is not null) _print.ImageSource = there;
             return;
         }
         var image = art is null ? null : await from.LoadAsync(key, 1920, CancellationToken.None);
         if (_shown != item.RatingKey) return;
         _artShown = art;
         Ui.Animate(_art[_front], OpacityProperty, 0, 500);
+        if (_print is not null) _print.ImageSource = image;
         if (image is null) return;
         _front = 1 - _front;
         _art[_front].Source = image;
-        Ui.Animate(_art[_front], OpacityProperty, ArtLevel, 600);
+        Ui.Animate(_art[_front], OpacityProperty, _level, 600);
         foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Ui.Animate(_settle, p, 1, 1400, 1.045);
     }
 }

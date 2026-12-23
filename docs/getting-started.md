@@ -7,7 +7,7 @@ description: Find your way around the home page, search everything, and switch b
 
 ## The home page
 
-Left and Right choose an app, and OK opens it. Down leads to what you were watching in Plex, where OK continues from where you stopped. Up leads to Search and Settings.
+Left and Right choose an app, and OK opens it. Down leads to what you were watching in Plex, where OK continues from where you stopped. Up leads to Search and the menu, which has the settings and the party. An invitation to a party shows beside them until you answer it.
 
 Further down are the **Discover** rows: films and series that are trending, new, coming soon or most watchlisted, and those recommended for you, based on what you watched lately. They need only your Plex sign-in. **From your Plex** suggests titles from your own library.
 

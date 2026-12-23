@@ -317,6 +317,7 @@ public sealed partial class Together
         }
         if (m.From == Me) return;
         _unread[with ?? ""] = _unread.GetValueOrDefault(with ?? "") + 1;
+        Changed?.Invoke();
         Tell(m.From, m.To is null ? $"{Name(m.From)} to the party" : Name(m.From), m.Text, new("Reply", () => Write(with)));
     }
 
@@ -812,18 +813,18 @@ public sealed partial class Together
         Panel.Fill();
     }
 
-    /// <summary>What leads to the party at the top of a page: the faces of those in it, only one's own without others, or who asks to come along.</summary>
-    internal Chip Chip(ChipRow row)
+    /// <summary>Somebody waits for an answer, or wrote something that was not read yet.</summary>
+    internal bool HasNews => There && (_unread.Values.Sum() > 0 || Invited is not null);
+    /// <summary>The invitation to answer. None while this one is in a party already.</summary>
+    internal PartyCall? Invited => Party is null ? Calls.FirstOrDefault() : null;
+    internal string JoinLabel(PartyCall call) => $"Join {Name(call.From)}'s party";
+
+    /// <summary>An invitation, for the end of a row of tabs.</summary>
+    internal Chip Invitation(ChipRow row, PartyCall call)
     {
-        var (party, call) = (Party, Calls.FirstOrDefault());
-        var asked = party is null && call is not null;
-        var chip = row.Add(!There ? _link.Online && _link.Me is null ? "Choose profile" : _link.State is null ? "Party" : "Party (offline)" : asked ? $"{Name(call!.From)} invites you" : party is { Members.Count: > 1 } ? $"Party of {party.Members.Count}" : "Party", There ? Press : _window.OpenParty, 22);
-        chip.Tag = "party";
-        if (asked && Who(call!.From) is { } who) { chip.Show(PartyLook.Circle([who], 34)); chip.Current = true; }
-        else if (party is not null) chip.Show(PartyLook.Circle(Crowd(), 34, 4));
-        else if (_link.Me is { } me) chip.Show(PartyLook.Circle([me], 34));
-        else chip.Icon(MenuIcons.People);
-        chip.CornerRadius = new System.Windows.CornerRadius(14);
+        var chip = row.Add($"{Name(call.From)} invites you", () => _window.OpenInvitation(call), 22);
+        if (Who(call.From) is { } who) chip.Show(PartyLook.Circle([who], 34));
+        (chip.Current, chip.CornerRadius) = (true, new System.Windows.CornerRadius(14));
         return chip;
     }
 
@@ -833,7 +834,7 @@ public sealed partial class Together
         if (!There) yield break;
         if (_note.Waits is { } act && act.Label is not ("Join" or "Party")) yield return new(act.Label, () => _note.Use(), Then.Leave) { Icon = MenuIcons.Bell, Value = () => TitleMenus.Short(_note.Title), Help = _note.Title };
         foreach (var call in Calls)
-            yield return new($"Join {Name(call.From)}'s party", () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
+            yield return new(JoinLabel(call), () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
     }
 
     /// <summary>The lines for VibeCast's own menu. None without a server.</summary>
@@ -1041,7 +1042,7 @@ public sealed partial class Together
         {
             foreach (var call in Calls)
             {
-                yield return new($"Join {Name(call.From)}'s party", MenuIcons.Check, () => Join(call), true);
+                yield return new(JoinLabel(call), MenuIcons.Check, () => Join(call), true);
                 yield return new("Decline", MenuIcons.Minus, () => Ask(new(PartyDo.Decline, call.Party)));
             }
             if (_link.May.Host && Item() is { } mine) yield return new("Watch together", MenuIcons.Play, () => PlayThis(mine, _here.Player.At), Calls.Count == 0, Detail: mine.Title);
@@ -1131,7 +1132,7 @@ public sealed partial class Together
     }
 
     /// <summary>Brings up what was written, with keys to write on.</summary>
-    internal void Write(string? with) { Panel.Close(); _unread.Remove(with ?? ""); _note.Close(); Talk.Open(with); }
+    internal void Write(string? with) { Panel.Close(); _unread.Remove(with ?? ""); Changed?.Invoke(); _note.Close(); Talk.Open(with); }
 
     private MenuItem Queue(PartyItem item) => new("Add to queue", () => Add(item)) { Icon = MenuIcons.Plus, Value = () => TitleMenus.Short(item.Title), Help = $"Adds {item.Title} to the end of the queue." };
 

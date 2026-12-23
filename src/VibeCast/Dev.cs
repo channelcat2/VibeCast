@@ -188,6 +188,15 @@ internal static class Dev
                         break;
                     case "press": Out(w.Playback.PressTimeline(double.Parse(arg.Split(',')[0]), double.Parse(arg.Split(',')[1]))); break;
                     case "release": w.Playback.EndScrub(); break;
+                    case "wheel": // wheel:-120,0.3,0.05 turns the wheel over that place, as Windows would tell it.
+                    {
+                        var turn = arg.Split(',');
+                        var below = w.Root.InputHitTest(new Point(double.Parse(turn[1]) * w.ViewSize.Width, double.Parse(turn[2]) * w.ViewSize.Height));
+                        foreach (var wheeled in new[] { UIElement.PreviewMouseWheelEvent, UIElement.MouseWheelEvent })
+                            if (new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, int.Parse(turn[0])) { RoutedEvent = wheeled } is var e1) { below?.RaiseEvent(e1); if (e1.Handled) break; }
+                        Out($"wheel {arg} -> {below?.GetType().Name}");
+                        break;
+                    }
                     case "mouse": MouseAt(w, arg); await Task.Delay(120); break;
                     case "capture":
                         // capture:0.3,0.4 gives what is there the mouse, so that the steps of mouse: reach it even while another program's window lies over VibeCast.

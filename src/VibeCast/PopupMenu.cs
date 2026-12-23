@@ -528,6 +528,11 @@ public sealed class PopupMenu
     }
 
     /// <summary>Opens the list behind the line with this name.</summary>
+    internal void Point(string label)
+    {
+        for (var i = 0; i < _list.Count; i++) if (_list[i].Label == label) { _list.Focus(i, moving: false); return; }
+    }
+
     internal void Into(string label)
     {
         if (!IsOpen || _levels.Count > 1 || _list.IndexOf(label) is not (>= 0 and var i)) return;

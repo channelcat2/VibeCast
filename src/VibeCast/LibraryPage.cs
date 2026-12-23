@@ -10,7 +10,8 @@ namespace VibeCast;
 public sealed class LibraryScreen : BoardScreen
 {
     private const int PageSize = 120;
-    private const double GridTop = Showcase.WordsHeight + 50;
+    private const double Line = 12, GridTop = 72, Aside = Showcase.AsideWidth + 70, Rail = 64;
+    private static readonly Size Poster = new(180, 270); // Three whole rows fit under the choices.
     private readonly PlexDirectory _library;
     private readonly Dictionary<int, PlexItem> _items = [];
     private readonly HashSet<int> _asked = [];
@@ -18,19 +19,19 @@ public sealed class LibraryScreen : BoardScreen
     private readonly ChipRow _choices = new() { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly StackPanel _line;
     private readonly TextBlock _count = Ui.Label("", 21, Showcase.Soft);
-    private readonly LetterRail _rail = new() { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, GridTop + 8, 34, 14) };
-    private readonly Waiting _waiting = new(new Size(210, 315)) { Margin = new Thickness(0, GridTop + 16, 0, 0) };
+    private readonly LetterRail _rail = new() { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, GridTop + 8, Aside + 26, 14) };
+    private readonly Waiting _waiting = new(Poster, 26) { Margin = new Thickness(0, GridTop + 16, Aside + Rail - 60, 0) };
     private List<PlexDirectory> _letters = [], _genres = [];
     private LibraryView _view;
     private int _total = -1, _columns, _version;
 
-    public LibraryScreen(IShell shell, PlexDirectory library) : base(shell, true, 6, GridTop, true)
+    public LibraryScreen(IShell shell, PlexDirectory library) : base(shell, true, Line, GridTop, true, wall: Poster)
     {
         _library = library;
-        Showcase.KeepShort(); // The choices are right under it.
+        Board.Margin = new Thickness(0, GridTop, Aside + Rail, 0);
         _view = new(shell.Settings.LibrarySort.GetValueOrDefault(library.Key, "titleSort"));
         _count.VerticalAlignment = VerticalAlignment.Center;
-        _line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(70, GridTop - 58, 0, 0), Children = { _choices, _count } };
+        _line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(70, Line, 0, 0), Children = { _choices, _count } };
         Children.Add(_line);
         Children.Add(_waiting);
         Children.Add(_rail);
@@ -49,12 +50,47 @@ public sealed class LibraryScreen : BoardScreen
         LoadGenres();
     }
 
-    /// <summary>At the top right, beside the description.</summary>
-    protected override Rect PreviewArea => new(Board.ActualWidth - 70 - 432, 8 - Board.Margin.Top, 432, 243);
+    /// <summary>At the top right, over the description.</summary>
+    protected override Rect? PreviewPlace() => Showcase.PicturePlace();
     protected override IEnumerable<UIElement> Moving => [_line, Board, _rail];
     private bool ByTitle => _view.Sort == "titleSort";
 
-    public override void OnShown() => Follow();
+    public override void OnShown()
+    {
+        Follow();
+        Again();
+    }
+
+    /// <summary>The page is back. What is in view is asked for again, for something may have been watched or added since. Nothing moves or flickers when all is the same.</summary>
+    private async void Again()
+    {
+        if (_total < 0 || _columns == 0) return;
+        var (version, page) = (_version, Board.Row * _columns / PageSize);
+        try
+        {
+            var (items, total) = await Shell.Server.GetLibraryPageAsync(_library, page * PageSize, PageSize, _view, _cts.Token);
+            if (version != _version) return;
+            if (total != _total)
+            {
+                _version++; // Every place after the new one is another.
+                _items.Clear();
+                _asked.Clear();
+                _asked.Add(page);
+                Keep();
+                _total = total;
+                Count();
+                Build(true);
+                LoadLetters();
+                return;
+            }
+            var same = items.Select((n, i) => _items.TryGetValue(page * PageSize + i, out var o) && (o.RatingKey, o.IsWatched, o.Progress) == (n.RatingKey, n.IsWatched, n.Progress)).All(s => s);
+            Keep();
+            if (!same) Board.Renew();
+
+            void Keep() { for (var i = 0; i < items.Count; i++) _items[page * PageSize + i] = items[i]; }
+        }
+        catch (Exception e) when (Errors.IsNetwork(e)) { } // What was there stays.
+    }
 
     protected override void Follow()
     {
@@ -193,8 +229,7 @@ public sealed class LibraryScreen : BoardScreen
                     if (first) Board.Rise();
                 }
                 else Board.FillMissing();
-                var shows = _library.Type == "show";
-                _count.Text = total == 1 ? shows ? "1 series" : "1 film" : $"{total:N0} {(shows ? "series" : "films")}";
+                Count();
                 Status.Text = total > 0 ? "" : _view is { Unwatched: false, Genre: null } ? "This library is empty." : "No results. Change the filters above.";
                 if (total == 0) { _count.Text = ""; FocusChoices(true); }
                 return;
@@ -208,9 +243,15 @@ public sealed class LibraryScreen : BoardScreen
         }
     }
 
+    private void Count()
+    {
+        var shows = _library.Type == "show";
+        _count.Text = _total == 1 ? shows ? "1 series" : "1 film" : $"{_total:N0} {(shows ? "series" : "films")}";
+    }
+
     private void Build(bool force = false)
     {
-        var columns = TileBoard.ColumnsFor(Board.ActualWidth);
+        var columns = Board.ColumnsFor(Board.ActualWidth);
         if (_total < 0 || Board.ActualWidth < 1 || (columns == _columns && !force)) return;
         var index = Board.Row * _columns + Board.Column;
         _columns = columns;

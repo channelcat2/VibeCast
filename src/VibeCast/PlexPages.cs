@@ -13,11 +13,11 @@ public abstract class BoardScreen : Screen
     protected readonly Showcase Showcase;
     protected readonly TextBlock Status = Ui.Label("Loading…", 26, Ui.Dim).Margin(70, 40, 0, 0);
 
-    protected BoardScreen(IShell shell, bool grid, double top, double boardTop, bool underBar, bool words = true, bool letters = true)
+    protected BoardScreen(IShell shell, bool grid, double top, double boardTop, bool underBar, bool words = true, bool letters = true, Size? wall = null)
     {
         Shell = shell;
-        Children.Add(Showcase = new Showcase(shell, top, words, underBar, letters));
-        Board = new TileBoard(shell.Images, grid, !grid) { Margin = new Thickness(0, boardTop, 0, 0) };
+        Children.Add(Showcase = new Showcase(shell, top, words, underBar, letters, wall is not null));
+        Board = new TileBoard(shell.Images, grid, !grid) { Wall = wall, Margin = new Thickness(0, boardTop, 0, 0) };
         Children.Add(Board);
         Children.Add(Status);
         Board.Clicked += shell.FocusContent;
@@ -27,6 +27,7 @@ public abstract class BoardScreen : Screen
 
     /// <summary>Where a silent preview may play, in units of the board.</summary>
     protected virtual Rect PreviewArea => Board.FocusArea;
+    protected virtual Rect? PreviewPlace() => TitleMenus.InWindow(Board, PreviewArea);
     /// <summary>The title that has the focus, or that the page is about.</summary>
     internal virtual PlexItem? Choice => Board.Active ? Board.Selected : null;
     /// <summary>Something about a title on this page was changed.</summary>
@@ -63,8 +64,23 @@ public abstract class BoardScreen : Screen
         }
     }
 
+    /// <summary>Takes the place of the page of another tab, whose artwork stays behind it until its own is there.</summary>
+    internal void Follows(BoardScreen before) => Showcase.TakeOver(before.Showcase);
+
+    /// <summary>Comes in from the side its tab is on.</summary>
+    internal void Enter(int way)
+    {
+        foreach (var part in Moving.Append(Showcase.Words))
+        {
+            var move = new TranslateTransform(0, Rest(part));
+            part.RenderTransform = move;
+            Ui.Move(move, TranslateTransform.XProperty, 0, 260, from: way * 60);
+            Ui.Move(part, OpacityProperty, 1, 200, from: 0);
+        }
+    }
+
     /// <summary>Shows the title in focus. Previews only while the rows have the focus.</summary>
-    protected virtual void Follow() => Showcase.Show(Board.Selected, Board.Active ? () => TitleMenus.InWindow(Board, PreviewArea) : null);
+    protected virtual void Follow() => Showcase.Show(Board.Selected, Board.Active ? PreviewPlace : null);
 
     public override (Rect Area, ImageSource? Image)? Picture => TitleMenus.InWindow(Board, Board.FocusArea) is { } r ? (r, Board.FocusImage) : null;
 
@@ -166,11 +182,13 @@ public sealed class HomeScreen : BoardScreen
 public sealed class Waiting : FrameworkElement
 {
     private readonly Size _tile;
+    private readonly double _below;
     private int _turn;
 
-    public Waiting(Size tile)
+    /// <param name="below">Room under each picture.</param>
+    public Waiting(Size tile, double below = 100)
     {
-        _tile = tile;
+        (_tile, _below) = (tile, below);
         (IsHitTestVisible, Visibility) = (false, Visibility.Collapsed);
     }
 
@@ -192,7 +210,7 @@ public sealed class Waiting : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        for (var y = 0.0; y < ActualHeight; y += _tile.Height + 100)
+        for (var y = 0.0; y < ActualHeight; y += _tile.Height + _below)
             for (var x = 70.0; x < ActualWidth - 70; x += _tile.Width + 26)
                 dc.DrawRoundedRectangle(Ui.Panel, null, new Rect(new Point(x, y), _tile), 10, 10);
     }
