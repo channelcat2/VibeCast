@@ -84,6 +84,8 @@ When one of them is missing, the game says so. The Mac shows its desktop, as it 
 - **Type text**, in the menu, sends words to the Mac without a keyboard, and **Quit Mac program** ends the program that runs.
 - **CPU speed**, in the settings of a game, makes it faster than it was.
 
+Most early games for the Mac were shareware and never came in a box. The best known of them have a cover that was made for VibeCast from the game's own screens, and says so at the bottom. To use another one, put a picture with the same name beside the game.
+
 ## Choose a game
 
 Each game shows its box, a description, the year, the maker and how many can play. The boxes come from [libretro-thumbnails](https://github.com/libretro-thumbnails), which can be turned off. A picture beside a game, with the same name, comes first. A cartridge game is recognized by its contents, and when those are in no list, by the name of its file. The labels of the cartridges and the prints of the discs in the game room come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com), under the same setting.
