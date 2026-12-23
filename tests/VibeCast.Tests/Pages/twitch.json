@@ -4,5 +4,13 @@
   { "url": "gql.twitch.tv/gql", "body": "{ streams(first", "answer": { "data": { "streams": { "edges": [
     { "cursor": "1", "node": { "id": "1", "title": "Sample One", "viewersCount": 1200, "game": { "name": "Sample" }, "broadcaster": { "login": "sample1", "displayName": "Sample1" } } },
     { "cursor": "2", "node": { "id": "2", "title": "Sample Two", "viewersCount": 900, "game": { "name": "Sample" }, "broadcaster": { "login": "sample2", "displayName": "Sample2" } } } ] } } } },
+  { "url": "gql.twitch.tv/gql", "body": "followedLiveUsers", "answer": { "errors": [{ "message": "service error" }], "data": { "currentUser": { "followedLiveUsers": null } } } },
+  { "url": "gql.twitch.tv/gql", "body": "users(logins", "answer": { "data": { "users": [
+    { "stream": { "id": "7", "title": "Sample Followed", "viewersCount": 12, "broadcaster": { "login": "sample7", "displayName": "Sample7" } } }, { "stream": null } ] } } },
+  { "url": "gql.twitch.tv/gql", "body": "searchUsers", "answer": { "data": { "searchUsers": { "edges": [
+    { "node": { "login": "sample5", "displayName": "Sample Offline", "followers": { "totalCount": 1500 }, "stream": null } },
+    { "node": { "login": "sample6", "displayName": "Sample6", "stream": { "id": "6", "title": "Sample Live", "viewersCount": 40, "broadcaster": { "login": "sample6", "displayName": "Sample6" } } } } ] } } } },
+  { "url": "gql.twitch.tv/gql", "body": "searchCategories", "answer": { "data": { "searchCategories": { "edges": [ { "node": { "name": "Sample Empty", "viewersCount": null } }, { "node": { "name": "Sample Category", "viewersCount": 9 } } ] } } } },
+  { "url": "gql.twitch.tv/gql", "body": "videos(first", "answer": { "data": { "user": { "videos": { "edges": [ { "cursor": "1", "node": { "id": "81", "title": "Sample Broadcast", "lengthSeconds": 8138, "publishedAt": "2026-12-01T00:00:00Z" } } ] } } } } },
   { "url": "gql.twitch.tv/gql", "answer": { "data": {} } }
 ]

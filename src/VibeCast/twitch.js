@@ -27,7 +27,40 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
   const streams = () => page(`query($after: Cursor) { streams(first: 30, after: $after) { edges { cursor node { ${stream} } } } }`, d => d.streams, live);
   const games = () => page('query($after: Cursor) { games(first: 30, after: $after) { edges { cursor node { name viewersCount boxArtURL(width: 600, height: 800) } } } }', d => d.games, category);
   const inGame = name => page(`query($name: String!, $after: Cursor) { game(name: $name) { streams(first: 30, after: $after) { edges { cursor node { ${stream} } } } } }`, d => d.game?.streams, live, { name });
-  const following = () => page(`query($after: Cursor) { currentUser { followedLiveUsers(first: 30, after: $after) { edges { cursor node { stream { ${stream} } } } } } }`, d => d.currentUser?.followedLiveUsers, u => live(u.stream));
+  const asked = () => page(`query($after: Cursor) { currentUser { followedLiveUsers(first: 30, after: $after) { edges { cursor node { stream { ${stream} } } } } } }`, d => d.currentUser?.followedLiveUsers, u => live(u.stream));
+  /** Twitch does not always answer that. Then the list at the side of its own page has the channels, those that are live first. */
+  async function listed() {
+    const cards = () => [...document.querySelectorAll('a[data-test-selector="followed-channel"]')], until = async f => { for (let i = 0; i < 60 && !f(); i++) await new Promise(r => setTimeout(r, 100)); };
+    await until(() => cards().length);
+    for (let i = 0; ; i++) {
+      const logins = cards().map(a => a.getAttribute('href').split('/')[1]);
+      if (!logins.length) return { items: [] };
+      const items = ((await ask(`query($logins: [String!]!) { users(logins: $logins) { stream { ${stream} } } }`, { logins: logins.slice(0, 100) })).users || []).map(u => live(u?.stream)).filter(Boolean);
+      // It only lists a few at first. While all of them are live there may be more.
+      const more = items.length === logins.length && i < 5 && [...document.querySelectorAll('[data-a-target="side-nav-show-more-button"]')].find(b => cards()[0].compareDocumentPosition(b) & 4);
+      if (!more) return { items };
+      more.click();
+      await new Promise(r => setTimeout(r, 400));
+      if (cards().length <= logins.length) return { items };
+    }
+  }
+  const following = () => asked().then(found => found.items.length ? found : listed(), listed);
+  const clock = s => [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n, i) => i ? String(n).padStart(2, '0') : n).join(':').replace(/^0:0?/, '');
+  /** Channels by name. One that is not live leads to its videos. */
+  async function channels(query) {
+    const found = (await ask(`query($query: String!) { searchUsers(userQuery: $query, first: 30) { edges { node { login displayName profileImageURL(width: 300) followers { totalCount } stream { ${stream} } } } } }`, { query })).searchUsers?.edges || [];
+    const all = found.map(e => e.node).filter(Boolean);
+    return { items: [...all.map(u => live(u.stream)).filter(Boolean), ...all.filter(u => !u.stream).map(u => ({
+      id: u.login, title: u.displayName, about: `Offline · ${count(u.followers?.totalCount)} followers`, image: u.profileImageURL, tall: true, enter: 'channel', arg: { id: u.login, title: u.displayName },
+    }))] };
+  }
+  async function found(query) {
+    const all = (await ask('query($query: String!) { searchCategories(query: $query, first: 30) { edges { node { name viewersCount boxArtURL(width: 600, height: 800) } } } }', { query })).searchCategories?.edges || [];
+    return { items: all.map(e => e.node).filter(g => g?.viewersCount).sort((a, b) => b.viewersCount - a.viewersCount).map(category) };
+  }
+  const videos = login => page('query($login: String!, $after: Cursor) { user(login: $login) { videos(first: 30, after: $after, sort: TIME) { edges { cursor node { id title lengthSeconds publishedAt previewThumbnailURL(width: 640, height: 360) game { name } } } } } }', d => d.user?.videos, v => v && ({
+    id: v.id, title: v.title, about: [v.game?.name, new Date(v.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })].filter(Boolean).join(' · '), image: v.previewThumbnailURL, length: clock(v.lengthSeconds), url: '/videos/' + v.id,
+  }), { login });
 
   const login = () => location.pathname.split('/')[1];
   const words = target => document.querySelector(`[data-a-target="${target}"]`)?.innerText.trim() || '';
@@ -122,7 +155,6 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
       ],
     },
     signInUrl: 'https://www.twitch.tv/login',
-    searchUrl: q => '/search?term=' + encodeURIComponent(q), // Twitch only lets its own page search.
     rows(screen, arg, { add, addRows }) {
       if (screen === 'home') {
         if (cookie('auth-token')) add('Following', following);
@@ -132,6 +164,8 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
         add('Categories', () => top);
         for (let i = 0; i < 8; i++) add(`Popular ${i + 1}`, async () => { const g = (await top).items[i]; return g ? { name: g.title, ...await inGame(g.id) } : { items: [] }; });
       }
+      if (screen === 'search') { add('Channels', () => channels(arg.query)); add('Categories', () => found(arg.query)); }
+      if (screen === 'channel') add('Videos', () => videos(arg.id));
       if (screen === 'following') addRows(following(), 'Following', 'More', 'And more');
       if (screen === 'categories') addRows(games(), 'Categories', 'More categories', 'And more');
       if (screen === 'category') addRows(inGame(arg.name), 'Most watched', 'More streams', 'And more');
