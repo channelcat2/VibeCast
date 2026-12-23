@@ -150,6 +150,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.59.0",
+          "api": 16,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.59.0/retro-1.59.0.zip",
+          "sha256": "3951ed93b65dee18492966c449a0cf4ef13dd40f6288c25e83d44065576383c5",
+          "size": 139047873,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Macintosh games have box art: the real box where a scan exists, for nearly 500 games",
+            "Shareware for the Macintosh that never came in a box has a cover made from its own screens",
+            "The year in the file name of a Macintosh game is also used when the game is a known one without a year"
+          ]
+        },
+        {
           "version": "1.58.0",
           "api": 16,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.58.0/retro-1.58.0.zip",
