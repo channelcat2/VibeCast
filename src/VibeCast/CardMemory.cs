@@ -6,6 +6,8 @@ namespace VibeCast;
 /// <summary>
 /// Notes how much memory of the graphics card is in use, by VibeCast and by Windows' own drawing, which crashes when there is none left. A line is
 /// only written when it is something else than before, so that growth over an evening can be seen afterwards.
+/// While a theme moves behind the home page, Windows counts one and the same picture again for every time it is shown: the line for VibeCast grows by
+/// gigabytes then, and the card itself stays as it was. Only the last number tells the truth in that case.
 /// </summary>
 internal static class CardMemory
 {
@@ -34,7 +36,7 @@ internal static class CardMemory
     public static void Stop() => _timer?.Dispose();
 
     /// <summary>VibeCast, the drawing of Windows, and all, in megabytes. Null when Windows does not say.</summary>
-    private static long[]? Read()
+    internal static long[]? Read()
     {
         using var own = Process.GetCurrentProcess();
         var windows = new HashSet<int>();

@@ -40,7 +40,7 @@ internal sealed unsafe class ThemePainter : IDisposable
     private int _width, _height;
 
     public nint Device => _device;
-    /// <summary>For another device, see <see cref="ThemeSurface"/>.</summary>
+    /// <summary>For another device, see <see cref="ThemeView"/>.</summary>
     public nint Shared { get; private set; }
     public (int Width, int Height) Size => (_width, _height);
     /// <summary>The most things a theme can draw, and how many numbers of four each has.</summary>
@@ -97,7 +97,7 @@ internal sealed unsafe class ThemePainter : IDisposable
             Check(((delegate* unmanaged<nint, TextureDesc*, Filling*, nint*, int>)At(_device, 5))(_device, &t, &f, &p)); _noise = p;
         }
         Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 7))(_device, _noise, 0, &p)); _noiseView = p;
-        fixed (byte* code = Code("themes.hlsli", "Corner", "vs_5_0")) Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 12))(_device, code, (nuint)_codeSize, 0, &p)); _vertex = p;
+        { var made = Code("themes.hlsli", "Corner", "vs_5_0"); fixed (byte* code = made) Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 12))(_device, code, (nuint)made.Length, 0, &p)); _vertex = p; }
     }
 
     private nint Buffer(int size)
@@ -113,11 +113,11 @@ internal sealed unsafe class ThemePainter : IDisposable
     public void Take(string name, bool things)
     {
         nint pixel, vertex = 0, thing = 0;
-        fixed (byte* code = Code(name + ".hlsl", "Show", "ps_5_0")) Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 15))(_device, code, (nuint)_codeSize, 0, &pixel));
+        { var made = Code(name + ".hlsl", "Show", "ps_5_0"); fixed (byte* code = made) Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 15))(_device, code, (nuint)made.Length, 0, &pixel)); }
         if (things)
         {
-            fixed (byte* code = Code(name + ".hlsl", "Place", "vs_5_0")) Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 12))(_device, code, (nuint)_codeSize, 0, &vertex));
-            fixed (byte* code = Code(name + ".hlsl", "Thing", "ps_5_0")) Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 15))(_device, code, (nuint)_codeSize, 0, &thing));
+            { var made = Code(name + ".hlsl", "Place", "vs_5_0"); fixed (byte* code = made) Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 12))(_device, code, (nuint)made.Length, 0, &vertex)); }
+            { var made = Code(name + ".hlsl", "Thing", "ps_5_0"); fixed (byte* code = made) Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 15))(_device, code, (nuint)made.Length, 0, &thing)); }
         }
         Release(ref _pixel, ref _thingVertex, ref _thingPixel);
         (_pixel, _thingVertex, _thingPixel) = (pixel, vertex, thing);
@@ -228,7 +228,27 @@ internal sealed unsafe class ThemePainter : IDisposable
 
     /// <summary>Where made programs are kept for the next time. Null keeps none.</summary>
     public static string? Kept { get; set; }
-    private int _codeSize;
+
+    /// <summary>Makes the programs of these themes ahead of time, so that they show at once when somebody comes to them.</summary>
+    public static void Prepare(IEnumerable<HomeTheme> themes)
+    {
+        if (Kept is null || Interlocked.Exchange(ref _preparing, 1) != 0) return;
+        new Thread(() =>
+        {
+            try
+            {
+                foreach (var t in themes)
+                {
+                    Code(t.Id + ".hlsl", "Show", "ps_5_0");
+                    if (!t.Things) continue;
+                    Code(t.Id + ".hlsl", "Place", "vs_5_0");
+                    Code(t.Id + ".hlsl", "Thing", "ps_5_0");
+                }
+            }
+            catch (Exception e) when (e is COMException or DllNotFoundException or FileNotFoundException) { System.Diagnostics.Debug.WriteLine(e); } // Said when somebody comes to it.
+        }) { IsBackground = true, Name = "Themes ahead", Priority = ThreadPriority.Lowest }.Start();
+    }
+    private static int _preparing;
 
     /// <summary>The text of a file of the themes, with what it includes in its place.</summary>
     public static Func<string, string> Text { get; set; } = name =>
@@ -238,13 +258,13 @@ internal sealed unsafe class ThemePainter : IDisposable
         return r.ReadToEnd();
     };
 
-    private byte[] Code(string file, string entry, string profile)
+    private static byte[] Code(string file, string entry, string profile)
     {
         var text = Text(file);
         if (file != "themes.hlsli") text = Text("themes.hlsli") + "\n#line 1\n" + text;
         var bytes = Encoding.UTF8.GetBytes(text);
         var kept = Kept is null ? null : Path.Combine(Kept, $"{Path.GetFileNameWithoutExtension(file)}-{entry}-{Convert.ToHexString(SHA256.HashData(bytes))[..16]}.cso");
-        try { if (kept is not null && File.Exists(kept) && File.ReadAllBytes(kept) is { Length: > 64 } made && made.AsSpan(0, 4).SequenceEqual("DXBC"u8)) { _codeSize = made.Length; return made; } }
+        try { if (kept is not null && File.Exists(kept) && File.ReadAllBytes(kept) is { Length: > 64 } made && made.AsSpan(0, 4).SequenceEqual("DXBC"u8)) return made; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         nint code = 0, errors = 0;
         try
@@ -258,10 +278,11 @@ internal sealed unsafe class ThemePainter : IDisposable
                 {
                     Directory.CreateDirectory(Kept!);
                     foreach (var old in Directory.GetFiles(Kept!, $"{Path.GetFileNameWithoutExtension(file)}-{entry}-*.cso")) File.Delete(old);
-                    File.WriteAllBytes(kept, result);
+                    var part = kept + Environment.CurrentManagedThreadId; // Two may be at it at the same time.
+                    File.WriteAllBytes(part, result);
+                    File.Move(part, kept, true);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            _codeSize = result.Length;
             return result;
         }
         finally { if (code != 0) Marshal.Release(code); if (errors != 0) Marshal.Release(errors); }

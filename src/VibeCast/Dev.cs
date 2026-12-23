@@ -282,7 +282,7 @@ internal static class Dev
                     case "welcome": Out(w.Welcome); break; // Only with VIBECAST_WELCOME=1, and when it is due.
                     case "lookup": w.LookForUpdate(); break;
                     case "restart": w.RestartToUpdate(); if (w.InsteadOfRestart is null) return; break;
-                    case "mem": Out($"render tier {RenderCapability.Tier >> 16}, remote session {SystemParameters.IsRemoteSession}, memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;
+                    case "mem": Out($"render tier {RenderCapability.Tier >> 16}, remote session {SystemParameters.IsRemoteSession}, memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB, on the graphics card {CardMemory.Read()?[0]} MB, all programs {CardMemory.Read()?[2]} MB"); break;
                     case "atmos":
                         var sink = SpatialSound.Output();
                         Out($"atmos {(sink is null ? "no output" : SpatialSound.Read(sink))} owed={w.Settings.AtmosToRestore is not null}");

@@ -42,7 +42,7 @@ public sealed partial class Launcher
     private async void Uncover()
     {
         var choosing = _sheet is ThemePicker;
-        Move(_shade, OpacityProperty, _themed ? 0 : 1, 500);
+        ShadeTheme();
         Move(_themeShade, OpacityProperty, _themed && !choosing ? 1 : 0, 500);
         if (_themed)
         {
@@ -57,6 +57,9 @@ public sealed partial class Launcher
         Drift(false);
         Drift(on);
     }
+
+    /// <summary>Down in the rows there are more small words, and less of the theme to see.</summary>
+    private void ShadeTheme() => Move(_shade, OpacityProperty, !_themed ? 1 : _topHidden && _sheet is not ThemePicker ? 0.7 : 0, 500);
 
     /// <summary>Whether the theme moves just now.</summary>
     private void RunTheme()
@@ -90,6 +93,7 @@ public sealed partial class Launcher
         _sheetBox.Opacity = 0;
         _sheetBox.Visibility = Visibility.Visible;
         _theme.Free = 1;
+        ThemePainter.Prepare(HomeTheme.All.Where(t => t != HomeTheme.Classic));
         Drift(false);
         await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
         if (turn != _sheetTurn) return;

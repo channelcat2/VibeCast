@@ -686,6 +686,7 @@ public sealed partial class Launcher : Grid
         {
             _topHidden = down > 0;
             Move(_top, OpacityProperty, _topHidden ? 0 : 1, 260);
+            ShadeTheme();
         }
 
         var item = _area == Area.Rows ? _board?.Selected : null;

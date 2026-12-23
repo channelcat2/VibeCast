@@ -79,6 +79,8 @@ float4 shown(float3 c, float2 at)
     c = max(c, 0);
     c = c * (1 + c * 0.12) / (1 + c * 0.42);
     c = sqrt(c / max(0.3 + 0.7 * sqrt(c), 1e-4)); // The way back of rgb().
+    // While the page lies over it, bright places are dimmer, so that white words stay readable on them.
+    c *= lerp(lerp(1, 0.68, smoothstep(0.22, 0.80, dot(c, float3(0.3, 0.59, 0.11)))), 1, Time.w);
     float n = frac(52.9829189 * frac(dot(at, float2(0.06711056, 0.00583715))));
     return float4(saturate(c + (n - 0.5) / 255), 1);
 }

@@ -4,7 +4,6 @@ using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using VibeCast.Core;
@@ -15,7 +14,7 @@ namespace VibeCast;
 /// Shows a theme behind the home page. A thread of its own draws each picture, so the page never waits for it. It draws fewer pixels when the graphics
 /// card needs too long, stands still when nobody has touched anything for a while, and keeps nothing on the graphics card once the page has been away.
 /// </summary>
-internal sealed class ThemeView : Image
+internal sealed class ThemeView : FrameworkElement
 {
     private const int MostHigh = 1440, KeepFor = 8000;
     private static readonly double[] Sizes = [1, 0.8, 0.64, 0.5, 0.4];
@@ -27,7 +26,7 @@ internal sealed class ThemeView : Image
     private Worker? _worker;
     private HomeTheme _theme = HomeTheme.Classic;
     private bool _moves, _hears, _locked, _fresh, _front = true;
-    private double _seconds = 40, _speed;
+    private double _seconds = 40, _speed, _free;
     private long _before;
     private int _turn;
     private readonly System.Windows.Threading.DispatcherTimer _away = new() { Interval = TimeSpan.FromMilliseconds(KeepFor) };
@@ -44,11 +43,15 @@ internal sealed class ThemeView : Image
     public ThemeView(Func<RoughPlace?> place)
     {
         _place = place;
-        (Source, Stretch, Opacity, IsHitTestVisible) = (_image, Stretch.Fill, 0, false);
+        ThemePainter.Kept = Path.Combine(Settings.Folder, "themes");
+        (Opacity, IsHitTestVisible) = (0, false);
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
         _away.Tick += (_, _) => { _away.Stop(); Forget(); };
         _image.IsFrontBufferAvailableChanged += (_, _) => { _front = _image.IsFrontBufferAvailable; if (_front) { Forget(); if (IsVisible) Wake(); } };
     }
+
+    /// <summary>All of the page, whatever size the picture has.</summary>
+    protected override void OnRender(DrawingContext d) => d.DrawImage(_image, new Rect(RenderSize));
 
     /// <summary>Changes over to this theme.</summary>
     public void Take(HomeTheme theme)
@@ -130,7 +133,9 @@ internal sealed class ThemeView : Image
         _before = now;
         _speed = Math.Clamp(_speed + (_moves ? gone / 0.8 : -gone / 2.5), 0, 1);
         _seconds = (_seconds + gone * _speed) % 36000;
-        if (!_image.TryLock(new Duration(TimeSpan.Zero))) return; // Windows still reads the last one.
+        _free += Math.Clamp(Free - _free, -gone / 0.35, gone / 0.35);
+        // Windows may still read the last one, mostly for less than a millisecond. A lock that failed has to be given back all the same, or none ever works again.
+        if (!_image.TryLock(new Duration(TimeSpan.FromMilliseconds(4)))) { _image.Unlock(); return; }
         _locked = true;
         var near = (float)(1 - Math.Exp(-gone * 3.2));
         _bright = Vector4.Lerp(_bright, _toBright, near); _second = Vector4.Lerp(_second, _toSecond, near); _deep = Vector4.Lerp(_deep, _toDeep, near);
@@ -139,14 +144,14 @@ internal sealed class ThemeView : Image
         var (h, w) = ((int)Math.Ceiling(high / 8) * 8, (int)Math.Ceiling(high * ActualWidth / ActualHeight / 8) * 8);
         worker.Ask(_theme, _turn, Moment(), w, h);
         // It has come to rest: this is the last one until somebody comes back.
-        if (!_moves && _speed == 0 && !_fresh) Hear(false);
+        if (!_moves && _speed == 0 && _free == Free && !_fresh) Hear(false);
     }
 
     private ThemeMoment Moment()
     {
         var m = ThemeSky.At(Now, _place(), South);
         m.Time.X = (float)_seconds;
-        m.Time.W = (float)Free;
+        m.Time.W = (float)_free;
         (m.Bright, m.Second, m.Deep) = (_bright, _second, _deep);
         m.Weather = new(0.35f, 0, 0, 0);
         m.Wind = new(0.2f, 0, 0, 0);
@@ -273,7 +278,7 @@ internal sealed class ThemeView : Image
                     var ask = _ask;
                     nint fresh = 0;
                     painter ??= new();
-                    if (ask.Theme != shown) { painter.Take(ask.Theme.Id, false); shown = ask.Theme; (Step, _slow) = (0, 0); }
+                    if (ask.Theme != shown) { painter.Take(ask.Theme.Id, ask.Theme.Things); shown = ask.Theme; (Step, _slow) = (0, 0); }
                     if (ask.Turn != turn) (turn, _count, _began) = (ask.Turn, 0, Stopwatch.GetTimestamp());
                     if (painter.Size != (ask.Width, ask.Height))
                     {
