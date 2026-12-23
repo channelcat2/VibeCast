@@ -17,6 +17,8 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         public Patience Reactions { get; } = new(6, 350);
         /// <summary>A VibeCast says how it goes at most every second or so, and at once when something is on its way.</summary>
         public Patience Heres { get; } = new(12, 300);
+        /// <summary>The focus moves quickly while somebody holds a key, so VibeCast says it only a few times a second.</summary>
+        public Patience Looks { get; } = new(12, 150);
         /// <summary>What waits to be sent. One that takes nothing for long is dropped, so that it holds up nobody else.</summary>
         public System.Threading.Channels.Channel<Live> Out { get; } = System.Threading.Channels.Channel.CreateBounded<Live>(256);
     }
@@ -101,6 +103,11 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
                 if (PartyHere.Read(data) is not { } said || parties.Here(who, said) is not { } here) break;
                 var how = new Live(PartyHere.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(here, ServerClient.Json) };
                 foreach (var m in parties.For(who).Mine?.Members ?? []) To(m, how);
+                break;
+            case Browsing.Kind when store.Device(from.Device)?.Person is { } one && from.Looks.Take(Environment.TickCount64):
+                if (parties.Browses(one, message.Data is { } looks ? Browsed.Read(looks)?.Now : null) is not { } sees) break;
+                var seen = new Live(Browsing.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(sees, ServerClient.Json) };
+                foreach (var m in parties.For(one).Mine?.Members ?? []) if (m != one) To(m, seen);
                 break;
         }
     }

@@ -28,6 +28,12 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     public string? Shelf { get; init; }
     /// <summary>How it goes for those in it, as far as they have said. Null from a server that doesn't pass that on.</summary>
     public List<PartyHere>? Here { get; init; }
+    /// <summary>Everybody else sees what the host browses, and can't browse on their own.</summary>
+    public bool Locked { get; init; }
+    /// <summary>Those who chose to see what the host browses. Null from a server that can't do that.</summary>
+    public List<string>? Follows { get; init; }
+    /// <summary>What those in it look at, as far as they have said.</summary>
+    public List<Browsing>? Looks { get; init; }
     /// <summary>What comes on by itself when something is over. A game waits until the host opens it.</summary>
     public PartyItem? Next() => Queue.Find(i => i.App != PartyItem.Game);
 }
@@ -43,7 +49,8 @@ public sealed record PartyAsk(string Do, string? Id = null, PartyItem? Item = nu
 public static class PartyDo
 {
     public const string Invite = "invite", Join = "join", Decline = "decline", Leave = "leave", End = "end", Remove = "remove", Host = "host", Open = "open",
-        Add = "add", Drop = "drop", First = "first", Play = "play", Sync = "sync", Next = "next", Stop = "stop";
+        Add = "add", Drop = "drop", First = "first", Play = "play", Sync = "sync", Next = "next", Stop = "stop",
+        Lock = "lock", Follow = "follow";
 }
 
 /// <summary>Something somebody wrote. To is a person, or null for the party of who wrote it.</summary>

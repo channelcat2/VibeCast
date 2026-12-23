@@ -16,13 +16,15 @@ public enum AvatarAct
     Wait,
     /// <summary>Is not there, and sleeps.</summary>
     Away,
+    /// <summary>Stands in front of a shelf and looks for something. Since version 17.</summary>
+    Browse,
 }
 
 /// <summary>
 /// A character that stands for somebody: how it moves and what it feels. It is told what happens, and works out by itself how it looks at any
 /// moment. An <see cref="AvatarPainter"/> draws it, and an AvatarView shows it on a page. Used by one thread at a time; a painter locks it meanwhile. Since version 16.
 /// </summary>
-public sealed class Avatar
+public sealed partial class Avatar
 {
     /// <summary>Everybody there is to choose from: the id, and the name for people.</summary>
     public static IReadOnlyList<(string Id, string Name)> All => AvatarCast.All;
@@ -147,8 +149,10 @@ public sealed class Avatar
         var gone = now - _clock;
         _clock = now;
         if (gone is < 0 or > 0.5) gone = 0.016; // It was not seen for a while.
+        _span = (float)gone;
         // In small steps, so that nothing depends on how often it is drawn.
         for (var left = gone; left > 0; left -= 0.012) Move((float)Math.Min(left, 0.012));
+        _gone = 0;
         Pose(body);
     }
     private double _clock;
@@ -175,10 +179,11 @@ public sealed class Avatar
         var awake = act == AvatarAct.Away ? 0f : 1f;
         _awake = To(_awake, awake, 3, dt);
         _hot *= MathF.Exp(-0.35f * dt);
+        Steps(dt);
 
         // Where it looks.
         var (yaw, pitch, roll, lean, tilt) = (0f, 0f, 0f, 0f, 0f);
-        var look = act is AvatarAct.Watch or AvatarAct.Play ? Screen : Vector2.Zero;
+        var look = act is AvatarAct.Watch or AvatarAct.Play or AvatarAct.Browse ? Screen : Vector2.Zero;
         if (_now > _glance)
         {
             // Now and then it looks at the others, or at whoever sits in front of the screen.
@@ -198,7 +203,7 @@ public sealed class Avatar
         var mouth = new Vector4(0.55f, 0, 1, 0);
         var (eyes, size, tears, blush, jaw) = ((Eye.Open, Eye.Open), 1f, 0f, 0.35f, 0f);
         var hop = 0f;
-        var (a, b) = (Lap(1), Lap(-1));
+        var (a, b) = _up > 0.5f ? (Side(1), Side(-1)) : (Lap(1), Lap(-1));
         var (earTo, thumb) = (0f, 0f);
         HasPad = act == AvatarAct.Play;
         HasCup = act == AvatarAct.Watch;
@@ -242,6 +247,9 @@ public sealed class Avatar
                 mouth = new(0.02f, 0, 0.7f, 0);
                 brows = new(0.25f, -0.1f, 0.6f, 0);
                 gaze += new Vector2(MathF.Sin(t * 0.8f) * 0.4f, 0.35f);
+                break;
+            case AvatarAct.Browse:
+                Browses(t, ref a, ref b, ref mouth, ref brows, ref roll);
                 break;
             case AvatarAct.Away:
                 pitch = 0.13f + MathF.Sin(t * 1.3f) * 0.035f;
@@ -389,7 +397,7 @@ public sealed class Avatar
     private Vector3 HeadPlace(Vector3 p) => Vector3.Transform(p, HeadNow());
     private Vector3 MouthPlace => HeadPlace(V(0, AvatarCast.Of(Id).Face.MouthY, 0.80f));
 
-    private Matrix4x4 ChestNow() => Matrix4x4.CreateRotationX(_tilt) * Matrix4x4.CreateRotationZ(-_lean) * Matrix4x4.CreateRotationY(_yaw * 0.25f) * Matrix4x4.CreateTranslation(0, _hop, 0);
+    private Matrix4x4 ChestNow() => Matrix4x4.CreateRotationX(_tilt) * Matrix4x4.CreateRotationZ(-_lean) * Matrix4x4.CreateRotationY(_yaw * 0.25f) * Matrix4x4.CreateTranslation(0, _hop + Bob, 0);
     private Matrix4x4 HeadNow()
     {
         var breath = MathF.Sin(((float)_now + _phase) * (_awake > 0.5f ? 1.9f : 1.3f)) * 0.008f;
@@ -471,7 +479,7 @@ public sealed class Avatar
         var t = (float)_now + _phase;
         var breath = MathF.Sin(t * (_awake > 0.5f ? 1.9f : 1.3f));
         var chest = Matrix4x4.CreateScale(1 + breath * 0.012f, 1 + breath * 0.008f, 1 + breath * 0.018f) * ChestNow();
-        var hips = Matrix4x4.CreateTranslation(0, _hop * 0.8f, 0);
+        var hips = Matrix4x4.CreateTranslation(0, _hop * 0.8f + Bob, 0);
         var head = HeadNow();
         var b = Bones;
         (b[Bone.Hips], b[Bone.Chest], b[Bone.Head]) = (hips, chest, head);
@@ -486,7 +494,7 @@ public sealed class Avatar
         {
             var s = i == 0 ? 1 : -1;
             var swing = MathF.Sin(t * 1.3f + i * 1.4f) * 0.05f * _awake + _hop * 1.8f;
-            b[Bone.LegA + i] = About(AvatarCast.Leg with { X = s * AvatarCast.Leg.X }, Matrix4x4.CreateRotationX(-swing) * Matrix4x4.CreateRotationY(s * (0.10f + 0.04f * MathF.Sin(t * 0.9f + i)))) * hips;
+            b[Bone.LegA + i] = About(AvatarCast.Leg with { X = s * AvatarCast.Leg.X }, Leg(i, s, swing, t)) * hips;
             Arm(i, s, chest);
         }
 

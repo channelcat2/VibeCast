@@ -141,6 +141,10 @@ Press the right trigger (R2) on a controller, Fast forward on a remote or Tab on
 
 **Settings > Plugins > Retro games > Theme** has them too.
 
+Your character is in the room too. It walks along the shelf with you, looks at the game you are at, and sits down in front of the television, the computer or the arcade cabinet when you start a game. In a party, everyone's characters are there, each at the shelf where its person is browsing. **More > Characters** turns them off.
+
+![A character looking at a shelf in the game room](pictures/room-characters.webp)
+
 Walking along the shelves plays a tune, very quietly: each step is its next note. Every console has tunes from its own games, such as the melody of Tetris on the Game Boy or the Moonlight Sonata of Resident Evil on the PlayStation, and each visit begins another one. All of them are old songs and classical music, for newer game music can't be included.
 
 Everything in the room can be heard: boxes on their shelf, a cartridge taking hold of its contacts, the lid or the tray of a console, a disc that turns, the television. In the background there is, very quietly, what one hears through the window. **Settings > Plugins > Retro games > Game room sounds** turns off the background, or all of it.

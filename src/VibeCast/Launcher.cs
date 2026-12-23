@@ -895,6 +895,10 @@ public sealed partial class Launcher : Grid
         }
     }
 
+    /// <summary>What is in focus here, for those who follow along.</summary>
+    internal Browsing Looks(Func<PlexItem?, string, Browsing?> title) =>
+        _area == Area.Rows && title(_board?.Selected, Browsing.Home) is { } t ? t : new(Browsing.Home) { Name = "VibeCast", Item = _cards[_index].Id, Title = _cards[_index].Look.Name, Detail = _cards[_index].Look.Tagline };
+
 #if DEBUG
     internal string Where => $"area={_area} app={_index} top={(_topChips.Children[_topChips.Index] as Chip)?.Label} row={_board?.Row},{_board?.Column} held={_held?.Look.Name ?? _heldRow} apps={string.Join(",", _cards.Select(c => c.Look.Name))} rows={string.Join(",", _rowTitles)}";
 #endif

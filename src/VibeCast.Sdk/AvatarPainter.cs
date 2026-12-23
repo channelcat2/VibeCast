@@ -263,7 +263,7 @@ public sealed unsafe class AvatarPainter : IDisposable
         a = b = c = d = e = f = g = 0;
     }
 
-    private static Vector3 Linear(uint c)
+    internal static Vector3 Linear(uint c)
     {
         static float One(uint v) => MathF.Pow((v & 255) / 255f, 2.2f);
         return new(One(c >> 16), One(c >> 8), One(c));
