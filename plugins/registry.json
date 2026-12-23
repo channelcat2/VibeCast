@@ -128,6 +128,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.40.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.40.0/retro-1.40.0.zip",
+          "sha256": "6bc92f7ac6fd51a041391234d3c62279799497eba294a7512773b7c5d390ec72",
+          "size": 95615414,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "In the game room, a game that comes from your server is shown on the television, its box coming together piece by piece, and the picture goes over to the console when the game is there",
+            "Discs turn: they begin to spin while the lid comes down, and slow to a stop when a game is put away",
+            "Drives, fans and hard disks are heard, very quietly"
+          ]
+        },
+        {
           "version": "1.39.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.39.0/retro-1.39.0.zip",
