@@ -484,7 +484,7 @@ public sealed class PartyPanel
         var label = Ui.Label(t.Label, 16);
         (label.HorizontalAlignment, label.TextWrapping, label.TextTrimming) = (HorizontalAlignment.Center, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         var all = Ui.Stack(top, label.Margin(0, 5, 0, 0));
-        all.Width = Inner / Tiles - 14 + 2;
+        all.Width = Inner / Tiles - 14; // With its ring exactly a fifth, for what is wider is cut off.
         return Make($"do/{t.Label}", all, t.Do, 20, 4);
     }
 
