@@ -150,22 +150,33 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.66.0",
+          "version": "1.67.0",
           "api": 20,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.66.0/retro-1.66.0.zip",
-          "sha256": "2414ccfe3d2afc5f6582f0c08b70b49f9f7ef909e11f771f92757c1df224f843",
-          "size": 139264333,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/retro-1.67.0.zip",
+          "sha256": "e90a8984a54d73e0b99e7454fe8fc20eca52b9f75c1d05f7a8bd1f2ed958fe55",
+          "size": 144136244,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Party: everyone keeps their player number from game to game, also when someone leaves and comes back or the host changes",
-            "Party: the host can change their own player number too, under Game in the party popup"
+            "Myst can be played, among the DOS games: put the folder of the installed game, or everything on its CD, into your games folder. The first Windows edition, the Masterpiece Edition and the 25th anniversary edition work, without Windows 95",
+            "Wii games, with names, box art and the console in the game room",
+            "Wii: your controller stands in for the Wii Remote. The right stick or the mouse moves the pointer, and each game starts with the controller that suits it",
+            "PlayStation 3: the system software it needs can be downloaded from Sony with one button, the first time you start a game",
+            "PlayStation 3: games now see only the controllers that are connected. Before, some games closed at the start",
+            "PlayStation 3: the key file of a locked disc is now copied to and from the VibeCast server together with the game",
+            "The Nintendo 64 in the game room and its controller now look like the real ones",
+            "Macintosh games packed with StuffIt (.sit) and compressed disk images start without being unpacked first",
+            "Macintosh games that come as an installer are installed automatically the first time",
+            "Macintosh CD images copied as raw tracks can be played, also from a .zip file",
+            "Macintosh games that need a newer Sound Manager get it from their own disc",
+            "Macintosh: places you saved with Save before this version start from the beginning once. What games saved themselves stays",
+            "DOS games in a folder with a long name start by themselves"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.66.0/retro-1.66.0-update.zip",
-            "sha256": "bf12c4e13a3abf76f1de3f3ca6246d33fafdf542e028ef0f722f57b8aed7dd2e",
-            "size": 17526708,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/retro-1.67.0-update.zip",
+            "sha256": "9e409c7b8f651c152aa98706a968d4a21e0a903f8ee2d8a482c1553147e20031",
+            "size": 18575950,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -180,13 +191,6 @@
                 "sha256": "bdf7561fba7f0ae74954351eb1809db8962ac61b82395a763b9072a41eb3ce72",
                 "size": 5555200,
                 "packed": 1000432
-              },
-              {
-                "path": "dolphin_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/dolphin_libretro.dll.f03cd1890728.gz",
-                "sha256": "f03cd1890728492466a6fc2800cc9f5b8b009326efe3a4214aa23287e9059547",
-                "size": 14846464,
-                "packed": 5993435
               },
               {
                 "path": "flycast_libretro.dll",
@@ -238,13 +242,6 @@
                 "packed": 837832
               },
               {
-                "path": "rpcs3_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/rpcs3_libretro.dll.e81347383057.gz",
-                "sha256": "e813473830571313312020e8892b32d90fcbf2852579e9cbeb2df7950f82deea",
-                "size": 128417280,
-                "packed": 44271605
-              },
-              {
                 "path": "SDL3.dll",
                 "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/SDL3.dll.29e8ec0d9208.gz",
                 "sha256": "29e8ec0d9208d1aefc5fba31170df483bf42fc35ea626eea53b883cf5002aa63",
@@ -278,9 +275,44 @@
                 "sha256": "fe9b453ad8aa6f733d831e3ca5979b4bf0aaa8c911237f40523ecae3721a2eb4",
                 "size": 14113280,
                 "packed": 4556836
+              },
+              {
+                "path": "dolphin_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/dolphin_libretro.dll.6353dbf5d51f.gz",
+                "sha256": "6353dbf5d51fae01d0a62b3889c4e97ab6eb9bda601c682773330648fa252871",
+                "size": 14844416,
+                "packed": 5993665
+              },
+              {
+                "path": "rpcs3_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/rpcs3_libretro.dll.cc6d61386b0e.gz",
+                "sha256": "cc6d61386b0e6fa3e9ebcc700a6702964eab40894a0cf38048554ec20a74fc8d",
+                "size": 128417280,
+                "packed": 44270698
+              },
+              {
+                "path": "scummvm_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.67.0/scummvm_libretro.dll.4ca91d96fb3b.gz",
+                "sha256": "4ca91d96fb3b4af59fe7fe9b427f26296dfe814cae372f0abcb5773e58308fe9",
+                "size": 9119744,
+                "packed": 3823248
               }
             ]
           }
+        },
+        {
+          "version": "1.66.0",
+          "api": 20,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.66.0/retro-1.66.0.zip",
+          "sha256": "2414ccfe3d2afc5f6582f0c08b70b49f9f7ef909e11f771f92757c1df224f843",
+          "size": 139264333,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Party: everyone keeps their player number from game to game, also when someone leaves and comes back or the host changes",
+            "Party: the host can change their own player number too, under Game in the party popup"
+          ]
         },
         {
           "version": "1.65.0",
@@ -1798,7 +1830,7 @@
         }
       ],
       "name": "Retro games",
-      "description": "Plays your NES, Super Nintendo, Nintendo 64, Game Boy, Genesis, Master System, Game Gear, PlayStation, PlayStation 2, Dreamcast, GameCube, Xbox, PlayStation 3, arcade, DOS and Macintosh games: browse them by cover, or take them from the shelf of a game room with the real consoles, use any controller, keep saves for each game, and see them on a picture tube.",
+      "description": "Plays your NES, Super Nintendo, Nintendo 64, Game Boy, Genesis, Master System, Game Gear, PlayStation, PlayStation 2, Dreamcast, GameCube, Wii, Xbox, PlayStation 3, arcade, DOS and Macintosh games: browse them by cover, or take them from the shelf of a game room with the real consoles, use any controller, keep saves for each game, and see them on a picture tube.",
       "repo": "https://github.com/channelcat2/VibeCast-plugin-retro",
       "author": "channelcat2",
       "icon": "M7.5 7H16.5A5.5 5.5 0 0 1 21.6 14.4L21 16.6A2.4 2.4 0 0 1 17 17.6L15 15H9L7 17.6A2.4 2.4 0 0 1 3 16.6L2.4 14.4A5.5 5.5 0 0 1 7.5 7M8 9.5V12.5M6.5 11H9.5M15.5 10H15.51M17.5 12H17.51"
