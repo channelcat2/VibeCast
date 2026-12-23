@@ -1,0 +1,29 @@
+<!DOCTYPE html><html><head><title>Netflix</title>
+<script src="https://assets.nflxext.com/akiraClient.js"></script>
+<script>
+  if (location.pathname === '/') history.replaceState(null, '', '/browse'); // As Netflix does for someone who is signed in.
+  const entity = (id, title, kind = 'Movie') => ({ node: { __typename: 'PinotStandardBoxshotEntityTreatment', displayString: title, unifiedEntity: { __typename: kind, videoId: id } } });
+  const line = (id, name, ...all) => ({ node: { __typename: 'PinotCarouselSection', id, displayString: name, entities: { totalCount: all.length, edges: all } } });
+  window.netflix = { reactContext: { models: { graphql: { data: {
+    ROOT_QUERY: { currentProfile: { __ref: 'Profile:1' }, account: { profiles: [{ __ref: 'Profile:1' }] } },
+    'Profile:1': { __typename: 'Profile', guid: 'SAMPLE', name: 'Sample' },
+    'Page:1': { __typename: 'PinotHomePage', id: 'page', 'sections({"first":8})': { pageInfo: { hasNextPage: false }, edges: [
+      line('a', 'Sample films', entity(1, 'Sample One'), entity(2, 'Sample Two')), line('b', 'Sample series', entity(3, 'Sample Three'), entity(50, 'Sample Series', 'Show'))] } },
+  } } } },
+  // Its router changes the address and what the page shows, without loading anything.
+  appContext: { state: { history: { pushState(url) { history.pushState({}, '', url); draw(); } } } } };
+  fetch('/graphql', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ operationName: 'FetchMoreSections', variables: {}, extensions: { persistedQuery: { id: 'x', version: 102 } } }) });
+  // The film is a picture that never changes, which is enough for a video that plays.
+  function draw() {
+    const box = document.getElementById('appMountPoint');
+    if (!/^\/watch\//.test(location.pathname)) { box.textContent = 'The website itself'; return; }
+    if (box.querySelector('video')) return;
+    box.innerHTML = '<div class="watch-video"><video muted autoplay style="position: fixed; inset: 0; width: 100vw; height: 100vh"></video></div>';
+    const film = document.createElement('canvas'), pen = film.getContext('2d');
+    setInterval(() => { pen.fillStyle = '#123'; pen.fillRect(0, 0, 300, 150); }, 40);
+    box.querySelector('video').srcObject = film.captureStream(25);
+  }
+  addEventListener('popstate', draw);
+  addEventListener('DOMContentLoaded', draw);
+</script>
+</head><body><div id="appMountPoint">The website itself</div></body></html>

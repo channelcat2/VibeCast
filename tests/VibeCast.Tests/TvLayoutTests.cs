@@ -103,6 +103,105 @@ public class TvLayoutTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.Until(d => !d.GetProperty("open").GetBoolean(), "Netflix's question for the PIN");
     }
 
+    /// <summary>From an episode to its series, at that episode, and back to the screen where it was started.</summary>
+    [Fact]
+    public async Task NetflixGoesFromAnEpisodeToItsSeries()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/browse", end.Token);
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2, "the TV layout");
+        // As if a row held an episode: the site's own router goes to it, and this screen stays below.
+        await page.Evaluate("netflix.appContext.state.history.pushState('/watch/522')");
+        await Choose(page, "Go to series");
+        var there = await page.Until(d => IsOpen(d, "series") && d.GetProperty("title").GetString() == "Third", "the series at the episode that was on");
+        Assert.Equal("Season 2:3", there.GetProperty("rows")[there.GetProperty("at").GetInt32()].GetString());
+        Assert.Equal("\"/browse\"", await page.Evaluate("location.pathname"));
+
+        // Going there from an episode that was started on that page does not add a step to the way back.
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/522'");
+        await Choose(page, "Go to series");
+        await page.Until(d => IsOpen(d, "series") && d.GetProperty("title").GetString() == "Third" && d.GetProperty("trail").GetInt32() == 1, "the series once more");
+        await page.Press("Backspace", 8);
+        await page.Until(d => IsOpen(d, "home") && d.GetProperty("title").GetString() == "Sample One", "the first page after Back");
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task NetflixGoesFromAFilmToItsPage()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/browse", end.Token);
+        await page.Until(d => d.GetProperty("open").GetBoolean() && d.TryGetProperty("title", out var t) && t.GetString() == "Sample One", "the TV layout");
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/1'");
+        await Choose(page, "Go to film");
+        await page.Until(d => IsOpen(d, "film") && d.GetProperty("title").GetString() == "Continue", "the page of the film");
+        await page.Press("Backspace", 8);
+        await page.Until(d => IsOpen(d, "home") && d.GetProperty("title").GetString() == "Sample One", "the first page after Back");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>An episode that was started on VibeCast's own home page has a page of its own, and Back from the series leads to VibeCast.</summary>
+    [Fact]
+    public async Task NetflixGoesToTheSeriesAndBackToVibeCast()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/watch/522", end.Token);
+        await page.Evaluate("window.__vibecastDirect = true");
+        await Choose(page, "Go to series");
+        await page.Until(d => IsOpen(d, "series") && d.GetProperty("title").GetString() == "Third", "the series at the episode that was on");
+        Assert.Equal("[true,false]", await page.Evaluate("['\"stay\"', '\"start\"'].map(w => localStorage.getItem('told').includes(w))"));
+        await page.Press("Backspace", 8);
+        await page.Wait("localStorage.getItem('told').includes('\"start\"')");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>A film that got a page of its own without VibeCast's home page, as when the site's router is missing.</summary>
+    [Fact]
+    public async Task NetflixGoesToTheSeriesFromAPageOfItsOwn()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/watch/522", end.Token);
+        await Choose(page, "Go to series");
+        await page.Until(d => IsOpen(d, "series") && d.GetProperty("title").GetString() == "Third", "the series at the episode that was on");
+        await page.Press("Backspace", 8);
+        await page.Until(d => IsOpen(d, "home") && d.GetProperty("title").GetString() == "Sample One", "the first page after Back");
+        Assert.Empty(page.Errors);
+    }
+
+    private async Task<SamplePage> OpenNetflixFilm(string path, CancellationToken end)
+    {
+        var page = await edge.Open("netflix-film", end);
+        // What the app is told outlives the page here.
+        await page.AddScript("(window.chrome ??= {}).webview = { postMessage: m => localStorage.setItem('told', (localStorage.getItem('told') || '') + JSON.stringify(m)), addEventListener() {} };");
+        await page.AddScript("window.__vibecastSimple = true;\n" + TvLayout.Script("netflix", Read));
+        await page.AddScript(Read("remote.js"));
+        await page.Go("https://www.netflix.com" + path);
+        return page;
+    }
+
+    private static bool IsOpen(JsonElement d, string screen) =>
+        d.GetProperty("open").GetBoolean() && !d.GetProperty("busy").GetBoolean() && d.GetProperty("screen").GetString() == screen && d.TryGetProperty("title", out _);
+
+    /// <summary>Opens the buttons over a playing film with Down, goes to one of them and presses it.</summary>
+    private static async Task Choose(SamplePage page, string button)
+    {
+        await page.Until(d => !d.GetProperty("open").GetBoolean() && !d.GetProperty("covering").GetBoolean(), "the film");
+        await page.Wait("document.querySelector('.watch-video video')?.currentTime > 0");
+        await page.Press("ArrowDown", 40);
+        var now = await page.Until(d => d.GetProperty("mode").GetString() == "bar", "the buttons");
+        for (var i = 0; i < 9 && now.GetProperty("button").GetString() != button; i++)
+        {
+            var before = now.GetProperty("button").GetString();
+            Assert.DoesNotContain("Episodes", before);
+            await page.Press("ArrowRight", 39);
+            now = await page.Until(d => d.GetProperty("button").GetString() != before, $"a button after {before}, on the way to {button}");
+        }
+        Assert.Equal(button, now.GetProperty("button").GetString());
+        await page.Press("Enter", 13);
+    }
+
     /// <summary>Turned off, the website stays. Turned on again, the layout comes back without loading the page anew.</summary>
     [Theory, MemberData(nameof(Apps))]
     public async Task TheTvLayoutCanBeTurnedOffAndOn(string id, string home)

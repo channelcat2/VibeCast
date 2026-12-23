@@ -750,6 +750,7 @@ public sealed class WebHost : Grid
                 if (doc.RootElement.TryGetProperty("label", out var m) && m.ValueKind == JsonValueKind.String && m.GetString() is { Length: > 4 and < 200 } email) EmailUsed?.Invoke(email);
                 break;
             case "back": GoBack(); break;
+            case "stay": EndDirect(); break; // From a title that was opened directly to a page of the simple screen, which finds its own way back.
             case "start": EndDirect(); BackAtStart?.Invoke(); break; // A simple screen has nothing left to go back to.
             case "menu": MenuWanted?.Invoke(); break;
             case "subtitles":

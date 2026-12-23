@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Netflix: Go to series, or Go to film, in the controls takes the place of the Episodes list and opens the title's page
 
 ## 0.1.126
 - Netflix gets past its question Who's watching? again, so the TV layout comes up

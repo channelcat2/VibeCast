@@ -266,12 +266,15 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       openPanel(v.title, [e && [season.longName || season.title, numbered(e)].filter(n => n && n !== v.title).join(' · '), e?.synopsis || v.synopsis, [e?.year || v.year, v.rating].filter(Boolean).join(' · ')].filter(Boolean).join('\n\n'));
     } catch (x) { console.warn('VibeCast', x); openPanel('About', 'Couldn\'t load this.'); }
   }
-  async function episodes({ openPanel }) {
-    openPanel('Episodes', 'Loading…');
+  /** What is on, once Netflix has told: a "show" or a "film". */
+  const kind = () => { const v = facts?.id === (player()?.getMovieId?.() || watched()) && facts.video; return v ? v.seasons?.length ? 'show' : 'film' : ''; };
+  /** Leaves the film for the page about it, or about its series with this episode in focus. */
+  async function toPage({ leaveTo, say }) {
     try {
-      const { season, episode: e } = await now();
-      openPanel(season?.longName || season?.title || 'Episodes', season ? season.episodes.map(o => ({ title: o.title, about: numbered(o) === o.title ? '' : `Episode ${o.seq}`, on: o === e, run: () => location.assign('/watch/' + (o.episodeId || o.id)) })) : 'This is a film, so it has no episodes.');
-    } catch (x) { console.warn('VibeCast', x); openPanel('Episodes', 'Couldn\'t load this.'); }
+      const { id, video: v, season } = await now(), key = season && `#${v.seasons.indexOf(season) + 1}`;
+      const wide = (v.storyart || v.artwork || v.boxart)?.[0]?.url;
+      leaveTo(v.seasons?.length ? 'series' : 'film', { id: v.id || id, title: v.title, words: v.synopsis || '', wide, begun: true }, season ? { key, places: { [key]: String(id) } } : {});
+    } catch (x) { console.warn('VibeCast', x); say('Couldn\'t load this.'); }
   }
 
   // ---- What Netflix really sends ----
@@ -396,10 +399,10 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
         found.catch(() => {});
         for (let i = 0; i < 8; i++) add(`Results ${i + 1}`, async () => { const s = (await found)[i]; return s ? { name: s.name || 'Results', items: await films(s.list) } : { items: [] }; });
       }
+      if (screen === 'series' || screen === 'film') add('Watch', () => ({ items: [{ id: 'go', title: arg.begun ? 'Continue' : 'Play', about: arg.begun ? 'Resume where you left off' : 'Play from the beginning', image: arg.wide, wide: arg.wide, url: '/watch/' + arg.id }] }));
       if (screen === 'series') {
         const seasons = seasonsOf(arg.id);
         seasons.catch(() => {});
-        add('Watch', () => ({ items: [{ id: 'go', title: arg.begun ? 'Continue' : 'Play', about: arg.begun ? 'Resume where you left off' : 'Play from the beginning', image: arg.wide, wide: arg.wide, url: '/watch/' + arg.id }] }));
         for (let i = 0; i < 40; i++) add(`#${i + 1}`, async () => { const s = (await seasons)[i]; return s ? { name: s.title, items: (await episodesOf(s.videoId)).map(episode) } : { items: [] }; });
       }
     },
@@ -420,7 +423,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       const s = v && v.seasons?.find(s => s.episodes.some(e => (e.episodeId || e.id) === id)), e = s && s.episodes.find(e => (e.episodeId || e.id) === id);
       return { title: v ? v.title : '', by: e ? [v.seasons.length > 1 && s.longName, numbered(e)].filter(Boolean).join(' · ') : '' };
     },
-    buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ['audio', 'Audio', () => sound(tools)], ['episodes', 'Episodes', () => episodes(tools)], ['about', 'Description', () => about(tools)]],
+    buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ['audio', 'Audio', () => sound(tools)], ['page', () => ({ show: 'Go to series', film: 'Go to film' })[kind()] || 'Go to title', () => toPage(tools)], ['about', 'Description', () => about(tools)]],
     // Its own player plays and pauses, so that it keeps track of what it is doing.
     toggle() { const p = player(); if (!p?.isPaused) window.__vibecast?.toggle(); else if (p.isPaused()) p.play(); else p.pause(); },
     paused: () => player()?.isPaused?.(),
