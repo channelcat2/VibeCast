@@ -128,6 +128,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.33.2",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.33.2/retro-1.33.2.zip",
+          "sha256": "be0af96f6a33444a8e4e887547af9734a15c9923b42f3b6d0eb967afefe218a4",
+          "size": 95569283,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Continue instead of Carry on, everywhere"
+          ]
+        },
+        {
           "version": "1.33.1",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.33.1/retro-1.33.1.zip",
@@ -946,6 +959,17 @@
       "id": "xbox",
       "versions": [
         {
+          "version": "1.1.1",
+          "api": 10,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.1.1/xbox-1.1.1.zip",
+          "sha256": "fbeedb8295883bdea51ccec2b2cdc5945562323b5e5a5162e35ee595409f010d",
+          "size": 158912,
+          "requires": {},
+          "changes": [
+            "Continue instead of Carry on"
+          ]
+        },
+        {
           "version": "1.1.0",
           "api": 10,
           "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.1.0/xbox-1.1.0.zip",
@@ -1002,6 +1026,17 @@
     {
       "id": "steam",
       "versions": [
+        {
+          "version": "1.1.1",
+          "api": 10,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-steam/releases/download/v1.1.1/steam-1.1.1.zip",
+          "sha256": "6f274919938390d970486518677bf94673f7b3d2ca8bd30b9c772c99f53a3057",
+          "size": 193796,
+          "requires": {},
+          "changes": [
+            "Continue instead of Carry on"
+          ]
+        },
         {
           "version": "1.1.0",
           "api": 10,
