@@ -14,6 +14,8 @@ The Xbox app has to be installed and signed in. VibeCast itself never asks for y
 
 Choose a game and press **Play**. VibeCast keeps the screen until the game's window is there, and lies right behind it while you play, so you are back at once when you quit. A newer version of the game is loaded first, and you see how long that takes. **Start without the update** plays it as it is, and the update goes on after you quit. **Play it later** leaves the update to finish while you do something else, and the game stays off. Without internet, or when Windows gives no answer within 12 seconds, the game starts as it is. To leave updates to the Xbox app, turn off **Update games before they start** in the settings.
 
+The **logo button** of a controller (Xbox or PS) opens VibeCast's menu over the game, in place of the Game Bar. **Continue**, B or the logo button again leads back into the game. The menu also closes the game, or goes to the home page or another app while the game stays open.
+
 **Look for an update** and **Uninstall** are on the page of each game.
 
 ## Installing
