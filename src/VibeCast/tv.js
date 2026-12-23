@@ -609,6 +609,7 @@ function vibecastScreen(service) {
    */
   function goOn({ url, image }) {
     const there = new URL(url), path = there.pathname + there.search, from = location.pathname;
+    if (tiny && tiny.is !== 'out') { if (!service.sameDocument || there.origin !== location.origin) return false; service.go(path); return true; } // It stays in the corner.
     if (returning || failed || !service.go || there.origin !== location.origin || service.mustSignIn?.() || service.blocked?.()) return false;
     clearInterval(waiting);
     clearTimeout(timer);
@@ -1326,6 +1327,7 @@ function vibecastScreen(service) {
       if (to !== undefined) { corner = to && { ...to, when: Date.now() }; if (corner && tiny && tiny.is !== 'out') toPlace(); }
       if ((!!tiny && tiny.is !== 'out') !== inCorner) return null;
       const v = service.film();
+      if (inCorner && v && v !== tiny.v) { tiny.v.removeAttribute('vibecast-small'); (tiny.v = v).setAttribute('vibecast-small', ''); } // The next film can come with a player of its own.
       if (!v || open || service.isHome(location.pathname)) return null;
       const length = timeline?.length();
       return { url: location.href, title: service.about?.()?.title || '', at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
