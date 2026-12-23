@@ -150,6 +150,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.51.5",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.5/retro-1.51.5.zip",
+          "sha256": "24b182c415f804dbfd9b1257fa9b0ca8ed1133df780520a95f821e0556e67c51",
+          "size": 137262225,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Copying games to the server no longer slows to a quarter whenever a film, an app or a game is open. It only slows down when your connection is full",
+            "Needs a server with version 0.1.128 for the full speed. The server updates itself"
+          ]
+        },
+        {
           "version": "1.51.4",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.4/retro-1.51.4.zip",
