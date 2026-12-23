@@ -18,11 +18,24 @@ const vibecastWideLooks = `
     :host { --beside: round(down, 50vw - 88.8889vh, 1px) }
     .rows { left: var(--beside); right: var(--beside); -webkit-mask: linear-gradient(270deg, transparent, #000 90px) }
     .stage { left: var(--beside); width: calc(100vw - 2 * var(--beside)) }
+    .marks { left: var(--beside) }
     .cover .stage { box-shadow: 0 0 0 100vw #000 }
     .rail, .find, .hero, .logo { margin-left: var(--beside) }
     .rail::before { left: calc(-1 * var(--beside)); background: linear-gradient(90deg, #0b0d10 calc(100% - 230px), transparent) }
     .banner-on .shade { background: linear-gradient(90deg, #0b0d10e6 var(--beside), #0b0d1080 calc(var(--beside) + 57vh), transparent calc(var(--beside) + 110vh)), linear-gradient(0deg, #0b0d10 4%, #0b0d10cc 20%, transparent 48%), linear-gradient(180deg, #0b0d1099, transparent 16%) }
   }`;
+
+/** The length of a film and how much of it was watched, over the preview that covers its card. They go while it grows into the film. */
+const vibecastMarkLooks = (width, height) => `
+  .marks { position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px; border-radius: 16px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .2s }
+  .stage.on:not(.moving) + .marks { opacity: 1; transition: none } /* At once, as those of the card are being covered. */
+  .cover .marks { display: none }`;
+/** Puts the marks of a card where the preview is, or takes them away when there is no card. */
+function vibecastMarks(marks, card, x, y) {
+  marks.replaceChildren(...card ? [...card.querySelectorAll('.seen, .length')].map(e => e.cloneNode(true)) : []);
+  marks.classList.toggle('live', !!card?.classList.contains('live'));
+  if (card) marks.style.transform = `translate(${x}px, ${y}px)`;
+}
 const vibecastWideWatch = side => `
   @media (min-aspect-ratio: 1801/1000) {
     :host { --beside: round(down, 50vw - 88.8889vh, 1px); --aside: max(0px, round(down, 50vw - 88.8889vh - ${(side + 56) / 2}px, 1px)) }

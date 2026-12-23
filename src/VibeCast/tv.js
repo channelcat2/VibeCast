@@ -153,6 +153,7 @@ function vibecastScreen(service) {
     /* Back from a film: the new page begins with the very picture that the page of the film ended with. */
     .same :is(.rows, .row, .card, .pic, .pic img, .words, h2, .stage, .rail, .item, .item span, .logo, .hero) { transition: none !important }
     .cover :is(.rows, .rail, .find, .glow, .hero, .shade) { display: none }
+    ${vibecastMarkLooks(big, high(big))}
     ${vibecastWideLooks}
   `);
 
@@ -176,7 +177,7 @@ function vibecastScreen(service) {
   const glows = [el('div', 'glow'), el('div', 'glow')], rowsBox = el('div', 'rows'), glide = el('div', 'glide'), rail = el('div', 'rail', glide, el('div', 'brand', el('i'), service.name)), finder = el('div', 'find'), input = el('input');
   const heroName = el('b'), heroWords = el('span'), hero = el('div', 'hero', heroName, heroWords);
   const logo = vibecastLogo({ el, name: service.name, find: service.logo }), backdrop = el('img', 'backdrop');
-  const poster = el('img'), stage = el('div', 'stage', poster), all = el('div', 'all', backdrop, ...glows, el('div', 'shade'), hero, rowsBox, logo, finder, rail, stage);
+  const poster = el('img'), stage = el('div', 'stage', poster), marks = el('div', 'marks'), all = el('div', 'all', backdrop, ...glows, el('div', 'shade'), hero, rowsBox, logo, finder, rail, stage, marks);
   stage.inert = true;
   input.placeholder = `Search ${service.name}`;
   input.spellcheck = false;
@@ -527,6 +528,7 @@ function vibecastScreen(service) {
     const r = row(), s = big / (innerWidth - 2 * vibecastBeside());
     full ||= !r || r.banner;
     set(stage, 'transform', full ? 'none' : `translate(${left + r.offset + r.index * step}px, ${r.y + head}px) scale(${s}, ${high(big) / innerHeight})`);
+    vibecastMarks(marks, !full && r.cards[r.index]?.card, left + r.offset + r.index * step, r.y + head);
     if (framed) return;
     set(stage, 'borderRadius', full ? '0px' : 16 / s + 'px');
     stage.style.setProperty('--ring', full ? '0px' : 4 / s + 'px');

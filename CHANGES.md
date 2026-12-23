@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- YouTube, Crunchyroll and the other apps: a video keeps its length and progress bar while its preview shows
+- Plex: the progress bar stays while a preview plays over it
 
 ## 0.1.144
 - Crunchyroll: a video you leave shrinks back into its tile, and the page is there at once, as you left it

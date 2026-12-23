@@ -57,6 +57,43 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>The preview covers the card, but not how long the film is and how much of it was watched.</summary>
+    [Theory, InlineData("crunchyroll", "https://www.crunchyroll.com/", "23 min"), InlineData("youtube", "https://www.youtube.com/", "12:34")]
+    public async Task ThePreviewKeepsLengthAndProgress(string id, string home, string length)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open(id, end.Token);
+        await page.AddScript("localStorage['vibecast-places'] ??= JSON.stringify({ sample00001: [300, 754, Date.now()] });");
+        await page.AddScript(AppScripts.Of(id, Read));
+        await page.Go(home);
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2, "the screen with its rows");
+        await page.Evaluate("window.inside = s => [...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.stage')).shadowRoot.querySelector(s)");
+        if (id == "youtube")
+        {
+            // Its player is not there, so what that says is said for it.
+            await page.Wait("inside('.stage iframe')");
+            await page.Evaluate("""
+                for (const m of [{ event: 'onReady' }, { info: { videoData: { video_id: 'sample00001' }, playerState: 1, currentTime: 5 } }])
+                    dispatchEvent(new MessageEvent('message', { origin: 'https://vibecast-preview.example', source: inside('.stage iframe').contentWindow, data: { vibecastPreview: JSON.stringify(m) } }))
+                """);
+        }
+        await page.Wait("inside('.stage.on')");
+        await page.Wait("getComputedStyle(inside('.marks')).opacity === '1'");
+        Assert.Equal($"\"{length}\"", await page.Evaluate("inside('.marks .length').textContent"));
+        // Over the preview, in the very places they have on the card.
+        await page.Wait("""
+            ['.length', '.seen'].every(s => {
+                const [a, b] = [`.marks ${s}`, `.card.on ${s}`].map(q => inside(q).getBoundingClientRect());
+                return a.width > 5 && ['left', 'top', 'width', 'height'].every(k => Math.abs(a[k] - b[k]) < 1);
+            }) && !!(inside('.stage').compareDocumentPosition(inside('.marks')) & Node.DOCUMENT_POSITION_FOLLOWING)
+            """);
+
+        // The next title has its own, and none stay behind.
+        await page.Press("ArrowRight", 39);
+        await page.Wait("!inside('.stage.on') && getComputedStyle(inside('.marks')).opacity === '0'");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>What the scripts complain of reaches VibeCast's log, without the addresses in it.</summary>
     [Fact]
     public async Task TroubleIsTold()

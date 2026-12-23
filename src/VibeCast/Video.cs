@@ -54,10 +54,29 @@ public sealed partial class VideoHost : HwndHost
     }
     private int _corner;
 
+    /// <summary>A part of a video with round corners that is left out, so that the page shows through, in screen pixels from its own corner.</summary>
+    public Rect Gap { get => _gap; set { _gap = value; Shape(); } }
+    private Rect _gap = Rect.Empty, _box = Rect.Empty;
+
+    private void Shape()
+    {
+        if (Corner == 0 || _box.IsEmpty) return;
+        var all = CreateRoundRectRgn(0, 0, (int)_box.Width + 1, (int)_box.Height + 1, Corner * 2, Corner * 2);
+        if (!Gap.IsEmpty)
+        {
+            var round = (int)Gap.Height;
+            var gap = CreateRoundRectRgn((int)Math.Round(Gap.Left), (int)Math.Round(Gap.Top), (int)Math.Round(Gap.Right) + 1, (int)Math.Round(Gap.Bottom) + 1, round, round);
+            CombineRgn(all, all, gap, 4); // The first without the second.
+            DeleteObject(gap);
+        }
+        SetWindowRgn(Handle, all, true); // Windows owns it from here on.
+    }
+
     protected override void OnWindowPositionChanged(Rect box)
     {
         base.OnWindowPositionChanged(box);
-        if (Corner > 0) SetWindowRgn(Handle, CreateRoundRectRgn(0, 0, (int)box.Width + 1, (int)box.Height + 1, Corner * 2, Corner * 2), true);
+        _box = box;
+        Shape();
     }
 
     private void SetPointer() => SetCursor(_pointer && !Pointer.Hidden ? LoadCursorW(0, 32512) : 0);
@@ -110,6 +129,8 @@ public sealed partial class VideoHost : HwndHost
     private struct WndClass { public uint Style; public nint Proc; public int Extra, WndExtra; public nint Instance, Icon, Cursor, Background, Menu, Name; }
     private struct Pixel { public int X, Y; }
     [DllImport("gdi32")] private static extern nint CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
+    [DllImport("gdi32")] private static extern int CombineRgn(nint into, nint a, nint b, int how);
+    [DllImport("gdi32")] private static extern bool DeleteObject(nint what);
     [DllImport("user32")] private static extern int SetWindowRgn(nint hwnd, nint region, bool redraw);
     [DllImport("user32")] private static extern bool GetCursorPos(out Pixel p);
     [DllImport("user32")] private static extern nint WindowFromPoint(Pixel p);

@@ -360,7 +360,7 @@ public sealed class ShowScreen : TitleScreen
     {
         if (_seasons.Count == 0) return;
         var about = OnEpisodes && !Buttons.Active;
-        Showcase.Show(about ? Board.Selected : _show, about && Board.Active ? () => TitleMenus.InWindow(Board, PreviewArea) : null);
+        Showcase.Show(about ? Board.Selected : _show, about && Board.Active ? () => TitleMenus.InWindow(Board, PreviewArea) : null, PreviewBar);
         Ui.Animate(_tabBox, OpacityProperty, OnEpisodes ? 1 : 0, 180);
         Ui.Animate(_strip, OpacityProperty, OnEpisodes ? 1 : 0, 180);
         if (_lifted != !OnEpisodes)

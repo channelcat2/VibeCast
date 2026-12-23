@@ -161,7 +161,8 @@ public sealed class Showcase : Canvas
     }.Concat(i.Ratings).Where(t => t.Length > 0));
 
     /// <summary>Follows the focus. <paramref name="preview"/> says where a preview may play, in units of the window. Null shows none.</summary>
-    public async void Show(PlexItem? item, Func<Rect?>? preview)
+    /// <param name="bar">The bar of the title in that place, which stays in sight over the preview.</param>
+    public async void Show(PlexItem? item, Func<Rect?>? preview, Func<Rect?>? bar = null)
     {
         var turn = ++_turn;
         _shell.Preview.Stop();
@@ -198,7 +199,7 @@ public sealed class Showcase : Canvas
             Ui.Animate(_summary, OpacityProperty, 1, 260, 0);
             Ui.Animate(_badges, OpacityProperty, 1, 260, 0);
         }
-        if (preview is not null) _shell.Preview.Start(full, item.ViewOffset, preview);
+        if (preview is not null) _shell.Preview.Start(full, item.ViewOffset, preview, bar);
     }
 
     /// <summary>An episode under the lettering of its series says its own name in the line below.</summary>
@@ -242,13 +243,13 @@ public sealed class Preview(MainWindow window, VideoHost host)
     private const int WaitMs = 800, PlayMs = 60_000;
     private VlcEngine? _engine;
     private Task _stopping = Task.CompletedTask;
-    private Func<Rect?>? _place;
+    private Func<Rect?>? _place, _bar;
     private int _turn;
     private bool _playing, _waiting;
 
     /// <param name="full">The title with its files, or a series.</param>
     /// <param name="from">Where the person stopped watching, or 0.</param>
-    public async void Start(PlexItem full, long from, Func<Rect?> place)
+    public async void Start(PlexItem full, long from, Func<Rect?> place, Func<Rect?>? bar)
     {
         Stop();
         var turn = _turn;
@@ -280,7 +281,7 @@ public sealed class Preview(MainWindow window, VideoHost host)
             using var media = new LibVLCSharp.Shared.Media(engine.Lib, new Uri(window.Server.FileUrl(choice.Part.Key)));
             media.AddOption(string.Create(System.Globalization.CultureInfo.InvariantCulture, $":start-time={from / 1000.0:0.###}"));
             foreach (var o in new[] { ":no-audio", ":sub-track=999", ":input-fast-seek", ":network-caching=700" }) media.AddOption(o);
-            _place = place;
+            (_place, _bar) = (place, bar);
             player.Hwnd = host.Handle;
 #if DEBUG
             Dev.Note("preview opens");
@@ -307,7 +308,9 @@ public sealed class Preview(MainWindow window, VideoHost host)
         if (!window.PagesVisible || _place?.Invoke() is not { IsEmpty: false } r) { Stop(); return; }
         (host.Width, host.Height) = (Math.Round(r.Width), Math.Round(r.Height));
         host.Margin = new Thickness(Math.Round(r.X), Math.Round(r.Y), 0, 0);
-        host.Corner = (int)(10 * window.UiScale * VisualTreeHelper.GetDpi(host).DpiScaleX);
+        var dpi = VisualTreeHelper.GetDpi(host).DpiScaleX;
+        host.Corner = (int)(10 * window.UiScale * dpi);
+        host.Gap = _bar?.Invoke() is { IsEmpty: false } b ? new Rect((b.X - host.Margin.Left) * dpi, (b.Y - host.Margin.Top) * dpi, b.Width * dpi, b.Height * dpi) : Rect.Empty;
         host.Visibility = Visibility.Visible;
     }
 

@@ -80,7 +80,9 @@ public abstract class BoardScreen : Screen
     }
 
     /// <summary>Shows the title in focus. Previews only while the rows have the focus.</summary>
-    protected virtual void Follow() => Showcase.Show(Board.Selected, Board.Active ? PreviewPlace : null);
+    protected virtual void Follow() => Showcase.Show(Board.Selected, Board.Active ? PreviewPlace : null, PreviewBar);
+    /// <summary>Only when the preview lies over the title itself, and not in a place of its own.</summary>
+    protected Rect? PreviewBar() => PreviewPlace() == TitleMenus.InWindow(Board, Board.FocusArea) ? TitleMenus.InWindow(Board, Board.FocusBar) : null;
 
     public override (Rect Area, ImageSource? Image)? Picture => TitleMenus.InWindow(Board, Board.FocusArea) is { } r ? (r, Board.FocusImage) : null;
 

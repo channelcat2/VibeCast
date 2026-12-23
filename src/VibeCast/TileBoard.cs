@@ -129,6 +129,22 @@ public sealed class TileBoard : FrameworkElement
             return at;
         }
     }
+    /// <summary>The bar in that picture that shows how much was watched. Empty without one.</summary>
+    public Rect FocusBar
+    {
+        get
+        {
+            if (Selected is not { Progress: > 0 }) return Rect.Empty;
+            var r = _rows[_row];
+            var (at, size) = (FocusArea, Opens(r) ? Wide : TileSize(r.Shape));
+            var bar = ProgressBar(size);
+            bar.Scale(at.Width / size.Width, at.Height / size.Height);
+            bar.Offset(at.X, at.Y);
+            return bar;
+        }
+    }
+    private static Rect ProgressBar(Size picture) => new(12, picture.Height - 18, picture.Width - 24, 7);
+
     /// <summary>The picture in focus as the page shows it, with its marks, this large in screen pixels. Null while there is none.</summary>
     public ImageSource? FocusPrint(int width, int height) => _live.TryGetValue(_row, out var r) ? r.Print(_rows[_row].Column, width, height) : null;
     public ImageSource? FocusImage => _live.TryGetValue(_row, out var r) ? r.Image(_rows[_row].Column) : null;
@@ -760,7 +776,7 @@ public sealed class TileBoard : FrameworkElement
             }
             if (item.Progress > 0)
             {
-                var bar = new Rect(12, size.Height - 18, size.Width - 24, 7);
+                var bar = ProgressBar(size);
                 dc.DrawRoundedRectangle(Ui.Background, null, bar, 3, 3);
                 dc.DrawRoundedRectangle(Ui.Accent, null, new Rect(bar.X, bar.Y, Math.Max(7, bar.Width * item.Progress), 7), 3, 3);
             }

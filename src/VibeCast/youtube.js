@@ -316,6 +316,7 @@
     .stage.film iframe { opacity: 1 }
     .away .rows { opacity: 0 }
     .away .rail, .away .find, .away .glow { opacity: 0 }
+    ${vibecastMarkLooks(big, high(big))}
     ${vibecastWideLooks}
   `);
 
@@ -332,7 +333,7 @@
   root.adoptedStyleSheets = [sheet];
   const glows = [el('div', 'glow'), el('div', 'glow')], rowsBox = el('div', 'rows'), glide = el('div', 'glide'), rail = el('div', 'rail', glide, el('div', 'brand', el('i'), 'YouTube')), finder = el('div', 'find'), input = el('input');
   const logo = vibecastLogo({ el, name: 'YouTube', find: () => document.querySelector('ytd-topbar-logo-renderer svg[viewBox]') });
-  const poster = el('img'), stage = el('div', 'stage', poster), all = el('div', 'all', ...glows, el('div', 'shade'), rowsBox, logo, finder, rail, stage);
+  const poster = el('img'), stage = el('div', 'stage', poster), marks = el('div', 'marks'), all = el('div', 'all', ...glows, el('div', 'shade'), rowsBox, logo, finder, rail, stage, marks);
   stage.inert = true;
   input.placeholder = 'Search YouTube';
   input.spellcheck = false;
@@ -640,6 +641,7 @@
   function stageAt(full, framed = false) {
     const r = row(), s = big / (innerWidth - 2 * vibecastBeside());
     set(stage, 'transform', full || !r ? 'none' : `translate(${left + r.offset + r.index * step}px, ${r.y + head}px) scale(${s}, ${high(big) / innerHeight})`);
+    vibecastMarks(marks, !full && r?.cards[r.index]?.card, r && left + r.offset + r.index * step, r && r.y + head);
     if (framed) return;
     set(stage, 'borderRadius', full ? '0px' : 16 / s + 'px');
     stage.style.setProperty('--ring', full ? '0px' : 4 / s + 'px');
