@@ -150,6 +150,28 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.58.0",
+          "api": 16,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.58.0/retro-1.58.0.zip",
+          "sha256": "06581ba204db09ff498fc2587d1a96f501c6499011ed3da62dd828b472bc8f5c",
+          "size": 137996025,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Shared games: every player is a 3D character who holds the controller of the console and presses what they press",
+            "The manual comes out of its box properly on every system, and lifts out from under the clips of a case",
+            "Open and close the box you look at: right trigger, fast forward on a remote, Tab or the middle mouse button",
+            "Take the manual and the cartridge or disc out of the open box",
+            "The More menu of a game is shorter and starts with Favorite",
+            "OK plays a game, and X, or Play/Pause on a remote, shows its box and then its cartridge or disc",
+            "List view comes first among the themes, and you see the list itself before you select it",
+            "The list shows which button opens the themes, and the game room no longer does",
+            "New installations start in the game room",
+            "All themes fit on screens that are less wide than 16:9"
+          ]
+        },
+        {
           "version": "1.55.1",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.55.1/retro-1.55.1.zip",
