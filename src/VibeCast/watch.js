@@ -9,7 +9,7 @@
   const player = () => document.querySelector('#movie_player'), film = () => player()?.querySelector('video');
   /** True while a film fills the screen and is ours to control. */
   function active() {
-    const p = tv.enabled && !tv.open && location.pathname === '/watch' && player();
+    const p = !tv.open && location.pathname === '/watch' && player();
     return !!p?.getProgressState && !p.classList.contains('ad-showing') && p.matches('.ytp-fullscreen, :popover-open');
   }
   const clock = s => {
@@ -981,16 +981,10 @@
   addEventListener('ended', e => { if (main(e)) ended(); }, true);
   addEventListener('resize', () => { if (mode === 'panel') placeFilm(); });
 
-  function follow() {
-    if (tv.enabled) { paint(); return; }
-    hide();
-    document.documentElement.removeAttribute('vibecast-watch');
-  }
   Object.defineProperty(window, '__vibecastWatch', { value: Object.freeze({
-    follow,
     chosen: () => mode === 'bar' && deep ? picks[pickNext]?.n : null,
     describe: () => JSON.stringify({ active: active(), mode, deep, pickNext, picks: picks.length, recommended: picks[pickNext]?.n.title, button: shown()[pick]?.id, tab, over: !!over, chosen, items: items.length, scroll: Math.round(scroll), text: items[chosen]?.e.innerText.slice(0, 160), subtitles: subtitled(), liked: rated('like'), disliked: rated('dislike'), toast: toast.classList.contains('in') ? toast.textContent : '', track: trackName(captions('track')), tracks: tracks().length, goal, at: player()?.getProgressState?.().current, paused: film()?.paused, chapter: part.textContent, title: name.textContent, soon: !!soon }),
   }) });
-  if (document.documentElement) follow();
-  else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); follow(); } }).observe(document, { childList: true });
+  if (document.documentElement) paint();
+  else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); paint(); } }).observe(document, { childList: true });
 })();
