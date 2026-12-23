@@ -96,6 +96,7 @@ The page of each game has its **Box**, its **Manual**, and its **Cartridge**, wh
 
 - Left and Right turn the box, the cartridge or the disc around, or turn a page. Up and Down tip them. Up twice shows the contacts of a cartridge.
 - In the game room, the box opens for its manual. While it is loading, it looks out of the box, and then it comes out into your hands.
+- In the game room, the right trigger, fast forward on a remote, Tab or a click with the middle mouse button opens the box, and closes it again. The manual and the cartridge or disc can be taken out of the open box.
 - OK zooms in, and out again. From near by, the arrows look around on a box. In a manual, Down alone reads it from the first page to the last.
 - Play/Pause (X or Square on a controller, F4 on a keyboard) takes the cartridge or disc out of the box, and Menu the manual. Back puts them back in, and then the box on its shelf.
 - With a mouse, turning the wheel down over the box takes out the cartridge or disc, and up the manual.
