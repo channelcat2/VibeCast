@@ -42,7 +42,7 @@ Shorts are left out.
 
 Netflix asks who is watching, then shows that profile's rows, My List, series, films and search. A title says whether it has Dolby Vision or Atmos. While it plays, **Details** shows the resolution and format Netflix really uses.
 
-**Go to series**, or **Go to film**, in the controls leaves the video for its page. A series opens at the episode you were watching, with the other episodes and seasons around it. Back goes to where you started it.
+Up or Down while it plays opens the timeline or the buttons. A mouse opens the same bar. **Go to series**, or **Go to film**, leaves the video for its page. A series opens at the episode you were watching, with the other episodes and seasons around it. Back goes to where you started it.
 
 For 4K, Netflix wants a plan with Ultra HD and a 4K, 60 Hz screen with HDCP 2.2. See [picture and sound](picture-and-sound.md#netflix-and-the-others) for Atmos.
 

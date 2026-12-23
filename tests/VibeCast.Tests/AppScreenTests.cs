@@ -583,9 +583,92 @@ public class NetflixScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Empty(page.Errors);
     }
 
-    private async Task<SamplePage> OpenNetflixFilm(string path, CancellationToken end)
+    // The controls as Netflix's player draws them over a film, with a button to skip the opening beside them, and a note of every moment they could be seen.
+    private const string Controls = """
+        window.seenControls = [];
+        window.shown = q => { const e = document.querySelector(q); return !!e && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); };
+        const parts = ['.watch-video--back-container', '.watch-video--flag-container', '.watch-video--bottom-controls-container', '.watch-video--evidence-overlay-container', '[data-uia="watch-video-notification-play"]'];
+        window.anyShown = () => parts.filter(shown);
+        const add = () => {
+          const w = document.querySelector('.watch-video');
+          if (w && !w.querySelector('.watch-video--controls-container')) w.insertAdjacentHTML('beforeend', `<div class="watch-video--controls-container" style="position: fixed; inset: 0">
+            <div class="watch-video--back-container"><button>Back</button></div><div class="watch-video--flag-container"><button>Flag</button></div>
+            <div class="watch-video--skip-content"><button data-uia="player-skip-intro" onclick="window.skipped = true">Skip Intro</button></div>
+            <div class="watch-video--bottom-controls-container"><div data-uia="controls-standard"><button>Pause</button></div></div></div>
+            <div class="watch-video--evidence-overlay-container">Paused</div><div data-uia="watch-video-notification-play">Play</div>`);
+        };
+        new MutationObserver(add).observe(document, { childList: true, subtree: true });
+        const each = () => { if (/^\/watch/.test(location.pathname)) seenControls.push(...anyShown()); requestAnimationFrame(each); };
+        each();
+        """;
+    private const string Player = """
+        addEventListener('DOMContentLoaded', () => {
+          const film = () => document.querySelector('.watch-video video');
+          const api = { getMovieId: () => +location.pathname.split('/')[2], getCurrentTime: () => film().currentTime * 1000, getDuration: () => 3600000, isPaused: () => film().paused, play: () => film().play(), pause: () => film().pause(), seek: t => window.sought = t };
+          netflix.appContext.state.playerApp = { getAPI: () => ({ videoPlayer: { getAllPlayerSessionIds: () => ['watch-1'], getVideoPlayerBySessionId: () => api } }) };
+        });
+        """;
+
+    /// <summary>Netflix's own controls are never seen: not as a film starts, nor when it is paused, moved or followed by the next one.</summary>
+    [Theory, InlineData("/browse"), InlineData("/watch/1")]
+    public async Task NetflixControlsAreNeverSeen(string path)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm(path, end.Token, Controls + Player);
+        if (path == "/browse")
+        {
+            await page.Until(d => IsOpen(d, "home") && d.GetProperty("title").GetString() == "Sample One" && Filled(d) >= 2, "the screen");
+            await page.Press("Enter", 13);
+        }
+        const string film = "document.querySelector('.watch-video video')";
+        await page.Wait($"location.pathname === '/watch/1' && {film}?.currentTime > 0 && !__vibecastTv.covering && !document.querySelector('vibecast-tv:popover-open') && !!document.querySelector('.watch-video--controls-container')");
+        Assert.Equal("[]", await page.Evaluate("[...new Set(seenControls)]"));
+        // OK presses the button to skip the opening, which is in sight, and pauses once that is gone.
+        Assert.Equal("true", await page.Evaluate("shown('[data-uia=\"player-skip-intro\"]')"));
+        await page.Press("Enter", 13);
+        await page.Wait($"window.skipped && !{film}.paused");
+        await page.Evaluate("document.querySelector('.watch-video--skip-content').remove()");
+        await page.Press("Enter", 13);
+        await page.Wait($"{film}.paused");
+        await page.Until(d => d.GetProperty("mode").GetString() == "line", "VibeCast's controls while it is paused");
+        await page.Press("Enter", 13);
+        await page.Wait($"!{film}.paused");
+        await page.Press("ArrowRight", 39);
+        await page.Wait("window.sought > 0");
+        await page.Evaluate("history.replaceState({}, '', '/watch/2')");
+        await Task.Delay(6500, end.Token); // Longer than a film that can't be controlled is given.
+        Assert.Equal("[]", await page.Evaluate("[...new Set(seenControls)]"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>When Netflix changes its player, so that VibeCast can't control it, its own controls are there, and get the keys.</summary>
+    [Fact]
+    public async Task NetflixControlsComeBackWhenTheyAreNeeded()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/watch/1", end.Token, Controls);
+        await page.Wait("anyShown().length >= 4");
+        await page.Press("ArrowDown", 40);
+        await page.Wait("document.activeElement?.matches('.watch-video button')");
+        Assert.Equal("\"\"", await page.Evaluate("JSON.parse(__vibecastTv.describe()).mode"));
+        // The player can be controlled again.
+        await page.Evaluate(Player.Replace("addEventListener('DOMContentLoaded', () => {", "(() => {").Replace("\n});", "\n})();"));
+        await page.Wait("anyShown().length === 0");
+    }
+
+    /// <summary>A script that fails on its way leaves Netflix as it is.</summary>
+    [Fact]
+    public async Task NetflixControlsStayWhenTheScriptFails()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/watch/1", end.Token, Controls + "Object.defineProperty(window, '__vibecastTv', { value: undefined });");
+        await page.Wait("document.querySelector('.watch-video--controls-container') && anyShown().length >= 4");
+    }
+
+    private async Task<SamplePage> OpenNetflixFilm(string path, CancellationToken end, string before = "")
     {
         var page = await edge.Open("netflix-film", end);
+        if (before.Length > 0) await page.AddScript(before);
         // What the app is told outlives the page here.
         await page.AddScript("(window.chrome ??= {}).webview = { postMessage: m => localStorage.setItem('told', (localStorage.getItem('told') || '') + JSON.stringify(m)), addEventListener() {} };");
         await page.AddScript(AppScripts.Of("netflix", Read));

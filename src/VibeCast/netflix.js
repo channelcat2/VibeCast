@@ -437,9 +437,14 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     },
     film: () => watched() ? document.querySelector('[data-uia="player"] video, .watch-video video') : null,
     isFilm: path => /^\/watch\//.test(path),
-    blocked: () => !!document.querySelector('[data-uia*="error"], [data-uia*="maturity"], [data-uia*="interstitial"], [data-uia*="pin-"]'),
+    blocked: () => !!document.querySelector('[data-uia*="error"], [data-uia*="maturity"], [data-uia*="interstitial"], [data-uia*="pin-"], [data-uia="interrupt-autoplay"]'),
+    // Everything its player lays over the film to control it, also the sign after a key and what it says during a long pause. Skip buttons,
+    // the next episode, adverts, age ratings, messages and questions are beside these, and stay.
+    ownBar: '.watch-video--back-container, .watch-video--flag-container, .watch-video--bottom-controls-container, [data-uia="controls-standard"], .watch-video--seamless-back, .watch-video--evidence-overlay-container, [data-uia^="watch-video-notification-"]',
+    able: () => { const p = player(); return !!(p?.isPaused && p.play && p.pause && p.seek); },
+    offers: () => !!document.querySelector('.SeamlessControls--container'), // The next episode, where this bar would lie over its button.
     // Netflix's own player moves the film. Setting the time of its video directly stops it with an error.
-    seek: { at: () => player()?.getCurrentTime?.() / 1000, length: () => player()?.getDuration?.() / 1000, to: s => player()?.seek?.(Math.round(s * 1000)), picture, hides: '[data-uia="controls-standard"], .watch-video--bottom-controls-container, .watch-video--back-container, .watch-video--flag-container' },
+    seek: { at: () => player()?.getCurrentTime?.() / 1000, length: () => player()?.getDuration?.() / 1000, to: s => player()?.seek?.(Math.round(s * 1000)), picture },
     about() {
       now().catch(() => {});
       const id = player()?.getMovieId?.() || watched(), v = facts?.id === id && facts.video;
