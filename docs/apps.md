@@ -15,7 +15,7 @@ The first line of the menu in every app shows who is signed in. Choose it to swi
 
 ## YouTube
 
-Rest on a video and it plays a preview in place. Press OK and it grows to fill the screen. Back shrinks it into its row again, where its thumbnail lowers itself over the last picture, with the list as you left it, and opening it later carries on where you left off.
+Rest on a video and it plays a preview in place. Press OK and it grows to fill the screen. Back shrinks it into its row again, where its thumbnail lowers itself over the last picture, with the list as you left it, and opening it later continues where you left off.
 
 While a video plays:
 
@@ -40,7 +40,7 @@ For 4K, Netflix wants a plan with Ultra HD and a 4K, 60 Hz screen with HDCP 2.2.
 
 It shows what you were watching, suggestions, your watchlist, new episodes and genres. Up or Down during an episode opens the timeline or the buttons, with the episode list. A mouse opens the same bar.
 
-The subtitles button changes them at once, without loading the episode again. An English dub can have two kinds: everything that is said, or only signs and titles. Press it again for the next kind. Some dubs only come with the signs. The audio button swaps between Japanese and English and carries on at the same spot, after a moment of dark picture.
+The subtitles button changes them at once, without loading the episode again. An English dub can have two kinds: everything that is said, or only signs and titles. Press it again for the next kind. Some dubs only come with the signs. The audio button swaps between Japanese and English and continues at the same spot, after a moment of dark picture.
 
 Crunchyroll sends a code to your email to sign in. To use the password instead, close the keyboard and choose **Log in with password**.
 

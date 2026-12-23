@@ -36,7 +36,7 @@ Games of the PlayStation can stay in their `.zip` and `.7z` files. The first sta
 
 The PlayStation 2 needs a file from the console itself: the program it starts with, often called its BIOS, 4 MB large. It belongs to Sony, so it does not come with VibeCast. Put the one from your console into the folder with the games, under any name.
 
-The PlayStation works without a file, but with its own it starts the way it did back then, with Sony's logo and sound. This file is 512 KB large, mostly called `scph1001.bin` or similar, and goes into the folder with the games too, not inside a .zip file. When you carry on from a save, the intro is left out. The settings of Retro games turn it off for all games, and the settings of a game for that one. An American or European file is best, since a Japanese one only takes Japanese games.
+The PlayStation works without a file, but with its own it starts the way it did back then, with Sony's logo and sound. This file is 512 KB large, mostly called `scph1001.bin` or similar, and goes into the folder with the games too, not inside a .zip file. When you continue from a save, the intro is left out. The settings of Retro games turn it off for all games, and the settings of a game for that one. An American or European file is best, since a Japanese one only takes Japanese games.
 
 The Xbox needs two, which belong to Microsoft. One is the starting program in its chip, 512 bytes large, mostly called `mcpx_1.0.bin`. The other is its BIOS, 256 KB or 1 MB large, in the changed version that emulators need, mostly called `Complex_4627.bin`. Put both into the folder with the games. The first is known by what is in it. The second is found by its name, which has to have “Complex”, “4627” or “Xbox” in it and end with `.bin`.
 
@@ -52,7 +52,7 @@ Each game is a folder with all its files, or a `.zip` file of that folder, in th
 - **Controller**: for many known games the emulator chooses fitting keys itself. In others the cross is the arrow keys, Start is Enter, Back is Esc, and the four buttons are Ctrl, Alt, Shift and Space. **Controller**, in the settings of a game, makes the left stick the mouse instead, or a gamepad or joystick of that time.
 - **Remote**: the arrows and OK are the arrow keys and Enter, Play/Pause is Space, Page up is Esc and Page down is Ctrl. That is enough for calm games and menus.
 - **On-screen keyboard**, in the menu, types with a controller, a remote or the mouse. The left stick pressed in brings it too. **Start another program**, also there, shows all programs of the game, such as its SETUP.
-- Quit the game in the game itself, and you are back in VibeCast. Leave it by the menu, and you carry on from the same moment next time.
+- Quit the game in the game itself, and you are back in VibeCast. Leave it by the menu, and you continue from the same moment next time.
 
 ## Games for the Macintosh
 
@@ -63,7 +63,7 @@ Two things belong to Apple, so they do not come with VibeCast. Put both into the
 - **The ROM of a Mac.** The one of a Macintosh Plus, 128 KB large, plays the games in black and white. The one of a Macintosh II, 256 KB large, plays those in colour. With both, each game gets the one that fits its year, and **Which Mac**, in the settings of a game, chooses the other.
 - **An image of a startup disk**, such as System 6 or System 7. It goes into the Mac before every game that has no system on its own disk. With several, **Starts from** chooses one for a game.
 
-When one of them is missing, the game says so. The Mac shows its desktop, as it did back then: open the disk of the game and then the game itself. Save there with **Save** in the menu, and next time you carry on from that moment. What is written on a disk is kept apart, so your files stay as they are.
+When one of them is missing, the game says so. The Mac shows its desktop, as it did back then: open the disk of the game and then the game itself. Save there with **Save** in the menu, and next time you continue from that moment. What is written on a disk is kept apart, so your files stay as they are.
 
 - **Keyboard and mouse** go to the Mac. Alt is its Option key. Hold Esc for the menu of VibeCast.
 - **Controller**: the sticks move the mouse, the left one quickly and the right one slowly, and B, the lower button, or the right trigger clicks. Y holds the mouse button until you press it again, for the menus of the Mac. A is the space bar, X is Tab, Start is Return, Back is Esc, and the cross is the arrow keys.

@@ -517,7 +517,7 @@ public sealed class Together
 
     /// <summary>Leaving is one press. A host with others there has the choice what becomes of them.</summary>
     private MenuItem Leave(Party party) => Host && party.Members.Count > 1
-        ? new("Leave or end the party", () => { }) { Icon = MenuIcons.Leave, Sub = Ways, Help = "Go alone and let the others carry on, or end it for everybody." }
+        ? new("Leave or end the party", () => { }) { Icon = MenuIcons.Leave, Sub = Ways, Help = "Go alone and let the others continue, or end it for everybody." }
         : new(Host ? "End the party" : "Leave the party", () => Go(PartyDo.Leave)) { Icon = MenuIcons.Leave, Help = "What is on here goes on for you alone." };
 
     private IEnumerable<MenuItem> Ways() =>
