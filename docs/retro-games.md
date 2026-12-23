@@ -34,8 +34,7 @@ On a [VibeCast server](server.md#games-for-everybody), the games can be there fo
 | PlayStation 3 | `.iso`, or a folder with `PS3_DISC.SFB` or `PARAM.SFO` in it, not inside `.zip` |
 | Wii U | `.wua` `.wux` `.wud` `.rpx` `.wuhb`, or a folder with `title.tmd` or `code`, `content` and `meta` in it, not inside `.zip` |
 | Arcade | A `.zip` for each game, as MAME names them, such as `pacman.zip` |
-| DOS PC | A folder for each game, or a `.zip` or `.dosz` for each. Copies of CDs, as `.iso` or `.cue` |
-| Myst for Windows | Its folder, with `MYST.DAT` in it, or a `.zip` of it |
+| DOS PC | A folder for each game, or a `.zip` or `.dosz` for each. Copies of CDs, as `.iso` or `.cue`. [Myst](#myst) for Windows is here too |
 | Macintosh | Disk images, such as `.dsk` `.img` `.image` `.hfv` |
 
 Games of the PlayStation can stay in their `.zip` and `.7z` files. The first start of a game unpacks it, with a screen that says how far it is, and from then on it starts at once. What is unpacked may take 20 GB, which you can change under **Settings > Plugins > Retro games > Storage for unpacked discs**. When that is full, games you have not played for the longest time make room. Your archives and saves stay.
@@ -77,9 +76,9 @@ A game on CDs can also be the copies of its discs, as `.iso` or `.cue` files. Al
 - **On-screen keyboard**, in the menu, types with a controller, a remote or the mouse. The left stick pressed in brings it too. **Start other program**, also there, shows all programs of the game, such as its SETUP.
 - Quit the game in the game itself, and you are back in VibeCast. Leave it by the menu, and you continue from the same moment next time.
 
-## Myst
+### Myst
 
-Myst was made for Windows, but you need no old Windows for it. ScummVM plays it from the files of the game. Copy the folder of the installed game, or everything on its CD, into a folder of its own in the folder with your games, or put a `.zip` of it there. It stands among the games for DOS.
+Myst was made for Windows, but you need no old Windows for it. ScummVM plays it from the files of the game. Copy the folder of the installed game, or everything on its CD, into a folder of its own in the folder with your games, or put a `.zip` of it there. It is listed with your DOS games.
 
 These editions work: the first one for Windows, Myst: Masterpiece Edition, and the 25th anniversary edition. realMyst and the new Myst from 2020 are different games and do not. When files are missing, the game says which.
 
