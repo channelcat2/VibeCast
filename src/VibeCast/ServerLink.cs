@@ -55,6 +55,29 @@ public sealed class ServerLink : IServer
     /// <summary>A message arrived that is not about the people.</summary>
     public event Action<Live>? Heard;
 
+    // ---- What people look at ----
+
+    private readonly Dictionary<string, Browsing> _looks = [];
+    /// <summary>What the page of a plugin says is in focus there. Only counts while that app is open.</summary>
+    internal Browsing? Said { get; private set; }
+    internal event Action? SaidChanged;
+    public void Browses(Browsing? now) { if (now == Said) return; Said = now; SaidChanged?.Invoke(); }
+    public Browsing? BrowsingOf(string person) => Online ? _looks.GetValueOrDefault(person) : null;
+    public event Action<string>? BrowsingChanged;
+
+    private void Look(string who, Browsing? now)
+    {
+        if (now == _looks.GetValueOrDefault(who)) return;
+        if (now is null) _looks.Remove(who); else _looks[who] = now;
+        BrowsingChanged?.Invoke(who);
+    }
+
+    private void Looks(Party? party)
+    {
+        foreach (var gone in _looks.Keys.Where(k => party?.Looks?.Any(l => l.Who == k) != true).ToList()) Look(gone, null);
+        foreach (var l in party?.Looks ?? []) Look(l.Who, l);
+    }
+
     /// <param name="hints">Addresses at home, whose networks are looked over too.</param>
     public ServerLink(Settings settings, Func<Task<List<string>>> hints) => (_settings, _hints) = (settings, hints);
 
@@ -143,6 +166,7 @@ public sealed class ServerLink : IServer
         State = state;
         if (_settings.Link is { } l && (l.Title, l.Outside) != (state.Title, state.Outside)) { (l.Title, l.Outside) = (state.Title, state.Outside); _settings.Save(); }
         Changed?.Invoke();
+        Looks(state.Party);
     }
 
     // ---- The open connection ----
@@ -164,6 +188,7 @@ public sealed class ServerLink : IServer
                         Answered(client.Address);
                         Take(state);
                     }
+                    else if (message.Kind == Browsing.Kind) { if (message.Data is { } data && Browsed.Read(data) is { } b) Look(b.Who, b.Now); }
                     else Heard?.Invoke(message);
                 }
             }
@@ -207,11 +232,14 @@ public sealed class ServerLink : IServer
     }
 
     /// <summary>Sends without waiting. Nothing is kept for later while the server is away.</summary>
-    public async void Say(Live message)
+    public async void Say(Live message) => await Send(message);
+
+    /// <summary>The same, and whether it has gone out.</summary>
+    internal async Task<bool> Send(Live message)
     {
-        if (_live is not { } live) return;
-        try { await live.Send(message); }
-        catch (Exception e) when (IsNetwork(e)) { }
+        if (_live is not { } live) return false;
+        try { await live.Send(message); return true; }
+        catch (Exception e) when (IsNetwork(e)) { return false; }
     }
 
     /// <summary>Asks the server and says what was wrong, or null when it was done.</summary>
@@ -236,7 +264,9 @@ public sealed class ServerLink : IServer
     internal void Pretend(Live message)
     {
         Online = true;
-        if (message.State is { } s) Take(s); else Heard?.Invoke(message);
+        if (message.State is { } s) Take(s);
+        else if (message.Kind == Browsing.Kind && message.Data is { } data && Browsed.Read(data) is { } b) Look(b.Who, b.Now);
+        else Heard?.Invoke(message);
     }
     internal string Describe() => $"link joined={Joined} online={Online} me={Me?.Name ?? "nobody"} level={Me?.Level} may={May} people={string.Join(",", State?.People.Select(p => p.Name + (p.Online ? "+" : "-") + p.Level) ?? [])} lost={Lost}";
 #endif

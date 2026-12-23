@@ -150,6 +150,180 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.63.0",
+          "api": 18,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/retro-1.63.0.zip",
+          "sha256": "9cc5e696b9b2720f965cce4ac20dd72452e7e353c4010a4c79d855ffc52a835e",
+          "size": 139229082,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Your character walks along the shelves of the game room and sits down at the TV, computer or arcade cabinet when you start a game.",
+            "In a party, everyone's characters are in the room, each at the shelf where they are browsing. More > Characters turns them off.",
+            "In a party, your game list or game room goes to the game the host selects, with Follow host or Lock to host.",
+            "Seven themes of the game room show your games in a new way: in bubbles, treasury niches, neon signs, frames of light and tower pods, on star blocks, and at gravestones.",
+            "The manual and the cartridge, disc or floppy swap places in one move, and the swap turns around whenever you press again.",
+            "Fixed: the manual stayed in the air and ran into the disc when the box had been opened first.",
+            "A damaged game shows a message now and no longer closes or freezes VibeCast.",
+            "Jet Set Radio Future: the black bars of its cutscenes reach the edge of the picture.",
+            "Yoshi Topsy-Turvy, Drill Dozer, WarioWare: Twisted! and Boktai have their own larger cartridges."
+          ],
+          "small": {
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/retro-1.63.0-update.zip",
+            "sha256": "889da473ca2cf18a9a16a7bffe6ee1bd3a45dbda8dc846224c882397668c9a1f",
+            "size": 17491485,
+            "parts": [
+              {
+                "path": "blastem_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/blastem_libretro.dll.5c759992721d.gz",
+                "sha256": "5c759992721d0b228e633b2e17a3caefb8d1e2543767df2d12171d648630e697",
+                "size": 9506816,
+                "packed": 941583
+              },
+              {
+                "path": "bsnes_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/bsnes_libretro.dll.bdf7561fba7f.gz",
+                "sha256": "bdf7561fba7f0ae74954351eb1809db8962ac61b82395a763b9072a41eb3ce72",
+                "size": 5555200,
+                "packed": 1000432
+              },
+              {
+                "path": "dolphin_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/dolphin_libretro.dll.f03cd1890728.gz",
+                "sha256": "f03cd1890728492466a6fc2800cc9f5b8b009326efe3a4214aa23287e9059547",
+                "size": 14846464,
+                "packed": 5993435
+              },
+              {
+                "path": "flycast_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/flycast_libretro.dll.21f09da2208c.gz",
+                "sha256": "21f09da2208caa9e2c821c5392afca0eae47c6b0f7d3e17f4123f01aeefd8f04",
+                "size": 18240000,
+                "packed": 4765741
+              },
+              {
+                "path": "gearsystem_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/gearsystem_libretro.dll.464afd07e447.gz",
+                "sha256": "464afd07e4472beefb65cf26fcdbe4d4520c7f0d62f0e080f32b5cfef7bd124d",
+                "size": 1424896,
+                "packed": 484321
+              },
+              {
+                "path": "mame_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/mame_libretro.dll.8b0d3c9b106d.gz",
+                "sha256": "8b0d3c9b106d7237d17b0e36d7cde0d3221abbe1985e24c6b35b055c7d7482d2",
+                "size": 143739392,
+                "packed": 37110562
+              },
+              {
+                "path": "mesen_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/mesen_libretro.dll.b58a32205450.gz",
+                "sha256": "b58a32205450f15a90580226e7a55100768de0436dcf562fabb4764be22f6c6a",
+                "size": 3743232,
+                "packed": 1236701
+              },
+              {
+                "path": "mgba_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/mgba_libretro.dll.93d16ebc59e0.gz",
+                "sha256": "93d16ebc59e04e61ea9f43307a897e6a2f750b51588e75d2dfb859e1e04bc807",
+                "size": 3116032,
+                "packed": 579859
+              },
+              {
+                "path": "mupen64plus_next_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/mupen64plus_next_libretro.dll.6440888ab9bb.gz",
+                "sha256": "6440888ab9bb0ed1be0522b200fbb12003dc0cfb62f5e21d4077fb49ea401a91",
+                "size": 4868096,
+                "packed": 1805525
+              },
+              {
+                "path": "pcsx2_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/pcsx2_libretro.dll.a3f1442d6c87.gz",
+                "sha256": "a3f1442d6c87b7ef10f4dabfa9c3615d6e5ed7e04f46c943d6cbeee3fd70a87a",
+                "size": 14113280,
+                "packed": 4556808
+              },
+              {
+                "path": "pcsx_rearmed_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/pcsx_rearmed_libretro.dll.30e8c8b40144.gz",
+                "sha256": "30e8c8b401444708a74ec7a03f17141f47fdc15e156c46116495675c9f1f3dc4",
+                "size": 7036416,
+                "packed": 837832
+              },
+              {
+                "path": "rpcs3_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/rpcs3_libretro.dll.e81347383057.gz",
+                "sha256": "e813473830571313312020e8892b32d90fcbf2852579e9cbeb2df7950f82deea",
+                "size": 128417280,
+                "packed": 44271605
+              },
+              {
+                "path": "SDL3.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/SDL3.dll.29e8ec0d9208.gz",
+                "sha256": "29e8ec0d9208d1aefc5fba31170df483bf42fc35ea626eea53b883cf5002aa63",
+                "size": 3147264,
+                "packed": 1292380
+              },
+              {
+                "path": "SharpCompress.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/SharpCompress.dll.9f09a2044877.gz",
+                "sha256": "9f09a204487711d3fc6fefe06a7cb12f60a481da512c5136bef2fc4188b192af",
+                "size": 2494464,
+                "packed": 1094615
+              },
+              {
+                "path": "xemu_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/xemu_libretro.dll.77b3a10ab166.gz",
+                "sha256": "77b3a10ab1661ca288071edbea913c5f71b816fcb08a4a18293b08b09b101fe6",
+                "size": 38518890,
+                "packed": 14207438
+              },
+              {
+                "path": "dosbox_pure_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/dosbox_pure_libretro.dll.3dac4992af4c.gz",
+                "sha256": "3dac4992af4cd53f32cef84d39ac3016d57008e6c3a8bdfe4de918d8e0b61bdd",
+                "size": 3123712,
+                "packed": 1557214
+              }
+            ]
+          }
+        },
+        {
+          "version": "1.62.0",
+          "api": 16,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.62.0/retro-1.62.0.zip",
+          "sha256": "113137b4276c7c8c18ef694a70594d4f6c56424228a957e59711eacaee37d89f",
+          "size": 139118654,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Mac games open directly in the game, and quitting brings you back to VibeCast.",
+            "Marathon 2's sky, landscape, music and sounds are right, and quitting it no longer crashes.",
+            "Golf no longer stops at its first hole, and Glider 4 and Cap'n Magneto open in black and white, as they need.",
+            "Moments saved with Save in earlier Mac games start afresh after this update.",
+            "DOS games such as Duke Nukem 3D no longer flicker at high resolutions.",
+            "Hold the right trigger, Tab, the middle mouse button or Fast forward to slide a floppy disk's shutter open.",
+            "Shared games: characters doze off when the connection drops, wake up on the return, and wave when they come or go."
+          ]
+        },
+        {
+          "version": "1.61.0",
+          "api": 16,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.61.0/retro-1.61.0.zip",
+          "sha256": "1dddb191fbb1660592068910906b8fc8491ee99b940c5d67e103b510a6a12bdd",
+          "size": 139098168,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "In the game room, shelves now stand still or turn in place, and the world around them stays still",
+            "Six games no longer have cartridge colors their real ones never had, such as a gray Army Men - Sarge's Heroes",
+            "Gold and silver cartridges have fine metal flecks up close, and more special colors match the real ones, such as Pokemon Stadium 2"
+          ]
+        },
+        {
           "version": "1.60.0",
           "api": 16,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.60.0/retro-1.60.0.zip",

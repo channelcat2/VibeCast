@@ -26,15 +26,13 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   // Here both are asked for as soon as the page starts, with the sign-in of the page before it, and handed over when the page asks.
   const early = new Map(), lists = new Map(); // Addresses, with the answer to each.
   let played = null, listed = null; // What the page itself was told about its stream, and which list of pieces it then chose.
-  /** False on the full website, which is left as it is. */
-  const simple = () => window.__vibecastTv?.enabled ?? window.__vibecastSimple !== false;
   /** The kinds of subtitles that come as files of their own, by language. */
   const filesOf = a => ({ signs: a?.subtitles || {}, words: a?.captions || {} });
   /**
-   * The player would load the whole film again for every change of subtitles, because most are drawn into a picture of their own. On the simple
-   * screen it is told of the picture without any, and the files are drawn over it here. False when some exist only within a picture.
+   * The player would load the whole film again for every change of subtitles, because most are drawn into a picture of their own. Here
+   * it is told of the picture without any, and the files are drawn over it here. False when some exist only within a picture.
    */
-  const ownSubtitles = a => { const f = filesOf(a); return simple() && !!a?.url && !a.burnedInLocale && Object.keys(a.hardSubs || {}).every(l => l === 'none' || f.signs[l]?.url || f.words[l]?.url); };
+  const ownSubtitles = a => { const f = filesOf(a); return !!a?.url && !a.burnedInLocale && Object.keys(a.hardSubs || {}).every(l => l === 'none' || f.signs[l]?.url || f.words[l]?.url); };
   const bare = r => !r.ok ? r : r.clone().json().then(a => ownSubtitles(a) ? new Response(JSON.stringify({ ...a, hardSubs: {}, subtitles: {}, captions: {} }), { status: r.status, headers: { 'content-type': 'application/json' } }) : r, () => r);
   const listOf = a => ownSubtitles(a) ? a.url : a.hardSubs?.[localStorage.getItem('vibecast-hardsub')]?.url || a.url;
 
@@ -193,8 +191,9 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     return realSend.apply(this, arguments);
   };
 
+  let starting = null; // Waited for once, not anew by each row.
   async function ready() {
-    if (!pass) await Promise.race([first, new Promise((_, no) => setTimeout(no, 12000, new Error('Crunchyroll did not start')))]);
+    if (!pass) await (starting ??= Promise.race([first, new Promise((_, no) => setTimeout(no, 12000, new Error('Crunchyroll did not start')))]));
     if (Date.now() > pass.until && again) await renew();
     return { authorization: 'Bearer ' + pass.token };
   }
@@ -247,11 +246,9 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   prefs.kinds ||= {}; // For each language heard: "words", "signs" or "none".
   const save = () => { try { localStorage.setItem(store, JSON.stringify(prefs)); } catch { /* Forgotten next time. */ } };
   const tongue = l => ({ 'ja-JP': 'Japanese', 'en-US': 'English' })[l] || (l ? new Intl.DisplayNames(['en'], { type: 'language' }).of(l) : '');
-  const audioOf = new Map(); // The language of each episode that a picture opens.
   /** The episode in the language wanted for its series, if there is one. Pictures on the series' own page open what they say. */
   function version(o, exact) {
     const m = o.episode_metadata || o, want = !exact && (prefs.series[m.series_id] || prefs.audio), v = want && m.versions?.find(v => v.audio_locale === want);
-    audioOf.set(v?.guid || o.id, v?.audio_locale || m.audio_locale);
     return v?.guid || o.id;
   }
   /** Crunchyroll's player takes its subtitles from the profile: "none", or a language. */
@@ -261,11 +258,6 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     if (r.ok) subtitles = (await r.json()).preferred_content_subtitle_language || null;
     if (subtitles && subtitles !== 'none' && subtitles !== prefs.language) { prefs.language = subtitles; save(); } // For when they are off there, and on here.
     return subtitles;
-  }
-  async function setSubtitles(want) {
-    if (!want || (subtitles === undefined ? await readSubtitles() : subtitles) === want) return;
-    const r = await realFetch('/accounts/v1/me/profile', { method: 'PATCH', headers: { ...await ready(), 'content-type': 'application/json' }, body: JSON.stringify({ preferred_content_subtitle_language: want }) });
-    if (r.ok) subtitles = want;
   }
   /** Chooses in the player's own menu of languages, out of sight. Gives back what use() does, or null without a menu. */
   async function inMenu(use) {
@@ -342,12 +334,11 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     const o = await now(), m = o?.episode_metadata, v = m?.versions?.find(v => v.audio_locale === to);
     if (!v) { say(`This episode has no ${tongue(to)} version`); return; }
     changing = to;
-    if (simple()) await Promise.race([getReady(v.guid).catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
+    await Promise.race([getReady(v.guid).catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
     const f = film();
     hold(v.guid, f);
     await new Promise(r => setTimeout(r, 160));
     if (f && !f.ended) held.at = f.currentTime;
-    if (!simple()) await setSubtitles(prefs.subtitles[to]).catch(() => {});
     try { sessionStorage.setItem('vibecast-at', JSON.stringify({ id: v.guid, at: held.at, when: Date.now() })); } catch { /* It starts where the account says. */ }
     const chosen = await inMenu(audio => { const item = audio?.find(i => i.getAttribute('aria-label') === tongue(to)); item?.click(); return !!item; });
     if (!chosen) location.assign('/watch/' + v.guid);
@@ -591,14 +582,12 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     },
     leadIn: 0, // go() waits for the zoom itself, while it asks for the stream. The picture stays while the player starts.
     async go(url) {
-      // Subtitles as they were last time with this language, which the player reads from the profile as it starts.
-      const want = simple() ? null : prefs.subtitles[audioOf.get(url.match(/\/watch\/(\w+)/)?.[1])];
       // The film's page asks for its stream early only with a sign-in that still holds, which runs out after five minutes on this screen.
       const fresh = pass && again && pass.until < Date.now() + 20000 && renew().catch(() => {});
       const wait = ms => new Promise(r => setTimeout(r, ms));
-      const subtitled = Promise.race([Promise.all([want && setSubtitles(want).catch(() => {}), fresh]), wait(400)]);
+      const signedIn = Promise.race([fresh, wait(400)]);
       // The zoom gets going first. Waiting for the stream here costs nothing: the film's page would wait for the same answers.
-      await Promise.all([wait(250), subtitled.then(() => Promise.race([prepare(url.match(/\/watch\/(\w+)/)?.[1]).catch(() => {}), wait(1500)]))]);
+      await Promise.all([wait(250), signedIn.then(() => Promise.race([prepare(url.match(/\/watch\/(\w+)/)?.[1]).catch(() => {}), wait(1500)]))]);
       location.assign(url);
     },
     film,

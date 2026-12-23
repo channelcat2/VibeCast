@@ -82,9 +82,13 @@ For something that takes long, such as a copy: `host.AddMenu` puts lines near th
 
 A page that shows the people of a [party](server.md#watch-together) itself says where with `host.PlacePeople`: the middle of each face on a page of 1920 by 1080, by the id of the person. Emojis and messages then come out of those faces, and VibeCast shows none of its own. Null when the page no longer shows them. It is there since `api` 11.
 
-Since `api` 16 such a page can show the characters people chose. `AvatarView` is one on a page, and `Faces.Of` a small round one. With a Direct3D 11 device of your own, `AvatarPainter` draws many into one picture. An `Avatar` is told what it does: `Act`, `Feel` an emoji, `Talk`, and `Press` the buttons of the `AvatarPad` in its hands. After `StandFor` it feels by itself what its person sends to the party.
+Since `api` 16 such a page can show the characters people chose. `AvatarView` is one on a page, and `Faces.Of` a small round one. With a Direct3D 11 device of your own, `AvatarPainter` draws many into one picture. An `Avatar` is told what it does: `Act`, `Feel` an emoji, `Talk`, and `Press` the buttons of the `AvatarPad` in its hands. After `StandFor` it feels by itself what its person sends to the party. Since `api` 19, `host.OpenPerson` with the id of a person opens the party panel with the menu of that person, for a click on a character.
 
 An app with a `Join` shows what somebody else in the party runs. With `Takes`, since `api` 12, its page that is open already goes on to that itself, and with `With` it says whether that is on now. Items of the queue that belong to the app come to both as well, when the host chose to open them. `Party`, since `api` 13, gives lines for the menu **More** on the page of the party, which only its host sees.
+
+Since `api` 17, others can follow what the host of the party selects. Call `host.Server.Browses(new Browsing("my-app") { Item = ..., Title = ..., Picture = ... })` whenever something else is in focus, and `Browses(null)` when nothing is. That alone shows its title and picture to those who follow. With `Follow` on the app, its own page goes to that item instead: it gets the page and what is in focus there, and returns whether it shows that.
+
+Since `api` 18 a page with a 3D room of its own can have the characters walk around in that. `AvatarFigure` gives the shapes of a character and how its bones stand at a moment, to be drawn with the page's own light. An `Avatar` stands with `Standing`, takes steps with `Walk`, and looks at a shelf with `AvatarAct.Browse`.
 
 ## Trying one
 
@@ -93,5 +97,5 @@ An app with a `Join` shows what somebody else in the party runs. With `Takes`, s
 ## Publishing one
 
 1. Give it a higher `version` in `plugin.json`, and commit.
-2. Run `tools/plugin.ps1 <its folder> "What is new"`. It tests, builds, makes the release in the plugin's repository, downloads it again to compare, and puts it in `plugins/registry.json`.
+2. Run `tools/plugin.ps1 <its folder> "What is new"`. It tests, builds, makes the release in the plugin's repository, downloads it again to compare, and puts it in `plugins/registry.json`. Large files, such as emulators, also go on GitHub one by one. An update then fetches only the ones that changed, and the rest comes from the version that is installed.
 3. Commit `plugins/registry.json` and push it to `main`. VibeCast reads the list from there, so no new version of VibeCast is needed.

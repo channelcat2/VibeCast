@@ -424,11 +424,11 @@ public class ServerTests : IAsyncLifetime
         await ann.Party(new(PartyDo.Invite, b));
         await ben.Party(new(PartyDo.Join, party.Id));
 
-        await Assert.ThrowsAnyAsync<Exception>(() => ben.Open("v1/game?watch=g1", wait.Token)); // It does not run yet.
+        var early = ben.Open("v1/game?watch=g1", wait.Token); // It does not run yet, and waits for that.
         await Assert.ThrowsAnyAsync<Exception>(() => ben.Open("v1/game?show=g1", wait.Token)); // It is Ann's.
         using var show = await ann.Open("v1/game?show=g1", wait.Token);
         await Assert.ThrowsAnyAsync<Exception>(() => cat.Open("v1/game?watch=g1", wait.Token));
-        using var look = await ben.Open("v1/game?watch=g1", wait.Token);
+        using var look = await early;
         Assert.Equal([255, 1, 0, .. System.Text.Encoding.UTF8.GetBytes(b)], await Take(show));
         Assert.Equal([255, 3], await Take(show));
         await Send(show, [2, 7]); // Of no use without the one before.
@@ -595,6 +595,56 @@ public class ServerTests : IAsyncLifetime
         Assert.Null((await ben.State()).Party);
         Assert.Empty((await cat.State()).Calls!);
         Assert.Equal(HttpStatusCode.BadRequest, await Refused(ann.Party(new(PartyDo.Play, Item: new("", "Bad App", "x", "x", null, "")))));
+    }
+
+    [Fact]
+    public async Task Others_follow_what_the_host_looks_at()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", null);
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
+        using var wait = new CancellationTokenSource(10_000);
+        using var one = new LiveSocket(await ann.Open(wait.Token));
+        using var two = new LiveSocket(await ben.Open(wait.Token));
+        var party = (await ann.Party(new(PartyDo.Invite, b))).Party!;
+        party = (await ben.Party(new(PartyDo.Join, party.Id))).Party!;
+        Assert.Equal((false, 0, 0), (party.Locked, party.Follows!.Count, party.Looks!.Count));
+
+        // Everybody chooses for themselves, except the host, whom nobody else can follow for them.
+        Assert.Equal([b], (await ben.Party(new(PartyDo.Follow, On: true))).Party!.Follows!);
+        Assert.Equal([b], (await ann.Party(new(PartyDo.Follow, On: true))).Party!.Follows!);
+        Assert.Empty((await ben.Party(new(PartyDo.Follow))).Party!.Follows!);
+
+        // Only the host locks it, and anybody can still leave.
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Lock, On: true))));
+        Assert.True((await ann.Party(new(PartyDo.Lock, On: true))).Party!.Locked);
+
+        // What one looks at reaches the others, whoever it claims to be about, and those who come later. An address that is none is left out.
+        static System.Text.Json.JsonElement Looks(Browsing? now) => System.Text.Json.JsonSerializer.SerializeToElement(new Browsed("x", now), ServerClient.Json);
+        async Task<Browsed> Hears(LiveSocket who)
+        {
+            while (await who.Receive(wait.Token) is { } told) if (told.Kind == Browsing.Kind) return Browsed.Read(told.Data!.Value)!;
+            throw new InvalidOperationException();
+        }
+        await one.Send(new(Browsing.Kind) { Data = Looks(new("retro") { Item = "abc", Title = "A\ngame", Place = "snes", Who = b, Picture = "file:///c:/x" }) }, wait.Token);
+        var said = await Hears(two);
+        Assert.Equal((a, a, "retro", "abc", "snes", "A game", null), (said.Who, said.Now!.Who, said.Now.App, said.Now.Item, said.Now.Place, said.Now.Title, said.Now.Picture));
+        Assert.Equal([said.Now], (await ben.State()).Party!.Looks!);
+        await one.Send(new(Browsing.Kind) { Data = Looks(null) }, wait.Token);
+        Assert.Null((await Hears(two)).Now);
+        await one.Send(new(Browsing.Kind) { Data = Looks(new("Not an app")) }, wait.Token);
+        Assert.Null((await Hears(two)).Now);
+        Assert.Empty((await ben.State()).Party!.Looks!);
+
+        // Another host starts without the lock.
+        party = (await ann.Party(new(PartyDo.Host, b))).Party!;
+        Assert.Equal((b, false), (party.Host, party.Locked));
+        await ben.Party(new(PartyDo.Lock, On: true));
+        await ben.Party(new(PartyDo.Leave));
+        Assert.False((await ann.State()).Party!.Locked);
     }
 
     [Fact]

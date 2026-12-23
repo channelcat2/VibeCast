@@ -209,6 +209,41 @@ function vibecastWayBack(isFilm, home) {
 /** Whether the service can be reached. Loading a page without that would end on an error page of the browser. */
 const vibecastReachable = async url => { try { await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) }); return true; } catch { return false; } };
 
+/** The site first wants to know that nobody but a person is there, which only its own page can ask. */
+const vibecastAsksPerson = () => !!window._cf_chl_opt || !!document.querySelector('#challenge-form, #challenge-running, #px-captcha, iframe[src*="captcha-delivery.com"]');
+
+/**
+ * What a screen says when nothing could be loaded, and what OK does then: "anew" loads it again. When the first screen stays empty after that too,
+ * the service has probably changed its site, and "site" brings the site's own page into sight, because nothing else would be left to use.
+ */
+function vibecastNothing({ el, name, site, anew }) {
+  const key = 'vibecast-tried', close = 'Press OK to try again.';
+  const lately = () => { try { return Date.now() - sessionStorage.getItem(key) < 600000; } catch { return false; } };
+  return {
+    lately,
+    /** The first screen has something again. */
+    loaded() { try { sessionStorage.removeItem(key); } catch { /* It was never kept. */ } },
+    /** @param first It is the first screen, without which the service can't be used here. */
+    say(r, first) {
+      if (first && lately()) { site(); window.__vibecast?.hint?.(`VibeCast couldn't load ${name}. This is the ${name} website.`); return; }
+      const note = el('div', 'note', `Couldn't load ${name}. ${close}`);
+      let asking = false;
+      r.again = async () => {
+        if (asking) return;
+        asking = true;
+        note.textContent = 'Loading…';
+        if (!await vibecastReachable(location.href)) { asking = false; note.textContent = `${name} can't be reached. ${close}`; return; }
+        try { if (first) sessionStorage.setItem(key, Date.now()); } catch { /* It says the same again. */ }
+        anew(first);
+      };
+      note.onclick = r.again;
+      const heading = r.box.querySelector('h2');
+      if (heading) heading.textContent = ''; // It named what is not there.
+      r.box.append(note);
+    },
+  };
+}
+
 /**
  * A picture that dissolves from the middle out, or comes back from the edges in to the middle, laid over the same picture in a box.
  * It is a row of drawn pictures, each with a larger soft hole than the one before, and each goes over into the next. That is only a change of opacity,

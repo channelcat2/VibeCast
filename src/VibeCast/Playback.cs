@@ -156,7 +156,7 @@ public sealed class Playback
             RightClicked?.Invoke(new Point(p.X, p.Y + _window.ViewSize.Height - _bar.ActualHeight));
         };
         _bar.MouseMove += (_, _) => { if (_bar.Open) _hideAt = Environment.TickCount64 + HideAfterMs; };
-        host.MouseMoved += () => { if (Active) { host.PointerVisible = true; ShowBar(); } };
+        host.MouseMoved += Stir;
     }
 
     /// <summary>The looks of the panels beside the film, which slide in from the right.</summary>
@@ -395,6 +395,9 @@ public sealed class Playback
     {
         if (_pictured || !_started) return;
         _pictured = true;
+#if DEBUG
+        Dev.Mark("pictured");
+#endif
         foreach (var s in _subtitles.Where(s => s.IsExternal).Skip(Priorities)) // One after the other, so in this order.
             Player?.AddSlave(MediaSlaveType.Subtitle, _server.FileUrl(s.Key!), false);
         BuildButtons(); // VLC knows its tracks now, and how long the film really is.
@@ -998,6 +1001,9 @@ public sealed class Playback
             else if (_paused) ShowBar();
         }
     }
+
+    /// <summary>The mouse is in use over the film, or over something in front of it.</summary>
+    internal void Stir() { if (Active) { _host.PointerVisible = true; ShowBar(); } }
 
     private void ShowBar()
     {

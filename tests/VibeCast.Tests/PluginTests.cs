@@ -193,6 +193,110 @@ public sealed class PluginTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_folder, "outside.txt")));
     }
 
+    /// <summary>A version with two large files: the whole package, the small one, and the large files packed.</summary>
+    private static (MemoryStream Whole, MemoryStream Small, Dictionary<string, MemoryStream> Packed, PluginRelease Release) Parted(string version, string one, string two)
+    {
+        var (whole, release) = Package("thing", version, z => { Write(z, "core/one.dll", one); Write(z, "two.dll", two); Write(z, "text.txt", "small"); });
+        var (small, less) = Package("thing", version, z => Write(z, "text.txt", "small"));
+        var packed = new Dictionary<string, MemoryStream>();
+        PluginPart Part(string path, string text)
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            var to = packed[path] = new MemoryStream();
+            using (var gz = new GZipStream(to, CompressionMode.Compress, true)) gz.Write(bytes);
+            return new(path, "", Convert.ToHexString(SHA256.HashData(bytes)), bytes.Length, to.Length);
+        }
+        return (whole, small, packed, release with { Small = new("", less.Sha256, less.Size, [Part("core/one.dll", one), Part("two.dll", two)]) });
+    }
+
+    private static Dictionary<PluginPart, Stream> Missing(PluginRelease r, Dictionary<PluginPart, string> here, Dictionary<string, MemoryStream> packed) =>
+        r.Small!.Parts.Where(p => !here.ContainsKey(p)).ToDictionary(p => p, p => (Stream)packed[p.Path]);
+
+    private static Dictionary<string, string> Files(string folder) =>
+        Directory.GetFiles(folder, "*", SearchOption.AllDirectories).ToDictionary(f => Path.GetRelativePath(folder, f), File.ReadAllText);
+
+    [Theory]
+    [InlineData("nothing", 1)]
+    [InlineData("damaged", 2)] // Of the same size, so that only the checksum tells.
+    [InlineData("cut", 2)]
+    [InlineData("gone", 2)]
+    public void AnUpdateOnlyNeedsTheLargeFilesThatChanged(string what, int fetched)
+    {
+        var store = new PluginStore(_folder);
+        var (old, _, _, first) = Parted("1.0.0", "first emulator", "second emulator");
+        store.Install(old, Entry("thing"), first, false);
+        var one = Path.Combine(store.FolderOf("thing", "1.0.0"), "core", "one.dll");
+        if (what == "damaged") File.WriteAllText(one, "first emulatoR");
+        if (what == "cut") File.WriteAllText(one, "first");
+        if (what == "gone") File.Delete(one);
+
+        var (whole, small, packed, release) = Parted("1.1.0", "first emulator", "second emulator, newer");
+        var here = store.Have("thing", release.Small!)!;
+        var missing = Missing(release, here, packed);
+        Assert.Equal(fetched, missing.Count);
+        store.Place(small, Entry("thing"), release, here, missing);
+        Assert.Equal("1.0.0", store.Manifest("thing")?.Version); // Nothing changes before it is put to use.
+        store.Enter("thing", "1.1.0", false);
+        Assert.Equal("1.1.0", store.Manifest("thing")?.Version);
+
+        // Not one file more, less or different than with the whole package.
+        var other = new PluginStore(Path.Combine(_folder, "other"));
+        other.Install(whole, Entry("thing"), release, false);
+        Assert.Equal(Files(other.FolderOf("thing", "1.1.0")), Files(store.FolderOf("thing", "1.1.0")));
+    }
+
+    [Fact]
+    public void WithoutAnOlderVersionThereIsNothingToKeep()
+    {
+        var store = new PluginStore(_folder);
+        Assert.Null(store.Have("thing", Parted("1.0.0", "a", "b").Release.Small!));
+        Directory.CreateDirectory(Path.Combine(_folder, "thing", "~half"));
+        Assert.Null(store.Have("thing", Parted("1.0.0", "a", "b").Release.Small!));
+    }
+
+    [Fact]
+    public void ALargeFileThatIsNotTheRightOneLeavesNothingBehind()
+    {
+        var store = new PluginStore(_folder);
+        var (old, _, _, first) = Parted("1.0.0", "first emulator", "second emulator");
+        store.Install(old, Entry("thing"), first, false);
+        var (_, small, packed, release) = Parted("1.1.0", "first emulator", "second emulator, newer");
+        var here = store.Have("thing", release.Small!)!;
+        var part = release.Small!.Parts[1];
+        void Refused(Dictionary<PluginPart, string> here, Stream? sent, PluginRelease release)
+        {
+            Assert.ThrowsAny<IOException>(() => { try { store.Place(small, Entry("thing"), release, here, sent is null ? new Dictionary<PluginPart, Stream>() : new Dictionary<PluginPart, Stream> { [part] = sent }); } catch (InvalidDataException e) { throw new IOException("", e); } });
+            Assert.Equal(["1.0.0"], Directory.GetDirectories(Path.Combine(_folder, "thing")).Select(Path.GetFileName));
+            Assert.Equal("1.0.0", store.Manifest("thing")?.Version);
+        }
+        Refused(here, null, release);                                                      // It was not fetched.
+        Refused(here, new MemoryStream(packed["two.dll"].ToArray()[..^12]), release);      // The download broke off.
+        Refused(here, packed["core/one.dll"], release);                                    // Another file.
+        Refused(here, new MemoryStream([1, 2, 3]), release);                               // Not packed at all.
+        Refused(here, packed["two.dll"], release with { Small = release.Small with { Sha256 = new string('0', 64) } });
+        var out_ = part with { Path = "../../outside.dll" };
+        Assert.Throws<InvalidDataException>(() => store.Place(small, Entry("thing"), release with { Small = release.Small with { Parts = [out_] } }, here, new Dictionary<PluginPart, Stream> { [out_] = packed["two.dll"] }));
+        Assert.False(File.Exists(Path.Combine(_folder, "outside.dll")));
+        File.WriteAllText(here[release.Small.Parts[0]], "damaged since then");
+        Refused(here, packed["two.dll"], release);
+    }
+
+    [Fact]
+    public void AMistakeInTheSmallPackageLeavesTheWholeOne()
+    {
+        string List(string url, string hash) => $$"""
+            { "plugins": [ { "id": "thing", "name": "T", "description": "", "repo": "https://github.com/someone/thing", "versions": [ { "version": "1.0.0", "api": 1, "url": "https://github.com/someone/thing/releases/download/v1/a.zip",
+              "sha256": "{{new string('a', 64)}}", "size": 9, "small": { "url": "https://github.com/someone/thing/releases/download/v1/b.zip", "sha256": "{{new string('b', 64)}}", "size": 3,
+              "parts": [ { "path": "core/one.dll", "url": "{{url}}", "sha256": "{{hash}}", "size": 5, "packed": 4 } ] } } ] } ] }
+            """;
+        const string good = "https://github.com/someone/thing/releases/download/v0/one.gz";
+        PluginRelease Read(string url, string hash) => PluginRegistry.Read(List(url, hash)).Plugins.Single().Versions.Single();
+        Assert.Equal("core/one.dll", Read(good, new string('c', 64)).Small!.Parts.Single().Path);
+        Assert.Null(Read("https://example.com/one.gz", new string('c', 64)).Small);
+        Assert.Null(Read("https://github.com/someone/thing/releases/download/../../../../other/x.gz", new string('c', 64)).Small);
+        Assert.Null(Read(good, "short").Small);
+    }
+
     [Fact]
     public void ADamagedStateIsANewStart()
     {

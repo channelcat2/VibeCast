@@ -13,8 +13,8 @@ using VibeCast.Core;
 
 namespace VibeCast;
 
-/// <summary>A streaming service, shown as its own website.</summary>
-public sealed record WebApp(string Id, string Name, string Home, string Search, bool HasHdr = false, bool HasSimple = true, bool HasAtmos = false)
+/// <summary>A streaming service. Its own website plays, under a screen of VibeCast's that a remote can use.</summary>
+public sealed record WebApp(string Id, string Name, string Home, string Search, bool HasHdr = false, bool HasAtmos = false)
 {
     public static readonly WebApp[] All =
     [
@@ -56,15 +56,12 @@ public sealed class WebHost : Grid
     /// <summary>Back was pressed with nowhere left to go.</summary>
     public event Action? BackAtStart;
     public event Action<string>? Failed;
-    /// <summary>The person asked for the service's own pages instead of the simple screen.</summary>
-    public event Action? FullSiteWanted;
-    /// <summary>VibeCast's menu was chosen on a simple screen.</summary>
+    /// <summary>VibeCast's menu was chosen in a service's side menu.</summary>
     public event Action? MenuWanted;
     /// <summary>Another size of subtitles was chosen beside a video. Carries the name of it.</summary>
     public event Action<string>? SubtitleSizeWanted;
-    private readonly HashSet<string> _fullSites = [];
-    /// <summary>The living-room screen of each open service, as the browser knows it.</summary>
-    private readonly Dictionary<string, string> _screens = [];
+    /// <summary>The person chose a film, which is only about to open.</summary>
+    internal event Action<Film>? Chosen;
 
     private readonly WebShelf _shelf;
     /// <summary>A title chosen on the home page is open, so Back from it leads there and not into the service.</summary>
@@ -398,7 +395,7 @@ public sealed class WebHost : Grid
         }
     }
 
-    /// <summary>Notes how long a service took to open, and why its TV layout did not come up.</summary>
+    /// <summary>Notes how long a service took to open, and why its titles did not come up.</summary>
     private async Task Time(WebView2 view, WebApp app, Stopwatch clock, bool home)
     {
         string Now() => (clock.ElapsedMilliseconds / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s";
@@ -407,7 +404,6 @@ public sealed class WebHost : Grid
               const t = window.__vibecastTv;
               if (location.hostname !== '{{new Uri(app.Home).Host}}') return 'elsewhere';
               if (!t) return document.readyState === 'loading' ? 'waits' : 'missing';
-              if (!t.enabled) return 'off';
               return t.open && JSON.parse(t.describe()).rows.some(r => !r.endsWith(':0')) ? 'ready' : t.open ? 'empty' : 'closed';
             })()
             """;
@@ -416,7 +412,6 @@ public sealed class WebHost : Grid
             if (_drawn.TryGetValue(app.Id, out var drawn)) await Task.WhenAny(drawn.Task, Task.Delay(20000));
             if (App != app || _views.GetValueOrDefault(app.Id) != view) { WebLog.Say(app.Name, $"left after {Now()}"); return; }
             var page = drawn?.Task.IsCompleted == true ? $"page after {Now()}" : $"NO PAGE after {Now()}";
-            if (!app.HasSimple) { WebLog.Say(app.Name, page); return; }
             for (var state = ""; ; await Task.Delay(250))
             {
                 if (App != app || _views.GetValueOrDefault(app.Id) != view) { WebLog.Say(app.Name, $"{page}, left after {Now()} ({state})"); return; }
@@ -424,13 +419,13 @@ public sealed class WebHost : Grid
                 if (state == "missing")
                 {
                     // Run once more, only to hear why it stopped.
-                    var again = await view.CoreWebView2.ExecuteScriptWithResultAsync(TvLayout.Script(app.Id, Read));
-                    WebLog.Say(app.Name, $"{page}, NO TV LAYOUT: {(again.Succeeded ? "it came only the second time" : $"{again.Exception.Message}, line {again.Exception.LineNumber + 1}")}");
+                    var again = await view.CoreWebView2.ExecuteScriptWithResultAsync(AppScripts.Of(app.Id, Read));
+                    WebLog.Say(app.Name, $"{page}, OUR SCREEN IS MISSING: {(again.Succeeded ? "it came only the second time" : $"{again.Exception.Message}, line {again.Exception.LineNumber + 1}")}");
                     return;
                 }
-                if (state == "ready") { WebLog.Say(app.Name, $"{page}, TV layout with titles after {Now()}"); return; }
-                if (state is "off" or "elsewhere" || (state == "closed" && !home)) { WebLog.Say(app.Name, $"{page}, {state switch { "off" => "TV layout is turned off", "closed" => "opened at a title", _ => "at another site, such as a sign-in" }}"); return; }
-                if (clock.ElapsedMilliseconds > 30000) { WebLog.Say(app.Name, $"{page}, TV layout {(state == "empty" ? "WITHOUT TITLES" : "NOT OPEN, perhaps a question of the site")} after {Now()}"); return; }
+                if (state == "ready") { WebLog.Say(app.Name, $"{page}, titles after {Now()}"); return; }
+                if (state == "elsewhere" || (state == "closed" && !home)) { WebLog.Say(app.Name, $"{page}, {(state == "closed" ? "opened at a title" : "at another site, such as a sign-in")}"); return; }
+                if (clock.ElapsedMilliseconds > 30000) { WebLog.Say(app.Name, $"{page}, {(state == "empty" ? "NO TITLES" : "THE SITE'S OWN PAGE, perhaps with a question")} after {Now()}"); return; }
             }
         }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException or NotImplementedException or InvalidCastException) { WebLog.Say(app.Name, $"closed after {Now()}: {e.GetType().Name}"); }
@@ -454,7 +449,7 @@ public sealed class WebHost : Grid
         // Text from the on-screen keyboard must arrive while that keyboard, not the page, has the focus.
         await core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", """{"enabled":true}""");
         await AddSubtitles(core, app.Id);
-        if (app.HasSimple) await AddScreen(core, app.Id);
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(AppScripts.Of(app.Id, Read));
         if (app.Id == "youtube")
         {
             core.AddWebResourceRequestedFilter(PreviewSite + "*", CoreWebView2WebResourceContext.All);
@@ -506,30 +501,6 @@ public sealed class WebHost : Grid
         if (_subtitles != style) Restyle(); // Changed again meanwhile.
     }
 
-    private async Task AddScreen(CoreWebView2 core, string id)
-    {
-        var script = TvLayout.Script(id, Read);
-        _screens[id] = await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.__vibecastSimple = {(_fullSites.Contains(id) ? "false" : "true")};\n{script}");
-    }
-
-    /// <summary>Chooses between the simple screen and a service's own pages, now and for later pages.</summary>
-    public async void SetSimple(string id, bool on)
-    {
-        if (on ? !_fullSites.Remove(id) : !_fullSites.Add(id)) return;
-        _pictures.Remove(id);
-        if (!_views.TryGetValue(id, out var v) || v.CoreWebView2 is not { } core || !_screens.TryGetValue(id, out var script)) return;
-        try
-        {
-            core.RemoveScriptToExecuteOnDocumentCreated(script);
-            await AddScreen(core, id);
-            await core.ExecuteScriptAsync($"window.__vibecastTv?.enable({(on ? "true" : "false")})");
-            // The layout lies over the home page. From any other page of the website, except a playing film, it goes there, so that the switch is seen to work.
-            if (on && WebApp.All.First(a => a.Id == id) is var app && !_elsewhere.Contains(id)
-                && await core.ExecuteScriptAsync("(t => !!t && !t.open && !t.covering && !window.__vibecast?.watching())(window.__vibecastTv)") == "true") core.Navigate(app.Home);
-        }
-        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
-    }
-
     private void Listen(WebView2 view, CoreWebView2Frame frame)
     {
         frame.WebMessageReceived += (_, e) => OnMessage(view, e.WebMessageAsJson);
@@ -555,7 +526,6 @@ public sealed class WebHost : Grid
     private void Remove(string id)
     {
         if (_drawn.Remove(id, out var d)) d.TrySetResult();
-        _screens.Remove(id);
         _subtitled.Remove(id);
         _pictures.Remove(id);
         if (!_views.Remove(id, out var v)) return;
@@ -701,9 +671,6 @@ public sealed class WebHost : Grid
 
     public void Reload() => Core?.Reload();
 
-    /// <summary>A few words over the page, for a while. Nothing of VibeCast's own can be drawn over a browser.</summary>
-    public void Hint(string words) => Run($"window.__vibecast?.hint?.({JsonSerializer.Serialize(words)})");
-
     public void SetPaused(bool paused) => Run(paused ? "window.__vibecast?.hold()" : "window.__vibecast?.release()");
 
     /// <param name="source">The address of the page itself. Null for a frame in it.</param>
@@ -739,6 +706,11 @@ public sealed class WebHost : Grid
             return;
         }
         if (View != view) return;
+        if (kind.GetString() == "chosen")
+        {
+            if (app is not null && source is not null && Read(app, doc.RootElement) is { Key: not null } chosen) Chosen?.Invoke(chosen);
+            return;
+        }
         switch (kind.GetString())
         {
             case "keyboard":
@@ -750,13 +722,12 @@ public sealed class WebHost : Grid
                 if (doc.RootElement.TryGetProperty("label", out var m) && m.ValueKind == JsonValueKind.String && m.GetString() is { Length: > 4 and < 200 } email) EmailUsed?.Invoke(email);
                 break;
             case "back": GoBack(); break;
-            case "stay": EndDirect(); break; // From a title that was opened directly to a page of the simple screen, which finds its own way back.
-            case "start": EndDirect(); BackAtStart?.Invoke(); break; // A simple screen has nothing left to go back to.
+            case "stay": EndDirect(); break; // From a title that was opened directly to a page of VibeCast's screen, which finds its own way back.
+            case "start": EndDirect(); BackAtStart?.Invoke(); break; // The screen has nothing left to go back to.
             case "menu": MenuWanted?.Invoke(); break;
             case "subtitles":
                 if (doc.RootElement.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.String && SubtitleStyle.Sizes.Any(c => c.Id == size.GetString())) SubtitleSizeWanted?.Invoke(size.GetString()!);
                 break;
-            case "site": FullSiteWanted?.Invoke(); break;
             case "fullscreen": FillScreen(); break;
             case "pointer":
                 // A page says what it noticed: a key, a click, or that the mouse seems to have moved. A new page asks.
@@ -836,14 +807,26 @@ public sealed class WebHost : Grid
         {
             var said = await core.ExecuteScriptAsync($"window.__vibecastTv?.{(chosen ? "chosen" : "now")}?.() ?? null");
             if (App != app || JsonSerializer.Deserialize<JsonElement>(said) is not { ValueKind: JsonValueKind.Object } o) return null;
-            return new(app.Id, PartyPlaces.Key(app.Id, Text("url")), Text("title") is { Length: > 0 } t ? t[..Math.Min(t.Length, 200)] : app.Name, Text("image") is { } i && i.StartsWith("https://", StringComparison.Ordinal) ? i : null,
-                new(true, Flag("paused"), Number("at"), Flag("busy"), Flag("goes")), Number("length"), Flag("ended"), !Flag("seek"));
-
-            string? Text(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-            bool Flag(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
-            long Number(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? Math.Max(0, n) : 0;
+            return Read(app.Id, o);
         }
         catch (Exception e) when (e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException) { return null; }
+    }
+
+    private static Film Read(string app, JsonElement o)
+    {
+        return new(app, PartyPlaces.Key(app, Text("url")), Text("title") is { Length: > 0 } t ? t[..Math.Min(t.Length, 200)] : WebApp.All.First(a => a.Id == app).Name, Text("image") is { } i && i.StartsWith("https://", StringComparison.Ordinal) ? i : null,
+            new(true, Flag("paused"), Number("at"), Flag("busy"), Flag("goes")), Number("length"), Flag("ended"), !Flag("seek"));
+
+        string? Text(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        bool Flag(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+        long Number(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? Math.Max(0, n) : 0;
+    }
+
+    /// <summary>Goes on to another film within the page that is there, with its picture until it runs. False when the page can't.</summary>
+    internal async Task<bool> GoOn(string url, string title, string? image)
+    {
+        try { return Core is { } c && await c.ExecuteScriptAsync($"window.__vibecastTv?.goOn?.({JsonSerializer.Serialize(new { url, title, image })}) === true") == "true"; }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
     }
 
     /// <summary>Brings the film to this place, running or paused.</summary>
@@ -890,7 +873,7 @@ public sealed class WebHost : Grid
         OnNav(Nav.Select);
     }
 
-    /// <summary>Shows what a service has for these words, in its simple screen or on its own page.</summary>
+    /// <summary>Shows what a service has for these words, in VibeCast's screen or on its own page.</summary>
     public async Task Search(WebApp app, string words)
     {
         await Task.WhenAny(Drawn(app), Task.Delay(15000));

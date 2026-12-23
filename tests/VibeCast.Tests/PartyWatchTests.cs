@@ -44,6 +44,45 @@ public sealed class PartyWatchTests
     }
 
     [Fact]
+    public void What_the_host_chooses_is_told_before_it_runs()
+    {
+        var now = new PartyPlay(One, false, 60_000, 1000);
+        var w = Watching("a", now);
+        w.Chose(Two.App, Two.Key, 5000);
+        Assert.Equal(default, w.Step(With(now), "a", Nowhere, 5100)); // The one before is gone, which is no leaving.
+        var next = new PartyPlay(Two, false, 0, 5200);
+        Assert.Equal(default, w.Step(With(next), "a", Nowhere, 5200)); // It opens already.
+        Assert.False(w.Aside);
+        for (var t = 6000; t < 9000; t += 500) Assert.NotEqual(PartyMove.Put, w.Step(With(next), "a", On(Two, t - 6000), t).Do); // Nor is it put on once more.
+        Assert.True(w.With);
+        Assert.Equal(PartyMove.Open, Watching("b", now).Step(With(next), "b", On(One, 64_000), 5200).Do);
+    }
+
+    [Fact]
+    public void Of_several_quick_choices_only_the_last_one_counts()
+    {
+        var now = new PartyPlay(One, false, 60_000, 1000);
+        var three = Two with { Id = "3", Key = "ccccccccccc", Title = "Three" };
+        var w = Watching("a", now);
+        w.Chose(Two.App, Two.Key, 5000);
+        w.Chose(three.App, three.Key, 5300);
+        Assert.NotEqual(PartyMove.Put, w.Step(With(new(Two, false, 0, 5200)), "a", Nowhere, 5400).Do);
+        Assert.Equal(default, w.Step(With(new(three, false, 0, 5500)), "a", Nowhere, 5500));
+        Assert.False(w.Aside);
+    }
+
+    [Fact]
+    public void A_choice_that_did_not_arrive_is_told_once_it_runs()
+    {
+        var now = new PartyPlay(One, false, 60_000, 1000);
+        var w = Watching("a", now);
+        w.Chose(Two.App, Two.Key, 5000);
+        var put = Enumerable.Range(0, 20).Select(i => 5500 + i * 500).Where(t => w.Step(With(now), "a", On(Two, t - 5500), t).Do == PartyMove.Put).ToList();
+        Assert.NotEmpty(put);
+        Assert.InRange(put[0], 9000, 12_000);
+    }
+
+    [Fact]
     public void Whoever_leaves_is_left_alone()
     {
         var now = new PartyPlay(One, false, 60_000, 1000);

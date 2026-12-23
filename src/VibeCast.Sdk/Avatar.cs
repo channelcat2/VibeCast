@@ -16,13 +16,15 @@ public enum AvatarAct
     Wait,
     /// <summary>Is not there, and sleeps.</summary>
     Away,
+    /// <summary>Stands in front of a shelf and looks for something. Since version 17.</summary>
+    Browse,
 }
 
 /// <summary>
 /// A character that stands for somebody: how it moves and what it feels. It is told what happens, and works out by itself how it looks at any
 /// moment. An <see cref="AvatarPainter"/> draws it, and an AvatarView shows it on a page. Used by one thread at a time; a painter locks it meanwhile. Since version 16.
 /// </summary>
-public sealed class Avatar
+public sealed partial class Avatar
 {
     /// <summary>Everybody there is to choose from: the id, and the name for people.</summary>
     public static IReadOnlyList<(string Id, string Name)> All => AvatarCast.All;
@@ -83,6 +85,16 @@ public sealed class Avatar
     /// <summary>It moves a lot right now, so it should be drawn often.</summary>
     public bool Moved => _now < _moodEnd + 0.4 || _now < _talkEnd || _now - _biteStart < 2 || Act == AvatarAct.Play;
 
+    /// <summary>It waves at whoever sits in front of the screen, so it should be turned to them.</summary>
+    internal bool Waves => _now < _moodEnd && _mood is (Mood.Wave or Mood.Wake or Mood.Hey);
+
+    /// <summary>The mouse came to it: it looks up at whoever has it, with a small hop. Not while it feels something.</summary>
+    public void Notice()
+    {
+        if (_now < _moodEnd) return;
+        (_mood, _moodStart, _moodEnd) = (Mood.Hey, _now, _now + 1.1);
+    }
+
     /// <summary>It says something for so long.</summary>
     public void Talk(int ms) => _talkEnd = _now + ms / 1000.0;
 
@@ -95,7 +107,7 @@ public sealed class Avatar
 
     // ---- How it looks now ----
 
-    private enum Mood { None, Love, Laugh, Good, Wow, Fire, Clap, Sad, Party, Wave }
+    private enum Mood { None, Love, Laugh, Good, Wow, Fire, Clap, Sad, Party, Wave, Yawn, Wake, Hey }
     internal enum Eye { Open, Happy, Heart, Star, Asleep, Tight }
 
     /// <summary>Everything about the face, for the graphics card.</summary>
@@ -144,8 +156,10 @@ public sealed class Avatar
         var gone = now - _clock;
         _clock = now;
         if (gone is < 0 or > 0.5) gone = 0.016; // It was not seen for a while.
+        _span = (float)gone;
         // In small steps, so that nothing depends on how often it is drawn.
         for (var left = gone; left > 0; left -= 0.012) Move((float)Math.Min(left, 0.012));
+        _gone = 0;
         Pose(body);
     }
     private double _clock;
@@ -154,6 +168,15 @@ public sealed class Avatar
     {
         _now += dt;
         var t = (float)_now + _phase;
+        // It dozes off with a yawn, and wakes with a stretch and a wave. One that is made asleep just sleeps.
+        var asleep = Act == AvatarAct.Away;
+        if (asleep != _slept)
+        {
+            if (asleep && _now > 1) (_mood, _moodStart, _moodEnd) = (Mood.Yawn, _now, _now + YawnFor);
+            else if (!asleep && _now - _sleptAt > 1) (_mood, _moodStart, _moodEnd) = (Mood.Wake, _now, _now + WakeFor);
+            else if (_mood is Mood.Yawn or Mood.Wake) _moodEnd = _now;
+            (_slept, _sleptAt) = (asleep, _now);
+        }
         var mood = _now < _moodEnd ? _mood : Mood.None;
         var since = (float)(_now - _moodStart);
         var talking = _now < _talkEnd;
@@ -163,10 +186,11 @@ public sealed class Avatar
         var awake = act == AvatarAct.Away ? 0f : 1f;
         _awake = To(_awake, awake, 3, dt);
         _hot *= MathF.Exp(-0.35f * dt);
+        Steps(dt);
 
         // Where it looks.
         var (yaw, pitch, roll, lean, tilt) = (0f, 0f, 0f, 0f, 0f);
-        var look = act is AvatarAct.Watch or AvatarAct.Play ? Screen : Vector2.Zero;
+        var look = act is AvatarAct.Watch or AvatarAct.Play or AvatarAct.Browse ? Screen : Vector2.Zero;
         if (_now > _glance)
         {
             // Now and then it looks at the others, or at whoever sits in front of the screen.
@@ -186,7 +210,7 @@ public sealed class Avatar
         var mouth = new Vector4(0.55f, 0, 1, 0);
         var (eyes, size, tears, blush, jaw) = ((Eye.Open, Eye.Open), 1f, 0f, 0.35f, 0f);
         var hop = 0f;
-        var (a, b) = (Lap(1), Lap(-1));
+        var (a, b) = _up > 0.5f ? (Side(1), Side(-1)) : (Lap(1), Lap(-1));
         var (earTo, thumb) = (0f, 0f);
         HasPad = act == AvatarAct.Play;
         HasCup = act == AvatarAct.Watch;
@@ -231,6 +255,9 @@ public sealed class Avatar
                 brows = new(0.25f, -0.1f, 0.6f, 0);
                 gaze += new Vector2(MathF.Sin(t * 0.8f) * 0.4f, 0.35f);
                 break;
+            case AvatarAct.Browse:
+                Browses(t, ref a, ref b, ref mouth, ref brows, ref roll);
+                break;
             case AvatarAct.Away:
                 pitch = 0.13f + MathF.Sin(t * 1.3f) * 0.035f;
                 roll = 0.24f;
@@ -259,6 +286,12 @@ public sealed class Avatar
                 hop = 0.045f * MathF.Abs(MathF.Sin(since * 10.5f));
                 if (act != AvatarAct.Play) { a = new() { At = V(0.36f, 0.42f, 0.42f), Fingers = V(-1, 0.05f, 0.2f), Palm = V(0, 0, -1) }; b = new() { At = V(-0.38f, 0.50f, 0.40f), Fingers = V(1, 0.05f, 0.2f), Palm = V(0, 0, -1) }; }
                 earTo = -0.4f;
+                break;
+            case Mood.Hey:
+                eyes = (Eye.Open, Eye.Open);
+                (size, mouth, brows, blush) = (1.12f, new(1, 0.25f, 1.05f, 0), new(0.7f, 0, 0.6f, 0), 0.6f);
+                (gaze, yaw, pitch, roll) = (Vector2.Zero, 0, -0.06f, 0.10f);
+                hop = since < 0.32f ? 0.10f * MathF.Sin(since / 0.32f * 3.14f) : 0; earTo = 0.6f;
                 break;
             case Mood.Good:
                 eyes = since is > 0.35f and < 1.5f ? (Eye.Open, Eye.Happy) : (Eye.Happy, Eye.Happy);
@@ -308,6 +341,31 @@ public sealed class Avatar
                 var swing = MathF.Sin(since * 11);
                 b = new() { At = V(-0.92f - 0.05f * swing, 1.24f, 0.42f), Fingers = V(-0.15f - 0.55f * swing, 1, 0.1f), Palm = V(0.1f, 0, 1) };
                 roll = -0.12f;
+                hop = since < 0.4f ? 0.12f * MathF.Sin(since / 0.4f * MathF.PI) : 0;
+                break;
+            case Mood.Yawn:
+                var gape = Ease(since / 0.5f) * Ease((1.45f - since) / 0.35f);
+                eyes = since < 0.25f ? (Eye.Open, Eye.Open) : (Eye.Asleep, Eye.Asleep);
+                (mouth, jaw, brows) = (new(0, 0.95f * gape, 0.75f, 1), gape, new(0.7f * gape, -0.2f, 0.6f, 0));
+                (pitch, tilt, roll) = (-0.22f * gape + 0.10f * (1 - gape), -0.10f * gape, 0.10f);
+                if (since < 1.4f) b = new() { At = MouthPlace + V(-0.16f, -0.10f, 0.22f), Fingers = V(0.6f, 0.75f, -0.1f), Palm = V(0.1f, 0.1f, -1) };
+                earTo = -0.5f * gape;
+                break;
+            case Mood.Wake when since < 0.95f:
+                // Both arms up, as far as they go.
+                eyes = since < 0.55f ? (Eye.Tight, Eye.Tight) : (Eye.Open, Eye.Open);
+                (size, mouth, jaw, pitch, tilt) = (1.1f, new(0.3f, 0.5f, 0.8f, 0.6f), 0.5f, -0.18f, -0.12f);
+                a = new() { At = V(0.86f, 1.52f, 0.20f), Fingers = V(0.3f, 1, 0), Palm = V(-0.3f, 0, 1) };
+                b = new() { At = V(-0.86f, 1.52f, 0.20f), Fingers = V(-0.3f, 1, 0), Palm = V(0.3f, 0, 1) };
+                (roll, earTo) = (0.05f * MathF.Sin(since * 16), 0.7f);
+                break;
+            case Mood.Wake:
+                eyes = (Eye.Happy, Eye.Happy);
+                (mouth, blush, jaw, yaw, pitch, gaze) = (new(1, 0.7f, 1.2f, 0), 0.8f, 0.5f, 0, 0, Vector2.Zero);
+                var hello = MathF.Sin(since * 12);
+                b = new() { At = V(-0.92f - 0.05f * hello, 1.24f, 0.42f), Fingers = V(-0.15f - 0.55f * hello, 1, 0.1f), Palm = V(0.1f, 0, 1) };
+                hop = since < 1.8f ? 0.14f * MathF.Abs(MathF.Sin((since - 0.95f) * 7.4f)) : 0;
+                (roll, earTo) = (-0.10f, 0.6f);
                 break;
         }
         if (talking)
@@ -317,7 +375,7 @@ public sealed class Avatar
         }
 
         // Both hands are at the controller, but for one that is needed elsewhere.
-        var free = mood is Mood.Good or Mood.Fire or Mood.Wave ? 1 : mood is Mood.Clap or Mood.Party ? 2 : 0;
+        var free = mood is Mood.Good or Mood.Fire or Mood.Wave ? 1 : mood is Mood.Clap or Mood.Party || mood == Mood.Wake && since < 0.95f ? 2 : mood is Mood.Wake or Mood.Yawn ? 1 : 0;
         Pads(dt, act == AvatarAct.Play ? free : 2, ref a, ref b);
 
         // Everything goes there softly.
@@ -328,7 +386,7 @@ public sealed class Avatar
         _brows = To(_brows, brows with { W = 0 }, 12, dt); _mouth = To(_mouth, mouth, 17, dt);
         _tears = To(_tears, tears, 5, dt); _blush = To(_blush, blush, 5, dt); _jaw = To(_jaw, jaw, 20, dt); _size = To(_size, size, 13, dt);
         _ear = To(_ear, earTo + 0.05f * MathF.Sin(t * 1.9f), 9, dt); _thumbDown = To(_thumbDown, thumb, 12, dt);
-        var quick = mood is Mood.Clap or Mood.Party or Mood.Wave or Mood.Fire ? 26f : _padUp > 0.5f ? 20 : 9;
+        var quick = mood is Mood.Clap or Mood.Party or Mood.Wave or Mood.Fire || mood == Mood.Wake && since > 0.95f ? 26f : _padUp > 0.5f ? 20 : 9;
         for (var i = 0; i < 2; i++)
         {
             var to = i == 0 ? a : b;
@@ -344,13 +402,15 @@ public sealed class Avatar
         _open = Math.Clamp(_open + (close ? -dt / 0.05f : dt / 0.09f), 0, 1);
         if (_open <= 0) _eyes = eyes;
     }
-    private double _blinkEnd;
+    private double _blinkEnd, _sleptAt;
+    private bool _slept;
+    private const double YawnFor = 1.9, WakeFor = 2.6;
 
     private Hand Cheek(int s) => new() { At = HeadPlace(V(s * 0.66f, -0.52f, 0.52f)), Fingers = V(-s * 0.15f, 1, 0.05f), Palm = V(-s * 0.7f, 0, -0.7f) };
     private Vector3 HeadPlace(Vector3 p) => Vector3.Transform(p, HeadNow());
     private Vector3 MouthPlace => HeadPlace(V(0, AvatarCast.Of(Id).Face.MouthY, 0.80f));
 
-    private Matrix4x4 ChestNow() => Matrix4x4.CreateRotationX(_tilt) * Matrix4x4.CreateRotationZ(-_lean) * Matrix4x4.CreateRotationY(_yaw * 0.25f) * Matrix4x4.CreateTranslation(0, _hop, 0);
+    private Matrix4x4 ChestNow() => Matrix4x4.CreateRotationX(_tilt) * Matrix4x4.CreateRotationZ(-_lean) * Matrix4x4.CreateRotationY(_yaw * 0.25f) * Matrix4x4.CreateTranslation(0, _hop + Bob, 0);
     private Matrix4x4 HeadNow()
     {
         var breath = MathF.Sin(((float)_now + _phase) * (_awake > 0.5f ? 1.9f : 1.3f)) * 0.008f;
@@ -432,7 +492,7 @@ public sealed class Avatar
         var t = (float)_now + _phase;
         var breath = MathF.Sin(t * (_awake > 0.5f ? 1.9f : 1.3f));
         var chest = Matrix4x4.CreateScale(1 + breath * 0.012f, 1 + breath * 0.008f, 1 + breath * 0.018f) * ChestNow();
-        var hips = Matrix4x4.CreateTranslation(0, _hop * 0.8f, 0);
+        var hips = Matrix4x4.CreateTranslation(0, _hop * 0.8f + Bob, 0);
         var head = HeadNow();
         var b = Bones;
         (b[Bone.Hips], b[Bone.Chest], b[Bone.Head]) = (hips, chest, head);
@@ -447,7 +507,7 @@ public sealed class Avatar
         {
             var s = i == 0 ? 1 : -1;
             var swing = MathF.Sin(t * 1.3f + i * 1.4f) * 0.05f * _awake + _hop * 1.8f;
-            b[Bone.LegA + i] = About(AvatarCast.Leg with { X = s * AvatarCast.Leg.X }, Matrix4x4.CreateRotationX(-swing) * Matrix4x4.CreateRotationY(s * (0.10f + 0.04f * MathF.Sin(t * 0.9f + i)))) * hips;
+            b[Bone.LegA + i] = About(AvatarCast.Leg with { X = s * AvatarCast.Leg.X }, Leg(i, s, swing, t)) * hips;
             Arm(i, s, chest);
         }
 

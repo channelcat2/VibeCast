@@ -83,43 +83,56 @@ If two people went on from the same place at the same time, both are kept: the o
 
 ## Watch together
 
-Choose **Party** at the top of the home page or of Plex, or press F3 or the View button of a controller. Without a party, that opens its page, where you choose somebody to invite them or to write to them.
+Choose **Party** at the top of the home page or of Plex, or press F3 or the View button of a controller. Without a party, it shows the people on your server: choose a face to invite them, and the party starts.
 
 ### The party panel
 
 ![The party panel beside a film, with everybody in sync](pictures/party-panel.webp)
 
-In a party, the same button opens a panel at the right of the screen, over films, apps and games. Nothing is paused by it. It shows:
+The button opens a panel at the right of the screen, over films, apps and games. Nothing is paused by it. It shows, from the top:
 
-- **What is on**, and how far it is.
-- **Quick actions**, such as pausing for everybody, the next video, reactions, messages, inviting, adding what you see to the queue, and leaving. The host also gets **Sync all** when somebody is out of sync. **Full view** opens the page of the party.
-- **Everybody in the party**, with how it goes for them: **Loading**, **Ready** while it is paused, **In sync**, how many seconds they are behind or ahead, **Browsing**, **Picture-in-picture**, or **Can't open it**. Choose somebody for more.
+- **Everybody in the party** as their character, with how it goes for them: **Loading**, **Ready** while it is paused, **In sync**, how many seconds they are behind or ahead, **Browsing**, **Picture-in-picture**, or **Can't open it**. Choose somebody for more, or the free seat to invite others.
+- **Reactions**: one press sends an emoji, and the panel stays open.
+- **What is on**, and how far it is. Whoever may pause does it with a press on it, for everybody. If you are elsewhere, **Watch with the party** or **Join game** leads there.
+- **A few buttons**, only those that make sense right now: the next video, adding what you see to the queue, messages, more, and leaving. **Sync all** is there for the host when somebody is out of sync. **Full view**, under **More**, opens the page of the party.
 - **Up next**, the whole queue with who added what. Choose something for more.
 
-Press the button again to close it, or to return to what the party watches when you are somewhere else. In a game, press F3, or press both sticks in and then View. On a remote without a button for it, hold Back and then press Menu, or choose **Party** in the menu. When you move the mouse or press a button, the people of the party also show at the right edge for a moment, and a click on them opens the panel.
+Press the button again to close it, or to return to what the party watches when you are somewhere else. In a game, press F3, or press both sticks in and then View. On a remote without a button for it, hold Back and then press Menu, or choose **Party** in the menu, which is in the menu of every film, app and game. When a party starts, a short hint shows the button. When you move the mouse or press a button, the people of the party also show at the right edge for a moment, and a click on them opens the panel.
 
 When something else comes on, a card at the top says so to everybody, the host included, and shows for whom it still loads. The others see already while the host is opening it.
+
+Notifications of the party can be used too. Click one, or press the button of the party while it is up, to do what it offers, such as **Join**, **Reply**, **Watch** or **Start game**. With only a remote, open the menu: it is there for a moment as well. Until then, a notification takes nothing from what you are doing.
 
 How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 
 ### Host and queue
 
-- **The host** is whoever started the party, and wears the crown. What they play opens for everybody, in any app, and stays at the same place. When they pause, move or skip, so do all. They sort the queue, can take somebody out or make somebody else the host, and may let others pause too, with **Everyone can pause** under **More**.
+- **The host** is whoever started the party, and wears the crown. What they choose opens for everybody at the same time, in any app, and stays at the same place. Of several quick choices, the last one counts. When they pause, move or skip, so do all. They sort the queue, can take somebody out or make somebody else the host, and may let others pause too, with **Everyone can pause** under **More**.
 - **Starting one**: invite somebody, or play a film or video and choose **Party** and **Watch together** in the menu. In Plex, a title also offers **Watch together** before it plays.
 - **The queue**: everybody can add to it. In an app, highlight a video or play it, open the menu, and choose **Party** and then **Add to queue**. When one ends, the next one starts for all.
 - **Looking around**: go to the home page, another app or another video, and what the party watches goes on in a small picture in the corner. It is silent while you play something yourself.
 - **Return to party**: click the small picture, press F3 or the View button of a controller twice, or press Back on the home page. **Return to party** is also the first line of the menu. **Picture-in-picture** under **Party** takes the picture away.
+- **Follow host**: choose it in the party panel to see what the host selects while they browse, before anything plays. Retro games, from version 1.63, goes to the same game in your own list or game room, and for other apps you see the title and its picture. Press Back, or go anywhere yourself, to stop. It continues after a film or game ends.
+- **Lock to host**: with this switch in the party panel, the host makes everybody follow. The others can't browse on their own until it is off again, but they can still open the party panel, send messages and leave the party. It turns off when somebody else becomes the host.
 - **Leaving**: **Leave party** is on its page and in the menu. The host can also choose **End for everyone**.
 
 A button of a Bluetooth remote can lead to the party too: under **Settings > Devices > Remotes**, give it **The party**.
 
 ### Reactions
 
-The characters of everybody in the party sit small in the lower left corner and watch the film with you, with popcorn. They are low enough for the black bar below a wide film, and beside its subtitles. An emoji that somebody sends flies out of their character, who feels it too: it laughs, cries, claps or falls in love. What somebody writes to the party stands above them while they talk. They fidget while it loads for somebody, sleep when somebody is offline, and go away while the buttons of the film are there. Films play as smoothly as without them. **Show people on screen**, under **Party** and **More**, lets them come only when something happens, or turns them off for you.
+The characters of everybody in the party sit small in the lower left corner and watch the film with you, with popcorn. They are low enough for the black bar below a wide film, and beside its subtitles. An emoji that somebody sends flies out of their character, who feels it too: it laughs, cries, claps or falls in love. What somebody writes to the party stands above them while they talk. They fidget while it loads for somebody, and go away while the buttons of the film are there, unless you use the mouse. Whoever joins jumps up and waves, and whoever leaves waves before they go. When somebody loses the connection for more than a few seconds, their character yawns and dozes off, and their place in the party is kept for two minutes. It wakes with a stretch and a wave when they are back. Films play as smoothly as without them. **Show people on screen**, under **Party** and **More**, lets them come only when something happens, or turns them off for you.
 
 ![Four characters watch a film, and one of them laughs](pictures/party-film.webp)
 
-To send an emoji, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. Then each direction is an emoji, OK shows four more, and Back closes them. Nothing is paused by it, and a game doesn't get those buttons. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu.
+To react, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. With the mouse, click the emoji at the right edge. A small card opens at your own character, with the emoji you sent last already chosen:
+
+- **An emoji**: move to one and press OK. The card stays for a moment, so you can send more. On a keyboard, 1 to 8 send them.
+- **A ready message**, such as **Pause please** or **Be right back**: move down and press OK.
+- **A message of your own**: start typing on a keyboard, or choose **Write a message** for the keyboard on the screen. The microphone button of a remote writes what you say.
+
+The last three messages of the party stand above the card. It closes with Back, and by itself when you don't use it. Nothing is paused by it, and a game doesn't get the buttons you press there. If something can't be sent, VibeCast says so. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu.
+
+**Click a character** to open the party panel with what you can do with that person, such as sending a message or making them the host. That also works beside a shared game. While you use the mouse over a film, the characters move up above its buttons.
 
 ### What to know
 

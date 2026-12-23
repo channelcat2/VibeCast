@@ -50,6 +50,30 @@ internal static class Dev
     public static Size? Size => Environment.GetEnvironmentVariable("VIBECAST_WINDOW")?.Split('x') is [var w, var h]
         ? new Size(double.Parse(w), double.Parse(h)) : null;
 
+    /// <summary>The steps of the script. The step "feed" goes on with the lines that are written into steps.txt in the data folder, until the step "quit".</summary>
+    private static async IAsyncEnumerable<string> Steps(string script)
+    {
+        const StringSplitOptions all = StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries;
+        foreach (var step in script.Split(';', all))
+        {
+            if (step != "feed") { yield return step; continue; }
+            var file = Path.Combine(Settings.Folder, "steps.txt");
+            File.WriteAllText(file, "");
+            Mark("feed");
+            for (var done = 0; ; await Task.Delay(30))
+            {
+                string[] lines;
+                try { lines = File.ReadAllLines(file); }
+                catch (IOException) { continue; }
+                for (; done < lines.Length; done++) foreach (var next in lines[done].Split(';', all)) { yield return next; Mark("did " + next); }
+            }
+        }
+    }
+
+    /// <summary>Notes what happened and when, in milliseconds that another VibeCast on this PC counts too.</summary>
+    [Conditional("DEBUG")]
+    public static void Mark(string what) { if (Environment.GetEnvironmentVariable("VIBECAST_SCRIPT") is not null) lock (Noting) Out($"@{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()} {what}"); }
+
     public static async void Run(MainWindow w)
     {
         // Loaded comes just before Windows shows the window, and it can only be moved after that.
@@ -63,7 +87,7 @@ internal static class Dev
         Out($"window shown after {(DateTime.Now - started).TotalMilliseconds:0} ms");
         try
         {
-            foreach (var step in script.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            await foreach (var step in Steps(script))
             {
                 var (name, arg) = step.Split(':', 2) is [var a, var b] ? (a, b) : (step, "");
                 switch (name)
@@ -171,7 +195,8 @@ internal static class Dev
                         var over = w.PointAt(spot[0] * w.ViewSize.Width, spot[1] * w.ViewSize.Height);
                         var dpiHere = VisualTreeHelper.GetDpi(w).DpiScaleX;
                         var small = w.Together.Corner.Frame;
-                        var root = (UIElement)(w.Escape.Window.IsVisible ? w.Escape.Window.Content : small.IsVisible && new Rect(small.Left, small.Top, small.Width, small.Height).Contains(over) ? small.Content : w.Playback.Overlays.FirstOrDefault(o => new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? w.Content);
+                        var mine = new Window[] { w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Note.Window, w.Together.Panel.Window };
+                        var root = (UIElement)(mine.FirstOrDefault(o => o.IsVisible && !w.Escape.Window.IsVisible && new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? (w.Escape.Window.IsVisible ? w.Escape.Window.Content : small.IsVisible && new Rect(small.Left, small.Top, small.Width, small.Height).Contains(over) ? small.Content : w.Playback.Overlays.FirstOrDefault(o => new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? w.Content));
                         var on = root.InputHitTest(root.PointFromScreen(new Point(over.X * dpiHere, over.Y * dpiHere)));
                         Out($"capture {arg} -> {on?.GetType().Name} {on?.CaptureMouse()}");
                         break;
@@ -185,7 +210,7 @@ internal static class Dev
                         // Waits for the page to reach a state, for at most 20 seconds.
                         var since = Stopwatch.StartNew();
                         while (await w.Web.Evaluate($"!!({arg})") != "true" && since.ElapsedMilliseconds < 20000) await Task.Delay(100);
-                        Out($"until {arg}: {since.ElapsedMilliseconds} ms");
+                        Mark($"until {arg}: {since.ElapsedMilliseconds} ms");
                         break;
                     case "webpost":
                         // A key message to the browser's own window: the path a real key takes, without needing the focus.
@@ -310,10 +335,12 @@ internal static class Dev
                         Out($"party {arg}: {await w.Link.Ask(c => c.Party(new VibeCast.Core.PartyAsk(does, id))) ?? "done"}");
                         break;
                     }
+                    case "follow": w.Together.Follow(arg != "off"); await Task.Delay(300); break;
+                    case "lock": w.Together.Lock(arg != "off"); await Task.Delay(300); break; // As the host.
                     case "words": w.Together.Talk.OnText(arg); break; // Into the messages, when they are open.
                     case "clip": // clip:aqz-KE-bpKQ opens that video of YouTube.
                         w.SwitchTo(WebApp.All.First(a => a.Id == "youtube"), new VibeCast.Core.WebPlace("youtube", arg, arg, "", null, 0, 0, 0)); await Task.Delay(300); break;
-                    case "wheel": w.React(); break;
+                    case "react": w.React(); break;
                     case "go": w.Together.Go(); await Task.Delay(300); break; // To what the party has on.
                     case "quick": w.Together.Press(); await Task.Delay(300); break; // The button of the party.
                     case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue.
@@ -324,7 +351,7 @@ internal static class Dev
                     {
                         var who = arg.Split(',');
                         var (joins, hello) = (await w.Link.Find(default)).First();
-                        await w.Link.Join(joins, File.ReadAllText(who[0]).Trim(), hello.Title, default);
+                        await w.Link.Join(joins, File.ReadAllText(who[0]).Trim() is { Length: > 0 } sign ? sign : null, hello.Title, default);
                         w.Link.Take(await joins.Add(new(who[1], who[2], int.Parse(who[3]))));
                         break;
                     }
@@ -570,8 +597,9 @@ internal static class Dev
         var dip = w.PointAt(double.Parse(a[1]) * w.ViewSize.Width, double.Parse(a[2]) * w.ViewSize.Height);
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         var p = new Pixel { X = (int)(dip.X * dpi), Y = (int)(dip.Y * dpi) };
-        var h = w.Playback.Overlays.Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(new Window[] { w.Together.Corner.Frame, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Append(w).Select(o => new WindowInteropHelper(o).Handle)
+        var h = w.Playback.Overlays.Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(new Window[] { w.Together.Quick.Window, w.Together.Talk.Window, w.Together.Corner.Frame, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Note.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Select(o => new WindowInteropHelper(o).Handle).Append(new WindowInteropHelper(w).Handle)
             .First(o => GetWindowRect(o, out var r) && p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B);
+        if (w.Together.Touch.Has(p.X, p.Y) && w.Playback.Overlays.Append(w).Any(o => new WindowInteropHelper(o).Handle == h)) h = w.Together.Touch.Handle; // The film has nothing over them.
         // Skips disabled and transparent children, as Windows does when it routes real clicks.
         for (var c = p; ; c = p)
         {
@@ -623,7 +651,7 @@ internal static class Dev
 
     private static void Shot(MainWindow w, string file)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Wheel.Window, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())
@@ -634,7 +662,7 @@ internal static class Dev
                 dc.DrawImage(Capture(win), new Rect(win.Left - w.Left, win.Top - w.Top, win.ActualWidth, win.ActualHeight));
                 // Not one of WPF's either, and right above the main window.
                 if (win == w && w.Together.Faces.Stage?.Photo() is { } p)
-                    dc.DrawImage(BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Pbgra32, null, p.Bytes, p.Width * 4), new Rect(0, w.ActualHeight - p.Height / dpi, p.Width / dpi, p.Height / dpi));
+                    dc.DrawImage(BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Pbgra32, null, p.Bytes, p.Width * 4), new Rect(0, w.ActualHeight - p.Height / dpi - (w.Together.Faces.Stage.Above ? PartyStage.Room * w.UiScale : 0), p.Width / dpi, p.Height / dpi));
             }
         var bmp = new RenderTargetBitmap((int)(w.ActualWidth * dpi), (int)(w.ActualHeight * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
         bmp.Render(dv);

@@ -5,7 +5,7 @@ using System.IO;
 namespace VibeCast;
 
 /// <summary>
-/// Notes in web.log how long a streaming app took to open, and what went wrong in its TV layout. Never what was looked at: no titles,
+/// Notes in web.log how long a streaming app took to open, and what went wrong in VibeCast's screen over it. Never what was looked at: no titles,
 /// searches or addresses of pages.
 /// </summary>
 internal static class WebLog

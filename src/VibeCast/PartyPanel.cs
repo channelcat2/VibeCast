@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using VibeCast.Core;
@@ -9,34 +10,46 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// The party at the right of the screen, over whatever is on: what plays, how it goes for everybody, what to do, and the queue. Nothing is paused by it.
+/// The party at the right of the screen, over whatever is on: everybody in it, reactions, what plays, the few things to do, and the queue.
+/// Without a party it is where one starts. Nothing is paused by it.
 /// </summary>
 public sealed class PartyPanel
 {
-    private const double Wide = 640, Side = 28, Inner = Wide - 2 * Side, Across = 4, TilesAcross = 5;
-    private const int MostQueued = 30, AfterMs = 250;
+    private const double Edge = 20, Wide = 640, Side = 26, Inner = Wide - Edge - 2 * Side, Across = 4, Tiles = 5, SeatWide = (Inner - 16) / Across, MenuWide = 430;
+    private const int MostQueued = 30, AfterMs = 250, MostAsked = 3;
 
     private sealed record Spot(Border Ring, string Id, Action Do);
 
     private readonly MainWindow _window;
     private readonly Together _together;
     private readonly OverlayWindow _overlay;
-    private readonly TextBlock _about = Ui.Label("", 20, Ui.Dim, maxWidth: Inner), _hint = Ui.Label("", 18, Ui.Dim), _peopleTitle = Heading(), _nextTitle = Heading(), _sum = Ui.Label("", 20, Ui.Dim, maxWidth: Inner);
-    private readonly StackPanel _now = new(), _do = new(), _people = new(), _next = new();
-    private readonly StackPanel _all;
-    private readonly Border _view;
-    private readonly TranslateTransform _slide = new();
+    private readonly TextBlock _title = Ui.Label("Party", 36, bold: true), _about = Ui.Label("", 20, Ui.Dim, maxWidth: Inner), _hint = Ui.Label("", 18, Ui.Dim), _nextTitle = Ui.Label("", 22, bold: true).Margin(4, 20, 0, 8);
+    private readonly StackPanel _people = new(), _react = new(), _now = new(), _do = new(), _next = new();
+    private readonly Border _stage;
+    private readonly Canvas _air = new() { IsHitTestVisible = false };
+    private readonly Halo _halo = new();
+    private readonly StackPanel _lines;
+    private readonly Grid _all;
+    private readonly Border _view, _shut, _box;
+    private readonly TranslateTransform _slide = new(), _come = new();
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly Dictionary<Panel, (string Is, List<List<Spot>> Rows)> _built = [];
     private readonly Dictionary<string, Grid> _thumbs = [];
+    private readonly Dictionary<string, FrameworkElement> _seats = [];
+    private HashSet<string>? _sat;
+    /// <summary>Those who just left. They wave, and their seat goes after them.</summary>
+    private readonly Dictionary<string, (Person Who, int Place)> _byes = [];
+    private readonly Dictionary<string, (Person Who, int Place)> _were = [];
     private CancellationTokenSource _gone = new();
     private List<List<Spot>> _rows = [];
     private (int Row, int At) _at;
     private Rectangle? _played;
     private TextBlock? _time;
     private double _moved;
+    private Point? _mouse;
+    private bool _menu;
     private long _closed = -AfterMs;
-    private bool _takes;
+    private bool _takes, _had;
 
     public bool IsOpen { get; private set; }
     /// <summary>Buttons are meant for this, or were a moment ago, so a game leaves them alone. Asked from its own thread.</summary>
@@ -45,28 +58,34 @@ public sealed class PartyPanel
     internal double Width => IsOpen ? Wide : 0;
     internal Window Window => _overlay;
 
-    private static TextBlock Heading() => Ui.Label("", 22, bold: true).Margin(2, 24, 0, 8);
-
     internal PartyPanel(MainWindow window, Together together)
     {
         (_window, _together) = (window, together);
-        _all = Ui.Stack(_now, _sum.Margin(4, 12, 0, 0), _do.Margin(0, 16, 0, 0), _peopleTitle, _people, _nextTitle, _next);
-        _all.RenderTransform = _slide;
-        _all.VerticalAlignment = VerticalAlignment.Top;
-        var head = Ui.Stack(Ui.Label("Party", 36, bold: true), _about);
-        head.Margin = new Thickness(4, 0, 0, 18);
+        var light = new RadialGradientBrush(Color.FromRgb(0x3A, 0x33, 0x4E), Color.FromRgb(0x1B, 0x1E, 0x24)) { Center = new Point(0.5, 0.35), GradientOrigin = new Point(0.5, 0.35), RadiusX = 0.75, RadiusY = 0.9 };
+        light.Freeze();
+        _stage = new Border { Background = light, CornerRadius = new CornerRadius(24), Padding = new Thickness(8, 10, 8, 4), Child = _people };
+        _lines = Ui.Stack(_stage, _react.Margin(0, 10, 0, 0), _now.Margin(0, 10, 0, 0), _do.Margin(0, 10, 0, 0), _nextTitle, _next);
+        _all = new Grid { Width = Inner, RenderTransform = _slide, VerticalAlignment = VerticalAlignment.Top, Children = { _lines, _halo, _air } };
+        var cross = MenuIcons.Draw("M6 6L18 18M18 6L6 18", 24, Ui.Dim);
+        _shut = new Border { Child = cross, Background = Brushes.Transparent, Padding = new Thickness(10), CornerRadius = new CornerRadius(22), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
+        _shut.MouseEnter += (_, _) => _shut.Background = Ui.PanelHigh;
+        _shut.MouseLeave += (_, _) => _shut.Background = Brushes.Transparent;
+        _shut.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); };
+        var head = new Grid { Margin = new Thickness(4, 0, 0, 16), Children = { Ui.Stack(_title, _about), _shut } };
         DockPanel.SetDock(head, Dock.Top);
-        _hint.Margin = new Thickness(4, 14, 0, 0);
+        _hint.Margin = new Thickness(4, 12, 0, 0);
         DockPanel.SetDock(_hint, Dock.Bottom);
         var body = new Canvas { ClipToBounds = true, Children = { _all }, Background = Brushes.Transparent };
-        _all.Width = Inner;
         _view = new Border { Child = body };
-        _overlay = new OverlayWindow(window, new Border
+        _box = new Border
         {
-            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(Side, 34, Side, 24), Child = new DockPanel { Children = { head, _hint, _view } },
-        });
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(34), Padding = new Thickness(Side - 2, 24, Side - 2, 18), Margin = new Thickness(0, Edge, Edge, Edge),
+            RenderTransform = _come, Child = new DockPanel { Children = { head, _hint, _view } },
+        };
+        _overlay = new OverlayWindow(window, _box);
         _view.SizeChanged += (_, _) => Follow();
-        _all.SizeChanged += (_, _) => Follow();
+        _all.SizeChanged += (_, _) => { Fit(true); Follow(); };
         body.MouseWheel += (_, e) => { e.Handled = true; Scroll(_moved - e.Delta); };
         _tick.Tick += (_, _) => Tick();
         InHand.Changed += () => { if (IsOpen) Hint(); };
@@ -81,26 +100,87 @@ public sealed class PartyPanel
         Volatile.Write(ref _takes, true);
         Keyboard.Focus(_window); // Not a browser under it.
         _gone = new();
-        (_at, _moved, _rows) = ((0, 0), 0, []);
+        (_deaf, _down) = (Environment.TickCount64 + DeafMs, null);
+        (_at, _moved, _rows, _sat, _had) = ((0, 0), 0, [], null, _together.Party is not null);
         _slide.BeginAnimation(TranslateTransform.YProperty, null);
         _slide.Y = 0;
+        _mouse = null;
+        _halo.Hide();
         Hint();
         Fill();
         First();
+        (_view.Height, _high) = (400, 0);
+        _view.BeginAnimation(FrameworkElement.HeightProperty, null);
         Reposition();
+        _box.UpdateLayout();
+        Fit(false);
+        Arrive();
         _together.Note.Reposition(); // One that is still up makes room.
         _tick.Start();
     }
 
-    /// <summary>The way back to the party if one is away, and otherwise the first thing to do.</summary>
+    private const int DeafMs = 500;
+    /// <summary>Until then a press is still the one that opened this, or its echo, and is meant for nothing in here.</summary>
+    private long _deaf;
+    /// <summary>What the button of the mouse went down on. It may have been pressed before this opened.</summary>
+    private string? _down;
+    private bool Heeds()
+    {
+        if (Environment.TickCount64 >= _deaf) return true;
+        _window.PartyLog("a press came too soon after the popup opened, and did nothing");
+        return false;
+    }
+
+    private double _high;
+    /// <summary>It is as high as what is in it, up to the whole screen.</summary>
+    private void Fit(bool glide)
+    {
+        if (!IsOpen || !_box.IsArrangeValid || _box.ActualHeight <= 0) return;
+        var most = _window.Frame.Height / _window.UiScale - 2 * Edge - (_box.ActualHeight - _view.ActualHeight);
+        var to = Math.Min(_all.ActualHeight, most);
+        if (Math.Abs(to - _high) < 0.5) return;
+        var first = _high == 0;
+        _high = to;
+        if (glide && !first) { Ui.Animate(_view, FrameworkElement.HeightProperty, to, 240); return; }
+        _view.BeginAnimation(FrameworkElement.HeightProperty, null);
+        _view.Height = to;
+    }
+
+    /// <summary>It comes in from the side, and its parts one just after the other.</summary>
+    private void Arrive()
+    {
+        Ui.Animate(_come, TranslateTransform.XProperty, 0, 320, 90);
+        var n = 0;
+        foreach (UIElement part in _lines.Children)
+        {
+            if (part.Visibility != Visibility.Visible) continue;
+            var move = new TranslateTransform();
+            part.RenderTransform = move;
+            Ui.Move(move, TranslateTransform.YProperty, 0, 340, 40 + n++ * 40, 26);
+        }
+    }
+
+    /// <summary>The way to what the others watch if one is elsewhere, and otherwise what most would want first.</summary>
     private void First()
     {
-        var row = _together.MayGo ? 0 : _rows.FindIndex(r => r.Count > 0 && r[0].Id.StartsWith("do/"));
-        _at = (Math.Max(0, row), 0);
+        var row = _rows.FindIndex(r => r[0].Id.StartsWith("big/"));
+        if (row < 0) row = _rows.FindIndex(r => r[0].Id == "now");
+        var at = 0;
+        if (_together.Unread > 0 && _rows.FindIndex(r => r.Any(s => s.Id == "do/Messages")) is >= 0 and var news && (row < 0 || _rows[row][0].Id == "now")) (row, at) = (news, _rows[news].FindIndex(s => s.Id == "do/Messages"));
+        // Alone, somebody to invite. Never oneself, for one press too many would open one's profiles.
+        foreach (var other in new[] { "ask/", "do/Messages", "invite", "emoji/", "do/", "who/" })
+            if (row < 0 && (row = _rows.FindIndex(r => r.Any(s => s.Id.StartsWith(other)))) >= 0) at = _rows[row].FindIndex(s => s.Id.StartsWith(other));
+        _at = (Math.Max(0, row), at);
         Paint();
     }
 
-    private void Hint() => _hint.Text = InHand.Say("Press Back to close this.");
+    private void Hint()
+    {
+        var mouse = InHand.With == Hand.Mouse;
+        _shut.Visibility = mouse ? Visibility.Visible : Visibility.Hidden;
+        _hint.Visibility = mouse ? Visibility.Collapsed : Visibility.Visible;
+        _hint.Text = InHand.Say("Press Back to close this.");
+    }
 
     // ---- What it shows ----
 
@@ -108,26 +188,54 @@ public sealed class PartyPanel
     internal void Fill()
     {
         if (!IsOpen) return;
-        if (_together.Party is not { } party) { Close(); return; }
+        var party = _together.Party;
+        if (!_together.There || _had && party is null) { Close(); return; }
+        _had |= party is not null;
         var focused = Focused?.Id;
-        _about.Text = _together.IsHost ? party.Open ? "You're the host. Everyone can pause." : "You're the host. You control what plays." : $"{_together.Name(party.Host)} is the host and controls what plays.";
-        _sum.Text = _together.Summary();
-        _sum.Visibility = _sum.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _title.Text = party is { Members.Count: > 1 } ? $"Party of {party.Members.Count}" : "Party";
+        _about.Text = _together.Mood();
 
-        var may = _together.MayGo;
-        Part(_now, $"{party.Now?.Item.Id} {party.Now?.Paused} {may} {_together.IsHost}", () => Now(party));
-        var tiles = _together.Tiles().ToList();
-        Part(_do, string.Join('|', tiles.Select(t => $"{t.Label} {t.Icon} {t.First} {t.Count}")), () => Lines(tiles, (int)TilesAcross, Tile, _do));
-        var crowd = _together.Crowd();
-        _peopleTitle.Text = crowd.Count == 1 ? "In the party: only you" : $"In the party: {crowd.Count}";
-        Part(_people, $"{party.Host}#{string.Join('|', crowd.Select(p => $"{p} {_together.StateOf(p.Id)} {_together.SayOf(p.Id)}"))}", () => Lines(crowd, (int)Across, p => Member(p, party), _people));
-        _nextTitle.Text = party.Queue.Count == 0 ? "Up next" : $"Up next: {party.Queue.Count}";
-        Part(_next, string.Join('|', party.Queue.Select(i => $"{i.Id} {_together.Name(i.By)}")), () => Queue(party));
+        var (crowd, invited, asked) = _together.Seats(MostAsked);
+        foreach (var id in _byes.Keys.Where(id => crowd.Any(p => p.Id == id) || party is null).ToList()) _byes.Remove(id);
+        foreach (var (id, was) in _were) if (party is not null && _sat?.Contains(id) == true && crowd.All(p => p.Id != id) && _byes.TryAdd(id, was)) Bye(id);
+        invited.RemoveAll(p => _byes.ContainsKey(p.Id));
+        asked.RemoveAll(p => _byes.ContainsKey(p.Id));
+        _were.Clear();
+        for (var i = 0; i < crowd.Count; i++) _were[crowd[i].Id] = (crowd[i], i);
+        var there = crowd.Select(p => p.Id).ToHashSet();
+        foreach (var bye in _byes.Values.OrderBy(b => b.Place)) crowd.Insert(Math.Min(bye.Place, crowd.Count), bye.Who);
+        var more = _together.MayInvite;
+        var full = (crowd.Count + invited.Count + asked.Count) % (int)Across == 0;
+        Part(_people, $"{party?.Host}#{more}#{string.Join('|', _byes.Keys)}#{string.Join('|', crowd.Select(p => $"{p} {_together.StateOf(p.Id)} {_together.SayOf(p.Id)}"))}#{string.Join('|', invited)}#{string.Join('|', asked)}", () =>
+        {
+            _seats.Clear();
+            var seats = crowd.Select(p => Member(p, party)).Concat(invited.Select(p => Asked(p, true))).Concat(asked.Select(p => Asked(p, false))).ToList();
+            if (more && seats.Count % (int)Across != 0) seats.Add(Empty()); // Otherwise there is a button for it, and no line for one seat.
+            var rows = Lines(seats, (int)Across, _people);
+            // Whoever comes while it is open hops in.
+            if (_sat is { } sat) foreach (var id in there.Except(sat)) { Hop(_seats[id], 0.4, 460); Wave(id); }
+            _sat = there;
+            return rows;
+        });
+        Part(_react, $"{_together.CanReact}", () => _together.CanReact ? Emojis() : []);
+        Part(_now, $"{party?.Now?.Item.Id} {party?.Now?.Paused} {party is null} {_together.IsHost} {_together.MayPause && !_together.MayGo}", () => party is null ? [] : Now(party));
+        var tiles = _together.Tiles(more && full).ToList();
+        Part(_do, string.Join('|', tiles.Select(t => $"{t.Label} {t.Detail} {t.Icon} {t.First} {t.Count}")), () =>
+        {
+            var rows = tiles.Where(t => t.First).Select(t => { var s = Big(t); _do.Children.Add(s.Ring); return new List<Spot> { s }; }).ToList();
+            rows.AddRange(Lines([.. tiles.Where(t => !t.First).Select(Tile)], (int)Tiles, _do));
+            return rows;
+        });
+        _nextTitle.Visibility = party is null ? Visibility.Collapsed : Visibility.Visible;
+        _nextTitle.Text = party is not { Queue.Count: > 0 } ? "Up next" : $"Up next: {party.Queue.Count}";
+        Part(_next, party is null ? "" : "#" + string.Join('|', party.Queue.Select(i => $"{i.Id} {_together.Name(i.By)}")), () => party is null ? [] : Queue(party));
 
-        _rows = [.. new Panel[] { _now, _do, _people, _next }.SelectMany(p => _built[p].Rows).Where(r => r.Count > 0)];
-        // The tiles do something else now, but the one at the same place is still about the same.
-        var row = _rows.FindIndex(r => r.Any(s => s.Id == focused));
-        if (row >= 0) _at = (row, _rows[row].FindIndex(s => s.Id == focused));
+        _rows = [.. new Panel[] { _people, _react, _now, _do, _next }.SelectMany(p => _built[p].Rows).Where(r => r.Count > 0)];
+        // What had the focus keeps it, wherever it is now. Whoever was invited is still the same person.
+        static string Same(string? id) => id is null ? "" : id.StartsWith("ask/") ? "who/" + id[4..] : id;
+        var row = _rows.FindIndex(r => r.Any(s => Same(s.Id) == Same(focused)));
+        if (row >= 0) _at = (row, _rows[row].FindIndex(s => Same(s.Id) == Same(focused)));
+        else if (focused is not null) { First(); _deaf = Environment.TickCount64 + DeafMs; } // What it was on is gone, and whoever was about to press it meant nothing else.
         _at.Row = Math.Clamp(_at.Row, 0, Math.Max(0, _rows.Count - 1));
         if (_rows.Count > 0) _at.At = Math.Clamp(_at.At, 0, _rows[_at.Row].Count - 1);
         Paint();
@@ -145,24 +253,154 @@ public sealed class PartyPanel
     {
         var ring = new Border { Child = what, Padding = new Thickness(pad), BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(round), Cursor = Cursors.Hand, Tag = rest ?? Brushes.Transparent };
         var spot = new Spot(ring, id, act);
-        ring.MouseEnter += (_, _) => { if (!Pointer.Hidden) To(spot, false); };
-        ring.MouseLeftButtonUp += (_, e) => { e.Handled = true; To(spot, false); Sounds.Play(Cue.Select); act(); };
+        ring.MouseMove += (_, e) =>
+        {
+            // Something that comes up under a mouse that nobody moves is not pointed at.
+            var at = e.GetPosition(_overlay);
+            var moved = _mouse is { } was && was != at;
+            _mouse = at;
+            if (moved && !Pointer.Hidden && Focused != spot) To(spot, false);
+        };
+        ring.MouseLeftButtonDown += (_, _) => _down = id;
+        ring.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            var here = _down == id;
+            _down = null;
+            if (!here || !Heeds()) return;
+            To(spot, false);
+            Sounds.Play(Cue.Select);
+            Press(spot);
+        };
         return spot;
     }
 
-    private static List<List<Spot>> Lines<T>(IReadOnlyList<T> all, int across, Func<T, Spot> make, Panel into)
+    /// <summary>It gives a little under the press.</summary>
+    private static void Press(Spot s) { Hop(s.Ring, 0.92, 260); s.Do(); }
+
+    private static void Hop(FrameworkElement e, double from, int ms)
+    {
+        var size = new ScaleTransform(1, 1);
+        (e.RenderTransformOrigin, e.RenderTransform) = (new Point(0.5, 0.5), size);
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+            size.BeginAnimation(p, new DoubleAnimation(from, 1, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut } });
+    }
+
+    private static List<List<Spot>> Lines(IReadOnlyList<Spot> all, int across, Panel into)
     {
         var rows = new List<List<Spot>>();
         foreach (var some in all.Chunk(across))
         {
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-            var row = some.Select(make).ToList();
-            foreach (var s in row) line.Children.Add(s.Ring);
-            rows.Add(row);
+            var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) };
+            foreach (var s in some) line.Children.Add(s.Ring);
+            rows.Add([.. some]);
             into.Children.Add(line);
         }
         return rows;
     }
+
+    // ---- The people ----
+
+    private Spot Seat(string id, FrameworkElement figure, string name, string state, Brush tone, Action act)
+    {
+        figure.HorizontalAlignment = HorizontalAlignment.Center;
+        var (n, t) = (Ui.Label(name, 20, bold: true), Ui.Label(state, 17, tone));
+        foreach (var l in new[] { n, t }) (l.HorizontalAlignment, l.TextWrapping, l.TextTrimming) = (HorizontalAlignment.Center, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+        var all = Ui.Stack(figure, n.Margin(0, 2, 0, 0), t);
+        (all.Width, all.Margin) = (SeatWide - 8, new Thickness(0, 0, 0, 7));
+        return Make(id, all, act, 20, 1);
+    }
+
+    private const double Body = 92, BodyHigh = Body * 1.34;
+
+    /// <summary>Once it is on the page.</summary>
+    private void Wave(string who) => _all.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (IsOpen) AvatarView.TellAll(who, a => { if (a.Act != AvatarAct.Away) a.Feel("\U0001F44B"); }); });
+
+    private async void Bye(string who)
+    {
+        Wave(who);
+        await Task.Delay(1500 + 180 * (_byes.Count - 1));
+        if (!IsOpen || !_byes.ContainsKey(who)) return;
+        if (_seats.TryGetValue(who, out var seat))
+        {
+            var size = new ScaleTransform(1, 1);
+            (seat.RenderTransformOrigin, seat.RenderTransform) = (new Point(0.5, 0.8), size);
+            foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+                size.BeginAnimation(p, new DoubleAnimation(0, TimeSpan.FromMilliseconds(260)) { EasingFunction = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseIn } });
+            await Task.Delay(270);
+        }
+        if (_byes.Remove(who) && IsOpen) Fill();
+    }
+
+    private Spot Member(Person p, Party? party)
+    {
+        if (_byes.ContainsKey(p.Id))
+        {
+            var last = _seats[p.Id] = PartyLook.Member(p, Body, PartyIs.Nothing);
+            return Seat($"who/{p.Id}", last, p.Name, "Left", Ui.Dim, () => { });
+        }
+        var how = _together.StateOf(p.Id);
+        var face = PartyLook.Member(p, Body, how, party?.Host == p.Id);
+        _seats[p.Id] = face;
+        return Seat($"who/{p.Id}", face, _together.Name(p.Id), party is null ? "Edit profile" : how == PartyIs.Nothing && party.Host == p.Id && p.Online ? "Host" : _together.SayOf(p.Id), how == PartyIs.Nothing ? Ui.Dim : PartyLook.Sign(how).Tone, () => _together.Person(p));
+    }
+
+    /// <summary>Somebody who isn't in the party. One press invites them.</summary>
+    private Spot Asked(Person p, bool invited)
+    {
+        var face = new Grid { Height = BodyHigh, Width = Body * 1.24, Children = { new Border { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Child = Faces.Of(p, 72), Opacity = invited || !p.Online ? 0.5 : 0.85 } } };
+        return Seat($"ask/{p.Id}", face, p.Name, invited ? "Invited" : p.Online ? "Invite" : "Offline", invited ? Ui.Dim : p.Online ? Ui.Accent : Ui.Dim, () => { if (invited) _together.Person(p); else _together.Invite(p.Id); });
+    }
+
+    /// <summary>A free seat, for anybody else.</summary>
+    private Spot Empty()
+    {
+        var plus = MenuIcons.Draw(MenuIcons.Plus, 34, Ui.Text);
+        (plus.HorizontalAlignment, plus.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+        var round = new Grid { Width = 72, Height = 72, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Children = { new Ellipse { Stroke = Ui.Dim, StrokeThickness = 2, StrokeDashArray = [4, 3] }, plus } };
+        return Seat("invite", new Grid { Height = BodyHigh, Children = { round } }, "Invite", "", Ui.Dim, _together.InviteMenu);
+    }
+
+    // ---- Reactions ----
+
+    private List<List<Spot>> Emojis()
+    {
+        var one = Inner / Reaction.All.Count;
+        var line = new StackPanel { Orientation = Orientation.Horizontal };
+        var row = Reaction.All.Select(e =>
+        {
+            var spot = Make($"emoji/{e}", new Grid { Width = one - 6, Height = one - 10, Children = { Centred(Emoji.Draw(e, 42)) } }, () => _together.Send(e), 18, 0);
+            return spot;
+        }).ToList();
+        foreach (var s in row) line.Children.Add(s.Ring);
+        _react.Children.Add(line);
+        return [row];
+    }
+
+    private static FrameworkElement Centred(FrameworkElement e) { (e.HorizontalAlignment, e.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); return e; }
+
+    /// <summary>What somebody sent rises from their character.</summary>
+    internal void Fly(string who, string what)
+    {
+        if (!IsOpen || !_seats.TryGetValue(who, out var seat) || !seat.IsDescendantOf(_all)) return;
+        const double size = 46;
+        var at = Place(seat);
+        var e = Emoji.Draw(what, size);
+        var (move, grow) = (new TranslateTransform(), new ScaleTransform());
+        (e.RenderTransformOrigin, e.RenderTransform) = (new Point(0.5, 0.5), new TransformGroup { Children = { grow, move } });
+        Canvas.SetLeft(e, at.X + at.Width * 0.72 - size / 2 + Random.Shared.Next(-10, 11));
+        Canvas.SetTop(e, at.Y + 30);
+        if (_air.Children.Count > 12) _air.Children.RemoveAt(0);
+        _air.Children.Add(e);
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+            grow.BeginAnimation(p, new DoubleAnimation(0.3, 1, TimeSpan.FromMilliseconds(300)) { EasingFunction = new BackEase { Amplitude = 0.7, EasingMode = EasingMode.EaseOut } });
+        Ui.Animate(move, TranslateTransform.YProperty, -34, 1300, 0);
+        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(400)) { BeginTime = TimeSpan.FromMilliseconds(900) };
+        fade.Completed += (_, _) => _air.Children.Remove(e);
+        e.BeginAnimation(UIElement.OpacityProperty, fade);
+    }
+
+    // ---- What is on ----
 
     private Grid Thumb(PartyItem item, double wide, double high)
     {
@@ -179,66 +417,80 @@ public sealed class PartyPanel
         {
             _now.Children.Add(new Border
             {
-                Background = Ui.Panel, CornerRadius = new CornerRadius(16), Padding = new Thickness(22, 18, 22, 20),
-                Child = Ui.Stack(Ui.Label("Nothing is playing", 24, bold: true), Ui.Label(_together.IsHost ? "Play a film, video or game, and it opens for everyone." : $"What {_together.Name(party.Host)} plays opens here too.", 20, Ui.Dim, maxWidth: Inner - 50)),
+                Background = Ui.Panel, CornerRadius = new CornerRadius(20), Padding = new Thickness(22, 14, 22, 16),
+                Child = Ui.Stack(Ui.Label("Nothing is playing", 22, bold: true), Ui.Label(_together.IsHost ? "Play a film, video or game, and it opens for everyone." : $"What {_together.Name(party.Host)} plays opens here too.", 19, Ui.Dim, maxWidth: Inner - 50)),
             });
             return [];
         }
-        const double wide = 208, high = 117;
+        const double wide = 176, high = 99, knob = 58;
+        var press = _together.MayPause && !_together.MayGo;
         var picture = new Grid { Width = wide, Height = high, VerticalAlignment = VerticalAlignment.Center, Children = { Thumb(on.Item, wide, high) } };
         var state = Ui.Label(on.Paused ? "Paused" : "Now playing", 18, Ui.Accent, true);
-        var title = Ui.Label(on.Item.Title, 24, bold: true, maxWidth: Inner - wide - 50);
-        (title.MaxHeight, title.TextTrimming) = (66, TextTrimming.CharacterEllipsis);
+        var title = Ui.Label(on.Item.Title, 23, bold: true, maxWidth: Inner - wide - 50 - (press ? knob + 16 : 0));
+        (title.MaxHeight, title.TextTrimming) = (62, TextTrimming.CharacterEllipsis);
         _time = Ui.Label("", 18, Ui.Dim);
         var words = Ui.Stack(state, title, _time);
         (words.VerticalAlignment, words.Margin) = (VerticalAlignment.Center, new Thickness(18, 0, 0, 0));
         DockPanel.SetDock(picture, Dock.Left);
+        var card = new DockPanel { Children = { picture } };
+        if (press)
+        {
+            // What a press does, for everybody.
+            var round = new Grid { Width = knob, Height = knob, Margin = new Thickness(12, 0, 2, 0), Children = { new Ellipse { Fill = Ui.PanelHigh }, Centred(MenuIcons.Draw(on.Paused ? MenuIcons.Play : MenuIcons.Pause, 30, Ui.Text, 2.6)) } };
+            DockPanel.SetDock(round, Dock.Right);
+            card.Children.Add(round);
+        }
+        card.Children.Add(words);
         _played = new Rectangle { Fill = Ui.Accent, Height = 5, Width = 0, RadiusX = 2, RadiusY = 2, HorizontalAlignment = HorizontalAlignment.Left };
         var line = new Grid { Height = 5, Margin = new Thickness(0, 12, 0, 0), Children = { new Rectangle { Fill = Ui.PanelHigh, RadiusX = 2, RadiusY = 2 }, _played } };
         if (on.Item.App == PartyItem.Game) line.Visibility = Visibility.Collapsed;
-        var spot = Make("now", Ui.Stack(new DockPanel { Children = { picture, words } }, line), Main, 18, 13, Ui.Panel);
+        var spot = Make("now", Ui.Stack(card, line), _together.TogglePause, 20, 14, Ui.Panel);
         _now.Children.Add(spot.Ring);
-        return _together.MayGo || _together.MayPause ? [[spot]] : [];
+        return press ? [[spot]] : [];
     }
 
-    /// <summary>To the party, or its film pauses.</summary>
-    private void Main() { if (_together.MayGo) _together.Go(); else _together.TogglePause(); }
+    // ---- What to do ----
+
+    /// <summary>What most would want now, over the whole width.</summary>
+    private Spot Big(Together.QuickOne t)
+    {
+        var label = Ui.Label(t.Label, 24, Ui.OnAccent, true);
+        label.TextWrapping = TextWrapping.NoWrap;
+        var words = Ui.Stack(label);
+        if (t.Detail is { Length: > 0 } detail)
+        {
+            var d = Ui.Label(detail, 17, Ui.OnAccent, maxWidth: Inner - 120);
+            (d.TextWrapping, d.TextTrimming, d.Opacity) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, 0.8);
+            words.Children.Add(d);
+        }
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var icon = MenuIcons.Draw(t.Icon, 32, Ui.OnAccent, 2.6);
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        var line = new StackPanel { Orientation = Orientation.Horizontal, MinHeight = 48, Children = { icon, words.Margin(16, 0, 0, 0) } };
+        var spot = Make($"big/{t.Label}", new Border { Background = Ui.Accent, CornerRadius = new CornerRadius(18), Padding = new Thickness(22, 9, 22, 11), Child = line }, t.Do, 22, 3);
+        spot.Ring.Margin = new Thickness(0, 0, 0, 6);
+        return spot;
+    }
 
     private Spot Tile(Together.QuickOne t)
     {
-        var icon = MenuIcons.Draw(t.Icon, 30, t.First ? Ui.OnAccent : Ui.Text);
-        icon.HorizontalAlignment = HorizontalAlignment.Center;
-        var top = new Grid { Height = 54, Width = 54, HorizontalAlignment = HorizontalAlignment.Center, Children = { new Ellipse { Fill = t.First ? Ui.Accent : Ui.PanelHigh }, icon } };
+        var top = new Grid { Height = 56, Width = 56, HorizontalAlignment = HorizontalAlignment.Center, Children = { new Ellipse { Fill = t.On ? Ui.Accent : Ui.PanelHigh }, Centred(MenuIcons.Draw(t.Icon, 30, t.On ? Ui.OnAccent : Ui.Text)) } };
         if (t.Count > 0)
         {
             var count = Ui.Label(t.Count > 9 ? "9+" : $"{t.Count}", 15, Ui.OnAccent, true);
-            (count.HorizontalAlignment, count.VerticalAlignment, count.TextWrapping) = (HorizontalAlignment.Center, VerticalAlignment.Center, TextWrapping.NoWrap);
-            top.Children.Add(new Border { Background = Ui.Accent, CornerRadius = new CornerRadius(12), MinWidth = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -4, -6, 0), Child = count });
+            count.TextWrapping = TextWrapping.NoWrap;
+            top.Children.Add(new Border { Background = Ui.Accent, CornerRadius = new CornerRadius(12), MinWidth = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -4, -6, 0), Child = Centred(count) });
         }
-        var label = Ui.Label(t.Label, 17);
-        (label.HorizontalAlignment, label.TextAlignment, label.TextWrapping, label.TextTrimming) = (HorizontalAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
-        var all = Ui.Stack(top, label.Margin(0, 6, 0, 0));
-        all.Width = Inner / TilesAcross - 14;
-        return Make($"do/{t.Label}", all, t.Do, pad: 4);
-    }
-
-    private Spot Member(Person p, Party party)
-    {
-        var how = _together.StateOf(p.Id);
-        var face = PartyLook.Member(p, 92, how, party.Host == p.Id);
-        face.HorizontalAlignment = HorizontalAlignment.Center;
-        var name = Ui.Label(_together.Name(p.Id), 20, bold: true);
-        var state = Ui.Label(_together.SayOf(p.Id), 16, how == PartyIs.Nothing ? Ui.Dim : PartyLook.Sign(how).Tone);
-        (name.HorizontalAlignment, name.TextWrapping, name.TextTrimming) = (HorizontalAlignment.Center, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
-        (state.HorizontalAlignment, state.TextAlignment, state.Height, state.TextTrimming) = (HorizontalAlignment.Center, TextAlignment.Center, 44, TextTrimming.CharacterEllipsis);
-        var all = Ui.Stack(face, name.Margin(0, 6, 0, 0), state);
-        all.Width = Inner / Across - 14;
-        return Make($"who/{p.Id}", all, () => _together.Person(p), pad: 4);
+        var label = Ui.Label(t.Label, 16);
+        (label.HorizontalAlignment, label.TextWrapping, label.TextTrimming) = (HorizontalAlignment.Center, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+        var all = Ui.Stack(top, label.Margin(0, 5, 0, 0));
+        all.Width = Inner / Tiles - 14 + 2;
+        return Make($"do/{t.Label}", all, t.Do, 20, 4);
     }
 
     private List<List<Spot>> Queue(Party party)
     {
-        if (party.Queue.Count == 0) { _next.Children.Add(Ui.Label("The queue is empty. Highlight or play a video, then choose Add to queue here.", 19, Ui.Dim, maxWidth: Inner).Margin(2, 0, 0, 0)); return []; }
+        if (party.Queue.Count == 0) { _next.Children.Add(Ui.Label("Anyone can add a video: play or highlight it, open Party, and choose Add to queue.", 19, Ui.Dim, maxWidth: Inner).Margin(2, 0, 0, 0)); return []; }
         var rows = new List<List<Spot>>();
         foreach (var (n, item) in party.Queue.Take(MostQueued).Index())
         {
@@ -250,7 +502,7 @@ public sealed class PartyPanel
             var words = Ui.Stack(title, Ui.Label(item.By == _window.Link.Me?.Id ? "Added by you" : $"Added by {_together.Name(item.By)}", 17, Ui.Dim));
             (words.VerticalAlignment, words.Margin) = (VerticalAlignment.Center, new Thickness(16, 0, 0, 0));
             var line = new DockPanel { Children = { number, new Grid { Children = { Thumb(item, wide, high) } }, words } };
-            var spot = Make($"next/{item.Id}", line, () => _window.ShowMenu(null, () => _together.QueueItem(item), item.Title), 14, 6);
+            var spot = Make($"next/{item.Id}", line, () => _together.Over(() => _together.QueueItem(item), item.Title), 16, 6);
             _next.Children.Add(spot.Ring);
             rows.Add([spot]);
         }
@@ -261,11 +513,20 @@ public sealed class PartyPanel
     private void Tick()
     {
         if (_together.Party?.Now is not { } on || _time is null || _played is null) return;
-        _played.Width = (Inner - 32) * (_together.Part ?? 0);
+        _played.Width = (Inner - 34) * (_together.Part ?? 0);
         _time.Text = on.Item.App == PartyItem.Game ? $"Runs on {_together.Name(on.Item.By) switch { "You" => "your PC", var n => $"{n}'s PC" }}" : _together.Place;
     }
 
     // ---- Moving ----
+
+    /// <summary>Puts the focus on something, such as a person or the reactions.</summary>
+    internal void Go(string id)
+    {
+        var row = _rows.FindIndex(r => r.Any(s => s.Id.StartsWith(id)));
+        if (row < 0) return;
+        _at = (row, _rows[row].FindIndex(s => s.Id.StartsWith(id)));
+        Paint();
+    }
 
     private Spot? Focused => _at.Row < _rows.Count && _at.At < _rows[_at.Row].Count ? _rows[_at.Row][_at.At] : null;
 
@@ -280,26 +541,51 @@ public sealed class PartyPanel
     private void Paint(bool follow = true)
     {
         var on = Focused;
-        foreach (var s in _rows.SelectMany(r => r)) (s.Ring.BorderBrush, s.Ring.Background) = (s == on ? Ui.Accent : Brushes.Transparent, s == on ? Ui.PanelHigh : (Brush)s.Ring.Tag);
-        if (follow) Follow();
+        foreach (var s in _rows.SelectMany(r => r)) s.Ring.Background = s == on && s.Ring.Tag == Brushes.Transparent ? Lit : (Brush)s.Ring.Tag;
+        if (follow) Follow(); else Show();
+    }
+    private static readonly Brush Lit = new SolidColorBrush(Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF));
+
+    /// <summary>Where something lies among all of it, wherever a movement has it right now.</summary>
+    private Rect Place(FrameworkElement e)
+    {
+        var at = new Vector();
+        for (Visual? v = e; v is not null && v != _all; v = VisualTreeHelper.GetParent(v) as Visual) at += VisualTreeHelper.GetOffset(v);
+        return new(new Point(at.X, at.Y), e.RenderSize);
+    }
+
+    /// <summary>Does it once the thing has its place, for a new one has none, and another colour takes it away for a moment too.</summary>
+    private bool Later(Spot on, Action then)
+    {
+        if (on.Ring.IsArrangeValid) return false;
+        _all.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { if (IsOpen && Focused == on) then(); });
+        return true;
+    }
+
+    private void Show()
+    {
+        if (Focused is not { } on || !on.Ring.IsDescendantOf(_all)) return;
+        if (Later(on, Show) || on.Ring.ActualHeight <= 0) return;
+        _halo.To(Place(on.Ring), on.Ring.CornerRadius.TopLeft);
     }
 
     /// <summary>What has the focus is in sight, with a little of what comes after it.</summary>
     private void Follow()
     {
-        if (Focused is not { } on || !on.Ring.IsDescendantOf(_all) || _view.ActualHeight <= 0) return;
-        var top = on.Ring.TranslatePoint(new Point(), _all).Y;
-        var bottom = top + on.Ring.ActualHeight;
+        if (!IsOpen) return;
+        if (Focused is not { } on || !on.Ring.IsDescendantOf(_all) || Later(on, Follow) || _high <= 0) return;
+        Show();
+        var (top, bottom) = (Place(on.Ring).Top, Place(on.Ring).Bottom);
         var to = _moved;
         if (_at.Row == 0) to = 0;
         else if (top - 60 < to) to = top - 60;
-        else if (bottom + 60 > to + _view.ActualHeight) to = bottom + 60 - _view.ActualHeight;
+        else if (bottom + 60 > to + _high) to = bottom + 60 - _high;
         Scroll(to);
     }
 
     private void Scroll(double to)
     {
-        to = Math.Clamp(to, 0, Math.Max(0, _all.ActualHeight - _view.ActualHeight));
+        to = Math.Clamp(to, 0, Math.Max(0, _all.ActualHeight - _high));
         if (to == _moved) return;
         _moved = to;
         Ui.Animate(_slide, TranslateTransform.YProperty, -to, 200);
@@ -310,14 +596,14 @@ public sealed class PartyPanel
         switch (key)
         {
             case Nav.Back or Nav.Menu: Close(); return;
-            case Nav.Select: Focused?.Do(); return;
+            case Nav.Select: if (Heeds() && Focused is { } on) Press(on); return;
             case Nav.PlayPause or Nav.Play or Nav.Pause when _together.MayPause: _together.TogglePause(); return;
             case Nav.Up or Nav.Down:
                 var to = _at.Row + (key == Nav.Up ? -1 : 1);
                 if (to < 0 || to >= _rows.Count) { if (key == Nav.Down) Scroll(double.MaxValue); return; }
-                // To what lies under it, and not to the same number, for the lines have different many.
-                var part = (_at.At + 0.5) / Math.Max(1, Slots(_rows[_at.Row]));
-                _at = (to, Math.Clamp((int)(part * Slots(_rows[to])), 0, _rows[to].Count - 1));
+                // To what lies straight under it, for the lines have different many.
+                var from = Middle(_rows[_at.Row][_at.At]);
+                _at = (to, _rows[to].Index().MinBy(s => Math.Abs(Middle(s.Item) - from)).Index);
                 break;
             case Nav.Left or Nav.Right:
                 var at = _at.At + (key == Nav.Left ? -1 : 1);
@@ -330,7 +616,25 @@ public sealed class PartyPanel
         Paint();
     }
 
-    private static int Slots(List<Spot> row) => row[0].Id.StartsWith("do/") ? (int)TilesAcross : row[0].Id.StartsWith("who/") ? (int)Across : 1;
+    private double Middle(Spot s) => Place(s.Ring) is var r ? r.X + r.Width / 2 : 0;
+
+    /// <summary>A menu about what has the focus.</summary>
+    internal void Menu(Func<IEnumerable<MenuItem>> items, string title)
+    {
+        _menu = true;
+        _window.Escape.Open(Beside, () => _menu = false, items, title);
+    }
+
+    /// <summary>Where a menu about what has the focus comes up: beside this, at the same height.</summary>
+    private Point Beside
+    {
+        get
+        {
+            var (s, view) = (_window.UiScale, _window.Frame);
+            var y = Focused is { } on && on.Ring.IsDescendantOf(_all) ? on.Ring.TranslatePoint(new Point(), (UIElement)_overlay.Content).Y : 0;
+            return new(view.Right - (Wide + MenuWide) * s, view.Top + y);
+        }
+    }
 
     public void Reposition()
     {
@@ -355,15 +659,48 @@ public sealed class PartyPanel
         IsOpen = false;
         Volatile.Write(ref _closed, Environment.TickCount64);
         Volatile.Write(ref _takes, false);
+        if (_menu && _window.Escape.AtPointer) _window.Escape.Close(); // What came up beside it goes with it.
+        _menu = false;
         _tick.Stop();
         _gone.Cancel();
         _thumbs.Clear();
         _built.Clear();
         _rows = [];
-        foreach (var p in new[] { _now, _do, _people, _next }) p.Children.Clear();
-        _overlay.Vanish(140);
+        foreach (var p in new[] { _people, _react, _now, _do, _next }) p.Children.Clear();
+        _air.Children.Clear();
+        _seats.Clear();
+        _byes.Clear();
+        _were.Clear();
+        Ui.Animate(_come, TranslateTransform.XProperty, 60, 160);
+        _overlay.Vanish(160);
         Closed?.Invoke();
     }
 
-    internal string Describe() => $"panel open={IsOpen} focus={Focused?.Id} sum={_sum.Text} rows={string.Join(" / ", _rows.Select(r => string.Join(",", r.Select(s => s.Id.StartsWith("do/") ? s.Id[3..] : s.Id.StartsWith("who/") ? $"{_together.Name(s.Id[4..])}={_together.SayOf(s.Id[4..])}" : s.Id.Split('/')[0]))))}";
+    internal string Describe() => $"panel open={IsOpen} focus={Focused?.Id} frame={_halo.On} place={(Focused is { } f && f.Ring.IsDescendantOf(_all) ? Place(f.Ring) : Rect.Empty)} sum={_about.Text} rows={string.Join(" / ", _rows.Select(r => string.Join(",", r.Select(s => s.Id.StartsWith("do/") ? s.Id[3..] : s.Id.StartsWith("big/") ? $"[{s.Id[4..]}]" : s.Id.StartsWith("ask/") ? $"+{_together.Name(s.Id[4..])}" : s.Id.StartsWith("who/") ? $"{_together.Name(s.Id[4..])}={_together.SayOf(s.Id[4..])}" : s.Id.Split('/')[0]))))}";
+}
+
+/// <summary>The frame around what has the focus. It glides, and nothing is laid out for that.</summary>
+internal sealed class Halo : FrameworkElement
+{
+    private readonly RectangleGeometry _shape = new();
+    private readonly Pen _pen = new(Ui.Text, 3.5);
+    private Rect _at = Rect.Empty;
+
+    public Halo() { IsHitTestVisible = false; }
+    protected override void OnRender(DrawingContext dc) => dc.DrawGeometry(null, _pen, _shape);
+
+    internal Rect On => _at;
+    public void Hide() { _at = Rect.Empty; Opacity = 0; }
+
+    public void To(Rect to, double round)
+    {
+        to.Inflate(-2, -2);
+        if (to == _at) return;
+        var from = _at.IsEmpty ? Rect.Inflate(to, -10, -8) : _shape.Rect;
+        if (_at.IsEmpty) Ui.Animate(this, OpacityProperty, 1, 140);
+        _at = to;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        foreach (var p in new[] { RectangleGeometry.RadiusXProperty, RectangleGeometry.RadiusYProperty }) _shape.BeginAnimation(p, new DoubleAnimation(round, TimeSpan.FromMilliseconds(180)));
+        _shape.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(from, to, TimeSpan.FromMilliseconds(190)) { EasingFunction = ease });
+    }
 }
