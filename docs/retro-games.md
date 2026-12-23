@@ -92,7 +92,7 @@ While something takes a moment, such as reading a large folder for the first tim
 
 ### Boxes and manuals
 
-**Look at the box** and **Read the manual** are in the menu of each game, and on its page as **Box** and **Manual**. In the game room, **Look at the box** is also at the bottom right, beside **Play** and **More**: press the right trigger (R2) on a controller, Fast forward on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet comes out of the box. While you play, **Read the manual** in the menu holds it in front of the television, and the game waits.
+**Box and manual** is in the menu of each game, and both are on its page as **Box** and **Manual**. In the game room, **Look at the box** is also at the bottom right, beside **Play** and **More**: press the right trigger (R2) on a controller, Fast forward on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet comes out of the box. While you play, **Read the manual** in the menu holds it in front of the television, and the game waits.
 
 - Left and Right turn the box to its side and its back, or turn a page. Up and Down tip the box.
 - OK zooms in, and out again. From near by, the arrows look around on a box. In a manual, Down alone reads it from the first page to the last.
@@ -113,23 +113,23 @@ The sides of the boxes come from the [LaunchBox Games Database](https://gamesdb.
 
 Press up from the top shelf to get around faster. A bar comes down with what you played lately, your favourites and all consoles, each with a detailed picture of it, and below them the letters of the console you chose. The shelf goes along with you. A console you go to begins at its middle letter, such as M, so that A and Z are equally near. Down or OK stays there, and Back returns to the game you came from.
 
-Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes from the room to the list and back.
+The room has ten themes. At first it is **Through the years**, a room from the time of each console. The others are places of their own, each with its own desk, television, seat and shelf.
 
-The room has ten looks. At first it is **Through the years**, a room from the time of each console. **Change the look of the room**, in the menu of a game there, goes through the others while you watch: Left and Right change it, OK keeps it, Back leaves it as it was.
+Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes through them while you watch: Left and Right change the theme, OK selects it, and Back cancels. The same button once more switches to the list, and from the list it takes you back to the room. A remote without that button finds all of it under **Room theme**, in the menu of a game.
 
-- **Sunset drive**: a neon road under a sun that never goes down.
-- **Midnight arcade**: rows of cabinets that play their own games, below a mirror ball.
-- **Orbit**: a space station with a ringed planet outside.
-- **Under the sea**: a sunken temple with jellyfish and shoals of fish.
-- **Neon rain**: a room high above a city on a rainy night.
-- **Inside the machine**: on a circuit board, between chips and turning fans.
-- **Dragon's keep**: a castle hall by torchlight, and something large flies outside.
-- **Pixel land**: a sunny land of blocks, coins and small creatures.
-- **Haunted night**: a graveyard in the fog, with ghosts and an old house.
+- **Sunset drive**: a deck above a neon road, under a sun that never goes down. The television sits on the back of a car, and the games stand in one long line that you flip through.
+- **Midnight arcade**: rows of cabinets that play their own games, below a mirror ball. The games are in a claw machine, and its claw follows you.
+- **Orbit**: a space station with a ringed planet outside. The shelf is a round tower that turns to the game you want.
+- **Under the sea**: a sunken temple with jellyfish and shoals of fish. The television is a diving helmet, and rope shelves sway in the water.
+- **Neon rain**: a room high above a city on a rainy night. The games are in vending machines that stand around you.
+- **Inside the machine**: on a circuit board, between chips and turning fans. The shelves roll over like a drum when you go up and down.
+- **Dragon's keep**: a castle hall by torchlight, and something large flies outside. You sit on a throne, in front of a library that curves around you.
+- **Pixel land**: a sunny land of blocks, coins and small creatures. The shelves are islands that float.
+- **Haunted night**: a graveyard in the fog, with ghosts and an old house. The television is a gravestone, and the games float in open coffins.
 
-![Nine looks of the game room](pictures/room-looks.webp)
+![Nine themes of the game room](pictures/room-looks.webp)
 
-**Settings > Plugins > Retro games > Look of the game room** has them too.
+**Settings > Plugins > Retro games > Game room theme** has them too.
 
 Walking along the shelves plays a tune, very quietly: each step is its next note. Every console has tunes from its own games, such as the melody of Tetris on the Game Boy or the Moonlight Sonata of Resident Evil on the PlayStation, and each visit begins another one. All of them are old songs and classical music, for newer game music can't be included.
 
