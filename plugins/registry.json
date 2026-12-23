@@ -973,6 +973,19 @@
       "id": "xbox",
       "versions": [
         {
+          "version": "1.2.0",
+          "api": 10,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.2.0/xbox-1.2.0.zip",
+          "sha256": "27797e28e6d5a6f2b790637bb7894043f5a6d69147224fb37192215365f5010e",
+          "size": 162838,
+          "requires": {},
+          "changes": [
+            "A game gets its update before it starts, with the progress on the screen",
+            "You can start without the update, or leave it loading and play later",
+            "Without internet or an answer from Windows, the game starts as it is"
+          ]
+        },
+        {
           "version": "1.1.1",
           "api": 10,
           "url": "https://github.com/channelcat2/VibeCast-plugin-xbox/releases/download/v1.1.1/xbox-1.1.1.zip",
