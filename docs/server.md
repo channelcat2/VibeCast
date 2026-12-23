@@ -45,14 +45,14 @@ This and what follows needs version 1.22 or newer of the app Retro games.
 
 You can also put games into the folder `data/games` of the server yourself, for example over a network share of your NAS, which is the fastest way for very many. It looks there every minute, and what is new, changed or gone there is so for everybody.
 
-### Boxes and labels
+### Boxes, labels and manuals
 
-The server also keeps the boxes, cartridge labels and disc prints of its games. Each PC keeps what it has shown, asks the server for the rest, and goes to the internet only for what the server lacks. What it finds there is brought to the server for everybody else.
+The server also keeps the boxes of its games with all their sides, the cartridge labels, the disc prints and the manuals. Each PC keeps what it has shown, asks the server for the rest, and goes to the internet only for what the server lacks. What it finds there is brought to the server for everybody else.
 
-- Copying a game to the server sends its box and label along by itself, right after the game.
-- Games that were there before get theirs bit by bit, while a PC that may add games is on and nothing plays. **Boxes and labels on the server**, on the page **Games from the VibeCast server**, says how many are there.
-- They lie in the folder `data/art` and take 20 GB at most.
-- This needs version 0.1.114 of the server and version 1.34.0 of Retro games. With an older one, each PC gets its pictures from the internet as before.
+- Copying a game to the server sends its box and label along by itself, right after the game. Its manual follows a little later.
+- Games that were there before get theirs bit by bit, while a PC that may add games is on and nothing plays. Manuals are large, so they come one at a time with pauses between them, and many games take some hours. **Boxes, labels and manuals on the server**, on the page **Games from the VibeCast server**, says how many are there.
+- They lie in the folders `data/art` and `data/manuals`, take 40 GB each at most, and stop when the drive has only 10 GB left.
+- Manuals and the sides of the boxes need version 0.1.120 of the server and version 1.44.0 of Retro games. With an older one, each PC gets them from the internet.
 
 ### Manage games
 
