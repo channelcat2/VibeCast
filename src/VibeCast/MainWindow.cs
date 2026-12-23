@@ -991,7 +991,7 @@ public sealed class MainWindow : Window, IShell
             {
                 _plex.UpdateLayout(); // Before the movement, which it would hold up.
                 _ = _home.Cover((WebApp?)null);
-                await _home.FadeIn(new VisualBrush(_plex) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(ViewSize) });
+                await FadeInPages();
             }
             if (turn == _turn) _home.Hide();
             return;
@@ -1053,6 +1053,18 @@ public sealed class MainWindow : Window, IShell
 
     private PluginApp? _plugin; // The app of a plugin that is open. Its pages lie on the pages of Plex, as many as _homeDepth.
 
+    /// <summary>
+    /// Fades the pages in on the card that grows. They are drawn once for each picture and kept: otherwise all that is on them would be drawn twice, under the
+    /// home page and on the card, and there anew for each size.
+    /// </summary>
+    private async Task FadeInPages()
+    {
+        var kept = new BitmapCache();
+        _ui.CacheMode = kept;
+        try { await _home.FadeIn(new VisualBrush(_plex) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(ViewSize) }); }
+        finally { if (_ui.CacheMode == kept) _ui.CacheMode = null; }
+    }
+
     /// <summary>Goes to the app of a plugin. Its card grows until its first page takes over.</summary>
     internal async void OpenPlugin(PluginApp app)
     {
@@ -1082,7 +1094,7 @@ public sealed class MainWindow : Window, IShell
         if (!fromHome) { Appear(page, 0.97); return; }
         _plex.UpdateLayout();
         _ = _home.Cover(app);
-        await _home.FadeIn(new VisualBrush(_plex) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(ViewSize) });
+        await FadeInPages();
         if (turn == _turn) _home.Hide();
     }
 

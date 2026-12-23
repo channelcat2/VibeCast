@@ -412,6 +412,27 @@ internal static class Dev
                         Out($"{parts[0]} {w.Home.Timing}, uncovered at {opened.ElapsedMilliseconds} ms, {gaps.Count} frames, longest gaps "
                             + string.Join(", ", gaps.OrderByDescending(g => g.Gap).Take(4).Select(g => $"{g.Gap:0} ms at {g.At:0}")));
                         break;
+                    case "pace":
+                        // pace:retro,4000 opens the app of a plugin from the home page and tells how evenly pictures came until it had been there for so long. pace:Select,4000 presses a key instead.
+                        var (act, during) = (arg.Split(',')[0], int.Parse(arg.Split(',')[1]));
+                        var (pacing, beats, drawn) = (Stopwatch.StartNew(), new List<double>(), TimeSpan.MinValue);
+                        void Beat(object? s, EventArgs e)
+                        {
+                            if (((RenderingEventArgs)e).RenderingTime is var t && t == drawn) return;
+                            drawn = t;
+                            beats.Add(pacing.Elapsed.TotalMilliseconds);
+                        }
+                        CompositionTarget.Rendering += Beat;
+                        await Task.Delay(300);
+                        var chosen0 = pacing.Elapsed.TotalMilliseconds;
+                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else w.OpenPlugin(w.Plugins.Apps.First(p => p.Id == act));
+                        Out($"pace {act}: the press took {pacing.Elapsed.TotalMilliseconds - chosen0:0} ms");
+                        await Task.Delay(during);
+                        CompositionTarget.Rendering -= Beat;
+                        var steps = beats.Zip(beats.Skip(1), (a, b) => (At: b - chosen0, Gap: b - a)).Where(g => g.At > 0).ToList();
+                        Out("  pictures in each 100 ms: " + string.Join(' ', Enumerable.Range(0, during / 100).Select(i => steps.Count(g => (int)(g.At / 100) == i))));
+                        Out("  longer than 25 ms: " + string.Join(", ", steps.Where(g => g.Gap > 25).Select(g => $"{g.Gap:0} at {g.At:0}")));
+                        break;
                     case "film":
                         // film:Select,900 presses a key and photographs the main window for so many milliseconds, from another thread so as not to disturb it.
                         // film:ready,900 starts at the film's first picture instead.
