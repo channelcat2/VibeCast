@@ -196,10 +196,10 @@ public sealed class MainWindow : Window, IShell
         Together = new Together(this, Link, _shelf);
         Together.Changed += PartyChip;
         Together.Panel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
-        Together.Wheel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
+        Together.Quick.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
         Together.Talk.Closed += () => { if (_web.Active && !_home.Covering) _web.FocusPage(); };
         _playback.MayGoOn = () => !Together.HasNext;
-        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Wheel.IsOpen;
+        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen;
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
@@ -800,7 +800,7 @@ public sealed class MainWindow : Window, IShell
 
     /// <summary>What a key goes to now, for the log. In the order of <see cref="Dispatch"/>.</summary>
     private string Taker => _opening.Arriving ? "the opening" : Voice.IsOpen ? "the voice search" : _escape.IsOpen ? "the menu" : Trying.IsOpen ? "the filters" : _changes.IsOpen ? "the list of changes"
-        : _notice.IsOpen ? "the card about updates" : _welcome is { IsOpen: true } ? "the welcome" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Talk.IsOpen ? "the messages" : Together.Panel.IsOpen ? "the party" : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
+        : _notice.IsOpen ? "the card about updates" : _welcome is { IsOpen: true } ? "the welcome" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Quick.IsOpen ? "the reactions" : Together.Talk.IsOpen ? "the messages" : Together.Panel.IsOpen ? "the party" : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
         : _playback.Active ? "the film" : _atHome ? _home.Sheet?.GetType().Name ?? "home" : _barFocused ? "the bar" : Page?.GetType().Name ?? "no page";
 
     private string? _noticedPlugins;
@@ -2321,14 +2321,38 @@ public sealed class MainWindow : Window, IShell
     }
 
     /// <summary>Somebody else is in the party, and nothing lies over what is on.</summary>
-    internal bool MayReact => Together.CanReact && !Typing && !_escape.IsOpen && !Trying.IsOpen && !Carded && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen && !Writing;
+    internal bool MayReact => Together.CanReact && !Typing && Free;
+    private bool Free => !_closing && !_escape.IsOpen && !Trying.IsOpen && !Carded && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen;
+    /// <summary>The characters can be clicked: nothing lies over them.</summary>
+    internal bool MayTouch => Together.CanReact && Free && !Together.Quick.IsOpen && !Together.Talk.IsOpen && WindowState != WindowState.Minimized;
 
-    /// <summary>Brings up the emojis for the party.</summary>
+    /// <summary>What became of a reaction or a message, never what it was, for when it is said that they don't work.</summary>
+    internal void PartyLog(string what) => _keyLog.Say("Party: " + what);
+
+    private System.Windows.Threading.DispatcherTimer? _reacts;
+    /// <summary>
+    /// Brings up the emojis for the party, or closes them. Whoever asks for them gets them or is told why not: what is just opening is waited for, and
+    /// a menu makes way.
+    /// </summary>
     internal void React()
     {
-        if (!MayReact || !Together.OpenWheel()) return;
+        if (!Together.There || _closing) return;
         _lastInput = Environment.TickCount64;
-        Keyboard.Focus(this); // Not a browser under it.
+        _reacts?.Stop();
+        if (Together.Quick.IsOpen) { Together.Quick.Close(); return; }
+        if (!Together.CanReact) { Together.Alone(); return; }
+        if (Together.Panel.IsOpen && !_escape.IsOpen) { Together.Panel.Go("emoji/"); return; }
+        if (_escape is { IsOpen: true, Asks: false }) _escape.Close();
+        if (Together.Talk.IsOpen) Together.Talk.Close();
+        if (MayReact) { Together.OpenQuick(); return; }
+        PartyLog($"reactions have to wait for {Taker}");
+        var until = Environment.TickCount64 + 5000;
+        _reacts = new(TimeSpan.FromMilliseconds(100), System.Windows.Threading.DispatcherPriority.Background, (_, _) =>
+        {
+            if (!MayReact && Environment.TickCount64 < until) return;
+            _reacts!.Stop();
+            if (MayReact) Together.OpenQuick(); else PartyLog($"reactions didn't open because of {Taker}");
+        }, Dispatcher);
     }
 
     private long _stickAt;
@@ -2339,16 +2363,17 @@ public sealed class MainWindow : Window, IShell
     /// </summary>
     private bool Reacts(PadButton b)
     {
-        if (b is (PadButton.LeftStick or PadButton.RightStick) && (Together.Wheel.IsOpen || MayReact))
+        if (b is (PadButton.LeftStick or PadButton.RightStick) && (Together.Quick.IsOpen || MayReact || Together.Party is not null && Free && (!Typing || Together.Panel.IsOpen)))
         {
             var (now, both) = (Environment.TickCount64, _stick != b && Environment.TickCount64 - _stickAt < 250);
             (_stick, _stickAt) = (b, both ? 0 : now);
-            if (!InGame && b == PadButton.LeftStick || InGame && both || Together.Wheel.IsOpen && !both) React(); // Both at once are one press, not one to open it and one to close it.
+            if (!InGame && b == PadButton.LeftStick || InGame && both || Together.Quick.IsOpen && !both) React(); // Both at once are one press, not one to open it and one to close it.
             return !InGame && b == PadButton.LeftStick;
         }
-        if (Together.Wheel.IsOpen && b == PadButton.View) { Together.OpenPanel(); return true; }
+        if (Together.Quick.IsOpen && b == PadButton.View) { Together.OpenPanel(); return true; }
         // The plugin that reads controllers leaves them alone while the panel lies over its game, so they are taken here, also for a menu over the panel.
-        if (InGame && Together.Panel.IsOpen)
+        if (InGame && Together.Talk.IsOpen && !_escape.IsOpen && !Voice.IsOpen && Together.Talk.OnPad(b)) { _lastInput = Environment.TickCount64; return true; }
+        if (InGame && (Together.Panel.IsOpen || Together.Talk.IsOpen))
         {
             if (b == PadButton.View && !_escape.IsOpen) { Together.Press(); return true; }
             if (b switch
@@ -2358,13 +2383,13 @@ public sealed class MainWindow : Window, IShell
                 } is { } way) Dispatch(way);
             return true;
         }
-        if (!Together.Wheel.IsOpen) return false;
+        if (!Together.Quick.IsOpen) return false;
         _lastInput = Environment.TickCount64;
         if (b switch
             {
                 PadButton.Up => Nav.Up, PadButton.Down => Nav.Down, PadButton.Left => Nav.Left, PadButton.Right => Nav.Right, PadButton.South => Nav.Select,
                 PadButton.East or PadButton.Menu or PadButton.View => Nav.Back, _ => (Nav?)null,
-            } is { } nav) Together.Wheel.OnNav(nav);
+            } is { } nav) Together.Quick.OnNav(nav);
         return true;
     }
 
@@ -2408,10 +2433,10 @@ public sealed class MainWindow : Window, IShell
         Pointer.Hide();
         if (_opening.Arriving) { _opening.Skip(); return; }
         if (Voice.OnNav(key)) return;
-        if (Together.Wheel.IsOpen)
+        if (Together.Quick.IsOpen)
         {
             if (key == Nav.Menu) Together.OpenPanel(); // For a remote, which has no button for the party.
-            else Together.Wheel.OnNav(key);
+            else Together.Quick.OnNav(key);
             return;
         }
         if (key == Nav.Escape && RemoteActions.Trying) key = Nav.Back; // Ends the trying, and opens no menu.
@@ -2574,7 +2599,7 @@ public sealed class MainWindow : Window, IShell
         return GetWindowRect(new WindowInteropHelper(this).Handle, out var r) && at.X >= r.L && at.X < r.R && at.Y >= r.T && at.Y < r.B;
     }
     /// <summary>Others are in the party, and nothing here shows them or has a button for them.</summary>
-    internal bool WantsPartyTab => Together.CanReact && !_closing && WindowState != WindowState.Minimized && !Typing && !Together.Wheel.IsOpen && !_escape.IsOpen && !Trying.IsOpen && !Carded && !Together.Card.IsOpen && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen
+    internal bool WantsPartyTab => Together.CanReact && !_closing && WindowState != WindowState.Minimized && !Typing && !Together.Quick.IsOpen && !_escape.IsOpen && !Trying.IsOpen && !Carded && !Together.Card.IsOpen && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen
         && (_playback.Active || _web.Active || !_atHome && _barBox.Visibility != Visibility.Visible && Page is not PartyScreen);
 
     /// <summary>A page that reads the keyboard itself, such as a game, while nothing lies over it.</summary>
@@ -2599,12 +2624,10 @@ public sealed class MainWindow : Window, IShell
     {
         if (!Everywhere(e.Key == Key.System ? e.SystemKey : e.Key)) InHand.Take(Hand.Keyboard);
         Uncard();
-        if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.None && (Together.Wheel.IsOpen || MayReact))
+        if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.None && Together.There)
         {
             e.Handled = true;
-            if (e.IsRepeat) return;
-            if (Together.Wheel.IsOpen) Together.Wheel.Close();
-            else React();
+            if (!e.IsRepeat) React();
             return;
         }
         if (e.Key == Key.F3 && Keyboard.Modifiers == ModifierKeys.None && (!InGame || Together.CanReact) && Together.There && (!Typing || Together.Panel.IsOpen) && !_escape.IsOpen && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Carded)
@@ -2613,10 +2636,11 @@ public sealed class MainWindow : Window, IShell
             if (!e.IsRepeat) Together.Press();
             return;
         }
-        if (Together.Wheel.IsOpen && e.Key is (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Space or Key.Back or Key.Escape))
+        if (Together.Quick.IsOpen && (Together.Quick.Writing && e.Key == Key.Space || e.Key is (>= Key.D0 and <= Key.Z) or (>= Key.NumPad0 and <= Key.Divide) or (>= Key.Oem1 and <= Key.OemBackslash))) return; // They arrive as text.
+        if (Together.Quick.IsOpen && e.Key is (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Space or Key.Back or Key.Escape))
         {
             e.Handled = true;
-            if (!e.IsRepeat) Dispatch(e.Key switch { Key.Up => Nav.Up, Key.Down => Nav.Down, Key.Left => Nav.Left, Key.Right => Nav.Right, Key.Enter or Key.Space => Nav.Select, _ => Nav.Back });
+            if (!e.IsRepeat || e.Key is not (Key.Enter or Key.Space or Key.Escape)) Dispatch(e.Key switch { Key.Escape => Nav.Escape, Key.Up => Nav.Up, Key.Down => Nav.Down, Key.Left => Nav.Left, Key.Right => Nav.Right, Key.Enter or Key.Space => Nav.Select, _ => Nav.Back });
             return;
         }
         if (KeyPage?.OnKey(e.Key == Key.System ? e.SystemKey : e.Key, true, e.IsRepeat) == true) { e.Handled = true; return; }
@@ -2702,6 +2726,7 @@ public sealed class MainWindow : Window, IShell
     {
         if (e.Text.Length == 0 || char.IsControl(e.Text[0])) return;
         if (_escape.Asks) { e.Handled = true; _escape.OnText(e.Text); return; }
+        if (Together.Quick.IsOpen && !_escape.IsOpen) { e.Handled = true; Together.Quick.OnText(e.Text); return; }
         if (!_escape.IsOpen && !Together.Talk.IsOpen && !_playback.Active && (_atHome ? _home.Sheet : PagesVisible && _stack.Count > 0 ? _stack.Peek() : null)?.OnText(e.Text) == true) { e.Handled = true; return; }
         if (HomeInFront && char.IsLetterOrDigit(e.Text[0])) { e.Handled = true; Pointer.Hide(); TypeToSearch(e.Text); return; }
         if (Together.Talk.IsOpen && !_escape.IsOpen) { e.Handled = true; Together.Talk.OnText(e.Text); return; }

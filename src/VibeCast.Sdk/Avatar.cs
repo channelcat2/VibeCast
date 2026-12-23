@@ -84,7 +84,14 @@ public sealed class Avatar
     public bool Moved => _now < _moodEnd + 0.4 || _now < _talkEnd || _now - _biteStart < 2 || Act == AvatarAct.Play;
 
     /// <summary>It waves at whoever sits in front of the screen, so it should be turned to them.</summary>
-    internal bool Waves => _now < _moodEnd && _mood is (Mood.Wave or Mood.Wake);
+    internal bool Waves => _now < _moodEnd && _mood is (Mood.Wave or Mood.Wake or Mood.Hey);
+
+    /// <summary>The mouse came to it: it looks up at whoever has it, with a small hop. Not while it feels something.</summary>
+    public void Notice()
+    {
+        if (_now < _moodEnd) return;
+        (_mood, _moodStart, _moodEnd) = (Mood.Hey, _now, _now + 1.1);
+    }
 
     /// <summary>It says something for so long.</summary>
     public void Talk(int ms) => _talkEnd = _now + ms / 1000.0;
@@ -98,7 +105,7 @@ public sealed class Avatar
 
     // ---- How it looks now ----
 
-    private enum Mood { None, Love, Laugh, Good, Wow, Fire, Clap, Sad, Party, Wave, Yawn, Wake }
+    private enum Mood { None, Love, Laugh, Good, Wow, Fire, Clap, Sad, Party, Wave, Yawn, Wake, Hey }
     internal enum Eye { Open, Happy, Heart, Star, Asleep, Tight }
 
     /// <summary>Everything about the face, for the graphics card.</summary>
@@ -271,6 +278,12 @@ public sealed class Avatar
                 hop = 0.045f * MathF.Abs(MathF.Sin(since * 10.5f));
                 if (act != AvatarAct.Play) { a = new() { At = V(0.36f, 0.42f, 0.42f), Fingers = V(-1, 0.05f, 0.2f), Palm = V(0, 0, -1) }; b = new() { At = V(-0.38f, 0.50f, 0.40f), Fingers = V(1, 0.05f, 0.2f), Palm = V(0, 0, -1) }; }
                 earTo = -0.4f;
+                break;
+            case Mood.Hey:
+                eyes = (Eye.Open, Eye.Open);
+                (size, mouth, brows, blush) = (1.12f, new(1, 0.25f, 1.05f, 0), new(0.7f, 0, 0.6f, 0), 0.6f);
+                (gaze, yaw, pitch, roll) = (Vector2.Zero, 0, -0.06f, 0.10f);
+                hop = since < 0.32f ? 0.10f * MathF.Sin(since / 0.32f * 3.14f) : 0; earTo = 0.6f;
                 break;
             case Mood.Good:
                 eyes = since is > 0.35f and < 1.5f ? (Eye.Open, Eye.Happy) : (Eye.Happy, Eye.Happy);

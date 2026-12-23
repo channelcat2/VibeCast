@@ -3,7 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Party: the reaction wheel can be clicked, and its keys also work when it was opened from a menu over YouTube and other apps
+- Party: a small card at your own character replaces the reaction wheel, with emojis, ready messages and typing
+- Party: open it by holding Back, with the left stick, F2, or the emoji at the right edge, and with both sticks in games
+- Party: clicks and keys on reactions work everywhere now, also over YouTube, and VibeCast says when something can't be sent
+- Party: click a character to open the party popup with the menu of that person, also beside shared games
 
 ## 0.1.133
 - Party: a new popup with everyone's character on top, one-press reactions, what's playing and what's next

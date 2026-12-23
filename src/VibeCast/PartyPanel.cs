@@ -493,6 +493,15 @@ public sealed class PartyPanel
 
     // ---- Moving ----
 
+    /// <summary>Puts the focus on something, such as a person or the reactions.</summary>
+    internal void Go(string id)
+    {
+        var row = _rows.FindIndex(r => r.Any(s => s.Id.StartsWith(id)));
+        if (row < 0) return;
+        _at = (row, _rows[row].FindIndex(s => s.Id.StartsWith(id)));
+        Paint();
+    }
+
     private Spot? Focused => _at.Row < _rows.Count && _at.At < _rows[_at.Row].Count ? _rows[_at.Row][_at.At] : null;
 
     private void To(Spot spot, bool follow)
