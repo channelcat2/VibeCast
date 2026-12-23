@@ -8,7 +8,7 @@ VibeCast can turn the volume of Emotiva processors over your network. It was tri
 1. Switch the receiver on, and open **Settings > Devices > Receivers > Add receiver**.
 2. Choose it once it is found, or enter its address.
 
-The volume and mute buttons of a Chromecast remote now turn the receiver. Those of a keyboard do too while VibeCast is in front. The volume shows at the top of the screen, also when somebody turns the receiver itself.
+The volume and mute buttons of a Chromecast remote now turn the receiver. Those of a keyboard do too while VibeCast is in front. The volume shows small at the top of the screen for a moment, also when somebody turns the receiver itself. The bar is full at the volume limit.
 
 The same page sets how far one press goes, and how high VibeCast may turn it. That is 0 dB at first.
 

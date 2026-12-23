@@ -40,7 +40,7 @@ For YouTube, see [its own table](apps.md#youtube).
 | --- | --- |
 | Ring, OK | Move and choose. Hold OK for the menu of a title, or to move or hide an app or row of the home page |
 | Back, Home | One step back, and the VibeCast home page |
-| Volume, Mute | The sound of the PC, or of a [receiver](receivers.md) |
+| Volume, Mute | The sound of the PC, or of a [receiver](receivers.md). It shows small at the top of the screen for a moment |
 | YouTube, Netflix | Open that app |
 | Input | The menu with all apps |
 | Power | Turns the screen off. Any button turns it on again |

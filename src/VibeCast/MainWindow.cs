@@ -93,6 +93,11 @@ public sealed class MainWindow : Window, IShell
     public Receivers Receivers { get; }
     internal VolumeView VolumeView => _volume;
     internal VolumeKeys VolumeKeys => _volumeKeys;
+    internal PcVolume PcVolume { get; }
+    /// <summary>VibeCast turns the volume of the PC, and shows it. Over the game of another program that is left to Windows, whose display can lie over it.</summary>
+    internal bool TurnsPc => (_devSize is not null || InFront) && OverGame.Game is null;
+    /// <summary>What else can be at the top of the screen, in the middle.</summary>
+    internal IEnumerable<Window> AtTop => [Together.Card.Window, _padHints.Window, Trying.Window];
     public RemoteActions RemoteActions { get; }
     public Controllers Controllers => _pads;
     public void AskPad(PadInfo pad) => AskPad(pad, false);
@@ -206,9 +211,9 @@ public sealed class MainWindow : Window, IShell
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
-        _volume = new VolumeView(this, Receivers);
+        _volume = new VolumeView(this, Receivers, PcVolume = new PcVolume(Dispatcher));
         Trying = new FilterTry(this);
-        _volumeKeys = new VolumeKeys(Receivers, () => _closing || RemoteActions!.Trying);
+        _volumeKeys = new VolumeKeys(Receivers, PcVolume, () => _closing || RemoteActions!.Trying);
         Application.Current.Activated += (_, _) => HoldVolumeKeys();
         Application.Current.Deactivated += (_, _) => { HoldVolumeKeys(false); _steam!.Left(); };
         SourceInitialized += (_, _) => _steam!.Window = Handle;
@@ -455,14 +460,14 @@ public sealed class MainWindow : Window, IShell
         _padHints.Reposition();
     }
 
-    // ---- The volume of the receiver ----
+    // ---- The volume ----
 
     /// <summary>Takes the volume keys while VibeCast is in front, and keeps the Game Bar away from the logo button. Never in a scripted check, which would take them from whoever uses the PC.</summary>
     private void HoldVolumeKeys(bool? front = null)
     {
         if (_devSize is not null) return;
         var now = !_closing && (front ?? InFront);
-        _volumeKeys.Hold(Handle, now);
+        _volumeKeys.Hold(Handle, now && (Receivers.TakesVolume || OverGame.Game is null));
         GameBar.Keep(Settings, KeepsLogo && !_closing && (now || _steam.Watching || OverGame.Game is not null)); // Not given back to the Game Bar while a press may still reach it, or a game from here runs.
     }
 

@@ -164,7 +164,8 @@ public sealed class RemoteActions
     /// <summary>The volume of the receiver, or else of Windows.</summary>
     private void Turn(RemoteButton b, byte key)
     {
-        if (!ForReceiver(b)) Tap(key);
+        if (!ForReceiver(b) && _window.TurnsPc) _window.PcVolume.Press(b == RemoteButton.Mute ? 0 : b == RemoteButton.VolumeUp ? 1 : -1);
+        else if (!ForReceiver(b)) Tap(key);
         else if (b == RemoteButton.Mute) _window.Receivers.ToggleMute();
         else _window.Receivers.Turn(b == RemoteButton.VolumeUp ? 1 : -1);
     }

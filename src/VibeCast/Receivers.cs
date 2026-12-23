@@ -263,9 +263,9 @@ public sealed class Receivers
 
 /// <summary>
 /// The volume keys of keyboards, and of remotes that Windows sees as one. They work wherever the focus is, also inside a website, and Windows
-/// then leaves its own volume alone. Only held while VibeCast is in front and has a receiver to turn.
+/// then shows nothing of its own. Only held while VibeCast is in front. Without a receiver they turn the volume of the PC, as they always do.
 /// </summary>
-public sealed class VolumeKeys(Receivers receivers, Func<bool> ignore)
+public sealed class VolumeKeys(Receivers receivers, PcVolume pc, Func<bool> ignore)
 {
     private static readonly (int Id, uint Key)[] Keys = [(0x5601, 0xAF), (0x5602, 0xAE), (0x5603, 0xAD)];
     private nint _window;
@@ -273,7 +273,7 @@ public sealed class VolumeKeys(Receivers receivers, Func<bool> ignore)
 
     public void Hold(nint window, bool on)
     {
-        on &= receivers.TakesVolume && window != 0;
+        on &= window != 0;
         if (on == _held) return;
         _held = on;
         if (on) _window = window;
@@ -291,11 +291,19 @@ public sealed class VolumeKeys(Receivers receivers, Func<bool> ignore)
             0x319 => ((int)(l >> 16) & 0xFFF) switch { 10 => 1, 9 => -1, 8 => 0, _ => null }, // From a device that sends no key.
             _ => null,
         };
-        if (way is not { } to || !receivers.TakesVolume) return false;
+        if (way is not { } to || !_held && !receivers.TakesVolume && !Pretend) return false;
         if (ignore()) return true;
-        if (to == 0) receivers.ToggleMute(); else receivers.Turn(to);
+        if (!receivers.TakesVolume) pc.Press(to);
+        else if (to == 0) receivers.ToggleMute();
+        else receivers.Turn(to);
         return true;
     }
+
+#if DEBUG
+    private static bool Pretend => Dev.Size is not null; // A check never holds the keys.
+#else
+    private const bool Pretend = false;
+#endif
 
     [DllImport("user32")] private static extern bool RegisterHotKey(nint window, int id, uint modifiers, uint key);
     [DllImport("user32")] private static extern bool UnregisterHotKey(nint window, int id);

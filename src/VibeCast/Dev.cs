@@ -321,6 +321,35 @@ internal static class Dev
                     case "section": w.ShowSettings(arg); await Task.Delay(500); break;
                     case "volume": Out($"{w.VolumeView.Describe()}, status {w.Receivers.Status}, db {w.Receivers.Volume.Db}"); break;
                     case "volkey": w.VolumeKeys.OnMessage(0x312, Convert.ToInt32(arg, 16), 0); await Task.Delay(100); break; // volkey:5601 is up, 5602 down, 5603 mute.
+                    case "volfilm":
+                        // volfilm:name,3000,5601@300,5603@900 presses those keys after so many milliseconds, keeps every picture of the volume and tells how evenly they came.
+                        var (reel, length) = (arg.Split(',')[0], int.Parse(arg.Split(',')[1]));
+                        var (rolling, reels, last0) = (Stopwatch.StartNew(), new List<(double At, double Took, RenderTargetBitmap? Picture, string Said)>(), TimeSpan.MinValue);
+                        void Roll(object? s, EventArgs e)
+                        {
+                            if (((RenderingEventArgs)e).RenderingTime is var t && t == last0) return;
+                            last0 = t;
+                            var at = rolling.Elapsed.TotalMilliseconds;
+                            var picture = w.VolumeView is { IsOpen: true, Window.ActualWidth: > 0 } && !reel.StartsWith('-') ? (RenderTargetBitmap)Capture(w.VolumeView.Window) : null; // -name only measures.
+                            reels.Add((at, rolling.Elapsed.TotalMilliseconds - at, picture, w.VolumeView.Describe()));
+                        }
+                        CompositionTarget.Rendering += Roll;
+                        foreach (var tap in arg.Split(',').Skip(2).Select(k => k.Split('@')))
+                        {
+                            await Task.Delay(Math.Max(0, int.Parse(tap[1]) - (int)rolling.ElapsedMilliseconds));
+                            w.VolumeKeys.OnMessage(0x312, Convert.ToInt32(tap[0], 16), 0);
+                        }
+                        await Task.Delay(Math.Max(0, length - (int)rolling.ElapsedMilliseconds));
+                        CompositionTarget.Rendering -= Roll;
+                        foreach (var r in reels) Out($"{reel} {r.At:0.0} {r.Took:0.0} {r.Said}");
+                        foreach (var r in reels.Where(r => r.Picture is not null))
+                        {
+                            var kept = new PngBitmapEncoder { Frames = { BitmapFrame.Create(r.Picture!) } };
+                            using var f = File.Create(Path.Combine(Settings.Folder, $"{reel}{r.At:0000}.png"));
+                            kept.Save(f);
+                        }
+                        Out($"{reel} at {w.VolumeView.Window.Left - w.Left:0} {w.VolumeView.Window.Top - w.Top:0}");
+                        break;
                     case "text": w.Home.Sheet?.OnText(arg); break;
                     case "link": Out(w.Link.Describe()); break;
                     case "pretend": // pretend:file.json is a message of a server that is not there.
