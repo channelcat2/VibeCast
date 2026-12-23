@@ -261,7 +261,9 @@ public sealed class ServerLink : IServer
     internal void Pretend(Live message)
     {
         Online = true;
-        if (message.State is { } s) Take(s); else Heard?.Invoke(message);
+        if (message.State is { } s) Take(s);
+        else if (message.Kind == Browsing.Kind && message.Data is { } data && Browsed.Read(data) is { } b) Look(b.Who, b.Now);
+        else Heard?.Invoke(message);
     }
     internal string Describe() => $"link joined={Joined} online={Online} me={Me?.Name ?? "nobody"} level={Me?.Level} may={May} people={string.Join(",", State?.People.Select(p => p.Name + (p.Online ? "+" : "-") + p.Level) ?? [])} lost={Lost}";
 #endif
