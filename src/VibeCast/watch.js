@@ -3,7 +3,7 @@
 (() => {
   const tv = window.__vibecastTv;
   if (!tv || window.__vibecastWatch) return;
-  const { el, set, text, find, read, post, icon, go, seenOf, startOf, signedIn, signIn } = tv.kit;
+  const { el, set, text, find, read, post, icon, go, seenOf, marksOf, startOf, signedIn, signIn } = tv.kit;
 
   const side = 580, accent = '#E5A00D'; // Page pixels. The app scales every page to 900 high.
   const player = () => document.querySelector('#movie_player'), film = () => player()?.querySelector('video');
@@ -125,6 +125,9 @@
     .thumb img { width: 100%; height: 100%; object-fit: cover }
     .thumb i { position: absolute; right: 7px; bottom: 7px; padding: 0 7px; border-radius: 5px; background: #000c; font-size: 15px; font-style: normal; font-weight: 600 }
     .thumb u { position: absolute; left: 0; bottom: 0; height: 5px; background: #f03 }
+    .thumb.done img { opacity: .4 }
+    .thumb.done::before { content: ""; position: absolute; z-index: 1; right: 8px; top: 8px; width: 26px; height: 26px; border-radius: 50%; background: #f3f4f6 }
+    .thumb.done::after { content: ""; position: absolute; z-index: 1; right: 18px; top: 13px; width: 5px; height: 11px; border: solid #111; border-width: 0 3px 3px 0; transform: rotate(45deg) }
     .next b, .next small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
     .next b { font-size: 19px; font-weight: 600; line-height: 1.3 }
     .next small { font-size: 16px; line-height: 1.35; color: #aab1bc; margin-top: 4px }
@@ -323,7 +326,7 @@
       known.add(key(n));
       const k = picks.length, pic = el('div', 'thumb', Object.assign(el('img'), { src: n.image || `https://i.ytimg.com/vi/${n.id}/mqdefault.jpg`, decoding: 'async', loading: 'lazy' }));
       if (n.length) pic.append(el('i', '', n.length));
-      if (seenOf(n)) { const u = el('u'); u.style.width = seenOf(n) + '%'; pic.append(u); }
+      if (marksOf(n).done) pic.classList.add('done'); else if (seenOf(n)) { const u = el('u'); u.style.width = seenOf(n) + '%'; pic.append(u); }
       const e = el('div', 'pick', pic, el('b', '', n.title));
       e.style.left = k * pickStep + 'px';
       e.onclick = () => { hide(); go(n.id, startOf(n), n.list); };
@@ -664,7 +667,7 @@
   function upNext(n) {
     const pic = el('div', 'thumb', Object.assign(el('img'), { src: n.image || `https://i.ytimg.com/vi/${n.id}/mqdefault.jpg` }));
     if (n.length) pic.append(el('i', '', n.length));
-    if (seenOf(n)) { const u = el('u'); u.style.width = seenOf(n) + '%'; pic.append(u); }
+    if (marksOf(n).done) pic.classList.add('done'); else if (seenOf(n)) { const u = el('u'); u.style.width = seenOf(n) + '%'; pic.append(u); }
     return entry('row next', () => { hide(); go(n.id, startOf(n)); }, pic, el('span', '', el('b', '', n.title), el('small', '', n.about)));
   }
 

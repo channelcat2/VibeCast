@@ -208,12 +208,21 @@
 
   /** How much of a film has been watched, in percent. */
   const seenOf = v => places[v.id] ? Math.min(100, places[v.id][0] / places[v.id][1] * 100) : v.seen;
+  const secondsOf = v => v.length.split(':').reduce((sum, n) => sum * 60 + +n, 0);
+  /** The same as a card shows it: how much, how long it still takes, or that it was watched to its end. */
+  function marksOf(v) {
+    if (v.live || v.list) return {};
+    const [at, length] = places[v.id] || [secondsOf(v) * v.seen / 100, secondsOf(v)];
+    const p = vibecastProgress(at, length, at > 0 && length > 0 && !startOf(v) && at > length / 2);
+    if (!places[v.id] && p.seen <= 10) delete p.left; // YouTube says 10 percent for anything below it.
+    return p;
+  }
   /** Where a half-watched film goes on. One that was watched to its end starts over. */
   function startOf(v) {
     if (v.live || v.list) return 0; // A mix starts at its beginning.
     if (places[v.id]) { const [at, length] = places[v.id]; return length - at > Math.min(30, length * .05) ? at : 0; }
     if (!v.seen || v.seen > 95) return 0;
-    return Math.floor(v.length.split(':').reduce((sum, n) => sum * 60 + +n, 0) * v.seen / 100) || 0;
+    return Math.floor(secondsOf(v) * v.seen / 100) || 0;
   }
 
   // ---- The list a film was opened from ----
@@ -261,7 +270,7 @@
     .pic img.in { opacity: 1 }
     .length { position: absolute; right: 12px; bottom: 14px; padding: 2px 9px; border-radius: 7px; background: #000c; font-size: 22px; font-weight: 600 }
     .live .length { background: #d8121f }
-    .seen { position: absolute; left: 0; bottom: 0; height: 7px; background: #ff0033 }
+    ${vibecastSeenLooks('#ff0033')}
     .words { position: absolute; width: ${small}px; top: ${high(small) + 10}px; transition: transform .38s var(--ease); opacity: .75 }
     .title { font-size: 19px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
     .about { font-size: 16px; color: #aab1bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px }
@@ -412,23 +421,22 @@
       const i = r.items.length, img = el('img'), pic = el('div', 'pic', img);
       img.decoding = 'async';
       img.onload = () => img.classList.add('in');
-      const seen = el('div', 'seen');
-      seen.style.width = seenOf(v) + '%';
-      pic.append(seen);
       if (v.length) pic.append(el('div', 'length', v.length));
       const card = el('div', 'card' + (v.live ? ' live' : ''), pic, el('div', 'words', el('div', 'title', v.title), el('div', 'about', v.about)));
+      vibecastShowSeen(card, { ...v, ...unmarked, ...marksOf(v) });
       const here = () => { zone = 'rows'; at = rows.indexOf(r); r.index = i; paint(true); };
       card.onpointermove = e => { if (moved(e) && (row() !== r || r.index !== i || zone !== 'rows')) here(); };
       card.onclick = () => { if (!stuck()) { here(); if (hurry) hurry('Enter'); else play(); } };
       r.items.push(v);
-      r.cards.push({ card, img, seen });
+      r.cards.push({ card, img });
       r.track.append(card);
     }
   }
 
-  /** The red lines follow what was just watched. */
+  const unmarked = { seen: 0, left: 0, done: false };
+  /** The marks follow what was just watched. */
   function showSeen() {
-    for (const r of rows) r.cards.forEach((c, i) => { if (places[r.items[i].id]) set(c.seen, 'width', seenOf(r.items[i]) + '%'); });
+    for (const r of rows) r.cards.forEach((c, i) => { const v = r.items[i]; if (places[v.id]) vibecastShowSeen(c.card, { ...v, ...unmarked, ...marksOf(v) }); });
   }
 
   let site = false; // Nothing could be loaded here, so YouTube's own page is in sight.
@@ -1390,7 +1398,7 @@
     },
     /** What is highlighted, here or in the row under a playing film, to put it into a queue. */
     chosen() { const v = open ? !busy && item() : window.__vibecastWatch?.chosen?.(); return v?.id?.length === 11 ? { url: new URL(watchUrl(v.id), location.href).href, title: v.title || '', image: `https://i.ytimg.com/vi/${v.id}/hq720.jpg` } : null; },
-    kit: { el, set, text, find, read, post, icon, go, seenOf, startOf, signedIn, signIn }, // For watch.js, the screen over a playing film.
+    kit: { el, set, text, find, read, post, icon, go, seenOf, marksOf, startOf, signedIn, signIn }, // For watch.js, the screen over a playing film.
     describe: () => JSON.stringify({ swap, open, site, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, previewAt: previewAt(), sound, busy, state, covering, late: late.classList.contains('in') ? late.innerText : '' }),
   }) });
   function begin() {

@@ -435,17 +435,38 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   }
   const any = (o, more) => !o ? null : o.type === 'episode' || o.episode_metadata ? episode(o, true, more) : o.type === 'series' || o.type === 'movie_listing' ? { ...series(o), ...more } : null;
 
+  // Crunchyroll only counts an episode as watched at its very end. The closing song and what follows it take up to two and a half minutes.
+  const markOf = (at, length, whole) => vibecastProgress(at, length, !!whole || at > length * .85 && length - at <= 150);
+  /**
+   * How far the person is with each of these episodes, as something to ask for one of them. Every dub has a place of its own, so those in
+   * the languages that may have been heard count too. Nothing is told to Crunchyroll by this.
+   */
+  async function marksOf(all) {
+    const facts = o => o.episode_metadata || o, spoken = new Set(['ja-JP', 'en-US', prefs.audio, ...Object.values(prefs.series)]);
+    const kinds = o => [o.id, ...(facts(o).versions || []).filter(v => v.guid !== o.id && spoken.has(v.audio_locale)).map(v => v.guid)];
+    const ids = [...new Set(all.filter(o => o && facts(o).duration_ms).flatMap(kinds))], heads = new Map();
+    await ready();
+    if (pass.account) await Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, async (_, i) => {
+      for (const h of (await ask('{account}/playheads', { content_ids: ids.slice(i * 100, i * 100 + 100).join(',') })).data || []) heads.set(h.content_id, h);
+    })).catch(e => console.warn('VibeCast', e)); // Then they come without.
+    return o => {
+      const mine = heads.size && o ? kinds(o).map(id => heads.get(id)).filter(Boolean) : [];
+      const last = mine.sort((a, b) => String(b.last_modified).localeCompare(String(a.last_modified)))[0];
+      return last ? markOf(last.playhead, facts(o).duration_ms / 1000, mine.some(h => h.fully_watched)) : {};
+    };
+  }
+  const markedList = async all => { const marks = await marksOf(all); return all.map(o => any(o, marks(o))); };
+
   async function list(query, start = 0) {
     const n = 30, a = await ask('discover/browse', { n, start, ...query });
     // Every dub is an episode of its own. One of them is enough here.
     const known = new Set(), once = o => { const m = o.episode_metadata, k = m ? `${m.series_id} ${m.season_number} ${m.episode}` : o.id; return !known.has(k) && known.add(k); };
-    return { items: (a.data || []).filter(once).map(o => any(o)), more: a.data?.length === n ? () => list(query, start + n) : null };
+    return { items: await markedList((a.data || []).filter(once)), more: a.data?.length === n ? () => list(query, start + n) : null };
   }
   /** Lists that hold where the person stopped, beside the episode itself. */
   const mine = async (path, query) => ({
     items: ((await ask(path, query)).data || []).map(d => {
-      const seen = d.panel?.episode_metadata?.duration_ms ? d.playhead * 100000 / d.panel.episode_metadata.duration_ms : 0;
-      return any(d.panel, seen > 2 && !d.fully_watched ? { seen: Math.min(100, seen) } : {});
+      return any(d.panel, markOf(d.playhead, d.panel?.episode_metadata?.duration_ms / 1000, d.fully_watched));
     }),
   });
   const going = () => mine('discover/{account}/history', { n: 20 }), watchlist = () => mine('discover/{account}/watchlist', { n: 100, order: 'desc' });
@@ -546,13 +567,34 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   }
   /** Where an episode is on the page of its series. Another dub of it, or of its season, can be the one that is listed there. */
   async function placeOf(id, m) {
+    const { key, id: listed } = await spotOf(id, m) || {};
+    return key ? { key, places: listed ? { [key]: listed } : {} } : {};
+  }
+  async function spotOf(id, m) {
     const listed = (o, id) => o.id === id || o.versions?.some(v => v.guid === id);
-    const seasons = (await ask(`cms/series/${m.series_id}/seasons`)).data || [];
+    const seasons = await seasonsOf(m.series_id);
     let i = seasons.findIndex(s => s.id === m.season_id);
     if (i < 0) i = seasons.findIndex(s => listed(s, m.season_id));
-    if (i < 0) return {};
-    const all = (await ask(`cms/seasons/${seasons[i].id}/episodes`)).data || [], e = all.find(o => o.id === id) || all.find(o => listed(o, id)), key = `Season ${i + 1}`;
-    return { key, places: e ? { [key]: e.id } : {} };
+    if (i < 0) return null;
+    const all = await episodesOf(seasons[i].id), e = all.find(o => o.id === id) || all.find(o => listed(o, id)), key = `Season ${i + 1}`;
+    return { key, id: e?.id };
+  }
+  // Asked for by the rows and by what looks for a place in them, so each answer serves both.
+  const lately = new Map();
+  function once(path) {
+    const known = lately.get(path);
+    if (known && Date.now() - known.when < 60000) return known.answer;
+    const answer = ask(path).then(a => a.data || []);
+    answer.catch(() => lately.delete(path));
+    lately.set(path, { answer, when: Date.now() });
+    return answer;
+  }
+  const seasonsOf = id => once(`cms/series/${id}/seasons`), episodesOf = id => once(`cms/seasons/${id}/episodes`);
+  /** The episode to go on with, or null for a series that was never begun or is finished. */
+  async function nextOf(id) {
+    await ready();
+    const n = pass.account && (await ask('discover/up_next/' + id)).data?.[0], m = n?.panel?.episode_metadata;
+    return m && !n.never_watched && !n.fully_watched ? spotOf(n.panel.id, { series_id: id, ...m }) : null;
   }
 
   vibecastScreen({
@@ -570,7 +612,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     ] },
     signInUrl: 'https://www.crunchyroll.com/login',
     mustSignIn: () => !!pass && !pass.account, // Nothing plays without an account.
-    rows(screen, arg, { add, addRows }) {
+    rows(screen, arg, { add, addRows, startAt }) {
       const popular = more => list({ type: 'series', sort_by: 'popularity', ...more });
       warmUp();
       if (subtitles === undefined) ready().then(readSubtitles).catch(() => {});
@@ -585,7 +627,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
         // The collections that Crunchyroll puts on its own home page for this profile.
         const feed = ready().then(() => ask(pass.account ? 'discover/{account}/home_feed' : 'discover/home_feed', { n: 50 })).then(a => (a.data || []).filter(d => d.resource_type === 'curated_collection' && d.ids?.length));
         feed.catch(() => {});
-        for (let i = 0; i < 10; i++) add(`#${i + 1}`, async () => { const c = (await feed)[i]; return c ? { name: c.title, items: ((await ask('cms/objects/' + c.ids.join(','))).data || []).map(o => any(o)) } : { items: [] }; });
+        for (let i = 0; i < 10; i++) add(`#${i + 1}`, async () => { const c = (await feed)[i]; return c ? { name: c.title, items: await markedList((await ask('cms/objects/' + c.ids.join(','))).data || []) } : { items: [] }; });
         for (const [name, id] of genres.slice(0, 6)) add(name, () => popular({ categories: id }));
       }
       if (screen === 'watchlist') addRows(watchlist(), 'My watchlist', 'More', 'And more');
@@ -593,17 +635,20 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       if (screen === 'genres') for (const [name, id] of genres) add(name, () => popular({ categories: id }));
       if (screen === 'series') {
         // The seasons are only known after asking, so each row waits for the same answer.
-        const seasons = ask(`cms/series/${arg.id}/seasons`).then(a => a.data || []);
+        const seasons = seasonsOf(arg.id);
         seasons.catch(() => {});
+        startAt(() => nextOf(arg.id));
         for (let i = 0; i < 40; i++) add(`Season ${i + 1}`, async () => {
           const s = (await seasons)[i];
-          return s ? { name: s.title, items: ((await ask(`cms/seasons/${s.id}/episodes`)).data || []).map(o => episode(o, false, {}, true)) } : { items: [] };
+          if (!s) return { items: [] };
+          const all = await episodesOf(s.id), marks = await marksOf(all);
+          return { name: s.title, counted: true, items: all.map(o => episode(o, false, marks(o), true)) };
         });
       }
       if (screen === 'search') {
         const found = ask('discover/search', { q: arg.query, n: 30, type: 'series,movie_listing,episode' });
         found.catch(() => {});
-        for (const [name, type] of [['Series', 'series'], ['Films', 'movie_listing'], ['Episodes', 'episode']]) add(name, async () => ({ items: ((await found).data?.find(d => d.type === type)?.items || []).map(o => any(o)) }));
+        for (const [name, type] of [['Series', 'series'], ['Films', 'movie_listing'], ['Episodes', 'episode']]) add(name, async () => ({ items: await markedList((await found).data?.find(d => d.type === type)?.items || []) }));
       }
     },
     /** Where a title leads besides its film. An episode on the page of its own series leads nowhere else. */

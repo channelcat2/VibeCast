@@ -15,6 +15,12 @@ The first line of the menu in every app shows who is signed in. Choose it to swi
 
 If more people use your VibeCast, each can share these sign-ins or have their own. See [Profiles](profiles.md).
 
+## What you've watched
+
+A video you finished is darker and has a check mark. One you started has a bar and says how much time is left. On Crunchyroll and Netflix, a series opens at the episode to go on with, marked **Continue** or **Up next**, and each season says how many episodes you've watched.
+
+This comes from your account in each service, so it includes what you watched on other devices. YouTube also remembers what you watched in VibeCast without an account. Disney+, Hulu, HBO Max, Prime Video and Apple TV show it where their own home page does. Twitch has it for past broadcasts.
+
 ## YouTube
 
 Rest on a video and it plays a preview in place. Its length and how far you got stay in sight. Press OK and it grows to fill the screen. The video itself takes over from the preview on the same picture. Back shrinks it into its row again, where its thumbnail comes in over the last picture from the edges to the middle, with the list as you left it. You can move on at once, without waiting for that, and opening it later continues where you left off.

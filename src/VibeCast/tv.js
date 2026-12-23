@@ -89,7 +89,7 @@ function vibecastScreen(service) {
     .pic img.tall { object-fit: contain }
     .length { position: absolute; right: 12px; bottom: 14px; padding: 2px 9px; border-radius: 7px; background: #000c; font-size: 22px; font-weight: 600 }
     .live .length { background: #d8121f }
-    .seen { position: absolute; left: 0; bottom: 0; height: 7px; background: ${service.accent} }
+    ${vibecastSeenLooks(service.accent)}
     .words { position: absolute; width: ${small}px; top: ${high(small) + 10}px; transition: transform .38s var(--ease); opacity: .75 }
     .title { font-size: 19px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
     .about { font-size: 16px; color: #aab1bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px }
@@ -231,7 +231,7 @@ function vibecastScreen(service) {
    * @param index The card to begin at, by its number in the row or, as a text, by its id.
    */
   function addRow(name, load, index = 0) {
-    const r = { load, items: [], cards: [], index: 0, want: index, offset: 0, y: 0, track: el('div', 'track'), state: 'new', key: name, title: el('h2', '', name[0] === '#' ? '' : name), list: rows };
+    const r = { load, guide, items: [], cards: [], index: 0, want: index, offset: 0, y: 0, track: el('div', 'track'), state: 'new', key: name, title: el('h2', '', name[0] === '#' ? '' : name), list: rows };
     r.box = el('div', 'row', r.title, r.track);
     for (let i = 0; i < 5; i++) { const c = el('div', 'card blank', el('div', 'pic')); c.style.transform = `translateX(${i * step}px)`; r.track.append(c); }
     rows.push(r);
@@ -267,14 +267,16 @@ function vibecastScreen(service) {
     if (r.state !== 'ready') { r.track.replaceChildren(); r.state = 'ready'; }
     if (found.name) r.title.textContent = found.name;
     r.more = found.more;
+    r.counted = found.counted;
+    if (found.count) r.title.dataset.count = found.count;
     for (const v of found.items) {
       if (!v || r.items.some(o => o.id === v.id)) continue;
       const img = el('img', v.tall ? 'tall' : ''), pic = el('div', 'pic'), imgs = v.tall ? [el('img', 'behind'), img] : [img];
       for (const m of imgs) { m.decoding = 'async'; m.onload = () => m.classList.add('in'); }
       pic.append(...imgs);
-      if (v.seen) { const s = el('div', 'seen'); s.style.width = v.seen + '%'; pic.append(s); }
       if (v.length) pic.append(el('div', 'length', v.length));
       const card = el('div', 'card' + (v.live ? ' live' : ''), pic, el('div', 'words', el('div', 'title', v.title), el('div', 'about', v.about || ''), el('div', 'more', v.words || '')));
+      vibecastShowSeen(card, v);
       const place = () => r.items.indexOf(v), here = () => { zone = 'rows'; at = rows.indexOf(r); r.index = place(); paint(true); };
       card.onpointermove = e => { if (moved(e) && (row() !== r || r.index !== place() || zone !== 'rows')) here(); };
       card.onclick = () => { if (!busy && !holding.over()) { here(); play(); } };
@@ -285,10 +287,27 @@ function vibecastScreen(service) {
       r.track.append(card);
     }
     if (r.want) { r.index = typeof r.want === 'string' ? Math.max(0, r.items.findIndex(o => o.id === r.want)) : Math.min(r.want, Math.max(0, r.items.length - 1)); r.want = 0; }
+    count(r);
+  }
+  /** How many of a season were watched, beside its name. */
+  function count(r) {
+    if (!r.counted) return;
+    const n = r.items.filter(v => v.done).length;
+    if (n) r.title.dataset.count = n === r.items.length ? 'All watched' : `${n} of ${n && r.items.length} watched`; else delete r.title.dataset.count;
+  }
+
+  // On the page of a series: which episode comes next, as the service says. { ask, when, answer: promise of { key: the row, id } or null }
+  let guide = null;
+  function askGuide(g) { g.when = Date.now(); g.answer = g.ask().catch(e => { console.warn('VibeCast', e); return null; }); }
+  /** Marks that episode in a row. Without an answer in good time the row comes without it. */
+  async function markNext(r, found) {
+    const to = r.guide && await Promise.race([r.guide.answer, new Promise(done => setTimeout(done, 3000, null))]);
+    if (to?.key === r.key) found.items = found.items.map(v => v?.id === to.id ? { ...v, next: true } : v);
+    return found;
   }
 
   /** What the rows hold, for the page that comes next: this screen can then be there at once, as it was. */
-  const contents = () => ({ screen, id: arg?.id ?? arg?.query, profile, mouse, top, rows: rows.map(r => ({ key: r.key, offset: r.offset, name: r.title.textContent, items: r.state === 'ready' && !r.banner ? r.items.slice(0, Math.max(24, r.index + 12)) : null })) });
+  const contents = () => ({ screen, id: arg?.id ?? arg?.query, profile, mouse, top, rows: rows.map(r => ({ key: r.key, offset: r.offset, name: r.title.textContent, count: r.title.dataset.count, items: r.state === 'ready' && !r.banner ? r.items.slice(0, Math.max(24, r.index + 12)) : null })) });
   function putBack(kept) {
     const known = new Map(kept.rows.map(r => [r.key, r]));
     for (const r of rows) if (!known.has(r.key)) r.box.remove(); // It had turned out empty.
@@ -303,7 +322,8 @@ function vibecastScreen(service) {
   async function renew(r) {
     r.kept = false;
     let found;
-    try { found = await r.load(); } catch (e) { console.warn('VibeCast', e); return; }
+    if (r.guide && Date.now() - r.guide.when > 5000) askGuide(r.guide);
+    try { found = await markNext(r, await r.load()); } catch (e) { console.warn('VibeCast', e); return; }
     if (!found.items.some(Boolean)) return;
     const chosen = r.items[r.index], old = new Map(r.items.map((v, i) => [v.id, { v, c: r.cards[i] }])), first = found.items.filter(Boolean);
     const all = r.index < first.length || first.some(v => v.id === chosen?.id) ? first : [...first, ...r.items]; // It was further along than the first part of the row.
@@ -314,14 +334,15 @@ function vibecastScreen(service) {
       if (!o) { fill(r, { items: [v] }); continue; }
       if (r.items.includes(o.v)) continue;
       old.delete(v.id);
-      const pic = o.c.card.querySelector('.pic'), bar = pic.querySelector('.seen');
-      if (v.seen) { const s = bar || el('div', 'seen'); s.style.width = v.seen + '%'; if (!bar) pic.append(s); } else bar?.remove();
-      delete o.v.seen;
+      for (const k of ['seen', 'left', 'done', 'next']) delete o.v[k];
       r.items.push(Object.assign(o.v, v));
+      vibecastShowSeen(o.c.card, o.v);
       r.cards.push(o.c);
     }
     for (const { c } of old.values()) c.card.remove();
     r.more = found.more;
+    r.counted = found.counted;
+    count(r);
     const i = r.items.indexOf(chosen);
     r.index = i >= 0 ? i : clamp(r.index, 0, r.items.length - 1);
     if (r.list === rows) paint(mouse);
@@ -335,7 +356,7 @@ function vibecastScreen(service) {
     r.state = 'loading';
     const list = r.list;
     let found = { items: [] }, failed = false;
-    try { found = await r.load(); } catch (e) { failed = list.failed = true; console.warn('VibeCast', e); }
+    try { found = await markNext(r, await r.load()); } catch (e) { failed = list.failed = true; console.warn('VibeCast', e); }
     const i = list.indexOf(r), shows = list === rows;
     if (found.items.length) {
       fill(r, found);
@@ -447,7 +468,21 @@ function vibecastScreen(service) {
     heroWords.textContent = what?.words || '';
     if (name === 'search' && !what?.query) zone = 'input';
     else if (name === 'search') { input.value = what.query; heroName.textContent = ''; }
-    if (zone !== 'input') service.rows(name, what, { add, addRows, addBanner: addBannerRow });
+    guide = null;
+    // Called before the rows are added: the page then opens at the episode that comes next, unless it goes back to another place.
+    const startAt = ask => {
+      const g = guide = { ask };
+      askGuide(g);
+      if (!back?.key) g.answer.then(to => {
+        const i = to && guide === g && !g.left ? rows.findIndex(r => r.key === to.key) : -1;
+        if (i < 0 || zone !== 'rows' || at || rows.some(r => r.state === 'ready')) return; // Somebody has moved, or it came too late.
+        rows[i].want = to.id;
+        at = i;
+        paint();
+        keep();
+      });
+    };
+    if (zone !== 'input') service.rows(name, what, { add, addRows, addBanner: addBannerRow, startAt });
     const kept = back?.kept;
     if (kept?.screen === name && kept.id === (what?.id ?? what?.query)) putBack(kept);
     // Rows that turned out empty were gone by then, so the name counts before the number.
@@ -876,9 +911,15 @@ function vibecastScreen(service) {
         if (v) { clearTimeout(timer); last = v; preview(v); }
         setTimeout(() => all.classList.remove('same'), 500);
       }
-    } else if (opened && item() === opened) {
-      shrinkTo(opened);
-    } else paint();
+    } else {
+      if (opened && item() === opened) shrinkTo(opened); else paint();
+      // What was just watched shows on its card, once the service has noted it.
+      if (service.renews) setTimeout(list => {
+        if (!open || busy || rows !== list) return;
+        for (const r of rows) if (r.state === 'ready' && !r.banner) r.kept = true;
+        for (let i = top; i < top + 4; i++) need(rows[i]);
+      }, 1500, rows);
+    }
     opened = null;
   }
   // What the page below starts by itself stays quiet while this screen covers it.
@@ -968,6 +1009,7 @@ function vibecastScreen(service) {
     if (failed && k === 'Enter') { again(); return; }
     if (busy) return;
     all.classList.add('still');
+    if (guide) guide.left = true;
     if (k !== 'Enter') arrived = false;
     const r = row(), down = k === 'ArrowDown' || k === 'PageDown', up = k === 'ArrowUp' || k === 'PageUp';
     if (zone === 'rail') {
