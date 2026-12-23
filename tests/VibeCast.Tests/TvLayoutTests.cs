@@ -16,8 +16,8 @@ namespace VibeCast.Tests;
 /// </summary>
 public class TvLayoutTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
 {
-    private static string Source([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", "..", "src", "VibeCast"));
-    private static string Read(string name) => File.ReadAllText(Path.Combine(Source(), name));
+    internal static string Source([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", "..", "src", "VibeCast"));
+    internal static string Read(string name) => File.ReadAllText(Path.Combine(Source(), name));
 
     /// <summary>Every app in the list of the app itself, so that a new one without a sample page fails here.</summary>
     public static TheoryData<string, string> Apps
@@ -56,6 +56,57 @@ public class TvLayoutTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.Until(d => d.GetProperty("at").GetInt32() == 1, "the second row after Down");
         Assert.Empty(page.Errors);
     }
+
+    /// <summary>What the scripts complain of reaches VibeCast's log, without the addresses in it.</summary>
+    [Fact]
+    public async Task TroubleIsTold()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("twitch", end.Token);
+        await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m), addEventListener() {} }; window.fetch = () => Promise.reject(new Error('No answer from https://gql.twitch.tv/secret?a=b today'));");
+        await page.AddScript(TvLayout.Script("twitch", Read));
+        await page.Go("https://www.twitch.tv/");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && d.GetProperty("rows").GetArrayLength() == 1, "the layout without titles");
+        var told = await page.Evaluate("told.filter(m => m.vibecast === 'trouble').map(m => m.what)");
+        Assert.Contains("Error: No answer from (address) today", told);
+        Assert.DoesNotContain("secret", told);
+    }
+
+    /// <summary>How many rows hold something. They are told as "Name:4".</summary>
+    internal static int Filled(JsonElement d) => d.GetProperty("rows").EnumerateArray().Count(r => !r.GetString()!.EndsWith(":0", StringComparison.Ordinal));
+}
+
+/// <summary>The same for turning the TV layout off and on.</summary>
+public class TvLayoutSwitchTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
+{
+    private static string Read(string name) => TvLayoutTests.Read(name);
+    private static int Filled(JsonElement d) => TvLayoutTests.Filled(d);
+
+    /// <summary>Turned off, the website stays. Turned on again, the layout comes back without loading the page anew.</summary>
+    [Theory, MemberData(nameof(TvLayoutTests.Apps), MemberType = typeof(TvLayoutTests))]
+    public async Task TheTvLayoutCanBeTurnedOffAndOn(string id, string home)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open(id, end.Token);
+        await page.AddScript("window.__vibecastSimple = false;\n" + TvLayout.Script(id, Read));
+        await page.AddScript(Read("remote.js"));
+        await page.Go(home);
+        await page.Wait("document.readyState === 'complete' && window.__vibecastTv");
+        await Task.Delay(1200, end.Token); // It looks once a second whether it should come back.
+        Assert.Equal("false", await page.Evaluate("__vibecastTv.open || !!document.querySelector(':popover-open')"));
+        await page.Evaluate("window.same = true; __vibecast.hint('Sample hint')");
+        Assert.Equal("\"Sample hint\"", await page.Evaluate("document.querySelector('vibecast-hint:popover-open').shadowRoot.textContent"));
+        await page.Evaluate("__vibecastTv.enable(true)");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2, "the TV layout after it was turned on");
+        Assert.Equal("true", await page.Evaluate("window.same === true"));
+    }
+}
+
+/// <summary>The same for what only Netflix does. In a class and an Edge of its own, so that it runs beside the others.</summary>
+public class NetflixLayoutTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
+{
+    private static string Read(string name) => TvLayoutTests.Read(name);
+    private static int Filled(JsonElement d) => TvLayoutTests.Filled(d);
 
     /// <summary>Netflix asks who is watching each time it opens. The profile is picked, and the layout does not make way for the question.</summary>
     [Fact]
@@ -201,43 +252,6 @@ public class TvLayoutTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Equal(button, now.GetProperty("button").GetString());
         await page.Press("Enter", 13);
     }
-
-    /// <summary>Turned off, the website stays. Turned on again, the layout comes back without loading the page anew.</summary>
-    [Theory, MemberData(nameof(Apps))]
-    public async Task TheTvLayoutCanBeTurnedOffAndOn(string id, string home)
-    {
-        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var page = await edge.Open(id, end.Token);
-        await page.AddScript("window.__vibecastSimple = false;\n" + TvLayout.Script(id, Read));
-        await page.AddScript(Read("remote.js"));
-        await page.Go(home);
-        await page.Wait("document.readyState === 'complete' && window.__vibecastTv");
-        await Task.Delay(1200, end.Token); // It looks once a second whether it should come back.
-        Assert.Equal("false", await page.Evaluate("__vibecastTv.open || !!document.querySelector(':popover-open')"));
-        await page.Evaluate("window.same = true; __vibecast.hint('Sample hint')");
-        Assert.Equal("\"Sample hint\"", await page.Evaluate("document.querySelector('vibecast-hint:popover-open').shadowRoot.textContent"));
-        await page.Evaluate("__vibecastTv.enable(true)");
-        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 2, "the TV layout after it was turned on");
-        Assert.Equal("true", await page.Evaluate("window.same === true"));
-    }
-
-    /// <summary>What the scripts complain of reaches VibeCast's log, without the addresses in it.</summary>
-    [Fact]
-    public async Task TroubleIsTold()
-    {
-        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var page = await edge.Open("twitch", end.Token);
-        await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m), addEventListener() {} }; window.fetch = () => Promise.reject(new Error('No answer from https://gql.twitch.tv/secret?a=b today'));");
-        await page.AddScript(TvLayout.Script("twitch", Read));
-        await page.Go("https://www.twitch.tv/");
-        await page.Until(d => d.GetProperty("open").GetBoolean() && d.GetProperty("rows").GetArrayLength() == 1, "the layout without titles");
-        var told = await page.Evaluate("told.filter(m => m.vibecast === 'trouble').map(m => m.what)");
-        Assert.Contains("Error: No answer from (address) today", told);
-        Assert.DoesNotContain("secret", told);
-    }
-
-    /// <summary>How many rows hold something. They are told as "Name:4".</summary>
-    private static int Filled(JsonElement d) => d.GetProperty("rows").EnumerateArray().Count(r => !r.GetString()!.EndsWith(":0", StringComparison.Ordinal));
 }
 
 /// <summary>Edge without a window and with an empty profile of its own. It is part of Windows, and the engine of WebView2.</summary>
