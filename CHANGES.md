@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.124
 - Plugin updates show everything that is new since your version, right where VibeCast asks, and again after the update
 - Settings > Plugins has a What's new line while plugins have updates
 - What's new has a tab for each of your plugins, with the notes of every version
