@@ -5,7 +5,8 @@ namespace VibeCast.Core;
 
 /// <summary>An audio receiver that answered, or one that was added. Those saved before there were others are Emotiva's.</summary>
 /// <param name="Kind">How to talk to it: the <see cref="ReceiverKind.Id"/> of its kind. A brand can have two.</param>
-public sealed record ReceiverInfo(string Model, string Name, string Address, int Port, string Brand = "Emotiva", string Kind = "emotiva")
+/// <param name="Page">Where the page about it is, for those that say there how to control them.</param>
+public sealed record ReceiverInfo(string Model, string Name, string Address, int Port, string Brand = "Emotiva", string Kind = "emotiva", string Page = "")
 {
     public string Title => Model.Length == 0 ? Name.Length > 0 ? Name : Brand : Model.StartsWith(Brand, StringComparison.OrdinalIgnoreCase) ? Model : $"{Brand} {Model}";
 }
@@ -62,7 +63,7 @@ public abstract class ReceiverKind
 
     public static ReceiverKind? Of(string id) => id switch
     {
-        "emotiva" => new EmotivaKind(), "denon" => new DenonKind(), "yamaha" => new YamahaKind(), "onkyo" => new OnkyoKind(), "pioneer" => new PioneerKind(), _ => null,
+        "emotiva" => new EmotivaKind(), "denon" => new DenonKind(), "yamaha" => new YamahaKind(), "onkyo" => new OnkyoKind(), "pioneer" => new PioneerKind(), "upnp" => new UpnpKind(), _ => null,
     };
 
     /// <summary>For when a receiver isn't found by itself.</summary>
@@ -71,6 +72,7 @@ public abstract class ReceiverKind
         new("", "Denon", "", DenonKind.Port, "Denon", "denon"), new("", "Marantz", "", DenonKind.Port, "Marantz", "denon"), new("", "Yamaha", "", 80, "Yamaha", "yamaha"),
         new("", "Onkyo", "", OnkyoKind.Port, "Onkyo", "onkyo"), new("", "Integra", "", OnkyoKind.Port, "Integra", "onkyo"),
         new("", "Pioneer (2016 and later)", "", OnkyoKind.Port, "Pioneer", "onkyo"), new("", "Pioneer (before 2016)", "", PioneerKind.Port, "Pioneer", "pioneer"),
+        new("", "Sonos", "", UpnpKind.SonosPort, "Sonos", "upnp", UpnpKind.SonosPage),
     ];
 
     protected static IEnumerable<string> Repeat(double by, double unit, string up, string down) => Enumerable.Repeat(by > 0 ? up : down, (int)Math.Round(Math.Abs(by) / unit));
@@ -260,6 +262,34 @@ public sealed class YamahaKind : ReceiverKind
         }
         var t = id.Replace('_', ' ');
         return t.Length == 0 ? t : char.ToUpperInvariant(t[0]) + t[1..];
+    }
+}
+
+/// <summary>
+/// Speakers, soundbars and TVs that follow the open standard RenderingControl:1 of the UPnP Forum, such as Sonos'. It has volume and mute, and nothing else.
+/// The volume goes from 0 to a maximum of the device's own. <see cref="UpnpLink"/> turns these words into the standard's messages.
+/// </summary>
+public sealed class UpnpKind : ReceiverKind
+{
+    public const int SonosPort = 1400;
+    public const string SonosPage = "/xml/device_description.xml", Status = "status", TurnBy = "by ", MuteTo = "mute ";
+    public override string Id => "upnp";
+    public override bool InDecibels => false;
+    public override double Unit => 1;
+    public override double Lowest => 0;
+    public override double Highest => 100;
+    public override bool Tells => false;
+    public override IReadOnlyList<string> Ask => [Status];
+    public override IEnumerable<string> Turn(double by) => [TurnBy + ((int)by).ToString(CultureInfo.InvariantCulture)];
+    public override string Mute(bool on) => MuteTo + (on ? "1" : "0");
+    public override string Words(double level, double highest) => $"{Math.Round(100 * level / Math.Max(1, highest)):0}%";
+
+    /// <summary>What the link found out, such as "volume 12 0 100": the volume, 1 when muted, and the maximum.</summary>
+    public override ReceiverState? Read(string message)
+    {
+        var w = message.Split(' ');
+        if (w is not ["volume", var level, var muted, var top] || !int.TryParse(level, out var at) || !int.TryParse(top, out var most)) return null;
+        return new(at, muted switch { "1" => true, "0" => false, _ => null }, true) { Highest = most };
     }
 }
 

@@ -16,11 +16,11 @@ public class ReceiverTests
     {
         private readonly ReceiverLink _link;
         public ReceiverVolume Volume { get; }
-        public Talk(string kind, int port)
+        public Talk(string kind, int port, string page = "")
         {
             var k = ReceiverKind.Of(kind)!;
             Volume = new(k);
-            _link = ReceiverLink.Open(new("", "", "127.0.0.1", port, "", kind), k, m => { lock (Volume) if (k.Read(m) is { } s) Volume.Read(s, Environment.TickCount64); });
+            _link = ReceiverLink.Open(new("", "", "127.0.0.1", port, "", kind, page), k, m => { lock (Volume) if (k.Read(m) is { } s) Volume.Read(s, Environment.TickCount64); });
         }
         public bool Busy => _link.Busy;
         public void Ask() => _link.Ask(Volume.Kind.Ask);
@@ -240,6 +240,60 @@ public class ReceiverTests
     [InlineData("<!DOCTYPE a [<!ENTITY b \"c\">]><root/>")]
     [InlineData("<root><device><manufacturer>Denon</manufacturer></device></root>")]
     public void Reads_nothing_from_other_pages(string page) => Assert.Null(ReceiverSearch.ReadPage(page, "10.0.0.9"));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // Only the standard.
+    public async Task Turns_a_speaker(bool steps)
+    {
+        using var it = new FakeSpeaker(Here, "Sonos, Inc.", "Sonos Beam", "Cinema", steps) { Highest = 50 };
+        using var t = new Talk("upnp", it.Port, it.Path);
+        await t.Until(() => t.Volume.Level == 30 && t.Volume.Highest == 50);
+        Assert.Equal("60%", t.Volume.Words);
+        it.Volume = 20; // By hand, and VibeCast hasn't heard of it yet.
+        t.Turn(1, 3, 40);
+        await t.Until(() => !t.Busy);
+        Assert.Equal(23, it.Volume);
+        Assert.Contains(steps ? "SetRelativeVolume 3" : "SetVolume 23", it.Texts);
+        t.Mute();
+        await t.Until(() => it.Muted);
+    }
+
+    [Fact]
+    public async Task Finds_speakers_that_have_a_volume()
+    {
+        using var it = new FakeSpeaker(Here, "Sonos, Inc.", "Sonos Beam", "Cinema", true);
+        using var u = new FakeUpnp(Here, "", "", "", elsewhere: it.Page);
+        var r = Assert.Single(await Find(u.Port));
+        Assert.Equal(new ReceiverInfo("Sonos Beam", "Cinema", "127.0.0.1", it.Port, "Sonos", "upnp", it.Path), r);
+        Assert.Equal("Sonos Beam", r.Title);
+        it.HasVolume = false;
+        Assert.Empty(await Find(u.Port));
+    }
+
+    [Fact]
+    public async Task Finds_two_speakers_at_once()
+    {
+        var (one, two) = (IPAddress.Parse("127.0.0.21"), IPAddress.Parse("127.0.0.22"));
+        using var beam = new FakeSpeaker(one, "Sonos, Inc.", "Sonos Beam", "Cinema", true);
+        using var bar = new FakeSpeaker(two, "Sony Corporation", "HT-A7000", "", false);
+        using var a = new FakeUpnp(one, "", "", "", elsewhere: beam.Page);
+        using var b = new FakeUpnp(two, "", "", "", port: a.Port, elsewhere: bar.Page);
+        var told = new List<string>();
+        var all = await ReceiverSearch.Find(r => told.Add(r.Model), [one, two], a.Port, 9);
+        Assert.Equal(["HT-A7000", "Sonos Beam"], all.Found.Select(r => r.Model).Order());
+        Assert.Equal(2, told.Count);
+    }
+
+    [Theory]
+    [InlineData("LG Electronics", "LG")] [InlineData("Sony Corporation", "Sony")] [InlineData("Samsung Electronics", "Samsung")] [InlineData("Bose Corporation", "Bose")] [InlineData("Bluesound", "Bluesound")]
+    public void Brands_are_named_as_people_know_them(string maker, string brand) => Assert.Equal(brand, ReceiverSearch.ReadOther(About(maker, "/c", "/d"), new("http://10.0.0.9:80/p.xml"))!.Brand);
+
+    [Theory]
+    [InlineData("http://10.0.0.8/c", "/d")] [InlineData("/c", "http://10.0.0.8/d")] [InlineData("https://10.0.0.9/c", "/d")]
+    public void Nothing_is_sent_to_another_address(string control, string about) => Assert.Null(ReceiverSearch.ReadOther(About("Sly", control, about), new("http://10.0.0.9:80/p.xml")));
+
+    private static string About(string maker, string control, string about) => $"<root><device><manufacturer>{maker}</manufacturer><modelName>One</modelName><friendlyName>Den</friendlyName><serviceList><service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><controlURL>{control}</controlURL><SCPDURL>{about}</SCPDURL></service></serviceList></device></root>";
 
     [Fact]
     public void Packets_are_found_wherever_they_begin()

@@ -4,6 +4,9 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 
+## 0.1.155
+- Control the volume of Sonos and many other soundbars, speakers and TVs: Settings > Devices > Receivers > Add receiver
+
 ## 0.1.154
 - Use any remote: Settings > Devices > Remotes > Assign a button. Press the button, then choose what it does
 - Windows Media Center remotes: more buttons work without setup, such as fast forward, rewind and info

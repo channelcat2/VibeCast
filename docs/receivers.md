@@ -1,9 +1,9 @@
 ---
-title: Audio receivers
-description: Change the volume of your receiver with the same remote as everything else.
+title: Audio receivers and soundbars
+description: Change the volume of your receiver or soundbar with the same remote as everything else.
 ---
 
-VibeCast can control these receivers over your network:
+VibeCast can control these over your network:
 
 | Brand | Which ones | Volume, mute | On and off | Input | Sound mode | Tried on a real one |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -13,8 +13,10 @@ VibeCast can control these receivers over your network:
 | Onkyo, Integra | Receivers with a network connection | Yes | Yes | Yes | Yes | Not yet |
 | Pioneer, 2016 and later | Receivers with a network connection | Yes | Yes | Yes | Yes | Not yet |
 | Pioneer, before 2016 | Models with network control, such as the VSX-1120 | Yes | Yes | Yes | | Not yet |
+| Sonos | Speakers and soundbars such as the Beam and Arc | Yes | | | | Not yet |
+| Others, such as Sony, LG, Samsung and Bose | Soundbars, speakers and TVs that offer their volume in an open standard, UPnP. Many do, but not all | Yes | | | | Not yet |
 
-Those marked "Not yet" were built from the makers' own documents and tested with simulated receivers. If you have one, [tell us how it went](#tell-us-how-it-went).
+Those marked "Not yet" were built from the makers' own documents, or for Sonos and the others from the UPnP standard and what is publicly known, and tested with simulated devices. If you have one, [tell us how it went](#tell-us-how-it-went).
 
 ## Add your receiver
 
@@ -27,9 +29,16 @@ The volume and mute buttons of a Chromecast remote now control the receiver. Tho
 
 Choose the receiver on the same page to turn it on or off, or to change its input or sound mode. The lists have the usual ones, and your model may not have them all.
 
+## Soundbars, speakers and TVs
+
+- Only volume and mute work, because the standard has nothing else.
+- In a group of Sonos speakers, only the one you added gets louder or quieter.
+- If a soundbar isn't found, its maker doesn't offer this. Some LG and Samsung soundbars only listen to the maker's own app.
+- With the soundbar on the TV and VibeCast's sound going through it, the TV can stay as it is. The commands go over the network.
+
 ## Volume step and limit
 
-The same page sets how far one press goes, and how high VibeCast may turn it. The limit is 0 dB at first, or 80% for Yamaha, which has no decibels here. Onkyo, Integra and newer Pioneer receivers use their own numbers and their own step, and the limit is 64 at first. Some of their models count to 200 in half steps, so VibeCast then shows twice the number on the receiver.
+The same page sets how far one press goes, and how high VibeCast may turn it. The limit is 0 dB at first, or 80% for Yamaha, soundbars, speakers and TVs, which have no decibels here. Onkyo, Integra and newer Pioneer receivers use their own numbers and their own step, and the limit is 64 at first. Some of their models count to 200 in half steps, so VibeCast then shows twice the number on the receiver.
 
 VibeCast changes the volume in small steps, so a lost button press can't make it jump.
 

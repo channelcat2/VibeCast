@@ -32,6 +32,7 @@ public abstract class ReceiverLink : IDisposable
             PioneerKind => new TcpLink(to, r.Port, new Lines("\r"), PioneerKind.GapMs, ["", .. kind.AskFirst]), // The first one only wakes it up.
             OnkyoKind => new TcpLink(to, r.Port, new Packets(), OnkyoKind.GapMs, kind.AskFirst),
             YamahaKind => new YamahaLink(to, r.Port, kind.AskFirst),
+            UpnpKind => new UpnpLink(to, r.Port, r.Page),
             _ => new UdpLink(to, r.Port),
         };
         link.Heard += heard;
@@ -243,17 +244,13 @@ public sealed class TcpLink(IPAddress to, int port, Framing framing, int gapMs, 
     public override void Dispose() => _stop.Cancel();
 }
 
-/// <summary>Yamaha's: every message is a web request of its own.</summary>
-public sealed class YamahaLink(IPAddress to, int port, IReadOnlyList<string> first) : ReceiverLink
+/// <summary>Over HTTP, one message after the other.</summary>
+public abstract class WebLink : ReceiverLink
 {
-    /// <summary>From this version on the receiver turns the volume by a step itself.</summary>
-    private static readonly Version Steps = new(1, 17);
     private readonly HttpClient _http = Web(TimeSpan.FromSeconds(4));
     private readonly CancellationTokenSource _stop = new();
     private readonly Channel<string> _queue = Channel.CreateUnbounded<string>();
     private int _presses, _questions;
-    private Version? _version;
-    private readonly HashSet<string> _known = [];
 
     /// <summary>Goes nowhere but to the address asked for.</summary>
     internal static HttpClient Web(TimeSpan patience) => new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(3) }) { Timeout = patience, MaxResponseContentBufferSize = 1 << 20 };
@@ -274,15 +271,7 @@ public sealed class YamahaLink(IPAddress to, int port, IReadOnlyList<string> fir
             await foreach (var m in _queue.Reader.ReadAllAsync(_stop.Token).ConfigureAwait(false))
             {
                 var press = m[0] == '!';
-                try
-                {
-                    if (press) await Press(m[1..]).ConfigureAwait(false);
-                    else
-                    {
-                        if (await Get(m).ConfigureAwait(false) is { } answer) Hear(answer);
-                        foreach (var f in first) if (!_known.Contains(f) && await Get(f).ConfigureAwait(false) is { } features) { _known.Add(f); Hear(features); }
-                    }
-                }
+                try { await (press ? Press(m[1..]) : Question(m)).ConfigureAwait(false); }
                 finally { Interlocked.Decrement(ref press ? ref _presses : ref _questions); }
             }
         }
@@ -290,7 +279,41 @@ public sealed class YamahaLink(IPAddress to, int port, IReadOnlyList<string> fir
         finally { _http.Dispose(); }
     }
 
-    private async Task Press(string m)
+    protected abstract Task Question(string m);
+    protected abstract Task Press(string m);
+
+    /// <summary>The answer, or null when there was none or it was an error.</summary>
+    protected async Task<string?> Fetch(HttpRequestMessage what) => await Fetch(_http, what, _stop.Token).ConfigureAwait(false);
+
+    internal static async Task<string?> Fetch(HttpClient http, HttpRequestMessage what, CancellationToken ct)
+    {
+        using (what)
+            try
+            {
+                using var answer = await http.SendAsync(what, ct).ConfigureAwait(false);
+                return answer.IsSuccessStatusCode ? await answer.Content.ReadAsStringAsync(ct).ConfigureAwait(false) : null;
+            }
+            catch (Exception e) when (e is HttpRequestException or InvalidOperationException || e is OperationCanceledException && !ct.IsCancellationRequested) { return null; }
+    }
+
+    public override void Dispose() => _stop.Cancel();
+}
+
+/// <summary>Yamaha's: every message is a web request of its own.</summary>
+public sealed class YamahaLink(IPAddress to, int port, IReadOnlyList<string> first) : WebLink
+{
+    /// <summary>From this version on the receiver turns the volume by a step itself.</summary>
+    private static readonly Version Steps = new(1, 17);
+    private Version? _version;
+    private readonly HashSet<string> _known = [];
+
+    protected override async Task Question(string m)
+    {
+        if (await Get(m).ConfigureAwait(false) is { } answer) Hear(answer);
+        foreach (var f in first) if (!_known.Contains(f) && await Get(f).ConfigureAwait(false) is { } features) { _known.Add(f); Hear(features); }
+    }
+
+    protected override async Task Press(string m)
     {
         if (!m.StartsWith(YamahaKind.TurnBy)) { await Get(m).ConfigureAwait(false); return; }
         var by = int.Parse(m[YamahaKind.TurnBy.Length..]);
@@ -316,11 +339,5 @@ public sealed class YamahaLink(IPAddress to, int port, IReadOnlyList<string> fir
         catch (JsonException) { return null; }
     }
 
-    private async Task<string?> Get(string what)
-    {
-        try { return await _http.GetStringAsync($"http://{to}:{port}/YamahaExtendedControl/v1/{what}", _stop.Token).ConfigureAwait(false); }
-        catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException && !_stop.IsCancellationRequested) { return null; }
-    }
-
-    public override void Dispose() => _stop.Cancel();
+    private Task<string?> Get(string what) => Fetch(new(HttpMethod.Get, $"http://{to}:{port}/YamahaExtendedControl/v1/{what}"));
 }

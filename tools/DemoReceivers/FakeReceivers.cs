@@ -208,7 +208,9 @@ public sealed class FakeWeb : IDisposable
     private readonly TcpListener _listener;
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
-    public FakeWeb(IPAddress at, int port, Func<string, string?> answer)
+    public FakeWeb(IPAddress at, int port, Func<string, string?> answer) : this(at, port, (path, _, _) => answer(path)) { }
+    /// <summary>With the path, the header SOAPACTION and the body of what was asked.</summary>
+    public FakeWeb(IPAddress at, int port, Func<string, string, string, string?> answer)
     {
         _listener = new(at, port);
         _listener.Start();
@@ -219,7 +221,7 @@ public sealed class FakeWeb : IDisposable
         });
     }
 
-    private static async Task Serve(TcpClient c, Func<string, string?> answer)
+    private static async Task Serve(TcpClient c, Func<string, string, string, string?> answer)
     {
         try
         {
@@ -228,8 +230,13 @@ public sealed class FakeWeb : IDisposable
                 var s = c.GetStream();
                 using var r = new StreamReader(s, Encoding.ASCII);
                 var first = await r.ReadLineAsync() ?? "";
-                while (await r.ReadLineAsync() is { Length: > 0 }) { }
-                var body = answer(first.Split(' ') is { Length: > 1 } p ? p[1] : "");
+                var (action, length) = ("", 0);
+                while (await r.ReadLineAsync() is { Length: > 0 } line)
+                    if (line.StartsWith("SOAPACTION:", StringComparison.OrdinalIgnoreCase)) action = line[11..].Trim();
+                    else if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)) length = int.Parse(line[15..]);
+                var sent = new char[length];
+                if (length > 0) await r.ReadBlockAsync(sent, 0, length); // With nothing to come, it would wait for ever.
+                var body = answer(first.Split(' ') is { Length: > 1 } p ? p[1] : "", action, new string(sent));
                 var bytes = Encoding.UTF8.GetBytes(body ?? "");
                 await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {(body is null ? "404 Not Found" : "200 OK")}\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n"));
                 await s.WriteAsync(bytes);
@@ -318,4 +325,52 @@ public sealed class FakeUpnp : IDisposable
 
     public static string Yamaha(IPAddress at, int port) => $"<yamaha:X_device><yamaha:X_URLBase>http://{at}:{port}/</yamaha:X_URLBase><yamaha:X_serviceList><yamaha:X_service><yamaha:X_yxcControlURL>/YamahaExtendedControl/v1/</yamaha:X_yxcControlURL></yamaha:X_service></yamaha:X_serviceList></yamaha:X_device>";
     public void Dispose() { _udp.Dispose(); _web.Dispose(); }
+}
+
+/// <summary>A speaker that follows RenderingControl:1. With steps it also knows SetRelativeVolume, as Sonos does.</summary>
+public sealed class FakeSpeaker : FakeReceiver
+{
+    private readonly FakeWeb _web;
+    public int Port => _web.Port;
+    public string Page { get; }
+    public string Path = "/xml/device_description.xml";
+    public int Highest = 100;
+    /// <summary>Volume is optional in the standard.</summary>
+    public bool HasVolume = true;
+
+    public FakeSpeaker(IPAddress at, string maker, string model, string room, bool steps, int port = 0)
+    {
+        Volume = 30;
+        const string service = "urn:schemas-upnp-org:service:RenderingControl:1";
+        _web = new(at, port, (path, action, body) =>
+        {
+            if (path == Path) return $"""
+                <?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><device><friendlyName>10.0.0.5 - {model}</friendlyName><manufacturer>{maker}</manufacturer><modelName>{model}</modelName>{(room.Length > 0 ? $"<roomName>{room}</roomName>" : "")}
+                <deviceList><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><serviceList><service><serviceType>{service}</serviceType><controlURL>/MediaRenderer/RenderingControl/Control</controlURL><SCPDURL>/xml/RenderingControl1.xml</SCPDURL></service></serviceList></device></deviceList></device></root>
+                """;
+            if (path == "/xml/RenderingControl1.xml") return $"""
+                <?xml version="1.0"?><scpd xmlns="urn:schemas-upnp-org:service-1-0"><actionList><action><name>GetVolume</name></action>{(steps ? "<action><name>SetRelativeVolume</name></action>" : "")}</actionList>
+                <serviceStateTable><stateVariable><name>Volume</name><dataType>ui2</dataType><allowedValueRange><minimum>0</minimum><maximum>{Highest}</maximum><step>1</step></allowedValueRange></stateVariable></serviceStateTable></scpd>
+                """;
+            if (path != "/MediaRenderer/RenderingControl/Control" || !action.StartsWith($"\"{service}#") || !HasVolume) return null;
+            var name = action.Trim('"').Split('#')[1];
+            var x = System.Xml.Linq.XElement.Parse(body).Descendants().First(e => e.Name.LocalName == name);
+            string Of(string n) => x.Elements().First(e => e.Name.LocalName == n).Value;
+            if (x.Name.NamespaceName != service || Of("InstanceID") != "0" || Of("Channel") != "Master") return null;
+            Note(name + string.Concat(x.Elements().Skip(2).Select(e => $" {e.Value}")));
+            string? Answer(string more = "") => $"<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:{name}Response xmlns:u=\"{service}\">{more}</u:{name}Response></s:Body></s:Envelope>";
+            switch (name)
+            {
+                case "GetVolume": return Answer($"<CurrentVolume>{Volume}</CurrentVolume>");
+                case "GetMute": return Answer($"<CurrentMute>{(Muted ? 1 : 0)}</CurrentMute>");
+                case "SetMute": Muted = Of("DesiredMute") == "1"; return Answer();
+                case "SetVolume" when int.Parse(Of("DesiredVolume")) is var v && v >= 0 && v <= Highest: Volume = v; return Answer();
+                case "SetRelativeVolume" when steps: Volume = Math.Clamp(Volume + int.Parse(Of("Adjustment")), 0, Highest); return Answer($"<NewVolume>{Volume}</NewVolume>");
+            }
+            return null;
+        });
+        Page = $"http://{at}:{Port}{Path}";
+    }
+
+    public override void Dispose() { base.Dispose(); _web.Dispose(); }
 }
