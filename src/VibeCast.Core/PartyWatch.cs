@@ -49,6 +49,9 @@ public sealed class PartyWatch
     /// <summary>The party's film is on here.</summary>
     public bool With => _came && !Aside;
 
+    /// <summary>The host here has opened something else, which becomes the party's in a moment.</summary>
+    public bool Coming { get; private set; }
+
     /// <summary>Back to what the others watch.</summary>
     public void Return() => (Aside, Browsing, _item) = (false, false, null);
     /// <summary>It can't be watched here.</summary>
@@ -62,6 +65,7 @@ public sealed class PartyWatch
     public PartyStep Step(Party? party, string me, Seen here, long clock)
     {
         var what = here is { App: { } app, Key: { } key } ? $"{app} {key}" : null;
+        Coming = false;
         if (party?.Now is not { } now)
         {
             // It is off for everybody, so what still runs here is each one's own.
@@ -148,10 +152,11 @@ public sealed class PartyWatch
         }
         _without = 0;
         if (what != _not) _not = null;
+        Coming = what != _not && !here.Ended;
         if (what == _not || here.Ended || here.Player.Paused || here.Player.Busy) { _mine = null; return default; }
         if (what != _mine) { (_mine, _since) = (what, clock); return default; }
         if (clock - _since < Meant) return default;
-        (_not, _mine) = (what, null);
+        (_not, _mine, Coming) = (what, null, false);
         return new(PartyMove.Put);
     }
 

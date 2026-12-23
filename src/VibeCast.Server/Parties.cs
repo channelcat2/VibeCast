@@ -23,7 +23,9 @@ internal sealed class Parties
         public bool Open { get; set; }
         public List<Message> Said { get; } = [];
         public Dictionary<string, DateTime> Gone { get; } = [];
-        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id };
+        /// <summary>How it goes for each, as their VibeCast says it.</summary>
+        public Dictionary<string, PartyHere> Here { get; } = [];
+        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values] };
     }
 
     private readonly Lock _gate = new();
@@ -152,6 +154,7 @@ internal sealed class Parties
     {
         room.Members.Remove(who);
         room.Gone.Remove(who);
+        room.Here.Remove(who);
         if (room.Members.Count == 0) { _rooms.Remove(room); return; }
         // Whoever is in it the longest and is there takes over.
         if (room.Host == who) room.Host = room.Members.Find(m => !room.Gone.ContainsKey(m)) ?? room.Members[0];
@@ -176,6 +179,16 @@ internal sealed class Parties
                 foreach (var i in room.Invited.Keys.Where(i => !known(i)).ToList()) changed |= room.Invited.Remove(i);
             }
             return changed;
+        }
+    }
+
+    /// <summary>How it goes for somebody in their party. Gives what the others should hear, or null when they are in none.</summary>
+    public PartyHere? Here(string me, PartyHere here)
+    {
+        lock (_gate)
+        {
+            if (Of(me) is not { } room) return null;
+            return room.Here[me] = here.Clean(me);
         }
     }
 

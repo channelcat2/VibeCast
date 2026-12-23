@@ -65,6 +65,8 @@ public sealed record LevelAsk(Level Level);
 /// <summary>Somebody on the server. The face is one of a fixed set that every VibeCast draws itself, and the colour a number of the same kind.</summary>
 public sealed record Person(string Id, string Name, string Face, int Colour)
 {
+    /// <summary>The character they chose, such as "fox" or "fox:hat". Null when they never did, or from an older server.</summary>
+    public string? Avatar { get; init; }
     public bool Owner { get; init; }
     /// <summary>None from a server that knows no levels yet.</summary>
     public Level Level { get; init; }
@@ -74,7 +76,13 @@ public sealed record Person(string Id, string Name, string Face, int Colour)
 }
 
 /// <summary>What somebody wants to be called and look like.</summary>
-public sealed record Profile(string Name, string Face, int Colour);
+public sealed record Profile(string Name, string Face, int Colour)
+{
+    /// <summary>See <see cref="Person.Avatar"/>. Null leaves it as it is, for older versions don't know it.</summary>
+    public string? Avatar { get; init; }
+    public const int MostAvatar = 40;
+    public static bool Fits(string? avatar) => avatar is null || avatar.Length is > 0 and <= MostAvatar && avatar.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '.' or ':');
+}
 
 /// <summary>A VibeCast that is connected: which person uses it, and everybody there is.</summary>
 public sealed record ServerState(string Title, string Device, string? Me, List<Person> People)

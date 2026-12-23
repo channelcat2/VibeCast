@@ -124,7 +124,7 @@ public sealed class RemoteActions
             case ButtonAction.YouTube or ButtonAction.Netflix or ButtonAction.Crunchyroll or ButtonAction.Twitch or ButtonAction.Disney or ButtonAction.Hulu or ButtonAction.Max or ButtonAction.Prime or ButtonAction.AppleTv:
                 _window.SwitchTo(WebApp.All.First(a => a.Id == action.ToString().ToLowerInvariant())); break;
             case ButtonAction.Apps: _window.Dispatch(Nav.Escape); break;
-            case ButtonAction.Party: _window.Together.Go(); break;
+            case ButtonAction.Party: _window.Together.Press(); break;
             case ButtonAction.PlayPause: _window.Dispatch(Nav.PlayPause); break;
             case ButtonAction.ScreenOff: Darken(); break;
             case ButtonAction.Sleep:

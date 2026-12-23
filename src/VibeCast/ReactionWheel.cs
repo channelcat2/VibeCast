@@ -67,7 +67,7 @@ public sealed class ReactionWheel
         (more.Width, more.TextAlignment) = (Size, TextAlignment.Center);
         Canvas.SetTop(more, Size / 2 - 15);
         _ring.Children.Add(more);
-        _hint.Text = InHand.Say("Press Back to close this.");
+        _hint.Text = InHand.With switch { Hand.Controller => $"{ButtonNames.Of(Hand.Controller, InHand.Pad, false, PadButton.View) ?? "View"}: open Party", Hand.Keyboard => "F3: open Party", _ => InHand.Say("Press Back to close this.") };
     }
 
     private void Pop(int i, double from, int ms)

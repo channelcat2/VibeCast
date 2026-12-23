@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using VibeCast.Core;
 
 namespace VibeCast;
@@ -27,6 +28,68 @@ internal static class PartyLook
     }
 
     public const string Crown = "M3 8L8 12 12 5 16 12 21 8 19 18H5Z";
+    private const string Wrong = "M12 5V13.5M12 18.5V18.51";
+    private static readonly Brush Green = Solid(0x4C, 0xC3, 0x8A), Blue = Solid(0x6F, 0xB1, 0xF5);
+    private static SolidColorBrush Solid(byte r, byte g, byte b) { var s = new SolidColorBrush(Color.FromRgb(r, g, b)); s.Freeze(); return s; }
+
+    /// <summary>The colour and the sign of how it goes for somebody. Never the colour alone, for not everybody sees it.</summary>
+    public static (Brush Tone, string? Sign) Sign(string how) => how switch
+    {
+        PartyIs.Sync => (Green, MenuIcons.Check),
+        PartyIs.Opening or PartyIs.Loading or PartyIs.Buffering => (Ui.Accent, MenuIcons.Clock),
+        PartyIs.Off or PartyIs.Failed => (Ui.Danger, Wrong),
+        PartyIs.Small => (Blue, MenuIcons.Screen),
+        PartyIs.Away or PartyIs.Offline => (Ui.Dim, MenuIcons.Minus),
+        _ => (Ui.Dim, null),
+    };
+
+    /// <summary>Somebody in the party, with a sign of how it goes for them. Every place that shows who is in it draws them with this.</summary>
+    /// <param name="how">One of <see cref="PartyIs"/>.</param>
+    public static FrameworkElement Member(Person who, double size, string how, bool host = false)
+    {
+        var all = new Grid { Width = size + 6, Height = size + 6, Children = { Faces.Draw(who.Face, who.Colour, size, who.Name) }, Opacity = how == PartyIs.Offline ? 0.45 : 1 };
+        ((FrameworkElement)all.Children[0]).HorizontalAlignment = HorizontalAlignment.Center;
+        ((FrameworkElement)all.Children[0]).VerticalAlignment = VerticalAlignment.Center;
+        var badge = Math.Max(20, size * 0.34);
+        void Badge(string drawing, Brush fill, HorizontalAlignment x, VerticalAlignment y) => all.Children.Add(new Border
+        {
+            Width = badge, Height = badge, CornerRadius = new CornerRadius(badge / 2), Background = fill, BorderBrush = Ui.Background, BorderThickness = new Thickness(Math.Max(2, size * 0.025)), HorizontalAlignment = x, VerticalAlignment = y,
+            Child = Centred(MenuIcons.Draw(drawing, badge * 0.58, Ui.OnAccent, 3.2)),
+        });
+        if (host) Badge(Crown, Ui.Accent, HorizontalAlignment.Left, VerticalAlignment.Top);
+        if (Sign(how) is { Sign: { } sign } s) Badge(sign, s.Tone, HorizontalAlignment.Right, VerticalAlignment.Bottom);
+        return all;
+    }
+    private static FrameworkElement Centred(FrameworkElement e) { (e.HorizontalAlignment, e.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); return e; }
+
+    /// <summary>The picture of something to watch, on the colours of its app until it is there.</summary>
+    public static Grid Thumb(IShell shell, PartyItem item, double wide, double high, double round, CancellationToken gone)
+    {
+        var look = item.App == PartyItem.Game ? shell.Plugins.Apps.FirstOrDefault(a => a.Id == item.App)?.Look : AppLook.All.FirstOrDefault(l => (l.App?.Id ?? PartyPlaces.Plex) == item.App);
+        var picture = new Image { Stretch = Stretch.UniformToFill, Opacity = 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var clip = new RectangleGeometry(new Rect(0, 0, wide, high), round, round);
+        clip.Freeze();
+        var box = new Grid { Width = wide, Height = high, Clip = clip, Background = look?.Fill() ?? Ui.PanelHigh };
+        if (look?.Mark(high * 0.36) is { } mark) box.Children.Add(Centred(mark));
+        box.Children.Add(picture);
+        Load(shell, item, picture, wide, high, gone);
+        return box;
+    }
+
+    private static async void Load(IShell shell, PartyItem item, Image into, double wide, double high, CancellationToken gone)
+    {
+        try
+        {
+            BitmapSource? image = null;
+            if (item.Picture is { } url && url.StartsWith("https://", StringComparison.Ordinal)) image = await ImageLoader.Web.LoadAsync(url, (int)wide * 2, gone);
+            else if (item.App == PartyPlaces.Plex && await shell.Together.Find(item) is { } found && (found.Art ?? found.Thumb) is { } art)
+                image = await shell.Images.LoadAsync(PlexServer.ImagePath(art, (int)wide * 2, (int)high * 2), (int)wide * 2, gone);
+            if (image is null) return;
+            into.Source = image;
+            Ui.Animate(into, UIElement.OpacityProperty, 1, 300);
+        }
+        catch (Exception e) when (Errors.IsNetwork(e) || e is OperationCanceledException) { }
+    }
 }
 
 /// <summary>The frame of the small picture: who is there, what is on, and the way back, which a click anywhere on it is too.</summary>

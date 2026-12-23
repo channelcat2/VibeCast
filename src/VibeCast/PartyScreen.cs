@@ -3,7 +3,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using VibeCast.Core;
@@ -58,6 +57,7 @@ public sealed class PartyScreen : Screen
         _do.Clicked += () => Go(1);
         _tick.Tick += (_, _) => Tick();
         _together.Changed += Fill;
+        _together.Heres += Fill;
         Fill();
         _row = _do.Children.Count > 0 ? 1 : 0;
         Go(_row);
@@ -95,14 +95,14 @@ public sealed class PartyScreen : Screen
         if (!_together.There) yield break;
         var (party, me) = (_together.Party, _shell.Link.Me?.Id);
         if (party is null && _shell.Link.Me is { } self) yield return new(self, true, "Your profiles");
-        foreach (var m in _together.Crowd()) yield return new(m, true, !m.Online ? "Offline" : m.Doing ?? "Online");
+        foreach (var m in _together.Crowd()) yield return new(m, true, _together.SayOf(m.Id));
         foreach (var p in _shell.Link.People.Where(p => party?.Members.Contains(p.Id) != true && (party is not null || p.Id != me)).OrderByDescending(p => party?.Invited.Contains(p.Id) == true).ThenByDescending(p => p.Online).ThenBy(p => p.Name))
             yield return new(p, false, party?.Invited.Contains(p.Id) == true ? "Invited" : p.Online ? "Online" : "Offline");
     }
 
     private FrameworkElement Of(Place s, Party? party)
     {
-        var face = Faces.Draw(s.Who.Face, s.Who.Colour, FaceSize, s.Who.Name);
+        var face = PartyLook.Member(s.Who, FaceSize, s.In && party is not null ? _together.StateOf(s.Who.Id) : PartyIs.Nothing, party?.Host == s.Who.Id);
         var hop = new ScaleTransform(1, 1);
         (face.RenderTransformOrigin, face.RenderTransform, face.HorizontalAlignment) = (new Point(0.5, 0.5), hop, HorizontalAlignment.Center);
         if (!s.In) face.Opacity = s.Who.Online ? 0.6 : 0.3;
@@ -112,8 +112,7 @@ public sealed class PartyScreen : Screen
             Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = fill, BorderBrush = Ui.Background, BorderThickness = new Thickness(3), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
             Child = MenuIcons.Draw(drawing, 22, ink, 2.6),
         });
-        if (party?.Host == s.Who.Id) Badge(PartyLook.Crown, Ui.Accent, Ui.OnAccent);
-        else if (!s.In) Badge(s.State == "Invited" ? MenuIcons.Clock : MenuIcons.Plus, Ui.PanelHigh, Ui.Text);
+        if (!s.In) Badge(s.State == "Invited" ? MenuIcons.Clock : MenuIcons.Plus, Ui.PanelHigh, Ui.Text);
         if (s.In) _faces[s.Who.Id] = (face, hop);
         var name = Ui.Label(s.Who.Id == _shell.Link.Me?.Id ? "You" : s.Who.Name, 23, s.In ? Ui.Text : Ui.Dim, true, Seat - 20);
         var state = Ui.Label(s.State, 17, Ui.Dim, maxWidth: Seat - 20);
@@ -146,38 +145,16 @@ public sealed class PartyScreen : Screen
 
     private FrameworkElement Tile(PartyItem item, string by, bool now)
     {
-        Look? look = item.App == PartyItem.Game ? _shell.Plugins.Apps.FirstOrDefault(a => a.Id == item.App)?.Look : AppLook.All.FirstOrDefault(l => (l.App?.Id ?? PartyPlaces.Plex) == item.App);
-        var picture = new Image { Stretch = Stretch.UniformToFill, Opacity = 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var round = new RectangleGeometry(new Rect(0, 0, TileWide, TileHigh), 14, 14);
-        round.Freeze();
-        var box = new Grid { Width = TileWide, Height = TileHigh, Clip = round, Background = look?.Fill() ?? Ui.PanelHigh };
-        if (look?.Mark(60) is { } mark) { (mark.HorizontalAlignment, mark.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); box.Children.Add(mark); }
-        box.Children.Add(picture);
+        var box = PartyLook.Thumb(_shell, item, TileWide, TileHigh, 14, _gone.Token);
         if (now)
         {
             _played = new Rectangle { Fill = Ui.Accent, Height = 6, Width = 0, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom };
             box.Children.Add(_played);
         }
-        Load(item, picture);
         var title = Ui.Label(item.Title, 21, bold: true, maxWidth: TileWide);
         var from = Ui.Label(by, 17, now ? Ui.Accent : Ui.Dim, maxWidth: TileWide);
         title.TextWrapping = from.TextWrapping = TextWrapping.NoWrap;
         return Ui.Stack(box, title.Margin(2, 8, 0, 0), from.Margin(2, 1, 0, 0));
-    }
-
-    private async void Load(PartyItem item, Image into)
-    {
-        try
-        {
-            BitmapSource? image = null;
-            if (item.Picture is { } url && url.StartsWith("https://", StringComparison.Ordinal)) image = await ImageLoader.Web.LoadAsync(url, (int)TileWide * 2, _gone.Token);
-            else if (item.App == PartyPlaces.Plex && await _together.Find(item) is { } found && (found.Art ?? found.Thumb) is { } art)
-                image = await _shell.Images.LoadAsync(PlexServer.ImagePath(art, (int)TileWide * 2, (int)TileHigh * 2), (int)TileWide * 2, _gone.Token);
-            if (image is null) return;
-            into.Source = image;
-            Ui.Animate(into, OpacityProperty, 1, 300);
-        }
-        catch (Exception e) when (Errors.IsNetwork(e) || e is OperationCanceledException) { }
     }
 
     private void Actions()
@@ -281,6 +258,7 @@ public sealed class PartyScreen : Screen
         _tick.Stop();
         _gone.Cancel();
         _together.Changed -= Fill;
+        _together.Heres -= Fill;
     }
 
     internal string Describe() => $"party page row={_row} people={_people.Count}:{_people.Index} do={string.Join(",", _do.Children.Cast<Chip>().Select(c => c.Label))}:{_do.Index} next={_next.Count}:{_next.Index} said={_said.Count}";

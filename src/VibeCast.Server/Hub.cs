@@ -15,6 +15,8 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         /// <summary>What they are up to there, in their own words.</summary>
         public string? Doing { get; set; }
         public Patience Reactions { get; } = new(6, 350);
+        /// <summary>A VibeCast says how it goes at most every second or so, and at once when something is on its way.</summary>
+        public Patience Heres { get; } = new(12, 300);
         /// <summary>What waits to be sent. One that takes nothing for long is dropped, so that it holds up nobody else.</summary>
         public System.Threading.Channels.Channel<Live> Out { get; } = System.Threading.Channels.Channel.CreateBounded<Live>(256);
     }
@@ -32,7 +34,7 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         var me = store.Device(device)?.Person;
         var (party, calls) = parties.For(me);
         return new(title(), device, me,
-            [.. store.People.Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Owner = p.Owner, Level = p.Level, Online = here.Contains(p.Id), Doing = here[p.Id].FirstOrDefault(d => d is not null) })]) { Outside = outside(), Party = party, Calls = calls, Clock = Parties.Clock, May = store.May(device), Mine = store.Device(device)?.Mine };
+            [.. store.People.Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Avatar = p.Avatar, Owner = p.Owner, Level = p.Level, Online = here.Contains(p.Id), Doing = here[p.Id].FirstOrDefault(d => d is not null) })]) { Outside = outside(), Party = party, Calls = calls, Clock = Parties.Clock, May = store.May(device), Mine = store.Device(device)?.Mine };
     }
 
     /// <summary>This VibeCast is connected right now.</summary>
@@ -94,6 +96,11 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
             case Reaction.Kind when message.Text is { } what && Reaction.All.Contains(what) && store.Device(from.Device)?.Person is { } me && from.Reactions.Take(Environment.TickCount64):
                 var told = new Live(Reaction.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(new Reaction(me, what), ServerClient.Json) };
                 foreach (var m in parties.For(me).Mine?.Members ?? []) To(m, told);
+                break;
+            case PartyHere.Kind when message.Data is { } data && store.Device(from.Device)?.Person is { } who && from.Heres.Take(Environment.TickCount64):
+                if (PartyHere.Read(data) is not { } said || parties.Here(who, said) is not { } here) break;
+                var how = new Live(PartyHere.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(here, ServerClient.Json) };
+                foreach (var m in parties.For(who).Mine?.Members ?? []) To(m, how);
                 break;
         }
     }
