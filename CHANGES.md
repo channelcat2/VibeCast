@@ -9,6 +9,8 @@ The app shows this list when a new version is ready, after an update, and under 
 - Party: notifications can be used: click them, or press the button they show, to join, reply, watch or start a game
 - Party: a short hint shows the button for the popup when a party starts
 - Party: menus about a person or a video open right beside the popup
+- Party: a character yawns and dozes off when the connection drops, and wakes up with a wave on the return
+- Party: whoever joins jumps up and waves, and whoever leaves waves goodbye first
 
 ## 0.1.132
 - VibeCast is a smaller download: files for another kind of processor are no longer part of it

@@ -37,6 +37,9 @@ public sealed class PartyPanel
     private readonly Dictionary<string, Grid> _thumbs = [];
     private readonly Dictionary<string, FrameworkElement> _seats = [];
     private HashSet<string>? _sat;
+    /// <summary>Those who just left. They wave, and their seat goes after them.</summary>
+    private readonly Dictionary<string, (Person Who, int Place)> _byes = [];
+    private readonly Dictionary<string, (Person Who, int Place)> _were = [];
     private CancellationTokenSource _gone = new();
     private List<List<Spot>> _rows = [];
     private (int Row, int At) _at;
@@ -178,18 +181,25 @@ public sealed class PartyPanel
         _about.Text = _together.Mood();
 
         var (crowd, invited, asked) = _together.Seats(MostAsked);
+        foreach (var id in _byes.Keys.Where(id => crowd.Any(p => p.Id == id) || party is null).ToList()) _byes.Remove(id);
+        foreach (var (id, was) in _were) if (party is not null && _sat?.Contains(id) == true && crowd.All(p => p.Id != id) && _byes.TryAdd(id, was)) Bye(id);
+        invited.RemoveAll(p => _byes.ContainsKey(p.Id));
+        asked.RemoveAll(p => _byes.ContainsKey(p.Id));
+        _were.Clear();
+        for (var i = 0; i < crowd.Count; i++) _were[crowd[i].Id] = (crowd[i], i);
+        var there = crowd.Select(p => p.Id).ToHashSet();
+        foreach (var bye in _byes.Values.OrderBy(b => b.Place)) crowd.Insert(Math.Min(bye.Place, crowd.Count), bye.Who);
         var more = _together.MayInvite;
         var full = (crowd.Count + invited.Count + asked.Count) % (int)Across == 0;
-        Part(_people, $"{party?.Host}#{more}#{string.Join('|', crowd.Select(p => $"{p} {_together.StateOf(p.Id)} {_together.SayOf(p.Id)}"))}#{string.Join('|', invited)}#{string.Join('|', asked)}", () =>
+        Part(_people, $"{party?.Host}#{more}#{string.Join('|', _byes.Keys)}#{string.Join('|', crowd.Select(p => $"{p} {_together.StateOf(p.Id)} {_together.SayOf(p.Id)}"))}#{string.Join('|', invited)}#{string.Join('|', asked)}", () =>
         {
             _seats.Clear();
             var seats = crowd.Select(p => Member(p, party)).Concat(invited.Select(p => Asked(p, true))).Concat(asked.Select(p => Asked(p, false))).ToList();
             if (more && seats.Count % (int)Across != 0) seats.Add(Empty()); // Otherwise there is a button for it, and no line for one seat.
             var rows = Lines(seats, (int)Across, _people);
             // Whoever comes while it is open hops in.
-            var now = crowd.Select(p => p.Id).ToHashSet();
-            if (_sat is { } sat) foreach (var id in now.Except(sat)) Hop(_seats[id], 0.4, 460);
-            _sat = now;
+            if (_sat is { } sat) foreach (var id in there.Except(sat)) { Hop(_seats[id], 0.4, 460); Wave(id); }
+            _sat = there;
             return rows;
         });
         Part(_react, $"{_together.CanReact}", () => _together.CanReact ? Emojis() : []);
@@ -277,8 +287,32 @@ public sealed class PartyPanel
 
     private const double Body = 92, BodyHigh = Body * 1.34;
 
+    /// <summary>Once it is on the page.</summary>
+    private void Wave(string who) => _all.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (IsOpen) AvatarView.TellAll(who, a => { if (a.Act != AvatarAct.Away) a.Feel("\U0001F44B"); }); });
+
+    private async void Bye(string who)
+    {
+        Wave(who);
+        await Task.Delay(1500 + 180 * (_byes.Count - 1));
+        if (!IsOpen || !_byes.ContainsKey(who)) return;
+        if (_seats.TryGetValue(who, out var seat))
+        {
+            var size = new ScaleTransform(1, 1);
+            (seat.RenderTransformOrigin, seat.RenderTransform) = (new Point(0.5, 0.8), size);
+            foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+                size.BeginAnimation(p, new DoubleAnimation(0, TimeSpan.FromMilliseconds(260)) { EasingFunction = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseIn } });
+            await Task.Delay(270);
+        }
+        if (_byes.Remove(who) && IsOpen) Fill();
+    }
+
     private Spot Member(Person p, Party? party)
     {
+        if (_byes.ContainsKey(p.Id))
+        {
+            var last = _seats[p.Id] = PartyLook.Member(p, Body, PartyIs.Nothing);
+            return Seat($"who/{p.Id}", last, p.Name, "Left", Ui.Dim, () => { });
+        }
         var how = _together.StateOf(p.Id);
         var face = PartyLook.Member(p, Body, how, party?.Host == p.Id);
         _seats[p.Id] = face;
@@ -600,6 +634,8 @@ public sealed class PartyPanel
         foreach (var p in new[] { _people, _react, _now, _do, _next }) p.Children.Clear();
         _air.Children.Clear();
         _seats.Clear();
+        _byes.Clear();
+        _were.Clear();
         Ui.Animate(_come, TranslateTransform.XProperty, 60, 160);
         _overlay.Vanish(160);
         Closed?.Invoke();

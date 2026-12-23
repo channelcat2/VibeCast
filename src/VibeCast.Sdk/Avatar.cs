@@ -83,6 +83,9 @@ public sealed class Avatar
     /// <summary>It moves a lot right now, so it should be drawn often.</summary>
     public bool Moved => _now < _moodEnd + 0.4 || _now < _talkEnd || _now - _biteStart < 2 || Act == AvatarAct.Play;
 
+    /// <summary>It waves at whoever sits in front of the screen, so it should be turned to them.</summary>
+    internal bool Waves => _now < _moodEnd && _mood is (Mood.Wave or Mood.Wake);
+
     /// <summary>It says something for so long.</summary>
     public void Talk(int ms) => _talkEnd = _now + ms / 1000.0;
 
@@ -95,7 +98,7 @@ public sealed class Avatar
 
     // ---- How it looks now ----
 
-    private enum Mood { None, Love, Laugh, Good, Wow, Fire, Clap, Sad, Party, Wave }
+    private enum Mood { None, Love, Laugh, Good, Wow, Fire, Clap, Sad, Party, Wave, Yawn, Wake }
     internal enum Eye { Open, Happy, Heart, Star, Asleep, Tight }
 
     /// <summary>Everything about the face, for the graphics card.</summary>
@@ -154,6 +157,15 @@ public sealed class Avatar
     {
         _now += dt;
         var t = (float)_now + _phase;
+        // It dozes off with a yawn, and wakes with a stretch and a wave. One that is made asleep just sleeps.
+        var asleep = Act == AvatarAct.Away;
+        if (asleep != _slept)
+        {
+            if (asleep && _now > 1) (_mood, _moodStart, _moodEnd) = (Mood.Yawn, _now, _now + YawnFor);
+            else if (!asleep && _now - _sleptAt > 1) (_mood, _moodStart, _moodEnd) = (Mood.Wake, _now, _now + WakeFor);
+            else if (_mood is Mood.Yawn or Mood.Wake) _moodEnd = _now;
+            (_slept, _sleptAt) = (asleep, _now);
+        }
         var mood = _now < _moodEnd ? _mood : Mood.None;
         var since = (float)(_now - _moodStart);
         var talking = _now < _talkEnd;
@@ -308,6 +320,31 @@ public sealed class Avatar
                 var swing = MathF.Sin(since * 11);
                 b = new() { At = V(-0.92f - 0.05f * swing, 1.24f, 0.42f), Fingers = V(-0.15f - 0.55f * swing, 1, 0.1f), Palm = V(0.1f, 0, 1) };
                 roll = -0.12f;
+                hop = since < 0.4f ? 0.12f * MathF.Sin(since / 0.4f * MathF.PI) : 0;
+                break;
+            case Mood.Yawn:
+                var gape = Ease(since / 0.5f) * Ease((1.45f - since) / 0.35f);
+                eyes = since < 0.25f ? (Eye.Open, Eye.Open) : (Eye.Asleep, Eye.Asleep);
+                (mouth, jaw, brows) = (new(0, 0.95f * gape, 0.75f, 1), gape, new(0.7f * gape, -0.2f, 0.6f, 0));
+                (pitch, tilt, roll) = (-0.22f * gape + 0.10f * (1 - gape), -0.10f * gape, 0.10f);
+                if (since < 1.4f) b = new() { At = MouthPlace + V(-0.16f, -0.10f, 0.22f), Fingers = V(0.6f, 0.75f, -0.1f), Palm = V(0.1f, 0.1f, -1) };
+                earTo = -0.5f * gape;
+                break;
+            case Mood.Wake when since < 0.95f:
+                // Both arms up, as far as they go.
+                eyes = since < 0.55f ? (Eye.Tight, Eye.Tight) : (Eye.Open, Eye.Open);
+                (size, mouth, jaw, pitch, tilt) = (1.1f, new(0.3f, 0.5f, 0.8f, 0.6f), 0.5f, -0.18f, -0.12f);
+                a = new() { At = V(0.86f, 1.52f, 0.20f), Fingers = V(0.3f, 1, 0), Palm = V(-0.3f, 0, 1) };
+                b = new() { At = V(-0.86f, 1.52f, 0.20f), Fingers = V(-0.3f, 1, 0), Palm = V(0.3f, 0, 1) };
+                (roll, earTo) = (0.05f * MathF.Sin(since * 16), 0.7f);
+                break;
+            case Mood.Wake:
+                eyes = (Eye.Happy, Eye.Happy);
+                (mouth, blush, jaw, yaw, pitch, gaze) = (new(1, 0.7f, 1.2f, 0), 0.8f, 0.5f, 0, 0, Vector2.Zero);
+                var hello = MathF.Sin(since * 12);
+                b = new() { At = V(-0.92f - 0.05f * hello, 1.24f, 0.42f), Fingers = V(-0.15f - 0.55f * hello, 1, 0.1f), Palm = V(0.1f, 0, 1) };
+                hop = since < 1.8f ? 0.14f * MathF.Abs(MathF.Sin((since - 0.95f) * 7.4f)) : 0;
+                (roll, earTo) = (-0.10f, 0.6f);
                 break;
         }
         if (talking)
@@ -317,7 +354,7 @@ public sealed class Avatar
         }
 
         // Both hands are at the controller, but for one that is needed elsewhere.
-        var free = mood is Mood.Good or Mood.Fire or Mood.Wave ? 1 : mood is Mood.Clap or Mood.Party ? 2 : 0;
+        var free = mood is Mood.Good or Mood.Fire or Mood.Wave ? 1 : mood is Mood.Clap or Mood.Party || mood == Mood.Wake && since < 0.95f ? 2 : mood is Mood.Wake or Mood.Yawn ? 1 : 0;
         Pads(dt, act == AvatarAct.Play ? free : 2, ref a, ref b);
 
         // Everything goes there softly.
@@ -328,7 +365,7 @@ public sealed class Avatar
         _brows = To(_brows, brows with { W = 0 }, 12, dt); _mouth = To(_mouth, mouth, 17, dt);
         _tears = To(_tears, tears, 5, dt); _blush = To(_blush, blush, 5, dt); _jaw = To(_jaw, jaw, 20, dt); _size = To(_size, size, 13, dt);
         _ear = To(_ear, earTo + 0.05f * MathF.Sin(t * 1.9f), 9, dt); _thumbDown = To(_thumbDown, thumb, 12, dt);
-        var quick = mood is Mood.Clap or Mood.Party or Mood.Wave or Mood.Fire ? 26f : _padUp > 0.5f ? 20 : 9;
+        var quick = mood is Mood.Clap or Mood.Party or Mood.Wave or Mood.Fire || mood == Mood.Wake && since > 0.95f ? 26f : _padUp > 0.5f ? 20 : 9;
         for (var i = 0; i < 2; i++)
         {
             var to = i == 0 ? a : b;
@@ -344,7 +381,9 @@ public sealed class Avatar
         _open = Math.Clamp(_open + (close ? -dt / 0.05f : dt / 0.09f), 0, 1);
         if (_open <= 0) _eyes = eyes;
     }
-    private double _blinkEnd;
+    private double _blinkEnd, _sleptAt;
+    private bool _slept;
+    private const double YawnFor = 1.9, WakeFor = 2.6;
 
     private Hand Cheek(int s) => new() { At = HeadPlace(V(s * 0.66f, -0.52f, 0.52f)), Fingers = V(-s * 0.15f, 1, 0.05f), Palm = V(-s * 0.7f, 0, -0.7f) };
     private Vector3 HeadPlace(Vector3 p) => Vector3.Transform(p, HeadNow());
