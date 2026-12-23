@@ -150,6 +150,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.52.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.52.0/retro-1.52.0.zip",
+          "sha256": "90c56609a6315c1c1bdd579d9bad6353a91273aed9e3c1b068c36238c2c01217",
+          "size": 137270561,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Look at the cartridge or disc of a game up close: it comes out of its box in the game room, and can be turned around and seen from near by",
+            "In the box view, X on a controller, Play/Pause on a remote or F4 takes out the cartridge or disc, and Menu the manual",
+            "View cartridge or View disc is in the menu of each game too"
+          ]
+        },
+        {
           "version": "1.51.6",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.6/retro-1.51.6.zip",

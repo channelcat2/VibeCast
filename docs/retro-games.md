@@ -90,13 +90,14 @@ Each game shows its box, a description, the year, the maker and how many can pla
 
 While something takes a moment, such as reading a large folder for the first time, fetching a game from a server or starting a later console, a moving picture says what is being done and how far it is.
 
-### Boxes and manuals
+### Boxes, manuals and cartridges
 
-**Box and manual** is in the menu of each game, and both are on its page as **Box** and **Manual**. In the game room, **View box** is also at the bottom right, beside **Play** and **More**: press the right trigger (R2) on a controller, Fast forward on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet comes out of the box. While you play, **View manual** in the menu holds it in front of the television, and the game waits.
+**Box and manual** is in the menu of each game, and both are on its page as **Box** and **Manual**. **View cartridge** is there too, and is called **View disc**, **View disk** or **View game board** where a game comes on one of those. In the game room, **View box** is also at the bottom right, beside **Play** and **More**: press the right trigger (R2) on a controller, Fast forward on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet and the cartridge or disc come out of the box. While you play, **View manual** in the menu holds it in front of the television, and the game waits.
 
-- Left and Right turn the box to its side and its back, or turn a page. Up and Down tip the box.
+- Left and Right turn the box, the cartridge or the disc around, or turn a page. Up and Down tip them. Up twice shows the contacts of a cartridge.
 - OK zooms in, and out again. From near by, the arrows look around on a box. In a manual, Down alone reads it from the first page to the last.
-- Play/Pause or Menu takes the manual out of the box. Back closes it, and then puts the box back.
+- Play/Pause (X or Square on a controller, F4 on a keyboard) takes the cartridge or disc out of the box, and Menu the manual. Back puts them back in, and then the box on its shelf.
+- With a mouse, turning the wheel down over the box takes out the cartridge or disc, and up the manual.
 - With a mouse, click at the sides to turn, in the middle to zoom in, and right-click to go back.
 
 Not every game has a scan of its manual or of all sides of its box. A missing side is made from what is known about the game, and a missing manual is said. To add one of your own, put it beside the game as a PDF file with the same name.
