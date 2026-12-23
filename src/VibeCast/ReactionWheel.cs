@@ -58,15 +58,25 @@ public sealed class ReactionWheel
         {
             var e = Emoji.Draw(Reaction.All[_page * 4 + i], One - 14).Margin(7, 7, 7, 7);
             (e.RenderTransformOrigin, e.RenderTransform) = (new Point(0.5, 0.5), _pops[i] = new ScaleTransform(1, 1));
-            Canvas.SetLeft(e, at[i].X);
-            Canvas.SetTop(e, at[i].Y);
-            _ring.Children.Add(e);
+            // The whole quarter of the ring answers to the mouse, not only what is painted.
+            var n = i;
+            var spot = new Border { Child = e, Background = Brushes.Transparent, CornerRadius = new CornerRadius(One / 2), Cursor = System.Windows.Input.Cursors.Hand };
+            spot.MouseEnter += (_, _) => spot.Background = Ui.PanelHigh;
+            spot.MouseLeave += (_, _) => spot.Background = Brushes.Transparent;
+            spot.MouseLeftButtonUp += (_, a) => { a.Handled = true; Stay(); Pick(n); };
+            Canvas.SetLeft(spot, at[i].X);
+            Canvas.SetTop(spot, at[i].Y);
+            _ring.Children.Add(spot);
             Pop(i, 0.5, 260);
         }
         var more = Ui.Label("More", 20, Ui.Dim, true);
-        (more.Width, more.TextAlignment) = (Size, TextAlignment.Center);
-        Canvas.SetTop(more, Size / 2 - 15);
-        _ring.Children.Add(more);
+        more.TextAlignment = TextAlignment.Center;
+        var turn = new Border { Child = more, Background = Brushes.Transparent, Padding = new Thickness(0, 26, 0, 26), Cursor = System.Windows.Input.Cursors.Hand };
+        more.Width = 110;
+        turn.MouseLeftButtonUp += (_, a) => { a.Handled = true; Stay(); More(); };
+        Canvas.SetLeft(turn, Size / 2 - 55);
+        Canvas.SetTop(turn, Size / 2 - 41);
+        _ring.Children.Add(turn);
         _hint.Text = InHand.With switch { Hand.Controller => $"{ButtonNames.Of(Hand.Controller, InHand.Pad, false, PadButton.View) ?? "View"}: open Party", Hand.Keyboard => "F3: open Party", _ => InHand.Say("Press Back to close this.") };
     }
 
@@ -79,19 +89,20 @@ public sealed class ReactionWheel
     /// <summary>Takes every press while it is open, so that nothing under it pauses or moves.</summary>
     internal void OnNav(Nav key)
     {
-        _leave.Stop();
-        _leave.Start();
+        Stay();
         switch (key)
         {
             case Nav.Up: Pick(0); break;
             case Nav.Right: Pick(1); break;
             case Nav.Down: Pick(2); break;
             case Nav.Left: Pick(3); break;
-            case Nav.Select: _page = 1 - _page; Fill(); break;
+            case Nav.Select: More(); break;
             case Nav.Back or Nav.Menu or Nav.Escape: Close(); break;
         }
     }
 
+    private void Stay() { _leave.Stop(); _leave.Start(); }
+    private void More() { _page = 1 - _page; Fill(); }
     private void Pick(int i) { Pop(i, 1.35, 300); _send(Reaction.All[_page * 4 + i]); }
 
     public void Reposition()

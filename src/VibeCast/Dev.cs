@@ -571,7 +571,7 @@ internal static class Dev
         var dip = w.PointAt(double.Parse(a[1]) * w.ViewSize.Width, double.Parse(a[2]) * w.ViewSize.Height);
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         var p = new Pixel { X = (int)(dip.X * dpi), Y = (int)(dip.Y * dpi) };
-        var h = w.Playback.Overlays.Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(new Window[] { w.Together.Corner.Frame, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Note.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Append(w).Select(o => new WindowInteropHelper(o).Handle)
+        var h = w.Playback.Overlays.Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(new Window[] { w.Together.Wheel.Window, w.Together.Talk.Window, w.Together.Corner.Frame, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Note.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Append(w).Select(o => new WindowInteropHelper(o).Handle)
             .First(o => GetWindowRect(o, out var r) && p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B);
         // Skips disabled and transparent children, as Windows does when it routes real clicks.
         for (var c = p; ; c = p)
