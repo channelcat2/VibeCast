@@ -192,6 +192,51 @@ public class AppCheckTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
     }
 }
 
+/// <summary>The same for what only Twitch does.</summary>
+public class TwitchScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
+{
+    private async Task<SamplePage> Open(string before, CancellationToken end)
+    {
+        var page = await edge.Open("twitch", end);
+        await page.AddScript(before);
+        await page.AddScript(AppScripts.Of("twitch", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.twitch.tv/");
+        return page;
+    }
+
+    /// <summary>A search stays on VibeCast's screen. Who is not live leads to its videos, and Back to what was found.</summary>
+    [Fact]
+    public async Task ASearchStaysOnTheScreen()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("", end.Token);
+        await page.Until(d => d.GetProperty("open").GetBoolean() && d.TryGetProperty("title", out var t) && t.GetString() == "Sample One", "the first page");
+        await page.Evaluate("__vibecastTv.search('sample')");
+        await page.Until(d => d.GetProperty("screen").GetString() == "search" && Titled(d, "Sample Live") && Rows(d) == "Channels:2,Categories:1", "what was found, first who is live");
+        Assert.Equal("\"/\"", await page.Evaluate("location.pathname"));
+        await page.Press("ArrowRight", 39);
+        await page.Until(d => Titled(d, "Sample Offline"), "the channel that is not live");
+        await page.Press("Enter", 13);
+        await page.Until(d => d.GetProperty("screen").GetString() == "channel" && Titled(d, "Sample Broadcast"), "its videos");
+        await page.Evaluate("__vibecast.back()");
+        await page.Until(d => d.GetProperty("screen").GetString() == "search" && Titled(d, "Sample Offline"), "the search again");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>When Twitch does not say who is followed, the list of its own page does.</summary>
+    [Fact]
+    public async Task FollowedChannelsComeFromThePageWhenTwitchDoesNotTell()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("document.cookie = 'auth-token=sample';", end.Token);
+        await page.Until(d => Rows(d).StartsWith("Following:1,") && Titled(d, "Sample Followed"), "the followed channel that is live");
+    }
+
+    private static bool Titled(JsonElement d, string title) => d.TryGetProperty("title", out var t) && t.GetString() == title;
+    private static string Rows(JsonElement d) => string.Join(',', d.GetProperty("rows").EnumerateArray().Select(r => r.GetString()));
+}
+
 /// <summary>The same for what only Netflix does. In a class and an Edge of its own, so that it runs beside the others.</summary>
 public class NetflixScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
 {

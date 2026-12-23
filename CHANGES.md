@@ -6,6 +6,12 @@ The app shows this list when a new version is ready, after an update, and under 
 - Party: close a video and it shrinks into the corner at once, still playing, and grows back the same way
 - Party: that works for Plex, YouTube and the streaming apps, except Apple TV, which still loads the small picture anew
 
+## 0.1.136
+- Party: in a retro game, players, controllers and streaming or netplay are behind Game in the party popup
+- Twitch: search shows channels and categories in VibeCast's own look, and a channel's videos
+- Twitch: the channels you follow show again when they're live
+- Party: the highlight around the first button of the popup is no longer cut off at its left edge
+
 ## 0.1.135
 - Party: a small card at your own character replaces the reaction wheel, with emojis, ready messages and typing
 - Party: open it by holding Back, with the left stick, F2, or the emoji at the right edge, and with both sticks in games

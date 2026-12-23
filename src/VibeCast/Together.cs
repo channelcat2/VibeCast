@@ -908,10 +908,15 @@ public sealed partial class Together
         if (Host)
         {
             yield return new("Everyone can pause", () => Ask(new(PartyDo.Open, On: !party.Open)), Then.Stay) { Icon = MenuIcons.Pause, On = () => Party?.Open == true, Help = "When off, only you can pause and skip." };
-            foreach (var item in _window.Plugins.Apps.SelectMany(a => a.Party?.Invoke() ?? [])) yield return item;
+            if (!Shares) foreach (var item in OfApps()) yield return item; // Else they are under Game.
             if (party.Now is not null) yield return new("Stop for everyone", () => Ask(new(PartyDo.Stop))) { Icon = MenuIcons.Stop, Help = "Ends shared playback but keeps the party. Everyone can continue watching on their own." };
         }
     }
+
+    /// <summary>What the apps have for the host: for a game that runs here, who plays with which controller and how it gets to the others.</summary>
+    private IEnumerable<MenuItem> OfApps() => _window.Plugins.Apps.SelectMany(a => a.Party?.Invoke() ?? []);
+    /// <summary>The party plays a game that runs here.</summary>
+    private bool Shares => Host && _window.InGame && Party?.Now?.Item.App == PartyItem.Game;
 
     /// <summary>Leaving is one press. A host with others there has the choice what becomes of them.</summary>
     private MenuItem Leave(Party party) => Host && party.Members.Count > 1
@@ -1009,6 +1014,7 @@ public sealed partial class Together
         var on = party.Now;
         if (MayGo) yield return new(on!.Item.App == PartyItem.Game ? "Join game" : _watch.Browsing ? "Return to party" : "Watch with the party", on.Item.App == PartyItem.Game ? MenuIcons.Pad : MenuIcons.Play, Go, true);
         if (Host && party.Queue is [var first, ..]) yield return new(on is null ? "Start queue" : "Next", MenuIcons.Next, () => Start(first), on is null, Detail: first.Title);
+        if (Shares) yield return new("Game", MenuIcons.Pad, () => Over(OfApps, "Game"));
         var others = party.Members.Where(m => m != Me).ToList();
         if (Host && With && others.Any(m => StateOf(m) == PartyIs.Off)) yield return new("Sync all", MenuIcons.Reload, SyncAll);
         else if (!Host && StateOf(Me) == PartyIs.Off) yield return new("Sync", MenuIcons.Reload, SyncMe);
