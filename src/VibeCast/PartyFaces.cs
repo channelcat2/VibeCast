@@ -17,7 +17,8 @@ public sealed class PartyFaces
     // Films keep their subtitles, and games most of what they show, out of here.
     private const double Wide = 600, High = 850, Face = 68, Step = 84, Low = 150, Aside = 28;
     internal const int Most = 8;
-    private const int MostFlying = 24, StayMs = 6000, Rate = 40;
+    private const int MostFlying = 24, Rate = 40;
+    internal const int StayMs = 6000;
 
     private sealed class Seat
     {
@@ -42,7 +43,7 @@ public sealed class PartyFaces
     private readonly List<Seat> _seats = [];
     private readonly Random _random = new();
     private long _until;
-    private bool _leaving;
+    private bool _leaving, _few;
     private readonly PartyStage? _stage;
     /// <summary>What the characters say, the last one lowest.</summary>
     private readonly StackPanel _said = new() { Width = Wide };
@@ -62,16 +63,18 @@ public sealed class PartyFaces
     }
 
     /// <summary>They don't leave while something is on.</summary>
-    private bool Stays => _window.Settings.PartyStays && !_window.Shows && !_window.InGame;
+    private bool Stays => !_few && _window.Settings.PartyStays && !_window.Shows && !_window.InGame;
     private bool Wanted => _window.Settings.PartyFaces && _window.WindowState != WindowState.Minimized;
 
     /// <summary>Shows who is there, for a moment.</summary>
+    /// <param name="bye">Also when only one is left, for whoever just went still waves.</param>
     /// <param name="places">Where the page behind shows some of them itself: the middle of the face, on a page of 1920 by 1080.</param>
-    internal void Come(IReadOnlyList<Person> people, IReadOnlyDictionary<string, Point>? places, int ms = StayMs)
+    internal void Come(IReadOnlyList<Person> people, IReadOnlyDictionary<string, Point>? places, int ms = StayMs, bool bye = false)
     {
         var here = people.Where(p => places?.TryGetValue(p.Id, out var at) == true ? at.X > Middle.Width / 2 == _right : !_right).ToList();
-        if (!Wanted || people.Count < 2 || here.Count == 0) { Close(); return; }
+        if (!Wanted || people.Count < (bye ? 1 : 2) || here.Count == 0) { Close(); return; }
         Seats(here, places);
+        _few = people.Count < 2;
         _until = Math.Max(_until, Environment.TickCount64 + ms);
         if (_leaving || !IsOpen) { _leaving = false; Ui.Animate(_all, UIElement.OpacityProperty, 1, 150); }
         if (IsOpen) { if (_seats.Any(s => s.Staged) && _stage is { IsOpen: false }) Reposition(); else Cover(); return; }
@@ -89,7 +92,7 @@ public sealed class PartyFaces
         if (_stage is not null) _stage.Seat([.. there.Where(Staged)], _window.Together.ActOf);
         if (there.Count == _seats.Count && there.Zip(_seats).All(p => p.First.Id == p.Second.Who.Id && Same(p.First, p.Second.Who) && p.Second.Staged == Staged(p.First) && p.Second.Placed == (places?.ContainsKey(p.First.Id) == true)) && _places == places) return;
         _places = places;
-        foreach (var s in _seats.Where(s => there.All(p => p.Id != s.Who.Id)).ToList()) { Drop(s); _faces.Children.Remove(s.Icon); _seats.Remove(s); }
+        foreach (var s in _seats.Where(s => there.All(p => p.Id != s.Who.Id)).ToList()) { Drop(s); _seats.Remove(s); Shrink(s); }
         var y = High - Low - Face - 12;
         foreach (var p in there)
         {
@@ -125,7 +128,20 @@ public sealed class PartyFaces
     /// <summary>Where its window begins, on a page of 1920 by 1080.</summary>
     private Point Origin => new(_right ? Middle.Width - Aside - Wide : Aside, 1080 - High);
 
+    /// <summary>The icon of whoever left gets small and is gone.</summary>
+    private void Shrink(Seat s)
+    {
+        if (s.Icon.Visibility != Visibility.Visible) { _faces.Children.Remove(s.Icon); return; }
+        var away = Paced(new DoubleAnimation(0, TimeSpan.FromMilliseconds(320)) { EasingFunction = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseIn } });
+        away.Completed += (_, _) => _faces.Children.Remove(s.Icon);
+        s.Hop.BeginAnimation(ScaleTransform.ScaleXProperty, away);
+        s.Hop.BeginAnimation(ScaleTransform.ScaleYProperty, away);
+    }
+
     private void Drop(Seat s) { if (s.Bubble is { } b) (b.Parent as Panel)?.Children.Remove(b); s.Bubble = null; }
+
+    /// <summary>Somebody has only just joined.</summary>
+    internal void Greet(string who) { if (IsOpen) _stage?.Greet(who); }
 
     /// <summary>How it goes for somebody has changed.</summary>
     internal void Acts() { if (IsOpen) _stage?.Tell(_window.Together.ActOf); }
@@ -219,9 +235,10 @@ public sealed class PartyFaces
         if (_stage is { IsOpen: true } stage && !_leaving && stage.Lifted != Covered)
         {
             stage.Lifted = Covered;
-            foreach (var s in _seats.Where(s => s.Staged)) if (stage.HeadOf(s.Who.Id) is { } head) s.Y = High - head.Y - Face / 2;
             Canvas.SetBottom(_said, stage.Top + 4);
         }
+        // They move up when somebody has gone.
+        foreach (var s in _seats.Where(s => s.Staged)) if (_stage?.HeadOf(s.Who.Id) is { } head) (s.X, s.Y) = (head.X - Origin.X - Face / 2, High - head.Y - Face / 2);
         var now = Environment.TickCount64;
         foreach (var s in _seats)
             if (s.Bubble is { } b && now > s.BubbleUntil)

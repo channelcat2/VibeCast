@@ -48,7 +48,12 @@ internal static class PartyLook
     public static FrameworkElement Member(Person who, double size, string how, bool host = false)
     {
         var whole = size >= 80;
-        var all = new Grid { Width = whole ? size * 1.24 : size + 6, Height = whole ? size * 1.34 : size + 6, Children = { whole ? Whole(who, size, how) : Faces.Of(who, size, Act(how)) }, Opacity = how == PartyIs.Offline ? 0.45 : 1 };
+        var all = new Grid { Width = whole ? size * 1.24 : size + 6, Height = whole ? size * 1.34 : size + 6, Children = { whole ? Whole(who, size, how) : Faces.Of(who, size, Act(how)) } };
+        // It fades after its yawn, and is there again at once.
+        var dim = how == PartyIs.Offline;
+        if (!whole || !Dim.TryGetValue(who.Id, out var before) || before == dim) all.Opacity = dim ? Faint : 1;
+        else all.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(dim ? 1 : Faint, dim ? Faint : 1, TimeSpan.FromMilliseconds(dim ? 900 : 200)) { BeginTime = TimeSpan.FromMilliseconds(dim ? 1500 : 0), FillBehavior = System.Windows.Media.Animation.FillBehavior.HoldEnd });
+        if (whole) Dim[who.Id] = dim;
         ((FrameworkElement)all.Children[0]).HorizontalAlignment = HorizontalAlignment.Center;
         ((FrameworkElement)all.Children[0]).VerticalAlignment = VerticalAlignment.Center;
         var badge = Math.Max(20, size * 0.34);
@@ -71,6 +76,8 @@ internal static class PartyLook
         _ => AvatarAct.Idle,
     };
 
+    private const double Faint = 0.6;
+    private static readonly Dictionary<string, bool> Dim = [];
     private static readonly Dictionary<string, Avatar> Kept = [];
     private static FrameworkElement Whole(Person who, double size, string how)
     {

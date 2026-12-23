@@ -25,6 +25,7 @@ internal sealed class PartyCard
     private CancellationTokenSource _gone = new();
     private string _shown = "";
     private bool _opening;
+    private readonly System.Windows.Media.TranslateTransform _come = new();
     private long _since;
 
     public bool IsOpen { get; private set; }
@@ -41,10 +42,12 @@ internal sealed class PartyCard
         DockPanel.SetDock(_picture, Dock.Left);
         var all = new Border
         {
-            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(28), Padding = new Thickness(24, 14, 24, 14), Cursor = Cursors.Hand,
+            Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(28), Padding = new Thickness(24, 14, 24, 14), Cursor = Cursors.Hand, RenderTransform = _come,
             Child = new DockPanel { Children = { _picture, words } },
         };
-        all.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); _together.OpenPanel(); };
+        all.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); if (_together.MayGo) _together.Go(); else _together.OpenPanel(); };
+        all.MouseEnter += (_, _) => all.BorderBrush = Ui.Accent;
+        all.MouseLeave += (_, _) => all.BorderBrush = Ui.PanelHigh;
         _overlay = new OverlayWindow(window, all);
         _tick.Tick += (_, _) => Look();
         together.Heres += () => { if (IsOpen) Faces(); };
@@ -75,6 +78,7 @@ internal sealed class PartyCard
     {
         if (_window.WindowState == WindowState.Minimized) return;
         (_what.Text, _title.Text, _since, _shown) = (what, title, Environment.TickCount64, "");
+        if (!IsOpen) Ui.Animate(_come, System.Windows.Media.TranslateTransform.YProperty, 0, 320, -36);
         IsOpen = true;
         Faces();
         Reposition();
@@ -119,8 +123,10 @@ internal sealed class PartyCard
         IsOpen = false;
         _tick.Stop();
         _gone.Cancel();
-        _overlay.Vanish(300);
+        Ui.Animate(_come, System.Windows.Media.TranslateTransform.YProperty, -24, 240);
+        _overlay.Vanish(240);
         _together.Note.Reposition();
+        _together.Welcome();
     }
 
     internal string Describe() => $"card open={IsOpen} {(IsOpen ? $"{_what.Text} / {_title.Text} / {_sum.Text}" : "")}";
