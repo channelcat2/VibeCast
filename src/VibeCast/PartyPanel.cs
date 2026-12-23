@@ -514,7 +514,7 @@ public sealed class PartyPanel
     {
         if (_together.Party?.Now is not { } on || _time is null || _played is null) return;
         _played.Width = (Inner - 34) * (_together.Part ?? 0);
-        _time.Text = on.Item.App == PartyItem.Game ? $"Runs on {_together.Name(on.Item.By) switch { "You" => "your PC", var n => $"{n}'s PC" }}" : _together.Place;
+        _time.Text = on.Item.App == PartyItem.Game ? $"Hosted by {_together.Name(on.Item.By) switch { "You" => "you", var n => n }}" : _together.Place;
     }
 
     // ---- Moving ----
