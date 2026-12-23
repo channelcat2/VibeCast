@@ -50,6 +50,30 @@ internal static class Dev
     public static Size? Size => Environment.GetEnvironmentVariable("VIBECAST_WINDOW")?.Split('x') is [var w, var h]
         ? new Size(double.Parse(w), double.Parse(h)) : null;
 
+    /// <summary>The steps of the script. The step "feed" goes on with the lines that are written into steps.txt in the data folder, until the step "quit".</summary>
+    private static async IAsyncEnumerable<string> Steps(string script)
+    {
+        const StringSplitOptions all = StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries;
+        foreach (var step in script.Split(';', all))
+        {
+            if (step != "feed") { yield return step; continue; }
+            var file = Path.Combine(Settings.Folder, "steps.txt");
+            File.WriteAllText(file, "");
+            Mark("feed");
+            for (var done = 0; ; await Task.Delay(30))
+            {
+                string[] lines;
+                try { lines = File.ReadAllLines(file); }
+                catch (IOException) { continue; }
+                for (; done < lines.Length; done++) foreach (var next in lines[done].Split(';', all)) { yield return next; Mark("did " + next); }
+            }
+        }
+    }
+
+    /// <summary>Notes what happened and when, in milliseconds that another VibeCast on this PC counts too.</summary>
+    [Conditional("DEBUG")]
+    public static void Mark(string what) { if (Environment.GetEnvironmentVariable("VIBECAST_SCRIPT") is not null) lock (Noting) Out($"@{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()} {what}"); }
+
     public static async void Run(MainWindow w)
     {
         // Loaded comes just before Windows shows the window, and it can only be moved after that.
@@ -63,7 +87,7 @@ internal static class Dev
         Out($"window shown after {(DateTime.Now - started).TotalMilliseconds:0} ms");
         try
         {
-            foreach (var step in script.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            await foreach (var step in Steps(script))
             {
                 var (name, arg) = step.Split(':', 2) is [var a, var b] ? (a, b) : (step, "");
                 switch (name)
@@ -186,7 +210,7 @@ internal static class Dev
                         // Waits for the page to reach a state, for at most 20 seconds.
                         var since = Stopwatch.StartNew();
                         while (await w.Web.Evaluate($"!!({arg})") != "true" && since.ElapsedMilliseconds < 20000) await Task.Delay(100);
-                        Out($"until {arg}: {since.ElapsedMilliseconds} ms");
+                        Mark($"until {arg}: {since.ElapsedMilliseconds} ms");
                         break;
                     case "webpost":
                         // A key message to the browser's own window: the path a real key takes, without needing the focus.
@@ -327,7 +351,7 @@ internal static class Dev
                     {
                         var who = arg.Split(',');
                         var (joins, hello) = (await w.Link.Find(default)).First();
-                        await w.Link.Join(joins, File.ReadAllText(who[0]).Trim(), hello.Title, default);
+                        await w.Link.Join(joins, File.ReadAllText(who[0]).Trim() is { Length: > 0 } sign ? sign : null, hello.Title, default);
                         w.Link.Take(await joins.Add(new(who[1], who[2], int.Parse(who[3]))));
                         break;
                     }

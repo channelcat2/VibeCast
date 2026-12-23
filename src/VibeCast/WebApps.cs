@@ -60,6 +60,8 @@ public sealed class WebHost : Grid
     public event Action? MenuWanted;
     /// <summary>Another size of subtitles was chosen beside a video. Carries the name of it.</summary>
     public event Action<string>? SubtitleSizeWanted;
+    /// <summary>The person chose a film, which is only about to open.</summary>
+    internal event Action<Film>? Chosen;
 
     private readonly WebShelf _shelf;
     /// <summary>A title chosen on the home page is open, so Back from it leads there and not into the service.</summary>
@@ -704,6 +706,11 @@ public sealed class WebHost : Grid
             return;
         }
         if (View != view) return;
+        if (kind.GetString() == "chosen")
+        {
+            if (app is not null && source is not null && Read(app, doc.RootElement) is { Key: not null } chosen) Chosen?.Invoke(chosen);
+            return;
+        }
         switch (kind.GetString())
         {
             case "keyboard":
@@ -800,14 +807,26 @@ public sealed class WebHost : Grid
         {
             var said = await core.ExecuteScriptAsync($"window.__vibecastTv?.{(chosen ? "chosen" : "now")}?.() ?? null");
             if (App != app || JsonSerializer.Deserialize<JsonElement>(said) is not { ValueKind: JsonValueKind.Object } o) return null;
-            return new(app.Id, PartyPlaces.Key(app.Id, Text("url")), Text("title") is { Length: > 0 } t ? t[..Math.Min(t.Length, 200)] : app.Name, Text("image") is { } i && i.StartsWith("https://", StringComparison.Ordinal) ? i : null,
-                new(true, Flag("paused"), Number("at"), Flag("busy"), Flag("goes")), Number("length"), Flag("ended"), !Flag("seek"));
-
-            string? Text(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-            bool Flag(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
-            long Number(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? Math.Max(0, n) : 0;
+            return Read(app.Id, o);
         }
         catch (Exception e) when (e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException) { return null; }
+    }
+
+    private static Film Read(string app, JsonElement o)
+    {
+        return new(app, PartyPlaces.Key(app, Text("url")), Text("title") is { Length: > 0 } t ? t[..Math.Min(t.Length, 200)] : WebApp.All.First(a => a.Id == app).Name, Text("image") is { } i && i.StartsWith("https://", StringComparison.Ordinal) ? i : null,
+            new(true, Flag("paused"), Number("at"), Flag("busy"), Flag("goes")), Number("length"), Flag("ended"), !Flag("seek"));
+
+        string? Text(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        bool Flag(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+        long Number(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? Math.Max(0, n) : 0;
+    }
+
+    /// <summary>Goes on to another film within the page that is there, with its picture until it runs. False when the page can't.</summary>
+    internal async Task<bool> GoOn(string url, string title, string? image)
+    {
+        try { return Core is { } c && await c.ExecuteScriptAsync($"window.__vibecastTv?.goOn?.({JsonSerializer.Serialize(new { url, title, image })}) === true") == "true"; }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
     }
 
     /// <summary>Brings the film to this place, running or paused.</summary>

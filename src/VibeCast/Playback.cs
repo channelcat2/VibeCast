@@ -395,6 +395,7 @@ public sealed class Playback
     {
         if (_pictured || !_started) return;
         _pictured = true;
+        Dev.Mark("pictured");
         foreach (var s in _subtitles.Where(s => s.IsExternal).Skip(Priorities)) // One after the other, so in this order.
             Player?.AddSlave(MediaSlaveType.Subtitle, _server.FileUrl(s.Key!), false);
         BuildButtons(); // VLC knows its tracks now, and how long the film really is.
