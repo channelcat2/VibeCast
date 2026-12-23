@@ -297,10 +297,11 @@ public sealed partial class Together
     internal bool OpenWheel()
     {
         if (!CanReact || Talk.IsOpen) return false;
+        Wheel.Open(); // Before the panel goes, whose end would give the keyboard back to the page of a service.
         Panel.Close();
         _note.Close();
         ShowFaces();
-        Wheel.Open();
+        System.Windows.Input.Keyboard.Focus(_window);
         return true;
     }
 

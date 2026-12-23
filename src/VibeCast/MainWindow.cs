@@ -199,7 +199,7 @@ public sealed class MainWindow : Window, IShell
         Together.Wheel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
         Together.Talk.Closed += () => { if (_web.Active && !_home.Covering) _web.FocusPage(); };
         _playback.MayGoOn = () => !Together.HasNext;
-        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing;
+        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Wheel.IsOpen;
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
@@ -2369,7 +2369,7 @@ public sealed class MainWindow : Window, IShell
         {
             var (now, both) = (Environment.TickCount64, _stick != b && Environment.TickCount64 - _stickAt < 250);
             (_stick, _stickAt) = (b, both ? 0 : now);
-            if (!InGame && b == PadButton.LeftStick || InGame && both || Together.Wheel.IsOpen) React();
+            if (!InGame && b == PadButton.LeftStick || InGame && both || Together.Wheel.IsOpen && !both) React(); // Both at once are one press, not one to open it and one to close it.
             return !InGame && b == PadButton.LeftStick;
         }
         if (Together.Wheel.IsOpen && b == PadButton.View) { Together.OpenPanel(); return true; }

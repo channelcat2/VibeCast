@@ -6,6 +6,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Party: the host can choose Lock to host, and everyone sees what they select, in Retro games and in every app
 - Party: choose Follow host to see what the host selects while they browse. Press Back to stop
 - Party: joining a game that has just started no longer fails the first time
+- Party: the reaction wheel can be clicked, and its keys also work when it was opened from a menu over YouTube and other apps
 
 ## 0.1.133
 - Party: a new popup with everyone's character on top, one-press reactions, what's playing and what's next
