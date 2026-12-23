@@ -29,7 +29,7 @@ public abstract class TitleScreen : BoardScreen
     protected List<PlexItem> Related = [];
     private bool _asked;
 
-    protected TitleScreen(IShell shell, double top, double buttonsTop, bool words) : base(shell, false, top, RowsTop, false, words, false)
+    protected TitleScreen(IShell shell, double top, double buttonsTop, bool words, double rowsTop = RowsTop) : base(shell, false, top, rowsTop, false, words, false)
     {
         Children.Add(_buttonBox = Line(Buttons, buttonsTop));
         Buttons.Clicked += () => FocusRow(Buttons);
@@ -278,20 +278,23 @@ public sealed class MovieScreen : TitleScreen
 /// <summary>A series: all its episodes in one line, with the seasons over it to jump along.</summary>
 public sealed class ShowScreen : TitleScreen
 {
-    private sealed record Season(int Number, string Title, int First, int Count);
+    private sealed record Season(int Number, string Title, int First, int Count, SeasonProgress Progress);
 
     private readonly string _showKey, _name;
     private readonly int? _season;
     private readonly Lettering _head = new(1060, 104, 50);
     private readonly ChipRow _tabs = new() { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly ScrollViewer _tabBox;
+    private readonly SeasonStrip _strip = new() { Margin = new Thickness(70, 556, 70, 0) };
+    private int _stripOf;
+    private bool _lifted;
     private List<PlexItem> _episodes = [];
     private List<Season> _seasons = [];
     private PlexItem? _show, _next;
     private string? _played;
     private bool _built;
 
-    public ShowScreen(IShell shell, string showKey, string title, int? season, PlexItem? known = null) : base(shell, 156, 414, true)
+    public ShowScreen(IShell shell, string showKey, string title, int? season, PlexItem? known = null) : base(shell, 156, 414, true, 628)
     {
         (_showKey, _name, _season, _show) = (showKey, title, season, known);
         _head.VerticalAlignment = VerticalAlignment.Top;
@@ -299,8 +302,11 @@ public sealed class ShowScreen : TitleScreen
         Children.Add(_head);
         _head.Show(shell, title, known?.Logo);
         if (known is not null) Showcase.Show(known, null); // Its artwork is there at once, and the episodes follow.
-        Children.Add(_tabBox = Line(_tabs, 490));
+        Children.Add(_tabBox = Line(_tabs, 484));
+        Children.Add(_strip);
+        _strip.Picked += i => { Board.Select(0, _seasons[_stripOf].First + i); FocusRow(null); };
         Status.Margin = new Thickness(70, 580, 0, 0);
+        Board.Margin = new Thickness(0, 628, 0, -Lift);
         Board.Active = true;
         Board.Activated += Play;
         _tabs.Clicked += () => FocusRow(_tabs);
@@ -319,7 +325,9 @@ public sealed class ShowScreen : TitleScreen
         else if (_episodes.FindIndex(e => e.RatingKey == _wanted) is >= 0 and var i) { Board.Select(0, i); FocusRow(null); }
         return _ready.Task;
     }
-    protected override IEnumerable<UIElement> Moving => base.Moving.Append(_tabBox).Append(_head);
+    protected override IEnumerable<UIElement> Moving => base.Moving.Append(_tabBox).Append(_strip).Append(_head);
+    private const double Lift = 128; // The rows below the episodes take the place of the seasons and the bar.
+    protected override double Rest(UIElement part) => part == Board && _built && !OnEpisodes ? -Lift : 0;
     private bool OnEpisodes => Board.Row == 0 && _episodes.Count > 0;
     protected override Rect PreviewArea => OnEpisodes ? base.PreviewArea : Rect.Empty;
 
@@ -327,7 +335,9 @@ public sealed class ShowScreen : TitleScreen
     {
         var i = _episodes.FindIndex(e => e.RatingKey == film.RatingKey);
         if (i < 0) return;
-        (_episodes[i].ViewOffset, _played) = (at, film.RatingKey);
+        (_episodes[i].ViewOffset, _episodes[i].LastViewedAt, _played) = (at, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), film.RatingKey);
+        FindSeasons();
+        ShowStrip();
         if (Board.Active && OnEpisodes) Board.SetRows(Rows(), 0, i); // Perhaps a later one than was started.
     }
 
@@ -351,8 +361,16 @@ public sealed class ShowScreen : TitleScreen
         var about = OnEpisodes && !Buttons.Active;
         Showcase.Show(about ? Board.Selected : _show, about && Board.Active ? () => TitleMenus.InWindow(Board, PreviewArea) : null);
         Ui.Animate(_tabBox, OpacityProperty, OnEpisodes ? 1 : 0, 180);
-        _tabBox.IsHitTestVisible = OnEpisodes;
+        Ui.Animate(_strip, OpacityProperty, OnEpisodes ? 1 : 0, 180);
+        if (_lifted != !OnEpisodes)
+        {
+            _lifted = !OnEpisodes;
+            if (Board.RenderTransform is not TranslateTransform { IsFrozen: false } move) Board.RenderTransform = move = new TranslateTransform();
+            Ui.Animate(move, TranslateTransform.YProperty, Rest(Board), 260);
+        }
+        _tabBox.IsHitTestVisible = _strip.IsHitTestVisible = OnEpisodes;
         if (!OnEpisodes) return;
+        ShowStrip();
         var at = Math.Max(0, _seasons.FindLastIndex(s => Board.Column >= s.First));
         for (var i = 0; i < _tabs.Children.Count; i++) ((Chip)_tabs.Children[i]).Current = i == at;
         if (_tabs.Index != at) _tabs.Focus(at);
@@ -370,15 +388,9 @@ public sealed class ShowScreen : TitleScreen
             _show = await show ?? _show;
             _head.Show(Shell, _show?.Title ?? _name, _show?.Logo);
             _episodes = (await episodes).OrderBy(e => e.ParentIndex is 0 or null ? int.MaxValue : e.ParentIndex).ThenBy(e => e.Index ?? 0).ToList(); // Specials last.
-            var first = 0;
-            _seasons = _episodes.GroupBy(e => e.ParentIndex ?? 0).Select(g =>
-            {
-                var s = new Season(g.Key, (g.First().ParentTitle ?? $"Season {g.Key}") + (g.All(e => e.IsWatched) ? "  ✓" : ""), first, g.Count());
-                first += s.Count;
-                return s;
-            }).ToList();
+            FindSeasons();
             var (row, column) = _built ? AfterPlaying() : (0, Start());
-            _next = _episodes.FirstOrDefault(e => e.ParentIndex is not (0 or null) && !e.IsWatched);
+            _next = _seasons.FirstOrDefault(s => s.Number != 0 && s.Progress.Watched < s.Count) is { } on ? _episodes[on.First + on.Progress.Current] : null;
             var rise = !_built;
             _built = true;
             BuildTabs();
@@ -399,6 +411,27 @@ public sealed class ShowScreen : TitleScreen
     private List<BoardRow> Rows() => [new(null, TileShape.Landscape, _episodes.Count, i => _episodes[i]), .. Extras()];
     protected override void BuildRows() { if (_built) Board.SetRows(Rows(), Board.Row, Board.Column); }
 
+    private void FindSeasons()
+    {
+        var first = 0;
+        _seasons = _episodes.GroupBy(e => e.ParentIndex ?? 0).Select(g =>
+        {
+            var s = new Season(g.Key, (g.First().ParentTitle ?? $"Season {g.Key}") + (g.All(e => e.IsWatched) ? "  ✓" : ""), first, g.Count(), SeasonProgress.Of(g.ToList()));
+            first += s.Count;
+            return s;
+        }).ToList();
+    }
+
+    /// <summary>The bar is about the season in focus, and marks the episode in focus.</summary>
+    private void ShowStrip()
+    {
+        if (!OnEpisodes) return;
+        _stripOf = Math.Max(0, _seasons.FindLastIndex(s => Board.Column >= s.First));
+        var season = _seasons[_stripOf];
+        _strip.Show(season.Number, _episodes.GetRange(season.First, season.Count), season.Progress, _episodes.Count(e => e.IsWatched), _episodes.Count);
+        _strip.Point(Buttons.Active || _tabs.Active ? null : Board.Column - season.First);
+    }
+
     private void BuildTabs()
     {
         var index = _tabs.Index;
@@ -408,12 +441,9 @@ public sealed class ShowScreen : TitleScreen
         _tabs.Focus(index);
     }
 
-    /// <summary>To its first episode not yet seen, or else to its first.</summary>
-    private void ToSeason(Season s)
-    {
-        var c = _episodes.FindIndex(s.First, s.Count, e => !e.IsWatched);
-        Board.Select(0, c < 0 ? s.First : c);
-    }
+    /// <summary>To the episode one is on, or else to its first.</summary>
+    private void ToSeason(Season s) => Board.Select(0, Place(s));
+    private static int Place(Season s) => s.First + Math.Max(0, s.Progress.Current);
 
     private void BuildButtons()
     {
@@ -450,9 +480,8 @@ public sealed class ShowScreen : TitleScreen
     private int Start()
     {
         if (_wanted is not null && _episodes.FindIndex(e => e.RatingKey == _wanted) is >= 0 and var at) return at;
-        if (_seasons.FirstOrDefault(s => s.Number == _season) is not { } wanted) return Math.Max(0, _episodes.FindIndex(e => !e.IsWatched));
-        var c = _episodes.FindIndex(wanted.First, wanted.Count, e => !e.IsWatched);
-        return c < 0 ? wanted.First : c;
+        if (_seasons.FirstOrDefault(s => s.Number == _season) is not { } wanted) return _seasons.FirstOrDefault(s => s.Progress.Watched < s.Count) is { } on ? Place(on) : 0;
+        return Place(wanted);
     }
 
     public override bool OnNav(Nav key)
