@@ -50,6 +50,9 @@ public sealed class MainWindow : Window, IShell
     private readonly VolumeKeys _volumeKeys;
     private readonly UpdateNotice _notice;
     private readonly ChangesPage _changes;
+    private readonly PluginWelcome? _welcome; // Only at the first start.
+    /// <summary>One of the cards or pages is open that lie over everything of VibeCast's own.</summary>
+    private bool Carded => _changes.IsOpen || _notice.IsOpen || _welcome is { IsOpen: true };
     private List<VersionChanges> _brought = []; // What the update that was just put in brought, until it has been shown.
     private readonly System.Windows.Threading.DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string? _noticed;
@@ -238,7 +241,16 @@ public sealed class MainWindow : Window, IShell
         Plugins.Added += () => { _home.PluginsChanged(Plugins.Apps); _escape.Refresh(); };
         Plugins.Changed += () => { if (PluginsToTell is not null) _noticeTimer.Start(); };
         Plugins.FiltersChanged += () => _playback?.UseFilter();
+        // Not when only the settings could not be read, for then this is nobody new.
+        if (!Settings.Existed && !Settings.AnyFile && Plugins.Installed.Count == 0) Settings.WelcomeDue = true;
         Plugins.Start();
+        if (Settings.WelcomeDue && Welcomes)
+        {
+            _ = Plugins.Refresh(); // While the opening plays.
+            _welcome = new PluginWelcome(Plugins, layer => _home.LogoOn(layer), (title, text) => Together.Note.Show(null, title, text, MenuIcons.Plugin),
+                () => { Settings.WelcomeDue = false; Settings.Save(); }, () => { _home.Enter(); PrepareWeb(); }) { LayoutTransform = _scale };
+            _root.Children.Insert(_root.Children.IndexOf(_opening), _welcome);
+        }
 
         // Everything is laid out for a screen 1080 units high, then scaled. On wide screens it stays 16:9, in the middle.
         _root.SizeChanged += (_, e) =>
@@ -288,11 +300,13 @@ public sealed class MainWindow : Window, IShell
         };
         ContentRendered += async (_, _) => // Not before, or the first frames of the movement are lost.
         {
-            void Enter() { if (_atHome && !_playback.Active && !_closing) { _home.Enter(); PrepareWeb(); } }
+            void Enter() { if (!_atHome || _playback.Active || _closing) return; if (_welcome is not null) _welcome.Open(); else { _home.Enter(); PrepareWeb(); } }
             if (!_opening.Arriving) { Enter(); return; }
             _home.ShowsLogo = false; // Until the flying one lands on it.
+            if (_welcome is not null) _welcome.ShowsLogo = false;
             await _opening.Arrive(() => _home.LogoOn(_opening), Enter);
             _home.ShowsLogo = true;
+            if (_welcome is not null) _welcome.ShowsLogo = true;
         };
         ContentRendered += (_, _) => Dispatcher.BeginInvoke(Curtain.Leave, System.Windows.Threading.DispatcherPriority.Background);
         Closing += async (_, e) =>
@@ -693,7 +707,7 @@ public sealed class MainWindow : Window, IShell
         if (version is not null && _listedFor != version) { _listedFor = version; _listing = Plugins.Refresh(); } // So that the card can say whether the plugins have an update too.
         if (!_listing.IsCompleted) return;
         if (DrawsItself(false)) return; // Neither over a game room, nor while it is still being built.
-        if (_notice.IsOpen || _changes.IsOpen || _closing || _opening.Arriving || _playback.Active || _playback.Ending || _web.Active || _home.Covering || _escape.IsOpen || Typing || Page is { Busy: true }
+        if (Carded || _closing || _opening.Arriving || _playback.Active || _playback.Ending || _web.Active || _home.Covering || _escape.IsOpen || Typing || Page is { Busy: true }
             || WindowState == WindowState.Minimized || Environment.TickCount64 - _lastInput < 3000) return;
         Preview.Stop(); // A video window would lie over the card.
         Sounds.Play(Cue.Home);
@@ -757,7 +771,7 @@ public sealed class MainWindow : Window, IShell
 
     /// <summary>What a key goes to now, for the log. In the order of <see cref="Dispatch"/>.</summary>
     private string Taker => _opening.Arriving ? "the opening" : Voice.IsOpen ? "the voice search" : _escape.IsOpen ? "the menu" : Trying.IsOpen ? "the filters" : _changes.IsOpen ? "the list of changes"
-        : _notice.IsOpen ? "the card about updates" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Talk.IsOpen ? "the messages" : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
+        : _notice.IsOpen ? "the card about updates" : _welcome is { IsOpen: true } ? "the welcome" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Talk.IsOpen ? "the messages" : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
         : _playback.Active ? "the film" : _atHome ? _home.Sheet?.GetType().Name ?? "home" : _barFocused ? "the bar" : Page?.GetType().Name ?? "no page";
 
     private string? _noticedPlugins;
@@ -790,7 +804,7 @@ public sealed class MainWindow : Window, IShell
     /// <summary>What the update brings that was just asked for, while it arrives. Not over a film, or anything else opened since.</summary>
     private void ShowArriving()
     {
-        if (_closing || _playback.Active || _playback.Ending || _web.Active || _escape.IsOpen || Typing || _notice.IsOpen || Page is { Busy: true } || DrawsItself(false)) return;
+        if (_closing || _playback.Active || _playback.Ending || _web.Active || _escape.IsOpen || Typing || _notice.IsOpen || _welcome is { IsOpen: true } || Page is { Busy: true } || DrawsItself(false)) return;
         Preview.Stop();
         _changes.Open(Updates.NewerChanges, Updates.Version, true);
         TellChanges();
@@ -882,7 +896,7 @@ public sealed class MainWindow : Window, IShell
         await Task.WhenAll(Updates.Check(true), Plugins.Refresh());
         // An update of VibeCast shows itself, and asks about the plugins when it goes in.
         if (Updates.Ready || Updates.Busy || NewPlugins.Count + Plugins.Waiting.Count == 0) return;
-        if (_closing || Undisturbed || _escape.IsOpen || Typing || _notice.IsOpen || _changes.IsOpen) return;
+        if (_closing || Undisturbed || _escape.IsOpen || Typing || Carded) return;
         _noticedPlugins = PluginsToTell ?? _noticedPlugins; // The card need not say it again.
         _escape.Open(null, () => { }, PluginQuestion, "Update your plugins?");
     }
@@ -955,6 +969,7 @@ public sealed class MainWindow : Window, IShell
         _escape.Close();
         _notice.Close();
         _changes.Close();
+        _welcome?.Close(true);
         _keyboard.Close();
         if (app != _web.App || _playback.Active) Together.Browse();
         if (app == _web.App && url is null && title is null && _plugin is null && (!_atHome || _playback.Active))
@@ -1044,6 +1059,7 @@ public sealed class MainWindow : Window, IShell
         _escape.Close();
         _notice.Close();
         _changes.Close();
+        _welcome?.Close(true);
         _keyboard.Close();
         if (_plugin == app && !_playback.Active) return;
         var turn = ++_turn;
@@ -1118,6 +1134,7 @@ public sealed class MainWindow : Window, IShell
         Trying.Close();
         if (_changes.IsOpen) _changes.Close();
         if (_notice.IsOpen) _notice.Close();
+        _welcome?.Close();
         Together.Talk.Close();
         if (_atHome && !_playback.Active) _home.ToApps();
         GoHome();
@@ -1219,6 +1236,13 @@ public sealed class MainWindow : Window, IShell
     }
 
     private bool _connected;
+
+#if DEBUG
+    private static readonly bool Welcomes = Environment.GetEnvironmentVariable("VIBECAST_WELCOME") == "1"; // Checks start with an empty folder, and are not about this.
+    internal string Welcome => _welcome?.Describe() ?? "no welcome";
+#else
+    private const bool Welcomes = true;
+#endif
 
     // ---- Signing in and connecting ----
 
@@ -2014,6 +2038,7 @@ public sealed class MainWindow : Window, IShell
         _escape.Close();
         _notice.Close();
         _changes.Close();
+        _welcome?.Close(true);
         _keyboard.Close();
         var turn = ++_turn;
         if (_playback.Active) await _playback.Stop(!_atHome);
@@ -2076,7 +2101,7 @@ public sealed class MainWindow : Window, IShell
     private RunningPlugin? PadPlugin => _playback.Active || _web.Active || _home.Covering || Page is not { } page ? null : Plugins.Running.FirstOrDefault(r => r.ReadsPads && r.Made(page));
 
     /// <summary>What the buttons would be for now, for the line that says so.</summary>
-    internal PadHints.Place PadPlace => _closing || _escape.IsOpen || Trying.IsOpen || _changes.IsOpen || _notice.IsOpen || Typing || _home.Covering || _home.Moving || _home.Telling || _opening.Arriving || _playback.Ending || Voice.IsOpen ? PadHints.Place.None
+    internal PadHints.Place PadPlace => _closing || _escape.IsOpen || Trying.IsOpen || Carded || Typing || _home.Covering || _home.Moving || _home.Telling || _opening.Arriving || _playback.Ending || Voice.IsOpen ? PadHints.Place.None
         : _playback.Active ? _playback.TracksOpen ? PadHints.Place.None : PadHints.Place.Film : _web.Active ? PadHints.Place.Web
         : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen ? PadHints.Place.None : PadHints.Place.Page;
 
@@ -2178,7 +2203,7 @@ public sealed class MainWindow : Window, IShell
     }
 
     /// <summary>Somebody else is in the party, and nothing lies over what is on.</summary>
-    internal bool MayReact => Together.CanReact && !Typing && !_escape.IsOpen && !Trying.IsOpen && !_changes.IsOpen && !_notice.IsOpen && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen && !Writing;
+    internal bool MayReact => Together.CanReact && !Typing && !_escape.IsOpen && !Trying.IsOpen && !Carded && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen && !Writing;
 
     /// <summary>Brings up the emojis for the party.</summary>
     internal void React()
@@ -2216,7 +2241,7 @@ public sealed class MainWindow : Window, IShell
     private void Do(PadButton b)
     {
         // A menu, a notice or the like lies over everything and only knows the plain moves.
-        var over = _escape.IsOpen || Trying.IsOpen || _changes.IsOpen || _notice.IsOpen || _home.Covering || _opening.Arriving || _playback.Ending || Voice.IsOpen;
+        var over = _escape.IsOpen || Trying.IsOpen || Carded || _home.Covering || _opening.Arriving || _playback.Ending || Voice.IsOpen;
         if (_escape.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && Together.Talk.IsOpen && Together.Talk.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && _keyboard.IsOpen && _keyboard.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
@@ -2272,6 +2297,7 @@ public sealed class MainWindow : Window, IShell
             if (_escape.IsOpen) _escape.Close();
             else if (_changes.IsOpen) _changes.Close();
             else if (_notice.IsOpen) _notice.Close();
+            else if (_welcome is { IsOpen: true }) _welcome.OnNav(key);
             else if (Together.Talk.IsOpen) Together.Talk.Close();
             else if (_keyboard.IsOpen) _keyboard.Close();
             else if (_playback.TracksOpen) _playback.OnNav(Nav.Back);
@@ -2282,6 +2308,7 @@ public sealed class MainWindow : Window, IShell
         if (Trying.OnNav(key)) return;
         if (_changes.IsOpen) { _changes.OnNav(key); return; }
         if (_notice.IsOpen) { _notice.OnNav(key); return; }
+        if (_welcome is { IsOpen: true }) { _welcome.OnNav(key); return; }
         if (Together.Talk.IsOpen) { Together.Talk.OnNav(key); return; }
         if (_keyboard.IsOpen) { _keyboard.OnNav(key); return; }
         if (_home.Covering)
@@ -2325,7 +2352,7 @@ public sealed class MainWindow : Window, IShell
     {
         if (_closing) return;
         if (_opening.Arriving || _playback.Ending || Voice.IsOpen || RemoteActions.Trying) { Dispatch(Nav.Back); return; }
-        if (Typing && !_escape.IsOpen && !Trying.IsOpen && !_changes.IsOpen && !_notice.IsOpen) { Dispatch(Nav.Escape); return; } // Closes it.
+        if (Typing && !_escape.IsOpen && !Trying.IsOpen && !Carded) { Dispatch(Nav.Escape); return; } // Closes it.
         _escape.OnEscape();
         if (KeyPage?.OnEscape() == true)
         {
@@ -2362,7 +2389,7 @@ public sealed class MainWindow : Window, IShell
 
     /// <summary>The home page itself, with nothing over it.</summary>
     internal bool HomeInFront => _atHome && !_home.Moving && _home.Sheet is null && !_playback.Active && !_playback.Ending && !_web.Active && !_home.Covering && !_opening.Arriving && !_closing
-        && !_escape.IsOpen && !Trying.IsOpen && !_changes.IsOpen && !_notice.IsOpen && !Typing && !Voice.IsOpen;
+        && !_escape.IsOpen && !Trying.IsOpen && !Carded && !Typing && !Voice.IsOpen;
 
     /// <summary>Keys that only a keyboard has. True when it was one that means something here.</summary>
     private bool Shortcut(Key key, bool repeat)
@@ -2400,7 +2427,7 @@ public sealed class MainWindow : Window, IShell
     private bool Typing => _keyboard.IsOpen || Together.Talk.IsOpen;
 
     /// <summary>A page that reads the keyboard itself, such as a game, while nothing lies over it.</summary>
-    private Screen? KeyPage => _playback.Active || _web.Active || _closing || _home.Covering || _escape.IsOpen || Trying.IsOpen || _changes.IsOpen || _notice.IsOpen || Typing ? null : Page;
+    private Screen? KeyPage => _playback.Active || _web.Active || _closing || _home.Covering || _escape.IsOpen || Trying.IsOpen || Carded || Typing ? null : Page;
 
     protected override void OnPreviewKeyUp(KeyEventArgs e)
     {
@@ -2429,7 +2456,7 @@ public sealed class MainWindow : Window, IShell
             else React();
             return;
         }
-        if (e.Key == Key.F3 && Keyboard.Modifiers == ModifierKeys.None && !InGame && Together.There && !Typing && !_home.Covering && !_opening.Arriving && !_playback.Ending && !_changes.IsOpen && !_notice.IsOpen)
+        if (e.Key == Key.F3 && Keyboard.Modifiers == ModifierKeys.None && !InGame && Together.There && !Typing && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Carded)
         {
             e.Handled = true;
             if (!e.IsRepeat) Together.Go();
@@ -2503,7 +2530,7 @@ public sealed class MainWindow : Window, IShell
             if (e.Key == Key.I) _playback.OpenAbout();
             else _playback.ToggleSubtitles();
         }
-        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_web.Active && !_atHome && !_escape.IsOpen && !_notice.IsOpen && !_changes.IsOpen && _stack.Count > 0)
+        else if (e.Key is >= Key.A and <= Key.Z && Keyboard.Modifiers == ModifierKeys.None && !_playback.Active && !_web.Active && !_atHome && !_escape.IsOpen && !Carded && _stack.Count > 0)
         {
             e.Handled = true;
             Pointer.Hide();

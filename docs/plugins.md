@@ -3,6 +3,12 @@ title: Adding plugins
 description: Games, picture filters and downloads, added only if you want them.
 ---
 
+![VibeCast suggesting plugins when it first opens](pictures/welcome.webp)
+
+When VibeCast opens for the first time, it shows the plugins as cards. Those that suit your PC are picked already, such as Steam when it is installed. Left and Right move along the cards, OK picks one or leaves it out, and Down leads to the button that adds them. **Not now** or Back skips it.
+
+## Add one later
+
 ![The settings for plugins](pictures/plugins.webp)
 
 Open **Settings > Plugins** and choose one under **More to add**. Whatever it needs comes along with it. The same page shows its version, updates it, turns it off or removes it.

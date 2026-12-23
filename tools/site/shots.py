@@ -30,6 +30,7 @@ JOBS = {
     "browse": ({"Previews": False}, [], {}, "wait:3500;Select;wait:2500;Up;wait:400;Right;wait:200;Select;wait:3000;Right;Right;Right;Right;wait:2000;shot:films.png;Left;wait:1500;Select;wait:3000;shot:title.png;Back;wait:900;Up;Up;Right;Select;wait:2000;Select;wait:3000;shot:series.png"),
     "play": ({}, [], {}, FILM + "wait:1500;Down;wait:900;shot:playing.png;about;wait:900;shot:description.png"),
     "remotes": ({}, [], {}, "wait:3000;section:Remotes;wait:900;shot:remotes.png"),
+    "welcome": (None, [], {"VIBECAST_WELCOME": "1"}, "wait:3800;shot:welcome.png"),  # No settings, as on a new PC.
     "plugins": ({}, [], {}, "wait:3000;section:Plugins;wait:4000;shot:plugins.png"),
     "filters": ({}, ["filters"], {}, FILM + "wait:6500;filter:crt,trinitron;wait:900;shot:f-crt.png;filter:vhs;wait:900;shot:f-vhs.png;filter:mono;wait:900;shot:f-mono.png;filter:grain;wait:900;shot:f-grain.png;filter:radiance,brilliant;wait:800;shot:f-radiance.png"),
     "games": ({}, ["filters", "retro"], GAMES, "wait:3000;plugin:open,retro;wait:9000;Down;wait:2500;Right;Right;wait:2500;shot:games.png;Play;wait:7000;shot:game.png;Escape;wait:1000;shot:game-menu.png"),
@@ -66,7 +67,8 @@ def take(name):
     shutil.rmtree(data, ignore_errors=True)
     data.mkdir(parents=True)
     version = re.search(r"^## (\d\S*)", (root / "CHANGES.md").read_text("utf-8"), re.M)[1]
-    (data / "settings.json").write_text(json.dumps({"Sounds": False, "AutoUpdate": False, "LastVersion": version} | settings))
+    if settings is not None:
+        (data / "settings.json").write_text(json.dumps({"Sounds": False, "AutoUpdate": False, "LastVersion": version} | settings))
     if plugins:
         app(data, "wait:2500;" + ";".join(f"plugin:add,{p}" for p in plugins) + ";wait:500", more)
     if "retro" in plugins:

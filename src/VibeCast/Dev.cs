@@ -244,6 +244,7 @@ internal static class Dev
                         w.InsteadOfRestart = what => Out($"would restart for {what}");
                         if (arg != "") w.Updates.Pretend(arg);
                         break;
+                    case "welcome": Out(w.Welcome); break; // Only with VIBECAST_WELCOME=1, and when it is due.
                     case "lookup": w.LookForUpdate(); break;
                     case "restart": w.RestartToUpdate(); if (w.InsteadOfRestart is null) return; break;
                     case "mem": Out($"render tier {RenderCapability.Tier >> 16}, remote session {SystemParameters.IsRemoteSession}, memory {Process.GetCurrentProcess().WorkingSet64 >> 20} MB"); break;

@@ -940,7 +940,7 @@ public sealed partial class Launcher : Grid
     /// Whether movement that is only there for its looks is worth it. Not without a graphics card, where the processor would draw the whole screen each time,
     /// and not when Windows asks for less movement, as it does over remote desktop.
     /// </summary>
-    private static bool Rich =>
+    internal static bool Rich =>
 #if DEBUG
         Dev.Motion ||
 #endif

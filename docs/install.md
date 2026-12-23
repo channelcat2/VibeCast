@@ -15,7 +15,8 @@ VLC and .NET are built in. If the Microsoft Edge WebView2 Runtime is missing, th
 
 1. [Download VibeCastApp-win-Setup.exe]({{ site.download }}).
 2. Run it. The installer is not signed, so Windows may show a warning. Choose **More info**, then **Run anyway**.
-3. VibeCast opens and shows a code. Enter it at [plex.tv/link](https://plex.tv/link) on your phone or computer.
+3. VibeCast opens and suggests [plugins](plugins.md). Pick what you like, or choose **Not now**.
+4. Open **Plex** on the home page. It shows a code. Enter it at [plex.tv/link](https://plex.tv/link) on your phone or computer.
 
 Every version is on the [releases page]({{ site.repo }}/releases).
 

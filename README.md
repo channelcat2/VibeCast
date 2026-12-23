@@ -24,7 +24,7 @@
 
 ## Get started
 
-You need Windows 10 or 11. Run the installer, then enter the code it shows at [plex.tv/link](https://plex.tv/link). It is not signed, so if Windows warns you, choose **More info**, then **Run anyway**.
+You need Windows 10 or 11. Run the installer, pick the plugins you like, then open Plex and enter the code it shows at [plex.tv/link](https://plex.tv/link). It is not signed, so if Windows warns you, choose **More info**, then **Run anyway**.
 
 [Getting started](https://channelcat2.github.io/VibeCast/getting-started.html) · [Remotes](https://channelcat2.github.io/VibeCast/remotes.html) · [Picture and sound](https://channelcat2.github.io/VibeCast/picture-and-sound.html) · [Plugins](https://channelcat2.github.io/VibeCast/plugins.html) · [Help](https://channelcat2.github.io/VibeCast/help.html) · [Build it yourself](https://channelcat2.github.io/VibeCast/develop.html)
 

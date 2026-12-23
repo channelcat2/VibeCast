@@ -121,3 +121,34 @@ SCENES.appletv = () => { // Dawn on another world.
       + `<circle cx="318" cy="46" r="12" fill="${lin(["#dfe4ee", "#4b505c"], .1, 1, .9, 0)}"/>`,
   };
 };
+
+// Two plugins without an app of their own. Their pictures are only on the page that suggests plugins at the first start, beside copies of
+// retro, steam and xbox, which are drawn in the repositories of those plugins.
+
+SCENES.filters = () => { // An evening in the mountains, on an old television.
+  const bars = ["#ffd166", "#ff9f5a", "#ff6b81", "#c74bc9", "#6a4be0", "#3aa0f0"].map((c, i) => `<path d="M${L} ${40 + i * 15}C90 ${40 + i * 15} 120 ${150 + i * 15} 360 ${128 + i * 15}" fill="none" stroke="${c}" stroke-width="15" opacity=".5"/>`).join("");
+  let lines = ""; for (let y = 58; y < 146; y += 3.2) lines += `<rect x="170" y="${y}" width="112" height="1.300" fill="#1a0526" opacity=".34"/>`;
+  return {
+    back: all(lin(["#7a2a8c", "#c23a78", "#3a0f3f"], 1, 0, .1, 1)) + `<g filter="${blur(1.200)}">${bars}</g>` + glow(236, 100, 150, "#ffb070", .65),
+    front: `<path d="M222 40L196 2M234 40L268 -2" stroke="#f3e3d3" stroke-width="2.600" stroke-linecap="round"/><circle cx="196" cy="2" r="3.500" fill="#f3e3d3"/><circle cx="268" cy="-2" r="3.500" fill="#f3e3d3"/>
+      <rect x="152" y="48" width="184" height="128" rx="18" fill="#14020f" opacity=".6" filter="${blur(8)}"/><path d="M178 160L168 188M304 160L314 188" stroke="#3b1a22" stroke-width="8" stroke-linecap="round"/>
+      <rect x="150" y="38" width="184" height="128" rx="18" fill="${lin(["#a7603c", "#6d3427", "#43201f"])}"/><rect x="151" y="39" width="182" height="126" rx="17" fill="none" stroke="#ffd9a8" stroke-opacity=".45" stroke-width="1.300"/>
+      <rect x="160" y="48" width="132" height="108" rx="24" fill="#1c0d14"/>
+      <defs><clipPath id="tube"><path d="M176 57Q226 51 276 57Q286 58 287 70Q290 102 287 134Q286 146 276 147Q226 153 176 147Q166 146 165 134Q162 102 165 70Q166 58 176 57Z"/></clipPath></defs>
+      <g clip-path="url(#tube)"><rect x="160" y="48" width="132" height="108" fill="${lin(["#3a2a8c", "#e0508a", "#ffb35c", "#ffe6a0"])}"/><circle cx="244" cy="98" r="17" fill="#fff4cf"/><path d="M150 160V118L182 86 206 112 226 96 262 126 300 104V160Z" fill="#5a1f6a"/><path d="M182 86L190 95 184 93 179 98 174 94Z" fill="#ffe3d0"/><path d="M150 160V134Q190 118 228 134T300 128V160Z" fill="#2b0d42"/>${lines.replaceAll('x="170"', 'x="160"').replaceAll('width="112"', 'width="132"')}
+      <path d="M160 48H226Q188 84 176 156H160Z" fill="#fff" opacity=".13"/></g>
+      <circle cx="313" cy="68" r="10" fill="${lin(["#f6dfc0", "#a57a58"])}"/><rect x="312" y="59" width="2" height="9" rx="1" fill="#43201f"/><circle cx="313" cy="95" r="7.500" fill="${lin(["#f6dfc0", "#a57a58"])}"/>` + [116, 123, 130, 137, 144].map(y => `<rect x="303" y="${y}" width="20" height="2.600" rx="1.300" fill="#2a1214"/>`).join(""),
+  };
+};
+
+SCENES.reelhound = () => { // A reel of film on its way down to the shelf.
+  const reel = (x, y, r) => { let holes = ""; for (let i = 0; i < 5; i++) { const a = (i * 72 - 72) * Math.PI / 180; holes += `<circle cx="${x + Math.cos(a) * r * .56}" cy="${y + Math.sin(a) * r * .56}" r="${r * .22}" fill="#063842"/><circle cx="${x + Math.cos(a) * r * .56}" cy="${y + Math.sin(a) * r * .56}" r="${r * .22}" fill="none" stroke="#fff" stroke-opacity=".4"/>`; }
+    return `<circle cx="${x + 3}" cy="${y + 8}" r="${r}" fill="#001c22" opacity=".6" filter="${blur(7)}"/><circle cx="${x}" cy="${y}" r="${r}" fill="${lin(["#f4fffb", "#a9ded8", "#5fa9ab"], .2, 0, .8, 1)}"/><circle cx="${x}" cy="${y}" r="${r - 1}" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.600"/><circle cx="${x}" cy="${y}" r="${r * .86}" fill="none" stroke="#2f7f86" stroke-opacity=".5" stroke-width="1.200"/>${holes}<circle cx="${x}" cy="${y}" r="${r * .13}" fill="#063842"/>`; };
+  let strip = ""; for (let i = 0; i < 9; i++) strip += `<rect x="${304.500}" y="${84 + i * 16}" width="21" height="11" rx="2" fill="${["#ffd36b", "#ff8a5c", "#7fe0d0", "#6aa8ff"][i % 4]}"/><rect x="298.500" y="${85 + i * 16}" width="3" height="4" rx="1" fill="#c9f2ec"/><rect x="298.500" y="${93 + i * 16}" width="3" height="4" rx="1" fill="#c9f2ec"/><rect x="328.500" y="${85 + i * 16}" width="3" height="4" rx="1" fill="#c9f2ec"/><rect x="328.500" y="${93 + i * 16}" width="3" height="4" rx="1" fill="#c9f2ec"/>`;
+  const streaks = [[176, 30, 60], [196, 8, 34], [286, 10, 40], [160, 104, 40], [222, 176, 22]].map(([x, y, h]) => `<rect x="${x}" y="${y}" width="3" height="${h}" rx="1.500" fill="${lin([[0, "#d8fff6", 0], [1, "#d8fff6", .75]])}"/>`).join("");
+  return {
+    back: all(lin(["#25c2b0", "#0f7f8c", "#052c3a"], 1, 0, .1, 1)) + glow(244, 70, 160, "#c9fff0", .55) + [60, 92, 128, 168].map((r, i) => `<circle cx="244" cy="92" r="${r}" fill="none" stroke="#fff" stroke-width="1.300" opacity="${.24 - i * .05}"/>`).join("") + streaks,
+    front: `<path d="M295 70H334V240H295Z" fill="#04222b"/>${strip}` + reel(244, 86, 62)
+      + `<path d="M176 178H282" stroke="#04222b" stroke-width="0"/><g transform="translate(212 178)"><circle r="25" fill="#001c22" opacity=".5" filter="${blur(5)}"/><circle r="23" fill="${lin(["#ffe08a", "#f0a11c"])}"/><path d="M0 -11V7M-8 0L0 8.500 8 0" fill="none" stroke="#3a2200" stroke-width="4.200" stroke-linecap="round" stroke-linejoin="round"/></g>`,
+  };
+};

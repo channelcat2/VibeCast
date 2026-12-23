@@ -99,6 +99,8 @@ public sealed class Settings
     public bool AutoUpdate { get; set; } = true;
     /// <summary>The version that ran last, to show what is new after an update.</summary>
     public string? LastVersion { get; set; }
+    /// <summary>The page that suggests plugins has still to be shown. Only ever set at the very first start. See <see cref="PluginWelcome"/>.</summary>
+    public bool WelcomeDue { get; set; }
     /// <summary>There were settings to load, so this is not the first start.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool Existed { get; private set; }
     public string? Display { get; set; }
@@ -157,6 +159,8 @@ public sealed class Settings
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return old; } // In use. Try again next time.
     }
 
+    /// <summary>A file is there, even if it could not be read.</summary>
+    public static bool AnyFile => File.Exists(FilePath);
     private static string FilePath => Path.Combine(Folder, "settings.json");
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
