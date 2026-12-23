@@ -4,6 +4,9 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 
+## 0.1.120
+- A VibeCast server can keep the manuals of its games and all sides of their boxes, for Retro games 1.44.0 and newer
+
 ## 0.1.119
 - Opening Retro games from the home page: the zoom and the loading after it run smoothly
 

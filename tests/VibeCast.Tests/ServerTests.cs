@@ -641,12 +641,18 @@ public class ServerTests : IAsyncLifetime
         var key = new string('a', 32);
         Task Send(ServerClient by, string to, byte[] what) => by.Write("v1/art/" + to, new MemoryStream(what));
         var none = await a.Send<SharedArt>(HttpMethod.Get, "v1/art");
-        Assert.True(none is { Keys: [], Add: true });
+        Assert.True(none is { Keys: [], Add: true, Manuals: true });
         Assert.Equal(HttpStatusCode.NotFound, await Refused(a.Read("v1/art/" + key)));
         await Send(a, key, picture);
         await Send(a, key, [0xFF, 0xD8, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0]); // The first one stays.
         foreach (var bad in new[] { "short", new string('A', 32), new string('g', 32) }) Assert.Equal(HttpStatusCode.BadRequest, await Refused(Send(a, bad, picture)));
         Assert.Equal(HttpStatusCode.BadRequest, await Refused(Send(a, new string('b', 32), "<html>not a picture"u8.ToArray())));
+        // A manual may be larger than any picture, and has a folder of its own.
+        byte[] manual = [.. "%PDF-1.4"u8, .. new byte[41 << 20]];
+        var paper = new string('d', 32);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Refused(Send(a, new string('b', 32), [.. picture, .. manual])));
+        await Send(a, paper, manual);
+        Assert.True(File.Exists(Path.Combine(_server.Data, "manuals", "dd", paper)));
 
         // A guest sees them and adds none.
         using var guest = new ServerClient(_server.Address);
@@ -656,12 +662,15 @@ public class ServerTests : IAsyncLifetime
         await _server.Start();
         var all = await guest.Send<SharedArt>(HttpMethod.Get, "v1/art?have=" + none.Rev);
         Assert.False(all.Add);
-        Assert.Equal([key], all.Keys);
+        Assert.Equal([key, paper], all.Keys);
         Assert.Empty((await guest.Send<SharedArt>(HttpMethod.Get, "v1/art?have=" + all.Rev)).Keys);
         Assert.Equal(HttpStatusCode.Forbidden, await Refused(Send(guest, new string('c', 32), [0xFF, 0xD8, 0xFF])));
         var got = new MemoryStream();
         await using (var from = await guest.Read("v1/art/" + key)) await from.CopyToAsync(got);
         Assert.Equal(picture, got.ToArray());
+        got.SetLength(0);
+        await using (var from = await guest.Read("v1/art/" + paper)) await from.CopyToAsync(got);
+        Assert.True(got.GetBuffer().AsSpan(0, (int)got.Length).SequenceEqual(manual));
         using var stranger = new ServerClient(_server.Address);
         Assert.Equal(HttpStatusCode.Unauthorized, await Refused(stranger.Read("v1/art/" + key)));
     }

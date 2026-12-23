@@ -36,4 +36,5 @@ public sealed record RemovedFiles(string Id, List<string> Files, long Size)
 /// <summary>The pictures of games that the server keeps, by their keys, which are the first 16 bytes of the SHA-256 of the address each is from.</summary>
 /// <param name="Rev">Another one whenever something changed. Without a change, the keys are left out.</param>
 /// <param name="Add">Whoever asks may add some.</param>
-public sealed record SharedArt(string Rev, List<string> Keys, bool Add);
+/// <param name="Manuals">It keeps manuals as well, which are PDF files. Older ones don't.</param>
+public sealed record SharedArt(string Rev, List<string> Keys, bool Add, bool Manuals = false);
