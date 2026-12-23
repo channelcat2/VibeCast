@@ -2030,6 +2030,7 @@ public sealed class MainWindow : Window, IShell
     // A film the party watches goes into the corner with its player. Windows draws its window smaller there, and the film itself knows nothing of it.
     private Glide? _smallFilm;
     private Rect _filmSpot;
+    private Size _filmView;
     private const int SmallMs = 450;
     private Glide.Look WholeLook { get { var all = new Rect(0, 0, ViewSize.Width * Dpi, ViewSize.Height * Dpi); return new(all, all, 0, 1); } }
     /// <summary>The picture of the film in the whole window, without what stays black beside it.</summary>
@@ -2061,7 +2062,7 @@ public sealed class MainWindow : Window, IShell
         Uncover();
         if (_playback.Lent is not { } player || Glide.Take(Handle, _video.Handle, WholeLook) is not { } glide) return false;
         EnableWindow(_video.Handle, false); // The mouse is for what is under it.
-        (_smallFilm, _filmSpot, _left) = (glide, Together.Corner.Spot, true);
+        (_smallFilm, _filmSpot, _filmView, _left) = (glide, Together.Corner.Spot, ViewSize, true);
         _screenWaits |= Settings.HdrToRestore is not null;
         _zoom.Clear();
         Together.TakeFilm(player, _playback.Time.Length, SmallMs + 30);
@@ -2088,8 +2089,8 @@ public sealed class MainWindow : Window, IShell
     /// <summary>The window or its corner has another size.</summary>
     internal void PlaceFilm(Rect spot)
     {
-        if (_smallFilm is not { } glide || _growing || spot == _filmSpot) return;
-        _filmSpot = spot;
+        if (_smallFilm is not { } glide || _growing || spot == _filmSpot && ViewSize == _filmView) return;
+        (_filmSpot, _filmView) = (spot, ViewSize);
         _video.UpdateLayout();
         glide.Refit();
         var at = SpotLook(spot);
