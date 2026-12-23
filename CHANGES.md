@@ -6,6 +6,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Plugin updates show everything that is new since your version, right where VibeCast asks, and again after the update
 - Settings > Plugins has a What's new line while plugins have updates
 - What's new has a tab for each of your plugins, with the notes of every version
+- web.log notes how long streaming apps take to open and why a TV layout did not come up, never what you watch
 
 ## 0.1.123
 - Fixed: Netflix, Crunchyroll and Twitch showed their web pages instead of the TV layout
