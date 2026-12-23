@@ -465,7 +465,9 @@ public sealed partial class Together
         if (item is null || !Host || !_clock.Known || _window.InGame || Party is not { Members.Count: > 1 } party) return;
         if (party.Now?.Item is { } on && on.App == item.App && on.Key == item.Key && _pick is null) return;
         var time = Environment.TickCount64;
+#if DEBUG
         Dev.Mark($"picked {item.Key}");
+#endif
         _watch.Chose(item.App, item.Key, _clock.At(time));
         _pick = (item, at, time);
         if (_picking) return;
@@ -691,7 +693,9 @@ public sealed partial class Together
 
     private async Task Open(PartyItem item, long at)
     {
+#if DEBUG
         Dev.Mark($"opens {item.Key}");
+#endif
         if (item.App == PartyPlaces.Plex)
         {
             PlexItem? found = null;
