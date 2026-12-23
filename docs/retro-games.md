@@ -31,7 +31,7 @@ On a [VibeCast server](server.md#games-for-everybody), the games can be there fo
 | Xbox | `.iso` `.xiso`, not inside `.zip` |
 | PlayStation 3 | `.iso`, or a folder with `PS3_DISC.SFB` or `PARAM.SFO` in it, not inside `.zip` |
 | Arcade | A `.zip` for each game, as MAME names them, such as `pacman.zip` |
-| DOS PC | A folder for each game, or a `.zip` or `.dosz` for each |
+| DOS PC | A folder for each game, or a `.zip` or `.dosz` for each. Copies of CDs, as `.iso` or `.cue` |
 | Macintosh | Disk images, such as `.dsk` `.img` `.image` `.hfv` |
 
 Games of the PlayStation can stay in their `.zip` and `.7z` files. The first start of a game unpacks it, with a screen that says how far it is, and from then on it starts at once. What is unpacked may take 20 GB, which you can change under **Settings > Plugins > Retro games > Storage for unpacked discs**. When that is full, games you have not played for the longest time make room. Your archives and saves stay.
@@ -59,6 +59,8 @@ Arcade games are known by the names of their files, so keep names like `mslug.zi
 ## Games for DOS
 
 Each game is a folder with all its files, or a `.zip` file of that folder, in the folder with your games. The name of the folder is the name in the list, such as `Doom (1993)`: the year chooses how fast the PC is. Nothing else is needed. VibeCast finds the program that starts the game. If it takes the wrong one, choose another under **Startup program** in the settings of the game. A game on CD works when its discs lie in the folder as `.cue`, `.iso` or `.chd` files: the first one is put in, and **Change disc** in the menu of the game puts in another. When a game asks for the sound card or the version before it starts, as in many collections, VibeCast answers with a Sound Blaster and the version on CD, or with the sound card you chose. What a game writes, such as its own saves, is kept apart, so your files stay as they are. A game that has to be installed from floppy disks or a CD first is best installed on another PC or in DOSBox, and its folder copied.
+
+A game on CDs can also be the copies of its discs, as `.iso` or `.cue` files. All discs of a game lie in one folder and are one game in the list. VibeCast copies the game's folder from the first disc to drive C the first time, as its installer would have done, and puts every disc in a drive of its own, so you don't change discs. This works when a disc holds a game that can run, such as Red Alert. One that is still packed in its installer isn't listed.
 
 - **Keyboard and mouse** go to the game, as on a PC. Because games use Esc themselves, hold Esc for the menu of VibeCast.
 - **Controller**: for many known games the emulator chooses fitting keys itself. In others the cross is the arrow keys, Start is Enter, Back is Esc, and the four buttons are Ctrl, Alt, Shift and Space. **Controller**, in the settings of a game, makes the left stick the mouse instead, or a gamepad or joystick of that time.
