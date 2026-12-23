@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.112
 - YouTube, Twitch and the streaming apps: the yellow highlight grows together with the thumbnail when you open a video
 - YouTube: opening a video from its preview is much smoother, above all in 4K
 
