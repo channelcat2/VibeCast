@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.130
 - Party: everyone is a 3D character now, with 24 to choose from under Party > Profiles
 - Party: the characters watch films and videos with you, eat popcorn, and laugh, cry or clap with your reactions
 - Party: Show people on screen, under Party > More, keeps them there, or only when something happens, or never
