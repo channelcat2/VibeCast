@@ -5,7 +5,8 @@ Puts several finished branches into one release: merges them, runs all tests onc
   .\tools\ship.ps1 -Branches season-bar, party-panel            VibeCast itself. What is new comes from CHANGES.md of the branches
   ... -DryRun                                                   everything except publishing
 
-Run it in the main VibeCast folder, on main. Branches are taken from this PC, or from GitHub as origin/name. The merge is made in a folder of its own beside
+Run it in the main VibeCast folder, on main. Name commits rather than branches (-Branches 28ae54d, 4b27296): a
+branch can move on between the decision and the release. Branches are taken from this PC, or from GitHub as origin/name. The merge is made in a folder of its own beside
 the repository, <name>-merge, which stays, so the next build there is short. When a merge needs a decision, the script stops: settle and commit it there,
 then run the same line again with -Continue.
 #>
@@ -23,15 +24,16 @@ function Invoke-Git([string]$In, [Parameter(ValueFromRemainingArguments)][string
 # The manifest without its version, which every branch changes.
 function Read-Manifest([string]$In, [string]$At) { ((git -C $In show "${At}:plugin.json") -join "`n") -replace '"version": *"[^"]*"', '' }
 
-if ((git -C $app rev-parse --abbrev-ref HEAD) -ne 'main') { throw "$app is not on main." }
-if (git -C $app status --porcelain) { throw "$app has changes that are not committed." }
 $from = if ($Plugin) { (Resolve-Path $Plugin).Path.TrimEnd('\') } else { $app }
 if ($Plugin) {
     if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'A plugin needs its new -Version, such as 1.59.0.' }
     if (-not $Changes -and -not $DryRun) { throw 'Say what is new with -Changes.' }
 }
 
+# The release before may still be changing files here.
 Enter-Turn 'Release'
+if ((git -C $app rev-parse --abbrev-ref HEAD) -ne 'main') { throw "$app is not on main." }
+if (git -C $app status --porcelain) { throw "$app has changes that are not committed." }
 Invoke-Git $from fetch --quiet --tags origin
 if ($Plugin -and (git -C $from ls-remote --tags origin "v$Version")) { throw "$Version is out already." }
 
@@ -42,7 +44,10 @@ if (-not (Test-Path $dir)) { Invoke-Git $from worktree add --quiet --detach $dir
 if (git -C $dir status --porcelain) { throw "$dir has changes that are not committed. Finish the merge there and commit it, then use -Continue." }
 if (-not $Continue) { Invoke-Git $dir checkout --quiet --detach origin/main }
 
-foreach ($b in @('origin/main') + $Branches) {
+# What each name means now holds for the whole run, and is said.
+foreach ($b in $Branches) { Write-Host (git -C $dir log -1 --format="$b is %h, %cr: %s" $b); if ($LASTEXITCODE -ne 0) { throw "There is no $b." } }
+$commits = @('origin/main') + ($Branches | ForEach-Object { git -C $dir rev-parse "$_^{commit}" })
+foreach ($b in $commits) {
     git -C $dir merge --no-edit --quiet $b
     if ($LASTEXITCODE -eq 0) { Write-Host "merged $b"; continue }
     $open = @(git -C $dir diff --name-only --diff-filter=U)
