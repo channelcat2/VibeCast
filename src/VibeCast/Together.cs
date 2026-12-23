@@ -172,8 +172,25 @@ public sealed partial class Together
     {
         _heres.Clear();
         foreach (var h in party?.Here ?? []) _heres[h.Who] = h;
-        if (!_heres.ContainsKey(Me)) _sent = null; // It doesn't know yet, or forgot while it was away.
+        // It doesn't know yet, forgot while it was away, or never got the last one. An older answer may also have come after a newer word.
+        if (_sent is { } said && (!_heres.TryGetValue(Me, out var known) || (known.Is, known.Item) != (said.Is, said.Item))) _sent = null;
+        LogHeres();
     }
+
+    private string _logged = "";
+    /// <summary>Writes down who is ready, so that a party which hangs can be explained afterwards. By number, and never by name.</summary>
+    private void LogHeres()
+    {
+        var now = Party is not { } p ? "no party" : string.Join(", ", p.Members.Select((m, i) => $"{(m == Me ? "this one" : $"member {i + 1}")}{(m == p.Host ? " (host)" : "")} {(StateOf(m) is { Length: > 0 } how ? how : "idle")}"));
+        if (now == _logged) return;
+        _logged = now;
+        _window.PartyLog(now);
+    }
+
+    internal Seen Seen => _here;
+    internal string? SeenTitle => _film?.Title;
+    /// <summary>This one took over from one that could not go on.</summary>
+    internal void Restarted() => Tell(null, "VibeCast restarted", "Windows stopped drawing it, so it started again where you were.");
 
     internal bool IsHost => Host;
 
@@ -232,13 +249,18 @@ public sealed partial class Together
     /// <summary>The host is about to put something else on.</summary>
     /// <summary>What somebody's character does right now.</summary>
     internal AvatarAct ActOf(string person) => StateOf(person) is var how && how == PartyIs.Nothing && !_window.Shows ? AvatarAct.Watch : PartyLook.Act(how, Party?.Now?.Item.App == PartyItem.Game);
+    /// <summary>The party's film is on here and runs.</summary>
+    internal bool RunsHere => StateOf(Me) is PartyIs.Sync or PartyIs.Off;
     internal bool HostOpens => Party is { } p && StateOf(p.Host) == PartyIs.Opening;
+
+    /// <summary>One that got lost on the way, or that the server had no time for, is said again after this long.</summary>
+    private const int AgainMs = 15_000;
 
     /// <summary>Tells the others how it goes here, when that is another.</summary>
     private void Report(PartyHere h)
     {
         var time = Environment.TickCount64;
-        if (_link.State?.Party?.Here is null || h == _sent || h.Is == _sent?.Is && h.Item == _sent.Item && time - _sentAt < 900) return; // How far off somebody is may change with each look.
+        if (_link.State?.Party?.Here is null || h == _sent && time - _sentAt < AgainMs || h.Is == _sent?.Is && h.Item == _sent.Item && time - _sentAt < 900) return; // How far off somebody is may change with each look.
         (_sent, _sentAt) = (h, time);
         _link.Say(new Live(PartyHere.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(h, ServerClient.Json) });
     }
@@ -255,6 +277,7 @@ public sealed partial class Together
         var before = StateOf(h.Who);
         _heres[h.Who] = h;
         var how = StateOf(h.Who);
+        LogHeres();
         if (h.Who == party.Host && h.Who != Me && how == PartyIs.Opening && h.Title is { } title && Who(h.Who) is { } host) Card.Opening(host, $"{host.Name} is changing what's playing", title);
         if (Host && h.Who != Me && how == PartyIs.Failed && before != how) Tell(h.Who, $"{Name(h.Who)} can't open this", h.Note ?? "");
         Faces.Acts();

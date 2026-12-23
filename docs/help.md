@@ -31,7 +31,7 @@ Open the menu (F10) and choose **Reload page**. If VibeCast can't load a service
 
 ## VibeCast stopped by itself
 
-The reason is in `crash.txt` in `%LOCALAPPDATA%\VibeCast`. Problems with plugins are in `plugins.log` there. If keys or buttons seemed dead, `input.log` says where they went. It never says which keys were pressed or what was typed. `web.log` says how long streaming apps took to open and why one did not come up, never what you watched. [Report it on GitHub]({{ site.repo }}/issues), and read what you attach first, because reports are public.
+If Windows stops drawing VibeCast, it restarts by itself and returns to what was on. If that happens a third time within ten minutes, it closes with a message instead. The reason is in `crash.txt` in `%LOCALAPPDATA%\VibeCast`. Problems with plugins are in `plugins.log` there. If keys or buttons seemed dead, `input.log` says where they went. It never says which keys were pressed or what was typed. It also says who in a party was ready and when, without names. `web.log` says how long streaming apps took to open and why one did not come up, never what you watched. [Report it on GitHub]({{ site.repo }}/issues), and read what you attach first, because reports are public.
 
 ## Where is my data?
 

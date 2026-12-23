@@ -13,7 +13,7 @@ namespace VibeCast;
 internal sealed class PartyCard
 {
     private const double Wide = 900, High = 190, ThumbWide = 240, ThumbHigh = 135;
-    private const int LeastMs = 4500, MostMs = 15_000;
+    private const int LeastMs = 4500, MostMs = 15_000, RunsMs = 2500, ForcedMs = MostMs + 3000;
 
     private readonly MainWindow _window;
     private readonly Together _together;
@@ -21,7 +21,11 @@ internal sealed class PartyCard
     private readonly Border _picture = new() { Width = ThumbWide, Height = ThumbHigh, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _what = Ui.Label("", 21, Ui.Accent, true), _title = Ui.Label("", 32, bold: true), _sum = Ui.Label("", 19, Ui.Dim);
     private readonly StackPanel _faces = new() { Orientation = Orientation.Horizontal };
-    private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    private readonly DispatcherTimer _tick = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(300) };
+    /// <summary>Takes the window away when nothing else does, whatever became of the rest.</summary>
+    private readonly Timer _last;
+    private nint _handle;
+    private long _runs;
     private CancellationTokenSource _gone = new();
     private string _shown = "";
     private bool _opening;
@@ -50,6 +54,7 @@ internal sealed class PartyCard
         all.MouseLeave += (_, _) => all.BorderBrush = Ui.PanelHigh;
         _overlay = new OverlayWindow(window, all);
         _tick.Tick += (_, _) => Look();
+        _last = new(_ => { if (_handle != 0) Rescue.Hide(_handle); });
         together.Heres += () => { if (IsOpen) Faces(); };
     }
 
@@ -80,9 +85,13 @@ internal sealed class PartyCard
         (_what.Text, _title.Text, _since, _shown) = (what, title, Environment.TickCount64, "");
         if (!IsOpen) Ui.Animate(_come, System.Windows.Media.TranslateTransform.YProperty, 0, 320, -36);
         IsOpen = true;
+        _runs = 0;
         Faces();
         Reposition();
+        _handle = new System.Windows.Interop.WindowInteropHelper(_overlay).Handle;
+        _last.Change(ForcedMs, Timeout.Infinite);
         _tick.Start();
+        _window.PartyLog($"the card opened, {(_opening ? "the host is choosing" : _together.IsHost ? "as the host" : "as a guest")}");
     }
 
     /// <summary>Everybody with how far they are.</summary>
@@ -100,8 +109,12 @@ internal sealed class PartyCard
     private void Look()
     {
         var on = Environment.TickCount64 - _since;
-        if (_opening) { if (on > 1500 && !_together.HostOpens) Close(); return; }
-        if (on > MostMs || on > LeastMs && _together.Crowd().All(p => PartyIs.Settled(_together.StateOf(p.Id)))) Close();
+        if (_opening) { if (on > 1500 && !_together.HostOpens) Close("the host chose nothing"); else if (on > 2 * MostMs) Close("the host takes too long"); return; }
+        // It lies over the film. Once that runs here, whoever still loads is seen at their character.
+        _runs = !_together.RunsHere ? 0 : _runs == 0 ? Environment.TickCount64 : _runs;
+        if (on > MostMs) Close("its time is over");
+        else if (on > LeastMs && _together.Crowd().All(p => PartyIs.Settled(_together.StateOf(p.Id)))) Close("everybody is ready");
+        else if (on > LeastMs && _runs != 0 && Environment.TickCount64 - _runs > RunsMs) Close("it runs here");
     }
 
     public void Reposition()
@@ -117,11 +130,14 @@ internal sealed class PartyCard
     /// <summary>How far down a note has to go for it.</summary>
     internal double Height => IsOpen ? High + 12 : 0;
 
-    public void Close()
+    public void Close() => Close("something else came");
+    private void Close(string why)
     {
         if (!IsOpen) return;
         IsOpen = false;
         _tick.Stop();
+        _last.Change(1000, Timeout.Infinite);
+        _window.PartyLog("the card closed, " + why);
         _gone.Cancel();
         Ui.Animate(_come, System.Windows.Media.TranslateTransform.YProperty, -24, 240);
         _overlay.Vanish(240);
