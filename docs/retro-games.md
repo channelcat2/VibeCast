@@ -28,6 +28,7 @@ On a [VibeCast server](server.md#games-for-everybody), the games can be there fo
 | PlayStation 2 | `.iso` `.chd` `.cso` `.zso`, not inside `.zip` |
 | Dreamcast | `.chd` `.cdi`, `.gdi` or `.cue` with its tracks, not inside `.zip` |
 | GameCube | `.iso` `.gcm` `.rvz` `.gcz` `.ciso`, not inside `.zip` |
+| Wii | `.wbfs` `.rvz` `.iso` `.wia` `.ciso` `.gcz` `.wad` `.dol` `.m3u`, not inside `.zip` |
 | Xbox | `.iso` `.xiso`, not inside `.zip` |
 | PlayStation 3 | `.iso`, or a folder with `PS3_DISC.SFB` or `PARAM.SFO` in it, not inside `.zip` |
 | Arcade | A `.zip` for each game, as MAME names them, such as `pacman.zip` |
@@ -163,10 +164,13 @@ Everything in the room can be heard: boxes on their shelf, a cartridge taking ho
 | Dreamcast | Each button in its place, L and R are the triggers | |
 | Arcade | Select is a coin. See [Arcade games](#arcade-games) | |
 | GameCube | A is the lower button, B the left one, X the right one, Y the upper one. Right shoulder is Z, right stick the C stick | |
+| Wii | With a Nunchuk: A is the lower button, B the right trigger, Z and C the left trigger and the left shoulder, 2 the right button, 1 the left stick pressed in, Home the right stick pressed in, + and − are Start and Back. The left button shakes the Wii Remote, the upper one the Nunchuk. Held sideways: 2 is the lower button, 1 the left one, A the right one, B the upper one, and a shoulder or trigger shakes it | The mouse is the pointer |
 | Xbox | Each button in its place. White is the left shoulder, Black the right one | |
 | PlayStation 3 | Each button in its place | |
 | Menu | The logo button (Xbox, PS or Home), hold Back, or Start and Select together | Esc |
-| Fast forward | Hold the right stick in, or the right trigger. On PlayStation, Xbox and DOS the games have those buttons themselves, and on Nintendo 64, GameCube and Macintosh the trigger | |
+| Fast forward | Hold the right stick in, or the right trigger. On PlayStation, Xbox and DOS the games have those buttons themselves, and on Nintendo 64, GameCube, Wii and Macintosh the trigger | |
+
+A Wii Remote is played with an ordinary controller. Each game gets the one that suits it best by itself: the Wii Remote with a Nunchuk, alone, or held sideways, the Classic Controller, or the GameCube controller. **Controller**, under Game settings in the menu, changes that while you play. The right stick moves the pointer, and the mouse does too. For games that are played by swinging or tilting, **Right stick** in the same menu makes it swing or tilt the Wii Remote, and holding the right shoulder changes to the other use for a moment.
 
 The first game you play after opening VibeCast says for a moment how the menu opens. **Settings > Plugins > Retro games > Show menu button hint** turns that off.
 
