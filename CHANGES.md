@@ -3,7 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Party: the highlight around the first button of the popup is no longer cut off at its left edge
+- When Windows stops drawing VibeCast, it restarts by itself and returns to the party, film or app that was on
+- Party: the card about a new video closes once it runs here, even while someone else is still loading
+- Party: a member who is ready no longer stays marked as loading when that message got lost
 
 ## 0.1.136
 - Party: in a retro game, players, controllers and streaming or netplay are behind Game in the party popup
