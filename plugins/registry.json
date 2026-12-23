@@ -150,6 +150,19 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.51.1",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.1/retro-1.51.1.zip",
+          "sha256": "79a738a8753436e90a85f53229ad23b7919f80ca8bb538703cdfb8a78c956580",
+          "size": 137257749,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Clearer wording: menus, settings and messages use standard terms, such as Reset to defaults, Apply to and Custom filters"
+          ]
+        },
+        {
           "version": "1.51.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.51.0/retro-1.51.0.zip",

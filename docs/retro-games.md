@@ -34,7 +34,7 @@ On a [VibeCast server](server.md#games-for-everybody), the games can be there fo
 | DOS PC | A folder for each game, or a `.zip` or `.dosz` for each |
 | Macintosh | Disk images, such as `.dsk` `.img` `.image` `.hfv` |
 
-Games of the PlayStation can stay in their `.zip` and `.7z` files. The first start of a game unpacks it, with a screen that says how far it is, and from then on it starts at once. What is unpacked may take 20 GB, which you can change under **Settings > Plugins > Retro games > Room for unpacked discs**. When that is full, games you have not played for the longest time make room. Your archives and saves stay.
+Games of the PlayStation can stay in their `.zip` and `.7z` files. The first start of a game unpacks it, with a screen that says how far it is, and from then on it starts at once. What is unpacked may take 20 GB, which you can change under **Settings > Plugins > Retro games > Storage for unpacked discs**. When that is full, games you have not played for the longest time make room. Your archives and saves stay.
 
 The PlayStation 2 needs a file from the console itself: the program it starts with, often called its BIOS, 4 MB large. It belongs to Sony, so it does not come with VibeCast. Put the one from your console into the folder with the games, under any name.
 
@@ -44,7 +44,7 @@ The Xbox needs two, which belong to Microsoft. One is the starting program in it
 
 The PlayStation 3 needs its system software, a file called `PS3UPDAT.PUP`, which Sony gives away on its website. Put it into the folder with the games. The first start of the console unpacks it, and the first start of each game makes all of it ready for your computer, which can take many minutes. A copy of a disc that is still locked needs its key beside it, with the same name and ending with `.dkey`.
 
-A game on several discs is one game in the list, when its files are named “… (Disc 1)” and “… (Disc 2)”. **Change the disc** is in the menu while you play.
+A game on several discs is one game in the list, when its files are named “… (Disc 1)” and “… (Disc 2)”. **Change disc** is in the menu while you play.
 
 ## Arcade games
 
@@ -58,13 +58,13 @@ Arcade games are known by the names of their files, so keep names like `mslug.zi
 
 ## Games for DOS
 
-Each game is a folder with all its files, or a `.zip` file of that folder, in the folder with your games. The name of the folder is the name in the list, such as `Doom (1993)`: the year chooses how fast the PC is. Nothing else is needed. VibeCast finds the program that starts the game. If it takes the wrong one, choose another under **Starts with** in the settings of the game. A game on CD works when its discs lie in the folder as `.cue`, `.iso` or `.chd` files: the first one is put in, and **Change the disc** in the menu of the game puts in another. When a game asks for the sound card or the version before it starts, as in many collections, VibeCast answers with a Sound Blaster and the version on CD, or with the sound card you chose. What a game writes, such as its own saves, is kept apart, so your files stay as they are. A game that has to be installed from floppy disks or a CD first is best installed on another PC or in DOSBox, and its folder copied.
+Each game is a folder with all its files, or a `.zip` file of that folder, in the folder with your games. The name of the folder is the name in the list, such as `Doom (1993)`: the year chooses how fast the PC is. Nothing else is needed. VibeCast finds the program that starts the game. If it takes the wrong one, choose another under **Startup program** in the settings of the game. A game on CD works when its discs lie in the folder as `.cue`, `.iso` or `.chd` files: the first one is put in, and **Change disc** in the menu of the game puts in another. When a game asks for the sound card or the version before it starts, as in many collections, VibeCast answers with a Sound Blaster and the version on CD, or with the sound card you chose. What a game writes, such as its own saves, is kept apart, so your files stay as they are. A game that has to be installed from floppy disks or a CD first is best installed on another PC or in DOSBox, and its folder copied.
 
 - **Keyboard and mouse** go to the game, as on a PC. Because games use Esc themselves, hold Esc for the menu of VibeCast.
 - **Controller**: for many known games the emulator chooses fitting keys itself. In others the cross is the arrow keys, Start is Enter, Back is Esc, and the four buttons are Ctrl, Alt, Shift and Space. **Controller**, in the settings of a game, makes the left stick the mouse instead, or a gamepad or joystick of that time.
 - **Remote**: the arrows and OK are the arrow keys and Enter, Play/Pause is Space, Page up is Esc and Page down is Ctrl. That is enough for calm games and menus.
-- **Sound card**, under **Sound** in the menu of a game, puts another one into its PC: Sound Blaster 16 or Pro, Sound Canvas, Roland MT-32, Gravis Ultrasound, AdLib, Game Blaster, Tandy or only the PC speaker. Those that the game offers when it starts are marked. It counts when the game begins, and **Start the game again with it** does that at once. **Set up its sound** starts the program that came with a game for that. The Sound Canvas plays the instruments that Windows has. The MT-32 needs two files of the real one, `MT32_CONTROL.ROM` and `MT32_PCM.ROM`, in the folder with your games. When a game brings them along, VibeCast finds them there.
-- **On-screen keyboard**, in the menu, types with a controller, a remote or the mouse. The left stick pressed in brings it too. **Start another program**, also there, shows all programs of the game, such as its SETUP.
+- **Sound card**, under **Sound** in the menu of a game, puts another one into its PC: Sound Blaster 16 or Pro, Sound Canvas, Roland MT-32, Gravis Ultrasound, AdLib, Game Blaster, Tandy or only the PC speaker. Those that the game offers when it starts are marked. It counts when the game begins, and **Restart game to apply** does that at once. **Open sound setup** starts the program that came with a game for that. The Sound Canvas plays the instruments that Windows has. The MT-32 needs two files of the real one, `MT32_CONTROL.ROM` and `MT32_PCM.ROM`, in the folder with your games. When a game brings them along, VibeCast finds them there.
+- **On-screen keyboard**, in the menu, types with a controller, a remote or the mouse. The left stick pressed in brings it too. **Start other program**, also there, shows all programs of the game, such as its SETUP.
 - Quit the game in the game itself, and you are back in VibeCast. Leave it by the menu, and you continue from the same moment next time.
 
 ## Games for the Macintosh
@@ -73,16 +73,16 @@ Each game is an image of its disk: `.dsk`, `.img`, `.image`, `.dc42`, `.hfv`, `.
 
 Two things belong to Apple, so they do not come with VibeCast. Put both into the folder with the games, under any name:
 
-- **The ROM of a Mac.** The one of a Macintosh Plus, 128 KB large, plays the games in black and white. The one of a Macintosh II, 256 KB large, plays those in colour. With both, each game gets the one that fits its year, and **Which Mac**, in the settings of a game, chooses the other.
-- **An image of a startup disk**, such as System 6 or System 7. It goes into the Mac before every game that has no system on its own disk. With several, **Starts from** chooses one for a game.
+- **The ROM of a Mac.** The one of a Macintosh Plus, 128 KB large, plays the games in black and white. The one of a Macintosh II, 256 KB large, plays those in colour. With both, each game gets the one that fits its year, and **Mac model**, in the settings of a game, chooses the other.
+- **An image of a startup disk**, such as System 6 or System 7. It goes into the Mac before every game that has no system on its own disk. With several, **Startup disk** chooses one for a game.
 
 When one of them is missing, the game says so. The Mac shows its desktop, as it did back then: open the disk of the game and then the game itself. Save there with **Save** in the menu, and next time you continue from that moment. What is written on a disk is kept apart, so your files stay as they are.
 
 - **Keyboard and mouse** go to the Mac. Alt is its Option key. Hold Esc for the menu of VibeCast.
 - **Controller**: the sticks move the mouse, the left one quickly and the right one slowly, and B, the lower button, or the right trigger clicks. Y holds the mouse button until you press it again, for the menus of the Mac. A is the space bar, X is Tab, Start is Return, Back is Esc, and the cross is the arrow keys.
-- **Remote**: the arrows move the mouse and OK clicks. Play/Pause holds the mouse button until you press it again. **Arrows of a remote**, in the settings of a game, makes them the arrow keys instead.
-- **Type something**, in the menu, sends words to the Mac without a keyboard, and **Quit the program on the Mac** ends the program that runs.
-- **Speed of the Mac**, in the settings of a game, makes it faster than it was.
+- **Remote**: the arrows move the mouse and OK clicks. Play/Pause holds the mouse button until you press it again. **Remote arrows**, in the settings of a game, makes them the arrow keys instead.
+- **Type text**, in the menu, sends words to the Mac without a keyboard, and **Quit Mac program** ends the program that runs.
+- **CPU speed**, in the settings of a game, makes it faster than it was.
 
 ## Choose a game
 
@@ -92,7 +92,7 @@ While something takes a moment, such as reading a large folder for the first tim
 
 ### Boxes and manuals
 
-**Box and manual** is in the menu of each game, and both are on its page as **Box** and **Manual**. In the game room, **Look at the box** is also at the bottom right, beside **Play** and **More**: press the right trigger (R2) on a controller, Fast forward on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet comes out of the box. While you play, **Read the manual** in the menu holds it in front of the television, and the game waits.
+**Box and manual** is in the menu of each game, and both are on its page as **Box** and **Manual**. In the game room, **View box** is also at the bottom right, beside **Play** and **More**: press the right trigger (R2) on a controller, Fast forward on a remote or F4 on a keyboard, or click it. The box comes off the shelf into your hand, and the booklet comes out of the box. While you play, **View manual** in the menu holds it in front of the television, and the game waits.
 
 - Left and Right turn the box to its side and its back, or turn a page. Up and Down tip the box.
 - OK zooms in, and out again. From near by, the arrows look around on a box. In a manual, Down alone reads it from the first page to the last.
@@ -133,7 +133,7 @@ Play/Pause on a remote, X or Square on a controller, or Tab on a keyboard goes t
 
 Walking along the shelves plays a tune, very quietly: each step is its next note. Every console has tunes from its own games, such as the melody of Tetris on the Game Boy or the Moonlight Sonata of Resident Evil on the PlayStation, and each visit begins another one. All of them are old songs and classical music, for newer game music can't be included.
 
-Everything in the room can be heard: boxes on their shelf, a cartridge taking hold of its contacts, the lid or the tray of a console, a disc that turns, the television. In the background there is, very quietly, what one hears through the window. **Settings > Plugins > Retro games > Sounds of the game room** turns off the background, or all of it.
+Everything in the room can be heard: boxes on their shelf, a cartridge taking hold of its contacts, the lid or the tray of a console, a disc that turns, the television. In the background there is, very quietly, what one hears through the window. **Settings > Plugins > Retro games > Game room sounds** turns off the background, or all of it.
 
 ## Play
 
@@ -154,14 +154,14 @@ Everything in the room can be heard: boxes on their shelf, a cartridge taking ho
 | Menu | The logo button (Xbox, PS or Home), hold Back, or Start and Select together | Esc |
 | Fast forward | Hold the right stick in, or the right trigger. On PlayStation, Xbox and DOS the games have those buttons themselves, and on Nintendo 64, GameCube and Macintosh the trigger | |
 
-The first game you play after opening VibeCast says for a moment how the menu opens. **Settings > Plugins > Retro games > Say how the menu opens** turns that off.
+The first game you play after opening VibeCast says for a moment how the menu opens. **Settings > Plugins > Retro games > Show menu button hint** turns that off.
 
 The menu in a game has everything else:
 
 - **Save and Load** keep up to 8 moments, each with a picture that has the filter of the game. It also saves by itself, so a game goes on where you left it. The PlayStation 3 can't keep moments, so there only the saves of the games themselves count. With a [VibeCast server](server.md), saves can follow you to another room, or be shared with everybody.
 - **Controllers**: up to five. **Assign buttons**, in the menu of a game under Controllers, shows the real controller of each console, and its buttons light up as you press yours. Press OK on a button in the list, and then the one you want on your controller. It goes for all consoles or for one. **Fast forward** is in the list too, also for a console that starts without it. The same page chooses who is which player. In a party where everybody runs the game themselves, nobody can fast forward.
-- **Picture filter**: games for the TV start on a picture tube, with the preset **Vivid television**, those for a handheld on its small screen. What you choose in a game is for that game. **Use this filter for** below it gives it to all games of the console, or to all consoles with the same kind of screen: picture tubes, handhelds or computers. The menu says which choice is in use. Games and consoles with a filter of their own keep it, until you let them follow under **With their own filter**.
-- **Black edges**: the Nintendo 64 leaves a few lines black around its picture, which a TV hid. VibeCast finds and hides them. **Settings of this game** can show them.
+- **Picture filter**: games for the TV start on a picture tube, with the preset **Vivid television**, those for a handheld on its small screen. What you choose in a game is for that game. **Apply to** below it gives it to all games of the console, or to all consoles with the same kind of screen: picture tubes, handhelds or computers. The menu says which choice is in use. Games and consoles with a filter of their own keep it, until you let them follow under **Custom filters**.
+- **Black borders**: the Nintendo 64 leaves a few lines black around its picture, which a TV hid. VibeCast finds and hides them. **Game settings** can show them.
 - **Sound**: the filter and the mode, in one menu. Left and Right change them, and OK shows the full list. Both are off by default. The **Sound filter** is a television, an arcade cabinet, a tape and more. The **Sound mode**, such as Game, Cinema or Hall, fills your surround speakers with the stereo or mono sound of a game. Windows has to be set up for 5.1 or 7.1. **Apply to: All games** uses both for all games.
 
 The source, and the emulators it uses, are in [VibeCast-plugin-retro](https://github.com/channelcat2/VibeCast-plugin-retro).
