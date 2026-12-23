@@ -3,9 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Party: everyone is a 3D character now, with 24 to choose from under Party > Profiles, each with its own expressions and movements
-- Party: the characters sit at the lower left during films and videos and watch along with popcorn, laugh, cry and clap with your reactions, and talk when you write
-- Party: Show people on screen, under Party > More, decides whether they stay, come only when something happens, or never show
+- Party: everyone is a 3D character now, with 24 to choose from under Party > Profiles
+- Party: the characters watch films and videos with you, eat popcorn, and laugh, cry or clap with your reactions
+- Party: Show people on screen, under Party > More, keeps them there, or only when something happens, or never
 - Shared games: characters hold the console's controller and press what each player presses, with Retro games 1.56
 
 ## 0.1.129
