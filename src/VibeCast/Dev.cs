@@ -336,14 +336,12 @@ internal static class Dev
                         break;
                     case "combo": // combo:CS,T is a key with Ctrl and Shift from a remote. A is Alt, W the Windows key.
                         var (held, letter) = (arg.Split(',')[0], Enum.Parse<System.Windows.Input.Key>(arg.Split(',')[1]));
-                        var (c, sh, al, wi) = (held.Contains('C'), held.Contains('S'), held.Contains('A'), held.Contains('W'));
+                        var (ct, sh, al, wi) = (held.Contains('C'), held.Contains('S'), held.Contains('A'), held.Contains('W'));
                         var keyCode = System.Windows.Input.KeyInterop.VirtualKeyFromKey(letter);
-                        if (w.OtherRemotes.Learning) w.OtherRemotes.LearnKey(letter, keyCode, c, sh, al, wi);
-                        else Out($"combo {arg} {w.OtherRemotes.OnKey(keyCode, c, sh, al, wi, false, false, true)}");
+                        if (w.OtherRemotes.Learning) w.OtherRemotes.LearnKey(letter, keyCode, ct, sh, al, wi);
+                        else Out($"combo {arg} {w.OtherRemotes.OnKey(keyCode, ct, sh, al, wi, false, false, true)}");
                         await Task.Delay(300);
                         break;
-                    case "app": w.OtherRemotes.OnApp(int.Parse(arg)); await Task.Delay(300); break; // A command of Windows, such as app:17.
-                    case "receivers": Out("plugged in: " + string.Join(", ", w.Remotes.Receivers())); break;
                     case "bluetooth": w.Remotes.Start(new WindowInteropHelper(w).Handle); await Task.Delay(3000); Out(w.Remotes.Check()); break; // Looks at what is really paired.
                     case "report": Out(w.Remotes.PretendReport()); await Task.Delay(1500); w.Remotes.Examine(false); Out(w.Remotes.Report()); break; // Of everything that is plugged in.
                     case "helper": w.Remotes.PretendHelper(); break; // Started beside this with: VibeCast.RemoteHelper.exe play packets.txt 20000

@@ -426,17 +426,8 @@ public sealed partial class Remotes
     /// <summary>Devices get new handles when they come back.</summary>
     public void DevicesChanged() { _paths.Clear(); _layouts.Clear(); _loose.Clear(); }
 
-    /// <summary>Receivers for remotes that are plugged in and known by name.</summary>
-    public List<string> Receivers()
-    {
-        var all = new List<string>();
-        foreach (var (device, path) in Listed())
-        {
-            if (path.Contains("vid_20a0&pid_0006", StringComparison.OrdinalIgnoreCase)) all.Add("FLIRC");
-            else if (Layout(device) is { Length: > 0 } layout && CapsOf(layout) == (OtherButtons.MediaCenterPage, OtherButtons.MediaCenterCollection)) all.Add("Media Center receiver");
-        }
-        return [.. all.Distinct()];
-    }
+    /// <summary>A FLIRC receiver is plugged in. Media Center's can't be told by their buttons, because wireless mice claim to have them too.</summary>
+    public static bool HasFlirc() => Inputs().Any(p => p.Contains("vid_20a0&pid_0006"));
 
 #if DEBUG
     internal void PretendLoose(int page, int usage, bool down) => Loose?.Invoke(page, usage, down);

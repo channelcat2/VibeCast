@@ -19,6 +19,7 @@ public sealed class RemotesScreen : Screen
     private readonly HashSet<RemoteButton> _tried = [];
     private readonly DispatcherTimer _learnEnds = new() { Interval = TimeSpan.FromSeconds(30) };
     private bool _adding, _pairing, _learning, _works;
+    private int _learnAt;
     private string? _problem;
     private RemoteButton? _before;
     private bool _twice;
@@ -100,8 +101,8 @@ public sealed class RemotesScreen : Screen
             };
         }
         yield return MenuItem.Heading("Other remotes");
-        foreach (var name in _shell.Remotes.Receivers())
-            yield return new(name, () => { }, Then.Stay) { Icon = MenuIcons.Remote, Value = () => "Connected", Help = "It works without any setup. If a button does nothing, choose Assign a button." };
+        if (Remotes.HasFlirc())
+            yield return new("FLIRC", () => { }, Then.Stay) { Icon = MenuIcons.Remote, Value = () => "Connected", Help = "It works without any setup. If a button does nothing, choose Assign a button." };
         yield return new(AssignOne, Learn, Then.Open) { Icon = MenuIcons.Plus, Help = "For a remote button that does nothing yet. Press it, then choose what it does. Works with infrared, USB, Bluetooth and air mouse remotes." };
         foreach (var b in s.RemoteButtons)
             yield return new(OtherRemotes.Name(b.Id), () => Choose(b.Id), Then.Open) { Icon = MenuIcons.Remote, Value = () => NameOf((ButtonAction)b.Action), Help = "Press OK to choose something else, or to remove it." };
@@ -149,7 +150,7 @@ public sealed class RemotesScreen : Screen
 
     private void Learn()
     {
-        (_learning, _works) = (true, false);
+        (_learning, _works, _learnAt) = (true, false, _list.Index);
         _shell.OtherRemotes.Learning = true;
         _learnEnds.Stop();
         _learnEnds.Start();
@@ -163,7 +164,7 @@ public sealed class RemotesScreen : Screen
         _learning = false;
         _learnEnds.Stop();
         _shell.OtherRemotes.Learning = false;
-        if (!_closed) { Fill(1); _list.Select(AssignOne); Explain(); }
+        if (!_closed) { Fill(_learnAt); Explain(); }
     }
 
     private void OnWorks()
@@ -345,6 +346,8 @@ public sealed class RemotesScreen : Screen
 
     private void Explain()
     {
+        // The drawing is of Google's remote, and says nothing about another one.
+        _drawing.Visibility = _learning || !_adding && !Trying && (_list.Selected?.Label is { } l && (l is AssignOne or "FLIRC" || l.StartsWith("TV remote") || _shell.Settings.RemoteButtons.Any(b => OtherRemotes.Name(b.Id) == l))) ? Visibility.Collapsed : Visibility.Visible;
         if (Trying)
         {
             Tell("Test buttons", _tried.Count == 0 ? "Press every button, and talk into the microphone. Each one lights up when it's detected.\n\nPress Back twice when you are done, or Esc on a keyboard."
