@@ -128,6 +128,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.45.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.45.0/retro-1.45.0.zip",
+          "sha256": "30e4883d83df36afea5882512f50b903b04ff77131bdd45f84cc1be1a1480fcd",
+          "size": 134625050,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Netplay: whoever does not have the game gets it from the VibeCast server if it is there, whatever its size, and otherwise from the host",
+            "Netplay: when the server can not deliver the game, the copy of the host steps in by itself"
+          ]
+        },
+        {
           "version": "1.44.2",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.44.2/retro-1.44.2.zip",
