@@ -3,7 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Streaming apps always open in VibeCast's own look. The TV layout setting and Full website are gone, and the service's page shows by itself for a sign-in, a profile or a PIN
+- Streaming apps always open in VibeCast's own look: the TV layout setting and Full website are gone
+- A service's own page only shows when it's needed, such as for a sign-in, a profile or a PIN
 - When a streaming app can't load, it says so and OK tries again
 
 ## 0.1.133
