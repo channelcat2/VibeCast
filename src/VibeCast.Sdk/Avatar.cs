@@ -20,7 +20,7 @@ public enum AvatarAct
 
 /// <summary>
 /// A character that stands for somebody: how it moves and what it feels. It is told what happens, and works out by itself how it looks at any
-/// moment. An <see cref="AvatarPainter"/> draws it, and an AvatarView shows it on a page. Used by one thread at a time. Since version 16.
+/// moment. An <see cref="AvatarPainter"/> draws it, and an AvatarView shows it on a page. Used by one thread at a time; a painter locks it meanwhile. Since version 16.
 /// </summary>
 public sealed class Avatar
 {
@@ -55,6 +55,20 @@ public sealed class Avatar
         (_phase, _hands) = (_random.NextSingle() * 6, [Lap(1), Lap(-1)]);
     }
     private static int _count;
+
+    // ---- Whose it is ----
+
+    private static readonly List<(string Person, WeakReference<Avatar> One)> Known = [];
+
+    /// <summary>It stands for this person of the server, so what they feel and write reaches it, wherever a plugin draws it.</summary>
+    public void StandFor(string person) { lock (Known) { Known.RemoveAll(k => !k.One.TryGetTarget(out _)); Known.Add((person, new(this))); } }
+
+    internal static void TellAll(string person, Action<Avatar> what)
+    {
+        List<Avatar> all = [];
+        lock (Known) foreach (var (p, one) in Known) if (p == person && one.TryGetTarget(out var a)) all.Add(a);
+        foreach (var a in all) lock (a) what(a);
+    }
 
     // ---- What happens to it ----
 
@@ -353,6 +367,9 @@ public sealed class Avatar
         var shake = _live ? new Vector3(-_stick.X * 0.02f, 0, -_stick.Y * 0.015f) : default;
         return Matrix4x4.CreateRotationZ(_stick.X * 0.13f * lift) * m * Matrix4x4.CreateTranslation(_padAt + shake * lift + V(0, _hop * 0.6f, 0));
     }
+
+    /// <summary>How far that button of its controller is pressed, from 0 to 1.</summary>
+    internal float Held(int button) => _down[button];
 
     private Vector3 _thumbA, _thumbB;
     private bool _thumbsOnPad;

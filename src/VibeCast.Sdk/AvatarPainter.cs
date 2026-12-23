@@ -7,7 +7,7 @@ namespace VibeCast;
 
 /// <summary>How much of a character is seen.</summary>
 public enum AvatarFrame { /// <summary>All of it, in its chair.</summary>
-    Whole, /// <summary>Down to its hands.</summary>
+    Whole, /// <summary>Nearer, without the foot of its chair, for one that plays.</summary>
     Bust, /// <summary>Little more than its head.</summary>
     Head }
 
@@ -81,8 +81,7 @@ public sealed unsafe class AvatarPainter : IDisposable
         {
             if (s.W < 4 || s.H < 4) continue;
             if (!Ready(s.Who)) { all = false; continue; }
-            s.Who.Step(now);
-            One(s);
+            lock (s.Who) { s.Who.Step(now); One(s); }
         }
         ((delegate* unmanaged<nint, nint, uint, nint, uint, uint, void>)At(c, 57))(c, _flat, 0, _colour, 0, Bgra);
         ((delegate* unmanaged<nint, void>)At(c, 110))(c);
@@ -99,7 +98,7 @@ public sealed unsafe class AvatarPainter : IDisposable
         // The camera.
         var aspect = (float)s.W / s.H;
         var top = AvatarCast.NeckY + AvatarCast.HeadY + Math.Max(1.25f, body.Top);
-        var (low, high, wide) = s.Frame switch { AvatarFrame.Whole => (-0.62f, top + 0.10f, 2.6f), AvatarFrame.Bust => (0.10f, top + 0.06f, 2.2f), _ => (0.62f, top + 0.05f, 2.1f) };
+        var (low, high, wide) = s.Frame switch { AvatarFrame.Whole => (-0.62f, top + 0.10f, 2.6f), AvatarFrame.Bust => (-0.24f, top + 0.04f, 2.2f), _ => (0.62f, top + 0.05f, 2.1f) };
         var tall = Math.Max(high - low, wide / aspect);
         var middle = new Vector3(0, low + (high - low) / 2, 0.1f);
         const float angle = 0.34f, down = 0.20f;
@@ -138,14 +137,19 @@ public sealed unsafe class AvatarPainter : IDisposable
         if (who.HasCup) { Part(props[1], own); Part(props[2], own); }
         if (who.HasMorsel) Part(props[3], own);
         if (who.Snores) for (var i = 4; i < 7; i++) Part(props[i], own);
-        if (who.HasPad) foreach (var p in (who.Pad ?? AvatarPad.Plain).Parts) Part(p, own);
+        if (who.HasPad)
+        {
+            // The body comes first. A button lights up while it is held, or from afar nobody saw it.
+            var pad = (who.Pad ?? AvatarPad.Plain).Parts;
+            for (var i = 0; i < pad.Length; i++) Part(pad[i], own, i > 0 ? who.Held(i - 1) : 0);
+        }
     }
 
-    private void Part(AvatarPart p, Vector3 tone)
+    private void Part(AvatarPart p, Vector3 tone, float glow = 0)
     {
         var c = _context;
         if (!_meshes.TryGetValue(p.Mesh, out var m)) _meshes[p.Mesh] = m = Take(p.Mesh);
-        var n = new Piece { Surface = new(p.Gloss, p.Face ? 1 : 0, p.Glow, 1) };
+        var n = new Piece { Surface = new(p.Gloss, p.Face ? 1 : 0, Math.Max(p.Glow, glow), 1) };
         var coats = (Vector4*)n.Coats;
         for (var i = 0; i < 5; i++)
         {

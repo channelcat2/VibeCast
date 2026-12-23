@@ -29,7 +29,7 @@ public sealed class AvatarView : Grid
     public string? Whose { get; }
 
     /// <summary>Says it to all that can be seen of somebody.</summary>
-    public static void TellAll(string whose, Action<Avatar> what) { foreach (var v in AvatarStudio.Of(whose)) v.Tell(what); }
+    public static void TellAll(string whose, Action<Avatar> what) { foreach (var v in AvatarStudio.Of(whose)) v.Tell(what); Avatar.TellAll(whose, what); }
     /// <summary>The colour of its clothes.</summary>
     public int Colour { get => _who.Colour; set => Tell(a => a.Colour = value); }
     public AvatarFrame Frame { get; init; } = AvatarFrame.Whole;
