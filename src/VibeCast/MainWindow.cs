@@ -308,6 +308,7 @@ public sealed class MainWindow : Window, IShell
                 if (Settings.VoiceSearch) Speech.Fetch();
             }
             Receivers.Start();
+            CardMemory.Watch(InputLog.Note);
             Task.Run(ImageLoader.TrimDisk);
         };
         ContentRendered += async (_, _) => // Not before, or the first frames of the movement are lost.

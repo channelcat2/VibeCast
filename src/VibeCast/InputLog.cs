@@ -88,10 +88,14 @@ internal sealed class InputLog
 
     private void Clear() { _keys = 0; _taken.Clear(); }
 
+    private static readonly Lock Writing = new();
+    /// <summary>A line that has nothing to do with keys. From any thread.</summary>
+    public static void Note(string line) => Write(line);
     private static void Write(string line)
     {
         try
         {
+            using var alone = Writing.EnterScope();
             Directory.CreateDirectory(Settings.Folder);
             if (new FileInfo(LogFile) is { Exists: true, Length: > 1 << 19 }) File.Move(LogFile, LogFile + ".old", true);
             File.AppendAllText(LogFile, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}\n");

@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- The log notes how much graphics memory is in use, to find out why Windows runs out of it on some computers
 
 ## 0.1.138
 - Party: close a video and it shrinks into the corner at once, still playing, and grows back the same way
