@@ -128,6 +128,20 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.41.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.41.0/retro-1.41.0.zip",
+          "sha256": "66f302f8d2db3ca68296c94f35819e4e44e394e10db184ade141482c95ed9434",
+          "size": 95941733,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The game room has nine new looks, each a place of its own that moves and sounds: Sunset drive, Midnight arcade, Orbit, Under the sea, Neon rain, Inside the machine, Dragon's keep, Pixel land and Haunted night",
+            "Change the look of the room, in the menu of a game there, goes through them while you watch"
+          ]
+        },
+        {
           "version": "1.40.0",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.40.0/retro-1.40.0.zip",
