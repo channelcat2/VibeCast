@@ -128,6 +128,21 @@
       "id": "retro",
       "versions": [
         {
+          "version": "1.42.0",
+          "api": 13,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.42.0/retro-1.42.0.zip",
+          "sha256": "fb7325309fa74c1bc84c6d2e8ad8d4d4f1a91cbfcc3f125ecae6aa17726090d0",
+          "size": 138806336,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Arcade games: 7,600 versions of games by the list of MAME, with their flyers, the signs of their machines and a control panel. Select puts in a coin, Start begins",
+            "Dreamcast games, with their boxes, manuals and the console in the game room. No file from the console is needed",
+            "A game that lacks the files of its board or its disk says which ones"
+          ]
+        },
+        {
           "version": "1.41.2",
           "api": 13,
           "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.41.2/retro-1.41.2.zip",
@@ -1078,7 +1093,7 @@
         }
       ],
       "name": "Retro games",
-      "description": "Plays your NES, Super Nintendo, Nintendo 64, Game Boy, Genesis, Master System, Game Gear, PlayStation, PlayStation 2, GameCube, Xbox, PlayStation 3, DOS and Macintosh games: browse them by cover, or take them from the shelf of a game room with the real consoles, use any controller, keep saves for each game, and see them on a picture tube.",
+      "description": "Plays your NES, Super Nintendo, Nintendo 64, Game Boy, Genesis, Master System, Game Gear, PlayStation, PlayStation 2, Dreamcast, GameCube, Xbox, PlayStation 3, arcade, DOS and Macintosh games: browse them by cover, or take them from the shelf of a game room with the real consoles, use any controller, keep saves for each game, and see them on a picture tube.",
       "repo": "https://github.com/channelcat2/VibeCast-plugin-retro",
       "author": "channelcat2",
       "icon": "M7.5 7H16.5A5.5 5.5 0 0 1 21.6 14.4L21 16.6A2.4 2.4 0 0 1 17 17.6L15 15H9L7 17.6A2.4 2.4 0 0 1 3 16.6L2.4 14.4A5.5 5.5 0 0 1 7.5 7M8 9.5V12.5M6.5 11H9.5M15.5 10H15.51M17.5 12H17.51"
