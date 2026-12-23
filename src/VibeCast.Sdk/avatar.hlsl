@@ -88,11 +88,11 @@ void drawEye(inout Paint p, float2 q, float2 r, float shape, float open, float o
         {
             float d = ellipse(q, float2(r.x, r.y * o));
             lay(p, float3(0.08, 0.05, 0.05), 0.4, 0, edge(d - 0.018, w) * there);
-            lay(p, irisMouth.rgb, 1, 0, edge(d, w) * there);
+            lay(p, irisMouth.rgb, 0.16, 0, edge(d, w) * there);
             float pupil = max(d, ellipse(q - look * 1.4, r * 0.56));
-            lay(p, float3(0.012, 0.010, 0.014), 1, 0, edge(pupil, w) * there);
-            lay(p, 1, 1, 0.6, edge(max(d, ellipse(q - look * 1.2 - r * float2(-0.20, 0.26), r * 0.20)), w) * there);
-            lay(p, 1, 1, 0.4, edge(max(d, ellipse(q - look * 1.2 - r * float2(0.20, -0.20), r * 0.09)), w) * there);
+            lay(p, float3(0.012, 0.010, 0.014), 0.16, 0, edge(pupil, w) * there);
+            lay(p, 1, 0.16, 0.6, edge(max(d, ellipse(q - look * 1.2 - r * float2(-0.20, 0.26), r * 0.20)), w) * there);
+            lay(p, 1, 0.16, 0.4, edge(max(d, ellipse(q - look * 1.2 - r * float2(0.20, -0.20), r * 0.09)), w) * there);
         }
         else if (kind == 3) // Two lights on a screen.
         {
@@ -107,22 +107,22 @@ void drawEye(inout Paint p, float2 q, float2 r, float shape, float open, float o
             float s = 0.42 * outer, c = 0.907;
             float2 t = float2(q.x * c + q.y * s, -q.x * s + q.y * c);
             float d = ellipse(t, float2(r.x * 0.86, r.y * o));
-            lay(p, float3(0.010, 0.012, 0.020), 1, 0, edge(d, w) * there);
-            lay(p, float3(0.05, 0.16, 0.16), 1, 0, edge(max(d, -ellipse(t - float2(0, r.y * 0.25), float2(r.x * 0.9, r.y))), 0.06) * there);
-            lay(p, 1, 1, 0.7, edge(max(d, ellipse(q - look - r * float2(-0.22, 0.34), r * float2(0.24, 0.20))), w) * there);
-            lay(p, 1, 1, 0.4, edge(max(d, ellipse(q - look - r * float2(0.22, -0.30), r * 0.10)), w) * there);
+            lay(p, float3(0.010, 0.012, 0.020), 0.16, 0, edge(d, w) * there);
+            lay(p, float3(0.05, 0.16, 0.16), 0.16, 0, edge(max(d, -ellipse(t - float2(0, r.y * 0.25), float2(r.x * 0.9, r.y))), 0.06) * there);
+            lay(p, 1, 0.16, 0.7, edge(max(d, ellipse(q - look - r * float2(-0.22, 0.34), r * float2(0.24, 0.20))), w) * there);
+            lay(p, 1, 0.16, 0.4, edge(max(d, ellipse(q - look - r * float2(0.22, -0.30), r * 0.10)), w) * there);
         }
         else
         {
             q -= look * 0.8;
             float d = ellipse(q, float2(r.x, r.y * o));
-            if (kind == 1) lay(p, float3(0.96, 0.95, 0.94), 0.8, 0, edge(d - 0.030, w) * there * saturate(open * 3 - 0.4));
-            lay(p, ink, 1, 0, edge(d, w) * there);
+            if (kind == 1) lay(p, float3(0.96, 0.95, 0.94), 0.16, 0, edge(d - 0.030, w) * there * saturate(open * 3 - 0.4));
+            lay(p, ink, 0.16, 0, edge(d, w) * there);
             // Lighter below, where the light falls through, and two bright spots that make it alive.
-            lay(p, ink * 3.2 + float3(0.05, 0.02, 0.01), 1, 0, 0.75 * edge(max(d + 0.012, -ellipse(q - float2(0, r.y * 0.30), r * float2(1.05, 0.95))), 0.05) * there);
+            lay(p, ink * 3.2 + float3(0.05, 0.02, 0.01), 0.16, 0, 0.75 * edge(max(d + 0.012, -ellipse(q - float2(0, r.y * 0.30), r * float2(1.05, 0.95))), 0.05) * there);
             float up = saturate(open * 2.5 - 1);
-            lay(p, 1, 1, 0.7, edge(max(d, ellipse(q - r * float2(-0.26, 0.36) + gaze.xy * r * 0.1, r * float2(0.34, 0.30))), w) * there * up);
-            lay(p, 1, 1, 0.45, edge(max(d, ellipse(q - r * float2(0.30, -0.36), r * 0.15)), w) * there * up);
+            lay(p, 1, 0.16, 0.7, edge(max(d, ellipse(q - r * float2(-0.26, 0.36) + gaze.xy * r * 0.1, r * float2(0.34, 0.30))), w) * there * up);
+            lay(p, 1, 0.16, 0.45, edge(max(d, ellipse(q - r * float2(0.30, -0.36), r * 0.15)), w) * there * up);
         }
         return;
     }
@@ -137,15 +137,15 @@ void drawEye(inout Paint p, float2 q, float2 r, float shape, float open, float o
     {
         float s = e.y * 1.55;
         float d = heart(q / s) * s;
-        lay(p, float3(0.86, 0.035, 0.10), 0.9, 0.25, edge(d, w) * there);
-        lay(p, 1, 1, 0.5, edge(ellipse(q - s * float2(-0.24, 0.20), s * float2(0.13, 0.10)), w) * there);
+        lay(p, float3(0.86, 0.035, 0.10), 0.16, 0.25, edge(d, w) * there);
+        lay(p, 1, 0.16, 0.5, edge(ellipse(q - s * float2(-0.24, 0.20), s * float2(0.13, 0.10)), w) * there);
     }
     else if (shape < 3.5)
     {
         float s = e.y * 1.45;
         float d = star(q / s) * s - 0.012;
-        lay(p, float3(1.0, 0.42, 0.02), 0.8, 0.55, edge(d, w) * there);
-        lay(p, float3(1.0, 0.85, 0.35), 0.8, 0.7, edge(d + s * 0.24, 0.04) * there);
+        lay(p, float3(1.0, 0.42, 0.02), 0.16, 0.55, edge(d, w) * there);
+        lay(p, float3(1.0, 0.85, 0.35), 0.16, 0.7, edge(d + s * 0.24, 0.04) * there);
     }
     else if (shape < 4.5) { float d = abs(length(q - float2(0, e.y * 0.55)) - e.x * 1.15) - 0.022; lay(p, line_, 0.3, own, edge(max(d, q.y + e.y * 0.25), w) * there); }
     else { float x = q.x * outer; float d = min(segment(float2(x, q.y), float2(-e.x * 0.75, 0), float2(e.x * 0.8, e.y * 0.55)), segment(float2(x, q.y), float2(-e.x * 0.75, 0), float2(e.x * 0.8, -e.y * 0.55))) - 0.025; lay(p, line_, 0.3, own, edge(d, w) * there); }

@@ -95,7 +95,7 @@ public sealed unsafe class AvatarPainter : IDisposable
         // The camera.
         var aspect = (float)s.W / s.H;
         var top = AvatarCast.NeckY + AvatarCast.HeadY + Math.Max(1.25f, body.Top);
-        var (low, high, wide) = s.Frame switch { AvatarFrame.Whole => (-0.62f, top + 0.10f, 2.45f), AvatarFrame.Bust => (0.10f, top + 0.06f, 2.2f), _ => (0.62f, top + 0.05f, 2.1f) };
+        var (low, high, wide) = s.Frame switch { AvatarFrame.Whole => (-0.62f, top + 0.10f, 2.6f), AvatarFrame.Bust => (0.10f, top + 0.06f, 2.2f), _ => (0.62f, top + 0.05f, 2.1f) };
         var tall = Math.Max(high - low, wide / aspect);
         var middle = new Vector3(0, low + (high - low) / 2, 0.1f);
         const float angle = 0.34f, down = 0.20f;

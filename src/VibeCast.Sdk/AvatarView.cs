@@ -1,0 +1,176 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using VibeCast.Core;
+
+namespace VibeCast;
+
+/// <summary>
+/// A character on a page, which moves for as long as it can be seen. Without a graphics card that can draw it, it is the flat icon. Everything here
+/// is for the interface thread; the drawing itself is on another one. Since version 16.
+/// </summary>
+public sealed class AvatarView : Grid
+{
+    private readonly Image _image = new() { Stretch = Stretch.Fill };
+    private readonly FrameworkElement _flat;
+    private WriteableBitmap? _shown;
+    internal AvatarShot Shot { get; private set; }
+    internal int PixelsWide { get; private set; }
+    internal int PixelsHigh { get; private set; }
+
+    /// <summary>What moves. Touched by the drawing thread too, so what it is told goes through <see cref="Tell"/>.</summary>
+    private readonly Avatar _who;
+    public string Id => _who.Id;
+    public AvatarFrame Frame { get; init; } = AvatarFrame.Whole;
+    public double Turn { get; init; }
+    /// <summary>How often it is drawn each second.</summary>
+    public int Rate { get; init; } = 60;
+
+    public AvatarView(string id, int colour, double width, double height)
+    {
+        (Width, Height, _who) = (width, height, new(id, colour));
+        _flat = Faces.Icon(id, colour, Math.Min(width, height) * 0.8);
+        (_flat.HorizontalAlignment, _flat.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+        Children.Add(_flat);
+        Children.Add(_image);
+        IsHitTestVisible = false;
+        IsVisibleChanged += (_, _) => Look();
+        Loaded += (_, _) => Look();
+        Unloaded += (_, _) => AvatarStudio.Leave(this);
+    }
+
+    public AvatarView(Person p, double width, double height) : this(Avatar.IdOf(p.Avatar, p.Face), p.Colour, width, height) { }
+
+    /// <summary>Says what it does, what it holds, or what it feels.</summary>
+    public void Tell(Action<Avatar> what) { lock (_who) what(_who); }
+
+    private void Look() { if (IsLoaded && IsVisible) AvatarStudio.Come(this); else AvatarStudio.Leave(this); }
+
+    /// <summary>How large it is on the screen right now. False when nothing of it is seen.</summary>
+    internal bool Measure()
+    {
+        if (!IsVisible || PresentationSource.FromVisual(this) is not { CompositionTarget: { } t, RootVisual: { } root }) return false;
+        Rect box;
+        try { box = TransformToAncestor(root).TransformBounds(new Rect(0, 0, Width, Height)); }
+        catch (InvalidOperationException) { return false; }
+        if (root is FrameworkElement all && !box.IntersectsWith(new Rect(0, 0, all.ActualWidth, all.ActualHeight))) return false;
+        var m = t.TransformToDevice;
+        // In steps, so that something that grows does not ask for another size at each picture.
+        static int Round(double v) => Math.Clamp((int)Math.Ceiling(v / 8) * 8, 16, 2048);
+        (PixelsWide, PixelsHigh) = (Round(box.Width * m.M11), Round(box.Height * m.M22));
+        Shot = new(_who, 0, 0, PixelsWide, PixelsHigh, Frame, (float)Turn, 0);
+        return true;
+    }
+
+    internal void Show(byte[] from, int line, int x, int y, int w, int h)
+    {
+        if (_shown is null || _shown.PixelWidth != w || _shown.PixelHeight != h) _image.Source = _shown = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null);
+        _shown.WritePixels(new Int32Rect(x, y, w, h), from, line, 0, 0);
+        if (_flat.Visibility == Visibility.Visible) { _flat.Visibility = Visibility.Collapsed; Ui.Animate(_image, OpacityProperty, 1, 200); }
+    }
+}
+
+/// <summary>Draws the characters of all pages on a thread of its own, and only while there are any to see.</summary>
+internal static class AvatarStudio
+{
+    private static readonly List<AvatarView> Views = [];
+    private static readonly AutoResetEvent Go = new(false);
+    private static readonly DispatcherTimer Pace = new(DispatcherPriority.Render);
+    private static Thread? _thread;
+    private static bool _broken;
+    private static volatile bool _busy;
+    private static List<(AvatarView View, AvatarShot Shot)> _job = [];
+    private static (int W, int H) _size;
+    private static byte[] _bytes = [];
+    internal static long Pictures, Ticks; // How many were drawn, and how long that took.
+
+    public static void Come(AvatarView v)
+    {
+        if (_broken || Views.Contains(v)) return;
+        Views.Add(v);
+        if (_thread is null)
+        {
+            Pace.Tick += (_, _) => Next();
+            _thread = new Thread(Work) { IsBackground = true, Name = "Avatars", Priority = ThreadPriority.BelowNormal };
+            _thread.Start();
+        }
+        if (!Pace.IsEnabled) { Pace.Interval = TimeSpan.FromMilliseconds(1); Pace.Start(); }
+    }
+
+    public static void Leave(AvatarView v)
+    {
+        Views.Remove(v);
+        if (Views.Count == 0) Pace.Stop();
+    }
+
+    private static void Next()
+    {
+        if (_busy || _broken) return;
+        Pace.Interval = TimeSpan.FromMilliseconds(Math.Max(1, 1000.0 / Views.Max(v => v.Rate) - 4)); // The rest is the way there and back.
+        var job = new List<(AvatarView, AvatarShot)>();
+        // One under the other in rows, all in one picture.
+        var (x, y, row, wide) = (0, 0, 0, 0);
+        foreach (var v in Views)
+        {
+            if (!v.Measure()) continue;
+            if (x > 0 && x + v.PixelsWide > 2048) (x, y, row) = (0, y + row, 0);
+            if (y + v.PixelsHigh > 8192) break;
+            job.Add((v, v.Shot with { X = x, Y = y }));
+            x += v.PixelsWide;
+            (row, wide) = (Math.Max(row, v.PixelsHigh), Math.Max(wide, x));
+        }
+        if (job.Count == 0) return;
+        (_job, _size, _busy) = (job, (wide, y + row), true);
+        Go.Set();
+    }
+
+    private static void Work()
+    {
+        AvatarPainter? painter = null;
+        var ui = Application.Current?.Dispatcher;
+        while (true)
+        {
+            Go.WaitOne();
+            try
+            {
+                if (painter is null)
+                {
+                    if (AvatarPainter.OwnDevice() is not { } own) throw new NotSupportedException("No Direct3D 11.");
+                    painter = new(own.Device, own.Context);
+                    Marshal.Release(own.Context);
+                    Marshal.Release(own.Device);
+                }
+                var began = Stopwatch.GetTimestamp();
+                var (job, size) = (_job, _size);
+                if (_bytes.Length != size.W * size.H * 4) _bytes = new byte[size.W * size.H * 4];
+                foreach (var (_, s) in job) Monitor.Enter(s.Who);
+                bool all;
+                try { all = painter.Draw([.. job.Select(j => j.Shot)], size.W, size.H, began / (double)Stopwatch.Frequency); }
+                finally { foreach (var (_, s) in job) Monitor.Exit(s.Who); }
+                if (!painter.Read(_bytes)) throw new COMException("The picture can't be read.");
+                (Pictures, Ticks) = (Pictures + 1, Ticks + Stopwatch.GetTimestamp() - began);
+                ui?.BeginInvoke(DispatcherPriority.Render, () =>
+                {
+                    foreach (var (v, s) in job) if (AvatarPainter.Made(s.Who)) v.Show(_bytes, size.W * 4, s.X, s.Y, s.W, s.H);
+                    _busy = false;
+                });
+            }
+            catch (Exception e) when (e is COMException or NotSupportedException or DllNotFoundException or EntryPointNotFoundException)
+            {
+                // The graphics card was taken away, such as by a new driver. It is asked once more, and then the icons stay.
+                painter?.Dispose();
+                painter = null;
+                Trouble = e.Message;
+                if (++_failed > 3) { _broken = true; ui?.BeginInvoke(Pace.Stop); return; }
+                Thread.Sleep(1000);
+                _busy = false;
+            }
+        }
+    }
+    private static int _failed;
+    internal static string? Trouble;
+}

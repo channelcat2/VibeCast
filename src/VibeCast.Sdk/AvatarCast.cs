@@ -86,7 +86,7 @@ internal static class AvatarCast
         {
             var x = Math.Abs(p.X) - 0.31f;
             float Dot(float dx, float y, float w, float h) => p.Z < 0.7f ? 1 : (new Vector2((x - dx) / w, (p.Y - y) / h).Length() - 1) * Math.Min(w, h);
-            return new(Min(Dot(0, 0.15f, 0.085f, 0.07f), Dot(-0.095f, 0.29f, 0.036f, 0.045f), Dot(0, 0.33f, 0.036f, 0.045f), Dot(0.095f, 0.29f, 0.036f, 0.045f)), 0.60f - p.Z, 1, 1);
+            return new(0.60f - p.Z, Min(Dot(0, 0.15f, 0.085f, 0.07f), Dot(-0.095f, 0.29f, 0.036f, 0.045f), Dot(0, 0.33f, 0.036f, 0.045f), Dot(0.095f, 0.29f, 0.036f, 0.045f)), 1, 1);
         }, p => Math.Min(leg(p), torso(p)));
 
         // The arms lie straight out to the sides, and are bent where they are drawn.
@@ -153,10 +153,10 @@ internal static class AvatarCast
             parts.Add(new(Cast(f, low, high, grid, bones ?? OnHead, paint, shade), coats, gloss, front, glow));
         }
         // The head, whose ears move from their roots up.
-        void Head(Form f, uint[] coats, Func<Vector3, Vector4>? paint, Vector3 root, Vector3 way, float gloss = 0, float soft = 0.3f)
+        void Head(Form f, uint[] coats, Func<Vector3, Vector4>? paint, Vector3 root, Vector3 way, float gloss = 0, float soft = 0.3f, float grid = 0.04f)
         {
             (ear, way) = (root, Vector3.Normalize(way));
-            Add(f, coats, paint, gloss, p => { var q = p with { X = Math.Abs(p.X) }; return (Bone.Head, p.X > 0 ? Bone.EarA : Bone.EarB, Step(0, soft, Vector3.Dot(q - root, way))); }, 0.04f, true);
+            Add(f, coats, paint, gloss, p => { var q = p with { X = Math.Abs(p.X) }; return (Bone.Head, p.X > 0 ? Bone.EarA : Bone.EarB, Step(0, soft, Vector3.Dot(q - root, way))); }, grid, true);
         }
         void Snout(float y, float z, float w = 0.075f, uint colour = Nose) => Add(Join(0.05f, Ball(0, y, z, w, w * 0.7f, w * 0.6f), Ball(0, y - w * 0.4f, z, w * 0.5f, w * 0.5f, w * 0.5f)), [colour], gloss: 0.9f, grid: 0.02f);
         void Tail(Form f, uint[] coats, Func<Vector3, Vector4>? paint = null) => Add(f, coats, paint, bones: On(Bone.Tail), grid: 0.05f);
@@ -359,7 +359,7 @@ internal static class AvatarCast
                 (hand, feet) = (0xF4F6FF, false);
                 face = face with { EyeX = 0.25f, EyeY = 0.06f, EyeW = 0.10f, EyeH = 0.165f, MouthY = -0.22f, MouthW = 0.11f, Mouth = AvatarMouth.Line, CheekX = 0.46f, CheekY = -0.14f };
                 Head(Join(0.15f, Ball(0, 0.08f, 0, 0.80f, 0.82f, 0.70f), Ball(0, -0.30f, 0, 0.78f, 0.46f, 0.68f), Bar(V(0, 0.8f, 0), V(0.16f, 1.0f, -0.05f), 0.16f, 0.03f)), [0xF7F8FF, 0xDDE2FA], p => new(p.Y + 0.42f + MathF.Sin(MathF.Atan2(p.X, p.Z) * 6) * 0.06f, 1, 1, 1), V(0.9f, 0.9f, 0), V(1, 1, 0), 0.15f);
-                Add(Join(0.12f, Ball(0, 0.06f, 0.10f, 0.46f, 0.20f, 0.42f), Bar(V(0.1f, 0.05f, 0.3f), V(0.42f, 0.03f, 0.60f), 0.16f, 0.05f)), [0xF7F8FF], bones: On(Bone.Hips));
+                Add(Join(0.16f, Ball(0, 0.10f, 0.10f, 0.44f, 0.22f, 0.40f), Bar(V(0, 0.10f, 0.35f), V(0.04f, 0.04f, 0.68f), 0.25f, 0.13f), Bar(V(0.04f, 0.04f, 0.68f), V(0.22f, 0.10f, 0.84f), 0.13f, 0.04f)), [0xF7F8FF], bones: On(Bone.Hips));
                 break;
             }
             case "moon":
@@ -399,7 +399,7 @@ internal static class AvatarCast
                 face = face with { EyeX = 0.26f, EyeY = -0.02f, MouthY = -0.27f, Mouth = AvatarMouth.Line, CheekX = 0.45f, CheekY = -0.20f };
                 static float Across(float y) => 0.56f + (y + 0.72f) * 0.18f;
                 Form bucket = p => { var (a, b) = (new Vector2(p.X, p.Z).Length() - Across(p.Y) + 0.05f, Math.Abs(p.Y + 0.14f) - 0.58f + 0.05f); return Math.Min(Math.Max(a, b), 0) + new Vector2(Math.Max(a, 0), Math.Max(b, 0)).Length() - 0.05f; };
-                Head(bucket, [0xFBF7F0, 0xE8434A], p => new(p.Y > 0.40f ? 1 : MathF.Cos(MathF.Atan2(p.X, p.Z) * 8) * -0.07f - 0.005f + (Math.Abs(p.X) < 0.62f && p.Z > 0 && p.Y > -0.42f && p.Y < 0.22f ? 1 : 0), 1, 1, 1), V(0.9f, 0.9f, 0), V(1, 1, 0), 0.3f);
+                Head(bucket, [0xFBF7F0, 0xE8434A], p => new(p.Y > 0.40f ? 1 : Math.Max(MathF.Cos(MathF.Atan2(p.X, p.Z) * 8) * -0.07f - 0.005f, -Patch(0, -0.12f, 0.60f, 0.34f)(p)), 1, 1, 1), V(0.9f, 0.9f, 0), V(1, 1, 0), 0.3f, grid: 0.03f);
                 Add(Join(0.05f, [.. Enumerable.Range(0, 24).Select(i => { var (r, n) = i == 0 ? (0f, 1) : i < 8 ? (0.30f, 7) : (0.58f, 16); var a = i * MathF.Tau / n; return Ball(MathF.Sin(a) * r, 0.72f - r * r * 0.75f + i * 7 % 5 * 0.03f, MathF.Cos(a) * r, 0.19f, 0.165f, 0.19f); })]), [0xFFF4D6, 0xFFDB80], p => new(MathF.Sin(p.X * 13) * MathF.Sin(p.Z * 12 + 1) * MathF.Sin(p.Y * 11) * 0.06f + 0.02f, 1, 1, 1));
                 break;
             }
@@ -407,7 +407,7 @@ internal static class AvatarCast
             {
                 (hand, legs, sole) = (0x5B6078, 0x5B6078, 0xAEB4CC);
                 face = face with { EyeX = 0.20f, EyeY = 0.10f, EyeW = 0.085f, EyeH = 0.125f, MouthY = -0.12f, MouthW = 0.10f, Mouth = AvatarMouth.Line, CheekX = 0.33f, CheekY = -0.05f, Ink = 0x1C1E2A };
-                Head(Join(0.25f, Block(V(0, 0.08f, 0), V(1.75f, 0.92f, 0.70f), 0.32f), Twice(Bar(V(0.72f, 0.0f, 0), V(0.92f, -0.55f, 0.06f), 0.42f, 0.28f))), [0xE9ECF5, 0xCDD3E6], p => new(-0.42f - p.Y + (Math.Abs(p.X) - 0.6f) * -0.2f, 1, 1, 1), V(1.4f, 1.4f, 0), V(1, 1, 0), 0.45f);
+                Head(Join(0.25f, Block(V(0, 0.08f, 0), V(1.75f, 0.92f, 0.70f), 0.32f), Twice(Bar(V(0.72f, 0.0f, 0), V(0.92f, -0.50f, 0.06f), 0.42f, 0.28f)), Ball(0, -0.36f, 0, 0.42f, 0.36f, 0.33f)), [0xE9ECF5, 0xCDD3E6], p => new(-0.42f - p.Y + (Math.Abs(p.X) - 0.6f) * -0.2f, 1, 1, 1), V(1.4f, 1.4f, 0), V(1, 1, 0), 0.45f);
                 Add(Join(0.01f, Block(V(-0.68f, 0.10f, 0.40f), V(0.34f, 0.12f, 0.14f), 0.035f), Block(V(-0.68f, 0.10f, 0.40f), V(0.12f, 0.34f, 0.14f), 0.035f)), [0x3A3E52], gloss: 0.4f, grid: 0.025f);
                 (float X, float Y, uint C)[] round = [(0.68f, 0.24f, 0xFFC93C), (0.82f, 0.10f, 0xF0504A), (0.68f, -0.04f, 0x3FC46B), (0.54f, 0.10f, 0x4F8DF5)];
                 foreach (var (x, y, c) in round) Add(Ball(x, y, 0.42f, 0.075f, 0.075f, 0.06f), [c], gloss: 0.7f, grid: 0.022f);
@@ -424,9 +424,11 @@ internal static class AvatarCast
                     var top = 0.98f - 0.72f * MathF.Pow(spike, 0.8f);
                     var wall = Math.Abs(r - (0.66f + (p.Y + 0.6f) * 0.13f)) - 0.075f;
                     var body = Math.Max(r - (0.66f + (p.Y + 0.6f) * 0.13f), Math.Abs(p.Y + 0.24f) - 0.38f); // Closed, so that nobody looks through it.
-                    return Math.Max(Math.Min(wall, body), Math.Max(-0.62f - p.Y, (p.Y - top) * 0.55f)) - 0.02f;
+                    // Soft edges, for a grid can't follow sharp ones.
+                    static float Both(float a, float b) { var h = Math.Max(0.07f - Math.Abs(a - b), 0) / 0.07f; return Math.Max(a, b) + h * h * 0.07f / 4; }
+                    return Both(Both(Math.Min(wall, body), -0.62f - p.Y), (p.Y - top) * 0.45f) - 0.012f;
                 };
-                Head(band, [0xFFCB45, 0xE9A52A], p => new(Math.Abs(p.Y + 0.56f) - 0.07f, 1, 1, 1), V(1.4f, 1.4f, 0), V(1, 1, 0), 0.7f);
+                Head(band, [0xFFCB45, 0xE9A52A], p => new(Math.Abs(p.Y + 0.56f) - 0.07f, 1, 1, 1), V(1.4f, 1.4f, 0), V(1, 1, 0), 0.7f, grid: 0.024f);
                 Add(Join(0.01f, [.. Enumerable.Range(0, 5).Select(i => { var (s, c) = MathF.SinCos(i * MathF.Tau / 5); return Ball(s * 0.87f, 1.02f, c * 0.87f, 0.11f, 0.11f, 0.11f); })]), [0xFFF6E0], gloss: 0.9f, grid: 0.03f);
                 Add(Ball(0, 0.22f, 0.79f, 0.11f, 0.13f, 0.06f), [0xE8434A], gloss: 1, grid: 0.022f);
                 Add(Twice(Ball(0.44f, 0.12f, 0.64f, 0.075f, 0.09f, 0.07f)), [0x4FA8F5], gloss: 1, grid: 0.022f);
@@ -438,7 +440,7 @@ internal static class AvatarCast
         parts.Add(new(common.Strings, [White]));
         parts.Add(new(common.Sleeves, [AvatarPart.Tone, AvatarPart.ToneDark]));
         parts.Add(new(common.Hands, [hand], id == "robot" ? 0.6f : 0));
-        if (feet) parts.Add(new(common.Legs, [legs, sole, toes ?? legs], id == "robot" ? 0.6f : 0));
+        if (feet) parts.Add(new(common.Legs, [legs, toes ?? legs, sole], id == "robot" ? 0.6f : 0));
         // Pieces of the head were made around its middle.
         return new([.. parts], face, ear, top) { Beak = beak };
     }

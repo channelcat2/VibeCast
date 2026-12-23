@@ -215,8 +215,8 @@ public sealed class Avatar
                 gaze += new Vector2(MathF.Sin(t * 0.8f) * 0.4f, 0.35f);
                 break;
             case AvatarAct.Away:
-                pitch = 0.36f + MathF.Sin(t * 1.3f) * 0.035f;
-                roll = 0.18f;
+                pitch = 0.13f + MathF.Sin(t * 1.3f) * 0.035f;
+                roll = 0.24f;
                 eyes = (Eye.Asleep, Eye.Asleep);
                 mouth = new(0.15f, 0.12f + 0.10f * MathF.Sin(t * 1.3f), 0.5f, 1);
                 blush = 0.2f;
@@ -260,7 +260,7 @@ public sealed class Avatar
             case Mood.Fire:
                 eyes = (Eye.Star, Eye.Star);
                 (size, mouth, brows, blush) = (1.2f, new(0.9f, 0.6f, 1.15f, 0), new(-0.2f, 0.9f, 1, 0), 0.7f);
-                b = new() { At = V(-0.62f, 1.08f + 0.20f * MathF.Sin(since * 11), 0.42f), Fingers = V(0.25f, 1, -0.1f), Palm = V(0.6f, 0, -1) };
+                b = new() { At = V(-0.86f, 1.08f + 0.20f * MathF.Sin(since * 11), 0.42f), Fingers = V(0.25f, 1, -0.1f), Palm = V(0.6f, 0, -1) };
                 hop = 0.05f * MathF.Max(0, MathF.Sin(since * 11)); tilt = 0.06f; jaw = 0.5f; earTo = 0.6f;
                 break;
             case Mood.Clap:
@@ -281,15 +281,15 @@ public sealed class Avatar
                 eyes = (Eye.Happy, Eye.Happy);
                 (mouth, blush, jaw) = (new(1, 0.85f, 1.25f, 0), 0.8f, 0.8f);
                 var wave = MathF.Sin(since * 12);
-                a = new() { At = V(0.72f + 0.10f * wave, 1.45f + 0.06f * wave, 0.22f), Fingers = V(0.35f + 0.25f * wave, 1, 0), Palm = V(-0.3f, 0, 1) };
-                b = new() { At = V(-0.72f + 0.10f * wave, 1.45f - 0.06f * wave, 0.22f), Fingers = V(-0.35f + 0.25f * wave, 1, 0), Palm = V(0.3f, 0, 1) };
+                a = new() { At = V(1.02f + 0.08f * wave, 1.50f + 0.08f * wave, 0.34f), Fingers = V(0.35f + 0.25f * wave, 1, 0), Palm = V(-0.3f, 0, 1) };
+                b = new() { At = V(-1.02f + 0.08f * wave, 1.50f - 0.08f * wave, 0.34f), Fingers = V(-0.35f + 0.25f * wave, 1, 0), Palm = V(0.3f, 0, 1) };
                 hop = 0.13f * MathF.Abs(MathF.Sin(since * 6)); roll = 0.12f * MathF.Sin(since * 6); earTo = 0.6f;
                 break;
             case Mood.Wave:
                 eyes = since < 1.2f ? (Eye.Happy, Eye.Happy) : (Eye.Open, Eye.Open);
                 (mouth, blush, yaw, pitch, gaze) = (new(1, 0.45f, 1.05f, 0), 0.6f, 0, 0, Vector2.Zero);
                 var swing = MathF.Sin(since * 11);
-                b = new() { At = V(-0.74f - 0.05f * swing, 1.22f, 0.36f), Fingers = V(-0.15f - 0.55f * swing, 1, 0.1f), Palm = V(0.1f, 0, 1) };
+                b = new() { At = V(-0.92f - 0.05f * swing, 1.24f, 0.42f), Fingers = V(-0.15f - 0.55f * swing, 1, 0.1f), Palm = V(0.1f, 0, 1) };
                 roll = -0.12f;
                 break;
         }
@@ -346,7 +346,7 @@ public sealed class Avatar
     {
         // It looks up and a little to whoever watches, or nobody saw what is pressed.
         var lift = _padUp;
-        var m = new Matrix4x4(-1, 0, 0, 0, 0, -0.42f, 0.907f, 0, 0, 0.907f, 0.42f, 0, 0, 0, 0, 1);
+        var m = new Matrix4x4(-1, 0, 0, 0, 0, -0.53f, 0.848f, 0, 0, 0.848f, 0.53f, 0, 0, 0, 0, 1);
         var shake = _live ? new Vector3(-_stick.X * 0.02f, 0, -_stick.Y * 0.015f) : default;
         return Matrix4x4.CreateRotationZ(_stick.X * 0.13f * lift) * m * Matrix4x4.CreateTranslation(_padAt + shake * lift + V(0, _hop * 0.6f, 0));
     }
@@ -359,7 +359,7 @@ public sealed class Avatar
         var pad = Pad ?? AvatarPad.Plain;
         var on = Act == AvatarAct.Play && free < 2;
         _padUp = To(_padUp, on ? 1 : 0, 9, dt);
-        _padAt = To(_padAt, on ? V(0, 0.52f, 0.60f) : V(0, 0.36f, 0.44f), 9, dt);
+        _padAt = To(_padAt, on ? V(0, 0.70f, 0.62f) : V(0, 0.36f, 0.44f), 9, dt);
         _thumbsOnPad = Act == AvatarAct.Play;
         if (Act != AvatarAct.Play) { _live = false; return; }
         if (!_live && _now > _tap)
@@ -373,7 +373,10 @@ public sealed class Avatar
         Hand Grip(int s)
         {
             Vector3 D(float x, float y, float z) => Vector3.TransformNormal(V(x, y, z), m);
-            return new() { At = Vector3.Transform(V(-s * (pad.Wide / 2 - 0.015f), -0.15f, -0.05f), m), Fingers = D(s * 0.12f, 1, -0.25f), Palm = D(s, 0, 0.12f) };
+            // The hand comes along when its thumb has far to go.
+            var (thumb, rest) = s > 0 ? (_thumbA, pad.RestA) : (_thumbB, pad.RestB);
+            var along = _padUp > 0.5f ? new Vector2(thumb.X - rest.X, thumb.Y - rest.Y) * 0.55f : default;
+            return new() { At = Vector3.Transform(V(-s * (pad.Wide / 2 - 0.015f) + along.X, -0.15f + along.Y * 0.8f, -0.05f), m), Fingers = D(s * 0.12f, 1, -0.25f), Palm = D(s, 0, 0.12f) };
         }
         a = Grip(1);
         if (free == 0) b = Grip(-1);
