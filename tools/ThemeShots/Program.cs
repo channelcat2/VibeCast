@@ -1,5 +1,5 @@
 // Draws a theme of the home page into a picture: ThemeShots <folder> <theme>[:key=value...] ... at 1280x720, or SIZE=2560x1440.
-// Keys: hour=21.5 season=3.0 holiday=9 cloud= rain= snow= fog= wind= thunder= turned= white=(snow on the ground) t=seconds sun=degrees(height) phase= free=1 (no page over it) low=1 (a slow graphics card) later=200 (after so many pictures)
+// Keys: hour=21.5 season=3.0 holiday=9 cloud= rain= snow= fog= wind= thunder= turned= white=(snow on the ground) t=seconds sun=degrees(height) phase= free=1 (no page over it) low=1 (a slow graphics card) later=200 (after so many pictures) fly=0.05 (with later: the camera goes sideways so far for each picture and ends where it is said to be)
 // Airplanes: near=<form + 1> code=<number of a livery> turn= shows one close by. ex= ey= ez= is where the camera is, look= up= lean= where it looks, in degrees, and lens= how near.
 // ThemeShots <folder> portraits[:turn=1.5708] draws one of each livery as the interface shows them.
 // ThemeShots <folder> tile draws the aircraft on the tile of Airplanes.
@@ -54,11 +54,12 @@ foreach (var shot in args.Skip(1))
         var cam = keys.ContainsKey("ey") ? new PlaneCamera(new(Key("ex", 0), Key("ey", 5), Key("ez", -13)), PlaneCamera.Way(Key("look", 0) * MathF.PI / 180, Key("up", -10) * MathF.PI / 180), Key("lean", 0) * MathF.PI / 180, Key("lens", 1.25f)) : PlaneCamera.Over(m.Time.X, m.Time.W);
         cam.Into(ref m);
         if (theme.Things) Planes(things, cam, (int)Key("near", 0), Key("turn", 1), (int)Key("code", 0), Key("far", 1.15f), Key("bank", -0.2f));
+        m.Eye.X -= Key("fly", 0) * Key("later", 0);
         void Draw() => painter.Draw(m, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(things), things.Count / 4);
         clock.Restart();
         Draw();
         var first = clock.Elapsed.TotalMilliseconds;
-        for (var i = (int)Key("later", 0); i > 0; i--) { m.Time.X += 1 / 60f; Draw(); }
+        for (var i = (int)Key("later", 0); i > 0; i--) { m.Time.X += 1 / 60f; m.Eye.X += Key("fly", 0); Draw(); }
         var bytes = painter.Read();
         var times = new List<double>();
         for (var i = 0; i < 240; i++) { m.Time.X += 1 / 60f; if (pace) Thread.Sleep(12); clock.Restart(); Draw(); if (i >= 140) times.Add(clock.Elapsed.TotalMilliseconds); } // The card needs a moment to come up to speed.

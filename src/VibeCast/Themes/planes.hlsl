@@ -333,8 +333,15 @@ Two Clouds(Point v)
     float3 q = e.o + along(e, v.uv) * min(o.far, 40) - float3(went.x, 0, went.y) - b.o;
     float z = dot(q, b.f); float2 was = float2(dot(q, b.r) / z * b.k / (Size.x * Size.w) + 0.5, 0.5 - dot(q, b.u) / z * b.k);
     float share = all(abs(was - 0.5) < 0.5) && z > 0 ? Past.w : 1;
-    float4 old = CloudAt.SampleLevel(Clamp, was, 0);
-    o.c = lerp(old, o.c, share); o.far = lerp(CloudFar.SampleLevel(Clamp, was, 0), o.far, share);
+    float4 old = CloudAt.SampleLevel(Clamp, was, 0); float oldfar = CloudFar.SampleLevel(Clamp, was, 0);
+    // What was there may be nearer or farther than what is there now. While the camera moves it goes elsewhere then, and must not leave a trail.
+    float3 q2 = b.o + along(b, was) * min(oldfar, 40) + float3(went.x, 0, went.y) - e.o;
+    float z2 = dot(q2, e.f); float2 goes = float2(dot(q2, e.r) / z2 * e.k / (Size.x * Size.w) + 0.5, 0.5 - dot(q2, e.u) / z2 * e.k);
+    share = max(share, 0.65 * smoothstep(0.3, 1.8, length((goes - v.uv) * Part.xy)));
+    // How far it is comes from what is cloud, not from the clear sky beside it.
+    float2 much = float2(1 - old.a, 1 - o.c.a) * float2(1 - share, share);
+    o.far = much.x + much.y > 0.004 ? dot(float2(oldfar, o.far), much) / (much.x + much.y) : Reach;
+    o.c = lerp(old, o.c, share);
     return o;
 }
 
