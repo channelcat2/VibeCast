@@ -3251,7 +3251,8 @@ public sealed partial class MainWindow : Window, IShell
     internal Action? GiveHeld(Nav key)
     {
         if (RemoteActions.Trying || KeyPage is not { } page || Taker != page.GetType().Name || _playback.Ending || OverGame.Moving) return null;
-        if (Plugins.Running.FirstOrDefault(r => r.Held is not null && r.Made(page))?.Held is not { } takes || !takes(key, true)) return null;
+        var plugin = page is StoreScreen store ? store.OnHeld : Plugins.Running.FirstOrDefault(r => r.Held is not null && r.Made(page))?.Held;
+        if (plugin is not { } takes || !takes(key, true)) return null;
         _lastInput = Environment.TickCount64;
         MenuHold.Up();
         Uncard();
@@ -3366,6 +3367,8 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>Keys to write on lie over the page.</summary>
     private bool Typing => _keyboard.IsOpen || Together.Talk.IsOpen || Together.Panel.IsOpen;
     internal long LastInput => _lastInput;
+    /// <summary>Somebody does something with a page that comes as no press, such as walking with a stick.</summary>
+    internal void Used() => _lastInput = Environment.TickCount64;
     /// <summary>Whether a point of the screen is in this window, while that is in front.</summary>
     internal bool HasPointer((int X, int Y) at)
     {
@@ -3381,7 +3384,7 @@ public sealed partial class MainWindow : Window, IShell
         && (_playback.Active || _web.Active || !_atHome && _barBox.Visibility != Visibility.Visible && Page is not PartyScreen);
 
     /// <summary>A page that reads the keyboard itself, such as a game, while nothing lies over it.</summary>
-    private Screen? KeyPage => Together.Steers || _playback.Active || _web.Active || _closing || _home.Covering || _escape.IsOpen || Trying.IsOpen || Carded || Typing ? null : Page;
+    internal Screen? KeyPage => Together.Steers || _playback.Active || _web.Active || _closing || _home.Covering || _escape.IsOpen || Trying.IsOpen || Carded || Typing ? null : Page;
 
     protected override void OnPreviewKeyUp(KeyEventArgs e)
     {
