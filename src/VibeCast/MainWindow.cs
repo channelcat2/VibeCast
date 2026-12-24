@@ -201,7 +201,8 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Lends = film => !_closing && WindowState != WindowState.Minimized && _video is { IsVisible: true } && Together!.Lends(film);
         _playback.Shrinking = ShrinkFilm;
         _playback.Left += (film, at) => _leftAt = (film, at);
-        Sounds.OverAllowed = () => Settings.Sounds && _devSize is null && !(_playback.Active && Settings.Passthrough);
+        Toys.Loud = () => !Settings.PartySounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0; // A check is silent.
+        Toys.Output = () => _playback.Active ? Settings.AudioDevice : null;
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true });
         _brought = Brought();
@@ -1364,6 +1365,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>A button that means the home page. On the home page itself it leaves the settings and goes to the apps.</summary>
     internal void HomeButton()
     {
+        Together.Aim.Stop();
         _lastInput = Environment.TickCount64;
         if (_closing) return;
         Voice.Cancel();
@@ -1381,6 +1383,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>Shows the home page. Whatever is playing stops or pauses.</summary>
     internal async void GoHome()
     {
+        Together.Aim.Stop();
         _escape.Close();
         Together.Panel.Close();
         _keyboard.Close();
@@ -2195,6 +2198,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_playback.Active || _closing) { _starting = false; return; }
         EndHomeward();
         Sounds.Stop();
+        Toys.Stop();
         var picture = PictureInFocus;
         _root.UpdateLayout();
         Uncover();
@@ -2811,6 +2815,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (RemoteActions.Wake() || _opening.Arriving) { _opening.Skip(); return; }
         if (RemoteActions.Trying) { Dispatch(Nav.Back); return; }
+        Together.Aim.Stop();
         if (OverGame.Press()) return;
         if (!InGame) { (_padBy, _padAt) = (this, Environment.TickCount64); HomeButton(); return; }
         if (_escape.OpenedAgo < 300 || _padBy is RunningPlugin && Environment.TickCount64 - _padAt < 150) return;
@@ -2860,6 +2865,8 @@ public sealed partial class MainWindow : Window, IShell
     internal bool MayGather => InGame && Together.There && !Together.CanReact && (!Typing || Together.Panel.IsOpen) && Free;
     private bool Free => !_closing && !_escape.IsOpen && !Trying.IsOpen && !Carded && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen;
     /// <summary>The characters can be clicked: nothing lies over them.</summary>
+    /// <summary>What is on. When that changes, nobody aims at it any more.</summary>
+    internal (bool, bool, object?, object?, bool) Scene => (_atHome, _playback.Active, _web.App, _plugin, InGame);
     internal bool MayAim => Together.CanReact && Free && !Typing && WindowState != WindowState.Minimized;
     internal bool MayTouch => !Together.Aim.IsOn && Together.CanReact && Free && !Together.Quick.IsOpen && !Together.Talk.IsOpen && WindowState != WindowState.Minimized;
 

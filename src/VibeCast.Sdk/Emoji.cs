@@ -46,8 +46,33 @@ public static class Emoji
     private static Drawing? Of(int rune)
     {
         if (rune < 0x2190) return null; // Digits and the like are in there too, as parts of others.
-        if (!Drawn.TryGetValue(rune, out var d)) Drawn[rune] = d = Pile(rune);
+        if (!Drawn.TryGetValue(rune, out var d)) Drawn[rune] = d = rune == 0x1F52B ? Toy() : Pile(rune);
         return d;
+    }
+
+    private static SolidColorBrush Solid(byte r, byte g, byte b) { var s = new SolidColorBrush(Color.FromRgb(r, g, b)); s.Freeze(); return s; }
+
+    /// <summary>The toy gun, as the characters hold it. Windows has a green water pistol for it, which is hard to make out when it is small.</summary>
+    private static DrawingGroup Toy()
+    {
+        // Few large pieces, to be told apart at the size of a letter.
+        var all = new DrawingGroup();
+        var dark = Solid(0x3A, 0x2C, 0x45);
+        void Add(Brush? fill, string path, double line = 0) => all.Children.Add(new GeometryDrawing(fill, line > 0 ? new Pen(dark, line) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round } : null, Geometry.Parse(path)));
+        // The shot.
+        Add(Solid(0xFF, 0x9A, 0x1E), "M0.25,0.33 L0.16,0.41 0.15,0.56 0.09,0.43 -0.02,0.42 0.05,0.32 -0.02,0.20 0.10,0.22 0.16,0.09 0.18,0.23 Z");
+        Add(Solid(0xFF, 0xE8, 0x5A), "M0.20,0.325 L0.13,0.41 0.06,0.325 0.13,0.24 Z");
+        // The grip, the guard with the trigger, and the hammer.
+        Add(null, "M0.49,0.52 C0.48,0.76 0.66,0.76 0.70,0.60 M0.60,0.52 L0.58,0.63", 0.05);
+        Add(Solid(0xFF, 0x7A, 0x2F), "M0.64,0.48 L0.90,0.42 C0.90,0.58 0.98,0.74 1.00,0.86 C0.99,0.95 0.80,0.97 0.76,0.90 C0.74,0.76 0.70,0.62 0.64,0.56 Z");
+        Add(Solid(0x8E, 0x9B, 0xB4), "M0.80,0.24 L0.90,0.10 0.99,0.15 0.94,0.34 Z");
+        // The barrel with its orange tip, the frame and the drum.
+        Add(Solid(0xDC, 0xE4, 0xF0), "M0.34,0.21 L0.88,0.21 C0.96,0.30 0.95,0.44 0.90,0.50 L0.66,0.54 0.46,0.54 0.46,0.44 0.34,0.44 Z");
+        Add(Solid(0xFF, 0x7A, 0x2F), "M0.25,0.17 L0.37,0.17 0.37,0.48 0.25,0.48 Z");
+        Add(Solid(0x93, 0xA2, 0xBE), "M0.53,0.17 L0.74,0.17 C0.79,0.27 0.79,0.48 0.74,0.58 L0.53,0.58 C0.48,0.48 0.48,0.27 0.53,0.17 Z");
+        Add(null, "M0.55,0.31 L0.71,0.31 M0.55,0.44 L0.71,0.44", 0.035);
+        all.Freeze();
+        return all;
     }
 
     private static DrawingGroup? Pile(int rune)

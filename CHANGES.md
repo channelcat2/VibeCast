@@ -8,6 +8,10 @@ The app shows this list when a new version is ready, after an update, and under 
 - Airplanes: a new card on the home page. Fly along with the flights around you, see them from six sides and from the cockpit, and take a tour
 - Airplanes: aircraft wear the colors of more than 100 airlines, are smaller and finer, and come in many more types
 - Airplanes theme: the camera follows flights and goes on from one to the next
+- Parties: the toy gun has silly sounds, and your character screams while firing. Turn off under Party > More > Reaction sounds
+- Parties: nothing falls from the sky any more when you press Fire, and the gun has a new icon
+- Parties: the crosshair glides smoothly with the stick and held arrows, and Home puts the gun away
+- Parties: the gun is no longer cut off beside your character
 
 ## 0.1.167
 - Parties: Lock to host now holds during a video too. Back doesn't leave it, and whoever was somewhere else is brought to it
