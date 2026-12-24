@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.202
 - Your character no longer flickers beside your profile in the server settings, or in the party panel
 - Parties: everyone's name is under their character. To turn it off: Party > Party settings > Name tags
 - Parties: clicking your own character opens the emojis, and Party menu at the top of them opens the party menu
