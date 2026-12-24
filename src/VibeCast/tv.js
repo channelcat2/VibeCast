@@ -1251,6 +1251,12 @@ function vibecastScreen(service) {
     timers = [setTimeout(() => film.pause(), 560), setTimeout(end, 920)];
     return true;
   }
+  /** The screen as it is while a film shrinks into that card. Nothing else is laid over the card, which shows its own picture. */
+  function awaits(v) {
+    last = v;
+    all.classList.remove('away');
+    timer = setTimeout(() => { if (last === v && !busy && !leaving) { last = undefined; focused(); } }, 1000);
+  }
   /**
    * Closes a film that has a page of its own. Its picture comes over it and shrinks into its card, on this screen as it was, still on the page of the film.
    * The page it was started from loads after that, unseen, and begins with the same picture. False when it is not known what the screen looked like.
@@ -1275,10 +1281,11 @@ function vibecastScreen(service) {
     stage.getBoundingClientRect();
     all.classList.remove('same');
     if (land(service.film(), v)) {
+      stage.classList.remove('on', 'film', 'moving');
       for (const e of [host, all]) e.classList.remove('cover');
       document.documentElement.setAttribute('vibecast-over', '');
       busy = covering = false;
-      shrinkTo(v);
+      awaits(v);
       setTimeout(leavePage, 960);
       return true;
     }
@@ -1313,7 +1320,7 @@ function vibecastScreen(service) {
     leaving = open = true;
     opened = null;
     document.documentElement.setAttribute('vibecast-over', '');
-    shrinkTo(v);
+    awaits(v);
     setTimeout(() => { if (leaving) vibecastWayBack(service.isFilm, '/'); }, 960);
     return true;
   }

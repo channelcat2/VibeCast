@@ -279,7 +279,9 @@ public sealed partial class MainWindow
     {
         var to = card.Area;
         to.Scale(Dpi, Dpi);
-        glide.Move(full, Glide.In(to, full.Window.Size, shape, card.Corner * UiScale * Dpi), HomeMs);
+        var there = Glide.In(to, full.Window.Size, shape, card.Corner * UiScale * Dpi);
+        VlcEngine.Log(FormattableString.Invariant($"home: into {to} as {there}"));
+        glide.Move(full, there, HomeMs);
         glide.Fade(1, 0, HomeMs / 2, HomeMs / 2); // By then it is almost there, and has the size and the corners of the card.
     }
 

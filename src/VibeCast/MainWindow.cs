@@ -2587,6 +2587,7 @@ public sealed partial class MainWindow : Window, IShell
             to.Scale(Dpi, Dpi);
             to = new Rect(Math.Round(to.X), Math.Round(to.Y), Math.Round(to.Width), Math.Round(to.Height));
             var there = Glide.In(to, full.Window.Size, shape, 10 * UiScale * Dpi);
+            VlcEngine.Log(FormattableString.Invariant($"home: into {to} as {there}"));
             glide.Move(full, there, FlyMs);
             var flying = Task.Delay(FlyMs + RestMs);
             if (!covered) Recede(true, FlyMs);
