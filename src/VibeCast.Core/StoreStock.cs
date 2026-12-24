@@ -14,12 +14,17 @@ public sealed record StoreTitle(string Id, string Name)
     public string? Rated { get; init; }
     /// <summary>Such as "IMDb 7.9".</summary>
     public string? Score { get; init; }
+    /// <summary>What it is about, in a few lines.</summary>
+    public string? About { get; init; }
     /// <summary>Its poster, as the server calls it.</summary>
     public string? Poster { get; init; }
+
+    private const int MostAbout = 420;
 
     public static StoreTitle Of(PlexItem i) => new(i.RatingKey, i.Type == "episode" ? $"{i.DisplayTitle}, S{i.ParentIndex} E{i.Index}" : i.DisplayTitle)
     {
         Key = i.GuidUri, Series = i.Type == "show", Year = i.Year, Minutes = (int)Math.Round(i.Duration / 60_000.0), Episodes = i.LeafCount ?? 0, Rated = i.ContentRating, Score = i.Ratings.FirstOrDefault(), Poster = i.PosterThumb,
+        About = i.Summary is not { Length: > MostAbout } s ? i.Summary : s[..(s.LastIndexOf(' ', MostAbout) is > 0 and var end ? end : MostAbout)] + "…",
     };
 }
 

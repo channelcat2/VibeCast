@@ -481,6 +481,55 @@ public class ServerPartyTests : ServerTestsShared
     }
 
     [Fact]
+    public async Task The_party_walks_through_the_video_store_of_its_host()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", null);
+        await ann.Add(new("Ann", "fox", 0));
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
+        Task Bring(ServerClient who, string what, byte[] all) => who.Write(StoreShare.Path + what, new MemoryStream(all));
+        async Task<byte[]> Look(ServerClient who, string what) { await using var s = await who.Read(StoreShare.Path + what); var all = new MemoryStream(); await s.CopyToAsync(all); return all.ToArray(); }
+
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(Look(ben, ""))); // Without a party.
+        var party = (await ann.Party(new(PartyDo.Invite, b))).Party!;
+        Assert.True(party.Shops);
+        await ben.Party(new(PartyDo.Join, party.Id));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(Bring(ben, "", [4])));
+
+        // The host is asked once for each thing, however many want it, and everybody gets it.
+        using var live = new LiveSocket(await ann.Open());
+        var asked = new List<string>();
+        var share = new StoreShare("abc", [new("Action", StoreKind.Aisle, [new("12", "One")])]);
+        var host = Task.Run(async () =>
+        {
+            while (asked.Count < 3 && await live.Receive() is { } m)
+            {
+                if (m.Kind != StoreShare.Kind) continue;
+                asked.Add(m.Text!);
+                await Bring(ann, m.Text == StoreShare.Stock ? "" : "/" + m.Text, m.Text switch { StoreShare.Stock => share.Pack(), "12-s" => [1, 2], _ => [] });
+            }
+        });
+        var both = await Task.WhenAll(Look(ben, ""), Look(ann, ""));
+        Assert.All(both, p => Assert.Equal(share.Mark, StoreShare.Unpack(p)!.Mark));
+        Assert.Equal([1, 2], await Look(ben, "/12-s"));
+        Assert.Equal([1, 2], await Look(ben, "/12-s"));
+        Assert.Equal(HttpStatusCode.NotFound, await Refused(Look(ben, "/13-l"))); // The host has none, and says so.
+        await host.WaitAsync(TimeSpan.FromMinutes(2));
+        Assert.Equal([StoreShare.Stock, "12-s", "13-l"], asked);
+        Assert.Equal(HttpStatusCode.NotFound, await Refused(Look(ben, "/..-s")));
+        await Assert.ThrowsAnyAsync<Exception>(() => Bring(ann, "/12-s", new byte[StoreShare.MostPoster + 1]));
+
+        // With other shelves the posters go too, and another host has another store.
+        await Bring(ann, "", [9]);
+        Assert.Equal([9], await Look(ben, ""));
+        await ann.Party(new(PartyDo.Leave));
+        await Bring(ben, "", [7]);
+        Assert.Equal([7], await Look(ben, ""));
+    }
+
+    [Fact]
     public async Task The_party_sees_the_games_of_its_host_and_suggests_them()
     {
         using var ann = new ServerClient(_server.Address);

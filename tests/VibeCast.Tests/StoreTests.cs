@@ -93,4 +93,18 @@ public class StoreTests
         Assert.Contains(all.Single(s => s.Name == "Drama").Titles, t => t.Id == "99"); // One western needs no sign of its own.
         Assert.Equal("98", Assert.Single(all.Single(s => s.Name == "More films").Titles).Id);
     }
+
+    [Fact]
+    public void A_party_gets_the_same_store_without_what_the_host_is_watching()
+    {
+        var all = new List<StoreSection> { new("Continue watching", StoreKind.Going, [new("1", "One")]), new("Drama", StoreKind.Aisle, [new("2", "Two") { About = "Ünïcode", Year = 1999, Series = true }]) };
+        var share = StoreShare.Of("abc", all);
+        var got = StoreShare.Unpack(share.Pack())!;
+        Assert.Equal((share.Mark, "abc", "Drama"), (got.Mark, got.Server, Assert.Single(got.Sections).Name));
+        Assert.Equal(all[1].Titles[0], got.Sections[0].Titles[0]);
+        Assert.NotEqual(share.Mark, (share with { Server = "abd" }).Mark);
+        Assert.Null(StoreShare.Unpack([1, 2, 3]));
+        Assert.Null(StoreShare.Unpack(new StoreShare("abc", all).Pack())); // What somebody watches is never taken from others either.
+        Assert.Equal([("12", true), ("7", false), null, null, null], [StoreShare.Read("12-l"), StoreShare.Read("7-s"), StoreShare.Read("-s"), StoreShare.Read("1x-s"), StoreShare.Read("12-x")]);
+    }
 }

@@ -13,9 +13,11 @@ internal sealed partial class Parties
     private sealed class Room(string host)
     {
         public string Id { get; init; } = Store.NewId();
-        public string Host { get; set { field = value; Shelf = null; } } = host;
+        public string Host { get; set { field = value; Shelf = null; Shop = new(); } } = host;
         /// <summary>The games of the host, as their VibeCast says it. What is in it is between the VibeCasts.</summary>
         public (string Id, byte[] Games)? Shelf { get; set; }
+        /// <summary>The video store of the host.</summary>
+        public Shop Shop { get; private set; } = new();
         public List<string> Members { get; init; } = [host];
         public Seats Seats { get; init; } = new() { Line = { new(host, 0) } };
         public Dictionary<string, string> Invited { get; init; } = []; // Who, and by whom.
@@ -37,7 +39,7 @@ internal sealed partial class Parties
         public string? GuestCode { get; set; }
         /// <summary>So many guests can come at once, and then one after a while.</summary>
         public Patience Comers { get; } = new(12, 5000);
-        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true, Adds = Adds, Switches = Switches, Phones = [.. Phones.Select(p => new PartyPhone(p.Id, p.Of, p.Name, p.Avatar, p.Colour, p.Line is not null))] };
+        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true, Shops = true, Adds = Adds, Switches = Switches, Phones = [.. Phones.Select(p => new PartyPhone(p.Id, p.Of, p.Name, p.Avatar, p.Colour, p.Line is not null))] };
     }
 
     private readonly Lock _gate = new();
@@ -327,6 +329,9 @@ internal sealed partial class Parties
         }
     }
     public byte[]? Shelf(string person) { lock (_gate) return Of(person)?.Shelf?.Games; }
+
+    /// <summary>The video store of the party somebody is in, and who has to stock it. Null without a party.</summary>
+    public (Shop Shop, string Host)? ShopOf(string person) { lock (_gate) return Of(person) is { } room ? (room.Shop, room.Host) : null; }
 
 
     /// <summary>The party of this person has that game on.</summary>
