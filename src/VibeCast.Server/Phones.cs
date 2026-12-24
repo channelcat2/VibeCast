@@ -38,7 +38,8 @@ internal sealed partial class Parties
     private readonly Dictionary<string, (string Code, string Room, DateTime Until)> _own = [];
 
     /// <summary>What a phone may ask for. All else, such as inviting people or giving the party away, needs a VibeCast.</summary>
-    private static readonly HashSet<string> OnPhones = [PartyDo.Add, PartyDo.Drop, PartyDo.First, PartyDo.Move, PartyDo.Play, PartyDo.Next, PartyDo.Sync, PartyDo.Open, PartyDo.Adds, PartyDo.Switches];
+    private static readonly HashSet<string> OnPhones = [PartyDo.Add, PartyDo.Drop, PartyDo.First, PartyDo.Move, PartyDo.Play, PartyDo.Next, PartyDo.Sync, PartyDo.Open, PartyDo.Adds, PartyDo.Switches,
+        PartyDo.Vote, PartyDo.Poll, PartyDo.PollVote, PartyDo.PollEnd, PartyDo.PollRight, PartyDo.PollDrop];
 
     private static string NewCode() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(12));
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
@@ -114,7 +115,7 @@ internal sealed partial class Parties
 
     private static void HangUp(Room room, Predicate<Phone> which, string why)
     {
-        foreach (var p in room.Phones.Where(p => which(p)).ToList()) { room.Phones.Remove(p); p.Go(why); }
+        foreach (var p in room.Phones.Where(p => which(p)).ToList()) { room.Phones.Remove(p); if (p.Of is null) room.Votes.RemoveAll(v => v.Person == p.Id); p.Go(why); }
     }
 
     /// <summary>Whoever has the phone is done.</summary>
@@ -145,7 +146,7 @@ internal sealed partial class Parties
         }
         // A VibeCast says with this that its film is over, and nobody has to be allowed that. A phone plays nothing, so for it this is always a skip.
         if (ask.Do == PartyDo.Next) ask = ask with { On = false };
-        ask = ask with { At = Math.Clamp(ask.At, 0, MostAt) };
+        ask = ask with { At = Math.Clamp(ask.At, ask.Do is PartyDo.Vote or PartyDo.PollVote or PartyDo.PollRight ? -1 : 0, MostAt) };
         return Do(Self(phone), ask, _ => false, false);
     }
 
@@ -169,7 +170,7 @@ internal sealed partial class Parties
         var names = all.ToDictionary(p => p.Id, p => p.Name);
         foreach (var p in room.Phones) if (p.Of is null) names.TryAdd(p.Id, p.Name);
         string? Named(string? id) => id is null ? null : id == me ? "You" : names.GetValueOrDefault(id) ?? people.Find(p => p.Id == id)?.Name ?? "Someone";
-        object Item(PartyItem i) => new { i.Id, i.App, i.Key, i.Title, i.Picture, By = Named(i.By), Mine = i.By == me };
+        object Item(PartyItem i) => new { i.Id, i.App, i.Key, i.Title, i.Picture, By = Named(i.By), Mine = i.By == me, Up = party.Thumbs(i.Id, true).Select(Named), Down = party.Thumbs(i.Id, false).Select(Named), Thumb = party.ThumbOf(i.Id, me) };
         return new
         {
             kind = "state", clock = Clock, me, guest = phone.Of is null, muted = party.Muted!, party.Host, people = all, reactions = Reactions,
@@ -177,6 +178,7 @@ internal sealed partial class Parties
             rules = new { party.Open, Adds = party.Adds == true, Switches = party.Switches == true },
             now = party.Now is { } n ? new { item = Item(n.Item), n.Paused, n.At, n.Since, by = Named(n.By) } : null,
             queue = party.Queue.Select(Item),
+            polls = room.Polls.Select(p => new { p.Id, By = Named(p.By), p.Question, p.Options, Votes = p.Votes.Select(v => new { Name = Named(v.Person), v.Option }), Mine = p.VoteOf(me), p.Ended, p.Right, May = p.By == me || party.Host == me }),
         };
     }
 

@@ -81,6 +81,12 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     public List<PartyKit>? Kits { get; init; }
     /// <summary>Whom the host has just invited to their Plex server. Their VibeCast looks for the invitation then.</summary>
     public List<string>? Shared { get; init; }
+    /// <summary>What was asked in it, the oldest first. Null from a server without polls.</summary>
+    public List<Poll>? Polls { get; init; }
+    /// <summary>The thumbs up and down for the queue. Null from a server without them.</summary>
+    public List<QueueVote>? Votes { get; init; }
+    public IEnumerable<string> Thumbs(string item, bool up) => Votes?.Where(v => v.Item == item && v.Up == up).Select(v => v.Person) ?? [];
+    public bool? ThumbOf(string item, string person) => Votes?.Find(v => v.Item == item && v.Person == person)?.Up;
 }
 
 /// <summary>Which player somebody in a party is.</summary>
@@ -104,6 +110,9 @@ public sealed record PartyAsk(string Do, string? Id = null, PartyItem? Item = nu
     public List<PartyNeed>? Needs { get; init; }
     /// <summary>For <see cref="PartyDo.Has"/>.</summary>
     public List<PartyHas>? Has { get; init; }
+    /// <summary>The question of a poll, and its answers.</summary>
+    public string? Text { get; init; }
+    public List<string>? Options { get; init; }
 }
 
 public static class PartyDo
@@ -133,7 +142,19 @@ public static class PartyDo
         /// <summary>Somebody's VibeCast says what is there of it.</summary>
         Has = "has",
         /// <summary>The host has invited somebody to their Plex server.</summary>
-        Shared = "shared";
+        Shared = "shared",
+        /// <summary>A thumb up for something in the queue with At 1, down with -1, and none with 0.</summary>
+        Vote = "vote",
+        /// <summary>Asks everybody something.</summary>
+        Poll = "poll",
+        /// <summary>Answers a poll with the option At, or takes one's answer back with -1.</summary>
+        PollVote = "pollvote",
+        /// <summary>Whoever asked, or the host, ends a poll.</summary>
+        PollEnd = "pollend",
+        /// <summary>The same two say that the option At was right, which ends it too. With -1 it is open again which one was.</summary>
+        PollRight = "pollright",
+        /// <summary>The same two take a poll away.</summary>
+        PollDrop = "polldrop";
 }
 
 /// <summary>A phone in a party, which has the page of the server open. It belongs to a member and does what they may do, or it is a guest with a name of their own.</summary>

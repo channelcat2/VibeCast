@@ -45,9 +45,13 @@ internal sealed partial class Parties
         public HashSet<string> Shared { get; init; } = [];
         /// <summary>So many guests can come at once, and then one after a while.</summary>
         public Patience Comers { get; } = new(12, 5000);
+        public List<Poll> Polls { get; init; } = [];
+        public List<QueueVote> Votes { get; init; } = [];
+        /// <summary>What the host put at its place in the queue by hand. Votes move nothing past it.</summary>
+        public HashSet<string> Placed { get; init; } = [];
         /// <param name="to">Who gets it. What somebody is called at Plex is only for the host and themselves.</param>
         public Party Show(string? to = null) => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true, Shops = true, Adds = Adds, Switches = Switches, Phones = [.. Phones.Select(p => new PartyPhone(p.Id, p.Of, p.Name, p.Avatar, p.Colour, p.Line is not null))],
-            Muted = [.. Mutes.Where(Within)], Needs = [.. Needs], Shared = [.. Shared], Kits = [.. Kits.Select(k => new PartyKit(k.Key, to is not null && (to == Host || to == k.Key) ? k.Value : [.. k.Value.Select(h => h with { Account = null })]))] };
+            Muted = [.. Mutes.Where(Within)], Polls = [.. Polls], Votes = [.. Votes], Needs = [.. Needs], Shared = [.. Shared], Kits = [.. Kits.Select(k => new PartyKit(k.Key, to is not null && (to == Host || to == k.Key) ? k.Value : [.. k.Value.Select(h => h with { Account = null })]))] };
         /// <summary>A member, or a guest with a phone.</summary>
         public bool Within(string who) => Members.Contains(who) || Phones.Exists(p => p.Of is null && p.Id == who);
     }
@@ -68,7 +72,8 @@ internal sealed partial class Parties
     // ---- When the server starts again ----
 
     /// <summary>What is kept of a party, so that it goes on after the server was away for a moment. Not what people wrote in it.</summary>
-    private sealed record Kept(string Id, string Host, List<string> Members, Dictionary<string, string> Invited, List<PartyItem> Queue, PartyPlay? Now, bool Open, bool Locked, List<string> Follows, Dictionary<string, PartyHere> Here, Seats Seats, bool? Adds = null, bool? Switches = null, List<Phone>? Phones = null, string? GuestCode = null, List<PartyNeed>? Needs = null, Dictionary<string, List<PartyHas>>? Kits = null, List<string>? Mutes = null);
+    private sealed record Kept(string Id, string Host, List<string> Members, Dictionary<string, string> Invited, List<PartyItem> Queue, PartyPlay? Now, bool Open, bool Locked, List<string> Follows, Dictionary<string, PartyHere> Here, Seats Seats, bool? Adds = null, bool? Switches = null, List<Phone>? Phones = null, string? GuestCode = null, List<PartyNeed>? Needs = null, Dictionary<string, List<PartyHas>>? Kits = null, List<string>? Mutes = null,
+        List<Poll>? Polls = null, List<QueueVote>? Votes = null, HashSet<string>? Placed = null);
     /// <summary>After a longer time, nobody expects to be in it any more.</summary>
     internal static readonly TimeSpan Keeps = TimeSpan.FromMinutes(15);
     private byte[] _saved = [];
@@ -81,7 +86,7 @@ internal sealed partial class Parties
             if (DateTime.UtcNow - File.GetLastWriteTimeUtc(_kept) < Keeps)
                 foreach (var k in JsonSerializer.Deserialize<List<Kept>>(File.ReadAllBytes(_kept)) ?? [])
                     if (k is { Members.Count: > 0, Seats: not null })
-                        _rooms.Add(new(k.Host) { Id = k.Id, Members = k.Members, Invited = k.Invited, Queue = k.Queue, Now = k.Now, Open = k.Open, Locked = k.Locked, Follows = [.. k.Follows], Here = k.Here, Seats = k.Seats, Adds = k.Adds ?? true, Switches = k.Switches ?? false, Phones = k.Phones ?? [], GuestCode = k.GuestCode, Needs = k.Needs ?? [], Kits = k.Kits ?? [], Mutes = [.. k.Mutes ?? []] });
+                        _rooms.Add(new(k.Host) { Id = k.Id, Members = k.Members, Invited = k.Invited, Queue = k.Queue, Now = k.Now, Open = k.Open, Locked = k.Locked, Follows = [.. k.Follows], Here = k.Here, Seats = k.Seats, Adds = k.Adds ?? true, Switches = k.Switches ?? false, Phones = k.Phones ?? [], GuestCode = k.GuestCode, Needs = k.Needs ?? [], Kits = k.Kits ?? [], Mutes = [.. k.Mutes ?? []], Polls = k.Polls ?? [], Votes = k.Votes ?? [], Placed = k.Placed ?? [] });
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { _rooms.Clear(); }
         Save();
@@ -94,7 +99,7 @@ internal sealed partial class Parties
             try
             {
                 if (_rooms.Count == 0) { _saved = []; File.Delete(_kept); return; }
-                var now = JsonSerializer.SerializeToUtf8Bytes(_rooms.Select(r => new Kept(r.Id, r.Host, r.Members, r.Invited, r.Queue, r.Now, r.Open, r.Locked, [.. r.Follows], r.Here, r.Seats, r.Adds, r.Switches, r.Phones, r.GuestCode, r.Needs, r.Kits, [.. r.Mutes])));
+                var now = JsonSerializer.SerializeToUtf8Bytes(_rooms.Select(r => new Kept(r.Id, r.Host, r.Members, r.Invited, r.Queue, r.Now, r.Open, r.Locked, [.. r.Follows], r.Here, r.Seats, r.Adds, r.Switches, r.Phones, r.GuestCode, r.Needs, r.Kits, [.. r.Mutes], r.Polls, r.Votes, r.Placed)));
                 if (!now.AsSpan().SequenceEqual(_saved)) { Store.WriteWhole(_kept, now); _saved = now; }
                 else if (DateTime.UtcNow - File.GetLastWriteTimeUtc(_kept) > Keeps / 5) File.SetLastWriteTimeUtc(_kept, DateTime.UtcNow); // It is still going on.
             }
@@ -228,6 +233,7 @@ internal sealed partial class Parties
                     if (room.Queue.Exists(i => i.App == item.App && i.Key == item.Key)) return null; // Two may choose the same at once.
                     if (room.Queue.Count >= MostItems) return (409, "The queue is full.");
                     room.Queue.Add(item);
+                    Rise(room, item.Id);
                     return null;
                 case PartyDo.Drop:
                     if (room.Queue.Find(i => i.Id == ask.Id) is not { } old) return null;
@@ -236,13 +242,14 @@ internal sealed partial class Parties
                     return null;
                 case PartyDo.First:
                     if (!host) return (403, only);
-                    if (room.Queue.Find(i => i.Id == ask.Id) is { } up) { room.Queue.Remove(up); room.Queue.Insert(0, up); }
+                    if (room.Queue.Find(i => i.Id == ask.Id) is { } up) { room.Queue.Remove(up); room.Queue.Insert(0, up); room.Placed.Add(up.Id); }
                     return null;
                 case PartyDo.Move:
                     if (!host) return (403, only);
                     if (room.Queue.Find(i => i.Id == ask.Id) is not { } moved) return null;
                     room.Queue.Remove(moved);
                     room.Queue.Insert((int)Math.Clamp(ask.At, 0, room.Queue.Count), moved);
+                    room.Placed.Add(moved.Id);
                     return null;
                 case PartyDo.Play:
                     if (!host && !room.Switches) return (403, "Only the host can change what's playing in this party.");
@@ -272,6 +279,7 @@ internal sealed partial class Parties
                     if (!host) return (403, only);
                     room.Now = null;
                     return null;
+                case PartyDo.Vote or PartyDo.Poll or PartyDo.PollVote or PartyDo.PollEnd or PartyDo.PollRight or PartyDo.PollDrop: return DoPoll(room, me, ask);
                 default: return (400, "The server doesn't support this action.");
             }
         }
@@ -296,6 +304,7 @@ internal sealed partial class Parties
         room.Looks.Remove(who);
         room.Kits.Remove(who);
         room.Shared.Remove(who);
+        room.Votes.RemoveAll(v => v.Person == who);
         _own.Remove(who);
         HangUp(room, p => p.Of == who, "You left the party.");
         if (room.Members.Count == 0) { _rooms.Remove(room); HangUp(room, _ => true, Ended); return; }
