@@ -27,7 +27,7 @@ Go up to **Search for a title** and press OK. Type with the arrows, a keyboard o
 
 ## Ratings
 
-The title in focus shows its ratings from IMDb, Rotten Tomatoes and TMDB. They come from Plex, so you need to be signed in to Plex. In **Settings > Apps**, **Ratings** turns them off and **Rating source** shows only one of them. Both settings are for Netflix too.
+The title in focus shows its ratings from IMDb, Rotten Tomatoes and TMDB. A star is IMDb, a tomato the critics of Rotten Tomatoes, a popcorn tub its audience and a clapperboard TMDB. When fewer than 60% liked a title, the tomato is a green splat and the tub has tipped over. They come from Plex, so you need to be signed in to Plex. In **Settings > Apps**, **Ratings** turns them off and **Rating source** shows only one of them. Both settings are for Netflix too.
 
 ## What it knows about you
 

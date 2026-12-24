@@ -317,7 +317,7 @@ const vibecastThemeLooks = left => {
  */
 function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
   const store = 'vibecast-looks', scenery = [el('div', 'scenery'), el('div', 'scenery')];
-  const mark = el('img', 'mark'), named = el('span'), called = el('div', 'called', named), facts = el('div', 'facts'), story = el('div', 'story'), art = el('img', 'art'), plate = el('div', 'plate');
+  const mark = el('img', 'mark'), named = el('span'), called = el('div', 'called', named), factWords = el('span'), facts = el('div', 'facts', factWords), story = el('div', 'story'), art = el('img', 'art'), plate = el('div', 'plate');
   before.before(...scenery, plate);
   let featured = null, soon = 0, cycle = 0, asks = null;
   let layout = null, theme = '', key = '', turn = 0, words = '', large = null, draw = null, frame = 0, woken = 0, time = 0, last = 0, lit = 0;
@@ -379,7 +379,7 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
   function feature(v, ask) {
     if (!v || v === featured) return;
     featured = v;
-    const mine = ++turn, tell = it => { story.textContent = it.words || ''; facts.textContent = (it.facts || []).filter(Boolean).join('  ·  '); };
+    const mine = ++turn, tell = it => { story.textContent = it.words || ''; factWords.textContent = (it.facts || []).filter(Boolean).join('  ·  '); };
     named.textContent = v.title || '';
     called.classList.toggle('long', named.textContent.length > 36);
     called.classList.add('in');
@@ -421,8 +421,8 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
   /** Puts the picture and all that belongs to it behind the rows, and then brings it in. */
   async function dress(it, mine) {
     paint(it.colours || base);
-    facts.textContent = it.facts.join('  ·  ');
-    if (theme === 'manga' || theme === 'poster') facts.style.display = it.facts.length || facts.dataset.rated ? '' : 'none';
+    factWords.textContent = it.facts.join('  ·  ');
+    if (theme === 'manga' || theme === 'poster') facts.style.display = it.facts.length || facts.querySelector('.rates') ? '' : 'none';
     const bg = el('img', 'bg'), box = scenery[lit ^= 1], old = scenery[lit ^ 1];
     let paints = null;
     if (it.words && !words) story.textContent = words = it.words;
@@ -479,7 +479,7 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
       if (what.live && theme === 'scene') faded(art).src = what.art; else art.removeAttribute('src');
       named.textContent = what.title || ''; called.classList.toggle('long', named.textContent.length > 36);
       story.textContent = words = what.words || '';
-      facts.textContent = (what.live && what.facts || []).filter(Boolean).join('  ·  ');
+      factWords.textContent = (what.live && what.facts || []).filter(Boolean).join('  ·  ');
       if (theme === 'manga') plate.replaceChildren(el('div', 'board'), mark, called, el('div', 'say', facts, story)); else plate.replaceChildren(art, mark, called, facts, story);
       if (what.browse) return;
       if (what.live) called.classList.add('in'); // Games come without a logo.
