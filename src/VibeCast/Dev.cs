@@ -583,6 +583,7 @@ internal static class Dev
                             w.Playback.Put(false, long.Parse(arg.Split(',')[1]) * 1000);
                         }
                         break;
+                    case "next": w.Playback.Jump(1); await Task.Delay(100); break;
                     case "title": Details.Open(w, (await w.Server.GetItemAsync(arg))!); await Task.Delay(100); break; // title:3986 opens the page of that title of the Plex server.
                     case "bars": // bars:3986,12 looks at so many places of that title of the Plex server for black bars.
                         if (MediaChoice.Best((await w.Server.GetItemAsync(arg.Split(',')[0]))!) is { } film)

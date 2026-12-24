@@ -579,6 +579,7 @@ public sealed partial class Launcher : Grid
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { return; } // Keep what was there.
         ShowRows(board);
+        _shell.LookAhead(_plexResume.Take(20));
         if (DateTime.UtcNow - _chosen < ChooseAgain) return;
         try
         {

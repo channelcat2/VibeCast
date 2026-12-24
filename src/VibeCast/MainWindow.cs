@@ -75,6 +75,7 @@ public sealed partial class MainWindow : Window, IShell
     public Titles Titles { get; private set; } = null!;
     public Preview Preview { get; }
     public void LookAhead(PlexItem full) => _playback.LookAhead(Server, full);
+    public void LookAhead(IEnumerable<PlexItem> titles) => _playback.LookAhead(Server, titles, Titles.Get);
     internal Grid Root => _root;
     /// <summary>The Plex pages are what the person sees.</summary>
     /// <summary>One of VibeCast's own pages is on, and no film, app or game.</summary>
