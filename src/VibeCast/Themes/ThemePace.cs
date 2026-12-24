@@ -19,7 +19,7 @@ internal sealed class ThemePace
     private Level[] _levels = Calm;
     private int _at = Start, _top;
     private double _beat = 1 / 60.0; // Seconds between two pictures of the screen.
-    private double _took, _late, _good, _since;
+    private double _took, _late, _good, _since, _uneven;
     private readonly int[] _failed = new int[9]; // How often it was too much, for each level.
 
     // For the log.
@@ -41,7 +41,11 @@ internal sealed class ThemePace
     private double Room => Now.All ? _beat : Math.Max(_beat, 1 / 60.0);
 
     /// <summary>Somebody looks again.</summary>
-    public void Begin() => (_late, _good, _since, _took) = (0, 0, 0, 0);
+    public void Begin()
+    {
+        (_late, _good, _since, _took, _uneven) = (0, 0, 0, 0, 0);
+        (_moved, _stuck, Strained) = (0, 0, false); // The page may move better by now.
+    }
 
     /// <summary>The page comes to the screen, so long after the time before.</summary>
     public void Beat(double gone, ThemeUse use = ThemeUse.Rest)
@@ -93,6 +97,9 @@ internal sealed class ThemePace
         // It is the card only when drawing takes that long, and not when the page itself was busy.
         _late = late && took / 1000 > room * 0.8 ? _late + pause : Math.Max(0, _late - pause * 0.25);
         if (_late > 1.2 && _since > 2 && _at < _levels.Length - 1) { _failed[_at]++; Go(_at + 1); return; }
+        // Whatever holds them up: when not every picture of a fast screen gets a new one, every second one looks smoother, as that comes evenly.
+        _uneven += ((late ? 1 : 0) - _uneven) * Math.Min(1, pause / 3);
+        if (Now.All && _since > 6 && _uneven > 0.1) { while (Now.All) _failed[_at++]++; Go(_at); return; }
         if (_at <= _top) return;
         // Up again when that would leave a good deal of time.
         var next = _levels[_at - 1];
@@ -101,7 +108,7 @@ internal sealed class ThemePace
         if (_good > 5 * (1 + 4 * _failed[_at - 1]) && _failed[_at - 1] < 3) Go(_at - 1);
     }
 
-    private void Go(int to) { (_at, _late, _good, _since, _took) = (to, 0, 0, 0, 0); _changes++; }
+    private void Go(int to) { (_at, _late, _good, _since, _took, _uneven) = (to, 0, 0, 0, 0, 0); _changes++; }
 
     /// <summary>There is enough for a line in the log: once a minute.</summary>
     public bool Full => _all > 60;
@@ -109,12 +116,22 @@ internal sealed class ThemePace
     /// <summary>What a picture took of the time of the page itself, in milliseconds.</summary>
     public void Cost(double ms) { _costs++; _cost += ms; _most = Math.Max(_most, ms); }
 
+    /// <summary>What the card itself needed for one, and its clock when that was asked for.</summary>
+    public void Card(double ms, int clock)
+    {
+        (_cards, _card, _cardMost) = (_cards + 1, _card + ms, Math.Max(_cardMost, ms));
+        if (clock > 0) (_slowest, _fastest) = (_slowest == 0 ? clock : Math.Min(_slowest, clock), Math.Max(_fastest, clock));
+    }
+    private int _cards, _slowest, _fastest;
+    private double _card, _cardMost;
+
     /// <summary>What it was like since the last time, when there was enough of it.</summary>
     public string? Said()
     {
         var said = _all > 3 || _pages.Sum(p => p.All) > 3 ? Describe() + Pages() : null;
         Array.Clear(_pages);
         (_costs, _cost, _most) = (0, 0, 0);
+        (_cards, _card, _cardMost, _slowest, _fastest) = (0, 0, 0, 0, 0);
         (_shown, _slow, _changes, _all, _longest, _worst) = (0, 0, 0, 0, 0, 0);
         return said;
     }
@@ -129,5 +146,5 @@ internal sealed class ThemePace
     }
 
     public string Describe() => FormattableString.Invariant(
-        $"{_high:0} lines, {_shown / Math.Max(0.001, _all):0.0} pictures a second on a screen with {1 / _beat:0}, {_took * 1000:0.0} ms each, at most {_worst:0.0}, {_slow} of {_shown} late, longest {_longest * 1000:0} ms, {_changes} changes of size, {_cost / Math.Max(1, _costs):0.00} ms of the page, at most {_most:0.0}");
+        $"{_high:0} lines, {_shown / Math.Max(0.001, _all):0.0} pictures a second on a screen with {1 / _beat:0}, {_took * 1000:0.0} ms each, at most {_worst:0.0}{(_cards == 0 ? "" : FormattableString.Invariant($" (the card {_card / _cards:0.0}, at most {_cardMost:0.0}{(_fastest == 0 ? "" : $", at {_slowest} to {_fastest} MHz")})"))}, {_slow} of {_shown} late, longest {_longest * 1000:0} ms, {_changes} changes of size, {_cost / Math.Max(1, _costs):0.00} ms of the page, at most {_most:0.0}");
 }
