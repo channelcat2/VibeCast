@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.165
 - Parties: 40 more emojis, and your character acts them out. Press Right past the last one to see more
 - Parties: Fire makes your character shoot a toy gun wildly into the air. Watch out for what falls down
 - Parties: Aim puts a crosshair on the screen. Shoot holes in the picture that everybody sees, and press Back to stop
