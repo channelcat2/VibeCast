@@ -161,22 +161,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.76.0",
+          "version": "1.76.1",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.76.0/retro-1.76.0.zip",
-          "sha256": "c7efcea2b2e82a3f97acec3e8f034b82ad9c54e2afdb61fb97c4b7375668efc2",
-          "size": 163744899,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.76.1/retro-1.76.1.zip",
+          "sha256": "27d4339db4e770c98a7c58d46610a83c8e8241f6fe9af33fb19d1ffa6e963be9",
+          "size": 163744948,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "In DOS games, the right stick of a controller moves the mouse. The right trigger clicks, and the left trigger right-clicks.",
-            "If a known game uses the triggers itself, the shoulder buttons click instead. Right stick, in the game settings, turns the mouse on or off for a game."
+            "Parties: a game that comes from the host no longer fails now and then while it loads",
+            "Game room: a label that has arrived is no longer loaded over and over"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.76.0/retro-1.76.0-update.zip",
-            "sha256": "ba184cb3296e9e78e4a78d4779c8184da67732c74dbd06d9507266fb868736f7",
-            "size": 19574708,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.76.1/retro-1.76.1-update.zip",
+            "sha256": "49d9fcde33ab4adab9a45ca95c147dc12630f5b387e7b13a09f313c037ae6548",
+            "size": 19574757,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -313,6 +313,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.76.0",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.76.0/retro-1.76.0.zip",
+          "sha256": "c7efcea2b2e82a3f97acec3e8f034b82ad9c54e2afdb61fb97c4b7375668efc2",
+          "size": 163744899,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "In DOS games, the right stick of a controller moves the mouse. The right trigger clicks, and the left trigger right-clicks.",
+            "If a known game uses the triggers itself, the shoulder buttons click instead. Right stick, in the game settings, turns the mouse on or off for a game."
+          ]
         },
         {
           "version": "1.75.0",
