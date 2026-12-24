@@ -71,6 +71,20 @@ public sealed partial class Together
         if (Host && Party is { Needs.Count: 0 } p && p.Id == party) await Try(new(PartyDo.Needs) { Needs = needs });
     }
 
+    /// <summary>
+    /// Somebody can't open a film of the host's own Plex server, and nobody had asked for Plex. From now on the party does, so that they see what to do
+    /// and the host can add them. Only once in a party, for the host may take it out again. It shares nothing: that is for the host to press.
+    /// </summary>
+    private async void AskForPlex()
+    {
+        if (Party is not { Needs: { } needs, Now.Item.App: PartyPlaces.Plex } party || _plexAsked == party.Id || needs.Exists(n => n.App == PartyPlaces.Plex)) return;
+        _plexAsked = party.Id;
+        var plex = (await Offers()).Find(o => o.Need.App == PartyPlaces.Plex && o.Is == HasIs.Ready)?.Need;
+        if (plex is null || _ownsPlex != true || !Host || Party is not { Needs: { } now } still || still.Id != party.Id || now.Exists(n => n.App == PartyPlaces.Plex)) return;
+        await Try(new(PartyDo.Needs) { Needs = [.. now, plex] });
+    }
+    private string? _plexAsked;
+
     // ---- What is here ----
 
     private string Games() => _window.Plugins.Installed.All(m => m.Id != PartyItem.Game) ? HasIs.Missing
