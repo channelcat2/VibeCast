@@ -473,7 +473,9 @@ internal sealed class PlanesScreen : Screen, IOutside
         foreach (var n in _tags)
         {
             if (n.Of is null) continue;
-            if (all.Remove(n.Of)) { Put(n); continue; }
+            // One that slid over another goes, the farther of the two.
+            var under = cam.Spot(n.Of.P) is { } here && _tags.Any(o => o != n && o.Of is { } other && cam.Spot(other.P) is { } there && Over(On(here), On(there)) && Vector3.DistanceSquared(other.P, cam.Eye) < Vector3.DistanceSquared(n.Of.P, cam.Eye));
+            if (all.Remove(n.Of) && !under) { Put(n); continue; }
             n.Of = null;
             Ui.Animate(n.Box, OpacityProperty, 0, 250);
         }
@@ -481,11 +483,12 @@ internal sealed class PlanesScreen : Screen, IOutside
         {
             if (_tags.FirstOrDefault(n => n.Of is null && n.Box.Opacity < 0.02) is not { } n || cam.Spot(s.P) is not { } q) break;
             var p = On(q);
-            if (_tags.Any(o => o.Of is not null && Math.Abs(o.Move.X - 26 - p.X) < 235 && Math.Abs(o.Move.Y + 26 - p.Y) < 74)) continue;
+            if (_tags.Any(o => o.Of is not null && Over(new(o.Move.X - 26, o.Move.Y + 26), p, 14))) continue;
             n.Of = s;
             Put(n);
             Ui.Animate(n.Box, OpacityProperty, 0.94, 400);
         }
+        static bool Over(Point a, Point b, double room = 0) => Math.Abs(a.X - b.X) < 245 + room && Math.Abs(a.Y - b.Y) < 64 + room;
         void Put(NameTag n)
         {
             if (cam.Spot(n.Of!.P) is not { } q) return;
