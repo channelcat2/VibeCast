@@ -102,7 +102,24 @@ public sealed class OwnVolume
         var now = Want();
         if (now == _wanted) return;
         _wanted = now;
+        if (!Pretended) Do(Say);
         Again();
+    }
+
+    private string _said = "";
+
+    /// <summary>Writes down whose volume the buttons change and why, whenever that is different.</summary>
+    private void Say()
+    {
+        var (w, all) = (_wanted, _outputs);
+        var form = all.Usual is { } id && all.Forms.TryGetValue(id, out var f) ? f.ToString() : "nothing known";
+        var why = !w.Receiver ? "no receiver is set, or its volume is not used"
+            : w.Always ? "chosen in Settings"
+            : $"a receiver is set and this is where the sound goes";
+        var line = $"volume: the buttons are for {(LeadsToReceiver(w, all, null) ? "the receiver" : "VibeCast")}, because {why}. Usual output: {form}, all: {string.Join(", ", all.Forms.Values.Order())}";
+        if (line == _said) return;
+        _said = line;
+        InputLog.Note(line);
     }
 
     // ---- Windows. Its sound service can take its time, so all of this happens away from the page, one after the other. ----
@@ -119,7 +136,7 @@ public sealed class OwnVolume
     private static void Try(Action what)
     {
         try { what(); }
-        catch (Exception e) when (e is COMException or InvalidCastException or ArgumentException or UnauthorizedAccessException or InvalidOperationException) { VlcEngine.Log($"own volume: {e.Message}"); }
+        catch (Exception e) when (e is COMException or InvalidCastException or ArgumentException or UnauthorizedAccessException or InvalidOperationException) { InputLog.Note($"volume: {e.Message}"); }
     }
 
     /// <summary>Sets everything. Many presses at once need that only once.</summary>
@@ -167,7 +184,7 @@ public sealed class OwnVolume
         var changed = usual != _outputs.Usual || !forms.OrderBy(f => f.Key).SequenceEqual(_outputs.Forms.OrderBy(f => f.Key));
         _outputs = new(usual, forms);
         if (!changed) return;
-        VlcEngine.Log($"sound goes to {(usual is not null && forms.TryGetValue(usual, out var f) ? f : "nothing")}, {(LeadsToReceiver(_wanted, _outputs, null) ? "the receiver's volume" : "own volume")}");
+        Say();
         Apply();
         _ui.BeginInvoke(() => Moved?.Invoke());
     }
