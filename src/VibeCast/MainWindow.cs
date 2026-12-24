@@ -222,6 +222,8 @@ public sealed partial class MainWindow : Window, IShell
         _playback.MayGoOn = () => !Together.HasNext;
         (_playback.Fixed, _playback.Refused, _playback.Asks) = (() => Together.Fixed, Together.Refused, Together.OfferNext);
         _web.Barred += Together.Refused;
+        _playback.Stays = Together.Keeps;
+        _web.Stays += () => Together.Keeps();
         _playback.Follows = () => Together.HasNextFilm;
         _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn;
         Speech = new Speech(_http);
@@ -233,6 +235,7 @@ public sealed partial class MainWindow : Window, IShell
         Application.Current.Activated += (_, _) => HoldVolumeKeys();
         Application.Current.Deactivated += (_, _) => { HoldVolumeKeys(false); _steam!.Left(); };
         SourceInitialized += (_, _) => _steam!.Window = Handle;
+        MenuHold = new MenuHold(HoldMenu);
         RemoteActions = new RemoteActions(this, _remotes);
         OtherRemotes = new OtherRemotes(this, _remotes);
         Voice = new VoiceSearch(this, _remotes, RemoteActions, Speech);
@@ -252,7 +255,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Settings.RemoteLast || Program.FromRemote) InHand.Take(Hand.Remote, holds: Settings.RemoteHolds || Program.FromRemote);
         InHand.Changed += () => { if (InHand.With is Hand.Remote or Hand.Keyboard) (Settings.RemoteLast, Settings.RemoteHolds) = (InHand.With == Hand.Remote, InHand.Holds); }; // Saved when VibeCast ends.
         _padHints = new PadHints(this);
-        _cec = new Cec(key => { if (!_closing && !Aside) { InHand.Take(Hand.Remote); Dispatch(key); } });
+        _cec = new Cec(key => { if (!_closing && !Aside) { InHand.Take(Hand.Remote); Dispatch(key); } }, MenuHold);
         _web.FocusTaken += TakeKeys;
         _web.OthersPlay = () => Together.Corner.Protected;
         _web.KeyboardWanted += (label, kind) => { if (_escape.IsOpen || _home.Covering) return; Keyboard.Focus(this); _keyboard.Open(label, kind, Settings.Unprotect(Settings.ProtectedEmail)); };
@@ -692,7 +695,7 @@ public sealed partial class MainWindow : Window, IShell
         }
         yield return new("Plex settings", () => { }) { Icon = MenuIcons.Settings, Help = "Autoplay, skip length and more. Playback stays open.", Sub = () => OptionsPage.Build(this).Where(o => o.Group == OptionsPage.PlayingBack).Select(OptionsPage.InMenu) };
         yield return ModeItem;
-        yield return new("Stop", () => _ = _playback.Stop(), Then.Leave) { Icon = MenuIcons.Stop, Help = "Plex saves your position." };
+        if (!Together.Kept) yield return new("Stop", _playback.GoOut, Then.Leave) { Icon = MenuIcons.Stop, Help = "Plex saves your position." };
         if (!playing) yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
 
         static MenuItem Tracks(string name, string icon, Func<List<Playback.TrackChoice>> all, string help) => new(name, () => { })
@@ -1954,6 +1957,7 @@ public sealed partial class MainWindow : Window, IShell
     /// </summary>
     internal async Task LeaveToPage(PlexItem item)
     {
+        if (Together.Keeps()) return;
         if (!_playback.Active || _closing) return;
         var page = Page;
         if (page is not TitleScreen { } open || !open.IsAbout(item))
@@ -2885,6 +2889,26 @@ public sealed partial class MainWindow : Window, IShell
         }, Dispatcher);
     }
 
+    /// <summary>What a press of the Menu button and holding it have in common.</summary>
+    internal MenuHold MenuHold { get; }
+
+    /// <summary>
+    /// The Menu button is held: the party's popup comes up over whatever is on, and a menu makes way for it. False where it has no place.
+    /// </summary>
+    private bool HoldMenu()
+    {
+        if (_closing || Aside || RemoteActions.Trying || OverGame.Open || OverGame.HasScreen || OverGame.Moving || _escape is { IsOpen: true, Asks: true } || _keyboard.IsOpen
+            || Trying.IsOpen || Carded || _home.Covering || _opening.Arriving || _playback.Ending || Voice.IsOpen) return false;
+        _lastInput = Environment.TickCount64;
+        Pointer.Hide();
+        Preview.Stop();
+        _home.PutDown();
+        Together.Aim.Stop();
+        if (_escape.IsOpen) _escape.Close();
+        Together.Summon();
+        return true;
+    }
+
     private long _stickAt;
     private PadButton _stick;
     /// <summary>
@@ -2959,6 +2983,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (!_fromPad && InHand.With == Hand.Controller) InHand.Take(Settings.RemoteLast ? Hand.Remote : Hand.Keyboard); // From somewhere that doesn't say what it is.
         _lastInput = Environment.TickCount64;
+        MenuHold.Up(); // Pressed just before this one.
         if (_closing || OverGame.Moving) return;
         Uncard();
         _keyLog.Took(Taker);
@@ -3084,6 +3109,13 @@ public sealed partial class MainWindow : Window, IShell
     internal string Keys => $"bar={_barFocused} pages={_stack.Count} writing={Writing} " + (_atHome ? _home.Where : KeyPage is BoardScreen b ? b.Where : "");
 #endif
 
+    /// <summary>A key for a menu, which means something else when it is held.</summary>
+    private void HoldKey(Key key, Nav press)
+    {
+        if (_web.Active) Keyboard.Focus(this); // The browser would open a menu of its own when the key is let go.
+        MenuHold.Down(() => Dispatch(press), KeyInterop.VirtualKeyFromKey(key));
+    }
+
     /// <summary>Whether somebody is writing on a real keyboard, so that Space is a space and not OK.</summary>
     private bool Writing => _escape.IsOpen ? _escape.Writing : (Together.Talk.IsOpen ? Together.Talk.Writing : _keyboard.IsOpen ? _keyboard.Real : (KeyPage ?? (_atHome ? _home.Sheet : null)) is { Writing: true });
 
@@ -3095,7 +3127,7 @@ public sealed partial class MainWindow : Window, IShell
     private bool Shortcut(Key key, bool repeat)
     {
         var mods = Keyboard.Modifiers;
-        if (key == Key.F10 && mods == ModifierKeys.None) { if (!repeat) Dispatch(Nav.Escape); return true; }
+        if (key == Key.F10 && mods == ModifierKeys.None) { if (!repeat) HoldKey(key, Nav.Escape); return true; }
         if (mods == ModifierKeys.Alt && key == Key.Left) { if (!repeat) Dispatch(Nav.Back); return true; }
         if (mods == ModifierKeys.Alt && key == Key.Home) { if (!repeat) HomeButton(); return true; }
         if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing)
@@ -3238,7 +3270,8 @@ public sealed partial class MainWindow : Window, IShell
         if (nav is { } n)
         {
             e.Handled = true;
-            if (!e.IsRepeat || n is not (Nav.Select or Nav.Back or Nav.Menu)) Dispatch(n);
+            if (n == Nav.Menu) { if (!e.IsRepeat) HoldKey(e.Key, n); }
+            else if (!e.IsRepeat || n is not (Nav.Select or Nav.Back)) Dispatch(n);
         }
         else if (e.Key == Key.F11 || (e.Key == Key.System && e.SystemKey == Key.Enter) || (e.Key == Key.F && _playback.Active))
         {

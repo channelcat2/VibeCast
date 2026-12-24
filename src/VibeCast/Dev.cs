@@ -170,9 +170,13 @@ internal static class Dev
                         }
                         else Out(Hears(w));
                         break;
-                    case "hit": // hit:27 is the key Right, given to whatever window hears the keyboard, as Windows does.
-                        PostMessageW(GetFocus(), 0x100, Convert.ToInt32(arg, 16), 1 | (1 << 24));
-                        PostMessageW(GetFocus(), 0x101, Convert.ToInt32(arg, 16), unchecked((nint)0xC1000001));
+                    case "hit": // hit:27 is the key Right, given to whatever window hears the keyboard, as Windows does. hit:5D,800 holds it for so long.
+                        var (hitKey, hitFor) = (Convert.ToInt32(arg.Split(',')[0], 16), arg.Contains(',') ? int.Parse(arg.Split(',')[1]) : 0);
+                        MenuHold.Pretend = hitFor > 0 ? hitKey : 0;
+                        PostMessageW(GetFocus(), 0x100, hitKey, 1 | (1 << 24));
+                        await Task.Delay(hitFor);
+                        MenuHold.Pretend = 0;
+                        PostMessageW(GetFocus(), 0x101, hitKey, unchecked((nint)0xC1000001));
                         await Task.Delay(150);
                         break;
                     case "write": // write:du goes in as the text that a real keyboard gives. "_" is a space.
@@ -317,7 +321,7 @@ internal static class Dev
                         GetLastInputInfo(ref idle);
                         var seconds = ((uint)Environment.TickCount - idle.Time) / 1000;
                         if (!FirstDesktop.InUse(new WindowInteropHelper(w).Handle)) { Out($"key {arg} skipped, on another desktop"); break; }
-                        if (!w.IsActive && seconds > 180) { FirstDesktop.MayActivate = true; w.Activate(); await Task.Delay(300); FirstDesktop.MayActivate = false; }
+                        if (!w.IsActive && seconds > 180 && Environment.GetEnvironmentVariable("VIBECAST_DESKTOP") == "current") { FirstDesktop.MayActivate = true; w.Activate(); await Task.Delay(300); FirstDesktop.MayActivate = false; }
                         if (GetForegroundWindow() != new WindowInteropHelper(w).Handle) { Out($"key {arg} skipped, PC idle for {seconds} s"); break; }
                         var vk = Convert.ToByte(arg, 16);
                         keybd_event(vk, 0, 1, 0);
@@ -711,6 +715,8 @@ internal static class Dev
             .First(o => GetWindowRect(o, out var r) && p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B);
         if (w.Together.Aim.Touch is not 0 and var aims) h = aims; // It has the mouse, whatever is on.
         else if (w.Together.Touch.Has(p.X, p.Y) && w.Playback.Overlays.Append(w).Any(o => new WindowInteropHelper(o).Handle == h)) h = w.Together.Touch.Handle; // The film has nothing over them.
+        // What lies over the page and the film, unless another window of these lies over it.
+        else if (w.Together.Panel.Around is not 0 and var around) h = FirstDesktop.Unseen && WindowFromPoint(p) is var real && Ours(real) ? real : Above(h, around) ? h : around; // Windows itself says it, unless another copy lies over this one.
         // Skips disabled and transparent children, as Windows does when it routes real clicks.
         for (var c = p; ; c = p)
         {
@@ -728,10 +734,24 @@ internal static class Dev
         foreach (var m in a[0] switch { "move" or "still" or "drag" => new[] { 0x200u }, "down" => [0x201], "up" => [0x202], "right" => [0x204, 0x205], "double" => [0x201, 0x202, 0x203, 0x202], _ => [0x201, 0x202] })
             PostMessageW(h, m, m switch { 0x201 or 0x203 => 1, 0x204 => 2, _ => a[0] == "drag" ? 1 : 0 }, at);
     }
+    private static bool Ours(nint h)
+    {
+        GetWindowThreadProcessId(h, out var process);
+        if (process == Environment.ProcessId) return true;
+        Out($"another program's window is over it, {process}");
+        return false;
+    }
+    /// <summary>The first window lies over the second.</summary>
+    private static bool Above(nint one, nint other)
+    {
+        for (var h = GetWindow(other, 3); h != 0; h = GetWindow(h, 3)) if (h == one) return true;
+        return false;
+    }
     private delegate bool EachWindow(nint h, nint l);
     [DllImport("user32")] private static extern bool EnumChildWindows(nint h, EachWindow each, nint l);
     [DllImport("user32")] private static extern bool IsWindowVisible(nint h);
     private struct Pixel { public int X, Y; }
+    [DllImport("user32")] private static extern bool ClientToScreen(nint h, ref Pixel p);
     private static Pixel? _was;
     [DllImport("user32")] private static extern nint GetAncestor(nint h, uint what); // 3 is the owner of all.
     private struct CursorInfo { public int Size, Flags; public nint Cursor; public Pixel At; }
@@ -739,6 +759,7 @@ internal static class Dev
     [DllImport("user32")] private static extern bool GetCursorPos(out Pixel p);
     [DllImport("user32")] private static extern bool SetCursorPos(int x, int y);
     [DllImport("user32")] private static extern nint WindowFromPoint(Pixel p);
+    [DllImport("user32")] private static extern uint GetWindowThreadProcessId(nint h, out int process);
     private struct Box { public int L, T, R, B; }
     [DllImport("user32")] private static extern bool GetWindowRect(nint h, out Box r);
     [DllImport("user32")] private static extern bool ScreenToClient(nint h, ref Pixel p);
@@ -857,6 +878,32 @@ internal static class Dev
             r.Render(win);
             return r;
         }
+        if (!FirstDesktop.Unseen) return Print(win, cx, cy);
+        // Windows does not draw there what is WPF's own. So WPF draws that, and films, web pages and games come from Windows. Effects of the graphics card are missing.
+        var both = new DrawingVisual();
+        using (var dc = both.RenderOpen())
+        {
+            dc.DrawRectangle(new VisualBrush(win) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, win.ActualWidth, win.ActualHeight) }, null, new Rect(0, 0, win.ActualWidth, win.ActualHeight));
+            var handle = new WindowInteropHelper(win).Handle;
+            var corner = new Pixel();
+            ClientToScreen(handle, ref corner);
+            BitmapSource? all = null;
+            var parts = new List<Int32Rect>(); // The uppermost first.
+            for (var child = GetWindow(handle, 5); child != 0; child = GetWindow(child, 2))
+                if (IsWindowVisible(child) && GetWindowRect(child, out var at))
+                {
+                    var (l, t, right, b) = (Math.Max(0, at.L - corner.X), Math.Max(0, at.T - corner.Y), Math.Min(cx, at.R - corner.X), Math.Min(cy, at.B - corner.Y));
+                    if (right - l > 1 && b - t > 1) parts.Add(new(l, t, right - l, b - t));
+                }
+            foreach (var part in Enumerable.Reverse(parts)) dc.DrawImage(new CroppedBitmap(all ??= Print(win, cx, cy), part), new Rect(part.X / dpi, part.Y / dpi, part.Width / dpi, part.Height / dpi));
+        }
+        var made = new RenderTargetBitmap(cx, cy, 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
+        made.Render(both);
+        return made;
+    }
+
+    private static BitmapSource Print(Window win, int cx, int cy)
+    {
         var screen = GetDC(0);
         var dc = CreateCompatibleDC(screen);
         var bmp = CreateCompatibleBitmap(screen, cx, cy);

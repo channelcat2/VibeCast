@@ -191,7 +191,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
         at: (show ? now : a.bookmark ? a : b)?.bookmark?.position, long: show ? now?.runtimeSec || now?.displayRuntimeSec : long, now: show && now?.number ? which(now.parentSeason?.number, now.number, now.title) : '',
         ...show ? going ? progress(now?.bookmark, now?.runtimeSec || now?.displayRuntimeSec) : {} : progress(a.bookmark || b.bookmark, long), current: show && now ? { ...b.currentEpisode, ...a.currentEpisode, parentSeason: { ...b.currentEpisode?.parentSeason, ...a.currentEpisode?.parentSeason } } : null,
         // What was begun goes on at once. Other series show their episodes first.
-        ...(show && !going ? { enter: 'series', arg: { id, title, words: text, wide, begun: !!now?.bookmark?.position } } : { url: '/watch/' + id }),
+        ...(show && !going ? { enter: 'series', arg: { id, title, words: text, wide, begun: !!now?.bookmark?.position, now: now?.videoId } } : { url: '/watch/' + (show && now?.videoId || id) }), // The episode and not the series, so that a party has the same one everywhere.
       };
     }).filter(Boolean);
   }
@@ -395,7 +395,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     const v = id && (await films([{ id }]))[0];
     if (!v) return { items: [] };
     return { title: v.title, about: v.about, words: v.words, image: v.wide, items: [
-      { id: 'play', icon: 'play', title: 'Play', image: v.image, wide: v.wide, url: '/watch/' + id }, ...v.enter ? [{ id: 'more', icon: 'episodes', title: 'Episodes', enter: v.enter, arg: v.arg }] : [],
+      { id: 'play', icon: 'play', title: 'Play', image: v.image, wide: v.wide, url: '/watch/' + (v.current?.videoId || id) }, ...v.enter ? [{ id: 'more', icon: 'episodes', title: 'Episodes', enter: v.enter, arg: v.arg }] : [],
     ] };
   }
 
@@ -445,7 +445,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       }
       const seasons = screen === 'series' && seasonsOf(arg.id);
       if (seasons) { seasons.catch(() => {}); startAt(() => nextOf(arg.id, seasons)); }
-      if (screen === 'series' || screen === 'film') add('Watch', () => ({ items: [{ id: 'go', title: arg.begun ? 'Continue' : 'Play', about: arg.begun ? 'Resume where you left off' : 'Play from the beginning', image: arg.wide, wide: arg.wide, url: '/watch/' + arg.id }] }));
+      if (screen === 'series' || screen === 'film') add('Watch', () => ({ items: [{ id: 'go', title: arg.begun ? 'Continue' : 'Play', about: arg.begun ? 'Resume where you left off' : 'Play from the beginning', image: arg.wide, wide: arg.wide, url: '/watch/' + (arg.now || arg.id) }] }));
       if (screen === 'film') add('More like this', async () => {
         const d = await publicPage(arg.id), ids = [...d.querySelectorAll('[data-uia="more-like-this"] [data-uia^="titleId-"]')].map(e => ({ id: +e.dataset.uia.slice(8) })).filter(v => v.id);
         return { items: ids.length ? await films(ids) : [] };

@@ -97,10 +97,11 @@ public sealed partial class Together
     private void OnChanged()
     {
         var (old, now) = (_before, There ? _link.State : null);
-        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; _window.Web.Fixed = false; Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
+        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
         TakeHeres(now.Party);
-        if (now.Party is null) _unread.Remove("");
+        _latest.Enter(now.Party?.Id);
+        CountUnread();
         var back = Missing(old, now);
         foreach (var call in now.Calls ?? [])
             if (old?.Calls?.Contains(call) != true)
@@ -168,7 +169,7 @@ public sealed partial class Together
         Talk.Refresh();
         Corner.Refresh();
         _window.Web.InParty = now.Party is not null;
-        _window.Web.Fixed = Fixed;
+        (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);
         _window.Escape.Refresh(); // Such as the place of something in the queue.
         Changed?.Invoke();
     }
@@ -356,10 +357,10 @@ public sealed partial class Together
         if (m.To is null && CanReact)
         {
             ShowFaces(m.From);
-            if (Faces.Say(m.From, Name(m.From), m.Text) || _across.Say(m.From, Name(m.From), m.Text)) { if (m.From != Me && !Quick.IsOpen) { _unread[""] = _unread.GetValueOrDefault("") + 1; Changed?.Invoke(); } return; }
+            if (Faces.Say(m.From, Name(m.From), m.Text) || _across.Say(m.From, Name(m.From), m.Text)) { if (m.From != Me && !Quick.IsOpen) { Missed(m, null); Changed?.Invoke(); } return; }
         }
         if (m.From == Me) return;
-        _unread[with ?? ""] = _unread.GetValueOrDefault(with ?? "") + 1;
+        Missed(m, with);
         Changed?.Invoke();
         Tell(m.From, m.To is null ? $"{Name(m.From)} to the party" : Name(m.From), m.Text, new("Reply", () => Write(with)));
     }
@@ -393,10 +394,12 @@ public sealed partial class Together
         Talk.Close();
         _note.Close();
         ShowFaces();
-        var read = _unread.Remove("");
+        var unread = Unread;
+        _latest.Read(Recent); // What is too old for it stays unread, to be found under Messages.
+        CountUnread();
         System.Windows.Input.Keyboard.Focus(_window);
         Remember();
-        if (read) Changed?.Invoke();
+        if (Unread != unread) Changed?.Invoke();
     }
 
     /// <summary>The middle of one's own face, on a page of 1920 by 1080, wherever that is shown.</summary>
@@ -438,32 +441,39 @@ public sealed partial class Together
 
     // ---- What was written last ----
 
-    private readonly List<Message> _recent = [];
-    private string? _recentOf;
-    internal IReadOnlyList<Message> Recent => _recentOf == Party?.Id ? _recent : [];
+    private readonly LatestMessages _latest = new();
+    private string? _askedOf;
+    internal IReadOnlyList<Message> Recent => _latest.Shown(Environment.TickCount64);
+
+    private void CountUnread() { if (_latest.Unread > 0) _unread[""] = _latest.Unread; else _unread.Remove(""); }
+    private void Missed(Message m, string? with)
+    {
+        if (with is not null) { _unread[with] = _unread.GetValueOrDefault(with) + 1; return; }
+        _latest.Missed(m);
+        CountUnread();
+    }
 
     private void Keep(Message m)
     {
-        if (_recentOf != Party?.Id) { _recent.Clear(); _recentOf = Party?.Id; }
-        if (_recent.All(o => o.Id != m.Id)) _recent.Add(m);
-        if (_recent.Count > 20) _recent.RemoveAt(0);
+        _latest.Enter(Party?.Id);
+        _latest.Take(m, Environment.TickCount64);
         Quick.Last();
     }
 
     /// <summary>What was written before this VibeCast was there to hear it.</summary>
     private async void Remember()
     {
-        if (_recentOf == Party?.Id || _link.Client is not { } c) return;
-        var id = _recentOf = Party?.Id;
-        _recent.Clear();
+        if (_askedOf == Party?.Id || _link.Client is not { } c) return;
+        var id = _askedOf = Party?.Id;
         try
         {
             var all = await c.Messages(null);
             if (id != Party?.Id) return;
-            _recent.InsertRange(0, all.Where(m => _recent.All(o => o.Id != m.Id)).TakeLast(20));
+            var now = Environment.TickCount64;
+            _latest.Load(all, _clock.Known ? _clock.At(now) : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), now);
             Quick.Last();
         }
-        catch (Exception e) when (ServerLink.IsNetwork(e) || e is ServerRefused) { _recentOf = null; }
+        catch (Exception e) when (ServerLink.IsNetwork(e) || e is ServerRefused) { _askedOf = null; }
     }
 
     // ---- The mouse ----
@@ -578,6 +588,12 @@ public sealed partial class Together
             _here = here;
             if (AsksLate(here)) return;
             var clock = _clock.At(Environment.TickCount64);
+            if (Draws)
+            {
+                _window.PartyLog("locked to the host, so the film comes back");
+                _noCorner = false;
+                _watch.Return();
+            }
             var step = _watch.Step(party, Me, here, clock);
             if (step.Do == PartyMove.Put)
             {
@@ -829,7 +845,7 @@ public sealed partial class Together
         _film = null;
         if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.Holds }, play.Time.Length, play.Over);
         if (_window.Playback.Ending || _window.Web.App is null) return default;
-        _window.Web.Fixed = Fixed;
+        (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);
         _film = await _window.Web.FilmNow(false, MayShrink ? Corner.Spot : System.Windows.Rect.Empty, With && !Host);
         if (_film is not { } f) return default;
         return new(f.App, f.Key, f.Player with { Ready = !f.Fixed, Busy = f.Player.Busy || _window.Voice.Holds }, f.Length, f.Ended);
@@ -920,6 +936,17 @@ public sealed partial class Together
         if (_note.Waits is { } act && act.Label is not ("Join" or "Party" or "Queue")) yield return new(act.Label, () => _note.Use(), Then.Leave) { Icon = MenuIcons.Bell, Value = () => TitleMenus.Short(_note.Title), Help = _note.Title };
         foreach (var call in Calls)
             yield return new(JoinLabel(call), () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
+    }
+
+    /// <summary>The popup for somebody who asks for it anywhere, or why there is none.</summary>
+    internal void Summon()
+    {
+        if (There) { if (!PageShown) OpenPanel(); }
+        else if (PageShown) { }
+        else if (_link.Joined && _window.Shows) _window.OpenParty(); // That page says what is missing.
+        else if (!_link.Joined) Tell(null, "Parties need a VibeCast server", "Connect to one under Settings > VibeCast > Server.");
+        else if (_link.Online) Tell(null, "Choose a profile first", "Open Party on the home page.");
+        else Tell(null, "Parties aren't available right now", "The VibeCast server isn't responding.");
     }
 
     /// <summary>The popup, or the page where there is no place for it.</summary>
@@ -1234,7 +1261,7 @@ public sealed partial class Together
     }
 
     /// <summary>Brings up what was written, with keys to write on.</summary>
-    internal void Write(string? with) { Panel.Close(); _unread.Remove(with ?? ""); Changed?.Invoke(); _note.Close(); Talk.Open(with); }
+    internal void Write(string? with) { Panel.Close(); if (with is null) _latest.ReadAll(); _unread.Remove(with ?? ""); Changed?.Invoke(); _note.Close(); Talk.Open(with); }
 
     /// <summary>The line for a title in the menu of a streaming app, in a party and unless it is in the queue.</summary>
     internal IEnumerable<MenuItem> ToQueue(WebHost.Film? film) => MayAdd && Of(film) is { } item && Queued(item) is null ? [Queue(item)] : [];

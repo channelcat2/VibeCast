@@ -21,6 +21,9 @@ public sealed class HeldKey
 
     public void Release(int code) { if (code == _code) _code = -1; }
 
+    /// <summary>The TV sent it again while it was down.</summary>
+    public bool Repeats => _code >= 0 && _count >= 2;
+
     /// <summary>True once the TV has repeated the button often enough that it cannot be a double press.</summary>
     public bool IsHeld(long now) => _code >= 0 && _count >= 3 && now - _last < Gap;
 }

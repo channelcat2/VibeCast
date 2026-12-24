@@ -18,7 +18,11 @@ public sealed class Cec
     /// <summary>Values of <see cref="Settings.CecInput"/>. 1 and up is the TV's HDMI input that shows this PC.</summary>
     public const int Off = -1, Automatic = 0;
 
+    /// <summary>Longer than for other remotes: libCEC says after half a second that a button was let go when the TV doesn't.</summary>
+    private const int MenuMs = 700;
+
     private readonly Action<Nav> _press;
+    private readonly MenuHold _menu;
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _repeat;
     private readonly HeldKey _held = new();
@@ -32,9 +36,9 @@ public sealed class Cec
 
     public string Status => _status;
 
-    public Cec(Action<Nav> press)
+    public Cec(Action<Nav> press, MenuHold menu)
     {
-        _press = press;
+        (_press, _menu) = (press, menu);
         // TVs repeat a held button only two to four times a second, which is slow for moving through a library.
         _repeat = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(90) };
         _repeat.Tick += (_, _) => { if (_held.IsHeld(Environment.TickCount64)) _press(_last); else _repeat.Stop(); };
@@ -160,11 +164,22 @@ public sealed class Cec
     /// <summary>A button went down, or up. Called on libCEC's own thread.</summary>
     internal void OnKey(int code, bool released) => _ui.BeginInvoke(DispatcherPriority.Input, () =>
     {
-        if (released) { _held.Release(code); return; }
+        if (released)
+        {
+            _held.Release(code);
+            if (Map(code) is Nav.Menu or Nav.Escape) _menu.Up();
+            return;
+        }
         if (Map(code) is not { } nav) return;
         _repeat.Stop();
         var first = _held.Press(code, Environment.TickCount64);
         _last = nav;
+        if (nav is Nav.Menu or Nav.Escape)
+        {
+            // A TV that sent it only once may just not have said that it was let go.
+            if (first) _menu.Down(() => Press(nav), sure: () => _held.Repeats, ms: MenuMs);
+            return;
+        }
         var moves = nav is Nav.Up or Nav.Down or Nav.Left or Nav.Right;
         if (first || moves || nav is Nav.PageUp or Nav.PageDown or Nav.Forward or Nav.Rewind) Press(nav);
         if (moves && _held.IsHeld(Environment.TickCount64)) _repeat.Start();

@@ -1,3 +1,4 @@
+# A Debug build does this by itself now, see src/VibeCast/TestCopy.cs. This is for limits on time, and for worktrees from before that.
 # Starts the Debug build on a Windows desktop that is never shown and waits for it. That desktop has a keyboard focus of its own,
 # so the script steps "focus" and "hit" can check where keys go without taking anybody's keyboard. The VIBECAST_ variables apply.
 #   $env:VIBECAST_WINDOW = '1280x720'; $env:VIBECAST_DATA = "$scratch\data"; $env:VIBECAST_SCRIPT = 'wait:3000;focus:window;hit:27;where;quit'

@@ -4,6 +4,16 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 
+## 0.1.167
+- Parties: Lock to host now holds during a video too. Back doesn't leave it, and whoever was somewhere else is brought to it
+- Fixed: in a party on Netflix, a series could show Return to party again and again, and nobody was kept in sync
+- Parties: a slow connection no longer leaves someone several seconds behind
+- Parties: hold the Menu button of the remote to open Party anywhere, also in a game. On a Chromecast remote, hold Input
+- Parties: a click outside the party panel closes it, and presses nothing underneath
+
+## 0.1.166
+- Parties: messages older than three minutes no longer show above the reactions. They are under Messages in the party panel
+
 ## 0.1.165
 - Parties: 40 more emojis, and your character acts them out. Press Right past the last one to see more
 - Parties: Fire makes your character shoot a toy gun wildly into the air. Watch out for what falls down

@@ -193,6 +193,55 @@ public sealed class PartySyncTests
         Assert.InRange(Off(party, guest.Item1), 0, 700);
     }
 
+    /// <summary>On a slow line each place takes many seconds to load. It used to stay behind by six of nine seconds, and loaded again and again.</summary>
+    [Theory]
+    [InlineData(4000)]
+    [InlineData(9000)]
+    public void One_that_loads_slowly_is_in_step_all_the_same(long loads)
+    {
+        var (guest, sync) = (new Player(200), new PartySync());
+        var party = new PartyPlay(Film, false, 600_000, _clock);
+        var (until, seeks, paused) = (0L, 0, 0);
+        void Go(long ms)
+        {
+            for (var t = 0L; t < ms; t += 250)
+            {
+                _clock += 250;
+                if (_clock >= until) guest.Busy = false;
+                guest.Run(250);
+                var before = guest.At;
+                var s = sync.Step(party, guest.Now, _clock, false);
+                guest.Do(s);
+                if (guest.Paused) paused++;
+                if (s.Do != SyncDo.Nothing && Math.Abs(s.At - before) > 250) { (guest.Busy, until) = (true, _clock + loads); seeks++; }
+            }
+        }
+        Go(40_000);
+        Assert.InRange(Off(party, guest), 0, 700);
+        Assert.False(guest.Paused);
+        Assert.InRange(seeks, 1, 3);
+        // From then on it is left alone.
+        (seeks, paused) = (0, 0);
+        Go(300_000);
+        Assert.Equal((0, 0), (seeks, paused));
+
+        // The host skips to a place that is there at once this time, so it is ahead, and waits instead of loading again.
+        loads = 1000;
+        party = party with { At = 60_000, Since = _clock };
+        Go(40_000);
+        Assert.InRange(Off(party, guest), 0, 700);
+        Assert.False(guest.Paused);
+        // The host pauses, and goes on.
+        party = party with { At = party.Where(_clock), Paused = true, Since = _clock };
+        Go(10_000);
+        Assert.True(guest.Paused);
+        Assert.InRange(Off(party, guest), 0, 300);
+        party = party with { Paused = false, Since = _clock };
+        Go(40_000);
+        Assert.False(guest.Paused);
+        Assert.InRange(Off(party, guest), 0, 700);
+    }
+
     [Fact]
     public void The_clock_comes_from_the_fastest_answer()
     {

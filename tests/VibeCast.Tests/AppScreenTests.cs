@@ -747,6 +747,59 @@ public class NetflixOwnControlsTests(HeadlessEdge edge) : NetflixScreenTestsShar
         await page.Until(d => !d.GetProperty("open").GetBoolean(), "Netflix's question for the PIN");
     }
 
+    /// <summary>A series that was begun goes on with its episode. Netflix would find that by itself, but a party has to know which one it is.</summary>
+    [Fact]
+    public async Task ASeriesGoesOnAsTheEpisodeItIsAt()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/browse", end.Token, Player + """
+            const real = window.fetch;
+            window.fetch = async (what, o) => {
+                const r = await real(what, o);
+                if (!/MiniModal/.test(typeof o?.body === 'string' && JSON.parse(o.body).operationName)) return r;
+                const a = await r.json();
+                for (const v of a.data.unifiedEntities || []) if (v.videoId === 50) v.currentEpisode = { videoId: 522, number: 2, title: 'Third', runtimeSec: 2600, bookmark: { position: 1200 }, parentSeason: { videoId: 52 } };
+                return new Response(JSON.stringify(a));
+            };
+            let site;
+            Object.defineProperty(window, 'netflix', { get: () => site, set(v) {
+                site = v;
+                const line = v.reactContext.models.graphql.data['Page:1']['sections({"first":8})'].edges[1].node.entities;
+                line.edges = line.edges.filter(e => e.node.unifiedEntity.videoId === 50);
+                line.edges[0].node.__typename = 'PinotContinueWatchingEntityTreatment';
+            } });
+            """);
+        await page.Until(d => IsOpen(d, "home") && Filled(d) >= 2, "the screen");
+        await page.Press("ArrowDown", 40);
+        await page.Until(d => IsOpen(d, "home") && d.GetProperty("title").GetString() == "Sample Series", "the series");
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/522'");
+        Assert.Contains("https://www.netflix.com/watch/522", await page.Evaluate("localStorage.told"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>While the host has locked the party, Back stays with the film, and says so. After that it leaves as always.</summary>
+    [Fact]
+    public async Task BackStaysWithTheFilmOfALockedParty()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/watch/1", end.Token, Player);
+        await page.Wait("document.querySelector('.watch-video video')?.currentTime > 0 && !__vibecastTv.covering && __vibecast.watching()");
+        const string said = "(localStorage.told.match(/\"kept\"/g) || []).length";
+        await page.Evaluate("window.polls = setInterval(() => __vibecast.kept(true), 200), __vibecast.kept(true), 0");
+        for (var i = 1; i <= 2; i++)
+        {
+            await page.Evaluate("__vibecast.back()");
+            await page.Wait($"{said} === {i}");
+        }
+        Assert.Equal("\"/watch/1 false\"", await page.Evaluate("location.pathname + ' ' + (localStorage.told.includes('\"back\"') || document.querySelector('.watch-video video').paused)"));
+        await page.Evaluate("clearInterval(polls), __vibecast.kept(false), 0");
+        await page.Evaluate("__vibecast.back()");
+        await page.Wait("location.pathname !== '/watch/1' || localStorage.told.includes('\"back\"')");
+        Assert.Equal("2", await page.Evaluate(said));
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>When Netflix changes its player, so that VibeCast can't control it, its own controls are there, and get the keys.</summary>
     [Fact]
     public async Task NetflixControlsComeBackWhenTheyAreNeeded()
