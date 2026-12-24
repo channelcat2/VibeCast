@@ -611,6 +611,8 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public Func<IEnumerable<MenuItem>>? Lines { get; private set; }
     public void AddMenu(Func<IEnumerable<MenuItem>> items) => Lines = items;
     public bool Playing => window.Playback.Active || window.Web.App is not null || window.InGame;
+    public bool Quiet => window.QuietFor(Apps);
+    public TimeSpan Idle => window.Idle;
     public void Write(string title, string help, string start, int most, Func<string, Task<string?>> done)
     {
         var status = Ui.Label(help, 24, Ui.Dim, maxWidth: 1100);
