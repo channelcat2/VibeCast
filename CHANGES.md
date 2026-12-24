@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.167
 - Parties: Lock to host now holds during a video too. Back doesn't leave it, and whoever was somewhere else is brought to it
 - Fixed: in a party on Netflix, a series could show Return to party again and again, and nobody was kept in sync
 - Parties: a slow connection no longer leaves someone several seconds behind
