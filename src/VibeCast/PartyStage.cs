@@ -17,8 +17,6 @@ internal sealed unsafe class PartyStage : IDisposable
     public const double Wide = 700, High = 270;
     // One low row in the corner: lower than the black below a wide film, and beside the subtitles.
     private const double Each = 100, Tall = 118, Step = 82, Aside = 14, Below = 12;
-    /// <summary>So much larger is whoever acts something out, or from the sofa nobody saw what they drink.</summary>
-    private const double Larger = 1.75;
     /// <summary>So high are the buttons of a film.</summary>
     public const double Room = 330;
     /// <summary>So much space is left around the buttons, and so much darker and thinner the characters are behind them.</summary>
@@ -76,8 +74,8 @@ internal sealed unsafe class PartyStage : IDisposable
         public double Sunk;
         /// <summary>From 0 to 1, how far it is turned to whoever sits in front of the screen.</summary>
         public double Faces;
-        /// <summary>From 0 to 1, how far it has come forward to act something out.</summary>
-        public double Near;
+        /// <summary>It does something with its hands, so nobody beside it may be in front of that.</summary>
+        public bool Busy => Is.Poking || Is.Thing is not null;
     }
 
     private readonly object _lock = new();
@@ -331,11 +329,10 @@ internal sealed unsafe class PartyStage : IDisposable
                     any = _actors.Count > 0;
                     shots.Clear();
                     front.Clear();
-                    front.AddRange(_actors.OrderByDescending(a => a.Visit is not null).ThenByDescending(a => a.Near));
+                    front.AddRange(_actors.OrderByDescending(a => a.Visit is not null).ThenByDescending(a => a.Busy));
                     foreach (var a in front)
                     {
-                        var by = 1 + (Larger - 1) * a.Near;
-                        shots.Add(new(a.Is, (int)Math.Round(Math.Max(Math.Min(a.X, 6), a.X - Each * (by - 1) / 2) * _scale), (int)Math.Round((High + (Below - Tall + (1 - a.Up) * Tall) * by - Lift * _named * a.Up) * _scale), (int)(Each * by * _scale), (int)(Tall * by * _scale), AvatarFrame.Whole, Turn * (float)(1 - a.Faces), 0.45f) { Behind = a.Near < 0.01 ? 3 : Math.Min(shots.Count, 2) });
+                        shots.Add(new(a.Is, (int)Math.Round(a.X * _scale), (int)Math.Round((High + Below - a.Up * Tall - Lift * _named * a.Up) * _scale), (int)(Each * _scale), (int)(Tall * _scale), AvatarFrame.Whole, Turn * (float)(1 - a.Faces), 0.45f) { Behind = !a.Busy ? 3 : Math.Min(shots.Count, 2) });
                     }
                     for (var i = 0; i < front.Count; i++) if (front[i].Target is not null && AvatarPainter.Made(front[i].Is)) Follow(front[i], shots[i]);
                     tags.Clear();
@@ -412,8 +409,6 @@ internal sealed unsafe class PartyStage : IDisposable
             a.Sunk = sunk + (a.Sunk - sunk) * Math.Exp(-(sunk == 1 ? 1.1 : 6) * gone);
             var faces = a.Is.Waves || a.Is.Act == AvatarAct.Idle ? 1 : 0; // There is no film to look at.
             a.Faces = faces + (a.Faces - faces) * Math.Exp(-9 * gone);
-            var near = a.Is.Poking ? 0.4 : a.Is.Thing is not null ? 1 : 0;
-            a.Near = near + (a.Near - near) * Math.Exp(-7 * gone);
             for (var left = gone; left > 0; left -= 0.008)
             {
                 var dt = Math.Min(left, 0.008);

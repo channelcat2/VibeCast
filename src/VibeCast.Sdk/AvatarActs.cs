@@ -97,12 +97,15 @@ public sealed partial class Avatar
         Matrix4x4? alone = null; // Not in a hand.
         (yaw, pitch, gaze) = (yaw * 0.4f, 0, new(0.1f, 0));
 
+        // It sits there small, so what is small in a hand is a little too large.
+        var large = play.Emoji switch { EmojiAct.Mic => 1.45f, EmojiAct.Cash or EmojiAct.Cracker => 1.35f, EmojiAct.Can or EmojiAct.Coffee or EmojiAct.Popper => 1.25f, EmojiAct.Beer or EmojiAct.Rose or EmojiAct.Tomato => 1.12f, _ => 1 };
+
         // Up to the mouth from the side, and higher the emptier it is.
         void Drink(float full, float high, float from, float to, float empty)
         {
             var tip = 0.35f + 1.35f * Math.Clamp((s - from) / (to - from), 0, 1);
             var x = V(-MathF.Sin(tip), MathF.Cos(tip), -0.12f);
-            (up, at) = (x, m + V(0.09f, -0.02f, 0.10f) - x * high);
+            (up, at) = (x, m + V(0.09f, -0.02f, 0.10f) - x * high * large);
         }
 
         switch (play.Emoji)
@@ -408,7 +411,7 @@ public sealed partial class Avatar
 
         _thingAt = To(_thingAt, at, quick, dt);
         _thingUp = Vector3.Normalize(To(_thingUp, Vector3.Normalize(up), quick, dt) + V(0, 0.0001f, 0));
-        var place = Held(_thingAt, _thingUp, front);
+        var place = Matrix4x4.CreateScale(large) * Held(_thingAt, _thingUp, front);
         if (grip is { } g)
         {
             var hold = Vector3.Transform(g, place);

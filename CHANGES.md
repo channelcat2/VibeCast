@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: your character starts an emoji like the mic drop right away, without growing first
 
 ## 0.1.209
 - Parties: characters on the right side of the screen fire, throw and act out emojis to the left, into the picture
