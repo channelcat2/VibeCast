@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Voice: while a box to type in is open, what you say is typed into it instead of starting a search
+- Airplanes theme: a new look with real 3D clouds, mountains and sea, detailed aircraft, city lights and sunsets
 
 ## 0.1.158
 - Ultrawide screens: widescreen Plex films now fill the screen, even when the file has black bars above and below the picture

@@ -144,6 +144,7 @@ internal sealed class ThemeView : FrameworkElement
         var high = Math.Min(MostHigh, ActualHeight * dpi) * Sizes[worker.Step];
         var (h, w) = ((int)Math.Ceiling(high / 8) * 8, (int)Math.Ceiling(high * ActualWidth / ActualHeight / 8) * 8);
         var moment = Moment(gone * _speed);
+        moment.Holiday.Z = worker.Step >= 2 ? 1 : 0;
         var count = _theme.Things ? _outside.Fill(_things, _seconds, gone, _free) : 0;
         worker.Ask(_theme, _turn, moment, w, h, _things.AsSpan(0, count * ThemePainter.Each), count);
         // It has come to rest: this is the last one until somebody comes back.
@@ -283,7 +284,7 @@ internal sealed class ThemeView : FrameworkElement
                     var ask = _ask;
                     nint fresh = 0;
                     painter ??= new();
-                    if (ask.Theme != shown) { painter.Take(ask.Theme.Id, ask.Theme.Things); shown = ask.Theme; (Step, _slow) = (0, 0); }
+                    if (ask.Theme != shown) { painter.Take(ask.Theme.Id, ask.Theme.Things, ask.Theme.Steps); shown = ask.Theme; (Step, _slow) = (0, 0); }
                     if (ask.Turn != turn) (turn, _count, _began) = (ask.Turn, 0, Stopwatch.GetTimestamp());
                     if (painter.Size != (ask.Width, ask.Height))
                     {

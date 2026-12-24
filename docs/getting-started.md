@@ -34,7 +34,7 @@ Hold OK on an app or a title of a row. That is Menu or F1 on a keyboard, Y or â–
 | **Holiday town** | A small town that decorates | Nine holidays, and the seasons in between |
 | **Lighthouse** | Open sea, in 3D | Time of day and the moon |
 | **Weather** | Hills and mountains under the weather outside, in 3D | Weather, time of day, seasons and the moon |
-| **Airplanes** | The aircraft around you right now, in 3D | Flights, weather and time of day |
+| **Airplanes** | The aircraft around you right now, above clouds, mountains and sea in 3D | Flights, weather and time of day |
 | **Ringed planet** | A giant planet and its rings, in 3D | |
 
 ![Airplanes](pictures/flights.webp)
