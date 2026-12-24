@@ -148,8 +148,9 @@ public sealed partial class MainWindow : Window, IShell
 #if DEBUG
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
-        var ratings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
-        _web = new WebHost(_shelf) { Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = ratings.OfAsync };
+        RatingMarks.Shown = s => Settings.Shown(s);
+        TitleRatings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
+        _web = new WebHost(_shelf) { Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); });
         Atmos = new HdrSwitch(SpatialSound.Read, (o, on) => SpatialSound.Write(o, on, Settings), () => Settings.AtmosToRestore, o => { Settings.AtmosToRestore = o; Settings.Save(); }) { SettleMs = 200 };
@@ -2011,7 +2012,13 @@ public sealed partial class MainWindow : Window, IShell
         ;
 
     /// <summary>Ratings come out of Plex's catalog, which only answers those who are signed in.</summary>
-    private bool RatingsOn => Settings.Ratings && Token is not null;
+    private string? RatingsOn => Settings.Ratings && Token is not null ? RatingSource.Of(Settings.RatingSource) : null;
+    internal TitleRatings TitleRatings { get; }
+#if DEBUG
+    internal bool ShowsRatings => RatingsOn is not null || Settings.Ratings && MadeUp.On;
+#else
+    internal bool ShowsRatings => RatingsOn is not null;
+#endif
 
     private async void WhoIsIt(CancellationToken ct)
     {
@@ -2071,7 +2078,7 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen or DiscoverScreen or StoreScreen; // Its picture goes on beside the page.
+        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen or DiscoverScreen or StoreScreen or FoundScreen; // Its picture goes on beside the page.
         if (colour == _surrounded && whole == _whole) return;
         _whole = whole;
         _behind.Fill = _surrounded = colour;
@@ -2129,7 +2136,7 @@ public sealed partial class MainWindow : Window, IShell
         s.SetActive(true);
         s.OnShown();
         if (s is BoardScreen board) board.Arrive(false);
-        else Appear(s, 0.97);
+        else if (s is not FoundScreen) Appear(s, 0.97); // Its parts come in one by one.
     }
 
     /// <summary>

@@ -312,7 +312,7 @@
 
   // ---- What goes on out of sight ----
 
-  // On the pages of the services themselves, such as that of a series: arrows where the line in focus has more episodes, and where the page has more seasons.
+  // On the pages of the services themselves, such as that of a series: Left and Right go on past the edge of a line, and small arrows show where the page has more seasons.
   const upOf = e => e.parentElement || e.getRootNode()?.host || null;
   const holds = (box, e) => { for (; e; e = upOf(e)) if (e === box) return true; return false; };
   /** The line of like boxes that this is in, where it is cut off, and whether it goes on there. */
@@ -361,14 +361,8 @@
     return document.scrollingElement;
   }
 
-  let ways, arrows, over, under, inScope; // The arrows, the choice the pointer was over, what it is over now and how low, and the window of the site they lie on.
+  let ways, arrows, over, inScope; // The arrows, what the pointer is over, and the window of the site they lie on.
   function drawWays() {
-    if (under) {
-      // On the way from a line to the arrow beside it, it is still that line.
-      const line = !lineOf(under[0]) && over?.isConnected && lineOf(over);
-      if (!line || under[1] < line.top || under[1] > line.bottom) over = under[0];
-      under = null;
-    }
     const e = remote ? deepActive() : over?.isConnected ? over : deepActive();
     const show = document.body && !watchPage() && !signInPage() && !full() && !covered() && !window.__vibecastTv?.open && !window.__vibecastTv?.covering && !window.__vibecastTv?.small;
     if (!show) { if (ways?.matches(':popover-open')) { ways.hidePopover(); ways.style.display = 'none'; } return; }
@@ -377,14 +371,13 @@
       ways.setAttribute('popover', 'manual');
       ways.setAttribute('aria-hidden', 'true');
       ways.style.cssText = 'all:initial;position:fixed;inset:0;margin:0;padding:0;border:0;width:100vw;height:100vh;background:transparent;pointer-events:none;overflow:hidden';
-      const paths = { left: 'M15 5L8 12L15 19', right: 'M9 5L16 12L9 19', up: 'M5 15L12 8L19 15', down: 'M5 9L12 16L19 9' };
+      const paths = { up: 'M5 15L12 8L19 15', down: 'M5 9L12 16L19 9' };
       arrows = Object.fromEntries(Object.entries(paths).map(([way, d]) => {
         const a = document.createElement('div'), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         a.dataset.way = way;
-        a.style.cssText = 'all:initial;position:absolute;display:grid;place-items:center;box-sizing:border-box;border:1px solid rgba(255,255,255,.18);border-radius:16px;background:rgba(11,13,16,.85);box-shadow:0 4px 18px rgba(0,0,0,.5);cursor:pointer;opacity:0;transition:opacity .18s;'
-          + (way === 'left' || way === 'right' ? 'width:56px;height:80px' : 'width:80px;height:44px');
+        a.style.cssText = 'all:initial;position:absolute;display:grid;place-items:center;box-sizing:border-box;width:80px;height:40px;cursor:pointer;opacity:0;transition:opacity .18s';
         svg.setAttribute('viewBox', '0 0 24 24');
-        svg.style.cssText = 'width:36px;height:36px;fill:none;stroke:#fff;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none';
+        svg.style.cssText = 'width:30px;height:30px;fill:none;stroke:#fff;stroke-width:2.4;filter:drop-shadow(0 0 3px #000) drop-shadow(0 0 6px #000);stroke-linecap:round;stroke-linejoin:round;pointer-events:none';
         line.setAttribute('d', d);
         svg.append(line); a.append(svg); ways.append(a);
         // The site hears nothing of it, or it would close what lies open.
@@ -399,14 +392,11 @@
     if (!ways.matches(':popover-open')) { ways.style.display = 'block'; ways.showPopover(); }
     const put = (way, at, go) => {
       const a = arrows[way];
-      a.style.opacity = at ? 1 : 0;
+      a.style.opacity = at ? 0.6 : 0;
       a.style.pointerEvents = at && !remote ? 'auto' : 'none'; // With the remote they must not hide what lies under them from it.
       a.go = go;
       if (at) [a.style.left, a.style.top] = at.map(n => Math.round(n) + 'px');
     };
-    const line = lineOf(e), seen = line && line.bottom > 40 && line.top < innerHeight - 40, y = line && (line.top + line.bottom) / 2 - 40;
-    put('left', seen && line.before && [line.left >= 72 ? line.left - 64 : line.left + 8, y], () => { pageLine(line, -1); soon(); });
-    put('right', seen && line.after && [innerWidth - line.right >= 72 ? line.right + 8 : line.right - 64, y], () => { pageLine(line, 1); soon(); });
     const page = pageOf(e), whole = page === document.scrollingElement, r = whole ? { left: 0, right: innerWidth, top: 0, bottom: innerHeight } : page.getBoundingClientRect(), x = (r.left + r.right) / 2 - 40;
     const more = page.scrollHeight - page.clientHeight - page.scrollTop, go = by => () => { page.scrollBy({ top: by * page.clientHeight * 0.7, behavior: 'smooth' }); soon(); };
     put('up', page.scrollTop > 40 && [x, Math.max(0, r.top) + 10], go(-1));
@@ -417,7 +407,7 @@
     setInterval(() => { if (!document.hidden) drawWays(); }, 700); // Their pages fill up on their own. While a film plays this ends at once.
     addEventListener('scroll', soonOnce, { capture: true, passive: true });
     addEventListener('focusin', soonOnce, { capture: true, passive: true });
-    addEventListener('pointermove', m => { const to = m.composedPath()[0]; if (m.isTrusted && !(to instanceof Element && ways?.contains(to))) { under = [to instanceof Element ? to : null, m.clientY]; soonOnce(); } }, { capture: true, passive: true });
+    addEventListener('pointermove', m => { const to = m.composedPath()[0]; if (m.isTrusted && !(to instanceof Element && ways?.contains(to))) { over = to instanceof Element ? to : null; soonOnce(); } }, { capture: true, passive: true });
   }
   let drawing = false;
   function soonOnce() { if (!drawing) { drawing = true; requestAnimationFrame(() => { drawing = false; drawWays(); }); } }

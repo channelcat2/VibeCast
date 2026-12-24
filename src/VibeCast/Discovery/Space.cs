@@ -28,7 +28,10 @@ internal sealed class Space
     public const float Lens = 0.66f; // Half of what is seen from top to bottom, as a tangent, is this divided by two.
     private readonly int _most;
     private readonly Pose[] _from, _to, _now;
-    private readonly float[] _begin, _lasts, _dark, _darkTo, _aura, _auraTo, _lift;
+    /// <summary>How fast those move that glide, in the parts of a <see cref="Pose"/>.</summary>
+    private readonly (Vector3 At, Vector3 Size, Vector3 Turn)[] _speed;
+    private readonly bool[] _glides;
+    private readonly float[] _begin, _lasts, _dark, _darkTo, _aura, _auraTo, _lift, _lifting;
     private readonly Vector3[] _colours;
     private readonly List<int> _lifted = [];
     private readonly List<(float Depth, int Title)> _seen = [];
@@ -55,8 +58,8 @@ internal sealed class Space
     public Space(int most)
     {
         _most = most;
-        (_from, _to, _now) = (new Pose[most], new Pose[most], new Pose[most]);
-        (_begin, _lasts, _dark, _darkTo, _aura, _auraTo, _lift, _colours) = (new float[most], new float[most], new float[most], new float[most], new float[most], new float[most], new float[most], new Vector3[most]);
+        (_from, _to, _now, _speed, _glides) = (new Pose[most], new Pose[most], new Pose[most], new (Vector3, Vector3, Vector3)[most], new bool[most]);
+        (_begin, _lasts, _dark, _darkTo, _aura, _auraTo, _lift, _lifting, _colours) = (new float[most], new float[most], new float[most], new float[most], new float[most], new float[most], new float[most], new float[most], new Vector3[most]);
     }
 
     public void Colour(int title, Vector3 colour) => _colours[title] = colour;
@@ -65,8 +68,9 @@ internal sealed class Space
     /// <summary>
     /// Everything flies to its new place. Those that are not in the list leave: they fall back and fade. How long each one waits before it sets off comes
     /// from <paramref name="wait"/>, in seconds, so that a wall can build up from its middle.
+    /// With <paramref name="glide"/> they go on from the speed they have, for steps that may follow each other quickly, and nobody waits.
     /// </summary>
-    public void Arrange(IReadOnlyDictionary<int, Pose> to, float lasts = 0.9f, Func<int, float>? wait = null)
+    public void Arrange(IReadOnlyDictionary<int, Pose> to, float lasts = 0.9f, Func<int, float>? wait = null, bool glide = false)
     {
         var now = (float)_clock;
         for (var i = 0; i < _most; i++)
@@ -86,8 +90,11 @@ internal sealed class Space
                 _from[i].At += new Vector3(goal.At.X * 0.10f, -0.6f, -5);
                 _from[i].Solid = 0;
             }
+            if (_now[i].Solid <= 0.001f || !glide || !_glides[i]) _speed[i] = default;
+            if (glide && _now[i].Solid <= 0.001f) { _from[i] = goal with { Solid = 0 }; _now[i] = _from[i]; }
+            _glides[i] = glide;
             _to[i] = goal;
-            _begin[i] = now + (stays ? wait?.Invoke(i) ?? 0 : 0);
+            _begin[i] = now + (stays && !glide ? wait?.Invoke(i) ?? 0 : 0);
             _lasts[i] = stays ? lasts : lasts * 0.6f;
         }
     }
@@ -95,6 +102,7 @@ internal sealed class Space
     /// <summary>Only one poster goes somewhere else.</summary>
     public void Send(int title, Pose to, float lasts = 0.7f, float wait = 0)
     {
+        _glides[title] = false;
         (_from[title], _to[title], _begin[title], _lasts[title]) = (_now[title], to, (float)_clock + wait, lasts);
     }
 
@@ -125,7 +133,7 @@ internal sealed class Space
     private static float Smooth(float t) => t <= 0 ? 0 : t >= 1 ? 1 : 1 - MathF.Pow(1 - t, 3.4f) * (1 + 2.4f * t * (1 - t) * 0.35f);
 
     /// <summary>A spring that never swings past its goal.</summary>
-    private static Vector3 Glide(Vector3 at, Vector3 goal, ref Vector3 speed, float pace, float gone)
+    public static Vector3 Glide(Vector3 at, Vector3 goal, ref Vector3 speed, float pace, float gone)
     {
         var w = 2 / MathF.Max(0.01f, pace);
         var x = w * gone;
@@ -134,6 +142,14 @@ internal sealed class Space
         var temp = (speed + w * off) * gone;
         speed = (speed - w * temp) * decay;
         return goal + (off + temp) * decay;
+    }
+
+    private static float Glide(float at, float goal, ref float speed, float pace, float gone)
+    {
+        var v = new Vector3(speed, 0, 0);
+        var to = Glide(new Vector3(at, 0, 0), new(goal, 0, 0), ref v, pace, gone).X;
+        speed = v.X;
+        return to;
     }
 
     /// <summary>Goes on by so many seconds, and works out what is seen. Pixels is the height of the picture.</summary>
@@ -159,23 +175,21 @@ internal sealed class Space
         for (var k = _lifted.Count - 1; k >= 0; k--)
         {
             var i = _lifted[k];
-            _lift[i] += ((i == _selected ? 1 : 0) - _lift[i]) * (1 - MathF.Exp(-gone * 11));
-            if (i != _selected && _lift[i] < 0.002f) { _lift[i] = 0; _lifted.RemoveAt(k); }
+            _lift[i] = Glide(_lift[i], i == _selected ? 1 : 0, ref _lifting[i], 0.2f, gone);
+            if (i != _selected && _lift[i] < 0.0005f) { _lift[i] = _lifting[i] = 0; _lifted.RemoveAt(k); }
         }
 
         // It is never quite still, like something one stands in front of.
         var sway = new Vector3(MathF.Sin(now * 0.23f) * 0.05f + _lean.X * 0.22f, MathF.Sin(now * 0.31f) * 0.03f - _lean.Y * 0.14f, 0) * MathF.Min(2.5f, 0.25f + (_sight.Eye - _sight.Look).Length() * 0.12f);
         var eye = _sight.Eye + sway;
         var ahead = Vector3.Normalize(_sight.Look - eye);
-        var bank = Math.Clamp(-_eyeSpeed.X * 0.0022f, -0.03f, 0.03f);
+        var bank = Math.Clamp(-MathF.CopySign(MathF.Max(0, MathF.Abs(_eyeSpeed.X) - 5), _eyeSpeed.X) * 0.0022f, -0.03f, 0.03f); // Only on a far flight: from one poster to the next the picture stays level.
         var up = Vector3.Normalize(new Vector3(MathF.Sin(bank), MathF.Cos(bank), 0));
         var view = Matrix4x4.CreateLookAt(eye, eye + ahead, up);
         See = view * Matrix4x4.CreatePerspective(0.1f * Lens * aspect, 0.1f * Lens, 0.1f, 400);
         var right = new Vector3(view.M11, view.M21, view.M31);
         var top = new Vector3(view.M12, view.M22, view.M32);
 
-        var chosen = _selected >= 0 ? _now[_selected] : default;
-        var chosenLift = _selected >= 0 ? _lift[_selected] : 0;
         _seen.Clear();
         Moving = false;
         for (var i = 0; i < _most; i++)
@@ -183,7 +197,18 @@ internal sealed class Space
             if (_to[i].Solid <= 0 && _from[i].Solid <= 0) continue;
             var t = (now - _begin[i]) / MathF.Max(0.001f, _lasts[i]);
             ref var p = ref _now[i];
-            if (t >= 1)
+            if (_glides[i] && t < 3)
+            {
+                Moving = true;
+                var goal = _to[i];
+                var pace = _lasts[i] * 0.55f;
+                ref var v = ref _speed[i];
+                p.At = Glide(p.At, goal.At, ref v.At, pace, gone);
+                var size = Glide(new(p.High, p.Solid, 0), new(goal.High, goal.Solid, 0), ref v.Size, pace, gone);
+                var turned = Glide(new(p.Yaw, p.Pitch, p.Roll), new(goal.Yaw, goal.Pitch, goal.Roll), ref v.Turn, pace, gone);
+                (p.High, p.Solid, p.Yaw, p.Pitch, p.Roll) = (size.X, size.Y, turned.X, turned.Y, turned.Z);
+            }
+            else if (t >= 1)
             {
                 p = _to[i];
                 if (p.Solid <= 0) { _from[i] = _to[i] = p = default; continue; }
@@ -216,7 +241,7 @@ internal sealed class Space
             _seen.Add((depth, i));
         }
 
-        var n = Math.Min(_seen.Count, SpacePainter.Most);
+        var n = Math.Min(_seen.Count, SpaceCard.Most);
         if (_depths.Length < n) { var size = Math.Max(n, _depths.Length * 2); (_depths, _order, Cards) = (new float[size], new int[size], new SpaceCard[size]); }
         for (var k = 0; k < n; k++)
         {
@@ -234,17 +259,18 @@ internal sealed class Space
             var i = _order[k];
             var p = _now[i];
             var lift = _lift[i];
-            if (chosenLift > 0.01f && i != _selected)
+            // Each one that is lifted makes room by as much as it is lifted, also the last one while it goes back. So nothing jumps when the focus goes on.
+            var aside = Vector3.Zero;
+            foreach (var j in _lifted)
             {
-                var d = p.At - chosen.At;
-                var reach = chosen.High * 1.7f;
+                if (j == i) continue;
+                var c = _now[j];
+                var d = _now[i].At - c.At;
+                var reach = c.High * 1.7f;
                 var far = d.LengthSquared() / (reach * reach);
-                if (far < 6 && far > 1e-5f)
-                {
-                    var push = chosen.High * 0.19f * chosenLift * MathF.Exp(-far * 1.15f);
-                    p.At += Vector3.Normalize(new Vector3(d.X, d.Y * 0.6f, 0) + new Vector3(1e-4f, 0, 0)) * push;
-                }
+                if (far < 6 && far > 1e-5f) aside += Vector3.Normalize(new Vector3(d.X, d.Y * 0.6f, 0) + new Vector3(1e-4f, 0, 0)) * (c.High * 0.19f * _lift[j] * (MathF.Exp(-far * 1.15f) - 0.001f));
             }
+            p.At += aside;
             if (_sight.Bend != 0)
             {
                 var x = p.At.X - eye.X;

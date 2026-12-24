@@ -864,9 +864,9 @@ public sealed class WebHost : Grid
     /// <summary>How the page of a series or film looks, now and on later pages. See looks.js.</summary>
     public string TitleTheme { get => _titleTheme; set { if (_titleTheme != value) { _titleTheme = value; Retheme(); } } }
 
-    private bool _ratings;
-    /// <summary>The apps that can show ratings do, which needs somebody who is signed in to Plex.</summary>
-    internal bool Ratings { get => _ratings; set { if (_ratings != value) { _ratings = value; Retheme(); } } }
+    private string? _ratings;
+    /// <summary>The apps that can show ratings do, by the id of a <see cref="RatingSource"/>. Null for none, also when nobody is signed in to Plex.</summary>
+    internal string? Ratings { get => _ratings; set { if (_ratings != value) { _ratings = value; Retheme(); } } }
     /// <summary>Finds the ratings of a title. Null when that is not possible at the moment.</summary>
     internal Func<RatedTitle, CancellationToken, Task<IReadOnlyList<Score>?>>? RatingsOf { get; init; }
 
@@ -876,7 +876,7 @@ public sealed class WebHost : Grid
     {
         _rating.Cancel();
         var ct = (_rating = new()).Token;
-        if (!_ratings || RatingsOf is not { } of || !asked.TryGetProperty("list", out var list) || list.ValueKind != JsonValueKind.Array) return;
+        if (_ratings is null || RatingsOf is not { } of || !asked.TryGetProperty("list", out var list) || list.ValueKind != JsonValueKind.Array) return;
         foreach (var t in list.EnumerateArray().Take(24))
         {
             if (t.ValueKind != JsonValueKind.Object || Text("id") is not { Length: > 0 and < 40 } id || Text("title") is not { Length: > 0 and < 200 } title) continue;
@@ -890,7 +890,7 @@ public sealed class WebHost : Grid
             try
             {
                 if (await of(title, ct) is { } scores && view.CoreWebView2 is { } core)
-                    await core.ExecuteScriptAsync($"window.__vibecastTv?.rated?.({JsonSerializer.Serialize(id)}, {JsonSerializer.Serialize(scores.Select(s => new[] { s.Source, s.Value }))})");
+                    await core.ExecuteScriptAsync($"window.__vibecastTv?.rated?.({JsonSerializer.Serialize(id)}, {JsonSerializer.Serialize(RatingSource.Shown(scores, _ratings).Select(s => new[] { RatingIcon.NameOf(s), s.Value, RatingIcon.Of(s).Id }))})");
             }
             catch (Exception e) when (e is OperationCanceledException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
         }
@@ -903,7 +903,7 @@ public sealed class WebHost : Grid
     /// <summary>What was chosen for the film that a page asked about. It opens as after a press on the page, for only then may it fill the screen.</summary>
     internal void Answer(int turn, bool play) => _ = Call("Runtime.evaluate", new { expression = $"window.__vibecastAnswer?.({turn}, {(play ? "true" : "false")})", userGesture = true });
 
-    private string ThemeScript => $"window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastRatings = {(_ratings ? "true" : "false")}; window.__vibecastTv?.rethemed?.(); window.__vibecastTv?.ratings?.();";
+    private string ThemeScript => $"window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastRatings = {JsonSerializer.Serialize(_ratings)}; window.__vibecastTv?.rethemed?.(); window.__vibecastTv?.ratings?.();";
 
     private async void Retheme()
     {

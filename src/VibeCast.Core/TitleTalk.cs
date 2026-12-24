@@ -5,7 +5,11 @@ using System.Text.Json;
 namespace VibeCast.Core;
 
 /// <summary>A score, such as ("Rotten Tomatoes", "37%") or ("IMDb", "6.2").</summary>
-public sealed record Score(string Source, string Value);
+public sealed record Score(string Source, string Value)
+{
+    /// <summary>Such as "Critics 93%".</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string Words => $"{RatingIcon.NameOf(this)} {Value}".Trim();
+}
 
 /// <summary>A critic's line about a title. Fresh is Rotten Tomatoes' verdict, when it gave one.</summary>
 public sealed record Review(string Text, string Author, string Source, bool? Fresh);

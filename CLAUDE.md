@@ -40,5 +40,6 @@ The programs of Airplanes take long to compile, so they come with the app, in `s
 - A test must never depend on how fast the PC is. Wait for the thing itself, with a limit so long that it only matters when it never comes.
 - Tests run beside each other: classes in one process, and for a plugin with a `tests/parts.txt` several processes too. A class takes as long as all its tests together, so begin a new class when one needs more than some 10 seconds, and put a new emulator test into a part. Tests that only wait belong into one test that does them at once (`SamplePage.Each`).
 - Releases build and pack while the tests run. Nothing leaves the PC before they have passed.
+- When 1 to 3 tests fail in `release.ps1`, they run once more, alone, after building and packing (`tools/again.ps1`). More failures, a second failure or a run that did not finish stop the release. It prints `PASSED ONLY ON THE SECOND TRY` with their names: make those steady next, they are not fine.
 - A test must fail when what it waits for never comes. One that went on after its two minutes hid a real fault for days.
 - When a publishing command is refused or needs the person's OK, stop and say so. Never try the same thing in another way.

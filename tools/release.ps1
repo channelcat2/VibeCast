@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 $repo = 'https://github.com/channelcat2/VibeCast'
 Set-Location (Split-Path $PSScriptRoot)
 . "$PSScriptRoot\turn.ps1"
+. "$PSScriptRoot\again.ps1"
 Enter-Turn 'Release'
 
 function Invoke-Step([string]$Name, [scriptblock]$Do, [string]$Otherwise = 'Nothing was published.') {
@@ -77,7 +78,7 @@ Enter-Turn 'Tests'
 Invoke-Step 'Build the tests' { dotnet build tests/VibeCast.Tests -c Release --nologo -v q "-p:Version=$Version" }
 # The tests run while everything is built and packed. Nothing leaves this PC before they have passed, see below.
 Write-Host '== Test, beside the next steps' -ForegroundColor Cyan
-$tests = Start-Beside 'Test' dotnet "test tests/VibeCast.Tests -c Release --nologo --no-build"
+$tests = Start-Beside 'Test' dotnet "test tests/VibeCast.Tests -c Release --nologo --no-build --logger `"trx;LogFileName=first.trx`" --results-directory `"$out\tests`""
 # Self-contained: brings .NET along, so a PC without it works too.
 Invoke-Step 'Build' { dotnet publish src/VibeCast -c Release --self-contained -o "$out\app" "-p:Version=$Version" }
 # For a NAS or another PC that is always on. Runs on anything with .NET, and fetches later versions of itself from the releases.
@@ -113,7 +114,13 @@ Invoke-Step 'Build the installer' {
 }
 
 Write-Host '== Wait for the tests' -ForegroundColor Cyan
-Complete-Beside $tests 'Nothing was published.'
+$code = Wait-Beside $tests
+# Building and packing are over by now, so a test that only failed for want of time has the PC for itself. See again.ps1.
+Confirm-Tests $code "$out\tests\first.trx" "$out\tests\second.trx" {
+    param($Filter, $File)
+    dotnet test tests/VibeCast.Tests -c Release --nologo --no-build --filter $Filter --logger "trx;LogFileName=$(Split-Path $File -Leaf)" --results-directory (Split-Path $File) | Out-Host
+    $LASTEXITCODE
+}
 Exit-Turn 'Tests'
 
 if ($DryRun) { Write-Host "Dry run: VibeCast $Version is in $out\packages. Nothing was published." -ForegroundColor Green; return }

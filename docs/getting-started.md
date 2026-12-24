@@ -33,13 +33,13 @@ Hold OK on an app or a title of a row. That is Menu or F1 on a keyboard, Y or â–
 | **Paper valley** | A valley cut out of paper | Time of day, seasons and the moon |
 | **Holiday town** | A small town in the mountains that decorates, in 3D | Nine holidays, and the seasons in between |
 | **Lighthouse** | Open sea, in 3D | Time of day and the moon |
-| **Weather** | Hills and mountains under the weather outside, in 3D | Weather, time of day, seasons and the moon |
+| **Mountain lake** | A lake among hills, windmills and mountains, in 3D | Weather, time of day, seasons and the moon |
 | **Airplanes** | The aircraft around you right now, above clouds, mountains and sea in 3D | Flights, weather and time of day |
 | **Ringed planet** | A giant planet and its rings, in 3D | |
 
 ![Airplanes](pictures/flights.webp)
 
-**Weather** and **Airplanes** find your location by themselves: from Windows when its location services are on for desktop apps, and otherwise roughly, from the city of your time zone. Settings > Apps > Location chooses a city instead, or turns it off. Airplanes shows each aircraft where it really flies, with the names of some of them. Aircraft of well-known airlines wear their colors. The camera flies along with one for a while, then goes on to another, and a card says what it is, how high and fast it flies and, when that is known, where it comes from and goes to. Where few aircraft fly, it looks further away.
+**Mountain lake** shows the live weather outside, with clouds, rain, snow, fog and thunderstorms, at the current time of day. It and **Airplanes** find your location by themselves: from Windows when its location services are on for desktop apps, and otherwise roughly, from the city of your time zone. Settings > Apps > Location chooses a city instead, or turns it off. Airplanes shows each aircraft where it really flies, with the names of some of them. Aircraft of well-known airlines wear their colors. The camera flies along with one for a while, then goes on to another, and a card says what it is, how high and fast it flies and, when that is known, where it comes from and goes to. Where few aircraft fly, it looks further away.
 
 ## Airplanes
 

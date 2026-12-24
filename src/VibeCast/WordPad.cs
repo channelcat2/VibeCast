@@ -17,6 +17,8 @@ public sealed class WordPad : StackPanel
     private readonly StackPanel _keys = new();
     private readonly List<ChipRow> _rows = [];
     private readonly Action<string> _done;
+    /// <summary>After each letter, for a page that shows what fits so far.</summary>
+    internal event Action? Changed;
     private int _row = 1, _column;
     private bool _shift, _symbols, _active = true, _offered;
 
@@ -100,8 +102,10 @@ public sealed class WordPad : StackPanel
         return chip;
     }
 
+    private string _told = "";
     private void Paint()
     {
+        if (_told != Text) { _told = Text; Changed?.Invoke(); }
         for (var i = 0; i < _rows.Count; i++)
         {
             _rows[i].Active = _active && i == _row;

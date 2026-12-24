@@ -188,8 +188,8 @@ public sealed class TcpLink(IPAddress to, int port, Framing framing, int gapMs, 
                     wait.CancelAfter(4000);
                     await socket.ConnectAsync(to, port, wait.Token).ConfigureAwait(false);
                 }
-                lock (_lock) { _presses.Clear(); _questions.Clear(); while (_more.Wait(0)) { } _open = true; }
-                Put(_questions, first);
+                // In one go: somebody may ask at any moment, and what comes first has to go first. An older Pioneer loses the message that wakes it.
+                lock (_lock) { _presses.Clear(); _questions.Clear(); while (_more.Wait(0)) { } _open = true; Put(_questions, first); }
                 using var end = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                 var write = Write(socket, end.Token);
                 try { await Read(socket, end.Token).ConfigureAwait(false); }

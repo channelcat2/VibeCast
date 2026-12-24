@@ -45,13 +45,14 @@ internal sealed class NewWay(DiscoverScreen page) : Way(page)
         return new(new(MathF.Sin(turn) * Radius, y, (1 - MathF.Cos(turn)) * Radius * 0.62f), High, -turn * 0.8f, solid: solid);
     }
 
+    /// <param name="wave">They fly in one after the other. Otherwise the rings turn, and go on turning smoothly while an arrow is held down.</param>
     private void Arrange(float lasts, bool wave)
     {
         var to = new Dictionary<int, Pose>();
         for (var r = 0; r < _rings.Count; r++)
             for (var i = 0; i < _rings[r].Titles.Count; i++)
                 if (Place(r, i) is { Solid: > 0 } p) to[_rings[r].Titles[i]] = p;
-        Page.Do(s => { s.Arrange(to, lasts, wave ? i => to.TryGetValue(i, out var p) ? Math.Abs(p.At.X) * 0.05f + Math.Abs(p.At.Y) * 0.03f : 0 : null); s.Darken(i => 0); s.Light(_ => 0); });
+        Page.Do(s => { s.Arrange(to, lasts, wave ? i => to.TryGetValue(i, out var p) ? Math.Abs(p.At.X) * 0.05f + Math.Abs(p.At.Y) * 0.03f : 0 : null, !wave); s.Darken(i => 0); s.Light(_ => 0); });
     }
 
     private Sight Sight => _inside ? new(new(0, 0.25f, 6.1f), new(0, -0.18f, 0), 0, Clear: 24) : new(new(0, 0.2f, 8.6f), new(0, -0.7f, 0), 0, Clear: 30);
@@ -60,7 +61,7 @@ internal sealed class NewWay(DiscoverScreen page) : Way(page)
     public override void Enter() { _inside = true; Go(false); }
     public override void Leave() => _inside = false;
 
-    private void Go(bool moved, float lasts = 0.42f)
+    private void Go(bool moved, float lasts = 0.5f)
     {
         if (_rings.Count == 0) { Page.Tell(-1, "Plex's lists can't be reached right now."); return; }
         if (moved) Arrange(lasts, false);

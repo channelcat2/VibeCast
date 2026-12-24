@@ -177,6 +177,8 @@ public class CoreTests
             }.Ratings);
             Assert.Equal(["IMDb 7.9"], new PlexItem { AudienceRating = 7.9, AudienceRatingImage = "imdb://image.rating" }.Ratings);
             Assert.Equal(["6.0 / 10"], new PlexItem { Rating = 6 }.Ratings);
+            Assert.False(RatingIcon.Knows(new PlexItem { Rating = 6 }.Scores.Single())); // It is written out, and not taken for one of IMDb.
+            Assert.Equal(new Score("Rotten Tomatoes", "31%"), new PlexItem { Rating = 3.1, RatingImage = "rottentomatoes://image.rating.rotten" }.Scores.Single());
             Assert.Empty(new PlexItem { Rating = 0 }.Ratings);
         }
         finally { System.Globalization.CultureInfo.CurrentCulture = old; }

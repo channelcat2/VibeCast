@@ -32,9 +32,16 @@ public sealed partial class TitleRatings(PlexOnline online, string file, TimePro
 
     /// <summary>What a title is rated. Empty when nobody has rated it or it can't be told apart from another, null when that can't be known at the moment.</summary>
     /// <param name="ct">Somebody has moved on. What was already asked for is finished and kept.</param>
-    public async Task<IReadOnlyList<Score>?> OfAsync(RatedTitle asked, CancellationToken ct = default)
+    public Task<IReadOnlyList<Score>?> OfAsync(RatedTitle asked, CancellationToken ct = default) => Of(Key(asked), asked.Year, async limit =>
+        Pick(asked, await online.SearchAsync(asked.Title, asked.Series, limit).ConfigureAwait(false)) is { } id ? await online.DetailsAsync(id, limit).ConfigureAwait(false) : null, ct);
+
+    /// <summary>The same for a title whose number in Plex's catalog is known.</summary>
+    public Task<IReadOnlyList<Score>?> OfAsync(string plexId, int year, CancellationToken ct = default) => Of(Hash("plex|" + plexId), year, limit => online.DetailsAsync(plexId, limit), ct);
+    /// <summary>What is known of that title without asking anybody.</summary>
+    public IReadOnlyList<Score>? AtHand(string plexId) => Known(Hash("plex|" + plexId));
+
+    private async Task<IReadOnlyList<Score>?> Of(string key, int year, Func<CancellationToken, Task<TitleDetails?>> ask, CancellationToken ct)
     {
-        var key = Key(asked);
         if (Known(key) is { } known) return known;
         await _turns.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -42,12 +49,10 @@ public sealed partial class TitleRatings(PlexOnline online, string file, TimePro
             if (Known(key) is { } meanwhile) return meanwhile;
             lock (_lock) if (_time.GetUtcNow() < _rest) return null;
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            List<Score> scores = [];
-            if (Pick(asked, await online.SearchAsync(asked.Title, asked.Series, limit.Token).ConfigureAwait(false)) is { } id)
-                scores = (await online.DetailsAsync(id, limit.Token).ConfigureAwait(false))?.Scores ?? [];
+            var scores = (await ask(limit.Token).ConfigureAwait(false))?.Scores ?? [];
             // What is new changes quickly, and may get its first ratings any day.
             var now = _time.GetUtcNow();
-            Keep(key, new(now.AddDays(scores.Count == 0 ? 3 : asked.Year >= now.Year ? 2 : 14), scores));
+            Keep(key, new(now.AddDays(scores.Count == 0 ? 3 : year >= now.Year ? 2 : 14), scores));
             return scores;
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException or IOException)
@@ -104,7 +109,8 @@ public sealed partial class TitleRatings(PlexOnline online, string file, TimePro
     // ---- What is kept ----
 
     private static string Key(RatedTitle t) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{Name(t.Title)}|{t.Series}|{t.Year}|{t.Minutes}|{t.Seasons}"))))[..24];
+        Hash(string.Create(CultureInfo.InvariantCulture, $"{Name(t.Title)}|{t.Series}|{t.Year}|{t.Minutes}|{t.Seasons}"));
+    private static string Hash(string what) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(what)))[..24];
 
     private List<Score>? Known(string key)
     {

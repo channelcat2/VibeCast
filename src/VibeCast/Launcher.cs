@@ -276,14 +276,14 @@ public sealed partial class Launcher : Grid
         var turn = ++_infoTurn;
         _infoShown = item.RatingKey;
         _infoTitle.Text = item.Type == "episode" ? item.GrandparentTitle ?? item.Title : item.DisplayTitle;
-        _infoMeta.Text = item.Web is not null || item.Door is not null ? item.DisplaySubtitle : Showcase.Meta(item);
+        if (item.Web is not null || item.Door is not null) _infoMeta.Text = item.DisplaySubtitle; else Showcase.Say(_infoMeta, item, 1500);
         _infoAbout.Text = item.Found?.Overview ?? item.Summary ?? "";
         if (item.Web is not null || item.Door is not null || item.Found is not null || item.Catalog is not null || !string.IsNullOrEmpty(item.Summary) || _shell.Server is null) return;
         await Task.Delay(150); // Running along a row asks Plex nothing.
         if (turn != _infoTurn) return;
         try
         {
-            if (await _shell.Titles.Get(item.RatingKey) is { } full && turn == _infoTurn) (_infoMeta.Text, _infoAbout.Text) = (Showcase.Meta(full), full.Summary ?? "");
+            if (await _shell.Titles.Get(item.RatingKey) is { } full && turn == _infoTurn) { Showcase.Say(_infoMeta, full, 1500); _infoAbout.Text = full.Summary ?? ""; }
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
     }
