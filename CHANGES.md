@@ -3,6 +3,21 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: the characters stay in place when a film shows its buttons, with the buttons in front of them
+
+## 0.1.175
+- Fixed: the screen went black for seconds when you closed a Plex film in HDR. Now it shrinks back into its place at once
+- Fixed: Home during a Plex film showed black before the home page came
+
+## 0.1.174
+- Parties: the arm and the toy gun point where the shot goes, and follow your crosshair for everyone in the party
+- Parties: your character stays on the screen while you aim
+
+## 0.1.173
+- Fixed: streaming apps could all look signed out after a party's video went small
+- Parties: the menu begins with the party and its queue. The playing video and the app buttons above them are gone during a party
+
+## 0.1.172
 - Parties: the small video never shows a streaming app's website. Until the video is there, you see the title's picture
 - Switching to a video in another app no longer shows the home page. The last picture stays until the next video fades in
 - Fixed: in a party, the host could stay on the old video while the others went on to the next one

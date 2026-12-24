@@ -44,7 +44,8 @@ public sealed class WebHost : Grid
 
     private readonly Dictionary<string, WebView2> _views = [];
     private readonly Dictionary<string, TaskCompletionSource> _drawn = [];
-    private Task<CoreWebView2Environment>? _environment;
+    /// <summary>One for all, with the small one of a party too, for they share the sign-ins.</summary>
+    private static Task<CoreWebView2Environment>? _environment;
     private int _nudge = 8;
 
     public WebApp? App { get; private set; }
@@ -71,6 +72,11 @@ public sealed class WebHost : Grid
     internal event Action<string, string, string>? Refused;
     /// <summary>Somebody tried to pause or move the film while <see cref="Fixed"/>.</summary>
     internal event Action? Barred;
+    /// <summary>The buttons over a film came, went or moved.</summary>
+    internal event Action? Fronts;
+    private (string App, bool On, bool All, double[] Shapes)? _front;
+    /// <summary>Whether the buttons over the film are there, whether those are all of them, and where they are as parts of the window. Null for an app that said nothing yet.</summary>
+    internal (bool On, bool All, double[] Shapes)? Front => _front is { } f && f.App == App?.Id ? (f.On, f.All, f.Shapes) : null;
     /// <summary>Somebody tried to leave the film while it is <see cref="Kept"/>.</summary>
     internal event Action? Stays;
 
@@ -104,7 +110,7 @@ public sealed class WebHost : Grid
         return new StreamReader(s).ReadToEnd();
     }
 
-    private Task<CoreWebView2Environment> Environment()
+    private static Task<CoreWebView2Environment> Environment()
     {
         if (_environment is { IsFaulted: false } e) return e;
         return _environment = CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.Folder, "Web"), new CoreWebView2EnvironmentOptions
@@ -120,10 +126,10 @@ public sealed class WebHost : Grid
         var all = await Environment();
         try
         {
-            if (login is null) { await view.EnsureCoreWebView2Async(all); return; }
-            var options = all.CreateCoreWebView2ControllerOptions();
-            options.ProfileName = login;
+            var options = login is null ? null : all.CreateCoreWebView2ControllerOptions();
+            if (options is not null) options.ProfileName = login;
             await view.EnsureCoreWebView2Async(all, options);
+            _ = KeptProfiles.Hold(all, login);
         }
         catch (NullReferenceException e) { throw new ObjectDisposedException("It was closed while it started, which WebView2 does not expect.", e); }
     }
@@ -163,7 +169,9 @@ public sealed class WebHost : Grid
         try
         {
             if (await AnyBrowser(login) is not { } core) return false;
+            await core.Profile.ClearBrowsingDataAsync(); // The browser removes the folder itself only when it ends.
             core.Profile.Delete();
+            KeptProfiles.Release(login);
             return true;
         }
         catch (Exception e) when (e is WebView2RuntimeNotFoundException or System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException or ArgumentException) { Debug.WriteLine(e); return false; }
@@ -1177,6 +1185,14 @@ public sealed class WebHost : Grid
         }
         if (View != view) return;
         if (kind.GetString() == "small") { OnSmall(doc.RootElement); return; }
+        if (kind.GetString() == "front")
+        {
+            if (app is null || source is null || !doc.RootElement.TryGetProperty("shapes", out var shapes) || shapes.ValueKind != JsonValueKind.Array) return;
+            bool Is(string name) => doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+            _front = (app, Is("on"), Is("all"), [.. shapes.EnumerateArray().Take(5 * PartySeats.Most).Select(n => n.ValueKind == JsonValueKind.Number ? n.GetDouble() : double.NaN)]);
+            Fronts?.Invoke();
+            return;
+        }
         if (kind.GetString() == "refused")
         {
             if (app is not null && source is not null && Read(app, doc.RootElement).Key is { } film)

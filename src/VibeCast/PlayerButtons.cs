@@ -120,8 +120,13 @@ internal sealed class PlayerButtons : Canvas
         }
     }
 
+    /// <summary>What is seen of them, each with the radius of its corners, or -1 for a round one.</summary>
+    internal IEnumerable<(FrameworkElement, double)> Shapes => _all.SelectMany(r => r.Shapes);
+
     private sealed class Round : Grid
     {
+        public IEnumerable<(FrameworkElement, double)> Shapes => _on ? [((FrameworkElement)Children[0], -1), (_name, 8)] : [((FrameworkElement)Children[0], -1)];
+
         private readonly ScaleTransform _size = new(), _press = new();
         private readonly TranslateTransform _aside = new(), _rise = new(), _drop = new();
         private readonly Ellipse _white = new() { Fill = Ui.Text, Opacity = 0 };

@@ -335,12 +335,17 @@ public sealed partial class Launcher : Grid
     {
         var place = Ready(web, plugin);
         if (_sheet is not null) return null;
+        _coming = true;
         // As it looks when the movement begins, for it may be seen a moment before that.
         AsOne(true);
         (_depth.ScaleX, _depth.ScaleY, _sheetShade.Opacity) = (Far, Far, Dusk);
         return place;
     }
     private const double Dusk = 0.5;
+    private bool _coming; // The page is still on its way, and its rows keep still.
+
+    /// <summary>Where a film of Plex goes that has no place of its own on the page.</summary>
+    public (Rect Area, double Corner)? PlexCard => Ready(null, null);
 
     private (Rect Area, double Corner)? Ready(WebApp? web, PluginApp? plugin)
     {
@@ -608,6 +613,7 @@ public sealed partial class Launcher : Grid
         try
         {
             var hubs = await _shell.Server.GetHomeAsync();
+            for (var i = 0; i < 40 && _coming; i++) await Task.Delay(30);
             if (turn != _loadTurn || _board != board) return;
             _plexResume = hubs.Where(h => h.IsResume).SelectMany(h => h.Metadata!).Where(i => i.IsPlayable).DistinctBy(i => i.RatingKey).ToList();
         }
@@ -964,6 +970,7 @@ public sealed partial class Launcher : Grid
     private void Settled()
     {
         _sheetTurn++;
+        _coming = false;
         AsOne(false);
         var open = _sheet is not null;
         foreach (var d in new[] { _depth, _sheetDepth })

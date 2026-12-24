@@ -51,6 +51,7 @@ public sealed partial class Together
         window.Web.SmallChosen += Return;
         window.Web.Chosen += film => Picked(Of(film), film.Player.At);
         window.Web.Refused += OnRefused;
+        window.Web.Fronts += () => Faces.Fronts();
         link.Changed += OnChanged;
         link.Heard += OnHeard;
         Panel.Closed += () => { _note.Reposition(); Welcome(); };
@@ -344,6 +345,7 @@ public sealed partial class Together
         if (live.Kind == "pong" && live.Text?.Split('/') is [var sent, var far] && long.TryParse(sent, out var s) && long.TryParse(far, out var f)) _clock.Take(s, f, Environment.TickCount64);
         if (live.Kind == Reaction.Kind) { React(live); return; }
         if (live.Kind == Shot.Kind) { Hears(live); return; }
+        if (live.Kind == Shot.Aiming) { Watches(live); return; }
         if (live.Kind == PartyHere.Kind) { if (live.Data is { } how && PartyHere.Read(how) is { } h) OnHere(h); return; }
         if (live.Kind != "message" || live.Data is not { } data) return;
         Message? m;
@@ -536,7 +538,7 @@ public sealed partial class Together
         if (!mouse || !_window.MayTouch) { Touch.Hide(); return; }
         var spots = Faces.Spots;
         if (_window.InGame && _places is { } places) spots = spots.Concat(places.Where(p => Who(p.Key) is not null).Select(p => (p.Key, new System.Windows.Rect(p.Value.X - 62, p.Value.Y - 70, 124, 150))));
-        Touch.Show([.. spots]);
+        Touch.Show([.. spots], Faces.Stage is { IsOpen: true, Behind: true } stage ? stage.Front : []);
     }
 
     /// <summary>The panel, with what there is to do with somebody beside it.</summary>
@@ -755,6 +757,9 @@ public sealed partial class Together
         if (Party?.Now?.Item is not { } on || !(MayShrink || Corner.Lent && !Corner.LentFilm)) return;
         await _window.Web.TellBorder(() => Corner.Print(on.Title));
     }
+
+    /// <summary>The film of Plex that is on here goes into the corner by itself when it is left, with its player.</summary>
+    internal bool KeepsFilm => _window.Playback is { Active: true, Pictured: true, Item: { } film } && Lends(film);
 
     /// <summary>It is on its way there, with its player.</summary>
     internal void TakeFilm(LibVLCSharp.Shared.MediaPlayer player, long length, int ms)
