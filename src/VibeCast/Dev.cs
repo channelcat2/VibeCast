@@ -170,9 +170,13 @@ internal static class Dev
                         }
                         else Out(Hears(w));
                         break;
-                    case "hit": // hit:27 is the key Right, given to whatever window hears the keyboard, as Windows does.
-                        PostMessageW(GetFocus(), 0x100, Convert.ToInt32(arg, 16), 1 | (1 << 24));
-                        PostMessageW(GetFocus(), 0x101, Convert.ToInt32(arg, 16), unchecked((nint)0xC1000001));
+                    case "hit": // hit:27 is the key Right, given to whatever window hears the keyboard, as Windows does. hit:5D,800 holds it for so long.
+                        var (hitKey, hitFor) = (Convert.ToInt32(arg.Split(',')[0], 16), arg.Contains(',') ? int.Parse(arg.Split(',')[1]) : 0);
+                        MenuHold.Pretend = hitFor > 0 ? hitKey : 0;
+                        PostMessageW(GetFocus(), 0x100, hitKey, 1 | (1 << 24));
+                        await Task.Delay(hitFor);
+                        MenuHold.Pretend = 0;
+                        PostMessageW(GetFocus(), 0x101, hitKey, unchecked((nint)0xC1000001));
                         await Task.Delay(150);
                         break;
                     case "write": // write:du goes in as the text that a real keyboard gives. "_" is a space.
@@ -711,6 +715,8 @@ internal static class Dev
             .First(o => GetWindowRect(o, out var r) && p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B);
         if (w.Together.Aim.Touch is not 0 and var aims) h = aims; // It has the mouse, whatever is on.
         else if (w.Together.Touch.Has(p.X, p.Y) && w.Playback.Overlays.Append(w).Any(o => new WindowInteropHelper(o).Handle == h)) h = w.Together.Touch.Handle; // The film has nothing over them.
+        // What lies over the page and the film, unless another window of these lies over it.
+        else if (w.Together.Panel.Around is not 0 and var around) h = FirstDesktop.Unseen && WindowFromPoint(p) is var real && Ours(real) ? real : Above(h, around) ? h : around; // Windows itself says it, unless another copy lies over this one.
         // Skips disabled and transparent children, as Windows does when it routes real clicks.
         for (var c = p; ; c = p)
         {
@@ -728,6 +734,19 @@ internal static class Dev
         foreach (var m in a[0] switch { "move" or "still" or "drag" => new[] { 0x200u }, "down" => [0x201], "up" => [0x202], "right" => [0x204, 0x205], "double" => [0x201, 0x202, 0x203, 0x202], _ => [0x201, 0x202] })
             PostMessageW(h, m, m switch { 0x201 or 0x203 => 1, 0x204 => 2, _ => a[0] == "drag" ? 1 : 0 }, at);
     }
+    private static bool Ours(nint h)
+    {
+        GetWindowThreadProcessId(h, out var process);
+        if (process == Environment.ProcessId) return true;
+        Out($"another program's window is over it, {process}");
+        return false;
+    }
+    /// <summary>The first window lies over the second.</summary>
+    private static bool Above(nint one, nint other)
+    {
+        for (var h = GetWindow(other, 3); h != 0; h = GetWindow(h, 3)) if (h == one) return true;
+        return false;
+    }
     private delegate bool EachWindow(nint h, nint l);
     [DllImport("user32")] private static extern bool EnumChildWindows(nint h, EachWindow each, nint l);
     [DllImport("user32")] private static extern bool IsWindowVisible(nint h);
@@ -740,6 +759,7 @@ internal static class Dev
     [DllImport("user32")] private static extern bool GetCursorPos(out Pixel p);
     [DllImport("user32")] private static extern bool SetCursorPos(int x, int y);
     [DllImport("user32")] private static extern nint WindowFromPoint(Pixel p);
+    [DllImport("user32")] private static extern uint GetWindowThreadProcessId(nint h, out int process);
     private struct Box { public int L, T, R, B; }
     [DllImport("user32")] private static extern bool GetWindowRect(nint h, out Box r);
     [DllImport("user32")] private static extern bool ScreenToClient(nint h, ref Pixel p);

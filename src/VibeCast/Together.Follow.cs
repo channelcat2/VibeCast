@@ -52,7 +52,7 @@ public sealed partial class Together
     /// <summary>The lines about it for a menu.</summary>
     private IEnumerable<MenuItem> FollowItems()
     {
-        if (CanLock) yield return new("Lock to host", () => Lock(!Locked), Then.Stay) { Icon = LockIcon, On = () => Locked, Help = "Everyone sees what you select and can't browse on their own. They can still leave the party." };
+        if (CanLock) yield return new("Lock to host", () => Lock(!Locked), Then.Stay) { Icon = LockIcon, On = () => Locked, Help = "Everyone stays with what you play. While nothing is playing, they see what you select. They can still leave the party." };
         else if (CanFollow) yield return new("Follow host", () => Follow(!Following)) { Icon = FollowIcon, On = () => Following, Help = $"Shows what {Name(Party!.Host)} selects while they browse. Press Back to stop." };
     }
 
@@ -125,7 +125,18 @@ public sealed partial class Together
     internal Browsing? HostSees => Party is { } p && !Host ? _link.BrowsingOf(p.Host) : null;
 
     /// <summary>What is here follows the host right now. While something is on for the party that is what everybody sees, and otherwise what the host selects.</summary>
-    internal bool Along => Following && !_opens && !_window.Aside && Party is { } p && !_window.InGame && !Plays && (p.Now is null || p.Locked && !With && !MayStart);
+    internal bool Along => Following && !_opens && !_window.Aside && Party is { } p && !_window.InGame && !Plays && (p.Now is null || p.Locked && !With && !Draws && !Begins && !MayStart);
+    /// <summary>The party has a film on, and the host has locked it, so whoever is here stays with it. Not while it can't be opened here.</summary>
+    private bool Locks => Following && Locked && Party?.Now is { Item: { App: not PartyItem.Game, Id: var id } } && _failed?.Item != id;
+    /// <summary>The film is on here or on its way, and can't be left.</summary>
+    internal bool Kept => Locks && !_watch.Aside;
+    /// <summary>The same, and says so to whoever tried.</summary>
+    internal bool Keeps() { if (_moving || _opens && With || !Kept) return false; SayLocked(); return true; }
+    /// <summary>The person here is somewhere else, and the film comes back to them. Out of a game nobody is pulled, for it may not be saved.</summary>
+    private bool Draws => Locks && _watch.Aside && !_opens && !_window.InGame;
+    /// <summary>The app of the party's film is in front. It may ask who is watching, want somebody to sign in or show an advert first, so nobody is taken out of it for being slow.</summary>
+    private bool Begins => Locks && Party?.Now?.Item.App is { } app && (_window.Web.App?.Id == app || app == PartyPlaces.Plex && _window.Playback.Active) && (_film is not null || _window.Playback.Active || Environment.TickCount64 < _due + StartMs);
+    private const int StartMs = 120_000;
     /// <summary>The party's film or game is on its way here.</summary>
     private bool _opens;
     private long _due;
@@ -149,6 +160,7 @@ public sealed partial class Together
     internal bool MayLeave()
     {
         if (_moving || _opens || !Following || !Locked && !Along) return true;
+        if (Locked && _window.InGame && !Plays) return true; // Out of a game of one's own there is always a way.
         if (!Locked) { Follow(false); Rest(); return true; }
         if (Party!.Now is null && !Along) return true;
         SayLocked();
@@ -163,7 +175,7 @@ public sealed partial class Together
         try { go(); } finally { _moving = was; }
     }
 
-    private void SayLocked() => Tell(Party!.Host, $"Locked to {Name(Party.Host)}", "Everyone sees what the host selects. You can leave the party at any time.");
+    private void SayLocked() => Tell(Party!.Host, $"Locked to {Name(Party.Host)}", Party.Now is null ? "Everyone sees what the host selects. You can leave the party at any time." : "Everyone stays with what the host plays. You can leave the party at any time.");
 
     /// <summary>A press while following. The page here shows what the host does, so it isn't for that.</summary>
     internal bool TakesNav(Nav key)
@@ -183,7 +195,7 @@ public sealed partial class Together
         {
             var (was, locked) = (_was, _locked);
             (_was, _locked) = (Following, Locked);
-            if (Locked && !locked && Party is { } p) Tell(p.Host, Host ? "Locked to host" : $"{Name(p.Host)} locked the party", Host ? "Everyone sees what you select." : "You see what they select. You can leave the party at any time.");
+            if (Locked && !locked && Party is { } p) Tell(p.Host, Host ? "Locked to host" : $"{Name(p.Host)} locked the party", Host ? "Everyone stays with what you play and select." : "You stay with what they play and select. You can leave the party at any time.");
             else if (!Locked && locked && Party is { } q) Tell(q.Host, "Party unlocked", Host ? "Everyone can browse on their own." : Following ? $"You still follow {Name(q.Host)}. Press Back to stop." : "You can browse on your own again.");
             else if (was && !_was && Party is not null) Tell(null, "Stopped following", "Follow the host again at any time from the party panel.");
         }

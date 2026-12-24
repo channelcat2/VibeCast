@@ -98,6 +98,28 @@ public sealed class PartyWatchTests
         Assert.InRange(put[0], 9000, 12_000);
     }
 
+    /// <summary>Netflix is given a series and plays an episode of it, which has another name. Nobody was ever with the party then.</summary>
+    [Fact]
+    public void What_a_series_turns_into_is_what_the_party_has_on()
+    {
+        PartyItem series = new("1", "netflix", "81000001", "Sample", null, "a"), episode = series with { Id = "2", Key = "81000002" };
+        var now = new PartyPlay(series, false, 0, 1000);
+        var (host, guest) = (new PartyWatch(), new PartyWatch());
+        host.Chose(series.App, series.Key, 900);
+        Assert.Equal(default, host.Step(With(now), "a", Nowhere, 1000));
+        Assert.Equal(PartyMove.Open, guest.Step(With(now), "b", Nowhere, 1000).Do);
+        var put = Enumerable.Range(0, 10).Select(i => 6000 + i * 500).First(t => host.Step(With(now), "a", On(episode, t - 5000), t).Do == PartyMove.Put);
+        Assert.InRange(put, 6000, 8000);
+        Assert.Equal(default, guest.Step(With(now), "b", On(episode, 500), 7000)); // Which one it is, is for the host to say.
+        var real = new PartyPlay(episode, false, put - 5000, put);
+        for (var t = put + 200; t < put + 4000; t += 500)
+        {
+            Assert.NotEqual(PartyMove.Put, host.Step(With(real), "a", On(episode, t - 5000), t).Do);
+            guest.Step(With(real), "b", On(episode, t - 5000), t);
+        }
+        Assert.True(host.With && guest.With);
+    }
+
     [Fact]
     public void Whoever_leaves_is_left_alone()
     {

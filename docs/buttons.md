@@ -13,6 +13,7 @@ VibeCast names the buttons of what you used last. Pick up a controller and the h
 | OK, Enter, Space | Open | Pause, or skip the intro when that is offered |
 | Esc, Back, Backspace | One step back. While typing, Backspace deletes | Hide the controls, then stop |
 | Menu, F1 | More for this title. On the home page, move or hide the app or row | Audio, subtitles and timing |
+| Hold Menu, F1 or F10 | Opens the [party panel](server.md#the-party-panel). Without a party, invite people there | The same |
 | F10 | The menu with all apps | Pause and open the menu |
 | Channel or Page up/down | One screen | 5 minutes |
 | Rewind, Fast forward | | 1 minute |
@@ -43,7 +44,7 @@ For YouTube, see [its own table](apps.md#youtube).
 | Back, Home | One step back, and the VibeCast home page |
 | Volume, Mute | The sound of the PC, or of a [receiver](receivers.md). It shows small at the top of the screen for a moment |
 | YouTube, Netflix | Open that app |
-| Input | The menu with all apps |
+| Input | The menu with all apps. Hold it for the [party panel](server.md#the-party-panel) |
 | Power | Turns the screen off. Any button turns it on again |
 | Microphone | [Voice search](remotes.md#voice-search), once it is turned on |
 
@@ -60,6 +61,13 @@ Remotes that Windows sees as a keyboard use the keys above. VibeCast also knows 
 | Win+Alt+Enter | Home page, anywhere |
 
 Any other button can be [assigned](remotes.md#when-a-button-does-nothing).
+
+Holding a button for the party works when the remote says how long it is down. These don't, and there a long press does the same as a short one:
+
+- Buttons that Windows only passes on as a command, such as some app buttons of media remotes.
+- The remotes of TVs that send every press as a short one over HDMI-CEC.
+
+For those, choose **Party** in the menu, or [assign](remotes.md#when-a-button-does-nothing) **Party** to a button you don't need.
 
 ## Game controllers
 

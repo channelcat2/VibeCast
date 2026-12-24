@@ -71,6 +71,8 @@ public sealed class WebHost : Grid
     internal event Action<string, string, string>? Refused;
     /// <summary>Somebody tried to pause or move the film while <see cref="Fixed"/>.</summary>
     internal event Action? Barred;
+    /// <summary>Somebody tried to leave the film while it is <see cref="Kept"/>.</summary>
+    internal event Action? Stays;
 
     private readonly WebShelf _shelf;
     /// <summary>A title chosen on the home page is open, so Back from it leads there and not into the service.</summary>
@@ -1049,6 +1051,10 @@ public sealed class WebHost : Grid
     /// <summary>Somebody else decides when the film here pauses and where it goes, so its page lets nobody do that. To be said again and again: a page forgets it after a while.</summary>
     internal bool Fixed { set { if (value || _fixed) Run($"window.__vibecast?.fixed({(value ? "true" : "false")})"); _fixed = value; } }
 
+    private bool _kept;
+    /// <summary>The film here can't be left with Back, because the host has locked the party. To be said again and again too.</summary>
+    internal bool Kept { set { if (value || _kept) Run($"window.__vibecast?.kept?.({(value ? "true" : "false")})"); _kept = value; } }
+
     public void SetPaused(bool paused) => Run(paused ? "window.__vibecast?.hold()" : "window.__vibecast?.release()");
 
     /// <param name="source">The address of the page itself. Null for a frame in it.</param>
@@ -1108,6 +1114,7 @@ public sealed class WebHost : Grid
                 break;
             case "back": GoBack(); break;
             case "barred": Barred?.Invoke(); break;
+            case "kept": Stays?.Invoke(); break;
             case "stay": EndDirect(); break; // From a title that was opened directly to a page of VibeCast's screen, which finds its own way back.
             case "start": EndDirect(); BackAtStart?.Invoke(); break; // The screen has nothing left to go back to.
             case "menu": MenuWanted?.Invoke(); break;
@@ -1246,7 +1253,8 @@ public sealed class WebHost : Grid
     /// <summary>Shows the menu of the highlighted title. False when it has none, or nothing is highlighted.</summary>
     internal async Task<bool> TitleMenu()
     {
-        try { return Core is { } c && await c.ExecuteScriptAsync("window.__vibecastTv?.menu?.() === true") == "true"; }
+        try { return Core is { } c && await c.ExecuteScriptAsync("window.__vibecastTv?.menu?.() === true").WaitAsync(TimeSpan.FromMilliseconds(400)) == "true"; }
+        catch (TimeoutException) { return false; } // The page is busy. Whoever pressed the button gets VibeCast's menu then.
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
     }
 

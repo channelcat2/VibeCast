@@ -438,7 +438,7 @@
   // ---- What the app may call ----
 
   // Somebody else decides about the party's film. VibeCast says so again and again while that is so, and a page that hears nothing any more is free.
-  let fixedUntil = 0;
+  let fixedUntil = 0, keptUntil = 0;
   const isFixed = () => Date.now() < fixedUntil;
   // Media keys can reach the browser past every page. It asks the page's own handlers, or pauses the film without any.
   const session = navigator.mediaSession, handlers = {}, setHandler = session?.setActionHandler?.bind(session);
@@ -463,6 +463,10 @@
     skip() { const b = [...document.querySelectorAll(skipButton)].find(b => area(b) > 0 && b.checkVisibility({ opacityProperty: true, visibilityProperty: true })); if (b && !(moves(b) && api.refuses())) b.click(); return !!b; },
     /** In somebody else's party only its host may be allowed to pause and to move in the film. */
     fixed(on) { fixedUntil = on ? Date.now() + 5000 : 0; guard(!!on); inFrames('fixed', on); },
+    /** The host has locked the party, so its film is not left with Back. */
+    kept(on) { keptUntil = on ? Date.now() + 5000 : 0; },
+    /** True when the film stays for that. VibeCast then says so. */
+    keeps() { if (!(Date.now() < keptUntil)) return false; send('kept'); return true; },
     /** True when the person here may not do that now. VibeCast then says so. */
     refuses() { if (!isFixed()) return false; send('barred'); return true; },
     /** @param sure It is the party that does it, or it was allowed already. */
@@ -530,6 +534,7 @@
         const close = modal.querySelector('[aria-label*="close" i], [data-uia*="close"], [data-testid*="close" i]');
         if (close) { close.click(); return; }
       }
+      if (player() && api.keeps()) return;
       const out = () => {
         left = performance.now();
         if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); // Leaving the film leaves its page too, as on a TV.

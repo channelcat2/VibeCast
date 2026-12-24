@@ -23,6 +23,7 @@ public sealed class PartyPanel
     private readonly MainWindow _window;
     private readonly Together _together;
     private readonly OverlayWindow _overlay;
+    private readonly Outside _outside;
     private readonly TextBlock _title = Ui.Label("Party", 36, bold: true), _about = Ui.Label("", 20, Ui.Dim, maxWidth: Inner), _hint = Ui.Label("", 18, Ui.Dim), _nextTitle = Ui.Label("", 22, bold: true).Margin(4, 12, 0, 6);
     private readonly StackPanel _people = new(), _react = new(), _now = new(), _big = new(), _do = new(), _next = new();
     private readonly Border _stage;
@@ -60,6 +61,8 @@ public sealed class PartyPanel
     /// <summary>The width it takes at the right edge.</summary>
     internal double Width => IsOpen ? Wide : 0;
     internal Window Window => _overlay;
+    /// <summary>What takes the clicks beside it.</summary>
+    internal nint Around => _outside.Handle;
 
     internal PartyPanel(MainWindow window, Together together)
     {
@@ -87,6 +90,7 @@ public sealed class PartyPanel
             RenderTransform = _come, Child = new DockPanel { Children = { head, _hint, _view } },
         };
         _overlay = new OverlayWindow(window, _box);
+        _outside = new Outside(window, Aside);
         _view.SizeChanged += (_, _) => Follow();
         _all.SizeChanged += (_, _) => { Fit(true); Follow(); };
         body.MouseWheel += (_, e) => { e.Handled = true; Scroll(_moved - e.Delta); };
@@ -132,6 +136,14 @@ public sealed class PartyPanel
         if (Environment.TickCount64 >= _deaf) return true;
         _window.PartyLog("a press came too soon after the popup opened, and did nothing");
         return false;
+    }
+
+    /// <summary>A click beside it closes it and does nothing else. A menu that came up beside it goes first.</summary>
+    private void Aside()
+    {
+        if (!Heeds()) return; // The second half of the double click that opened it.
+        _window.ComeForward(false);
+        if (_window.Escape.IsOpen) _window.Escape.Close(); else Close();
     }
 
     private double _high;
@@ -687,6 +699,7 @@ public sealed class PartyPanel
     {
         if (!IsOpen) return;
         _overlay.Raise();
+        _outside.Place(new System.Windows.Interop.WindowInteropHelper(_overlay).Handle);
         _window.Escape.Raise();
     }
 
@@ -712,6 +725,7 @@ public sealed class PartyPanel
         (_strip, _along) = (null, 0);
         Ui.Animate(_come, TranslateTransform.XProperty, 60, 160);
         _overlay.Vanish(160);
+        _outside.Close();
         Closed?.Invoke();
     }
 

@@ -1790,6 +1790,7 @@ function vibecastScreen(service) {
       if (what === 'back') {
         if (mode === 'panel') showWatch('bar');
         else if (open) giveUp();
+        else if (window.__vibecast?.keeps?.()) { /* It goes on loading. */ }
         else if (load.way && service.gaveUp?.(), !closeFilm()) { load = null; hide(); return; }
         e.preventDefault();
         return;

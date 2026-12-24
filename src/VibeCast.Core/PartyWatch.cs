@@ -108,6 +108,8 @@ public sealed class PartyWatch
         if (!same)
         {
             if (_came) return Away(party, here, host, clock);
+            // Some services make another film of what was chosen, as Netflix does of a series the episode it goes on with. Everybody has to know that one, or nobody is ever in step.
+            if (host && here.App == item.App && what is not null && Mine(what, here, clock) is { Do: PartyMove.Put } real) return real;
             if (host && _chosen is null && _fresh && now.Where(clock) > Comes && what is null) (Aside, Browsing) = (true, true); // Its host gave it up, and the others have it on.
             return default;
         }

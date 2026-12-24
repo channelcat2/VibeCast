@@ -241,6 +241,6 @@ function vibecastShelfScreen(s) {
   // Back to the home page from a film or a title: forget that the home page was given up, in case the person has signed in meanwhile.
   window.navigation?.addEventListener('currententrychange', () => { if (gaveUp && gaveUp !== location.pathname) { gaveUp = ''; screen.afresh(); } if (!s.home(location.pathname)) choosePlay(); });
   // Back in a player that lies over the page of its title closes the player, and leaves the page.
-  addEventListener('vibecast', e => { if (e.detail === 'back' && !e.defaultPrevented && s.closePlayer?.()) e.preventDefault(); });
+  addEventListener('vibecast', e => { if (e.detail === 'back' && !e.defaultPrevented && (s.closePlayer && window.__vibecast?.watching?.() && window.__vibecast.keeps?.() || s.closePlayer?.())) e.preventDefault(); });
   return screen;
 }

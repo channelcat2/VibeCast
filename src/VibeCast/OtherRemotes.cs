@@ -103,7 +103,7 @@ public sealed class OtherRemotes
         var action = Chosen(OtherButtons.Key(code, ctrl, shift, alt, win))
             ?? (OtherButtons.IsStart(code, ctrl, shift, alt, win) ? ButtonAction.Home : playing && OtherButtons.Shortcut(code, ctrl, shift, alt, win) is { } b ? RemoteActions.For(b) : null);
         if (action is not { } a) return false;
-        if (!repeat || RemoteActions.Repeats(a)) _window.RemoteActions.Act(a);
+        if (!repeat || RemoteActions.Repeats(a)) _window.RemoteActions.Act(a, code);
         return true;
     }
 
@@ -136,7 +136,8 @@ public sealed class OtherRemotes
         if (Chosen(id) is { } a)
         {
             if (RemoteActions.Button(a) is { } same) _window.RemoteActions.Press(same, down);
-            else if (down) _window.RemoteActions.Act(a);
+            else if (down) _window.RemoteActions.Act(a, told: true);
+            else if (a == ButtonAction.Apps) _window.MenuHold.Up();
         }
         else if (OtherButtons.Silent(page, usage) is { } b) _window.RemoteActions.Press(b, down);
     }

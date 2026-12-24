@@ -97,7 +97,7 @@ public sealed partial class Together
     private void OnChanged()
     {
         var (old, now) = (_before, There ? _link.State : null);
-        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; _window.Web.Fixed = false; Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
+        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
         TakeHeres(now.Party);
         _latest.Enter(now.Party?.Id);
@@ -169,7 +169,7 @@ public sealed partial class Together
         Talk.Refresh();
         Corner.Refresh();
         _window.Web.InParty = now.Party is not null;
-        _window.Web.Fixed = Fixed;
+        (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);
         _window.Escape.Refresh(); // Such as the place of something in the queue.
         Changed?.Invoke();
     }
@@ -588,6 +588,12 @@ public sealed partial class Together
             _here = here;
             if (AsksLate(here)) return;
             var clock = _clock.At(Environment.TickCount64);
+            if (Draws)
+            {
+                _window.PartyLog("locked to the host, so the film comes back");
+                _noCorner = false;
+                _watch.Return();
+            }
             var step = _watch.Step(party, Me, here, clock);
             if (step.Do == PartyMove.Put)
             {
@@ -839,7 +845,7 @@ public sealed partial class Together
         _film = null;
         if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.Holds }, play.Time.Length, play.Over);
         if (_window.Playback.Ending || _window.Web.App is null) return default;
-        _window.Web.Fixed = Fixed;
+        (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);
         _film = await _window.Web.FilmNow(false, MayShrink ? Corner.Spot : System.Windows.Rect.Empty, With && !Host);
         if (_film is not { } f) return default;
         return new(f.App, f.Key, f.Player with { Ready = !f.Fixed, Busy = f.Player.Busy || _window.Voice.Holds }, f.Length, f.Ended);
@@ -930,6 +936,17 @@ public sealed partial class Together
         if (_note.Waits is { } act && act.Label is not ("Join" or "Party" or "Queue")) yield return new(act.Label, () => _note.Use(), Then.Leave) { Icon = MenuIcons.Bell, Value = () => TitleMenus.Short(_note.Title), Help = _note.Title };
         foreach (var call in Calls)
             yield return new(JoinLabel(call), () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
+    }
+
+    /// <summary>The popup for somebody who asks for it anywhere, or why there is none.</summary>
+    internal void Summon()
+    {
+        if (There) { if (!PageShown) OpenPanel(); }
+        else if (PageShown) { }
+        else if (_link.Joined && _window.Shows) _window.OpenParty(); // That page says what is missing.
+        else if (!_link.Joined) Tell(null, "Parties need a VibeCast server", "Connect to one under Settings > VibeCast > Server.");
+        else if (_link.Online) Tell(null, "Choose a profile first", "Open Party on the home page.");
+        else Tell(null, "Parties aren't available right now", "The VibeCast server isn't responding.");
     }
 
     /// <summary>The popup, or the page where there is no place for it.</summary>
