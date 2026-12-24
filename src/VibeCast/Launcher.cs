@@ -377,6 +377,7 @@ public sealed partial class Launcher : Grid
     {
         if (_sheet is not null) return; // Settings that were opened with it have a movement of their own.
         var turn = _sheetTurn;
+        _theme.PageMoves(ms + 100);
         Step(_depth, 1, ms, from: Far);
         Move(_sheetShade, OpacityProperty, 0, ms, from: Dusk);
         await Task.Delay(ms + 60);
@@ -737,6 +738,7 @@ public sealed partial class Launcher : Grid
         if (_board is not null) _board.Active = _area == Area.Rows;
         // Scrolls far enough to show all of the highlighted row. The words at the top make room for it.
         var down = _area == Area.Rows && _board is { } rows && ActualHeight > 0 ? Math.Max(Lower, RowsAt + rows.BottomOfRow + 8 + _floor - ActualHeight) : 0;
+        _theme.PageMoves(500);
         Move(_pageMove, TranslateTransform.YProperty, -down, 420);
         // Only the rows on the screen, and those it passes on the way, are drawn.
         if (_board is { } board && ActualHeight > 0) board.See(Math.Min(_seen, down) - RowsAt, Math.Max(_seen, down) + ActualHeight - RowsAt);

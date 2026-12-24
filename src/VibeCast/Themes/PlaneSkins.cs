@@ -134,16 +134,20 @@ internal static class PlaneSkins
         if (Interlocked.Exchange(ref _busy, 1) == 1) return null;
         var t = Drawing(() =>
         {
-            try { _last = new(livery, number, Has(livery) ? Tail(livery, LargeWidth, LargeHeight) : null, Words(livery, number, WordsWidth, WordsHeight)); }
+            // Two sets of bytes in turn, as every flight one looks at needs one. The other one may still be on its way to the graphics card.
+            var (tail, words) = Spare[_spare ^= 1];
+            try { _last = new(livery, number, Has(livery) ? Tail(livery, LargeWidth, LargeHeight, tail) : null, Words(livery, number, WordsWidth, WordsHeight, words)); }
             finally { _busy = 0; }
         });
         if (!wait) return null;
-        t.Join();
+        t.Wait();
         return _last;
     }
+    private static readonly (byte[] Tail, byte[] Words)[] Spare = [(new byte[LargeWidth * LargeHeight * 4], new byte[WordsWidth * WordsHeight]), (new byte[LargeWidth * LargeHeight * 4], new byte[WordsWidth * WordsHeight])];
+    private static int _spare;
     /// <summary>All tails that are drawn here, one after the other.</summary>
     public static byte[][] Small => Smalls.Value;
-    private static readonly Lazy<byte[][]> Smalls = new(() => { byte[][] all = []; Drawing(() => all = Drawn.Select(i => Tail(i, SmallWidth, SmallHeight)).ToArray()).Join(); return all; });
+    private static readonly Lazy<byte[][]> Smalls = new(() => { byte[][] all = []; Drawing(() => all = Drawn.Select(i => Tail(i, SmallWidth, SmallHeight)).ToArray()).Wait(); return all; });
 
     public const int GlyphsWidth = 512, GlyphsHeight = 192;
     /// <summary>Letters and digits for the screens of cockpits, from the space on, sixteen in a row.</summary>
@@ -162,21 +166,31 @@ internal static class PlaneSkins
                 }
             var dots = Pixels(v, GlyphsWidth, GlyphsHeight);
             for (var i = 0; i < one.Length; i++) one[i] = dots[i * 4 + 3];
-        }).Join();
+        }).Wait();
         return one;
     });
 
-    /// <summary>WPF leaves something behind in each thread that draws with it. So this one ends again.</summary>
-    private static Thread Drawing(Action draw)
+    /// <summary>WPF leaves something behind in each thread that draws with it, so there is only this one.</summary>
+    private static Task Drawing(Action draw)
     {
-        var t = new Thread(() => { try { draw(); } finally { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); } }) { IsBackground = true, Name = "Skins", Priority = ThreadPriority.BelowNormal };
-        t.SetApartmentState(ApartmentState.STA);
-        t.Start();
-        return t;
+        lock (Waiting)
+        {
+            if (_drawer is null)
+            {
+                _drawer = new Thread(() => { foreach (var next in Waiting.GetConsumingEnumerable()) next.RunSynchronously(); }) { IsBackground = true, Name = "Skins", Priority = ThreadPriority.BelowNormal };
+                _drawer.SetApartmentState(ApartmentState.STA);
+                _drawer.Start();
+            }
+        }
+        var task = new Task(draw);
+        Waiting.Add(task);
+        return task;
     }
+    private static readonly System.Collections.Concurrent.BlockingCollection<Task> Waiting = [];
+    private static Thread? _drawer;
 
     /// <summary>Both sides of a tail beside each other, blue, green, red and 255. Needs a thread of WPF.</summary>
-    public static byte[] Tail(int livery, int width, int height)
+    public static byte[] Tail(int livery, int width, int height, byte[]? into = null)
     {
         var v = new DrawingVisual();
         using (var d = v.RenderOpen())
@@ -187,11 +201,11 @@ internal static class PlaneSkins
                 Tails[Key(livery)!](new(d, side == 1));
                 d.Pop(); d.Pop();
             }
-        return Pixels(v, width, height);
+        return Pixels(v, width, height, into);
     }
 
     /// <summary>The name of the airline as large as the picture allows, and below it the number of this aircraft. A byte says how much of a dot is covered.</summary>
-    public static byte[] Words(int livery, string? number, int width, int height)
+    public static byte[] Words(int livery, string? number, int width, int height, byte[]? into = null)
     {
         var l = Liveries.All[livery];
         var v = new DrawingVisual();
@@ -219,16 +233,23 @@ internal static class PlaneSkins
             }
         }
         var dots = Pixels(v, width, height);
-        var one = new byte[width * height];
+        var one = into ?? new byte[width * height];
         for (var i = 0; i < one.Length; i++) one[i] = dots[i * 4 + 3];
         return one;
     }
 
-    private static byte[] Pixels(DrawingVisual v, int width, int height)
+    [ThreadStatic] private static Dictionary<(int, int), RenderTargetBitmap>? _large;
+    private static byte[] Pixels(DrawingVisual v, int width, int height, byte[]? into = null)
     {
-        var picture = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        // Large ones are drawn again and again, and Windows would keep the memory of each until much later.
+        if (!(_large ??= []).TryGetValue((width, height), out var picture))
+        {
+            picture = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            if (into is not null) _large[(width, height)] = picture;
+        }
+        picture.Clear();
         picture.Render(v);
-        var dots = new byte[width * height * 4];
+        var dots = into ?? new byte[width * height * 4];
         picture.CopyPixels(dots, width * 4, 0);
         return dots;
     }

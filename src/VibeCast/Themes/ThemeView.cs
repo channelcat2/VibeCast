@@ -12,8 +12,9 @@ namespace VibeCast;
 
 /// <summary>
 /// Shows a theme behind the home page. A thread of its own draws each picture while the one before is shown, so neither waits for the other. How many
-/// pixels it draws is <see cref="ThemePace"/>'s. It stands still when nobody has touched anything for a while, and keeps nothing on the graphics card once
-/// the page has been away.
+/// pixels it draws is <see cref="ThemePace"/>'s. It stands still when nobody has touched anything for a while and while a menu lies over it. Once the page has
+/// been away, the graphics card keeps only what took long to make, and the last picture, so that both are there at once when the page comes back.
+/// The thread of the page never waits for the graphics card here: the other thread also copies each picture to where WPF reads it.
 /// </summary>
 internal sealed class ThemeView : FrameworkElement
 {
@@ -50,7 +51,7 @@ internal sealed class ThemeView : FrameworkElement
         ThemePainter.Kept = Path.Combine(Settings.Folder, "themes");
         (Opacity, IsHitTestVisible) = (0, false);
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
-        _away.Tick += (_, _) => { _away.Stop(); Forget(); };
+        _away.Tick += (_, _) => { _away.Stop(); if (_worker is null) return; Lock(4); _worker.Slim(); }; // Without the lock its thread could wait for ever.
         _image.IsFrontBufferAvailableChanged += (_, _) => { _front = _image.IsFrontBufferAvailable; if (_front) { Forget(); if (IsVisible) Wake(); } };
     }
 
@@ -121,34 +122,87 @@ internal sealed class ThemeView : FrameworkElement
     {
         if (_hears == on) return;
         _hears = on;
-        _before = _shown = TimeSpan.Zero;
-        if (on) _pace.Begin(); else if (_pace.Said() is { } said) VlcEngine.Log($"theme {_theme.Id}: {said}");
+        if (on) { _pace.Begin(); Here.Add(this); } else { Say(); Here.Remove(this); }
+        Listen(on);
+    }
+    /// <summary>What it was like goes into plugins.log, with that of the other moving pages.</summary>
+    private void Say() { if (_pace.Said() is { } said) PluginManager.Log("theme", $"{_theme.Id}: {said}"); }
+
+    /// <summary>Listening alone keeps the page drawing, so it doesn't while nothing is to be drawn or counted.</summary>
+    private void Listen(bool on)
+    {
+        if (_listens == on) return;
+        _listens = on;
+        _before = _shown = _last = TimeSpan.Zero;
         if (on) CompositionTarget.Rendering += Beat; else CompositionTarget.Rendering -= Beat;
     }
+    private bool _listens;
+
+    // ---- What goes first ----
+
+    /// <summary>Those that show just now.</summary>
+    private static readonly HashSet<ThemeView> Here = [];
+    private static bool _menu;
+    private static long _menuUntil;
+    private long _busyUntil;
+
+    /// <summary>A menu comes over the page or leaves it. Themes hold their picture as long as it is there, and until it is gone.</summary>
+    public static void Menu(bool open)
+    {
+        _menu = open;
+        MenuMoves(open ? 1200 : 320);
+        if (!open) foreach (var t in Here.ToList()) _ = t.After(330);
+    }
+    /// <summary>Something in the menu moves for so many milliseconds.</summary>
+    public static void MenuMoves(int ms = 500)
+    {
+        _menuUntil = Environment.TickCount64 + ms;
+        foreach (var t in Here.ToList()) t.Listen(true);
+    }
+    private async Task After(int ms) { await Task.Delay(ms); if (_hears) Listen(true); }
+
+    /// <summary>The page moves for so many milliseconds, and that goes first.</summary>
+    public void PageMoves(int ms) => _busyUntil = Math.Max(_busyUntil, Environment.TickCount64 + ms);
 
     private TimeSpan _last;
     private void Beat(object? sender, EventArgs e)
     {
+        var began = Stopwatch.GetTimestamp();
+        Next(e);
+        _pace.Cost(Stopwatch.GetElapsedTime(began).TotalMilliseconds);
+    }
+
+    private void Next(EventArgs e)
+    {
         // When this picture of the page will be on the screen. That goes on evenly, and the moment somebody gets to ask does not.
         if (e is not RenderingEventArgs { RenderingTime: var now } || now == _last) return;
-        _pace.Beat((now - _last).TotalSeconds);
+        var clock = Environment.TickCount64;
+        var use = _menu || clock < _menuUntil ? ThemeUse.Menu : clock < _busyUntil ? ThemeUse.Moving : ThemeUse.Rest;
+        if (_last != TimeSpan.Zero) _pace.Beat((now - _last).TotalSeconds, use);
         _last = now;
         if (_worker is not { } worker || !_front || ActualWidth < 1 || ActualHeight < 1) return;
+        if (!_fresh && (use == ThemeUse.Menu || use == ThemeUse.Moving && _pace.Strained))
+        {
+            // It holds its picture, and gathers speed again afterwards.
+            (_speed, _before, _shown) = (0, TimeSpan.Zero, TimeSpan.Zero);
+            if (_menu && clock >= _menuUntil) Listen(false); // Until the menu moves again.
+            return;
+        }
         var pause = _shown == TimeSpan.Zero ? 1 : (now - _shown).TotalSeconds;
         if (!_fresh && !_pace.Due(pause, Fluent)) return;
         if (worker.Ready)
         {
-            // Windows may still read the last one, mostly for less than a millisecond. A lock that failed has to be given back all the same, or none ever works again.
-            if (!_image.TryLock(new Duration(TimeSpan.FromMilliseconds(4)))) { _image.Unlock(); return; }
+            if (!Lock()) return;
             try
             {
                 var surface = worker.Give();
                 if (surface != 0) _image.SetBackBuffer(D3DResourceType.IDirect3DSurface9, surface, true);
                 if (_image.PixelWidth > 0) _image.AddDirtyRect(new Int32Rect(0, 0, _image.PixelWidth, _image.PixelHeight));
             }
-            catch (COMException x) { _image.Unlock(); Trouble(worker, x.Message); return; }
-            _image.Unlock();
+            catch (COMException x) { Unlock(); Trouble(worker, x.Message); return; }
+            Unlock();
             worker.LetGo();
+            _ = Dispatcher.BeginInvoke(LockAhead, System.Windows.Threading.DispatcherPriority.Background);
             if (_shown != TimeSpan.Zero) _pace.Shown(pause, worker.Took);
             _shown = now;
             if (_fresh && worker.Turn == _turn)
@@ -157,9 +211,9 @@ internal sealed class ThemeView : FrameworkElement
                 Showing?.Invoke(true);
                 Ui.Animate(this, OpacityProperty, 1, 700, 0);
             }
-            if (_pace.Full && _pace.Said() is { } said) VlcEngine.Log($"theme {_theme.Id}: {said}");
+            if (_pace.Full) Say();
         }
-        if (worker.Busy) return;
+        if (worker.Busy) { Lock(); return; } // It may wait for that.
         // It has come to rest, and the last one is there: nothing until somebody comes back.
         if (!_moves && _speed == 0 && _free == Free && !_fresh && _still) { _still = false; Hear(false); return; }
         var gone = _before == TimeSpan.Zero ? 1 / 60.0 : Math.Min(0.1, (now - _before).TotalSeconds);
@@ -181,6 +235,31 @@ internal sealed class ThemeView : FrameworkElement
         worker.Ask(_theme, _turn, moment, w, h, _things.AsSpan(0, count * ThemePainter.Each), count);
     }
     private bool _still;
+
+    // ---- Where WPF reads ----
+
+    private bool _locked;
+    /// <summary>
+    /// From now on Windows does not read the picture, so the next one can go there. The page goes on showing a copy of its own. False when Windows has not
+    /// read the last one yet. A lock that failed has to be given back all the same, or none ever works again.
+    /// </summary>
+    private bool Lock(int ms = 0)
+    {
+        if (_locked) return true;
+        if (!_image.TryLock(new Duration(TimeSpan.FromMilliseconds(ms)))) { _image.Unlock(); return false; }
+        _locked = true;
+        _worker?.Open(true);
+        return true;
+    }
+    private void Unlock()
+    {
+        if (!_locked) return;
+        _locked = false;
+        _worker?.Open(false);
+        _image.Unlock();
+    }
+    /// <summary>Right after the page was drawn, so that the next picture is there in time. Otherwise the next beat does it.</summary>
+    private void LockAhead() { if (_worker is not null && _listens) Lock(1); }
 
     private ThemeMoment Moment(double gone)
     {
@@ -228,7 +307,9 @@ internal sealed class ThemeView : FrameworkElement
     private void Forget()
     {
         Hear(false);
+        _away.Stop();
         if (_worker is not { } worker) return;
+        Unlock();
         _worker = null;
         Showing?.Invoke(false);
         BeginAnimation(OpacityProperty, null);
@@ -247,8 +328,8 @@ internal sealed class ThemeView : FrameworkElement
         private readonly Action<Worker, string> _trouble;
         private readonly System.Windows.Threading.Dispatcher _page = System.Windows.Threading.Dispatcher.CurrentDispatcher;
         private readonly AutoResetEvent _wanted = new(false);
-        private volatile bool _busy, _ready, _stop;
-        private volatile ThemePainter? _painter;
+        private volatile bool _busy, _ready, _stop, _asked, _slim;
+        private readonly ManualResetEventSlim _open = new();
         private (HomeTheme Theme, int Turn, ThemeMoment Moment, int Width, int Height, int Things) _ask;
         private readonly Vector4[] _things = new Vector4[ThemePainter.MostThings * ThemePainter.Each];
         private nint _nine, _device, _surface, _old, _new;
@@ -267,12 +348,14 @@ internal sealed class ThemeView : FrameworkElement
             new Thread(Work) { IsBackground = true, Name = "Theme" }.Start();
         }
 
-        /// <summary>Puts the finished picture where WPF reads it, within the lock. Says the surface when it is another one than before.</summary>
-        public nint Give()
-        {
-            _painter!.Give();
-            return _new;
-        }
+        /// <summary>The surface with the finished picture, when it is another one than before.</summary>
+        public nint Give() => _new;
+
+        /// <summary>Whether WPF leaves the surface alone, so that the next picture can go there.</summary>
+        public void Open(bool open) { if (open) _open.Set(); else _open.Reset(); }
+
+        /// <summary>Gives back what can be made again in a moment. The picture that was shown last stays.</summary>
+        public void Slim() { _slim = true; _wanted.Set(); }
 
         /// <summary>What is written on the plane in focus.</summary>
         public string? Number;
@@ -283,7 +366,7 @@ internal sealed class ThemeView : FrameworkElement
         {
             things.CopyTo(_things); // It is not drawing now, or nobody would ask.
             _ask = (theme, turn, moment, width, height, count);
-            _busy = true;
+            _asked = _busy = true;
             _wanted.Set();
         }
 
@@ -306,8 +389,11 @@ internal sealed class ThemeView : FrameworkElement
                 {
                     _wanted.WaitOne();
                     if (_stop) break;
+                    if (_slim) { _slim = false; painter?.Slim(); }
+                    if (!_asked) continue;
+                    _asked = false;
                     var ask = _ask;
-                    _painter = painter ??= new();
+                    painter ??= new();
                     if (ask.Theme != shown) { painter.Take(ask.Theme.Id, ask.Theme.Things, ask.Theme.Steps); shown = ask.Theme; }
                     if (painter.Size != (ask.Width, ask.Height))
                     {
@@ -319,6 +405,9 @@ internal sealed class ThemeView : FrameworkElement
                     var began = Stopwatch.GetTimestamp();
                     painter.Draw(ask.Moment, _things.AsSpan(0, ask.Things * ThemePainter.Each), ask.Things);
                     Took = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+                    if (_new == 0) while (!_open.Wait(1000)) if (_stop) break; // Nobody reads a new surface yet.
+                    if (_stop) break;
+                    painter.Give();
                     _ready = true;
                 }
             }
@@ -338,7 +427,7 @@ internal sealed class ThemeView : FrameworkElement
 
         private nint Lend(ThemePainter painter) => ThemeView.Lend(ref _nine, ref _device, painter.Shared, painter.Size.Width, painter.Size.Height);
 
-        public void Dispose() { _stop = true; try { _wanted.Set(); } catch (ObjectDisposedException) { } }
+        public void Dispose() { _stop = true; _open.Set(); try { _wanted.Set(); } catch (ObjectDisposedException) { } }
     }
 
     /// <summary>A picture of Direct3D 11 once more as a surface of Direct3D 9, which is what WPF can show. Both are the same memory. The first time makes the device for it.</summary>

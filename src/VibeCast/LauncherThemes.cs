@@ -29,6 +29,7 @@ public sealed partial class Launcher
         _theme = new ThemeView(_outside);
         _theme.Showing += on => { _themed = on; Uncover(); if (!on) { _artShown = null; Paint(0); } };
         _theme.IsVisibleChanged += (_, _) => { if (_theme.IsVisible) { _theme.Wake(); RunTheme(); } else { _theme.Leave(); _outside.Look(HomeTheme.Of(Kept.Theme), false, false); } };
+        _theme.SizeChanged += (_, _) => KeepCard();
         // Lighter than over artwork: a theme is there to be seen. The rows still lie on calm ground.
         var light = new LinearGradientBrush
         {
@@ -45,6 +46,17 @@ public sealed partial class Launcher
         _outsideBox.Margin = new Thickness(Side, 0, Side, 0);
         _outsideBox.Children.Add(_outside.Card);
         _theme.Take(HomeTheme.Of(Kept.Theme));
+    }
+
+    /// <summary>
+    /// The words about the weather and the flights are kept as a picture with their soft shadow, which would otherwise be made anew for each picture of the theme.
+    /// It has as many dots as they take on the screen.
+    /// </summary>
+    private void KeepCard()
+    {
+        var scale = ((LayoutTransform as ScaleTransform)?.ScaleY ?? 1) * VisualTreeHelper.GetDpi(this).DpiScaleY;
+        if (_outside.Card.CacheMode is BitmapCache { RenderAtScale: var had } && had == scale) return;
+        _outside.Card.CacheMode = new BitmapCache(scale) { SnapsToDevicePixels = true };
     }
 
     /// <summary>What is under a theme is not drawn while it covers everything, and the shade is the one that fits.</summary>

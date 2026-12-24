@@ -5,6 +5,8 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Holiday town: a new Christmas in 3D, with a decorated tree, a market, a frozen pond, lit windows and snowy mountains
 - Holiday town: snow falls near and far, lights twinkle, chimneys smoke, and the church clock shows the time
+- Home and the menu stay smooth with the Airplanes theme and the other moving themes, which now wait for the page
+- Home shows the theme again at once when you come back to it, however long you were away
 
 ## 0.1.187
 - Ratings have the same icons on Plex's pages, the home page, in menus and in Cable TV
