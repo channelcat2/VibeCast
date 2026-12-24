@@ -684,8 +684,9 @@ function vibecastScreen(service) {
   async function chose(what) {
     const { v, there } = asked || {};
     asked = null;
-    if (!v || !open || busy || item() !== v) return;
-    if (what === 'play') { play(true); return; }
+    if (!v || !open || busy) return;
+    if (what === 'play') { playNow(v, row()); return; }
+    if (item() !== v) return;
     try {
       const slow = setTimeout(say, 400, 'Loading…');
       const { screen = 'series', arg, place: to } = await there.finally(() => clearTimeout(slow));
@@ -895,28 +896,32 @@ function vibecastScreen(service) {
     appear();
   }
   const ask = vibecastAsker(send);
-  /** @param sure Nobody needs to be asked any more whether it plays now. */
-  function play(sure) {
-    if (zone === 'rows' && !busy && row()?.again) { row().again(); return; }
-    const v = zone === 'rows' && item();
+  /** Plays what somebody was asked about, from its card. The pointer may have gone over other cards since, and the rows may have been loaded anew or be others. */
+  function playNow(v, r) {
+    if (!open || busy) return;
+    const place = l => l.items.findIndex(o => o === v || (v.id && o?.id === v.id && o.url === v.url)), line = [r, ...rows].find(l => rows.includes(l) && place(l) >= 0);
+    if (line && (zone !== 'rows' || row() !== line || line.index !== place(line))) { zone = 'rows'; at = rows.indexOf(line); line.index = place(line); paint(true); }
+    play(true, line ? item() : v);
+  }
+  /**
+   * @param sure Nobody needs to be asked any more whether it plays now.
+   * @param which What to play, also when it has no card any more. Otherwise it is the chosen card.
+   */
+  function play(sure, which) {
+    if (!which && zone === 'rows' && !busy && row()?.again) { row().again(); return; }
+    const v = which || zone === 'rows' && item();
     if (!v || busy) return;
     if (v.enter) { enter(v.enter, v.arg); return; }
     if (!v.url) return;
     if (service.mustSignIn?.()) { keep(); location.href = service.signInUrl; return; } // It comes back to this screen.
     const r = row();
-    if (sure !== true && ask({ url: new URL(v.url, location.href).href, title: v.title || '', image: v.wide || v.image }, menuSpot(), () => {
-      // The pointer may have gone over other cards on its way to the answer.
-      const line = rows.indexOf(r), i = r.items.findIndex(o => o === v || o?.id === v.id);
-      if (!open || busy || line < 0 || i < 0) return;
-      if (zone !== 'rows' || at !== line || r.index !== i) { zone = 'rows'; at = line; r.index = i; paint(true); }
-      play(true);
-    })) return;
+    if (sure !== true && ask({ url: new URL(v.url, location.href).href, title: v.title || '', image: v.wide || v.image }, menuSpot(), () => playNow(v, r))) return;
     clearTimeout(timer);
     if (!playing || wanted !== v) {
       stopPreview();
       poster.src = v.image || v.wide || ''; // The card shows it already.
       if (v.wide && v.wide !== v.image) large(v).then(src => { if (busy && opened === v && !returning) poster.src = src; }).catch(() => {});
-      stageAt(false);
+      stageAt(zone !== 'rows' || item() !== v); // Without a card, the picture is there at full size.
     }
     opened = v;
     goal = { url: v.url, image: v.wide || v.image, tries: 0 };
