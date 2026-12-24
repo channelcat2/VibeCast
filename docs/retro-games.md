@@ -131,6 +131,8 @@ Not every game has a scan of its manual or of all sides of its box. A missing si
 
 In the game room the boxes are built like the real ones. A Genesis game comes in a black plastic case that opens like a book, with the paper a little inside its edge and under clear film. A Super Nintendo game comes in cardboard that opens at the end, and a PlayStation disc in a jewel case with a clear lid. The light runs over them as you turn them.
 
+When you start a game, its box lies down beside the console and opens, and the game comes out of it. The box stays there, open, until the game goes back into it.
+
 Cardboard boxes have their real tops, bottoms and narrow sides where somebody scanned them. That is nearly every American Super Nintendo game, and a few games for the NES, the Nintendo 64 and the Game Boys. For many others one narrow side is real, and the rest is painted to match. For PC games the tops and bottoms are always painted.
 
 The sides of the boxes come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) and the [Internet Archive](https://archive.org), and the manuals from the Internet Archive. A manual is fetched when you open it, so the first look takes some seconds, for the large PlayStation 2 manuals up to about 20, and is then kept. As soon as a manual is open, all its pages load ahead. A [VibeCast server](server.md#boxes-labels-and-manuals) keeps the manuals and boxes of its games for every PC. The setting for boxes and pictures turns this off too.
@@ -177,6 +179,8 @@ In a party with others, everyone's characters are in the room, yours too. Yours 
 Walking along the shelves plays a tune, very quietly: each step is its next note. Every console has tunes from its own games, such as the melody of Tetris on the Game Boy or the Moonlight Sonata of Resident Evil on the PlayStation, and each visit begins another one. All of them are old songs and classical music, for newer game music can't be included.
 
 Everything in the room can be heard: boxes on their shelf, a cartridge taking hold of its contacts, the lid or the tray of a console, a disc that turns, the television. In the background there is, very quietly, what one hears through the window. **Settings > Plugins > Retro games > Game room sounds** turns off the background, or all of it.
+
+On headphones, each sound comes from in front of you and follows what makes it. This turns on by itself when Windows says that headphones are connected. Windows reports a DAC as speakers, so for headphones on one, choose **On** under **Settings > Plugins > Retro games > Spatial audio for headphones**. Nothing changes for speakers and receivers.
 
 ## Play
 
