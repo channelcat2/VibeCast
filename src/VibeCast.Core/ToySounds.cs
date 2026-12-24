@@ -163,7 +163,7 @@ public static class ToySounds
             for (var k = 1; k * now < 7000; k++)
                 v += Math.Sin(k * turn + k * k * 0.4) * (Near(k * now, 950 * wide, 260) + 0.8 * Near(k * now, 1500 * wide, 300) + 0.45 * Near(k * now, 3000, 450));
             v *= 1 + 0.55 * rough * Math.Sin(turn / 2); // Breaks at every other beat.
-            return l * Math.Tanh(1.3 * v + 0.25 * rough * noise());
+            return l * Math.Tanh(0.42 * v + 0.10 * rough * noise());
         }, 0.02, 0.12)));
     }
 

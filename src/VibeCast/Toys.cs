@@ -34,7 +34,7 @@ internal static class Toys
     public static void Ready() => _ = Made.Value;
 
     /// <param name="side">From 0 at the left of the screen to 1 at the right.</param>
-    public static void Shot(double side, bool own) => Say(m => { int i; do i = Any.Next(m.Shots.Length); while (i == _last); return m.Shots[_last = i]; }, side, own ? 0.50f : 0.34f, 0.14);
+    public static void Shot(double side, bool own) => Say(m => { int i; do i = Any.Next(m.Shots.Length); while (i == _last); return m.Shots[_last = i]; }, side, own ? 0.62f : 0.42f, 0.14);
     public static void Hit(double side, bool own) => Say(m => m.Hits[Any.Next(m.Hits.Length)], side, own ? 0.42f : 0.30f, 0.10);
 
     /// <summary>Whoever fires screams for as long as they do. Everybody has a voice of their own, and only one.</summary>
@@ -48,7 +48,7 @@ internal static class Toys
             voice = 0.82 + who.Aggregate(7, (h, c) => (h * 31 + c) & 0xFFFF) % 8 * 0.075; // The same at all, and each time.
             Breath[who] = now + (long)(1150 / voice);
         }
-        Say(m => { int i; do i = Any.Next(m.Screams.Length); while (i == _before); return m.Screams[_before = i]; }, side, own ? 0.46f : 0.32f, 0.05, voice);
+        Say(m => { int i; do i = Any.Next(m.Screams.Length); while (i == _before); return m.Screams[_before = i]; }, side, own ? 0.36f : 0.25f, 0.05, voice);
     }
     private static readonly Dictionary<string, long> Breath = [];
     private static int _before = -1;
