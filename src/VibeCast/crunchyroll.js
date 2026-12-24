@@ -28,6 +28,64 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     // Another profile has other rows. The site first needs a moment to note the change.
     if (before && pass.profile && before !== pass.profile) setTimeout(() => location.replace('/discover'), 1000);
   }
+  // ---- Crunchyroll refuses to play ----
+  // Its own message is the same "Not available, try again" for very different reasons. The answer itself says which one it is.
+  const isLimit = r => r.status === 420 || r.status === 429; // Asking again at once would only count as one more.
+  const reasons = {
+    streams: ['Too many streams on this account', 'This Crunchyroll account is playing on as many devices as its plan allows. Stop one of them, then try again. In a party, each person can also sign in with their own account.'],
+    often: ['Too many requests to Crunchyroll', 'Crunchyroll refuses to play more videos for now. Wait about 10 minutes, then try again. Each attempt before that can make the wait longer.'],
+    account: ['Crunchyroll won\'t play this here', 'It refuses this episode for this account. The account may need a subscription, or the episode may not be available in this region or for this profile.'],
+    trouble: ['Crunchyroll has a problem', 'Its server didn\'t answer correctly. Try again in a moment.'],
+  };
+  let refused = null; // { id, why, box } while the episode on this page can't play.
+  async function refuse(id, r) {
+    const words = await r.clone().text().catch(() => ''), code = words.match(/"(?:error|code|type)"\s*:\s*"([\w.:-]{1,60})"/)?.[1] || '';
+    const why = /stream/i.test(code) || r.status === 420 ? 'streams' : r.status === 429 ? 'often' : r.status >= 500 ? 'trouble' : 'account';
+    if (id !== watched()) return;
+    window.chrome?.webview?.postMessage({ vibecast: 'trouble', what: `refused to play: ${r.status} ${code}`.trim() });
+    window.chrome?.webview?.postMessage({ vibecast: 'refused', url: location.href, why });
+    accept();
+    const box = document.createElement('div'), root = box.attachShadow({ mode: 'open' }), add = (kind, text) => root.appendChild(Object.assign(document.createElement(kind), { textContent: text }));
+    const looks = new CSSStyleSheet();
+    looks.replaceSync(`:host { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0 12vw; box-sizing: border-box; border: 0; background: #0b0d10; color: #fff; font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif; text-align: center }
+      :host(:popover-open) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px }
+      h2 { margin: 0; font-size: 40px; font-weight: 650 } p { margin: 0; max-width: 900px; font-size: 24px; line-height: 1.45; color: #c3c8d0 }
+      button { margin-top: 14px; padding: 14px 34px; border: 0; border-radius: 30px; background: #fff; color: #0b0d10; font: inherit; font-size: 24px; font-weight: 600 } small { font-size: 18px; color: #8a929e }`);
+    root.adoptedStyleSheets = [looks];
+    box.id = 'vibecast-refused';
+    box.popover = 'manual';
+    add('h2', reasons[why][0]);
+    add('p', reasons[why][1]);
+    add('button', 'Try again').onclick = retry;
+    add('small', 'Press Back to return.');
+    document.documentElement.append(box);
+    box.showPopover();
+    refused = { id, why, box };
+  }
+  /** It plays after all, or another episode is on. */
+  function accept() { refused?.box.remove(); refused = null; }
+  /** The page starts anew, which asks for the stream once. */
+  function retry() {
+    if (!refused || refused.again) return;
+    refused.again = true;
+    refused.box.shadowRoot.querySelector('button').textContent = 'Loading…';
+    location.reload();
+  }
+  const isRefused = () => { if (refused && refused.id !== watched()) accept(); return !!refused; };
+  // The website's own buttons lie underneath, so nothing reaches them. Back does what it always does.
+  addEventListener('keydown', e => {
+    if (!isRefused() || !['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.key === 'Enter' && !e.repeat) retry();
+  }, true);
+  // Whatever else its player says, such as about copy protection, is noted once for each film.
+  let noted = null;
+  if (/\/watch\//.test(location.pathname)) setInterval(() => {
+    const said = !isRefused() && noted !== watched() && document.querySelector('[data-testid="error-overlay"]')?.innerText?.replace(/\s+/g, ' ').trim();
+    if (said) { noted = watched(); window.chrome?.webview?.postMessage({ vibecast: 'trouble', what: 'the player says: ' + said.slice(0, 200) }); }
+  }, 2000);
+
   // The page of a film asks for its stream half a second after it starts loading, and only then for the list of the stream's pieces.
   // Here both are asked for as soon as the page starts, with the sign-in of the page before it, and handed over when the page asks.
   const early = new Map(), lists = new Map(); // Addresses, with the answer to each.
@@ -91,7 +149,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     const url = new URL(play.replace('{id}', id), location.href).href, auth = { authorization: 'Bearer ' + before.token };
     // Asked for already on the way here, by prepare().
     if (given?.url !== url || Date.now() - given.when > 15000) given = null;
-    const answer = given ? Promise.resolve(new Response(given.body, { headers: { 'content-type': 'application/json' } })) : realFetch(url, { headers: { ...auth, 'x-cr-tab-id': tab } });
+    const answer = given ? Promise.resolve(new Response(given.body, { status: given.status || 200, headers: { 'content-type': 'application/json' } })) : realFetch(url, { headers: { ...auth, 'x-cr-tab-id': tab } });
     ahead(id, url, auth, answer, given);
   })();
   /** Hands an answer that was asked for early to the page, and gets the list of pieces and the copy protection ready. Done when both are. */
@@ -126,6 +184,10 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     if (!id || !tab || !play || !pass?.token || pass.until < Date.now() + 15000) return;
     const url = new URL(play.replace('{id}', id), location.href).href, auth = { authorization: 'Bearer ' + pass.token };
     const r = await realFetch(url, { headers: { ...auth, 'x-cr-tab-id': tab } });
+    if (isLimit(r)) { // Its page gets this answer, instead of asking twice more.
+      try { sessionStorage.setItem('vibecast-stream', JSON.stringify({ url, body: await r.text(), status: r.status, when: Date.now() })); } catch { /* It asks for itself. */ }
+      return;
+    }
     const body = r.ok ? await r.text() : null, a = body && JSON.parse(body);
     if (!a?.token) return;
     const keep = more => { try { sessionStorage.setItem('vibecast-stream', JSON.stringify({ url, body, when: Date.now(), ...more })); } catch { /* Its page asks again. */ } };
@@ -165,7 +227,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       const href = new URL(what?.url || what, location.href).href;
       if (early.has(href) && typeof what === 'string' && !/^(post|put|delete)$/i.test(options?.method || '')) {
         const args = arguments;
-        answer = early.get(href).then(r => r.ok ? r : realFetch.apply(this, args));
+        answer = early.get(href).then(r => r.ok || isLimit(r) ? r : realFetch.apply(this, args));
         early.delete(href);
       }
     } catch { /* Asked for as usual. */ }
@@ -178,7 +240,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       const u = new URL(what?.url || what, location.href), film = u.pathname.match(/^\/playback\/v\d+\/(\w+)\/web\/\w+\/play$/)?.[1];
       if (film) {
         try { localStorage.setItem('vibecast-play', u.origin + u.pathname.replace(`/${film}/`, '/{id}/') + u.search); } catch { /* As above. */ }
-        answer.then(r => r.ok ? r.clone().json() : null).then(t => { if (t?.token) { stream = { film, token: t.token }; played = { ...t, film }; learn(); showSubtitles(); } }).catch(() => {});
+        answer.then(r => { if (!r.ok) refuse(film, r); return r.ok ? r.clone().json() : null; }).then(t => { if (t?.token) { if (film === watched()) accept(); stream = { film, token: t.token }; played = { ...t, film }; learn(); showSubtitles(); } }).catch(() => {});
         return answer.then(bare);
       }
     } catch { /* Not an address. The page finds out by itself. */ }
@@ -769,7 +831,8 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     toggle() { if (held) held.paused = !held.paused; else window.__vibecast?.toggle(); },
     /** The page asks for a sign-in or a subscription instead of playing, or says why it can't, such as too many streams at once. */
     isFilm: path => /\/watch\//.test(path),
-    blocked: () => /\/(login|register|premium)/.test(location.pathname) || !!document.querySelector('[data-testid="error-overlay"]') || (document.readyState === 'complete' && !document.querySelector('video') && !!document.querySelector('[data-t="upsell-btn"], [data-t="player-upsell"], [class*="upsell-overlay"]')),
+    refused: isRefused,
+    blocked: () => isRefused() || /\/(login|register|premium)/.test(location.pathname) || !!document.querySelector('[data-testid="error-overlay"]') || (document.readyState === 'complete' && !document.querySelector('video') && !!document.querySelector('[data-t="upsell-btn"], [data-t="player-upsell"], [class*="upsell-overlay"]')),
     about: () => { const e = known && known.id === watched() && episode(known); now().catch(() => {}); return { title: e ? e.title : document.title.replace(/ - Watch on Crunchyroll$/, ''), by: e ? e.about : '' }; },
     buttons: tools => [...kindOf(tools) === 'film' ? [] : [['next', 'Next episode', () => toNext(tools)]], ['subtitles', subtitleWords, () => changeSubtitles(tools)], ['audio', audioWords, () => changeAudio(tools)], ['page', () => ({ show: 'Go to series', film: 'Go to film' })[kindOf(tools)] || 'Go to title', () => toPage(tools)], ['about', 'Description', () => about(tools)]],
   });

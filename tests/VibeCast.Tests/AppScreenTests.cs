@@ -938,6 +938,62 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessE
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>
+    /// Crunchyroll answers that it won't play. That is asked for only once, also when it was asked for on the way to the film, and the screen says why.
+    /// Trying again asks once more, and plays when it may.
+    /// </summary>
+    [Theory, InlineData(420, "TOO_MANY_ACTIVE_STREAMS", "Too many streams", "streams", false), InlineData(429, "", "Wait about 10 minutes", "often", true), InlineData(403, "", "for this account", "account", false)]
+    public async Task ARefusalSaysWhy(int status, string code, string says, string why, bool fromTheRows)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("crunchyroll-film", end.Token);
+        await page.AddScript("(window.chrome ??= {}).webview = { postMessage: m => localStorage.setItem('told', (localStorage.getItem('told') || '') + JSON.stringify(m)), addEventListener() {} };");
+        await page.AddScript($$"""
+            const plain = window.fetch;
+            window.fetch = (what, o) => {
+              if (!/\/play$/.test(new URL(what?.url || what, location.href).pathname)) return plain(what, o);
+              localStorage.plays = Number(localStorage.plays || 0) + 1;
+              return Promise.resolve(localStorage.may ? new Response('{}') : new Response('{"error":"{{code}}"}', { status: {{status}} }));
+            };
+            sessionStorage.setItem('cx-tab-id', '"tab"');
+            localStorage.setItem('vibecast-play', 'https://www.crunchyroll.com/playback/v3/{id}/web/edge/play');
+            // The real player: it asks for its stream, and has no video without one.
+            const real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'srcObject');
+            Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', { configurable: true, set(s) {
+              const v = this, id = location.pathname.split('/').pop();
+              window.fetch(`/playback/v3/${id}/web/edge/play`).then(r => { if (r.ok) { const p = document.createElement('canvas'), c = p.getContext('2d'); setInterval(() => c.fillRect(0, 0, 9, 9), 40); real.set.call(v, p.captureStream(25)); } else v.remove(); });
+            } });
+            """);
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com" + (fromTheRows ? "/" : "/watch/E23EN"));
+        if (fromTheRows)
+        {
+            await page.Until(d => Shows(d, "home", "Sample One"), "the screen");
+            await page.Press("Enter", 13);
+        }
+        const string box = "document.getElementById('vibecast-refused')";
+        await page.Wait($"{box}?.matches(':popover-open') && !__vibecastTv.covering");
+        Assert.Contains(says, await page.Evaluate($"{box}.shadowRoot.textContent"));
+        Assert.Equal("null", await page.Evaluate("__vibecastTv.now()"));
+        Assert.Contains($"\\\"why\\\":\\\"{why}\\\"", await page.Evaluate("localStorage.told"));
+        Assert.Equal("\"1\"", await page.Evaluate("localStorage.plays"));
+        if (fromTheRows)
+        {
+            await page.Press("Backspace", 8);
+            await page.Until(d => Shows(d, "home", "Sample One"), "the screen after Back");
+            await page.Wait("location.pathname === '/'");
+            Assert.Equal("false", await page.Evaluate($"!!{box}"));
+            return;
+        }
+        await page.Evaluate("localStorage.may = 1, 0");
+        await page.Press("ArrowDown", 40);
+        await page.Press("Enter", 13);
+        await page.Wait($"document.querySelector('video')?.currentTime > 0 && !{box}");
+        Assert.Equal("true", await page.Evaluate("localStorage.plays == 2 && !!__vibecastTv.now()"));
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>Closing a film brings the screen back as it was, first on the page of the film and then on the site's first page.</summary>
     [Fact]
     public async Task AFilmShrinksIntoItsCard()

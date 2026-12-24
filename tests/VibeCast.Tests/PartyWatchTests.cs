@@ -29,6 +29,22 @@ public sealed class PartyWatchTests
         Assert.Equal(default, w.Step(With(new(One, false, 60_000, 1000)), "b", Nowhere, 6700)); // Once.
     }
 
+    /// <summary>A service refused it, and played it once it was tried again.</summary>
+    [Fact]
+    public void Somebody_who_was_refused_is_back_once_it_plays()
+    {
+        var now = new PartyPlay(One, false, 0, 1000);
+        var (w, mirror) = (new PartyWatch(), new PartyMirror());
+        w.Step(With(now), "b", Nowhere, 1000);
+        w.Skip();
+        Assert.Equal(default, w.Step(With(now), "b", Nowhere, 5000));
+        var said = mirror.Look(With(now), "b", Nowhere, w, 5000, null, false, PartyHere.Refused("streams"));
+        Assert.Equal((PartyIs.Failed, "Their account has too many streams."), (said.Is, said.Note));
+        for (var t = 9000; t < 12_000; t += 500) w.Step(With(now), "b", On(One, now.Where(t)), t);
+        Assert.True(w.With);
+        Assert.Equal(PartyIs.Sync, mirror.Look(With(now), "b", On(One, now.Where(12_000)), w, 12_000, null, false, null).Is);
+    }
+
     [Fact]
     public void Nobody_misses_the_beginning_while_the_host_loads()
     {

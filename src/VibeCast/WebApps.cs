@@ -67,6 +67,8 @@ public sealed class WebHost : Grid
     public event Action<string>? SubtitleSizeWanted;
     /// <summary>The person chose a film, which is only about to open.</summary>
     internal event Action<Film>? Chosen;
+    /// <summary>A service refuses to play the film that is on: the service, the film, and the kind of reason.</summary>
+    internal event Action<string, string, string>? Refused;
 
     private readonly WebShelf _shelf;
     /// <summary>A title chosen on the home page is open, so Back from it leads there and not into the service.</summary>
@@ -1063,6 +1065,12 @@ public sealed class WebHost : Grid
         }
         if (View != view) return;
         if (kind.GetString() == "small") { OnSmall(doc.RootElement); return; }
+        if (kind.GetString() == "refused")
+        {
+            if (app is not null && source is not null && Read(app, doc.RootElement).Key is { } film)
+                Refused?.Invoke(app, film, doc.RootElement.TryGetProperty("why", out var y) && y.ValueKind == JsonValueKind.String ? y.GetString()! : "");
+            return;
+        }
         if (kind.GetString() == "chosen")
         {
             if (app is not null && source is not null && Read(app, doc.RootElement) is { Key: not null } chosen) Chosen?.Invoke(chosen);

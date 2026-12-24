@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Crunchyroll: when it refuses to play, VibeCast says why, such as too many streams on one account, and Try again works from the remote
+- Parties: the others see when Crunchyroll refuses to play for someone, instead of Loading
 
 ## 0.1.161
 - Parties: speaking a message no longer pauses the video or hides the characters

@@ -49,6 +49,7 @@ public sealed partial class Together
         window.Web.SmallGone += () => { Corner.Release(); _ = Look(); };
         window.Web.SmallChosen += Return;
         window.Web.Chosen += film => Picked(Of(film), film.Player.At);
+        window.Web.Refused += OnRefused;
         link.Changed += OnChanged;
         link.Heard += OnHeard;
         Panel.Closed += () => { _note.Reposition(); Welcome(); };
@@ -628,6 +629,15 @@ public sealed partial class Together
         if (!Corner.Lent || Corner.Item is not { App: PartyPlaces.Plex, Key: var key } || key != Key(film)) return false;
         Return();
         return true;
+    }
+
+    /// <summary>A service won't play the party's film here. The others see why, instead of "Loading". Once it plays after all, this one is with them again.</summary>
+    private void OnRefused(string app, string key, string why)
+    {
+        if (Host || Party?.Now?.Item is not { } on || on.App != app || on.Key != key) return;
+        _failed = (on.Id, PartyHere.Refused(why));
+        _watch.Skip();
+        _ = Look();
     }
 
     /// <summary>A film went into the corner by itself, and plays on there.</summary>
