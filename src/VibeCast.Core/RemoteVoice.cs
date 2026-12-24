@@ -45,6 +45,24 @@ public sealed class RemoteVoice(Action<byte[]> send)
 {
     /// <summary>All sound comes out at this rate, as speech recognition wants it.</summary>
     public const int Rate = 16000;
+
+    /// <summary>A recording as a WAV file. The microphone of a remote is faint, so the voice is brought up.</summary>
+    public static byte[] Wave(IReadOnlyList<short> sound)
+    {
+        var peak = 1;
+        foreach (var s in sound) peak = Math.Max(peak, Math.Abs((int)s));
+        var gain = Math.Clamp(24000f / peak, 1, 20);
+        var file = new byte[44 + sound.Count * 2];
+        void Put(int at, string text) => System.Text.Encoding.ASCII.GetBytes(text, file.AsSpan(at));
+        void Number(int at, int n) => System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(at), n);
+        Put(0, "RIFF"); Number(4, file.Length - 8); Put(8, "WAVEfmt "); Number(16, 16);
+        Number(20, 1 | 1 << 16); // PCM, one channel.
+        Number(24, Rate); Number(28, Rate * 2);
+        Number(32, 2 | 16 << 16); // Bytes of a sample, and its bits.
+        Put(36, "data"); Number(40, sound.Count * 2);
+        for (var i = 0; i < sound.Count; i++) System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(file.AsSpan(44 + i * 2), (short)(sound[i] * gain));
+        return file;
+    }
     private const long TapMs = 700, QuietMs = 1300, PatienceMs = 6000, LongestMs = 30000, SilentMs = 2500, ExtendMs = 7000;
 
     /// <summary>The version of the remote that answered, or 0 while it has not.</summary>

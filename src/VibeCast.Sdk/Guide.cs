@@ -64,6 +64,24 @@ public sealed record PickWish
 /// <param name="Title">What plays, or whose page is open. Null when it is neither.</param>
 public sealed record ScreenNow(string App, string? Title, string? About, bool Playing, TimeSpan At, TimeSpan Length);
 
+/// <summary>More about what is on the screen, for questions such as "who is that" and "what did they just say". Since version 30.</summary>
+public sealed record ScreenStory
+{
+    public static readonly ScreenStory None = new();
+    /// <summary>What the service says beside the title, such as the season and episode. Empty when it says nothing.</summary>
+    public string Detail { get; init; } = "";
+    public string? Series { get; init; }
+    public int? Season { get; init; }
+    public int? Episode { get; init; }
+    public int? Year { get; init; }
+    /// <summary>Who plays in it, the most important first. The character is empty when it is not known.</summary>
+    public IReadOnlyList<(string Actor, string Character)> Cast { get; init; } = [];
+    /// <summary>What was said until now, from the subtitles, and never what comes later. Empty without subtitles that can be read.</summary>
+    public IReadOnlyList<(TimeSpan At, string Text)> Lines { get; init; } = [];
+    /// <summary>The lines are the whole of it from the beginning, and not only those that were on the screen.</summary>
+    public bool Whole { get; init; }
+}
+
 /// <summary>
 /// Finds what there is to watch and play, everywhere VibeCast looks: Plex, the streaming services, videos and the games of other plugins. Opening
 /// goes the same way as with the remote, so a party asks first and the rights of its host count. Ask on the interface thread. Since version 29.
@@ -81,6 +99,8 @@ public interface IGuide
     /// <summary>What was begun and can go on.</summary>
     Task<IReadOnlyList<Pick>> Started(int most, CancellationToken ct = default);
     Task<ScreenNow> Now();
+    /// <summary>More about the title of <see cref="Now"/>, which may take a moment to fetch. Since version 30.</summary>
+    Task<ScreenStory> Story(CancellationToken ct = default);
     /// <summary>There is a party with a queue that the person may add to.</summary>
     bool HasQueue { get; }
     /// <summary>Its page. Says what is wrong, or null.</summary>
@@ -121,4 +141,11 @@ public sealed record Assistant(Func<string, bool> Takes, Action<string, Action?>
     public Func<string?>? Hint { get; init; }
     /// <summary>The microphone button was pressed, so it stops talking.</summary>
     public Action? Hush { get; init; }
+    /// <summary>It would rather hear the recording itself. Asked for each time, when the words are for it. Since version 30.</summary>
+    public Func<bool>? Listens { get; init; }
+    /// <summary>
+    /// In place of Ask while <see cref="Listens"/> says yes: what VibeCast understood, and the recording as a WAV file. It is only kept in memory.
+    /// Since version 30.
+    /// </summary>
+    public Action<string, byte[], Action?>? Hear { get; init; }
 }
