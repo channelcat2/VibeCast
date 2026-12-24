@@ -48,7 +48,7 @@ public class StoreWalkTests
         var side = plan.Faces.First(f => !f.Wall && Math.Abs(f.Out.X) > 0.5f && f.Bays >= 3);
         var at = side.At(3) + side.Out * 1.2f;
         for (var i = 0; i < 200; i++) at = floor.Slide(at, (side.Along - side.Out) * 0.01f);
-        Assert.InRange(Vector3.Dot(at - side.Start, side.Out), StoreFloor.Body - 0.005f, StoreFloor.Body + 0.005f);
+        Assert.InRange(Vector3.Dot(at - side.Start, side.Out), StoreFloor.Body + StoreFloor.View - 0.005f, StoreFloor.Body + StoreFloor.View + 0.005f);
         Assert.InRange(Vector3.Dot(at - side.At(3), side.Along), 1.9f, 2.01f);
     }
 

@@ -8,12 +8,12 @@ namespace VibeCast.Core;
 /// </summary>
 public sealed class StoreFloor
 {
-    /// <summary>How near one gets to a shelf or a wall, and how far one can reach.</summary>
-    public const float Body = 0.45f, Arm = 2.3f;
+    /// <summary>How near one gets to a wall or a corner, how much further away one stays from boxes, so that some of them are seen beside each other, and how far one can reach.</summary>
+    public const float Body = 0.45f, View = 0.27f, Arm = 2.3f;
     private const float Around = Body + 0.06f;
 
     private readonly StorePlan _plan;
-    /// <summary>What nobody walks through, from its corner with the smallest x and z to the opposite one.</summary>
+    /// <summary>What nobody walks through, with <see cref="View"/> before the boxes, from its corner with the smallest x and z to the opposite one.</summary>
     public IReadOnlyList<(Vector2 Min, Vector2 Max)> Solids { get; }
     private readonly List<Vector2> _corners = [];
     private readonly List<int>[] _next;
@@ -25,11 +25,11 @@ public sealed class StoreFloor
         for (var i = 0; i < plan.Islands; i++)
         {
             var x = StorePlan.WallDeep + StorePlan.Aisle + i * (StorePlan.Aisle + StorePlan.Deep);
-            all.Add((new(x, plan.IslandsFrom), new(x + StorePlan.Deep, plan.IslandsTo)));
+            all.Add((new(x - View, plan.IslandsFrom), new(x + StorePlan.Deep + View, plan.IslandsTo)));
         }
         foreach (var f in plan.Faces.Where(f => f.Wall || f.Out.Z > 0.5f))
         {
-            var (a, b) = (f.Start, f.Start + f.Along * (f.Bays * StorePlan.BayWide) - f.Out * (f.Wall ? StorePlan.WallDeep : StorePlan.Deep / 2 + 0.02f));
+            var (a, b) = (f.Start + f.Out * View, f.Start + f.Along * (f.Bays * StorePlan.BayWide) - f.Out * (f.Wall ? StorePlan.WallDeep : StorePlan.Deep / 2 + 0.02f));
             all.Add((new(Math.Min(a.X, b.X), Math.Min(a.Z, b.Z)), new(Math.Max(a.X, b.X), Math.Max(a.Z, b.Z))));
         }
         // From the counter to the wall: behind it is nothing for customers.

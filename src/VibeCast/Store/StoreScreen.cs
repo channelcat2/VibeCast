@@ -32,7 +32,7 @@ internal sealed class StoreScreen : Screen
     private ILookup<string, int>? _spots;
     private bool _taken, _closed, _over;
     // Walking freely: one does so now, looks at a box in reach, and does it with the arrows of a remote, which otherwise choose boxes.
-    private bool _walks, _aimed, _strolls;
+    private bool _walks, _aimed, _strolls, _led;
     private int _goes;
     private StoreBy _by;
     private readonly StoreLegs _legs;
@@ -201,6 +201,7 @@ internal sealed class StoreScreen : Screen
         Meet();
         if (_scene is null || _view is null) return;
         var together = _window.Together;
+        if (_led != together.Steers) { _led = together.Steers; Hints(); }
         _over = !(_window.PagesVisible && _window.KeyPage == this) || together.Quick.IsOpen || together.Talk.IsOpen || together.Panel.IsOpen || together.Aim.IsOn || _window.Saver is { On: true };
         if (_over || _taken) Free();
         _window.Pads.StickFree = !_over && !_taken && !_closed && IsVisible;
@@ -453,6 +454,7 @@ internal sealed class StoreScreen : Screen
     private void Hints()
     {
         if (_scene is null || _scale <= 0 || _at < 0) return;
+        if (_led) { _scene.Say(StoreText.Hints, null); return; } // The buttons are not for this page.
         var play = Title(_at).Series ? "Episodes" : "Play";
         FrameworkElement row;
         var roams = _walks && !_taken;
@@ -570,6 +572,16 @@ internal sealed class StoreScreen : Screen
     internal string Describe() => $"{_scene?.Describe() ?? "store: not open, " + _note.Text}, taken {_taken}, store of {_from ?? "oneself"}{(_share is null ? "" : " shared")}, walks {_walks} strolls {_strolls} grabbed {_view?.Grabbed}, title {(_at < 0 ? "none" : Title(_at).Name)}, section {(_at < 0 ? "none" : Section(_at).Name)}";
     internal Task<(byte[] Pixels, int Width, int Height)>? Photo() => _scene?.Photo();
     internal void GoTo(int place) => Go(place);
+    internal void Walk() => Stroll(!_strolls);
+    internal void Drag(float x, float y) => _legs.Turn(-x * 0.85f, -y * 0.85f);
+    /// <summary>What there was to see since the last time, one line for each picture.</summary>
+    internal string Trace()
+    {
+        if (_scene is null) return "";
+        var was = _scene.Trace;
+        _scene.Trace = [];
+        return was is null ? "" : string.Join("\n", was.Select(p => FormattableString.Invariant($"{p.At:0.0000} {p.For:0.0000} {p.Eye.X:0.0000} {p.Eye.Z:0.0000} {p.Yaw:0.00000} {p.Pitch:0.00000}")));
+    }
     internal void Click(float x, float y) => OnClick(x, y);
 #endif
 }

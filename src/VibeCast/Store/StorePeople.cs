@@ -19,6 +19,8 @@ internal sealed class StorePeople(StorePlan plan, StoreFloor floor)
 {
     /// <summary>One of their own units in metres. They are small, so that they hide little of the shelves. Before a shelf they stand on a step, where their faces and what they hold can be seen.</summary>
     public const float Size = 0.25f, StepHigh = 0.70f;
+    /// <summary>The same for whoever walks freely, on the floor and with nothing to stand on. They still hide only the lower boards.</summary>
+    public const float Tall = 0.42f;
 
     private sealed class Walker(StorePerson of)
     {
@@ -28,6 +30,7 @@ internal sealed class StorePeople(StorePlan plan, StoreFloor floor)
         public Vector3 At, Goal;
         public List<Vector3> Way = [];
         public float High, Speed, Yaw = MathF.PI, Seen, Hand, Side = 1;
+        public float Tall = Size, Close = 1;
         public int Bound = -1;
         public bool There, Leaves, Roams;
         public StoreSheet? Name;
@@ -46,7 +49,7 @@ internal sealed class StorePeople(StorePlan plan, StoreFloor floor)
     public IEnumerable<Matrix4x4> Steps => _all.Where(w => w.High > 0.02f && w.Bound >= 0 && w.Seen > 0.3f).Select(w =>
         Matrix4x4.CreateScale(0.36f / StorePlan.BoxWide, w.High / StorePlan.BoxHigh, 0.34f / StoreBuilding.CaseDeep) * Matrix4x4.CreateRotationY(MathF.Atan2(plan.Faces[plan.Places[w.Bound].Face].Out.X, plan.Faces[plan.Places[w.Bound].Face].Out.Z)) * Matrix4x4.CreateTranslation(w.At + new Vector3(0, w.High / 2, 0)));
     /// <summary>What they stand on, for their shadows: x, z, how large, and how strong.</summary>
-    public IEnumerable<Vector4> Feet => _all.Where(w => w.There).Select(w => new Vector4(w.At.X, w.At.Z, 0.30f, w.Seen));
+    public IEnumerable<Vector4> Feet => _all.Where(w => w.There).Select(w => new Vector4(w.At.X, w.At.Z, 0.30f * w.Tall / Size, w.Seen * w.Close));
 
     public void Invite(IReadOnlyList<StorePerson> all, Action<StorePerson, StorePainting> named)
     {
@@ -70,7 +73,8 @@ internal sealed class StorePeople(StorePlan plan, StoreFloor floor)
 
     /// <summary>On to the next picture.</summary>
     /// <param name="mine">The box that whoever looks stands before, so that nobody stands in front of it.</param>
-    public void Step(float t, int mine)
+    /// <param name="eye">From where one looks. Whoever stands right there would only be a wall of fur.</param>
+    public void Step(float t, int mine, Vector3 eye)
     {
         _alive += t;
         Shown.Clear();
@@ -84,12 +88,15 @@ internal sealed class StorePeople(StorePlan plan, StoreFloor floor)
         {
             Aim(w, mine);
             Walk(w, t);
+            w.Tall += ((w.Roams ? Tall : Size) - w.Tall) * (1 - MathF.Exp(-4 * t));
+            var far = Vector2.Distance(new(w.At.X, w.At.Z), new(eye.X, eye.Z));
+            w.Close += ((w.Roams && far < 0.75f ? 0 : 1) - w.Close) * (1 - MathF.Exp(-9 * t));
             w.Hand += ((w.Of.Held && w.Way.Count == 0 ? 1 : 0) - w.Hand) * (1 - MathF.Exp(-9 * t));
             Turn(w, t);
             // Up onto the step at the end of the way.
             w.High += ((w.Way.Count == 0 && w.Bound >= 0 ? StepHigh : 0) - w.High) * (1 - MathF.Exp((w.Way.Count == 0 ? -7 : -16) * t));
             if (!w.Figure.Take(w.Who, _alive)) { w.Seen = 0; continue; }
-            Shown.Add(new(w.Figure, Matrix4x4.CreateScale(Size) * Matrix4x4.CreateRotationY(w.Yaw) * Matrix4x4.CreateTranslation(w.At + new Vector3(0, w.High + AvatarFigure.Soles * Size, 0)), Soft(w.Seen)));
+            Shown.Add(new(w.Figure, Matrix4x4.CreateScale(w.Tall) * Matrix4x4.CreateRotationY(w.Yaw) * Matrix4x4.CreateTranslation(w.At + new Vector3(0, w.High + AvatarFigure.Soles * w.Tall, 0)), Soft(w.Seen * w.Close)));
         }
     }
 
@@ -149,7 +156,7 @@ internal sealed class StorePeople(StorePlan plan, StoreFloor floor)
             gone += go;
             break;
         }
-        lock (w.Who) w.Who.Walk(gone / Size);
+        lock (w.Who) w.Who.Walk(gone / w.Tall);
     }
 
     /// <summary>To where it walks, or half to its box, so that its face is seen. Its head goes the rest of the way.</summary>
@@ -169,7 +176,7 @@ internal sealed class StorePeople(StorePlan plan, StoreFloor floor)
         var f = plan.Faces[p.Face];
         var to = w.Way.Count > 0 && Vector3.Distance(w.At, w.Way[0]) > 0.02f ? w.Way[0] - w.At : -f.Along * w.Side + f.Out * (w.Hand > 0.4f ? 1.3f : 0.75f);
         w.Yaw = Round(w.Yaw + Round(MathF.Atan2(to.X, to.Z) - w.Yaw) * (1 - MathF.Exp(-10 * t)));
-        var box = plan.Middle(p) - (w.At + new Vector3(0, w.High + (AvatarFigure.Soles + 1.45f) * Size, 0));
+        var box = plan.Middle(p) - (w.At + new Vector3(0, w.High + (AvatarFigure.Soles + 1.45f) * w.Tall, 0));
         lock (w.Who)
         {
             w.Who.Act = w.Hand > 0.4f ? AvatarAct.Play : AvatarAct.Browse;
@@ -184,7 +191,7 @@ internal sealed class StorePeople(StorePlan plan, StoreFloor floor)
     {
         var p = plan.Places[w.Bound];
         var f = plan.Faces[p.Face];
-        var held = Matrix4x4.CreateRotationX(-0.22f) * Matrix4x4.CreateTranslation(0, w.High + (AvatarFigure.Soles + 0.55f) * Size, 0.74f * Size) * Matrix4x4.CreateRotationY(w.Yaw) * Matrix4x4.CreateTranslation(w.At);
+        var held = Matrix4x4.CreateRotationX(-0.22f) * Matrix4x4.CreateTranslation(0, w.High + (AvatarFigure.Soles + 0.55f) * w.Tall, 0.74f * w.Tall) * Matrix4x4.CreateRotationY(w.Yaw) * Matrix4x4.CreateTranslation(w.At);
         Matrix4x4.Decompose(held, out _, out var r1, out var at1);
         var r0 = Quaternion.CreateFromRotationMatrix(new(f.Along.X, f.Along.Y, f.Along.Z, 0, 0, 1, 0, 0, f.Out.X, f.Out.Y, f.Out.Z, 0, 0, 0, 0, 1));
         var k = Soft(Math.Clamp(w.Hand, 0, 1));
@@ -206,10 +213,10 @@ internal sealed class StorePeople(StorePlan plan, StoreFloor floor)
             any = true;
             if (w.Name is null && w.Words is { } words) w.Name = painter.Sheet(words.Pixels, words.Width, words.Height, true);
             if (w.Name is not { } name || plan.Hides(eye, w.At)) continue;
-            var top = Vector4.Transform(new Vector4(w.At.X, w.High + (AvatarFigure.Soles + AvatarFigure.Crown + 0.62f) * Size, w.At.Z, 1), view);
+            var top = Vector4.Transform(new Vector4(w.At.X, w.High + (AvatarFigure.Soles + AvatarFigure.Crown + 0.62f) * w.Tall, w.At.Z, 1), view);
             var scale = Math.Clamp(2.4f / top.W, 0.42f, 1f) * unit * 0.5f; // It was painted twice as large.
             var (x, y) = ((top.X / top.W * 0.5f + 0.5f) * wide, (0.5f - top.Y / top.W * 0.5f) * high);
-            to.Add(new(name, new(x - name.Width * scale / 2, Math.Max(12 * unit, y - name.Height * scale), name.Width * scale, name.Height * scale), Soft(w.Seen) * seen));
+            to.Add(new(name, new(x - name.Width * scale / 2, Math.Max(12 * unit, y - name.Height * scale), name.Width * scale, name.Height * scale), Soft(w.Seen * w.Close) * seen));
         }
         return any;
     }

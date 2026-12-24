@@ -308,7 +308,7 @@ internal sealed class StoreScene : IDisposable
                 if (ahead.Length() > 0.3f && k < 1) (yaw, pitch) = (MathF.Atan2(ahead.X, ahead.Z) is var a ? a + Around(yaw - a) * k : 0, pitch * k - 0.07f * (1 - k));
             }
             var goal = _yaw + Around(yaw - _yaw);
-            moves += Spring(ref _yaw, ref _yawSpeed, goal, _near ? 9 : 5.5f, t) + Spring(ref _pitch, ref _pitchSpeed, pitch, _near ? 9 : 5.5f, t);
+            moves += Spring(ref _yaw, ref _yawSpeed, goal, _near && !_loose ? 9 : 5.5f, t) + Spring(ref _pitch, ref _pitchSpeed, pitch, _near && !_loose ? 9 : 5.5f, t);
         }
         // Looking around with the right stick.
         var (sx, sy) = (stride.Look.X, stride.Look.Y);
@@ -558,6 +558,9 @@ internal sealed class StoreScene : IDisposable
             var hand = Vector4.Zero;
             if (_held >= 0) { many = Hold(many, eye, ahead, right, up, out hand); }
             _shown = (view, eye, hand);
+#if DEBUG
+            Trace?.Add((now, t, _at, yaw, pitch));
+#endif
 
             var spot = _focus >= 0 ? _plan.Middle(_plan.Places[_focus]) : Vector3.Zero;
             painter.Draw(view, eye, (float)now, new(_dark, 1.42f, Soft(_in), 0), new(spot, _lifts.GetValueOrDefault(_focus)), _cases.AsSpan(0, many), _building.Glows, Panels(wide, high, view, eye));
@@ -570,7 +573,7 @@ internal sealed class StoreScene : IDisposable
         }
         _log($"the store: {Drawn} pictures at {hz:0} Hz, {Late} late, the worst {Worst * 1000:0} ms, the last took {_painter?.Took:0.0} ms at {_scale:0.00} of the size");
     }
-    private void Live(double now) { _people.Step((float)Math.Clamp(now - _lived, 0, 0.1), _free && !_aimed ? -1 : _focus); _lived = now; }
+    private void Live(double now) { _people.Step((float)Math.Clamp(now - _lived, 0, 0.1), _free && !_aimed ? -1 : _focus, _at); _lived = now; }
     /// <summary>One of the others is in the last picture, or has just come into it.</summary>
     private bool Seen()
     {
@@ -580,6 +583,10 @@ internal sealed class StoreScene : IDisposable
     public long Drawn { get; private set; }
     public long Late { get; private set; }
     public double Worst { get; private set; }
+#if DEBUG
+    /// <summary>For checks: when each picture was, how much time it stood for, and from where one looked in it.</summary>
+    internal List<(double At, float For, Vector3 Eye, float Yaw, float Pitch)>? Trace;
+#endif
     public string Describe() => $"store: at {_at.X:0.00},{_at.Z:0.00} looking {_yaw:0.00},{_pitch:0.00}, {(_free ? $"walking by {_by}{(_lead is null ? "" : " led")}, in reach {(_aimed ? _focus : -1)}" : "at the shelves")}, box {_focus}, hand {_hand:0.00}, {Drawn} pictures, {Late} late, worst {Worst * 1000:0} ms, {_painter?.Took:0.00} ms each at {_scale:0.00}, posters {_pictures.Ready}, others: {_people.Describe()}";
 
     private IEnumerable<int> Beside(int place)

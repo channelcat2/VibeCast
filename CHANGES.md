@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Video store: walk around freely with the sticks of a controller, with W A S D and the mouse, or with the arrows of a remote after choosing Walk around in the menu
+- Video store: in a party you see the others walk around, and whoever follows the host sees through the host's eyes
 
 ## 0.1.208
 - Parties: if someone can't open a film from your Plex server, you can add them right away, without choosing Plex first
