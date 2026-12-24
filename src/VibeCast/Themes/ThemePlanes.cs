@@ -112,6 +112,7 @@ internal sealed unsafe partial class ThemePainter
 
     // ---- Models ----
 
+    private int _loaded; // For this picture. More than a few at once would hold it up.
     private Model? Take(int frame, bool fine)
     {
         frame = Math.Clamp(frame, 0, Airframe.Every.Count - 1);
@@ -121,7 +122,8 @@ internal sealed unsafe partial class ThemePainter
             if (Patient) _meshes[key] = PlaneMesh.Of(Airframe.Every[frame], fine ? 1 : 0.34f);
             else if (_meshes.TryAdd(key, null)) Task.Run(() => _meshes[key] = PlaneMesh.Of(Airframe.Every[frame], fine ? 1 : 0.34f));
             // Until the fine one is there the light one does.
-            if (_meshes[key] is not { } made) return fine ? Take(frame, false) : null;
+            if (_meshes[key] is not { } made || !Patient && _loaded >= 2) return fine ? Take(frame, false) : null;
+            _loaded++;
             _models[key] = m = Load(made, Airframe.Every[frame]);
             _meshes.TryRemove(key, out _);
             // Only some fine ones stay.
@@ -253,32 +255,68 @@ internal sealed unsafe partial class ThemePainter
     /// <summary>Several pictures of the same size, with smaller copies. They are blue, green, red and one more, as on a screen.</summary>
     private Layer Pictures(IReadOnlyList<byte[]> all, int width, int height, uint format, int each)
     {
+        var l = Room(all.Count, width, height, format);
+        for (var i = 0; i < all.Count; i++) Put(l, i, all[i], each, 0, height);
+        Smaller(l);
+        return l;
+    }
+
+    /// <summary>Lines of one of those pictures, from one to before another.</summary>
+    private void Put(Layer l, int which, byte[] all, int each, int from, int to)
+    {
+        var mips = 1 + (int)Math.Log2(Math.Max(l.Width, l.Height));
+        var box = stackalloc uint[] { 0, (uint)from, 0, (uint)l.Width, (uint)to, 1 };
+        fixed (byte* bytes = all) ((delegate* unmanaged<nint, nint, uint, void*, void*, uint, uint, void>)At(_context, 48))(_context, l.Texture, (uint)(which * mips), box, bytes + from * l.Width * each, (uint)(l.Width * each), 0);
+    }
+    /// <summary>Makes the smaller copies.</summary>
+    private void Smaller(Layer l) => ((delegate* unmanaged<nint, nint, void>)At(_context, 54))(_context, l.View);
+
+    private Layer Room(int count, int width, int height, uint format)
+    {
         var l = new Layer { Width = width, Height = height };
         nint p;
         try
         {
             var mips = 1 + (int)Math.Log2(Math.Max(width, height));
-            var d = new TextureDesc { Width = (uint)width, Height = (uint)height, Mips = (uint)mips, Array = (uint)all.Count, Format = format, Samples = 1, Bind = 0x28, Misc = 1 };
+            var d = new TextureDesc { Width = (uint)width, Height = (uint)height, Mips = (uint)mips, Array = (uint)count, Format = format, Samples = 1, Bind = 0x28, Misc = 1 };
             Check(((delegate* unmanaged<nint, TextureDesc*, nint, nint*, int>)At(_device, 5))(_device, &d, 0, &p)); l.Texture = p;
             Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 7))(_device, l.Texture, 0, &p)); l.View = p;
-            for (var i = 0; i < all.Count; i++)
-                fixed (byte* bytes = all[i]) ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(_context, 48))(_context, l.Texture, (uint)(i * mips), 0, bytes, (uint)(width * each), 0);
-            ((delegate* unmanaged<nint, nint, void>)At(_context, 54))(_context, l.View);
             return l;
         }
         catch { l.Free(); throw; }
     }
 
-    /// <summary>Whether the large pictures are of this one.</summary>
+    private PlaneSkins.Skin? _coming; // Its large pictures are on their way to the card, up to this line.
+    private int _line;
+
+    /// <summary>
+    /// Whether the large pictures are of this one. They are 17 million bytes. All of them at once held up a picture for some 20 ms on a fast card, just when the
+    /// camera begins to fly to the next aircraft, so they go there in parts.
+    /// </summary>
     private bool Wear(int livery)
     {
         if (_worn is { } w && (w.Livery, w.Number) == (livery, Number)) return true;
         if (PlaneSkins.Of(livery, Number, Patient) is not { } skin) return false;
-        _tail?.Free(); _words?.Free(); (_tail, _words) = (null, null);
-        if (skin.Tail is { } t) _tail = Pictures([t], PlaneSkins.LargeWidth, PlaneSkins.LargeHeight, 91, 4);
-        _words = Pictures([skin.Words], PlaneSkins.WordsWidth, PlaneSkins.WordsHeight, 61, 1);
-        _worn = skin;
-        return true;
+        if (skin != _coming) (_coming, _line, _worn) = (skin, 0, null);
+        _words ??= Room(1, PlaneSkins.WordsWidth, PlaneSkins.WordsHeight, 61);
+        if (skin.Tail is not null) _tail ??= Room(1, PlaneSkins.LargeWidth, PlaneSkins.LargeHeight, 91);
+        do
+        {
+            if (skin.Tail is { } t && _line < _tail!.Height)
+            {
+                var to = Math.Min(_tail.Height, _line + 64);
+                Put(_tail, 0, t, 4, _line, to);
+                _line = to;
+                if (to == _tail.Height) Smaller(_tail);
+                continue;
+            }
+            Put(_words, 0, skin.Words, 1, 0, _words.Height);
+            Smaller(_words);
+            (_worn, _coming) = (skin, null);
+            return true;
+        }
+        while (Patient);
+        return false;
     }
 
     // ---- Drawing ----
@@ -295,7 +333,7 @@ internal sealed unsafe partial class ThemePainter
 
     private void DrawPlanes(Layer scene, nint paints, Layer names, in ThemeMoment now, ReadOnlySpan<Vector4> things)
     {
-        ReadyPlanes();
+        ReadyPlanes(); _loaded = 0;
         var c = _context;
         static Vector3 Three(Vector4 v) => new(v.X, v.Y, v.Z);
         var (eye, ahead) = (Three(now.Eye), Three(now.Ahead));
@@ -334,7 +372,7 @@ internal sealed unsafe partial class ThemePainter
             {
                 Seat = seat,
                 At = new(Three(where), size / ((float)Airframe.Every[Math.Clamp((int)(way.W + 0.5f), 0, Airframe.Every.Count - 1)].Length / 2)), X = new(x, more.Y), Y = new(y, look.X), Z = new(z, more.Z),
-                Key = new(Vector3.Dot(key, x), Vector3.Dot(key, y), Vector3.Dot(key, z), 0), How = new(worn ? 1 : 0, 0, m.Around, worn && _tail is not null ? 1 : 0),
+                Key = new(Vector3.Dot(key, x), Vector3.Dot(key, y), Vector3.Dot(key, z), 0), How = new(worn ? 1 : 0, 0, m.Around, worn && _worn!.Tail is not null ? 1 : 0),
             }, m, far));
         }
         if (all.Count == 0 && lines.Count == 0) return;
@@ -504,7 +542,7 @@ internal sealed unsafe partial class ThemePainter
         _models.Clear();
         foreach (var l in new[] { _shadow, _sky, _many, _manyDepth, _cardNames, _tails, _tail, _words, _glyphs }) l?.Free();
         _shadow = _sky = _many = _manyDepth = _cardNames = _tails = _tail = _words = _glyphs = null;
-        _worn = null;
+        (_worn, _coming) = (null, null);
         foreach (var p in new[] { _cabin, _cut, _body, _shade, _skylight, _paint, _lampAt, _lampLook, _gather, _card, _craft, _free, _depthOn, _depthLook, _cardPaints }) if (p != 0) Marshal.Release(p);
         _cabin = _cut = _body = _shade = _skylight = _paint = _lampAt = _lampLook = _gather = _card = _craft = _free = _depthOn = _depthLook = _cardPaints = 0;
     }

@@ -7,6 +7,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: everyone's name is under their character. To turn it off: Party > Party settings > Name tags
 - Parties: clicking your own character opens the emojis, and Party menu at the top of them opens the party menu
 - Parties: the party menu shows the same 12 emojis as the reactions, in the same order, and Aim
+- Airplanes: moves evenly again, with no jerk when the camera goes to another plane, and it no longer switches to fewer pictures
+- Mountain lake: keeps moving while you browse, and needs only half as much of the graphics card
+- Airplanes and Mountain lake: snow begins at different heights on each mountain, lower in gullies and on the shaded side
 
 ## 0.1.201
 - Without a receiver, the volume buttons now change only VibeCast, so Discord and other apps stay as loud as they are

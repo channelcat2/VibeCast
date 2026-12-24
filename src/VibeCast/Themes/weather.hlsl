@@ -118,23 +118,45 @@ float hills(float2 p, int n)
     return r;
 }
 float wood(float2 p) { return smoothstep(0.50, 0.62, noise(p * 2.1 + 31)) * smoothstep(0.25, 0.8, p.y); }
+/// Trees on the land, which is so high there and has so much wood.
+float grown(float2 p, float h, float woods, out float tree)
+{
+    tree = 0;
+    float w = woods * smoothstep(Lake + 0.004, Lake + 0.02, h);
+    if (w > 0.01)
+    {
+        float2 q = p * 34, i = floor(q), r = hash2(i);
+        float b = saturate(1 - length(frac(q) - 0.5 - (r - 0.5) * 0.4) * 2.1);
+        tree = step(r.x * 0.75 + 0.12, w); // Fewer at the edge of the wood, and none of them half as high.
+        h += tree * (0.012 + 0.026 * r.y) * sqrt(b);
+        tree *= saturate(b * 3);
+    }
+    return h;
+}
 float ground(float2 p, int n, out float tree)
 {
     float h = hills(p, n);
     tree = 0;
-    if (n > 3 && p.y < 7)
-    {
-        float w = wood(p) * smoothstep(Lake + 0.004, Lake + 0.02, h);
-        if (w > 0.01)
-        {
-            float2 q = p * 34, i = floor(q), r = hash2(i);
-            float b = saturate(1 - length(frac(q) - 0.5 - (r - 0.5) * 0.4) * 2.1);
-            tree = step(r.x * 0.75 + 0.12, w); // Fewer at the edge of the wood, and none of them half as high.
-            h += tree * (0.012 + 0.026 * r.y) * sqrt(b);
-            tree *= saturate(b * 3);
-        }
-    }
-    return h;
+    return p.y < 7 ? grown(p, h, wood(p), tree) : h;
+}
+
+// The land never changes, so its heights and its woods are worked out once and kept as a picture. Near places have more room in it than far ones.
+Texture2D<float2> Laid : register(t1);
+static const float Wide = 2.7, Deep1 = 16.2;
+float2 Lay(Point v) : SV_Target
+{
+    float z = v.uv.y * v.uv.y * Deep1;
+    float2 p = float2((v.uv.x - 0.5) * Wide * (z + 0.7), z);
+    return float2(hills(p, 5), wood(p));
+}
+/// How high it is there, for whoever looks for the ground.
+float land(float2 p)
+{
+    float2 at = float2(p.x / (Wide * (p.y + 0.7)) + 0.5, sqrt(max(p.y, 0) / Deep1));
+    float u;
+    if (any(abs(at - 0.5) > 0.5)) return max(ground(p, 5, u), Lake); // On a very wide screen.
+    float2 k = Laid.SampleLevel(Clamp, at, 0);
+    return max(p.y < 7 ? grown(p, k.x, k.y, u) : k.x, Lake);
 }
 
 float4 Show(Point v) : SV_Target
@@ -148,7 +170,6 @@ float4 Show(Point v) : SV_Target
     float3 o = float3(sway, 0.40, 0), d = normalize(float3(p.x, 0.55 - p.y, 1.15));
     float fog = Weather.w, snowy = Holiday.y, wet = Weather.y;
     float3 c, above = sky(d, true);
-    float unused;
 
     // Down to the hills.
     float s = 0.25; bool hit = false;
@@ -158,11 +179,11 @@ float4 Show(Point v) : SV_Target
         for (int i = 0; i < 84 && s < 16; i++)
         {
             float3 q = o + d * s;
-            float gap = q.y - max(ground(q.xz, 5, unused), Lake);
+            float gap = q.y - land(q.xz);
             if (gap < 0.0011 * s) { hit = true; break; }
             before = s; s += max(gap * (s > 3.4 ? 0.36 : 0.55), 0.004 * s);
         }
-        if (hit) for (int j = 0; j < 4; j++) { float m = (before + s) * 0.5; float3 q = o + d * m; if (q.y < max(ground(q.xz, 5, unused), Lake)) s = m; else before = m; }
+        if (hit) for (int j = 0; j < 4; j++) { float m = (before + s) * 0.5; float3 q = o + d * m; if (q.y < land(q.xz)) s = m; else before = m; }
     }
     float4 k = float4(0, 0, 0, 1);
     if (!hit || s > 6) k = over(o, d, chance, lit);
@@ -213,7 +234,7 @@ float4 Show(Point v) : SV_Target
             float high = smoothstep(0.42, 0.62, h + (fine - 0.5) * 0.12);
             g = lerp(g, rgb(0x77787C) * (0.7 + 0.5 * noise(q.xz * 24)), high * 0.9);
             // Snow on the peaks always, and everywhere when it lies.
-            float white = max(smoothstep(0.72, 0.95, h + (noise(q.xz * 7) - 0.5) * 0.3) * smoothstep(0.35, 0.62, n.y), saturate(snowy * 1.5 - (1 - n.y) * 1.6 - tree * 0.35 * (1 - snowy) + (fine - 0.5) * 0.25 * (1 - snowy)) * step(0.02, snowy));
+            float white = max(smoothstep(0.76, 0.92, h + (noise(q.xz * 7) - 0.5) * 0.24 + (noise(q.xz * 0.9 + 40) - 0.5) * 0.55 + (noise(q.xz * 2.6 + 11) - 0.5) * 0.22 + (fine - 0.5) * 0.18 + n.z * 0.10) * smoothstep(0.35, 0.62, n.y), saturate(snowy * 1.5 - (1 - n.y) * 1.6 - tree * 0.35 * (1 - snowy) + (fine - 0.5) * 0.25 * (1 - snowy)) * step(0.02, snowy));
             g = lerp(g, rgb(0xE9F0FA), white * 0.92);
             g *= 1 - 0.28 * wet * (1 - white);
             // Shadows of the clouds run over the land.

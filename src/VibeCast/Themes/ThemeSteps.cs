@@ -33,12 +33,14 @@ internal sealed unsafe partial class ThemePainter
         public ThemeMoment Before;
         public nint Paints; // How the airlines paint their aircraft.
         public Layer Names = null!;
-        public bool Known;
+        public int Gathered; // How many looks at the clouds are in what is known of them, up to Ahead.
+        public float Pause; // Between two pictures, in seconds, as it is most of the time.
+        public bool Begun; // It has been complete once in this size.
 
         public void FreePictures()
         {
             foreach (var l in Cloud.Concat(Far).Concat(Glow).Append(Scene)) l?.Free();
-            (Scene, Known) = (null, false);
+            (Scene, Gathered, Begun) = (null, 0, false);
             Array.Clear(Cloud); Array.Clear(Far); Array.Clear(Glow);
         }
         public void Free()
@@ -144,12 +146,12 @@ internal sealed unsafe partial class ThemePainter
         var (w, h) = ((_width + 1) / 2, (_height + 1) / 2);
         if (s.Scene is { } had && (had.Width, had.Height) == (_width, _height)) return;
         // The clouds there are go on in the new size, or all of them would have to gather again at once.
-        var (known, cloud, far) = (s.Known, s.Cloud[s.Turn], s.Far[s.Turn]);
+        var (gathered, begun, cloud, far) = (s.Gathered, s.Begun, s.Cloud[s.Turn], s.Far[s.Turn]); var known = gathered > 0;
         if (known) s.Cloud[s.Turn] = s.Far[s.Turn] = null!;
         s.FreePictures();
         s.Scene = Fresh(_width, _height, Wide);
         for (var i = 0; i < 2; i++) (s.Cloud[i], s.Far[i]) = known && i == s.Turn ? (cloud, far) : (Fresh(w, h, Wide), Fresh(w, h, One));
-        s.Known = known;
+        (s.Gathered, s.Begun) = (gathered, begun);
         for (var i = 0; i < Glows; i++, w = Math.Max(1, w / 2), h = Math.Max(1, h / 2)) s.Glow[i] = Fresh(w, h, Small);
     }
 
@@ -201,7 +203,7 @@ internal sealed unsafe partial class ThemePainter
         FitSteps(s);
         // After a jump nothing of the clouds before is where it was.
         static Vector3 Three(Vector4 v) => new(v.X, v.Y, v.Z);
-        if (s.Known && (Math.Abs(now.Time.X - s.Before.Time.X) > 1.5f || Vector3.Distance(Three(now.Eye), Three(s.Before.Eye)) > 1.4f || Vector3.Dot(Three(now.Ahead), Three(s.Before.Ahead)) < 0.93f)) s.Known = false;
+        if (s.Gathered > 0 && (Math.Abs(now.Time.X - s.Before.Time.X) > 1.5f || Vector3.Distance(Three(now.Eye), Three(s.Before.Eye)) > 1.4f || Vector3.Dot(Three(now.Ahead), Three(s.Before.Ahead)) < 0.93f)) s.Gathered = 0;
         nint none = 0;
         void Read(nint a, nint cloud, nint far, nint scene, nint glow)
         {
@@ -236,7 +238,12 @@ internal sealed unsafe partial class ThemePainter
         Fill(s.Sky);
         Mark("sky");
 
-        for (var left = s.Known ? 1 : Ahead; left > 0; left--)
+        // The first time all of them are gathered before anybody sees it. When the camera jumps later, that would hold the picture up for some 50 ms, so a few do
+        // for the first look at the new place, and the others come with the next pictures. When only few pictures come anyway, those would be too long in coming.
+        if (s.Begun) s.Pause += (Math.Clamp(now.Time.X - s.Before.Time.X, 0, 0.2f) - s.Pause) * 0.1f;
+        var (jumped, whole) = (s.Gathered == 0, !s.Begun || Patient || s.Pause > 0.045f);
+        var many = s.Gathered >= Ahead ? 1 : whole ? Ahead - s.Gathered : jumped ? 3 : 2;
+        for (var look = 0; look < many; look++)
         {
             var (old, fresh) = (s.Turn, 1 - s.Turn);
             if (s.Cloud[fresh].Width != s.Cloud[old].Width && s.Cloud[fresh].Width != (_width + 1) / 2)
@@ -246,16 +253,16 @@ internal sealed unsafe partial class ThemePainter
                 (s.Cloud[fresh], s.Far[fresh]) = (Fresh(cw, ch, Wide), Fresh(cw, ch, One));
             }
             Into(s.Cloud[fresh], s.Far[fresh].Target); Read(s.Air.View, s.Cloud[old].View, s.Far[old].View, none, none);
-            if (!s.Known) s.Before = moment;
+            if (jumped || look > 0) s.Before = moment;
             s.Frame = (s.Frame + 1) & 1023;
             // The first ones count the same, and later each new one a little.
-            var first = Ahead - left;
-            Say(s.Before.Time.X, s.Before.Time.W, s.Frame, s.Known ? 0.09f : 1f / (first + 1), s.Cloud[fresh].Width, s.Cloud[fresh].Height);
+            Say(s.Before.Time.X, s.Before.Time.W, s.Frame, s.Gathered >= Ahead ? 0.09f : 1f / (s.Gathered + 1), s.Cloud[fresh].Width, s.Cloud[fresh].Height);
             Fill(s.Clouds);
             s.Turn = fresh;
-            if (!s.Known && left > 1 && Costs is null) { Finish(); Rest(1.5); } // Fourteen at once would hold up the page, which may be moving into place.
+            if (s.Gathered < Ahead) s.Gathered++;
+            if (whole && look < many - 1 && Costs is null) { Finish(); Rest(1.5); } // Fourteen at once would hold up the page, which may be moving into place.
         }
-        (s.Before, s.Known) = (moment, true);
+        (s.Before, s.Begun) = (moment, true);
         Mark("clouds");
 
         Into(s.Scene!); Read(s.Air.View, s.Cloud[s.Turn].View, s.Far[s.Turn].View, none, none);

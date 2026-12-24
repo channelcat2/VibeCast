@@ -57,7 +57,7 @@ internal sealed class ThemeView : FrameworkElement
         ThemePainter.Kept = Path.Combine(Settings.Folder, "themes");
         (Opacity, IsHitTestVisible) = (0, false);
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
-        _away.Tick += (_, _) => { _away.Stop(); if (_worker is null) return; Lock(4); _worker.Slim(); }; // Without the lock its thread could wait for ever.
+        _away.Tick += (_, _) => { _away.Stop(); if (_worker is null) return; Lock(4); _worker.Slim(); }; // So that WPF is done with the last picture.
         _image.IsFrontBufferAvailableChanged += (_, _) => { _front = _image.IsFrontBufferAvailable; if (_front) { Forget(); if (IsVisible) Wake(); } };
     }
 
@@ -254,9 +254,14 @@ internal sealed class ThemeView : FrameworkElement
             }
             if (_pace.Full) Say();
         }
-        if (worker.Busy) { Lock(); return; } // It may wait for that.
+        else Lock(); // It may wait for that.
         // It has come to rest, and the last one is there: nothing until somebody comes back.
-        if (!_moves && _speed == 0 && _free == Free && !_fresh && _still) { _still = false; Hear(false); return; }
+        if (!_moves && _speed == 0 && _free == Free && !_fresh && _still)
+        {
+            if (worker.Idle) { _still = false; Hear(false); }
+            return;
+        }
+        if (!worker.Room) return;
         var gone = _before == TimeSpan.Zero ? 1 / 60.0 : Math.Min(0.1, (now - _before).TotalSeconds);
         _before = now;
         if (_fresh) _free = Free;
@@ -371,34 +376,41 @@ internal sealed class ThemeView : FrameworkElement
         private readonly Action<Worker, string> _trouble;
         private readonly System.Windows.Threading.Dispatcher _page = System.Windows.Threading.Dispatcher.CurrentDispatcher;
         private readonly AutoResetEvent _wanted = new(false);
-        private volatile bool _busy, _ready, _stop, _asked, _slim;
+        private volatile bool _ready, _stop, _asked, _slim;
+        private int _out; // How many were asked for and not taken yet.
         private readonly ManualResetEventSlim _open = new();
         private (HomeTheme Theme, int Turn, ThemeMoment Moment, int Width, int Height, int Things) _ask;
         private readonly Vector4[] _things = new Vector4[ThemePainter.MostThings * ThemePainter.Each];
         private nint _nine, _device, _surface, _old, _new;
 
-        /// <summary>It draws, or has a picture that nobody has taken yet.</summary>
-        public bool Busy => _busy;
-        /// <summary>A picture is finished. Until <see cref="LetGo"/> it draws no other.</summary>
+        /// <summary>
+        /// It can be asked for another one. When a picture was not ready in time there are two on the way from then on: one waits, finished, while the next is
+        /// drawn, so one that takes long is not seen.
+        /// </summary>
+        public bool Room => !_asked && _out < 2;
+        /// <summary>Everything it was asked for has been taken.</summary>
+        public bool Idle => _out == 0;
+        /// <summary>A picture is where WPF can read it. Until <see cref="LetGo"/> no other goes there.</summary>
         public bool Ready => _ready;
         /// <summary>What the last one took, in milliseconds.</summary>
         public double Took { get; private set; }
         /// <summary>What the graphics card itself needed, now and then, and how fast it ran.</summary>
         public (double Ms, int Clock)? Card;
         private int _drawn;
-        public int Turn => _ask.Turn;
+        /// <summary>Which change of themes the one that is ready belongs to.</summary>
+        public int Turn { get; private set; }
 
         public Worker(Action<Worker, string> trouble)
         {
             _trouble = trouble;
-            new Thread(Work) { IsBackground = true, Name = "Theme" }.Start();
+            new Thread(Work) { IsBackground = true, Name = "Theme", Priority = ThreadPriority.AboveNormal }.Start();
         }
 
         /// <summary>The surface with the finished picture, when it is another one than before.</summary>
         public nint Give() => _new;
 
         /// <summary>Whether WPF leaves the surface alone, so that the next picture can go there.</summary>
-        public void Open(bool open) { if (open) _open.Set(); else _open.Reset(); }
+        public void Open(bool open) { if (open) { _open.Set(); _wanted.Set(); } else _open.Reset(); }
 
         /// <summary>Gives back what can be made again in a moment. The picture that was shown last stays.</summary>
         public void Slim() { _slim = true; _wanted.Set(); }
@@ -410,9 +422,10 @@ internal sealed class ThemeView : FrameworkElement
 
         public void Ask(HomeTheme theme, int turn, ThemeMoment moment, int width, int height, ReadOnlySpan<Vector4> things, int count)
         {
-            things.CopyTo(_things); // It is not drawing now, or nobody would ask.
+            things.CopyTo(_things); // It has taken the last ones, or there would be no room.
             _ask = (theme, turn, moment, width, height, count);
-            _asked = _busy = true;
+            Interlocked.Increment(ref _out);
+            _asked = true;
             _wanted.Set();
         }
 
@@ -421,8 +434,9 @@ internal sealed class ThemeView : FrameworkElement
         {
             if (_old != 0) Marshal.Release(_old);
             (_old, _new) = (0, 0);
+            Interlocked.Decrement(ref _out);
             _ready = false;
-            _busy = false;
+            _wanted.Set();
         }
 
         private void Work()
@@ -431,35 +445,67 @@ internal sealed class ThemeView : FrameworkElement
             HomeTheme? shown = null;
             try
             {
+                var things = new Vector4[_things.Length];
+                var finished = 0; // Drawn, and not yet where WPF reads them. The painter has room for two.
+                var (turn, before) = (0, 0); // What the last one of them belongs to, and the one before it.
                 while (true)
                 {
-                    _wanted.WaitOne();
+                    if (!Next()) _wanted.WaitOne();
                     if (_stop) break;
-                    if (_slim) { _slim = false; painter?.Slim(); }
-                    if (!_asked) continue;
-                    _asked = false;
+                }
+
+                // Does the next thing there is to do, and says whether there was one.
+                bool Next()
+                {
+                    if (_stop) return false;
+                    if (_slim)
+                    {
+                        _slim = false;
+                        Interlocked.Add(ref _out, -finished);
+                        finished = 0;
+                        painter?.Slim();
+                    }
+                    if (finished > 0 && !_ready)
+                    {
+                        // The page leaves the surface alone in a moment. Handing over first is worth waiting for that: the next one may take longer than there is time.
+                        if (_asked) for (var i = 0; i < 6 && _new == 0 && !_open.IsSet && !_stop; i++) painter!.Rest(0.5);
+                        if (_new != 0 || _open.IsSet) // Nobody reads a new surface yet.
+                        {
+                            painter!.Give(finished > 1);
+                            Turn = finished > 1 ? before : turn;
+                            finished--;
+                            _ready = true;
+                            return true;
+                        }
+                    }
+                    if (!_asked || finished > 1) return false;
                     var ask = _ask;
+                    var other = shown is not null && ask.Theme != shown;
+                    // Those of the size before have to be gone first.
+                    if ((other || painter is null || painter.Size != (ask.Width, ask.Height)) && (finished > 0 || _ready)) return false;
+                    _things.AsSpan(0, ask.Things * ThemePainter.Each).CopyTo(things);
+                    var (number, dials) = (Number, Dials);
+                    _asked = false;
                     // Another theme gets a new device. What the last one had is some hundred megabytes, and the card gives back all of it only with its device.
-                    if (shown is not null && ask.Theme != shown) { painter?.Dispose(); painter = null; }
-                    painter ??= new();
+                    if (other) { painter?.Dispose(); painter = null; }
+                    painter ??= new() { Double = true };
                     if (ask.Theme != shown) { painter.Take(ask.Theme.Id, ask.Theme.Things, ask.Theme.Steps); shown = ask.Theme; }
                     if (painter.Size != (ask.Width, ask.Height))
                     {
                         painter.Fit(ask.Width, ask.Height);
-                        _old = _surface;
+                        if (_new != 0) Marshal.Release(_surface); else _old = _surface; // Nobody has taken the last one, or the page still shows it.
                         _surface = _new = Lend(painter);
                     }
-                    (painter.Number, painter.Dials) = (Number, Dials);
+                    (painter.Number, painter.Dials) = (number, dials);
                     var ask1 = _drawn++ % 240; // Some of them are measured, and only then is the card asked for its clock.
                     painter.Timed = ask1 % 30 == 20;
                     var began = Stopwatch.GetTimestamp();
-                    painter.Draw(ask.Moment, _things.AsSpan(0, ask.Things * ThemePainter.Each), ask.Things);
+                    painter.Draw(ask.Moment, things.AsSpan(0, ask.Things * ThemePainter.Each), ask.Things);
                     Took = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
                     if (painter.Card is { } ms) Card = (ms, ask1 == 20 ? CardClock.Now : 0);
-                    if (_new == 0) while (!_open.Wait(1000)) if (_stop) break; // Nobody reads a new surface yet.
-                    if (_stop) break;
-                    painter.Give();
-                    _ready = true;
+                    (before, turn) = (turn, ask.Turn);
+                    finished++;
+                    return true;
                 }
             }
             catch (Exception e) when (e is COMException or DllNotFoundException or EntryPointNotFoundException or FileNotFoundException)
