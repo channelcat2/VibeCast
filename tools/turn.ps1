@@ -10,11 +10,15 @@ function Start-Beside([string]$Name, [string]$Program, [string]$Given) {
 }
 # Waits for it. Whatever must not happen before it went well comes after this.
 function Complete-Beside($It, [string]$Otherwise) {
+    if ((Wait-Beside $It) -ne 0) { throw "$($It.name) failed. $Otherwise" }
+}
+# Waits for it too, but only gives its exit code. Whoever calls this has to decide.
+function Wait-Beside($It) {
     $It.run.WaitForExit()
     Get-Content $It.out, "$($It.out).err" -Encoding utf8 | Where-Object { $_ } | Write-Host
     $code = $It.run.ExitCode
     Stop-Beside $It
-    if ($code -ne 0) { throw "$($It.name) failed. $Otherwise" }
+    $code
 }
 # Also when this script fails or is stopped: what it started does not go on alone.
 function Stop-Beside($It) {
