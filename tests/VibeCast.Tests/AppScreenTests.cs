@@ -1418,43 +1418,6 @@ public class CrunchyrollLoadingTests(HeadlessEdge edge) : CrunchyrollScreenTests
     }
 }
 
-/// <summary>What was watched on Crunchyroll, for VibeCast's suggestions.</summary>
-public class CrunchyrollSeenTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
-{
-    [Fact]
-    public async Task EachSeriesComesOnceWithItsLatestTime()
-    {
-        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var page = await edge.Open("crunchyroll-film", end.Token);
-        await page.AddScript("""
-            (window.chrome ??= {}).webview = { postMessage: m => m.vibecast === 'seen' && (window.seenTold ??= []).push(m), addEventListener() {} };
-            const before = window.fetch, json = data => Promise.resolve(new Response(JSON.stringify({ data }), { headers: { 'content-type': 'application/json' } }));
-            const one = (id, series, title, episode, at) => ({ date_played: at, panel: { id, type: 'episode', title: episode ? 'E' + episode : title, episode_metadata: { series_id: series, series_title: title, episode, duration_ms: 1400000 } } });
-            window.pages = 0;
-            window.fetch = (what, o) => {
-              const url = String(what?.url || what), page = +url.match(/watch-history.*[?&]page=(\d+)/)?.[1];
-              if (page) pages++;
-              if (page === 1) return json([one('A2', 'S1', 'Sample Series', '2', '2026-12-20T10:00:00Z'), ...Array.from({ length: 99 }, () => one('A1', 'S1', 'Sample Series', '1', '2026-12-19T10:00:00Z'))]);
-              if (page === 2) return json([one('F1', 'S9', 'Sample Film', '', '2026-11-01T10:00:00Z')]);
-              if (/objects\/S1,S9/.test(url)) return json([{ id: 'S1', series_metadata: { series_launch_year: 2024 } }]);
-              return before(what, o);
-            };
-            """);
-        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
-        await page.AddScript(AppScreenTests.Read("remote.js"));
-        await page.Go("https://www.crunchyroll.com/");
-        await page.Wait("window.seenTold?.length === 1");
-        Assert.Equal("\"S1 Sample Series true 1797760800 2024, S9 Sample Film false 1793527200 undefined\"", await page.Evaluate("seenTold[0].list.map(s => [s.id, s.title, s.series, s.when, String(s.year)].join(' ')).join(', ')"));
-        // Not again with every visit.
-        await page.Wait("!!localStorage.getItem('vibecast-seen')");
-        await page.Go("https://www.crunchyroll.com/?again");
-        await page.Wait("location.search === '?again' && document.readyState === 'complete' && !!window.__vibecastTv");
-        await Task.Delay(6500, end.Token);
-        Assert.Equal("0", await page.Evaluate("pages"));
-        Assert.Empty(page.Errors);
-    }
-}
-
 /// <summary>The lines that VibeCast draws over Crunchyroll's films, with one for every second that says which second and film it belongs to.</summary>
 public class CrunchyrollLineTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
 {
@@ -1842,6 +1805,43 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
         Assert.Equal("Continue watching:2", after.GetProperty("rows")[0].GetString());
         await page.Press("ArrowRight", 39);
         await page.Until(d => Shows(d, "home", "Sample Film"), "the next title");
+        Assert.Empty(page.Errors);
+    }
+}
+
+/// <summary>What was watched on Crunchyroll, for VibeCast's suggestions.</summary>
+public class CrunchyrollSeenTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    [Fact]
+    public async Task EachSeriesComesOnceWithItsLatestTime()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("crunchyroll-film", end.Token);
+        await page.AddScript("""
+            (window.chrome ??= {}).webview = { postMessage: m => m.vibecast === 'seen' && (window.seenTold ??= []).push(m), addEventListener() {} };
+            const before = window.fetch, json = data => Promise.resolve(new Response(JSON.stringify({ data }), { headers: { 'content-type': 'application/json' } }));
+            const one = (id, series, title, episode, at) => ({ date_played: at, panel: { id, type: 'episode', title: episode ? 'E' + episode : title, episode_metadata: { series_id: series, series_title: title, episode, duration_ms: 1400000 } } });
+            window.pages = 0;
+            window.fetch = (what, o) => {
+              const url = String(what?.url || what), page = +url.match(/watch-history.*[?&]page=(\d+)/)?.[1];
+              if (page) pages++;
+              if (page === 1) return json([one('A2', 'S1', 'Sample Series', '2', '2026-12-20T10:00:00Z'), ...Array.from({ length: 99 }, () => one('A1', 'S1', 'Sample Series', '1', '2026-12-19T10:00:00Z'))]);
+              if (page === 2) return json([one('F1', 'S9', 'Sample Film', '', '2026-11-01T10:00:00Z')]);
+              if (/objects\/S1,S9/.test(url)) return json([{ id: 'S1', series_metadata: { series_launch_year: 2024 } }]);
+              return before(what, o);
+            };
+            """);
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com/");
+        await page.Wait("window.seenTold?.length === 1");
+        Assert.Equal("\"S1 Sample Series true 1797760800 2024, S9 Sample Film false 1793527200 undefined\"", await page.Evaluate("seenTold[0].list.map(s => [s.id, s.title, s.series, s.when, String(s.year)].join(' ')).join(', ')"));
+        // Not again with every visit.
+        await page.Wait("!!localStorage.getItem('vibecast-seen')");
+        await page.Go("https://www.crunchyroll.com/?again");
+        await page.Wait("location.search === '?again' && document.readyState === 'complete' && !!window.__vibecastTv");
+        await Task.Delay(6500, end.Token);
+        Assert.Equal("0", await page.Evaluate("pages"));
         Assert.Empty(page.Errors);
     }
 }
