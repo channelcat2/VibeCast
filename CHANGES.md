@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Ratings in Netflix and Discover are easier to read: a star, a tomato, popcorn and a clapperboard stand for who rated
+- Plex: ratings have the same icons
 - Discover: search for any title in More like this, by typing or with your voice, and start from there
 - Discover: go through the years by decade or by era too, such as New Hollywood or the Streaming era
 - Discover: titles show their ratings from IMDb, Rotten Tomatoes and TMDB

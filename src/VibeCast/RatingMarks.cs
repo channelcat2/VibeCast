@@ -47,6 +47,52 @@ internal static class RatingMarks
         Padding = new Thickness(size * 0.42, 0, size * 0.62, 0), Child = One(s, size, named),
     };
 
+    private const string Gap = "   ·   ";
+
+    /// <summary>Writes a line about a title, with its ratings at the end.</summary>
+    /// <param name="last">What comes between the words and the ratings.</param>
+    /// <param name="most">How wide the line may be. When it is longer, its last words go, because Windows would draw a picture behind the "…".</param>
+    public static void Say(TextBlock line, string words, IReadOnlyList<Score> scores, string last = Gap, double most = double.PositiveInfinity)
+    {
+        line.Inlines.Clear();
+        if (words.Length > 0) line.Inlines.Add(new Run(scores.Count > 0 ? words + last : words));
+        var size = line.FontSize;
+        for (var i = 0; i < scores.Count; i++)
+        {
+            var s = scores[i];
+            if (i > 0) line.Inlines.Add(new Run("     "));
+            if (!RatingIcon.Knows(s)) { line.Inlines.Add(new Run(s.Words)); continue; }
+            line.Inlines.Add(new InlineUIContainer(new Image { Source = Picture(RatingIcon.Of(s)), Width = size * 1.15, Height = size * 1.15, Margin = new Thickness(0, -size * 0.2, size * 0.3, -size * 0.2) }) { BaselineAlignment = BaselineAlignment.Center });
+            line.Inlines.Add(new Run(s.Value) { FontWeight = FontWeights.SemiBold, Foreground = Ui.Text });
+        }
+        if (scores.Count > 0 && most < double.PositiveInfinity && words.LastIndexOf(Gap, StringComparison.Ordinal) is > 0 and var end)
+        {
+            line.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (line.DesiredSize.Width > most) { Say(line, words[..end], scores, last, most); return; }
+        }
+        AutomationProperties.SetName(line, string.Join(", ", new[] { words }.Concat(scores.Select(s => s.Words)).Where(w => w.Length > 0)));
+    }
+
+    /// <summary>Draws them beside each other, for what is not made of elements. Returns how high they are.</summary>
+    /// <param name="text">Sets words in this size.</param>
+    public static double Draw(DrawingContext dc, IReadOnlyList<Score> scores, Point at, double size, double width, Func<string, FormattedText> text)
+    {
+        var (x, high) = (at.X, 0.0);
+        foreach (var s in scores)
+        {
+            var known = RatingIcon.Knows(s);
+            var t = text(known ? s.Value : s.Words);
+            var picture = known ? size * 1.2 : 0;
+            if (x > at.X && x + picture + t.Width > at.X + width) break; // Half of one would mislead.
+            if (known) dc.DrawImage(Picture(RatingIcon.Of(s)), new Rect(x, at.Y + (t.Height - picture) / 2, picture, picture));
+            if (known) x += picture + size * 0.3;
+            dc.DrawText(t, new Point(x, at.Y));
+            x += t.Width + size * 0.9;
+            high = Math.Max(high, t.Height);
+        }
+        return high;
+    }
+
     /// <summary>Always the whole square of 24, so that all of them are equally large.</summary>
     private static ImageSource Picture(RatingIcon icon)
     {

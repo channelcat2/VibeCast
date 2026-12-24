@@ -73,6 +73,9 @@ public sealed record RatingIcon(string Id, RatingIcon.Layer[] Layers)
         _ => "star",
     });
 
+    /// <summary>False for a source without a picture of its own, such as TVDB. In a line of words it is named instead.</summary>
+    public static bool Knows(Score s) => s.Source is "IMDb" or "Rotten Tomatoes" or "Audience" or "TMDB";
+
     private static RatingIcon Named(string id) => All.First(i => i.Id == id);
     private static bool Liked(Score s) => double.TryParse(s.Value.TrimEnd('%'), NumberStyles.Float, CultureInfo.CurrentCulture, out var n) && n >= Fresh;
 

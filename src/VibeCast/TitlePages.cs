@@ -199,7 +199,7 @@ public sealed class MovieScreen : TitleScreen
     private void Paint(bool full)
     {
         _head.Show(Shell, _item.Title, _item.Logo);
-        _meta.Text = Showcase.Meta(_item);
+        Showcase.Say(_meta, _item);
         _tagline.Text = _item.Tagline ?? "";
         _tagline.Visibility = string.IsNullOrEmpty(_item.Tagline) ? Visibility.Collapsed : Visibility.Visible;
         _summary.Text = _item.Summary ?? _summary.Text;

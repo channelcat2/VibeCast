@@ -146,19 +146,22 @@ public sealed class Showcase : Canvas
         return new System.Windows.Shapes.Rectangle { Fill = b, Margin = new Thickness(-1) };
     }
 
-    /// <summary>The same in a narrow column: what kind of thing it is, what it is about, and how good it is.</summary>
+    /// <summary>The same in a narrow column: what kind of thing it is, and what it is about. How good it is comes below.</summary>
     private static string Lines(PlexItem i) => string.Join("\n", new[]
     {
         string.Join("   ·   ", new[] { i.Year?.ToString() ?? "", i.LeafCount is > 0 ? $"{i.LeafCount} episodes" : i.Duration > 0 ? Ui.Duration(i.Duration) : "", i.ContentRating ?? "" }.Where(t => t.Length > 0)),
-        string.Join(", ", i.Genres.Take(3)), string.Join("   ·   ", i.Ratings),
+        string.Join(", ", i.Genres.Take(3)),
     }.Where(t => t.Length > 0));
 
+    /// <summary>Writes the line below the name of a title: what it is, and how it is rated.</summary>
+    public static void Say(TextBlock line, PlexItem i, double most = double.PositiveInfinity) => RatingMarks.Say(line, Meta(i), i.Scores, most: most);
+
     /// <param name="named">The series is named beside it already.</param>
-    public static string Meta(PlexItem i, bool named = false) => string.Join("   ·   ", new[]
+    private static string Meta(PlexItem i, bool named = false) => string.Join("   ·   ", new[]
     {
         i.Type == "episode" && named ? $"Season {i.ParentIndex}, episode {i.Index}" : i.Type == "episode" ? i.GrandparentTitle is null ? "" : $"{i.GrandparentTitle}, season {i.ParentIndex} episode {i.Index}" : i.Type == "season" ? i.Title : i.Year?.ToString() ?? "",
         i.LeafCount is > 0 ? $"{i.LeafCount} episodes" : i.Duration > 0 ? Ui.Duration(i.Duration) : "", i.ContentRating ?? "", string.Join(", ", i.Genres.Take(3)),
-    }.Concat(i.Ratings).Where(t => t.Length > 0));
+    }.Where(t => t.Length > 0));
 
     private const int LookMs = 300; // Not for every title that is passed along a row.
 
@@ -212,7 +215,8 @@ public sealed class Showcase : Canvas
         var logo = _letters ? item.Logo : null;
         _title.Visibility = !_letters && item.Type == "show" ? Visibility.Collapsed : Visibility.Visible; // The page has its name above.
         _title.Show(_shell, item.Type != "episode" ? item.DisplayTitle : logo is null ? item.Title : item.GrandparentTitle ?? item.Title, logo);
-        _meta.Text = _print is not null ? Lines(item) : item.Type == "episode" && logo is not null ? $"{item.Title}   ·   {Meta(item, true)}" : Meta(item, !_letters);
+        if (_print is not null) RatingMarks.Say(_meta, Lines(item), item.Scores, "\n");
+        else RatingMarks.Say(_meta, item.Type == "episode" && logo is not null ? $"{item.Title}   ·   {Meta(item, true)}" : Meta(item, !_letters), item.Scores, most: _words.MaxWidth);
     }
 
     private async void ShowArt(PlexItem item, string? art)
