@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Fixed: the screen went black for seconds when you closed a Plex film in HDR. Now it shrinks back into its place at once
+- Fixed: Home during a Plex film showed black before the home page came
 - Parties: the small video never shows a streaming app's website. Until the video is there, you see the title's picture
 - Switching to a video in another app no longer shows the home page. The last picture stays until the next video fades in
 - Fixed: in a party, the host could stay on the old video while the others went on to the next one

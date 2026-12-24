@@ -78,7 +78,7 @@ public sealed class Playback
     /// <summary>The film has its first picture. Until then something else may be shown in its place.</summary>
     public event Action? PictureReady;
     /// <summary>Takes the running film off the screen, before it is stopped.</summary>
-    public Func<Task>? Leaving { get; set; }
+    public Func<Task<bool>>? Leaving { get; set; }
     /// <summary>A film was closed at this place, before its end.</summary>
     public event Action<PlexItem, long>? Left;
     /// <summary>Width over height of the picture itself.</summary>
@@ -791,16 +791,17 @@ public sealed class Playback
     }
 
     /// <param name="plain">Without showing the page the film came from.</param>
-    /// <param name="hands">Another app takes over the screen, and sets it for itself. Turning HDR off and on again would only take time.</param>
-    public Task Stop(bool plain = false, bool hands = false)
+    /// <param name="hands">Whatever comes next takes care of HDR. Turning it off and on again would only take time.</param>
+    /// <param name="rate">Whoever calls this gives the refresh rate back too, with <see cref="RateBack"/>.</param>
+    public Task Stop(bool plain = false, bool hands = false, bool rate = false)
     {
         if (!Active) return _ending;
-        _hands = hands;
+        (_hands, _keepsRate) = (hands, rate);
         if (_started) Report("stopped");
         return Finish(null, plain);
     }
 
-    private bool _hands;
+    private bool _hands, _keepsRate;
     private Task _ending = Task.CompletedTask;
     /// <summary>The film is over, but VLC and the display are not ready for anything else yet.</summary>
     public bool Ending { get; private set; }
@@ -847,13 +848,19 @@ public sealed class Playback
             {
                 if (Player is { } p) await Task.Run(p.Stop);
                 _filter?.Rest();
-                if (_refreshChanged && _displayDevice is not null) Displays.RestoreRefreshRate(_displayDevice);
-                _refreshChanged = false;
+                RateBack();
                 Displays.KeepAwake(false);
                 _ = _window.SurroundOut.Use(Film, false);
             }
             finally { Ending = false; }
         }
+    }
+
+    /// <summary>The screen has the refresh rate again that it had before the film.</summary>
+    internal void RateBack()
+    {
+        if (_refreshChanged && _displayDevice is not null) Displays.RestoreRefreshRate(_displayDevice);
+        _refreshChanged = false;
     }
 
     private Task Finish(string? error, bool plain = true) => Active ? _ending = End(error, plain) : _ending;
@@ -889,23 +896,23 @@ public sealed class Playback
             Small = false;
             if (live) Player!.SetPause(true);
         }
+        var back = false; // The home page is there already.
         // Stopping waits for VLC's own window thread, so it must not hold up this one.
         try
         {
             if (Player is { } p)
             {
-                if (live && Leaving is { } leave) await leave();
+                if (live && Leaving is { } leave) back = await leave();
                 await Task.Run(p.Stop);
                 _filter?.Rest();
             }
-            if (_refreshChanged && _displayDevice is not null) Displays.RestoreRefreshRate(_displayDevice);
-            _refreshChanged = false;
-            // The pages wait for this. Anything they draw in between would show in the wrong colours, and a preview would keep them.
-            if (!_hands) await _window.Hdr.Off();
+            if (!_keepsRate) RateBack();
+            // The pages of Plex wait for this, because a preview would keep the wrong colours. The home page has none, and takes buttons meanwhile.
+            if (!_hands && _window.Hdr.Off() is var off && !back) await off;
             Displays.KeepAwake(false);
             _ = _window.SurroundOut.Use(Film, false); // Not waited for: it stays a moment, for the next episode.
         }
-        finally { Ending = _hands = false; }
+        finally { Ending = _hands = _keepsRate = false; }
 #if DEBUG
         Dev.Note("pages come back");
 #endif
@@ -925,6 +932,7 @@ public sealed class Playback
     public async Task Shutdown()
     {
         await Stop();
+        RateBack();
         EndSmall();
         await _ending;
         await LookEnds();
