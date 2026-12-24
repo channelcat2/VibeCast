@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Home and the menu stay smooth with the Airplanes theme and the other moving themes, which now wait for the page
+- Home shows the theme again at once when you come back to it, however long you were away
 
 ## 0.1.185
 - Discover: search for any title in More like this, by typing or with your voice, and start from there
