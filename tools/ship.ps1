@@ -102,14 +102,5 @@ if ($DryRun) { & "$PSScriptRoot\plugin.ps1" $dir -DryRun; return }
 Invoke-Git $app merge --quiet --ff-only origin/main
 & "$PSScriptRoot\plugin.ps1" $dir @Changes
 
-# ---- The list that every VibeCast reads ----
 $id = ($new | ConvertFrom-Json).name
-Invoke-Git $app commit --quiet -m "$id $Version" -- plugins/registry.json
-for ($i = 0; ; $i++) {
-    git -C $app push --quiet origin HEAD:refs/heads/main
-    if ($LASTEXITCODE -eq 0) { break }
-    if ($i -ge 3) { throw "$Version is on GitHub, but registry.json could not be pushed. Push main of $app." }
-    Invoke-Git $app fetch --quiet origin main
-    Invoke-Git $app rebase --quiet origin/main
-}
 Write-Host "$id $Version is out, with $($Branches -join ', ')." -ForegroundColor Green

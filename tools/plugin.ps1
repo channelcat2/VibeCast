@@ -7,8 +7,8 @@ Tests, builds and publishes a version of a plugin, and puts it in plugins/regist
 
 Large files, such as emulators, are also put on GitHub one by one, once for all versions that have the same ones. An update then only fetches what is new.
 
-The plugin's repository is the origin of its folder, so any worktree will do. Everything in it must be committed. Commit and push registry.json
-afterwards: every VibeCast sees the new version once it is on main.
+The plugin's repository is the origin of its folder, so any worktree will do. Everything in it must be committed. Run it from a checkout of VibeCast
+that is on the newest main without commits of its own: registry.json is committed and pushed to main from there, and every VibeCast sees the new version.
 #>
 param([Parameter(Mandatory)][string]$Plugin, [Parameter(ValueFromRemainingArguments)][string[]]$Changes = @(), [switch]$DryRun)
 
@@ -25,6 +25,14 @@ $m = [IO.File]::ReadAllText("$dir\plugin.json") | ConvertFrom-Json
 $version = $m.version
 $tag = "v$version"
 
+if ($Changes -match '"') { throw 'No double quotes in the lines that say what is new: they would be torn apart on the way.' }
+if (-not $DryRun) {
+    # The list goes to main by itself, so nothing else may go along.
+    git -C $here fetch --quiet origin main
+    if ($LASTEXITCODE -ne 0) { throw 'GitHub cannot be reached.' }
+    if (git -C $here status --porcelain -- plugins/registry.json) { throw "registry.json in $here has changes that are not committed." }
+    if ((git -C $here rev-parse HEAD) -ne (git -C $here rev-parse origin/main)) { throw "$here is not on the newest main. Bring it there first." }
+}
 if (git -C $dir status --porcelain) { throw "$name has changes that are not committed." }
 dotnet build "$dir\src" -c Release --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw 'The build failed. Nothing was published.' }
@@ -165,28 +173,45 @@ if ($LASTEXITCODE -ne 0) { throw "The push to $repo failed. Nothing was publishe
 $commit = git -C $dir rev-parse HEAD
 $body = @{ tag_name = $tag; target_commitish = $commit; name = "$($m.name) $version"; body = (($Changes | ForEach-Object { "- $_" }) -join "`n"); draft = $true } | ConvertTo-Json
 $release = Invoke-RestMethod "$api/releases" -Method Post -Headers $head -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json'
-# A draft until the file is there, so that nobody ever sees a release without it.
-$send = @(@{ name = "$($m.id)-$version.zip"; file = $file }) + $new
-if ($small) { $send += @{ name = (Split-Path $less -Leaf); file = $less } }
-foreach ($s in $send) { [void](Invoke-RestMethod "https://uploads.github.com/repos/$owner/$name/releases/$($release.id)/assets?name=$($s.name)" -Method Post -Headers $head -InFile $s.file -ContentType 'application/octet-stream') }
-[void](Invoke-RestMethod "$api/releases/$($release.id)" -Method Patch -Headers $head -Body '{"draft":false}' -ContentType 'application/json')
-
-# What people get is what was tested here.
-# GitHub says the checksum of what it holds. Without it the file is fetched and compared.
-$held = (Invoke-RestMethod "$api/releases/tags/$tag" -Headers $head).assets
-foreach ($s in $send) {
-    $want = (Get-FileHash $s.file -Algorithm SHA256).Hash
-    $a = $held | Where-Object name -eq $s.name
-    if ($a.digest) { $same = $a.digest -eq "sha256:$want" }
-    else {
-        $check = "$file.check"
-        Invoke-WebRequest "$repo/releases/download/$tag/$($s.name)" -OutFile $check -UseBasicParsing
-        $same = (Get-FileHash $check -Algorithm SHA256).Hash -eq $want
-        Remove-Item $check
+# Puts files at the release and makes sure that GitHub holds exactly them. What people get is what was tested here.
+function Send-Files($Files) {
+    foreach ($s in $Files) {
+        $want = (Get-FileHash $s.file -Algorithm SHA256).Hash
+        for ($i = 1; ; $i++) {
+            try {
+                # A try before may have left a part of it.
+                (Invoke-RestMethod "$api/releases/$($release.id)" -Headers $head).assets | Where-Object name -eq $s.name | ForEach-Object { [void](Invoke-RestMethod "$api/releases/assets/$($_.id)" -Method Delete -Headers $head) }
+                $a = Invoke-RestMethod "https://uploads.github.com/repos/$owner/$name/releases/$($release.id)/assets?name=$($s.name)" -Method Post -Headers $head -InFile $s.file -ContentType 'application/octet-stream'
+                # GitHub says the checksum of what it holds.
+                if ($a.digest -ne "sha256:$want") { throw "$($s.name) on GitHub is not the file that was built." }
+                break
+            }
+            catch { if ($i -ge 3) { throw }; Write-Host "$($s.name) did not arrive, once more: $($_.Exception.Message)" -ForegroundColor Yellow; Start-Sleep 5 }
+        }
     }
-    if (-not $same) { throw "$($s.name) on GitHub is not the file that was built. The version was not put in the list." }
 }
+$whole = @{ name = "$($m.id)-$version.zip"; file = $file }
+# A draft until the files are there, so that nobody ever sees a release without them. An update needs the small package and what is new, so those go
+# first. The whole package, for new installs, follows when the version is in the list. Until then VibeCast puts a new install together from the parts.
+if ($small) { Send-Files ($new + @{ name = (Split-Path $less -Leaf); file = $less }) } else { Send-Files @($whole) }
+[void](Invoke-RestMethod "$api/releases/$($release.id)" -Method Patch -Headers $head -Body '{"draft":false}' -ContentType 'application/json')
 
 python -X utf8 "$PSScriptRoot\register.py" "$here\plugins\registry.json" "$dir\plugin.json" $repo $url $hash $size $smallFile @Changes
 if ($LASTEXITCODE -ne 0) { throw 'registry.json was not changed.' }
-Write-Host "$repo/releases/tag/$tag is out. Now commit plugins/registry.json and push it to main." -ForegroundColor Green
+git -C $here commit --quiet -m "$($m.name) $version" -- plugins/registry.json
+if ($LASTEXITCODE -ne 0) { throw "$version is on GitHub, but registry.json could not be committed." }
+for ($i = 0; ; $i++) {
+    git -C $here push --quiet origin HEAD:refs/heads/main
+    if ($LASTEXITCODE -eq 0) { break }
+    if ($i -ge 3) { Write-Host "$version is on GitHub, but registry.json could not be pushed. Push main of $here." -ForegroundColor Red; $unlisted = $true; break }
+    git -C $here fetch --quiet origin main
+    git -C $here rebase --quiet origin/main
+    if ($LASTEXITCODE -ne 0) { git -C $here rebase --abort; Write-Host "registry.json was changed elsewhere meanwhile. Bring it together in $here and push main." -ForegroundColor Red; $unlisted = $true; break }
+}
+if ($small) {
+    if (-not $unlisted) { Write-Host "Updates to $version are out. The whole package follows." -ForegroundColor Green }
+    try { Send-Files @($whole) }
+    catch { throw "The whole package is missing at $repo/releases/tag/$tag, and older VibeCasts can't add the plugin. Upload exactly this file there: $file ($($_.Exception.Message))" }
+}
+if ($unlisted) { throw "$version is not in the list yet, see above." }
+Write-Host "$repo/releases/tag/$tag is out, and in the list." -ForegroundColor Green
