@@ -3296,6 +3296,31 @@ public sealed partial class MainWindow : Window, IShell
         else if (key == Nav.Up) FocusBar(true);
     }
 
+    /// <summary>Tells the page in front that a button of a remote went down, if it wants to know how long that is held and nothing lies over it.</summary>
+    /// <returns>What to do once it is let go. Null when the button goes its usual way.</returns>
+    internal Action? GiveHeld(Nav key)
+    {
+        if (RemoteActions.Trying || KeyPage is not { } page || Taker != page.GetType().Name || _playback.Ending || OverGame.Moving) return null;
+        if (Plugins.Running.FirstOrDefault(r => r.Held is not null && r.Made(page))?.Held is not { } takes || !takes(key, true)) return null;
+        _lastInput = Environment.TickCount64;
+        MenuHold.Up();
+        Uncard();
+        _keyLog.Took(Taker);
+        Together.Note.Close();
+        return () => { _lastInput = Environment.TickCount64; takes(key, false); };
+    }
+
+    /// <summary>Back, as Windows tells of it. When it comes from a remote that says itself how long it is held, a page may have it from there, now or in a moment.</summary>
+    private async void BackByWindows()
+    {
+        if (Plugins.Running.Any(r => r.Held is not null))
+        {
+            await Task.Delay(40);
+            if (_closing || RemoteActions.GaveBack) return;
+        }
+        Dispatch(Nav.Back);
+    }
+
     /// <summary>
     /// Esc on a keyboard goes back one step, as Back does. Only on the home page, where nothing is left to go back from, does it bring up the menu.
     /// Unlike Backspace it never deletes what was typed.
@@ -3586,7 +3611,7 @@ public sealed partial class MainWindow : Window, IShell
         if (nav is not { } n) return 0;
         handled = true;
         if (InHand.With != Hand.Remote && n is (Nav.Play or Nav.Pause or Nav.Forward or Nav.Rewind or Nav.PageUp or Nav.PageDown)) InHand.Take(Hand.Remote); // Keyboards don't have these.
-        Dispatch(n);
+        if (n == Nav.Back) BackByWindows(); else Dispatch(n);
         return 1;
     }
 

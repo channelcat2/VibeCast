@@ -79,6 +79,10 @@ Films from Plex and games can be filtered. The streaming services can't: their p
 
 Most TVs and receivers get stereo from Windows. Since `api` 22, wait for `host.UseSurround(choice.Surround)` before the sound starts, and call `host.UseSurround(false)` when it is over. Windows is then set to 7.1 or 5.1 in between, where that is possible.
 
+## A page that follows how long a button is held
+
+A remote's buttons come to a page as `OnNav`, again and again while a direction is held. A game with a pointer needs more: since `api` 26, `host.HoldRemote((button, down) => ...)` tells it when each button goes down and when it is let go. Return true for the ones the page takes. Home, Menu and the volume stay with VibeCast, and remotes that only tell of presses go on with `OnNav`. Call it with null when the page closes.
+
 ## Work in the background
 
 For something that takes long, such as a copy: `host.AddMenu` puts lines near the top of VibeCast's menu, over films and apps too, `host.Tell` says for a moment that it is over, and `host.Playing` tells when to go slowly. They are there since version 9.

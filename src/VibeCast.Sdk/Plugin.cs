@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 25;
+    public const int Version = 26;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -103,6 +103,13 @@ public interface IPluginHost
     /// plugin that has called this has them for itself on its own pages, and on all others VibeCast takes them and ignores this.
     /// </summary>
     void Press(Nav key);
+    /// <summary>
+    /// For a page of the plugin that follows how long a button of a remote is held, such as a game with a pointer. While it is in front with nothing over
+    /// it, <paramref name="takes"/> gets each button first: true when it goes down, and false when it is let go. What it answers when it goes down says
+    /// whether it has it. Then the page gets no Nav for it, and always hears that it was let go, also when something lies over it by then. Home, Menu and
+    /// the volume never come here, and neither do remotes that only tell of presses: their buttons come as Nav. Null ends it. Since version 26.
+    /// </summary>
+    void HoldRemote(Func<Nav, bool, bool>? takes);
     /// <summary>
     /// VibeCast asks for something with the controller for a moment, such as a reaction for the party, while a game goes on. A plugin that reads
     /// controllers itself takes nothing from them then. May be asked from any thread. Since version 9.

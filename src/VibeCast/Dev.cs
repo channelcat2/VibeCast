@@ -493,6 +493,18 @@ internal static class Dev
                         w.Remotes.PretendPress(button, false, name == "rcw");
                         await Task.Delay(60);
                         break;
+                    case "rcs": // Two buttons of the remote at once, such as rcs:Right,Down,500: the second one 200 ms after the first, both for so long.
+                    {
+                        var two = arg.Split(',');
+                        var (first, second) = (Enum.Parse<VibeCast.Core.RemoteButton>(two[0]), Enum.Parse<VibeCast.Core.RemoteButton>(two[1]));
+                        w.Remotes.PretendPress(first, true, false);
+                        await Task.Delay(200);
+                        w.Remotes.PretendSecond(second, true);
+                        await Task.Delay(int.Parse(two[2]));
+                        w.Remotes.PretendSecond(second, false);
+                        w.Remotes.PretendPress(first, false, false);
+                        break;
+                    }
                     case "plug": // plug:054C,0CE6 connects a controller that only exists in here, and has it read as a real one. Not while a real one is connected.
                         if (!Pads) { Pads = true; w.Pads.Start(); await Task.Delay(1500); }
                         Out(Controllers.Plug(Convert.ToUInt16(arg.Split(',')[0], 16), Convert.ToUInt16(arg.Split(',')[1], 16)));

@@ -69,6 +69,10 @@ public sealed partial class Remotes
     public event Action? Changed;
     /// <summary>A button went down or up. The last part is true when Windows acts on this press by itself too.</summary>
     public event Action<RemoteButton, bool, bool>? Button;
+    /// <summary>The same for a button that is pressed while another one is held, on a remote that tells of both.</summary>
+    public event Action<RemoteButton, bool>? Second;
+    /// <summary>The button is down, as far as the remote said.</summary>
+    public bool IsDown(RemoteButton b) => _links.Values.Any(l => l.Held == b || l.Also == b);
     /// <summary>A button of any other device went down or up, by its page and usage. See <see cref="OtherRemotes"/>.</summary>
     public event Action<int, int, bool>? Loose;
     public event Action? VoiceStarted;
@@ -277,14 +281,19 @@ public sealed partial class Remotes
 
     // ---- Buttons ----
 
-    private void Report(Link link, RemoteButton? button, bool fromWindows)
+    private void Report(Link link, RemoteButton? button, bool fromWindows, RemoteButton? second = null)
     {
         if (fromWindows) link.WindowsDelivers = true;
         if (button is not null && !link.Remote.Pressed) { link.Remote.Pressed = true; Changed?.Invoke(); }
-        if (button == link.Held) return;
-        if (link.Held is { } old) Button?.Invoke(old, false, fromWindows && WindowsKnows(old));
-        link.Held = button;
-        if (button is { } b) Button?.Invoke(b, true, fromWindows && WindowsKnows(b));
+        var (held, also) = (link.Held, link.Also);
+        (link.Held, link.Also) = (button, second);
+        if (button != held)
+        {
+            if (held is { } old) Button?.Invoke(old, false, fromWindows && WindowsKnows(old));
+            if (button is { } b) Button?.Invoke(b, true, fromWindows && WindowsKnows(b));
+        }
+        if (also is { } a && a != button && a != second) Second?.Invoke(a, false);
+        if (second is { } s && s != also) Second?.Invoke(s, true);
     }
 
     /// <summary>What the helper sees of the remote's buttons, by way of Windows' Bluetooth driver.</summary>
@@ -312,7 +321,7 @@ public sealed partial class Remotes
             case "button" when words.Length == 3 && _traced.TryGetValue(words[1], out var link):
                 byte[] bytes;
                 try { bytes = Convert.FromHexString(words[2]); } catch (FormatException) { return; }
-                if (RemoteButtons.TryRead(bytes, out var button)) Report(link, button, false);
+                if (RemoteButtons.TryRead(bytes, out var button)) Report(link, button, false, RemoteButtons.Second(bytes));
                 break;
         }
     }
@@ -354,9 +363,9 @@ public sealed partial class Remotes
             {
                 var report = p + head + 8 + i * each;
                 if (link is null) { ReadLoose(header.Device, report, each); continue; }
-                var known = Read(header.Device, report, each, out var button);
+                var known = Read(header.Device, report, each, out var button, out var second);
                 Note($"Windows: {Convert.ToHexString(new ReadOnlySpan<byte>(report, Math.Min(each, 16)))} = {(known ? button?.ToString() ?? "let go" : "unknown")}");
-                if (known) Report(link, button, true); else ReadLoose(header.Device, report, each);
+                if (known) Report(link, button, true, second); else ReadLoose(header.Device, report, each);
             }
         }
     }
@@ -415,9 +424,9 @@ public sealed partial class Remotes
         foreach (var ((_, _), (page, usages)) in down) foreach (var u in usages) Loose?.Invoke(page, u, false);
     }
 
-    private unsafe bool Read(nint device, byte* report, int length, out RemoteButton? button)
+    private unsafe bool Read(nint device, byte* report, int length, out RemoteButton? button, out RemoteButton? second)
     {
-        button = null;
+        (button, second) = (null, null);
         var layout = Layout(device);
         if (layout.Length > 0)
         {
@@ -425,11 +434,14 @@ public sealed partial class Remotes
             uint count = 16;
             if (HidP_GetUsages(0, 0x0C, 0, usages, ref count, layout, report, (uint)length) == 0x110000)
             {
-                for (var i = 0; i < count && button is null; i++) button = RemoteButtons.FromUsage(usages[i]);
+                for (var i = 0; i < count; i++) if (RemoteButtons.FromUsage(usages[i]) is { } one) { if (button is null) button = one; else if (one != button) second ??= one; }
                 return count == 0 || button is not null;
             }
         }
-        return length > 1 && RemoteButtons.TryRead(new ReadOnlySpan<byte>(report + 1, length - 1), out button); // After the number of the report.
+        if (length < 2) return false;
+        var rest = new ReadOnlySpan<byte>(report + 1, length - 1); // After the number of the report.
+        second = RemoteButtons.Second(rest);
+        return RemoteButtons.TryRead(rest, out button);
     }
 
     /// <summary>Devices get new handles when they come back.</summary>
@@ -461,6 +473,7 @@ public sealed partial class Remotes
         Helper.Connect();
     }
     internal string Heard2 = "";
+    internal void PretendSecond(RemoteButton b, bool down) => Second?.Invoke(b, down);
     internal void PretendPress(RemoteButton b, bool down, bool windows) => Button?.Invoke(b, down, windows && WindowsKnows(b));
     internal void PretendVoice(short[] sound)
     {
@@ -479,6 +492,8 @@ public sealed partial class Remotes
         /// <summary>The remote's name between VibeCast and the helper, also after a restart.</summary>
         public string Label => Remote.Address.ToString("x12");
         public RemoteButton? Held { get; set; }
+        /// <summary>A second one that is held with it.</summary>
+        public RemoteButton? Also { get; set; }
         public bool WindowsDelivers { get; set; }
 
         private readonly Remotes _owner;

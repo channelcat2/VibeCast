@@ -18,6 +18,11 @@ public class RemoteTests
     }
 
     [Theory]
+    [InlineData("0607", RemoteButton.Ok)] [InlineData("0406000000000000", RemoteButton.Right)]
+    [InlineData("0600", null)] [InlineData("06", null)] [InlineData("4500", null)] [InlineData("2402", null)] [InlineData("0606", null)] [InlineData("0000", null)]
+    public void A_second_button_is_only_in_a_list(string report, RemoteButton? second) => Assert.Equal(second, RemoteButtons.Second(Convert.FromHexString(report)));
+
+    [Theory]
     [InlineData("00")] [InlineData("0000")] [InlineData("000000")] [InlineData("0000000000000000")]
     public void Zeros_mean_let_go(string report)
     {
