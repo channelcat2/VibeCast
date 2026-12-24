@@ -755,8 +755,17 @@ float2 craft(float3 p)
 
 float3 facing(float3 q, float e)
 {
-    float2 k = float2(1, -1);
-    return normalize(k.xyy * craft(q + k.xyy * e).x + k.yyx * craft(q + k.yyx * e).x + k.yxy * craft(q + k.yxy * e).x + k.xxx * craft(q + k.xxx * e).x + 1e-7);
+    // In a loop, for a program with craft() in it many times takes long to make.
+    float3 n = 1e-7;
+    [loop] for (int i = 0; i < 4; i++) { float3 k = float3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1) * 2 - 1; n += k * craft(q + k * e).x; }
+    return normalize(n);
+}
+/// How much light from all around comes to a place near other parts.
+float freed(float3 q, float3 n)
+{
+    float a = 0.35;
+    [loop] for (int i = 0; i < 2; i++) { float w = i ? 0.09 : 0.03; a += craft(q + n * w).x / w * (i ? 0.25 : 0.40); }
+    return saturate(a);
 }
 
 /// What an airline paints on its fin. u goes from its front, 0, to its back, 1, and v up from the hull.
@@ -843,18 +852,20 @@ float4 painted(float3 q, float what, Livery y, float px, out float metal, out fl
         else if (how == 2) c.rgb = lerp(c.rgb, y.tail2.rgb, inside(abs(w - waist - 0.05) - 0.055, e * 1.4));   // A line where the belly begins.
         else if (how == 3) { c.rgb = lerp(c.rgb, own, inside(abs(w + 0.08) - 0.10, e * 1.4)); c.rgb = lerp(c.rgb, y.tail2.rgb, inside(abs(w + 0.25) - 0.045, e * 1.4)); } // Lines along it.
         else if (how == 5) c.rgb = lerp(c.rgb, own, inside(abs(frac(q.x * 5.5) - 0.5) - 0.25, px * 5.5));             // Rings, like a beach towel.
-        else if (how == 6) c.rgb = lerp(c.rgb, y.tail3.rgb, inside(0.60 + 0.10 * w * w - q.x, px * 1.5));             // Its nose has a colour of its own.
+        else if (how == 6) c.rgb = lerp(c.rgb, y.tail3.rgb, inside(0.70 + 0.08 * w * w - q.x, px * 1.5));             // Its nose has a colour of its own.
+        float word = 0;
         // The name, which is to be read from both sides.
         if (y.ink.w >= 0 && abs(q.z) > G.fat * 0.12)
         {
             float big = y.tip.w; // 0 is over the windows, and 1 across them.
             float high = G.fat * lerp(0.46, 0.98, big), len = min(high * y.engine.w, big > 0.5 ? 0.72 : 0.66); high = len / y.engine.w;
-            float from = big > 0.5 ? 0.60 : 0.66, x = q.z < 0 ? (from - q.x) / len : (q.x - from + len) / len, v = 0.5 - (q.y - h.x - G.fat * lerp(G.deck == 2 ? 0.30 : 0.58, 0.16, big)) / high;
+            float from = big > 0.5 ? 0.60 : 0.66, x = q.z < 0 ? (from - q.x) / len : (q.x - from + len) / len, v = 0.5 - (q.y - h.x - G.fat * lerp(G.deck == 2 ? 0.30 : 0.58, 0.30, big)) / high;
             if (x > 0 && x < 1 && v > 0 && v < 1)
             {
                 float lod = max(0, log2(px / high * 48));
                 float one = Names.SampleLevel(Clamp, float2(x * y.engine.w * 48 / 1024, (y.ink.w + clamp(v, 0.02, 0.98)) / 192), lod);
-                c.rgb = lerp(c.rgb, y.ink.rgb, saturate((one - 0.5) * lerp(2.2, 1, saturate(lod)) + 0.5) * step(0.02, one));
+                word = saturate((one - 0.5) * lerp(2.2, 1, saturate(lod)) + 0.5) * step(0.02, one);
+                c.rgb = lerp(c.rgb, y.ink.rgb, word);
             }
         }
         // Windows, doors, and the seams of the hull.
@@ -866,6 +877,7 @@ float4 painted(float3 q, float what, Livery y, float px, out float metal, out fl
         if (G.deck > 0) { at2.y = (w - (G.deck == 1 ? 0.96 : 0.62)) * G.fat; pane = max(pane, inside(box(at2, pane1 * 0.6) - pane1.x * 0.4, px * 1.3) * step(G.deck == 1 ? 0.42 : last, q.x) * step(q.x, G.deck == 1 ? 0.74 : first)); }
         pane *= step(1.0 / M, abs(q.x - G.wx - 0.08));
         if (freight) pane = 0;
+        pane *= 1 - word;
         c = lerp(c, float4(0.012, 0.016, 0.022, 0.06), pane * saturate(detail * 1.6));
         lit = pane * step(0.28, hash1(floor(q.x * n) + (q.z > 0 ? 40 : 0))) + (freight ? 0 : (1 - saturate(detail * 1.4)) * exp(-pow((w - row) * 9, 2)) * 0.22 * step(last, q.x) * step(q.x, first));
         float door = 1; float2 half2 = float2(0.45, 0.95) / M;
@@ -892,7 +904,7 @@ float4 painted(float3 q, float what, Livery y, float px, out float metal, out fl
         float chord = z < mid ? lerp(G.c0, G.c1, z / mid) : lerp(G.c1, G.c2, (z - mid) / (G.span * 0.64)), v = (front - q.x) / (2 * chord);
         float s = min(abs(v - 0.74) * 2 * chord, min(abs(v - 0.16) * 2 * chord, min(abs(z - mid) + 9 * step(v, 0.74), abs(z - G.span * 0.74) + 9 * step(v, 0.74))));
         c.rgb *= 1 - 0.38 * inside(s - 0.0008, px * 1.4);
-        if (z > 0.915 * G.span && G.tip > 0.01) { c = float4(y.tip.rgb, 0.24); metal = 0; }
+        if (z > 0.94 * G.span && G.tip > 0.01) { c = float4(y.tip.rgb, 0.24); metal = 0; }
         return c;
     }
     if (what == 4)
@@ -985,11 +997,11 @@ float4 Thing(Spot v) : SV_Target
     float3 ro = float3(dot(at, X), dot(at, Y), dot(at, Z)), rd = float3(dot(d, X), dot(d, Y), dot(d, Z));
     float b = dot(ro, rd), near = max(-b - 1.22, 0.004), s = near, best = 9;
     float cone = Size.w / e.k * 0.64, px = cone * length(at); // What a pixel is here.
-    float2 r = 0; bool hit = false; float sat = near;
+    float2 r = 0; bool hit = false; float sat = near, what = 1;
     if (dot(ro, ro) - b * b < 1.55) for (int i = 0; i < 80; i++)
     {
         r = craft(ro + rd * s);
-        if (r.x < best) { best = r.x; sat = s; }
+        if (r.x < best) { best = r.x; sat = s; what = r.y; }
         if (r.x < cone * s * 0.20 + 1e-5) { hit = true; break; }
         s += max(r.x, 0.0015 + cone * s * 0.2);
         if (s > -b + 1.3) break;
@@ -1002,9 +1014,8 @@ float4 Thing(Spot v) : SV_Target
     if (cover > 0.004)
     {
         float3 q = ro + rd * (hit ? s : sat);
-        r = craft(q);
         float3 n = facing(q, 0.0014 + px * 0.35), world = X * n.x + Y * n.y + Z * n.z;
-        float metal, lit; float4 paint = painted(q, r.y, paint1, px, metal, lit);
+        float metal, lit; float4 paint = painted(q, what, paint1, px, metal, lit);
         float3 kl = float3(dot(key, X), dot(key, Y), dot(key, Z));
         float bright = saturate(dot(n, kl)), open = 1;
         if (px < 0.007)
@@ -1012,8 +1023,8 @@ float4 Thing(Spot v) : SV_Target
             // Shadows of its own parts, and the dark where they meet.
             float w = 0.02, dark = 1;
             for (int i2 = 0; i2 < 16 && bright > 0; i2++) { float g = craft(q + n * 0.006 + kl * w).x; dark = min(dark, g * 26 / (0.35 + w)); w += clamp(g, 0.018, 0.12); if (dark < 0.02 || w > 1.1) break; }
-            bright *= r.y == 2 && abs(q.z) > 0.80 * G.span && G.tip > 0.01 ? 1 : saturate(dark); // Where a wing turns up, how far away it is is only known roughly.
-            open = saturate(0.35 + craft(q + n * 0.03).x / 0.03 * 0.40 + craft(q + n * 0.09).x / 0.09 * 0.25);
+            bright *= what == 2 && abs(q.z) > 0.80 * G.span && G.tip > 0.01 ? 1 : saturate(dark); // Where a wing turns up, how far away it is is only known roughly.
+            open = freed(q, n);
         }
         float3 above = high * 1.9 + level * 0.5, below = lerp(level * 0.55, l.light * 0.045 + high * 0.3, 0.5);
         float3 round = lerp(below, above, world.y * 0.5 + 0.5) * open;
@@ -1029,8 +1040,8 @@ float4 Thing(Spot v) : SV_Target
         k += l.light * 0.10 * pow(1 - facing1, 4) * saturate(dot(d, l.to)) * open * (1 - l.grey) * saturate(1.5 - px * 170);
         k += float3(1.0, 0.74, 0.40) * lit * (0.55 * l.night + 0.20 * smoothstep(8, -2, Sun.w));
         // At night the lamps on the tailplane shine on the sign of the airline, and the camera has a soft light of its own for one close by.
-        if (r.y == 3 && Kind != 3) k += paint.rgb * float3(1, 0.95, 0.85) * 0.20 * l.night * saturate(1.2 - (q.y - 0.05) * 2);
-        if (r.y == 1 && Kind != 3) k += paint.rgb * 0.018 * l.night;
+        if (what == 3 && Kind != 3) k += paint.rgb * float3(1, 0.95, 0.85) * 0.20 * l.night * saturate(1.2 - (q.y - 0.05) * 2);
+        if (what == 1 && Kind != 3) k += paint.rgb * 0.018 * l.night;
         k += paint.rgb * (0.25 + 0.75 * facing1) * 0.030 * l.night * o.look.y;
         c = float4(lerp(k, level, fade * 0.9), cover);
     }
@@ -1072,17 +1083,17 @@ float4 Portrait(Point v) : SV_Target
     {
         float2 off = float2((k & 1) - 0.5, (k >> 1) - 0.5) * 0.5, p = (v.at.xy + off) * Part.zw * 2 - 1; p.y *= -Part.y / Part.x;
         float3 ro = right * p.x * wide + up * (p.y * wide + PastEye.w) + back * 2.5, rd = -back;
-        float px = wide * Part.z * 1.0, s = 1.1, best = 9, sat = 1.1; float2 r = 0; bool hit = false;
-        [loop] for (int i = 0; i < 110; i++) { r = craft(ro + rd * s); if (r.x < best) { best = r.x; sat = s; } if (r.x < px * 0.2) { hit = true; break; } s += max(r.x, px * 0.3); if (s > 4) break; }
+        float px = wide * Part.z * 1.0, s = 1.1, best = 9, sat = 1.1, what = 1; float2 r = 0; bool hit = false;
+        [loop] for (int i = 0; i < 110; i++) { r = craft(ro + rd * s); if (r.x < best) { best = r.x; sat = s; what = r.y; } if (r.x < px * 0.2) { hit = true; break; } s += max(r.x, px * 0.3); if (s > 4) break; }
         float cover = hit ? 1 : saturate(1 - best / px);
         if (cover < 0.004) continue;
-        float3 q = ro + rd * (hit ? s : sat); r = craft(q);
+        float3 q = ro + rd * (hit ? s : sat);
         float3 n = facing(q, 0.0014 + px * 0.35);
-        float metal, lit; float4 paint = painted(q, r.y, paint1, px * 0.7, metal, lit);
+        float metal, lit; float4 paint = painted(q, what, paint1, px * 0.7, metal, lit);
         float3 key = normalize(back * 0.5 + right * 0.35 + float3(0, 1.0, 0));
         float bright = saturate(dot(n, key)), dark = 1, w = 0.02;
         [loop] for (int j = 0; j < 14; j++) { float g = craft(q + n * 0.006 + key * w).x; dark = min(dark, g * 20 / (0.4 + w)); w += clamp(g, 0.02, 0.12); if (dark < 0.02) break; }
-        float open = saturate(0.35 + craft(q + n * 0.03).x / 0.03 * 0.40 + craft(q + n * 0.09).x / 0.09 * 0.25);
+        float open = freed(q, n);
         float3 c = paint.rgb * (saturate(dark) * bright * 0.62 + (0.30 + 0.22 * n.y) * open);
         float f = 0.04 + 0.5 * pow(1 - saturate(dot(n, back)), 4); float3 m = reflect(rd, n);
         c += (f + metal * 0.4) * open * lerp(0.05, 0.55, smoothstep(-0.05, 0.5, m.y)) + pow(saturate(dot(n, normalize(key + back))), 90) * 0.35 * saturate(dark);
