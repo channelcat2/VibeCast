@@ -393,27 +393,9 @@ public sealed class FoundScreen : Screen
         if (key == _scored) return;
         _scored = key;
         _scores.Children.Clear();
-        foreach (var s in scores)
-        {
-            var (icon, colour, name) = s.Source switch
-            {
-                "IMDb" => (Star, 0xFFF5C518, "IMDb"), "Rotten Tomatoes" => (Clap, 0xFFFF6B5E, "Critics"), "Audience" => (MenuIcons.People, 0xFFFFB454, "Audience"),
-                "TMDB" => (Star, 0xFF54C8E8, "TMDB"), _ => (Star, 0xFFCDD2DA, s.Source),
-            };
-            var value = Ui.Label(s.Value, 25, bold: true);
-            var from = Ui.Label(name, 18, Showcase.Soft).Margin(9, 5, 0, 0);
-            foreach (var t in new[] { value, from }) { t.VerticalAlignment = VerticalAlignment.Center; TextOptions.SetTextHintingMode(t, TextHintingMode.Animated); }
-            _scores.Children.Add(new Border
-            {
-                Background = Panel, CornerRadius = new CornerRadius(14), Margin = new Thickness(0, 0, 12, 0), Padding = new Thickness(15, 5, 18, 8),
-                Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { MenuIcons.Draw(icon, 24, Fill((uint)colour), 2.4).Margin(0, 3, 11, 0), value, from } },
-            });
-        }
+        foreach (var s in scores) _scores.Children.Add(RatingMarks.Plate(s, 25, named: true).Margin(0, 0, 12, 0));
         _scores.Visibility = scores.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
-
-    private const string Star = "M12 3.500L14.700 9.100 20.800 9.900 16.300 14.200 17.400 20.300 12 17.300 6.600 20.300 7.700 14.200 3.200 9.900 9.300 9.100Z",
-        Clap = "M4 10H20V20H4ZM4 10L3.300 6.700 18.800 3.500 19.500 6.700ZM8 5.700L10 8.700M13 4.700L15 7.700";
 
     /// <summary>JustWatch knows where it is on, and what it costs to buy or rent.</summary>
     private async Task FindWhere()

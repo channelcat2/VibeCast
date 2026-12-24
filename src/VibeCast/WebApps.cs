@@ -890,7 +890,7 @@ public sealed class WebHost : Grid
             try
             {
                 if (await of(title, ct) is { } scores && view.CoreWebView2 is { } core)
-                    await core.ExecuteScriptAsync($"window.__vibecastTv?.rated?.({JsonSerializer.Serialize(id)}, {JsonSerializer.Serialize(RatingSource.Shown(scores, _ratings).Select(s => new[] { s.Source, s.Value }))})");
+                    await core.ExecuteScriptAsync($"window.__vibecastTv?.rated?.({JsonSerializer.Serialize(id)}, {JsonSerializer.Serialize(RatingSource.Shown(scores, _ratings).Select(s => new[] { RatingIcon.NameOf(s), s.Value, RatingIcon.Of(s).Id }))})");
             }
             catch (Exception e) when (e is OperationCanceledException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
         }

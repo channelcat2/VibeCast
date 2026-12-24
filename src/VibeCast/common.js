@@ -69,24 +69,58 @@ function vibecastProgress(at, length, done) {
   const share = at > 0 && length > 0 ? at / length * 100 : 0;
   return done || (done === undefined && share >= 95) ? { done: true } : share > 1 ? { seen: Math.min(100, share), left: Math.max(0, length - at) } : {};
 }
-/** The ratings of a title in a corner of its picture: one on a small card, and more on the chosen one. Before the facts of a page they are text, in "data-rated". */
+/**
+ * The ratings of a title, each a small picture of who gave it and the number: on a dark plate in a corner of its picture, one on a small card and more on
+ * the chosen one, and in the line of facts on a page. The pictures come from RatingIcon.cs.
+ */
 const vibecastRatedLooks = `
-  .rated { position: absolute; left: 14px; top: 14px; display: flex; gap: 16px; padding: 3px 12px; border-radius: 8px; background: #000c; font-size: 24px; font-weight: 700; white-space: nowrap }
-  .rated small { margin-right: 7px; font-size: inherit; font-weight: 500; color: #c3c8d0 }
-  .card:not(.on) .rated span + span { display: none }
-  [data-rated]::before { content: attr(data-rated); margin-right: 18px; font-weight: 700 }
-  .hero b[data-rated]::before { content: none }
-  .hero b[data-rated]::after { content: attr(data-rated); margin-left: 22px; font-size: 19px; font-weight: 600; color: #dde0e5 }
-  .rateless .rated { display: none }
-  .rateless [data-rated]::before, .rateless [data-rated]::after { content: none !important }`;
-/** The audience of Rotten Tomatoes and TMDB only count on a card when the others have nothing. @param scores Pairs of who rates and how, such as ['IMDb', '8.4']. */
+  .rates { display: inline-flex; align-items: center; gap: .85em; font-weight: 700; line-height: 1; white-space: nowrap; color: #fff; font-variant-numeric: tabular-nums }
+  .rates i { display: inline-flex; align-items: center; gap: .32em; font-style: normal }
+  .rates svg { width: 1.3em; height: 1.3em; overflow: visible; stroke: none }
+  .rates em { font-style: normal }
+  .rates small { margin-left: .06em; font-size: .72em; font-weight: 600; opacity: .8 }
+  .rated { position: absolute; left: 14px; top: 14px; height: 48px; padding: 0 16px 0 12px; border-radius: 24px; background: #0b0d10e0; box-shadow: 0 0 0 1.5px #ffffff2e, 0 4px 16px #0008; font-size: 27px;
+    transform-origin: 0 0; transition: transform .38s cubic-bezier(.2, .8, .2, 1) }
+  .card:not(.on) .rated { transform: scale(1.3) }
+  .card:not(.on) .rated i + i { display: none }
+  .facts .rates { margin-right: 1.1em; font-size: 1.35em; vertical-align: -.3em }
+  :is(.look-poster, .look-manga) .facts .rates { height: 1.75em; padding: 0 .7em 0 .5em; border-radius: 1em; background: #0b0d10 } /* The line of facts is bright there. */
+  .facts .rates:has(+ :empty) { margin-right: 0 }
+  .hero .top { display: flex; align-items: center; gap: 28px }
+  .hero .top b { min-width: 0 }
+  .hero .top .rates { order: 1; flex: none; font-size: 25px }
+  .rateless .rates { display: none }`;
+/** @param scores Who rates, how, and the name of the picture, such as ['IMDb', '8.4', 'star']. */
+function vibecastRates(scores, cls = 'rates') {
+  const box = document.createElement('div');
+  box.className = cls;
+  box.append(...scores.map(([who, how, drawn]) => {
+    const one = document.createElement('i'), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), number = how.replace(/%$/, '');
+    one.setAttribute('role', 'img');
+    one.setAttribute('aria-label', `${who} ${how}`);
+    svg.setAttribute('viewBox', '0 0 24 24');
+    for (const [d, fill, line, width] of vibecastRatingIcons[drawn] || vibecastRatingIcons.star) {
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      p.setAttribute('d', d);
+      p.style.fill = fill ? '#' + fill : 'none';
+      if (line) { p.style.stroke = '#' + line; p.style.strokeWidth = width; }
+      svg.append(p);
+    }
+    const value = document.createElement('em');
+    value.textContent = number;
+    if (number !== how) { const sign = document.createElement('small'); sign.textContent = '%'; value.append(sign); }
+    one.append(svg, value);
+    return one;
+  }));
+  return box;
+}
+/** TMDB only counts when nobody else has rated the title. */
+const vibecastRatesShown = scores => scores.filter(([who], i) => who !== 'TMDB' || !i);
 function vibecastShowRated(card, scores) {
-  const pic = card.querySelector('.pic'), known = scores.filter(([who]) => who === 'IMDb' || who === 'Rotten Tomatoes'), some = known.length ? known : scores.slice(0, 1);
+  const pic = card.querySelector('.pic'), some = vibecastRatesShown(scores);
   pic.querySelector(':scope > .rated')?.remove();
   if (!some.length) return null;
-  const box = document.createElement('div');
-  box.className = 'rated';
-  box.append(...some.map(([who, how]) => { const s = document.createElement('span'), w = document.createElement('small'); w.textContent = who; s.append(w, how); return s; }));
+  const box = vibecastRates(some, 'rates rated');
   pic.append(box);
   return box;
 }

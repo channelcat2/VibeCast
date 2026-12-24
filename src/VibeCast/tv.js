@@ -223,7 +223,7 @@ function vibecastScreen(service) {
   const root = host.attachShadow({ mode: 'open' });
   root.adoptedStyleSheets = [sheet];
   const glows = [el('div', 'glow'), el('div', 'glow')], rowsBox = el('div', 'rows'), glide = el('div', 'glide'), rail = el('div', 'rail', glide, el('div', 'brand', el('i'), service.name)), finder = el('div', 'find'), input = el('input');
-  const heroName = el('b'), heroWords = el('span'), hero = el('div', 'hero', heroName, heroWords);
+  const heroName = el('b'), heroWords = el('span'), heroTop = el('div', 'top', heroName), hero = el('div', 'hero', heroTop, heroWords);
   const logo = vibecastLogo({ el, name: service.name, find: service.logo }), backdrop = el('img', 'backdrop');
   const poster = el('img'), stage = el('div', 'stage', poster), marks = el('div', 'marks');
   const all = el('div', 'all', backdrop, ...glows, el('div', 'shade'), hero, rowsBox, logo, finder, rail, stage, marks);
@@ -515,7 +515,12 @@ function vibecastScreen(service) {
 
   const scores = new Map(); // By the id of the title. An empty list is one that nobody has rated.
   let rateTimer, about = null; // The title that this page is about: { arg, rate }.
-  const rateLine = (e, list) => { const words = list.filter(([who], i) => who !== 'TMDB' || !i).map(s => s.join(' ')).join('  ·  '); if (words) { e.dataset.rated = words; e.style.display = ''; } else delete e.dataset.rated; };
+  const rateLine = (e, list) => {
+    const old = e.querySelector(':scope > .rates'), some = vibecastRatesShown(list), key = JSON.stringify(some);
+    if (old && old.key === key) return;
+    old?.remove();
+    if (some.length) { const box = vibecastRates(some); box.key = key; e.prepend(box); e.style.display = ''; }
+  };
   const rates = () => !!service.rates && !!window.__vibecastRatings;
   let rater = window.__vibecastRatings;
   /** The setting may have changed. With another source everything is asked for again. */
@@ -526,7 +531,7 @@ function vibecastScreen(service) {
   }
   function ratePage() {
     const list = (screen === 'series' || screen === 'film') && scores.get(String(arg?.id)) || [];
-    for (const e of [heroName, ...themes ? [themes.facts] : []]) rateLine(e, list);
+    for (const e of [heroTop, ...themes ? [themes.facts] : []]) rateLine(e, list);
   }
   /** Asks for what is in sight, once nobody has moved for a moment. */
   function rate() {

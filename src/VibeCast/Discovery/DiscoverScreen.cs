@@ -32,7 +32,7 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
     private readonly TextBlock _about = Ui.Label("", 24, Ui.Dim);
     private readonly StackPanel _info = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(Side, 0, 0, 50), MaxWidth = 1150, IsHitTestVisible = false, Opacity = 0 };
     private readonly TextBlock _title = Ui.Label("", 52, bold: true), _facts = Ui.Label("", 23), _people = Ui.Label("", 20, Ui.Dim), _why = Ui.Label("", 21, Ui.Accent, true);
-    private readonly StackPanel _scores = new() { Orientation = Orientation.Horizontal, Height = 40, Margin = new(0, 12, 0, 0), Opacity = 0 };
+    private readonly StackPanel _scores = new() { Orientation = Orientation.Horizontal, Height = 48, Margin = new(0, 12, 0, 0), Opacity = 0 };
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 26, 0, 0), IsHitTestVisible = false };
     private readonly Border _hints = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, Side, 56), IsHitTestVisible = false };
     private readonly TextBlock _loading = Ui.Label("Loading…", 26, Ui.Dim);
@@ -306,12 +306,7 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
         var shown = _window.Settings.Shown(scores ?? []);
         if (shown.Count == 0) { Ui.Animate(_scores, OpacityProperty, 0, 100); return; }
         _scores.Children.Clear();
-        foreach (var s in shown)
-            _scores.Children.Add(new Border
-            {
-                Background = new SolidColorBrush(Color.FromArgb(150, 0x22, 0x26, 0x32)), CornerRadius = new(9), Padding = new(13, 4, 13, 6), Margin = new(0, 0, 10, 0),
-                Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Label(s.Source, 19, Ui.Dim).Margin(0, 1, 9, 0), Ui.Label(s.Value, 20, bold: true) } },
-            });
+        foreach (var s in shown) _scores.Children.Add(RatingMarks.Plate(s, 25).Margin(0, 0, 10, 0));
         Ui.Animate(_scores, OpacityProperty, 1, 180);
     }
 

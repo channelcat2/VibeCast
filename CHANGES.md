@@ -6,6 +6,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Pages of films and series from Search and Discover have a new look, with the colors of their artwork and movement to fit the genre
 - Where to watch is a row with the logos of the services, and shows what is included, free, for rent or for sale
 - Buttons on that page have icons, and everything on it glides: the highlight, the rows and scrolling
+- Ratings in Netflix and Discover are easier to read: a star, a tomato, popcorn and a clapperboard stand for who rated
 - Discover: search for any title in More like this, by typing or with your voice, and start from there
 - Discover: go through the years by decade or by era too, such as New Hollywood or the Streaming era
 - Discover: titles show their ratings from IMDb, Rotten Tomatoes and TMDB
