@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.220
 - Airplanes: the real land of your place lies below, with its coasts, mountains, streets and city lights at night
 - Airplanes: real land comes about a minute after you first open a place, and the last three places stay on the PC
 - Airplanes: water looks like the sea from high up, with calmer waves and a softer reflection of the sun
