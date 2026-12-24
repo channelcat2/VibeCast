@@ -5,6 +5,8 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Parties: the arm and the toy gun point where the shot goes, and follow your crosshair for everyone in the party
 - Parties: your character stays on the screen while you aim
+
+## 0.1.172
 - Parties: the small video never shows a streaming app's website. Until the video is there, you see the title's picture
 - Switching to a video in another app no longer shows the home page. The last picture stays until the next video fades in
 - Fixed: in a party, the host could stay on the old video while the others went on to the next one
