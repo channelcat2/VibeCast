@@ -135,7 +135,7 @@ A button of a Bluetooth remote can lead to the party too: under **Settings > Dev
 Open the party panel, choose **Phones** and scan the code with the camera of a phone. A page opens in its browser, and nothing has to be installed. It works on your Wi-Fi and with mobile data, as long as the phone can reach your server.
 
 - **My phone** is for your own phone. It acts as you, with everything you may do in the party. That code works once, so nobody else can use it afterwards.
-- **Guests** is for people without VibeCast. They choose a name and a character, and show up in the party like everybody else. The code works until the party ends.
+- **Guests** is for people without VibeCast. They choose a name and a character, and show up in the party like everybody else. They see the messages from after they joined. The code works until the party ends.
 
 On the phone, you can send reactions and messages, search YouTube or paste a link to add a video, see what plays and what is next, and remove what you added. Pausing, skipping, playing something now and adding follow the same three switches of the host as everybody else. The host's own phone also sorts the queue by dragging, and has the three switches.
 

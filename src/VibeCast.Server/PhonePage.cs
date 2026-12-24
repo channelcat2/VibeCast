@@ -113,7 +113,7 @@ internal static class PhonePage
             }
             try
             {
-                await Send(new { kind = "messages", messages = parties.Read(Parties.Self(phone), null).TakeLast(60) });
+                await Send(new { kind = "messages", messages = parties.Read(Parties.Self(phone), null).Where(m => m.Time >= phone.Since).TakeLast(60) });
                 hub.Tell(); // The others see that it is there, and it gets how things are.
                 while (true)
                 {

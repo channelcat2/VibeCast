@@ -10,6 +10,8 @@ namespace VibeCast.Server;
 /// <summary>A phone that scanned the code of a party. Only the hash of its token is kept, and it goes with the party.</summary>
 internal sealed record Phone(string Id, string Token, string? Of, string Name, string Avatar, int Colour)
 {
+    /// <summary>When a guest joined. What was written before that is not for them. 0 for the phone of a member, who sees everything.</summary>
+    public long Since { get; init; }
     /// <summary>What waits to be sent to it, while its page is open.</summary>
     [JsonIgnore] public Channel<object>? Line { get; set; }
     /// <summary>What it may send, find and do.</summary>
@@ -99,7 +101,7 @@ internal sealed partial class Parties
             var names = room.Members.Select(m => known(m)?.Name).Concat(room.Phones.Where(p => p.Of is null).Select(p => p.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var name = who.Name;
             for (var n = 2; names.Contains(name); n++) name = $"{who.Name[..Math.Min(who.Name.Length, ServerText.NameLength - 3)].TrimEnd()} {n}";
-            room.Phones.Add(new(Store.NewId(), Hash(token), null, name, who.Avatar ?? who.Face, who.Colour));
+            room.Phones.Add(new(Store.NewId(), Hash(token), null, name, who.Avatar ?? who.Face, who.Colour) { Since = Clock });
             return (token, null);
         }
     }

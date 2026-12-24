@@ -115,6 +115,8 @@ public class ServerPhoneTests : ServerTestsShared
     {
         var (ann, id, ben, _) = await Party();
         using var a = ann; using var b = ben;
+        await ann.Say(new(null, "Before anybody came"));
+        await Task.Delay(20); // The clock of the server moves on.
         var code = (await ann.Phone(true)).Code;
         using Browser cy = new(_server.Address), second = new(_server.Address);
         Assert.Equal(HttpStatusCode.BadRequest, await cy.Join(code));
@@ -126,6 +128,7 @@ public class ServerPhoneTests : ServerTestsShared
 
         using var stream = await cy.Get("/phone/api/live");
         await using var live = await stream.Content.ReadAsStreamAsync();
+        Assert.Empty((await cy.Hear(live, m => Is(m, "messages"))).GetProperty("messages").EnumerateArray());
         var seen = await cy.Hear(live, m => Is(m, "state"));
         Assert.True(seen.GetProperty("guest").GetBoolean());
         var may = seen.GetProperty("may");
@@ -165,6 +168,21 @@ public class ServerPhoneTests : ServerTestsShared
         many.Clear();
         for (var i = 0; i < 14; i++) { using var more = new Browser(_server.Address); many.Add(await more.Join(code, "Cy")); }
         Assert.Contains(HttpStatusCode.Forbidden, many);
+
+        // Whoever connects again has what was written since they joined, and a member's phone has all of it.
+        using (var again = new Browser(_server.Address) { Token = second.Token })
+        {
+            using var r = await again.Get("/phone/api/live");
+            var had = (await again.Hear(await r.Content.ReadAsStreamAsync(), m => Is(m, "messages"))).GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("text").GetString()).ToList();
+            Assert.Contains("Hi Cy", had);
+            Assert.DoesNotContain("Before anybody came", had);
+        }
+        using (var bens = new Browser(_server.Address))
+        {
+            await bens.Join((await ben.Phone(false)).Code);
+            using var r = await bens.Get("/phone/api/live");
+            Assert.Contains((await bens.Hear(await r.Content.ReadAsStreamAsync(), m => Is(m, "messages"))).GetProperty("messages").EnumerateArray(), m => m.GetProperty("text").GetString() == "Before anybody came");
+        }
 
         // The host is done with guests: they are out, and so is their code. One's own phone stays.
         Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.NoGuests))));
