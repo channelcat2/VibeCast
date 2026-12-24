@@ -93,6 +93,8 @@ public sealed record Airframe
     public double PaneTo { get; init; }
     /// <summary>From the nose to the middle of each door, with those over the wings as negative numbers, for they are smaller.</summary>
     public double[] Doors { get; init; } = [];
+    /// <summary>The measures of a helicopter, which has its own.</summary>
+    public Copter? Own { get; init; }
     /// <summary>Wheels that hang out for good.</summary>
     public bool Wheels { get; init; }
 
@@ -408,9 +410,7 @@ public sealed record Airframe
         Add("SF50", all["EA50"] with { Length = 9.4 });
 
         // ---- Without wings that stand still, and without engines ----
-        var heli = new Airframe { Id = "", Form = PlaneForm.Helicopter, Nose = NoseShape.Bubble, Deck = Deck.Helicopter, Length = 10.2, Wide = 1.56, High = 1.7, Power = Power.Rotor, Engines = 2, Blades = 4, PropWide = 10.2, FinHigh = 1.5, StabSpan = 2.6 };
-        Add("EC35,EC45,H145,A109,B429,BK17,EC30,EC20,A119", heli); Add("AS50,B407,B06,AS55,R66,GAZL", heli with { Length = 10.9, Wide = 1.8, High = 1.8, Engines = 1, Blades = 3, PropWide = 10.7 }); Add("R44,R22", heli with { Length = 9.0, Wide = 1.28, High = 1.5, Engines = 1, Blades = 2, PropWide = 10.06 });
-        Add("A139,S76,H60,S92,B412,A169,A189,EC55,AS65", heli with { Length = 13.5, Wide = 2.1, High = 2.1, Blades = 5, PropWide = 13.8 });
+        foreach (var (codes, copter, engines) in Copter.All()) Add(codes, copter.Frame(engines));
         Add("GLID", new() { Id = "", Form = PlaneForm.Glider, Nose = NoseShape.Sail, Deck = Deck.Glider, Length = 6.8, Wide = 0.66, High = 0.86, Span = 18, WingAt = 2.05, Root = 0.9, Mid = 0.8, Tip = 0.32, Bend = 0.55, Sweep = 1, Rise = 3, WingY = 0.75, End = WingEnd.Sharklet, EndHigh = 0.45, FinHigh = 1.3, FinRoot = 1.0, FinTip = 0.65, FinSweep = 16, FinBack = 0.02, StabSpan = 2.5, StabRoot = 0.48, StabTip = 0.3, StabSweep = 6, StabUp = 1, Power = Power.None, Engines = 0 });
         var fighter = new Airframe { Id = "", Form = PlaneForm.Business, Nose = NoseShape.Fighter, Deck = Deck.Light, Length = 15.0, Wide = 1.7, High = 1.7, NoseLong = 4.6, TailLong = 3.4, TailTip = 0.0, Span = 9.6, WingAt = 6.2, Root = 5.0, Mid = 3.2, Tip = 1.1, Bend = 0.45, Sweep = 40, Rise = 0, WingY = 0.0, End = WingEnd.Plain, FinHigh = 2.8, FinRoot = 3.2, FinTip = 1.3, FinSweep = 47, FinBack = 1.0, StabSpan = 5.6, StabRoot = 2.2, StabTip = 0.8, StabSweep = 40, Power = Power.Jet, Engines = 1 };
         Add("F16,F15,F18,F18S,F35,F22,T38,HAWK,TYPH,EUFI,L39,F5,A10,GR9", fighter);

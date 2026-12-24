@@ -64,7 +64,7 @@ Each [profile](profiles.md) has its own choice. The effects stop while a video p
 
 Netflix asks who is watching, then shows that profile's rows, My List, series, films and search. A title says whether it has Dolby Vision or Atmos. While it plays, **Details** shows the resolution and format Netflix really uses.
 
-Films and series show their ratings from IMDb and Rotten Tomatoes. They come from Plex, so you need to be signed in to Plex. A title without a rating has none there, or VibeCast can't be sure which title it is. Turn ratings off in **Settings > Apps > Ratings in Netflix**.
+Films and series show their ratings from IMDb and Rotten Tomatoes. They come from Plex, so you need to be signed in to Plex. A title without a rating has none there, or VibeCast can't be sure which title it is. In **Settings > Apps**, **Ratings** turns them off and **Rating source** chooses where they come from. Both are for [Discover](discover.md) too.
 
 Up or Down while it plays opens the timeline or the buttons. A mouse opens the same bar. **Go to series**, or **Go to film**, leaves the video for its page. A series opens at the episode you were watching, with the other episodes and seasons around it. Back goes to where you started it.
 

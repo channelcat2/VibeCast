@@ -75,3 +75,63 @@ public class AtlasTests
         Assert.Equal(-1, Map.At(Map.Columns, 0));
     }
 }
+
+/// <summary>Finding a title in Discover by what was typed or spoken.</summary>
+public class AtlasSearchTests
+{
+    private static readonly Atlas Map = Atlas.Shipped;
+    private static readonly AtlasSearch Search = new(Map);
+    private static string First(string words) => Search.Find(words) is [var i, ..] ? $"{Map.Titles[i].Name} {Map.Titles[i].Year}" : "nothing";
+
+    [Theory]
+    [InlineData("the matrix", "The Matrix 1999")]
+    [InlineData("matrix", "The Matrix 1999")]
+    [InlineData("matr", "The Matrix 1999")]
+    [InlineData("amelie", "Amélie 2001")]
+    [InlineData("Fast and Furious", null)]
+    [InlineData("godfather part 2", "The Godfather Part II 1974")]
+    [InlineData("rings fellowship", "The Lord of the Rings: The Fellowship of the Ring 2001")]
+    [InlineData("dune 1984", "Dune 1984")]
+    [InlineData("dune 2021", "Dune 2021")]
+    [InlineData("spiderman", null)]
+    [InlineData("breking bad", "Breaking Bad 2008")]
+    [InlineData("intersteller", "Interstellar 2014")]
+    [InlineData("1917", "1917 2019")]
+    [InlineData("se7en", null)]
+    public void Finds(string words, string? title)
+    {
+        if (title is null) Assert.NotEqual("nothing", First(words)); else Assert.Equal(title, First(words));
+    }
+
+    [Fact]
+    public void Finds_nothing_where_there_is_nothing()
+    {
+        Assert.Empty(Search.Find(""));
+        Assert.Empty(Search.Find(" - "));
+        Assert.Empty(Search.Find("qwxzqwxz"));
+        Assert.Equal(14, Search.Find("a").Count);
+    }
+}
+
+/// <summary>Through the years in Discover.</summary>
+public class PeriodsTests(Xunit.Abstractions.ITestOutputHelper told)
+{
+    private static readonly Atlas Map = Atlas.Shipped;
+
+    [Fact]
+    public void Every_kind_goes_forward_and_has_each_title_once()
+    {
+        foreach (var kind in new[] { Periods.Years(Map, 21, t => t.Fame), Periods.Decades(Map, 36, t => t.Fame), Periods.Eras(Map, 36, t => t.Fame) })
+        {
+            Assert.All(kind, k => Assert.All(k.Best, t => Assert.InRange(t.Year, k.Period.From, k.Period.To)));
+            Assert.Equal(kind.Sum(k => k.Best.Count), kind.SelectMany(k => k.Best).DistinctBy(t => t.Index).Count());
+        }
+        Assert.Contains(Periods.Decades(Map, 36, t => t.Fame), d => d.Period is { Name: "1990s", Span: "1990–1999" } && d.Best.Any(t => t.Name == "Pulp Fiction"));
+        var eras = Periods.Eras(Map, 36, t => t.Fame);
+        foreach (var e in eras) told.WriteLine($"{e.Period.Name} {e.Period.Span} {e.Best.Count}: {string.Join(", ", e.Best.Take(12).Select(t => t.Name))}");
+        Assert.Equal(13, eras.Count);
+        Assert.All(eras, e => Assert.Equal(36, e.Best.Count));
+        Assert.Contains(eras.First(e => e.Period.Name == "New Hollywood").Best, t => t.Name == "Taxi Driver");
+        Assert.Contains(eras.First(e => e.Period.Name == "Silent film").Best, t => t.Name == "Metropolis");
+    }
+}

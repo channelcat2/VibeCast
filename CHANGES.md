@@ -6,6 +6,17 @@ The app shows this list when a new version is ready, after an update, and under 
 - Pages of films and series from Search and Discover have a new look, with the colors of their artwork and movement to fit the genre
 - Where to watch is a row with the logos of the services, and shows what is included, free, for rent or for sale
 - Buttons on that page have icons, and everything on it glides: the highlight, the rows and scrolling
+- Discover: search for any title in More like this, by typing or with your voice, and start from there
+- Discover: go through the years by decade or by era too, such as New Hollywood or the Streaming era
+- Discover: titles show their ratings from IMDb, Rotten Tomatoes and TMDB
+- Choose where ratings in Discover and Netflix come from, or turn them off, under Settings > Apps
+- Discover: moving from title to title is smooth, without the posters around it jumping
+- Fixed: the P key did nothing in Discover
+
+## 0.1.184
+- Airplanes: 30 types of helicopters, from the Robinson R22 to the Chinook, each with its own shape, rotors and tail
+- Airplanes: look through the windows of helicopters and small planes, past the seats
+- Airplanes: helicopters and small planes show their registration
 
 ## 0.1.183
 - Remote: apps and games can tell how long a button is held, for a smooth mouse in DOS and Mac games with the next Retro games

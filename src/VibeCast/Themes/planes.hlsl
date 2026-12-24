@@ -816,6 +816,8 @@ float2 lookout(float3 p, float s, float px)
     return r;
 }
 
+static float Glassy = 0; // How much of what is drawn now is a window one can look through.
+
 /// Light comes into a cockpit through its windows.
 void Cut(Dim o) { if (abs(o.stuff - 32) < 0.5 && lookout(o.p, F[0].x * 0.5 - o.p.x, 0.01).x > 0.5 || o.stuff > 41.5 && o.stuff < 42.5) discard; }
 
@@ -831,9 +833,22 @@ Paint1 hullpaint(Bit b, Livery y, float px)
     // ---- Colours ----
     if (copter)
     {
-        float rise = p.y / fat + 0.30 - 0.8 * q * 0.6;
-        k.c = lerp(own, y.body.rgb, inside(rise * fat, px)); k.c = lerp(k.c, y.tail2.rgb, inside(abs(rise * fat - 0.09) - 0.06, px));
-        k.c = lerp(k.c, own, inside(q + 0.66, ex));
+        // The three ways in which most of them are painted, and those of the army have one colour.
+        float pick = frac(AZ.w * 7.31 + 0.2), low1 = -fat, x1 = s / F[0].x, cut1; bool army = y.belly.w > 5;
+        if (army) k.c = y.body.rgb;
+        else if (pick < 0.34) { cut1 = p.y / fat + 0.30 - 0.48 * q; k.c = lerp(own, k.c, inside(cut1 * fat, px)); k.c = lerp(k.c, y.tail2.rgb, inside(abs(cut1 * fat - 0.09) - 0.06, px)); k.c = lerp(k.c, own, inside(q + 0.66, ex)); }
+        else if (pick < 0.67)
+        {
+            // White in front, and behind a round line the colour of the tail, with a second one before it.
+            float2 g = float2(s - F[0].x * 0.20, p.y - fat * 0.75); cut1 = length(g * float2(1, 1.35)) - F[0].x * 0.255;
+            k.c = lerp(k.c, own, inside(-cut1, px) * step(0, g.x)); k.c = lerp(k.c, y.tail2.rgb, inside(abs(cut1 + 0.14) - 0.045, px) * step(0, g.x)); k.c = lerp(k.c, own, inside(-(p.y - fat * 0.86), px) * step(F[3].z * 0.9, s));
+        }
+        else
+        {
+            // Dark, with light lines that sweep up along its sides.
+            k.c = own; float up1 = p.y / fat + 0.62 - pow(saturate((s - F[3].z * 0.6) / (F[0].x * 0.42)), 1.7) * 1.45;
+            float n1 = up1 / 0.34; k.c = lerp(k.c, n1 > 1 ? y.tail2.rgb : y.body.rgb, inside((abs(frac(n1) - 0.5) - lerp(0.05, 0.30, saturate((s - F[3].z * 0.7) / (F[0].x * 0.3)))) * 0.34 * fat, px) * step(0, n1) * step(n1, 2) * step(F[3].z * 0.7, s));
+        }
     }
     else if (small && form != 4)
     {
@@ -855,7 +870,7 @@ Paint1 hullpaint(Bit b, Livery y, float px)
         else if (how == 5) k.c = lerp(k.c, own, inside(abs(frac(q * 5.5) - 0.5) - 0.25, ex * 5.5));
         else if (how == 6) k.c = lerp(k.c, y.tail3.rgb, inside(0.70 + 0.08 * w * w - q, ex * 1.5));
     }
-    if (fairing) { k.c = lerp(k.c, lerp(0.55, k.c, 0.5), 0.5); k.rough = 0.32; }
+    if (fairing && !copter) { k.c = lerp(k.c, lerp(0.55, k.c, 0.5), 0.5); k.rough = 0.32; }
     float word = 0; if (!fairing && !small) name(k, y, s, w, p, px, M, word);
     // ---- What it is built of ----
     float ink = 0, lum = dot(k.c, 0.333); float3 dark = lum > 0.12 ? k.c * 0.42 : k.c * 2.2 + 0.02;
@@ -921,6 +936,31 @@ Paint1 hullpaint(Bit b, Livery y, float px)
         // A frame of metal with bolts, then a dark seal, and behind the glass a hint of the panel and the seats.
         lay(k, rim, 0.40, eyes.y); k.metal = edge * 0.5; float deep = saturate(p.y / fat * 1.6 - 0.3);
         lay(k, lerp(float3(0.030, 0.028, 0.026), float3(0.007, 0.009, 0.012), deep) * (0.6 + 0.8 * noise(float2(s * 3, b.t.y * 26))), 0.02, eyes.x); k.metal = lerp(k.metal, 0.10, eyes.x); k.lit = max(k.lit * (1 - eyes.y), eyes.x * 0.10);
+    }
+    Glassy = eyes.x;
+    if (copter && eyes.y <= 0)
+    {
+        // Where its sheets meet, its doors with their handles, and rivets.
+        float each2 = 0.675 - abs(frac(s / 1.35 + 0.2) - 0.5) * 1.35, seam = rule(each2, 0.005, px) * step(F[3].z * 1.9, s);
+        if (!fairing && abs(p.z) > F[0].y * 0.3)
+        {
+            int n2 = (int)(F[3].w + 0.5), got = 0; float lowest = -fat * 0.70;
+            [loop] for (int i = 0; i < n2 && got < 2; i++)
+            {
+                if (F[28 + i].x > 0.5) continue; got++;
+                float4 a = F[16 + i * 2], c2 = F[17 + i * 2]; if (min(a.y, a.w) < -fat * 0.70 + 0.02 || a.w > fat * 0.25) lowest = -fat * 0.86;
+                float d2 = quad(float2(s, p.y), float2(a.x - 0.075, lowest), float2(a.z + 0.075, lowest), c2.xy + float2(0.075, 0.075), c2.zw + float2(-0.075, 0.075));
+                seam = max(seam * step(0, d2), rule(d2, 0.009, px) * 1.3); float2 g = float2(s - a.z + 0.10, p.y - a.w + 0.10); seam = max(seam, inside(box(g, float2(0.07, 0.016)), px) * 1.4);
+            }
+        }
+        if (px < 0.008) seam = max(seam, inside(length(float2(abs(each2) - 0.03, frac(p.y / 0.05) * 0.05 - 0.025)) - 0.004, px) * 0.4 * step(F[3].z * 1.9, s));
+        k.c = lerp(k.c, dot(k.c, 0.333) > 0.10 ? k.c * 0.40 : k.c * 2.0 + 0.03, saturate(seam) * 0.8);
+    }
+    if (small && !fairing && How.x > 0.5 && (copter || form == 2 || form == 13))
+    {
+        // Its registration, on the boom or behind the cabin.
+        float2 g = float2((s - F[44].x) * (p.z < 0 ? 1 : -1) / (F[44].z * 4), -(p.y - F[44].y) / F[44].z) * 0.5 + 0.5;
+        if (all(g > 0) && all(g < 1) && abs(p.z) > 0.04) { float n = Words.SampleBias(Clamp, float2(g.x * 0.5, 0.78 + g.y * 0.2), -0.5).x; k.c = lerp(k.c, dot(k.c, 0.333) > 0.2 ? float3(0.05, 0.055, 0.07) : 0.8, n); }
     }
     // Sheets of metal are never quite flat, which only shows in what they mirror.
     if (px < 0.12) k.n = (float3(noise(float2(s * 1.9, b.t.y * 36)), noise(float2(s * 1.9 + 40, b.t.y * 36)), noise(float2(s * 1.9 + 80, b.t.y * 36))) - 0.5) * 0.014 * (1 - eyes.x);
@@ -991,7 +1031,7 @@ void stabpaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
 {
     int stuff = (int)(b.stuff + 0.5); float3 p = b.p; float u = abs(b.t.x), v = b.t.y, chord = max(b.t.z, 0.05); bool top = b.t.x >= 0;
     int form = (int)(F[5].w + 0.5); bool small = F[5].z > 0.5;
-    k.c = small ? y.body.rgb : float3(0.58, 0.60, 0.62); if (form == 10 || form == 11) k.c = y.body.rgb; ink = max(rule((u - 0.70) * chord, 0.010, px), rule((v - 0.5) * F[7].w, 0.006, px) * 0.3);
+    k.c = small ? y.body.rgb : float3(0.58, 0.60, 0.62); if (form == 10 || form == 11) k.c = y.body.rgb; if (form == 3) k.c = y.tail.rgb; ink = max(rule((u - 0.70) * chord, 0.010, px), rule((v - 0.5) * F[7].w, 0.006, px) * 0.3);
     float edge = small ? 0 : inside((u - 0.055) * chord, px); k.c = lerp(k.c, 0.64, edge); k.metal = edge * 0.8;
     if (form == 2 || form == 13) k.c = lerp(k.c, y.tail.rgb, inside((0.82 - v) * F[7].w, px));
 }
@@ -1072,9 +1112,15 @@ float4 Paint(Bit b, uint samples : SV_Coverage) : SV_Target
         // A propeller.
         float r = b.t.x, many = abs(b.t.z), a = b.t.y * 2 * PI; bool rotor = F[15].z == 4 && b.t.z > 0;
         float blade = rotor ? 0.10 + 0.55 * pow(abs(cos((a * many - Time.x * 21) * 0.5)), 26) : 0.13 + 0.16 * pow(abs(cos((a * many - Time.x * 23) * 0.5)), 6);
-        blade *= smoothstep(1.0, 0.985, r) * smoothstep(0.05, 0.14, r); float tip1 = smoothstep(0.91, 0.925, r) * smoothstep(0.985, 0.97, r);
+        if (F[15].z == 4)
+        {
+            // Those of a helicopter are long, so one sees each of them, with a trace behind it.
+            float turn1 = frac((a * many - Time.x * (rotor ? 9 : 26)) / (2 * PI)) * 2 * PI / many * r, deep = rotor ? 0.062 : 0.17, d1 = turn1 - deep; float soft1 = max(px / (rotor ? F[15].y * 0.5 : F[15].y * 0.09), 0.004);
+            blade = saturate((min(turn1, deep - turn1) + soft1) / soft1) * 0.97 + (d1 > 0 ? 0 : 0) + 0.10; blade = max(blade, 0.42 * exp(-max(2 * PI / many * r - turn1, 0) / (rotor ? 0.10 : 0.30)));
+        }
+        blade *= smoothstep(1.0, 0.985, r) * (F[15].z == 4 ? smoothstep(0.02, 0.03, r) : smoothstep(0.05, 0.14, r)); float tip1 = smoothstep(0.91, 0.925, r) * smoothstep(0.985, 0.97, r);
         Lamp l1 = lamp(); float3 lit1 = studio ? 0.5 : l1.light * 0.05 + air(float3(0, 1, 0)) * 0.4;
-        float3 c1 = lerp(0.09, float3(0.62, 0.58, 0.50), tip1 * (rotor ? 0 : 1)) * lit1; blade = saturate(blade * (0.5 + tip1 * 0.6 + 0.5 * (1 - r)));
+        float3 c1 = lerp(0.09, float3(0.62, 0.58, 0.50), tip1 * (rotor ? 0 : 1)) * lit1; if (F[15].z != 4) blade = saturate(blade * (0.5 + tip1 * 0.6 + 0.5 * (1 - r))); else { c1 = lerp(float3(0.10, 0.105, 0.115), float3(0.62, 0.55, 0.30), tip1) * lit1; blade = saturate(blade); }
         blade *= AX.w; return float4(c1 * blade, blade);
     }
     Paint1 k; if (b.stuff < 1.5) k = hullpaint(b, y, wide); else k = partpaint(b, y, wide);
@@ -1096,6 +1142,23 @@ float4 Paint(Bit b, uint samples : SV_Coverage) : SV_Target
     float3 c = k.c * (1 - k.metal) * (sun * bright + round * 0.80 + 0.0022 * l.night * (1 - Key.w));
     float3 tint = lerp(1, k.c * 1.15, k.metal), m = reflect(d, n);
     c += around(m, rough * rough * 1.6 + 0.01, below * 1.6, studio) * tint * f * lerp(open, 1, 0.25) * lerp(1, 0.75, rough);
+    if (Glassy > 0 && F[5].z > 0.5 && b.stuff < 0.5)
+    {
+        // One looks into a small cabin: past the seats, and out through the windows on the other side.
+        float3 q = float3(dot(d, AX.xyz), dot(d, AY.xyz), dot(d, AZ.xyz)); float half1 = F[0].y * 0.46, M = F[0].x * 0.5, eye = F[3].z, fat = F[0].z;
+        float t1 = min((q.z * b.p.z < 0 ? half1 + abs(b.p.z) : 0.6) / max(abs(q.z), 0.02), 5); t1 = min(t1, (q.y < 0 ? -fat * 0.75 - b.p.y : fat * 0.85 - b.p.y) / (abs(q.y) < 0.001 ? 0.001 : q.y)); t1 = max(t1, 0.05);
+        float3 o = b.p + q * t1; float2 through = lookout(o, M - o.x, px); float3 cabin = lerp(float3(0.030, 0.030, 0.032), float3(0.10, 0.10, 0.105), saturate(0.5 + o.y / fat)) * (sun * 0.35 + above * 0.30);
+        float3 beyond = studio ? 0.42 : around(d, 0.02, below * 1.6, false); cabin = lerp(cabin, beyond * 0.62, through.x);
+        [unroll] for (int i = 0; i < 4; i++)
+        {
+            // Two rows of seats, with rests for the head.
+            float side1 = i < 2 ? 1 : -1, z1 = side1 * sign(q.z) * -half1 * 0.48, t2 = (z1 - b.p.z) / (abs(q.z) < 0.001 ? 0.001 : q.z); if (t2 < 0 || t2 > t1) continue;
+            float3 at2 = b.p + q * t2; float s2 = M - at2.x - eye - (i % 2) * 1.0 - 0.20, h2 = at2.y - fat * 0.05; float lean = s2 - (h2 + 0.3) * 0.18;
+            float seat = min(box(float2(lean, h2 + 0.22), float2(0.055, 0.36)) - 0.04, min(box(float2(lean - 0.01, h2 - 0.30), float2(0.035, 0.07)) - 0.03, box(float2(s2 + 0.22, h2 + 0.52), float2(0.24, 0.05)) - 0.03));
+            float in1 = inside(seat, px * 1.5); cabin = lerp(cabin, (i % 2 ? float3(0.11, 0.095, 0.08) : float3(0.055, 0.057, 0.062)) * (sun * 0.35 + above * 0.45), in1);
+        }
+        c = lerp(c, cabin + around(m, 0.02, below * 1.6, studio) * f * 0.85, Glassy);
+    }
     // The sun itself in it.
     float3 hv = normalize(key - d); float nh = saturate(dot(n, hv)), a2 = max(rough * rough, 0.0035); a2 *= a2; float den = nh * nh * (a2 - 1) + 1;
     c += sun * bright * min(a2 / (PI * den * den), 40) * (f0 + (1 - f0) * pow(1 - saturate(dot(key, hv)), 5)) * tint * 0.9;
