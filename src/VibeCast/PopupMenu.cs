@@ -566,6 +566,26 @@ public sealed class PopupMenu
         Gone?.Invoke();
     }
 
+    private const int Settle = 800;
+
+    /// <summary>Until some pictures of the page came one right after the other, or it is clear that they will not.</summary>
+    private static async Task Calm()
+    {
+        const int enough = 8, atMost = 4000;
+        var (calm, before, clock) = (0, 0L, System.Diagnostics.Stopwatch.StartNew());
+        var even = new TaskCompletionSource();
+        void Drawn(object? s, EventArgs e)
+        {
+            var now = clock.ElapsedMilliseconds;
+            calm = now - before < 40 ? calm + 1 : 0;
+            before = now;
+            if (calm >= enough) even.TrySetResult();
+        }
+        CompositionTarget.Rendering += Drawn;
+        await Task.WhenAny(even.Task, Task.Delay(atMost));
+        CompositionTarget.Rendering -= Drawn;
+    }
+
     private async void Leave()
     {
         var turn = ++_turn;
@@ -575,6 +595,12 @@ public sealed class PopupMenu
         Ui.Animate(_panel, UIElement.OpacityProperty, 0, small ? 90 : 170);
         if (!small) Launcher.Move(_slide, TranslateTransform.XProperty, -_width * 0.45, 190, ease: new CubicEase { EasingMode = EasingMode.EaseIn });
         await Task.Delay(small ? 100 : 200);
+        if (turn != _turn) return;
+        // Nothing of it is left to see, and the mouse goes through it. To hide a window WPF waits until everything is drawn, and that took half a second
+        // while the page that was chosen in here was being built. So that comes when the page is there.
+        _dimmer.Hide();
+        await Task.Delay(Settle);
+        await Calm();
         if (turn == _turn) Vanish();
     }
 

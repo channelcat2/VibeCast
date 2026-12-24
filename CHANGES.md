@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Smoother: the picture no longer stands still for a moment when the menu opens a page, such as Theme
+- VibeCast gives back memory it no longer needs after you leave a page such as Retro games
 
 ## 0.1.196
 - Holiday town: spring, summer, autumn and all nine holidays are now in 3D, each with its own light and decorations
