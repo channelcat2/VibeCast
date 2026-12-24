@@ -75,6 +75,7 @@ public sealed partial class MainWindow : Window, IShell
     public Titles Titles { get; private set; } = null!;
     public Preview Preview { get; }
     public void LookAhead(PlexItem full) => _playback.LookAhead(Server, full);
+    public void LookAhead(IEnumerable<PlexItem> titles) => _playback.LookAhead(Server, titles, Titles.Get);
     internal Grid Root => _root;
     /// <summary>The Plex pages are what the person sees.</summary>
     /// <summary>One of VibeCast's own pages is on, and no film, app or game.</summary>
@@ -557,8 +558,6 @@ public sealed partial class MainWindow : Window, IShell
     {
         yield return new("Resume", () => { }) { Icon = MenuIcons.Play, Help = $"Return to {app.Name}." };
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
-        yield return new($"{app.Name} home", _web.GoHome) { Icon = MenuIcons.Home, Help = $"Go to the start page of {app.Name}." };
-        yield return new("Reload page", _web.Reload) { Icon = MenuIcons.Reload, Help = "Use this if the page is stuck or looks wrong." };
         foreach (var item in VolumeItem) yield return item;
         yield return new($"{app.Name} settings", () => { }) { Icon = MenuIcons.Settings, Help = $"Settings for {app.Name}. The page stays open.", Sub = () => WebSettings(app) };
         if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
@@ -3024,7 +3023,12 @@ public sealed partial class MainWindow : Window, IShell
         if (key == Key.F10 && mods == ModifierKeys.None) { if (!repeat) Dispatch(Nav.Escape); return true; }
         if (mods == ModifierKeys.Alt && key == Key.Left) { if (!repeat) Dispatch(Nav.Back); return true; }
         if (mods == ModifierKeys.Alt && key == Key.Home) { if (!repeat) HomeButton(); return true; }
-        if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) return false; // The rest is the page's own.
+        if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing)
+        {
+            if (key != Key.F5 || mods != ModifierKeys.None) return false; // The rest is the page's own.
+            if (!repeat) _web.Reload();
+            return true;
+        }
         if (mods == ModifierKeys.Control && key == Key.F && (HomeInFront || (KeyPage is not null && _connected && _plugin is null)))
         {
             if (!repeat) { Pointer.Hide(); TypeToSearch(""); }

@@ -141,6 +141,7 @@ public sealed class HomeScreen : BoardScreen
             _hubs = hubs;
             Fill(Board.Row, column);
             if (first) Board.Rise();
+            Shell.LookAhead(hubs.SelectMany(h => h.Metadata!.Take(6)).DistinctBy(i => i.RatingKey)); // What is in sight first.
             _failed = false;
             Status.Text = hubs.Count == 0 ? "Nothing here yet. Choose a library above." : "";
         }

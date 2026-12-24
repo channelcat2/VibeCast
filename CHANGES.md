@@ -6,6 +6,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Crunchyroll: the player controls show as soon as you open an episode. Skip, pause, change the language or go back while it loads
 - Crunchyroll: a Next episode button while an episode plays
 - Crunchyroll: Go to series now opens even when Crunchyroll is slow to answer or the connection dropped for a moment
+- Ultrawide screens: widescreen films and episodes now fill the screen from their first picture
+- The menu in streaming apps is shorter: the app's home and Reload page are gone
+- A stuck page loads fresh when you leave the app and come back, and F5 reloads it
 
 ## 0.1.158
 - Ultrawide screens: widescreen Plex films now fill the screen, even when the file has black bars above and below the picture

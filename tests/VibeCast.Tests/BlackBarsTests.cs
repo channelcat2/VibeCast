@@ -5,6 +5,19 @@ namespace VibeCast.Tests;
 
 public class BlackBarsTests
 {
+    [Theory]
+    [InlineData("https://192-168-1-5.0123abcd.plex.direct:32400", true)]
+    [InlineData("http://192.168.1.5:32400", true)]
+    [InlineData("http://127.0.0.1:8123", true)]
+    [InlineData("http://localhost:8123/", true)]
+    [InlineData("https://81-2-69-142.0123abcd.plex.direct:32400", false)]
+    [InlineData("https://81.2.69.142:32400", false)]
+    [InlineData("http://100.101.102.103:32400", false)]
+    [InlineData("https://plex.example.com", false)]
+    [InlineData("https://2001-db8--1.0123abcd.plex.direct:32400", false)]
+    [InlineData("https://fd00--1.0123abcd.plex.direct:32400", true)]
+    public void FilmsAreLookedAtAheadOnlyInTheSameHome(string address, bool near) => Assert.Equal(near, PlexServer.Nearby(address));
+
     private const int W = 240, H = 1080;
 
     /// <summary>A picture with so many black rows above and below, where black has a little noise in it.</summary>

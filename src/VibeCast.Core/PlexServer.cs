@@ -23,6 +23,18 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
 {
     private readonly string _session = Guid.NewGuid().ToString("N");
     public string BaseUri { get; } = baseUri.TrimEnd('/');
+    /// <summary>It is in the same home, so loading a little more than what is watched costs nothing.</summary>
+    public bool IsNear { get; } = Nearby(baseUri);
+
+    /// <summary>Whether an address leads to a computer in the same home. Plex writes the number into names such as 192-168-1-5.(...).plex.direct. When in doubt, it does not.</summary>
+    public static bool Nearby(string uri)
+    {
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var u)) return false;
+        var host = u.DnsSafeHost;
+        if (host.EndsWith(".plex.direct", StringComparison.OrdinalIgnoreCase)) { host = host.Split('.')[0]; host = host.Count(c => c == '-') == 3 && !host.Contains("--") ? host.Replace('-', '.') : host.Replace('-', ':'); }
+        if (!System.Net.IPAddress.TryParse(host, out var a)) return host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+        return HomeNetwork.IsHome(a) && a.MapToIPv4().GetAddressBytes()[0] != 100; // Tailscale's addresses may be anywhere.
+    }
 
     private static string E(string s) => Uri.EscapeDataString(s);
 
