@@ -65,12 +65,31 @@ internal sealed unsafe class Still : IDisposable
         }
     }
 
-    private void Show(nint bits)
+    /// <summary>A picture that was drawn, with what can be seen through it. Null when the graphics card cannot do it.</summary>
+    public static Still? Of(System.Windows.Media.Imaging.BitmapSource picture)
+    {
+        var still = new Still { Width = picture.PixelWidth, Height = picture.PixelHeight };
+        var bits = new byte[still.Width * still.Height * 4];
+        picture.CopyPixels(bits, still.Width * 4, 0);
+        try
+        {
+            fixed (byte* b = bits) lock (Card) still.Show((nint)b, true);
+            return still;
+        }
+        catch (Exception e) when (Expected(e))
+        {
+            still.Dispose();
+            lock (Card) Forget(e);
+            return null;
+        }
+    }
+
+    private void Show(nint bits, bool clear = false)
     {
         Open();
         nint p;
-        // The picture has no transparency, whatever Windows wrote there.
-        var desc = new ChainDesc { Width = (uint)Width, Height = (uint)Height, Format = 87, Samples = 1, Usage = 0x20, Buffers = 2, Effect = 3, Alpha = 3 };
+        // What was taken of a window has no transparency, whatever Windows wrote there.
+        var desc = new ChainDesc { Width = (uint)Width, Height = (uint)Height, Format = 87, Samples = 1, Usage = 0x20, Buffers = 2, Effect = 3, Alpha = clear ? 1u : 3 };
         Check(((delegate* unmanaged<nint, nint, ChainDesc*, nint, nint*, int>)At(_factory, 24))(_factory, _device, &desc, 0, &p)); _chain = p;
         var texture = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); // ID3D11Texture2D
         Check(((delegate* unmanaged<nint, uint, Guid*, nint*, int>)At(_chain, 9))(_chain, 0, &texture, &p));

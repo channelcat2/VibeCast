@@ -635,6 +635,7 @@ public sealed partial class Together
             if (party.Now is not { } now) { Corner.Close(); return; }
             await Small(party, now, here, clock, step.Do == PartyMove.Open);
             Corner.Refresh();
+            _ = TellBorder();
             switch (step.Do)
             {
                 case PartyMove.Open:
@@ -690,6 +691,13 @@ public sealed partial class Together
 
     /// <summary>Whether this film of Plex goes into the corner instead of ending: it is what the party watches.</summary>
     internal bool Lends(PlexItem film) => MayShrink && Party?.Now?.Item is { App: PartyPlaces.Plex, Key: var key } && key == Key(film);
+
+    /// <summary>The page of a film that can go into the corner, or is there, gets a picture of the border, to move both as one.</summary>
+    internal async Task TellBorder()
+    {
+        if (Party?.Now?.Item is not { } on || !(MayShrink || Corner.Lent && !Corner.LentFilm)) return;
+        await _window.Web.TellBorder(() => Corner.Print(on.Title));
+    }
 
     /// <summary>It is on its way there, with its player.</summary>
     internal void TakeFilm(LibVLCSharp.Shared.MediaPlayer player, long length, int ms)

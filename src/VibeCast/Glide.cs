@@ -28,6 +28,8 @@ public sealed unsafe class Glide : IDisposable
     private nint _target, _frame, _picture, _surface, _effect, _clip, _scale;
     private Size _size;
     private nint _over; // See Lay.
+    private nint _root, _ring, _ringScale, _ringEffect; // See Surround.
+    private Still? _ringPicture;
 
     private Glide(nint hwnd, Size size) => (_hwnd, _size) = (hwnd, size);
 
@@ -123,6 +125,53 @@ public sealed unsafe class Glide : IDisposable
         if (_over != 0) Fade(0, 0, 0);
     }
 
+    /// <summary>Puts a picture around the window, which is not cut off with it and moves in step with it. It is given back with this, or when null takes its place.</summary>
+    /// <param name="at">Where it is until <see cref="Move"/>.</param>
+    internal void Surround(Still? picture, Rect at)
+    {
+        if (Gone) { picture?.Dispose(); return; }
+        var before = _ringPicture;
+        try
+        {
+            if (_root == 0)
+            {
+                if (picture is null) return;
+                nint p;
+                Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 7))(_device, &p)); _root = p;
+                Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 7))(_device, &p)); _ring = p;
+                Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 13))(_device, &p)); _ringScale = p;
+                Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 23))(_device, &p)); _ringEffect = p;
+                Set(_ring, 7, _ringScale);
+                Set(_ring, 10, _ringEffect);
+                Set(_ring, 11, 1);
+                Set(_target, 3, _root); // First, because a picture can hang in one place only.
+                Check(((delegate* unmanaged<nint, nint, int, nint, int>)At(_root, 16))(_root, _frame, 1, 0));
+                Check(((delegate* unmanaged<nint, nint, int, nint, int>)At(_root, 16))(_root, _ring, 1, _frame));
+            }
+            Set(_ring, 15, picture?.Content ?? 0);
+            _ringPicture = picture;
+            if (picture is not null) Around(at, at, 1, 1, 0, 0);
+            Check(((delegate* unmanaged<nint, int>)At(_device, 3))(_device));
+        }
+        catch (COMException e)
+        {
+            VlcEngine.Log("glide: " + e.Message);
+            if (_ringPicture != picture) picture?.Dispose();
+        }
+        if (before != _ringPicture) before?.Dispose();
+    }
+
+    /// <summary>Moves that picture with the next <see cref="Move"/>, which has to follow at once.</summary>
+    internal void Around(Rect from, Rect to, double shown, double then, int ms, int fade)
+    {
+        if (Gone || _ringPicture is not { } p) return;
+        Value(_ringScale, 4, from.Width / p.Width, to.Width / p.Width, ms, 0);
+        Value(_ringScale, 6, from.Height / p.Height, to.Height / p.Height, ms, 0);
+        Value(_ring, 4, from.X, to.X, ms, 0);
+        Value(_ring, 6, from.Y, to.Y, ms, 0);
+        Value(_ringEffect, 4, shown, then, fade, 0);
+    }
+
     /// <summary>The window may have another size than when it was taken.</summary>
     public void Refit() { if (GetClientRect(_hwnd, out var r) && r.R > 0 && r.B > 0) _size = new(r.R, r.B); }
 
@@ -191,7 +240,10 @@ public sealed unsafe class Glide : IDisposable
             ((delegate* unmanaged<nint, nint, int>)At(_target, 3))(_target, 0);
             ((delegate* unmanaged<nint, int>)At(_device, 3))(_device);
         }
-        foreach (var p in new[] { _target, _frame, _picture, _surface, _effect, _clip, _scale, _over }) if (p != 0) Marshal.Release(p);
+        foreach (var p in new[] { _target, _frame, _picture, _surface, _effect, _clip, _scale, _over, _ring, _ringScale, _ringEffect, _root }) if (p != 0) Marshal.Release(p);
+        _root = _ring = _ringScale = _ringEffect = 0;
+        _ringPicture?.Dispose();
+        _ringPicture = null;
         _target = _frame = _picture = _surface = _effect = _clip = _scale = _over = 0;
         if (_hwnd != 0) SetWindowLongPtrW(_hwnd, -20, GetWindowLongPtrW(_hwnd, -20) & ~Layered);
     }
