@@ -196,6 +196,8 @@ internal sealed class Airspace
             int? left = null;
             if (await FromOutside("flights.json", Flights.Read) is not { } all) (all, left) = await Flights.Around(at, Ranges[range]);
             if (at != Place) return;
+            // The land goes on for some eight times as far as one looks. Behind that a camera would find nothing but stripes.
+            all.RemoveAll(p => !p.Around(at, Ranges[range] * Plane.KmPerNauticalMile));
             (FlightsAt, _flightsFailed, _pause) = (DateTime.UtcNow, 0, Flights.Pause(left));
             Count = all.Count;
             // Further where few fly, and closer again where there are many.
@@ -277,7 +279,7 @@ internal sealed class Airspace
             if (s.Gone && s.Seen == 0) { _planes.Remove(hex); continue; }
             s.Off *= MathF.Exp(-ease * 0.5f);
             var (east, north) = s.Plane.From(at, later);
-            s.Over = (at.Latitude + (north + s.Off.Y) / 110.57, at.Longitude + (east + s.Off.X) / (111.32 * Math.Cos(at.Latitude * Math.PI / 180)));
+            s.Over = (at.Latitude + (north + s.Off.Y) / 110.57, Math.IEEERemainder(at.Longitude + (east + s.Off.X) / (111.32 * Math.Cos(at.Latitude * Math.PI / 180)), 360));
             s.P = new((float)(east + s.Off.X) / Unit, 0.15f + (float)s.Plane.Height(later) * 0.0003048f * HighUp, (float)(north + s.Off.Y) / Unit);
             if (Place is null && s.P.X * s.P.X + s.P.Z * s.P.Z > 200)
             {

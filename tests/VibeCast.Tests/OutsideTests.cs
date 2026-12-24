@@ -140,4 +140,17 @@ public class OutsideTests
         Assert.False(Flights.Fits(new(route.From, new("LTN", "London", 51.87, -0.37)), At(51.5, -0.1, 90)));
         Assert.Null(Flights.ReadRoute(Json("""{"_airports":[{},{},{}]}""")));
     }
+
+    [Fact]
+    public void PlanesOverTheDateLineAreNear()
+    {
+        var fiji = new RoughPlace("Suva", -18, 179.5);
+        Plane At(double latitude, double longitude) => new("c80001", "FJI910", "A332", PlaneKind.Large, latitude, longitude, 35000, 0, 90, 0, 0, false);
+        var (east, north) = At(-18, -179.5).From(fiji, 0);
+        Assert.InRange(east, 100, 112);
+        Assert.Equal(0, north, 6);
+        Assert.True(At(-18, -179.5).Around(fiji, 80));
+        Assert.False(At(-18, 160).Around(fiji, 80)); // Another part of the world.
+        Assert.False(At(40, 179.5).Around(fiji, 80));
+    }
 }

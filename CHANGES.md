@@ -6,6 +6,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Uses much less memory, most of all after the game room, Airplanes, films and streaming apps
 - On PCs with little memory, streaming apps you left a while ago are closed, and open again at the page you were on
 - On PCs with plenty of memory, more posters stay ready while you browse
+- Airplanes: flights are in the right place near the date line, such as around Fiji
 
 ## 0.1.204
 - Start party: choose who is coming and what everyone should have, such as your Plex server, Netflix or Retro games
