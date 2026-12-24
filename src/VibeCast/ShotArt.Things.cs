@@ -122,6 +122,50 @@ internal static partial class ShotArt
             case "scrap":
                 dc.DrawGeometry(B(0xD8302C), new Pen(B(0x7E1512), 1), Shape([new(2, 5), new(14, 1), new(19, 11), new(8, 17)], true));
                 return (21, 18);
+            case "kernel":
+                foreach (var (x, y, r) in new[] { (11.0, 11.0, 8.0), (20.0, 9.0, 7.5), (25.0, 18.0, 8.0), (15.0, 22.0, 8.5), (8.0, 19.0, 6.5) }) dc.DrawEllipse(Round(C(0xFFFDF4), C(0xEBD9A8)), new Pen(B(0xC9AE72), 0.8), new(x, y), r, r);
+                dc.DrawEllipse(B(0xE0A030), null, new(16, 15), 4, 3);
+                return (34, 32);
+            case "snow": return Drop(dc, 64, 0xFFFFFF, 0xC2D8EC);
+            case "flake": return Drop(dc, 12, 0xFFFFFF, 0xDCEAF6);
+            case "water": return Drop(dc, 14, 0xC8F0FF, 0x3E9FE0);
+            case "slush": return Blot(dc, 150, 33, 0xFFFFFF, 0xCFE0F0, null);
+            case "icing": return Blot(dc, 150, 34, 0xFFFDF6, 0xEBDFC8, null);
+            case "splash": return Blot(dc, 150, 35, 0x9ADFFF, 0x3E9FE0, null);
+            case "balloon":
+                dc.DrawGeometry(B(0x1F78C8), null, Geometry.Parse("M38,86 L52,86 48,76 42,76 Z"));
+                dc.DrawGeometry(Round(C(0x8FD4FF), C(0x2A86DC)), new Pen(B(0x1F6CB4), 1.5), Geometry.Parse("M45,4 C74,4 84,30 78,50 C72,68 56,78 45,79 C34,78 18,68 12,50 C6,30 16,4 45,4 Z"));
+                dc.DrawEllipse(B(0xFFFFFF, 0xA8), null, new(30, 26), 8, 13);
+                return (90, 90);
+            case "pillow":
+                dc.DrawGeometry(Round(C(0xFFFFFF), C(0xC9D3E8)), new Pen(B(0x8E9BB8), 2) { LineJoin = PenLineJoin.Round }, Geometry.Parse("M10,10 Q65,22 120,10 Q110,45 120,80 Q65,68 10,80 Q20,45 10,10 Z"));
+                dc.DrawGeometry(null, new Pen(B(0x8E9BB8, 0x90), 2), Geometry.Parse("M24,24 Q40,30 50,28 M106,66 Q92,60 82,62 M22,64 Q34,58 40,60"));
+                return (130, 90);
+            case "feather":
+                dc.DrawGeometry(Round(C(0xFFFFFF), C(0xD5DDEC)), new Pen(B(0xA9B5CC), 0.8), Geometry.Parse("M2,20 C8,4 26,0 40,4 C36,16 20,24 2,20 Z"));
+                dc.DrawGeometry(null, new Pen(B(0x9AA8C4), 1), Geometry.Parse("M0,22 Q18,14 36,6"));
+                return (42, 26);
+            case "ducky":
+                dc.DrawGeometry(Round(C(0xFFE96A), C(0xF2B50E)), new Pen(B(0xB47C08), 2) { LineJoin = PenLineJoin.Round }, Geometry.Parse("M14,58 C6,46 8,40 12,40 C24,48 36,46 42,40 C30,28 38,6 58,6 C78,6 86,26 74,40 C92,50 88,80 60,82 C34,84 20,74 14,58 Z"));
+                dc.DrawGeometry(B(0xF07A1E), new Pen(B(0xB0500C), 1.5), Geometry.Parse("M74,22 C84,18 94,22 95,26 C90,34 80,34 73,31 Z"));
+                dc.DrawEllipse(B(0x20242C), null, new(63, 21), 4.5, 5.5);
+                dc.DrawEllipse(B(0xFFFFFF), null, new(64.5, 19), 1.6, 1.8);
+                dc.DrawGeometry(null, new Pen(B(0xB47C08, 0xB0), 2.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Geometry.Parse("M34,58 Q46,72 62,58"));
+                return (98, 88);
+            case "pastry":
+                dc.DrawGeometry(new LinearGradientBrush([new(C(0xE9AC5E), 0), new(C(0xB06C28), 1)], new Point(0, 0), new Point(0, 1)), new Pen(B(0x7E4A18), 1.5), Geometry.Parse("M8,40 L96,40 84,66 20,66 Z"));
+                foreach (var (x, y, r) in new[] { (18.0, 36.0, 13.0), (86.0, 36.0, 13.0), (36.0, 28.0, 17.0), (68.0, 28.0, 17.0), (52.0, 20.0, 17.0) }) dc.DrawEllipse(Round(C(0xFFFFFF), C(0xEDE2CC)), null, new(x, y), r, r * 0.85);
+                dc.DrawEllipse(Round(C(0xFF6A6A), C(0xB4121E)), null, new(52, 6), 6.5, 6.5);
+                return (104, 68);
+            case "heart":
+                dc.DrawGeometry(Round(C(0xFF7E9C), C(0xE01E50)), new Pen(B(0xFFFFFF), 3) { LineJoin = PenLineJoin.Round }, Geometry.Parse("M30,54 C10,38 3,28 3,18 C3,2 23,0 30,14 C37,0 57,2 57,18 C57,28 50,38 30,54 Z"));
+                return (60, 57);
+            case "star":
+                dc.DrawGeometry(Round(C(0xFFF6B0), C(0xFFB81E)), new Pen(B(0xB87404), 2) { LineJoin = PenLineJoin.Round }, Shape([.. Enumerable.Range(0, 10).Select(i => On(24, 25, i * Math.PI / 5 - Math.PI / 2, i % 2 == 0 ? 22 : 9.5))], true));
+                return (48, 48);
+            case "sign":
+                if (Emoji.Picture(Core.Pokes.Of(name[5..])?.Emoji ?? "") is { } sign) { dc.PushTransform(new ScaleTransform(80, 80)); dc.DrawDrawing(sign); dc.Pop(); }
+                return (80, 80);
             case "bill": return Bill(dc);
             default: throw new ArgumentException(name);
         }

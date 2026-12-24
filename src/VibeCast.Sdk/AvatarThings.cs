@@ -12,7 +12,7 @@ internal static class AvatarThings
 {
     public const int Main = Bone.Pad, One = Bone.FirstButton, Two = Bone.FirstButton + 1, Three = Bone.FirstButton + 2;
 
-    private static readonly Dictionary<string, Lazy<AvatarPart[]>> Made = EmojiAct.All.Keys.ToDictionary(e => e, e => new Lazy<AvatarPart[]>(() => Make(e)));
+    private static readonly Dictionary<string, Lazy<AvatarPart[]>> Made = EmojiAct.All.Keys.Append(Avatar.Hammer).ToDictionary(e => e, e => new Lazy<AvatarPart[]>(() => Make(e)));
     private static readonly HashSet<string> Asked = [];
 
     /// <summary>Its pieces, or null while they are still made, which begins now.</summary>
@@ -65,6 +65,13 @@ internal static class AvatarThings
                     Part(Join(0.05f, Ball(0, 0, 0, 0.10f, 0.05f, 0.05f), Twice(Join(0.05f, Ball(0.12f, -0.01f, -0.01f, 0.08f, 0.045f, 0.045f), Ball(0.20f, 0.02f, -0.05f, 0.05f, 0.035f, 0.035f)))), V(-0.3f, -0.1f, -0.14f), V(0.3f, 0.1f, 0.1f), 0.02f, Three, [0xFFFAEE], 0.1f),
                 ];
             }
+            case Avatar.Hammer:
+                // Of plastic, and hollow, so that it squeaks.
+                return
+                [
+                    Part(Bar(V(0, -0.34f, 0), V(0, 0.50f, 0), 0.050f, 0.040f), V(-0.08f, -0.42f, -0.08f), V(0.08f, 0.58f, 0.08f), 0.02f, Main, [0xFFD23C], 0.6f),
+                    Part(Turn(Join(0.03f, Tube(-0.17f, 0.17f, 0.15f, 0.02f), Tube(-0.30f, -0.20f, 0.21f, 0.03f), Tube(0.20f, 0.30f, 0.21f, 0.03f)), Matrix4x4.CreateRotationZ(-MathF.PI / 2) * Matrix4x4.CreateTranslation(0, 0.60f, 0)), V(-0.34f, 0.36f, -0.24f), V(0.34f, 0.84f, 0.24f), 0.024f, Main, [0xE8322E, 0xFFD23C], 0.7f, p => Paint(MathF.Sin(p.X * 75) * 0.02f - (Math.Abs(p.X) < 0.17f ? 0 : -1))),
+                ];
             case EmojiAct.Can:
                 return
                 [

@@ -460,7 +460,7 @@ public sealed class PartyPanel
             return Seat($"who/{p.Id}", last, p.Name, "Left", Ui.Dim, () => { });
         }
         var how = _together.StateOf(p.Id);
-        var face = PartyLook.Member(p, Body, how, party?.Host == p.Id);
+        var face = PartyLook.Member(p, Body, how, party?.Host == p.Id, party is not null && _together.Muted(p.Id));
         _seats[p.Id] = face;
         return Seat($"who/{p.Id}", face, _together.Numbered(p.Id), party is null ? "Edit profile" : how == PartyIs.Nothing && party.Host == p.Id && p.Online ? "Host" : _together.SayOf(p.Id), how == PartyIs.Nothing ? Ui.Dim : PartyLook.Sign(how).Tone, () => _together.Person(p));
     }
@@ -505,6 +505,14 @@ public sealed class PartyPanel
     private static FrameworkElement Centred(FrameworkElement e) { (e.HorizontalAlignment, e.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); return e; }
 
     /// <summary>What somebody sent rises from their character.</summary>
+    /// <summary>The middle of somebody's head, on a page as high as the window that begins at its left edge.</summary>
+    internal Point? HeadOf(string who)
+    {
+        if (!IsOpen || Phones.On || !_seats.TryGetValue(who, out var seat) || !seat.IsDescendantOf(_all)) return null;
+        var at = seat.TranslatePoint(new(seat.ActualWidth / 2, seat.ActualHeight * 0.42), (UIElement)_overlay.Content);
+        return new(_window.Frame.Right / _window.UiScale - Wide + at.X, at.Y);
+    }
+
     internal void Fly(string who, string what)
     {
         if (!IsOpen || Phones.On || !_seats.TryGetValue(who, out var seat) || !seat.IsDescendantOf(_all)) return;

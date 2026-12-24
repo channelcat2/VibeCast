@@ -51,6 +51,8 @@ public sealed class Settings
     [Personal] public bool PartySounds { get; set; } = true;
     /// <summary>The emojis sent to a party, the last one first. They come first where one is chosen.</summary>
     [Personal] public List<string> RecentEmojis { get; set; } = [];
+    /// <summary>People whose messages and reactions are not shown here, by their ids at the server.</summary>
+    [Personal] public List<string> MutedPeople { get; set; } = [];
     public bool AutoHdr { get; set; } = true;
     /// <summary>Keep Windows HDR on while YouTube or Netflix is open. Websites only offer HDR when it already is.</summary>
     public bool StreamingHdr { get; set; }

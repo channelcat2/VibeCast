@@ -137,7 +137,7 @@ public sealed unsafe class AvatarPainter : IDisposable
 
         var (view, eye) = Camera(s);
         // What sticks out of its piece of the picture is there too: a larger piece around the same middle, and all in it as large as before.
-        var around = s.Around ?? (who.HasGun || who.Thing is not null ? Math.Max(s.W, s.H) / 2 : 0);
+        var around = s.Around ?? (who.HasGun || who.Thing is not null || who.Poking ? Math.Max(s.W, s.H) / 2 : 0);
         view *= Matrix4x4.CreateScale(s.W / (float)(s.W + 2 * around), s.H / (float)(s.H + 2 * around), 1);
         var n = new Scene { View = view, Eye = new(eye, (float)(Environment.TickCount64 % 100_000 / 1000.0)) };
         var at = new Vector3(who.Screen.X * 0.9f, 0.25f + who.Screen.Y * 0.5f, 1);
@@ -366,10 +366,16 @@ public sealed unsafe class AvatarPainter : IDisposable
     }
 
     /// <summary>A device of one's own, for whoever has none. Null when the graphics card can't do it.</summary>
+#if DEBUG
+    // For a test that has to leave the graphics card alone.
+    private static readonly int[] Drivers = Environment.GetEnvironmentVariable("VIBECAST_SOFTWARE") == "1" ? [5] : [1, 5];
+#else
+    private static readonly int[] Drivers = [1, 5];
+#endif
     internal static (nint Device, nint Context)? OwnDevice()
     {
         nint d, c;
-        foreach (var driver in new[] { 1, 5 }) // The graphics card, or the processor in its place.
+        foreach (var driver in Drivers) // The graphics card, or the processor in its place.
             if (D3D11CreateDevice(0, driver, 0, 0x20, null, 0, 7, &d, null, &c) >= 0) return (d, c);
         return null;
     }

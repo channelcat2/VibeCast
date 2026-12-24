@@ -11,6 +11,7 @@ using VibeCast.Core;
 //   moods <id> [size]       one of them with every reaction, and in everything it does
 //   feels <id> [size]     one of them with everything that somebody in a party can send
 //   gun <id> [size]        firing into the air, and then aiming
+//   poke <id> [size] [names]   everything that one can do to another: a line for whoever does it, and one for whoever it is done to
 //   film <id> <mood|act> [size]   one movement, picture after picture
 //   steps <id> [size]      standing, walking, looking along a shelf, and sitting down
 //   hats|outfits|faces [ids] [size]   everything of one kind, on these characters in turn
@@ -142,6 +143,25 @@ switch (what)
                 all.Add((a, 0, -0.36f, 0, AvatarFrame.Whole));
             }
         }
+        Save(all, 8, w, w * 5 / 4);
+        break;
+    }
+    case "poke":
+    {
+        var (id, w) = (args[2], Size(3, 200));
+        AvatarThings.Wait(Avatar.Hammer);
+        AvatarPainter.Warm(id).Wait();
+        var all = new List<(Avatar, double, float, float, AvatarFrame)>();
+        foreach (var kind in Pokes.All.Where(k => args.Length < 5 || args[4].Split(',').Contains(k.Id)))
+            foreach (var gets in new[] { false, true })
+                for (var i = 0; i < 8; i++)
+                {
+                    var a = new Avatar(id, 6) { Act = AvatarAct.Watch };
+                    a.Step(100.0 * i);
+                    if (gets) a.Gets(kind, -1); else a.Does(kind, 1);
+                    for (var t = 0.0; t < (gets ? 2.0 : kind.Seconds) * (i + 0.6) / 8.2; t += 1 / 60.0) a.Step(100.0 * i + t);
+                    all.Add((a, 0, 0, 0, AvatarFrame.Whole));
+                }
         Save(all, 8, w, w * 5 / 4);
         break;
     }

@@ -30,6 +30,7 @@ public sealed class PartyFaces
         public bool Placed;
         /// <summary>Their character sits on the stage, so there is no icon either.</summary>
         public bool Staged;
+        public bool Silent;
         public UIElement? Tag;
         public Border? Bubble;
         public long BubbleUntil;
@@ -90,8 +91,9 @@ public sealed class PartyFaces
         var there = people.Take(Most).ToList();
         var stage = _stage is not null && !PartyStage.Broken && !_window.InGame;
         bool Staged(Person p) => stage && places?.ContainsKey(p.Id) != true;
-        if (_stage is not null) { _stage.Names = _window.Settings.PartyNames; _stage.Seat([.. there.Where(Staged)], _window.Together.ActOf); }
-        if (there.Count == _seats.Count && there.Zip(_seats).All(p => p.First.Id == p.Second.Who.Id && Same(p.First, p.Second.Who) && p.Second.Staged == Staged(p.First) && p.Second.Placed == (places?.ContainsKey(p.First.Id) == true)) && _places == places) return;
+        bool Silent(Person p) => _window.Together.Muted(p.Id);
+        if (_stage is not null) { _stage.Silent = _window.Together.Muted; _stage.Names = _window.Settings.PartyNames; _stage.Seat([.. there.Where(Staged)], _window.Together.ActOf); }
+        if (there.Count == _seats.Count && there.Zip(_seats).All(p => p.First.Id == p.Second.Who.Id && Same(p.First, p.Second.Who) && p.Second.Silent == Silent(p.First) && p.Second.Staged == Staged(p.First) && p.Second.Placed == (places?.ContainsKey(p.First.Id) == true)) && _places == places) return;
         _places = places;
         foreach (var s in _seats.Where(s => there.All(p => p.Id != s.Who.Id)).ToList()) { Drop(s); _seats.Remove(s); Shrink(s); }
         var y = High - Low - Face - 12;
@@ -99,15 +101,15 @@ public sealed class PartyFaces
         {
             var seat = _seats.Find(s => s.Who.Id == p.Id);
             Point? place = places is not null && places.TryGetValue(p.Id, out var spot) ? spot : null;
-            if (seat is null || !Same(seat.Who, p) || seat.Placed != place is not null || seat.Staged != Staged(p))
+            if (seat is null || !Same(seat.Who, p) || seat.Silent != Silent(p) || seat.Placed != place is not null || seat.Staged != Staged(p))
             {
                 if (seat is not null) { Drop(seat); _faces.Children.Remove(seat.Icon); _seats.Remove(seat); }
                 var icon = new Border { CornerRadius = new CornerRadius(Face), Padding = new Thickness(3), Background = Ui.Background, Child = Staged(p) ? null : Faces.Of(p, Face - 6), RenderTransformOrigin = new Point(0.5, 0.5) };
-                _seats.Add(seat = new() { Who = p, Icon = icon, Placed = place is not null, Staged = Staged(p) });
+                _seats.Add(seat = new() { Who = p, Icon = icon, Placed = place is not null, Staged = Staged(p), Silent = Silent(p) });
                 if (seat.Placed || seat.Staged) icon.Visibility = Visibility.Hidden;
                 if (!seat.Placed && !seat.Staged)
                 {
-                    var tag = PartyTag.Sign(p.Name, p.Colour);
+                    var tag = PartyTag.Sign(p.Name, p.Colour, Silent(p));
                     icon.Child = new Grid { Children = { Faces.Of(p, Face - 6), tag } };
                     (seat.Tag, tag.Visibility) = (tag, _window.Settings.PartyNames ? Visibility.Visible : Visibility.Collapsed);
                 }
@@ -182,6 +184,25 @@ public sealed class PartyFaces
         _until = Math.Max(_until, Environment.TickCount64 + (long)(EmojiAct.All[emoji].Seconds * 1000) + 1500);
         return true;
     }
+
+    /// <summary>Somebody does something to somebody else. False when their characters can't go to each other here.</summary>
+    internal bool Does(string from, string to, PokeKind kind, int side)
+    {
+        if (!IsOpen) return false;
+        _until = Math.Max(_until, Environment.TickCount64 + (long)(kind.Seconds * 1000) + 2500);
+        if (_seats.Find(s => s.Who.Id == from) is { Staged: false, Placed: false } icon) Spring(icon.Hop, 1.3, 1, 420);
+        return _stage?.Does(from, to, kind, side) == true;
+    }
+
+    internal void Gets(string to, PokeKind kind, int side)
+    {
+        if (!IsOpen) return;
+        if (_seats.Find(s => s.Who.Id == to) is { Staged: false, Placed: false } icon) Spring(icon.Hop, 0.6, 1, 520);
+        _stage?.Tell(to, a => a.Gets(kind, side));
+    }
+
+    /// <summary>What somebody said goes.</summary>
+    internal void Hush(string who) { if (_seats.Find(s => s.Who.Id == who) is { } seat) Drop(seat); }
 
     /// <summary>An emoji flies out of somebody's icon.</summary>
     internal void Fly(string from, string what)
