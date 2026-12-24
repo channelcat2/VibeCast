@@ -116,9 +116,10 @@ internal sealed unsafe class PartyStage : IDisposable
                 {
                     var before = _actors.Find(a => a.Who.Id == p.Id);
                     if (before is not null) _actors.Remove(before);
-                    _actors.Add(a = new() { Who = p, Is = new(id, p.Colour) { Screen = new(0.75f, 0.5f) }, Up = before?.Up ?? 0 });
+                    _actors.Add(a = new() { Who = p, Is = new(Avatar.LookOf(p), p.Colour) { Screen = new(0.75f, 0.5f) }, Up = before?.Up ?? 0 });
                 }
                 (a.Who, a.Leaves, a.Bye, a.Is.Act) = (p, false, false, act(p.Id));
+                a.Is.Wear(Avatar.LookOf(p)); // Everybody sees it change.
             }
             // Whoever still waves keeps their place among the others, who only then close the gap.
             var row = people.Select(p => _actors.Find(a => a.Who.Id == p.Id)!).ToList();

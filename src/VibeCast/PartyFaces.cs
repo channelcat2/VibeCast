@@ -156,6 +156,7 @@ public sealed class PartyFaces
     internal void Greet(string who) { if (IsOpen) _stage?.Greet(who); }
 
     /// <summary>How it goes for somebody has changed.</summary>
+    internal void Wear(string who, string? look) => _stage?.Tell(who, a => a.Wear(look));
     internal void Acts() { if (IsOpen) _stage?.Tell(_window.Together.ActOf); }
 
     private static void Spring(ScaleTransform s, double from, double to, int ms)

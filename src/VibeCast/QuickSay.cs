@@ -41,7 +41,14 @@ public sealed class QuickSay
     private static string? _before;
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Height = 18, Background = Brushes.Transparent };
     private int _page;
-    private static int Pages => (Reaction.All.Count + Page - 1) / Page;
+    private int Pages => ((_dress is { } on ? Clothes(on).Count : Reaction.All.Count) + Page - 1) / Page;
+    /// <summary>The hats, outfits or things for the face are up instead of the emojis.</summary>
+    private WearOn? _dress;
+    private bool _only; // It was opened for them, so there is nothing to go back to.
+    private const int DressMs = 30_000; // Looking through them takes longer.
+    private int First => _dress is null ? 0 : 1; // The row in which the pages begin.
+    private int Rest => _dress is null ? StayMs : DressMs;
+    private readonly TextBlock _called = Ui.Label("", 19, bold: true, maxWidth: Inner);
     private Point? _mouse;
     private Point _head;
     private bool _beside, _takes;
@@ -66,10 +73,10 @@ public sealed class QuickSay
         _all = Ui.Stack(_last, _card, _tail.Margin(0, -2, 0, 0));
         (_all.VerticalAlignment, _all.HorizontalAlignment, _all.RenderTransform) = (VerticalAlignment.Bottom, HorizontalAlignment.Left, _grow);
         _overlay = new OverlayWindow(window, new Grid { Children = { _all }, Margin = new Thickness(Room) });
-        _card.MouseWheel += (_, e) => { e.Handled = true; Stay(StayMs); Turn(_page + (e.Delta < 0 ? 1 : -1)); };
+        _card.MouseWheel += (_, e) => { e.Handled = true; Stay(Rest); Turn(_page + (e.Delta < 0 ? 1 : -1)); };
         _leave.Tick += (_, _) =>
         {
-            if (_text.Length > 0 && Environment.TickCount64 - _wrote < WriteMs || _window.Voice.IsOpen || _card.IsMouseOver) { Stay(StayMs); return; } // Somebody is at it.
+            if (_text.Length > 0 && Environment.TickCount64 - _wrote < WriteMs || _window.Voice.IsOpen || _card.IsMouseOver) { Stay(Rest); return; } // Somebody is at it.
             Close();
         };
         _body.LayoutUpdated += (_, _) => { if (IsOpen) Show(); };
@@ -77,25 +84,22 @@ public sealed class QuickSay
     }
 
     /// <param name="beside">At the right edge, beside the tab that was clicked, and not at one's own character.</param>
-    internal void Open(bool beside = false)
+    internal void Open(bool beside = false, bool wardrobe = false)
     {
         if (IsOpen) { Close(); return; }
         IsOpen = true;
         Volatile.Write(ref _takes, true);
-        (_text, _mouse, _beside) = ("", null, beside);
+        (_text, _mouse, _beside, _only, _dress) = ("", null, beside, wardrobe, wardrobe ? WearOn.Head : null);
         // It keeps its place while it is open, also when the buttons of a film come up.
         _head = _together.OwnHead ?? new(64, 1080 - 61);
         Toys.Ready();
         _halo.Hide();
-        _page = Math.Max(0, Reaction.All.ToList().IndexOf(_before ?? "")) / Page;
-        Fill();
+        Begin();
         Last();
-        var row = _rows.FindIndex(r => r.Any(s => s.Id == _before));
-        _at = row < 0 ? (0, 0) : (row, _rows[row].FindIndex(s => s.Id == _before));
         Paint();
         Reposition();
         Come();
-        Stay(StayMs);
+        Stay(Rest);
         _window.PartyLog($"reactions open, {InHand.With}{(_window.InGame ? ", in a game" : "")}");
     }
 
@@ -105,7 +109,7 @@ public sealed class QuickSay
         _all.RenderTransformOrigin = _beside ? new Point(1, 0.5) : new Point(_tail.Margin.Left / Wide, 1);
         foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
             _grow.BeginAnimation(p, new DoubleAnimation(0.7, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = new BackEase { Amplitude = 0.45, EasingMode = EasingMode.EaseOut } });
-        foreach (var (i, s) in _rows.Take(Down).SelectMany(r => r).Index()) Hop(s.Ring.Child, 0.2, 300, 30 + i * 22);
+        foreach (var (i, s) in _rows.Skip(First).Take(Down).SelectMany(r => r).Index()) Hop(s.Ring.Child, 0.2, 300, 30 + i * 22);
     }
 
     private static void Hop(UIElement e, double from, int ms, int after = 0)
@@ -116,12 +120,71 @@ public sealed class QuickSay
             size.BeginAnimation(p, new DoubleAnimation(from, 1, TimeSpan.FromMilliseconds(ms)) { BeginTime = TimeSpan.FromMilliseconds(after), EasingFunction = new BackEase { Amplitude = 0.7, EasingMode = EasingMode.EaseOut } });
     }
 
+    /// <summary>Fills it with what is on now, at what is chosen already.</summary>
+    private void Begin()
+    {
+        var chosen = _dress is { } on ? "wear/" + VibeCast.Core.Wardrobe.On(_together.Clothed, on)?.Id : _before;
+        _page = Math.Max(0, _dress is { } at ? Clothes(at).FindIndex(g => "wear/" + g?.Id == chosen) : Reaction.All.ToList().IndexOf(_before ?? "")) / Page;
+        Fill();
+        var row = _rows.FindIndex(r => r.Any(s => s.Id == chosen));
+        _at = row < 0 ? (0, 0) : (row, _rows[row].FindIndex(s => s.Id == chosen));
+    }
+
+    /// <summary>Hats and outfits instead of the emojis.</summary>
+    internal void Wardrobe(WearOn on = WearOn.Head)
+    {
+        if (!IsOpen) return;
+        (_dress, _text) = (on, "");
+        Begin();
+        Paint();
+        Stay(Rest);
+    }
+
+    /// <summary>All there is for one place, and first of all nothing.</summary>
+    private static List<Garment?> Clothes(WearOn on) => [null, .. VibeCast.Core.Wardrobe.For(on)];
+
+    private void Dresses(WearOn on)
+    {
+        Row(new[] { (WearOn.Head, "Hats"), (WearOn.Body, "Outfits"), (WearOn.Face, "Face") }.Select(t =>
+        {
+            var words = Ui.Label(t.Item2, 19, t.Item1 == on ? Ui.Accent : Ui.Text, true);
+            (words.HorizontalAlignment, words.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+            return Make("tab/" + t.Item1, new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = words }, Inner / 3, Line, () => { if (_dress != t.Item1) Wardrobe(t.Item1); _at = (0, (int)t.Item1); Paint(); }, 18);
+        }), 0);
+        var (look, colour) = (_together.Clothed ?? "", _together.Who(_together.Me)?.Colour ?? 0);
+        var who = Avatar.IdOf(look, _together.Who(_together.Me)?.Face ?? "");
+        var worn = VibeCast.Core.Wardrobe.On(look, on)?.Id;
+        foreach (var some in Clothes(on).Skip(_page * Page).Take(Page).Chunk(Across))
+            Row(some.Select(g => Make("wear/" + g?.Id, WardrobeTile.Of(who, colour, g, Cell - 10, worn == g?.Id), Cell, Cell, () => { _together.Wear(VibeCast.Core.Wardrobe.With(_together.Clothed ?? who, on, g?.Id)); Again(); }, 20)), 2);
+        Dots();
+        (_called.HorizontalAlignment, _called.TextWrapping) = (HorizontalAlignment.Center, TextWrapping.NoWrap);
+        if (_called.Parent is Panel was) was.Children.Remove(_called);
+        _lines.Children.Add(_called.Margin(0, 0, 0, 6));
+        FrameworkElement Plain(string text)
+        {
+            var words = Ui.Label(text, 19);
+            (words.HorizontalAlignment, words.VerticalAlignment, words.TextWrapping) = (HorizontalAlignment.Center, VerticalAlignment.Center, TextWrapping.NoWrap);
+            return new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = words };
+        }
+        Row([Make("surprise", Plain("Surprise me"), Inner / 2, Line, () => { _together.Wear(VibeCast.Core.Wardrobe.Surprise(_together.Clothed ?? who, Random.Shared)); Again(); }, 18),
+            Make("bare", Plain("Remove all"), Inner / 2, Line, () => { _together.Wear(who); Again(); }, 18)], 0);
+    }
+
+    /// <summary>The mark goes to what it wears now, and everything else stays.</summary>
+    private void Again()
+    {
+        if (_dress is not { } on) return;
+        var worn = VibeCast.Core.Wardrobe.On(_together.Clothed, on)?.Id;
+        foreach (var s in _rows.Skip(1).Take(Down).SelectMany(r => r)) if (s.Ring.Child is Border tile) WardrobeTile.Mark(tile, s.Id == "wear/" + worn);
+    }
+
     // ---- What it shows ----
 
     private void Fill()
     {
         _lines.Children.Clear();
         _rows = [];
+        if (_dress is { } on) { Dresses(on); return; }
         foreach (var some in Reaction.All.Skip(_page * Page).Take(Page).Chunk(Across))
             Row(some.Select(e =>
             {
@@ -129,15 +192,7 @@ public sealed class QuickSay
                 (face.HorizontalAlignment, face.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
                 return Make(e, face, Cell, Cell - 6, () => React(e), 22);
             }), 0);
-        _dots.Children.Clear();
-        for (var i = 0; i < Pages; i++)
-        {
-            var page = i;
-            var dot = new Border { Background = Brushes.Transparent, Padding = new Thickness(5, 5, 5, 5), Cursor = Cursors.Hand, Child = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = i == _page ? Ui.Text : Ui.PanelHigh } };
-            dot.MouseLeftButtonUp += (_, e) => { e.Handled = true; Stay(StayMs); Turn(page); };
-            _dots.Children.Add(dot);
-        }
-        _lines.Children.Add(_dots);
+        Dots();
         FrameworkElement Gun(string emoji, string text)
         {
             var words = Ui.Stack(Emoji.Draw(emoji, 32).Margin(0, 0, 8, 0), Ui.Label(text, 19));
@@ -152,10 +207,27 @@ public sealed class QuickSay
                 (words.HorizontalAlignment, words.VerticalAlignment, words.TextWrapping) = (HorizontalAlignment.Center, VerticalAlignment.Center, TextWrapping.NoWrap);
                 return Make("say/" + t, new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = words }, Inner / 2, Line, () => Say(t), 18);
             }), 0);
+        var hat = MenuIcons.Draw(MenuIcons.Hat, 26, Ui.Text, 2.2);
+        var dress = Ui.Stack(hat.Margin(0, 0, 10, 0), Ui.Label("Hats and outfits", 19));
+        (dress.Orientation, dress.HorizontalAlignment, dress.VerticalAlignment) = (Orientation.Horizontal, HorizontalAlignment.Center, VerticalAlignment.Center);
+        Row([Make("clothes", new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = dress }, Inner, Line, () => Wardrobe(), 18)], 0);
         if (_write.Parent is Border was) was.Child = null;
         _write.Margin = new Thickness(3);
         Row([Make("write", _write, Inner, double.NaN, Write, 18)], 0);
         Words();
+    }
+
+    private void Dots()
+    {
+        _dots.Children.Clear();
+        for (var i = 0; i < Pages; i++)
+        {
+            var page = i;
+            var dot = new Border { Background = Brushes.Transparent, Padding = new Thickness(5, 5, 5, 5), Cursor = Cursors.Hand, Child = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = i == _page ? Ui.Text : Ui.PanelHigh } };
+            dot.MouseLeftButtonUp += (_, e) => { e.Handled = true; Stay(Rest); Turn(page); };
+            _dots.Children.Add(dot);
+        }
+        _lines.Children.Add(_dots);
     }
 
     private void Row(IEnumerable<Spot> spots, double above)
@@ -209,7 +281,7 @@ public sealed class QuickSay
 
     private void Stay(int ms) { _leave.Stop(); _leave.Interval = TimeSpan.FromMilliseconds(ms); _leave.Start(); }
 
-    private void Press(Spot s) { Stay(StayMs); s.Do(); }
+    private void Press(Spot s) { Stay(Rest); s.Do(); }
 
     private void React(string e)
     {
@@ -239,6 +311,7 @@ public sealed class QuickSay
     /// <summary>A real keyboard. The numbers are the emojis until something is written.</summary>
     internal void OnText(string text)
     {
+        if (_dress is not null) return;
         if (_text.Length == 0 && text is [>= '1' and <= '8']) { var e = Reaction.First[text[0] - '1']; Turn(0); To(_rows.SelectMany(r => r).First(s => s.Id == e)); React(e); return; }
         if (_text.Length == 0 && text is "9" or "0") { var s = _rows.SelectMany(r => r).First(s => s.Id == (text == "9" ? Reaction.Gun : "aim")); To(s); Press(s); return; }
         if (_text.Length + text.Length > MostText || text == " " && (_text.Length == 0 || _text.EndsWith(' '))) return;
@@ -258,11 +331,12 @@ public sealed class QuickSay
     /// <summary>Takes every press while it is open, so that nothing under it pauses or moves.</summary>
     internal void OnNav(Nav key)
     {
-        Stay(StayMs);
+        Stay(Rest);
         switch (key)
         {
             case Nav.Select: Press(_rows[_at.Row][_at.At]); return;
             case Nav.Back when _text.Length > 0: _text = _text[..^(_text.Length > 1 && char.IsLowSurrogate(_text[^1]) ? 2 : 1)]; Words(); return;
+            case Nav.Back when _dress is not null && !_only: _dress = null; Begin(); _at = (_rows.Count - 2, 0); Paint(); return;
             case Nav.Back or Nav.Menu or Nav.Escape: Close(); return;
             case Nav.Up or Nav.Down:
                 var to = _at.Row + (key == Nav.Up ? -1 : 1);
@@ -275,7 +349,7 @@ public sealed class QuickSay
                 {
                     // Beside the emojis are more of them.
                     var page = _page + (at < 0 ? -1 : 1);
-                    if (_at.Row >= Down || page < 0 || page >= Pages) return;
+                    if (_at.Row < First || _at.Row >= First + Down || page < 0 || page >= Pages) return;
                     Turn(page, at < 0 ? Across - 1 : 0);
                     Sounds.Play(Cue.Move);
                     return;
@@ -295,8 +369,9 @@ public sealed class QuickSay
         var from = page > _page ? 26 : -26;
         _page = page;
         Fill();
-        if (at >= 0) _at = (Math.Min(_at.Row, Down - 1), at);
-        foreach (var (i, s) in _rows.Take(Down).SelectMany(r => r).Index())
+        if (at >= 0) { var row = Math.Min(_at.Row, _rows.Count - 2); _at = (row, Math.Min(at, _rows[row].Count - 1)); }
+        _at = (Math.Min(_at.Row, _rows.Count - 1), Math.Min(_at.At, _rows[Math.Min(_at.Row, _rows.Count - 1)].Count - 1));
+        foreach (var (i, s) in _rows.Skip(First).Take(Down).SelectMany(r => r).Index())
         {
             var by = new TranslateTransform(from, 0);
             s.Ring.RenderTransform = by;
@@ -318,6 +393,7 @@ public sealed class QuickSay
         var on = _rows[_at.Row][_at.At];
         foreach (var s in _rows.SelectMany(r => r)) s.Ring.Background = s == on ? Lit : Brushes.Transparent;
         if ((Reaction.All.Contains(on.Id) || on.Id is Reaction.Gun or "aim") && _halo.On != Rect.Empty) Hop(on.Ring.Child, 0.85, 220);
+        if (_dress is { } place) _called.Text = on.Id.StartsWith("wear/") ? Clothes(place).Find(g => "wear/" + g?.Id == on.Id)?.Name ?? "Nothing" : "";
         Show();
     }
     private static readonly Brush Lit = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));

@@ -61,11 +61,19 @@ public sealed partial class Avatar
     private static readonly Dictionary<string, string> Wardrobes = [];
 
     /// <summary>Everybody who stands for this person wears this from now on, wherever they are drawn, and those who can be seen change their clothes.</summary>
-    internal static void Dress(string person, string? avatar)
+    /// <returns>Whether that is something else than before.</returns>
+    internal static bool Dress(string person, string? avatar)
     {
         var clothes = Wardrobe.Clothes(avatar);
-        lock (Known) if (Wardrobes.GetValueOrDefault(person, "") == clothes) return; else Wardrobes[person] = clothes;
-        TellAll(person, a => a.Wear(avatar));
+        lock (Known) if (Wardrobes.GetValueOrDefault(person, "") == clothes) return false; else Wardrobes[person] = clothes;
+        AvatarView.TellAll(person, a => a.Wear(avatar));
+        return true;
+    }
+
+    /// <summary>What somebody wears now, also while the server doesn't know it yet.</summary>
+    internal static string LookOf(Person p)
+    {
+        lock (Known) return Wardrobes.TryGetValue(p.Id, out var clothes) ? Wardrobe.Dress(IdOf(p.Avatar, p.Face), clothes) : LookOf(p.Avatar, p.Face);
     }
 
     private void WearOwn(string person)

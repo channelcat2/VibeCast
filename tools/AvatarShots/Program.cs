@@ -17,7 +17,8 @@ using VibeCast.Core;
 //   fit <clothes> [size]   the same clothes on everybody
 //   wear <id:clothes,...> [size]   these
 //   change <id:clothes> <id:clothes> [size] [from] [step]   changing from one to the other, picture after picture
-//   pace [people] [size]    how long the drawing takes
+//   clip <seconds> <size> <look>look>look,...>   writes out.png as raw pictures of 30 a second beside each other, each with all of its looks one after the other
+//   pace [people] [size] [dressed]   how long the drawing takes
 var (file, what) = (args[0], args.Length > 1 ? args[1] : "all");
 var (device, context) = AvatarPainter.OwnDevice()!.Value;
 using var painter = new AvatarPainter(device, context);
@@ -169,21 +170,44 @@ switch (what)
         Save(all, 5, w, w * 5 / 4);
         break;
     }
+    case "clip":
+    {
+        var (seconds, w) = (double.Parse(args[2]), int.Parse(args[3]));
+        var looks = args[4].Split(',').Select(p => p.Split('>')).ToList();
+        Task.WaitAll([.. looks.SelectMany(l => l).Select(l => AvatarPainter.Warm(l))]);
+        var who = looks.Select((l, i) => new Avatar(l[0], i * 3 + 1) { Act = AvatarAct.Idle }).ToList();
+        var (wide, h) = (w * who.Count, w * 5 / 4);
+        var one = new byte[wide * h * 4];
+        using var raw = File.Create(file);
+        for (var f = 0; f < seconds * 30; f++)
+        {
+            var t = f / 30.0;
+            // Each a little after the one before.
+            foreach (var (i, a) in who.Index()) if (t - 0.8 - i * 0.35 is >= 0 and var on && (int)(on / 3.9) + 1 is var n && n < looks[i].Length) a.Wear(looks[i][n]);
+            painter.Draw([.. who.Select((a, i) => new AvatarShot(a, i * w, 0, w, h))], wide, h, 10 + t);
+            painter.Read(one);
+            raw.Write(one);
+        }
+        Console.WriteLine($"{wide}x{h}");
+        break;
+    }
     case "pace":
     {
         var (people, w) = (Size(2, 8), Size(3, 300));
-        var all = Enumerable.Range(0, people).Select(i => new Avatar(Avatar.All[i].Id, i) { Act = i % 2 == 0 ? AvatarAct.Play : AvatarAct.Watch }).ToList();
-        Task.WaitAll([.. all.Select(a => AvatarPainter.Warm(a.Id))]);
+        string[] wear = args.Length > 4 ? ["shark.lobster.stache", "wizard.robe.beard", "cake.holiday.snorkel", "ufo.dino.stars", "burger.hotdog", "disco.box.disguise", "viking.knight", "antlers.sweater.clown"] : [""];
+        var all = Enumerable.Range(0, people).Select(i => new Avatar(Wardrobe.Dress(Avatar.All[i].Id, wear[i % wear.Length]), i) { Act = i % 2 == 0 ? AvatarAct.Play : AvatarAct.Watch }).ToList();
+        Task.WaitAll([.. all.Select(a => AvatarPainter.Warm(a.Whole))]);
         Console.WriteLine($"made in {clock.ElapsedMilliseconds} ms");
         var shots = all.Select((a, i) => new AvatarShot(a, i * w, 0, w, w * 5 / 4)).ToList();
         var into = new byte[people * w * w * 5 / 4 * 4];
         for (var i = 0; i < 60; i++) painter.Draw(shots, people * w, w * 5 / 4, i / 60.0);
         painter.Read(into);
+        if (args.Length > 4 && args[4] == "changing") foreach (var a in all) a.Wear(a.Id + ":party.bee.stars");
         clock.Restart();
-        for (var i = 0; i < 300; i++) painter.Draw(shots, people * w, w * 5 / 4, 1 + i / 60.0);
-        var said = clock.Elapsed.TotalMilliseconds / 300;
+        for (var i = 0; i < 150; i++) painter.Draw(shots, people * w, w * 5 / 4, 1 + i / 60.0);
+        var said = clock.Elapsed.TotalMilliseconds / 150;
         painter.Read(into);
-        Console.WriteLine($"{people} people of {w}: {said:0.00} ms of the processor and {clock.Elapsed.TotalMilliseconds / 300:0.00} ms in all for each picture");
+        Console.WriteLine($"{people} people of {w}: {said:0.00} ms of the processor and {clock.Elapsed.TotalMilliseconds / 150:0.00} ms in all for each picture");
         break;
     }
 }

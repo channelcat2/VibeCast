@@ -35,6 +35,8 @@ public sealed partial class Avatar
         var id = avatar?.Split(':')[0];
         return id is not null && AvatarCast.Knows(id) ? id : AvatarCast.Knows(face) ? face : AvatarCast.All[0].Id;
     }
+    /// <summary>The same with all of its clothes that this VibeCast knows, such as "fox:wizard.robe". Since version 24.</summary>
+    public static string LookOf(string? avatar, string face) => VibeCast.Core.Wardrobe.Dress(IdOf(avatar, face), VibeCast.Core.Wardrobe.Clothes(avatar));
 
     public string Id { get; }
     /// <summary>The colour of its clothes, as for <see cref="Faces.Tone"/>.</summary>

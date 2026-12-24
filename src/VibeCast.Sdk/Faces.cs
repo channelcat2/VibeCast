@@ -77,7 +77,7 @@ public static class Faces
     }
 
     /// <summary>The icon that comes closest to a character, for a VibeCast that only knows icons.</summary>
-    public static string Near(string character) => Drawn.ContainsKey(character) ? character : character switch { "koala" => "bear", "raccoon" => "panda", "axolotl" => "octopus", "dragon" => "frog", _ => All[0] };
+    public static string Near(string character) => character.Split(':')[0] is var who && Drawn.ContainsKey(who) ? who : who switch { "koala" => "bear", "raccoon" => "panda", "axolotl" => "octopus", "dragon" => "frog", _ => All[0] };
 
     /// <summary>The flat icon of a character, for as long as the character itself can't be drawn.</summary>
     internal static FrameworkElement Icon(string character, int colour, double size) => Draw(Near(character), colour, size);

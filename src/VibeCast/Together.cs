@@ -99,6 +99,9 @@ public sealed partial class Together
         var (old, now) = (_before, There ? _link.State : null);
         if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
+        // First of all, so that they change their clothes where they are instead of being there anew in others.
+        foreach (var one in now.People) if ((one.Id != Me || !_dressing) && Avatar.Dress(one.Id, one.Avatar)) Faces.Wear(one.Id, one.Avatar);
+        var others = now.Party is { } with && old is not null && now.People.Any(n => with.Members.Contains(n.Id) && old.People.Find(o => o.Id == n.Id) is { } o && (o.Avatar, o.Face, o.Colour) != (n.Avatar, n.Face, n.Colour));
         TakeHeres(now.Party);
         _latest.Enter(now.Party?.Id);
         CountUnread();
@@ -152,7 +155,7 @@ public sealed partial class Together
             if (!CanReact) Quick.Close();
         }
         else if (!CanReact) { Quick.Close(); Gone(); }
-        else if (back) ShowFaces();
+        else if (back || others && !Talk.IsOpen) ShowFaces(); // Whoever has other clothes or another colour wants to be seen.
         else if (!Talk.IsOpen && old?.Party is var was && (was?.Id != now.Party!.Id || !was.Members.SequenceEqual(now.Party.Members) || was.Now?.Item.Id != now.Party.Now?.Item.Id)) ShowFaces();
         foreach (var m in came2) Faces.Greet(m);
         var game = now.Party?.Now?.Item is { App: PartyItem.Game } g ? g : null;
@@ -383,13 +386,46 @@ public sealed partial class Together
     /// <summary>Which player somebody is in the party's games, from 0. Null for somebody who only watches, and while nobody else is there.</summary>
     internal int? PlaceOf(string id) => Party is { Members.Count: > 1 } p && p.PlayerOf(id) is >= 0 and var n ? n : null;
 
+    private bool _dressing;
+    private string? _wants;
+    /// <summary>What one's own character wears, or is about to.</summary>
+    internal string? Clothed => _wants ?? Who(Me)?.Avatar;
+
+    /// <summary>One's own character changes its clothes at once, and the server tells the others. Only the last of several quick choices is sent.</summary>
+    internal async void Wear(string look)
+    {
+        if (Who(Me) is not { } me) return;
+        _wants = Avatar.LookOf(look, me.Face);
+        Avatar.Dress(me.Id, _wants);
+        Faces.Wear(me.Id, _wants);
+        if (_dressing) return;
+        _dressing = true;
+        string? wrong = null;
+        for (string? sent = null; wrong is null && _wants != sent && Who(Me) is { } now;)
+        {
+            sent = _wants;
+            wrong = await _link.Ask(c => c.Change(now.Id, new(now.Name, now.Face, now.Colour) { Avatar = sent }));
+        }
+        (_dressing, _wants) = (false, null);
+        if (wrong is null) return;
+        if (Who(Me) is { } still) { Avatar.Dress(still.Id, still.Avatar); Faces.Wear(still.Id, still.Avatar); }
+        Tell(null, "Something went wrong", wrong);
+    }
+
+    /// <summary>Hats and outfits for one's own character: beside it while it can be seen, and otherwise on the page of the profile.</summary>
+    internal void OpenWardrobe()
+    {
+        if (!CanReact) { ServerScreen.Edit(_window, WearOn.Head); return; }
+        if (Quick.IsOpen) Quick.Wardrobe(); else OpenQuick(wardrobe: true);
+    }
+
     /// <summary>Brings up the emojis and short messages to choose from, or closes them.</summary>
-    internal void OpenQuick(bool beside = false)
+    internal void OpenQuick(bool beside = false, bool wardrobe = false)
     {
         if (!CanReact) return;
         if (Quick.IsOpen) { Quick.Close(); return; }
         if (!Panel.IsOpen) ShowFaces(); // It comes up at one's own character.
-        Quick.Open(beside); // Before the others go, whose end would give the keyboard back to the page of a service.
+        Quick.Open(beside, wardrobe); // Before the others go, whose end would give the keyboard back to the page of a service.
         Panel.Close();
         Talk.Close();
         _note.Close();
@@ -1195,6 +1231,7 @@ public sealed partial class Together
         else if (MayAdd && Of(_chosen) is { } chosen && party.Queue.All(i => i.Key != chosen.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(chosen));
         if (CanLock && others.Count > 0) yield return new("Lock to host", LockIcon, () => Lock(!Locked)) { On = Locked };
         else if (CanFollow) yield return new("Follow host", FollowIcon, () => Follow(!Following)) { On = Following };
+        if (CanReact) yield return new("Outfits", MenuIcons.Hat, OpenWardrobe);
         if (others.Count > 0) yield return new("Messages", MenuIcons.Mail, () => { Panel.Close(); Write(null); }, Count: _unread.GetValueOrDefault(""));
         if (invite) yield return new("Invite", MenuIcons.Plus, InviteMenu);
         yield return new("More", MenuIcons.Settings, () => Over(Menu, "Party"));
@@ -1253,7 +1290,8 @@ public sealed partial class Together
             {
                 Icon = MenuIcons.Person, Help = p.Id == Me ? "Current profile." : $"Switch to {p.Name}, with their name, icon and saves.",
             };
-        yield return new("Edit profile", () => ServerScreen.Edit(_window), Then.Leave) { Icon = MenuIcons.Settings, Help = "Change your name, icon and colour. Everyone on the server sees the change." };
+        yield return new("Edit profile", () => ServerScreen.Edit(_window), Then.Leave) { Icon = MenuIcons.Settings, Help = "Change your name, character, clothes and colour. Everyone on the server sees the change." };
+        yield return new("Hats and outfits", OpenWardrobe, Then.Leave) { Icon = MenuIcons.Hat, Help = "Dress up your character. Everyone in the party sees it change." };
         if (viewers.Count < ViewerLooks.Most) yield return new("Add profile", _window.AddViewer, Then.Leave) { Icon = MenuIcons.Plus, Help = "For someone else who uses this VibeCast." };
         foreach (var p in _window.PlexPeople("Who's watching on Plex?")) yield return p;
         yield return MenuItem.Heading("More");
