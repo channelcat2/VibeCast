@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: 19 emojis are now acted out with real props and sounds. Try beer, coffee, the microphone or the drums
+- Parties: the cash emoji makes your character throw dollar bills all over the screen
+- Parties: 12 new emojis, such as a beer can to drink, crush and throw away, pour one out, a tomato and a pie
+- Parties: the emojis you used last come first
 
 ## 0.1.168
 - Parties: scan a code with your phone to react, write messages and add YouTube videos. Open Party, then Phones

@@ -797,6 +797,7 @@ internal static class Dev
     private static async void Frames(MainWindow w, int span, string name)
     {
         var clock = Stopwatch.StartNew();
+        Mark($"frames {name} begin");
         var all = new List<(long At, BitmapSource Picture)>();
         while (clock.ElapsedMilliseconds < span)
         {

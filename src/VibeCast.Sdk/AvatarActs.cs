@@ -143,7 +143,7 @@ public sealed partial class Avatar
             {
                 (grip, end) = (V(0.16f, -0.08f, 0), V(0, 0.50f, 0));
                 var pours = Over(s, 0.55f, 1.0f) * (1 - Over(s, 3.3f, 3.7f));
-                (at, up) = (Vector3.Lerp(V(0.40f, 0.80f, 0.70f), V(0.66f, 1.12f, 0.74f), pours), Vector3.Normalize(Vector3.Lerp(Vector3.UnitY, V(1, -0.75f, 0.05f), pours) + V(0.001f, 0, 0)));
+                (at, up) = (Vector3.Lerp(V(0.40f, 0.80f, 0.70f), V(0.80f, 1.06f, 0.74f), pours), Vector3.Normalize(Vector3.Lerp(Vector3.UnitY, V(1, -0.75f, 0.05f), pours) + V(0.001f, 0, 0)));
                 // The other hand on its heart, and it looks after every drop.
                 b = new() { At = V(-0.16f, 0.72f, 0.52f), Fingers = V(1, 0.25f, 0.05f), Palm = V(0, 0, -1) };
                 (eyes, mouth, brows, tears) = (s is > 2.3f and < 3.3f ? (Eye.Asleep, Eye.Asleep) : (Eye.Open, Eye.Open), new(-0.7f, 0, 0.7f, 0), new(0.5f, -1.1f, 1, 0), Over(s, 1.8f, 2.6f));
@@ -205,7 +205,7 @@ public sealed partial class Avatar
                 if (s > 1.95f) (grip, b) = (null, s < 3.3f ? new() { At = V(-0.50f, 0.98f, 0.62f), Fingers = V(0.4f, 1, 0.1f), Palm = V(0.4f, 0, -1) } : b);
                 (eyes, mouth, jaw, size) = !hit ? ((Eye.Heart, Eye.Heart), V4(1, 0.5f, 1.1f, 0f), 0.5f, 1.1f) : s < 2.9f ? ((Eye.Open, Eye.Open), V4(0, 0.12f, 0.6f, 0.5f), 0f, 1.3f) : ((Eye.Happy, Eye.Happy), V4(1, 0.35f + 0.25f * MathF.Sin(s * 14), 1.1f, 0f), 0.5f, 1f);
                 (tilt, pitch, hop) = (hit && s < 1.4f ? -0.30f : 0, hit && s < 1.4f ? -0.16f : !hit ? 0.12f : 0, hit && s < 1.3f ? 0.10f : 0);
-                if (s > 1.12f && left > 0.15f) one = _ => Matrix4x4.CreateScale(1, 1 + 0.12f * Over(s, 1.8f, 3.6f), 1) * Matrix4x4.CreateTranslation(0, -0.04f - 0.05f * Over(s, 1.8f, 3.6f), Front(-0.12f) - 0.05f) * HeadNow();
+                if (s > 1.12f && left > 0.15f) one = _ => Matrix4x4.CreateScale(1, 1 + 0.12f * Over(s, 1.8f, 3.6f), 1) * Matrix4x4.CreateTranslation(0, -0.10f - 0.05f * Over(s, 1.8f, 3.6f), Math.Min(Front(-0.12f) - 0.05f, 0.71f)) * HeadNow();
                 break;
             }
             case EmojiAct.Rose:

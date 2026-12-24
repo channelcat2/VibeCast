@@ -106,7 +106,7 @@ public sealed class PartyPanel
     internal void Open()
     {
         if (IsOpen) return;
-        IsOpen = true;
+        (IsOpen, _emojis) = (true, null);
         Volatile.Write(ref _takes, true);
         Keyboard.Focus(_window); // Not a browser under it.
         _gone = new();
@@ -237,7 +237,7 @@ public sealed class PartyPanel
             _sat = there;
             return rows;
         });
-        Part(_react, $"{_together.CanReact}", () => _together.CanReact ? Emojis() : []);
+        Part(_react, $"{_together.CanReact} {string.Join(' ', Shown)}", () => _together.CanReact ? Emojis() : []);
         Part(_now, $"{party?.Now?.Item.Id} {party?.Now?.Paused} {party is null} {_together.IsHost} {_together.MayPause && !_together.MayGo}", () => party is null ? [] : Now(party));
         var tiles = _together.Tiles(more && full).ToList();
         foreach (var (into, first) in new[] { (_big, true), (_do, false) })
@@ -483,11 +483,15 @@ public sealed class PartyPanel
 
     // ---- Reactions ----
 
+    /// <summary>Those that somebody sent last, and that stay where they are while the panel is open.</summary>
+    private IEnumerable<string> Shown => (_emojis ??= Reaction.For(_window.Settings.RecentEmojis)).Take(Reaction.First.Count);
+    private IReadOnlyList<string>? _emojis;
+
     private List<List<Spot>> Emojis()
     {
         var one = Inner / (Reaction.First.Count + 2);
         var line = new StackPanel { Orientation = Orientation.Horizontal };
-        var row = Reaction.First.Append(Reaction.Gun).Select(e =>
+        var row = Shown.Append(Reaction.Gun).Select(e =>
         {
             var spot = Make($"emoji/{e}", new Grid { Width = one - 6, Height = one - 10, Children = { Centred(Emoji.Draw(e, 38)) } }, () => _together.Send(e), 18, 0);
             return spot;

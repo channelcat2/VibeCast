@@ -147,17 +147,45 @@ This needs version 0.1.168 of the server and of the VibeCast that shows the code
 
 ### Reactions
 
-The characters of everybody in the party sit small in the lower left corner and watch the film with you, with popcorn. They are low enough for the black bar below a wide film, and beside its subtitles. An emoji that somebody sends flies out of their character, who feels it too: it laughs, cries, claps or falls in love. What somebody writes to the party stands above them while they talk. They fidget while it loads for somebody, and go away while the buttons of the film are there, unless you use the mouse. Whoever joins jumps up and waves, and whoever leaves waves before they go. When somebody loses the connection for more than a few seconds, their character yawns and dozes off, and their place in the party is kept for two minutes. It wakes with a stretch and a wave when they are back. Films play as smoothly as without them. **Show people on screen**, under **Party** and **More**, lets them come only when something happens, or turns them off for you.
+The characters of everybody in the party sit small in the lower left corner and watch the film with you, with popcorn. They are low enough for the black bar below a wide film, and beside its subtitles. An emoji that somebody sends flies out of their character, who feels it too: it laughs, cries, claps or falls in love. Some emojis are acted out with the real thing, for which the character comes a little closer: see [below](#emojis-with-props). What somebody writes to the party stands above them while they talk. They fidget while it loads for somebody, and go away while the buttons of the film are there, unless you use the mouse. Whoever joins jumps up and waves, and whoever leaves waves before they go. When somebody loses the connection for more than a few seconds, their character yawns and dozes off, and their place in the party is kept for two minutes. It wakes with a stretch and a wave when they are back. Films play as smoothly as without them. **Show people on screen**, under **Party** and **More**, lets them come only when something happens, or turns them off for you.
 
 ![Four characters watch a film, and one of them laughs](pictures/party-film.webp)
 
 To react, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. With the mouse, click the emoji at the right edge. A small card opens at your own character, with the emoji you sent last already chosen:
 
-- **An emoji**: move to one and press OK. The card stays for a moment, so you can send more. There are four pages of them: press Right past the last one, turn the mouse wheel over the card, or click a dot. On a keyboard, 1 to 8 send the first eight.
+- **An emoji**: move to one and press OK. The card stays for a moment, so you can send more. The ones you sent last come first, here and in the party panel. There are five pages of them: press Right past the last one, turn the mouse wheel over the card, or click a dot. On a keyboard, 1 to 8 send the first eight on the first page.
 - **Fire**: your character pulls out a toy gun and fires wildly into the air, screaming. Press again to keep going. On a keyboard, press 9.
-- **Aim**: a crosshair appears over the film, app or game. Move it with the arrow buttons, the left stick or the mouse, and fire with OK, A, the right trigger or a click. Each shot makes a hole in the picture for a second, at the same place for everybody in the party. Press Back to stop, or click the right mouse button. Going to the home page stops it too. The film goes on meanwhile, and Play/Pause and the volume work as always. On a keyboard, press 0. The shots and screams can be turned off under **More > Reaction sounds** in the party menu, only on your own device. They are also silent while a film sends Dolby or DTS to a receiver undecoded.
+- **Aim**: a crosshair appears over the film, app or game. Move it with the arrow buttons, the left stick or the mouse, and fire with OK, A, the right trigger or a click. Each shot makes a hole in the picture for a second, at the same place for everybody in the party. Press Back to stop, or click the right mouse button. Going to the home page stops it too. The film goes on meanwhile, and Play/Pause and the volume work as always. On a keyboard, press 0. The shots, the screams and the sounds of the emojis with props can be turned off under **More > Reaction sounds** in the party menu, only on your own device. They are also silent while a film sends Dolby or DTS to a receiver undecoded.
 - **A ready message**, such as **Pause please** or **Be right back**: move down and press OK.
 - **A message of your own**: start typing on a keyboard, or choose **Write a message** for the keyboard on the screen. Or hold the microphone button of a remote and speak: with the reactions open, the message is sent when you let go. In the larger message window you can read it first.
+
+#### Emojis with props
+
+Your character does these for real, with sounds, and some of it flies over the picture for a few seconds:
+
+| Emoji | What happens |
+| --- | --- |
+| 🍺 Beer | Drinks a glass of beer until it is empty, and burps |
+| 🥫 Can | Opens a can of beer, drinks it, crushes it and throws it away |
+| 🫗 Pour one out | Pours out a bottle with a hand on the heart |
+| 🍾 Champagne | Shakes the bottle until the cork flies |
+| ☕ Coffee | Takes a sip and spits it over the screen |
+| 💸 Cash | Throws dollar bills off a stack, all over the screen |
+| 🍅 Tomato | Throws a tomato at the screen |
+| 🥧 Pie | Pushes a cream pie into its own face |
+| 🌹 Rose | Throws roses |
+| 🎤 Microphone | Drops the microphone |
+| 🎺 Trumpet | Plays four sad notes |
+| 🥁 Drum | Plays the drums after a bad joke |
+| 📣 Megaphone | Shouts through a megaphone |
+| 🎸 Guitar | Plays a solo |
+| 🎉 Party popper | Fires confetti |
+| 🍕 Pizza | Eats a slice in three bites |
+| 👑 Crown | Gets a crown and waves to the people |
+| 🧨 Firecracker | Holds it for too long |
+| 🧯 Fire extinguisher | Covers the screen in foam |
+
+The new ones among them need version 0.1.169 of the server and of VibeCast.
 
 Messages of the last three minutes stand above the card, three at most. Older ones are under **Messages** in the party panel. It closes with Back, and by itself when you don't use it. Nothing is paused by it, and a game doesn't get the buttons you press there. If something can't be sent, VibeCast says so. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu of a film or app.
 

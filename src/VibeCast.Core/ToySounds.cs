@@ -1,7 +1,7 @@
 namespace VibeCast.Core;
 
-/// <summary>What the toy gun of a party sounds like. All of it is worked out here, as one channel of 48000 samples a second from -1 to 1, so there are no sound files.</summary>
-public static class ToySounds
+/// <summary>What the toy gun of a party sounds like, and the things that characters act out an emoji with. All of it is worked out here, as one channel of 48000 samples a second from -1 to 1, so there are no sound files.</summary>
+public static partial class ToySounds
 {
     public const int Rate = 48000;
 

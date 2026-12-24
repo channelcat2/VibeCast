@@ -167,6 +167,14 @@ public sealed class PartyFaces
     /// <summary>Not at every picture the screen shows, because the picture of a film has to be put together with each.</summary>
     private static T Paced<T>(T a) where T : Timeline { Timeline.SetDesiredFrameRate(a, Rate); return a; }
 
+    /// <summary>Somebody's character acts an emoji out in front of the film. False when no character of theirs is there, so it only flies.</summary>
+    internal bool Plays(string who, string emoji)
+    {
+        if (!IsOpen || _seats.Find(s => s.Who.Id == who) is not { Staged: true } seat || _stage?.Plays(who, emoji) != true) return false;
+        _until = Math.Max(_until, Environment.TickCount64 + (long)(EmojiAct.All[emoji].Seconds * 1000) + 1500);
+        return true;
+    }
+
     /// <summary>An emoji flies out of somebody's icon.</summary>
     internal void Fly(string from, string what)
     {

@@ -18,7 +18,7 @@ public sealed class QuickSay
     private const double Inner = 312, Pad = 12, Wide = Inner + 2 * Pad + 4, Cell = Inner / Across, Line = 46, Tail = 14;
     /// <summary>It overshoots a little when it comes, and needs room for that.</summary>
     private const double Room = 14;
-    private const int Across = 4, Down = 3, Page = Across * Down, StayMs = 6000, SentMs = 3000, AfterMs = 250, WriteMs = 60_000, MostText = 300;
+    private const int Across = 4, Down = 3, Page = Across * Down, StayMs = 6000, SentMs = 3000, ActMs = 700, AfterMs = 250, WriteMs = 60_000, MostText = 300;
     private static readonly string[] Watching = ["Love this!", "Wait, what?", "Pause please", "Be right back", "I'm back", "Ready?"], Playing = ["Nice one!", "Oops!", "One sec", "Again?", "Good game", "Ready?"];
 
     private sealed record Spot(Border Ring, string Id, Action Do);
@@ -41,6 +41,8 @@ public sealed class QuickSay
     private static string? _before;
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Height = 18, Background = Brushes.Transparent };
     private int _page;
+    /// <summary>The emojis sent last come first. They keep their places while this is open.</summary>
+    private IReadOnlyList<string> _emojis = Reaction.All;
     private static int Pages => (Reaction.All.Count + Page - 1) / Page;
     private Point? _mouse;
     private Point _head;
@@ -87,7 +89,8 @@ public sealed class QuickSay
         _head = _together.OwnHead ?? new(64, 1080 - 61);
         Toys.Ready();
         _halo.Hide();
-        _page = Math.Max(0, Reaction.All.ToList().IndexOf(_before ?? "")) / Page;
+        _emojis = Reaction.For(_window.Settings.RecentEmojis);
+        _page = 0;
         Fill();
         Last();
         var row = _rows.FindIndex(r => r.Any(s => s.Id == _before));
@@ -122,7 +125,7 @@ public sealed class QuickSay
     {
         _lines.Children.Clear();
         _rows = [];
-        foreach (var some in Reaction.All.Skip(_page * Page).Take(Page).Chunk(Across))
+        foreach (var some in _emojis.Skip(_page * Page).Take(Page).Chunk(Across))
             Row(some.Select(e =>
             {
                 var face = Emoji.Draw(e, Cell - 26);
@@ -216,7 +219,7 @@ public sealed class QuickSay
         _before = e;
         if (_rows.SelectMany(r => r).FirstOrDefault(s => s.Id == e) is { } spot) Hop(spot.Ring.Child, 1.4, 340);
         _together.Send(e);
-        Stay(SentMs); // For as many as somebody likes, but it is not in the way for long.
+        Stay(Core.EmojiAct.All.ContainsKey(e) ? ActMs : SentMs); // For as many as somebody likes, but it is not in the way for long. A character that acts something out is right behind it.
     }
 
     private void Say(string text) { Close(); _together.Say(text); }
@@ -239,7 +242,7 @@ public sealed class QuickSay
     /// <summary>A real keyboard. The numbers are the emojis until something is written.</summary>
     internal void OnText(string text)
     {
-        if (_text.Length == 0 && text is [>= '1' and <= '8']) { var e = Reaction.First[text[0] - '1']; Turn(0); To(_rows.SelectMany(r => r).First(s => s.Id == e)); React(e); return; }
+        if (_text.Length == 0 && text is [>= '1' and <= '8']) { var e = _emojis[text[0] - '1']; Turn(0); To(_rows.SelectMany(r => r).First(s => s.Id == e)); React(e); return; }
         if (_text.Length == 0 && text is "9" or "0") { var s = _rows.SelectMany(r => r).First(s => s.Id == (text == "9" ? Reaction.Gun : "aim")); To(s); Press(s); return; }
         if (_text.Length + text.Length > MostText || text == " " && (_text.Length == 0 || _text.EndsWith(' '))) return;
         _text += text;
