@@ -1151,15 +1151,7 @@
   }
 
   /** Takes a film's sound down to nothing. Gives back what puts its volume back, for when it is paused or gone. */
-  function fadeOut(film, ms) {
-    const from = film.volume, muted = film.muted, since = performance.now();
-    const fade = setInterval(() => {
-      const rest = Math.max(0, 1 - (performance.now() - since) / ms);
-      film.volume = from * rest * rest; // Even to the ear.
-      if (!rest) { clearInterval(fade); film.muted = true; }
-    }, 16);
-    return () => { clearInterval(fade); film.volume = from; film.muted = muted; };
-  }
+  const fadeOut = vibecastFadeOut;
 
   /**
    * Shrinks the playing film into its card, still moving while its sound fades, and then calls what leaves its page.

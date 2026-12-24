@@ -966,6 +966,16 @@ public sealed class WebHost : Grid
     [System.Runtime.InteropServices.DllImport("gdi32")] private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
     [System.Runtime.InteropServices.DllImport("user32")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int cx, int cy, uint how);
 
+    /// <summary>The window of the service on screen, 0 when there is none.</summary>
+    internal nint PageWindow => View is { IsVisible: true } v && !_aside ? v.Handle : 0;
+
+    /// <summary>It is about to be left, and stands still and silent until then.</summary>
+    internal async void Still()
+    {
+        try { if (Core is { } core) await core.ExecuteScriptAsync("document.querySelectorAll('video,audio').forEach(v => v.pause())"); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { }
+    }
+
     /// <summary>Hides the service on screen. It stops using the processor and keeps its place.</summary>
     public void Leave()
     {

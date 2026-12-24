@@ -7,6 +7,16 @@
  */
 const vibecastBeside = () => innerWidth / innerHeight > 1.8 ? Math.floor(innerWidth / 2 - innerHeight * 8 / 9) : 0;
 const vibecastAside = side => innerWidth / innerHeight > 1.8 ? Math.max(0, Math.floor((innerWidth - innerHeight * 16 / 9 - side - 56) / 2)) : 0;
+/** Lets the sound of a film die away, and gives back what puts it as it was, once the film no longer runs. */
+function vibecastFadeOut(film, ms) {
+  const from = film.volume, muted = film.muted, since = performance.now();
+  const fade = setInterval(() => {
+    const rest = Math.max(0, 1 - (performance.now() - since) / ms);
+    film.volume = from * rest * rest; // Even to the ear.
+    if (!rest) { clearInterval(fade); film.muted = true; }
+  }, 16);
+  return () => { clearInterval(fade); film.volume = from; film.muted = muted; };
+}
 /** Where the film goes to make room for the panel, whatever the shape of the screen and the film. */
 function vibecastFilmBeside(v, side) {
   const w = innerWidth, h = innerHeight, shape = v?.videoWidth / v?.videoHeight || 16 / 9, aside = vibecastAside(side), room = w - side - 2 * aside;
