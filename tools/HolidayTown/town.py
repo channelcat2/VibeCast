@@ -290,7 +290,7 @@ def string(points, every=0.42, wire=None, at=None, drop=0.09, one=None):
     s = np.arange(every / 2, d[-1], every)
     for k, w in enumerate(s):
         q = [np.interp(w, d, p[:, i]) for i in range(3)]
-        bulbs[(k % 4) if one is None else one].append((q[0], q[1], q[2] - drop))
+        bulbs[(k % 4 if day == "christmas" else 3) if one is None else one].append((q[0], q[1], q[2] - drop))
 
 
 def hang(a, b, sag, n=24):
@@ -342,7 +342,7 @@ def window(s, x, z, w, h, y, at, kind, shutter=None, arch=False):
             s.box((a, y - 0.07, z - 0.02), (a + side * w * 0.46, y - 0.02, z + h + 0.02), shutter, at)
             for k in np.linspace(0.1, 0.9, 7):
                 s.box((a + side * 0.05, y - 0.085, z + h * k - 0.03), (a + side * (w * 0.46 - 0.05), y - 0.06, z + h * k + 0.02), shutter, at)
-    if kind.startswith("window") and rng.random() < 0.30 and day in ("christmas", "newyear", "winter"):
+    if kind.startswith("window") and rng.random() < 0.30 and day in ("christmas", "newyear"):
         # An arch of candles stands in it.
         for k in np.linspace(-1, 1, 7):
             s.ball((x + k * w * 0.36, y - 0.035, z + 0.12 + 0.30 * (1 - abs(k))), 0.028, "lantern", at, 0)
@@ -419,7 +419,7 @@ def house(x, y, w, d, floors, turned, look, gable=True, lights=True, fine=True):
                     s.box((xx - 0.95, y0 - 1.4, -0.6), (xx + 0.95, y0, 0.22), "stone", on)
                     s.ball((xx + 0.86, y0 - 0.28, 2.35), 0.10, "lantern", on, 1, 1.4)
                     s.box((xx + 0.84, y0 - 0.28, 2.50), (xx + 0.88, y0, 2.54), "iron", on)
-                    if SNOW:  # A wreath.
+                    if day in ("christmas", "newyear"):  # A wreath.
                         a = np.linspace(0, 2 * math.pi, 26)
                         s.tube(np.stack([xx + 0.27 * np.cos(a), np.full(26, y0 - 0.14), 2.10 + 0.27 * np.sin(a)], 1), 0.07 + 0.015 * np.sin(a * 9), "needles2", on)
                         s.ball((xx, y0 - 0.2, 1.80), 0.06, "ball0", on)
@@ -459,7 +459,7 @@ def house(x, y, w, d, floors, turned, look, gable=True, lights=True, fine=True):
     if SNOW:
         s.ball((cx, cy, ct), 0.47, "snow", at, 2, 0.36)
     chimneys.append(at(np.array([[cx, cy, ct + 0.2]]))[0].tolist())
-    if lights:
+    if lights and day != "winter":
         q = -deep - 0.10
         a = Soup()
         for line in ([[-half, q, lift - 0.12], [0, q, lift + rise - 0.10], [half, q, lift - 0.12]], [[half + 0.05, -deep, lift - 0.12], [half + 0.05, deep, lift - 0.12]], [[-half - 0.05, -deep, lift - 0.12], [-half - 0.05, deep, lift - 0.12]]):
@@ -653,9 +653,11 @@ def great_tree():
     x, y = TREE
     z = float(ground(x, y))
     high, wide = 15.8, 5.1
-    o = conifer("great", high, wide, 78, 16, 18, 34, 3, 0.03, "needles2", 0.62)
+    o = conifer("great", high, wide, 78, 16, 18, 34, 3, 0.40 if day == "winter" else 0.03, "needles" if day == "winter" else "needles2", 0.62)
     bpy.context.scene.collection.objects.link(o)
     o.location = (x, y, z)
+    if day == "winter":
+        return  # Only snow is on it then.
     s = Soup()
     # Lights wind around it, with balls in between.
     turns, n = 19, 1250
@@ -665,13 +667,13 @@ def great_tree():
     r = wide * (1 - t) ** 0.88 * (0.93 + 0.10 * np.random.default_rng(4).random(n)) + 0.05
     zz = high * (0.055 + 0.93 * t) - 0.36 * r * (1 - t) + np.random.default_rng(5).normal(0, 0.10, n) + 0.10 * np.sin(a * 5.3)
     for i in range(n):
-        bulbs[i % 4].append((x + r[i] * math.cos(a[i]), y + r[i] * math.sin(a[i]), z + zz[i]))
+        bulbs[i % 4 if day == "christmas" else 3].append((x + r[i] * math.cos(a[i]), y + r[i] * math.sin(a[i]), z + zz[i]))
     r2 = np.random.default_rng(8)
     for i in range(230):
         u = 1 - math.sqrt(1 - 0.94 * (i + 0.5) / 230)
         b = i * 2.39996
         q = wide * (1 - u) ** 0.88 * r2.uniform(0.86, 0.99)
-        s.ball((x + q * math.cos(b), y + q * math.sin(b), z + high * (0.055 + 0.93 * u) - 0.40 * q * (1 - u) - 0.14), r2.uniform(0.13, 0.21), f"ball{r2.integers(3)}", None, 2)
+        s.ball((x + q * math.cos(b), y + q * math.sin(b), z + high * (0.055 + 0.93 * u) - 0.40 * q * (1 - u) - 0.14), r2.uniform(0.13, 0.21), f"ball{r2.integers(3) if day == 'christmas' else 1 + r2.integers(2)}", None, 2)
     # A star of ten faces on each side.
     p = []
     for k in range(10):
@@ -864,7 +866,10 @@ def lights_up():
     say("bulbs", sum(map(len, bulbs)))
 
 
-SKY = {"christmas": dict(top=(0.010, 0.026, 0.085), low=(0.085, 0.130, 0.235), moon=(0.62, 0.76, 1.0), power=0.55, high=30, side=52)}
+SKY = {"christmas": dict(top=(0.010, 0.026, 0.085), low=(0.085, 0.130, 0.235), moon=(0.62, 0.76, 1.0), power=0.55, high=30, side=52),
+       "newyear": dict(top=(0.004, 0.008, 0.034), low=(0.040, 0.050, 0.125), moon=(0.62, 0.72, 1.0), power=0.30, high=34, side=52),
+       "winter": dict(top=(0.022, 0.060, 0.185), low=(0.235, 0.215, 0.285), moon=(1.0, 0.52, 0.30), power=1.25, high=13, side=118)}
+flashes = []
 
 
 def sky():
@@ -888,6 +893,14 @@ def sky():
     import mathutils
     o.rotation_euler = mathutils.Vector(to).to_track_quat("Z", "Y").to_euler()
     bpy.context.scene.collection.objects.link(o)
+    if day == "newyear":  # What fireworks throw on the town: from the left, the middle and the right, each in a colour of its own.
+        for i, at in enumerate([(-75, 125, 115), (5, 150, 125), (80, 125, 115)]):
+            f = bpy.data.lights.new("flash", "POINT")
+            f.shadow_soft_size, f.color = 7, [1.0 if j == i else 0.0 for j in range(3)]
+            p = bpy.data.objects.new("flash", f)
+            p.location = at
+            bpy.context.scene.collection.objects.link(p)
+            flashes.append(f)
     return b.inputs["Strength"], l, k["power"]
 
 
@@ -915,6 +928,8 @@ def render(name, sun, dial, power):
     s = bpy.context.scene
     dial.default_value = 1.0 if name == "sky" else 0.0
     sun.energy = power if name == "sky" else 0.0
+    for f in flashes:
+        f.energy = 4e5 if name == "bulbs" else 0.0
     for d, strength, group, e, colour in lamps:
         on = name == "warm" and group == "warm" or name == "bulbs" and group in (0, 1, 2) or name == "bulbs3" and group == 3
         d.default_value = strength if on else 0.0

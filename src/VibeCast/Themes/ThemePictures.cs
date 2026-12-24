@@ -12,7 +12,7 @@ namespace VibeCast;
 internal sealed unsafe partial class ThemePainter
 {
     /// <summary>The days that have pictures, by the number of the holiday, or 10 and more for spring, summer, autumn and winter.</summary>
-    private static readonly Dictionary<int, string> Dressed = new() { [9] = "christmas" };
+    private static readonly Dictionary<int, string> Dressed = new() { [1] = "newyear", [9] = "christmas", [13] = "winter" };
 
     private sealed class Town
     {

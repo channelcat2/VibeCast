@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Holiday town: a new New Year in 3D, with fireworks that light up the town. Around midnight there are many more
+- Holiday town: a new winter in 3D, with deep snow, lit windows and the last sun on the mountains
 - Holiday town: a new Christmas in 3D, with a decorated tree, a market, a frozen pond, lit windows and snowy mountains
 - Holiday town: snow falls near and far, lights twinkle, chimneys smoke, and the church clock shows the time
 
