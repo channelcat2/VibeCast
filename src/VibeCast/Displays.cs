@@ -82,6 +82,14 @@ public static unsafe partial class Displays
         return default;
     }
 
+    /// <summary>How bright Windows shows ordinary white on a display that is in HDR, in nits.</summary>
+    public static float White(string device)
+    {
+        if (Find(device) is not { } t) return 80;
+        var white = new WhiteLevel { H = new(11, sizeof(WhiteLevel), t.Adapter, t.Id) };
+        return DisplayConfigGetDeviceInfo(&white) == 0 && white.Level > 0 ? white.Level * 80 / 1000f : 80;
+    }
+
     public static bool SetHdr(string device, bool on)
     {
 #if DEBUG
@@ -143,6 +151,7 @@ public static unsafe partial class Displays
     private struct TargetName { public Header H; public uint Flags, Tech; public ushort Mfg, Product; public uint Connector; public fixed char Friendly[64]; public fixed char Path[128]; }
     [StructLayout(LayoutKind.Sequential, Pack = 4)] private struct ColorInfo { public Header H; public uint Bits, Encoding, BitsPerChannel; }
     [StructLayout(LayoutKind.Sequential, Pack = 4)] private struct ColorInfo2 { public Header H; public uint Bits, Encoding, BitsPerChannel, Mode; }
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] private struct WhiteLevel { public Header H; public uint Level; }
     [StructLayout(LayoutKind.Sequential, Pack = 4)] private struct SetState { public Header H; public uint Value; }
     [StructLayout(LayoutKind.Sequential)] private struct MonitorInfoEx { public int Size, L, T, R, B, WL, WT, WR, WB; public uint Flags; public fixed char Device[32]; }
     [StructLayout(LayoutKind.Explicit, Size = 220)]

@@ -11,6 +11,8 @@ public sealed record PartyItem(string Id, string App, string Key, string Title, 
     /// that By would like the host to open, by the key that the app has for it.
     /// </summary>
     public const string Game = "retro";
+    /// <summary>The app of an app itself, which everybody is brought into. Its key is the app's own id.</summary>
+    public const string Place = "app";
 }
 
 /// <summary>What is on now. At the time Since of the server's clock it was At milliseconds in, and it has run on from there unless it is paused.</summary>
@@ -32,6 +34,14 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     public List<PartyHere>? Here { get; init; }
     /// <summary>Everybody else sees what the host browses, and can't browse on their own.</summary>
     public bool Locked { get; init; }
+    /// <summary>Everybody does what they want, and only the queue is shared. What it plays is offered to each of them.</summary>
+    public bool Apart { get; init; }
+    /// <summary>One of <see cref="PartyMode"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string Mode => Locked ? PartyMode.Lock : Apart ? PartyMode.Apart : PartyMode.Shared;
+    /// <summary>The app that was opened for everybody, until something is on.</summary>
+    public PartyItem? App { get; init; }
+    /// <summary>The server knows the modes. While it is locked, it passes the host's screen on to the others. An older one can't.</summary>
+    public bool Screens { get; init; }
     /// <summary>Those who chose to see what the host browses. Null from a server that can't do that.</summary>
     public List<string>? Follows { get; init; }
     /// <summary>What those in it look at, as far as they have said.</summary>
@@ -115,6 +125,12 @@ public sealed record PartyAsk(string Do, string? Id = null, PartyItem? Item = nu
     public List<string>? Options { get; init; }
 }
 
+/// <summary>How much of what the host does is for everybody.</summary>
+public static class PartyMode
+{
+    public const string Apart = "apart", Shared = "shared", Lock = "lock";
+}
+
 public static class PartyDo
 {
     public const string Invite = "invite", Join = "join", Decline = "decline", Leave = "leave", End = "end", Remove = "remove", Host = "host", Open = "open",
@@ -127,6 +143,8 @@ public static class PartyDo
         Move = "move",
         Play = "play", Sync = "sync", Next = "next", Stop = "stop",
         Lock = "lock", Follow = "follow",
+        /// <summary>The host chooses the <see cref="PartyMode"/> that Id names.</summary>
+        Mode = "mode",
         /// <summary>The host gives somebody another place in the order of the players, or lets them only watch with At -1.</summary>
         Seat = "seat",
         /// <summary>The host tells of a controller at somebody's PC, other than their first: with On it is there and gets a place, else it is off.</summary>

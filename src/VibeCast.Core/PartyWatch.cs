@@ -41,7 +41,7 @@ public sealed class PartyWatch
 
     private readonly PartySync _sync = new();
     private string? _item, _over, _mine, _not;
-    private bool _came, _fresh, _leads, _back;
+    private bool _came, _fresh, _leads, _back, _apart;
     /// <summary>The film the party had before this one.</summary>
     private string? _last, _name;
     private bool _again;
@@ -84,6 +84,7 @@ public sealed class PartyWatch
     {
         var what = here is { App: { } app, Key: { } key } ? $"{app} {key}" : null;
         Coming = false;
+        _apart = party?.Apart == true;
         if (_chosen is { } c && clock - c.When > Comes) _chosen = null;
         if (party?.Now is not { } now)
         {
@@ -180,6 +181,7 @@ public sealed class PartyWatch
     /// <summary>What the host opens is for everybody, once it runs.</summary>
     private PartyStep Mine(string? what, Seen here, long clock)
     {
+        if (_apart) { (_mine, _not) = (null, what); return default; } // Each one's own.
         if (what is null)
         {
             _mine = null;

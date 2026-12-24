@@ -820,6 +820,7 @@ public sealed class WebHost : Grid
         }
         await core.AddScriptToExecuteOnDocumentCreatedAsync(Script);
         core.WebMessageReceived += (_, e) => OnMessage(view, e.WebMessageAsJson, app.Id, e.Source);
+        core.NavigationStarting += (_, _) => _own.Remove(app.Id);
         core.FrameCreated += (_, e) => Listen(view, e.Frame);
         core.NewWindowRequested += (_, e) =>
         {
@@ -899,6 +900,10 @@ public sealed class WebHost : Grid
             catch (Exception e) when (e is OperationCanceledException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
         }
     }
+
+    private readonly HashSet<string> _own = [];
+    /// <summary>VibeCast's own page lies over the website in front, so nothing of a sign-in or an account shows.</summary>
+    internal bool ShowsOwn => App is { } a && _own.Contains(a.Id);
 
     private bool _inParty;
     /// <summary>The person here is in a party, so the pages ask before they open a film.</summary>
@@ -1277,6 +1282,12 @@ public sealed class WebHost : Grid
             bool Is(string name) => doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
             _front = (app, Is("on"), Is("all"), [.. shapes.EnumerateArray().Take(5 * PartySeats.Most).Select(n => n.ValueKind == JsonValueKind.Number ? n.GetDouble() : double.NaN)]);
             Fronts?.Invoke();
+            return;
+        }
+        if (kind.GetString() == "own")
+        {
+            if (app is null || source is null) return;
+            if (doc.RootElement.TryGetProperty("on", out var o) && o.ValueKind == JsonValueKind.True) _own.Add(app); else _own.Remove(app);
             return;
         }
         if (kind.GetString() == "refused")

@@ -880,6 +880,63 @@ public class ServerPartyTests : ServerTestsShared
     }
 
     [Fact]
+    public async Task The_host_chooses_how_much_is_for_everybody()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", await _server.Setup());
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
+        using var wait = new CancellationTokenSource(10_000);
+        using var one = new LiveSocket(await ann.Open(wait.Token));
+        using var two = new LiveSocket(await ben.Open(wait.Token));
+        var id = (await ann.Party(new(PartyDo.Invite, b))).Party!.Id;
+        var party = (await ben.Party(new(PartyDo.Join, id))).Party!;
+        Assert.Equal((PartyMode.Shared, true), (party.Mode, party.Screens));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Mode, PartyMode.Lock))));
+        Assert.Equal(HttpStatusCode.BadRequest, await Refused(ann.Party(new(PartyDo.Mode, "else"))));
+
+        // An app is for everybody. It ends what is on, and clears the queue only when it was asked to.
+        var film = new PartyItem("", "youtube", "abc", "A film", null, "");
+        var app = new PartyItem("", PartyItem.Place, "netflix", "Netflix", null, "");
+        await ann.Party(new(PartyDo.Play, Item: film));
+        await ann.Party(new(PartyDo.Add, Item: film with { Key = "def" }));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Play, Item: app))));
+        party = (await ann.Party(new(PartyDo.Play, Item: app))).Party!;
+        Assert.Equal((null, "netflix", a, 1), (party.Now, party.App!.Key, party.App.By, party.Queue.Count));
+        party = (await ann.Party(new(PartyDo.Play, Item: app, On: true))).Party!;
+        Assert.Empty(party.Queue);
+        // From the queue it comes after the film before it, and goes with the next film.
+        await ann.Party(new(PartyDo.Play, Item: film));
+        party = (await ben.Party(new(PartyDo.Add, Item: app))).Party!;
+        Assert.Null(party.App);
+        party = (await ben.Party(new(PartyDo.Next, party.Now!.Item.Id, On: true))).Party!;
+        Assert.Equal((null, "netflix", 0), (party.Now, party.App!.Key, party.Queue.Count));
+
+        // On their own, a game takes nothing from those who watch.
+        party = (await ann.Party(new(PartyDo.Mode, PartyMode.Apart))).Party!;
+        Assert.Equal((PartyMode.Apart, null), (party.Mode, party.App));
+        await ann.Party(new(PartyDo.Play, Item: film));
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(ann.Party(new(PartyDo.Play, Item: new("", PartyItem.Game, "g", "A game", null, "")))));
+
+        // The screen of the host is only passed on while the party is locked, and only to those in it.
+        await Assert.ThrowsAnyAsync<Exception>(() => ann.Open($"v1/screen?show={id}", wait.Token));
+        party = (await ann.Party(new(PartyDo.Mode, PartyMode.Lock))).Party!;
+        Assert.True(party.Locked);
+        await Assert.ThrowsAnyAsync<Exception>(() => ben.Open($"v1/screen?show={id}", wait.Token));
+        using var shows = await ann.Open($"v1/screen?show={id}", wait.Token);
+        using var looks = await ben.Open($"v1/screen?watch={id}", wait.Token);
+        await shows.SendAsync(new byte[] { 1, 42 }, System.Net.WebSockets.WebSocketMessageType.Binary, true, wait.Token);
+        var into = new byte[10];
+        var got = await looks.ReceiveAsync(into.AsMemory(), wait.Token);
+        Assert.Equal((2, 42), (got.Count, into[1]));
+        Assert.Equal(PartyMode.Shared, (await ann.Party(new(PartyDo.Mode, PartyMode.Shared))).Party!.Mode);
+        try { got = await looks.ReceiveAsync(into.AsMemory(), wait.Token); Assert.Equal(System.Net.WebSockets.WebSocketMessageType.Close, got.MessageType); }
+        catch (System.Net.WebSockets.WebSocketException) { } // Cut off is as good.
+    }
+
+    [Fact]
     public async Task Saves_are_for_everybody_or_for_one()
     {
         using var ann = new ServerClient(_server.Address);

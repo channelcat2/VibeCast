@@ -161,22 +161,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.83.0",
+          "version": "1.84.0",
           "api": 27,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.83.0/retro-1.83.0.zip",
-          "sha256": "a9e0dc15666893589ff80b811b0504f2f0ad69b3d7a3317d7e3c6b1f286a45fe",
-          "size": 163796419,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.84.0/retro-1.84.0.zip",
+          "sha256": "9e3cdd9cfb853a882ce684a9ce12b5a18bbff2821d8ce4b5de9e30a8a78b08bb",
+          "size": 163797217,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Game room: in a party, the text about a game now stands above everyone's characters",
-            "A second controller that is turned on after the host changed gets its place among the players"
+            "Reading manuals no longer uses more memory with each one",
+            "Loading manuals for your server in the background uses almost no memory"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.83.0/retro-1.83.0-update.zip",
-            "sha256": "729430a53219f62015367edebd23b71d212e3b9491c69ff22309600baee323b8",
-            "size": 19625422,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.84.0/retro-1.84.0-update.zip",
+            "sha256": "9307e1300d5dbe930a20ed1ddd8765d759dbb8c0b23b181e05e024827ffeae12",
+            "size": 19626220,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -313,6 +313,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.83.0",
+          "api": 27,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.83.0/retro-1.83.0.zip",
+          "sha256": "a9e0dc15666893589ff80b811b0504f2f0ad69b3d7a3317d7e3c6b1f286a45fe",
+          "size": 163796419,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Game room: in a party, the text about a game now stands above everyone's characters",
+            "A second controller that is turned on after the host changed gets its place among the players"
+          ]
         },
         {
           "version": "1.82.0",

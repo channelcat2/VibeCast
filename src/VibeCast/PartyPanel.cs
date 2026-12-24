@@ -607,7 +607,7 @@ public sealed class PartyPanel
             count.TextWrapping = TextWrapping.NoWrap;
             top.Children.Add(new Border { Background = Ui.Accent, CornerRadius = new CornerRadius(12), MinWidth = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -4, -6, 0), Child = Centred(count) });
         }
-        var label = Ui.Label(t.Label, 16);
+        var label = Ui.Label(t.Said ?? t.Label, 16, t.On && t.Said is not null ? Ui.Accent : null, t.On && t.Said is not null);
         (label.HorizontalAlignment, label.TextWrapping, label.TextTrimming) = (HorizontalAlignment.Center, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         var all = Ui.Stack(top, label.Margin(0, 5, 0, 0));
         all.Width = Inner / Tiles - 14; // With its ring exactly a fifth, for what is wider is cut off.

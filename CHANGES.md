@@ -7,9 +7,19 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: send any emoji to one person. It flies from your character to theirs, and they react
 - Parties: nicer emoji pictures everywhere, also on phones
 - Phones in a party: tap someone's face to slap them, throw something or send emojis only to them
+- Parties: a laser pointer that shines while you hold the button, at the same place for everybody
+
+## 0.1.213
+- Parties: the toy gun sounds like a real one, with recordings of real pistols
+
+## 0.1.212
+- Parties: the host chooses a party mode for everyone: Separate, Shared or Lock to host
+- Separate: everyone does what they want, and only the queue is shared. Join what it plays with one press
+- Party mode shows at once which one is on, for the host and for everyone else
+- Lock to host: your own menu, settings and party panel open at any time and stay open
+- Shared: opening an app asks first when something is on or in the queue: for everyone, add to queue or only for you
 - Parties: firing the toy gun without aiming is out of control, and something else goes wrong with every shot
 - Parties: the toy gun has new gunshot sounds, a little different each time
-- Parties: a laser pointer that shines while you hold the button, at the same place for everybody
 
 ## 0.1.211
 - Parties: your character starts an emoji like the mic drop right away, without growing first

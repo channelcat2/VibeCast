@@ -68,6 +68,7 @@ var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgor
 var reach = new Reach(outside.Look, () => outside.Text, Outer, (host, at, stop) => WebName.Meets(host, at, certificate.Thumbprint, stop));
 var parties = new Parties(data);
 var relay = new Relay(parties.Plays);
+var screens = new Relay(parties.Sees, parties.Shows);
 hub = new Hub(store, parties, Title, () => anywhere ? outside.Text : null);
 var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => hub.All(new Live("games")));
 var saves = new Saves(data);
@@ -99,7 +100,7 @@ app.Use(async (c, next) =>
 const string nobody = "Choose a profile first in Settings > VibeCast > Server.";
 static string Me(HttpContext c) => (string)c.Items["device"]!;
 static IResult No(int status, string why) => Results.Json(new Refusal(why), statusCode: status);
-IResult Done(HttpContext c) { relay.Check(); hub.Tell(); return Results.Json(hub.State(Me(c))); }
+IResult Done(HttpContext c) { relay.Check(); screens.Check(); hub.Tell(); return Results.Json(hub.State(Me(c))); }
 static Profile? Check(Profile who) =>
     ServerText.Clean(who.Name, ServerText.NameLength) is { } name && who.Face is { Length: > 0 and <= 20 } && who.Face.All(char.IsAsciiLetterLower) && who.Colour is >= 0 and < 32 && Profile.Fits(who.Avatar) ? who with { Name = name } : null;
 
@@ -461,6 +462,20 @@ app.Map("/v1/game", async (HttpContext c, string? show, string? watch) =>
     // A line that broke can come back.
     _ = Task.Run(async () => { await Task.Delay(10_000); if (!relay.Has(key) && parties.Over(key)) hub.Tell(); });
 });
+// The screen of the host of a locked party, by the id of the party: "show" from the host, "watch" from the others.
+app.Map("/v1/screen", async (HttpContext c, string? show, string? watch) =>
+{
+    var party = show ?? watch ?? "";
+    if (show is null && store.Device(Me(c))?.Person is { } early)
+        for (var n = 0; n < 100 && !screens.Has(party) && parties.Sees(early, party); n++) await Task.Delay(50, c.RequestAborted);
+    if (!c.WebSockets.IsWebSocketRequest || store.Device(Me(c))?.Person is not { } me || (show is not null ? screens.Has(party) || !parties.Shows(me, party) : !screens.Has(party) || !parties.Sees(me, party)))
+    {
+        c.Response.StatusCode = 409;
+        return;
+    }
+    using var socket = await c.WebSockets.AcceptWebSocketAsync();
+    await (show is null ? screens.Look(party, me, socket, app.Lifetime.ApplicationStopping) : screens.Give(party, me, socket, app.Lifetime.ApplicationStopping));
+});
 app.Map("/v1/live", async (HttpContext c) =>
 {
     if (!c.WebSockets.IsWebSocketRequest) { c.Response.StatusCode = 400; return; }
@@ -497,7 +512,7 @@ _ = Task.Run(async () =>
     {
         while (await every.WaitForNextTickAsync(app.Lifetime.ApplicationStopping))
         {
-            if (parties.Look(hub.Online, Known, DateTime.UtcNow)) { relay.Check(); hub.Tell(); }
+            if (parties.Look(hub.Online, Known, DateTime.UtcNow)) { relay.Check(); screens.Check(); hub.Tell(); }
             parties.Save();
             await First(); // Another one, when the last was tried too often.
         }
