@@ -53,7 +53,6 @@ function vibecastScreen(service) {
     s.append(p);
     return s;
   };
-  const chevron = { left: 'M15 5l-7 7l7 7', right: 'M9 5l7 7l-7 7', up: 'M5 15l7-7l7 7', down: 'M5 9l7 7l7-7' };
   const icons = {
     menu: 'M4 6h16M4 12h16M4 18h16',
     search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l5 5', home: 'M4 11l8-7l8 7v9h-5v-6h-6v6H4z', list: 'M6 4h12v16l-6-4.5L6 20z',
@@ -104,9 +103,9 @@ function vibecastScreen(service) {
     /* What an episode list is seen through. It fades where the list goes on, so the next cards look cut off and not like the last ones. */
     .lane { position: absolute; left: 0; right: 0; top: -40px; height: 640px; pointer-events: none }
     .lane .track { top: ${head + 40}px; pointer-events: auto }
-    .lane:is(.before, .after) { --l: #000; --r: #000; -webkit-mask: linear-gradient(90deg, var(--l) ${left}px, #000 ${left + peek - gap}px, #000 calc(100% - 170px), var(--r)) }
+    .lane:is(.before, .after) { --l: #000; --r: #000; -webkit-mask: linear-gradient(90deg, var(--l) ${left - 24}px, #000 ${left + 44}px, #000 calc(100% - 90px), var(--r)) }
     .lane.before { --l: transparent }
-    .lane.after { --r: #0005 }
+    .lane.after { --r: #0008 }
     .row.tab .lane { opacity: 0 }
     .row.tab .track { pointer-events: none }
     .season .card.gone .words { opacity: 0 }
@@ -115,23 +114,13 @@ function vibecastScreen(service) {
     .season h2, .row.tab h2 { cursor: pointer }
     h2[data-at]::after { content: attr(data-at); margin-left: 18px; font-size: 21px; font-weight: 600 }
     h2[data-at][data-seen]::after { content: attr(data-at) "  \\b7  " attr(data-seen) }
-    h2[data-far]::after { content: attr(data-far) !important; margin-left: 14px; font-size: 19px; font-weight: 500 }
-    h2[data-way]::before { content: ""; display: inline-block; width: 11px; height: 11px; margin: 0 14px 3px 3px; border: solid; border-width: 3px 3px 0 0; transform: rotate(45deg) }
+    h2[data-way]::before { content: ""; display: inline-block; width: 9px; height: 9px; margin: 0 12px 3px 3px; border: solid; border-width: 2px 2px 0 0; transform: rotate(45deg) }
     h2[data-way=up]::before { margin-bottom: -2px; transform: rotate(-45deg) }
     h2[data-way=down]::before { margin-bottom: 6px; transform: rotate(135deg) }
     h2[data-way=left]::before { transform: rotate(-135deg) }
-    .row h2[data-way] { opacity: .85 }
-    /* How many more there are, on both sides of the list. */
-    .ways { position: absolute; inset: 0; pointer-events: none; transition: opacity .3s }
-    .way { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 96px; height: 88px; border-radius: 18px; background: #0b0d10d9; color: #f3f4f6; font-size: 17px; font-weight: 600; white-space: nowrap; box-shadow: 0 0 0 1px #ffffff2e, 0 6px 24px #0009; opacity: 0; transition: opacity .25s, background .2s, color .2s; cursor: pointer }
-    .way.in { opacity: 1; pointer-events: auto }
-    .way.wide { width: 128px }
-    .way.flat { flex-direction: row; gap: 8px; width: 150px; height: 46px; border-radius: 23px }
-    .way.flat.wide { width: 176px }
-    .way svg { width: 34px; height: 34px; stroke-width: 2.8 }
-    .way.flat svg { width: 26px; height: 26px }
-    .way:hover { background: #f3f4f6; color: #111 }
-    .still .way:hover { background: #0b0d10d9; color: #f3f4f6 }
+    .row h2[data-way], .row.tab h2 { font-size: 21px; opacity: .5 }
+    :is(.row h2[data-way], .row.tab h2):hover { opacity: 1 }
+    .still :is(.row h2[data-way], .row.tab h2):hover { opacity: .5 }
     .card { position: absolute; left: 0; top: 0; width: ${small}px; transition: transform .38s var(--ease), opacity .25s; cursor: pointer }
     .pic { position: absolute; width: ${big}px; height: ${high(big)}px; transform: scale(${small / big}); transform-origin: 0 0; transition: transform .38s var(--ease), box-shadow .2s; border-radius: 16px; overflow: hidden; background: #1c2027 }
     .pic img { position: absolute; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .35s }
@@ -209,10 +198,10 @@ function vibecastScreen(service) {
     .stage.drift img { animation: drift 14s ease-in-out 4 alternate } /* Ends where it began, after a minute, so a page left alone comes to rest. */
     @keyframes drift { to { transform: scale(1.09) } }
     .away .rows { opacity: 0 }
-    .away :is(.rail, .find, .glow, .hero, .ways) { opacity: 0 }
+    .away :is(.rail, .find, .glow, .hero) { opacity: 0 }
     /* Back from a film: the new page begins with the very picture that the page of the film ended with. */
-    .same :is(.rows, .row, .card, .pic, .pic img, .words, h2, .stage, .rail, .item, .item span, .logo, .hero, .way) { transition: none !important }
-    .cover :is(.rows, .ways, .rail, .find, .glow, .hero, .shade) { display: none }
+    .same :is(.rows, .row, .card, .pic, .pic img, .words, h2, .stage, .rail, .item, .item span, .logo, .hero) { transition: none !important }
+    .cover :is(.rows, .rail, .find, .glow, .hero, .shade) { display: none }
     ${vibecastMarkLooks(big, high(big))}
     ${service.looks ? vibecastThemeLooks(left) : ''}
     ${vibecastWideLooks}
@@ -234,11 +223,10 @@ function vibecastScreen(service) {
   const root = host.attachShadow({ mode: 'open' });
   root.adoptedStyleSheets = [sheet];
   const glows = [el('div', 'glow'), el('div', 'glow')], rowsBox = el('div', 'rows'), glide = el('div', 'glide'), rail = el('div', 'rail', glide, el('div', 'brand', el('i'), service.name)), finder = el('div', 'find'), input = el('input');
-  const heroName = el('b'), heroWords = el('span'), hero = el('div', 'hero', heroName, heroWords);
+  const heroName = el('b'), heroWords = el('span'), heroTop = el('div', 'top', heroName), hero = el('div', 'hero', heroTop, heroWords);
   const logo = vibecastLogo({ el, name: service.name, find: service.logo }), backdrop = el('img', 'backdrop');
   const poster = el('img'), stage = el('div', 'stage', poster), marks = el('div', 'marks');
-  const [before, after] = [-1, 1].map(by => { const e = el('div', 'way', icon(''), el('span')); e.onclick = () => { if (!busy) goAlong(by); }; return e; }), ways = el('div', 'ways', before, after);
-  const all = el('div', 'all', backdrop, ...glows, el('div', 'shade'), hero, rowsBox, ways, logo, finder, rail, stage, marks);
+  const all = el('div', 'all', backdrop, ...glows, el('div', 'shade'), hero, rowsBox, logo, finder, rail, stage, marks);
   stage.inert = true;
   input.placeholder = `Search ${service.name}`;
   input.spellcheck = false;
@@ -371,10 +359,17 @@ function vibecastScreen(service) {
       if (v.length) card.querySelector('.about').dataset.length = v.length;
       vibecastShowSeen(card, v);
       if (scores.has(v.id)) vibecastShowRated(card, scores.get(v.id));
+      let fetched = false; // The one that peeks in at the left only comes into view with a click.
       const place = () => r.items.indexOf(v), here = () => { zone = 'rows'; at = rows.indexOf(r); r.index = place(); paint(true); };
-      card.onpointermove = e => { if (moved(e) && (row() !== r || r.index !== place() || zone !== 'rows')) here(); };
-      card.onclick = () => { if (!busy && !holding.over()) { here(); play(); } };
-      card.onpointerdown = e => { if (!busy && !e.button) { here(); holding.start({ x: e.clientX, y: e.clientY }); } };
+      card.onpointermove = e => { if (moved(e) && !card.classList.contains('gone') && (row() !== r || r.index !== place() || zone !== 'rows')) here(); };
+      card.onclick = () => {
+        if (fetched) { fetched = false; return; }
+        if (!busy && !holding.over()) { here(); play(); }
+      };
+      card.onpointerdown = e => {
+        fetched = !busy && !e.button && card.classList.contains('gone');
+        if (fetched) { here(); paint(); } else if (!busy && !e.button) { here(); holding.start({ x: e.clientX, y: e.clientY }); }
+      };
       card.oncontextmenu = e => { e.preventDefault(); if (!busy && !holding.over()) { here(); titleMenu({ x: e.clientX, y: e.clientY }); } };
       r.items.push(v);
       r.cards.push({ card, imgs });
@@ -493,7 +488,6 @@ function vibecastScreen(service) {
     hero.classList.toggle('in', !!heroName.textContent && top === 0);
     tellSeasons(L);
     if (L) placeSeasons(L); else rows.forEach((r, i) => { r.box.classList.toggle('tab', r.above); placeRow(r, r.above ? 38 : y, i); y += heightOf(r, i === at && choosing); });
-    paintWays(L);
     finder.classList.toggle('in', screen === 'search');
     if (zone !== 'rail') account.inside = false;
     const here = shown();
@@ -521,7 +515,12 @@ function vibecastScreen(service) {
 
   const scores = new Map(); // By the id of the title. An empty list is one that nobody has rated.
   let rateTimer, about = null; // The title that this page is about: { arg, rate }.
-  const rateLine = (e, list) => { const words = list.filter(([who], i) => who !== 'TMDB' || !i).map(s => s.join(' ')).join('  ·  '); if (words) { e.dataset.rated = words; e.style.display = ''; } else delete e.dataset.rated; };
+  const rateLine = (e, list) => {
+    const old = e.querySelector(':scope > .rates'), some = vibecastRatesShown(list), key = JSON.stringify(some);
+    if (old && old.key === key) return;
+    old?.remove();
+    if (some.length) { const box = vibecastRates(some); box.key = key; e.prepend(box); e.style.display = ''; }
+  };
   const rates = () => !!service.rates && !!window.__vibecastRatings;
   let rater = window.__vibecastRatings;
   /** The setting may have changed. With another source everything is asked for again. */
@@ -532,7 +531,7 @@ function vibecastScreen(service) {
   }
   function ratePage() {
     const list = (screen === 'series' || screen === 'film') && scores.get(String(arg?.id)) || [];
-    for (const e of [heroName, ...themes ? [themes.facts] : []]) rateLine(e, list);
+    for (const e of [heroTop, ...themes ? [themes.facts] : []]) rateLine(e, list);
   }
   /** Asks for what is in sight, once nobody has moved for a moment. */
   function rate() {
@@ -573,7 +572,7 @@ function vibecastScreen(service) {
 
   /** What the headings say on the page of a title: which episode of how many is chosen, and which seasons are before and after it. */
   function tellSeasons(L) {
-    const page = !!L || rows.some(r => r.season), more = list => { const n = list.filter(r => r.named).length; return n ? `+${n} more` : ''; };
+    const page = !!L || rows.some(r => r.season);
     const say = (r, what, words) => { if (!words) delete r.title.dataset[what]; else if (r.title.dataset[what] !== words) r.title.dataset[what] = words; };
     rows.forEach((r, i) => {
       if (r.banner) return;
@@ -582,12 +581,11 @@ function vibecastScreen(service) {
       say(r, 'at', v && (!v.number || +v.number === r.index + 1 ? `Episode ${r.index + 1} of ${r.items.length}` : `${r.index + 1} of ${r.items.length}`)); // Some seasons go on counting where the one before ended.
       say(r, 'seen', v && done && (done === r.items.length ? 'All watched' : `${done} watched`));
       say(r, 'way', near && (L?.list ? i < at ? 'left' : 'right' : i < at ? 'up' : 'down'));
-      say(r, 'far', near && (i < at ? more(rows.slice(0, i)) : !L?.tabs && more(rows.slice(i + 1))));
     });
   }
   /** On a page with a theme only the chosen season is there. The one before stands above its name and the next one below it, or all beside it. */
   function placeSeasons(L) {
-    let x = 0, last = null, hidden = 0;
+    let x = 0;
     rows.forEach((r, i) => {
       const after = i > at, tab = r.above || (!!L.tabs && after);
       r.box.classList.toggle('aside', i !== at);
@@ -595,56 +593,16 @@ function vibecastScreen(service) {
       placeRow(r, i < at ? L.first - (r.above ? L.tabs ? 0 : 42 : 60) : L.first + (tab ? 0 : (i - at) * heightOf(r)), i, after && tab ? x : 0);
       set(r.title, 'transform', i === at && L.tabs && x ? `translateX(${x}px)` : '');
       if (!L.tabs || i < at && !r.above) return;
-      if (after && i > at + 3) { set(r.box, 'opacity', '0'); if (r.named) hidden++; return; }
+      if (after && i > at + 3) { set(r.box, 'opacity', '0'); return; }
       const wide = r.title.offsetWidth, fits = !after || x + wide < (L.list ? 860 : 1300), known = r.state === 'ready' || r.named;
-      if (after) { set(r.box, 'opacity', fits && known ? '1' : '0'); if (fits && known) last = r; else if (r.named) hidden++; }
+      if (after) set(r.box, 'opacity', fits && known ? '1' : '0');
       x += fits ? wide + 44 : 1e4;
     });
-    if (last && hidden) last.title.dataset.far = `+${hidden} more`;
     themes.at(item(), guide?.left);
   }
   const nextSeason = r => r.season && r.index === r.items.length - 1 && !!(rows[at + 1]?.season && (rows[at + 1].named || rows[at + 1].state === 'ready'));
   /** The first episode of the season after this one. */
   function toNextSeason() { const r = rows[++at]; r.index = r.want = 0; }
-  /** The arrows beside the episodes. They say how many come before and after the chosen one, as soon as some of them are out of sight. */
-  function paintWays(L) {
-    const r = row(), n = r?.season && r.state === 'ready' ? r.items.length : 0, i = r?.index || 0;
-    const show = (e, on, way, words, x, y) => {
-      e.classList.toggle('in', !!on);
-      if (!on) return;
-      e.classList.toggle('flat', !!L?.list);
-      e.classList.toggle('wide', words.length > 10);
-      if (e.dataset.way !== way) { e.dataset.way = way; e.querySelector('path').setAttribute('d', chevron[way]); }
-      if (e.lastChild.textContent !== words) e.lastChild.textContent = words;
-      const w = (L?.list ? 150 : 96) + (words.length > 10 ? L?.list ? 26 : 32 : 0);
-      set(e, 'transform', `translate(${Math.round(x < 0 ? innerWidth - 2 * vibecastBeside() + x - w : x)}px, ${Math.round(y)}px)`);
-    };
-    const end = n > 0 && nextSeason(r), rest = end ? 'Next season' : `${n - 1 - i} more`, earlier = `${i} earlier`;
-    if (!n) { show(before); show(after); return; }
-    if (L?.list) {
-      const room = innerHeight - S.first - head, shown = r.from + Math.floor((room - S.more) / S.line), y = S.first + head;
-      show(before, r.from > 0, 'up', earlier, left + 844 - 166, y + 6);
-      show(after, end || shown < n, 'down', rest, left + 844 - (end ? 192 : 166), innerHeight - 60);
-    } else if (L?.panels) {
-      const y = r.y + head + 198;
-      show(before, r.main > 3, 'left', earlier, left - 14, y);
-      show(after, end || n - 1 - r.main > (r.main ? 2 : 4), 'right', rest, -22, y);
-    } else {
-      const { big, small, step } = S, y = r.y + head + high(small) / 2 - 44, x = left + r.offset, room = innerWidth - 2 * vibecastBeside();
-      show(before, r.offset < -10, 'left', earlier, left + 2, y);
-      show(after, end || x + (n - 1) * step + big > room, 'right', rest, end ? Math.min(x + i * step + big + 30, room - 150) : -22, y);
-    }
-  }
-  /** An arrow was clicked. */
-  function goAlong(by) {
-    const r = row();
-    if (!r?.items.length) return;
-    zone = 'rows';
-    arrived = false;
-    if (guide) guide.left = true;
-    if (by > 0 && nextSeason(r)) toNextSeason(); else r.index = clamp(r.index + by * 3, 0, r.items.length - 1);
-    paint();
-  }
   /** Where the picture of the chosen card is, in the rows. */
   function cardAt(r) {
     const { big, step } = sizeOf(r), c = r.spot || { x: r.offset + r.index * step, y: 0, w: big, h: highOf(r) };
@@ -686,6 +644,12 @@ function vibecastScreen(service) {
   }
   function hideCard(card, gone) { set(card, 'opacity', gone ? '0' : '1'); set(card, 'pointerEvents', gone ? 'none' : ''); }
 
+  /** How much is left free for the episode before the chosen one. The last one at the right must show enough to look cut off too, and not only its edge. */
+  function peekOf(big, step) {
+    const seen = (innerWidth - 2 * vibecastBeside() - left - peek - big - gap) % step, short = 70 - seen;
+    return short <= 0 ? peek : short <= 40 ? peek - short : peek + seen + gap + 50;
+  }
+
   function placeRow(r, y, i, x0 = 0) {
     const on = i === at && zone === 'rows', { big, step, extra } = sizeOf(r);
     r.y = y;
@@ -706,7 +670,7 @@ function vibecastScreen(service) {
     if (i === at || !r.placed) {
       // Buttons keep the choice at the left. The picture under a mouse must not slide away from it.
       // Part of the episode before stays in sight.
-      const x = r.offset + r.index * step, room = innerWidth - 2 * vibecastBeside() - left - 24, from = r.season && r.index > 0 ? peek : 0;
+      const x = r.offset + r.index * step, room = innerWidth - 2 * vibecastBeside() - left - 24, from = r.season && r.index > 0 ? peekOf(big, step) : 0;
       if (!mouse || !r.placed) r.offset = from - r.index * step;
       else if (x + big > room) r.offset += room - x - big;
       else if (x < from / 2) r.offset += from - x;
@@ -721,7 +685,7 @@ function vibecastScreen(service) {
       card.classList.toggle('on', on && n === r.index);
       const x = n * step + r.offset, cut = x < -10;
       hideCard(card, cut && !(seasoned && x > -step)); // The side menu is there.
-      if (cut) set(card, 'pointerEvents', 'none');
+      if (cut) set(card, 'pointerEvents', seasoned && i === at && x > -step ? 'auto' : 'none');
       card.classList.toggle('gone', cut);
       if (near && r.items[n].image && Math.abs(n - r.index) < 9) for (const m of imgs) if (!m.src) m.src = r.items[n].image;
     });

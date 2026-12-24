@@ -33,6 +33,6 @@ public static class AppScripts
             "crunchyroll" => ["common.js", "looks.js", "tv.js", "shelves.js", "captions.js", "crunchyroll.js"],
             _ => ["common.js", "looks.js", "tv.js", "shelves.js", id + ".js"],
         };
-        return $"(() => {{\n{Tells}\n{string.Join("\n", parts.Select(read))}\n}})();";
+        return $"(() => {{\n{Tells}\n{RatingIcon.Script}\n{string.Join("\n", parts.Select(read))}\n}})();";
     }
 }

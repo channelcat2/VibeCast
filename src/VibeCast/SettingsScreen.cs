@@ -509,13 +509,13 @@ internal sealed class OptionsPage : Screen
 
             new(apps, MenuIcons.Home, "Edit home page", () => "Move, show or hide apps and rows.") { Do = shell.ArrangeHome },
             new(apps, HomeTheme.Icon, "Theme", () => "Choose the background of the home page.") { Value = () => HomeTheme.Of(s.Theme).Name, Do = shell.ChooseTheme },
-            Pick(apps, HomeTheme.Icon, "Series, film and game pages", "The theme of series and film pages in Crunchyroll and Netflix, and of the pages of games in Twitch. Colors and artwork come from each title. "
+            Pick(apps, HomeTheme.Icon, "Series, film and game pages", "The theme of series and film pages in Crunchyroll and Netflix, and of the pages of games in Twitch. The page of a title from Search or Discover follows it too. Colors and artwork come from each title. "
                 + string.Join(" ", TitleTheme.All.Select(t => $"{t.Name}: {t.Help}")), TitleTheme.All.Select(t => (t.Id, t.Name)).ToList(), () => TitleTheme.Of(s.TitleTheme).Id, v => s.TitleTheme = v) with { Of = ["crunchyroll", "netflix", "twitch"] },
-            new(apps, SettingsScreen.RatingsIcon, "Ratings", () => "Shows ratings on films and series in Discover and Netflix. "
-                + (shell.PlexAccountName is null ? "Sign in to Plex to see them. Plex provides the ratings." : "Plex provides the ratings, so titles it can't identify have none."))
-                { On = () => s.Ratings, Do = Saved(() => s.Ratings = !s.Ratings), Of = [DiscoverScreen.AppId, "netflix"] },
-            Pick(apps, SettingsScreen.RatingsIcon, "Rating source", "Where ratings in Discover and Netflix come from. With a single source, titles it hasn't rated show no rating.",
-                RatingSource.Choices.Select(c => (c.Id, c.Name)).ToList(), () => RatingSource.Of(s.RatingSource), v => s.RatingSource = v) with { Of = [DiscoverScreen.AppId, "netflix"] },
+            new(apps, SettingsScreen.RatingsIcon, "Ratings", () => "Shows ratings on films and series in all of VibeCast: Plex, Netflix, Discover, the home page and Cable TV. "
+                + (shell.PlexAccountName is null ? "Sign in to Plex to see them in Netflix and Discover. Plex provides the ratings." : "Plex provides the ratings, so titles it can't identify have none."))
+                { On = () => s.Ratings, Do = Saved(() => s.Ratings = !s.Ratings), Of = [Plex, DiscoverScreen.AppId, CableScreen.AppId, "netflix"] },
+            Pick(apps, SettingsScreen.RatingsIcon, "Rating source", "Where ratings in all of VibeCast come from. With a single source, titles it hasn't rated show no rating.",
+                RatingSource.Choices.Select(c => (c.Id, c.Name)).ToList(), () => RatingSource.Of(s.RatingSource), v => s.RatingSource = v) with { Of = [Plex, DiscoverScreen.AppId, CableScreen.AppId, "netflix"] },
             new(apps, PlaceScreen.Icon, "Location", () => "Used by the Mountain lake and Airplanes themes for live weather and flights. Found automatically, or choose a city. Only the area, to about 10 km, is sent to Open-Meteo and adsb.lol.")
                 { Value = () => PlaceScreen.Says(s), Do = () => shell.Open(new PlaceScreen(shell)) },
             new(apps, MenuIcons.Person, "Accounts", () => "Manage sign-ins for all services.") { Page = "Accounts" },

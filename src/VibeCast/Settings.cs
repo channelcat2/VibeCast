@@ -128,7 +128,7 @@ public sealed class Settings
     [Personal] public string Theme { get; set; } = "classic";
     /// <summary>How the page of a series or film looks in Crunchyroll and Netflix, by the id of its <see cref="Core.TitleTheme"/>.</summary>
     [Personal] public string TitleTheme { get; set; } = Core.TitleTheme.Default;
-    /// <summary>Discover, the page of a title and Netflix show how films and series are rated. See <see cref="Core.TitleRatings"/>.</summary>
+    /// <summary>VibeCast shows how films and series are rated, on its own pages and in Netflix. See <see cref="Core.TitleRatings"/>.</summary>
     [Personal] public bool Ratings { get; set; } = true;
     /// <summary>Whose ratings those are, by the id of a <see cref="Core.RatingSource"/>.</summary>
     [Personal] public string RatingSource { get; set; } = Core.RatingSource.All;

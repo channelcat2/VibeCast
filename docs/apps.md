@@ -21,9 +21,9 @@ If more people use your VibeCast, each can share these sign-ins or have their ow
 
 A video you finished is darker and has a check mark. One you started has a bar and says how much time is left. On Crunchyroll and Netflix, a series opens at the episode to go on with, marked **Continue** or **Up next**, and each season says how many episodes you've watched.
 
-Arrows at both ends of the episodes say how many come before and after, such as *7 earlier* and *12 more*. The season before and the one after are named too. Right on the last episode goes on to the next season. With a mouse, click an arrow or the name of a season.
+The episodes before and after are partly in sight at the edges, and the season before and the one after are named. Right on the last episode goes on to the next season. With a mouse, click the episode at the edge or the name of a season.
 
-Disney+, Max, Hulu, Prime Video and Apple TV show a series on their own page. There, arrows appear wherever a list or the page goes on.
+Disney+, Max, Hulu, Prime Video and Apple TV show a series on their own page. There, a small arrow at the top or bottom shows that the page goes on, and Left and Right follow a list past the edge.
 
 This comes from your account in each service, so it includes what you watched on other devices. YouTube also remembers what you watched in VibeCast without an account. Disney+, Hulu, HBO Max, Prime Video and Apple TV show it where their own home page does. Twitch has it for past broadcasts.
 
@@ -64,7 +64,7 @@ Each [profile](profiles.md) has its own choice. The effects stop while a video p
 
 Netflix asks who is watching, then shows that profile's rows, My List, series, films and search. A title says whether it has Dolby Vision or Atmos. While it plays, **Details** shows the resolution and format Netflix really uses.
 
-Films and series show their ratings from IMDb and Rotten Tomatoes. They come from Plex, so you need to be signed in to Plex. A title without a rating has none there, or VibeCast can't be sure which title it is. In **Settings > Apps**, **Ratings** turns them off and **Rating source** chooses where they come from. Both are for [Discover](discover.md) too.
+Films and series show their ratings with an icon for each source. A star is IMDb, a tomato the critics of Rotten Tomatoes, a popcorn tub its audience and a clapperboard TMDB. When fewer than 60% liked a title, the tomato is a green splat and the tub has tipped over. They come from Plex, so you need to be signed in to Plex. A title without a rating has none there, or VibeCast can't be sure which title it is. In **Settings > Apps**, **Ratings** turns them off and **Rating source** chooses where they come from. Both apply to all of VibeCast.
 
 Up or Down while it plays opens the timeline or the buttons. A mouse opens the same bar. **Go to series**, or **Go to film**, leaves the video for its page. A series opens at the episode you were watching, with the other episodes and seasons around it. Back goes to where you started it.
 

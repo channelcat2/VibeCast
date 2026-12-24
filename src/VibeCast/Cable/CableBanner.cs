@@ -102,7 +102,7 @@ internal sealed class CableBanner
         _heading.Text = w.Heading ?? "";
         _heading.Visibility = w.Heading is null ? Visibility.Collapsed : Visibility.Visible;
         _title.Text = w.Item?.DisplayTitle ?? "";
-        _sub.Text = w.Item is { } i ? i.Type == "episode" ? i.DisplaySubtitle : Showcase.Meta(i) : "";
+        if (w.Item is { Type: not "episode" } i) Showcase.Say(_sub, i, 900); else _sub.Text = w.Item?.DisplaySubtitle ?? "";
         _times.Text = w.On is { } on ? $"{Clock(on.Start)} – {Clock(on.End)}{(on.Start <= now && now < on.End ? $"   ·   {Cable.Left(on.End - now)}" : "")}" : "";
         _track.Visibility = w.On is null ? Visibility.Collapsed : Visibility.Visible;
         var part = w.On is { } o ? Math.Clamp((now - o.Start) / (o.End - o.Start), 0, 1) : 0;

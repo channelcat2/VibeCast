@@ -6,6 +6,18 @@ The app shows this list when a new version is ready, after an update, and under 
 - Home and the menu stay smooth with the Airplanes theme and the other moving themes, which now wait for the page
 - Home shows the theme again at once when you come back to it, however long you were away
 
+## 0.1.187
+- Ratings have the same icons on Plex's pages, the home page, in menus and in Cable TV
+- Ratings and Rating source, under Settings > Apps, now apply to all of VibeCast
+- Fixed: an older Pioneer receiver could miss the first message after VibeCast connected to it
+
+## 0.1.186
+- Pages of films and series from Search and Discover have a new look, with the colors of their artwork and movement to fit the genre
+- Where to watch is a row with the logos of the services, and shows what is included, free, for rent or for sale
+- Buttons on that page have icons, and everything on it glides: the highlight, the rows and scrolling
+- Ratings in Netflix and Discover are easier to read: a star, a tomato, popcorn and a clapperboard stand for who rated
+- Series: the "earlier" and "more" arrows are gone. The episodes at the edges show that there are more
+
 ## 0.1.185
 - Discover: search for any title in More like this, by typing or with your voice, and start from there
 - Discover: go through the years by decade or by era too, such as New Hollywood or the Streaming era
