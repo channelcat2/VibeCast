@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Your character no longer flickers beside your profile in the server settings, or in the party panel
 
 ## 0.1.201
 - Without a receiver, the volume buttons now change only VibeCast, so Discord and other apps stay as loud as they are
