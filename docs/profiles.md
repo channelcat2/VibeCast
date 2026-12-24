@@ -40,7 +40,7 @@ The screen, sound, remotes, controllers and plugins are the same for everyone, b
 
 With a shared sign-in, Netflix, Crunchyroll and YouTube ask once who somebody is there. A profile with the same name is chosen without asking. After that, VibeCast changes to it by itself. A profile with a PIN still asks for it.
 
-Disney+, Hulu and HBO Max show their own page for it when somebody else used them last. Twitch, Prime Video and Apple TV have one profile for everyone who shares the sign-in in VibeCast.
+Disney+, Hulu and HBO Max show their own page for it when somebody else used them last. Twitch, Prime Video, Apple TV and Instagram have one profile for everyone who shares the sign-in in VibeCast.
 
 ## Change or delete a profile
 

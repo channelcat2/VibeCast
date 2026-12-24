@@ -28,6 +28,8 @@
     + 'button[aria-label="Full screen" i], button[aria-label="Fullscreen" i], button[aria-label="Enter full screen" i], button[aria-label="Enter fullscreen" i], .fullscreen-icon, [data-testid="player-ux-fullscreen-button"], [class*="atvwebplayersdk-fullscreen-button"]';
   const skipButton = '.ytp-skip-ad-button, .ytp-ad-skip-button-modern, [data-uia^="player-skip"], [data-uia^="next-episode-seamless"], [data-testid="skipButton"], [data-testid="skipIntroIcon"], '
     + '.skip__button, [data-testid="player-ux-skip-button"], [class*="atvwebplayersdk-skipelement-button"], .SkipButton, [aria-label^="Skip intro" i], [aria-label^="Skip recap" i], [aria-label^="Skip credits" i], button:not([aria-hidden="true"]):has([data-testid^="skip-"])';
+  /** Its reels are made as large as the window by instagram.js, so they never need full screen. */
+  const reelPage = () => /(^|\.)instagram\.com$/.test(location.hostname) && /^\/reels\/([\w-]{8,}\/?)?$/.test(location.pathname);
   const watchPage = () =>
     /youtube\.com$/.test(location.hostname) ? location.pathname === '/watch' || location.pathname.startsWith('/live/')
     : /twitch\.tv$/.test(location.hostname) ? /^\/\w+\/clip\/[\w-]+\/?$/.test(location.pathname) || !!document.querySelector(fullscreenButton) && /^\/(videos\/\d+|[^/]+)\/?$/.test(location.pathname) && !/^\/(directory|search|settings)/.test(location.pathname)
@@ -364,7 +366,7 @@
   let ways, arrows, over, inScope; // The arrows, what the pointer is over, and the window of the site they lie on.
   function drawWays() {
     const e = remote ? deepActive() : over?.isConnected ? over : deepActive();
-    const show = document.body && !watchPage() && !signInPage() && !full() && !covered() && !window.__vibecastTv?.open && !window.__vibecastTv?.covering && !window.__vibecastTv?.small;
+    const show = document.body && !watchPage() && !(reelPage() && player()) && !signInPage() && !full() && !covered() && !window.__vibecastTv?.open && !window.__vibecastTv?.covering && !window.__vibecastTv?.small;
     if (!show) { if (ways?.matches(':popover-open')) { ways.hidePopover(); ways.style.display = 'none'; } return; }
     if (!ways?.isConnected) {
       ways = document.createElement('div');
@@ -511,6 +513,7 @@
   // ---- Signing in ----
 
   const signInPage = () => top && (/^(sso\.crunchyroll|accounts\.google|auth\.(hbo)?max|auth\.hulu)\.com$/.test(location.hostname)
+    || (/(^|\.)instagram\.com$/.test(location.hostname) && /^\/accounts\/(login|onetap|two_factor|password)|^\/challenge\//.test(location.pathname))
     || (/(^|\.)(netflix\.com|twitch\.tv)$/.test(location.hostname) && /\/login\b/i.test(location.pathname))
     || (/(^|\.)(disneyplus\.com|hulu\.com|(hbo)?max\.com)$/.test(location.hostname) && /\/(identity|login|sign-?in|enter-password|enter-email|welcome)\b/i.test(location.pathname))
     || (/(^|\.)amazon\.[a-z.]+$/.test(location.hostname) && /\/ap\/(signin|mfa|cvf)/.test(location.pathname)));
@@ -666,7 +669,7 @@
     lay() { if (!full()) fill(); },
     /** For the small picture of a party, where the rest of the page is never drawn (see AppScripts.OnlyFilm): brings the film into sight. True while it is there to be seen. */
     only() {
-      const v = watchPage() || (/netflix\.com$/.test(location.hostname) && /^\/watch\//.test(location.pathname)) ? mainVideo() : null;
+      const v = watchPage() || reelPage() || (/netflix\.com$/.test(location.hostname) && /^\/watch\//.test(location.pathname)) ? mainVideo() : null;
       if (v !== lone) { lone?.style.removeProperty('visibility'); lone = v; }
       if (!v) return false;
       v.style.setProperty('visibility', 'visible', 'important');

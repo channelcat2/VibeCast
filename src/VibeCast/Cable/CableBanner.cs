@@ -16,6 +16,7 @@ internal sealed class CableBanner
 
     private readonly MainWindow _window;
     private readonly OverlayWindow _box, _typed;
+    private readonly OneRating _rating = new(24, 38);
     private readonly TextBlock _number = Ui.Label("", 76, bold: true), _name = Ui.Label("", 25, Showcase.Soft, maxWidth: 270), _heading = Ui.Label("", 18, Ui.Accent, true), _title = Line(38, true), _sub = Line(22, false),
         _times = Ui.Label("", 21, Showcase.Soft), _state = Ui.Label("", 21, Ui.Accent, true), _clock = Ui.Label("", 38, bold: true), _next = Ui.Label("", 20, Showcase.Soft, maxWidth: 290), _digits = Ui.Label("", 84, bold: true);
     private readonly Border _fill = new() { Background = Ui.Accent, CornerRadius = new CornerRadius(3) };
@@ -39,7 +40,7 @@ internal sealed class CableBanner
         System.Windows.Documents.Typography.SetNumeralAlignment(_clock, FontNumeralAlignment.Tabular);
         _track = new Border { Background = Showcase.Glassy, CornerRadius = new CornerRadius(3), Height = 6, Margin = new Thickness(0, 0, 40, 0), Child = new Grid { ColumnDefinitions = { _done, _rest }, Children = { _fill } } };
         var left = Ui.Stack(_number.Margin(0, -14, 0, 0), _name);
-        var middle = Ui.Stack(_heading, _title, _sub.Margin(0, 2, 0, 16), _track, new StackPanel { Orientation = Orientation.Horizontal, Children = { _times, _state.Margin(22, 0, 0, 0) } }.Margin(0, 10, 0, 0));
+        var middle = Ui.Stack(_heading, RatingMarks.Beside(_title, _rating), _sub.Margin(0, 2, 0, 16), _track, new StackPanel { Orientation = Orientation.Horizontal, Children = { _times, _state.Margin(22, 0, 0, 0) } }.Margin(0, 10, 0, 0));
         middle.VerticalAlignment = left.VerticalAlignment = VerticalAlignment.Center;
         _clock.HorizontalAlignment = _next.HorizontalAlignment = HorizontalAlignment.Right;
         _next.TextAlignment = TextAlignment.Right;
@@ -102,7 +103,8 @@ internal sealed class CableBanner
         _heading.Text = w.Heading ?? "";
         _heading.Visibility = w.Heading is null ? Visibility.Collapsed : Visibility.Visible;
         _title.Text = w.Item?.DisplayTitle ?? "";
-        if (w.Item is { Type: not "episode" } i) Showcase.Say(_sub, i, 900); else _sub.Text = w.Item?.DisplaySubtitle ?? "";
+        if (w.Item is { Type: not "episode" } i) _sub.Text = Showcase.Meta(i); else _sub.Text = w.Item?.DisplaySubtitle ?? "";
+        _rating.Of(w.Item);
         _times.Text = w.On is { } on ? $"{Clock(on.Start)} – {Clock(on.End)}{(on.Start <= now && now < on.End ? $"   ·   {Cable.Left(on.End - now)}" : "")}" : "";
         _track.Visibility = w.On is null ? Visibility.Collapsed : Visibility.Visible;
         var part = w.On is { } o ? Math.Clamp((now - o.Start) / (o.End - o.Start), 0, 1) : 0;

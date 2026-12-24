@@ -145,10 +145,10 @@ public sealed class Settings
     [Personal] public string TitleTheme { get; set; } = Core.TitleTheme.Default;
     /// <summary>VibeCast shows how films and series are rated, on its own pages and in Netflix. See <see cref="Core.TitleRatings"/>.</summary>
     [Personal] public bool Ratings { get; set; } = true;
-    /// <summary>Whose ratings those are, by the id of a <see cref="Core.RatingSource"/>.</summary>
-    [Personal] public string RatingSource { get; set; } = Core.RatingSource.All;
-    /// <summary>Those of the scores of a title that somebody wants to see, none when ratings are off. Whatever shows ratings asks here.</summary>
-    public IReadOnlyList<Core.Score> Shown(IEnumerable<Core.Score> scores) => Ratings ? Core.RatingSource.Shown(scores, RatingSource) : [];
+    /// <summary>Whose rating stands beside the name of a title, by the id of a <see cref="Core.RatingSource"/>.</summary>
+    [Personal] public string RatingSource { get; set; } = Core.RatingSource.Default;
+    /// <summary>The scores of a title for a page of its own, none when ratings are off. Everywhere else a title has only one, see <see cref="RatingMarks.One(Core.PlexItem)"/>.</summary>
+    public IReadOnlyList<Core.Score> Shown(IEnumerable<Core.Score> scores) => Ratings ? [.. scores] : [];
     /// <summary>Where the themes look at the weather and the flights, when somebody chose a city. Otherwise see <see cref="Whereabouts"/>.</summary>
     [Personal] public Core.RoughPlace? Place { get; set; }
     /// <summary>The themes know no place at all, and show weather and flights that are made up.</summary>

@@ -18,6 +18,7 @@ internal sealed class CableScreen : Screen
 
     private readonly MainWindow _window;
     private readonly CableGrid _grid = new() { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(Side, GridTop, Side, 0) };
+    private readonly OneRating _rating = new(29, 48);
     private readonly TextBlock _channel = Ui.Label("", 24, Ui.Accent, true), _title = Ui.Label("", 48, bold: true, maxWidth: 1080), _meta = Ui.Label("", 22, Showcase.Soft, maxWidth: 1080), _times = Ui.Label("", 22, bold: true), _summary = Ui.Label("", 22, maxWidth: 1060),
         _clock = Ui.Label("", 22, Showcase.Soft), _digits = Ui.Label("", 44, bold: true), _hint = Ui.Label("", 19, Ui.Dim);
     private readonly ImageBrush _print = new() { Stretch = Stretch.UniformToFill };
@@ -38,7 +39,7 @@ internal sealed class CableScreen : Screen
         _title.MaxHeight = 118;
         _summary.MaxHeight = 122;
         _art.Fill = _print;
-        var words = Ui.Stack(_channel, _title.Margin(0, 6, 0, 6), _meta, _times.Margin(0, 10, 0, 0), _summary.Margin(0, 12, 0, 0)).Margin(Side, ArtTop - 6, 0, 0);
+        var words = Ui.Stack(_channel, RatingMarks.Beside(_title, _rating).Margin(0, 6, 0, 6), _meta, _times.Margin(0, 10, 0, 0), _summary.Margin(0, 12, 0, 0)).Margin(Side, ArtTop - 6, 0, 0);
         (words.HorizontalAlignment, words.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
         _typed = new Border { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(14), Padding = new Thickness(26, 4, 26, 10), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = _digits, Visibility = Visibility.Collapsed };
         (_clock.VerticalAlignment, _hint.VerticalAlignment, _hint.HorizontalAlignment) = (VerticalAlignment.Top, VerticalAlignment.Bottom, HorizontalAlignment.Center);
@@ -121,10 +122,11 @@ internal sealed class CableScreen : Screen
         _window.Preview.Stop();
         if (_grid.Channel is not { } channel) return;
         _channel.Text = $"{channel.Number}   {channel.Name}";
-        if (_grid.Now is not { } on) { (_title.Text, _meta.Text, _times.Text, _summary.Text) = ("", "", "", ""); return; }
+        if (_grid.Now is not { } on) { _rating.Of(null); (_title.Text, _meta.Text, _times.Text, _summary.Text) = ("", "", "", ""); return; }
         var item = on.Item;
         _title.Text = item.DisplayTitle;
-        if (item.Type == "episode") _meta.Text = item.DisplaySubtitle; else Showcase.Say(_meta, item);
+        if (item.Type == "episode") _meta.Text = item.DisplaySubtitle; else _meta.Text = Showcase.Meta(item);
+        _rating.Of(item);
         SayTimes(on);
         if (_shownItem != item.RatingKey) _summary.Text = item.Summary ?? "";
         ShowArt(item.Art ?? item.Thumb);
@@ -135,7 +137,7 @@ internal sealed class CableScreen : Screen
         catch (Exception e) when (Errors.IsNetwork(e)) { return; }
         if (turn != _turn || _closed || full is null) return;
         (_shownItem, _summary.Text) = (item.RatingKey, full.Summary ?? "");
-        if (item.Type != "episode") Showcase.Say(_meta, full);
+        if (item.Type != "episode") _meta.Text = Showcase.Meta(full);
         if (on.IsOn(DateTime.UtcNow)) _window.Preview.Start(full, Math.Max(1, on.At(DateTime.UtcNow.AddSeconds(1.5))), Place, null);
     }
 

@@ -42,7 +42,7 @@ public sealed class Showcase : Canvas
     private readonly double _level;
     private readonly System.Windows.Shapes.Rectangle? _picture; // The title's picture over the words, where they stand beside a grid. Previews play in it.
     private readonly ImageBrush? _print;
-    private int _turn, _front;
+    private int _turn, _front, _finding;
     private string? _shown, _artShown;
     private (bool, string) _rated; // How ratings were to be shown when the words were written.
 
@@ -147,18 +147,15 @@ public sealed class Showcase : Canvas
         return new System.Windows.Shapes.Rectangle { Fill = b, Margin = new Thickness(-1) };
     }
 
-    /// <summary>The same in a narrow column: what kind of thing it is, and what it is about. How good it is comes below.</summary>
-    private static string Lines(PlexItem i) => string.Join("\n", new[]
-    {
-        string.Join("   ·   ", new[] { i.Year?.ToString() ?? "", i.LeafCount is > 0 ? $"{i.LeafCount} episodes" : i.Duration > 0 ? Ui.Duration(i.Duration) : "", i.ContentRating ?? "" }.Where(t => t.Length > 0)),
-        string.Join(", ", i.Genres.Take(3)),
-    }.Where(t => t.Length > 0));
+    /// <summary>The first line of a narrow column: what kind of thing it is. What it is about comes below.</summary>
+    private static string Short(PlexItem i) =>
+        string.Join("   ·   ", new[] { i.Year?.ToString() ?? "", i.LeafCount is > 0 ? $"{i.LeafCount} episodes" : i.Duration > 0 ? Ui.Duration(i.Duration) : "", i.ContentRating ?? "" }.Where(t => t.Length > 0));
 
-    /// <summary>Writes the line below the name of a title: what it is, and how it is rated.</summary>
-    public static void Say(TextBlock line, PlexItem i, double most = double.PositiveInfinity) => RatingMarks.Say(line, Meta(i), i.Scores, most: most);
+    /// <summary>Writes the line below the name of a title on its own page: what it is, and how everybody rates it.</summary>
+    public static void Say(TextBlock line, PlexItem i, IShell shell) => RatingMarks.Say(line, Meta(i), shell.Settings.Shown(i.Scores));
 
     /// <param name="named">The series is named beside it already.</param>
-    private static string Meta(PlexItem i, bool named = false) => string.Join("   ·   ", new[]
+    internal static string Meta(PlexItem i, bool named = false) => string.Join("   ·   ", new[]
     {
         i.Type == "episode" && named ? $"Season {i.ParentIndex}, episode {i.Index}" : i.Type == "episode" ? i.GrandparentTitle is null ? "" : $"{i.GrandparentTitle}, season {i.ParentIndex} episode {i.Index}" : i.Type == "season" ? i.Title : i.Year?.ToString() ?? "",
         i.LeafCount is > 0 ? $"{i.LeafCount} episodes" : i.Duration > 0 ? Ui.Duration(i.Duration) : "", i.ContentRating ?? "", string.Join(", ", i.Genres.Take(3)),
@@ -215,11 +212,27 @@ public sealed class Showcase : Canvas
     private void Head(PlexItem item)
     {
         _rated = Rated;
+        _finding++;
         var logo = _letters ? item.Logo : null;
         _title.Visibility = !_letters && item.Type == "show" ? Visibility.Collapsed : Visibility.Visible; // The page has its name above.
         _title.Show(_shell, item.Type != "episode" ? item.DisplayTitle : logo is null ? item.Title : item.GrandparentTitle ?? item.Title, logo);
-        if (_print is not null) RatingMarks.Say(_meta, Lines(item), item.Scores, "\n");
-        else RatingMarks.Say(_meta, item.Type == "episode" && logo is not null ? $"{item.Title}   ·   {Meta(item, true)}" : Meta(item, !_letters), item.Scores, most: _words.MaxWidth);
+        // The name is lettering here, as wide as it is, so the rating stands in the line below it. An episode is named there too, and what rates its series would mislead.
+        var known = item.Type == "episode" ? default : RatingMarks.One(item);
+        Write(known.Score);
+        if (known.Later) Find();
+
+        void Write(Score? s)
+        {
+            Score[] one = s is null ? [] : [s];
+            if (_print is not null) RatingMarks.Say(_meta, Short(item), one, string.Join(", ", item.Genres.Take(3)));
+            else RatingMarks.Say(_meta, item.Type == "episode" && logo is not null ? $"{item.Title}   ·   {Meta(item, true)}" : Meta(item, !_letters), one, most: _words.MaxWidth);
+        }
+
+        async void Find()
+        {
+            var turn = ++_finding;
+            if (await RatingMarks.FindAsync(item) is { } found && turn == _finding && _shown == item.RatingKey) Write(found);
+        }
     }
 
     private (bool, string) Rated => (_shell.Settings.Ratings, _shell.Settings.RatingSource);

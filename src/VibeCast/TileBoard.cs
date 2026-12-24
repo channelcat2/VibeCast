@@ -83,9 +83,11 @@ public sealed class TileBoard : FrameworkElement
         AddVisualChild(_canvas);
         ClipToBounds = true;
         SizeChanged += (_, _) => { Clear(); Arrange(false); };
-        Unloaded += (_, _) => Clear();
-        Loaded += (_, _) => Arrange(false);
+        Unloaded += (_, _) => { RatingMarks.Changed -= Rerate; Clear(); };
+        Loaded += (_, _) => { RatingMarks.Changed -= Rerate; RatingMarks.Changed += Rerate; Arrange(false); };
     }
+
+    private void Rerate() { if (!IsEmpty) Renew(); }
 
     protected override int VisualChildrenCount => 1;
     protected override Visual GetVisualChild(int index) => _canvas;
@@ -713,6 +715,14 @@ public sealed class TileBoard : FrameworkElement
             var to = new Rect(on ? Wide : _size);
             Reshape(_window!, to, animate);
             Reshape(_frame!, Around(to), animate);
+            if (Item is { } item && _labels is not null)
+            {
+                // The words get the room that opens above them, and are seen as far as it is open.
+                _labels.Clip ??= new RectangleGeometry(new Rect(0, _size.Height, _size.Width, LabelHeight));
+                Reshape((RectangleGeometry)_labels.Clip, new Rect(0, _size.Height, to.Width, LabelHeight), animate);
+                _open = on;
+                DrawLabels(item);
+            }
             using (var dc = _ring!.RenderOpen())
                 if (on) dc.DrawGeometry(null, Ring, _frame);
             if (on) ShowWide();
@@ -837,7 +847,7 @@ public sealed class TileBoard : FrameworkElement
         /// <summary>The words beside the poster. They grow with the tile, being part of it.</summary>
         private void DrawStory(PlexItem item)
         {
-            var words = new DrawingVisual { Transform = _scale };
+            var words = _labels ??= new DrawingVisual { Transform = _scale };
             using (var dc = words.RenderOpen())
             {
                 var left = Picture.Width + 24;
@@ -850,8 +860,10 @@ public sealed class TileBoard : FrameworkElement
                     dc.DrawText(t, new Point(left, y));
                     y += t.Height + gap;
                 }
+                var whole = width;
+                width -= Rate(dc, item, new Point(left + width, y + 3), 21);
                 Line(item.DisplayTitle, 25, Bold, Ui.Text, 1, 3);
-                if (RatingMarks.Shown(item.Scores) is { Count: > 0 } rated) y += RatingMarks.Draw(dc, rated, new Point(left, y), 20, width, t => _board.Format(t, 20, Bold, Ui.Text, width)) + 3;
+                width = whole;
                 Line(string.Join("  ·  ", new[]
                 {
                     item.Year?.ToString() ?? "", item.Type == "show" && item.LeafCount > 0 ? $"{item.LeafCount} episodes" : item.Duration > 0 ? Ui.Duration(item.Duration) : "",
@@ -859,7 +871,31 @@ public sealed class TileBoard : FrameworkElement
                 }.Where(t => t.Length > 0)), 18, Regular, Ui.Dim, 1, 8);
                 Line(item.Summary ?? "", 19, Regular, Ui.Text, Math.Max(1, (int)((_size.Height - 10 - y) / 25.5)), 0);
             }
-            Visual.Children.Add(words);
+            if (!Visual.Children.Contains(words)) Visual.Children.Add(words);
+        }
+
+        private DrawingVisual? _labels;
+        private bool _looking, _looked, _open;
+
+        /// <summary>The rating at the end of the line with the name. Returns how much of the line it takes, also for one that is still being looked for: when it comes, nothing moves.</summary>
+        private double Rate(DrawingContext dc, PlexItem item, Point right, double size)
+        {
+            var (score, later) = RatingMarks.One(item);
+            if ((score ?? _found) is { } s) return RatingMarks.Draw(dc, s, right, size, t => _board.Format(t, size, Bold, Ui.Text, 200)) + size * 0.6;
+            if (!later || _looked) return 0;
+            if (!_looking) Look(item);
+            return RatingMarks.Room(size) + size * 0.6;
+        }
+
+        private Score? _found;
+        private async void Look(PlexItem item)
+        {
+            _looking = true;
+            try { _found = await RatingMarks.FindAsync(item, _cts.Token); }
+            catch (OperationCanceledException) { return; }
+            if (_cts.IsCancellationRequested || Item != item) return;
+            _looked = true;
+            DrawLabels(item);
         }
 
         private void DrawLabels(PlexItem item)
@@ -870,7 +906,7 @@ public sealed class TileBoard : FrameworkElement
             var sub = episodeRow
                 ? $"Episode {item.Index}{(item.Duration > 0 ? " · " + Ui.Duration(item.Duration) : "")}"
                 : item.DisplaySubtitle;
-            var labels = new DrawingVisual();
+            var labels = _labels ??= new DrawingVisual();
             using (var dc = labels.RenderOpen())
             {
                 if (_shape == TileShape.Person)
@@ -881,20 +917,22 @@ public sealed class TileBoard : FrameworkElement
                         t.TextAlignment = TextAlignment.Center;
                         dc.DrawText(t, new Point(4 - Gap / 2, _size.Height + y));
                     }
-                    Visual.Children.Add(labels);
+                    if (!Visual.Children.Contains(labels)) Visual.Children.Add(labels);
                     return;
                 }
-                var room = _size.Width;
+                var wide = _open ? Wide.Width : _size.Width;
+                var room = wide;
                 if (_board._stage && (item.Remaining > 0 || item.Type == "clip") && _shape is TileShape.Wide or TileShape.Landscape)
                 {
                     var left = _board.Format(item.Type == "clip" ? Ui.Time(item.Duration) : Ui.Duration(item.Remaining) + " left", 18, Regular, Showcase.Soft, 200);
                     dc.DrawText(left, new Point(_size.Width - 2 - left.Width, _size.Height + 16));
                     room -= left.Width + 20;
                 }
+                if (!episodeRow) room -= Rate(dc, item, new Point(room - 2, _size.Height + 15), 18.5);
                 dc.DrawText(_board.Format(episodeRow ? item.Title : item.DisplayTitle, 20, Bold, Ui.Text, room), new Point(2, _size.Height + 14));
-                dc.DrawText(_board.Format(sub, 18, Regular, Ui.Dim, _size.Width), new Point(2, _size.Height + 41));
+                dc.DrawText(_board.Format(sub, 18, Regular, Ui.Dim, wide), new Point(2, _size.Height + 41));
             }
-            Visual.Children.Add(labels);
+            if (!Visual.Children.Contains(labels)) Visual.Children.Add(labels);
         }
 
         public void SetFocus(bool on, bool animate)

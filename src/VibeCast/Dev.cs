@@ -816,7 +816,7 @@ internal static class Dev
                         w.SetSubtitles(new() { Size = look[0], Font = look[1], Colour = look[2], Edge = look[3], Back = look[4], Apps = look.Length < 6 });
                         break;
                     case "ways": Out((w.Page as ShowScreen)?.Ways ?? "ways: no series"); break; // The arrows of the page of a series.
-                    case "ratings": (w.Settings.Ratings, w.Settings.RatingSource) = (arg != "off", arg == "off" ? "all" : arg); w.SettingsChanged(); await Task.Delay(100); break; // ratings:imdb shows only those.
+                    case "ratings": (w.Settings.Ratings, w.Settings.RatingSource) = (arg != "off", arg == "off" ? "imdb" : arg); w.SettingsChanged(); await Task.Delay(100); break; // ratings:imdb shows only those.
                     case "titles": w.Settings.TitleTheme = arg; w.SettingsChanged(); await Task.Delay(100); break; // titles:manga is the theme of the pages of series and films.
                     case "trying": Out(w.Trying.Describe()); break;
                     case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;

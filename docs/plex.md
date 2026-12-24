@@ -11,7 +11,7 @@ The tabs at the top are Home and your libraries. Move along them and their pages
 
 The ☰ button beside them opens the menu, with the party, your Plex profile and the settings. The Menu button of a remote opens it from the tabs.
 
-The title in focus shows its artwork behind the page, with its ratings, quality and description. The ratings have the same icons as in [Discover](discover.md#ratings), and **Ratings** and **Rating source** in **Settings > Apps** apply here too. Rest on it and a little of it plays without sound. Plex is not told about that, so nothing counts as watched. **Settings > Playback > Previews** turns it off.
+The title in focus shows its artwork behind the page, with a rating, its quality and description. The ratings have the same icons as in [Discover](discover.md#ratings), and **Ratings** and **Rating source** in **Settings > Apps** apply here too. Rest on it and a little of it plays without sound. Plex is not told about that, so nothing counts as watched. **Settings > Playback > Previews** turns it off.
 
 - **Continue Watching** shows how much is left of each title. OK plays on from there.
 - The Menu button, or a right-click, offers more: start over, subtitles, audio, marking it watched, and removing it from Continue Watching.

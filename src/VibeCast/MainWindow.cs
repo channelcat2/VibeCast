@@ -149,9 +149,9 @@ public sealed partial class MainWindow : Window, IShell
 #if DEBUG
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
-        RatingMarks.Shown = s => Settings.Shown(s);
         TitleRatings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
         _web = new WebHost(_shelf) { Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
+        TellRatings();
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); }) { Changed = (on, ms) => InputLog.Note($"The screen went {(on ? "into" : "out of")} HDR in {ms} ms") };
         Atmos = new HdrSwitch(SpatialSound.Read, (o, on) => SpatialSound.Write(o, on, Settings), () => Settings.AtmosToRestore, o => { Settings.AtmosToRestore = o; Settings.Save(); }) { SettleMs = 200, Changed = (on, ms) => InputLog.Note($"Atmos went {(on ? "on" : "off")} in {ms} ms") };
@@ -1733,7 +1733,7 @@ public sealed partial class MainWindow : Window, IShell
     private async void Connect()
     {
         _connected = false;
-        _web.Ratings = RatingsOn; // Somebody has signed in or out.
+        TellRatings(); // Somebody has signed in or out.
         _connecting.Cancel();
         var ct = (_connecting = new CancellationTokenSource()).Token;
 #if DEBUG
@@ -1973,6 +1973,11 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>Ratings come out of Plex's catalog, which only answers those who are signed in.</summary>
     private string? RatingsOn => Settings.Ratings && Token is not null ? RatingSource.Of(Settings.RatingSource) : null;
     internal TitleRatings TitleRatings { get; }
+    private void TellRatings()
+    {
+        _web.Ratings = RatingsOn;
+        RatingMarks.Choose(Settings.Ratings ? RatingSource.Of(Settings.RatingSource) : null, ShowsRatings ? TitleRatings : null);
+    }
 #if DEBUG
     internal bool ShowsRatings => RatingsOn is not null || Settings.Ratings && MadeUp.On;
 #else
@@ -2294,7 +2299,7 @@ public sealed partial class MainWindow : Window, IShell
         SaveSoon();
     }
 
-    public void SettingsChanged() { _web.TitleTheme = Settings.TitleTheme; _web.Ratings = RatingsOn; OwnVolume.Refresh(); TellVolume(); HoldVolumeKeys(); _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
+    public void SettingsChanged() { _web.TitleTheme = Settings.TitleTheme; TellRatings(); OwnVolume.Refresh(); TellVolume(); HoldVolumeKeys(); _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
 
     public List<(string Id, string Name)> AudioDevices()
     {

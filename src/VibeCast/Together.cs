@@ -75,7 +75,7 @@ public sealed partial class Together
     public Party? Party => There ? _link.State?.Party : null;
     internal List<PartyCall> Calls => There ? _link.State?.Calls ?? [] : [];
     internal string Me => _link.State?.Me ?? "";
-    private bool Host => Party is { } p && p.Host == Me;
+    internal bool Host => Party is { } p && p.Host == Me;
     /// <summary>The party's film is on here, so nothing may pause it without meaning to.</summary>
     public bool With => Party?.Now is not null && _watch.With;
     /// <summary>The next one comes from the queue, not from the app.</summary>
@@ -1046,7 +1046,7 @@ public sealed partial class Together
         if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.Holds }, play.Time.Length, play.Over);
         if (_window.Playback.Ending || _window.Web.App is null) return default;
         (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);
-        _film = await _window.Web.FilmNow(false, MayShrink ? Corner.Spot : System.Windows.Rect.Empty, With && !Host);
+        _film = await _window.Web.FilmNow(false, MayShrink ? Corner.Spot : System.Windows.Rect.Empty, With && !Host, HasNext);
         if (_film is not { } f) return default;
         return new(f.App, f.Key, f.Player with { Ready = !f.Fixed, Busy = f.Player.Busy || _window.Voice.Holds }, f.Length, f.Ended);
     }
