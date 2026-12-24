@@ -144,7 +144,7 @@ public sealed partial class AniList(HttpClient http, string file, string address
         }
     }
 
-    internal static AnimeTitle? Title(JsonElement m)
+    public static AnimeTitle? Title(JsonElement m)
     {
         if (Number(m, "id") is not { } id || Get(m, "title") is not { } names || Flag(m, "isAdult")) return null;
         var (english, romaji) = (Text(names, "english"), Text(names, "romaji"));

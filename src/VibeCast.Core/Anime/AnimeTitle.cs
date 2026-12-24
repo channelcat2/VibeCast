@@ -54,7 +54,7 @@ public sealed partial class AnimeTitle
     /// <summary>It goes on from an earlier season.</summary>
     public bool Later => After.Length > 0 || Series != Name;
 
-    [GeneratedRegex(@"[\s:,\-–—]+(?:(?:the\s+)?(?:final|last|\d{1,2}(?:st|nd|rd|th)|second|third|fourth|fifth|sixth)\s+(?:season|cour)|season\s+\d{1,2}|s\d{1,2}|part\s+(?:\d{1,2}|[ivx]+)|cour\s+\d|(?:II|III|IV|V|VI)|[2-9])(?=$|[\s:,\-–—]).*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[\s:,\-–—]+(?:(?:the\s+)?(?:final|last|\d{1,2}(?:st|nd|rd|th)|second|third|fourth|fifth|sixth)\s+(?:season|cour)|season\s+\d{1,2}|s\d{1,2}|part\s+(?:\d{1,2}|[ivx]+)|cour\s+\d|(?:II|III|IV|V|VI)|(?<!\bNo[.:]?\s*)[2-9])(?=$|[\s:,\-–—]).*$", RegexOptions.IgnoreCase)]
     private static partial Regex Numbered();
 
     /// <summary>"Shangri-La Frontier Season 3" is of "Shangri-La Frontier".</summary>

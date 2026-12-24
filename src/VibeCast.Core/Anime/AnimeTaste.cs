@@ -5,7 +5,7 @@ namespace VibeCast.Core;
 /// <param name="App">Where: "plex" or the service.</param>
 /// <param name="When">Null when only the order is known.</param>
 /// <param name="Doubtful">Another film or series that is no anime has this name too, so without a year it can't be told which it was.</param>
-public sealed record Seen(string[] Names, int? Year, bool Series, string App, DateTime? When, bool Doubtful = false);
+public sealed record SeenTitle(string[] Names, int? Year, bool Series, string App, DateTime? When, bool Doubtful = false);
 
 /// <summary>A row of titles, and why each is in it.</summary>
 public sealed record AnimeRow(string Id, string Title, List<AnimeTitle> Titles, IReadOnlyDictionary<int, string>? Why = null);
@@ -18,8 +18,8 @@ public sealed class AnimeTaste
     /// <summary>So many of the latest count.</summary>
     private const int Counts = 60;
     private readonly AnimeLists _lists;
-    private readonly Dictionary<int, Seen> _seen = [];
-    private readonly Dictionary<string, Seen> _series = [];
+    private readonly Dictionary<int, SeenTitle> _seen = [];
+    private readonly Dictionary<string, SeenTitle> _series = [];
     private readonly List<AnimeTitle> _latest = [];
     private readonly Dictionary<string, double> _likes = [];
     private readonly Dictionary<int, (double Fits, int Because)> _fits = [];
@@ -29,7 +29,7 @@ public sealed class AnimeTaste
     public IReadOnlyList<AnimeTitle> Watched => _latest;
 
     /// <param name="seen">The latest first.</param>
-    public AnimeTaste(AnimeLists lists, IEnumerable<Seen> seen)
+    public AnimeTaste(AnimeLists lists, IEnumerable<SeenTitle> seen)
     {
         _lists = lists;
         var byName = new Dictionary<string, List<AnimeTitle>>(StringComparer.Ordinal);
@@ -73,14 +73,23 @@ public sealed class AnimeTaste
     }
 
     /// <summary>When and where this very title was watched, or its series.</summary>
-    public Seen? SeenOf(AnimeTitle t) => _seen.GetValueOrDefault(t.Id) ?? (t.Film ? null : _series.GetValueOrDefault(Key(t)));
-    public bool Knows(AnimeTitle t) => SeenOf(t) is not null || t.After.Any(_seen.ContainsKey);
+    public SeenTitle? SeenOf(AnimeTitle t) => _seen.GetValueOrDefault(t.Id) ?? (t.Film ? null : _series.GetValueOrDefault(Key(t)));
+    public bool Knows(AnimeTitle t) => SeenOf(t) is not null || t.Later && After(t).Any(_seen.ContainsKey);
 
     /// <summary>A season that goes on from something that was watched.</summary>
     public AnimeTitle? Continues(AnimeTitle t)
     {
         if (!t.Later || _seen.ContainsKey(t.Id)) return null;
-        return _latest.FirstOrDefault(l => l.Id != t.Id && (t.After.Contains(l.Id) || !l.Film && Key(l) == Key(t)));
+        return _latest.FirstOrDefault(l => l.Id != t.Id && !l.Film && (After(t).Contains(l.Id) || Key(l) == Key(t) || t.After.Length > 0 && Key(l) is { Length: >= 8 } name && Key(t).StartsWith(name, StringComparison.Ordinal)));
+    }
+
+    /// <summary>All that comes before it, as far as the lists know.</summary>
+    private HashSet<int> After(AnimeTitle t)
+    {
+        var (all, next) = (new HashSet<int>(), new Queue<int>(t.After));
+        while (next.TryDequeue(out var id) && all.Count < 30)
+            if (id != t.Id && all.Add(id) && _lists.Titles.TryGetValue(id, out var before)) foreach (var b in before.After) next.Enqueue(b);
+        return all;
     }
 
     /// <summary>From 0 to 1, how much its genres and subjects are those of what was watched.</summary>
@@ -139,7 +148,7 @@ public sealed class AnimeTaste
         Add("week", "New episodes this week", airing.Where(t => t.Next is { } n && n.At > time && n.At < time + 7 * 86400).OrderBy(t => t.Next!.Value.At));
         Add("trending", "Everyone's watching", _lists.Of(AnimeList.Trending).Where(t => t.Main && t.Status != "NOT_YET_RELEASED"));
         foreach (var w in _latest.Where(w => w.Likes.Length >= 4).Take(2))
-            Add($"fans{w.Id}", $"Fans of {w.Name} also like", w.Likes.Where(l => _lists.Titles.ContainsKey(l.Id)).Select(l => _lists.Titles[l.Id]).Where(t => !Knows(t)), 3,
+            Add($"fans{w.Id}", $"Fans of {w.Name} also like", w.Likes.Where(l => _lists.Titles.ContainsKey(l.Id)).Select(l => _lists.Titles[l.Id]).Where(t => !Knows(t) && !t.Later), 3,
                 t => w.Likes.First(l => l.Id == t.Id).Votes is var n ? $"{n:N0} fans of {w.Name} recommend it" : null);
         Add("season", $"New this {AniList.NameOf(AniList.SeasonOf(now.LocalDateTime).Season)}", _lists.Of(AnimeList.Season).Where(t => t.Main && !t.Later).OrderByDescending(t => Any ? Kinship(t) + t.Fans / 200_000.0 : t.Fans));
         Add("talk", "What fans say", _lists.Titles.Values.Where(t => t.Main && !t.Later && !Knows(t) && t.Best.Any()).OrderByDescending(t => t.Best.First().Agree * 0.5 + Kinship(t) + t.Score / 100.0));

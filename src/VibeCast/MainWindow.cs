@@ -74,7 +74,9 @@ public sealed partial class MainWindow : Window, IShell
     public PlexOnline Online { get; private set; } = null!;
     public WebShelf Shelf => _shelf;
     /// <summary>What was watched in the streaming apps. It never leaves this PC.</summary>
-    internal WatchHistory History => _history;
+    internal WatchHistory Seen => _history;
+    /// <summary>What is new and liked among anime, the same for everybody.</summary>
+    internal AniList Anime { get; } = new(new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(8), AutomaticDecompression = System.Net.DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(25), DefaultRequestHeaders = { { "User-Agent", "VibeCast/1.0" } } }, System.IO.Path.Combine(Settings.Folder, "anime.json"));
     public PlexServer Server { get; private set; } = null!;
     public ImageLoader Images { get; private set; } = null!;
     public Titles Titles { get; private set; } = null!;
@@ -695,6 +697,7 @@ public sealed partial class MainWindow : Window, IShell
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
         if (Flight is { } planes) foreach (var item in planes.Items()) yield return item;
         if (Page is DiscoverScreen discover) foreach (var item in discover.Items()) yield return item;
+        if (Page is AnimeScreen anime) foreach (var item in anime.Items()) yield return item;
         if (Page is StoreScreen store) foreach (var item in store.Items()) yield return item;
         if (Page is CableScreen cable) foreach (var item in cable.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
@@ -2045,7 +2048,7 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        var whole = _stack.Count > 0 && _stack.Peek() is DiscoverScreen or StoreScreen or FoundScreen; // Its picture goes on beside the page.
+        var whole = _stack.Count > 0 && _stack.Peek() is DiscoverScreen or StoreScreen or FoundScreen or AnimeScreen or AnimeTitleScreen; // Its picture goes on beside the page.
         if (colour == _surrounded && whole == _whole) return;
         _whole = whole;
         _behind.Fill = _surrounded = colour;

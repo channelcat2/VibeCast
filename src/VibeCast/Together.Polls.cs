@@ -183,6 +183,13 @@ public sealed partial class Together
         return null;
     }
 
+    /// <summary>Asks everyone, with answers from a page such as titles. They are cut to the length that fits.</summary>
+    internal void PollOn(string question, IEnumerable<string> options)
+    {
+        static string Cut(string s, int most) => s.Length > most ? s[..(most - 1)].TrimEnd() + "…" : s;
+        if (MayPoll && Poll.Clean(Cut(question, Poll.MostQuestion), options.Select(o => Cut(o, Poll.MostOption)).Distinct(StringComparer.OrdinalIgnoreCase)) is var (q, all)) NewPoll(q, all);
+    }
+
     private async void NewPoll(string question, IReadOnlyList<string> options, bool written = false)
     {
         Panel.Close(); // To see it over the video.
