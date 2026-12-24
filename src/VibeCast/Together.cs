@@ -729,7 +729,12 @@ public sealed partial class Together
         else Return();
     }
 
-    private void Return() { Panel.Close(); _failed = null; (_wanted, _noCorner) = (true, false); _watch.Return(); _ = Look(); }
+    /// <summary>What the party has on runs here, small, and in this app.</summary>
+    internal bool Runs(string app) => Corner.IsOpen && Corner.Item?.App == app && Corner.Item?.Id == Party?.Now?.Item.Id;
+    /// <summary>The party itself opens something now.</summary>
+    internal bool Opening => _opens;
+
+    internal void Return() { Panel.Close(); _failed = null; (_wanted, _noCorner) = (true, false); _watch.Return(); _ = Look(); }
 
     /// <summary>The page of a party's film in its app, at this place where the app knows how.</summary>
     internal static string? Address(PartyItem item, long at) => PartyPlaces.Address(item.App, item.Key) is not { } url ? null

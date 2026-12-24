@@ -1069,6 +1069,18 @@ public sealed partial class MainWindow : Window, IShell
     /// <param name="url">A page of that service to open, such as a film chosen in the search.</param>
     internal async void SwitchTo(WebApp? app, WebPlace? title = null, string? url = null)
     {
+        if (!Together.Opening)
+        {
+            (_web.Through, _intoPlex) = (null, false);
+            if (title is null && url is null && (app != _web.App || _plugin is not null || _atHome) && !_playback.Active && Together.Runs(app?.Id ?? PartyPlaces.Plex))
+            {
+                // The party's film runs in this app and is only small. The app opens with it, and Back leads to the app's own pages.
+                _escape.Close();
+                (_web.Through, _intoPlex) = (app?.Id, app is null);
+                Together.Return();
+                return;
+            }
+        }
         if (!Together.MayLeave()) return;
         _backToPage = false;
         _escape.Close();
@@ -1164,6 +1176,14 @@ public sealed partial class MainWindow : Window, IShell
         }
         _home.Hide();
         if (!_escape.IsOpen) _web.FocusPage();
+    }
+
+    private bool _intoPlex; // The film was reached by opening Plex, so its pages come after it and not the home page.
+    private void SettleInPlex()
+    {
+        if (!_intoPlex) return;
+        _intoPlex = false;
+        if (_stack.Count > 0) _atHome = false;
     }
 
     // The screen and the sound switch with a moment of black and silence, which a film that goes on in the corner is spared.
@@ -2183,6 +2203,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             _ui.Visibility = Visibility.Collapsed; // Nothing but video is drawn while a film plays.
             _home.Hide();
+            SettleInPlex();
         }
         await playing;
     }
@@ -2431,6 +2452,7 @@ public sealed partial class MainWindow : Window, IShell
             glide.Dispose();
             _ui.Visibility = Visibility.Collapsed; // Nothing but video is drawn while a film plays.
             _home.Hide();
+            SettleInPlex();
             if (_screenWaits && !_playback.IsHdr) _ = Hdr.Off();
             if (_soundWaits) _ = Atmos.Off();
             (_screenWaits, _soundWaits) = (false, false);

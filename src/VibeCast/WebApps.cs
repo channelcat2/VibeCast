@@ -75,6 +75,11 @@ public sealed class WebHost : Grid
     private bool _direct;
     /// <summary>Services that were left that way. Opened from their card, they start at their own first page.</summary>
     private readonly HashSet<string> _elsewhere = [];
+    /// <summary>The app that was opened itself while the party's film was running in it. Back from that film leads into the app then, and not to where the film was started.</summary>
+    internal string? Through { get; set; }
+
+    /// <summary>Stops what plays on a page that was left, and says whether that was a film. The app then opens again where the person was before it, not at an old film.</summary>
+    private const string Stop = "(() => { const film = window.__vibecastTv?.atFilm === true; window.__vibecast?.pause(); return film; })()";
 
     public WebHost(WebShelf shelf)
     {
@@ -502,7 +507,7 @@ public sealed class WebHost : Grid
         var direct = _direct;
         Detach();
         Shrunk?.Invoke();
-        if (direct) BackAtStart?.Invoke(); else Open(app);
+        if (direct && Through != app.Id) BackAtStart?.Invoke(); else Open(app);
     }
 
     /// <summary>Shows a service that was opened aside.</summary>
@@ -856,7 +861,15 @@ public sealed class WebHost : Grid
     {
         _pictures.Remove(id);
         var stuck = false;
-        try { if (view.CoreWebView2 is { } core) stuck = !await InTime(core.ExecuteScriptAsync("window.__vibecast?.pause()")); }
+        try
+        {
+            if (view.CoreWebView2 is { } core)
+            {
+                var said = core.ExecuteScriptAsync(Stop);
+                stuck = !await InTime(said);
+                if (!stuck && said.Result == "true" && App?.Id != id) _elsewhere.Add(id);
+            }
+        }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return; }
         var size = RenderSize;
         if (App is null && !stuck && await Capture(view) is { } packed && App is null && size == RenderSize) _pictures[id] = (packed, size);
@@ -993,11 +1006,12 @@ public sealed class WebHost : Grid
         try
         {
             if (view.CoreWebView2 is not { } core) { view.Visibility = Visibility.Collapsed; return; }
-            var paused = core.ExecuteScriptAsync("window.__vibecast?.pause()");
+            var paused = core.ExecuteScriptAsync(Stop);
             view.Visibility = Visibility.Collapsed;
             var stuck = !await InTime(paused);
             if (view.Visibility == Visibility.Visible) return; // Already back.
             if (stuck) { await EndStuck(view); return; } // It opens anew the next time.
+            if (paused.Result == "true" && _views.FirstOrDefault(v => v.Value == view).Key is { } id && App?.Id != id) _elsewhere.Add(id);
             core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
             await core.TrySuspendAsync();
         }
@@ -1126,6 +1140,7 @@ public sealed class WebHost : Grid
         if (_direct)
         {
             EndDirect();
+            if (App is { } app && Through == app.Id && Core is { } page) { _elsewhere.Remove(app.Id); page.Navigate(app.Home); return; }
             BackAtStart?.Invoke();
         }
         else if (Core is { CanGoBack: true } core) core.GoBack();

@@ -210,7 +210,7 @@ function vibecastScreen(service) {
   // The film of this page went on in the corner, with its browser. The one that comes after it begins where that was.
   try {
     const left = JSON.parse(localStorage.getItem(store + '-left'));
-    if (left && !sessionStorage.getItem(store) && Date.now() - left.when < 15000 && left.who === window.__vibecastWatcher?.id) saved = left.saved;
+    if (left && !sessionStorage.getItem(store) && Date.now() - left.when < 7200000 && left.who === window.__vibecastWatcher?.id) saved = left.saved;
     if (left) localStorage.removeItem(store + '-left');
   } catch { /* Starts at home. */ }
   let rows = [], at = 0, top = 0, zone = 'rows', screen = '', arg = null, railAt = 0, trail = [];
@@ -1167,7 +1167,7 @@ function vibecastScreen(service) {
     setTimeout(() => {
       if (tiny !== mine || mine.is !== 'in') return;
       mine.is = 'on';
-      try { if (!window.__vibecastDirect) localStorage.setItem(store + '-left', JSON.stringify({ when: Date.now(), who: window.__vibecastWatcher?.id, saved: { ...saved, opening: null } })); } catch { /* The next one starts at home. */ }
+      try { if (saved.now?.screen) localStorage.setItem(store + '-left', JSON.stringify({ when: Date.now(), who: window.__vibecastWatcher?.id, saved: { ...saved, opening: null } })); } catch { /* The next one starts at home. */ }
       send('small', { alone: true });
     }, smallMs + 20);
     return true;
@@ -1801,6 +1801,8 @@ function vibecastScreen(service) {
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     get open() { return open; },
     get covering() { return covering; },
+    /** A film is in front or on its way, and not this screen. */
+    get atFilm() { return !returning && !leaving && !tiny && (covering || (busy && !!opened) || (!open && !!service.isFilm?.(location.pathname))); },
     /** False when the browser's own way back is right. */
     leave() {
       const isFilm = service.isFilm;
