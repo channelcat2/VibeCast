@@ -19,7 +19,7 @@ internal sealed class CableTv
     private readonly MainWindow _window;
     private readonly CableBanner _banner;
     private readonly CableVeil _veil;
-    private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(500) }, _settle = new() { Interval = TimeSpan.FromMilliseconds(SettleMs) }, _number = new() { Interval = TimeSpan.FromMilliseconds(NumberMs) };
+    private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(500) }, _settle = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(SettleMs) }, _number = new() { Interval = TimeSpan.FromMilliseconds(NumberMs) };
     private CableGuide? _guide;
     private PlexServer? _of;
     private IReadOnlyList<CableChannel> _channels = [];
