@@ -21,13 +21,19 @@ OK on a title opens its page, which says where you can watch it. Play/Pause, P o
 
 With the mouse, click a poster to go to it, click it again for its page, and turn the wheel to go closer or further away. On a controller, the triggers do that, and the right stick looks around.
 
+## The page of a title
+
+OK on a title here or in Search opens its page, in the colors of its own artwork. **Where to watch** is a row of services with what each one asks: included, free, rent or buy. Left and Right go along the row, and OK opens the title in that service. Further down are reviews and discussions.
+
+The theme under **Settings > Apps > Series, film and game pages** applies here too. **Classic** keeps VibeCast's own colors without movement, and **Color poster** shows the poster beside the text.
+
 ## Search in More like this
 
 Go up to **Search for a title** and press OK. Type with the arrows, a keyboard or a controller, or say the title with the voice button of your remote. The posters above change with each letter. Up goes to them, and OK puts the one in focus in the middle. The beginning of a name is enough, a year helps to tell two apart, such as "dune 1984", and small typing mistakes are fine.
 
 ## Ratings
 
-The title in focus shows its ratings from IMDb, Rotten Tomatoes and TMDB. A star is IMDb, a tomato the critics of Rotten Tomatoes, a popcorn tub its audience and a clapperboard TMDB. When fewer than 60% liked a title, the tomato is a green splat and the tub has tipped over. They come from Plex, so you need to be signed in to Plex. In **Settings > Apps**, **Ratings** turns them off and **Rating source** shows only one of them. Both settings are for Netflix too.
+The title in focus shows its ratings from IMDb, Rotten Tomatoes and TMDB. A star is IMDb, a tomato the critics of Rotten Tomatoes, a popcorn tub its audience and a clapperboard TMDB. When fewer than 60% liked a title, the tomato is a green splat and the tub has tipped over. They come from Plex, so you need to be signed in to Plex. In **Settings > Apps**, **Ratings** turns them off and **Rating source** shows only one of them. Both settings apply to all of VibeCast.
 
 ## What it knows about you
 

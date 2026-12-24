@@ -148,6 +148,7 @@ public sealed partial class MainWindow : Window, IShell
 #if DEBUG
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
+        RatingMarks.Shown = s => Settings.Shown(s);
         TitleRatings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
         _web = new WebHost(_shelf) { Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
         Pointer.Watch();
@@ -2077,7 +2078,7 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen or DiscoverScreen or StoreScreen; // Its picture goes on beside the page.
+        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen or DiscoverScreen or StoreScreen or FoundScreen; // Its picture goes on beside the page.
         if (colour == _surrounded && whole == _whole) return;
         _whole = whole;
         _behind.Fill = _surrounded = colour;
@@ -2135,7 +2136,7 @@ public sealed partial class MainWindow : Window, IShell
         s.SetActive(true);
         s.OnShown();
         if (s is BoardScreen board) board.Arrive(false);
-        else Appear(s, 0.97);
+        else if (s is not FoundScreen) Appear(s, 0.97); // Its parts come in one by one.
     }
 
     /// <summary>

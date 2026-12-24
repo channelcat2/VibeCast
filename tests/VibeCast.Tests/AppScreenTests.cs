@@ -125,7 +125,7 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m), addEventListener() {} }; window.__vibecastInParty = true;");
         await page.AddScript(AppScripts.Of(id, Read));
         await page.Go(url);
-        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 1, "the screen with its rows");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Chosen(d), "the screen with a title chosen");
         const string asked = "told.filter(m => m.vibecast === 'ask')", chosen = "told.filter(m => m.vibecast === 'chosen')";
         var title = await page.Evaluate("__vibecastTv.chosen().title");
         await page.Press("Enter", 13);
@@ -155,7 +155,7 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m), addEventListener() {} }; window.__vibecastInParty = true;");
         await page.AddScript(AppScripts.Of(id, Read));
         await page.Go(url);
-        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 1, "the screen with its rows");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Chosen(d), "the screen with a title chosen");
         const string asked = "told.filter(m => m.vibecast === 'ask')", chosen = "told.filter(m => m.vibecast === 'chosen')";
         await page.Press("Enter", 13);
         await page.Wait($"{asked}.length > 0");
@@ -175,14 +175,14 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m), addEventListener() {} }; window.__vibecastInParty = true;");
         await page.AddScript(AppScripts.Of(id, Read));
         await page.Go(url);
-        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 1, "the screen with its rows");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Chosen(d), "the screen with a title chosen");
         const string asked = "told.filter(m => m.vibecast === 'ask')", chosen = "told.filter(m => m.vibecast === 'chosen')";
         await page.Press("Enter", 13);
         await page.Wait($"{asked}.length > 0");
         var film = await page.Evaluate($"[{asked}.at(-1).title, {asked}.at(-1).url]");
         await page.Press("ArrowLeft", 37); // Home in the side menu loads its rows anew.
         await page.Press("Enter", 13);
-        await page.Until(d => d.GetProperty("zone").GetString() == "rows" && Filled(d) >= 1, "the new rows");
+        await page.Until(d => d.GetProperty("zone").GetString() == "rows" && Chosen(d), "the new rows");
         await page.Press("ArrowRight", 39);
         Assert.Equal(film, await page.Evaluate($"__vibecastAnswer({asked}.at(-1).turn, true); [JSON.parse(__vibecastTv.describe()).title, {chosen}.at(-1)?.url]")); // Its card is the chosen one again.
         Assert.Empty(page.Errors);
@@ -203,6 +203,8 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.DoesNotContain("secret", told);
     }
 
+    /// <summary>The chosen card holds a title. The rows load side by side, so another one can be there before it, and until then OK has nothing to play.</summary>
+    private static bool Chosen(JsonElement d) => d.TryGetProperty("title", out var t) && !string.IsNullOrEmpty(t.GetString());
     /// <summary>How many rows hold something. They are told as "Name:4".</summary>
     internal static int Filled(JsonElement d) => d.GetProperty("rows").EnumerateArray().Count(r => !r.GetString()!.EndsWith(":0", StringComparison.Ordinal));
 }

@@ -1,6 +1,6 @@
 namespace VibeCast.Core;
 
-/// <summary>Whose ratings somebody wants to see. One choice for Discover, the page of a title and the streaming apps.</summary>
+/// <summary>Whose ratings somebody wants to see. One choice for all of VibeCast. A source without a picture of its own, such as TVDB, only shows with all of them.</summary>
 public static class RatingSource
 {
     public const string All = "all";

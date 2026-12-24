@@ -290,7 +290,7 @@ public sealed class ShowScreen : TitleScreen
     private readonly SeasonStrip _strip = new() { Margin = new Thickness(70, 556, 70, 0) };
     private int _stripOf;
     private readonly Grid _ways = new();
-    private readonly ListArrow _before, _after, _tabsBefore, _tabsAfter;
+    private readonly ListArrow _tabsBefore, _tabsAfter;
     private bool _lifted;
     private List<PlexItem> _episodes = [];
     private List<Season> _seasons = [];
@@ -308,10 +308,8 @@ public sealed class ShowScreen : TitleScreen
         if (known is not null) Showcase.Show(known, null); // Its artwork is there at once, and the episodes follow.
         Children.Add(_tabBox = Line(_tabs, 484));
         Children.Add(_strip);
-        _ways.Children.Add(_before = new ListArrow(-1, true, 96, () => Along(-1)).Margin(18, 731, 0, 0));
-        _ways.Children.Add(_after = new ListArrow(1, true, 96, () => Along(1)).Margin(0, 731, 24, 0));
-        _ways.Children.Add(_tabsBefore = new ListArrow(-1, false, 50, () => { if (_stripOf > 0) { ToSeason(_seasons[_stripOf - 1]); FocusRow(null); } }).Margin(14, 485, 0, 0));
-        _ways.Children.Add(_tabsAfter = new ListArrow(1, false, 50, () => { if (_stripOf < _seasons.Count - 1) { ToSeason(_seasons[_stripOf + 1]); FocusRow(null); } }).Margin(0, 485, 14, 0));
+        _ways.Children.Add(_tabsBefore = new ListArrow(-1, 50, () => { if (_stripOf > 0) { ToSeason(_seasons[_stripOf - 1]); FocusRow(null); } }).Margin(14, 485, 0, 0));
+        _ways.Children.Add(_tabsAfter = new ListArrow(1, 50, () => { if (_stripOf < _seasons.Count - 1) { ToSeason(_seasons[_stripOf + 1]); FocusRow(null); } }).Margin(0, 485, 14, 0));
         Children.Add(_ways);
         _tabBox.ScrollChanged += (_, _) => ShowWays();
         _strip.Picked += i => { Board.Select(0, _seasons[_stripOf].First + i); FocusRow(null); };
@@ -443,31 +441,16 @@ public sealed class ShowScreen : TitleScreen
         _strip.Point(Buttons.Active || _tabs.Active ? null : Board.Column - season.First);
     }
 
-    /// <summary>What the list goes on with on both sides: more episodes of this season, or another season. The same for the line of seasons.</summary>
+    /// <summary>Where the line of seasons goes on out of sight. With the episodes, their own pictures at the edges show it.</summary>
     private void ShowWays()
     {
         var on = OnEpisodes && _seasons.Count > 0;
-        var at = on ? Math.Max(0, _seasons.FindLastIndex(s => Board.Column >= s.First)) : 0;
-        var (before, after) = on ? (Board.Column - _seasons[at].First, _seasons[at].First + _seasons[at].Count - 1 - Board.Column) : (0, 0);
-        _before.Say(!on ? null : before > 0 ? $"{before} earlier" : at > 0 ? "Previous\nseason" : null);
-        _after.Say(!on ? null : after > 0 ? $"{after} more" : at < _seasons.Count - 1 ? "Next\nseason" : null);
-        _tabsBefore.Say(on && _tabBox.HorizontalOffset > 1 ? "" : null);
-        _tabsAfter.Say(on && _tabBox.HorizontalOffset < _tabBox.ScrollableWidth - 20 ? "" : null);
-    }
-
-    /// <summary>An arrow was clicked. It goes three episodes on, but not past the end of the season at once.</summary>
-    private void Along(int by)
-    {
-        if (!OnEpisodes || _seasons.Count == 0) return;
-        var s = _seasons[Math.Max(0, _seasons.FindLastIndex(s => Board.Column >= s.First))];
-        var (first, last, at) = (s.First, s.First + s.Count - 1, Board.Column);
-        Board.Select(0, at == (by < 0 ? first : last) ? at + by : Math.Clamp(at + 3 * by, first, last));
-        FocusRow(null);
-        Sounds.Play(Cue.Move);
+        _tabsBefore.Show(on && _tabBox.HorizontalOffset > 1);
+        _tabsAfter.Show(on && _tabBox.HorizontalOffset < _tabBox.ScrollableWidth - 20);
     }
 
 #if DEBUG
-    internal string Ways => $"ways: {_before.Said} | {_after.Said} | seasons {_tabsBefore.Said != "-"} {_tabsAfter.Said != "-"}";
+    internal string Ways => $"seasons: more before {_tabsBefore.Shows}, more after {_tabsAfter.Shows}";
 #endif
 
     private void BuildTabs()

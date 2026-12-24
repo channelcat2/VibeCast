@@ -31,6 +31,8 @@ public sealed class FoundTitle
     /// <summary>Whole addresses of its pictures, instead of TMDB file names.</summary>
     [JsonIgnore] public string? PosterUrl { get; set; }
     [JsonIgnore] public string? BackdropUrl { get; set; }
+    /// <summary>The title in its own lettering, on nothing.</summary>
+    [JsonIgnore] public string? LogoUrl { get; set; }
     /// <summary>Who rated it, such as "rottentomatoes://image.rating.upright".</summary>
     [JsonIgnore] public string? RatingImage { get; set; }
     /// <summary>Its first day out, such as "2026-12-23".</summary>

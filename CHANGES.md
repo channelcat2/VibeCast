@@ -3,14 +3,24 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Ratings have the same icons on Plex's pages, the home page, in menus and in Cable TV
+- Ratings and Rating source, under Settings > Apps, now apply to all of VibeCast
+
+## 0.1.186
+- Pages of films and series from Search and Discover have a new look, with the colors of their artwork and movement to fit the genre
+- Where to watch is a row with the logos of the services, and shows what is included, free, for rent or for sale
+- Buttons on that page have icons, and everything on it glides: the highlight, the rows and scrolling
 - Ratings in Netflix and Discover are easier to read: a star, a tomato, popcorn and a clapperboard stand for who rated
-- Plex: ratings have the same icons
+- Series: the "earlier" and "more" arrows are gone. The episodes at the edges show that there are more
+
+## 0.1.185
 - Discover: search for any title in More like this, by typing or with your voice, and start from there
 - Discover: go through the years by decade or by era too, such as New Hollywood or the Streaming era
 - Discover: titles show their ratings from IMDb, Rotten Tomatoes and TMDB
 - Choose where ratings in Discover and Netflix come from, or turn them off, under Settings > Apps
 - Discover: moving from title to title is smooth, without the posters around it jumping
 - Fixed: the P key did nothing in Discover
+- The Weather theme is now called Mountain lake, after what it shows. It still follows the live weather and the time of day
 
 ## 0.1.184
 - Airplanes: 30 types of helicopters, from the Robinson R22 to the Chinook, each with its own shape, rotors and tail

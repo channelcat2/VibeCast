@@ -167,7 +167,7 @@ const vibecastThemeLooks = left => {
   .themed h2 { width: max-content; max-width: 1240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .themed .row.aside .track { pointer-events: none }
   .themed .row.aside h2 { cursor: pointer }
-  .themed .row.aside h2[data-count]:not([data-far])::after { content: none }
+  .themed .row.aside h2[data-count]::after { content: none }
   .themed .row.tab h2 { max-width: 420px }
   .themed h2 { transition: opacity .3s, transform .38s var(--ease) }
   .themed .seen { background: var(--a) }

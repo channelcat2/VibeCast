@@ -44,6 +44,7 @@ public sealed class Showcase : Canvas
     private readonly ImageBrush? _print;
     private int _turn, _front;
     private string? _shown, _artShown;
+    private (bool, string) _rated; // How ratings were to be shown when the words were written.
 
     /// <param name="top">Where the words start.</param>
     /// <param name="words">False for a page that has its own description.</param>
@@ -195,6 +196,7 @@ public sealed class Showcase : Canvas
         try { full = await _shell.Titles.Get(item.RatingKey); }
         catch (Exception e) when (Errors.IsNetwork(e)) { return; }
         if (turn != _turn || full is null) return;
+        if (_rated != Rated) Head(full); // Changed in the settings since.
         if (_summary.Text != (full.Summary ?? ""))
         {
             Head(full);
@@ -212,12 +214,15 @@ public sealed class Showcase : Canvas
     /// <summary>An episode under the lettering of its series says its own name in the line below.</summary>
     private void Head(PlexItem item)
     {
+        _rated = Rated;
         var logo = _letters ? item.Logo : null;
         _title.Visibility = !_letters && item.Type == "show" ? Visibility.Collapsed : Visibility.Visible; // The page has its name above.
         _title.Show(_shell, item.Type != "episode" ? item.DisplayTitle : logo is null ? item.Title : item.GrandparentTitle ?? item.Title, logo);
         if (_print is not null) RatingMarks.Say(_meta, Lines(item), item.Scores, "\n");
         else RatingMarks.Say(_meta, item.Type == "episode" && logo is not null ? $"{item.Title}   ·   {Meta(item, true)}" : Meta(item, !_letters), item.Scores, most: _words.MaxWidth);
     }
+
+    private (bool, string) Rated => (_shell.Settings.Ratings, _shell.Settings.RatingSource);
 
     private async void ShowArt(PlexItem item, string? art)
     {

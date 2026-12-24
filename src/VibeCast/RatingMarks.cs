@@ -47,13 +47,17 @@ internal static class RatingMarks
         Padding = new Thickness(size * 0.42, 0, size * 0.62, 0), Child = One(s, size, named),
     };
 
+    /// <summary>Those that somebody wants to see. The window says so, from the settings of who is here.</summary>
+    internal static Func<IEnumerable<Score>, IReadOnlyList<Score>> Shown { get; set; } = all => [.. all];
+
     private const string Gap = "   ·   ";
 
-    /// <summary>Writes a line about a title, with its ratings at the end.</summary>
+    /// <summary>Writes a line about a title, with those of its ratings at the end that are <see cref="Shown"/>.</summary>
     /// <param name="last">What comes between the words and the ratings.</param>
     /// <param name="most">How wide the line may be. When it is longer, its last words go, because Windows would draw a picture behind the "…".</param>
     public static void Say(TextBlock line, string words, IReadOnlyList<Score> scores, string last = Gap, double most = double.PositiveInfinity)
     {
+        scores = Shown(scores);
         line.Inlines.Clear();
         if (words.Length > 0) line.Inlines.Add(new Run(scores.Count > 0 ? words + last : words));
         var size = line.FontSize;
