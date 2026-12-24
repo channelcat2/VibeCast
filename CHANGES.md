@@ -7,13 +7,16 @@ The app shows this list when a new version is ready, after an update, and under 
 - Where to watch is a row with the logos of the services, and shows what is included, free, for rent or for sale
 - Buttons on that page have icons, and everything on it glides: the highlight, the rows and scrolling
 - Ratings in Netflix and Discover are easier to read: a star, a tomato, popcorn and a clapperboard stand for who rated
+- Series: the "earlier" and "more" arrows are gone. The episodes at the edges show that there are more
+
+## 0.1.185
 - Discover: search for any title in More like this, by typing or with your voice, and start from there
 - Discover: go through the years by decade or by era too, such as New Hollywood or the Streaming era
 - Discover: titles show their ratings from IMDb, Rotten Tomatoes and TMDB
 - Choose where ratings in Discover and Netflix come from, or turn them off, under Settings > Apps
 - Discover: moving from title to title is smooth, without the posters around it jumping
 - Fixed: the P key did nothing in Discover
-- Series: the "earlier" and "more" arrows are gone. The episodes at the edges show that there are more
+- The Weather theme is now called Mountain lake, after what it shows. It still follows the live weather and the time of day
 
 ## 0.1.184
 - Airplanes: 30 types of helicopters, from the Robinson R22 to the Chinook, each with its own shape, rotors and tail
