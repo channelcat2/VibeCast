@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: the characters are at the bottom from the first moment when you open an app with the mouse
 
 ## 0.1.163
 - Parties: when the next video is in the same app, the app stays open and goes straight to it, in Plex and in the streaming apps
