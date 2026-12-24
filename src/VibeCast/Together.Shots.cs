@@ -74,7 +74,7 @@ public sealed partial class Together
     /// <summary>Somebody fires into the air.</summary>
     private void Wild(string who)
     {
-        var way = Avatar.IntoTheAir(Random.Shared); // The same wherever this character is seen, but always into the picture.
+        var way = Avatar.IntoTheAir(Random.Shared); // The same wherever this character is seen.
         var left = way with { X = -way.X };
         TellEach(who, (a, right) => { a.Feel(Reaction.Gun); a.Toward(right ? left : way); });
         Panel.Fly(who, "\U0001F4A5");
@@ -84,6 +84,8 @@ public sealed partial class Together
         ShowFaces(who);
         Faces.Fly(who, Reaction.Gun);
         Faces.Stage?.Tell(who, a => a.Toward(way));
+        // Whoever sits beside that takes cover, or most of them.
+        foreach (var other in Crowd()) if (other.Id != who && Random.Shared.Next(4) > 0) { AvatarView.TellAll(other.Id, v => v.Cower()); Faces.Stage?.Tell(other.Id, a => a.Cower()); }
         _across.Fly(who, Reaction.Gun);
         if (Head(who) is not { } head) return;
         if (AtRight(head)) way = left;
@@ -171,6 +173,7 @@ public sealed partial class Together
         var gun = Points(shot.From, at, fire: true);
         Show(Shots, colour, Aim.IsOn || Quick.IsOpen);
         Shots.Hit(gun is { } g ? Muzzle(shot.From, g.Head, g.Way) : () => null, at, colour);
+        Toys.Shot(gun is { } from ? Side(from.Head) : 0.5, shot.From == Me);
         Toys.Hit(Side(at), shot.From == Me);
         if (Aim.IsOn) Aim.Place(); // The mouse is for the crosshair, whatever has come up.
     }

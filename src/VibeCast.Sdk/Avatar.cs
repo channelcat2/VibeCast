@@ -570,7 +570,8 @@ public sealed partial class Avatar
         Pads(dt, act == AvatarAct.Play ? free : 2, ref a, ref b);
 
         // Everything goes there softly.
-        _yaw = To(_yaw, yaw, 7, dt); _pitch = To(_pitch, pitch, 9, dt); _roll = To(_roll, roll, 8, dt); _lean = To(_lean, lean, 7, dt); _tilt = To(_tilt, tilt, 7, dt);
+        var shoves = HasGun && _wildly && _now - _mishapAt < 1.5 ? 22 : 0; // Hardly softly, when a gun does it.
+        _yaw = To(_yaw, yaw, 7 + shoves, dt); _pitch = To(_pitch, pitch, 9 + shoves, dt); _roll = To(_roll, roll, 8 + shoves, dt); _lean = To(_lean, lean, 7 + shoves, dt); _tilt = To(_tilt, tilt, 7 + shoves, dt);
         var pull = (hop - _hop) * 420 - _hopSpeed * 26;
         _hopSpeed += pull * dt; _hop += _hopSpeed * dt;
         _gaze = Vector2.Lerp(gaze, _gaze, MathF.Exp(-22 * dt));

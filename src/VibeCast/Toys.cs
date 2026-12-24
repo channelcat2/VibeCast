@@ -34,8 +34,8 @@ internal static class Toys
     public static void Ready() => _ = (Made.Value, Things.Value);
 
     /// <param name="side">From 0 at the left of the screen to 1 at the right.</param>
-    public static void Shot(double side, bool own) => Say(m => { int i; do i = Any.Next(m.Shots.Length); while (i == _last); return m.Shots[_last = i]; }, side, own ? 0.62f : 0.42f, 0.14);
-    public static void Hit(double side, bool own) => Say(m => m.Hits[Any.Next(m.Hits.Length)], side, own ? 0.42f : 0.30f, 0.10);
+    public static void Shot(double side, bool own) => Say(m => { int i; do i = Any.Next(m.Shots.Length); while (i == _last); return m.Shots[_last = i]; }, side, (own ? 0.60f : 0.42f) * (0.88f + 0.24f * Any.NextSingle()), 0.05);
+    public static void Hit(double side, bool own) => Say(m => m.Hits[Any.Next(m.Hits.Length)], side, own ? 0.24f : 0.17f, 0.10);
 
     private static readonly Lazy<Task<Dictionary<string, (float[] What, float Loud)>>> Things = new(() => Task.Run(() => ToySounds.Acts.AsParallel().Select(a => (a.Key, Value: (a.Value.Make(), a.Value.Loud))).ToDictionary(a => a.Key, a => a.Value)));
 

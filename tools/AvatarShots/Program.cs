@@ -165,6 +165,32 @@ switch (what)
         Save(all, 8, w, w * 5 / 4);
         break;
     }
+    case "wild":
+    {
+        // Single shots into the air, a line for each, from the press on.
+        var (id, w) = (args[2], Size(3, 200));
+        AvatarPainter.Warm(id).Wait();
+        AvatarThings.Wait(Avatar.Hammer);
+        var all = new List<(Avatar, double, float, float, AvatarFrame)>();
+        for (var line = 0; line < 9; line++)
+            for (var i = 0; i < 12; i++)
+            {
+                var a = new Avatar(id, line + 1) { Act = AvatarAct.Watch, Looked = -0.36f };
+                a.Step(1000);
+                if (line == 8) a.Cower();
+                // The shots before it make each line another one.
+                var t = 1000.0;
+                for (var before = 0; line < 8 && before <= line; before++)
+                {
+                    a.Shoot(null);
+                    for (var end = t + (before < line ? 2.6 : 0.06 + i * 0.13); t < end; t += 1 / 60.0) a.Step(t);
+                }
+                if (line == 8) for (var end = t + 0.05 + i * 0.13; t < end; t += 1 / 60.0) a.Step(t);
+                all.Add((a, 0, 0, -0.36f, AvatarFrame.Whole));
+            }
+        Save(all, 12, w, w * 5 / 4);
+        break;
+    }
     case "gun":
     {
         var (id, w) = (args[2], Size(3, 240));
