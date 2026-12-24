@@ -10,15 +10,15 @@ namespace VibeCast;
 internal static class PartyTag
 {
     /// <summary>On a page of 1920 by 1080, with the space left below it.</summary>
-    public const double High = 22, Under = 3, Widest = 80;
-    private const double Size = 15, Smallest = 12.5, Beside = 7, Mute = 17;
+    public const double High = 20, Under = 4;
+    private const double Size = 13, Smallest = 11.5, Beside = 6, OnIcon = 84, Mute = 15;
     private static readonly Brush Back = Dark();
     private static Brush Dark() { var b = new SolidColorBrush(Color.FromArgb(0xD2, 0x0B, 0x0D, 0x10)); b.Freeze(); return b; }
 
     /// <summary>The same for a page, over the lower edge of an icon.</summary>
     public static FrameworkElement Sign(string name, int colour, bool muted = false)
     {
-        var words = Ui.Label(name, Size, bold: true, maxWidth: Widest - 2 * Beside - (muted ? Mute : 0));
+        var words = Ui.Label(name, Size, bold: true, maxWidth: OnIcon - 2 * Beside - (muted ? Mute : 0));
         (words.TextWrapping, words.HorizontalAlignment, words.VerticalAlignment) = (TextWrapping.NoWrap, HorizontalAlignment.Center, VerticalAlignment.Center);
         return new Border
         {
@@ -27,14 +27,18 @@ internal static class PartyTag
         };
     }
 
-    public static AvatarTag Draw(string name, int colour, double scale, bool muted = false)
+    private static FormattedText Of(string name, double size, double scale) => new(name, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(Ui.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), size, Ui.Text, scale);
+
+    /// <summary>How wide it is with the whole name.</summary>
+    public static double Wants(string name, double scale, bool muted = false) => Math.Max(High + 6, Of(name, Size, scale).Width + (muted ? Mute : 0) + 2 * Beside + 1);
+
+    /// <param name="wide">No wider than that. A name that needs more is a little smaller, and only then cut off.</param>
+    public static AvatarTag Draw(string name, int colour, double scale, double wide, bool muted = false)
     {
-        // The sign takes its place from the name.
-        var (sign, room) = (muted ? Mute : 0, Widest - 2 * Beside - (muted ? Mute : 0));
-        // A longer name is a little smaller, and only then cut off.
-        FormattedText Of(double size) => new(name, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(Ui.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), size, Ui.Text, scale);
-        var text = Of(Size);
-        if (text.Width > room) text = Of(Math.Max(Smallest, Size * (room - 0.5) / text.Width));
+        // The sign for muted has its own place beside the name.
+        var sign = muted ? Mute : 0;
+        var (text, room) = (Of(name, Size, scale), wide - 2 * Beside - sign);
+        if (text.Width > room) text = Of(name, Math.Max(Smallest, Size * (room - 0.5) / text.Width), scale);
         (text.MaxTextWidth, text.MaxLineCount, text.Trimming) = (room, 1, TextTrimming.CharacterEllipsis);
         var edge = new Pen(new SolidColorBrush(Faces.Tone(colour)) { Opacity = 0.75 }, 1.5);
         var (w, h) = ((int)Math.Ceiling(Math.Max(High + 6, text.Width + sign + 2 * Beside) * scale), (int)Math.Ceiling(High * scale));

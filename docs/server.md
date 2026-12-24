@@ -227,6 +227,17 @@ Messages of the last three minutes stand above the card, three at most. Older on
 
 **Click a character** to open the party panel with what you can do with that person, such as sending a message or making them the host. Your own character opens the reactions instead. That also works beside a shared game. While a film shows its buttons, the characters stay where they are, a little darker, with the buttons in front of them. A click on a button is for the button. In apps that only have their own website's buttons, the characters turn see-through meanwhile.
 
+#### Interact with someone and mute them
+
+Click someone's character, or choose them in the party panel, for what you can do with them:
+
+- **Interact**: slap them, bonk them with a toy hammer, tickle, high-five or hug them, or blow them a kiss. Your character goes over to theirs and does it, and theirs reacts.
+- **Throw something**: popcorn, a tomato, a cream pie, a snowball, a water balloon, a pillow, a rubber duck or a rose. It flies from your character to theirs. The menu stays open, so press again to throw more.
+- **Mute** hides that person's messages, reactions, shots and interactions, just for you. They aren't told. You can still interact with them.
+- **Mute for everyone** is there for the host. That person can't react, interact, fire or send messages to the party until the host turns it off, and leaving and coming back doesn't change that. They and the others get a notification, and a sign is beside their name.
+
+Everyone in the party sees interactions, and phones show them too. What you used last is among your recent emojis, with a small picture of the person: press it to do it again. If that person has left the party, VibeCast asks who it is for.
+
 ### Hats and outfits
 
 ![Eight characters in costumes](pictures/outfits.webp)
