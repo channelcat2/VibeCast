@@ -12,6 +12,7 @@ using VibeCast;
 //   gun <id> [size]        firing into the air, and then aiming
 //   film <id> <mood|act> [size]   one movement, picture after picture
 //   steps <id> [size]      standing, walking, looking along a shelf, and sitting down
+//   each [size]             one file for each of them in the folder <out.png>, with nothing behind it, for the page of phones
 //   pace [people] [size]    how long the drawing takes
 var (file, what) = (args[0], args.Length > 1 ? args[1] : "all");
 var (device, context) = AvatarPainter.OwnDevice()!.Value;
@@ -151,6 +152,24 @@ switch (what)
         for (var i = 0; i < 5; i++) One(New(AvatarAct.Browse, new(i % 2 == 0 ? -0.8f : 0.8f, 0.7f)), 1 + i * 1.3f, 0, i < 3 ? 0.5f : 2.8f);
         for (var i = 0; i < 5; i++) { var a = New(); for (var t = 0f; t < 1; t += 1 / 60f) a.Step(t); (a.Standing, a.Act) = (false, AvatarAct.Play); for (var t = 1f; t < 1 + i * 0.09f; t += 1 / 60f) a.Step(t); all.Add((a, 0, 0.9f, 0, AvatarFrame.Whole)); }
         Save(all, 5, w, w * 5 / 4);
+        break;
+    }
+    case "each":
+    {
+        var w = Size(2, 192);
+        Directory.CreateDirectory(file);
+        Task.WaitAll([.. Avatar.All.Select(a => AvatarPainter.Warm(a.Id))]);
+        var one = new byte[w * w * 4];
+        foreach (var (i, a) in Avatar.All.Index())
+        {
+            var who = new Avatar(a.Id, i) { Act = AvatarAct.Idle };
+            for (var t = 0.0; t < 0.7; t += 0.1) who.Step(i * 2 + t);
+            painter.Draw([new(who, 0, 0, w, w, AvatarFrame.Head, 0, 0)], w, w, i * 2 + 0.7);
+            painter.Read(one);
+            var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(BitmapSource.Create(w, w, 96, 96, PixelFormats.Pbgra32, null, one, w * 4)) } };
+            using var s = File.Create(Path.Combine(file, a.Id + ".png"));
+            png.Save(s);
+        }
         break;
     }
     case "pace":

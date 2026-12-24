@@ -204,10 +204,10 @@ public sealed partial class Launcher : Grid
     private void AddCard(Look look, PluginApp? plugin)
     {
         var art = plugin is null ? TileArt.Own(((AppLook)look).App?.Id ?? "plex")
-            : _shell.Plugins.Running.FirstOrDefault(r => r.Apps.Contains(plugin)) is { } from ? TileArt.In(from.Folder, plugin.Id) : null;
+            : _shell.Plugins.Running.FirstOrDefault(r => r.Apps.Contains(plugin)) is { } from ? TileArt.In(from.Folder, plugin.Id) : TileArt.Own(plugin.Id);
         var card = new Card(look, plugin, art)
         {
-            Id = plugin is null ? ((AppLook)look).App?.Id ?? "plex" : $"{_shell.Plugins.Running.FirstOrDefault(r => r.Apps.Contains(plugin))?.Manifest.Id}/{plugin.Id}",
+            Id = plugin is null ? ((AppLook)look).App?.Id ?? "plex" : $"{_shell.Plugins.Running.FirstOrDefault(r => r.Apps.Contains(plugin))?.Manifest.Id ?? "vibecast"}/{plugin.Id}",
         };
         card.MouseMove += (_, _) => { if (_moved && !Moving && _cards.IndexOf(card) is var at && at >= 0 && (_area != Area.Apps || _index != at)) Focus(Area.Apps, at); };
         card.MouseLeftButtonDown += (_, e) => _press = (card, e.GetPosition(LineOf(card).Cards));

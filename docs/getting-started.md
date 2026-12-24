@@ -39,7 +39,25 @@ Hold OK on an app or a title of a row. That is Menu or F1 on a keyboard, Y or â–
 
 ![Airplanes](pictures/flights.webp)
 
-**Weather** and **Airplanes** ask for a city the first time, and Settings > Apps > Location changes or removes it. Airplanes shows each aircraft where it really flies, with the names of some of them. Every now and then one flies past close by, and a card says what it is, how high and fast it flies and, when that is known, where it comes from and goes to. Where few aircraft fly, it looks further away.
+**Weather** and **Airplanes** ask for a city the first time, and Settings > Apps > Location changes or removes it. Airplanes shows each aircraft where it really flies, with the names of some of them. Aircraft of well-known airlines wear their colors. The camera flies along with one for a while, then goes on to another, and a card says what it is, how high and fast it flies and, when that is known, where it comes from and goes to. Where few aircraft fly, it looks further away.
+
+## Airplanes
+
+![Following a flight](pictures/airplanes.webp)
+
+The **Airplanes** card on the home page opens the same sky to explore, whatever theme is behind the home page. It is in the games row, or with the other apps when there are no games. **Arrange** in the menu hides it.
+
+| To | Remote or keyboard | Controller | Mouse |
+| --- | --- | --- | --- |
+| Go from flight to flight | Left and Right | Left and Right | Click an aircraft |
+| Change the view, from chase to cockpit | Up and Down | Up and Down | Click a view |
+| See more about the flight | OK | A | |
+| Look around | | Right stick | Drag |
+| Zoom | + and - | LT and RT | Wheel |
+| Start a tour that goes from flight to flight | Play/Pause or T | X | |
+
+Back returns to all flights, and from there to the home page. After a while without a button the controls fade away. Without a location, Airplanes shows invented flights and offers to set one.
+
 
 Only the area of the city, to about 10 km, is sent, and only while one of these themes is on the screen. The weather and the city search come from [Open-Meteo](https://open-meteo.com) (CC BY 4.0) with places from [GeoNames](https://www.geonames.org), the aircraft from [adsb.lol](https://www.adsb.lol) (ODbL), and the routes from the public domain data of [Virtual Radar Server](https://github.com/vradarserver/standing-data). None of them needs an account.
 

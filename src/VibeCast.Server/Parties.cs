@@ -4,7 +4,7 @@ using VibeCast.Core;
 namespace VibeCast.Server;
 
 /// <summary>The parties there are right now, and what people write to each other. A party ends when nobody is left in it, and its messages with it.</summary>
-internal sealed class Parties
+internal sealed partial class Parties
 {
     public const int MostItems = 100, MostText = 500, MostKept = 200, MostShelf = 1 << 20;
     /// <summary>How long somebody may be away before the party goes on without them.</summary>
@@ -32,7 +32,12 @@ internal sealed class Parties
         public HashSet<string> Follows { get; init; } = [];
         /// <summary>What each looks at.</summary>
         public Dictionary<string, Browsing> Looks { get; } = [];
-        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true, Adds = Adds, Switches = Switches };
+        public List<Phone> Phones { get; init; } = [];
+        /// <summary>With it, phones come in as guests. Null while nobody asked for it.</summary>
+        public string? GuestCode { get; set; }
+        /// <summary>So many guests can come at once, and then one after a while.</summary>
+        public Patience Comers { get; } = new(12, 5000);
+        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true, Adds = Adds, Switches = Switches, Phones = [.. Phones.Select(p => new PartyPhone(p.Id, p.Of, p.Name, p.Avatar, p.Colour, p.Line is not null))] };
     }
 
     private readonly Lock _gate = new();
@@ -51,7 +56,7 @@ internal sealed class Parties
     // ---- When the server starts again ----
 
     /// <summary>What is kept of a party, so that it goes on after the server was away for a moment. Not what people wrote in it.</summary>
-    private sealed record Kept(string Id, string Host, List<string> Members, Dictionary<string, string> Invited, List<PartyItem> Queue, PartyPlay? Now, bool Open, bool Locked, List<string> Follows, Dictionary<string, PartyHere> Here, Seats Seats, bool? Adds = null, bool? Switches = null);
+    private sealed record Kept(string Id, string Host, List<string> Members, Dictionary<string, string> Invited, List<PartyItem> Queue, PartyPlay? Now, bool Open, bool Locked, List<string> Follows, Dictionary<string, PartyHere> Here, Seats Seats, bool? Adds = null, bool? Switches = null, List<Phone>? Phones = null, string? GuestCode = null);
     /// <summary>After a longer time, nobody expects to be in it any more.</summary>
     internal static readonly TimeSpan Keeps = TimeSpan.FromMinutes(15);
     private byte[] _saved = [];
@@ -64,7 +69,7 @@ internal sealed class Parties
             if (DateTime.UtcNow - File.GetLastWriteTimeUtc(_kept) < Keeps)
                 foreach (var k in JsonSerializer.Deserialize<List<Kept>>(File.ReadAllBytes(_kept)) ?? [])
                     if (k is { Members.Count: > 0, Seats: not null })
-                        _rooms.Add(new(k.Host) { Id = k.Id, Members = k.Members, Invited = k.Invited, Queue = k.Queue, Now = k.Now, Open = k.Open, Locked = k.Locked, Follows = [.. k.Follows], Here = k.Here, Seats = k.Seats, Adds = k.Adds ?? true, Switches = k.Switches ?? false });
+                        _rooms.Add(new(k.Host) { Id = k.Id, Members = k.Members, Invited = k.Invited, Queue = k.Queue, Now = k.Now, Open = k.Open, Locked = k.Locked, Follows = [.. k.Follows], Here = k.Here, Seats = k.Seats, Adds = k.Adds ?? true, Switches = k.Switches ?? false, Phones = k.Phones ?? [], GuestCode = k.GuestCode });
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { _rooms.Clear(); }
         Save();
@@ -77,7 +82,7 @@ internal sealed class Parties
             try
             {
                 if (_rooms.Count == 0) { _saved = []; File.Delete(_kept); return; }
-                var now = JsonSerializer.SerializeToUtf8Bytes(_rooms.Select(r => new Kept(r.Id, r.Host, r.Members, r.Invited, r.Queue, r.Now, r.Open, r.Locked, [.. r.Follows], r.Here, r.Seats, r.Adds, r.Switches)));
+                var now = JsonSerializer.SerializeToUtf8Bytes(_rooms.Select(r => new Kept(r.Id, r.Host, r.Members, r.Invited, r.Queue, r.Now, r.Open, r.Locked, [.. r.Follows], r.Here, r.Seats, r.Adds, r.Switches, r.Phones, r.GuestCode)));
                 if (!now.AsSpan().SequenceEqual(_saved)) { Store.WriteWhole(_kept, now); _saved = now; }
                 else if (DateTime.UtcNow - File.GetLastWriteTimeUtc(_kept) > Keeps / 5) File.SetLastWriteTimeUtc(_kept, DateTime.UtcNow); // It is still going on.
             }
@@ -90,7 +95,7 @@ internal sealed class Parties
     public static long Clock => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     public bool Any { get { lock (_gate) return _rooms.Count > 0; } }
 
-    private Room? Of(string person) => _rooms.Find(r => r.Members.Contains(person));
+    private Room? Of(string person) => _rooms.Find(r => r.Members.Contains(person) || r.Phones.Exists(p => p.Of is null && p.Id == person));
     public (Party? Mine, List<PartyCall> Calls) For(string? person)
     {
         if (person is null) return (null, []);
@@ -132,6 +137,17 @@ internal sealed class Parties
                 case PartyDo.End:
                     if (!host) return (403, only);
                     _rooms.Remove(room);
+                    foreach (var p in room.Phones) p.Go(Ended);
+                    return null;
+                case PartyDo.HangUp:
+                    if (room.Phones.Find(p => p.Id == ask.Id) is not { } phone) return null;
+                    if (!host && phone.Of != me) return (403, only);
+                    HangUp(room, p => p == phone, "This phone was disconnected from the party.");
+                    return null;
+                case PartyDo.NoGuests:
+                    if (!host) return (403, only);
+                    room.GuestCode = null;
+                    HangUp(room, p => p.Of is null, "The host disconnected the guests' phones.");
                     return null;
                 case PartyDo.Remove:
                     if (!host) return (403, only);
@@ -245,7 +261,9 @@ internal sealed class Parties
         room.Here.Remove(who);
         room.Follows.Remove(who);
         room.Looks.Remove(who);
-        if (room.Members.Count == 0) { _rooms.Remove(room); return; }
+        _own.Remove(who);
+        HangUp(room, p => p.Of == who, "You left the party.");
+        if (room.Members.Count == 0) { _rooms.Remove(room); HangUp(room, _ => true, Ended); return; }
         // Whoever is in it the longest and is there takes over.
         if (room.Host != who) return;
         room.Host = room.Members.Find(m => !room.Gone.ContainsKey(m)) ?? room.Members[0];
