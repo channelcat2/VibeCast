@@ -122,7 +122,7 @@
     for (const p of now.polls) {
       const old = was.polls.find(o => o.id === p.id);
       if (!old && !p.ended && p.by !== 'You' && tab !== 'party') note(`${p.by} asks: ${p.question}`);
-      if (old && old.right === null && p.right !== null && p.votes.length) note(p.mine === p.right ? `You called it: ${p.options[p.right]}` : `The answer is ${p.options[p.right]}`);
+      if (old && old.right == null && p.right != null && p.votes.length) note(p.mine === p.right ? `You called it: ${p.options[p.right]}` : `The answer is ${p.options[p.right]}`);
     }
     if (!was.may.put && now.may.put && !now.may.sort) note("You can change what's playing now.");
     if (hushed(was) !== hushed(now)) note(hushed(now) ? `${name(now.host)} muted you` : `${name(now.host)} unmuted you`);
@@ -177,7 +177,7 @@
   }
 
   function badge(id) {
-    const n = id === 'chat' ? unread : id === 'party' && tab !== 'party' ? now.polls.filter(p => !p.ended && p.mine === null).length : 0;
+    const n = id === 'chat' ? unread : id === 'party' && tab !== 'party' ? now.polls.filter(p => !p.ended && p.mine == null).length : 0;
     return n ? el('em', {}, n > 9 ? '9+' : String(n)) : null;
   }
 
@@ -212,7 +212,7 @@
     }
     // Those that are open, and what became of the last two.
     all.push(...now.polls.filter(p => !p.ended).reverse().map(poll), ...now.polls.filter(p => p.ended).slice(-2).reverse().map(poll));
-    all.push(el('button.wide.soft', { onclick: askPoll }, icon('poll'), 'Ask a poll'));
+    if (!hushed(now)) all.push(el('button.wide.soft', { onclick: askPoll }, icon('poll'), 'Ask a poll'));
     all.push(el('h2', {}, 'Up next ', now.queue.length ? el('span', {}, String(now.queue.length)) : null));
     if (!now.queue.length) all.push(el('p.empty', {}, may.add ? 'The queue is empty.' : `Only ${name(now.host)} can add to the queue.`));
     const rows = el('div.rows');
@@ -249,10 +249,10 @@
     const most = Math.max(1, ...p.options.map((_, i) => p.votes.filter(v => v.option === i).length));
     const right = p.votes.filter(v => v.option === p.right).map(v => v.name);
     return el('section.poll', {},
-      el('div.ask', {}, el('div', {}, el('small', {}, p.right !== null ? 'The answer is in' : p.ended ? 'Poll ended' : p.by === 'You' ? 'Your poll' : `${p.by} asks`), el('h1', {}, p.question)),
+      el('div.ask', {}, el('div', {}, el('small', {}, p.right != null ? 'The answer is in' : p.ended ? 'Poll ended' : p.by === 'You' ? 'Your poll' : `${p.by} asks`), el('h1', {}, p.question)),
         p.may ? el('button.round', { 'aria-label': `Options for ${p.question}`, onclick: () => about(p.id) }, icon('dots')) : null),
       p.options.map((o, i) => {
-        const by = p.votes.filter(v => v.option === i).map(v => v.name), mine = p.mine === i, best = p.right !== null ? p.right === i : p.ended && by.length === most;
+        const by = p.votes.filter(v => v.option === i).map(v => v.name), mine = p.mine === i, best = p.right != null ? p.right === i : p.ended && by.length === most;
         const bar = el('i.share');
         bar.style.width = `${p.votes.length ? by.length / p.votes.length * 100 : 0}%`;
         const b = el('button.option', { 'aria-pressed': String(mine), onclick: () => act('pollvote', { id: p.id, at: mine ? -1 : i }) }, bar, el('span', {}, o, by.length ? el('small', {}, by.join(', ')) : null), mine || p.right === i ? icon('check') : null, el('b', {}, by.length ? String(by.length) : ''));
@@ -260,7 +260,7 @@
         if (p.ended) b.disabled = true;
         return b;
       }),
-      p.right !== null ? el('p.sub', {}, right.length ? `${right.join(', ')} called it!` : 'Nobody called it.') : null);
+      p.right != null ? el('p.sub', {}, right.length ? `${right.join(', ')} called it!` : 'Nobody called it.') : null);
   }
   function about(id) {
     const p = now.polls.find(q => q.id === id);

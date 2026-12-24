@@ -3,6 +3,11 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: ask everyone a poll while you watch, such as who gets voted off: Party > Polls
+- Polls show over the video with everyone's votes, and you can type or say the question and answers
+- Vote with the reactions button, a click or your phone, and mark the right answer later to see who called it
+- Parties: give anything in the queue a thumbs up or down, and what more people like plays sooner
+- Phones in a party can ask polls and vote too, also those of guests
 - Parties: slap, tickle, hug or high-five someone: choose their character, then Interact
 - Parties: throw popcorn, a pie, a snowball and more at someone: choose their character, then Throw something
 - Parties: what you did last is among your recent emojis, so one press does it again

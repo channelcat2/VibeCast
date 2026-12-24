@@ -98,6 +98,16 @@ public sealed class PollTests : IDisposable
     }
 
     [Fact]
+    public void Whom_the_host_muted_may_vote_but_not_ask()
+    {
+        Asks("ann", "Who wins? Rob, Amy");
+        Do("ann", new(PartyDo.Mute, "ben", On: true));
+        Assert.Equal(403, Try("ben", new(PartyDo.Poll) { Text = "Loud?", Options = ["Yes", "No"] }));
+        Do("ben", new(PartyDo.PollVote, Last.Id, At: 1));
+        Assert.Equal(1, Last.Count(1));
+    }
+
+    [Fact]
     public void What_is_liked_rises_and_what_is_not_sinks()
     {
         foreach (var t in new[] { "a", "b", "c", "d" }) Add(t);

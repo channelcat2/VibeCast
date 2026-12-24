@@ -19,6 +19,7 @@ internal sealed partial class Parties
         }
         if (ask.Do == PartyDo.Poll)
         {
+            if (room.Mutes.Contains(me)) return (403, MutedYou);
             if (Poll.Clean(ask.Text, ask.Options) is not var (question, options)) return (400, $"A poll needs a question and 2 to {Poll.MostOptions} different answers.");
             // Everybody has one that others can vote in. Asking again ends the one before.
             for (var i = 0; i < room.Polls.Count; i++) if (room.Polls[i] is { Ended: false } old && old.By == me) room.Polls[i] = old with { Ended = true };

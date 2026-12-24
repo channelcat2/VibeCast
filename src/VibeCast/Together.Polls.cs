@@ -48,7 +48,7 @@ public sealed partial class Together
     private string? _passed;
     private Poll? PollOf(string id) => Party?.Polls?.Find(p => p.Id == id);
     /// <summary>The newest that is still open and has no answer from here.</summary>
-    private Poll? Unanswered => Party?.Polls?.FindLast(p => !p.Ended && p.VoteOf(Me) is null);
+    private Poll? Unanswered => Party?.Polls?.FindLast(p => !p.Ended && p.VoteOf(Me) is null && !Silenced(p.By));
 
     /// <summary>Shows what is new about the polls.</summary>
     private void OnPolls(Party? old, Party? now)
@@ -59,16 +59,16 @@ public sealed partial class Together
             if (Unanswered is { } waits) Polls.Show(waits.Id, AskedMs);
             return;
         }
-        foreach (var p in now.Polls!)
+        foreach (var p in now.Polls!.Where(p => !Silenced(p.By)))
         {
             var was = old.Polls?.Find(o => o.Id == p.Id);
             if (was is null) { if (!p.Ended) Polls.Show(p.Id, AskedMs); continue; }
             if (p.Right is not null && p.Right != was.Right)
             {
                 Polls.Show(p.Id, ResultMs);
-                foreach (var who in p.Called.Where(w => now.Members.Contains(w) || IsGuest(w)).Take(4)) Show(new Reaction(who, "\U0001F389"));
+                foreach (var who in p.Called.Where(w => !Muted(w) && (now.Members.Contains(w) || IsGuest(w))).Take(4)) Show(new Reaction(who, "\U0001F389"));
             }
-            else if (p.Ended && !was.Ended) { if (p.Votes.Count > 0 && now.Polls.TrueForAll(q => q.Ended || q.By != p.By)) Polls.Show(p.Id, ResultMs); }
+            else if (p.Ended && !was.Ended) { if (p.Votes.Count > 0 && now.Polls!.TrueForAll(q => q.Ended || q.By != p.By)) Polls.Show(p.Id, ResultMs); }
             else if (!p.Ended && Everyone(p) && !Everyone(was)) Polls.Show(p.Id, ResultMs);
         }
         Polls.Fill();
@@ -96,7 +96,7 @@ public sealed partial class Together
             Volatile.Write(ref _answered, Environment.TickCount64);
             // Somebody who wants to look first still sees it, and the button is for reactions again.
             if (PollOf(id) is { Ended: false }) { _passed = id; Polls.Show(id, VotedMs); }
-        }, () => PollOf(id) is { } now ? Answers(now) : [], p.Question);
+        }, () => PollOf(id) is { } now ? Answers(now).Prepend(MenuItem.Heading(p.Question)) : [], p.Question);
         return true;
     }
     private bool _answers;
@@ -122,14 +122,19 @@ public sealed partial class Together
         if (!MayPoll) yield break;
         var (open, ended) = (Party!.Polls!.Where(p => !p.Ended).Reverse().ToList(), Party.Polls!.Where(p => p.Ended).Reverse().ToList());
         foreach (var p in open) yield return Line(p);
-        if (open.Count > 0) yield return MenuItem.Heading("New poll");
+        if (open.Count > 0 && !HostMuted(Me)) yield return MenuItem.Heading("New poll");
+        foreach (var line in HostMuted(Me) ? [] : NewLines()) yield return line;
+        if (ended.Count > 0) yield return MenuItem.Heading("Ended polls");
+        foreach (var p in ended) yield return Line(p);
+    }
+
+    private IEnumerable<MenuItem> NewLines()
+    {
         yield return new("Write a poll", () => { }) { Icon = PartyLook.Poll, Help = "Type or say a question and its answers in one line.", Write = () => new("Such as: Who gets voted off? Rob, Sandra, Parvati", "", AskLine) { Empty = "Question? Answer, answer", Enter = "Ask", Most = 300, Backs = 99 } };
         foreach (var q in new[] { "Who gets voted off?", "Who wins?", "Who did it?", "What happens next?" })
             yield return new(q, () => { }) { Icon = MenuIcons.People, Help = "Choose the answers next.", Sub = () => AnswersFor(q) };
         foreach (var q in new[] { "Is it a good one?", "One more after this?", "Take a break?" })
             yield return new(q, () => NewPoll(q, Poll.YesNo)) { Icon = MenuIcons.Check, Help = "Asks everyone, with Yes and No as the answers." };
-        if (ended.Count > 0) yield return MenuItem.Heading("Ended polls");
-        foreach (var p in ended) yield return Line(p);
     }
 
     private MenuItem Line(Poll p) => new(p.Question, () => { })

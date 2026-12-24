@@ -172,13 +172,32 @@ Open the party panel, choose **Phones** and scan the code with the camera of a p
 - **My phone** is for your own phone. It acts as you, with everything you may do in the party. That code works once, so nobody else can use it afterwards.
 - **Guests** is for people without VibeCast. They choose a name and a character, and show up in the party like everybody else. They see the messages from after they joined. The code works until the party ends.
 
-On the phone, you can send reactions and messages, search YouTube or paste a link to add a video, see what plays and what is next, and remove what you added. Pausing, skipping, playing something now and adding follow the same three switches of the host as everybody else. The host's own phone also sorts the queue by dragging, and has the three switches.
+On the phone, you can send reactions and messages, search YouTube or paste a link to add a video, see what plays and what is next, give it a thumbs up or down, ask polls and vote in them, and remove what you added. Pausing, skipping, playing something now and adding follow the same three switches of the host as everybody else. The host's own phone also sorts the queue by dragging, and has the three switches.
 
 A phone gets into that one party and to nothing else on the server. Everybody can disconnect their own phone under **Phones**. The host can also disconnect a guest there, or choose **Disconnect all and create a new code**. When the party ends, so does the connection of every phone.
 
 The browser of the phone shows a security warning the first time, because the server has made its certificate itself. Choose to continue to the site. A [free web name](#a-web-name-for-phones) takes the warning away.
 
 This needs version 0.1.168 of the server and of the VibeCast that shows the code. In an older VibeCast, a guest is shown as **Someone**.
+
+### Vote on what comes next
+
+Under everything in the queue are a thumbs up and a thumbs down, with how many people gave them and who. Open the party panel, press Down until you are on them, and press OK. Press it again to take your vote back. They are also in the menu of each title in the queue, and on the phone page.
+
+What more people like moves up in the queue, and what fewer like moves down. What the host put somewhere with **Play next**, **Move up** or **Move down** stays there. Votes only change the order: nothing starts earlier because of them.
+
+### Polls
+
+Ask everybody something while you watch, such as who gets voted off the island. Open the party panel, choose **Polls** and then one of these:
+
+- **Write a poll**: type or say the question and its answers in one line, such as "Who gets voted off? Rob, Sandra, Parvati". Without answers they are Yes and No. A poll can have up to eight.
+- **A ready question**, such as **Who wins?** Then write the answers, or choose the people in the party or answers you used before, such as the same contestants in the next episode.
+
+The poll shows at the right of the picture for everybody, and the film goes on. To vote, press the button for reactions while it is there: hold **Back** on the remote, press the left stick of a controller in, or press F2. With the mouse, click an answer. Later, choose **Vote** in the menu. Everybody sees at once who voted for what, and you can change your vote until the poll ends.
+
+When you know how it went, choose the poll under **Polls** and then **Mark the right answer**. Everybody sees who called it, and their characters celebrate. Whoever asked and the host can do that, end the poll or remove it. Each person can have one open poll at a time. Somebody whom the host muted can vote, but not ask.
+
+Votes and polls need version 0.1.206 of the server and of everybody's VibeCast. They are gone when the party ends.
 
 ### Reactions
 
