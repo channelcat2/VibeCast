@@ -821,7 +821,8 @@ float2 lookout(float3 p, float s, float px)
     {
         float4 a = F[16 + i * 2], b = F[17 + i * 2]; bool round1 = F[28 + i].x > 0.5;
         if (!round1 && abs(p.z) < F[0].y * 0.45) continue;
-        float2 q = float2(round1 ? turned * wide : s, p.y), m = float2(round1 ? wide : 1, 1);
+        float step1 = F[28 + i].z, s1 = step1 > 0 ? s - step1 * clamp(round((s - (a.x + a.z) * 0.5) / step1), 0, F[28 + i].w) : s; // A row of the same ones.
+        float2 q = float2(round1 ? turned * wide : s1, p.y), m = float2(round1 ? wide : 1, 1);
         float soft1 = small > 0.5 ? 0.05 : 0.07, d = quad(q, a.xy * m, a.zw * m, b.xy * m, b.zw * m) + soft1 * 0.4;
         // Right above the eye all directions are the same, and there the roof begins, unless all of it is glass.
         if (round1 && small > 0.5 && b.y < F[0].z * 1.1) d = max(d, 0.40 - length(float2(p.z, eye - s)));

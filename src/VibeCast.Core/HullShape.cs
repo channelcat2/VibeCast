@@ -3,7 +3,7 @@ namespace VibeCast.Core;
 /// <summary>A pane of the windows in front, by its four corners.</summary>
 /// <param name="Around">The corners are given by how far one turns from straight ahead to see them, in degrees, as from a point in the middle between the pilots.
 /// Otherwise by how far they are from the nose. The second number is how high, both in metres.</param>
-public readonly record struct Pane(bool Around, double A0, double Y0, double A1, double Y1, double A2, double Y2, double A3, double Y3);
+public readonly record struct Pane(bool Around, double A0, double Y0, double A1, double Y1, double A2, double Y2, double A3, double Y3, double Step = 0, int More = 0);
 
 /// <summary>The lines of a hull as measured in photos from the side and in drawings, in metres from the middle of the round part.</summary>
 /// <param name="Up">Its upper line at the nose, as pairs of how far from the nose and how high. Then the lower one, and how wide half of it is.</param>
@@ -91,7 +91,7 @@ public sealed class HullShape
             if (rows[^1] is var end && a.Length > end[0] + 0.1) rows.Add([end[0] + 0.05, (end[1] + end[2]) / 2 + 0.0005, (end[1] + end[2]) / 2 - 0.0005, 0.0005]);
             (_up, _down, _side) = (new(rows.Select(r => (r[0], r[1] - own.Mid)).ToList()), new(rows.Select(r => (r[0], r[2] - own.Mid)).ToList()), new(rows.Select(r => (r[0], r[3])).ToList()));
             (_scale, _h, _w, Eye) = (1, 1, 1, own.Eye);
-            Panes = [.. Copter.Read(own.Panes).Select(r => { var y = own.Mid; var p = r.Of; return new Pane(r.Kind == "T", p[0], p[1] - y, p[2], p[3] - y, p[4], p[5] - y, p[6], p[7] - y); })];
+            Panes = [.. Copter.Read(own.Panes).Select(r => { var y = own.Mid; var p = r.Of; return new Pane(r.Kind == "T", p[0], p[1] - y, p[2], p[3] - y, p[4], p[5] - y, p[6], p[7] - y, p.Length > 9 ? p[8] : 0, p.Length > 9 ? (int)p[9] - 1 : 0); })];
             return;
         }
         if (Hulls.TryGetValue(a.Nose, out var hull))

@@ -640,7 +640,7 @@ public sealed class PlaneMesh
             for (var i = 0; i < panes.Length && i < 6; i++)
             {
                 var p = panes[i]; var k = p.Around ? Math.PI / 180 : 1;
-                n[16 + i * 2] = F(p.A0 * k, p.Y0, p.A1 * k, p.Y1); n[17 + i * 2] = F(p.A2 * k, p.Y2, p.A3 * k, p.Y3); n[28 + i] = F(p.Around ? 1 : 0);
+                n[16 + i * 2] = F(p.A0 * k, p.Y0, p.A1 * k, p.Y1); n[17 + i * 2] = F(p.A2 * k, p.Y2, p.A3 * k, p.Y3); n[28 + i] = F(p.Around ? 1 : 0, 0, p.Step, p.More);
             }
             // The longest a name may be: up to the propellers, when those are beside the windows.
             n[28].Y = (float)(a.Nacelle == "" ? a.Length * 0.47 : Math.Max(2.4, a.WingAt + double.Parse(a.Nacelle.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture) - Math.Abs(a.Doors.FirstOrDefault()) - 1.6));
