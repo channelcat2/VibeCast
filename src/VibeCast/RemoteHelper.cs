@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Pipes;
 using System.Security.Principal;
 using System.Text;
+using System.Threading.Channels;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -40,6 +41,9 @@ public sealed class RemoteHelper
     public event Action? Changed;
     /// <summary>Something it said, such as "button 010 07".</summary>
     public event Action<string>? Said;
+
+    /// <summary>How many milliseconds a press waited here until somebody had time for it.</summary>
+    public event Action<long>? Waited;
 
     private static bool Find()
     {
@@ -136,7 +140,23 @@ public sealed class RemoteHelper
                     await pipe.ConnectAsync(500, end);
                     _pipe = pipe;
                     using var reader = new StreamReader(pipe, Encoding.ASCII);
-                    while (await reader.ReadLineAsync(end) is { } line) if (_pipe == pipe) Hear(line);
+                    // Read on another thread, so that it is known how long a press waited for this one.
+                    var lines = Channel.CreateUnbounded<(string Line, long At)>();
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            while (await reader.ReadLineAsync(end) is { } line) lines.Writer.TryWrite((line, Environment.TickCount64));
+                            lines.Writer.TryComplete();
+                        }
+                        catch (Exception e) { lines.Writer.TryComplete(e); } // Comes out below.
+                    }, CancellationToken.None);
+                    await foreach (var (line, at) in lines.Reader.ReadAllAsync(end))
+                    {
+                        if (_pipe != pipe) continue;
+                        if (line.StartsWith("button", StringComparison.Ordinal)) Waited?.Invoke(Environment.TickCount64 - at);
+                        Hear(line);
+                    }
                 }
                 catch (Exception e) when (e is IOException or TimeoutException or UnauthorizedAccessException or ObjectDisposedException or OperationCanceledException or InvalidOperationException) { Debug.WriteLine(e.Message); }
             if (end.IsCancellationRequested) return;

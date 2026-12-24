@@ -38,12 +38,17 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
 
     private static string E(string s) => Uri.EscapeDataString(s);
 
+    /// <summary>Told after each answer: what was asked, without anything personal in it, and how many milliseconds it took until all of it was read. From any thread.</summary>
+    public static Action<string, double>? Answered { get; set; }
+
     private async Task<PlexContainer> Get(string path, CancellationToken ct)
     {
+        var began = System.Diagnostics.Stopwatch.GetTimestamp();
         using var req = PlexAccount.Request(HttpMethod.Get, BaseUri + path, clientId, token);
         using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         res.EnsureSuccessStatusCode();
         var body = await res.Content.ReadFromJsonAsync(PlexJson.Default.PlexResponse, ct).ConfigureAwait(false);
+        Answered?.Invoke(path.Split('?')[0], System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds);
         return body?.MediaContainer ?? new PlexContainer();
     }
 
