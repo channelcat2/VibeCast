@@ -500,6 +500,7 @@ public class ServerPartyTests : ServerTestsShared
 
         // The host is asked once for each thing, however many want it, and everybody gets it.
         using var live = new LiveSocket(await ann.Open());
+        Assert.NotNull(await live.Receive()); // From then on the server can ask her.
         var asked = new List<string>();
         var share = new StoreShare("abc", [new("Action", StoreKind.Aisle, [new("12", "One")])]);
         var host = Task.Run(async () =>
