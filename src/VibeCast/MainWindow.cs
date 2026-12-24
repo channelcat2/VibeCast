@@ -670,7 +670,7 @@ public sealed partial class MainWindow : Window, IShell
             };
         foreach (var item in HomeItem) yield return item;
         yield return ModeItem;
-        yield return new("VibeCast settings", () => { GoHome(); _home.OpenSettings(); }, Then.Leave) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Opens on the home page." };
+        yield return new("VibeCast settings", () => OwnSettings(), Then.Leave) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Opens on the home page." };
         foreach (var item in EndItems) yield return item;
     }
 
@@ -683,7 +683,7 @@ public sealed partial class MainWindow : Window, IShell
             Sub = () => SubtitleLooks.Menu(() => Settings.Subtitles, SetSubtitles, "").Append(new("Use in streaming apps", () => SetSubtitles(Settings.Subtitles with { Apps = !Settings.Subtitles.Apps }), Then.Stay) { On = () => Settings.Subtitles.Apps, Help = "Turn off to use each app's own subtitle style." }),
         };
         foreach (var o in OptionsPage.Build(this).Where(o => o.Of.Contains(app.Id))) yield return OptionsPage.InMenu(o);
-        yield return new("Accounts", () => { GoHome(); _home.OpenSettings("Accounts"); }, Then.Leave) { Icon = MenuIcons.Person, Help = $"Sign out of {app.Name} and other services. Opens on the home page." };
+        yield return new("Accounts", () => OwnSettings("Accounts"), Then.Leave) { Icon = MenuIcons.Person, Help = $"Sign out of {app.Name} and other services. Opens on the home page." };
     }
 
     /// <summary>On the home page and the Plex pages.</summary>
@@ -696,7 +696,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Page is CableScreen cable) foreach (var item in cable.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in Together.Items(above: true).Concat(PluginLines)) yield return item;
-        var plex = !_atHome && _plugin is null && _tabs.Count > 0 && _connected;
+        var plex = !_atHome && Page is not FollowScreen && _plugin is null && _tabs.Count > 0 && _connected;
         if ((plex || _atHome) && Link.Joined && !Together.There) yield return new(Link.Online && Link.Me is null ? "Choose profile" : "Party (offline)", OpenParty, Then.Leave) { Icon = MenuIcons.People, Help = "Watch together with others on your server." };
         if (plex && _people.Count > 1) yield return new(Settings.Viewers.Count > 1 ? "Switch Plex user" : "Switch profile", () => { }) { Icon = MenuIcons.Person, Value = () => _who?.Name ?? "", Help = "Choose who is watching on Plex.", Sub = () => PlexPeople(null) };
         if (plex) yield return new("Plex home", _tabs[0].Chip.Activate) { Icon = MenuIcons.Home, Help = "Continue watching and new titles." };
@@ -708,6 +708,7 @@ public sealed partial class MainWindow : Window, IShell
         }
         if (_plugin is not null) yield return new("VibeCast settings", ShowSettings, Then.Leave) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Opens on the home page." };
         if (plex) yield return new("VibeCast settings", () => Open(new SettingsScreen(this))) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote." };
+        if (Page is FollowScreen) yield return new("VibeCast settings", () => OwnSettings()) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Then you're back with the host." };
         if (_atHome) yield return new("Settings", _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
         foreach (var item in VolumeItem) yield return item;
         if (_atHome) yield return new("Edit home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, show or hide apps and rows." };
@@ -2041,7 +2042,7 @@ public sealed partial class MainWindow : Window, IShell
 
     public void Open(Screen s)
     {
-        if (_plugin is null && s is not (FollowScreen or PartyScreen or PartySetupScreen) && !Together.MayLeave()) return;
+        if (_plugin is null && s is not FollowScreen && !IsOwn(s) && !Together.MayLeave()) return;
         if (_atHome)
         {
             _turn++;
@@ -2146,6 +2147,7 @@ public sealed partial class MainWindow : Window, IShell
                 if (_stack.Peek() is BoardScreen board) board.Arrive(true);
                 else Appear(_stack.Peek(), 1.03);
             }
+            Together.SeeNow(); // What was closed may have held up what the party has.
         }
         else if (_barBox.IsVisible) FocusBar(true);
         else GoHome();
@@ -2855,19 +2857,28 @@ public sealed partial class MainWindow : Window, IShell
 
     public void ShowSettings(string section)
     {
-        if (!Together.MayLeave()) return;
         // An app that asks for its own settings gets only those, so Back leads straight to it.
         if (!_atHome && PluginHere() is { } r && r.Manifest.Name == section && SettingsScreen.HasSection(r)) { OpenOver(section); return; }
         if (_atHome) _home.OpenSettings(section);
         else Open(new SettingsScreen(this).At(section));
     }
 
-    public void ShowSettings()
+    public void ShowSettings() => OwnSettings();
+
+    /// <summary>The settings, which everybody may open at any time, also while the party is locked to its host. What they follow goes on under them.</summary>
+    private void OwnSettings(string? section = null)
     {
-        if (!Together.MayLeave()) return;
-        GoHome();
-        _home.OpenSettings();
+        if (Page is FollowScreen && !_web.Active && !_playback.Active) { Open(section is null ? new SettingsScreen(this) : new SettingsScreen(this).At(section)); return; }
+        Together.Anyway(GoHome);
+        if (section is null) _home.OpenSettings(); else _home.OpenSettings(section);
     }
+
+    /// <summary>A page that is about whoever is here, and not about what there is to watch or play.</summary>
+    private static bool IsOwn(Screen? s) => s is SettingsScreen or AppSettingsScreen or StepsScreen or WriteScreen or ChoicesScreen or ProfileScreen or ProfilesScreen or PartyScreen or PartyStartScreen or PartySetupScreen
+        or SignInScreen or PinScreen or MessageScreen or PluginsScreen or ControllersScreen or ReceiversScreen or RemotesScreen or ServerScreen or ThemePicker;
+
+    /// <summary>The person here has something of their own open, such as the settings, a menu or the panel of the party. What comes from the party waits until it is closed.</summary>
+    internal bool Occupied => _escape.IsOpen || Typing || Voice.IsOpen || !_playback.Active && !_web.Active && (_atHome ? _home.Sheet is not null : IsOwn(Page));
 
     /// <summary>The microphone button was pressed for the first time.</summary>
     public void OfferVoiceSearch()

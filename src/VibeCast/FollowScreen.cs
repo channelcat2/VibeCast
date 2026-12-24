@@ -152,7 +152,8 @@ internal sealed class FollowScreen : Screen
     public override bool OnNav(Nav key)
     {
         if (_screen is not { There: true }) return _do.OnNav(key);
-        if (key is Nav.Select or Nav.Menu) _together.OpenPanel();
+        if (key is Nav.Menu or Nav.Back) return false; // The menu has one's own settings.
+        if (key == Nav.Select) _together.OpenPanel();
         return true;
     }
     public override void Close() { _turn.Cancel(); _screen?.Dispose(); _screen = null; }

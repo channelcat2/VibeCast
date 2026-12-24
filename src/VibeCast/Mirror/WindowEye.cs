@@ -83,8 +83,12 @@ internal sealed class WindowEye : IDisposable
         if (_seen.TryGetValue(window, out var there)) return there;
         var s = new Seen(window);
         _seen[window] = s;
+#if DEBUG
+        if (FirstDesktop.Unseen) return s;
+#endif
         s.Item = ItemOf(window);
         s.Size = s.Item.Size;
+        if (s.Size.Width <= 0 || s.Size.Height <= 0) { Place(window, out var r); s.Size = new(Math.Max(1, r.W), Math.Max(1, r.H)); } // It isn't on the screen yet.
         s.Pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_windows, _hdr ? DirectXPixelFormat.R16G16B16A16Float : DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, s.Size);
         s.Pool.FrameArrived += (_, _) => Changed?.Invoke();
         s.Session = s.Pool.CreateCaptureSession(s.Item);
@@ -110,6 +114,9 @@ internal sealed class WindowEye : IDisposable
     /// <summary>The newest picture of a window, if there is another one.</summary>
     private void Fetch(Seen s)
     {
+#if DEBUG
+        if (FirstDesktop.Unseen) { Print(s); return; }
+#endif
         Direct3D11CaptureFrame? newest = null;
         while (s.Pool!.TryGetNextFrame() is { } f) { newest?.Dispose(); newest = f; }
         if (newest is null) return;
@@ -133,9 +140,37 @@ internal sealed class WindowEye : IDisposable
     public int Lie(IReadOnlyList<Pane> panes)
     {
         var all = new HashCode();
+#if DEBUG
+        if (FirstDesktop.Unseen) all.Add(Environment.TickCount64 / 100);
+#endif
         foreach (var p in panes) { Place(p.Window, out var r); all.Add(p); all.Add(r); all.Add(IsWindowVisible(p.Window)); }
         return all.ToHashCode();
     }
+
+#if DEBUG
+    /// <summary>Windows looks at no window on a desktop that is never shown, so there it draws itself, slower.</summary>
+    private void Print(Seen s)
+    {
+        if (!Place(s.Window, out var r) || r.W <= 0 || r.H <= 0) return;
+        using var picture = new System.Drawing.Bitmap(r.W, r.H, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var g = System.Drawing.Graphics.FromImage(picture))
+        {
+            var dc = g.GetHdc();
+            try { PrintWindow(s.Window, dc, 2); } finally { g.ReleaseHdc(dc); }
+        }
+        if (s.Last is null || s.Last.Description.Width != r.W || s.Last.Description.Height != r.H)
+        {
+            s.View?.Dispose();
+            s.Last?.Dispose();
+            s.Last = _device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)r.W, (uint)r.H, 1, 1, BindFlags.ShaderResource));
+            s.View = _device.CreateShaderResourceView(s.Last);
+        }
+        var bits = picture.LockBits(new(0, 0, r.W, r.H), System.Drawing.Imaging.ImageLockMode.ReadOnly, picture.PixelFormat);
+        try { unsafe { _context.UpdateSubresource(new ReadOnlySpan<byte>((void*)bits.Scan0, bits.Stride * r.H), s.Last, 0, (uint)bits.Stride); } }
+        finally { picture.UnlockBits(bits); }
+    }
+    [DllImport("user32")] private static extern bool PrintWindow(nint window, nint dc, uint flags);
+#endif
 
     /// <summary>
     /// The picture of all of them, the first one at the bottom and as large as the picture. Null while there is nothing to see of that one yet. The

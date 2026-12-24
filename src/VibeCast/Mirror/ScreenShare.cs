@@ -33,9 +33,13 @@ internal sealed class ScreenShare : IDisposable
     /// <param name="sight">Null while something is on the screen that is only for the person here. On the thread of the interface.</param>
     public ScreenShare(IServer server, string party, Dispatcher ui, Func<HostView?> sight, Action<string> log)
     {
-        (_ui, _sight, _log) = (ui, sight, log);
+        (_ui, _sight, _log) = (ui, sight, what => ui.BeginInvoke(() => log(what)));
         _line = new(server, $"v1/screen?show={party}", Take, on => { if (!on) lock (_gate) _guests.Clear(); _wake.Set(); });
-        _thread = new(Run) { IsBackground = true, Name = "Host's screen" };
+        _thread = new(() =>
+        {
+            // The graphics card can be lost, such as with a new driver.
+            for (var i = 0; i < 5 && !_end; i++) { Run(); if (!_end) Thread.Sleep(2000); }
+        }) { IsBackground = true, Name = "Host's screen" };
         _thread.Start();
     }
 
@@ -64,6 +68,7 @@ internal sealed class ScreenShare : IDisposable
         WindowEye? eye = null;
         Encoder? encoder = null;
         HostView? now = null;
+        _fresh = _whole = true;
         var (lie, sharp, skips, hidden, open) = (0, 0, true, false, 0L);
         var (since, count, bytes, longest) = (Environment.TickCount64, 0, 0L, 0L);
         try

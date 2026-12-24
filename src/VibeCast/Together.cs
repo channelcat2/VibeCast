@@ -702,6 +702,7 @@ public sealed partial class Together
                 _noCorner = false;
                 _watch.Return();
             }
+            if (party.Now is not null && !With && Occupied) { _due = Environment.TickCount64 + 6000; return; } // It opens as soon as that is closed.
             var step = _watch.Step(party, Me, here, clock);
             if (step.Do == PartyMove.Put)
             {
@@ -978,6 +979,7 @@ public sealed partial class Together
         // As with films, what the host opens is on for everybody. Only a game of somebody's own stays, for it may not be saved.
         if (!_wanted && !with && _window.InGame)
             Tell(game.By, $"{Name(game.By)} is playing {game.Title}", "Open the menu, then Party, to watch or join.");
+        else if (Occupied) _waits = game;
         else Join(game);
     }
 

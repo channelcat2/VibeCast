@@ -30,7 +30,7 @@ internal sealed class ScreenView : Image, IDisposable
 
     public ScreenView(IServer server, string party, Action<string> log)
     {
-        _log = log;
+        _log = what => Dispatcher.BeginInvoke(() => log(what));
         (Stretch, IsHitTestVisible, Opacity) = (Stretch.Uniform, false, 0);
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
         _line = new(server, $"v1/screen?watch={party}", Take, on =>

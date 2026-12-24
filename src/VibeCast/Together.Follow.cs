@@ -157,8 +157,10 @@ public sealed partial class Together
     internal bool Kept => Locks && !_watch.Aside;
     /// <summary>The same, and says so to whoever tried.</summary>
     internal bool Keeps() { if (_moving || _opens && With || !Kept) return false; SayLocked(); return true; }
+    /// <summary>Whoever isn't the host has something of their own open, which nothing of the party closes or covers.</summary>
+    private bool Occupied => !Host && !_wanted && _window.Occupied;
     /// <summary>The person here is somewhere else, and the film comes back to them. Out of a game nobody is pulled, for it may not be saved.</summary>
-    private bool Draws => Locks && _watch.Aside && !_opens && !_window.InGame;
+    private bool Draws => Locks && _watch.Aside && !_opens && !_window.InGame && !Occupied;
     /// <summary>The app of the party's film is in front. It may ask who is watching, want somebody to sign in or show an advert first, so nobody is taken out of it for being slow.</summary>
     private bool Begins => Locks && Party?.Now?.Item.App is { } app && (_window.Web.App?.Id == app || app == PartyPlaces.Plex && _window.Playback.Active) && (_film is not null || _window.Playback.Active || Environment.TickCount64 < _due + StartMs);
     private const int StartMs = 120_000;
@@ -200,12 +202,12 @@ public sealed partial class Together
         try { go(); } finally { _moving = was; }
     }
 
-    private void SayLocked() => Tell(Party!.Host, $"Locked to {Name(Party.Host)}", Party.Now is null ? "Everyone sees what the host selects. You can leave the party at any time." : "Everyone stays with what the host plays. You can leave the party at any time.");
+    private void SayLocked() => Tell(Party!.Host, $"Locked to {Name(Party.Host)}", Party.Now is null ? "You see what the host sees. The menu, your settings and leaving the party still work." : "You stay with what the host plays. The menu, your settings and leaving the party still work.");
 
     /// <summary>A press while following. The page here shows what the host does, so it isn't for that.</summary>
     internal bool TakesNav(Nav key)
     {
-        if (!Along || _window.Page is PartyScreen || _view is not null && _window.Page == _view && key != Nav.Back) return false;
+        if (!Along || _window.Occupied || _view is not null && _window.Page == _view && key != Nav.Back) return false;
         if (key == Nav.Back) { if (Locked) SayLocked(); else Follow(false); }
         else if (key is Nav.Select or Nav.Menu) OpenPanel();
         return true;
@@ -220,9 +222,15 @@ public sealed partial class Together
         {
             var (was, locked) = (_was, _locked);
             (_was, _locked) = (Following, Locked);
-            if (Locked && !locked && Party is { } p) Tell(p.Host, Host ? "Locked to host" : $"{Name(p.Host)} locked the party", Host ? "Everyone sees your VibeCast as you do, and stays with what you play. Sign-ins, settings and messages stay hidden." : "You stay with what they play and select. You can leave the party at any time.");
+            if (Locked && !locked && Party is { } p) Tell(p.Host, Host ? "Locked to host" : $"{Name(p.Host)} locked the party", Host ? "Everyone sees your VibeCast as you do, and stays with what you play. Sign-ins, settings and messages stay hidden." : "You see what they see. Open the menu for your own settings at any time.");
             else if (!Locked && locked && Party is { } q) Tell(q.Host, "Party unlocked", Host ? "Everyone can browse on their own." : Following ? $"You still follow {Name(q.Host)}. Press Back to stop." : "You can browse on your own again.");
             else if (was && !_was && Party is not null) Tell(null, "Stopped following", "Follow the host again at any time from the party panel.");
+        }
+        if (Occupied) { Still(null); Bar.Close(); return; }
+        if (_waits is { } game)
+        {
+            _waits = null;
+            if (game.Id == _game?.Id && !Plays) { Join(game); return; }
         }
         if (!along || _window.Page is PartyScreen) { if (!along) Rest(); return; }
         if (_moving || _window.Home.Covering || _window.Home.Moving || _window.Playback.Ending) return;
@@ -314,7 +322,7 @@ public sealed partial class Together
 
     private void DropView()
     {
-        if (_view is not { } view) return;
+        if (_view is not { } view || _window.Has(view) && Occupied) return; // It goes when what lies over it is closed.
         _view = null;
         if (!_window.Has(view) || _window.Page != view) return;
         _moving = true;
@@ -329,6 +337,9 @@ public sealed partial class Together
         if (page is not null) page.IsHitTestVisible = false;
         _still = page;
     }
+
+    /// <summary>A game of the party that opens as soon as the person here has closed what is theirs.</summary>
+    private PartyItem? _waits;
 
     /// <summary>Everything here is as it was before following.</summary>
     private void Rest()
