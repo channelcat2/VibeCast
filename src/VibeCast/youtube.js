@@ -1376,6 +1376,8 @@
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     get open() { return open; },
     get covering() { return covering; },
+    /** A film is in front or on its way, and not the list. */
+    get atFilm() { return !returning && !tiny && (covering || (busy && !!opened) || (!open && isFilm(location.pathname))); },
     leave,
     shrink,
     goOn,

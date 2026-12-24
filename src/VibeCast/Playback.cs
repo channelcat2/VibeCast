@@ -226,7 +226,7 @@ public sealed class Playback
         var run = ++_run;
         _server = server;
         Active = true;
-        _started = _pictured = _paused = _dragging = _onButtons = false; // An episode may come right after another one.
+        _started = _pictured = _paused = _dragging = _onButtons = _over = false; // An episode may come right after another one.
         (_spu, _marker, _passed) = (null, null, null);
         _heard = null;
         (_next, _tail, _stay, _peekWanted, _peekShown, _peek.Source) = (null, null, false, -1, -1, null);
@@ -686,6 +686,12 @@ public sealed class Playback
 
     /// <summary>Whether the next episode may start by itself. A party with a queue goes on with that instead.</summary>
     public Func<bool>? MayGoOn { get; set; }
+    /// <summary>Whether another film follows here at once, chosen by the party. The player then waits for it instead of making way for the pages.</summary>
+    public Func<bool>? Follows { get; set; }
+    private bool _over; // This one has ended, and waits for that.
+    private const int FollowMs = 15_000;
+    /// <summary>The film has ended, and the next one is not here yet.</summary>
+    internal bool Over => _over;
     private bool GoesOn => _settings.AutoplayNext && MayGoOn?.Invoke() != false;
 
     private async Task OnEnd()
@@ -698,9 +704,16 @@ public sealed class Playback
         _seekTarget = null;
         Hold(Length);
         if (IsClip) { await Finish(null); return; }
+        _over = Follows?.Invoke() == true;
         try { await server.SetWatchedAsync(item, true); }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
         if (run != _run) return;
+        if (_over)
+        {
+            await Task.Delay(FollowMs);
+            if (run == _run) await Finish(null); // It did not come.
+            return;
+        }
         PlexItem? next = null;
         if (GoesOn && !_stay) next = _next ?? await Neighbour(item, 1);
         if (run != _run) return;
@@ -763,7 +776,8 @@ public sealed class Playback
     /// <summary>Whether a party has to be asked before another episode comes on. It then plays it here by the second, or not at all.</summary>
     internal Func<PlexItem, Action, Task<bool>>? Asks { get; set; }
 
-    private async Task GoOnWith(PlexItem next)
+    /// <summary>From one film straight to another one. The player, the screen and the sound stay as they are where the next one needs the same.</summary>
+    internal async Task GoOnWith(PlexItem next, bool fromStart = false)
     {
         Report("stopped");
         var run = ++_run;
@@ -771,7 +785,7 @@ public sealed class Playback
         _seekTarget = null;
         _started = false;
         if (Player is { } p) await Task.Run(p.Stop);
-        if (run == _run) await Play(_server, next, false);
+        if (run == _run) await Play(_server, next, fromStart);
     }
 
     /// <param name="plain">Without showing the page the film came from.</param>
@@ -850,7 +864,7 @@ public sealed class Playback
             // Plex keeps no place in the first minute, and counts what is nearly over as watched.
             if (_item is { } item && !IsClip && (item.ViewOffset > 0 || Position >= 60_000) && Length > 0 && Position is > 0 and var at && at < Length * 0.9) Left?.Invoke(item, at);
         }
-        Active = _started = _pictured = false;
+        Active = _started = _pictured = _over = false;
         _run++;
         _lookStop.Cancel();
         _tick.Stop();
@@ -1096,7 +1110,7 @@ public sealed class Playback
     }
 
     /// <summary>How it is, for watching together.</summary>
-    public PlayerNow Now => new(_started && _pictured, _paused, Position, _buffering && !_paused || _dragging || _seekTarget is not null || _held is not null);
+    public PlayerNow Now => _over ? new(true, false, Length, false) : new(_started && _pictured, _paused, Position, _buffering && !_paused || _dragging || _seekTarget is not null || _held is not null);
 
     /// <summary>Brings the film to this place, running or paused.</summary>
     public void Put(bool paused, long at)

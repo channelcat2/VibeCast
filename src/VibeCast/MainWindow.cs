@@ -220,6 +220,7 @@ public sealed partial class MainWindow : Window, IShell
         _playback.MayGoOn = () => !Together.HasNext;
         (_playback.Fixed, _playback.Refused, _playback.Asks) = (() => Together.Fixed, Together.Refused, Together.OfferNext);
         _web.Barred += Together.Refused;
+        _playback.Follows = () => Together.HasNextFilm;
         _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen;
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside };
@@ -1070,6 +1071,18 @@ public sealed partial class MainWindow : Window, IShell
     /// <param name="url">A page of that service to open, such as a film chosen in the search.</param>
     internal async void SwitchTo(WebApp? app, WebPlace? title = null, string? url = null)
     {
+        if (!Together.Opening)
+        {
+            (_web.Through, _intoPlex) = (null, false);
+            if (title is null && url is null && (app != _web.App || _plugin is not null || _atHome) && !_playback.Active && Together.Runs(app?.Id ?? PartyPlaces.Plex))
+            {
+                // The party's film runs in this app and is only small. The app opens with it, and Back leads to the app's own pages.
+                _escape.Close();
+                (_web.Through, _intoPlex) = (app?.Id, app is null);
+                Together.Return();
+                return;
+            }
+        }
         if (!Together.MayLeave()) return;
         _backToPage = false;
         _escape.Close();
@@ -1167,6 +1180,14 @@ public sealed partial class MainWindow : Window, IShell
         if (!_escape.IsOpen) _web.FocusPage();
     }
 
+    private bool _intoPlex; // The film was reached by opening Plex, so its pages come after it and not the home page.
+    private void SettleInPlex()
+    {
+        if (!_intoPlex) return;
+        _intoPlex = false;
+        if (_stack.Count > 0) _atHome = false;
+    }
+
     // The screen and the sound switch with a moment of black and silence, which a film that goes on in the corner is spared.
     private bool _screenWaits, _soundWaits;
     private void ScreenBack() { if (Together.Corner.Lent) _screenWaits = true; else _ = Hdr.Off(); }
@@ -1176,7 +1197,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         var (screen, sound) = (_screenWaits, _soundWaits);
         (_screenWaits, _soundWaits) = (false, false);
-        if (_closing || _playback.Active || _web.App is not null) return; // What is in front has set them for itself.
+        if (_closing || _starting || _playback.Active || _web.App is not null) return; // What is in front, or a film that starts now, has set them for itself.
         if (screen) _ = Hdr.Off();
         if (sound) _ = Atmos.Off();
     }
@@ -2150,12 +2171,9 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (!Together.MayLeave()) return;
         if (_playback.Active || _starting) return;
-        if (_smallFilm is not null)
-        {
-            if (!fromStart && Together.Returns(item)) return;
-            Together.Corner.Close(); // There is one player for whole films.
-        }
+        if (_smallFilm is not null && !fromStart && Together.Returns(item)) return;
         _starting = true;
+        if (_smallFilm is not null) Together.Corner.Close(); // There is one player for whole films.
         Together.Picked(Together.Of(item), fromStart ? 0 : item.ViewOffset);
         _cut?.TrySetResult();
         while (_playback.Ending) await Task.Delay(15);
@@ -2187,6 +2205,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             _ui.Visibility = Visibility.Collapsed; // Nothing but video is drawn while a film plays.
             _home.Hide();
+            SettleInPlex();
         }
         await playing;
     }
@@ -2201,7 +2220,14 @@ public sealed partial class MainWindow : Window, IShell
     /// <param name="still">Whether that is still so, for the host may have chosen another one by now.</param>
     internal async Task PlayFor(PlexItem item, bool fromStart, Func<bool> still)
     {
-        if (_playback.Active) await _playback.Stop(false);
+        if (_playback.Active)
+        {
+            // Plex is open with a film already, so it goes straight on to this one.
+            if (!still()) return;
+            _escape.Close();
+            await _playback.GoOnWith(item, fromStart);
+            return;
+        }
         if (_web.Active || _plugin is not null) GoHome();
         for (var i = 0; i < 100 && (_home.Moving || _home.Covering || _playback.Ending || _playback.Active) && !_closing; i++) await Task.Delay(50);
         if (!still()) return;
@@ -2428,6 +2454,7 @@ public sealed partial class MainWindow : Window, IShell
             glide.Dispose();
             _ui.Visibility = Visibility.Collapsed; // Nothing but video is drawn while a film plays.
             _home.Hide();
+            SettleInPlex();
             if (_screenWaits && !_playback.IsHdr) _ = Hdr.Off();
             if (_soundWaits) _ = Atmos.Off();
             (_screenWaits, _soundWaits) = (false, false);
@@ -2526,6 +2553,7 @@ public sealed partial class MainWindow : Window, IShell
             return;
         }
         await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        if (_cover != cover) return; // Another film was chosen meanwhile.
         glide.Fade(0, 1, 160);
         await Task.Delay(170);
         if (_cover != cover) return;

@@ -412,6 +412,9 @@ internal static class Dev
                     case "quick": w.Together.Press(); await Task.Delay(300); break; // The button of the party.
                     case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue.
                         Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: new("", "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;
+                    case "partyfilm": // partyfilm:3986 puts that title of the Plex server into the queue, and partynext starts the first of the queue.
+                        Out(await w.Link.Ask(async c => await c.Party(new(VibeCast.Core.PartyDo.Add, Item: w.Together.Of((await w.Server.GetItemAsync(arg))!)))) ?? "added"); break;
+                    case "partynext": w.Together.StartNext(); break;
                     case "partysay": await w.Link.Client!.Say(new(null, arg)); break; // Something for the party.
                     case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;
                     case "enter": // enter:code.txt,Cy,cat,3 joins the server of VIBECAST_LINK with that code, as somebody new.

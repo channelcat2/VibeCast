@@ -7,6 +7,11 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: a notification shows who paused, resumed or skipped
 - Parties: when only the host can pause, nothing happens to the video if someone else tries. It used to pause and resume
 
+## 0.1.163
+- Parties: when the next video is in the same app, the app stays open and goes straight to it, in Plex and in the streaming apps
+- Apps open where you last browsed instead of at an old video. If the party's video is still running in the app, it opens that
+- Fixed: switching from one HDR film to another could close VibeCast
+
 ## 0.1.162
 - Parties: the queue is one press away, right under what is playing in the party panel
 - Parties: open the queue with Queue in the menu, or from the notification when something is added
