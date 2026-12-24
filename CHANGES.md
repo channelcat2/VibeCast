@@ -10,6 +10,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Discover: titles you have watched say how long ago that was
 - Continue watching on the home page now has your Crunchyroll episodes and films
 - When you finish an episode on Crunchyroll, the next one takes its place in Continue watching
+- Crunchyroll: no black screen on the way from a video to its series, to the next episode or back. One blends into the other
 
 ## 0.1.218
 - Airplanes: planes fly at their real speed in smooth curves. Before, each new report made them race, slide or crawl
