@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - The moving picture behind the home page no longer flickers or stands still after you leave a video or an app
+- Airplanes: pictures of the full-screen view no longer get lost on the way to the screen, which looked like lag
 - Going home from something you opened by voice or from a plugin's page shows the home page behind it all the way
 
 ## 0.1.226
