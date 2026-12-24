@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- VibeCast server: shared saves for retro games have names and remember who played them and when
 
 ## 0.1.157
 - Home page: your own icon at the top opens the party

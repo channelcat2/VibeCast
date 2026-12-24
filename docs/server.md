@@ -72,16 +72,21 @@ Files that a console needs itself, such as the BIOS of a PlayStation 2, can be a
 
 PlayStation 3, Xbox 360 and Wii U games that are folders, and downloaded Xbox 360 games, are not shared. They belong into the folder with games on each PC.
 
-## Saves for you, or for everybody
+## Your saves and shared saves
 
-Each retro game has a choice on its page, **Saves**:
+Your own saves of retro games follow you to every VibeCast you use. Under **Saves**, on the page of a game or in its menu, you see them all with their pictures, and next to them the ones that people on the server share:
 
-- **Yours**: only you go on with them. They are also on every other VibeCast that you use, so you can start in one room and go on in another.
-- **Everybody's**: all people on the server share one set, the automatic save, the 8 slots and what the game itself remembers. Whoever plays next goes on where the last one left the game, and the page says who that was.
+- **Share** puts a copy of one of your saves on the server, where you can give it a name. Your own save stays as it is. In a game, **Save and share** does both at once.
+- **Play** goes on with a shared save. It is kept apart from your own saves, so nothing of yours is overwritten. When you leave the game, the shared save is updated for everyone. Each one shows who played it last and when, and who is playing it right now.
+- **History** lists everyone who played it, when and for how long. You can restore or copy earlier versions, as long as the server still keeps them. It keeps at least the one before the current, and usually ten.
+- **Copy to my saves** puts a copy in one of your empty slots.
+- **Rename** is for every member. **Delete** is for whoever shared the save and for the owner of the server.
 
-Switching changes nothing in either of them, and **Use this for every game** sets it for all. Under **Load a save**, the Menu button copies a save from the one to the other.
+If two people play the same save at the same time, both are kept: the one who leaves last gets a separate save, with their name in it. Without the server you can go on with shared saves you have played before, and your progress is sent once it is back. If someone deletes a save that you have played, your copy moves to your own saves.
 
-If two people went on from the same place at the same time, both are kept: the one who left last finds theirs in an empty slot. Without the server you play on as usual, and your saves are sent once it is back. The Xbox 360, the PlayStation 3 and the Wii U are not part of this.
+Only the save goes to the server, never the game. A game can have 50 shared saves. The Xbox 360, the PlayStation 3 and the Wii U are not part of this, and Macintosh saves can't be shared.
+
+If you used **Everybody's** saves before, they are now shared saves too.
 
 ## Watch together
 
@@ -191,7 +196,7 @@ Without Docker: install the [ASP.NET Core 10 runtime](https://dotnet.microsoft.c
 | Level | What they do |
 | --- | --- |
 | **Guest** | Plays the server's games with saves of their own, writes messages, and joins parties when invited |
-| **Member** | Starts parties too, plays on with the saves that everybody shares, and adds games unless an admin turns that off |
+| **Member** | Starts parties too, shares saves and plays shared ones, and adds games unless an admin turns that off |
 | **Admin** | Invites people too, manages members and guests, and changes the server's settings |
 | **Owner** | Does everything, and is the only one who can make somebody an admin |
 
