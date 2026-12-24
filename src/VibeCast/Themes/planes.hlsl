@@ -654,8 +654,10 @@ cbuffer Craft : register(b4)
     float4 AX, AY, AZ;  // Its directions. Then how much of it is to be seen, which colours it has, and chance.
     float4 Key;         // Where the light comes from, in its directions. 1 is a model in a studio.
     float4 How;         // 1 when it has a skin of its own, 1 when Shadow is of it, and half of what Shadow shows.
+    float4 Seat;        // Where in it the camera is, when the last one is 1.
+    float4 Dials, Dials1; // Up, to the right, where it flies to, how fast. Then how high, how it climbs, and the time in seconds.
 };
-cbuffer Frame : register(b5) { float4 F[48]; }; // See Say() in PlaneMesh.cs.
+cbuffer Frame : register(b5) { float4 F[48]; }; // See Say() in PlaneMesh.cs, and for the last three CabinMesh.cs.
 struct Corner1 { float3 p, n; float2 t; float stuff, more; };
 StructuredBuffer<Corner1> Corners : register(t10);
 StructuredBuffer<float2> Open : register(t11);   // How much of the sky each corner sees.
@@ -669,20 +671,24 @@ struct Bit
     float4 at : SV_Position; centroid float3 p : TEXCOORD0; centroid float3 n : TEXCOORD1; centroid float3 t : TEXCOORD2; centroid float open : TEXCOORD3; nointerpolation float stuff : TEXCOORD4;
 };
 
-float4 seenat(View e, float3 w, float nearer)
+/// From the camera to a place on it. In the cockpit both are too near for their places in the world.
+float3 fromeye(View e, float3 p)
 {
-    float3 v = w - e.o; float z = dot(v, e.f);
+    if (Seat.w > 0.5) { p -= Seat.xyz; return (AX.xyz * p.x + AY.xyz * p.y + AZ.xyz * p.z) * At.w; }
+    return At.xyz - e.o + (AX.xyz * p.x + AY.xyz * p.y + AZ.xyz * p.z) * At.w;
+}
+float4 seenat(View e, float3 v, float nearer)
+{
+    float z = dot(v, e.f);
     return float4(dot(v, e.r) * e.k * 2 / (Size.x * Size.w), dot(v, e.u) * e.k * 2, 0.0002 * (1 + nearer), z);
 }
 Bit Body(uint i : SV_VertexID)
 {
     Corner1 c = Corners[i]; View e = camera(); Bit b;
-    float3 w = At.xyz + (AX.xyz * c.p.x + AY.xyz * c.p.y + AZ.xyz * c.p.z) * At.w;
     // Thin parts far away would come and go between the pixels, so they are a bit thicker there.
-    float px = dot(w - e.o, e.f) * Size.w / e.k / At.w;
+    float px = dot(fromeye(e, c.p), e.f) * Size.w / e.k / At.w;
     float3 p = c.p + c.n * clamp(px * 0.42 - 0.01, 0, 0.4) * step(c.stuff, 16.5);
-    w = At.xyz + (AX.xyz * p.x + AY.xyz * p.y + AZ.xyz * p.z) * At.w;
-    b.at = seenat(e, w, 0); b.p = c.p; b.n = c.n; b.t = float3(c.t, c.more); b.stuff = c.stuff;
+    b.at = seenat(e, fromeye(e, p), 0); b.p = c.p; b.n = c.n; b.t = float3(c.t, c.more); b.stuff = c.stuff;
     float2 o = Open[i]; b.open = o.y > 0 ? saturate(o.x / o.y) : 1;
     return b;
 }
@@ -690,10 +696,12 @@ Bit Body(uint i : SV_VertexID)
 /// As the light sees it. All of it lies within half1 around the middle.
 float3 bylight(float3 p, float3 to, float half1)
 {
+    p -= F[47].xyz;
     float3 a = normalize(cross(abs(to.y) > 0.9 ? float3(1, 0, 0) : float3(0, 1, 0), to)), b = cross(to, a);
     return float3(dot(p, a), dot(p, b), dot(p, to)) / half1;
 }
-float4 Shade(uint i : SV_VertexID) : SV_Position { float3 q = bylight(Corners[i].p, Key.xyz, How.z); return float4(q.xy, q.z * 0.5 + 0.5, 1); }
+struct Dim { float4 at : SV_Position; float3 p : TEXCOORD0; nointerpolation float stuff : TEXCOORD1; };
+Dim Shade(uint i : SV_VertexID) { Dim o; float3 q = bylight(Corners[i].p, Key.xyz, How.z); o.at = float4(q.xy, q.z * 0.5 + 0.5, 1); o.p = Corners[i].p; o.stuff = Corners[i].stuff; return o; }
 
 RWStructuredBuffer<float2> OutOpen : register(u0);
 /// Once for each of many directions: which corners see that part of the sky.
@@ -706,7 +714,7 @@ RWStructuredBuffer<float2> OutOpen : register(u0);
     float d = Shadow.Load(int3((float2(q.x, -q.y) * 0.5 + 0.5) * sw, 0));
     // What is far away takes less of the light, since that comes around it.
     float gap = (d - (q.z * 0.5 + 0.5)) * 2 * How.z;
-    OutOpen[id.x] += float2(w * (gap < How.z * 0.004 ? 1 : saturate(gap / (How.z * 1.1)) * 0.75), w);
+    OutOpen[id.x] += float2(w * (gap < How.z * 0.004 ? 1 : F[47].w > 0.5 ? 0 : saturate(gap / (How.z * 1.1)) * 0.75), w);
 }
 
 /// How far it is from an area with four corners, less than 0 within.
@@ -755,11 +763,16 @@ float2 lookout(float3 p, float s, float px)
         if (!round1 && abs(p.z) < F[0].y * 0.45) continue;
         float2 q = float2(round1 ? turned * wide : s, p.y), m = float2(round1 ? wide : 1, 1);
         float soft1 = small > 0.5 ? 0.05 : 0.07, d = quad(q, a.xy * m, a.zw * m, b.xy * m, b.zw * m) + soft1 * 0.4;
+        // Right above the eye all directions are the same, and there the roof begins, unless all of it is glass.
+        if (round1 && small > 0.5 && b.y < F[0].z * 1.1) d = max(d, 0.40 - length(float2(p.z, eye - s)));
         d = max(d, -1) - soft1 * 0.4;
         r = max(r, float2(inside(d, px * 1.3), inside(d - (small > 0.5 ? 0.025 : 0.055), px * 1.3)));
     }
     return r;
 }
+
+/// Light comes into a cockpit through its windows.
+void Cut(Dim o) { if (abs(o.stuff - 32) < 0.5 && lookout(o.p, F[0].x * 0.5 - o.p.x, 0.01).x > 0.5 || o.stuff > 41.5 && o.stuff < 42.5) discard; }
 
 Paint1 hullpaint(Bit b, Livery y, float px)
 {
@@ -1000,9 +1013,10 @@ float shadowed(float3 p, float3 n, float2 at)
 float4 Paint(Bit b, uint samples : SV_Coverage) : SV_Target
 {
     View e = camera(); bool studio = Key.w > 0.5; Livery y = Liveries[(uint)(AY.w + 0.5)];
-    float3 w = At.xyz + (AX.xyz * b.p.x + AY.xyz * b.p.y + AZ.xyz * b.p.z) * At.w, d = w - e.o; float far = length(d); d /= far;
+    float3 d = fromeye(e, b.p); float far = length(d); d /= far;
     float3 n1 = normalize(b.n), n = normalize(AX.xyz * n1.x + AY.xyz * n1.y + AZ.xyz * n1.z);
     float px = far * Size.w / e.k / At.w; // Metres.
+    if (Seat.w > 0.5 && b.stuff < 1.5 && dot(n, d) > 0) discard; // From the inside it is the cockpit that one sees.
     float facing1 = dot(n, -d), wide = px / sqrt(max(facing1, 0.10));
     if (b.stuff > 16.5)
     {
@@ -1068,11 +1082,11 @@ Beam Lamps(uint i : SV_VertexID, uint n : SV_InstanceID)
     float beat = frac(Time.x / 1.25 + AZ.w), twice = beat < 0.05 || (beat > 0.12 && beat < 0.17) ? 1 : 0, slow = frac(Time.x / 1.1 + AZ.w * 3.1), red = exp(-pow((slow - 0.5) * 16, 2));
     float on = n < 2 ? 1.0 : n == 2 ? 0.55 + 5 * twice : n < 5 ? red * 5 : twice * 9;
     if (F[5].z > 0.5 && n >= 4) on = 0; 
-    float3 w = At.xyz + (AX.xyz * p.x + AY.xyz * p.y + AZ.xyz * p.z) * At.w; float z = max(dot(w - e.o, e.f), 1e-4);
+    float3 w = fromeye(e, p); float z = max(dot(w, e.f), 1e-4);
     float px = z * Size.w / e.k, r = max(0.30 * At.w * (on > 3 ? 1.7 : 1), px * (on > 3 ? 4.5 : 2.6));
-    w += (e.r * corners[i].x + e.u * corners[i].y) * r - normalize(w - e.o) * 0.30 * At.w;
+    w += (e.r * corners[i].x + e.u * corners[i].y) * r - normalize(w) * 0.30 * At.w;
     float dark2 = 0.14 + 0.86 * saturate(l.night + smoothstep(8, -4, Sun.w) * 0.6);
-    b.at = seenat(e, w, 0); if (on < 0.01 || AX.w < 0.01) b.at = float4(-9, -9, 0, 1); b.uv = corners[i]; b.ink = inks[n] * on * dark2 * AX.w * 2.0; b.how = float2(length(w - e.o), 0);
+    b.at = seenat(e, w, 0); if (on < 0.01 || AX.w < 0.01) b.at = float4(-9, -9, 0, 1); b.uv = corners[i]; b.ink = inks[n] * on * dark2 * AX.w * 2.0; b.how = float2(length(w), 0);
     return b;
 }
 float4 Beams(Beam b) : SV_Target
@@ -1082,6 +1096,362 @@ float4 Beams(Beam b) : SV_Target
     return float4(b.ink * a * (1 - (1 - k0) * smoothstep(kf - 0.6, kf + 0.6, b.how.x)), 0);
 }
 
+//CABIN<
+// ---- In a cockpit ----
+// CabinMesh.cs makes its shape. What lies on it is drawn here: linings, switches, gauges and what the screens show, which is what the aircraft really does.
+
+Texture2D<float> Glyphs : register(t17); // Letters and digits from the space on, sixteen in a row.
+
+float glyph(uint code, float2 q, float lod)
+{
+    if (any(q <= 0) || any(q >= 1)) return 0;
+    return saturate((Glyphs.SampleLevel(Clamp, (float2(code % 16, code / 16) + clamp(q, 0.04, 0.96)) / float2(16, 4), lod) - 0.5) * lerp(1.6, 1, saturate(lod)) + 0.5);
+}
+/// Up to ten letters, six bits each, from their left middle.
+float word(float2 p, float2 at, float h, uint2 letters, float e)
+{
+    float2 q = float2((p.x - at.x) / (h * 0.60), (p.y - at.y) / h + 0.5); int i = (int)floor(q.x);
+    if (i < 0 || i > 9 || q.y < 0 || q.y > 1) return 0;
+    uint code = ((i < 5 ? letters.x : letters.y) >> (6 * (uint)(i % 5))) & 63; if (code == 0) return 0;
+    return glyph(code, float2(lerp(0.10, 0.90, frac(q.x)), q.y), max(0, log2(e / h * 48)));
+}
+/// A number of so many digits. Without zeros before it, unless full is 1.
+float number(float2 p, float2 at, float h, float value, int many, float full, float e)
+{
+    float2 q = float2((p.x - at.x) / (h * 0.60), (p.y - at.y) / h + 0.5); int i = (int)floor(q.x);
+    if (i < 0 || i >= many || q.y < 0 || q.y > 1) return 0;
+    uint v = (uint)max(value + 0.5, 0), t = 1; [loop] for (int j = 0; j < many - 1 - i; j++) t *= 10;
+    if (full < 0.5 && v < t && t > 1) return 0;
+    return glyph(16 + v / t % 10, float2(lerp(0.10, 0.90, frac(q.x)), q.y), max(0, log2(e / h * 48)));
+}
+float box(float2 p, float2 at, float2 h) { float2 q = abs(p - at) - h; return max(q.x, q.y); }
+float round2(float2 p, float2 at, float2 h, float r) { float2 q = abs(p - at) - h + r; return length(max(q, 0)) + min(max(q.x, q.y), 0) - r; }
+float stroke(float2 p, float2 a, float2 b) { float2 v = b - a, w = p - a; return length(w - v * saturate(dot(w, v) / max(dot(v, v), 1e-6))); }
+float seed2(float2 c) { return frac(sin(dot(c, float2(12.9898, 78.233))) * 43758.5453); }
+
+static const float3 White = float3(0.86, 0.90, 0.92), Green = float3(0.10, 0.95, 0.30), Cyan = float3(0.15, 0.80, 0.95), Pink = float3(0.95, 0.20, 0.85), Amber = float3(1.0, 0.55, 0.08);
+
+/// Attitude, speed, height, climb and heading. The place goes from -0.5 to 0.5.
+float3 flying(float2 p, float e, bool full)
+{
+    float3 c = float3(0.006, 0.007, 0.009); float up = Dials.x, bank = Dials.y, knots = Dials.w, feet = Dials1.x, climb = Dials1.y, head = frac(Dials.z / (2 * PI)) * 360;
+    float2 m = float2(-0.03, -0.035), q = p - m; float ball = full ? -1 : round2(p, m, float2(0.235, 0.27), 0.05);
+    float2 r = mul(turn(bank), q); float deg = 0.0125, y = r.y + up * 57.3 * deg;
+    float3 sky = lerp(float3(0.02, 0.22, 0.62), float3(0.05, 0.38, 0.82), saturate(1 + y * 2)), land = float3(0.30, 0.155, 0.045) * (1 - 0.3 * saturate(y * 2));
+    float3 a = lerp(land, sky, inside(y, e)); a = lerp(a, White, rule(y, 0.0025, e));
+    // Lines every two and a half degrees.
+    float g = y / deg / 2.5, n = round(g); if (abs(n) > 0.5 && abs(n) < 9 && abs(r.x) < 0.14)
+    {
+        float wide = fmod(abs(n), 4) < 0.5 ? 0.075 : fmod(abs(n), 2) < 0.5 ? 0.042 : 0.018; a = lerp(a, White, rule((g - n) * 2.5 * deg, 0.0016, e) * inside(abs(r.x) - wide, e));
+        if (fmod(abs(n), 4) < 0.5) a = lerp(a, White, number(float2(r.x, (g - n) * 2.5 * deg), float2(0.084, 0), 0.028, abs(n) * 2.5, 2, 0, e));
+    }
+    // How far it leans.
+    float2 s = q; float t = atan2(s.x, -s.y) * 57.3, l = length(s); float marks = min(min(abs(abs(t) - 10), abs(abs(t) - 20)), min(min(abs(abs(t) - 30), abs(abs(t) - 45)), abs(t)));
+    a = lerp(a, White, inside(marks / 57.3 * l - 0.0018, e) * inside(abs(l - 0.232) - (abs(abs(t) - 30) < 2 ? 0.016 : 0.009), e));
+    float2 v = r; a = lerp(a, White, inside(max(abs(v.x) - (v.y + 0.222) * 0.7, v.y + 0.200), e) * step(-0.222, v.y));
+    // The aircraft itself, which stays where it is.
+    float wing = min(box(q, float2(-0.115, 0), float2(0.045, 0.0055)), min(box(q, float2(0.115, 0), float2(0.045, 0.0055)), min(box(q, float2(-0.075, 0.012), float2(0.0055, 0.016)), min(box(q, float2(0.075, 0.012), float2(0.0055, 0.016)), box(q, 0, 0.007)))));
+    a = lerp(a, 0.0, inside(wing - 0.004, e)); a = lerp(a, float3(1, 0.85, 0.1), inside(wing, e));
+    // It holds its way: the two pink lines.
+    a = lerp(a, Pink, max(rule(q.y - 0.012 * sin(Dials1.z * 0.31), 0.0025, e) * inside(abs(q.x) - 0.08, e), rule(q.x - 0.010 * sin(Dials1.z * 0.23), 0.0025, e) * inside(abs(q.y) - 0.08, e)));
+    c = lerp(c, a, inside(ball, e));
+    // Tapes of speed and height.
+    float3 tape = float3(0.055, 0.060, 0.068);
+    if (abs(p.x + 0.395) < 0.085 && abs(p.y - m.y) < 0.30)
+    {
+        c = lerp(c, full ? c * 0.45 : tape, 1); float o = (m.y - p.y) / 0.0050 + knots, i = round(o / 10);
+        if (i >= 0) { c = lerp(c, White, rule((o - i * 10) * 0.0050, 0.0016, e) * inside(abs(p.x + 0.325) - 0.012, e)); if (fmod(i, 2) < 0.5) c = lerp(c, White, number(float2(p.x, (i * 10 - o) * 0.0050 * -1), float2(-0.445, 0), 0.036, i * 10, 3, 0, e)); }
+        c = lerp(c, Pink, inside(box(p, float2(-0.313, m.y), float2(0.007, 0.016)), e));
+        float w = box(p, float2(-0.405, m.y), float2(0.066, 0.034)); c = lerp(c, White, inside(w, e)); c = lerp(c, 0.004, inside(w + 0.004, e)); c = lerp(c, White, number(p, float2(-0.455, m.y), 0.052, knots, 3, 0, e));
+    }
+    if (abs(p.x - 0.315) < 0.090 && abs(p.y - m.y) < 0.30)
+    {
+        c = lerp(c, full ? c * 0.45 : tape, 1); float o = (m.y - p.y) / 0.00055 + feet, i = round(o / 100);
+        c = lerp(c, White, rule((o - i * 100) * 0.00055, 0.0016, e) * inside(abs(p.x - 0.236) - 0.010, e)); if (fmod(abs(i), 2) < 0.5 && i >= 0) c = lerp(c, White, number(float2(p.x, (o - i * 100) * 0.00055), float2(0.262, 0), 0.032, i * 100, 5, 0, e));
+        float w = box(p, float2(0.330, m.y), float2(0.082, 0.034)); c = lerp(c, White, inside(w, e)); c = lerp(c, 0.004, inside(w + 0.004, e)); c = lerp(c, White, number(p, float2(0.256, m.y), 0.046, round(feet / 10) * 10, 5, 0, e));
+    }
+    // How fast it climbs.
+    if (p.x > 0.415 && abs(p.y - m.y) < 0.24)
+    {
+        c = lerp(c, tape, 1); float z = clamp(climb / 1000, -6, 6), at2 = m.y - sign(z) * (abs(z) < 1 ? abs(z) * 0.09 : abs(z) < 2 ? 0.09 + (abs(z) - 1) * 0.06 : 0.15 + (abs(z) - 2) * 0.016);
+        float k = min(min(abs(abs(p.y - m.y) - 0.09), abs(abs(p.y - m.y) - 0.15)), min(abs(abs(p.y - m.y) - 0.214), abs(p.y - m.y))); c = lerp(c, White, inside(k - 0.0015, e) * inside(abs(p.x - 0.428) - 0.008, e));
+        c = lerp(c, White, inside(stroke(p, float2(0.436, at2), float2(0.53, m.y + (at2 - m.y) * 0.3)) - 0.003, e));
+    }
+    // The compass below.
+    float2 h = p - float2(-0.03, 0.62); float hl = length(h);
+    if (hl < 0.27 && p.y > 0.28)
+    {
+        c = lerp(c, tape, inside(hl - 0.262, e)); float ha = atan2(h.x, -h.y) * 57.3 + head, i = round(ha / 5); c = lerp(c, White, inside(abs(ha - i * 5) / 57.3 * hl - 0.0016, e) * inside(0.262 - hl - (fmod(abs(i), 2) < 0.5 ? 0.020 : 0.011), e) * inside(hl - 0.262, e));
+        c = lerp(c, White, inside(max(abs(h.x) - (-h.y - 0.262) * 0.6, -h.y - 0.285), e) * step(0.262, -h.y));
+        float i3 = round(ha / 30), d3 = (ha - i3 * 30) / 57.3 * hl; c = lerp(c, White, number(float2(d3, -hl), float2(-0.018, -0.222), 0.030, fmod(i3 * 3 + 72, 36), 2, 0, e));
+    }
+    c = lerp(c, Green, max(word(p, float2(-0.25, -0.44), 0.040, uint2(0x24c33, 0x0) /* SPD */, e), max(word(p, float2(-0.09, -0.44), 0.040, uint2(0xda1bac, 0x0) /* LNAV */, e), word(p, float2(0.09, -0.44), 0.040, uint2(0xda1bb6, 0x0) /* VNAV */, e))));
+    c = lerp(c, Green, word(p, float2(-0.085, -0.375), 0.040, uint2(0x24b63, 0x0) /* CMD */, e) * (full ? 0 : 1)); c = lerp(c, Green, word(p, float2(0.25, 0.32), 0.036, uint2(0x1264e652, 0x2ea40) /* 29.92 IN */, e)); c = lerp(c, Pink, number(p, float2(-0.455, -0.39), 0.040, round(knots), 3, 0, e)); c = lerp(c, Pink, number(p, float2(0.256, -0.39), 0.040, round(feet / 1000) * 1000, 5, 0, e));
+    return c;
+}
+/// The way ahead from above.
+float3 mapped(float2 p, float e)
+{
+    float3 c = float3(0.004, 0.005, 0.007); float head = frac(Dials.z / (2 * PI)) * 360; float2 q = p - float2(0, 0.34); float l = length(q), a = atan2(q.x, -q.y) * 57.3;
+    // Rain ahead, as the radar shows it.
+    float2 land = q + float2(0, Dials1.z * -0.0006); float w = noise(land * 7 + 3) * 0.6 + noise(land * 19 + 7) * 0.4; float fan = step(abs(a), 78) * step(l, 0.66);
+    c = lerp(c, float3(0.02, 0.35, 0.06), smoothstep(0.62, 0.64, w) * fan); c = lerp(c, float3(0.55, 0.45, 0.04), smoothstep(0.71, 0.73, w) * fan);
+    float arc = abs(a) < 62 ? 1 : 0; c = lerp(c, White, rule(l - 0.66, 0.0018, e) * arc); c = lerp(c, White * 0.6, max(rule(l - 0.44, 0.0012, e), rule(l - 0.22, 0.0012, e)) * arc * step(0.5, frac(a / 4)));
+    float ha = a + head, i = round(ha / 5); c = lerp(c, White, inside(abs(ha - i * 5) / 57.3 * l - 0.0016, e) * inside(abs(l - 0.645) - (fmod(abs(i), 2) < 0.5 ? 0.016 : 0.009), e) * arc);
+    float i3 = round(ha / 30), d3 = (ha - i3 * 30) / 57.3 * l; c = lerp(c, White, number(float2(d3, 0.66 - l), float2(-0.018, 0.05), 0.034, fmod(i3 * 3 + 72, 36), 2, 0, e) * arc);
+    // Where it goes, and points on the way.
+    float2 way[4] = { float2(0, 0), float2(0.005, -0.27), float2(0.075, -0.50), float2(0.06, -0.80) }; float d = 9; [unroll] for (int j = 0; j < 3; j++) d = min(d, stroke(q, way[j], way[j + 1]));
+    c = lerp(c, Pink, inside(d - 0.0028, e)); [unroll] for (int k = 1; k < 3; k++) { float2 s = abs(q - way[k]); c = lerp(c, White, inside(abs(s.x + s.y - 0.018) - 0.003, e)); }
+    c = lerp(c, White, max(word(p, float2(0.03, 0.065), 0.030, uint2(0x3aaf7868, 0x0) /* HAWKZ */, e), word(p, float2(0.10, -0.165), 0.030, uint2(0x32d21cab, 0x0) /* KRATR */, e)));
+    // Other aircraft.
+    float2 o = abs(q - float2(-0.19, -0.33)); c = lerp(c, Cyan, inside(abs(o.x + o.y - 0.015) - 0.0025, e)); c = lerp(c, Cyan, word(p, float2(-0.225, -0.025), 0.028, uint2(0x1244b, 0x0) /* +12 */, e));
+    float2 u = q; float tri = max(abs(u.x) * 0.92 - (u.y + 0.02) * 0.36, u.y - 0.035); c = lerp(c, White, inside(abs(tri) - 0.0025, e));
+    float w1 = box(p, float2(0, -0.440), float2(0.055, 0.030)); c = lerp(c, 0.003, inside(w1, e)); c = lerp(c, White, max(inside(abs(w1) - 0.0018, e), number(p, float2(-0.040, -0.440), 0.044, head, 3, 1, e)));
+    c = lerp(c, White, max(max(word(p, float2(-0.47, -0.445), 0.034, uint2(0xce7, 0x0) /* GS */, e), number(p, float2(-0.42, -0.445), 0.038, Dials.w, 3, 0, e)), word(p, float2(0.30, -0.395), 0.030, uint2(0x32d21cab, 0x0) /* KRATR */, e))); c = lerp(c, Green, word(p, float2(-0.47, -0.395), 0.030, uint2(0x14033874, 0x456) /* TAS 461 */, e)); c = lerp(c, Pink, word(p, float2(0.30, -0.445), 0.034, uint2(0x3aaf7868, 0x0) /* HAWKZ */, e));
+    float t = Dials1.z; float2 at = float2(0.30, 0.45); c = lerp(c, Cyan, max(max(number(p, at, 0.034, floor(t / 3600), 2, 1, e), number(p, at + float2(0.055, 0), 0.034, floor(fmod(t / 60, 60)), 2, 1, e)), word(p, at + float2(0.110, 0), 0.034, uint2(0x3a, 0x0) /* Z */, e)));
+    c = lerp(c, Cyan, word(p, float2(-0.47, 0.45), 0.030, uint2(0x18027bb2, 0x10) /* RNG 80 */, e)); return c;
+}
+/// One round scale with a needle of light, and its number.
+void scale1(inout float3 c, float2 p, float2 at, float r, float much, float value, float e)
+{
+    float2 q = p - at; float l = length(q), a = atan2(q.x, -q.y) * 57.3; a = a < -150 ? a + 360 : a; float t = (a - 90 + 210 + 360) % 360 / 210; // From the right over the lower side to the top.
+    float in1 = step(t, 1); c = lerp(c, float3(0.10, 0.11, 0.12), inside(l - r, e) * step(t, much) * in1); c = lerp(c, White, rule(l - r, 0.0022, e) * in1);
+    c = lerp(c, float3(0.9, 0.08, 0.05), inside(abs(t - 0.93) * 210 / 57.3 * l - 0.003, e) * inside(abs(l - r) - 0.012, e));
+    float g = (much * 210 + 90 - 210) / 57.3; float2 d = float2(sin(g), -cos(g)); c = lerp(c, White, inside(stroke(q, 0, d * r) - 0.0028, e));
+    float2 b = at + float2(r * 0.52, -r * 0.62); float w = box(p, b, float2(0.052, 0.024)); c = lerp(c, 0.003, inside(w, e)); c = lerp(c, White, inside(abs(w) - 0.0014, e)); c = lerp(c, Green, number(p, b - float2(0.040, 0), 0.036, value, 3, 0, e));
+}
+float3 engines(float2 p, float e)
+{
+    float3 c = float3(0.004, 0.005, 0.007); float s = Dials1.z;
+    [loop] for (int i = 0; i < 2; i++)
+    {
+        float x = (i - 0.5) * 0.44, shake = 0.4 * sin(s * 1.7 + i * 2.1), much = 0.66 + 0.12 * saturate(Dials1.y / 2000) - 0.30 * saturate(-Dials1.y / 2500) + shake * 0.002;
+        scale1(c, p, float2(x, -0.27), 0.125, much, much * 112, e); scale1(c, p, float2(x, 0.02), 0.105, much * 0.86, much * 780, e);
+        c = lerp(c, White, number(p, float2(x - 0.05, 0.215), 0.040, much * 125, 3, 0, e)); c = lerp(c, White, number(p, float2(x - 0.05, 0.285), 0.040, 11 + much * 22, 3, 0, e)); c = lerp(c, White, number(p, float2(x - 0.05, 0.355), 0.040, 74 + i, 3, 0, e)); c = lerp(c, White, number(p, float2(x - 0.05, 0.425), 0.040, 61 + i, 3, 0, e));
+    }
+    c = lerp(c, Cyan, max(max(word(p, float2(-0.028, -0.40), 0.032, uint2(0x46e, 0x0) /* N1 */, e), word(p, float2(-0.036, -0.11), 0.032, uint2(0x349e5, 0x0) /* EGT */, e)), max(max(word(p, float2(-0.028, 0.215), 0.032, uint2(0x4ae, 0x0) /* N2 */, e), word(p, float2(-0.028, 0.285), 0.032, uint2(0x9a6, 0x0) /* FF */, e)), max(word(p, float2(-0.055, 0.355), 0.030, uint2(0x3002ca6f, 0x0) /* OIL P */, e), word(p, float2(-0.055, 0.425), 0.030, uint2(0x3402ca6f, 0x0) /* OIL T */, e)))));
+    c = lerp(c, Green, word(p, float2(-0.47, -0.455), 0.036, uint2(0x3aca3, 0x0) /* CRZ */, e)); c = lerp(c, Green, word(p, float2(0.30, -0.455), 0.036, uint2(0xd034874, 0x452) /* TAT -21 */, e)); return c;
+}
+float3 systems(float2 p, float e)
+{
+    float3 c = float3(0.004, 0.005, 0.007); float d = 9; float2 a = float2(abs(p.x), p.y);
+    d = min(d, min(stroke(a, float2(0.26, 0.26), float2(0.26, 0.02)), min(stroke(a, float2(0.26, 0.02), float2(0.0, 0.02)), min(stroke(a, float2(0.10, 0.02), float2(0.10, -0.24)), stroke(a, float2(0.10, -0.24), float2(0.33, -0.24))))));
+    c = lerp(c, Green, inside(d - 0.003, e)); c = lerp(c, White, inside(abs(round2(a, float2(0.26, 0.31), float2(0.09, 0.055), 0.02)) - 0.0022, e)); float ring = length(a - float2(0.26, 0.13)); c = lerp(c, 0.004, inside(ring - 0.030, e)); c = lerp(c, Green, max(inside(abs(ring - 0.030) - 0.003, e), inside(abs(a.x - 0.26) - 0.003, e) * inside(ring - 0.030, e)));
+    ring = length(a - float2(0.10, -0.12)); c = lerp(c, 0.004, inside(ring - 0.030, e)); c = lerp(c, Green, max(inside(abs(ring - 0.030) - 0.003, e), inside(abs(a.x - 0.10) - 0.003, e) * inside(ring - 0.030, e)));
+    c = lerp(c, White, word(p, float2(-0.47, -0.445), 0.042, uint2(0x24965b22, 0x0) /* BLEED */, e)); c = lerp(c, Green, max(max(number(p, float2(-0.30, 0.31), 0.044, 42, 2, 0, e), number(p, float2(0.22, 0.31), 0.044, 43, 2, 0, e)), max(number(p, float2(-0.40, -0.19), 0.040, 188, 3, 0, e), number(p, float2(0.30, -0.19), 0.040, 190, 3, 0, e))));
+    c = lerp(c, Cyan, max(max(word(p, float2(-0.21, 0.31), 0.036, uint2(0x29cf0, 0x0) /* PSI */, e), word(p, float2(0.29, 0.31), 0.036, uint2(0x29cf0, 0x0) /* PSI */, e)), word(p, float2(-0.05, -0.30), 0.036, uint2(0x2d872, 0x0) /* RAM */, e)));
+    c = lerp(c, White, max(rule(p.y - 0.40, 0.0016, e), word(p, float2(-0.47, 0.45), 0.034, uint2(0xd034874, 0x8c0452) /* TAT -21 C */, e))); c = lerp(c, Green, word(p, float2(0.12, 0.45), 0.034, uint2(0x11580de7, 0x10414) /* GW 61400 */, e)); return c;
+}
+/// A few lines of green and white, as computers have them.
+float3 computer(float2 p, float e, float wide)
+{
+    float3 c = float3(0.004, 0.006, 0.006); float x0 = -wide / 2 + 0.05, x1 = wide / 2 - 0.42;
+    c = lerp(c, White, word(p, float2(-0.20, -0.42), 0.085, uint2(0x320348e1, 0x974) /* ACT RTE */, e));
+    c = lerp(c, Green, max(max(word(p, float2(x0, -0.24), 0.080, uint2(0x3aaf7868, 0x0) /* HAWKZ */, e), word(p, float2(x0, -0.06), 0.080, uint2(0x32d21cab, 0x0) /* KRATR */, e)), max(word(p, float2(x0, 0.12), 0.080, uint2(0x32ce1b27, 0x0) /* GLASR */, e), word(p, float2(x0, 0.30), 0.080, uint2(0x2baf5ca2, 0x0) /* BRUKK */, e))));
+    c = lerp(c, Pink, word(p, float2(x0, -0.24), 0.080, uint2(0x3aaf7868, 0x0) /* HAWKZ */, e)); c = lerp(c, White, max(max(word(p, float2(x1, -0.24), 0.070, uint2(0x263d85ce, 0x2c) /* .78/FL */, e), word(p, float2(x1, -0.06), 0.070, uint2(0x263d85ce, 0x2c) /* .78/FL */, e)), max(word(p, float2(x1, 0.12), 0.070, uint2(0x113d0612, 0x11) /* 280/11 */, e), word(p, float2(x1, 0.30), 0.070, uint2(0x183d0552, 0x0) /* 250/8 */, e))));
+    c = lerp(c, Cyan, max(rule(p.y - 0.385, 0.004, e), word(p, float2(x0, 0.445), 0.065, uint2(0x2592ea5c, 0x38) /* <INDEX */, e))); return c;
+}
+
+/// A round gauge with a needle, from -1 to 1. y goes up.
+float3 gauge(float2 q, int what, float chance, float e, inout float lit)
+{
+    float l = length(q), a = atan2(q.x, q.y) * 57.3; float3 c = 0.008; float white = 0; a = a < 0 ? a + 360 : a;
+    float up = Dials.x, bank = Dials.y, head = frac(Dials.z / (2 * PI)) * 360;
+    if (what == 11)
+    {
+        float2 r = mul(turn(-bank), q); float y = r.y - up * 57.3 * 0.022; c = lerp(float3(0.16, 0.075, 0.03), float3(0.03, 0.17, 0.36), inside(-y, e)); white = max(rule(y, 0.012, e), 0);
+        float g = y / 0.022 / 5, n = round(g); white = max(white, rule((g - n) * 0.11, 0.007, e) * inside(abs(r.x) - (fmod(abs(n), 2) < 0.5 ? 0.24 : 0.12), e) * step(abs(n), 4)); c = lerp(c, 0.012, inside(0.80 - l, e));
+        float m = abs(abs(a - 180) - 180); white = max(white, inside(min(min(abs(m), abs(m - 30)), min(abs(m - 60), abs(m - 90))) / 57.3 * l - 0.014, e) * inside(abs(l - 0.88) - 0.06, e));
+        c = lerp(c, 0.75, white); float w = min(box(float2(abs(q.x), q.y), float2(0.34, 0), float2(0.15, 0.022)), length(q) - 0.035); c = lerp(c, float3(0.95, 0.42, 0.04), inside(w, e)); lit = 0.2; return c;
+    }
+    if (what == 14)
+    {
+        float t = a + head, i = round(t / 5); white = inside(abs(t - i * 5) / 57.3 * l - 0.010, e) * inside(abs(l - 0.86) - (fmod(abs(i), 2) < 0.5 ? 0.08 : 0.045), e); float i3 = round(t / 30), d3 = (t - i3 * 30) / 57.3 * l; white = max(white, number(float2(d3, -l), float2(-0.09, -0.64), 0.17, fmod(i3 * 3 + 72, 36), 2, 0, e));
+        float2 b = float2(abs(q.x), q.y); float w = min(stroke(b, float2(0, 0.40), float2(0, -0.36)) - 0.035, min(stroke(b, float2(0, 0.10), float2(0.33, -0.02)) - 0.035, stroke(b, float2(0, -0.30), float2(0.14, -0.36)) - 0.03)); c = lerp(c, 0.7, white); c = lerp(c, float3(0.95, 0.42, 0.04), inside(w, e)); lit = white * 0.5; return c;
+    }
+    // From where to where the marks go, how many there are, and where the needle is.
+    float from = 0, over = 360, many = 10, fine = 5, at = 0, each = 1, first = 0; 
+    if (what == 10) { from = 30; over = 310; many = 8; fine = 2; at = saturate((Dials.w * 0.55 - 40) / 320) * over; first = 4; each = 4; }
+    else if (what == 12) { at = frac(Dials1.x / 1000) * 360; }
+    else if (what == 15) { from = 270; over = 172; many = 4; fine = 5; at = clamp(Dials1.y / 4000, -1, 1) * 172; each = 1; }
+    else if (what == 13) { over = 360; many = 0; at = 0; }
+    else { from = 225; over = 270; many = 5; fine = 4; at = (0.34 + 0.42 * chance * 2.2 + 0.004 * sin(Dials1.z * 2 + chance * 60)) * 270; each = 2; }
+    float t = (a - from + 720) % 360; if (what == 15 && t > 180) t = 360 - t;
+    if (many > 0)
+    {
+        float step1 = over / many, i = round(t / step1), j = round(t / step1 * fine); float in1 = t < over + 3 ? 1 : 0;
+        white = max(inside(abs(t - i * step1) / 57.3 * l - 0.016, e) * inside(abs(l - 0.86) - 0.09, e), inside(abs(t - j * step1 / fine) / 57.3 * l - 0.008, e) * inside(abs(l - 0.90) - 0.045, e)) * in1;
+        float g = (from + (what == 15 && a < 270 && a > 90 ? -1 : 1) * i * step1) / 57.3; float2 o = float2(sin(g), cos(g)) * 0.62; float v = first + i * each; bool wide = v > 9.5; if (what == 12) v = fmod(v, 10);
+        white = max(white, number(float2(q.x, -q.y), float2(o.x - (wide ? 0.13 : 0.065), -o.y), 0.21, v, wide ? 2 : 1, 0, e) * in1);
+        if (what == 16) { c = lerp(c, float3(0.02, 0.40, 0.06), inside(abs(l - 0.955) - 0.025, e) * step(0.3 * over, t) * step(t, 0.75 * over)); c = lerp(c, float3(0.7, 0.03, 0.02), inside(abs(l - 0.955) - 0.025, e) * step(0.92 * over, t) * step(t, over)); }
+        if (what == 10) { c = lerp(c, float3(0.02, 0.40, 0.06), inside(abs(l - 0.965) - 0.02, e) * step(60, t) * step(t, 200)); c = lerp(c, float3(0.75, 0.55, 0.03), inside(abs(l - 0.965) - 0.02, e) * step(200, t) * step(t, 285)); }
+    }
+    else
+    {
+        // The small aircraft that leans when it turns, and the ball below.
+        float2 r = mul(turn(-clamp(bank * 1.2, -0.8, 0.8)), q - float2(0, 0.12)); white = min(min(stroke(float2(abs(r.x), r.y), 0, float2(0.62, 0)) - 0.028, length(r) - 0.09), stroke(r, 0, float2(0, 0.24)) - 0.022); white = inside(white, e);
+        float m = min(abs(a - 90), min(abs(a - 270), min(abs(a - 110), abs(a - 250)))); white = max(white, inside(m / 57.3 * l - 0.03, e) * inside(abs(l - 0.85) - 0.08, e));
+        float tube = round2(q, float2(0, -0.46), float2(0.42, 0.10), 0.10); c = lerp(c, float3(0.30, 0.33, 0.20), inside(tube, e)); c = lerp(c, 0.01, inside(length(q - float2(0.02 * sin(Dials1.z), -0.46)) - 0.085, e)); c = lerp(c, 0.01, inside(abs(abs(q.x) - 0.11) - 0.012, e) * inside(tube, e));
+    }
+    c = lerp(c, 0.74, white); lit = white * 0.6;
+    if (what != 13)
+    {
+        float s1 = from + at, g = s1 / 57.3; float2 d = float2(sin(g), cos(g)); float n = stroke(q, d * -0.18, d * 0.78) - lerp(0.038, 0.014, saturate(dot(q, d) / 0.78));
+        if (what == 12) { float g2 = frac(Dials1.x / 10000) * 2 * PI; float2 d2 = float2(sin(g2), cos(g2)); n = min(n, stroke(q, 0, d2 * 0.48) - 0.045); }
+        c = lerp(c, c * 0.3, inside(n - 0.03, e * 3)); c = lerp(c, 0.80, inside(n, e)); c = lerp(c, 0.02, inside(l - 0.09, e)); lit = max(lit, inside(n, e) * 0.6);
+    }
+    return c;
+}
+
+/// Rows of switches, buttons and knobs on a panel, by the place in metres. Those far away blend into what they are on average.
+void switches(inout Paint1 k, float2 p, int kind, float px, inout float glow)
+{
+    float3 base = k.c; float one = kind == 4 ? 0.0165 : kind == 3 ? 0.0200 : 0.0240; float2 cell = float2(one, one * (kind == 5 ? 1.35 : kind == 4 ? 1 : 1.2));
+    // Modules, with a gap and screws between them.
+    float2 mod1 = kind == 4 ? float2(9, 9) : float2(0.146, kind == 5 ? 0.125 : 0.0864); float2 m = float2(p.x + mod1.x * 0.5, p.y), id = floor(m / mod1), q = (frac(m / mod1) - 0.5) * mod1; float seam = max(abs(q.x) - mod1.x * 0.5, abs(q.y) - mod1.y * 0.5) + 0.0012;
+    k.c *= lerp(1, 0.90 + 0.2 * seed2(id), 1); k.c *= 1 - 0.75 * inside(-seam, px); float2 corner = abs(q) - mod1 * 0.5 + 0.0075; float screw = length(corner) - 0.0030; k.c = lerp(k.c, 0.30, inside(screw, px) * (kind == 4 ? 0 : 0.9)); k.c = lerp(k.c, 0.03, inside(max(screw, abs(corner.x + corner.y) - 0.0005), px));
+    float2 g = p / cell, i = floor(g), f = (g - i - 0.5) * cell; float r = seed2(i + kind * 17), r2 = seed2(i * 1.7 + 5), fade = saturate(1.4 - px / one * 3.2);
+    float near = max(abs(corner.x), abs(corner.y)) < 0.010 ? 0 : 1; float3 c = k.c; float h = one * 0.5, lamp1 = 0;
+    bool radio = kind == 1 && seed2(id + 3) > 0.45;
+    if (radio)
+    {
+        // Radios: two windows with numbers, and knobs.
+        float w = min(round2(q, float2(-0.034, -0.016), float2(0.026, 0.0085), 0.001), round2(q, float2(0.034, -0.016), float2(0.026, 0.0085), 0.001)); c = lerp(c, 0.005, inside(w, px)); float n = max(number(q, float2(-0.054, -0.016), 0.0125, 118 + floor(seed2(id) * 17), 3, 0, px), max(number(q, float2(-0.028, -0.016), 0.0125, floor(seed2(id + 1) * 39) * 25, 3, 1, px), max(number(q, float2(0.014, -0.016), 0.0125, 121 + floor(seed2(id + 2) * 14), 3, 0, px), number(q, float2(0.040, -0.016), 0.0125, floor(seed2(id + 7) * 39) * 25, 3, 1, px)))); c = lerp(c, Amber, n); glow += n * 0.9; glow = min(glow, 1);
+        float kn = length(float2(abs(q.x) - 0.044, q.y - 0.018)); c = lerp(c, 0.02, inside(kn - 0.0105, px)); c = lerp(c, 0.085 + 0.09 * saturate(-q.y * 60 + 1.2), inside(kn - 0.0085, px)); c = lerp(c, 0.7, inside(max(abs(abs(q.x) - 0.044) - 0.0006, abs(q.y - 0.0135) - 0.004), px));
+        [unroll] for (int j = -1; j <= 1; j++) { float b = round2(q, float2(j * 0.017, 0.018), float2(0.0062, 0.0048), 0.001); c = lerp(c, 0.02, inside(b - 0.0008, px)); c = lerp(c, 0.17, inside(b, px)); }
+        k.c = lerp(base * 0.6, c, saturate(1.5 - px / 0.012)); k.rough = 0.45; return;
+    }
+    if (kind == 4)
+    {
+        // Keys with a letter each.
+        float b = round2(f, 0, h * 0.80, h * 0.2); c = lerp(c, 0.012, inside(b, px)); c = lerp(c, 0.10, inside(b + 0.0010, px)); float t = glyph(33 + (uint)(r * 25.9), f / (h * 1.2) + 0.5, max(0, log2(px / (h * 1.2) * 48))); c = lerp(c, 0.75, t); lamp1 = t;
+    }
+    else if (near > 0.5 && r < (kind == 2 ? 0.45 : 0.86))
+    {
+        float sort = kind == 3 ? 0.5 : r2;
+        if (sort < 0.40)
+        {
+            // A toggle with a round collar, that points up or down.
+            float2 o = f - float2(0, 0.001); c = lerp(c, 0.33, inside(length(o) - 0.0042, px)); c = lerp(c, 0.10, inside(length(o) - 0.0028, px)); float d = r > 0.4 ? 0.0085 : -0.0085; float s = stroke(o, 0, float2(0, -d)) - lerp(0.0011, 0.0022, saturate(-o.y / d)); c = lerp(c, c * 0.35, inside(stroke(o - float2(0.001, 0.002), 0, float2(0, -d)) - 0.0022, px * 2)); c = lerp(c, 0.62, inside(s, px));
+        }
+        else if (sort < 0.76)
+        {
+            float2 w = float2(h * 0.74, h * 0.66); float b = round2(f, 0, w, 0.001); c = lerp(c, 0.010, inside(b - 0.0008, px)); float3 face = 0.055 + 0.03 * saturate(-f.y / w.y + 0.3); c = lerp(c, face, inside(b, px));
+            float on = seed2(i + 31), bar1 = box(f, float2(0, -w.y * 0.35), float2(w.x * 0.62, 0.0009)), bar2 = box(f, float2(0, w.y * 0.35), float2(w.x * 0.5, 0.0009)); float3 ink1 = on > 0.93 ? Amber : on > 0.70 ? Green : on > 0.6 ? Cyan : 0.55; float t = max(inside(bar1, px), on > 0.70 ? inside(bar2, px) : 0); c = lerp(c, ink1, t * 0.9); lamp1 = t * (on > 0.6 ? 1.5 : 0.5);
+        }
+        else
+        {
+            float l = length(f), g1 = (r - 0.4) * 5; float2 d = float2(sin(g1), -cos(g1)); c = lerp(c, 0.02, inside(l - h * 0.86, px)); c = lerp(c, 0.075 + 0.10 * saturate(0.6 - f.y / h), inside(l - h * 0.70, px)); c = lerp(c, 0.8, inside(stroke(f, d * h * 0.25, d * h * 0.66) - 0.0007, px));
+        }
+        // A word above it.
+        if (kind != 3) { float ly = f.y + cell.y * 0.5 - 0.0024; float letters1 = step(0.35, seed2(float2(floor(p.x / 0.0014), i.y + 3))) * inside(max(abs(ly) - 0.0011, abs(f.x) - h * 0.62), px); c = lerp(c, 0.70, letters1 * 0.75); lamp1 = max(lamp1, letters1 * 0.5); }
+    }
+    // White lines around what belongs together.
+    if (kind == 5) { float l = rule(abs(q.x) - mod1.x * 0.40, 0.0004, px) * step(abs(q.y), mod1.y * 0.36); c = lerp(c, 0.6, l * 0.8); }
+    k.c = lerp(base * 0.92 + 0.02, c, fade); glow = max(glow, lamp1 * 0.35 * fade); k.rough = 0.42;
+}
+
+float4 Cabin(Bit b) : SV_Target
+{
+    View e = camera(); Lamp l = lamp(); float3 d = fromeye(e, b.p); float far = length(d); d /= far;
+    float3 n1 = normalize(b.n), n = normalize(AX.xyz * n1.x + AY.xyz * n1.y + AZ.xyz * n1.z);
+    float px = far * Size.w / e.k / At.w, wide = px / sqrt(max(abs(dot(n, -d)), 0.12)); int stuff = (int)(b.stuff + 0.5), deck = (int)(F[45].x + 0.5);
+    if (dot(n, d) > 0) { n = -n; n1 = -n1; }
+    float K = F[45].y, night = saturate(l.night + smoothstep(8, -4, Sun.w) * 0.6), a = 1, screen = 0, glow = 0; float3 own = 0;
+    float3 walls[8] = { float3(0.36, 0.33, 0.285), float3(0.30, 0.335, 0.37), float3(0.20, 0.205, 0.215), float3(0.27, 0.30, 0.275), float3(0.44, 0.40, 0.34), float3(0.42, 0.395, 0.35), float3(0.13, 0.135, 0.14), float3(0.40, 0.41, 0.42) };
+    float3 panels[8] = { float3(0.235, 0.20, 0.165), float3(0.155, 0.19, 0.225), float3(0.085, 0.088, 0.095), float3(0.17, 0.205, 0.19), float3(0.055, 0.056, 0.060), float3(0.105, 0.105, 0.108), float3(0.050, 0.052, 0.055), float3(0.12, 0.125, 0.13) };
+    Paint1 k; k.c = 0.1; k.rough = 0.6; k.metal = 0; k.lit = 0; k.coat = 0; k.n = 0; float s = F[0].x * 0.5 - b.p.x;
+    float grain = noise(b.p.xz * 420 + b.p.y * 310) * saturate(1.3 - px * 500);
+    if (stuff == 32)
+    {
+        float2 eyes = lookout(b.p, s, wide); a = 1 - eyes.x;
+        // Its glass gives back a little of the room and of the sky.
+        k.c = walls[deck] * (0.93 + 0.12 * grain); k.rough = 0.62; float rim = saturate(eyes.y - eyes.x);
+        k.c = lerp(k.c, 0.018, rim); k.rough = lerp(k.rough, 0.45, rim); float seam = min(abs(frac(s * 1.35) - 0.5) / 1.35, abs(b.p.y - F[45].z + 0.10)); k.c *= 1 - 0.65 * inside(seam - 0.0016, wide) * (1 - eyes.y);
+        if (F[46].w > 0.5) k.c = lerp(k.c, 0.06, 0.8);
+    }
+    else if (stuff == 33) { k.c = (deck == 5 || deck == 7 ? 0.030 : 0.020) * (0.75 + 0.6 * grain); k.rough = 0.72; if (b.t.z < 0.5) { float st = abs(b.t.y - 0.93); k.c = lerp(k.c, 0.055, inside(st * 0.4 - 0.0010, wide) * step(0.5, frac(b.t.x * 70))); } }
+    else if (stuff == 34)
+    {
+        k.c = panels[deck] * (0.92 + 0.14 * grain); k.rough = 0.50;
+        if (b.t.z < 0.5)
+        {
+            float2 g = float2(0.235, 0.21) * max(K, 0.6), q = (frac(b.t.xy / g + float2(0.5, 0.0)) - 0.5) * g; float2 h = abs(q) - g * 0.5; k.c *= 1 - 0.6 * inside(-max(h.x, h.y) - 0.0011, wide);
+            float screw = length(h + 0.011) - 0.0034; k.c = lerp(k.c, 0.32, inside(screw, wide)); k.c = lerp(k.c, 0.04, inside(max(screw, abs(h.x - h.y) - 0.0007), wide));
+        }
+    }
+    else if (stuff == 36) { k.c = (deck == 4 || deck == 6 || deck == 5 ? 0.06 : deck == 2 ? 0.085 : panels[deck] * 0.85); switches(k, b.t.xy, (int)(b.t.z + 0.5), wide, glow); own = k.c; }
+    else if (stuff == 37) { k.c = (b.t.z > 0.5 ? 0.028 : 0.022) * (0.85 + 0.3 * grain); if (deck == 0 && b.t.z < 0.5) k.c = float3(0.075, 0.066, 0.056); k.rough = 0.42; }
+    else if (stuff == 38) { k.c = 0.55; k.rough = 0.35; }
+    else if (stuff == 39)
+    {
+        float3 cloth = deck == 1 ? float3(0.055, 0.085, 0.16) : deck == 0 || deck == 3 ? float3(0.34, 0.30, 0.245) : deck == 4 || deck == 5 ? float3(0.22, 0.165, 0.12) : float3(0.055, 0.058, 0.065);
+        k.c = cloth * (0.75 + 0.5 * noise(b.p.xz * 160) * saturate(1.3 - px * 160)); k.rough = 0.85;
+    }
+    else if (stuff == 40) { k.c = walls[deck] * 0.22 * (0.7 + 0.6 * noise(b.p.xz * 230) * saturate(1.3 - px * 220) + 0.15); k.rough = 0.95; }
+    else if (stuff == 41) { k.c = float3(0.55, 0.02, 0.015); k.rough = 0.35; }
+    else if (stuff == 43) { k.c = 0.50; k.metal = 0.9; k.rough = 0.32; }
+    else
+    {
+        // Screens and gauges.
+        int what = (int)floor(b.t.z + 0.0005); float more = b.t.z - what; float2 q = b.t.xy - 0.5;
+        if (what >= 10 && what < 20)
+        {
+            float2 r = float2(q.x, -q.y) * 2; float px2 = length(float2(ddx(r.x), ddy(r.x))) + length(float2(ddx(r.y), ddy(r.y))); px2 = max(px2 * 0.7, 1e-4);
+            if (length(r) > 1.01) discard; k.c = gauge(r, what, more, px2, glow); k.rough = 0.25; own = k.c; k.c *= 0.55 + 0.45 * smoothstep(1.02, 0.80, length(r) + r.y * 0.25);
+        }
+        else
+        {
+            float aspect = more * 20; q.x *= aspect; float px2 = max((length(float2(ddx(q.x), ddy(q.x))) + length(float2(ddx(q.y), ddy(q.y)))) * 0.7, 1e-4); float3 c = 0; screen = 1;
+            if (what == 0)
+            {
+                // Large ones show the way beside it.
+                if (aspect > 1.25) { float edge = aspect * 0.5 - 0.5; c = q.x < -edge + 0.5 ? flying(q + float2(edge, 0), px2, false) : mapped(float2((q.x - 0.5) / max(aspect - 1, 0.45) * 0.86, q.y), px2 / max(aspect - 1, 0.45)); c = lerp(c, 0.12, rule(q.x - 0.5 + edge, 0.0015, px2)); }
+                else c = flying(q / min(aspect, 1), px2, deck == 5 || deck == 6);
+            }
+            else if (what == 1) c = mapped(q / min(aspect, 1), px2);
+            else if (what == 2) { float w = min(aspect, 1); c = aspect > 1.35 ? (q.x < 0 ? engines(float2(q.x + aspect * 0.25, q.y) / min(aspect * 0.5, 1), px2) : systems(float2(q.x - aspect * 0.25, q.y) / min(aspect * 0.5, 1), px2)) : engines(q / w, px2); }
+            else if (what == 3) c = systems(q / min(aspect, 1), px2);
+            else if (what == 5) c = computer(q, px2, aspect);
+            else if (what == 20 && aspect < 2.5) { c = 0.012; float h0 = frac(Dials.z / (2 * PI)) * 360, t = q.x * 50 + h0, i = round(t / 10); c = lerp(c, 0.8, max(rule((t - i * 10) / 50, 0.012, px2) * step(q.y, -0.05), number(float2(q.x + (i * 10 - h0) / -50, q.y), float2(-0.14, 0.18), 0.30, fmod(i + 72, 36), 2, 1, px2))); c = lerp(c, Amber, rule(q.x, 0.012, px2)); }
+            else if (what == 20) { c = 0.006; float t = max(number(q, float2(-aspect * 0.42, 0), 0.62, 118 + floor(seed2(floor(b.p.yy * 30)) * 16), 3, 0, px2), max(number(q, float2(-aspect * 0.42 + 1.25, 0), 0.62, 25 * floor(seed2(floor(b.p.yy * 30) + 2) * 39), 3, 1, px2), number(q, float2(aspect * 0.42 - 1.15, 0), 0.62, 1200, 4, 0, px2) * step(4.5, aspect))); c = lerp(c, Amber, t); }
+            else if (what == 21)
+            {
+                // The numbers float in the glass, far away.
+                float2 r = q; float o = 0, y = r.y; float2 t = mul(turn(Dials.y), r); t.y += Dials.x * 57.3 * 0.03; float n2 = round(t.y / 0.15); o = rule(t.y - n2 * 0.15, 0.003, px2) * step(abs(n2), 3) * inside(abs(abs(t.x) - 0.16) - (n2 == 0 ? 0.16 : 0.055), px2); o = max(o, inside(abs(length(r) - 0.022) - 0.003, px2));
+                o = max(o, max(number(r, float2(-0.46, 0), 0.075, Dials.w, 3, 0, px2), number(r, float2(0.26, 0), 0.075, Dials1.x, 5, 0, px2))); o = max(o, number(r, float2(-0.06, -0.42), 0.070, frac(Dials.z / (2 * PI)) * 360, 3, 1, px2));
+                float rim = min(aspect * 0.5 - abs(q.x), 0.5 - abs(q.y)); float3 g = Green * o * lerp(1.3, 0.35, night) + float3(0.05, 0.09, 0.07) * 0.10 * (1 - night); return float4(g, max(o * 0.4, max(0.06, inside(rim - 0.012, px2) * 0.85))) * AX.w;
+            }
+            else
+            {
+                // Autopilot: windows with what it holds, and a knob under each.
+                k.c = panels[deck] * 0.55; float3 w = k.c; float each = aspect / 6, i = floor((q.x + aspect * 0.5) / each); float2 f = float2(frac((q.x + aspect * 0.5) / each) - 0.5, q.y); f.x *= each; float value = i < 1 ? 91 : i < 2 ? Dials.w : i < 3 ? frac(Dials.z / (2 * PI)) * 360 : i < 4 ? round(Dials1.x / 1000) * 1000 : i < 5 ? abs(round(Dials1.y / 100)) * 100 : 91; int many = i == 3 ? 5 : i == 4 ? 4 : 3;
+                float r = box(f, float2(0, -0.17), float2(0.10 + many * 0.085, 0.17)); w = lerp(w, 0.004, inside(r, px2)); float t = number(f, float2(-many * 0.084, -0.17), 0.28, value, many, 0, px2); w = lerp(w, deck == 1 ? Amber : White, t);
+                float kn = length(f - float2(0, 0.24)); w = lerp(w, 0.015, inside(kn - 0.17, px2)); w = lerp(w, 0.11 + 0.10 * saturate(0.3 - f.y), inside(kn - 0.14, px2)); w = lerp(w, 0.7, inside(box(f, float2(0, 0.15), float2(0.010, 0.045)), px2));
+                float b1 = round2(float2(abs(f.x), f.y), float2(0.40, 0.22), float2(0.10, 0.10), 0.02); w = lerp(w, 0.012, inside(b1, px2)); float g1 = inside(box(float2(abs(f.x), f.y), float2(0.40, 0.17), float2(0.06, 0.014)), px2); w = lerp(w, Green, g1);
+                k.c = w; own = w; glow = max(t, g1); screen = 0; k.rough = 0.4;
+            }
+            if (screen > 0) { own = c; k.c = 0.006; k.rough = 0.10; }
+        }
+    }
+    if (a < 0.004) discard;
+    // Light comes from the sun through the windows, from the sky there, and from what both make bright inside.
+    float3 key = AX.xyz * Key.x + AY.xyz * Key.y + AZ.xyz * Key.z; float bright = saturate(dot(n, key)); if (bright > 0) bright *= shadowed(b.p, n1, b.at.xy);
+    float3 above = air(normalize(float3(0.3, 0.8, 0.5))) * 1.2 + air(normalize(float3(0.8, 0.12, 0.1))) * 0.3, level = air(normalize(float3(e.f.x, 0.06, e.f.z))), sun = l.light * 0.26 * (1 - 0.85 * l.grey);
+    float3 sky = above * 0.62 + level * 0.45, room = (sky * 0.36 + sun * 0.15) * (0.75 + 0.25 * n.y); float open = saturate(b.open);
+    float facing1 = saturate(dot(n, -d)), f0 = lerp(0.04, 0.75, k.metal), f = f0 + (1 - f0) * pow(1 - facing1, 5) * (1 - k.rough) * (1 - k.rough);
+    float3 c = k.c * (1 - k.metal * 0.8) * (sun * bright * 0.9 + sky * open * 2.4 + room);
+    float3 m = reflect(d, n); c += (stuff == 32 ? 0 : 1) * f * (sky * open * 0.8 + room) * lerp(1, 0.4, k.rough) * (k.metal > 0.5 ? 1 : 0.8);
+    float3 hv = normalize(key - d); float nh = saturate(dot(n, hv)), a2 = max(k.rough * k.rough, 0.01); a2 *= a2; float den = nh * nh * (a2 - 1) + 1; c += sun * bright * min(a2 / (PI * den * den), 12) * f0 * 0.6;
+    // At night small lamps shine from above and behind the panels.
+    c += k.c * float3(1.0, 0.72, 0.42) * 0.028 * night * (0.35 + 0.65 * saturate(n.y * 0.6 + 0.4)); c += own * glow * lerp(0.16, 0.30, night) * float3(1, 0.94, 0.85);
+    if (screen > 0) c += own * lerp(0.62, 0.20, night);
+    // The light of the screens on what is before them.
+    if (stuff == 37 || stuff == 39 || stuff == 36) c += k.c * float3(0.35, 0.55, 0.8) * 0.030 * night;
+    a *= AX.w; return float4(min(max(c, 0), 9) * a, a);
+}
+
+//CABIN>
 // ---- From many samples to one ----
 
 Texture2DMS<float4> Many : register(t15);

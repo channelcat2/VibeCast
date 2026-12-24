@@ -17,6 +17,8 @@ internal interface IOutside
     void Fill(ref ThemeMoment m, double gone, double free);
     /// <summary>The planes. Says how many things there are to draw.</summary>
     int Fill(Vector4[] things, double t, double free);
+    /// <summary>The one that the camera is with.</summary>
+    Aircraft? Focus { get; }
 }
 
 /// <summary>What the home page says about the weather and the flights of <see cref="Airspace"/>, and how the camera of Airplanes moves behind it.</summary>
@@ -58,8 +60,7 @@ internal sealed class OutsideView : IOutside
 
     // ---- The picture ----
 
-    /// <summary>What is written on the one that the camera is with.</summary>
-    public string? Number => _director.Target?.Plane.Registration;
+    public Aircraft? Focus => _director.Target;
     private readonly PlaneDirector _director = new() { Far = PlaneCamera.Over };
     private Vector2 _drift;
 

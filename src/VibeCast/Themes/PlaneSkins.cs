@@ -145,6 +145,27 @@ internal static class PlaneSkins
     public static byte[][] Small => Smalls.Value;
     private static readonly Lazy<byte[][]> Smalls = new(() => { byte[][] all = []; Drawing(() => all = Drawn.Select(i => Tail(i, SmallWidth, SmallHeight)).ToArray()).Join(); return all; });
 
+    public const int GlyphsWidth = 512, GlyphsHeight = 192;
+    /// <summary>Letters and digits for the screens of cockpits, from the space on, sixteen in a row.</summary>
+    public static byte[] Glyphs => Letters.Value;
+    private static readonly Lazy<byte[]> Letters = new(() =>
+    {
+        var one = new byte[GlyphsWidth * GlyphsHeight];
+        Drawing(() =>
+        {
+            var v = new DrawingVisual();
+            using (var d = v.RenderOpen())
+                for (var i = 1; i < 64; i++)
+                {
+                    var t = new FormattedText(((char)(32 + i)).ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Bahnschrift, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 42, Brushes.White, 1);
+                    d.DrawText(t, new(i % 16 * 32 + 16 - t.Width / 2, i / 16 * 48 + 24 - t.Height / 2));
+                }
+            var dots = Pixels(v, GlyphsWidth, GlyphsHeight);
+            for (var i = 0; i < one.Length; i++) one[i] = dots[i * 4 + 3];
+        }).Join();
+        return one;
+    });
+
     /// <summary>WPF leaves something behind in each thread that draws with it. So this one ends again.</summary>
     private static Thread Drawing(Action draw)
     {

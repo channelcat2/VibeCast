@@ -411,6 +411,8 @@ internal sealed class PlanesScreen : Screen, IOutside
         m.Drift = new(_drift, 0, 0);
     }
 
+    Aircraft? IOutside.Focus => _director.Target;
+
     int IOutside.Fill(Vector4[] things, double t, double free)
     {
         var cam = _director.Now;

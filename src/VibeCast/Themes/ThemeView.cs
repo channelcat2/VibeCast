@@ -177,7 +177,7 @@ internal sealed class ThemeView : FrameworkElement
         var moment = Moment(gone * _speed);
         moment.Holiday.Z = _pace.Low ? 1 : 0;
         var count = _theme.Things ? _outside.Fill(_things, _seconds, _free) : 0;
-        worker.Number = _outside.Number;
+        if (_theme.Outside && _outside.Focus is { } s) (worker.Number, worker.Dials) = (s.Plane.Registration, new((float)s.Plane.Knots, (float)s.Plane.Feet, (float)s.Plane.Climb, (float)DateTime.UtcNow.TimeOfDay.TotalSeconds));
         worker.Ask(_theme, _turn, moment, w, h, _things.AsSpan(0, count * ThemePainter.Each), count);
     }
     private bool _still;
@@ -275,7 +275,9 @@ internal sealed class ThemeView : FrameworkElement
         }
 
         /// <summary>What is written on the plane in focus.</summary>
-        public volatile string? Number;
+        public string? Number;
+        /// <summary>See <see cref="ThemePainter.Dials"/>.</summary>
+        public Vector4 Dials;
 
         public void Ask(HomeTheme theme, int turn, ThemeMoment moment, int width, int height, ReadOnlySpan<Vector4> things, int count)
         {
@@ -313,7 +315,7 @@ internal sealed class ThemeView : FrameworkElement
                         _old = _surface;
                         _surface = _new = Lend(painter);
                     }
-                    painter.Number = Number;
+                    (painter.Number, painter.Dials) = (Number, Dials);
                     var began = Stopwatch.GetTimestamp();
                     painter.Draw(ask.Moment, _things.AsSpan(0, ask.Things * ThemePainter.Each), ask.Things);
                     Took = Stopwatch.GetElapsedTime(began).TotalMilliseconds;

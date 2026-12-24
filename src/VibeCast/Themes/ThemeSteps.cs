@@ -53,7 +53,7 @@ internal sealed unsafe partial class ThemePainter
     /// <summary>The parts of the program of such a theme, besides Show, Place and Thing.</summary>
     private static readonly (string Entry, string Profile)[] StepParts =
         [("MakeShape", "cs_5_0"), ("MakeLand", "cs_5_0"), ("MakeMap", "cs_5_0"), ("Sky", "ps_5_0"), ("Clouds", "ps_5_0"), ("Down", "ps_5_0"), ("Up", "ps_5_0"), ("Finish", "ps_5_0"),
-         ("Body", "vs_5_0"), ("Shade", "vs_5_0"), ("Skylight", "cs_5_0"), ("Paint", "ps_5_0"), ("Lamps", "vs_5_0"), ("Beams", "ps_5_0"), ("Gather", "ps_5_0"), ("Card", "ps_5_0")];
+         ("Body", "vs_5_0"), ("Shade", "vs_5_0"), ("Skylight", "cs_5_0"), ("Paint", "ps_5_0"), ("Lamps", "vs_5_0"), ("Beams", "ps_5_0"), ("Gather", "ps_5_0"), ("Cut", "ps_5_0"), ("Cabin", "ps_5_0"), ("Card", "ps_5_0")];
 
     private Steps TakeSteps(string file)
     {

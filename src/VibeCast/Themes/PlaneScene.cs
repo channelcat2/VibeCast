@@ -93,8 +93,13 @@ internal sealed class PlaneDirector
     {
         if (View == PlaneView.Cockpit)
         {
-            var q = s.P + s.Way * s.Half * 0.9f + Vector3.UnitY * s.Half * 0.12f;
-            return new(q, PlaneCamera.Way(s.Heading + _turn, -0.13f + _up), s.Bank, 1.0f / Math.Clamp(_zoom, 0.6f, 1.6f));
+            // In the seat between the pilots. The room stays as it is on the page, and the world leans.
+            var (x, y, z) = ThemePainter.Axes(s.Heading, PlaneScene.Climb(s), s.Bank);
+            var seat = CabinMesh.Seat(s.Frame) * (s.Half / ((float)s.Frame.Length / 2));
+            var (st, ct) = MathF.SinCos(_turn); var (su, cu) = MathF.SinCos(Math.Clamp(-0.20f + _up, -1.2f, 1.2f));
+            var ahead = (x * ct + z * st) * cu + y * su; var over = y * cu - (x * ct + z * st) * su;
+            var plain = new PlaneCamera(s.P, ahead);
+            return new(s.P + x * seat.X + y * seat.Y + z * seat.Z, ahead, MathF.Atan2(-Vector3.Dot(over, plain.Right), Vector3.Dot(over, plain.Up)), 0.74f / Math.Clamp(_zoom, 0.6f, 1.6f));
         }
         var (turn, up, more) = View switch
         {
@@ -123,6 +128,9 @@ internal sealed class PlaneDirector
 /// <summary>Makes what the graphics card draws out of the planes: themselves, their trails, and mist that rushes past.</summary>
 internal static class PlaneScene
 {
+    /// <summary>How far its nose points up, in radians.</summary>
+    public static float Climb(Aircraft s) => Math.Clamp((float)s.Plane.Climb / 9000, -0.25f, 0.25f);
+
     /// <summary>What is particular about one of them.</summary>
     /// <param name="Seen">How much of it is to be seen.</param>
     /// <param name="Line">It has a line down to the ground.</param>
@@ -145,12 +153,14 @@ internal static class PlaneScene
             var far = Vector3.Distance(s.P, cam.Eye);
             var size = s.Size(far);
             // Nobody sees the plane they sit in, and one the camera flies through steps aside.
-            var seen = s.Seen * (s == director.Target && director.View == PlaneView.Cockpit ? Math.Clamp((far - size * 1.3f) / (size * 1.5f), 0, 1) : s == director.Target ? 1 : Math.Clamp((far - size * 1.2f) / size, 0, 1));
+            var seat = s == director.Target && director.View == PlaneView.Cockpit ? Math.Clamp((director.Arrived - 0.90f) / 0.08f, 0, 1) : 0;
+            if (seat > 0) size = s.Half;
+            var seen = seat > 0 ? s.Seen * seat : s.Seen * (s == director.Target && director.View == PlaneView.Cockpit ? Math.Clamp((far - size * 1.3f) / (size * 1.5f), 0, 1) : s == director.Target ? 1 : Math.Clamp((far - size * 1.2f) / size, 0, 1));
             if (seen <= 0.004f) continue;
             var how = part?.Invoke(s, s.P) ?? new(1);
             seen *= how.Seen;
             var way = s.Way;
-            var climb = Math.Clamp((float)s.Plane.Climb / 9000, -0.25f, 0.25f);
+            var climb = Climb(s);
             var high = Math.Clamp(((float)s.Plane.Feet - 24000) / 9000, 0, 1);
             if (s.Jet && high > 0)
             {
@@ -159,7 +169,7 @@ internal static class PlaneScene
                 Add(new(tail, Math.Min(size * 0.16f, 0.030f)), new(tail - way * (float)(s.Plane.Knots / 430) * (0.6f + 2.4f * high), 0), new(0.9f, 0.95f, 1, 0.62f * high), new(0, seen, s.Plane.Hex.Sum(c => c) % 17 * 0.13f, 1));
             }
             if (how.Line) Add(new(s.P, 0.004f + far * 0.0006f), new(s.P.X, 0, s.P.Z, 0), new(0.55f, 0.85f, 1, 0.55f), new(0, s.Seen, 0, 2));
-            Add(new(s.P, size), new(s.Heading, climb, s.Bank, s.Frame.Number), new(s.Livery, s == director.Target ? 1 : 0, 0, 0), new(0, seen, s.Plane.Hex.Sum(c => c) % 17 * 0.13f, 0));
+            Add(new(s.P, size), new(s.Heading, climb, s.Bank, s.Frame.Number), new(s.Livery, s == director.Target ? 1 : 0, seat > 0 ? 1 : 0, 0), new(0, seen, s.Plane.Hex.Sum(c => c) % 17 * 0.13f, 0));
         }
         return count;
     }

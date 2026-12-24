@@ -75,8 +75,18 @@ foreach (var shot in args.Skip(1))
         m.Holiday = new(Key("holiday", 0), Key("white", 0), Key("low", 0), 0);
         var things = new List<Vector4>();
         var cam = keys.ContainsKey("ey") ? new PlaneCamera(new(Key("ex", 0), Key("ey", 5), Key("ez", -13)), PlaneCamera.Way(Key("look", 0) * MathF.PI / 180, Key("up", -10) * MathF.PI / 180), Key("lean", 0) * MathF.PI / 180, Key("lens", 1.25f)) : PlaneCamera.Over(m.Time.X, m.Time.W);
+        // From the seat in its cockpit.
+        var inside = keys.ContainsKey("seat") && type is not null;
+        if (inside)
+        {
+            var a = Airframe.Known(type!)!; var (x, y, z) = ThemePainter.Axes(Key("turn", 1), Key("climb", 0.0f), Key("bank", -0.2f)); var seat = CabinMesh.Seat(a) * (0.05f / ((float)a.Length / 2));
+            var (st, ct) = MathF.SinCos(Key("look", 0) * MathF.PI / 180); var (su, cu) = MathF.SinCos(Key("up", -11.5f) * MathF.PI / 180);
+            var ahead = (x * ct + z * st) * cu + y * su; var over = y * cu - (x * ct + z * st) * su; var plain = new PlaneCamera(default, ahead);
+            cam = new(new Vector3(0, 5, 0) + x * seat.X + y * seat.Y + z * seat.Z, ahead, MathF.Atan2(-Vector3.Dot(over, plain.Right), Vector3.Dot(over, plain.Up)), Key("lens", 0.74f));
+        }
+        painter.Dials = new(Key("knots", 452), Key("feet", 35020), Key("climb", 0.0f) * 9000, 63840);
         cam.Into(ref m);
-        if (theme.Things) Planes(things, cam, type, Key("turn", 1), Livery(airline), Key("far", 1.15f), Key("bank", -0.2f));
+        if (theme.Things) Planes(things, cam, type, Key("turn", 1), Livery(airline), Key("far", 1.15f), Key("bank", -0.2f), Key("climb", 0.0f), inside);
         m.Eye.X -= Key("fly", 0) * Key("later", 0);
         void Draw() => painter.Draw(m, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(things), things.Count / 4);
         clock.Restart();
@@ -107,7 +117,7 @@ foreach (var shot in args.Skip(1))
 static int Livery(string code) => code == "" ? 0 : int.TryParse(code, out var n) ? n : Array.FindIndex(Liveries.All, l => l.Codes.Split(',').Contains(code));
 
 // Aircraft for Airplanes, which PlaneScene has from outside.
-void Planes(List<Vector4> all, PlaneCamera cam, string? near, float turn, int code, float far, float bank)
+void Planes(List<Vector4> all, PlaneCamera cam, string? near, float turn, int code, float far, float bank, float climb, bool inside)
 {
     void Add(Vector4 a, Vector4 b, Vector4 c, Vector4 d) { all.Add(a); all.Add(b); all.Add(c); all.Add(d); }
     var chance = new Random(5);
@@ -122,7 +132,7 @@ void Planes(List<Vector4> all, PlaneCamera cam, string? near, float turn, int co
         if (form is PlaneForm.Narrow or PlaneForm.Jumbo or PlaneForm.Wide or PlaneForm.Regional) Add(new(p - way * size * 0.9f, 0.014f), new(p - way * 3.5f, 0), new(0.9f, 0.95f, 1, 0.5f), new(0, 1, 0, 1));
         Add(new(p, size), new(h, 0, 0, a.Number), new(i * 3 % Liveries.All.Length, 0, 0, 0), new(0, 1, i * 0.13f, 0));
     }
-    if (near is not null) Add(new(cam.Eye + cam.Ahead * far, 0.42f), new(turn, 0.04f, bank, Airframe.Known(near)!.Number), new(code, 1, 0, 0), new(0, 1, 0.3f, 0));
+    if (near is not null) Add(new(inside ? new(0, 5, 0) : cam.Eye + cam.Ahead * far, inside ? 0.05f : 0.42f), new(turn, climb, bank, Airframe.Known(near)!.Number), new(code, 1, inside ? 1 : 0, 0), new(0, 1, 0.3f, 0));
 }
 
 // The programs of Airplanes, which come with VibeCast.

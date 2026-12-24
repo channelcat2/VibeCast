@@ -21,16 +21,18 @@ internal sealed unsafe partial class ThemePainter
         /// <summary>From how many directions it is already known what light reaches where.</summary>
         public int Known;
         public long Used;
+        /// <summary>It is the inside of a cockpit, with light only from its windows.</summary>
+        public bool Inside;
         public void Free() { foreach (var p in new[] { Corners, CornersView, Triangles, Open, OpenView, OpenWrite, Frame }) if (p != 0) Marshal.Release(p); }
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct Craft { public Vector4 At, X, Y, Z, Key, How; }
+    private struct Craft { public Vector4 At, X, Y, Z, Key, How, Seat, Dials, Dials1; }
 
     private const int Directions = 56, ShadowSize = 2048, SkySize = 1024;
     private readonly Dictionary<(int, bool), Model> _models = [];
     private readonly ConcurrentDictionary<(int, bool), PlaneMesh?> _meshes = [];
-    private nint _body, _shade, _skylight, _paint, _lampAt, _lampLook, _gather, _card, _craft, _free, _depthOn, _depthLook;
+    private nint _cabin, _cut, _body, _shade, _skylight, _paint, _lampAt, _lampLook, _gather, _card, _craft, _free, _depthOn, _depthLook;
     private Layer? _shadow, _sky, _many, _manyDepth;
     private int _samples;
     private long _drawn;
@@ -52,6 +54,7 @@ internal sealed unsafe partial class ThemePainter
         if (_shade == 0) _shade = Program("Shade", "vs_5_0");
         if (_skylight == 0) _skylight = Program("Skylight", "cs_5_0");
         if (_paint == 0) _paint = Program("Paint", "ps_5_0");
+        if (_cut == 0) _cut = Program("Cut", "ps_5_0");
         if (_lampAt == 0) _lampAt = Program("Lamps", "vs_5_0");
         if (_lampLook == 0) _lampLook = Program("Beams", "ps_5_0");
         if (_gather == 0) _gather = Program("Gather", "ps_5_0");
@@ -122,8 +125,28 @@ internal sealed unsafe partial class ThemePainter
             _models[key] = m = Load(made, Airframe.Every[frame]);
             _meshes.TryRemove(key, out _);
             // Only some fine ones stay.
-            if (fine && _models.Where(x => x.Key.Item2).ToList() is { Count: > 6 } many) { var old = many.MinBy(x => x.Value == m ? long.MaxValue : x.Value.Used); old.Value.Free(); _models.Remove(old.Key); }
+            if (fine && _models.Where(x => x.Key.Item2 && !x.Value.Inside).ToList() is { Count: > 6 } many) { var old = many.MinBy(x => x.Value == m ? long.MaxValue : x.Value.Used); old.Value.Free(); _models.Remove(old.Key); }
         }
+        m.Used = ++_drawn;
+        return m;
+    }
+
+    private const int Cabins = 10000;
+    /// <summary>The cockpit of that type, as soon as it is made.</summary>
+    private Model? TakeCabin(int frame)
+    {
+        var key = (Cabins + frame, true);
+        if (!_models.TryGetValue(key, out var m))
+        {
+            if (Patient) _meshes[key] = CabinMesh.Of(Airframe.Every[frame]);
+            else if (_meshes.TryAdd(key, null)) Task.Run(() => _meshes[key] = CabinMesh.Of(Airframe.Every[frame]));
+            if (_meshes[key] is not { } made) return null;
+            _models[key] = m = Load(made, Airframe.Every[frame]);
+            (m.Inside, m.Around) = (true, 3.0f);
+            _meshes.TryRemove(key, out _);
+            if (_models.Where(x => x.Value.Inside && x.Value != m).ToList() is { Count: > 1 } many) { var old = many.MinBy(x => x.Value.Used); old.Value.Free(); _models.Remove(old.Key); }
+        }
+        if (_cabin == 0) _cabin = Program("Cabin", "ps_5_0");
         m.Used = ++_drawn;
         return m;
     }
@@ -183,7 +206,7 @@ internal sealed unsafe partial class ThemePainter
         var port = stackalloc float[] { 0, 0, into.Width, into.Height, 0, 1 };
         ((delegate* unmanaged<nint, uint, float*, void>)At(c, 44))(c, 1, port);
         ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _shade, 0, 0);
-        ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, 0, 0, 0);
+        ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, m.Inside ? _cut : 0, 0, 0);
         ((delegate* unmanaged<nint, nint, uint, void>)At(c, 36))(c, _depthOn, 0);
         Say(new() { Key = new(to, 0), How = new(0, 1, m.Around, 0) });
         Use(m);
@@ -204,10 +227,11 @@ internal sealed unsafe partial class ThemePainter
             var y = 1 - (i + 0.5f) * 2 / Directions; var r = MathF.Sqrt(1 - y * y); var (s, k) = MathF.SinCos(i * 2.399963f);
             var to = new Vector3(r * k, y, r * s);
             Shadow(m, _sky!, to);
-            nint none = 0, write = m.OpenWrite, craft = _craft;
+            nint none = 0, write = m.OpenWrite, craft = _craft, frame = m.Frame;
             ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 25))(c, 11, 1, &none);
             ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 67))(c, 10, 3, read);
             ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 71))(c, 4, 1, &craft);
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 71))(c, 5, 1, &frame);
             ((delegate* unmanaged<nint, uint, uint, nint*, uint*, void>)At(c, 68))(c, 0, 1, &write, null);
             ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 69))(c, _skylight, 0, 0);
             ((delegate* unmanaged<nint, uint, uint, uint, void>)At(c, 41))(c, (uint)(m.Count + 63) / 64, 1, 1);
@@ -222,6 +246,9 @@ internal sealed unsafe partial class ThemePainter
     private PlaneSkins.Skin? _worn;
     /// <summary>What is written on the one in focus, such as N123AB.</summary>
     public string? Number { get; set; }
+    /// <summary>What the screens in its cockpit say: knots, feet, feet a minute, and the time of day in seconds.</summary>
+    public Vector4 Dials { get; set; }
+    private Layer? _glyphs;
 
     /// <summary>Several pictures of the same size, with smaller copies. They are blue, green, red and one more, as on a screen.</summary>
     private Layer Pictures(IReadOnlyList<byte[]> all, int width, int height, uint format, int each)
@@ -259,7 +286,7 @@ internal sealed unsafe partial class ThemePainter
     private static readonly Vector4 NoWhere = new(0, 0, 0, 1);
 
     /// <summary>Where its nose, its back and its right wing point.</summary>
-    private static (Vector3 X, Vector3 Y, Vector3 Z) Axes(float heading, float climb, float bank)
+    public static (Vector3 X, Vector3 Y, Vector3 Z) Axes(float heading, float climb, float bank)
     {
         var (sh, ch) = MathF.SinCos(heading); var (sp, cp) = MathF.SinCos(climb); var (sr, cr) = MathF.SinCos(bank);
         var x = new Vector3(sh * cp, sp, ch * cp); var z = new Vector3(ch, 0, -sh); var y = Vector3.Normalize(Vector3.UnitY - x * sp);
@@ -278,6 +305,7 @@ internal sealed unsafe partial class ThemePainter
 
         var all = new List<(Craft Craft, Model Model, float Far)>();
         var lines = new List<int>();
+        (Craft Craft, Model Model)? cabin = null;
         Model? shaded = null;
         for (var i = 0; i < things.Length / Each; i++)
         {
@@ -290,8 +318,21 @@ internal sealed unsafe partial class ThemePainter
             if (Take((int)(way.W + 0.5f), focus || big > 0.16f) is not { } m) continue;
             var (x, y, z) = Axes(way.X, way.Y, way.Z);
             var worn = focus && Wear((int)(look.X + 0.5f));
+            // In its cockpit both the room and what is to be seen of the wings from there are drawn from the seat.
+            Vector4 seat = default;
+            if (look.Z > 0.5f && TakeCabin((int)(way.W + 0.5f)) is { } room)
+            {
+                var a = Airframe.Every[(int)(way.W + 0.5f)]; var scale = size / ((float)a.Length / 2); var o = CabinMesh.Seat(a);
+                var from = new Vector3(Vector3.Dot(-v, x), Vector3.Dot(-v, y), Vector3.Dot(-v, z)) / scale;
+                // Places in the world are not exact enough for a room.
+                if (Vector3.Distance(from, o) < 0.02f) from = o;
+                seat = new(from, 1);
+                cabin = (new() { At = new(Three(where), scale), X = new(x, more.Y), Y = new(y, look.X), Z = new(z, more.Z), Key = new(Vector3.Dot(key, x), Vector3.Dot(key, y), Vector3.Dot(key, z), 0), How = new(0, 1, room.Around, 0), Seat = seat, Dials = new(way.Y, way.Z, way.X, Dials.X), Dials1 = new(Dials.Y, Dials.Z, Dials.W, 0) }, room);
+            }
+            else if (look.Z > 0.5f) continue;
             all.Add((new()
             {
+                Seat = seat,
                 At = new(Three(where), size / ((float)Airframe.Every[Math.Clamp((int)(way.W + 0.5f), 0, Airframe.Every.Count - 1)].Length / 2)), X = new(x, more.Y), Y = new(y, look.X), Z = new(z, more.Z),
                 Key = new(Vector3.Dot(key, x), Vector3.Dot(key, y), Vector3.Dot(key, z), 0), How = new(worn ? 1 : 0, 0, m.Around, worn && _tail is not null ? 1 : 0),
             }, m, far));
@@ -304,8 +345,9 @@ internal sealed unsafe partial class ThemePainter
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 16))(c, 4, 1, &craft);
         ((delegate* unmanaged<nint, nint, void>)At(c, 43))(c, _free);
         foreach (var (_, m, _) in all) if (m.Known < Directions) { Learn(m, Patient ? Directions : 4); if (!Patient) break; }
+        if (cabin is { } r) { if (r.Model.Known < Directions) Learn(r.Model, Patient ? Directions : 8); Shadow(r.Model, _shadow!, Three(r.Craft.Key)); shaded = r.Model; }
         // The nearest one casts shadows on itself, when it is large enough to see that.
-        if (all.Count > 0 && all[0] is var first && first.Craft.At.W * first.Model.Around * now.Eye.W / first.Far > 0.05f)
+        if (cabin is null && all.Count > 0 && all[0] is var first && first.Craft.At.W * first.Model.Around * now.Eye.W / first.Far > 0.05f)
         {
             Shadow(first.Model, _shadow!, Three(first.Craft.Key));
             var one = first.Craft; one.How.Y = 1; all[0] = (one, first.Model, first.Far);
@@ -329,6 +371,14 @@ internal sealed unsafe partial class ThemePainter
         ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _paint, 0, 0);
         // What the clouds hide in part lets through what is behind it.
         foreach (var (one, m, _) in all) { Say(one); Use(m); Triangles(0, m.Solid); }
+        if (cabin is { } inside)
+        {
+            _glyphs ??= Pictures([PlaneSkins.Glyphs], PlaneSkins.GlyphsWidth, PlaneSkins.GlyphsHeight, 61, 1);
+            nint glyphs = _glyphs.View;
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 17, 1, &glyphs);
+            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _cabin, 0, 0);
+            Say(inside.Craft); Use(inside.Model); Triangles(0, inside.Model.Solid);
+        }
         // Then what is not solid.
         ((delegate* unmanaged<nint, nint, uint, void>)At(c, 36))(c, _depthLook, 0);
         ((delegate* unmanaged<nint, nint, float*, uint, void>)At(c, 35))(c, _blend, null, uint.MaxValue);
@@ -450,10 +500,10 @@ internal sealed unsafe partial class ThemePainter
     {
         foreach (var m in _models.Values) m.Free();
         _models.Clear();
-        foreach (var l in new[] { _shadow, _sky, _many, _manyDepth, _cardNames, _tails, _tail, _words }) l?.Free();
-        _shadow = _sky = _many = _manyDepth = _cardNames = _tails = _tail = _words = null;
+        foreach (var l in new[] { _shadow, _sky, _many, _manyDepth, _cardNames, _tails, _tail, _words, _glyphs }) l?.Free();
+        _shadow = _sky = _many = _manyDepth = _cardNames = _tails = _tail = _words = _glyphs = null;
         _worn = null;
-        foreach (var p in new[] { _body, _shade, _skylight, _paint, _lampAt, _lampLook, _gather, _card, _craft, _free, _depthOn, _depthLook, _cardPaints }) if (p != 0) Marshal.Release(p);
-        _body = _shade = _skylight = _paint = _lampAt = _lampLook = _gather = _card = _craft = _free = _depthOn = _depthLook = _cardPaints = 0;
+        foreach (var p in new[] { _cabin, _cut, _body, _shade, _skylight, _paint, _lampAt, _lampLook, _gather, _card, _craft, _free, _depthOn, _depthLook, _cardPaints }) if (p != 0) Marshal.Release(p);
+        _cabin = _cut = _body = _shade = _skylight = _paint = _lampAt = _lampLook = _gather = _card = _craft = _free = _depthOn = _depthLook = _cardPaints = 0;
     }
 }
