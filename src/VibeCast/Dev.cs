@@ -694,6 +694,14 @@ internal static class Dev
                     // found:movie,603 is a title of Reelhound by its TMDB number, found:movie,plex:5d77… one of Plex's catalog online.
                     case "found": w.Open(arg.Split(',')[1] is var n && n.StartsWith("plex:") ? new FoundScreen(w, arg.Split(',')[0], 0, n[5..], null, false)
                         : new FoundScreen(w, arg.Split(',')[0], int.Parse(n), null, null, false)); await Task.Delay(300); break;
+                    case "page": // page:dune part two,1 opens the page of the first title that JustWatch finds, or of another one, without any sign-in. page: tells where that page is.
+                        if (arg.Length > 0 && (await w.Catalog.SearchAsync(arg.Split(',')[0])).ElementAtOrDefault(int.Parse(arg.Split(',').ElementAtOrDefault(1) ?? "0")) is { } listed)
+                        {
+                            w.Open(new FoundScreen(w, listed.Type == "show" ? "tv" : "movie", listed.TmdbId ?? 0, null, listed.ToItem(), false, listed));
+                            await Task.Delay(300);
+                        }
+                        Out((w.Page as FoundScreen)?.Describe() ?? "page: none");
+                        break;
                     case "plugins":
                         Out($"new {string.Join(", ", w.Plugins.Updatable(w.Updates.Ready).Select(u => $"{u.Plugin.Id} {u.Release.Version}"))}; coming {string.Join(", ", w.Plugins.Store.States.Coming.Select(c => $"{c.Key} {c.Value.Version}"))}; plugins {string.Join(", ", w.Plugins.Installed.Select(m => $"{m.Id} {m.Version} {(w.Plugins.Runs(m.Id) ? "runs" : "stopped")} {w.Plugins.Problem(m.Id)}"))}; apps {string.Join(", ", w.Plugins.Apps.Select(p => p.Id))}; "
                             + $"filters {string.Join(", ", w.Plugins.Filters.Select(f => f.Id))}; downloads {w.Plugins.Downloads?.Name} ready={w.Downloads is not null}; list {w.Plugins.Registry?.Plugins.Count.ToString() ?? w.Plugins.ListProblem ?? "not read"}");

@@ -21,6 +21,12 @@ OK on a title opens its page, which says where you can watch it. Play/Pause, P o
 
 With the mouse, click a poster to go to it, click it again for its page, and turn the wheel to go closer or further away. On a controller, the triggers do that, and the right stick looks around.
 
+## The page of a title
+
+OK on a title here or in Search opens its page, in the colors of its own artwork. **Where to watch** is a row of services with what each one asks: included, free, rent or buy. Left and Right go along the row, and OK opens the title in that service. Further down are reviews and discussions.
+
+The theme under **Settings > Apps > Series, film and game pages** applies here too. **Classic** keeps VibeCast's own colors without movement, and **Color poster** shows the poster beside the text.
+
 ## What it knows about you
 
 If you watch films and series in Plex, Discover looks at what you watched lately and prefers titles that go with it. This is worked out on your PC, and nothing about it is sent anywhere. Posters come from Plex's catalog, so your Plex sign-in is needed for them.

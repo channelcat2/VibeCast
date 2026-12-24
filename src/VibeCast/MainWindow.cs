@@ -2072,7 +2072,7 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen or DiscoverScreen or StoreScreen; // Its picture goes on beside the page.
+        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen or DiscoverScreen or StoreScreen or FoundScreen; // Its picture goes on beside the page.
         if (colour == _surrounded && whole == _whole) return;
         _whole = whole;
         _behind.Fill = _surrounded = colour;
@@ -2130,7 +2130,7 @@ public sealed partial class MainWindow : Window, IShell
         s.SetActive(true);
         s.OnShown();
         if (s is BoardScreen board) board.Arrive(false);
-        else Appear(s, 0.97);
+        else if (s is not FoundScreen) Appear(s, 0.97); // Its parts come in one by one.
     }
 
     /// <summary>

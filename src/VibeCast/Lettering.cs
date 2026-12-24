@@ -70,7 +70,8 @@ public sealed class Lettering : Grid
         if (Known.Count > 200) Known.Clear();
         return Known.GetOrAdd(logo, l => Task.Run(async () =>
         {
-            var image = await images.LoadAsync(PlexServer.LogoPath(l), 0, CancellationToken.None).ConfigureAwait(false);
+            // One of Plex's catalog online has a whole address, and Plex and its token have no part in it.
+            var image = await (l.StartsWith("https://", StringComparison.Ordinal) ? ImageLoader.Web.LoadAsync(l, 900, CancellationToken.None) : images.LoadAsync(PlexServer.LogoPath(l), 0, CancellationToken.None)).ConfigureAwait(false);
             if (image is null) Known.TryRemove(l, out _); // Perhaps the server is back the next time.
             return image is null ? null : Trim(image);
         }));

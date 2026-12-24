@@ -509,7 +509,7 @@ internal sealed class OptionsPage : Screen
 
             new(apps, MenuIcons.Home, "Edit home page", () => "Move, show or hide apps and rows.") { Do = shell.ArrangeHome },
             new(apps, HomeTheme.Icon, "Theme", () => "Choose the background of the home page.") { Value = () => HomeTheme.Of(s.Theme).Name, Do = shell.ChooseTheme },
-            Pick(apps, HomeTheme.Icon, "Series, film and game pages", "The theme of series and film pages in Crunchyroll and Netflix, and of the pages of games in Twitch. Colors and artwork come from each title. "
+            Pick(apps, HomeTheme.Icon, "Series, film and game pages", "The theme of series and film pages in Crunchyroll and Netflix, and of the pages of games in Twitch. The page of a title from Search or Discover follows it too. Colors and artwork come from each title. "
                 + string.Join(" ", TitleTheme.All.Select(t => $"{t.Name}: {t.Help}")), TitleTheme.All.Select(t => (t.Id, t.Name)).ToList(), () => TitleTheme.Of(s.TitleTheme).Id, v => s.TitleTheme = v) with { Of = ["crunchyroll", "netflix", "twitch"] },
             new(apps, SettingsScreen.RatingsIcon, "Ratings", () => "Shows ratings on films and series in Discover and Netflix. "
                 + (shell.PlexAccountName is null ? "Sign in to Plex to see them. Plex provides the ratings." : "Plex provides the ratings, so titles it can't identify have none."))

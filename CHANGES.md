@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Pages of films and series from Search and Discover have a new look, with the colors of their artwork and movement to fit the genre
+- Where to watch is a row with the logos of the services, and shows what is included, free, for rent or for sale
+- Buttons on that page have icons, and everything on it glides: the highlight, the rows and scrolling
 
 ## 0.1.183
 - Remote: apps and games can tell how long a button is held, for a smooth mouse in DOS and Mac games with the next Retro games

@@ -235,7 +235,7 @@ public sealed class PlexOnline(HttpClient http, string clientId, Func<string?> t
     {
         Type = i.Type == "show" ? "tv" : "movie", Id = i.TmdbId ?? 0, PlexId = IdOf(i.GuidUri) ?? i.RatingKey, Title = i.Title,
         Year = i.Year?.ToString(CultureInfo.InvariantCulture) ?? "", Overview = i.Summary ?? "", Tagline = string.IsNullOrWhiteSpace(i.Tagline) ? null : i.Tagline,
-        PosterUrl = Picture(i.Thumb, 300, 450), BackdropUrl = Picture(i.Art, 1280, 720),
+        PosterUrl = Picture(i.Thumb, 300, 450), BackdropUrl = Picture(i.Art, 1280, 720), LogoUrl = i.Logo is { } logo && logo.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? logo : null,
         Rating = i.AudienceRating ?? i.Rating ?? 0, RatingImage = i.AudienceRating is > 0 ? i.AudienceRatingImage : i.RatingImage,
         Genres = i.Genres.Take(3).ToList(), Released = i.OriginallyAvailableAt, Minutes = i.Type == "movie" ? (int)(i.Duration / 60_000) : 0,
     };
