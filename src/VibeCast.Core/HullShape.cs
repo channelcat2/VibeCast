@@ -80,6 +80,8 @@ public sealed class HullShape
         if (Hulls.TryGetValue(a.Nose, out var hull))
         {
             var rows = hull.All.Split(',').Select(r => r.Split(' ').Select(Of).ToArray()).ToList();
+            // With its engines on the wings it has a round nose instead of a propeller.
+            if (a.Nose == NoseShape.Low && a.Power == Power.Props) rows = [[0.002, -0.10, -0.12, 0.02], [0.008, 0.02, -0.26, 0.20], [0.028, 0.12, -0.42, 0.42], [0.075, 0.24, -0.60, 0.70], .. rows.Skip(2)];
             (_up, _down, _side) = (new(rows.Select(r => (r[0], r[1])).ToList()), new(rows.Select(r => (r[0], r[2])).ToList()), new(rows.Select(r => (r[0], r[3])).ToList()));
             (_scale, From, Eye) = (1 / a.Length, rows[0][0] * a.Length, hull.Eye * a.Length);
         }

@@ -87,6 +87,8 @@ foreach (var shot in args.Skip(1))
         painter.Dials = new(Key("knots", 452), Key("feet", 35020), Key("climb", 0.0f) * 9000, 63840);
         cam.Into(ref m);
         if (theme.Things) Planes(things, cam, type, Key("turn", 1), Livery(airline), Key("far", 1.15f), Key("bank", -0.2f), Key("climb", 0.0f), inside);
+        // Then it may look a bit aside, at a part of it.
+        if (keys.ContainsKey("ax") || keys.ContainsKey("ay")) new PlaneCamera(cam.Eye, cam.Ahead + cam.Right * Key("ax", 0) + cam.Up * Key("ay", 0), cam.Lean, cam.Lens).Into(ref m);
         m.Eye.X -= Key("fly", 0) * Key("later", 0);
         void Draw() => painter.Draw(m, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(things), things.Count / 4);
         clock.Restart();

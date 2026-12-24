@@ -370,6 +370,42 @@ float3 plots(float2 p)
     return float3(of, b - a);
 }
 
+/// Waves that run with the wind, long ones faster than short ones, as they do in water. Those too small for a pixel only make it rougher.
+/// <param name="deep">How high the ground under it is, less than 0.</param>
+float3 water(float2 p, float3 d, Lamp l, float deep, float light, float3 under, float wideness)
+{
+    float t = Time.x, wind = saturate(Wind.w * 1.2 + 0.12), much = Map.SampleLevel(Wrap, p / 7.3 + float2(t * 0.00022, 0), 0).z, streak = Map.SampleLevel(Wrap, float2(p.x * 0.32 + p.y * 0.11, p.y * 1.9 - p.x * 0.65) / 6 + float2(t * 0.0004, 0), 0).w;
+    // Gusts darken it in patches, and draw lines along the wind.
+    float gust = saturate(0.30 + 1.5 * (much - 0.35) + 0.7 * (streak - 0.5)), spread = 0.004 + 0.050 * wind * (0.35 + 0.9 * gust);
+    float2 slope = 0; float2 bent = (float2(noise(p * 3.1 + 5), noise(p * 3.1 + 25)) - 0.5) * 0.10 + (float2(noise(p * 13 + 5), noise(p * 13 + 25)) - 0.5) * 0.022;
+    float shore = saturate(1 + deep * 26), calm = 1 - 0.55 * shore * shore, reach1 = 0.052, lost = 0;
+    [unroll] for (int i = 0; i < 9; i++)
+    {
+        float a = 0.35 + 2.1 * (frac(i * 0.618 + 0.21) - 0.5) * (0.7 + i * 0.05), k = 2 * PI / reach1; float2 w = float2(cos(a), sin(a));
+        float seen = saturate(1.35 - wideness * k * 0.55), group = 0.10 + 1.6 * noise((p - w * t * 0.0011) / (reach1 * 3.3) + i * 7.1), steep = (0.020 + 0.045 * wind) * (0.55 + 0.06 * i) * group * calm;
+        // Its crests are sharper than its valleys.
+        float h = dot(w, p + bent) * k - sqrt(k) * 0.105 * t + i * 1.7, s1 = sin(h), c1 = cos(h); slope += w * c1 * (1 + 0.55 * s1) * steep * seen; lost += steep * steep * 0.5 * (1 - seen * seen); reach1 *= 0.70;
+    }
+    spread += lost; float3 m = normalize(float3(-slope.x, 1, -slope.y)); float rough1 = sqrt(spread), facing1 = saturate(dot(m, -d));
+    // A rough sea mirrors less of the horizon than a flat one.
+    float f = 0.02 + 0.98 * pow(1 - facing1, 5 * exp(-2.69 * rough1)) / (1 + 22.7 * pow(rough1, 1.5));
+    float3 up = reflect(d, m); up.y = abs(up.y) + 0.03 + rough1 * 0.55; float3 sky = air(normalize(up)); float low = dot(sky, 0.333); sky = lerp(low, sky, 0.85);
+    // The deep is dark and blue. Near land its ground shines through, green at first and then the sand.
+    float bed = noise(p * 5) * 0.5 + noise(p * 14 + 3) * 0.3 + noise(p * 37) * 0.2, near = saturate(shore + (bed - 0.5) * 0.35 * shore);
+    float3 body = lerp(float3(0.0055, 0.0250, 0.0500), float3(0.0090, 0.0480, 0.0700), much); body = lerp(body, float3(0.010, 0.080, 0.095), smoothstep(0.10, 0.75, near)); body = lerp(body, float3(0.075, 0.175, 0.150), smoothstep(0.80, 1.0, near) * 0.8);
+    float3 c = body * (l.light * 0.10 * light * (0.6 + 0.4 * saturate(l.to.y * 2)) + under * 0.50) * (1 - f) + sky * f * 0.80;
+    // The sun in all the small mirrors that stand right for it.
+    float3 h3 = normalize(l.to - d); float2 off = -h3.xz / max(h3.y, 0.05) - slope; float r2 = max(spread * 0.75, 0.0020);
+    c += l.light * light * min(exp(-dot(off, off) / r2) / (4 * PI * r2) / pow(max(h3.y, 0.3), 4), 9) * f * 0.42;
+    // Waves that break where the wind is strong, which come and go.
+    float foam = 0; float2 u = p * 95; u.x += noise(p * 40) * 0.9; float2 cell = floor(u), at = frac(u) - 0.5; float2 q = hash2(cell); float life = frac(t * 0.13 + q.x * 7.3), share = pow(saturate(wind * 1.25 - 0.18), 2) * (0.25 + gust) * 0.16;
+    float grain = saturate(1.6 - wideness * 95 * 1.2), one = step(hash(cell + 3.7), share) * smoothstep(0, 0.12, life) * smoothstep(1, 0.25, life); at -= (q - 0.5) * 0.5; at = float2(at.x * 1.3 + at.y * 0.4, at.y - at.x * 0.4);
+    foam = lerp(share * 0.10, one * smoothstep(0.30, 0.08, length(at * float2(2.6, 1.0)) + 0.16 * noise(p * 420)), grain);
+    // And at the beach, in lines that roll in.
+    float roll = 0.5 + 0.5 * sin(deep * 5200 + t * 0.55 + noise(p * 9) * 9), beach = smoothstep(-0.0022, -0.0002, deep) * (0.30 + 0.70 * roll) * smoothstep(0.25, 0.65, noise(p * 62 + float2(0, t * 0.05)) + 0.25); foam = max(foam, beach * 0.75);
+    return lerp(c, (l.light * 0.13 * light + under * 0.55) * 0.75, saturate(foam));
+}
+
 float3 ground(View e, Lamp l, float3 d, float s, float3 p)
 {
     float px = s * Size.w / e.k, wideness = px / max(-d.y, 0.05);
@@ -386,20 +422,7 @@ float3 ground(View e, Lamp l, float3 d, float s, float3 p)
     float3 c;
     if (g.x < 0.0006 && g.x > -9)
     {
-        // Water: what is in it near the shore, the sky above it, and the sun on its waves.
-        float2 w = p.xz * 17 + blown(Time.x) * 17;
-        float swell = Map.SampleLevel(Wrap, p.xz / 5.3 + Time.x * 0.0006, 0).z;
-        float near = saturate(1.3 - wideness * 11);
-        float3 m = normalize(float3((noise(w + Time.x * 0.10) - 0.5) * 0.045 * near + (noise(w * 3.1 - Time.x * 0.16) - 0.5) * 0.07 * fine * near, 1, (noise(w + 31 - Time.x * 0.08) - 0.5) * 0.045 * near + (noise(w * 3.1 + 9) - 0.5) * 0.07 * fine * near));
-        float f = 0.02 + 0.98 * pow(1 - saturate(dot(m, -d)), 5);
-        float3 up = reflect(d, m); up.y = abs(up.y) + 0.02;
-        float shore = saturate(1 + g.x * 26);
-        float3 deep = lerp(float3(0.004, 0.022, 0.045), float3(0.020, 0.105, 0.110), pow(shore, 3));
-        c = deep * (l.light * 0.10 * light + under * 0.55) * (0.8 + 0.4 * swell) + air(normalize(up)) * f * 0.85;
-        float3 h = normalize(l.to - d); float rough1 = 0.10 + 0.05 * swell, tan2 = (1 - h.y * h.y) / (h.y * h.y);
-        float spark = lerp(1, 0.55 + 1.8 * pow(noise(w * 2.6 + Time.x * 0.5), 3), fine);
-        c += l.light * light * exp(-tan2 / (rough1 * rough1)) / (4 * PI * rough1 * rough1) * f * spark * 0.55;
-        c += (l.light * 0.10 + under * 0.3) * light * smoothstep(0.975, 1, shore) * (0.35 + 0.65 * noise(p.xz * 60)) * 0.5;
+        c = water(p.xz, d, l, g.x, light, under, wideness);
     }
     else
     {
@@ -453,8 +476,6 @@ float3 ground(View e, Lamp l, float3 d, float s, float3 p)
     // The rings of a radar, hardly there: how far it is, and which way is north.
     float lines = 0, rp = max(wideness * abs(p.z) / max(r, 0.1) + px * abs(p.x) / max(r, 0.1), 1e-4);
     for (int i2 = 1; i2 <= 3; i2++) lines += inside(abs(r - Edge * i2 / 3) - rp * 0.4, rp * 1.4) * (i2 == 3 ? 0.8 : 0.45);
-    float wave = frac(Time.x / 11) * Edge * 1.1;
-    lines += exp(-pow((r - wave) * 2.2, 2)) * 0.22 * smoothstep(Edge * 1.1, Edge * 0.3, wave);
     float3 ink = float3(0.45, 0.80, 1.0);
     c += ink * lines * (0.10 * l.day + 0.022) * (0.35 + 0.65 * Time.w);
     // The place itself.
@@ -765,6 +786,7 @@ float2 lookout(float3 p, float s, float px)
         float soft1 = small > 0.5 ? 0.05 : 0.07, d = quad(q, a.xy * m, a.zw * m, b.xy * m, b.zw * m) + soft1 * 0.4;
         // Right above the eye all directions are the same, and there the roof begins, unless all of it is glass.
         if (round1 && small > 0.5 && b.y < F[0].z * 1.1) d = max(d, 0.40 - length(float2(p.z, eye - s)));
+        if (round1 && a.x < 0 && b.y >= F[0].z * 1.1) d = max(d, s - eye - 0.95);
         d = max(d, -1) - soft1 * 0.4;
         r = max(r, float2(inside(d, px * 1.3), inside(d - (small > 0.5 ? 0.025 : 0.055), px * 1.3)));
     }
@@ -819,6 +841,8 @@ Paint1 hullpaint(Bit b, Livery y, float px)
         // The parts of its hull, joined every few metres, and sheets that overlap along it.
         float each1 = fat > 2.5 ? 5.8 : 4.3, x = frac(s / each1 + 0.37) - 0.5; ink = max(ink, rule(x * each1, 0.006, px));
         float turn1 = abs(b.t.y - 0.5) * 2; float around1 = abs(frac(turn1 * 7 + 0.5) - 0.5) / 7 * PI * fat; if (!fairing) ink = max(ink, rule(around1, 0.004, px) * 0.6 * step(F[2].x * 0.8, s));
+        // No two of them have quite the same white, or the same shine.
+        float own1 = hash(float2(floor(s / each1 + 0.87) * 3.1 + floor(turn1 * 7 + 0.5) * 17.3, p.z > 0 ? 5 : 2)); k.c *= 0.975 + 0.035 * own1; k.rough *= 0.80 + 0.55 * own1;
         // Rows of rivets beside them.
         if (px < 0.011) { float2 g = float2(abs(x * each1) - 0.035, frac(b.t.y * 2 * PI * fat / 0.045) * 0.045 - 0.0225); ink = max(ink, inside(length(g) - 0.0045, px * 1.4) * 0.35 * saturate(1.4 - px * 120)); }
     }
@@ -870,8 +894,10 @@ Paint1 hullpaint(Bit b, Livery y, float px)
     k.c = lerp(k.c, dark, saturate(ink) * 0.75); k.rough = lerp(k.rough, 0.5, saturate(ink) * 0.5);
     if (eyes.y > 0)
     {
-        float3 rim = small ? 0.30 : lum > 0.12 ? float3(0.055, 0.058, 0.062) : 0.05;
-        lay(k, rim, 0.45, eyes.y); lay(k, float3(0.010, 0.012, 0.015), 0.03, eyes.x); k.lit = max(k.lit * (1 - eyes.y), eyes.x * 0.10);
+        float3 rim = small ? 0.30 : lum > 0.12 ? float3(0.20, 0.21, 0.22) : 0.10; float edge = saturate(eyes.y - eyes.x);
+        // A frame of metal with bolts, then a dark seal, and behind the glass a hint of the panel and the seats.
+        lay(k, rim, 0.40, eyes.y); k.metal = edge * 0.5; float deep = saturate(p.y / fat * 1.6 - 0.3);
+        lay(k, lerp(float3(0.030, 0.028, 0.026), float3(0.007, 0.009, 0.012), deep) * (0.6 + 0.8 * noise(float2(s * 3, b.t.y * 26))), 0.02, eyes.x); k.metal = lerp(k.metal, 0.10, eyes.x); k.lit = max(k.lit * (1 - eyes.y), eyes.x * 0.10);
     }
     // Sheets of metal are never quite flat, which only shows in what they mirror.
     if (px < 0.12) k.n = (float3(noise(float2(s * 1.9, b.t.y * 36)), noise(float2(s * 1.9 + 40, b.t.y * 36)), noise(float2(s * 1.9 + 80, b.t.y * 36))) - 0.5) * 0.014 * (1 - eyes.x);
