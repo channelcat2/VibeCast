@@ -39,25 +39,26 @@ void Run()
     source.CompositionTarget!.BackgroundColor = Colors.Black;
     var scale = size[1] / 1080.0 / source.CompositionTarget.TransformToDevice.M11;
     var air = new Airspace(Settings.Load());
-    ThemeView view;
-    Grid root;
+    var outside = new OutsideView(air);
+    var view = new ThemeView(outside);
+    var root = new Grid { LayoutTransform = new ScaleTransform(scale, scale), Children = { view, outside.Names, outside.Card } };
+    view.Take(HomeTheme.Of("planes"));
+    view.IsVisibleChanged += (_, _) => { if (view.IsVisible) { view.Moves = true; outside.Look(view.Theme, true, true); } };
     if (full)
     {
-        var screen = new PlanesScreen(new(air, () => true, () => size[1] / 1080.0, () => { }));
-        root = new Grid { LayoutTransform = new ScaleTransform(scale, scale), Children = { screen } };
-        view = screen.View;
-        screen.OnShown();
-        var after = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        after.Tick += (_, _) => { after.Stop(); screen.OnNav(Nav.Right); }; // Calmly with one of them.
+        // The home page gives way to it after some seconds, as in Launcher.OpenPlanes.
+        var after = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        after.Tick += (_, _) =>
+        {
+            after.Stop();
+            (view.Fluent, view.FreeTakes, view.Free) = (true, 1.3, 1);
+            outside.Look(view.Theme, true, false);
+            var screen = new PlanesScreen(new(air, () => true, () => size[1] / 1080.0, () => { }, view, outside.Lend, () => { }));
+            root.Children.Add(screen);
+            screen.Enter();
+            screen.OnShown();
+        };
         after.Start();
-    }
-    else
-    {
-        var outside = new OutsideView(air);
-        view = new ThemeView(outside);
-        root = new Grid { LayoutTransform = new ScaleTransform(scale, scale), Children = { view, outside.Names, outside.Card } };
-        view.Take(HomeTheme.Of("planes"));
-        view.IsVisibleChanged += (_, _) => { if (view.IsVisible) { view.Moves = true; outside.Look(view.Theme, true, true); } };
     }
     source.RootVisual = root;
     SetWindowPos(source.Handle, 1, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40); // Behind all others and without activating it.

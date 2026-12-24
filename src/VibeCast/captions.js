@@ -147,7 +147,7 @@ function vibecastCaptions({ film }) {
     return heights.get(font);
   }
 
-  let box = null, low = null, files = [], shownAt = NaN, size = '', unit = 1, timer = 0, frame = 0, lifted = 0, asked = 0;
+  let box = null, low = null, files = [], shownAt = NaN, size = '', unit = 1, timer = 0, frame = 0, lifted = 0, asked = 0, due = NaN, late = 0; // The moment of the film that the next line is waited for, and by how many seconds the worst one so far was missed.
   const on = new Map(); // The lines on screen, each with what was drawn for it.
 
   function drawPlain(cue) {
@@ -315,16 +315,20 @@ function vibecastCaptions({ film }) {
     clearTimeout(timer);
     cancelAnimationFrame(frame);
     const v = film();
-    if (!v || !files.length) { if (on.size) clear(); return; }
+    if (!v || !files.length) { due = NaN; if (on.size) clear(); return; }
     const at = v.currentTime;
-    draw(at);
+    if (at >= due && !v.seeking) late = Math.max(late, at - due);
+    due = NaN;
+    // A line that cannot be drawn never stops the ones after it.
+    try { draw(at); } catch (e) { console.warn('VibeCast', e); }
     if (v.paused || v.seeking || v.readyState < 3) return; // An event says when it goes on.
     let next = Infinity;
     for (const f of files) for (const c of f.cues) { if (c.from > at && c.from < next) next = c.from; if (c.to > at && c.to < next) next = c.to; }
+    due = next;
     if ([...on.values()].some(d => d?.whole?.fade || d?.whole?.move?.some((n, i, m) => i < 2 && n !== m[i + 2]))) frame = requestAnimationFrame(follow);
     timer = setTimeout(follow, Math.min(1000, Math.max(4, (next - at) * 1000 / (v.playbackRate || 1) + 2)));
   }
-  for (const what of ['playing', 'seeked', 'loadeddata', 'pause', 'ratechange', 'waiting']) document.addEventListener(what, e => { if (e.target.tagName === 'VIDEO' && files.length) follow(); }, true);
+  for (const what of ['playing', 'seeked', 'loadeddata', 'pause', 'ratechange', 'waiting']) document.addEventListener(what, e => { if (e.target.tagName === 'VIDEO' && files.length) { due = NaN; follow(); } }, true);
   document.addEventListener('emptied', e => { if (e.target.tagName === 'VIDEO') clear(); }, true);
   addEventListener('resize', () => { if (files.length) requestAnimationFrame(() => { size = ''; follow(); }); });
 
@@ -345,6 +349,8 @@ function vibecastCaptions({ film }) {
       const n = ++asked, found = await Promise.all(wanted.map(read));
       if (n !== asked) return;
       files = found;
+      due = NaN;
+      late = 0;
       clear();
       follow();
     },
@@ -352,6 +358,8 @@ function vibecastCaptions({ film }) {
     raise(by) { lifted = by; if (low) low.style.transform = by ? `translateY(${-by}px)` : ''; },
     /** The film changed in a way that it does not tell by itself. */
     refresh: follow,
+    /** For the log: how many lines there are, from when to when in seconds, and how late the latest came. */
+    timing: () => ({ files: files.map(f => `${f.cues.length} lines ${Math.round(f.cues.reduce((m, c) => Math.min(m, c.from), Infinity))}-${Math.round(f.cues.reduce((m, c) => Math.max(m, c.to), 0))}`), late }),
     describe: () => ({ files: files.map(f => f.cues.length), at: shownAt, lines: [...on.values()].filter(Boolean).map(d => d.line.textContent), lifted }),
   };
 }

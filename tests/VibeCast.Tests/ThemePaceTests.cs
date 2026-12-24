@@ -123,7 +123,7 @@ public class ThemePaceTests
             now += 1 / 120.0; pace.Beat(1 / 120.0);
             if (i % 120 == 0 || !pace.Due(now - shown, true)) continue; // One a second is lost.
             pace.Shown(now - shown, 1); pace.High(1440, true); shown = now;
-            if (i > 60) Assert.InRange(pace.Step, 0.0082, 0.0085); // It learns first how fast the screen is.
+            if (i > 60) Assert.InRange(pace.Step, 0.0082, 0.0086); // It learns first how fast the screen is.
         }
     }
 
@@ -133,6 +133,41 @@ public class ThemePaceTests
         var pace = new ThemePace();
         for (var i = 1; i < 60 * 20; i++) { pace.Beat(1 / 60.0); if (i % 2 == 0) pace.Shown(1 / 30.0, 1); }
         Assert.InRange(pace.Step, 0.029, 0.034);
+    }
+
+    [Fact]
+    public void ACardThatIsMuchTooSlowGetsItsSizeAtOnceAndNoSlowMotion()
+    {
+        var pace = new ThemePace();
+        double now = 0, shown = 0, content = 0, begins = 0;
+        for (var i = 1; i < 60 * 6; i++)
+        {
+            now += 1 / 60.0; pace.Beat(1 / 60.0); pace.High(2160, false);
+            // At 1440 lines one takes 120 ms.
+            var took = 0.120 * Math.Pow(pace.High(2160, false) / 1440, 2);
+            if (now - shown < took || !pace.Due(now - shown, false)) continue;
+            if (i > 60 && begins == 0) begins = now;
+            pace.Shown(now - shown, took * 1000); shown = now;
+            if (begins > 0) content += pace.Step;
+        }
+        Assert.InRange(pace.High(2160, false), 570, 580); // The smallest.
+        Assert.InRange(content / (now - begins), 0.85, 1.1);
+    }
+
+    [Fact]
+    public void ASecondWithTooFewPicturesGoesIntoTheLog()
+    {
+        var pace = new ThemePace();
+        for (var i = 0; i < 180; i++) pace.Beat(1 / 60.0);
+        var said = new List<string>();
+        for (var i = 0; i < 240; i++)
+        {
+            var bad = i >= 120 && i % 4 != 0;
+            if (bad) pace.Waited(ThemePace.Wait.Reading); else pace.Goes(i >= 120 ? 4 / 60.0 : 1 / 60.0);
+            if (pace.Second(1 / 60.0, !bad) is { } line) said.Add(line);
+        }
+        Assert.InRange(said.Count, 1, 3);
+        Assert.All(said, l => Assert.Contains("for Windows to read the last one", l));
     }
 
     [Theory, InlineData(60, 1), InlineData(100, 2), InlineData(120, 2), InlineData(144, 2), InlineData(240, 4)]

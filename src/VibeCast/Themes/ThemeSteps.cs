@@ -53,7 +53,7 @@ internal sealed unsafe partial class ThemePainter
     private Steps? _steps;
 #if DEBUG
     /// <summary>For tools/Smooth: how often the land is drawn once more, to be as slow as another card.</summary>
-    internal static int Heavy;
+    internal static int Heavy = 0;
 #endif
 
     /// <summary>The parts of the program of such a theme, besides Show, Place and Thing.</summary>

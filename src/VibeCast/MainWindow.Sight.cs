@@ -36,12 +36,12 @@ public partial class MainWindow
         {
             if (_closing || Aside || Saver.On || _opening.Arriving || Carded || _playback.Active || _playback.Ending) return false;
             if (_keyboard.IsOpen && _keyboard.Kind.Length > 0) return false;
-            if (_home.Covering) return _home.Sheet is null;
+            if (_home.Covering) return _home.Sheet is null or PlanesScreen;
             if (_web.Active) return _web.ShowsOwn;
-            if (_atHome) return _home.Sheet is null;
+            if (_atHome) return _home.Sheet is null or PlanesScreen;
             return Page switch
             {
-                BoardScreen or FoundScreen or AboutScreen or DiscoverScreen or CableScreen or StoreScreen or PlanesScreen => true,
+                BoardScreen or FoundScreen or AboutScreen or DiscoverScreen or CableScreen or StoreScreen => true,
                 { } page when _plugin is not null => OpenPages.Contains(page.GetType().FullName ?? ""),
                 _ => false,
             };

@@ -19,6 +19,8 @@ internal interface IOutside
     int Fill(Vector4[] things, double t, double free);
     /// <summary>The one that the camera is with.</summary>
     Aircraft? Focus { get; }
+    /// <summary>How evenly its camera moved, for the log.</summary>
+    string? Said() => null;
 }
 
 /// <summary>What the home page says about the weather and the flights of <see cref="Airspace"/>, and how the camera of Airplanes moves behind it.</summary>
@@ -39,7 +41,7 @@ internal sealed class OutsideView : IOutside
         Card = BuildCard();
         for (var i = 0; i < _names.Length; i++) Names.Children.Add((_names[i] = new Name()).Box);
         Air.Changed += () => { if (!_looks) return; if (_theme.Id == "planes") Tell(); Say(); };
-        Air.Moved += () => { _seen.Clear(); _story = null; _director.Go(null, PlaneView.Chase); Turn(false); };
+        Air.Moved += () => { _seen.Clear(); _story = null; if (!_lent) _director.Go(null, PlaneView.Chase); Turn(false); };
     }
 
     public RoughPlace? Place => Air.Place;
@@ -60,7 +62,31 @@ internal sealed class OutsideView : IOutside
 
     // ---- The picture ----
 
+    /// <summary>
+    /// The page Airplanes has the camera, or gives it back. It goes on from where it is, also when it comes back: with the same aircraft as before.
+    /// </summary>
+    public PlaneDirector Lend()
+    {
+        _lent = true;
+        _story = null;
+        Turn(false);
+        foreach (var n in _names) if (n.Of is not null) { n.Of = null; Ui.Animate(n.Box, UIElement.OpacityProperty, 0, 200); }
+        return _director;
+    }
+    public void Return()
+    {
+        if (!_lent) return;
+        _lent = false;
+        (_fromSpot, _fromBig, _back) = (_director.Spot, _director.Big, 1);
+        if (_director.View == PlaneView.Cockpit) _director.Go(_director.Target, PlaneView.Chase); else _director.Rest();
+        (_until, _next) = (DateTime.UtcNow + TimeSpan.FromSeconds(With / 2), DateTime.UtcNow + TimeSpan.FromSeconds(Without));
+    }
+    private bool _lent;
+    private Vector2 _fromSpot;
+    private float _fromBig, _back;
+
     public Aircraft? Focus => _director.Target;
+    public string? Said() => _director.Said();
     private readonly PlaneDirector _director = new() { Far = PlaneCamera.Over };
 
     /// <summary>The weather goes into the picture, and the camera.</summary>
@@ -72,6 +98,13 @@ internal sealed class OutsideView : IOutside
         var f = (float)free;
         _director.Spot = Vector2.Lerp(new(0.03f, 0.185f), new(0, 0.46f), f);
         _director.Big = float.Lerp(0.125f, 0.26f, f);
+        if (_back > 0)
+        {
+            _back = Math.Max(0, _back - (float)gone / 1.1f);
+            var u = _back * _back * (3 - 2 * _back);
+            (_director.Spot, _director.Big) = (Vector2.Lerp(_director.Spot, _fromSpot, u), float.Lerp(_director.Big, _fromBig, u));
+        }
+        _director.Unit = Air.Unit;
         _director.Step(m.Time.X, gone, f).Into(ref m);
         Air.Fill(ref m, gone, _director.Target, -Drift(_director, gone), _director.Near);
     }
@@ -164,6 +197,7 @@ internal sealed class OutsideView : IOutside
     /// <summary>Again and again it follows one that nobody has read about yet, the nearest first, and the card tells about it.</summary>
     private async void Tell()
     {
+        if (_lent) return;
         var now = DateTime.UtcNow;
         if (_director.Target is not null)
         {
@@ -181,7 +215,7 @@ internal sealed class OutsideView : IOutside
         FlightRoute? route;
         try { route = await Air.RouteOf(next); }
         finally { _choosing = false; }
-        if (!_open || !_looks || next.Gone) return;
+        if (_lent || !_open || !_looks || next.Gone) return;
         _seen.Add(next.Plane.Hex);
         _until = DateTime.UtcNow + TimeSpan.FromSeconds(With);
         _director.Go(next, Views[_turnOf++ % Views.Length]);

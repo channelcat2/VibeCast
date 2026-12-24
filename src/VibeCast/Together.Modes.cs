@@ -118,8 +118,9 @@ public sealed partial class Together
         if (_window.AppInFront == place.Key) return;
         var plugin = _window.Plugins.Apps.Concat(_window.DoorApps).FirstOrDefault(a => a.Id == place.Key);
         var web = WebApp.All.FirstOrDefault(a => a.Id == place.Key);
-        if (plugin is null && web is null && (place.Key != PartyPlaces.Plex || !_window.HasPlex)) { Tell(place.By, $"Can't open {place.Title}", place.Key == PartyPlaces.Plex ? "You aren't connected to Plex." : "It isn't installed in your VibeCast."); return; }
+        var planes = place.Key == PlanesScreen.AppId && !ThemeView.Broken;
+        if (!planes && plugin is null && web is null && (place.Key != PartyPlaces.Plex || !_window.HasPlex)) { Tell(place.By, $"Can't open {place.Title}", place.Key == PartyPlaces.Plex ? "You aren't connected to Plex." : "It isn't installed in your VibeCast."); return; }
         if (place.By != Me) Tell(place.By, $"{Name(place.By)} opened {place.Title}", "For everyone in the party.");
-        Anyway(() => { if (plugin is not null) _window.OpenPlugin(plugin); else _window.SwitchTo(web); });
+        Anyway(() => { if (planes) _window.OpenPlanes(); else if (plugin is not null) _window.OpenPlugin(plugin); else _window.SwitchTo(web); });
     }
 }

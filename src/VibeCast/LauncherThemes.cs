@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 
 namespace VibeCast;
@@ -27,7 +28,7 @@ public sealed partial class Launcher
         Air = new Airspace(_shell.Settings);
         _outside = new OutsideView(Air);
         _theme = new ThemeView(_outside);
-        _theme.Showing += on => { _themed = on; Uncover(); if (!on) { _artShown = null; Paint(0); } };
+        _theme.Showing += on => { _themed = on; if (!on && ThemeView.Broken) { if (_sheet is PlanesScreen) LeaveSheet(); BuildChips(); } Uncover(); if (!on) { _artShown = null; Paint(0); } };
         _theme.IsVisibleChanged += (_, _) => { if (_theme.IsVisible) { _theme.Wake(); RunTheme(); } else { _theme.Leave(); _outside.Look(_theme.Theme, false, false); } };
         _theme.SizeChanged += (_, _) => KeepCard();
         // Lighter than over artwork: a theme is there to be seen. The rows still lie on calm ground.
@@ -62,7 +63,7 @@ public sealed partial class Launcher
     /// <summary>What is under a theme is not drawn while it covers everything, and the shade is the one that fits.</summary>
     private async void Uncover()
     {
-        var choosing = _sheet is ThemePicker;
+        var choosing = _sheet is ThemePicker or PlanesScreen;
         ShadeTheme();
         Move(_themeShade, OpacityProperty, _themed && !choosing ? 1 : 0, _theme.Covered ? 1 : 500);
         if (_themed)
@@ -82,14 +83,14 @@ public sealed partial class Launcher
     /// <summary>Down in the rows there are more small words, and less of the theme to see.</summary>
     private void ShadeTheme()
     {
-        Move(_shade, OpacityProperty, !_themed ? 1 : _topHidden && _sheet is not ThemePicker ? 0.7 : 0, _theme.Covered ? 1 : 500);
+        Move(_shade, OpacityProperty, !_themed ? 1 : _topHidden && _sheet is not (ThemePicker or PlanesScreen) ? 0.7 : 0, _theme.Covered ? 1 : 500);
         RunTheme();
     }
 
     /// <summary>Whether the theme moves just now.</summary>
     private void RunTheme()
     {
-        _theme.Moves = _themeRuns = IsVisible && !Covering && !_leaving && _sheet is null or ThemePicker && DateTime.UtcNow - _touched < ThemeRests && Window.GetWindow(this)?.WindowState != WindowState.Minimized;
+        _theme.Moves = _themeRuns = _sheet is PlanesScreen planes ? planes.Runs : IsVisible && !Covering && !_leaving && _sheet is null or ThemePicker && DateTime.UtcNow - _touched < ThemeRests && Window.GetWindow(this)?.WindowState != WindowState.Minimized;
         _outside.Look(_theme.Theme, _theme.IsVisible && _themeRuns, _sheet is null && !_topHidden);
         if (DateTime.UtcNow - _themeDrawn < TimeSpan.FromMinutes(1)) return;
         _themeDrawn = DateTime.UtcNow;
@@ -109,6 +110,7 @@ public sealed partial class Launcher
             Kept.Theme = theme.Id;
             Kept.Save();
             _theme.Take(theme);
+            BuildChips();
             LeaveSheet();
         });
         _sheet = picker;
@@ -133,6 +135,85 @@ public sealed partial class Launcher
         if (turn != _sheetTurn) return;
         _stage.Visibility = Visibility.Hidden;
         AsOne(false);
+    }
+
+    // ---- Airplanes ----
+
+    private const double FreeTakes = 0.35;
+    /// <summary>Somebody else in the party opened Airplanes, so its theme is there only for that.</summary>
+    private bool _borrowed;
+    private static readonly IEasingFunction Off = new CubicEase { EasingMode = EasingMode.EaseIn }, Lands = new QuinticEase { EasingMode = EasingMode.EaseOut };
+
+    /// <summary>
+    /// The page flies past the camera, and the sky behind it is the page Airplanes: the same picture goes on, with the same aircraft, while the camera
+    /// goes to it.
+    /// </summary>
+    internal async void OpenPlanes()
+    {
+        if (Covering || _sheet is PlanesScreen || ThemeView.Broken) return;
+        PutDown();
+        var over = _sheet is not null;
+        if (over) { _sheet!.Close(); _sheet = null; }
+        _sheetPage.Children.Clear();
+        _borrowed = _theme.Theme.Id != "planes";
+        if (_borrowed) _theme.Take(HomeTheme.Of("planes"));
+        (_theme.Fluent, _theme.FreeTakes, _theme.Free) = (true, 1.3, 1);
+        var window = Window.GetWindow(this);
+        var screen = new PlanesScreen(new(Air, () => IsVisible && !Covering && window?.WindowState != WindowState.Minimized, () => ((LayoutTransform as ScaleTransform)?.ScaleY ?? 1) * VisualTreeHelper.GetDpi(this).DpiScaleY,
+            () => _shell.Open(new PlaceScreen(_shell)), _theme, _outside.Lend, () => { _theme.Outside = _outside; _outside.Return(); })) { Width = PageWidth, HorizontalAlignment = HorizontalAlignment.Center };
+        screen.SetValue(Middle.BesideProperty, Middle.Beside(ActualWidth));
+        var at = screen.Towards;
+        _sheet = screen;
+        var turn = ++_sheetTurn;
+        _touched = DateTime.UtcNow;
+        _sheetPage.Children.Add(screen);
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) { _sheetDepth.BeginAnimation(p, null); _sheetDepth.SetValue(p, 1.0); }
+        _sheetBox.BeginAnimation(OpacityProperty, null);
+        (_sheetBox.Opacity, _sheetBox.Visibility) = (1, Visibility.Visible);
+        Drift(false);
+        Uncover();
+        Sounds.Play(Cue.Open);
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        if (turn != _sheetTurn) return;
+        screen.Enter();
+        screen.OnShown();
+        Move(_sheetShade, OpacityProperty, 0, InTime);
+        if (over) _stage.Visibility = Visibility.Hidden;
+        else
+        {
+            AsOne(true);
+            _stage.RenderTransformOrigin = at; // Towards the aircraft.
+            foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Move(_depth, p, 1.9, 720, ease: Off);
+            Move(_stage, OpacityProperty, 0, 460, 160, ease: Off);
+        }
+        await Task.Delay(760);
+        if (turn != _sheetTurn) return;
+        _stage.Visibility = Visibility.Hidden;
+        AsOne(false);
+        _stage.RenderTransformOrigin = new(0.5, 0.5);
+    }
+
+    /// <summary>The same way back. The page takes the buttons at once.</summary>
+    private async void LeavePlanes(PlanesScreen screen)
+    {
+        var at = screen.Towards;
+        screen.Exit();
+        _sheet = null;
+        var turn = ++_sheetTurn;
+        (_theme.FreeTakes, _theme.Free) = (1.0, 0);
+        if (_borrowed) _theme.Take(HomeTheme.Of(Kept.Theme));
+        _borrowed = false;
+        Uncover();
+        _stage.Visibility = Visibility.Visible;
+        AsOne(true);
+        _stage.RenderTransformOrigin = at;
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Move(_depth, p, 1, 820, 120, 1.7, Lands);
+        Move(_stage, OpacityProperty, 1, 420, 200, 0);
+        await Task.Delay(1050);
+        if (turn != _sheetTurn) return;
+        _stage.RenderTransformOrigin = new(0.5, 0.5);
+        Settled();
+        Touch();
     }
 
     /// <summary>Pictures of the themes that were only looked at are some hundred megabytes, which .NET would keep for a long time. The page does not wait for this.</summary>

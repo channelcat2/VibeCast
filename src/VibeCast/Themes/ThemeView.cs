@@ -23,7 +23,9 @@ internal sealed class ThemeView : FrameworkElement
     private const int KeepFor = 8000, KeepMore = 40_000;
 
     private readonly Shown _image = new();
-    private readonly IOutside _outside;
+    private IOutside _outside;
+    /// <summary>Whose weather, planes and camera it shows. Airplanes lends the picture of the home page, and it goes on without a break.</summary>
+    public IOutside Outside { set => _outside = value; }
     private readonly Vector4[] _things = new Vector4[ThemePainter.MostThings * ThemePainter.Each];
     private Worker? _worker;
     private HomeTheme _theme = HomeTheme.Classic;
@@ -42,8 +44,10 @@ internal sealed class ThemeView : FrameworkElement
     public event Action<bool>? Showing;
     /// <summary>How much of the page is out of the way, from 0 to 1. Themes may show more then.</summary>
     public double Free { get; set; }
+    /// <summary>How long all of that takes, in seconds.</summary>
+    public double FreeTakes { get; set; } = 0.35;
     /// <summary>As many pictures as the screen can show. A home page is calm with sixty of them, but a flight one steers is not.</summary>
-    public bool Fluent { get; init; }
+    public bool Fluent { get; set; }
     /// <summary>How many dots of the screen a unit of the page has. By itself it asks the page around it.</summary>
     public Func<double>? Scale { get; init; }
 
@@ -113,7 +117,7 @@ internal sealed class ThemeView : FrameworkElement
     private void Begin()
     {
         if (_theme == HomeTheme.Classic || Broken) { Forget(); return; }
-        _fresh = true;
+        (_fresh, _warm) = (true, 0);
         if (IsVisible) Wake();
     }
 
@@ -167,7 +171,7 @@ internal sealed class ThemeView : FrameworkElement
     {
         _away.Stop();
         if (_theme == HomeTheme.Classic || Broken || Held) return;
-        if (_worker is null) { _worker = new(Trouble); _fresh = true; }
+        if (_worker is null) { _worker = new(Trouble); (_fresh, _warm) = (true, 0); }
         Hear(true);
     }
 
@@ -189,7 +193,7 @@ internal sealed class ThemeView : FrameworkElement
         Listen(on);
     }
     /// <summary>What it was like goes into plugins.log, with that of the other moving pages.</summary>
-    private void Say() { if (_pace.Said() is { } said) PluginManager.Log("theme", $"{_theme.Id}: {said}"); }
+    private void Say() { if (_pace.Said() is { } said) PluginManager.Log("theme", $"{_theme.Id}: {said}{(_theme.Outside ? _outside.Said() : null)}"); }
 
     /// <summary>Listening alone keeps the page drawing, so it doesn't while nothing is to be drawn or counted.</summary>
     private void Listen(bool on)
@@ -241,7 +245,13 @@ internal sealed class ThemeView : FrameworkElement
         if (e is not RenderingEventArgs { RenderingTime: var now } || now == _last) return;
         var clock = Environment.TickCount64;
         var use = _menu || clock < _menuUntil ? ThemeUse.Menu : clock < _busyUntil ? ThemeUse.Moving : ThemeUse.Rest;
-        if (_last != TimeSpan.Zero) _pace.Beat((now - _last).TotalSeconds, use);
+        if (_last != TimeSpan.Zero)
+        {
+            _pace.Beat((now - _last).TotalSeconds, use);
+            // Only while it moves at its full speed.
+            if (_pace.Second(use != ThemeUse.Rest || _speed < 1 || !_moves || _fresh ? 0 : (now - _last).TotalSeconds, _gave) is { } slow) PluginManager.Log("theme", $"{_theme.Id}: {slow}{(_worker?.LastCard is { Ms: > 0 } c ? FormattableString.Invariant($"; the card needed {c.Ms:0.0} ms at {c.Clock} MHz") : "")}");
+        }
+        _gave = false;
         _last = now;
         _even.Next();
         if (_worker is not { } worker || !_front || ActualWidth < 1 || ActualHeight < 1) return;
@@ -273,10 +283,11 @@ internal sealed class ThemeView : FrameworkElement
             worker.LetGo();
             _ahead = 0;
             _ = Dispatcher.BeginInvoke(LockAhead, System.Windows.Threading.DispatcherPriority.Background);
-            if (_shown != TimeSpan.Zero) _pace.Shown(pause, worker.Took);
-            if (worker.Card is { } card) { _pace.Card(card.Ms, card.Clock); worker.Card = null; }
-            _shown = now;
-            if (_fresh && worker.Turn == _turn)
+            if (_shown != TimeSpan.Zero && !_fresh) _pace.Shown(pause, worker.Took);
+            if (worker.Card is { } card) { _pace.Card(card.Ms, card.Clock); worker.LastCard = card.Clock > 0 ? card : (card.Ms, worker.LastCard.Clock); worker.Card = null; }
+            (_shown, _gave) = (now, true);
+            // The first ones take long, as the card gets everything for them. All that happens while nobody sees it, or it would stand still right away.
+            if (_fresh && worker.Turn == _turn && ++_warm >= 5)
             {
                 (_fresh, _failed) = (false, 0);
                 var at = Covered; // Whoever hears of it takes the cover away.
@@ -285,33 +296,36 @@ internal sealed class ThemeView : FrameworkElement
             }
             if (_pace.Full) Say();
         }
-        else Lock(); // It may wait for that.
+        else _pace.Waited(Lock() || !worker.Has ? ThemePace.Wait.Drawing : ThemePace.Wait.Reading); // The worker may wait for the lock.
         // It has come to rest, and the last one is there: nothing until somebody comes back.
         if (!_moves && _speed == 0 && _free == Free && !_fresh && _still)
         {
             if (worker.Idle) { _still = false; Hear(false); }
             return;
         }
-        if (!worker.Room) return;
+        if (!worker.Room) { _pace.Waited(ThemePace.Wait.Asking); return; }
         var gone = _before == TimeSpan.Zero ? 1 / 60.0 : _pace.Step;
         _before = now;
+        _pace.Goes(gone);
         if (_fresh) _free = Free;
         _speed = Math.Clamp(_speed + (_moves ? gone / 0.8 : -gone / 2.5), 0, 1);
         _seconds = (_seconds + gone * _speed) % 36000;
-        _free += Math.Clamp(Free - _free, -gone / 0.35, gone / 0.35);
+        _free += Math.Clamp(Free - _free, -gone / FreeTakes, gone / FreeTakes);
+        var free = _free * _free * (3 - 2 * _free);
         _still = !_moves && _speed == 0 && _free == Free;
         var near = (float)(1 - Math.Exp(-gone * 3.2));
         _bright = Vector4.Lerp(_bright, _toBright, near); _second = Vector4.Lerp(_second, _toSecond, near); _deep = Vector4.Lerp(_deep, _toDeep, near);
         var dpi = Scale?.Invoke() ?? VisualTreeHelper.GetDpi(this).DpiScaleY * ((Parent as FrameworkElement)?.LayoutTransform is ScaleTransform s ? s.ScaleY : 1);
         var high = _pace.High(ActualHeight * dpi, Fluent && _theme.Steps);
         var (h, w) = ((int)Math.Ceiling(high / 8) * 8, (int)Math.Ceiling(high * ActualWidth / ActualHeight / 8) * 8);
-        var moment = Moment(gone * _speed);
+        var moment = Moment(gone * _speed, free);
         moment.Holiday.Z = _pace.Low ? 1 : 0;
-        var count = _theme.Things ? _outside.Fill(_things, _seconds, _free) : 0;
+        var count = _theme.Things ? _outside.Fill(_things, _seconds, free) : 0;
         if (_theme.Outside && _outside.Focus is { } with) (worker.Number, worker.Dials) = (with.Plane.Registration, new((float)with.Plane.Knots, (float)with.Plane.Feet, (float)with.Plane.Climb, (float)DateTime.UtcNow.TimeOfDay.TotalSeconds));
         worker.Ask(_theme, _turn, moment, w, h, _things.AsSpan(0, count * ThemePainter.Each), count);
     }
-    private bool _still;
+    private bool _still, _gave;
+    private int _warm; // Pictures since something new was to be drawn.
 
     // ---- Where WPF reads ----
 
@@ -343,14 +357,14 @@ internal sealed class ThemeView : FrameworkElement
     }
     private int _ahead;
 
-    private ThemeMoment Moment(double gone)
+    private ThemeMoment Moment(double gone, double free)
     {
         var m = ThemeSky.At(Now, _outside.Place, South);
         m.Time.X = (float)_seconds;
-        m.Time.W = (float)_free;
+        m.Time.W = (float)free;
         (m.Bright, m.Second, m.Deep) = (_bright, _second, _deep);
         m.Holiday = new((float)Almanac.Celebrated(Now.LocalDateTime, RegionInfo.CurrentRegion.TwoLetterISORegionName == "US"), 0, 0, 0);
-        if (_theme.Outside) _outside.Fill(ref m, gone, _free);
+        if (_theme.Outside) _outside.Fill(ref m, gone, free);
         else { m.Weather = new(0.35f, 0, 0, 0); m.Wind = new(0.2f, 0, 0, 0.2f); }
         return m;
     }
@@ -369,7 +383,7 @@ internal sealed class ThemeView : FrameworkElement
 #if DEBUG
     /// <summary>For tools/Smooth: when a picture of the theme goes to the screen, and the moment it shows, in seconds.</summary>
     internal Action<TimeSpan, double>? Traced;
-    internal string Says => _pace.Said() ?? "nothing said";
+    internal string Says => (_pace.Said() ?? "nothing said") + _outside.Said();
     /// <summary>What the graphics card drew last. A shot of the page may show an older picture of the theme, as WPF keeps a copy for that.</summary>
     internal BitmapSource Drawn() => _image.Copy();
     internal static DateTimeOffset? Pretended = DateTimeOffset.TryParse(Environment.GetEnvironmentVariable("VIBECAST_NOW"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var then) ? then : null;
@@ -441,6 +455,7 @@ internal sealed class ThemeView : FrameworkElement
         public double Took { get; private set; }
         /// <summary>What the graphics card itself needed, now and then, and how fast it ran.</summary>
         public (double Ms, int Clock)? Card;
+        public (double Ms, int Clock) LastCard;
         private int _drawn;
         /// <summary>The moment that the one that is ready shows, in seconds.</summary>
         public double Stamp { get; private set; }

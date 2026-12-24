@@ -304,9 +304,9 @@ internal static class Dev
                     case "fromstart": w.Tv.FromStart(); break;
                     case "cable": Out($"{w.Tv.Describe()} | {(w.Page as CableScreen)?.Describe()}"); break;
                     case "planes" when arg.EndsWith(".png"): // The same of Airplanes.
-                        using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(((PlanesScreen)w.Page!).Drawn()) } }.Save(f);
+                        using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(w.Flight!.Drawn()) } }.Save(f);
                         break;
-                    case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
+                    case "planes": Out(w.Flight?.Describe() ?? "airplanes: not open"); break;
                     case "theme" when arg.EndsWith(".png"): // theme:a.png is the picture that the graphics card made last, which a shot does not always have.
                         using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(w.Home.ThemeDrawn()) } }.Save(f);
                         break;
@@ -695,7 +695,7 @@ internal static class Dev
                         CompositionTarget.Rendering += Beat;
                         await Task.Delay(300);
                         var chosen0 = pacing.Elapsed.TotalMilliseconds;
-                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else w.OpenPlugin(w.CardApps.Concat(w.DoorApps).First(p => p.Id == act));
+                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else if (act == PlanesScreen.AppId) w.OpenPlanes(); else w.OpenPlugin(w.Plugins.Apps.Concat(w.DoorApps).First(p => p.Id == act));
                         Out($"pace {act}: the press took {pacing.Elapsed.TotalMilliseconds - chosen0:0} ms");
                         await Task.Delay(during);
                         CompositionTarget.Rendering -= Beat;
@@ -796,7 +796,7 @@ internal static class Dev
                         var (order, id) = (arg.Split(',')[0], arg.Split(',')[1]);
                         if (order == "add") Out($"add {id}: {await w.Plugins.Add(id) ?? "done"}");
                         else if (order == "remove") w.Plugins.Remove(id, false);
-                        else if (order == "open") w.OpenPlugin(w.CardApps.Concat(w.DoorApps).First(p => p.Id == id));
+                        else if (order == "open") if (id == PlanesScreen.AppId) w.ChoosePlanes(); else w.OpenPlugin(w.Plugins.Apps.Concat(w.DoorApps).First(p => p.Id == id));
                         else w.Plugins.Turn(id, order == "on");
                         await Task.Delay(300);
                         break;

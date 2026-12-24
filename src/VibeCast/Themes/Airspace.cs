@@ -13,9 +13,10 @@ internal sealed class Aircraft
     public required Plane Plane;
     /// <summary>When the answer came that Plane is from.</summary>
     public DateTime At;
-    public Vector2 Off; // How far it still is from where the last answer has it, in kilometres.
+    /// <summary>How it flies in the picture.</summary>
+    public readonly Course Course = new();
     public float Seen, Bank, Track;
-    public bool Gone, Turned;
+    public bool Gone;
     /// <summary>Where it is in the picture: x to the east, y up and z to the north.</summary>
     public Vector3 P;
     public int Livery;
@@ -112,7 +113,8 @@ internal sealed class Airspace
     /// <summary>How far around the place one can see, in kilometres.</summary>
     public double Range => Ranges[_range] * Plane.KmPerNauticalMile;
     /// <summary>Kilometres in one measure of the picture.</summary>
-    public float Unit => (float)Range / Edge;
+    public float Unit => _unit > 0 ? _unit : (float)Range / Edge;
+    private float _unit; // Another range comes slowly, or all would leap.
     public bool Asks => _tick.IsEnabled;
 
     /// <summary>Somebody shows it now, or does no longer.</summary>
@@ -226,8 +228,6 @@ internal sealed class Airspace
             there.Add(p.Hex);
             if (_planes.TryGetValue(p.Hex, out var s))
             {
-                var (was, own) = (s.Plane.From(at, (now - s.At).TotalSeconds), p.From(at, 0));
-                s.Off += new Vector2((float)(was.East - own.East), (float)(was.North - own.North));
                 if (s.Plane.Callsign != p.Callsign) (s.Route, s.Asked) = (null, false);
                 (s.Plane, s.At, s.Gone) = (p, now, false);
             }
@@ -262,12 +262,15 @@ internal sealed class Airspace
         var off = DateTime.UtcNow - _clock;
         // A picture that came late leaves it behind. It catches up so slowly that nobody sees it.
         _clock = Math.Abs(off.TotalSeconds) > 3 ? DateTime.UtcNow : _clock + TimeSpan.FromSeconds(Math.Clamp(off.TotalSeconds * (1 - Math.Exp(-gone * 0.7)), -gone * 0.06, gone * 0.06));
-        Settle((float)gone);
+        Settle((float)gone, Math.Abs(off.TotalSeconds) > 3);
     }
     private DateTime _clock;
 
-    private void Settle(float ease)
+    /// <param name="anew">Nobody looked for a while, so everything is where it should be at once.</param>
+    private void Settle(float ease, bool anew = false)
     {
+        var whole = (float)Range / Edge;
+        _unit = anew || _unit == 0 || _planes.Count == 0 ? whole : _unit + (whole - _unit) * (1 - MathF.Exp(-ease * 0.8f));
         var at = Place ?? Nowhere;
         var now = Math.Abs((DateTime.UtcNow - _clock).TotalSeconds) > 3.5 ? DateTime.UtcNow : _clock;
         _all.Clear();
@@ -278,22 +281,27 @@ internal sealed class Airspace
             if (later > _pause.TotalSeconds + 90 && Place is not null) s.Gone = true;
             s.Seen = Math.Clamp(s.Seen + (s.Gone ? -ease / 1.5f : ease / 1.2f), 0, 1);
             if (s.Gone && s.Seen == 0) { _planes.Remove(hex); continue; }
-            s.Off *= MathF.Exp(-ease * 0.5f);
             var (east, north) = s.Plane.From(at, later);
-            s.Over = (at.Latitude + (north + s.Off.Y) / 110.57, Math.IEEERemainder(at.Longitude + (east + s.Off.X) / (111.32 * Math.Cos(at.Latitude * Math.PI / 180)), 360));
-            s.P = new((float)(east + s.Off.X) / Unit, 0.15f + (float)s.Plane.Height(later) * 0.0003048f * HighUp, (float)(north + s.Off.Y) / Unit);
+            var (feet, speed, heading, climb) = (s.Plane.Height(later), s.Plane.Knots * Plane.KmPerNauticalMile / 3600, s.Plane.Track * Math.PI / 180, later < 90 ? s.Plane.Climb : 0);
+            var c = s.Course;
+            // One that turned out to be somewhere else altogether appears there anew.
+            if (anew || !c.Set || s.Seen == 0 || c.Off(east, north) > 30) { if (c.Set && !anew) s.Seen = 0; c.Put(east, north, feet, speed, heading, climb); }
+            else c.Fly(ease, east, north, feet, speed, heading, climb);
+            (east, north) = (c.East, c.North);
+            s.Over = (at.Latitude + north / 110.57, Math.IEEERemainder(at.Longitude + east / (111.32 * Math.Cos(at.Latitude * Math.PI / 180)), 360));
+            s.P = new((float)east / Unit, 0.15f + (float)c.Feet * 0.0003048f * HighUp, (float)north / Unit);
             if (Place is null && s.P.X * s.P.X + s.P.Z * s.P.Z > 200)
             {
                 // One that was made up turns around at the edge.
                 s.Plane = s.Plane with { Track = s.Plane.Track + 220, Latitude = 45 + north / 110.57 * 0.93, Longitude = east / (111.32 * Math.Cos(Math.PI / 4)) * 0.93 };
                 (s.At, s.Seen) = (now, 0);
+                (east, north) = s.Plane.From(at, 0);
+                c.Put(east, north, s.Plane.Feet, speed, s.Plane.Track * Math.PI / 180, 0);
                 continue;
             }
-            // Banks while it turns.
-            if (!s.Turned) (s.Track, s.Turned) = ((float)s.Plane.Track, true);
-            var turn = (float)Math.IEEERemainder(s.Plane.Track - s.Track, 360);
-            s.Track += turn * (1 - MathF.Exp(-ease * 0.9f));
-            s.Bank += (Math.Clamp(turn * 0.02f, -0.5f, 0.5f) - s.Bank) * (1 - MathF.Exp(-ease * 2));
+            // Banks while it turns, as much as it needs at its speed.
+            s.Track = (float)(c.Heading * 180 / Math.PI);
+            s.Bank = Math.Clamp((float)Math.Atan(c.Speed * 1000 * c.Turns / 9.81), -0.5f, 0.5f);
             _all.Add(s);
         }
     }

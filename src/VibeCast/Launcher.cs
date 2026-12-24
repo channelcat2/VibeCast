@@ -975,6 +975,11 @@ public sealed partial class Launcher : Grid
         }
         if (_update is not null) _topChips.Add(UpdateNow, _update, 22).Icon(MenuIcons.Update).Current = true;
         foreach (Chip c in _topChips.Children) (c.Rest, c.CornerRadius) = (Glassy, new CornerRadius(14));
+        if (_theme.Theme.Id == "planes" && Kept.Theme == "planes" && !ThemeView.Broken)
+        {
+            var planes = _topChips.Add(PlanesScreen.Title, () => (_shell as MainWindow)?.ChoosePlanes(), 22);
+            (planes.Only(PlaneLook.Shape).Padding, planes.CornerRadius, planes.Rest) = (new Thickness(13), new CornerRadius(27), Glassy);
+        }
         if (_shell.Link.Joined)
         {
             var party = _topChips.Add("Party", () => _shell.Together.Show(), 22);
@@ -1019,10 +1024,10 @@ public sealed partial class Launcher : Grid
         var open = _sheet is not null;
         foreach (var d in new[] { _depth, _sheetDepth })
             foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) { d.BeginAnimation(p, null); d.SetValue(p, 1.0); }
-        foreach (var (e, opacity) in new (UIElement, double)[] { (_stage, 1), (_sheetBox, 1), (_sheetShade, open && _sheet is not ThemePicker ? SheetShade : 0) }) { e.BeginAnimation(OpacityProperty, null); e.Opacity = opacity; }
+        foreach (var (e, opacity) in new (UIElement, double)[] { (_stage, 1), (_sheetBox, 1), (_sheetShade, open && _sheet is not (ThemePicker or PlanesScreen) ? SheetShade : 0) }) { e.BeginAnimation(OpacityProperty, null); e.Opacity = opacity; }
         _stage.Visibility = open ? Visibility.Hidden : Visibility.Visible;
         _sheetBox.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        if (!open) { _sheetPage.Children.Clear(); _theme.Free = 0; }
+        if (!open) { _sheetPage.Children.Clear(); (_theme.Free, _theme.FreeTakes, _theme.Fluent) = (0, FreeTakes, false); }
     }
     /// <summary>Dark enough to read on, and still with a trace of the light and the picture of the page.</summary>
     private const double SheetShade = 0.86;
@@ -1073,6 +1078,7 @@ public sealed partial class Launcher : Grid
     private async void LeaveSheet()
     {
         if (_sheet is null) return;
+        if (_sheet is PlanesScreen planes) { LeavePlanes(planes); return; }
         if (_sheet is ThemePicker) _ = TidyThemes();
         _sheet.Close();
         _sheet = null;
