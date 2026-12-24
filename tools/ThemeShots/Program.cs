@@ -74,6 +74,7 @@ foreach (var shot in args.Skip(1))
         m.Wind = new(Key("wind", 0.2f), Key("thunder", 0), Key("turned", 0.4f), Math.Abs(Key("wind", 0.2f)));
         m.Holiday = new(Key("holiday", 0), Key("white", 0), Key("low", 0), Key("ice", 0.3f));
         // Airplanes has them where they truly are. The day of the year comes from the season.
+        if (parts[0] == "planes") m.Time.Y = type is null ? 0 : Key("far", 1.15f);
         if (parts[0] == "planes") ThemeSky.True(ref m, new DateTimeOffset(2026, 3, 20, 0, 0, 0, TimeSpan.Zero).AddDays(MathF.Round(Key("season", 1.6f) * 91.3f)).AddHours(hour), Key("lat", 45), 0);
         var windy = Key("from", 260) * MathF.PI / 180;
         m.Drift = new(0, 0, -MathF.Sin(windy), -MathF.Cos(windy));

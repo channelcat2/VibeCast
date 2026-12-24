@@ -122,7 +122,7 @@ internal sealed class PlaneDirector
     private static float Ground(Vector3 p)
     {
         var r = MathF.Sqrt(p.X * p.X + p.Z * p.Z);
-        return 0.30f + 2.0f * Math.Clamp((r - 8) / 6, 0, 1);
+        return 0.30f + 2.0f * Math.Clamp((r - 12) / 6, 0, 1);
     }
 }
 

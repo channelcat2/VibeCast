@@ -186,7 +186,7 @@ float raised(float2 p)
     shore += 0.10 * smoothstep(16, 34, r); // Mountains behind the sea.
     float land = saturate(shore * 7);
     float h = shore < 0 ? shore * 0.6 : 0.006 + shore * 0.10;
-    float mount = smoothstep(0.40, 0.66, rough(p * 0.075 + 70, 4) + 0.16 * smoothstep(10, 30, r)) * smoothstep(8.5, 19, r) * land;
+    float mount = smoothstep(0.40, 0.66, rough(p * 0.075 + 70, 4) + 0.16 * smoothstep(10, 30, r)) * smoothstep(12.2, 21, r) * land; // Beyond where planes fly, see Ground in PlaneScene.cs.
     h += land * 0.10 * pow(worn(p * 0.62 + 5, 9), 2) * smoothstep(0.6, 3.5, r);
     h += mount * pow(worn(p * 0.27 + 31, 11), 1.6) * (0.62 + 0.40 * smoothstep(16, 36, r));
     h = h > 1.2 ? 1.2 + 1.1 * (1 - exp(-(h - 1.2) / 1.1)) : h;
@@ -273,6 +273,7 @@ Two Clouds(Point v)
     float flash = Wind.y * step(0.93, hash1(floor(Time.x * 3))) * (0.4 + 0.6 * frac(Time.x * 9));
     s += (0.03 + 0.022 * s) * grain;
     int blank = 0;
+    float open1 = max(0.30, Time.y * 1.15); // Thin as far as the plane that the camera is with, or that would be lost in them.
     float lean = 1 + 1.6 * Holiday.z; // Longer steps on a slow graphics card.
     if (end > start) for (int i = 0; i < 150 && s < end; i++)
     {
@@ -294,7 +295,7 @@ Two Clouds(Point v)
             s += max(step1 * (1.6 + 0.8 * any1), over > 0 && d.y < 0 ? min(over * (0.35 + 0.35 * any1) / max(-d.y, 0.05), 1.2) : 0); blank = 4; continue;
         }
         float lod = saturate(s * 0.03 - 0.2) * 2.5;
-        float a = thickness(p, at, s < 34, lod);
+        float a = thickness(p, at, s < 34, lod) * smoothstep(open1, open1 + 0.9, s);
         if (a <= 0.002) { s += step1 * (blank > 2 ? 1.7 : 1); blank++; continue; }
         if (blank > 2) { s -= step1 * 1.2 * frac(grain + i * 0.618); blank = 0; continue; } // Went in with a long step: back a bit.
         blank = 0;

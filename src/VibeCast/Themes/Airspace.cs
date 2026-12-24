@@ -399,6 +399,8 @@ internal sealed class Airspace
         var each = Math.Max(1.5f, speed * 0.11f);
         _drops = (float)((_drops + speed / each * gone) % 512);
         m.Rush = new(fall / speed * each, _drops);
+        // Its picture has no use for the hour, and needs to know how far away that plane is.
+        m.Time.Y = with is null ? 0 : Vector3.Distance(with.P, new(m.Eye.X, m.Eye.Y, m.Eye.Z)) * Math.Clamp(rides, 0, 1);
     }
     private float _cover, _ice, _drops;
     private bool _covered;
