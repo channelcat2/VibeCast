@@ -161,27 +161,26 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.74.0",
+          "version": "1.75.0",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.74.0/retro-1.74.0.zip",
-          "sha256": "2323bdb1de65958da60bfb4d591c0111d7d5723caca3f9d132bd177225e9a9e7",
-          "size": 163724505,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.75.0/retro-1.75.0.zip",
+          "sha256": "00661fcb5dbe98ad812b9464847bcd3371e65c9b5b896aac1fa23d2ac3e7d775",
+          "size": 163742437,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "New saves page: all your saves as large pictures, with Share, Play and more",
-            "Share a save under a name. Everyone on your server can play it, and it shows who played it and when",
-            "Shared saves are kept apart from your own, and earlier versions can be restored",
-            "20 save slots instead of 8",
-            "Boxes in the game room keep their covers when you scroll fast, and boxes that had turned black are made again",
-            "Games respond slightly sooner: VibeCast now measures how long the picture filter takes instead of always setting aside 5 ms",
-            "Game room: the row of consoles at the top is gone. LT, F5 or Rewind still opens all consoles"
+            "In a party, choosing a game asks whether to play it now or add it to the queue",
+            "Game room: the box is laid down beside the console, opens, and the game comes out of it",
+            "Game room on headphones: sounds come from in front of you and follow what makes them. With a DAC, turn it on in the settings under Spatial audio for headphones",
+            "Gauntlet Legends: no more crackling",
+            "Nintendo 64 games no longer end by themselves after a while",
+            "Boxes in the game room keep their covers when you scroll fast"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.74.0/retro-1.74.0-update.zip",
-            "sha256": "711f23c546ae063ce230cbe29ec0d04cceec70f1cac058ab66b7a7f13ab68360",
-            "size": 19554417,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.75.0/retro-1.75.0-update.zip",
+            "sha256": "5e2fd88369ae472b33cb2e97300abede626b6c8831d299ee53871347c1c90745",
+            "size": 19572246,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -231,13 +230,6 @@
                 "sha256": "93d16ebc59e04e61ea9f43307a897e6a2f750b51588e75d2dfb859e1e04bc807",
                 "size": 3116032,
                 "packed": 579859
-              },
-              {
-                "path": "mupen64plus_next_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/mupen64plus_next_libretro.dll.6440888ab9bb.gz",
-                "sha256": "6440888ab9bb0ed1be0522b200fbb12003dc0cfb62f5e21d4077fb49ea401a91",
-                "size": 4868096,
-                "packed": 1805525
               },
               {
                 "path": "pcsx_rearmed_libretro.dll",
@@ -315,9 +307,35 @@
                 "sha256": "28019c75b340845beb6873544b90d595d72cb0257ee1905182295cb43d2f79f0",
                 "size": 14846976,
                 "packed": 5993652
+              },
+              {
+                "path": "mupen64plus_next_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.75.0/mupen64plus_next_libretro.dll.04d1d1145530.gz",
+                "sha256": "04d1d11455305f590859b46e3c660608027a0b26f04b77bb7998e7d00a43cac9",
+                "size": 4868096,
+                "packed": 1805628
               }
             ]
           }
+        },
+        {
+          "version": "1.74.0",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.74.0/retro-1.74.0.zip",
+          "sha256": "2323bdb1de65958da60bfb4d591c0111d7d5723caca3f9d132bd177225e9a9e7",
+          "size": 163724505,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "New saves page: all your saves as large pictures, with Share, Play and more",
+            "Share a save under a name. Everyone on your server can play it, and it shows who played it and when",
+            "Shared saves are kept apart from your own, and earlier versions can be restored",
+            "20 save slots instead of 8",
+            "Boxes in the game room keep their covers when you scroll fast, and boxes that had turned black are made again",
+            "Games respond slightly sooner: VibeCast now measures how long the picture filter takes instead of always setting aside 5 ms",
+            "Game room: the row of consoles at the top is gone. LT, F5 or Rewind still opens all consoles"
+          ]
         },
         {
           "version": "1.73.0",
