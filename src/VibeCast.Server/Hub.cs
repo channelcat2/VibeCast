@@ -45,7 +45,7 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
     public bool Here(string device) => _lines.ContainsKey(device);
 
     /// <summary>Tells everybody how things are now.</summary>
-    public void Tell() { foreach (var l in _lines.Values) Say(l, new Live("state") { State = State(l.Device) }); }
+    public void Tell() { foreach (var l in _lines.Values) Say(l, new Live("state") { State = State(l.Device) }); parties.TellPhones(store.People, Online); }
 
     /// <summary>The same for everybody.</summary>
     public void All(Live message) { foreach (var l in _lines.Values) Say(l, message); }
@@ -54,6 +54,9 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
     public void To(string? person, Live message) { foreach (var l in _lines.Values) if (person is not null && store.Device(l.Device)?.Person == person) Say(l, message); }
 
     private static void Say(Line l, Live message) { if (!l.Out.Writer.TryWrite(message)) l.Stop.Cancel(); }
+
+    /// <summary>For everybody in a party who has it on a screen.</summary>
+    public void Party(string member, Live message) { foreach (var m in parties.For(member).Mine?.Members ?? []) To(m, message); }
 
     public void Drop(string device) { if (_lines.TryGetValue(device, out var l)) l.Stop.Cancel(); }
 
@@ -100,6 +103,7 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
             case Reaction.Kind when message.Text is { } what && Reaction.Is(what) && store.Device(from.Device)?.Person is { } me && (what == Reaction.Gun ? from.Shots : from.Reactions).Take(Environment.TickCount64):
                 var told = new Live(Reaction.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(new Reaction(me, what), ServerClient.Json) };
                 foreach (var m in parties.For(me).Mine?.Members ?? []) To(m, told);
+                parties.ToPhones(me, new { kind = Reaction.Kind, from = me, what });
                 break;
             case Shot.Kind when message.Data is { } aimed && Shot.Read(aimed) is { } shot && store.Device(from.Device)?.Person is { } shooter && from.Shots.Take(Environment.TickCount64):
                 var hit = new Live(Shot.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(shot with { From = shooter }, ServerClient.Json) };

@@ -428,6 +428,12 @@ internal static class Dev
                         Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: new("", "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;
                     case "partyfilm": // partyfilm:3986 puts that title of the Plex server into the queue, and partynext starts the first of the queue.
                         Out(await w.Link.Ask(async c => await c.Party(new(VibeCast.Core.PartyDo.Add, Item: w.Together.Of((await w.Server.GetItemAsync(arg))!)))) ?? "added"); break;
+                    case "phones": // phones:mine or phones:guests shows that code in the party's panel, and phones:guests,file.txt keeps its link too.
+                        if (!w.Together.Panel.Phones.On) w.Together.OpenPhones();
+                        w.Together.Panel.Phones.Show(arg.StartsWith("guests"));
+                        for (var i = 0; i < 50 && w.Together.Panel.Phones.Link is null; i++) await Task.Delay(100);
+                        if (arg.Contains(',')) File.WriteAllText(Path.Combine(Settings.Folder, arg.Split(',')[1]), w.Together.Panel.Phones.Link ?? "");
+                        Out($"phones: {(w.Together.Panel.Phones.Link is null ? w.Together.Panel.Phones.Wrong ?? "no code" : "a code")}"); break;
                     case "partynext": w.Together.StartNext(); break;
                     case "partysay": await w.Link.Client!.Say(new(null, arg)); break; // Something for the party.
                     case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;

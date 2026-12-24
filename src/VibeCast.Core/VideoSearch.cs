@@ -53,7 +53,7 @@ public static partial class VideoSearch
 
     private static string Country()
     {
-        try { return RegionInfo.CurrentRegion.TwoLetterISORegionName; }
+        try { return RegionInfo.CurrentRegion.TwoLetterISORegionName is { Length: 2 } r && r != "IV" ? r : "US"; } // A server knows no country, and calls that IV.
         catch (ArgumentException) { return "US"; }
     }
 

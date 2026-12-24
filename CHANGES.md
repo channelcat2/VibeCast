@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: take part with a phone. Open Party, choose Phones and scan the code to react, write messages, add YouTube videos, and sort the queue or change what plays if you may. Nothing has to be installed
+- Parties: guests without VibeCast can join with their phone, under a name of their own. The host can disconnect them at any time
 
 ## 0.1.167
 - Parties: Lock to host now holds during a video too. Back doesn't leave it, and whoever was somewhere else is brought to it
