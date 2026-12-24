@@ -150,23 +150,27 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.73.0",
+          "version": "1.74.0",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.73.0/retro-1.73.0.zip",
-          "sha256": "55888ae55d8c7f764cb6690250f332a02d3d837a35647c437d1f3076edaa44fc",
-          "size": 163678933,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.74.0/retro-1.74.0.zip",
+          "sha256": "2323bdb1de65958da60bfb4d591c0111d7d5723caca3f9d132bd177225e9a9e7",
+          "size": 163724505,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Game room: a row at the top shows all your consoles. LT, F5 or Rewind opens them from anywhere on the shelf, and a click on a console goes there",
-            "Game room: the right stick, the skip buttons of a remote, or Ctrl with Left or Right go to the next console at once",
-            "Game room: each console opens at the game you were last at"
+            "New saves page: all your saves as large pictures, with Share, Play and more",
+            "Share a save under a name. Everyone on your server can play it, and it shows who played it and when",
+            "Shared saves are kept apart from your own, and earlier versions can be restored",
+            "20 save slots instead of 8",
+            "Boxes in the game room keep their covers when you scroll fast, and boxes that had turned black are made again",
+            "Games respond slightly sooner: VibeCast now measures how long the picture filter takes instead of always setting aside 5 ms",
+            "Game room: the row of consoles at the top is gone. LT, F5 or Rewind still opens all consoles"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.73.0/retro-1.73.0-update.zip",
-            "sha256": "d97a937d7b78c0ef8f43e38beb974058c209f238942163dbe70bffca5c51543a",
-            "size": 19508845,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.74.0/retro-1.74.0-update.zip",
+            "sha256": "711f23c546ae063ce230cbe29ec0d04cceec70f1cac058ab66b7a7f13ab68360",
+            "size": 19554417,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -303,6 +307,21 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.73.0",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.73.0/retro-1.73.0.zip",
+          "sha256": "55888ae55d8c7f764cb6690250f332a02d3d837a35647c437d1f3076edaa44fc",
+          "size": 163678933,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Game room: a row at the top shows all your consoles. LT, F5 or Rewind opens them from anywhere on the shelf, and a click on a console goes there",
+            "Game room: the right stick, the skip buttons of a remote, or Ctrl with Left or Right go to the next console at once",
+            "Game room: each console opens at the game you were last at"
+          ]
         },
         {
           "version": "1.72.0",
