@@ -35,7 +35,7 @@ public sealed partial class Launcher
 
     /// <summary>All apps in their order, for the menu.</summary>
     public IEnumerable<(Look Look, PluginApp? Plugin, bool Hidden)> Apps => Ordered.Select(c => (c.Look, c.Plugin, !_cards.Contains(c)))
-        .Concat(_doors.Select(d => (d.Look, (PluginApp?)d, Kept.HidesRow(DoorsRow))));
+        .Concat(_doors.Select(d => (d.Look, (PluginApp?)d, Kept.HiddenRows.Contains(DoorsRow))));
 
     /// <summary>The row under Continue watching with the ways to find something to watch: apps of VibeCast's own, with a large card each.</summary>
     internal const string DoorsRow = "Discover";
@@ -160,9 +160,9 @@ public sealed partial class Launcher
             {
                 yield return MenuItem.Heading("Rows");
                 foreach (var r in rows)
-                    yield return new(r, () => ShowRow(r, Kept.HidesRow(r)), Then.Stay)
+                    yield return new(r, () => ShowRow(r, Kept.HiddenRows.Contains(r)), Then.Stay)
                     {
-                        On = () => !Kept.HidesRow(r), Value = () => $"{AllRows.IndexOf(r) + 1}", Help = help,
+                        On = () => !Kept.HiddenRows.Contains(r), Value = () => $"{AllRows.IndexOf(r) + 1}", Help = help,
                         Shift = by => { if (!MoveRow(r, AllRows, by)) return false; if (_board is { } b) ShowRows(b); return true; },
                     };
             }
@@ -184,7 +184,7 @@ public sealed partial class Launcher
 
     private void Reset()
     {
-        (Kept.AppOrder, Kept.HiddenApps, Kept.RowOrder, Kept.HiddenRows, Kept.ShownRows, Kept.GamesRow) = ([], [], [], [], [], true);
+        (Kept.AppOrder, Kept.HiddenApps, Kept.RowOrder, Kept.HiddenRows, Kept.GamesRow) = ([], [], [], [], true);
         Kept.Save();
         ArrangeCards(true);
         if (_board is { } b) ShowRows(b); else Paint(0);
@@ -205,7 +205,8 @@ public sealed partial class Launcher
 
     private void ShowRow(string row, bool on)
     {
-        HomeOrder.Show(row, on, Kept.HiddenRows, Kept.ShownRows);
+        Kept.HiddenRows.Remove(row);
+        if (!on) Kept.HiddenRows.Add(row);
         Kept.Save();
         if (_board is { } b) ShowRows(b);
     }

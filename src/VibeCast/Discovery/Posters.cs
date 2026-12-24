@@ -28,14 +28,28 @@ internal sealed class Posters(Finds finds, PlexOnline online)
     public async Task<BitmapSource?> LoadAsync(int title, bool large, CancellationToken ct)
     {
 #if DEBUG
-        if (MadeUp.On) return MadeUp.Poster(finds[title], large);
+        if (MadeUp.On) return await DrawnPoster.Of(finds[title], large, ct).ConfigureAwait(false);
 #endif
         var f = finds[title];
         var address = f.Found is { } found ? found.PosterUrl ?? FoundTitle.Picture(found.Poster, "original") : null;
         address ??= await AddressAsync(f.PlexId, ct).ConfigureAwait(false);
-        if (string.IsNullOrEmpty(address)) return null;
+        if (string.IsNullOrEmpty(address)) return await DrawnPoster.Of(f, large, ct).ConfigureAwait(false);
         var (w, h) = large ? (SpacePainter.LargeWide, SpacePainter.LargeHigh) : (SpacePainter.SmallWide, SpacePainter.SmallHigh);
-        return PlexOnline.Picture(address, w, h) is { } url ? await ImageLoader.Web.LoadAsync(url, w, ct).ConfigureAwait(false) : null;
+        var picture = await PictureAsync(PlexOnline.Picture(address, w, h), w, ct).ConfigureAwait(false);
+        // A small one that is there already is better than a large one that is drawn.
+        return picture ?? (large ? null : await DrawnPoster.Of(f, false, ct).ConfigureAwait(false));
+    }
+
+    private readonly Pauses _pictures = new(), _catalog = new();
+
+    private async Task<BitmapSource?> PictureAsync(string? url, int wide, CancellationToken ct)
+    {
+        if (url is null || _pictures.Now) return null;
+        BitmapSource? picture = null;
+        try { picture = await ImageLoader.Web.LoadAsync(url, wide, ct).ConfigureAwait(false); }
+        catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { }
+        _pictures.Say(picture is not null);
+        return picture;
     }
 
     /// <summary>Those asked for within a moment go to Plex together.</summary>
@@ -65,8 +79,12 @@ internal sealed class Posters(Finds finds, PlexOnline online)
                 _asked.RemoveRange(0, now.Count);
             }
             Dictionary<string, string?> found = [];
-            try { found = await online.PostersAsync(now.Select(a => a.Id).Distinct().ToList()).ConfigureAwait(false); }
-            catch (Exception e) when (Errors.IsNetwork(e)) { }
+            if (!_catalog.Now)
+            {
+                try { found = await online.PostersAsync(now.Select(a => a.Id).Distinct().ToList()).ConfigureAwait(false); }
+                catch (Exception e) when (Errors.IsNetwork(e)) { }
+                _catalog.Say(found.Count > 0);
+            }
             foreach (var (id, address) in found) Known.Value[id] = address ?? "";
             foreach (var (id, answer) in now) answer.TrySetResult(found.GetValueOrDefault(id));
             if (found.Count == 0) continue;

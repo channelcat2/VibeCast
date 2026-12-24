@@ -65,6 +65,40 @@ public class PosterTests
     }
 
     [Fact]
+    public async Task A_catalog_that_is_down_is_asked_only_a_few_times()
+    {
+        var (online, catalog) = Make(false);
+        await online.PostersAsync(["a1", "a2"]); // Now it knows that they go one by one.
+        catalog.Asked.Clear();
+        catalog.Down = true;
+        Assert.Empty(await online.PostersAsync([.. Enumerable.Range(0, 24).Select(i => $"b{i}")]));
+        Assert.InRange(catalog.Asked.Count, 1, 6);
+    }
+
+    [Fact]
+    public void What_does_not_answer_is_left_alone_for_longer_and_longer()
+    {
+        long now = 1000;
+        var p = new Pauses(() => now);
+        p.Say(false); p.Say(false);
+        Assert.False(p.Now); // That happens.
+        p.Say(false);
+        Assert.True(p.Now);
+        p.Say(false); // Was on its way already.
+        now += 30_000;
+        Assert.False(p.Now);
+        p.Say(false);
+        now += 59_999;
+        Assert.True(p.Now);
+        now += 1;
+        Assert.False(p.Now);
+        p.Say(true);
+        p.Say(false); p.Say(false);
+        Assert.False(p.Now); // From the beginning again.
+        for (var i = 0; i < 40; i++) { p.Say(false); now += 900_000; Assert.False(p.Now); }
+    }
+
+    [Fact]
     public async Task Nothing_is_remembered_while_the_catalog_is_down()
     {
         var (online, catalog) = Make(false);
