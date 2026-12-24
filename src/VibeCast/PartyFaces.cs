@@ -241,12 +241,18 @@ public sealed class PartyFaces
     }
 
     /// <summary>The buttons of a film lie where they sit, and those of the apps too, which come with any button.</summary>
-    private bool Covered => _window.Playback.Active ? _window.Playback.Controls : _window.Web.Active && Environment.TickCount64 - Math.Max(_window.Together.Tab.Moved, _window.LastInput - Written <= 50 ? 0 : _window.LastInput) < 4000;
+    private bool Covered => _window.Playback.Active ? _window.Playback.Controls
+        : _window.Web.Active && PartySeats.Covered(Environment.TickCount64, Math.Max(_window.Together.Tab.Moved, _window.LastInput - Written <= 50 ? 0 : _window.LastInput), _since, _window.Together.Seen.App is not null, InHand.With == Hand.Mouse);
+    /// <summary>When this app, or this film in it, came on.</summary>
+    private long _since;
+    private (string?, string?) _on;
     /// <summary>When somebody last wrote to the party. Presses for that bring up no buttons of an app.</summary>
     private long Written => Math.Max(_window.Together.Quick.Used, _window.Together.Talk.Used);
 
     private void Look()
     {
+        var on = (_window.Web.App?.Id, _window.Together.Seen.Key);
+        if (on != _on) (_on, _since) = (on, Environment.TickCount64);
         if (_stage is { IsOpen: true } stage && !_leaving)
         {
             // With the mouse in hand they come up again over the buttons, to be clicked. Otherwise they are only in the way there.
@@ -314,6 +320,8 @@ public sealed class PartyFaces
         _said.Children.Clear();
         _overlay.Hide();
         _stage?.Close();
+        if (_stage is not null) (_stage.Above, _stage.Down) = (false, false); // They always come back at the bottom.
+        _on = default;
     }
 
     internal string Describe() => $"faces{(_right ? " right" : "")} open={IsOpen} {string.Join(", ", _seats.Select(s => s.Who.Name + (s.Bubble is null ? "" : " says")))} flying={_flying.Children.Count} cover={_overlay.IsVisible}{(_stage is { IsOpen: true } g ? $" stage {g.Pictures} pictures, {(_stage.Down ? "down" : _stage.Above ? "above" : "seated")}, {g.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, g.Pictures):0.00} ms each" : "")}{(PartyStage.Broken ? " stage broken" : "")}";
