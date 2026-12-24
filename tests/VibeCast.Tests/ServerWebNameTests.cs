@@ -168,6 +168,9 @@ public class ServerWebNameTests
             await blocked.Look(default);
             Assert.Null(blocked.Link(true, 30053));
             Assert.NotNull(blocked.Link(false, 30053));
+            Assert.True(WebName.Inside("192.168.1.5"));
+            Assert.False(WebName.Inside("203.0.113.7"));
+            Assert.False(WebName.Inside("home.example"));
         }
 
         // After a new start it's there at once.

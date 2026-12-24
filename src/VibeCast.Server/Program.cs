@@ -352,7 +352,7 @@ app.MapPost("/v1/party/phone", (HttpContext c, PhoneAsk ask) =>
     if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
     if (parties.Code(me, ask.Guest, store.May(Me(c)).Host) is not { Code: { } code } made) return No(403, ask.Guest ? "Only members can bring guests to a party." : "Guests can join parties but can't start one.");
     if (made.New) hub.Tell();
-    return Results.Json(new PhonePass(code, anywhere ? web.Link(HomeNetwork.IsHome(c.Connection.RemoteIpAddress!), Outer()) : null));
+    return Results.Json(new PhonePass(code, anywhere ? web.Link(WebName.Inside(c.Request.Host.Host), Outer()) : null));
 });
 PhonePage.Map(app, parties, hub, store);
 // A game that the party has on: "show" from whoever runs it, "watch" from the others.

@@ -44,7 +44,7 @@ internal sealed partial class WebName : IDisposable
     public WebName(string folder, Func<IPAddress?> ip, Func<string, string, CancellationToken, Task<bool>> meets, HttpMessageHandler? net = null, string acme = LetsEncrypt, TimeSpan? pace = null)
     {
         (_file, _certificate, _account, _acme, _ip, _meets) = (Path.Combine(folder, "web-name.json"), Path.Combine(folder, "web-name.pfx"), Path.Combine(folder, "web-name.key"), acme, ip, meets);
-        _http = new(net ?? new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 200_000 };
+        _http = new(net ?? new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 200_000 };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeCast-Server/1.0"); // Let's Encrypt wants one.
         (_shows, _between, _again) = pace is { } p ? (p, p, p) : (TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(3), TimeSpan.FromMinutes(15));
         try
@@ -66,6 +66,9 @@ internal sealed partial class WebName : IDisposable
     private bool Good => _context is not null && _until > DateTime.UtcNow;
     /// <summary>The whole name, once phones can use it.</summary>
     public string? Host { get { lock (_gate) return _kept is { } k && Good ? k.Name + Duck : null; } }
+
+    /// <summary>Whether a VibeCast that uses this address for the server is in the same home. Where it comes from doesn't say so: in a container everybody can seem to come from inside.</summary>
+    public static bool Inside(string address) => IPAddress.TryParse(address, out var ip) && HomeNetwork.IsHome(ip);
 
     /// <summary>The certificate for whoever asks for that name, or null for everybody else.</summary>
     public SslStreamCertificateContext? For(string? asked) { lock (_gate) return _kept is { } k && Good && string.Equals(asked, k.Name + Duck, StringComparison.OrdinalIgnoreCase) ? _context : null; }
