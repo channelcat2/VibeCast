@@ -26,11 +26,8 @@ internal sealed unsafe class PartyStage : IDisposable
 
     /// <summary>The buttons of a film are there, so they go down out of the way until those are gone.</summary>
     public bool Down { get; set; }
-    /// <summary>They sit over the buttons of a film, where the mouse can reach them. Whoever sets it has to show it at its new place.</summary>
-    public bool Above { get; set; }
-    /// <summary>All of them are below the edge.</summary>
-    public bool Sunk { get { lock (_lock) return _actors.All(a => a.Up < 0.04); } }
-    private double Raised => Down || Above ? Room : 0;
+    /// <summary>What they say stays over those buttons.</summary>
+    private double Raised => Down ? Room : 0;
 
     private sealed class Actor
     {
@@ -84,13 +81,13 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>The end of somebody's gun on a page of 1920 by 1080, once it is up. From any thread.</summary>
     public Point? MuzzleOf(string id)
     {
-        lock (_lock) return IsOpen && _actors.Find(a => a.Who.Id == id)?.Muzzle is { } m ? new(m.X / _scale, 1080 - High - (Above ? Room : 0) + m.Y / _scale) : null;
+        lock (_lock) return IsOpen && _actors.Find(a => a.Who.Id == id)?.Muzzle is { } m ? new(m.X / _scale, 1080 - High + m.Y / _scale) : null;
     }
 
     /// <summary>Where they sit now, for the mouse, on a page of 1920 by 1080.</summary>
     public List<(string Id, Rect At)> Places()
     {
-        lock (_lock) return Down || !IsOpen ? [] : [.. _actors.Where(a => !a.Leaves && a.Up > 0.6).Select(a => (a.Who.Id, new Rect(a.X + 10, 1080 - Raised - Tall + Below + 4, Each - 20, Tall - Below - 4)))];
+        lock (_lock) return Down || !IsOpen ? [] : [.. _actors.Where(a => !a.Leaves && a.Up > 0.6).Select(a => (a.Who.Id, new Rect(a.X + 10, 1080 - Tall + Below + 4, Each - 20, Tall - Below - 4)))];
     }
 
     /// <summary>Where the highest of them ends.</summary>

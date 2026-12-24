@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: the reactions are no longer cut off at the right on screens that aren't widescreen
+- Parties: the characters stay at the bottom, and only go out of the way while a video shows its buttons
+- Parties: click somebody at the right edge to open the party panel at that person
 
 ## 0.1.168
 - Parties: scan a code with your phone to react, write messages and add YouTube videos. Open Party, then Phones
