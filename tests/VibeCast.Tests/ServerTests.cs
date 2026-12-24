@@ -30,6 +30,7 @@ public sealed class RunningServer : IAsyncLifetime
     {
         var info = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "VibeCast.Server.dll")]) { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
         (info.Environment["VIBECAST_SERVER_DATA"], info.Environment["VIBECAST_SERVER_PORT"], info.Environment["VIBECAST_SERVER_NAME"]) = (Data, Address.Split(':')[1], "Test home");
+        info.Environment["VIBECAST_SERVER_LOCAL"] = "1";
         if (Open) (info.Environment["VIBECAST_SERVER_ANYWHERE"], info.Environment["VIBECAST_SERVER_ADDRESS"]) = ("1", "127.0.0.1");
         _process = Process.Start(info)!;
         var line = await _process.StandardOutput.ReadLineAsync();
