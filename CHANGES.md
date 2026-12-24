@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.161
 - Parties: speaking a message no longer pauses the video or hides the characters
 - Parties: with the reactions open, hold the microphone button and speak. Your message is sent when you let go
 
