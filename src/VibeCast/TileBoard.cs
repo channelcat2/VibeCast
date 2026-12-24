@@ -370,6 +370,7 @@ public sealed class TileBoard : FrameworkElement
 
     private void PaintFocus()
     {
+        Under(null); // The tiles have moved, or are about to.
         foreach (var (i, r) in _live) r.SetFocus(_active && i == _row ? _rows[i].Column : -1);
     }
 
@@ -416,10 +417,10 @@ public sealed class TileBoard : FrameworkElement
         else MoveRow(e.Delta > 0 ? -1 : 1);
     }
 
-    private bool Pick(MouseButtonEventArgs e)
+    /// <summary>The title at a place on the board, or none between them.</summary>
+    private (int Row, int Column)? At(Point p)
     {
-        if (IsEmpty) return false;
-        var p = e.GetPosition(this);
+        if (IsEmpty) return null;
         var y = p.Y - _scroll.Y;
         var row = RowAt(y);
         var r = _rows[row];
@@ -435,11 +436,39 @@ public sealed class TileBoard : FrameworkElement
             else if (x > left) x = left;
         }
         var col = (int)Math.Floor(x / step);
-        if (y < 0 || y > size.Height + LabelsOf(r.Shape) || col < 0 || col >= r.Count || x - col * step > size.Width) return false;
+        if (y < 0 || y > size.Height + LabelsOf(r.Shape) || col < 0 || col >= r.Count || x - col * step > (row == _row && col == r.Column && Opens(r) && _active ? Wide.Width : size.Width)) return null;
+        return (row, col);
+    }
+
+    private bool Pick(MouseButtonEventArgs e)
+    {
+        if (At(e.GetPosition(this)) is not { } at) return false;
         e.Handled = true;
         Clicked?.Invoke();
-        Select(row, col);
+        Select(at.Row, at.Column);
         return Selected is not null;
+    }
+
+    // The tile under the mouse says its rating too. Windows also reports a move when only the tiles have moved, and a mouse that rests points at nothing.
+    private Tile? _under;
+    private Point _mouse = new(double.NaN, double.NaN);
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        var p = e.GetPosition(Window.GetWindow(this) ?? (IInputElement)this);
+        if (p == _mouse) return;
+        _mouse = p;
+        Under(At(e.GetPosition(this)) is { } at && _live.TryGetValue(at.Row, out var row) ? row.TileAt(at.Column) : null);
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e) => Under(null);
+
+    private void Under(Tile? tile)
+    {
+        if (_under == tile) return;
+        _under?.SetUnder(false);
+        _under = tile;
+        tile?.SetUnder(true);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
@@ -579,6 +608,8 @@ public sealed class TileBoard : FrameworkElement
         public ImageSource? Print(int column, int width, int height) => _tiles.TryGetValue(column, out var t) ? t.Print(width, height) : null;
         public ImageSource? Image(int column) => _tiles.TryGetValue(column, out var t) ? t.Image : null;
 
+        public Tile? TileAt(int column) => _tiles.GetValueOrDefault(column);
+
         public void FillMissing()
         {
             foreach (var (i, t) in _tiles)
@@ -604,7 +635,7 @@ public sealed class TileBoard : FrameworkElement
         private readonly RectangleGeometry? _window, _frame;
         private readonly TranslateTransform _aside = new();
         private BitmapSource? _small, _large;
-        private bool _movedAside, _focused;
+        private bool _movedAside, _focused, _under;
         public ImageSource? Image => _wide is null ? _small : _large ?? _small;
         private readonly CancellationTokenSource _cts = new();
         public PlexItem? Item { get; private set; }
@@ -877,9 +908,11 @@ public sealed class TileBoard : FrameworkElement
         private DrawingVisual? _labels;
         private bool _looking, _looked, _open;
 
-        /// <summary>The rating at the end of the line with the name. Returns how much of the line it takes, also for one that is still being looked for: when it comes, nothing moves.</summary>
+        /// <summary>The rating at the end of the line with the name, only of the title in focus or under the mouse: a list has none.
+        /// Returns how much of the line it takes, also for one that is still being looked for: when it comes, nothing moves.</summary>
         private double Rate(DrawingContext dc, PlexItem item, Point right, double size)
         {
+            if (!_focused && !_under) return 0;
             var (score, later) = RatingMarks.One(item);
             if ((score ?? _found) is { } s) return RatingMarks.Draw(dc, s, right, size, t => _board.Format(t, size, Bold, Ui.Text, 200)) + size * 0.6;
             if (!later || _looked) return 0;
@@ -888,11 +921,28 @@ public sealed class TileBoard : FrameworkElement
         }
 
         private Score? _found;
+        private CancellationTokenSource? _left; // Running along a row asks for nothing.
+
+        public void SetUnder(bool on)
+        {
+            _under = on;
+            Rerate();
+        }
+
+        /// <summary>The rating comes or goes with the focus and the mouse.</summary>
+        private void Rerate()
+        {
+            if (Item is not { } item || _labels is null || _cts.IsCancellationRequested) return;
+            if (!_focused && !_under) _left?.Cancel();
+            DrawLabels(item);
+        }
         private async void Look(PlexItem item)
         {
             _looking = true;
-            try { _found = await RatingMarks.FindAsync(item, _cts.Token); }
+            using var left = _left = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+            try { _found = await RatingMarks.FindAsync(item, left.Token); }
             catch (OperationCanceledException) { return; }
+            finally { _looking = false; if (_left == left) _left = null; }
             if (_cts.IsCancellationRequested || Item != item) return;
             _looked = true;
             DrawLabels(item);
@@ -938,7 +988,9 @@ public sealed class TileBoard : FrameworkElement
         public void SetFocus(bool on, bool animate)
         {
             _focused = on;
+            if (!on && !_under) _left?.Cancel();
             if (_wide is not null) { Open(on, animate); return; }
+            Rerate();
             var grown = _shape is TileShape.Story or TileShape.Door ? 1.025 : 1.05;
             Slide(_scale, ScaleTransform.ScaleXProperty, on ? grown : 1, animate, 200);
             Slide(_scale, ScaleTransform.ScaleYProperty, on ? grown : 1, animate, 200);

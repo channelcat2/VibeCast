@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Plex: lists show no ratings any more. A title shows its rating when it is selected or under the mouse, and in its details
 
 ## 0.1.222
 - Crunchyroll: subtitles, your place and the length are right again when a promo plays before the episode
