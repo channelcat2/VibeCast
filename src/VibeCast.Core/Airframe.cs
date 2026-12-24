@@ -203,22 +203,28 @@ public sealed record Airframe
         Add("B764", b767 with { Length = 61.4, Span = 51.9, WingAt = 21.4, PaneTo = 50.4, Doors = [6.6, 19.5, 52], End = WingEnd.Raked });
         var b777 = new Airframe
         {
-            Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Wide, Deck = Deck.Boeing, Length = 63.7, Wide = 6.2, High = 6.2, NoseLong = 9.6, TailLong = 21, TailTip = 0.42, Span = 60.9, WingAt = 20.2, Root = 14.2, Mid = 8.2, Tip = 2.4, Bend = 0.34, Sweep = 34, Rise = 6.5,
-            End = WingEnd.Plain, FinHigh = 9.6, FinRoot = 9.4, FinTip = 3.1, FinSweep = 46, FinBack = 3.2, StabSpan = 21.5, StabRoot = 7.2, StabTip = 2.3, StabSweep = 38, EngineAt = 9.61, EngineWide = 3.6, EngineLong = 6.6, EngineAhead = 0.80,
-            PaneFrom = 9.4, PaneTo = 52, Doors = [7.6, 17.2, 38.6, 53.8], PaneY = 0.75, PaneWide = 0.27, PaneHigh = 0.40,
+            Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Wide, Deck = Deck.Boeing, Length = 63.7, Wide = 6.2, High = 6.2, NoseLong = 11.5, TailLong = 21, TailTip = 0.42, Span = 60.9, WingAt = 22.3, Root = 13.1, Mid = 8.1, Tip = 2.2, Bend = 0.351, Sweep = 33.2, Rise = 6.5,
+            Lines = new("0 -.60,.1 -.27,.3 -.02,.5 .14,.8 .34,1.2 .62,1.6 .98,2 1.27,2.6 1.6,3 1.8,4 2.14,5 2.43,6 2.65,7 2.82,8 2.95,9 3.05,10 3.1", "0 -.60,.1 -.93,.3 -1.1,.8 -1.4,1.5 -1.74,2 -1.96,3 -2.32,4 -2.59,5 -2.77,6 -2.9,8 -3.05,10 -3.1",
+                "0 0,.1 .4,.3 .7,.5 .88,.9 1.12,1.5 1.38,2.65 1.78,4.2 2.24,6.2 2.67,8.9 2.96,11.5 3.1", "0 1.7,.7 1.85,2.7 2.15,4.7 2.36,6.7 2.56,8.7 2.8,10.7 3.0,12.7 3.08,18 3.1", "0 .75,2.7 .12,4.7 -.38,6.7 -.84,8.7 -1.3,10.7 -1.78,12.7 -2.24,14.7 -2.68,16.2 -2.95,18.7 -3.1,21 -3.1", "0 .13,4.9 1.08,8.5 2.0,11.5 2.65,13.8 3.0,16 3.09,18 3.1",
+                3.0, "2 0.54 47 0.5 43 1.08 2 1.05,52 0.48 70 0.42 71 1.1 47 1.08,73 0.42 90 0.48 91 1.06 76 1.1"),
+            End = WingEnd.Plain, FinHigh = 10.1, FinRoot = 8.65, FinTip = 2.45, FinSweep = 45, FinBack = 3.9, StabSpan = 21.5, StabRoot = 7.0, StabTip = 2.4, StabSweep = 38.9, EngineAt = 9.61, EngineWide = 3.8, EngineLong = 8.0, EngineAhead = 0.81,
+            PaneFrom = 7.7, PaneTo = 47.2, Doors = [6.45, 16.8, 36.2, 49.4], PaneY = 0.65, PaneWide = 0.27, PaneHigh = 0.40, Glove = 0.6, Ridge = 0.9, RidgeHigh = 1.1, StabAt = 10.1, StabY = 0.95, StabRise = 5.5,
         };
-        Add("B772", b777); Add("B77L", b777 with { Span = 64.8, End = WingEnd.Raked, EngineWide = 3.95, EngineLong = 7.3 });
-        Add("B773", b777 with { Length = 73.9, WingAt = 25.5, PaneTo = 62, Doors = [7.6, 17.2, -29.8, 46.4, 63.8] });
-        Add("B77W", b777 with { Length = 73.9, Span = 64.8, WingAt = 25.5, PaneTo = 62, Doors = [7.6, 17.2, -29.8, 46.4, 63.8], End = WingEnd.Raked, EngineWide = 3.95, EngineLong = 7.3 });
-        Add("B779", b777 with { Length = 76.7, Span = 71.8, WingAt = 26.6, PaneTo = 64.6, Doors = [7.6, 18, 47.6, 66.4], End = WingEnd.Raked, EngineWide = 4.2, EngineLong = 7.6, Waves = true, Deck = Deck.Modern });
-        Add("B778", b777 with { Length = 70.9, Span = 71.8, WingAt = 23.8, PaneTo = 58.6, Doors = [7.6, 18, 43, 60.4], End = WingEnd.Raked, EngineWide = 4.2, EngineLong = 7.6, Waves = true, Deck = Deck.Modern });
+        Add("B772", b777); Add("B77L", b777 with { Span = 64.8, End = WingEnd.Raked, EngineWide = 4.0, EngineLong = 8.5 });
+        Add("B773", b777 with { Length = 73.9, WingAt = 27.63, PaneTo = 57.3, Doors = [6.45, 16.8, 32.2, 46.3, 59.5] });
+        Add("B77W", b777 with { Length = 73.9, Span = 64.8, WingAt = 27.63, PaneTo = 57.3, Doors = [6.45, 16.8, 32.2, 46.3, 59.5], End = WingEnd.Raked, EngineWide = 4.0, EngineLong = 8.5 });
+        Add("B779", b777 with { Length = 76.7, Span = 71.8, WingAt = 29.0, PaneTo = 60.0, Doors = [6.45, 18.5, 48.4, 62.3], End = WingEnd.Raked, EngineWide = 4.3, EngineLong = 8.8, Waves = true, Deck = Deck.Modern });
+        Add("B778", b777 with { Length = 70.9, Span = 71.8, WingAt = 26.0, PaneTo = 54.3, Doors = [6.45, 17.6, 42.8, 56.5], End = WingEnd.Raked, EngineWide = 4.3, EngineLong = 8.8, Waves = true, Deck = Deck.Modern });
         var b787 = new Airframe
         {
-            Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Smooth, Deck = Deck.Modern, Length = 62.8, Wide = 5.77, High = 5.97, NoseLong = 9.4, TailLong = 20, TailTip = 0.40, Span = 60.1, WingAt = 20.3, Root = 12.8, Mid = 7.0, Tip = 1.9, Bend = 0.33, Sweep = 34, Rise = 7.5,
-            End = WingEnd.Raked, FinHigh = 8.9, FinRoot = 8.0, FinTip = 2.8, FinSweep = 42, FinBack = 2.6, StabSpan = 19.8, StabRoot = 6.2, StabTip = 1.7, StabSweep = 38, EngineAt = 9.9, EngineWide = 3.35, EngineLong = 5.8, EngineAhead = 0.80, Waves = true,
-            Pitch = 0.61, PaneWide = 0.28, PaneHigh = 0.47, PaneY = 0.72, PaneFrom = 9.6, PaneTo = 51.4, Doors = [7.7, 17.2, 37.8, 53],
+            Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Smooth, Deck = Deck.Modern, Length = 62.8, Wide = 5.77, High = 5.97, NoseLong = 9.5, TailLong = 20, TailTip = 0.40, Span = 60.1, WingAt = 21.95, Root = 12.5, Mid = 6.67, Tip = 2.1, Bend = 0.37, Sweep = 35.2, Rise = 7.5,
+            Lines = new("0 -1.16,.06 -.85,.18 -.6,.45 -.28,.9 .1,1.5 .56,2 .97,2.45 1.32,3 1.68,3.4 1.9,4 2.18,4.6 2.43,5.3 2.65,6.1 2.82,7.6 2.95,9.5 2.98", "0 -1.16,.06 -1.42,.18 -1.6,.45 -1.85,.9 -2.05,1.5 -2.24,2.2 -2.38,4 -2.67,6.4 -2.87,9.4 -2.98",
+                "0 0,.06 .3,.18 .52,.4 .72,.72 .92,1.6 1.41,3.1 2.0,4 2.28,5.2 2.55,7 2.78,8.8 2.88", "0 1.05,1.3 1.35,2.75 1.62,4.6 1.93,6.6 2.22,8.4 2.47,10.2 2.69,12 2.85,13.8 2.94,17 2.98", "0 .63,1.85 .1,4.2 -.53,6.6 -1.15,9 -1.72,11.4 -2.22,13.8 -2.61,16.8 -2.9,20 -2.98", "0 .24,2.75 .93,5.2 1.5,7.8 2.08,10.2 2.5,12 2.74,13.8 2.86,16 2.885",
+                3.2, "2 0.58 53 0.65 49 1.27 2 0.95,58 0.6 93 0.55 98 1.2 63 1.24"),
+            End = WingEnd.Raked, FinHigh = 9.5, FinRoot = 7.9, FinTip = 2.25, FinSweep = 44, FinBack = 3.3, StabSpan = 19.8, StabRoot = 6.4, StabTip = 1.4, StabSweep = 41, EngineAt = 9.9, EngineWide = 3.75, EngineLong = 8.2, EngineAhead = 0.85, Waves = true,
+            Pitch = 0.61, PaneWide = 0.28, PaneHigh = 0.47, PaneY = 0.82, PaneFrom = 7.8, PaneTo = 48.3, Doors = [5.9, 18.05, 38.0, 50.1], Glove = 0, Ridge = 1.0, RidgeHigh = 1.85, StabAt = 9.0, StabY = 0.5, StabRise = 8.7,
         };
-        Add("B789", b787); Add("B788", b787 with { Length = 56.7, WingAt = 17.3, PaneTo = 45.4, Doors = [7.7, 15.6, 33.8, 47] }); Add("B78X", b787 with { Length = 68.3, WingAt = 23.3, PaneTo = 57, Doors = [7.7, 18.8, 42.6, 58.5] });
+        Add("B789", b787); Add("B788", b787 with { Length = 56.7, WingAt = 18.9, PaneTo = 42.2, Doors = [5.9, 15.0, 32.4, 44.0] }); Add("B78X", b787 with { Length = 68.3, WingAt = 25.0, PaneTo = 53.8, Doors = [5.9, 18.05, 42.0, 55.6] });
         var jumbo = new Airframe
         {
             Id = "", Form = PlaneForm.Jumbo, Nose = NoseShape.Jumbo, Deck = Deck.Classic, Length = 70.7, Wide = 6.5, High = 6.8, NoseLong = 12, TailLong = 24, TailTip = 0.45, Upper = 24.5, Span = 64.4, WingAt = 19.8, Root = 16.6, Mid = 9.8, Tip = 4.0, Bend = 0.40, Sweep = 41, Rise = 7,
@@ -278,26 +284,32 @@ public sealed record Airframe
         Add("BCS3", a220); Add("BCS1", a220 with { Length = 35, WingAt = 12, PaneTo = 27.4, Doors = [5.1, -14.8, 28.8] });
         var a330 = new Airframe
         {
-            Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Airbus, Deck = Deck.Airbus, Length = 63.7, Wide = 5.64, High = 5.64, NoseLong = 8.4, TailLong = 21, TailTip = 0.45, Span = 60.3, WingAt = 22.0, Root = 11.4, Mid = 7.4, Tip = 2.5, Bend = 0.31, Sweep = 32, Rise = 5.8, End = WingEnd.Canted, EndHigh = 1.6,
-            FinHigh = 8.7, FinRoot = 8.7, FinTip = 3.1, FinSweep = 44, FinBack = 3.0, StabSpan = 19.4, StabRoot = 6.0, StabTip = 2.2, StabSweep = 35, EngineAt = 9.37, EngineWide = 3.05, EngineLong = 6.4, EngineAhead = 0.84, Mixed = true,
-            PaneFrom = 8.4, PaneTo = 52, Doors = [6.6, 16.8, 37.6, 53.4], PaneY = 0.62,
+            Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Airbus, Deck = Deck.Airbus, Length = 63.7, Wide = 5.64, High = 5.64, NoseLong = 8.4, TailLong = 23.8, TailTip = 0.45, Span = 60.3, WingAt = 23.75, Root = 10.6, Mid = 7.0, Tip = 2.6, Bend = 0.29, Sweep = 31.6, Rise = 5.8, End = WingEnd.Canted, EndHigh = 1.6,
+            Lines = new("0 -.4,.05 -.2,.12 -.05,.27 .2,.5 .4,.75 .57,1.3 .82,1.6 1.02,1.95 1.33,2.4 1.62,2.8 1.8,3.5 2.07,4.2 2.3,5.9 2.65,8 2.82", "0 -.4,.05 -.6,.12 -.72,.27 -.88,.5 -1.13,.9 -1.42,1.4 -1.7,2 -1.95,3.5 -2.4,5.2 -2.69,7.3 -2.81,8.4 -2.82",
+                "0 0,.05 .22,.12 .36,.3 .58,.75 .93,1.4 1.32,2 1.55,2.8 1.82,4.8 2.35,6.9 2.7,8.4 2.82", "0 2.2,.6 2.35,1.8 2.5,3.9 2.66,7.3 2.79,12 2.82,21 2.82", "0 2.0,.5 1.88,1.8 1.62,3.9 1.22,7.3 .14,9 -.45,10.8 -.99,12.5 -1.47,14.2 -1.87,17.6 -2.43,20.4 -2.7,23.8 -2.82", "0 .22,2.5 .56,4.9 .92,7.3 1.28,10.8 1.88,14.2 2.38,17.6 2.7,21 2.82",
+                3.2, "2 0.74 52 0.78 57 1.25 2 1.25,60 0.78 87 0.7 87 1.3 71 1.3,90 0.71 110 0.71 109 1.3 90 1.32"),
+            FinHigh = 8.65, FinRoot = 7.95, FinTip = 2.74, FinSweep = 43.6, FinBack = 3.4, StabSpan = 19.5, StabRoot = 5.3, StabTip = 2.0, StabSweep = 31.7, EngineAt = 9.2, EngineWide = 3.1, EngineLong = 7.2, EngineAhead = 1.0, Mixed = true,
+            PaneFrom = 7.0, PaneTo = 49.8, Doors = [5.76, 17.9, 36.3, 51.0], PaneY = 0.85, Glove = 0, Ridge = 2.3, RidgeHigh = 1.4, StabAt = 7.8, StabY = 1.5, StabRise = 5.5,
         };
-        Add("A333", a330); Add("A332,A337,A3ST", a330 with { Length = 58.8, WingAt = 19.4, FinHigh = 9.4, PaneTo = 47, Doors = [6.6, 15.8, 34, 48.6] });
+        Add("A333", a330); Add("A332,A337,A3ST", a330 with { Length = 58.8, WingAt = 21.1, FinHigh = 9.2, PaneTo = 44.9, Doors = [5.76, 15.2, 31.6, 46.1] });
         var new330 = a330 with { Span = 64, End = WingEnd.Sickle, EndHigh = 1.8, EngineWide = 3.5, EngineLong = 5.9, Mixed = false };
-        Add("A339", new330); Add("A338", new330 with { Length = 58.8, WingAt = 19.4, FinHigh = 9.4, PaneTo = 47, Doors = [6.6, 15.8, 34, 48.6] });
+        Add("A339", new330); Add("A338", new330 with { Length = 58.8, WingAt = 21.1, FinHigh = 9.2, PaneTo = 44.9, Doors = [5.76, 15.2, 31.6, 46.1] });
         var a340 = a330 with { Form = PlaneForm.FourEngines, Engines = 4, EngineAt = 9.4, EngineAt2 = 19.3, EngineWide = 2.35, EngineLong = 5.0, EngineAhead = 0.9 };
-        Add("A343", a340); Add("A342", a340 with { Length = 59.4, WingAt = 19.6, PaneTo = 47.4, Doors = [6.6, 15.8, 34.4, 49] });
-        var big340 = a340 with { Length = 75.4, Span = 63.4, WingAt = 27.4, Root = 13.4, Mid = 8, EngineWide = 3.0, EngineLong = 6.1, PaneTo = 63.4, Doors = [6.6, 18.4, -32, 46.6, 65], Mixed = false };
-        Add("A346", big340); Add("A345", big340 with { Length = 67.9, WingAt = 23.4, PaneTo = 56, Doors = [6.6, 17, 40.6, 57.6] });
-        var a300 = a330 with { Length = 54.1, Span = 44.8, WingAt = 18.4, Root = 10.4, Mid = 6.4, Tip = 2.6, Sweep = 31, End = WingEnd.Fence, EndHigh = 1.1, FinHigh = 8.6, StabSpan = 16.3, EngineAt = 7.9, EngineWide = 2.75, EngineLong = 6, PaneTo = 43, Doors = [6.6, 15.4, -27, 44.6], Mixed = false, TailLong = 18.5, Deck = Deck.Classic };
-        Add("A306,A30B", a300); Add("A310", a300 with { Length = 46.7, Span = 43.9, WingAt = 14.8, PaneTo = 36, Doors = [6.6, -19.8, 37.4] });
+        Add("A343", a340); Add("A342", a340 with { Length = 59.4, WingAt = 21.6, PaneTo = 45.5, Doors = [5.76, 15.7, 32.2, 46.7] });
+        var big340 = a340 with { Length = 75.4, Span = 63.4, WingAt = 28.9, Root = 13.4, Mid = 8, EngineWide = 3.0, EngineLong = 6.1, PaneTo = 61.3, Doors = [5.76, 18.4, -32.6, 46.6, 62.7], Mixed = false };
+        Add("A346", big340); Add("A345", big340 with { Length = 67.9, WingAt = 25.0, PaneTo = 53.9, Doors = [5.76, 17, 40.6, 55.2] });
+        var a300 = a330 with { Length = 54.1, Span = 44.8, WingAt = 18.9, StabAt = 7.2, EngineAhead = 0.9, Root = 10.4, Mid = 6.4, Tip = 2.6, Sweep = 31, End = WingEnd.Fence, EndHigh = 1.1, FinHigh = 8.6, StabSpan = 16.3, EngineAt = 7.9, EngineWide = 2.75, EngineLong = 6, PaneTo = 41, Doors = [5.76, 14.6, -26, 42.4], Mixed = false, Deck = Deck.Classic };
+        Add("A306,A30B", a300); Add("A310", a300 with { Length = 46.7, Span = 43.9, WingAt = 15.3, PaneTo = 33.6, Doors = [5.76, -19.8, 35.0] });
         var a350 = new Airframe
         {
-            Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Smooth, Deck = Deck.Modern, Length = 66.8, Wide = 5.96, High = 6.09, NoseLong = 8.8, TailLong = 21.5, TailTip = 0.42, Span = 64.75, WingAt = 21.6, Root = 13.2, Mid = 7.8, Tip = 2.5, Bend = 0.33, Sweep = 34, Rise = 6, End = WingEnd.Sickle, EndHigh = 2.5,
+            Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Smooth, Deck = Deck.Modern, Length = 66.8, Wide = 5.96, High = 6.09, NoseLong = 14, TailLong = 21.5, TailTip = 0.42, Span = 64.75, WingAt = 22.6, Root = 13.2, Mid = 7.8, Tip = 2.5, Bend = 0.33, Sweep = 34, Rise = 6, End = WingEnd.Sickle, EndHigh = 2.5,
+            Lines = new("0 -.85,.05 -.67,.12 -.52,.3 -.3,.7 .03,1.15 .4,1.77 .97,2.5 1.62,3.2 2.08,4.1 2.42,5.5 2.76,7 2.95,9 3.04", "0 -.85,.05 -1.05,.12 -1.18,.3 -1.38,.7 -1.62,1.15 -1.8,2 -2.05,3.4 -2.35,5 -2.57,7 -2.75,9 -2.88,12 -3.0,14 -3.04",
+                "0 0,.05 .24,.12 .4,.3 .64,.72 .98,1.6 1.5,3.1 2.15,4 2.42,5.2 2.66,7 2.87,8.8 2.98", "0 1.5,1.3 1.68,2.75 1.88,4.6 2.12,6.6 2.38,8.4 2.6,10.2 2.79,12 2.93,13.8 3.01,17 3.045", "0 1.0,1.85 .55,4.2 -.1,6.6 -.75,9 -1.38,11.4 -1.95,13.8 -2.42,16.8 -2.82,20 -3.02,21.5 -3.045", "0 .24,2.75 .93,5.2 1.5,7.8 2.12,10.2 2.56,12 2.82,13.8 2.95,16 2.98",
+                3.7, "2 0.98 56 0.98 52 1.73 2 1.55,59 0.98 83 0.9 75 1.75 58 1.73,86 0.9 100 0.97 100 1.62 82 1.74"),
             FinHigh = 9.2, FinRoot = 8.4, FinTip = 3.1, FinSweep = 43, FinBack = 2.8, StabSpan = 18.8, StabRoot = 6.4, StabTip = 2.2, StabSweep = 37, EngineAt = 10.5, EngineWide = 3.65, EngineLong = 6.3, EngineAhead = 0.82,
-            Pitch = 0.635, PaneWide = 0.27, PaneHigh = 0.41, PaneY = 0.72, PaneFrom = 9, PaneTo = 55, Doors = [7.2, 17.6, 39.8, 56.6],
+            Pitch = 0.635, PaneWide = 0.27, PaneHigh = 0.41, PaneY = 0.72, PaneFrom = 9, PaneTo = 52, Doors = [7.0, 19.0, 38.6, 53.2], Glove = 0, StabY = 0.9, StabRise = 6, StabAt = 9.2, Ridge = 1.5, RidgeHigh = 1.4,
         };
-        Add("A359", a350); Add("A35K", a350 with { Length = 73.8, WingAt = 25.6, PaneTo = 62, Root = 13.8, Doors = [7.2, 19.4, 45, 63.4], EngineWide = 3.75 });
+        Add("A359", a350); Add("A35K", a350 with { Length = 73.8, WingAt = 26.6, PaneTo = 59, Root = 13.8, Doors = [7.0, 21.0, 44.2, 60.2], EngineWide = 3.75 });
         Add("A388", new()
         {
             Id = "", Form = PlaneForm.A380, Nose = NoseShape.Double, Deck = Deck.Airbus, Length = 72.7, Wide = 7.14, High = 8.41, NoseLong = 12.4, TailLong = 26, TailTip = 0.34, Upper = 54, Span = 79.8, WingAt = 21.8, Root = 19.6, Mid = 11.6, Tip = 3.9, Bend = 0.38, Sweep = 36.5, Rise = 6.5, WingY = -0.70, End = WingEnd.Fence, EndHigh = 1.4,

@@ -355,7 +355,7 @@ public sealed class PlaneMesh
                         var (s, y, c) = WingAt(z); var r = a.EngineWide / 2;
                         if (a.Power == Power.Fans)
                         {
-                            var under = a.WingY > 0.5 ? r * 1.35 : r * (a.Flat ? 1.02 : a.EngineWide > 2.3 && a.Form == PlaneForm.Narrow ? 1.08 : 1.22);
+                            var under = a.WingY > 0.5 ? r * 1.35 : r * (a.Flat ? 1.02 : a.Glove >= 0 && a.EngineWide > 3.5 ? 1.05 : a.EngineWide > 2.3 && a.Form == PlaneForm.Narrow ? 1.08 : 1.22);
                             var front = s - a.EngineLong * a.EngineAhead;
                             if (a.Id == "B732") { under = r * 1.05; }
                             Engine(V(front, y - under, side * z), a.EngineWide, a.EngineLong, side, true, V(s, y - c * 0.03, side * z), c);

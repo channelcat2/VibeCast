@@ -816,6 +816,15 @@ float2 lookout(float3 p, float s, float px)
     return r;
 }
 
+/// The black band around all windows of the cockpit that the newest Airbus types wear.
+float mask(float3 p, float s, float px)
+{
+    float eye = F[3].z, turned = atan2(abs(p.z), eye - s), wide = max(length(float2(p.z, eye - s)), 0.3), d = 1; int n = (int)(F[3].w + 0.5);
+    if (s > eye + 2 || p.y < 0) return 0;
+    [loop] for (int i = 0; i < n; i++) { float4 a = F[16 + i * 2], b = F[17 + i * 2]; float2 m = float2(wide, 1); d = min(d, quad(float2(turned * wide, p.y), a.xy * m, a.zw * m, b.xy * m, b.zw * m)); }
+    return inside(d - 0.15, px * 1.3);
+}
+
 static float Glassy = 0; // How much of what is drawn now is a window one can look through.
 
 /// Light comes into a cockpit through its windows.
@@ -941,12 +950,13 @@ Paint1 hullpaint(Bit b, Livery y, float px)
         float streaks = noise(float2(s * 0.35, b.t.y * 160)) * noise(float2(s * 0.12 + 9, b.t.y * 60)); k.c *= 1 - 0.30 * streaks * smoothstep(-0.55, -1, w) * smoothstep(0.2, 0.6, s / F[0].x);
     }
     k.c = lerp(k.c, dark, saturate(ink) * 0.75); k.rough = lerp(k.rough, 0.5, saturate(ink) * 0.5);
+    if (F[3].y > 0.5 && !fairing) { float band = mask(p, s, px); lay(k, 0.010, 0.10, band); }
     if (eyes.y > 0)
     {
-        float3 rim = small ? 0.30 : lum > 0.12 ? float3(0.20, 0.21, 0.22) : 0.10; float edge = saturate(eyes.y - eyes.x);
+        float3 rim = F[3].y > 0.5 ? 0.012 : small ? 0.30 : lum > 0.12 ? float3(0.20, 0.21, 0.22) : 0.10; float edge = saturate(eyes.y - eyes.x);
         // A frame of metal with bolts, then a dark seal, and behind the glass a hint of the panel and the seats.
         lay(k, rim, 0.40, eyes.y); k.metal = edge * 0.5; float deep = saturate(p.y / fat * 1.6 - 0.3);
-        lay(k, lerp(float3(0.030, 0.028, 0.026), float3(0.007, 0.009, 0.012), deep) * (0.6 + 0.8 * noise(float2(s * 3, b.t.y * 26))), 0.02, eyes.x); k.metal = lerp(k.metal, 0.10, eyes.x); k.lit = max(k.lit * (1 - eyes.y), eyes.x * 0.10);
+        lay(k, lerp(float3(0.030, 0.028, 0.026), float3(0.007, 0.009, 0.012), deep) * (0.6 + 0.8 * noise(float2(s * 3, b.t.y * 26))), 0.02, eyes.x); k.metal = lerp(k.metal, 0.05, eyes.x); k.coat *= 1 - 0.7 * eyes.x; k.lit = max(k.lit * (1 - eyes.y), eyes.x * 0.10);
     }
     Glassy = eyes.x;
     if (copter && eyes.y <= 0)
