@@ -968,13 +968,18 @@ function vibecastScreen(service) {
     load.given = true;
     if (moved || paused) service.begins({ at, paused: !!paused });
   }, true);
+  // The film that ran as the page was led on to another one. A site can change its address and let that one play on.
+  let former = null;
+  for (const what of ['emptied', 'loadstart']) addEventListener(what, e => { if (e.target === former?.v) former = null; }, true);
+  const lingers = () => !!former && service.film() === former.v;
+  function leads(path) { const v = service.film(); former = v && path !== location.pathname ? { v, url: lingers() ? former.url : location.href } : null; }
   /**
    * The party goes on to another film: its picture comes at once, and the service opens it as from its own rows. One that is still on its way is given up.
    * False when that is not possible now, and the film has to be opened with a page of its own.
    */
   function goOn({ url, image, title, start }) {
     const there = new URL(url), path = there.pathname + there.search, from = location.pathname;
-    if (tiny && tiny.is !== 'out') { if (!service.sameDocument || there.origin !== location.origin) return false; service.go(path); return true; } // It stays in the corner.
+    if (tiny && tiny.is !== 'out') { if (!service.sameDocument || there.origin !== location.origin) return false; leads(there.pathname); service.go(path); return true; } // It stays in the corner.
     if (returning || failed || !service.go || there.origin !== location.origin || service.mustSignIn?.() || service.blocked?.()) return false;
     clearInterval(waiting);
     clearTimeout(timer);
@@ -999,6 +1004,7 @@ function vibecastScreen(service) {
     stage.classList.add('on');
     stageAt(true);
     load = service.begins ? { title, ...start, way: true } : null;
+    leads(there.pathname);
     service.go(path);
     untilItPlays(0, from === there.pathname ? null : from);
     if (load) {
@@ -1032,14 +1038,14 @@ function vibecastScreen(service) {
     failed = false;
     clearInterval(waiting);
     waiting = setInterval(() => {
-      const there = !service.isHome(location.pathname) && location.pathname !== before, film = there && service.film(), past = performance.now() - began;
+      const there = !service.isHome(location.pathname) && location.pathname !== before, film = there && !lingers() && service.film(), past = performance.now() - began;
       const rests = !!load?.given && !!film?.paused && !!isPaused(); // It was paused before it played.
       if (film?.paused && !rests && film.readyState > 2 && past > 1500) film.play().catch(() => {});
       const runs = film && film.readyState > 2 && !(load && service.holding?.()) && (rests ? !film.seeking : !film.paused && was !== undefined && film.currentTime > was);
       was = film ? film.currentTime : undefined;
       if (!busy || (runs && past > least)) hide(busy);
       else if (there && past > 1200 && service.blocked?.()) { hide(); if (service.stays) window.__vibecast?.lay(); }
-      else if (!service.stays) { if (past > 12000) { if (there) hide(); else settle(); } }
+      else if (!service.stays && !(lingers() && goal)) { if (past > 12000) { if (there) hide(); else settle(); } }
       else if (past > 12000 || (!there && past > 4000)) { if (goal.tries) fail('Couldn\'t start playback'); else again(); }
       else if (past > 3000) sayLate(mode ? '' : 'Loading…'); // The bar says so itself.
     }, 50);
@@ -1907,7 +1913,7 @@ function vibecastScreen(service) {
       if (!v || open || service.isHome(location.pathname) || service.refused?.()) return null;
       const length = timeline?.length();
       const about = service.about?.();
-      return { url: location.href, title: about?.title || '', image: about?.image, at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
+      return { url: lingers() ? former.url : service.filmUrl?.() || location.href, title: about?.title || '', image: about?.image, at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
         paused: !!isPaused(), busy: starting() || v.readyState < 3 || v.seeking || !!service.holding?.(), goes: v.seeking && !service.holding?.(), ended: v.ended, seek: canSeek() };
     },
     put(paused, ms) {

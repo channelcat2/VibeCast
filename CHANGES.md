@@ -7,6 +7,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Netflix: turn ratings off under Settings > Apps > Ratings in Netflix
 - YouTube: Start over and Up next are side by side in the player, and so are Like and Dislike
 - Parties: the characters stay in place when a film shows its buttons, with the buttons in front of them
+- Fixed: in a party, Netflix could keep playing the old title after the party went on to another one
 
 ## 0.1.175
 - Fixed: the screen went black for seconds when you closed a Plex film in HDR. Now it shrinks back into its place at once

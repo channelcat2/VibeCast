@@ -14,6 +14,8 @@ public enum PartyMove
     Nothing,
     /// <summary>The party's film has to be opened, at this place.</summary>
     Open,
+    /// <summary>It was opened, and the app still plays the one before. It needs a page of its own.</summary>
+    Reopen,
     Pause, Play,
     /// <summary>The party should follow what was done here.</summary>
     Tell,
@@ -39,6 +41,11 @@ public sealed class PartyWatch
 
     private readonly PartySync _sync = new();
     private string? _item, _over, _mine, _not;
+    /// <summary>The film the party had before this one.</summary>
+    private string? _last, _name;
+    private bool _again;
+    /// <summary>An app that has not let go of the film before by then never will.</summary>
+    private const long Changes = 8000;
     private bool _came, _fresh, _leads;
     private long _at, _length, _here, _missing, _since, _without, _opens;
     /// <summary>What the host has just chosen, which is told to the party before it runs here, and when that was.</summary>
@@ -91,11 +98,11 @@ public sealed class PartyWatch
             // Somebody who went their own way is asked, not pulled along.
             (_item, _came, _missing, _length, _at) = (item.Id, false, 0, 0, 0);
             _sync.Reset();
+            (_last, _name, _again, _opens) = (_name, $"{item.App} {item.Key}", false, clock);
             (_fresh, _leads) = (!same, same && host); // They put on what they see, and may have moved on in it since.
             _not = same ? null : what; // The one before may still be on for a moment.
             if (Aside && !Browsing) Aside = false; // Only the last one could not be watched here.
             if (!same && host && _chosen?.What == $"{item.App} {item.Key}") { (Aside, Browsing) = (false, false); return default; }
-            _opens = clock;
             if (!same) return Aside ? default : new(PartyMove.Open, now.Where(clock), now.Paused);
         }
         if (Aside)
@@ -111,6 +118,11 @@ public sealed class PartyWatch
             if (_came) return Away(party, here, host, clock);
             // Some services make another film of what was chosen, as Netflix does of a series the episode it goes on with. Everybody has to know that one, or nobody is ever in step.
             if (host && here.App == item.App && what is not null && Mine(what, here, clock) is { Do: PartyMove.Put } real) return real;
+            if (!_again && clock - _opens > Changes && here.App == item.App && what is not null && (what == _not || what == _last))
+            {
+                (_again, _opens) = (true, clock);
+                return new(PartyMove.Reopen, now.Where(clock), now.Paused);
+            }
             if (host && _chosen is null && _fresh && now.Where(clock) > Comes && clock - _opens > Comes && what is null) (Aside, Browsing) = (true, true); // Its host gave it up, and the others have it on.
             return default;
         }

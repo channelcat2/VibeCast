@@ -309,6 +309,29 @@ public class TwitchScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         return page;
     }
 
+    /// <summary>In a party the next channel opens within the page. What still plays from the one before does not count as the new one.</summary>
+    [Fact]
+    public async Task TheChannelBeforeIsNotTakenForTheNextOne()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("", end.Token);
+        await page.Wait("__vibecastTv.open");
+        await page.Evaluate("""
+            (() => {
+              const film = document.createElement('canvas'), pen = film.getContext('2d');
+              setInterval(() => { pen.fillStyle = '#123'; pen.fillRect(0, 0, 300, 150); }, 40);
+              document.querySelector('#root').innerHTML = '<div class="video-player"><video muted autoplay></video></div>';
+              (window.renew = () => document.querySelector('.video-player video').srcObject = film.captureStream(25))();
+            })(), __vibecastTv.goOn({ url: 'https://www.twitch.tv/sample1' })
+            """);
+        const string on = "__vibecastTv.now()?.url", runs = "!__vibecastTv.covering && document.querySelector('.video-player video').currentTime > 0";
+        await page.Wait($"location.pathname === '/sample1' && (window.renewed ??= !!renew()) && {runs} && {on} === 'https://www.twitch.tv/sample1'");
+        await page.Evaluate("__vibecastTv.goOn({ url: 'https://www.twitch.tv/sample2' })");
+        await page.Wait($"location.pathname === '/sample2' && {on} === 'https://www.twitch.tv/sample1' && __vibecastTv.covering");
+        await page.Evaluate("renew(), 0");
+        await page.Wait($"{on} === 'https://www.twitch.tv/sample2' && {runs}");
+    }
+
     /// <summary>A search stays on VibeCast's screen. Who is not live leads to its videos, and Back to what was found.</summary>
     [Fact]
     public async Task ASearchStaysOnTheScreen()
@@ -813,6 +836,28 @@ public class NetflixOwnControlsTests(HeadlessEdge edge) : NetflixScreenTestsShar
         await page.Press("Enter", 13);
         await page.Wait("location.pathname === '/watch/522'");
         Assert.Contains("https://www.netflix.com/watch/522", await page.Evaluate("localStorage.told"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>
+    /// Led by its own router from one film to another, Netflix changes the address and its player keeps the first. So a party opens the next one
+    /// with a page of its own, and is told what really plays.
+    /// </summary>
+    [Fact]
+    public async Task APartyReallyGoesOnToTheNextFilm()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        const string keeps = "const born = +location.pathname.split('/')[2] || 0;";
+        await using var page = await OpenNetflixFilm("/watch/1", end.Token, keeps + Player.Replace("+location.pathname.split('/')[2]", "born"));
+        const string runs = "document.querySelector('.watch-video video')?.currentTime > 0 && !__vibecastTv.covering", on = "__vibecastTv.now()?.url";
+        await page.Wait($"{runs} && {on} === 'https://www.netflix.com/watch/1'");
+        await page.Evaluate("netflix.appContext.state.history.pushState('/watch/2'), 0");
+        await page.Wait($"location.pathname === '/watch/2' && {on} === 'https://www.netflix.com/watch/1'");
+        await page.Evaluate("window.before = true, __vibecastTv.goOn({ url: 'https://www.netflix.com/watch/3?t=40', title: 'Sample Three' })");
+        await page.Wait($"!window.before && {runs} && {on} === 'https://www.netflix.com/watch/3'");
+        // The next episode is made ready while this one still plays.
+        await page.Evaluate("(() => { const all = netflix.appContext.state.playerApp.getAPI().videoPlayer, one = all.getVideoPlayerBySessionId(); netflix.appContext.state.playerApp = { getAPI: () => ({ videoPlayer: { getAllPlayerSessionIds: () => ['watch-1', 'watch-2'], getVideoPlayerBySessionId: i => i === 'watch-1' ? one : { ...one, getMovieId: () => 9 } } }) }; })(), 0");
+        Assert.Equal("\"https://www.netflix.com/watch/3\"", await page.Evaluate(on));
         Assert.Empty(page.Errors);
     }
 
