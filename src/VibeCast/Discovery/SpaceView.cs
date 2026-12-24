@@ -69,8 +69,8 @@ internal sealed class SpaceView : FrameworkElement
         if (_worker is not { } worker || worker.Busy || _locked || !_front || ActualWidth < 1 || ActualHeight < 1) return;
         var now = Stopwatch.GetTimestamp();
         var gone = Math.Min(0.25, (now - _before) / (double)Stopwatch.Frequency);
-        // More than 120 pictures a second help nobody.
-        if (gone < 0.0072) return;
+        // As fast as the screen, up to 240 pictures a second.
+        if (gone < 0.0036) return;
         if (!_image.TryLock(new Duration(TimeSpan.FromMilliseconds(4)))) { _image.Unlock(); return; }
         _before = now;
         _locked = true;

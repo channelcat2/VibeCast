@@ -604,6 +604,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
         if (Page is PlanesScreen planes) foreach (var item in planes.Items()) yield return item;
+        if (Page is DiscoverScreen discover) foreach (var item in discover.Items()) yield return item;
         if (Page is StoreScreen store) foreach (var item in store.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in Together.Items(above: true).Concat(PluginLines)) yield return item;

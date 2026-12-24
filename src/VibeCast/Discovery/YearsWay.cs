@@ -63,7 +63,7 @@ internal sealed class YearsWay(DiscoverScreen page) : WallWay(page)
     private Sight See(bool inside)
     {
         var x = inside && Titles.Count > 0 ? (Index / 3 - (Columns - 1) / 2f) * StepX * 0.35f : 0;
-        return inside ? new(new(x, 0.35f, Z(_year) + 6.6f), new(x, 0.02f, Z(_year)), 0.012f, -1.38f, 30) : new(new(2.6f, 1.1f, Z(_year) + 8.6f), new(0, -0.5f, Z(_year)), 0, -1.38f, 40);
+        return inside ? new(new(x, 0.35f, Z(_year) + 7.0f), new(x, 0.02f, Z(_year)), 0.012f, -1.38f, 30) : new(new(2.6f, 1.1f, Z(_year) + 8.6f), new(0, -0.5f, Z(_year)), 0, -1.38f, 40);
     }
     protected override Sight Sight(bool inside) => See(inside);
 

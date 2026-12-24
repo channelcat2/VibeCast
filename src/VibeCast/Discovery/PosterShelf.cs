@@ -23,6 +23,7 @@ internal sealed class PosterShelf(int most, Func<int, bool, CancellationToken, T
     private readonly ConcurrentDictionary<(int, bool), byte> _coming = new();
     /// <summary>Those without a picture, with when to ask again.</summary>
     private readonly ConcurrentDictionary<(int, bool), long> _none = new();
+    private readonly ConcurrentDictionary<(int, bool), int> _tries = new();
     private readonly CancellationTokenSource _stop = new();
     private int _busy;
     private long _turn;
@@ -88,7 +89,9 @@ internal sealed class PosterShelf(int most, Func<int, bool, CancellationToken, T
         }
         catch (Exception e) when (e is OperationCanceledException or ArgumentException or NotSupportedException or System.IO.IOException or System.Runtime.InteropServices.COMException) { }
         finally { Interlocked.Decrement(ref _busy); }
-        _none[(title, large)] = Environment.TickCount64 + 120_000;
+        // Twice more, two minutes apart, and then no more while the page is open.
+        var tries = _tries.AddOrUpdate((title, large), 1, (_, n) => n + 1);
+        _none[(title, large)] = tries > 2 ? long.MaxValue : Environment.TickCount64 + 120_000;
         _coming.TryRemove((title, large), out _);
     }
 

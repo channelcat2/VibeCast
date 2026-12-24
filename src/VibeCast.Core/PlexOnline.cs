@@ -109,12 +109,13 @@ public sealed class PlexOnline(HttpClient http, string clientId, Func<string?> t
         if (_single || plexIds.Count == 1)
         {
             using var few = new SemaphoreSlim(6);
+            var down = false; // Then the rest isn't asked for either.
             foreach (var list in await Task.WhenAll(plexIds.Where(i => !found.ContainsKey(i)).Select(async id =>
             {
                 await few.WaitAsync(ct).ConfigureAwait(false);
-                try { return await Get($"/library/metadata/{E(id)}", ct).ConfigureAwait(false); }
+                try { return down ? [] : await Get($"/library/metadata/{E(id)}", ct).ConfigureAwait(false); }
                 catch (HttpRequestException e) when (e.StatusCode is System.Net.HttpStatusCode.NotFound) { return [new PlexItem { RatingKey = id }]; }
-                catch (HttpRequestException) { return []; }
+                catch (HttpRequestException) { down = true; return []; }
                 finally { few.Release(); }
             })).ConfigureAwait(false)) Take(list);
         }

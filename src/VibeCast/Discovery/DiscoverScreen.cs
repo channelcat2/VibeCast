@@ -32,8 +32,8 @@ internal sealed class DiscoverScreen : Screen
     private readonly TextBlock _about = Ui.Label("", 24, Ui.Dim);
     private readonly StackPanel _info = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(Side, 0, 0, 50), MaxWidth = 1150, IsHitTestVisible = false, Opacity = 0 };
     private readonly TextBlock _title = Ui.Label("", 52, bold: true), _facts = Ui.Label("", 23), _people = Ui.Label("", 20, Ui.Dim), _why = Ui.Label("", 21, Ui.Accent, true);
-    private readonly TextBlock _big = new() { FontFamily = Ui.Font, FontSize = 92, FontWeight = FontWeights.Bold, Foreground = Ui.Text, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(Side - 4, 40, 0, 0), Opacity = 0, IsHitTestVisible = false };
-    private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 56, 0, 0), IsHitTestVisible = false };
+    private readonly TextBlock _big = new() { FontFamily = Ui.Font, FontSize = 84, FontWeight = FontWeights.Bold, Foreground = Ui.Text, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(Side - 4, 22, 0, 0), Opacity = 0, IsHitTestVisible = false };
+    private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 26, 0, 0), IsHitTestVisible = false };
     private readonly Border _hints = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, Side, 56), IsHitTestVisible = false };
     private readonly TextBlock _loading = Ui.Label("Loading…", 26, Ui.Dim);
     private readonly System.Windows.Threading.DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(500) }, _settle = new() { Interval = TimeSpan.FromMilliseconds(140) };
@@ -111,7 +111,9 @@ internal sealed class DiscoverScreen : Screen
             var box = new Border { Width = 232, Height = 124, Margin = new(7, 0, 7, 0), CornerRadius = new(20), BorderThickness = new(3), Child = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { mark, name.Margin(0, 12, 0, 0) } } };
             var at = _cards.Count;
             box.MouseLeftButtonDown += (_, e) => e.Handled = true;
-            box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Touch(); if (_choice == at) Go(); else Choose(at); };
+            box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Touch(); if (_choice != at) Choose(at); Go(); };
+            box.MouseEnter += (_, _) => { if (_choice != at) box.Background = new SolidColorBrush(Color.FromArgb(200, 0x22, 0x26, 0x32)); };
+            box.MouseLeave += (_, _) => { if (_choice != at) box.Background = new SolidColorBrush(Color.FromArgb(150, 0x14, 0x16, 0x20)); };
             _cards.Add((box, name));
             _choices.Children.Add(box);
         }
@@ -130,6 +132,9 @@ internal sealed class DiscoverScreen : Screen
     {
         try
         {
+#if DEBUG
+            if (MadeUp.On && Environment.GetEnvironmentVariable("VIBECAST_WATCHED") is { } made) { Taste.Take(made.Split(';').Select(n => Finds.Atlas.OfName(n, null, null))); if (!_inside) Preview(); return; }
+#endif
             if (_window.Server is not { } server) return;
             var watched = await server.GetLatelyWatchedAsync(150);
             if (_closed) return;
@@ -293,8 +298,14 @@ internal sealed class DiscoverScreen : Screen
     public void Open(int title)
     {
         var f = Finds[title];
-        if (f.Found is { } found) { Discover.Open(_window, found.ToItem(), false); return; }
-        _window.Open(new FoundScreen(_window, f.Series ? "tv" : "movie", f.Atlas!.Tmdb, f.PlexId, null, false));
+        // With what the map knows, so that the page has a title before Plex answers, and without an internet connection too.
+        var genres = Finds.Atlas.Genres;
+        var found = f.Found ?? new FoundTitle
+        {
+            Type = f.Series ? "tv" : "movie", Id = f.Atlas!.Tmdb, PlexId = f.PlexId, Title = f.Name, Year = f.Year.ToString(), Minutes = f.Series ? 0 : f.Atlas.Minutes,
+            Genres = [.. Enumerable.Range(0, genres.Length).Where(g => (f.Atlas.Genres >> g & 1) != 0).Take(3).Select(g => genres[g])],
+        };
+        Discover.Open(_window, found.ToItem(), false);
     }
 
     /// <summary>What is like this title, as a way of its own. Back returns to where one was.</summary>
@@ -343,7 +354,7 @@ internal sealed class DiscoverScreen : Screen
             {
                 var at = word.At;
                 if (word.Under >= 0) { Vector4? shown = null; Do(s => shown = s.Shown(word.Under)); if (shown is not { } c) continue; at = new(c.X, c.Y - c.W / 2 - 0.09f, c.Z); }
-                if (Space.On(see, at) is not { } p || p.X is < -0.1f or > 1.1f || p.Y is < -0.05f or > 1.05f) continue;
+                if (Space.On(see, at) is not { } p || p.X is < -0.1f or > 1.1f || p.Y is < -0.05f or > 1.05f || !_inside && p.Y > 0.68f) continue; // The question stands there.
                 if (_words.Count == k)
                 {
                     var fresh = new TextBlock { FontFamily = Ui.Font, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, RenderTransform = new TranslateTransform(), Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 0, Opacity = 0.95 } };
@@ -442,6 +453,30 @@ internal sealed class DiscoverScreen : Screen
         e.Handled = true;
     }
     private int _wheel;
+
+    // ---- For the menu, and for others ----
+
+    public IEnumerable<MenuItem> Items()
+    {
+        if (!_inside) yield break;
+        var title = Space.Selected;
+        if (title >= 0)
+        {
+            yield return new("Details", () => Open(title)) { Icon = MenuIcons.About, Value = () => Finds[title].Name, Help = "What it is about, and where to watch it." };
+            if (title < Finds.Atlas.Titles.Length) yield return new("More like this", () => { Touch(); More(title); }) { Icon = LikeIcon, Help = "Titles that have something in common with it." };
+        }
+        yield return new("All ways to discover", () => { Touch(); _before = null; Out(); }) { Icon = MenuIcons.Previous, Help = "Back to where Discover starts." };
+    }
+    private const string LikeIcon = "M12 9.5A2.5 2.5 0 1 0 12 14.5A2.5 2.5 0 1 0 12 9.5M10 10.5L6 6.5M14 10.5L18 6.5M10 13.5L6 17.5M14 13.5L18 17.5";
+
+    /// <summary>What is in focus, for those who follow the host of a party.</summary>
+    internal Browsing Looks() => _inside && Space is { Selected: >= 0 and var i }
+        ? new(AppId) { Name = "Discover", Title = Finds[i].Found?.Title ?? Finds[i].Name, Detail = Finds[i].Year > 0 ? Finds[i].Year.ToString() : null, Picture = Finds[i].Found?.BackdropUrl ?? Finds[i].Found?.PosterUrl ?? Posters.Address(Finds[i].PlexId) }
+        : new(AppId) { Name = "Discover", Title = "Discover", Detail = _way?.Name };
+
+#if DEBUG
+    public void Bare() { foreach (UIElement e in Children) if (e != _wide) e.Visibility = Visibility.Hidden; foreach (UIElement e in _wide.Children) if (e != _view) e.Visibility = Visibility.Hidden; }
+#endif
 
     public string Describe() => $"discover {(_inside ? "in" : "at")} {_way?.Id}, focus {(Space is { Selected: >= 0 } ? Finds[Space.Selected].Name : "none")}, {_view?.Describe() ?? "loading"}, watched {Taste?.Watched.Count}, lists {Rows.Count}";
 }

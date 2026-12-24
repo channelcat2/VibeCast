@@ -3,8 +3,12 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Discover: a new card on the home page. 16,000 films and series fly through a space of posters, with seven ways to find one
+- Discover: a map where similar titles are neighbours, new and popular, this or that, mood, years, more like this, and surprise me
+- Discover: suggestions follow what you watched in Plex. That is worked out on your PC, and nothing about it is sent anywhere
 - Video store: a new card on the home page. Walk along the shelves of a 3D video store stocked with your Plex library
 - Video store: take a box in your hand, turn it around to read the back, and play it
+- Video store: a party walks through the host's store together. You see everyone's character at the shelves, and which box they hold
 
 ## 0.1.175
 - Fixed: the screen went black for seconds when you closed a Plex film in HDR. Now it shrinks back into its place at once
