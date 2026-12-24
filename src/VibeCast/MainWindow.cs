@@ -3139,6 +3139,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_opening.Arriving) { _opening.Skip(); return; }
         if (Voice.OnNav(key)) return;
         if (Together.Aim.IsOn && Together.Aim.OnNav(key)) return;
+        if (key is Nav.Back or Nav.Escape) Together.Note.Close(); // Besides what it does otherwise.
         if (Together.Quick.IsOpen)
         {
             if (key == Nav.Menu) Together.OpenPanel(); // For a remote, which has no button for the party.
@@ -3224,6 +3225,7 @@ public sealed partial class MainWindow : Window, IShell
     internal void OnEscapeKey()
     {
         if (_closing) return;
+        Together.Note.Close();
         if (_opening.Arriving || _playback.Ending || Voice.IsOpen || RemoteActions.Trying) { Dispatch(Nav.Back); return; }
         if (Typing && !_escape.IsOpen && !Trying.IsOpen && !Carded) { Dispatch(Nav.Escape); return; } // Closes it.
         _escape.OnEscape();
