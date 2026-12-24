@@ -1061,6 +1061,7 @@ function vibecastScreen(service) {
     keep({ opening: { url: v.url, image: v.wide || v.image, when: Date.now() }, kept: service.closes && contents() });
     const trip = load = service.begins ? { ...v.start, way: true } : null; // Another one, or none, once this was given up.
     const from = leaving ? location.pathname : null;
+    if (leaving) window.stop(); // The page of this screen may be on its way already. It would come first, and this film never.
     leaving = false;
     send('chosen', { url: new URL(v.url, location.href).href, title: v.title || '', image: v.wide || v.image, at: 0, seek: true }); // For a party, so that the others can open it at the same time.
     busy = true;
@@ -1340,7 +1341,7 @@ function vibecastScreen(service) {
   function leavePage() {
     if (!leaving) return; // Another film was opened meanwhile.
     const before = window.navigation?.entries().slice(0, navigation.currentEntry.index).findLast(e => e.url && !service.isFilm(new URL(e.url).pathname));
-    if (before && service.isHome(new URL(before.url).pathname)) vibecastWayBack(service.isFilm, '/'); else location.assign('/');
+    if (before && service.isHome(new URL(before.url).pathname)) vibecastWayBack(service.isFilm, '/', () => leaving); else location.assign('/');
   }
   /** The film was started from this screen, in the same page. It shrinks into its card, and the page goes back unseen after that. */
   function comeBack() {

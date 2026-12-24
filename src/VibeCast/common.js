@@ -426,15 +426,15 @@ const vibecastLateLooks = `
 /**
  * Leaves a film for the page it was started from, past any other films in between, such as the next episode or the channel a raid led to.
  * The browser's own Back would stop at those, and passes over pages that were opened without a click.
- * Gives back whether the page itself stays, so that nothing has to cover its loading.
+ * "still" says whether it is wanted any more. Gives back whether the page itself stays, so that nothing has to cover its loading.
  */
-function vibecastWayBack(isFilm, home) {
+function vibecastWayBack(isFilm, home, still = () => true) {
   const here = window.navigation?.currentEntry?.key, at = window.navigation?.currentEntry?.index ?? 0;
   const start = at > 0 && navigation.entries().slice(0, at).findLast(e => e.url && !isFilm(new URL(e.url).pathname));
   if (!start) { location.assign(home); return false; }
   const { committed, finished } = navigation.traverseTo(start.key);
   for (const p of [committed, finished]) p?.catch(() => {});
-  setTimeout(() => { if (isFilm(location.pathname) && navigation.currentEntry?.key === here) location.assign(home); }, 2500); // It did not go. Another film may be open by now.
+  setTimeout(() => { if (still() && isFilm(location.pathname) && navigation.currentEntry?.key === here) location.assign(home); }, 2500); // It did not go. Another film may be open by now.
   return start.sameDocument;
 }
 

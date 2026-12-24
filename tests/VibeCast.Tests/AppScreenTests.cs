@@ -1633,9 +1633,29 @@ public class CrunchyrollHeldTests(HeadlessEdge edge) : CrunchyrollScreenTestsSha
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await Open("/watch/F1", end.Token);
         await NetflixScreenTestsShared.Choose(page, "Go to film");
-        await page.Until(d => Shows(d, "series", "Sample Film"), "the page of the film");
+        await page.Until(d => Shows(d, "series", "Sample Film") && !d.GetProperty("leaving").GetBoolean(), "the page of the film");
         await page.Press("Enter", 13);
         await page.Wait("location.pathname === '/watch/F1'");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>The page of the film is in sight before the site's own page has come. OK already counts then, however slow that is.</summary>
+    [Fact]
+    public async Task OkCountsWhileThePageStillChanges()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/watch/F1", end.Token);
+        page.Slow = "https://www.crunchyroll.com/";
+        // Pressed by the page itself, since the browser holds back what comes from outside while a page is on its way.
+        await page.Evaluate("""
+            window.before = true;
+            navigation.addEventListener('navigate', e => {
+              if (new URL(e.destination.url).pathname === '/') setTimeout(() => { for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', bubbles: true })); localStorage.pressed = location.pathname; fetch('/slow/go'); }, 100);
+            }), 0
+            """);
+        await NetflixScreenTestsShared.Choose(page, "Go to film");
+        await page.Wait("location.pathname === '/watch/F1' && !window.before && document.querySelector('video')?.currentTime > 0 && !__vibecastTv.open");
+        Assert.Equal("\"/watch/F1\"", await page.Evaluate("localStorage.pressed"));
         Assert.Empty(page.Errors);
     }
 }
@@ -2253,11 +2273,17 @@ public sealed class SamplePage(ClientWebSocket socket, string id, CancellationTo
         }
     }
 
+    /// <summary>This page only comes once another one has asked for /slow/go, as over a slow line.</summary>
+    public string? Slow { get; set; }
+    private readonly TaskCompletionSource _go = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     private async Task Answer(JsonElement paused)
     {
         var asked = paused.GetProperty("request");
         string url = asked.GetProperty("url").GetString()!, method = asked.GetProperty("method").GetString()!, kind = paused.GetProperty("resourceType").GetString()!, sent = asked.TryGetProperty("postData", out var p) ? p.GetString()! : "";
         var (status, type, body) = (404, "text/plain", Array.Empty<byte>());
+        if (url.EndsWith("/slow/go")) _go.TrySetResult();
+        if (kind == "Document" && url == Slow) await _go.Task.WaitAsync(end);
         if (method == "OPTIONS") status = 204;
         else if (_answers.FirstOrDefault(a => url.Contains(a.GetProperty("url").GetString()!) && (!a.TryGetProperty("body", out var b) || sent.Contains(b.GetString()!))) is { ValueKind: JsonValueKind.Object } known)
             (status, type, body) = known.TryGetProperty("text", out var text) ? (200, known.GetProperty("type").GetString()!, Encoding.UTF8.GetBytes(text.GetString()!)) : (200, "application/json", Encoding.UTF8.GetBytes(known.GetProperty("answer").GetRawText()));

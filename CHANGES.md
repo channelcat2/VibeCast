@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Crunchyroll: OK right after leaving a video always counts, also on a slow PC or connection
 
 ## 0.1.220
 - Airplanes: the real land of your place lies below, with its coasts, mountains, streets and city lights at night
