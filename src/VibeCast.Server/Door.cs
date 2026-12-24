@@ -58,15 +58,16 @@ internal sealed class Door
         catch (Exception e) when (e is IOException or JsonException) { }
     }
 
-    /// <summary>The setup code, as long as nobody owns the server. A new one when the last was tried too often, or used by a VibeCast that never said who it is.</summary>
-    public async Task<string?> First()
+    /// <summary>The setup code, as long as nobody owns the server. A new one when the last was tried too often.</summary>
+    /// <param name="again">Also when a VibeCast has used it, but nobody there has said who they are. That is how a server gets an owner after all.</param>
+    public async Task<string?> First(bool again = false)
     {
         await _making.WaitAsync();
-        try { return await FirstOf(); }
+        try { return await FirstOf(again); }
         finally { _making.Release(); }
     }
 
-    private async Task<string?> FirstOf()
+    private async Task<string?> FirstOf(bool again)
     {
         if (_store.Owned)
         {
@@ -79,6 +80,7 @@ internal sealed class Door
         {
             Clean();
             if (_open.Find(p => p.Setup) is { } now) return now.Code;
+            if (!again && _store.Devices.Count > 0) return null;
             if (Written(open) is { } kept) { _open.Add(kept); return kept.Code; }
         }
         var code = open ? ServerInvite.Make(await _outside()) : Digits();

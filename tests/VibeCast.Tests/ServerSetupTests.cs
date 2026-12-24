@@ -47,6 +47,7 @@ public class ServerSetupTests : ServerTestsShared
     {
         using var gone = new ServerClient(_server.Address);
         await gone.Join("Gone", await _server.Setup());
+        Assert.False(File.Exists(Path.Combine(_server.Data, "setup-code.txt"))); // It lets in one.
         await _server.Stop();
         await _server.Start();
         using var owner = new ServerClient(_server.Address);

@@ -113,7 +113,7 @@ app.MapPost("/v1/invite", async (HttpContext c) =>
     ask ??= new(Level.Member);
     if (store.Owner is not { } owner)
         // Only at the computer of the server.
-        return !c.Items.ContainsKey("device") && await door.First() is { } setup ? Results.Json(new Invite(setup, 0) { Level = Level.Owner }) : No(409, "Nobody owns this server yet. The owner has to connect first.");
+        return !c.Items.ContainsKey("device") && await door.First(true) is { } setup ? Results.Json(new Invite(setup, 0) { Level = Level.Owner }) : No(409, "Nobody owns this server yet. The owner has to connect first.");
     var (by, whose) = (default(string), default(string));
     // Whoever is at the computer of the server may do as its owner does, and lets the owner back in.
     if (!c.Items.ContainsKey("device"))
@@ -470,13 +470,13 @@ app.Map("/v1/live", async (HttpContext c) =>
 try { await app.StartAsync(); }
 catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException) { return Stop($"Port {port} is in use: address already in use by another program, such as a second VibeCast server."); }
 console = Desk.Key(data); // Now, so that a second one, which stops here for want of the port, leaves the key of the first alone.
-if (!anywhere) await door.First();
+if (!anywhere) await door.First(true);
 Console.WriteLine($"{Title()} {Updater.Now.ToString(3)} is ready on port {port}.");
 if (anywhere) Remote(true);
 string? shown = null;
-async Task First()
+async Task First(bool again = false)
 {
-    if (store.Owned || await door.First() is not { } code || code == shown) return;
+    if (store.Owned || await door.First(again) is not { } code || code == shown) return;
     shown = code;
     Console.WriteLine($"""
 
@@ -487,7 +487,7 @@ async Task First()
         It is also in {Path.Combine(data, Door.SetupFile)}
         """);
 }
-await First();
+await First(true);
 _ = games.Run(app.Lifetime.ApplicationStopping);
 _ = Task.Run(async () =>
 {
