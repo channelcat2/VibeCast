@@ -2111,7 +2111,7 @@ function vibecastScreen(service) {
     /** The page shows something of its own that somebody has to see, and no film will come. */
     get stuck() { return !!site || !!service.refused?.(); },
     /** A film is in front or on its way, and not this screen. */
-    get atFilm() { return !returning && !leaving && !tiny && (covering || (busy && !!opened) || (!open && !!service.isFilm?.(location.pathname))); },
+    get atFilm() { return !returning && !leaving && !tiny && (covering || (busy && !!opened) || (!open && !!service.isFilm?.(location.pathname) && !service.wanders?.())); },
     /** False when the browser's own way back is right. */
     leave() {
       const isFilm = service.isFilm;

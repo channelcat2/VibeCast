@@ -19,6 +19,7 @@ if (window === window.top && /(^|\.)instagram\.com$/.test(location.hostname)) {
   looks.replaceSync(`
     html[vibecast-reels] { background: #000 !important; overflow: hidden !important }
     html[vibecast-small]::before { display: none !important }
+    html[vibecast-reels], html[vibecast-reels] body, html[vibecast-reels] [vibecast-around] { scrollbar-width: none !important }
     html[vibecast-reels] body { background: none !important; overflow: hidden !important }
     html[vibecast-reels]::before { content: ""; position: fixed; inset: -80px; z-index: -1; background: var(--vibecast-behind, none) center / cover; filter: blur(44px) brightness(.4) saturate(1.2) }
     html[vibecast-reels] [vibecast-around] { background: none !important; opacity: 1 !important }
@@ -74,7 +75,7 @@ if (window === window.top && /(^|\.)instagram\.com$/.test(location.hostname)) {
   const pictureOf = e => [...e?.querySelectorAll('img') ?? []].filter(i => /^https:/.test(i.src)).sort((a, b) => b.naturalWidth * b.naturalHeight - a.naturalWidth * a.naturalHeight).find(i => i.naturalHeight > 200)?.src || document.querySelector('meta[property="og:image"]')?.content || '';
   const by = e => /^\/([\w.]+)\//.exec(e?.querySelector('a[href$="/reels/"], a[role=link][href^="/"]')?.getAttribute('href') ?? '')?.[1] ?? '';
   /** What was written about it. The longest text of the item, for the site gives its boxes no names. */
-  const words = e => [...e?.querySelectorAll('[dir=auto], [role=presentation], h1') ?? []].filter(x => !x.querySelector('svg, video, a[href$="/reels/"]')).map(x => (x.innerText || x.textContent).trim()).filter(x => x.length > 3 && !/^@?[\w.]+$/.test(x)).sort((a, b) => b.length - a.length)[0] ?? '';
+  const words = e => [...e?.querySelectorAll('[dir=auto], [role=presentation], h1') ?? []].filter(x => !x.querySelector('svg, video, a[href$="/reels/"]')).map(x => (x.innerText || x.textContent).trim()).filter(x => x.length > 3 && /\p{L}{2}/u.test(x) && !/^@?[\w.]+$/.test(x)).sort((a, b) => b.length - a.length)[0] ?? '';
   let known = { path: '' };
   function facts() {
     const path = location.pathname, e = film() && item();
@@ -198,6 +199,8 @@ if (window === window.top && /(^|\.)instagram\.com$/.test(location.hostname)) {
     refused: () => gone(),
     paused: () => { const v = film(); return !!v?.paused && !v.ended; },
     over: v => v.ended && goesOn(),
+    /** Looking through reels is a place to come back to, as a list is in the other apps. */
+    wanders: () => !meant,
     /** Reels that are only looked through in a party are not the party's. */
     apart: () => inParty() && !meant,
     offered: () => inParty() && !meant ? thisReel() : null,
@@ -238,10 +241,11 @@ if (window === window.top && /(^|\.)instagram\.com$/.test(location.hostname)) {
       hint('account', 'Instagram shows only a few reels without an account. Sign in to see more.');
       const b = [...question().querySelectorAll('[role=button], button, a')].at(-1);
       if (b && (first || !question().contains(document.activeElement))) window.__vibecast?.choose(b);
-    } else if (gone()) hint('gone', signedIn() ? 'This reel isn\'t available. It may be private or removed.' : 'This reel isn\'t available without an account. It may be private, for adults or removed.');
+    } else if (gone()) hint('gone', signedIn() ? 'Instagram doesn\'t show this reel. It may be private or removed.' : 'Instagram doesn\'t show this reel. It may be removed, or need an account.');
   }
   setInterval(look, 200);
   // What was looked through once is not the party's when somebody comes back to it, unless that is what they came for.
   addEventListener('vibecast', e => { if (e.detail === 'wake' && inParty() && !window.__vibecastTv?.small && performance.now() - told > 5000 && !codeKept()) meant = false; });
+  addEventListener('vibecast', e => { if (e.detail === 'wake' && !meant) setTimeout(() => film()?.play().catch(() => {}), 300); });
   const codeKept = () => performance.now() < 8000; // The page itself was only just opened, for its address.
 }
