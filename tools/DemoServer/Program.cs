@@ -1,4 +1,4 @@
-// Usage: DemoServer <folder made by make_demo_media.py or site/art.py> [port]
+// Usage: DemoServer <folder made by make_demo_media.py or site/art.py> [port] [what the server calls itself, for two different ones]
 using System.Text.Json;
 using VibeCast.Tests;
 
@@ -15,7 +15,7 @@ using var server = new FakePlex(port, films: films, media: Path.Combine(folder, 
     var id = int.Parse(p[0].Split('/')[3]);
     if (p[0].Contains("/clearLogo/")) return films is null ? null : Read($"logo{(id >= 5000 ? films.Length - 1 : id % films.Length)}.png");
     return File.ReadAllBytes(Path.Combine(folder, $"{(int.Parse(p[1]) > int.Parse(p[2]) ? "wide" : "poster")}{(films is null ? id % 12 : id >= 5000 ? films.Length - 1 : id % films.Length)}.jpg"));
-});
+}) { MachineId = args.Length > 2 ? args[2] : "machine-1" };
 byte[]? Read(string name) => Path.Combine(folder, name) is var file && File.Exists(file) ? File.ReadAllBytes(file) : null;
 Console.WriteLine($"Stand-in Plex server on {server.Url}");
 var seen = 0;

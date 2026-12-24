@@ -31,7 +31,7 @@ internal struct StoreCase
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct StoreFrameValues { public Matrix4x4 ViewProj; public Vector4 Eye, Size, VolMin, VolInv, Room, Lamps, Mood, Spot; }
+internal unsafe struct StoreFrameValues { public Matrix4x4 ViewProj; public Vector4 Eye, Size, VolMin, VolInv, Room, Lamps, Mood, Spot; public fixed float Feet[8 * 4]; }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct StorePanelValues { public Vector4 Where, From, Tint, Shape; }
@@ -80,6 +80,8 @@ internal sealed unsafe class StorePainter : IDisposable
     private readonly ID3D11ShaderResourceView?[] _light = new ID3D11ShaderResourceView?[3];
     private readonly StoreSheet?[] _held = new StoreSheet?[3];
     private StoreFrameValues _values;
+    private StoreFigures? _figures;
+    private Task<(byte[] Place, byte[] Show)>? _figureCode;
 
     private (int W, int H) _size, _sceneSize;
     private ID3D11RenderTargetView? _target, _sceneTarget;
@@ -261,6 +263,23 @@ internal sealed unsafe class StorePainter : IDisposable
         dxgi?.Trim();
     }
 
+    /// <summary>The characters in the next picture, and where they stand.</summary>
+    public void People(IReadOnlyList<StoreShown> all, IEnumerable<Vector4> feet)
+    {
+        _people = all;
+        fixed (float* f = _values.Feet)
+        {
+            var to = new Span<Vector4>(f, 8);
+            to.Clear();
+            var i = 0;
+            foreach (var one in feet.Take(8)) to[i++] = one;
+        }
+        if (all.Count == 0 || _figures is not null) return;
+        _figureCode ??= Task.Run(() => (Code("PlaceFigure", "vs_5_0", true), Code("ShowFigure", "ps_5_0", true)));
+        if (_figureCode.IsCompleted) { var (place, show) = _figureCode.GetAwaiter().GetResult(); _figures = new(_device, _context, place, show); }
+    }
+    private IReadOnlyList<StoreShown> _people = [];
+
     /// <param name="cases">All boxes that can be seen. The one in the hand is the last of them.</param>
     /// <param name="mood">See Mood in store.hlsl.</param>
     public void Draw(in Matrix4x4 viewProj, Vector3 eye, float time, Vector4 mood, Vector4 spot, ReadOnlySpan<StoreCase> cases, IReadOnlyList<StoreGlow> glows, IReadOnlyList<StorePanel> panels)
@@ -313,6 +332,7 @@ internal sealed unsafe class StorePainter : IDisposable
         _context.IASetVertexBuffer(0, _wallPoints, (uint)sizeof(StoreVertex));
         _context.IASetIndexBuffer(_wallCorners, Format.R32_UInt, 0);
         _context.DrawIndexed((uint)_wallCount, 0, 0);
+        if (_people.Count > 0) _figures?.Draw(_people);
 
         Write<uint>(_draw, [(uint)many, 0, 0, 0]);
         _context.IASetInputLayout(null);
@@ -369,10 +389,17 @@ internal sealed unsafe class StorePainter : IDisposable
     // ---- Its programs ----
 
     /// <summary>Made on the first visit, and kept for the next.</summary>
-    private static byte[] Code(string entry, string profile)
+    /// <param name="figure">With what the characters need: the drawing of their faces is that of the pages.</param>
+    private static byte[] Code(string entry, string profile, bool figure = false)
     {
-        using var s = typeof(StorePainter).Assembly.GetManifestResourceStream("store.hlsl")!;
-        var text = Encoding.UTF8.GetBytes(new StreamReader(s).ReadToEnd().Replace("\r", ""));
+        static string Read(string name) { using var s = typeof(StorePainter).Assembly.GetManifestResourceStream(name)!; return new StreamReader(s).ReadToEnd(); }
+        var source = Read("store.hlsl");
+        if (figure)
+        {
+            var face = AvatarFigure.Source;
+            source += StoreFigures.Values + face[face.IndexOf("float hash(", StringComparison.Ordinal)..face.IndexOf("float4 Show(", StringComparison.Ordinal)] + Read("store-figure.hlsl");
+        }
+        var text = Encoding.UTF8.GetBytes(source.Replace("\r", ""));
         var kept = ThemePainter.Kept is { } folder ? Path.Combine(folder, $"store-{entry}-{Convert.ToHexString(SHA256.HashData(text))[..16]}.cso") : null;
         try { if (kept is not null && File.Exists(kept) && File.ReadAllBytes(kept) is { Length: > 64 } made && made.AsSpan(0, 4).SequenceEqual("DXBC"u8)) return made; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -402,6 +429,7 @@ internal sealed unsafe class StorePainter : IDisposable
     {
         Let();
         foreach (var h in _held) h?.Dispose();
+        _figures?.Dispose();
         foreach (var c in _clocks) { c.Whole.Dispose(); c.From.Dispose(); c.To.Dispose(); }
         foreach (var o in new IDisposable?[] { _light[0], _light[1], _light[2], _wallPoints, _wallCorners, _signsView, _signs, _nearView, _farView, _postersView, _near, _far, _posters, _casePoints, _caseCorners, _casesView, _cases, _frame, _draw, _panel, _smooth, _fine,
             _solid, _flat, _deep, _see, _no, _add, _over, _layout, _placeWall, _placeCase, _placeGlow, _placeWhole, _placePanel, _showWall, _showCase, _showGlow, _showWhole, _showPanel, _target }) o?.Dispose();

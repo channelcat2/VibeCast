@@ -202,7 +202,7 @@ public sealed partial class Together
         if (!along || _window.Page is PartyScreen) { if (!along) Rest(); return; }
         if (_moving || _window.Home.Covering || _window.Home.Moving || _window.Playback.Ending) return;
         var sees = Party!.Now is null ? HostSees : null;
-        if (sees is not null && _window.Plugins.Apps.FirstOrDefault(a => a.Id == sees.App) is { Follow: { } follow } app)
+        if (sees is not null && _window.Plugins.Apps.Concat(_window.DoorApps).FirstOrDefault(a => a.Id == sees.App) is { Follow: { } follow } app)
         {
             if (_window.AppOfPlugin?.Id != app.Id && _tried == app.Id && Environment.TickCount64 < _strange) return;
             if (_window.AppOfPlugin?.Id != app.Id && _tried != app.Id)

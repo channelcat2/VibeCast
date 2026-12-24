@@ -52,6 +52,7 @@
     <EmbeddedResource Include="Themes\made\*.cso" LogicalName="made/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Themes\*.hlsl;Themes\*.hlsli;Themes\*.jpg" LogicalName="themes/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Store\store.hlsl" LogicalName="store.hlsl" />
+    <EmbeddedResource Include="Store\store-figure.hlsl" LogicalName="store-figure.hlsl" />
     <EmbeddedResource Include="tiles\*" LogicalName="tiles/%(Filename)%(Extension)" />
     <EmbeddedResource Include="preview.html" LogicalName="preview.html" />
     <ProjectReference Include="..\VibeCast.Core\VibeCast.Core.csproj" />

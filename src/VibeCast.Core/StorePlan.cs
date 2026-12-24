@@ -191,6 +191,55 @@ public sealed class StorePlan
         return f.Start + f.Along * (all <= 2 * end ? all / 2 : Math.Clamp(at, end, all - end)) + f.Out * Stand;
     }
 
+    // ---- The others in a party ----
+
+    /// <summary>How far from the shelf their characters stand, how far beside a box, how much room each has, and how much the box of whoever looks.</summary>
+    public const float Near = 0.40f, Aside = 0.44f, Elbows = 0.60f, Clear = 0.84f;
+
+    /// <summary>How far to the right along its side of the shelf something is.</summary>
+    public float AlongOf(StorePlace p) => AlongOf(p.Face, Faces[p.Face].At(p.Column));
+    public float AlongOf(int face, Vector3 at) => Vector3.Dot(at - Faces[face].Start, Faces[face].Along);
+    public Vector3 SpotAt(int face, float along) => Faces[face].Start + Faces[face].Along * along + Faces[face].Out * Near;
+
+    /// <summary>Where somebody's character stands before a box, along its side of the shelf: the nearest place beside it that is free, first on the side they come from.</summary>
+    /// <param name="from">Where they are now, along the same line.</param>
+    /// <param name="mine">The box before which whoever looks stands, on the same side of the shelf. Nobody stands in front of it.</param>
+    /// <param name="others">Where others stand there.</param>
+    public float SpotFor(StorePlace p, float from, float? mine, IReadOnlyList<float> others)
+    {
+        const float end = 0.1f;
+        var (box, length) = (AlongOf(p), Faces[p.Face].Bays * BayWide);
+        var side = from < box ? -1 : 1;
+        foreach (var i in Enumerable.Range(0, 24))
+            foreach (var s in new[] { box + side * (Aside + i * 0.09f), box - side * (Aside + i * 0.09f) })
+                if (s > end && s < length - end && (mine is not { } m || Math.Abs(s - m) >= Clear) && others.All(o => Math.Abs(o - s) >= Elbows)) return s;
+        // It is full. Then two stand in one place, but still not in the way.
+        return Enumerable.Range(0, 60).Select(i => end + (length - 2 * end) * i / 59).OrderBy(s => mine is { } m && Math.Abs(s - m) < Clear ? 1 : 0).ThenBy(s => Math.Abs(s - box)).First();
+    }
+
+    /// <summary>A shelf stands between two places, seen from above.</summary>
+    public bool Hides(Vector3 a, Vector3 b)
+    {
+        for (var i = 0; i < Islands; i++)
+        {
+            var x = WallDeep + Aisle + i * (Aisle + Deep);
+            if (Crosses(a, b, x, x + Deep, IslandsFrom, IslandsTo)) return true;
+        }
+        return Faces.Any(f => !f.Wall && f.Out.Z > 0 && Crosses(a, b, f.Start.X, f.Start.X + f.Bays * BayWide, Displays - WallDeep, Displays));
+    }
+
+    private static bool Crosses(Vector3 a, Vector3 b, float x0, float x1, float z0, float z1)
+    {
+        var (from, to) = (0f, 1f);
+        foreach (var (p, d, low, high) in new[] { (a.X, b.X - a.X, x0, x1), (a.Z, b.Z - a.Z, z0, z1) })
+        {
+            if (Math.Abs(d) < 1e-5f) { if (p <= low || p >= high) return false; continue; }
+            var (s, e) = ((low - p) / d, (high - p) / d);
+            (from, to) = (Math.Max(from, Math.Min(s, e)), Math.Min(to, Math.Max(s, e)));
+        }
+        return from < to;
+    }
+
     /// <summary>The way from where somebody stands to a place before a side of a shelf: the corners, and at last the place itself. Nobody walks through a shelf.</summary>
     /// <param name="to">What <see cref="Before"/> gave.</param>
     public List<Vector3> Way(Vector3 from, Vector3 to)
