@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Parties: hold the Menu button of the remote to open Party anywhere, also in a game. On a Chromecast remote, hold Input
+- Parties: a click outside the party panel closes it, and presses nothing underneath
 
 ## 0.1.165
 - Parties: 40 more emojis, and your character acts them out. Press Right past the last one to see more
