@@ -297,7 +297,7 @@ public sealed partial class Avatar
         if (Snores) for (var i = 4; i < 7; i++) add(props[i], 0);
         if (Whirls) foreach (var p in AvatarCloset.Cloud.Value) add(p, 0);
         else if (HasGun) foreach (var p in AvatarCast.Gun.Value) add(p, 0);
-        else if (Thing is { } thing) { foreach (var p in AvatarThings.Of(thing) ?? []) add(p, 0); }
+        else if (Thing is { } thing) { foreach (var p in AvatarThings.Of(thing, ThingMirrored) ?? []) add(p, 0); }
         else if (HasPad)
         {
             // The body comes first. A button lights up while it is held, or from afar nobody saw it.

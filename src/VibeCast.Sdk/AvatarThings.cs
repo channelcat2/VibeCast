@@ -15,15 +15,26 @@ internal static class AvatarThings
     private static readonly Dictionary<string, Lazy<AvatarPart[]>> Made = EmojiAct.All.Keys.Append(Avatar.Hammer).ToDictionary(e => e, e => new Lazy<AvatarPart[]>(() => Make(e)));
     private static readonly HashSet<string> Asked = [];
 
-    /// <summary>Its pieces, or null while they are still made, which begins now.</summary>
-    public static AvatarPart[]? Of(string emoji)
+    /// <summary>For the other hand: a handle and a bell are then at the other side.</summary>
+    private static readonly Dictionary<string, Lazy<AvatarPart[]>> Turned = Made.ToDictionary(m => m.Key, m => new Lazy<AvatarPart[]>(() => [.. m.Value.Value.Select(p => p with { Mesh = Mirrored(p.Mesh) })]));
+
+    internal static AvatarMesh Mirrored(AvatarMesh m)
     {
-        var made = Made[emoji];
+        var points = Array.ConvertAll(m.Points, p => { p.At.X = -p.At.X; p.Normal.X = -p.Normal.X; return p; });
+        var order = (int[])m.Order.Clone(); // The other way around, for that is what is their outside.
+        for (var i = 0; i + 2 < order.Length; i += 3) (order[i + 1], order[i + 2]) = (order[i + 2], order[i + 1]);
+        return new(points, order);
+    }
+
+    /// <summary>Its pieces, or null while they are still made, which begins now.</summary>
+    public static AvatarPart[]? Of(string emoji, bool mirrored = false)
+    {
+        var made = (mirrored ? Turned : Made)[emoji];
         if (made.IsValueCreated) return made.Value;
-        lock (Asked) if (Asked.Add(emoji)) _ = Task.Run(() => made.Value);
+        lock (Asked) if (Asked.Add(mirrored ? emoji + "<" : emoji)) _ = Task.Run(() => made.Value);
         return null;
     }
-    public static AvatarPart[] Wait(string emoji) => Made[emoji].Value;
+    public static AvatarPart[] Wait(string emoji, bool mirrored = false) => (mirrored ? Turned : Made)[emoji].Value;
 
     private static Vector3 V(float x, float y, float z) => new(x, y, z);
     private static Func<Vector3, (int, int, float)> On(int bone) => _ => (bone, bone, 0);

@@ -310,6 +310,13 @@ internal static class Dev
                     case "native": // native:2000 opens a page that draws in a window of its own, as a game does, after so long.
                         w.OpenPlugin(new PluginApp("native", new Look("Native", "", Look.Rgb(0x2B1B5A), Look.Rgb(0x7E62C9), Look.Rgb(0xB9A7EE), []), () => new NativePage(int.Parse(arg))));
                         break;
+                    case "places": // places:1860,980/60,980 is where a game would show the people of the party, oneself first. Native then counts as a running game.
+                    {
+                        NativePage.Played = true;
+                        var ids = new[] { w.Together.Me }.Concat(w.Together.Party?.Members.Where(m => m != w.Together.Me) ?? []).OfType<string>();
+                        w.Together.Places = ids.Zip(arg.Split('/'), (id, at) => (id, At: at.Split(','))).ToDictionary(p => p.id, p => new Point(double.Parse(p.At[0]), double.Parse(p.At[1])));
+                        break;
+                    }
                     case "pressed": Out(NativePage.Heard); break; // The keys that page has got.
                     case "tell": w.PretendUpdated(); break; // The card about what an update brought waits for its moment.
                     case "notice": w.Notice.Offer(arg, [new(News.Own, MenuIcons.Logo, Updates.Version, arg, ChangesPage.Own)]); break;
@@ -1084,6 +1091,8 @@ internal static class Dev
             Children.Add(host);
             Loaded += async (_, _) => { await Task.Delay(after); host.Visibility = Visibility.Visible; };
         }
+        internal static bool Played;
+        public override bool Busy => Played;
         public override bool OnNav(Nav key) { Heard += $" {key}"; return key != Nav.Back; }
     }
 
