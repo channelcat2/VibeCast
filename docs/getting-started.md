@@ -7,7 +7,7 @@ description: Find your way around the home page, search everything, and switch b
 
 ## The home page
 
-Left and Right choose an app, and OK opens it. Steam, Xbox games and Retro games, once you add them, have a row of their own below the other apps. Down leads there, and then to what you were watching in Plex, where OK continues from where you stopped. Up leads to Search and the menu, which has the settings and the party. An invitation to a party shows beside them until you answer it.
+Left and Right choose an app, and OK opens it. Steam, Xbox games and Retro games, once you add them, have a row of their own below the other apps. Down leads there, and then to what you were watching in Plex, where OK continues from where you stopped. Up leads to Search and the menu, which has the settings. With a [VibeCast server](server.md), your own icon beside them opens the party, with a bell on it while an invitation is waiting.
 
 Further down are the **Discover** rows: films and series that are trending, new, coming soon or most watchlisted, and those recommended for you, based on what you watched lately. They need only your Plex sign-in. **From your Plex** suggests titles from your own library.
 

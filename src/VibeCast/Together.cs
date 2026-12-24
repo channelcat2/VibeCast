@@ -815,6 +815,8 @@ public sealed partial class Together
 
     /// <summary>Somebody waits for an answer, or wrote something that was not read yet.</summary>
     internal bool HasNews => There && (_unread.Values.Sum() > 0 || Invited is not null);
+    /// <summary>The same as a sign: an invitation, or else messages. Null when nothing waits.</summary>
+    internal string? NewsIcon => !There ? null : Invited is not null ? MenuIcons.Bell : _unread.Values.Sum() > 0 ? MenuIcons.Mail : null;
     /// <summary>The invitation to answer. None while this one is in a party already.</summary>
     internal PartyCall? Invited => Party is null ? Calls.FirstOrDefault() : null;
     internal string JoinLabel(PartyCall call) => $"Join {Name(call.From)}'s party";
@@ -837,6 +839,12 @@ public sealed partial class Together
             yield return new(JoinLabel(call), () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
     }
 
+    /// <summary>The popup, or the page where there is no place for it.</summary>
+    internal void Show()
+    {
+        if (There && !_window.OverGame.HasScreen) OpenPanel(); else if (_window.Shows) _window.OpenParty();
+    }
+
     /// <summary>The lines for VibeCast's own menu. None without a server.</summary>
     internal IEnumerable<MenuItem> Items()
     {
@@ -846,7 +854,7 @@ public sealed partial class Together
         // While nothing is on, it has the whole screen.
         var page = _window.Shows;
         var quick = !_window.OverGame.HasScreen; // Its panel can't lie over the game of another program.
-        yield return new("Party", () => { if (quick) OpenPanel(); else if (page) _window.OpenParty(); }, page && !quick ? Then.Leave : Then.Close)
+        yield return new("Party", Show, page && !quick ? Then.Leave : Then.Close)
         {
             Icon = MenuIcons.People, Help = "Watch together with others on your server, share a queue and send messages.",
             Value = () => _unread.Values.Sum() is > 0 and var n ? $"{n} new" : Party is { } p ? p.Members.Count == 1 ? "Only you" : $"{p.Members.Count} people" : "",

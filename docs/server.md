@@ -13,7 +13,7 @@ A VibeCast server is a small program for a NAS or another PC that is always on. 
 
 ![Choosing one of the characters](pictures/characters.webp)
 
-**Party**, in the menu of the home page and of Plex, then leads to the party, where **Profiles** changes your name and character or who you are, and **Invite** asks others to join you.
+Your own icon at the top of the home page then opens the party, and so does **Party** in the menu, also in Plex. There, **Profiles** changes your name and character or who you are, and **Invite** asks others to join you.
 
 With [profiles](profiles.md) in VibeCast, each one is a person of their own on the server, and is added there by itself.
 
@@ -85,7 +85,7 @@ If two people went on from the same place at the same time, both are kept: the o
 
 ## Watch together
 
-Choose **Party** in the menu, or press F3 or the View button of a controller. Without a party, it shows the people on your server: choose a face to invite them, and the party starts.
+Choose your icon at the top of the home page or **Party** in the menu, or press F3 or the View button of a controller. Without a party, it shows the people on your server: choose a face to invite them, and the party starts.
 
 ### The party panel
 
@@ -100,6 +100,8 @@ The button opens a panel at the right of the screen, over films, apps and games.
 - **Up next**, the whole queue with who added what. Choose something for more.
 
 Press the button again to close it, or to return to what the party watches when you are somewhere else. In a game, press F3, or press both sticks in and then View. On a remote without a button for it, hold Back and then press Menu, or choose **Party** in the menu of a film or app. The menu of a retro game doesn't have it. While nobody else is in the party, or without one, hold Back, both sticks or F2 open the panel straight away in a game. When a party starts, a short hint shows the button. When you move the mouse or press a button, the people of the party also show at the right edge for a moment, and a click on them opens the panel.
+
+A small sign on your icon on the home page means that something is waiting there: a bell for an invitation, an envelope for unread messages.
 
 When something else comes on, a card at the top says so to everybody, the host included, and shows for whom it still loads. The others see already while the host is opening it.
 

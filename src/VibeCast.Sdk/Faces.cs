@@ -83,7 +83,9 @@ public static class Faces
     internal static FrameworkElement Icon(string character, int colour, double size) => Draw(Near(character), colour, size);
 
     /// <summary>Somebody's character looking out of a circle in their colour. It moves while it can be seen. Since version 16.</summary>
-    public static FrameworkElement Of(Person who, double size, AvatarAct act = AvatarAct.Idle)
+    public static FrameworkElement Of(Person who, double size, AvatarAct act = AvatarAct.Idle) => Of(who, size, act, out _);
+
+    internal static FrameworkElement Of(Person who, double size, AvatarAct act, out AvatarView view)
     {
         var tone = Tone(who.Colour);
         var fill = new LinearGradientBrush(Mix(tone, Colors.White, 0.30), Mix(tone, Colors.Black, 0.30), 60);
@@ -91,7 +93,7 @@ public static class Faces
         // Ears may stand out over it, but below, the circle ends it.
         var round = new CombinedGeometry(GeometryCombineMode.Union, new EllipseGeometry(new Point(size / 2, size / 2), size / 2, size / 2), new RectangleGeometry(new Rect(0, -size * 0.1, size, size * 0.6)));
         round.Freeze();
-        var view = new AvatarView(who, size, size) { Frame = AvatarFrame.Head, Rate = 30 };
+        view = new AvatarView(who, size, size) { Frame = AvatarFrame.Head, Rate = 30 };
         view.Tell(a => (a.Act, a.Seated) = (act, false));
         return new Grid
         {

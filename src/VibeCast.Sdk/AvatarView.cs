@@ -58,7 +58,10 @@ public sealed class AvatarView : Grid
     /// <summary>Says what it does, what it holds, or what it feels.</summary>
     public void Tell(Action<Avatar> what) { lock (_who) what(_who); }
 
-    private void Look() { if (IsLoaded && IsVisible) AvatarStudio.Come(this); else AvatarStudio.Leave(this); }
+    /// <summary>It holds still as it was drawn last, and costs nothing. One that was never drawn still is once.</summary>
+    internal bool Still { get; set { if (field == value) return; field = value; Look(); } }
+
+    private void Look() { if (IsLoaded && IsVisible && !(Still && _shown is not null)) AvatarStudio.Come(this); else AvatarStudio.Leave(this); }
 
     /// <summary>How large it is on the screen right now. False when nothing of it is seen.</summary>
     internal bool Measure()
@@ -81,6 +84,7 @@ public sealed class AvatarView : Grid
         if (_shown is null || _shown.PixelWidth != w || _shown.PixelHeight != h) _image.Source = _shown = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null);
         _shown.WritePixels(new Int32Rect(x, y, w, h), from, line, 0, 0);
         if (_flat.Visibility == Visibility.Visible) { _flat.Visibility = Visibility.Collapsed; Ui.Animate(_image, OpacityProperty, 1, 200); }
+        if (Still) AvatarStudio.Leave(this);
     }
 }
 

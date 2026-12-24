@@ -843,33 +843,54 @@ public sealed partial class Launcher : Grid
         if (_update is not null) return;
         _update = update;
         BuildChips();
-        Move(_topChips.Children[^1], OpacityProperty, 1, 600, from: 0);
+        Move(_topChips.Children.Cast<Chip>().First(c => c.Label == UpdateNow), OpacityProperty, 1, 600, from: 0);
     }
     private Action? _update;
+    private const string UpdateNow = "Update now";
 
     internal const string Magnifier = "M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4M15.3 15.3L20 20";
 
-    /// <summary>Search and the menu, which has everything else. An invitation stands beside them until it is answered.</summary>
+    private const double FaceSize = 44;
+    private (string Look, FrameworkElement Picture, AvatarView View)? _face;
+
+    /// <summary>The icon of whoever is here. It is kept, so that it doesn't start anew each time something in the party changes. Null while nobody was chosen.</summary>
+    private FrameworkElement? OwnFace()
+    {
+        var who = _shell.Settings.Now is { } v ? new Person(v.Id, v.Name, Faces.Near(v.Avatar), v.Colour) { Avatar = v.Avatar } : _shell.Link.Me;
+        if (who is null) { _face = null; return null; }
+        var look = $"{who.Avatar} {who.Face} {who.Colour}";
+        if (_face is { } f && f.Look == look) return f.Picture;
+        var picture = Faces.Of(who, FaceSize, AvatarAct.Idle, out var view);
+        view.Still = !_drifting;
+        _face = (look, picture, view);
+        return picture;
+    }
+
+    /// <summary>
+    /// Search, the menu, which has everything else, and the party, which is one's own icon. A sign on that says when somebody invites or wrote something.
+    /// </summary>
     internal void BuildChips()
     {
         static string Of(Chip c) => c.Tag as string ?? c.Label;
         var at = _topChips.Children.Count > 0 ? Of((Chip)_topChips.Children[_topChips.Index]) : null;
         _topChips.Clear();
         _topChips.Add("Search", () => _shell.Open(new SearchScreen(_shell, true)), 22).Icon(Magnifier);
-        var menu = _topChips.Add("Menu", _shell.OpenMenu, 22).Icon("M4 6.5H20M4 12H20M4 17.5H20");
-        if (_shell.Together is { } together)
-        {
-            menu.Dot = together.HasNews;
-            if (together.Invited is { } call) together.Invitation(_topChips, call).Tag = "party";
-        }
+        _topChips.Add("Menu", _shell.OpenMenu, 22).Icon("M4 6.5H20M4 12H20M4 17.5H20");
         if (_shell.Settings.Viewers.Count > 1 && _shell.Settings.Now is { } who)
         {
             var chip = _topChips.Add(who.Name, () => (_shell as MainWindow)?.AskWho(), 22);
-            chip.Show(who.Face(38));
+            if (_shell.Link.Joined) chip.Icon(MenuIcons.Person); else chip.Show(who.Face(38)); // The same icon twice would only confuse.
             chip.Tag = "profile";
         }
-        if (_update is not null) _topChips.Add("Update now", _update, 22).Icon(MenuIcons.Update).Current = true;
+        if (_update is not null) _topChips.Add(UpdateNow, _update, 22).Icon(MenuIcons.Update).Current = true;
         foreach (Chip c in _topChips.Children) (c.Rest, c.CornerRadius) = (Glassy, new CornerRadius(14));
+        if (_shell.Link.Joined)
+        {
+            var party = _topChips.Add("Party", () => _shell.Together.Show(), 22);
+            if (OwnFace() is { } face) party.Round(face); else (party.Only(MenuIcons.Person).Padding, party.CornerRadius) = (new Thickness(13), new CornerRadius(27));
+            party.Rest = Glassy;
+            party.Badge(_shell.Together?.NewsIcon);
+        }
         _topChips.Focus(Math.Max(0, _topChips.Children.Cast<Chip>().ToList().FindIndex(c => Of(c) == at)));
     }
 
@@ -1103,6 +1124,7 @@ public sealed partial class Launcher : Grid
     private void RunLights()
     {
         RunTheme();
+        if (_face?.View is { } view) view.Still = !_drifting;
         foreach (var c in _all) c.Light.Running = _drifting && _area == Area.Apps && c.On;
         _rowLight.Running = _drifting && _area == Area.Rows;
     }

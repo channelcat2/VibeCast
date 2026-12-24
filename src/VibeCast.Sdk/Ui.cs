@@ -204,6 +204,32 @@ public sealed class Chip : Border
         System.Windows.Automation.AutomationProperties.SetName(this, _text.Text);
         return this;
     }
+
+    /// <summary>Only a round picture. The label is what screen readers say.</summary>
+    internal Chip Round(FrameworkElement picture)
+    {
+        Padding = new Thickness(5);
+        CornerRadius = new CornerRadius(picture.Height / 2 + 5);
+        ((picture.Parent as Panel)?.Children)?.Remove(picture);
+        Child = new Grid { Children = { picture } };
+        System.Windows.Automation.AutomationProperties.SetName(this, _text.Text);
+        return this;
+    }
+
+    /// <summary>A small sign at the corner of a round button for what waits behind it.</summary>
+    internal Chip Badge(string? drawing)
+    {
+        if (drawing is null || Child is not Panel inside) return this;
+        var sign = MenuIcons.Draw(drawing, 15, Ui.OnAccent, 2.8);
+        (sign.HorizontalAlignment, sign.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+        inside.Children.Add(new Border
+        {
+            Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Background = Ui.Accent, BorderBrush = Ui.Background, BorderThickness = new Thickness(2.5), Child = sign,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -9, -11, 0),
+        });
+        return this;
+    }
+
     private System.Windows.Shapes.Ellipse? _dot;
     /// <summary>Something new is behind this button.</summary>
     internal bool Dot
