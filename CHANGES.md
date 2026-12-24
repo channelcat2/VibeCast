@@ -5,6 +5,11 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Holiday town: a new New Year in 3D, with fireworks that light up the town. Around midnight there are many more
 - Holiday town: a new winter in 3D, with deep snow, lit windows and the last sun on the mountains
+
+## 0.1.190
+- Airplanes: the tails of 15 airlines are drawn anew after photos, with what they paint on the rear of the fuselage
+
+## 0.1.189
 - Holiday town: a new Christmas in 3D, with a decorated tree, a market, a frozen pond, lit windows and snowy mountains
 - Holiday town: snow falls near and far, lights twinkle, chimneys smoke, and the church clock shows the time
 
