@@ -614,7 +614,7 @@ public sealed partial class Launcher : Grid
             discover.Insert(Math.Max(0, discover.FindLastIndex(r => r.Title is "Downloading" or "Recommended for you") + 1), ("From your Plex", TileShape.Poster, recommended));
         lists.AddRange(discover);
         _rowIds = [.. lists.Select(l => l.Title)];
-        lists = HomeOrder.Sort(lists.Where(l => !_shell.Settings.HiddenRows.Contains(l.Title)).ToList(), l => l.Title, HomeOrder.Complete(_rowIds, _shell.Settings.RowOrder, false), false);
+        lists = HomeOrder.Sort(lists.Where(l => !_shell.Settings.HidesRow(l.Title)).ToList(), l => l.Title, HomeOrder.Complete(_rowIds, _shell.Settings.RowOrder, false), false);
         var rows = lists.Select(l => new BoardRow(l.Title, l.Shape, l.Items.Count, i => l.Items[i])).ToList();
         // Stay on the same title when a row comes or goes above it.
         if (selected is not null && _area == Area.Rows)

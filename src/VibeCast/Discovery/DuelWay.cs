@@ -69,8 +69,8 @@ internal sealed class DuelWay(DiscoverScreen page) : WallWay(page)
         _asked.Add(one); _asked.Add(two);
         Page.Do(s =>
         {
-            s.Send(_pair.Left, new(new(-1.0f, 0.40f, 0), 2.2f, 0.18f), 0.75f, 0.08f);
-            s.Send(_pair.Right, new(new(1.0f, 0.40f, 0), 2.2f, -0.18f), 0.75f, 0.14f);
+            s.Send(_pair.Left, new(new(-1.0f, 0.30f, 0), 2.05f, 0.18f), 0.75f, 0.08f);
+            s.Send(_pair.Right, new(new(1.0f, 0.30f, 0), 2.05f, -0.18f), 0.75f, 0.14f);
         });
         Shade();
     }

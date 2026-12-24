@@ -120,6 +120,9 @@ public sealed class Settings
     [Personal] public List<string> HiddenApps { get; set; } = [];
     [Personal] public List<string> RowOrder { get; set; } = [];
     [Personal] public List<string> HiddenRows { get; set; } = [];
+    /// <summary>Rows that are hidden unless somebody asks for them, and that somebody asked for.</summary>
+    [Personal] public List<string> ShownRows { get; set; } = [];
+    public bool HidesRow(string row) => Core.HomeOrder.Hides(row, HiddenRows, ShownRows);
     /// <summary>The background of the home page, by the id of its <see cref="HomeTheme"/>.</summary>
     [Personal] public string Theme { get; set; } = "classic";
     /// <summary>How the page of a series or film looks in Crunchyroll and Netflix, by the id of its <see cref="Core.TitleTheme"/>.</summary>

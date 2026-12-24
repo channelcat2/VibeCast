@@ -32,8 +32,8 @@ internal sealed class DiscoverScreen : Screen
     private readonly TextBlock _about = Ui.Label("", 24, Ui.Dim);
     private readonly StackPanel _info = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(Side, 0, 0, 50), MaxWidth = 1150, IsHitTestVisible = false, Opacity = 0 };
     private readonly TextBlock _title = Ui.Label("", 52, bold: true), _facts = Ui.Label("", 23), _people = Ui.Label("", 20, Ui.Dim), _why = Ui.Label("", 21, Ui.Accent, true);
-    private readonly TextBlock _big = new() { FontFamily = Ui.Font, FontSize = 92, FontWeight = FontWeights.Bold, Foreground = Ui.Text, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(Side - 4, 40, 0, 0), Opacity = 0, IsHitTestVisible = false };
-    private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 56, 0, 0), IsHitTestVisible = false };
+    private readonly TextBlock _big = new() { FontFamily = Ui.Font, FontSize = 84, FontWeight = FontWeights.Bold, Foreground = Ui.Text, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(Side - 4, 22, 0, 0), Opacity = 0, IsHitTestVisible = false };
+    private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 26, 0, 0), IsHitTestVisible = false };
     private readonly Border _hints = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, Side, 56), IsHitTestVisible = false };
     private readonly TextBlock _loading = Ui.Label("Loading…", 26, Ui.Dim);
     private readonly System.Windows.Threading.DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(500) }, _settle = new() { Interval = TimeSpan.FromMilliseconds(140) };
@@ -111,7 +111,9 @@ internal sealed class DiscoverScreen : Screen
             var box = new Border { Width = 232, Height = 124, Margin = new(7, 0, 7, 0), CornerRadius = new(20), BorderThickness = new(3), Child = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { mark, name.Margin(0, 12, 0, 0) } } };
             var at = _cards.Count;
             box.MouseLeftButtonDown += (_, e) => e.Handled = true;
-            box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Touch(); if (_choice == at) Go(); else Choose(at); };
+            box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Touch(); if (_choice != at) Choose(at); Go(); };
+            box.MouseEnter += (_, _) => { if (_choice != at) box.Background = new SolidColorBrush(Color.FromArgb(200, 0x22, 0x26, 0x32)); };
+            box.MouseLeave += (_, _) => { if (_choice != at) box.Background = new SolidColorBrush(Color.FromArgb(150, 0x14, 0x16, 0x20)); };
             _cards.Add((box, name));
             _choices.Children.Add(box);
         }
@@ -343,7 +345,7 @@ internal sealed class DiscoverScreen : Screen
             {
                 var at = word.At;
                 if (word.Under >= 0) { Vector4? shown = null; Do(s => shown = s.Shown(word.Under)); if (shown is not { } c) continue; at = new(c.X, c.Y - c.W / 2 - 0.09f, c.Z); }
-                if (Space.On(see, at) is not { } p || p.X is < -0.1f or > 1.1f || p.Y is < -0.05f or > 1.05f) continue;
+                if (Space.On(see, at) is not { } p || p.X is < -0.1f or > 1.1f || p.Y is < -0.05f or > 1.05f || !_inside && p.Y > 0.68f) continue; // The question stands there.
                 if (_words.Count == k)
                 {
                     var fresh = new TextBlock { FontFamily = Ui.Font, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, RenderTransform = new TranslateTransform(), Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 0, Opacity = 0.95 } };

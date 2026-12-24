@@ -12,6 +12,18 @@ public static class HomeOrder
     /// <summary>What comes with VibeCast and stands beside the games when there are any.</summary>
     private const string Beside = "vibecast/planes";
 
+    /// <summary>Rows that the Discover app shows too. They stand on the home page only for those who ask for them under Edit home page.</summary>
+    private static readonly HashSet<string> InDiscover = ["Trending", "New films", "New series", "Coming soon", "Most watchlisted this week"];
+    public static bool Hides(string row, IReadOnlyList<string> hidden, IReadOnlyList<string> shown) => hidden.Contains(row) || InDiscover.Contains(row) && !shown.Contains(row);
+    /// <summary>Writes down that somebody shows or hides a row.</summary>
+    public static void Show(string row, bool on, List<string> hidden, List<string> shown)
+    {
+        hidden.Remove(row);
+        shown.Remove(row);
+        if (!on) hidden.Add(row);
+        else if (InDiscover.Contains(row)) shown.Add(row);
+    }
+
     /// <summary>The apps and, when games have a row of their own, those for games. That row is empty when there would be nothing above it.</summary>
     public static (List<T> Apps, List<T> Games) Lines<T>(IReadOnlyList<T> items, Func<T, string> id, bool apart)
     {
