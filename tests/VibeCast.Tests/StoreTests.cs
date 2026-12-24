@@ -7,7 +7,7 @@ namespace VibeCast.Tests;
 public class StoreTests
 {
     private static readonly string[] Some = ["Action", "Comedy", "Drama", "Horror", "Science Fiction", "Family", "Romance", "Western", "Thriller", "Documentary"];
-    private static PlexItem Film(int i, params string[] genres) => new() { RatingKey = i.ToString(), Type = "movie", Title = $"Film {i:0000}", OriginallyAvailableAt = $"{1960 + i % 60}-05-{1 + i % 28:00}", Genre = [.. genres.Select(g => new PlexTag { Tag = g })] };
+    private static PlexItem Film(int i, params string[] genres) => new() { RatingKey = i.ToString(), GuidUri = $"plex://movie/{i}", Type = "movie", Title = $"Film {i:0000}", OriginallyAvailableAt = $"{1960 + i % 60}-05-{1 + i % 28:00}", Genre = [.. genres.Select(g => new PlexTag { Tag = g })] };
     private static StorePlan Store(int films, int series, int picks = 60, int going = 12)
     {
         var chance = new Random(films * 7 + series);
@@ -97,7 +97,7 @@ public class StoreTests
     [Fact]
     public void A_party_gets_the_same_store_without_what_the_host_is_watching()
     {
-        var all = new List<StoreSection> { new("Continue watching", StoreKind.Going, [new("1", "One")]), new("Drama", StoreKind.Aisle, [new("2", "Two") { About = "Ünïcode", Year = 1999, Series = true }]) };
+        var all = new List<StoreSection> { new("Continue watching", StoreKind.Going, [new("1", "One") { Key = "plex://movie/1" }]), new("Drama", StoreKind.Aisle, [new("2", "Two") { Key = "plex://show/2", About = "Ünïcode", Year = 1999, Series = true }]) };
         var share = StoreShare.Of("abc", all);
         var got = StoreShare.Unpack(share.Pack())!;
         Assert.Equal((share.Mark, "abc", "Drama"), (got.Mark, got.Server, Assert.Single(got.Sections).Name));
@@ -143,5 +143,42 @@ public class StoreTests
             }
         }
         Assert.True(plan.Hides(new(0.6f, 0, plan.IslandsFrom + 1), new(plan.Wide - 0.6f, 0, plan.IslandsFrom + 1)));
+    }
+
+    [Theory]
+    [InlineData("plex://movie/5d776826880197001ec90a5c", true), InlineData("plex://show/5d9c081e", true), InlineData("com.plexapp.agents.imdb://tt0133093?lang=en", true), InlineData("com.plexapp.agents.thetvdb://81189?lang=en", true)]
+    [InlineData("local://80002", false), InlineData("com.plexapp.agents.none://a1b2?lang=xn", false), InlineData("tv.plex.agents.none://a1", false), InlineData("com.plexapp.agents.localmedia://a1", false)]
+    [InlineData("com.example.somebody://1", false), InlineData("plex", false), InlineData("", false), InlineData(null, false)]
+    public void Only_published_titles_stand_in_the_store(string? key, bool there)
+    {
+        Assert.Equal(there, new StoreTitle("7", "Beach") { Key = key }.Known);
+        // Wherever it would stand, and whatever kind it is.
+        var one = Film(7, "Drama"); one.GuidUri = key;
+        var show = Film(8, "Drama"); (show.GuidUri, show.Type) = (key, "show");
+        Assert.Equal(there, StoreStock.Sort([one], [show], [one], [one]).Count > 0);
+        // An older host still sends everything, and an own mistake must not send it either.
+        var section = new StoreSection("New releases", StoreKind.New, [new("7", "Beach") { Key = key }, new("9", "One") { Key = "plex://movie/9" }]);
+        var sent = StoreShare.Unpack(new StoreShare("abc", [section]).Pack())!;
+        foreach (var share in new[] { sent, StoreShare.Of("abc", [section]) }) Assert.Equal(there ? ["7", "9"] : ["9"], share.Sections.SelectMany(s => s.Titles).Select(t => t.Id));
+    }
+
+    [Fact]
+    public async Task Home_movies_of_a_real_looking_library_never_reach_the_party()
+    {
+        using var plex = new FakePlex(movies: 30) { HomeMovies = true };
+        var server = new PlexServer(new HttpClient(), "client", plex.Url, "token");
+        var libraries = await server.GetLibrariesAsync();
+        Assert.Equal(["Family videos"], libraries.Where(l => !KnownTitles.Has(l)).Select(l => l.Title));
+        // All that is on the server, as if the library of home movies had not been known as one.
+        var all = (await Task.WhenAll(libraries.Select(l => server.GetLibraryPageAsync(l, 0, 400)))).SelectMany(p => p.Items).ToList();
+        var going = (await server.GetHomeAsync()).Where(h => h.IsResume).SelectMany(h => h.Metadata!).ToList();
+        static bool Home(string name) => name.StartsWith("Home movie");
+        Assert.Equal(3, all.Count(i => Home(i.Title)));
+        Assert.Single(going, i => Home(i.Title));
+        Assert.Contains(await server.GetRecommendedAsync(60, 1), i => Home(i.Title)); // So they would have been staff picks too.
+        var stock = StoreStock.Sort([.. all.Where(i => i.Type == "movie")], [.. all.Where(i => i.Type == "show")], await server.GetRecommendedAsync(60, 1), going);
+        Assert.True(stock.SelectMany(s => s.Titles).Count() > 30);
+        Assert.DoesNotContain(stock.SelectMany(s => s.Titles), t => Home(t.Name));
+        Assert.DoesNotContain(StoreShare.Unpack(StoreShare.Of("abc", stock).Pack())!.Sections.SelectMany(s => s.Titles), t => Home(t.Name));
     }
 }

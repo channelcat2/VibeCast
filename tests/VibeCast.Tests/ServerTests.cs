@@ -502,7 +502,7 @@ public class ServerPartyTests : ServerTestsShared
         using var live = new LiveSocket(await ann.Open());
         Assert.NotNull(await live.Receive()); // From then on the server can ask her.
         var asked = new List<string>();
-        var share = new StoreShare("abc", [new("Action", StoreKind.Aisle, [new("12", "One")])]);
+        var share = new StoreShare("abc", [new("Action", StoreKind.Aisle, [new("12", "One") { Key = "plex://movie/12" }])]);
         var host = Task.Run(async () =>
         {
             while (asked.Count < 3 && await live.Receive() is { } m)
