@@ -252,6 +252,7 @@ function vibecastScreen(service) {
   let arrived = false; // From a film to a card in the middle of its page, and not moved since. Back then leaves that page at once.
   let open = false, busy = false, covering = false, mouse = false;
   let stale = false; // The theme was changed while a film was in front of this screen.
+  let landing = null; // Lets go of a film that is on its way into its card.
   let leaving = false; // This screen is in front already, but the page below is still that of the film which was closed.
   // Why the site's own page is in sight on the first page: 'asks', when it has a question first, or 'empty', when nothing could be loaded here.
   let site = '';
@@ -864,6 +865,7 @@ function vibecastScreen(service) {
   }
   function stopPreview() {
     clearTimeout(timer);
+    landing?.(true);
     if (stage.classList.contains('on')) stage.classList.toggle('cut', stage.classList.contains('drift'));
     stage.classList.remove('on', 'film', 'moving', 'ringed', 'drift');
     frame?.remove();
@@ -1206,6 +1208,50 @@ function vibecastScreen(service) {
     timer = setTimeout(() => { if (last === v && !busy && !leaving) { last = undefined; focused(); } }, 600);
   }
   /**
+   * The film itself shrinks from the whole screen into the chosen card, over this screen and still running while its sound dies away. There it makes way
+   * for the picture of the card. It is moved as it is, never copied, for a protected one would come out black. False when it can't be moved.
+   */
+  function land(film, v) {
+    const r = zone === 'rows' && row();
+    if (!r || r.banner || item() !== v || !(film?.readyState > 1) || !film.isConnected || film.getRootNode() !== document || !film.showPopover || document.fullscreenElement === film) return false;
+    const at = film.getBoundingClientRect();
+    if (at.width * at.height < innerWidth * innerHeight * .5) return false;
+    // Only the film, without the empty sides that it can have on this screen.
+    const shape = film.videoWidth / film.videoHeight || 16 / 9, w = Math.min(at.width, at.height * shape), h = w / shape, x = at.x + (at.width - w) / 2, y = at.y + (at.height - h) / 2;
+    const c = cardAt(r), s = Math.max(c.w / w, c.h / h), cx = (w - c.w / s) / 2, cy = (h - c.h / s) / 2, round = /poster|manga/.test(themes?.theme) ? 0 : 16 / s;
+    const before = film.getAttribute('style'), was = film.getAttribute('popover');
+    const put = styles => { for (const k in styles) film.style.setProperty(k, styles[k], 'important'); };
+    let loud, timers = [];
+    const end = quick => {
+      if (!landing) return;
+      landing = null;
+      timers.forEach(clearTimeout);
+      const gone = () => {
+        film.pause();
+        loud();
+        if (film.matches(':popover-open')) film.hidePopover();
+        if (was === null) film.removeAttribute('popover'); else film.setAttribute('popover', was);
+        if (before === null) film.removeAttribute('style'); else film.setAttribute('style', before);
+      };
+      if (quick !== true) { gone(); return; }
+      put({ transition: 'opacity .1s', opacity: '0' });
+      setTimeout(gone, 110);
+    };
+    film.setAttribute('popover', 'manual');
+    put({ position: 'fixed', inset: 'auto', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', 'max-width': 'none', 'max-height': 'none', 'min-width': '0', 'min-height': '0', margin: '0', padding: '0', border: '0',
+      background: '#000', 'object-fit': 'contain', 'transform-origin': '0 0', transform: 'none', 'clip-path': 'inset(0px 0px round 0px)', opacity: '1', visibility: 'visible', 'pointer-events': 'none', transition: 'none' });
+    try { film.showPopover(); }
+    catch { loud = () => {}; landing = end; end(); return false; }
+    loud = vibecastFadeOut(film, 500);
+    landing = end;
+    film.getBoundingClientRect();
+    const moves = '.55s cubic-bezier(.3, .7, .1, 1)';
+    put({ transition: `transform ${moves}, clip-path ${moves}, opacity .35s ease-in-out .55s`, opacity: '0',
+      transform: `translate(${vibecastBeside() + c.x - s * cx - x}px, ${c.y - s * cy - y}px) scale(${s})`, 'clip-path': `inset(${cy}px ${cx}px round ${round}px)` });
+    timers = [setTimeout(() => film.pause(), 560), setTimeout(end, 920)];
+    return true;
+  }
+  /**
    * Closes a film that has a page of its own. Its picture comes over it and shrinks into its card, on this screen as it was, still on the page of the film.
    * The page it was started from loads after that, unseen, and begins with the same picture. False when it is not known what the screen looked like.
    */
@@ -1228,7 +1274,15 @@ function vibecastScreen(service) {
     poster.src = v.wide || v.image || '';
     stage.getBoundingClientRect();
     all.classList.remove('same');
-    // The picture comes in over the film, which runs until it can't be seen any more.
+    if (land(service.film(), v)) {
+      for (const e of [host, all]) e.classList.remove('cover');
+      document.documentElement.setAttribute('vibecast-over', '');
+      busy = covering = false;
+      shrinkTo(v);
+      setTimeout(leavePage, 960);
+      return true;
+    }
+    // It can't be moved. Then the picture comes in over the film, which runs until it can't be seen any more.
     const comes = new Promise(r => setTimeout(r, 220));
     Promise.race([poster.decode().catch(() => {}), new Promise(r => setTimeout(r, 400))]).then(() => { stage.classList.add('on'); return new Promise(r => setTimeout(r, 200)); }).then(() => comes).then(() => {
       for (const f of document.querySelectorAll('video')) f.pause();
@@ -1236,12 +1290,31 @@ function vibecastScreen(service) {
       document.documentElement.setAttribute('vibecast-over', '');
       busy = covering = false;
       shrinkTo(v);
-      setTimeout(() => {
-        if (!leaving) return; // Another film was opened meanwhile.
-        const before = window.navigation?.entries().slice(0, navigation.currentEntry.index).findLast(e => e.url && !service.isFilm(new URL(e.url).pathname));
-        if (before && service.isHome(new URL(before.url).pathname)) vibecastWayBack(service.isFilm, '/'); else location.assign('/');
-      }, 640);
+      setTimeout(leavePage, 640);
     });
+    return true;
+  }
+  function leavePage() {
+    if (!leaving) return; // Another film was opened meanwhile.
+    const before = window.navigation?.entries().slice(0, navigation.currentEntry.index).findLast(e => e.url && !service.isFilm(new URL(e.url).pathname));
+    if (before && service.isHome(new URL(before.url).pathname)) vibecastWayBack(service.isFilm, '/'); else location.assign('/');
+  }
+  /** The film was started from this screen, in the same page. It shrinks into its card, and the page goes back unseen after that. */
+  function comeBack() {
+    const v = opened;
+    if (!v || !screen || busy || isOver() || !service.isFilm(location.pathname)) return false;
+    const film = service.film();
+    if (!(film?.readyState > 1)) return false;
+    leaveFilm();
+    raise();
+    all.classList.remove('away', 'cover');
+    host.classList.remove('cover');
+    if (!land(film, v)) { host.hidePopover(); return false; }
+    leaving = open = true;
+    opened = null;
+    document.documentElement.setAttribute('vibecast-over', '');
+    shrinkTo(v);
+    setTimeout(() => { if (leaving) vibecastWayBack(service.isFilm, '/'); }, 960);
     return true;
   }
   // With the choice as it is by then, because the buttons already work.
@@ -1282,6 +1355,21 @@ function vibecastScreen(service) {
     if (mode) tell();
   }
 
+  /** The page has followed this screen back. Everything stays as it is, for somebody may have gone on here already. */
+  function landed() {
+    leaving = false;
+    for (const v of document.querySelectorAll('video')) if (v !== service.banner?.film()) v.pause();
+    if (!landing) { last = undefined; focused(); }
+    renewSoon();
+  }
+  function renewSoon() {
+    if (service.renews) setTimeout(list => {
+      if (!open || busy || rows !== list) return;
+      for (const r of rows) if (r.state === 'ready' && !r.banner) r.kept = true;
+      for (let i = top; i < top + 4; i++) need(rows[i]);
+    }, 1500, rows);
+  }
+
   function appear() {
     if (open || site || vibecastAsksPerson() || !service.isHome(location.pathname)) return;
     leaveFilm();
@@ -1305,11 +1393,7 @@ function vibecastScreen(service) {
     } else {
       if (opened && item() === opened) shrinkTo(opened); else paint();
       // What was just watched shows on its card, once the service has noted it.
-      if (service.renews) setTimeout(list => {
-        if (!open || busy || rows !== list) return;
-        for (const r of rows) if (r.state === 'ready' && !r.banner) r.kept = true;
-        for (let i = top; i < top + 4; i++) need(rows[i]);
-      }, 1500, rows);
+      renewSoon();
     }
     opened = null;
   }
@@ -2002,7 +2086,7 @@ function vibecastScreen(service) {
     leave() {
       const isFilm = service.isFilm;
       if (isOver() || !isFilm?.(location.pathname)) return false;
-      if (closeFilm()) return true;
+      if (closeFilm() || comeBack()) return true;
       const before = window.navigation?.entries()[navigation.currentEntry.index - 1]?.url;
       if (!service.stays && !(before && isFilm(new URL(before).pathname))) return false;
       goHome();
@@ -2060,7 +2144,7 @@ function vibecastScreen(service) {
   }
   const begin = () => { if (!document.documentElement) return false; cover(); appear(); return true; };
   if (!begin()) new MutationObserver((_, o) => { if (begin()) o.disconnect(); }).observe(document, { childList: true });
-  const check = () => setTimeout(() => { if (service.isHome(location.pathname)) { if (returning) settle(); else if (!busy) appear(); } else if (open && !busy && !leaving) hide(); });
+  const check = () => setTimeout(() => { if (service.isHome(location.pathname)) { if (leaving && open && !busy) landed(); else if (returning) settle(); else if (!busy) appear(); } else if (open && !busy && !leaving) hide(); });
   window.navigation?.addEventListener('currententrychange', check);
   setInterval(() => { if (open && !busy && vibecastAsksPerson()) hide(); else if (!isOver()) check(); }, 1000); // Whatever led here, the website is not left in sight.
   for (const what of ['popstate', 'pageshow']) addEventListener(what, e => { if (e.persisted) { leaving = false; hide(); } check(); });

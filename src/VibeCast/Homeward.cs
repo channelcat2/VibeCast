@@ -328,8 +328,10 @@ public sealed partial class MainWindow
         _live = null;
         foreach (var page in _toClose.ToArray())
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             _pages.Children.Remove(page);
             try { page.Close(); } catch (Exception e) { VlcEngine.Log("home: a page did not close well: " + e); }
+            if (clock.ElapsedMilliseconds > 50) InputLog.Note($"{page.GetType().Name} took {clock.ElapsedMilliseconds} ms to close");
         }
         _toClose.Clear();
         var film = _filmEnds;
