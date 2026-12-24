@@ -374,6 +374,7 @@ public sealed partial class MainWindow
     /// <summary>Starts a browser ahead once the home page has settled, so that the next service opens sooner.</summary>
     private async void PrepareWeb()
     {
+        Lean.Left(); // Starting leaves something behind as well.
         await Task.Delay(1200); // After the page has come into place, which it would hold up.
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         if (!_atHome || _closing || _playback.Active || _home.Covering) return;
