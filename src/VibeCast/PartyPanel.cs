@@ -25,7 +25,8 @@ public sealed class PartyPanel
     private readonly OverlayWindow _overlay;
     private readonly Outside _outside;
     private readonly TextBlock _title = Ui.Label("Party", 36, bold: true), _about = Ui.Label("", 20, Ui.Dim, maxWidth: Inner), _hint = Ui.Label("", 18, Ui.Dim), _nextTitle = Ui.Label("", 22, bold: true).Margin(4, 12, 0, 6);
-    private readonly StackPanel _people = new(), _react = new(), _now = new(), _big = new(), _do = new(), _next = new();
+    private readonly StackPanel _people = new(), _react = new(), _now = new(), _big = new(), _do = new(), _next = new(), _code = new();
+    internal PartyPhones Phones { get; }
     private readonly Border _stage;
     private readonly Canvas _air = new() { IsHitTestVisible = false };
     private readonly Halo _halo = new();
@@ -70,7 +71,7 @@ public sealed class PartyPanel
         var light = new RadialGradientBrush(Color.FromRgb(0x3A, 0x33, 0x4E), Color.FromRgb(0x1B, 0x1E, 0x24)) { Center = new Point(0.5, 0.35), GradientOrigin = new Point(0.5, 0.35), RadiusX = 0.75, RadiusY = 0.9 };
         light.Freeze();
         _stage = new Border { Background = light, CornerRadius = new CornerRadius(24), Padding = new Thickness(8, 10, 8, 4), Child = _people };
-        _lines = Ui.Stack(_stage, _react.Margin(0, 10, 0, 0), _now.Margin(0, 10, 0, 0), _big.Margin(0, 10, 0, 0), _nextTitle, _next, _do.Margin(0, 4, 0, 0));
+        _lines = Ui.Stack(_stage, _react.Margin(0, 10, 0, 0), _now.Margin(0, 10, 0, 0), _big.Margin(0, 10, 0, 0), _nextTitle, _next, _do.Margin(0, 4, 0, 0), _code);
         _all = new Grid { Width = Inner, RenderTransform = _slide, VerticalAlignment = VerticalAlignment.Top, Children = { _lines, _halo, _air } };
         var cross = MenuIcons.Draw("M6 6L18 18M18 6L6 18", 24, Ui.Dim);
         _shut = new Border { Child = cross, Background = Brushes.Transparent, Padding = new Thickness(10), CornerRadius = new CornerRadius(22), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
@@ -96,6 +97,8 @@ public sealed class PartyPanel
         body.MouseWheel += (_, e) => { e.Handled = true; Scroll(_moved - e.Delta); };
         _tick.Tick += (_, _) => Tick();
         InHand.Changed += () => { if (IsOpen) Hint(); };
+        Phones = new(together, window.Link);
+        Phones.Changed += Fill;
         together.Changed += Fill;
         together.Heres += Fill;
     }
@@ -194,7 +197,7 @@ public sealed class PartyPanel
         var mouse = InHand.With == Hand.Mouse;
         _shut.Visibility = mouse ? Visibility.Visible : Visibility.Hidden;
         _hint.Visibility = mouse ? Visibility.Collapsed : Visibility.Visible;
-        _hint.Text = InHand.Say("Press Back to close this.");
+        _hint.Text = InHand.Say(Phones.On ? "Press Back to return to the party." : "Press Back to close this.");
     }
 
     // ---- What it shows ----
@@ -207,10 +210,12 @@ public sealed class PartyPanel
         if (!_together.There || _had && party is null) { Close(); return; }
         _had |= party is not null;
         var focused = Focused?.Id;
-        _title.Text = party is { Members.Count: > 1 } ? $"Party of {party.Members.Count}" : "Party";
+        foreach (UIElement part in _lines.Children) if (part != _nextTitle) part.Visibility = (part == _code) == Phones.On ? Visibility.Visible : Visibility.Collapsed;
+        if (Phones.On) { FillPhones(); return; }
+        var (crowd, invited, asked) = _together.Seats(MostAsked);
+        _title.Text = party is not null && crowd.Count > 1 ? $"Party of {crowd.Count}" : "Party";
         _about.Text = _together.Mood();
 
-        var (crowd, invited, asked) = _together.Seats(MostAsked);
         foreach (var id in _byes.Keys.Where(id => crowd.Any(p => p.Id == id) || party is null).ToList()) _byes.Remove(id);
         foreach (var (id, was) in _were) if (party is not null && _sat?.Contains(id) == true && crowd.All(p => p.Id != id) && _byes.TryAdd(id, was)) Bye(id);
         invited.RemoveAll(p => _byes.ContainsKey(p.Id));
@@ -245,7 +250,13 @@ public sealed class PartyPanel
         Part(_next, party is null ? "" : $"#{party.Adds}" + string.Join('|', party.Queue.Select(i => $"{i.Id} {_together.Name(i.By)}")), () => party is null ? [] : Queue(party));
 
         _rows = [.. new Panel[] { _people, _react, _now, _big, _next, _do }.SelectMany(p => _built[p].Rows).Where(r => r.Count > 0)];
-        // What had the focus keeps it, wherever it is now. Whoever was invited is still the same person.
+        Keep(focused);
+    }
+
+    /// <summary>What had the focus keeps it, wherever it is now.</summary>
+    private void Keep(string? focused)
+    {
+        // Whoever was invited is still the same person.
         static string Same(string? id) => id is null ? "" : id.StartsWith("ask/") ? "who/" + id[4..] : id;
         var row = _rows.FindIndex(r => r.Any(s => Same(s.Id) == Same(focused)));
         if (row >= 0) _at = (row, _rows[row].FindIndex(s => Same(s.Id) == Same(focused)));
@@ -309,6 +320,101 @@ public sealed class PartyPanel
             foreach (var s in some) line.Children.Add(s.Ring);
             rows.Add([.. some]);
             into.Children.Add(line);
+        }
+        return rows;
+    }
+
+    // ---- Phones ----
+
+    /// <summary>The code for a phone, in place of everything else. Back leads back.</summary>
+    internal void OpenPhones()
+    {
+        if (!IsOpen || Phones.On) return;
+        Phones.Show(false);
+        Go("code/mine");
+        Hint();
+        Scroll(0);
+    }
+
+    private void LeavePhones()
+    {
+        Phones.Close();
+        _built.Remove(_code);
+        _code.Children.Clear();
+        _rows = [];
+        Hint();
+        Fill();
+        Go("do/Phones");
+    }
+
+    private void FillPhones()
+    {
+        var (focused, party) = (Focused?.Id, _together.Party);
+        _title.Text = "Phones";
+        _about.Text = "Scan the code to react, write messages and add YouTube videos from a phone.";
+        _nextTitle.Visibility = Visibility.Collapsed;
+        var mine = party?.Phones?.Where(p => Phones.Guest ? p.Of is null : p.Of is not null && p.Of == _window.Link.Me?.Id).ToList() ?? [];
+        Part(_code, $"{Phones.Guest} {Phones.Link} {Phones.Wrong} {Phones.Connected} {Phones.Warns} {_together.IsHost}#{string.Join('|', mine)}", () => Code(mine));
+        _rows = _built[_code].Rows;
+        Keep(focused);
+    }
+
+    private List<List<Spot>> Code(List<PartyPhone> phones)
+    {
+        const double size = 380;
+        Spot Kind(string id, string label, bool guest)
+        {
+            var on = Phones.Guest == guest;
+            var words = Centred(Ui.Label(label, 20, on ? Ui.OnAccent : Ui.Text, true));
+            return Make(id, new Border { Width = Inner / 2 - 14, Height = 50, CornerRadius = new CornerRadius(16), Background = on ? Ui.Accent : Ui.PanelHigh, Child = words }, () => { if (Phones.Guest != guest || Phones.Connected) Phones.Show(guest); }, 20, 3);
+        }
+        var rows = Lines([Kind("code/mine", "My phone", false), Kind("code/guests", "Guests", true)], 2, _code);
+        FrameworkElement inside;
+        if (Phones.Link is { } link) inside = PartyPhones.Draw(link, size);
+        else
+        {
+            var words = Phones.Connected ? Ui.Stack(Centred(MenuIcons.Draw(MenuIcons.Check, 96, Ui.Accent, 2.6)), Centred(Ui.Label("Your phone is connected", 24, bold: true).Margin(0, 14, 0, 0)))
+                : Ui.Stack(Centred(Ui.Label(Phones.Wrong ?? "Getting the code...", 21, Ui.Dim, maxWidth: size - 60)));
+            if (words.Children[^1] is TextBlock t) t.TextAlignment = TextAlignment.Center;
+            inside = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(22), Background = Ui.Panel, Child = Centred(words) };
+        }
+        _code.Children.Add(Centred(inside).Margin(0, 14, 0, 14));
+        var about = Phones.Connected ? "To connect another one, choose My phone again."
+            : Phones.Guest ? "Anyone who scans it joins as a guest with their own name. It works until the party ends."
+            : "This phone will act as you. The code works once, so only scan it with your own phone.";
+        if (Phones.Link is not null && Phones.Warns) about += " The browser shows a security warning first. Choose to continue to the site.";
+        var line = Ui.Label(about, 19, Ui.Dim, maxWidth: Inner - 20);
+        line.TextAlignment = TextAlignment.Center;
+        _code.Children.Add(Centred(line).Margin(0, 0, 0, 12));
+        foreach (var p in phones)
+        {
+            // Everybody sees who is there. A guest's is the host's to disconnect.
+            var may = p.Of is not null || _together.IsHost;
+            var face = p.Of is null && _together.Who(p.Id) is { } who ? Faces.Of(who, 44) : new Grid { Width = 44, Height = 44, Children = { new Ellipse { Fill = Ui.PanelHigh }, Centred(MenuIcons.Draw(PartyPhones.Icon, 24, Ui.Text)) } };
+            var name = Ui.Stack(Ui.Label(p.Of is null ? p.Name : "Your phone", 20, bold: true), Ui.Label(p.Online ? "Connected" : "Asleep", 16, Ui.Dim));
+            name.VerticalAlignment = VerticalAlignment.Center;
+            var row = new DockPanel { Width = Inner - 34, LastChildFill = true };
+            DockPanel.SetDock(face, Dock.Left);
+            row.Children.Add(face);
+            if (may)
+            {
+                var off = Ui.Label("Disconnect", 18, Ui.Accent, true);
+                off.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(off, Dock.Right);
+                row.Children.Add(off);
+            }
+            row.Children.Add(name.Margin(14, 0, 0, 0));
+            var spot = Make($"code/{p.Id}", row, () => { if (may) _together.HangUp(p.Id); }, 18, 10, Ui.Panel);
+            spot.Ring.Margin = new Thickness(0, 0, 0, 6);
+            _code.Children.Add(spot.Ring);
+            if (may) rows.Add([spot]);
+        }
+        if (Phones.Guest && _together.IsHost && Phones.Link is not null)
+        {
+            var label = Centred(Ui.Label(phones.Count > 0 ? "Disconnect all and create a new code" : "Create a new code", 19, bold: true));
+            var spot = Make("code/new", new Border { Width = Inner - 14, Height = 48, CornerRadius = new CornerRadius(16), Background = Ui.PanelHigh, Child = label }, _together.NewGuestCode, 20, 3);
+            _code.Children.Add(spot.Ring);
+            rows.Add([spot]);
         }
         return rows;
     }
@@ -397,7 +503,7 @@ public sealed class PartyPanel
     /// <summary>What somebody sent rises from their character.</summary>
     internal void Fly(string who, string what)
     {
-        if (!IsOpen || !_seats.TryGetValue(who, out var seat) || !seat.IsDescendantOf(_all)) return;
+        if (!IsOpen || Phones.On || !_seats.TryGetValue(who, out var seat) || !seat.IsDescendantOf(_all)) return;
         const double size = 46;
         var at = Place(seat);
         var e = Emoji.Draw(what, size);
@@ -645,6 +751,7 @@ public sealed class PartyPanel
     {
         switch (key)
         {
+            case Nav.Back when Phones.On: LeavePhones(); return;
             case Nav.Back or Nav.Menu: Close(); return;
             case Nav.Select: if (Heeds() && Focused is { } on) Press(on); return;
             case Nav.PlayPause or Nav.Play or Nav.Pause when _together.MayPause: _together.TogglePause(); return;
@@ -712,12 +819,13 @@ public sealed class PartyPanel
         Volatile.Write(ref _takes, false);
         if (_menu && _window.Escape.AtPointer) _window.Escape.Close(); // What came up beside it goes with it.
         _menu = false;
+        Phones.Close();
         _tick.Stop();
         _gone.Cancel();
         _thumbs.Clear();
         _built.Clear();
         _rows = [];
-        foreach (var p in new[] { _people, _react, _now, _big, _next, _do }) p.Children.Clear();
+        foreach (var p in new[] { _people, _react, _now, _big, _next, _do, _code }) p.Children.Clear();
         _air.Children.Clear();
         _seats.Clear();
         _byes.Clear();

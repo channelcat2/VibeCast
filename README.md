@@ -30,6 +30,6 @@ You need Windows 10 or 11. Run the installer, pick the plugins you like, then op
 
 ## Licence
 
-GNU General Public License, version 2 or any later version. See [LICENSE](LICENSE). VibeCast includes LibCecSharp (GPL-2.0-or-later), LibVLC and LibVLCSharp (LGPL-2.1-or-later), Velopack (MIT), Whisper.net and whisper.cpp (MIT), SDL (zlib) and SDL3-CS (MIT) and the Microsoft WebView2 SDK.
+GNU General Public License, version 2 or any later version. See [LICENSE](LICENSE). VibeCast includes LibCecSharp (GPL-2.0-or-later), LibVLC and LibVLCSharp (LGPL-2.1-or-later), Velopack (MIT), Whisper.net and whisper.cpp (MIT), QRCoder (MIT), SDL (zlib) and SDL3-CS (MIT) and the Microsoft WebView2 SDK.
 
 The films and games in the pictures are invented.

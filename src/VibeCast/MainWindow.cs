@@ -201,7 +201,8 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Lends = film => !_closing && WindowState != WindowState.Minimized && _video is { IsVisible: true } && Together!.Lends(film);
         _playback.Shrinking = ShrinkFilm;
         _playback.Left += (film, at) => _leftAt = (film, at);
-        Sounds.OverAllowed = () => Settings.Sounds && _devSize is null && !(_playback.Active && Settings.Passthrough);
+        Toys.Loud = () => !Settings.PartySounds || _playback.SendsSound ? null : _devSize is null ? 1 : 0; // A check is silent.
+        Toys.Output = () => _playback.Active ? Settings.AudioDevice : null;
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true });
         _brought = Brought();
@@ -277,11 +278,12 @@ public sealed partial class MainWindow : Window, IShell
         _playback.RightClicked += OpenContext;
         Deactivated += (_, _) => { if (_escape.AtPointer) _escape.Close(); };
 
-        Plugins.Added += () => { _home.PluginsChanged(Plugins.Apps); _escape.Refresh(); };
+        Plugins.Added += () => { _home.PluginsChanged(CardApps); _escape.Refresh(); };
         Plugins.Changed += () => { if (PluginsToTell is not null) _noticeTimer.Start(); };
         Plugins.FiltersChanged += () => _playback?.UseFilter();
         // Not when only the settings could not be read, for then this is nobody new.
         if (!Settings.Existed && !Settings.AnyFile && Plugins.Installed.Count == 0) Settings.WelcomeDue = true;
+        _home.PluginsChanged(CardApps);
         Plugins.Start();
         NotePlugins();
         if (Settings.WelcomeDue && Welcomes)
@@ -595,6 +597,7 @@ public sealed partial class MainWindow : Window, IShell
     private IEnumerable<MenuItem> PageItems()
     {
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
+        if (Page is PlanesScreen planes) foreach (var item in planes.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
         var plex = !_atHome && _plugin is null && _tabs.Count > 0 && _connected;
@@ -1262,6 +1265,10 @@ public sealed partial class MainWindow : Window, IShell
         finally { _under.Opacity = 1; }
     }
 
+    /// <summary>What has a card besides Plex and the streaming services: the apps of plugins, and Airplanes, which comes with VibeCast.</summary>
+    internal IReadOnlyList<PluginApp> CardApps => [.. Plugins.Apps, _planes ??= new(PlanesScreen.AppId, PlanesScreen.Card, () => new PlanesScreen(new(_home.Air, () => PagesVisible && !_home.Covering, () => UiScale * Dpi, () => Open(new PlaceScreen(this)))))];
+    private PluginApp? _planes;
+
     /// <summary>Goes to the app of a plugin. Its card grows until its first page takes over.</summary>
     internal async void OpenPlugin(PluginApp app)
     {
@@ -1360,6 +1367,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>A button that means the home page. On the home page itself it leaves the settings and goes to the apps.</summary>
     internal void HomeButton()
     {
+        Together.Aim.Stop();
         _lastInput = Environment.TickCount64;
         if (_closing) return;
         Voice.Cancel();
@@ -1377,6 +1385,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>Shows the home page. Whatever is playing stops or pauses.</summary>
     internal async void GoHome()
     {
+        Together.Aim.Stop();
         _escape.Close();
         Together.Panel.Close();
         _keyboard.Close();
@@ -1895,11 +1904,14 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        if (colour == _surrounded) return;
+        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen; // Its picture goes on beside the page.
+        if (colour == _surrounded && whole == _whole) return;
+        _whole = whole;
         _behind.Fill = _surrounded = colour;
         var c = (colour as SolidColorBrush ?? (SolidColorBrush)Ui.Background).Color;
-        (_sides[0].Fill, _sides[1].Fill) = (Middle.SideFill(c, true), Middle.SideFill(c, false));
+        (_sides[0].Fill, _sides[1].Fill) = whole ? (null, null) : (Middle.SideFill(c, true), Middle.SideFill(c, false));
     }
+    private bool _whole;
 
     /// <param name="stay">The bar keeps the focus.</param>
     private void ShowRoot(Screen s, bool withBar = false, bool stay = false)
@@ -2188,6 +2200,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_playback.Active || _closing) { _starting = false; return; }
         EndHomeward();
         Sounds.Stop();
+        Toys.Stop();
         var picture = PictureInFocus;
         _root.UpdateLayout();
         Uncover();
@@ -2778,7 +2791,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>What the buttons would be for now, for the line that says so.</summary>
     internal PadHints.Place PadPlace => _closing || _escape.IsOpen || Trying.IsOpen || Carded || Typing || _home.Covering || _home.Moving || _home.Telling || _opening.Arriving || _playback.Ending || Voice.IsOpen ? PadHints.Place.None
         : _playback.Active ? _playback.TracksOpen ? PadHints.Place.None : PadHints.Place.Film : _web.Active ? PadHints.Place.Web
-        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen ? PadHints.Place.None : PadHints.Place.Page;
+        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen or PlanesScreen ? PadHints.Place.None : PadHints.Place.Page;
 
     /// <summary>
     /// Runs a press, unless it is not this one's turn. The plugin and VibeCast see the same press at nearly the same time. When it opens or closes a
@@ -2836,6 +2849,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (RemoteActions.Wake() || _opening.Arriving) { _opening.Skip(); return; }
         if (RemoteActions.Trying) { Dispatch(Nav.Back); return; }
+        Together.Aim.Stop();
         if (OverGame.Press()) return;
         if (!InGame) { (_padBy, _padAt) = (this, Environment.TickCount64); HomeButton(); return; }
         if (_escape.OpenedAgo < 300 || _padBy is RunningPlugin && Environment.TickCount64 - _padAt < 150) return;
@@ -2885,6 +2899,8 @@ public sealed partial class MainWindow : Window, IShell
     internal bool MayGather => InGame && Together.There && !Together.CanReact && (!Typing || Together.Panel.IsOpen) && Free;
     private bool Free => !_closing && !_escape.IsOpen && !Trying.IsOpen && !Carded && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen;
     /// <summary>The characters can be clicked: nothing lies over them.</summary>
+    /// <summary>What is on. When that changes, nobody aims at it any more.</summary>
+    internal (bool, bool, object?, object?, bool) Scene => (_atHome, _playback.Active, _web.App, _plugin, InGame);
     internal bool MayAim => Together.CanReact && Free && !Typing && WindowState != WindowState.Minimized;
     internal bool MayTouch => !Together.Aim.IsOn && Together.CanReact && Free && !Together.Quick.IsOpen && !Together.Talk.IsOpen && WindowState != WindowState.Minimized;
 
@@ -2989,7 +3005,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_escape.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && Together.Talk.IsOpen && Together.Talk.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && _keyboard.IsOpen && _keyboard.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
-        if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), StepsScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), WriteScreen t => t.OnPad(b), _ => false })) { _lastInput = Environment.TickCount64; return; }
+        if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), StepsScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), WriteScreen t => t.OnPad(b), PlanesScreen a => a.OnPad(b), _ => false })) { _lastInput = Environment.TickCount64; return; }
         var film = !over && _playback.Active && !_playback.TracksOpen && !Typing;
         if (!over && _web.Active && !Typing && b is PadButton.LeftShoulder or PadButton.RightShoulder)
         {

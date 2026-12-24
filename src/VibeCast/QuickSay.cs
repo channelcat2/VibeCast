@@ -85,6 +85,7 @@ public sealed class QuickSay
         (_text, _mouse, _beside) = ("", null, beside);
         // It keeps its place while it is open, also when the buttons of a film come up.
         _head = _together.OwnHead ?? new(64, 1080 - 61);
+        Toys.Ready();
         _halo.Hide();
         _page = Math.Max(0, Reaction.All.ToList().IndexOf(_before ?? "")) / Page;
         Fill();
@@ -139,7 +140,7 @@ public sealed class QuickSay
         _lines.Children.Add(_dots);
         FrameworkElement Gun(string emoji, string text)
         {
-            var words = Ui.Stack(Emoji.Draw(emoji, 26).Margin(0, 0, 8, 0), Ui.Label(text, 19));
+            var words = Ui.Stack(Emoji.Draw(emoji, 32).Margin(0, 0, 8, 0), Ui.Label(text, 19));
             (words.Orientation, words.HorizontalAlignment, words.VerticalAlignment) = (Orientation.Horizontal, HorizontalAlignment.Center, VerticalAlignment.Center);
             return new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = words };
         }

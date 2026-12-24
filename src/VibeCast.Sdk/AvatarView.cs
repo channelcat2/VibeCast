@@ -19,6 +19,8 @@ public sealed class AvatarView : Grid
     private readonly FrameworkElement _flat;
     private WriteableBitmap? _shown;
     internal AvatarShot Shot { get; private set; }
+    /// <summary>So many pixels around it are drawn too, for a gun is longer than its place is wide.</summary>
+    internal int Around { get; private set; }
     internal int PixelsWide { get; private set; }
     internal int PixelsHigh { get; private set; }
 
@@ -75,12 +77,18 @@ public sealed class AvatarView : Grid
         // In steps, so that something that grows does not ask for another size at each picture.
         static int Round(double v) => Math.Clamp((int)Math.Ceiling(v / 8) * 8, 16, 2048);
         (PixelsWide, PixelsHigh) = (Round(box.Width * m.M11), Round(box.Height * m.M22));
-        Shot = new(_who, 0, 0, PixelsWide, PixelsHigh, Frame, (float)Turn, 0);
+        Around = Frame == AvatarFrame.Whole && _who.HasGun ? Math.Max(PixelsWide, PixelsHigh) / 2 : 0;
+        Shot = new(_who, Around, Around, PixelsWide, PixelsHigh, Frame, (float)Turn, 0) { Around = Around };
+        (PixelsWide, PixelsHigh) = (PixelsWide + 2 * Around, PixelsHigh + 2 * Around);
         return true;
     }
 
-    internal void Show(byte[] from, int line, int x, int y, int w, int h)
+    internal void Show(byte[] from, int line, AvatarShot s)
     {
+        var around = s.Around ?? 0;
+        var (x, y, w, h) = (s.X - around, s.Y - around, s.W + 2 * around, s.H + 2 * around);
+        var (side, top) = (Width * around / s.W, Height * around / s.H);
+        if (_image.Margin.Left != -side || _image.Margin.Top != -top) _image.Margin = new(-side, -top, -side, -top);
         if (_shown is null || _shown.PixelWidth != w || _shown.PixelHeight != h) _image.Source = _shown = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null);
         _shown.WritePixels(new Int32Rect(x, y, w, h), from, line, 0, 0);
         if (_flat.Visibility == Visibility.Visible) { _flat.Visibility = Visibility.Collapsed; Ui.Animate(_image, OpacityProperty, 1, 200); }
@@ -135,7 +143,7 @@ internal static class AvatarStudio
             if (!v.Measure()) continue;
             if (x > 0 && x + v.PixelsWide > 2048) (x, y, row) = (0, y + row, 0);
             if (y + v.PixelsHigh > 8192) break;
-            job.Add((v, v.Shot with { X = x, Y = y }));
+            job.Add((v, v.Shot with { X = x + v.Around, Y = y + v.Around }));
             x += v.PixelsWide;
             (row, wide) = (Math.Max(row, v.PixelsHigh), Math.Max(wide, x));
         }
@@ -171,7 +179,7 @@ internal static class AvatarStudio
                 (Pictures, Ticks) = (Pictures + 1, Ticks + Stopwatch.GetTimestamp() - began);
                 ui?.BeginInvoke(DispatcherPriority.Render, () =>
                 {
-                    foreach (var (v, s) in job) if (AvatarPainter.Made(s.Who)) v.Show(_bytes, size.W * 4, s.X, s.Y, s.W, s.H);
+                    foreach (var (v, s) in job) if (AvatarPainter.Made(s.Who)) v.Show(_bytes, size.W * 4, s);
                     _busy = false;
                 });
             }

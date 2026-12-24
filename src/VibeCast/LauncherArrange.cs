@@ -142,7 +142,7 @@ public sealed partial class Launcher
                 yield return MenuItem.Heading("Layout");
                 yield return new("Games in their own row", () => SplitGames(!Kept.GamesRow), Then.Stay)
                 {
-                    Relists = true, On = () => Kept.GamesRow, Help = "Shows Steam, Xbox games and Retro games in a row below the other apps.",
+                    Relists = true, On = () => Kept.GamesRow, Help = "Shows games and Airplanes in a row below the other apps.",
                 };
             }
             if (AllRows is { Count: > 0 } rows)

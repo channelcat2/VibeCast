@@ -23,8 +23,6 @@ internal sealed unsafe class ShotStage
         public double X, Y, Vx, Vy, Weight, Angle, Spin, Age, Life;
         /// <summary>From its age: how large it is, and how solid.</summary>
         public Func<double, (double Size, double Solid)> Look = static _ => (1, 1);
-        /// <summary>Goes along at every step. False ends it.</summary>
-        public Func<Sprite, bool>? Also;
         public nint Visual, Effect;
         public bool Fades => Art is "puff" or "shell" || Art.StartsWith("shard");
     }
@@ -62,18 +60,14 @@ internal sealed unsafe class ShotStage
         foreach (var name in ShotArt.Names(colour)) if (!_art.ContainsKey(name)) _art[name] = ShotArt.Make(name, scale);
     }
 
-    /// <summary>Fired into the air: it flies off somewhere, and now and then something comes down.</summary>
+    /// <summary>Fired into the air: it flies off somewhere.</summary>
     /// <param name="from">Where the end of the gun is, or null while it is not up yet.</param>
-    /// <param name="head">The head of whoever fires.</param>
-    /// <param name="bonk">Something fell on that head.</param>
-    public void Air(Func<Point?> from, Point head, int colour, Action bonk)
+    public void Air(Func<Point?> from, int colour)
     {
-        var falls = _random.Next(100) < 55;
         Later(from, at =>
         {
             var angle = -Math.PI / 2 + (_random.NextDouble() + _random.NextDouble() - 1) * 1.15;
             Bang(at, angle, colour, 0.5, 2300);
-            if (falls) Drop(head, bonk);
         });
     }
 
@@ -119,27 +113,6 @@ internal sealed unsafe class ShotStage
         Add(new() { Art = "shell", Layer = 1, X = at.X, Y = at.Y + 24, Vx = -120 - _random.Next(160), Vy = -380 - _random.Next(160), Weight = 1700, Spin = _random.Next(-1400, 1400), Life = 0.9, Look = t => (1, Math.Min(1, (0.9 - t) * 6)) });
     }
 
-    /// <summary>It falls onto the head of whoever shot it down, jumps off, and is gone below.</summary>
-    private void Drop(Point head, Action bonk)
-    {
-        var hit = false;
-        Add(new()
-        {
-            Art = ShotArt.Falls[_random.Next(ShotArt.Falls.Length)], Layer = 1, X = head.X + _random.Next(-14, 15), Y = -60, Age = -0.35 - _random.NextDouble() * 0.3, Vy = 80, Weight = 2300, Spin = _random.Next(-260, 260), Life = 4,
-            Also = s =>
-            {
-                if (!hit && s.Y > head.Y - 62)
-                {
-                    hit = true;
-                    (s.Y, s.Vy, s.Vx, s.Spin) = (head.Y - 62, -560, (_random.Next(2) == 0 ? -1 : 1) * _random.Next(90, 220), s.Spin * 3);
-                    if (s.X < 160) s.Vx = Math.Abs(s.Vx);
-                    bonk();
-                }
-                return s.Y < _at.H / _at.Scale + 80;
-            },
-        });
-    }
-
     /// <summary>True while there is anything to show.</summary>
     private bool Move(double gone)
     {
@@ -156,7 +129,6 @@ internal sealed unsafe class ShotStage
             if ((s.Age += gone) < 0) continue;
             s.Vy += s.Weight * gone;
             (s.X, s.Y, s.Angle) = (s.X + s.Vx * gone, s.Y + s.Vy * gone, s.Angle + s.Spin * gone);
-            if (s.Also?.Invoke(s) == false) s.Age = s.Life;
         }
         return _sprites.Count + _volleys.Count > 0;
     }

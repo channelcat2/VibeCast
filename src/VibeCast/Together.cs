@@ -77,8 +77,11 @@ public sealed partial class Together
     /// <summary>It is one of Plex, for which the player can stay.</summary>
     internal bool HasNextFilm => With && Party!.Next()?.App == PartyPlaces.Plex;
 
-    public string Name(string id) => id == Me ? "You" : _link.People.FirstOrDefault(p => p.Id == id)?.Name ?? "Someone";
-    internal Person? Who(string id) => _link.People.FirstOrDefault(p => p.Id == id);
+    public string Name(string id) => id == Me ? "You" : Who(id)?.Name ?? "Someone";
+    internal Person? Who(string id) => _link.People.FirstOrDefault(p => p.Id == id) ?? Guests(Party).FirstOrDefault(p => p.Id == id);
+    /// <summary>Those who take part with nothing but their phone.</summary>
+    private static IEnumerable<Person> Guests(Party? party) => party?.Phones?.Where(p => p.Of is null).Select(p => new Person(p.Id, p.Name, "", p.Colour) { Avatar = p.Avatar, Online = p.Online }) ?? [];
+    internal bool IsGuest(string id) => Party?.Phones?.Any(p => p.Of is null && p.Id == id) == true;
 
     /// <param name="act">What a press on it does, or the button of the party while it is up. Without one a click opens the panel.</param>
     private void Tell(string? who, string title, string text, NoteAct? act = null) => _note.Show(who is null ? null : Who(who), title, text, act: act);
@@ -114,6 +117,9 @@ public sealed partial class Together
         {
             foreach (var m in b.Members.Except(a.Members)) Tell(m, $"{Name(m)} joined the party", b.Now is { } on ? $"Watching {on.Item.Title} with you." : "Ready to watch together.");
             foreach (var m in a.Members.Except(b.Members)) if (m != Me) Tell(m, $"{Name(m)} left the party", "");
+            foreach (var phone in b.Phones?.Where(q => a.Phones?.Any(o => o.Id == q.Id) != true) ?? [])
+                if (phone.Of is null) Tell(phone.Id, $"{phone.Name} joined with a phone", b.Host == Me ? "To disconnect it, choose Phones in the party menu." : "");
+                else if (phone.Of == Me && !Panel.IsOpen) Tell(Me, "Phone connected", "It acts as you in the party.");
             if (b.Host != a.Host) Tell(b.Host, b.Host == Me ? "You're now the host" : $"{Name(b.Host)} is now the host", b.Host == Me ? "You control what plays." : "They control what plays.");
             else if (b.Host != Me) SayRules(a, b);
             foreach (var i in b.Queue.Where(i => i.By != Me && a.Queue.All(o => o.Id != i.Id)))
@@ -143,7 +149,7 @@ public sealed partial class Together
         Welcome();
         _told = false;
         Tab.On = now.Party is not null;
-        var (came2, went) = old?.Party is { } o && now.Party is { } p && o.Id == p.Id ? (p.Members.Except(o.Members).ToList(), o.Members.Except(p.Members).Any(m => m != Me)) : ([], false);
+        var (came2, went) = old?.Party is { } o && now.Party is { } p && o.Id == p.Id ? (p.Members.Except(o.Members).Concat(Guests(p).Select(g => g.Id).Except(Guests(o).Select(g => g.Id))).ToList(), o.Members.Except(p.Members).Any(m => m != Me)) : ([], false);
         if (went)
         {
             // Those who were not up yet come up first, so that they can wave.
@@ -153,7 +159,7 @@ public sealed partial class Together
         }
         else if (!CanReact) { Quick.Close(); Gone(); }
         else if (back) ShowFaces();
-        else if (!Talk.IsOpen && old?.Party is var was && (was?.Id != now.Party!.Id || !was.Members.SequenceEqual(now.Party.Members) || was.Now?.Item.Id != now.Party.Now?.Item.Id)) ShowFaces();
+        else if (!Talk.IsOpen && old?.Party is var was && (was?.Id != now.Party!.Id || !was.Members.SequenceEqual(now.Party.Members) || !Guests(was).Select(g => g.Id).SequenceEqual(Guests(now.Party).Select(g => g.Id)) || was.Now?.Item.Id != now.Party.Now?.Item.Id)) ShowFaces();
         foreach (var m in came2) Faces.Greet(m);
         var game = now.Party?.Now?.Item is { App: PartyItem.Game } g ? g : null;
         if (game?.Id != _game?.Id) Game(game);
@@ -270,10 +276,11 @@ public sealed partial class Together
     }
 
     /// <summary>How the party's film or game goes for somebody in it: one of <see cref="PartyIs"/>.</summary>
-    internal string StateOf(string person) => Party is { } p ? PartyIs.Of(p, person, _heres.GetValueOrDefault(person), Here(person)) : PartyIs.Nothing;
+    internal string StateOf(string person) => Party is { } p && !IsGuest(person) ? PartyIs.Of(p, person, _heres.GetValueOrDefault(person), Here(person)) : PartyIs.Nothing;
     /// <summary>The same in words, or what they do while nothing is on.</summary>
     internal string SayOf(string person)
     {
+        if (IsGuest(person)) return Who(person)!.Online ? "On phone" : "Phone is asleep";
         var how = StateOf(person);
         return how != PartyIs.Nothing ? PartyIs.Say(how, _heres.GetValueOrDefault(person), Party?.Now) : Here(person) ? Who(person)?.Doing ?? "Online" : "Offline";
     }
@@ -367,8 +374,8 @@ public sealed partial class Together
 
     // ---- Reactions ----
 
-    /// <summary>Somebody else is in the party to see it.</summary>
-    internal bool CanReact => Party is { Members.Count: > 1 };
+    /// <summary>Somebody else is in the party to see it, or a phone that sends some.</summary>
+    internal bool CanReact => Party is { Members.Count: > 1 } or { Phones.Count: > 0 };
 
     /// <summary>
     /// Everybody in the party, in the order of the players, which is the same for all of them. With too many for all to be seen, this one and
@@ -376,7 +383,15 @@ public sealed partial class Together
     /// </summary>
     internal List<Person> Crowd(string? seen = null) => Crowd(seen, Party);
     private List<Person> Crowd(string? seen, Party? party) =>
-        [.. (party?.Shown(Me, seen, PartyFaces.Most) ?? []).Select(Who).OfType<Person>()];
+        [.. WithGuests((party?.Shown(Me, seen, PartyFaces.Most) ?? []).Select(Who).OfType<Person>().ToList(), seen, party)];
+
+    /// <summary>Guests come after those with a VibeCast. One who has to be seen now is among the first too.</summary>
+    private static List<Person> WithGuests(List<Person> crowd, string? seen, Party? party)
+    {
+        crowd.AddRange(Guests(party));
+        if (crowd.FindIndex(p => p.Id == seen) is >= PartyFaces.Most and var at) { var who = crowd[at]; crowd.RemoveAt(at); crowd.Insert(PartyFaces.Most - 1, who); }
+        return crowd;
+    }
 
     /// <summary>The name with the number of the player, such as "P2 Bo", once there is more than one.</summary>
     internal string Numbered(string id) => PlaceOf(id) is { } n ? $"P{n + 1} {Name(id)}" : Name(id);
@@ -522,7 +537,7 @@ public sealed partial class Together
         Reaction? r;
         try { r = live.Data is { } d ? System.Text.Json.JsonSerializer.Deserialize<Reaction>(d, ServerClient.Json) : null; }
         catch (System.Text.Json.JsonException) { return; }
-        if (r is null || !CanReact || !Reaction.Is(r.What) || !Party!.Members.Contains(r.From)) return;
+        if (r is null || !CanReact || !Reaction.Is(r.What) || !Party!.Members.Contains(r.From) && !IsGuest(r.From)) return;
         while (_mine.TryPeek(out var at) && Environment.TickCount64 - at > 5000) _mine.Dequeue();
         if (r.From == Me && _mine.TryDequeue(out _)) return; // It was shown when it was chosen.
         Show(r);
@@ -1044,8 +1059,8 @@ public sealed partial class Together
             yield return WriteLine("Messages", null, "Messages from everyone in the party.");
         }
         yield return MenuItem.Heading(party is null ? "People" : "In the party");
-        if (party is not null) foreach (var m in party.Members.Where(m => m != Me)) yield return Of(m, party);
-        if (party is { Members.Count: 1 }) yield return new("No one else has joined", () => { }, Then.Stay) { Icon = MenuIcons.Person, Help = "Invite someone from the list below." };
+        if (party is not null) { foreach (var m in party.Members.Where(m => m != Me)) yield return Of(m, party); foreach (var g in Guests(party)) yield return new(g.Name, () => { }) { Icon = PartyPhones.Icon, Value = () => SayOf(g.Id), Sub = () => ForPerson(g.Id) }; }
+        if (party is { Members.Count: 1 } && !Guests(party).Any()) yield return new("No one else has joined", () => { }, Then.Stay) { Icon = MenuIcons.Person, Help = "Invite someone from the list below." };
         var others = _link.People.Where(p => p.Id != Me && party?.Members.Contains(p.Id) != true).OrderByDescending(p => p.Online).ThenBy(p => p.Name).ToList();
         if (party is not null && others.Count > 0) yield return MenuItem.Heading("Others");
         foreach (var p in others) yield return Of(p.Id, party);
@@ -1074,6 +1089,7 @@ public sealed partial class Together
                 new("Never", () => Set(false, false)) { Radio = true, On = () => !set.PartyFaces, Help = "Messages still appear at the top right." },
             ],
         };
+        yield return new("Reaction sounds", () => { set.PartySounds = !set.PartySounds; set.Save(); if (!set.PartySounds) Toys.Stop(); }, Then.Stay) { Icon = MenuIcons.Bell, On = () => set.PartySounds, Help = "Plays the sounds of the toy gun. Only affects your device." };
         if (Host)
         {
             yield return new("Everyone can pause", () => Ask(new(PartyDo.Open, On: Party?.Open != true)), Then.Stay) { Icon = MenuIcons.Pause, On = () => Party?.Open == true, Help = "Pause, resume and skip, for the whole party. When off, only you can." };
@@ -1134,6 +1150,7 @@ public sealed partial class Together
         if (CanReact) yield return ("React", MenuIcons.Person, () => OpenQuick(), false);
         yield return ("Write", MenuIcons.Mail, () => Write(null), false);
         yield return ("Invite", MenuIcons.Plus, () => _window.ShowMenu(null, Asked, "Invite"), party.Members.Count == 1);
+        yield return ("Phones", PartyPhones.Icon, OpenPhones, false);
         yield return ("More", MenuIcons.Settings, () => _window.ShowMenu(null, () => Rules().Concat(Mine()), "Party"), false);
         if (Host && party.Members.Count > 1) yield return ("Leave or end", MenuIcons.Leave, () => _window.ShowMenu(null, Ways, "Party"), false);
         else yield return (Host ? "End party" : "Leave party", MenuIcons.Leave, () => Go(PartyDo.Leave), false);
@@ -1164,7 +1181,7 @@ public sealed partial class Together
     {
         if (Party is not { } party) return Calls.FirstOrDefault() is { } call ? $"{Name(call.From)} invites you." : _link.May.Host ? "Pick someone to watch and play together." : "When someone invites you, it shows here.";
         if (Summary() is { Length: > 0 } how) return how;
-        if (party.Members.Count == 1) return party.Invited.Count > 0 ? "Waiting for them to join." : "Pick someone to watch and play together.";
+        if (!CanReact) return party.Invited.Count > 0 ? "Waiting for them to join." : "Pick someone to watch and play together.";
         return Host ? "What you play opens for everyone." : $"{Name(party.Host)} picks what plays.";
     }
 
@@ -1180,6 +1197,7 @@ public sealed partial class Together
             }
             if (_link.May.Host && Item() is { } mine) yield return new("Watch together", MenuIcons.Play, () => PlayThis(mine, _here.Player.At), Calls.Count == 0, Detail: mine.Title);
             if (invite) yield return new("Invite", MenuIcons.Plus, InviteMenu);
+            if (_link.May.Host) yield return new("Phones", PartyPhones.Icon, Panel.OpenPhones);
             yield break;
         }
         var on = party.Now;
@@ -1202,8 +1220,9 @@ public sealed partial class Together
         else if (MayAdd && Of(_chosen) is { } chosen && party.Queue.All(i => i.Key != chosen.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(chosen));
         if (CanLock && others.Count > 0) yield return new("Lock to host", LockIcon, () => Lock(!Locked)) { On = Locked };
         else if (CanFollow) yield return new("Follow host", FollowIcon, () => Follow(!Following)) { On = Following };
-        if (others.Count > 0) yield return new("Messages", MenuIcons.Mail, () => { Panel.Close(); Write(null); }, Count: _unread.GetValueOrDefault(""));
+        if (CanReact) yield return new("Messages", MenuIcons.Mail, () => { Panel.Close(); Write(null); }, Count: _unread.GetValueOrDefault(""));
         if (invite) yield return new("Invite", MenuIcons.Plus, InviteMenu);
+        yield return new("Phones", PartyPhones.Icon, Panel.OpenPhones);
         yield return new("More", MenuIcons.Settings, () => Over(Menu, "Party"));
         yield return new(Host && others.Count == 0 ? "End party" : "Leave", MenuIcons.Leave, () => { if (Host && others.Count > 0) Over(Ways, "Leave party"); else Go(PartyDo.Leave); });
     }
@@ -1292,6 +1311,11 @@ public sealed partial class Together
     {
         if (!There) yield break;
         var party = Party;
+        if (IsGuest(id))
+        {
+            yield return new(Host ? "Disconnect phone" : "Only the host can disconnect this phone", () => { if (Host) HangUp(id); }) { Icon = PartyPhones.Icon, Help = Host ? $"Removes {Name(id)} from the party. With the guest code, they can join again." : "" };
+            yield break;
+        }
         var inside = party?.Members.Contains(id) == true;
         if (Calls.Find(c => c.From == id) is { } call)
         {
@@ -1305,6 +1329,11 @@ public sealed partial class Together
         yield return new("Make host", () => Ask(new(PartyDo.Host, id))) { Icon = MenuIcons.Screen, Help = $"{Name(id)} will control what plays." };
         yield return new("Remove from party", () => Ask(new(PartyDo.Remove, id))) { Icon = MenuIcons.Minus };
     }
+
+    internal void OpenPhones() { OpenPanel(); Panel.OpenPhones(); }
+    internal void HangUp(string phone) => Ask(new(PartyDo.HangUp, phone));
+    /// <summary>All guests' phones are out, and there is another code for new ones.</summary>
+    internal async void NewGuestCode() { if (await Try(new(PartyDo.NoGuests)) && Panel.IsOpen) Panel.Phones.Show(true); }
 
     internal async void Invite(string id)
     {
@@ -1355,11 +1384,11 @@ public sealed partial class Together
     }
 
     internal void Reposition() { _note.Reposition(); Talk.Reposition(); Faces.Reposition(); _across.Reposition(); Quick.Reposition(); Touch.Hide(); if (Aim.IsOn) { Aim.Place(); Show(Shots, 0, true); } else Shots.Close(); Corner.Reposition(); Tab.Reposition(); Card.Reposition(); Panel.Reposition(); Bar.Reposition(); }
-    internal void Close() { _tick.Stop(); Aim.Stop(); Shots.Close(); _note.Close(); Talk.Close(); Gone(); Quick.Close(); Touch.Close(); Corner.Close(); _gameTick.Stop(); Tab.On = false; Card.Close(); Panel.Close(); _see.Stop(); Bar.Close(); }
+    internal void Close() { _tick.Stop(); Aim.Stop(); Shots.Close(); Toys.Stop(); _note.Close(); Talk.Close(); Gone(); Quick.Close(); Touch.Close(); Corner.Close(); _gameTick.Stop(); Tab.On = false; Card.Close(); Panel.Close(); _see.Stop(); Bar.Close(); }
 
 #if DEBUG
     internal void StartNext() { if (Party is { Queue: [var first, ..] }) Start(first); }
     internal string Describe() => $"together there={There} party={(Party is { } p ? $"{p.Members.Count} host={Name(p.Host)} queue={p.Queue.Count} now={p.Now?.Item.Title} paused={p.Now?.Paused}" : "none")} calls={Calls.Count} with={With} aside={_watch.Aside} "
-        + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} {Aim.Describe()} {Shots.Describe()} talk={Talk.IsOpen} note={_note.Said} {Quick.Describe()} touch={Touch.IsOpen} over={Touch.Over} {Faces.Describe()} {_across.Describe()} {Page?.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} {Panel.Describe()} {Card.Describe()} {Tab.Describe()} {FollowState}";
+        + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} {Aim.Describe()} {Shots.Describe()} {Toys.Describe()} talk={Talk.IsOpen} note={_note.Said} {Quick.Describe()} touch={Touch.IsOpen} over={Touch.Over} {Faces.Describe()} {_across.Describe()} {Page?.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} {Panel.Describe()} {Card.Describe()} {Tab.Describe()} {FollowState}";
 #endif
 }

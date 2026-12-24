@@ -4,12 +4,10 @@ using System.Windows.Media.Imaging;
 
 namespace VibeCast;
 
-/// <summary>The pictures of shots: holes, splinters, smoke, and what falls down after one in the air. Drawn once for the size of the screen. For the interface thread.</summary>
+/// <summary>The pictures of shots: holes, splinters and smoke. Drawn once for the size of the screen. For the interface thread.</summary>
 internal static class ShotArt
 {
     public const int Holes = 3, Shards = 3;
-    /// <summary>What somebody hits who shoots into the air.</summary>
-    public static readonly string[] Falls = ["\U0001F986", "\U0001F414", "\U0001F41F", "\U0001F355", "\U0001F9E6", "\U0001F45F", "\U0001F34C", "\U0001F951", "\U0001F6FC", "\U0001FA91", "\U0001F6F8", "\U0001F9C0"];
 
     /// <param name="Wide">How large it is on a page that is 1080 high.</param>
     internal sealed record Picture(byte[] Bytes, int PixelsWide, int PixelsHigh, double Wide, double High)
@@ -21,7 +19,7 @@ internal static class ShotArt
 
     /// <summary>All that can be needed for a shot of somebody with this colour.</summary>
     public static IEnumerable<string> Names(int colour) =>
-        [.. Enumerable.Range(0, Holes).Select(i => $"hole{i}"), .. Enumerable.Range(0, Shards).Select(i => $"shard{i}"), "flash", "puff", "shell", $"streak/{colour}", $"cross/{colour}", .. Falls];
+        [.. Enumerable.Range(0, Holes).Select(i => $"hole{i}"), .. Enumerable.Range(0, Shards).Select(i => $"shard{i}"), "flash", "puff", "shell", $"streak/{colour}", $"cross/{colour}"];
 
     public static Picture Make(string name, double scale)
     {
@@ -97,10 +95,7 @@ internal static class ShotArt
                 }
                 return (100, 100);
             }
-            default:
-                if (Emoji.Picture(name) is { } d) { dc.PushTransform(new ScaleTransform(66, 66)); dc.DrawDrawing(d); dc.Pop(); }
-                else dc.DrawEllipse(Ink(0xFF, 0xFF, 0xD0, 0x3A), null, new(33, 33), 30, 30);
-                return (66, 66);
+            default: throw new ArgumentException(name);
         }
     }
 

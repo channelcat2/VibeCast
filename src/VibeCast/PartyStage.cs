@@ -14,7 +14,7 @@ namespace VibeCast;
 internal sealed unsafe class PartyStage : IDisposable
 {
     /// <summary>On a page of 1920 by 1080: the whole of it, from the lower left corner.</summary>
-    public const double Wide = 700, High = 130;
+    public const double Wide = 700, High = 210;
     // One low row in the corner: lower than the black below a wide film, and beside the subtitles.
     private const double Each = 100, Tall = 118, Step = 82, Aside = 14, Below = 12;
     /// <summary>So high are the buttons of a film.</summary>

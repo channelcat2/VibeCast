@@ -5,6 +5,18 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Parties: the small picture and its border now grow and shrink as one when you go back to the party's video or leave it
 
+## 0.1.168
+- Parties: scan a code with your phone to react, write messages and add YouTube videos. Open Party, then Phones
+- Parties: from the phone, you can also sort the queue and change what plays, if the host allows it
+- Parties: guests without VibeCast can join with their phone. The host can disconnect them at any time
+- Airplanes: a new card on the home page. Fly along with flights around you, seen from six sides or the cockpit, or take a tour
+- Airplanes: aircraft wear the colors of more than 100 airlines, are smaller and finer, and come in many more types
+- Airplanes theme: the camera follows flights and goes on from one to the next
+- Parties: the toy gun has silly sounds, and your character screams while firing. Turn off under Party > More > Reaction sounds
+- Parties: nothing falls from the sky any more when you press Fire, and the gun has a new icon
+- Parties: the crosshair glides smoothly with the stick and held arrows, and Home puts the gun away
+- Parties: the gun is no longer cut off beside your character
+
 ## 0.1.167
 - Parties: Lock to host now holds during a video too. Back doesn't leave it, and whoever was somewhere else is brought to it
 - Fixed: in a party on Netflix, a series could show Return to party again and again, and nobody was kept in sync

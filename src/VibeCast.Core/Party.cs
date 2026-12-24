@@ -69,6 +69,8 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     public bool MayPut(string person, PartyItem item) => person == Host || MaySwitch(person) && item.App != PartyItem.Game;
     /// <summary>The server can move something to any place of the queue. An older one can't.</summary>
     public bool Sorts { get; init; }
+    /// <summary>The phones that are connected to it. Null from a server that knows none.</summary>
+    public List<PartyPhone>? Phones { get; init; }
 }
 
 /// <summary>Which player somebody in a party is.</summary>
@@ -103,7 +105,28 @@ public static class PartyDo
         /// <summary>The host gives somebody another place in the order of the players, or lets them only watch with At -1.</summary>
         Seat = "seat",
         /// <summary>The host tells of a controller at somebody's PC, other than their first: with On it is there and gets a place, else it is off.</summary>
-        Pad = "pad";
+        Pad = "pad",
+        /// <summary>A phone goes, by its id: one's own, or any that the host chooses.</summary>
+        HangUp = "hangup",
+        /// <summary>The host takes back the code for guests' phones. Those who came with it go too.</summary>
+        NoGuests = "noguests";
+}
+
+/// <summary>A phone in a party, which has the page of the server open. It belongs to a member and does what they may do, or it is a guest with a name of their own.</summary>
+/// <param name="Id">For a guest also what they are called wherever somebody of the party is meant.</param>
+/// <param name="Of">The member whose phone it is, or null for a guest.</param>
+public sealed record PartyPhone(string Id, string? Of, string Name, string Avatar, int Colour, bool Online);
+
+/// <summary>Asks for the code that a phone scans.</summary>
+/// <param name="Guest">For anybody, who then chooses a name. Otherwise it is for the phone of whoever asks, and only the first one gets in.</param>
+public sealed record PhoneAsk(bool Guest);
+/// <param name="Address">Where phones reach the server without a warning of their browser, such as https://name.example:30053. Null when it has no certificate for that.</param>
+public sealed record PhonePass(string Code, string? Address)
+{
+    public const string Path = "/phone";
+    /// <summary>What the picture of the code holds. The code comes after the #, which browsers send to nobody.</summary>
+    /// <param name="server">Where this VibeCast reaches the server, for one that has no address of its own.</param>
+    public string Link(string server) => $"{Address ?? "https://" + server}{Path}#{Code}";
 }
 
 /// <summary>Something somebody wrote. To is a person, or null for the party of who wrote it.</summary>

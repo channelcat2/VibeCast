@@ -43,20 +43,21 @@ public sealed class ReactionTests
     }
 
     [Fact]
-    public void The_crosshair_goes_a_little_with_a_press_and_faster_the_longer_it_is_held()
+    public void The_crosshair_glides_from_the_first_moment_and_faster_the_longer_it_is_held()
     {
         var p = new AimPoint(1920, 1080);
         Assert.Equal((960, 540), (p.X, p.Y));
         p.Press(1, 0, 1000);
         var tap = Go(p, 40, from: 1000) - 960;
-        Assert.InRange(tap, 15, 80);
+        Assert.InRange(tap, 40, 130);
         Assert.Equal(p.X, Go(p, 40, from: 5000), 0); // And stands still again.
 
         var held = new AimPoint(1920, 1080);
-        var first = Go(held, 20, new(1, 0)) - 960;
+        var first = Go(held, 12, new(1, 0)) - 960;
+        Assert.InRange(first, 80, 250);
         var x = held.X;
-        Go(held, 20, new(1, 0));
-        Assert.True(held.X - x > first * 1.5);
+        Go(held, 12, new(1, 0));
+        Assert.True(held.X - x > first * 1.2);
         Go(held, 200, new(1, 1));
         Assert.Equal((1920, 1080), (held.X, held.Y)); // The edge ends it.
         held.Put(-50, 20);
@@ -64,10 +65,43 @@ public sealed class ReactionTests
     }
 
     [Fact]
+    public void A_remote_that_only_repeats_its_presses_glides_without_a_stop()
+    {
+        var p = new AimPoint(12000, 1080);
+        var (before, slowest) = (p.X, double.MaxValue);
+        for (var i = 0; i < 120; i++)
+        {
+            var now = 1000 + i * 1000 / 60;
+            // Pressed, then after 400 ms again and again.
+            if (i == 0 || i >= 24 && i % 6 == 0) p.Press(1, 0, now);
+            p.Step(1 / 60.0, now, default, default);
+            if (i > 6) slowest = Math.Min(slowest, p.X - before);
+            before = p.X;
+        }
+        Assert.True(slowest > 0.5, $"{slowest} in one step");
+        Assert.True(p.X > 7500, $"{p.X}");
+        var there = Go(p, 60, from: 3200);
+        Assert.Equal(there, Go(p, 30, from: 4300), 0); // It ends soon after the last one.
+    }
+
+    [Fact]
+    public void The_toy_gun_and_the_screams_can_be_heard()
+    {
+        foreach (var (name, make) in ToySounds.Shots.Concat(ToySounds.Hits).Concat(ToySounds.Screams))
+        {
+            var s = make();
+            Assert.True(s.All(v => float.IsFinite(v) && Math.Abs(v) <= 1), name);
+            Assert.InRange(s.Length / (double)ToySounds.Rate, 0.3, 1.6);
+            Assert.True(s.Max(Math.Abs) > 0.8 && Math.Sqrt(s.Average(v => v * v)) > 0.05, name);
+            Assert.True(Math.Abs(s[0]) < 0.05 && Math.Abs(s[^1]) < 0.05, name + " clicks");
+        }
+    }
+
+    [Fact]
     public void A_stick_moves_it_finely_near_its_middle_and_not_when_it_only_rests()
     {
         double Far(float tilt) => Go(new(1920, 1080), 30, stick: new(tilt, 0)) - 960;
-        Assert.Equal(0, Far(0.12f));
-        Assert.InRange(Far(0.5f), 20, Far(1) / 3);
+        Assert.Equal(0, Far(0.11f));
+        Assert.InRange(Far(0.5f), 40, Far(1) / 2);
     }
 }
