@@ -160,6 +160,8 @@ public sealed class Showcase : Canvas
         i.LeafCount is > 0 ? $"{i.LeafCount} episodes" : i.Duration > 0 ? Ui.Duration(i.Duration) : "", i.ContentRating ?? "", string.Join(", ", i.Genres.Take(3)),
     }.Concat(i.Ratings).Where(t => t.Length > 0));
 
+    private const int LookMs = 300; // Not for every title that is passed along a row.
+
     /// <summary>Follows the focus. <paramref name="preview"/> says where a preview may play, in units of the window. Null shows none.</summary>
     /// <param name="bar">The bar of the title in that place, which stays in sight over the preview.</param>
     public async void Show(PlexItem? item, Func<Rect?>? preview, Func<Rect?>? bar = null)
@@ -200,6 +202,8 @@ public sealed class Showcase : Canvas
             Ui.Animate(_badges, OpacityProperty, 1, 260, 0);
         }
         if (preview is not null) _shell.Preview.Start(full, item.ViewOffset, preview, bar);
+        await Task.Delay(LookMs);
+        if (turn == _turn && IsVisible) _shell.LookAhead(full);
     }
 
     /// <summary>An episode under the lettering of its series says its own name in the line below.</summary>
