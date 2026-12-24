@@ -9,6 +9,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Without a receiver, the volume buttons now change only VibeCast, so Discord and other apps stay as loud as they are
 - Volume is also in the menu, for remotes without volume buttons
 - With a receiver, the buttons switch to VibeCast's own volume while the sound goes to headphones
+- Parties: everyone's name is under their character. To turn it off: Party > Party settings > Name tags
 
 ## 0.1.200
 - Airplanes: Sikorsky S-92, Airbus H155 and Bo 105 have their real lines, windows, engines and tails

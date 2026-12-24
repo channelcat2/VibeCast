@@ -25,6 +25,8 @@ internal sealed unsafe class PartyStage : IDisposable
     private const double Margin = 5, Dark = 0.38, Thin = 0.72;
     /// <summary>A little of them is left behind the buttons, as behind dark glass.</summary>
     private const double Clear = 0.88;
+    /// <summary>So much higher they sit with their names under them. A name lies over what the edge of the screen would hide without it.</summary>
+    private const double Lift = 26;
     private const float Turn = -0.36f;
     private const string Wave = "\U0001F44B";
     private const double ByeFor = 1.5;
@@ -38,7 +40,10 @@ internal sealed unsafe class PartyStage : IDisposable
     public IReadOnlyList<InFront> Front { get => _before; set { if (_before.SequenceEqual(value)) return; _before = [.. value]; _moved = Environment.TickCount64; } }
     private volatile InFront[] _before = [];
     private long _moved;
-    private double _behind, _faint; // From 0 to 1.
+    /// <summary>Everybody's name is under them.</summary>
+    public bool Names { get; set; }
+    private double Raised => Names ? Lift : 0;
+    private double _behind, _faint, _named; // From 0 to 1.
 
     private sealed class Actor
     {
@@ -47,6 +52,9 @@ internal sealed unsafe class PartyStage : IDisposable
         public int Column;
         public double X, Up, Speed; // Up is 1 when it sits in its place, and 0 below the edge.
         public bool Leaves, Placed;
+        /// <summary>Its name as a picture, and what that was drawn from.</summary>
+        public AvatarTag? Tag;
+        public (string Name, int Colour, double Scale) TagOf;
         /// <summary>The end of its gun in the window, in pixels, once that is up.</summary>
         public Vector2? Muzzle;
         /// <summary>Which way it pointed when the shot left, as an angle of the screen.</summary>
@@ -92,7 +100,7 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>The middle of somebody's head, from the lower left corner of a page of 1920 by 1080: to the right, and up.</summary>
     public Point? HeadOf(string id)
     {
-        lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves && !a.Bye) is { } a ? new(Left(a.Column) + Each / 2, Tall * 0.62 - Below) : null;
+        lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves && !a.Bye) is { } a ? new(Left(a.Column) + Each / 2, Tall * 0.62 - Below + Raised) : null;
     }
 
     /// <summary>Where a shot leaves somebody's gun on a page of 1920 by 1080, and which way, once the gun points there. From any thread.</summary>
@@ -114,11 +122,11 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>Where they sit now, for the mouse, on a page of 1920 by 1080.</summary>
     public List<(string Id, Rect At)> Places()
     {
-        lock (_lock) return !IsOpen ? [] : [.. _actors.Where(a => !a.Leaves && a.Up > 0.6).Select(a => (a.Who.Id, new Rect(a.X + 10, 1080 - Tall + Below + 4, Each - 20, Tall - Below - 4)))];
+        lock (_lock) return !IsOpen ? [] : [.. _actors.Where(a => !a.Leaves && a.Up > 0.6).Select(a => (a.Who.Id, new Rect(a.X + 10, 1080 - Tall + Below + 4 - Raised, Each - 20, Tall - Below - 4 + Raised)))];
     }
 
     /// <summary>Where what they say begins. It stays over the buttons.</summary>
-    public double Top => (Behind ? Room : 0) + Tall - Below;
+    public double Top => (Behind ? Room : 0) + Tall - Below + Raised;
 
     /// <summary>These are in the party now. Whoever is new comes up from below, and whoever left waves if they are awake, and goes down again.</summary>
     public void Seat(IReadOnlyList<Person> people, Func<string, AvatarAct> act)
@@ -149,7 +157,15 @@ internal sealed unsafe class PartyStage : IDisposable
             var row = people.Select(p => _actors.Find(a => a.Who.Id == p.Id)!).ToList();
             foreach (var a in _actors.Where(a => a.Bye && !a.Leaves).OrderBy(a => a.Column)) row.Insert(Math.Min(a.Column, row.Count), a);
             Row(row);
+            Write();
         }
+    }
+
+    /// <summary>Draws the names that are not drawn yet at this size.</summary>
+    private void Write()
+    {
+        foreach (var a in _actors)
+            if ((a.Who.Name, a.Who.Colour, _scale) is var of && (a.Tag is null || a.TagOf != of)) (a.Tag, a.TagOf) = (PartyTag.Draw(a.Who.Name, a.Who.Colour, _scale), of);
     }
 
     private static void Row(List<Actor> row)
@@ -203,6 +219,7 @@ internal sealed unsafe class PartyStage : IDisposable
             (_width, _height, _scale, _hz) = (w, h, scale, hz);
             // Clicks go through it, it never takes the keyboard, and it has no picture of its own for Windows to keep.
             _window = CreateWindowExW(0x08000000 | 0x80 | 0x20 | 0x80000 | 0x200000, "Static", null, 0x80000000, x, y, w, h, owner, 0, 0, 0);
+            lock (_lock) Write();
             if (_window == 0) { VlcEngine.Log($"characters: no window, {Marshal.GetLastWin32Error()}"); Broken = true; return; }
             SetLayeredWindowAttributes(_window, 0, 255, 2);
             (_stop, _empty) = (false, false);
@@ -272,7 +289,7 @@ internal sealed unsafe class PartyStage : IDisposable
             Check(((delegate* unmanaged<nint, int>)At(device, 3))(device));
 
             var before = Stopwatch.GetTimestamp();
-            var (shots, front) = (new List<AvatarShot>(), new List<Actor>());
+            var (shots, front, tags) = (new List<AvatarShot>(), new List<Actor>(), new List<(AvatarTag, int, int, float)>());
             while (!_stop)
             {
                 var now = Stopwatch.GetTimestamp();
@@ -292,9 +309,17 @@ internal sealed unsafe class PartyStage : IDisposable
                     foreach (var a in front)
                     {
                         var by = 1 + (Larger - 1) * a.Near;
-                        shots.Add(new(a.Is, (int)Math.Round(Math.Max(Math.Min(a.X, 6), a.X - Each * (by - 1) / 2) * _scale), (int)Math.Round((High + (Below - Tall + (1 - a.Up) * Tall) * by) * _scale), (int)(Each * by * _scale), (int)(Tall * by * _scale), AvatarFrame.Whole, Turn * (float)(1 - a.Faces), 0.45f) { Behind = a.Near < 0.01 ? 3 : Math.Min(shots.Count, 2) });
+                        shots.Add(new(a.Is, (int)Math.Round(Math.Max(Math.Min(a.X, 6), a.X - Each * (by - 1) / 2) * _scale), (int)Math.Round((High + (Below - Tall + (1 - a.Up) * Tall) * by - Lift * _named * a.Up) * _scale), (int)(Each * by * _scale), (int)(Tall * by * _scale), AvatarFrame.Whole, Turn * (float)(1 - a.Faces), 0.45f) { Behind = a.Near < 0.01 ? 3 : Math.Min(shots.Count, 2) });
                     }
                     for (var i = 0; i < front.Count; i++) if (front[i].Target is not null && AvatarPainter.Made(front[i].Is)) Follow(front[i], shots[i]);
+                    tags.Clear();
+                    if (_named > 0.004)
+                        foreach (var a in _actors)
+                            if (a.Tag is { } tag && a.Up > 0.05 && AvatarPainter.Made(a.Is))
+                            {
+                                var there = Math.Clamp(a.Up / 0.8, 0, 1) * _named; // Whoever sleeps sits lower, but not their name.
+                                tags.Add((tag, (int)Math.Round(Math.Max(2, a.X + Each / 2 - tag.W / _scale / 2) * _scale), _height - tag.H - (int)Math.Round((PartyTag.Under - (1 - there) * Lift) * _scale), (float)there));
+                            }
                     if (!painter.Draw(shots, _width, _height, now / (double)Stopwatch.Frequency))
                         foreach (var a in _actors) if (!AvatarPainter.Made(a.Is)) a.Up = a.Speed = 0; // It comes up when it is made.
                     for (var i = 0; i < front.Count; i++) 
@@ -308,6 +333,7 @@ internal sealed unsafe class PartyStage : IDisposable
                         if (front[i].Is.Happened() is { Count: > 0 } what) (did ??= []).Add((front[i].Who.Id, what, OnPage(AvatarPainter.Seen(shots[i], front[i].Is.ThingEnd)), OnPage(AvatarPainter.Seen(shots[i], front[i].Is.MouthEnd))));
                 }
                 if (did is not null) foreach (var (who, what, thing, mouth) in did) foreach (var one in what) Happens?.Invoke(who, one, thing, mouth);
+                painter.Lay(tags);
                 if (_behind > 0.004 || _faint > 0.004)
                     painter.Cut([.. _before.Select(b => ((float)((b.X - Margin) * _scale), (float)((b.Y - 1080 + High - Margin) * _scale), (float)((b.Wide + 2 * Margin) * _scale), (float)((b.High + 2 * Margin) * _scale), (float)((b.Round + Margin) * _scale)))],
                         (float)(_behind * Clear), (float)(1 - Dark * _behind), (float)(1 - Thin * _faint));
@@ -344,8 +370,8 @@ internal sealed unsafe class PartyStage : IDisposable
     private bool Move(double gone)
     {
         static double To(double now, bool on, double gone) => Math.Abs((on ? 1 : 0) - now) < 0.004 ? on ? 1 : 0 : (on ? 1 : 0) + (now - (on ? 1 : 0)) * Math.Exp(-14 * gone);
-        (_behind, _faint) = (To(_behind, Behind, gone), To(_faint, Faint, gone));
-        var lively = _behind is > 0 and < 1 || _faint is > 0 and < 1 || Environment.TickCount64 - _moved < 300;
+        (_behind, _faint, _named) = (To(_behind, Behind, gone), To(_faint, Faint, gone), To(_named, Names, gone));
+        var lively = _named is > 0 and < 1 || _behind is > 0 and < 1 || _faint is > 0 and < 1 || Environment.TickCount64 - _moved < 300;
         for (var i = _actors.Count - 1; i >= 0; i--)
         {
             var a = _actors[i];

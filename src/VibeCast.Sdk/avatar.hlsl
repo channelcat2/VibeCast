@@ -37,6 +37,11 @@ float4 Before(float4 at : SV_Position) : SV_Target
     return float4((1 - left * how.z).xxx, 1 - left);
 }
 
+// A small picture that lies over them, such as a name.
+Texture2D<float4> tag : register(t0);
+cbuffer Tag : register(b3) { float4 spot; } // Where it begins in pixels, and how solid it is.
+float4 Name(float4 at : SV_Position) : SV_Target { return tag.Load(int3(at.xy - spot.xy, 0)) * spot.z; }
+
 struct Corner { float3 at : POSITION; float3 normal : NORMAL; uint4 bones : BONES; float4 paint : PAINT; };
 struct Spot { float4 at : SV_Position; float3 world : WORLD; float3 normal : NORMAL; float4 paint : PAINT; float3 own : OWN; float3 facing : FACING; float open : OPEN; };
 

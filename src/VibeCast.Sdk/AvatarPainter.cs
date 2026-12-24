@@ -21,6 +21,9 @@ public readonly record struct AvatarShot(Avatar Who, int X, int Y, int W, int H,
     public int? Around { get; init; }
 }
 
+/// <summary>A small picture to lie over the characters, 4 bytes for each pixel, with colours already multiplied by how solid they are.</summary>
+internal sealed record AvatarTag(byte[] Pixels, int W, int H);
+
 /// <summary>
 /// Draws characters into a picture of its own with somebody's Direct3D 11 device, clear where nobody is, and with colours already multiplied by
 /// how solid they are. For the thread that owns the context. What is set on the context is cleared. Since version 16.
@@ -29,7 +32,7 @@ public sealed unsafe class AvatarPainter : IDisposable
 {
     private const int Samples = 4;
     private nint _device, _context, _vertex, _pixel, _layout, _scene, _piece, _raster, _colour, _colourTarget, _depth, _depthTarget, _flat, _view, _stage;
-    private nint _across, _before, _front, _less, _flatTarget;
+    private nint _across, _before, _front, _less, _flatTarget, _name, _over, _spot;
     private int _width, _height, _samples = Samples;
     private readonly Dictionary<AvatarMesh, (nint Points, nint Order, int Count)> _meshes = [];
 
@@ -236,10 +239,10 @@ public sealed unsafe class AvatarPainter : IDisposable
     {
         nint p;
         var c = _context;
-        if (_across == 0)
+        if (_before == 0)
         {
             var (across, before) = CutCodes.Value;
-            fixed (byte* code = across) { Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 12))(_device, code, (nuint)across.Length, 0, &p)); _across = p; }
+            if (_across == 0) fixed (byte* code = across) { Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 12))(_device, code, (nuint)across.Length, 0, &p)); _across = p; }
             fixed (byte* code = before) { Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 15))(_device, code, (nuint)before.Length, 0, &p)); _before = p; }
             _front = Buffer(null, sizeof(Front), 4);
             var less = new BlendDesc(); // What is there, less what the shader says, for the colour and for how solid it is.
@@ -269,6 +272,66 @@ public sealed unsafe class AvatarPainter : IDisposable
         ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
         target = 0;
         ((delegate* unmanaged<nint, uint, nint*, nint, void>)At(c, 33))(c, 1, &target, 0); // It is copied from next.
+    }
+
+    private readonly Dictionary<AvatarTag, nint> _tags = [];
+
+    /// <summary>Lays small pictures over the last picture. Those that are not there any more are forgotten.</summary>
+    internal void Lay(IReadOnlyList<(AvatarTag Tag, int X, int Y, float Solid)> tags)
+    {
+        nint p;
+        var c = _context;
+        foreach (var old in _tags.Keys.Where(t => tags.All(n => n.Tag != t)).ToList()) { Marshal.Release(_tags[old]); _tags.Remove(old); }
+        if (tags.Count == 0) return;
+        if (_name == 0)
+        {
+            var (across, name) = NameCodes.Value;
+            if (_across == 0) fixed (byte* code = across) { Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 12))(_device, code, (nuint)across.Length, 0, &p)); _across = p; }
+            var over = new BlendDesc();
+            (over.On, over.From, over.To, over.How, over.FromSolid, over.ToSolid, over.HowSolid, over.Mask) = (1, 2, 6, 1, 2, 6, 1, 15);
+            if (_over == 0) { Check(((delegate* unmanaged<nint, BlendDesc*, nint*, int>)At(_device, 20))(_device, &over, &p)); _over = p; }
+            if (_spot == 0) _spot = Buffer(null, sizeof(Vector4), 4);
+            fixed (byte* code = name) { Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 15))(_device, code, (nuint)name.Length, 0, &p)); _name = p; }
+        }
+        if (_flatTarget == 0) { Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 9))(_device, _flat, 0, &p)); _flatTarget = p; }
+        var (target, spot) = (_flatTarget, _spot);
+        ((delegate* unmanaged<nint, uint, nint*, nint, void>)At(c, 33))(c, 1, &target, 0);
+        ((delegate* unmanaged<nint, nint, void>)At(c, 17))(c, 0);
+        ((delegate* unmanaged<nint, uint, void>)At(c, 24))(c, 4);
+        ((delegate* unmanaged<nint, nint, void>)At(c, 43))(c, 0);
+        ((delegate* unmanaged<nint, nint, float*, uint, void>)At(c, 35))(c, _over, null, uint.MaxValue);
+        ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _across, 0, 0);
+        ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _name, 0, 0);
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 16))(c, 3, 1, &spot);
+        var port = stackalloc float[6];
+        foreach (var (tag, x, y, solid) in tags)
+        {
+            if (!_tags.TryGetValue(tag, out var view)) _tags[tag] = view = Take(tag);
+            var at = new Vector4(x, y, solid, 0);
+            ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(c, 48))(c, _spot, 0, 0, &at, 0, 0);
+            (port[0], port[1], port[2], port[3], port[4], port[5]) = (x, y, tag.W, tag.H, 0, 1);
+            ((delegate* unmanaged<nint, uint, float*, void>)At(c, 44))(c, 1, port);
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 0, 1, &view);
+            ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
+        }
+        target = 0;
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 0, 1, &target);
+        ((delegate* unmanaged<nint, uint, nint*, nint, void>)At(c, 33))(c, 1, &target, 0); // It is copied from next.
+    }
+
+    private nint Take(AvatarTag t)
+    {
+        nint picture, view;
+        var d = new TextureDesc { Width = (uint)t.W, Height = (uint)t.H, Mips = 1, Array = 1, Format = Bgra, Samples = 1, Usage = 1, Bind = 8 };
+        fixed (byte* bytes = t.Pixels)
+        {
+            var f = new Filling { Data = (nint)bytes, Line = (uint)t.W * 4 };
+            Check(((delegate* unmanaged<nint, TextureDesc*, Filling*, nint*, int>)At(_device, 5))(_device, &d, &f, &picture));
+        }
+        var hr = ((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 7))(_device, picture, 0, &view);
+        Marshal.Release(picture);
+        Check(hr);
+        return view;
     }
 
     private void Open()
@@ -315,9 +378,11 @@ public sealed unsafe class AvatarPainter : IDisposable
     {
         foreach (var (points, order, _) in _meshes.Values) { Marshal.Release(points); Marshal.Release(order); }
         _meshes.Clear();
+        foreach (var view in _tags.Values) Marshal.Release(view);
+        _tags.Clear();
         Free(ref _colourTarget, ref _colour, ref _depthTarget, ref _depth, ref _view, ref _flat, ref _stage);
-        foreach (var p in new[] { _across, _before, _front, _less, _flatTarget }) if (p != 0) Marshal.Release(p);
-        _across = _before = _front = _less = _flatTarget = 0;
+        foreach (var p in new[] { _across, _before, _front, _less, _flatTarget, _name, _over, _spot }) if (p != 0) Marshal.Release(p);
+        _across = _before = _front = _less = _flatTarget = _name = _over = _spot = 0;
         foreach (var p in new[] { _raster, _piece, _scene, _layout, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
         _raster = _piece = _scene = _layout = _pixel = _vertex = _context = _device = 0;
     }
@@ -336,7 +401,7 @@ public sealed unsafe class AvatarPainter : IDisposable
 
     // ---- Direct3D ----
 
-    private static readonly Lazy<(byte[] Vertex, byte[] Pixel)> Codes = new(() => Both("Place", "Show")), CutCodes = new(() => Both("Across", "Before"));
+    private static readonly Lazy<(byte[] Vertex, byte[] Pixel)> Codes = new(() => Both("Place", "Show")), CutCodes = new(() => Both("Across", "Before")), NameCodes = new(() => Both("Across", "Name"));
     private static (byte[], byte[]) Both(string vertex, string pixel)
     {
         using var s = typeof(AvatarPainter).Assembly.GetManifestResourceStream("avatar.hlsl")!;
