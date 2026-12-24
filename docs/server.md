@@ -9,7 +9,7 @@ A VibeCast server is a small program for a NAS or another PC that is always on. 
 
 1. Open **Settings > VibeCast > Server** and choose **Connect to a server**. VibeCast looks for it on your home network by itself.
 2. Enter the code, if it asks for one. The very first VibeCast at home needs none, and whoever uses it owns the server.
-3. Say who you are: choose yourself, or **New profile** with a name, a character and a colour. There are 24 characters, from a fox and an axolotl to a robot and a bucket of popcorn, and the large one shows how it waves, watches, plays and laughs.
+3. Say who you are: choose yourself, or **New profile** with a name, a character and a colour. There are 24 characters, from a fox and an axolotl to a robot and a bucket of popcorn, and the large one shows how it waves, watches, plays and laughs. **Hats**, **Outfits** and **Face** beside **Character** [dress it up](#hats-and-outfits).
 
 ![Choosing one of the characters](pictures/characters.webp)
 
@@ -114,6 +114,14 @@ Notifications of the party can be used too. Click one, or press the button of th
 
 How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 
+### The party in the menu
+
+During a party, the menu of a film, an app or the home page shows it right above its first line. Press Up to get there.
+
+- **Party** shows who is in it and opens the party panel. **React** and **Messages** are beside it, and so is **Leave** on the home page and in Plex.
+- **Return to party**, **Watch with the party** or **Join game** is there while the party has something on that you don't see.
+- **Queue** opens the party panel at the queue. Beside it are the titles in it, with their pictures. Left and Right go through them, and OK offers **Play now**, **Play next**, **Move up**, **Move down** and **Remove from queue**, as far as the host lets you.
+
 ### Host and queue
 
 - **The host** is whoever started the party, and wears the crown. What they choose opens for everybody at the same time, in any app, and stays at the same place. Of several quick choices, the last one counts. When they pause, move or skip, so do all. They sort the queue, and can take somebody out or make somebody else the host.
@@ -121,9 +129,9 @@ How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 - **Who paused**: a notification shows everybody who paused, resumed or skipped. While only the host may do that, the buttons of the others leave the video alone, and a note says why.
 - **Starting one**: invite somebody, or play a film or video and choose **Party** and **Watch together** in the menu. In Plex, a title also offers **Watch together** before it plays.
 - **Play now or Add to queue**: choose something to play while you are in a party, and a small menu asks. For the host, **Play now** opens it for everybody. For the others, **Add to queue** comes first, and **Play only for me** leaves the party's film for something of their own. It asks in Plex, YouTube, Netflix, Crunchyroll, Twitch, Prime Video and Apple TV, for videos on the home page and for retro games. In Disney+, Hulu and HBO Max it asks once the video has started, and pauses it meanwhile.
-- **The queue**: everybody can add to it, unless the host turned that off. When something ends, the next one starts for all, also when that is a game of the host. When the next video is in the same app, the app stays open and goes straight to it. After a game the host is asked first. The host changes the order with **Move up** and **Move down**: open Party and choose something in the queue. While something is in it, **Queue** in the menu of a film, an app or the home page leads straight there. So does the notification when something was added.
+- **The queue**: everybody can add to it, unless the host turned that off. When something ends, the next one starts for all, also when that is a game of the host. When the next video is in the same app, the app stays open and goes straight to it. When it is in another app, the last picture melts into the artwork of the next one and then into the video, without the home page in between. After a game the host is asked first. The host changes the order with **Move up** and **Move down**: open Party and choose something in the queue. The menu of a film, an app or the home page shows the queue too, see below. So does the notification when something was added.
 - **Looking around**: go to the home page, another app or another video, and what the party watches shrinks into the corner without stopping and goes on there. It is silent while you play something yourself. Opening the app it runs in brings it back to the whole screen, and Back from there leads to the pages of that app.
-- **Return to party**: click the small picture, press F3 or the View button of a controller twice, or press Back on the home page. **Return to party** is also the first line of the menu. **Picture-in-picture** under **Party** takes the picture away.
+- **Return to party**: hold Home on the remote, or press it on the home page. On a controller that is the button with the logo, and on a keyboard Ctrl+0. When nothing is on, the party panel opens. You can also click the small picture, press F3 or the View button of a controller twice, or press Back on the home page. **Return to party** is also at the top of the menu, with what the party watches. **Picture-in-picture** under **Party** takes the picture away.
 - **Follow host**: choose it in the party panel to see what the host selects while they browse, before anything plays. Retro games, from version 1.63, goes to the same game in your own list or game room, and for other apps you see the title and its picture. Press Back, or go anywhere yourself, to stop. It continues after a film or game ends.
 - **Lock to host**: with this switch in the party panel, everybody stays with the host. What the host plays stays on the whole screen for the others: Back doesn't leave it, and whoever was somewhere else is brought to it. If the host browses while it plays, the others keep watching. While nothing plays, they see what the host selects. They can still open the party panel, send messages and leave the party. Nobody is pulled out of a game of their own, and a title that can't be opened somewhere doesn't hold anybody. It turns off when somebody else becomes the host.
 - **Leaving**: **Leave party** is on its page and in the menu. The host can also choose **End for everyone**.
@@ -141,27 +149,63 @@ On the phone, you can send reactions and messages, search YouTube or paste a lin
 
 A phone gets into that one party and to nothing else on the server. Everybody can disconnect their own phone under **Phones**. The host can also disconnect a guest there, or choose **Disconnect all and create a new code**. When the party ends, so does the connection of every phone.
 
-The browser of the phone shows a security warning the first time, because the server has made its certificate itself. Choose to continue to the site.
+The browser of the phone shows a security warning the first time, because the server has made its certificate itself. Choose to continue to the site. A [free web name](#a-web-name-for-phones) takes the warning away.
 
 This needs version 0.1.168 of the server and of the VibeCast that shows the code. In an older VibeCast, a guest is shown as **Someone**.
 
 ### Reactions
 
-The characters of everybody in the party sit small in the lower left corner and watch the film with you, with popcorn. They are low enough for the black bar below a wide film, and beside its subtitles. An emoji that somebody sends flies out of their character, who feels it too: it laughs, cries, claps or falls in love. What somebody writes to the party stands above them while they talk. They fidget while it loads for somebody, and go away while the buttons of the film are there, unless you use the mouse. Whoever joins jumps up and waves, and whoever leaves waves before they go. When somebody loses the connection for more than a few seconds, their character yawns and dozes off, and their place in the party is kept for two minutes. It wakes with a stretch and a wave when they are back. Films play as smoothly as without them. **Show people on screen**, under **Party** and **More**, lets them come only when something happens, or turns them off for you.
+The characters of everybody in the party sit small in the lower left corner and watch the film with you, with popcorn. They are low enough for the black bar below a wide film, and beside its subtitles. An emoji that somebody sends flies out of their character, who feels it too: it laughs, cries, claps or falls in love. Some emojis are acted out with the real thing, for which the character comes a little closer: see [below](#emojis-with-props). What somebody writes to the party stands above them while they talk. They fidget while it loads for somebody, and go away while the buttons of the film are there, unless you use the mouse. Whoever joins jumps up and waves, and whoever leaves waves before they go. When somebody loses the connection for more than a few seconds, their character yawns and dozes off, and their place in the party is kept for two minutes. It wakes with a stretch and a wave when they are back. Films play as smoothly as without them. **Show people on screen**, under **Party** and **More**, lets them come only when something happens, or turns them off for you.
 
 ![Four characters watch a film, and one of them laughs](pictures/party-film.webp)
 
 To react, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. With the mouse, click the emoji at the right edge. A small card opens at your own character, with the emoji you sent last already chosen:
 
-- **An emoji**: move to one and press OK. The card stays for a moment, so you can send more. There are four pages of them: press Right past the last one, turn the mouse wheel over the card, or click a dot. On a keyboard, 1 to 8 send the first eight.
-- **Fire**: your character pulls out a toy gun and fires wildly into the air, screaming. Press again to keep going. On a keyboard, press 9.
-- **Aim**: a crosshair appears over the film, app or game. Move it with the arrow buttons, the left stick or the mouse, and fire with OK, A, the right trigger or a click. Each shot makes a hole in the picture for a second, at the same place for everybody in the party. Press Back to stop, or click the right mouse button. Going to the home page stops it too. The film goes on meanwhile, and Play/Pause and the volume work as always. On a keyboard, press 0. The shots and screams can be turned off under **More > Reaction sounds** in the party menu, only on your own device. They are also silent while a film sends Dolby or DTS to a receiver undecoded.
+- **An emoji**: move to one and press OK. The card stays for a moment, so you can send more. The ones you sent last come first, here and in the party panel. There are five pages of them: press Right past the last one, turn the mouse wheel over the card, or click a dot. On a keyboard, 1 to 8 send the first eight on the first page.
+- **Fire**: your character pulls out a toy gun and fires wildly into the air with its mouth wide open. Press again to keep going. On a keyboard, press 9.
+- **Aim**: a crosshair appears over the film, app or game. Move it with the arrow buttons, the left stick or the mouse, and fire with OK, A, the right trigger or a click. Each shot makes a hole in the picture for a second, at the same place for everybody in the party. Press Back to stop, or click the right mouse button. Going to the home page stops it too. The film goes on meanwhile, and Play/Pause and the volume work as always. On a keyboard, press 0. The shots and the sounds of the emojis with props can be turned off under **More > Reaction sounds** in the party menu, only on your own device. They are also silent while a film sends Dolby or DTS to a receiver undecoded.
 - **A ready message**, such as **Pause please** or **Be right back**: move down and press OK.
 - **A message of your own**: start typing on a keyboard, or choose **Write a message** for the keyboard on the screen. Or hold the microphone button of a remote and speak: with the reactions open, the message is sent when you let go. In the larger message window you can read it first.
 
+#### Emojis with props
+
+Your character does these for real, with sounds, and some of it flies over the picture for a few seconds:
+
+| Emoji | What happens |
+| --- | --- |
+| 🍺 Beer | Drinks a glass of beer until it is empty, and burps |
+| 🥫 Can | Opens a can of beer, drinks it, crushes it and throws it away |
+| 🫗 Pour one out | Pours out a bottle with a hand on the heart |
+| 🍾 Champagne | Shakes the bottle until the cork flies |
+| ☕ Coffee | Takes a sip and spits it over the screen |
+| 💸 Cash | Throws dollar bills off a stack, all over the screen |
+| 🍅 Tomato | Throws a tomato at the screen |
+| 🥧 Pie | Pushes a cream pie into its own face |
+| 🌹 Rose | Throws roses |
+| 🎤 Microphone | Drops the microphone |
+| 🎺 Trumpet | Plays four sad notes |
+| 🥁 Drum | Plays the drums after a bad joke |
+| 📣 Megaphone | Shouts through a megaphone |
+| 🎸 Guitar | Plays a solo |
+| 🎉 Party popper | Fires confetti |
+| 🍕 Pizza | Eats a slice in three bites |
+| 👑 Crown | Gets a crown and waves to the people |
+| 🧨 Firecracker | Holds it for too long |
+| 🧯 Fire extinguisher | Covers the screen in foam |
+
+The new ones among them need version 0.1.171 of the server and of VibeCast.
+
 Messages of the last three minutes stand above the card, three at most. Older ones are under **Messages** in the party panel. It closes with Back, and by itself when you don't use it. Nothing is paused by it, and a game doesn't get the buttons you press there. If something can't be sent, VibeCast says so. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu of a film or app.
 
-**Click a character** to open the party panel with what you can do with that person, such as sending a message or making them the host. That also works beside a shared game. While you use the mouse over a film, the characters move up above its buttons.
+**Click a character** to open the party panel with what you can do with that person, such as sending a message or making them the host. That also works beside a shared game. While a film shows its buttons, the characters go down out of the way. Then click somebody at the right edge of the screen instead, which opens the same panel.
+
+### Hats and outfits
+
+![Eight characters in costumes](pictures/outfits.webp)
+
+Every character can wear a hat, an outfit and something on its face: a wizard's robe and beard, a tuxedo, a hungry shark, a birthday cake, a hot dog, a cardboard robot, or just a barrel. Choose them in your profile, or in a party without leaving the film: open the reactions and choose **Hats and outfits**, or open the party panel and choose **Outfits**. Each one you press is put on at once, and everybody in the party sees your character change in a cloud of flying clothes. **Surprise me** puts together something at random, and **Remove all** brings back the hoodie.
+
+They are saved with your profile on the server. People with an older version of VibeCast see your character without them.
 
 ### What to know
 
@@ -178,7 +222,7 @@ As the host of a party, just start a retro game. Everybody in the party then see
 - **The party's popup** opens over the game with F3, with both sticks and then View, or on a remote with Menu held, which is Input on a Chromecast remote. On a keyboard, a game that uses F1 or F10 itself keeps them. While you are the host, **Game** is there too, with the players and their controllers, and how the game gets to the others.
 - **For you alone**: **Stop for everyone**, under **More** in the popup, lets the others go while you play on. **Play for everyone**, in the same place, shares the game again.
 - **Who is which player**: the party has one order, which everybody sees: **P1**, **P2** and so on, before the names in the popup. It stays the same from game to game, after films, and when somebody else becomes the host. Whoever joins is last. Whoever leaves and comes back has their old place again when the next game begins. Under **Game** in the party's popup, the host gives anybody another place, or lets them only watch. When a console has fewer controllers, the first in the order play and the rest watch. On a console for one, the host plays. A second controller at the same PC has a place of its own.
-- **Who presses what**: everybody's character sits small in the lower corners, beside the picture where it leaves room, with the controller of the console in its hands. It presses what they press, and the buttons light up. Whoever only looks on is there too, with popcorn. **People beside the game**, in the menu, turns this off for your own screen. It needs version 1.58 of the app Retro games for the characters, also where the game runs, and that a game opens for everybody by itself needs 1.24 there.
+- **Who presses what**: everybody's character sits small in the lower corners, beside the picture where it leaves room, with the controller of the console in its hands. It presses what they press, and the buttons light up. Whoever only looks on is there too, with popcorn. The console stands beside whoever's PC runs the game, and is thrown over when somebody takes over, from version 1.77 of the app Retro games on. **People beside the game**, in the menu, turns this off for your own screen. It needs version 1.58 of the app Retro games for the characters, also where the game runs, and that a game opens for everybody by itself needs 1.24 there.
 - **Leaving**: **Leave** is in the party's popup. The one who runs the game can also choose **End for everyone** there.
 - **Pausing**: opening the menu pauses the game for everybody. Those who joined can open theirs without stopping it.
 - **Streamed or netplay**: the host chooses how a game gets to the others, under **Game** in the party's popup while a game runs, or under **More** at any other time. **Streamed** is how it starts: the picture and the sound come from the host's PC, and the others need nothing. With **Netplay** everybody's PC runs the game and only the buttons are sent. The picture is as sharp as at home, and your own buttons work at once, or nearly so when the way is long. Change it whenever you like, also in the middle of a game. It needs version 1.28 of the app Retro games.
@@ -243,6 +287,18 @@ Whoever runs the server can make an invitation there, without a VibeCast: `docke
 VibeCasts that are connected already stay connected, at home and away. They learn the new address of your home when it changes, as long as they are at home or connected at that time. A name that follows your address, set as `VIBECAST_SERVER_ADDRESS`, works at any time.
 
 The server asks ipify.org or Amazon for its address on the internet every ten minutes, unless it has a name.
+
+### A web name for phones
+
+With a free name from [DuckDNS](https://www.duckdns.org) and a certificate from [Let's Encrypt](https://letsencrypt.org), phones open the page of a party without a security warning. An admin sets it up once. It needs a server that is reached from other houses, as above, and nothing else changes in your router.
+
+1. Sign in at [duckdns.org](https://www.duckdns.org), type a name of your choice and choose **add domain**.
+2. In VibeCast, open **Settings > VibeCast > Server > Web name for phones** and enter that name.
+3. Copy the token from the top of duckdns.org, paste it with Ctrl+V and choose **Save**.
+
+After a minute or two the name is shown there, and new codes under **Party > Phones** use it. The server renews the certificate and tells DuckDNS when the address of your home changes.
+
+The token is a secret, for whoever has it can point your name elsewhere. It is kept only on your server, and VibeCast never shows it again. The name itself becomes public, as every certificate is listed publicly, so choose one that doesn't say who or where you are. Some routers don't let phones on your Wi-Fi use the name. The server notices that, and codes made at home then use the address there, with the warning. VibeCasts don't use the name.
 
 ## Is it safe?
 

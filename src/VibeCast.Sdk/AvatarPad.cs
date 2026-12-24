@@ -14,7 +14,7 @@ public sealed record AvatarButton(int Bit, Geometry Shape, Color Colour, bool Kn
 /// <summary>A controller for the hands of an <see cref="Avatar"/>, made from a flat drawing of it. Since version 16.</summary>
 public sealed class AvatarPad
 {
-    internal const int Most = Bone.Count - Bone.FirstButton;
+    internal const int Most = Bone.Hat - Bone.FirstButton;
     private const float Whole = 0.98f; // How wide it is in the world of the characters.
 
     internal readonly record struct Key(int Bit, Vector2 At, Vector2 Size, bool Knob, bool Other, bool Shoulder);

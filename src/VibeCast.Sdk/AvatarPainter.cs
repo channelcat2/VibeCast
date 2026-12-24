@@ -46,10 +46,10 @@ public sealed unsafe class AvatarPainter : IDisposable
     }
 
     /// <summary>Makes a character ready away from the interface, which takes a moment the first time in each run.</summary>
-    public static Task Warm(string id, AvatarPad? pad = null) => Task.Run(() => { if (AvatarCast.Knows(id)) AvatarCast.Of(id); _ = AvatarCast.Props.Value; _ = AvatarCast.Gun.Value; _ = (pad ?? AvatarPad.Plain).Parts; });
+    public static Task Warm(string id, AvatarPad? pad = null) => Task.Run(() => { if (id.Split(':')[0] is var who && AvatarCast.Knows(who)) AvatarCast.Of(who); AvatarCloset.Make(VibeCast.Core.Wardrobe.Clothes(id)); _ = AvatarCast.Props.Value; _ = AvatarCast.Gun.Value; _ = (pad ?? AvatarPad.Plain).Parts; });
 
     /// <summary>It can be drawn right away.</summary>
-    public static bool Made(Avatar a) => AvatarCast.Ready(a.Id) && AvatarCast.Props.IsValueCreated && AvatarCast.Gun.IsValueCreated && (a.Pad ?? AvatarPad.Plain).Ready;
+    public static bool Made(Avatar a) => AvatarCast.Ready(a.Id) && a.DressReady && AvatarCast.Props.IsValueCreated && AvatarCast.Gun.IsValueCreated && (a.Pad ?? AvatarPad.Plain).Ready;
 
     private readonly HashSet<string> _asked = [];
     private bool Ready(Avatar a)
@@ -97,7 +97,7 @@ public sealed unsafe class AvatarPainter : IDisposable
     {
         var body = AvatarCast.Of(s.Who.Id);
         var aspect = (float)s.W / s.H;
-        var top = AvatarCast.NeckY + AvatarCast.HeadY + Math.Max(1.25f, body.Top);
+        var top = AvatarCast.NeckY + AvatarCast.HeadY + Math.Max(1.25f, Math.Max(body.Top, s.Who.Tall + 0.02f));
         var (low, high, wide) = s.Frame switch { AvatarFrame.Whole => (-0.62f, top + 0.10f, 2.6f), AvatarFrame.Bust => (-0.24f, top + 0.04f, 2.2f), _ => (0.62f, top + 0.05f, 2.1f) };
         var tall = Math.Max(high - low, wide / aspect);
         var middle = new Vector3(0, low + (high - low) / 2, 0.1f);
@@ -109,9 +109,12 @@ public sealed unsafe class AvatarPainter : IDisposable
     }
 
     /// <summary>Where the end of its gun is in the picture, in pixels. For whoever has the lock on it.</summary>
-    internal static Vector2 Muzzle(in AvatarShot s)
+    internal static Vector2 Muzzle(in AvatarShot s) => Seen(s, Vector3.Transform(AvatarCast.GunEnd, s.Who.Bones[Bone.Pad]));
+
+    /// <summary>Where something beside it is in the picture, in pixels.</summary>
+    internal static Vector2 Seen(in AvatarShot s, Vector3 at)
     {
-        var p = Vector4.Transform(new Vector4(Vector3.Transform(AvatarCast.GunEnd, s.Who.Bones[Bone.Pad]), 1), Camera(s).View);
+        var p = Vector4.Transform(new Vector4(at, 1), Camera(s).View);
         return new(s.X + (p.X / p.W + 1) / 2 * s.W, s.Y + (1 - p.Y / p.W) / 2 * s.H);
     }
 
@@ -124,7 +127,7 @@ public sealed unsafe class AvatarPainter : IDisposable
 
         var (view, eye) = Camera(s);
         // What sticks out of its piece of the picture is there too: a larger piece around the same middle, and all in it as large as before.
-        var around = s.Around ?? (who.HasGun ? Math.Max(s.W, s.H) / 2 : 0);
+        var around = s.Around ?? (who.HasGun || who.Thing is not null ? Math.Max(s.W, s.H) / 2 : 0);
         view *= Matrix4x4.CreateScale(s.W / (float)(s.W + 2 * around), s.H / (float)(s.H + 2 * around), 1);
         var n = new Scene { View = view, Eye = new(eye, (float)(Environment.TickCount64 % 100_000 / 1000.0)) };
         var at = new Vector3(who.Screen.X * 0.9f, 0.25f + who.Screen.Y * 0.5f, 1);
@@ -151,19 +154,7 @@ public sealed unsafe class AvatarPainter : IDisposable
 
         var tone = Faces.Tone(who.Colour);
         var own = Linear((uint)(tone.R << 16 | tone.G << 8 | tone.B));
-        foreach (var p in body.Parts) Part(p, own);
-        var props = AvatarCast.Props.Value;
-        if (who.Seated) Part(props[0], own);
-        if (who.HasCup) { Part(props[1], own); Part(props[2], own); }
-        if (who.HasMorsel) Part(props[3], own);
-        if (who.Snores) for (var i = 4; i < 7; i++) Part(props[i], own);
-        if (who.HasGun) foreach (var p in AvatarCast.Gun.Value) Part(p, own);
-        else if (who.HasPad)
-        {
-            // The body comes first. A button lights up while it is held, or from afar nobody saw it.
-            var pad = (who.Pad ?? AvatarPad.Plain).Parts;
-            for (var i = 0; i < pad.Length; i++) Part(pad[i], own, i > 0 ? who.Held(i - 1) : 0);
-        }
+        who.Pieces(body, true, (p, glow) => Part(p, own, glow));
     }
 
     private void Part(AvatarPart p, Vector3 tone, float glow = 0)

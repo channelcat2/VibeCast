@@ -107,7 +107,7 @@ public sealed class PartyCorner
     {
         if (_silent) { _silent = false; Silence(); }
         if (_lent) _player = null;
-        _lent = false;
+        _lent = _bare = false;
         Close();
     }
 
@@ -127,7 +127,7 @@ public sealed class PartyCorner
         Clear();
         var run = ++_run;
         Item = item;
-        Tell(item.Title);
+        Draw(item);
         Reposition();
         try
         {
@@ -137,7 +137,51 @@ public sealed class PartyCorner
         catch (Exception e) when (Errors.IsNetwork(e) || e is VLCException) { if (run == _run) Tell("Picture-in-picture isn't available right now"); }
     }
 
-    private void Tell(string text) { _said.Text = text; if (!_in.Children.Contains(_said)) _in.Children.Insert(0, _said); }
+    // ---- The picture of the title, wherever its film can't be seen ----
+
+    private Viewbox? _card;
+    private CancellationTokenSource? _drawing;
+    /// <summary>The page has no film to show, so the picture covers its place. A film just taken over is there.</summary>
+    private bool _bare;
+    private long _without;
+    /// <summary>A page that lost its film for so long does not bring it back by itself.</summary>
+    private const long GivenUp = 5000;
+    /// <summary>The page that went into the corner has no film any more, so the party's film has to be opened anew.</summary>
+    internal bool Lost => _lent && _player is null && _bare && Environment.TickCount64 - _without > GivenUp;
+
+    private void Draw(PartyItem item)
+    {
+        Undraw();
+        _drawing = new();
+        _card = new Viewbox { Stretch = System.Windows.Media.Stretch.Fill, Child = PartyLook.Thumb(_window, item, Wide, High, 0, _drawing.Token) };
+        _in.Children.Insert(0, _card);
+    }
+    private void Undraw()
+    {
+        _drawing?.Cancel();
+        _drawing = null;
+        if (_card is not null) _in.Children.Remove(_card);
+        _card = null;
+    }
+
+    /// <summary>The website is never what is seen: its page comes into sight with the film, and goes out of sight without it.</summary>
+    private void Sees(bool film)
+    {
+        if (_web is { } web)
+        {
+            if (film && web.Concealed) web.Reveal(); else if (!film && !web.Concealed) web.Conceal();
+            return;
+        }
+        if (!_lent || _player is not null || _arrives || Item is not { } item) return; // On its way back it is not in the corner any more.
+        if (film) _without = 0; else if (_without == 0) _without = Environment.TickCount64;
+        // Between two films there is none for a moment, and nothing else is drawn then either.
+        if (_bare == !film || !film && Environment.TickCount64 - _without < 500) return;
+        _bare = !film;
+        if (_bare) Draw(item); else Undraw();
+        Reposition();
+    }
+
+    private void Tell(string text) { _said.Text = text; if (!_in.Children.Contains(_said)) _in.Children.Insert(_card is null ? 0 : 1, _said); }
 
     private async Task Film(PartyItem item, long at, int run)
     {
@@ -171,11 +215,12 @@ public sealed class PartyCorner
     private void Page(PartyItem item, long at)
     {
         if (WebApp.All.FirstOrDefault(a => a.Id == item.App) is not { } app || Together.Address(item, at) is not { } url) { Tell("This VibeCast may need an update for it"); return; }
-        _web = new WebHost(_shelf) { Viewer = () => _window.Settings.Now, MayFocus = () => false, Subtitles = _window.Settings.Subtitles };
+        _web = new WebHost(_shelf) { Viewer = () => _window.Settings.Now, MayFocus = () => false, Subtitles = _window.Settings.Subtitles, OnlyFilm = true };
         _web.Failed += _ => Tell("Picture-in-picture isn't available right now");
         _in.Children.Add(_web);
         _own.UpdateLayout();
-        _web.Open(app, false, url);
+        _web.Refused += (_, _, _) => Tell($"{app.Name} won't play this here");
+        _web.Open(app, true, url); // Beside its place until the film can be seen.
     }
 
     /// <summary>What it shows now, for keeping it in step.</summary>
@@ -184,7 +229,12 @@ public sealed class PartyCorner
         if (Item is not { } item) return default;
         if (_player is { } p)
             return new(PartyPlaces.Plex, _key, new(_started, p.State == VLCState.Paused, Math.Max(0, p.Time), _loading && p.State != VLCState.Paused), p.Length > 0 ? p.Length : _length, _ended || p.State == VLCState.Ended);
-        if ((_lent ? await _window.Web.SmallNow() : _web is { } w ? await w.FilmNow() : null) is not { } f || Item != item) return default;
+        var run = _run;
+        var seen = _web is { } page && await page.HasFilm();
+        if (run != _run) return default;
+        if (_web is not null) Sees(seen);
+        if ((_lent ? await _window.Web.SmallNow() : _web is { } w ? await w.FilmNow() : null) is not { } f || Item != item) { if (run == _run && _lent) Sees(false); return default; }
+        if (_lent) Sees(true);
         if (!_started) { _started = true; _web?.Silence(_silent); }
         return new(f.App, f.Key, f.Player with { Ready = !f.Fixed }, f.Length, f.Ended);
     }
@@ -221,7 +271,8 @@ public sealed class PartyCorner
         if (_window.WindowState == WindowState.Minimized) { _own.Hide(); _frame.Hide(); return; }
         var (s, view) = (_window.UiScale, _window.Frame);
         var at = _window.PointAt(view.Right - (Wide + Edge) * s, view.Bottom - (Tall + Edge) * s);
-        if (_lent) { _own.Hide(); if (_player is null) _window.Web.PlaceSmall(Spot); else _window.PlaceFilm(Spot); }
+        if (_lent && _bare) _window.Web.PlaceSmall(Spot); // Under the picture.
+        if (_lent && !_bare) { _own.Hide(); if (_player is null) _window.Web.PlaceSmall(Spot); else _window.PlaceFilm(Spot); }
         else
         {
             (_own.Left, _own.Top, _own.Width, _own.Height) = (at.X, at.Y, Wide * s, High * s);
@@ -238,7 +289,9 @@ public sealed class PartyCorner
         _run++;
         if (_lent && _player is not null) { _player = null; _window.EndFilm(); }
         else if (_lent) _window.Web.EndSmall();
-        _lent = _arrives = false;
+        _lent = _arrives = _bare = false;
+        _without = 0;
+        Undraw();
         (Item, _key, _started, _loading, _ended, _length, _track) = (null, null, false, false, false, 0, -1);
         var (web, video, player) = (_web, _video, _player);
         (_web, _video, _player) = (null, null, null);
@@ -288,7 +341,11 @@ public sealed class PartyCorner
         if (web is not null) await End(web);
     }
 
-    internal string Describe() => $"corner open={IsOpen} {(_lent ? "lent " : "")}{Item?.App} started={_started} silent={_silent} at={_player?.Time} said={(_in.Children.Contains(_said) ? _said.Text : "")}";
+#if DEBUG
+    /// <summary>The page in here, for checks.</summary>
+    internal WebHost? Web => _web;
+#endif
+    internal string Describe() => $"corner open={IsOpen} {(_lent ? "lent " : "")}{Item?.App} started={_started} picture={_card is not null && (_bare || _web?.Concealed == true)} silent={_silent} at={_player?.Time} said={(_in.Children.Contains(_said) ? _said.Text : "")}";
 
     [DllImport("dwmapi")] private static extern int DwmSetWindowAttribute(nint window, int what, ref int value, int size);
     [DllImport("user32")] private static extern bool EnableWindow(nint window, bool on);

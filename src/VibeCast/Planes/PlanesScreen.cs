@@ -62,7 +62,7 @@ internal sealed class PlanesScreen : Screen, IOutside
     {
         (_host, _air) = (host, host.Air);
         Background = PlaneLook.Of(Color.FromRgb(0x0B, 0x12, 0x1C));
-        _view = new ThemeView(this) { Scale = host.Scale, Free = 1 };
+        _view = new ThemeView(this) { Scale = host.Scale, Free = 1, Fluent = true };
         _view.Showing += on => { _pictured = on; Ui.Animate(_loading, OpacityProperty, on ? 0 : 1, 400); };
         _view.IsVisibleChanged += (_, _) => { if (_view.IsVisible) _view.Wake(); else _view.Leave(); Run(); };
         _view.Take(HomeTheme.Of("planes"));

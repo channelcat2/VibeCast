@@ -11,6 +11,19 @@ public static class AppScripts
         } };
         """;
 
+    /// <summary>
+    /// For a page that is only there for its film, small in the corner: nothing of the website is ever drawn, from the first moment of every page it loads.
+    /// "only" in remote.js brings the film itself into sight. Nothing is answered or closed, such as a question about cookies.
+    /// </summary>
+    public const string OnlyFilm = """
+        if (window === window.top) {
+          const bare = new CSSStyleSheet();
+          bare.replaceSync(`html, body { background: #0b0d10 !important } html * { visibility: hidden !important } ::backdrop { background: #0b0d10 !important }
+            html .ytp-caption-window-container *, html .player-timedtext *, html .vibecast-captions * { visibility: visible !important }`);
+          document.adoptedStyleSheets.push(bare);
+        }
+        """;
+
     /// <param name="read">Gives the text of a script by its name, such as "tv.js".</param>
     public static string Of(string id, Func<string, string> read)
     {

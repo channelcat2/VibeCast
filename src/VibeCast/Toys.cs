@@ -4,7 +4,7 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// Plays the sounds of the toy gun over whatever is on, several at once, each from where it happens on the screen. It has an output of its own at Windows,
+/// Plays the sounds of the toy gun and of what characters act out over whatever is on, several at once, each from where it happens on the screen. It has an output of its own at Windows,
 /// only while something sounds, so neither a film nor the sounds of the menus end one of them.
 /// </summary>
 internal static class Toys
@@ -21,7 +21,7 @@ internal static class Toys
     private static readonly List<Voice> Voices = [];
     private static readonly AutoResetEvent Go = new(false);
     private static readonly Random Any = new();
-    private static readonly Lazy<Task<(float[][] Shots, float[][] Hits, float[][] Screams)>> Made = new(() => Task.Run(() => (ToySounds.Shots.Select(s => s.Make()).ToArray(), ToySounds.Hits.Select(s => s.Make()).ToArray(), ToySounds.Screams.Select(s => s.Make()).ToArray())));
+    private static readonly Lazy<Task<(float[][] Shots, float[][] Hits)>> Made = new(() => Task.Run(() => (ToySounds.Shots.Select(s => s.Make()).ToArray(), ToySounds.Hits.Select(s => s.Make()).ToArray())));
     private static Thread? _thread;
     private static float _loud;
     private static string? _output;
@@ -31,29 +31,23 @@ internal static class Toys
     internal static string? Trouble;
 
     /// <summary>Works them out before they are needed.</summary>
-    public static void Ready() => _ = Made.Value;
+    public static void Ready() => _ = (Made.Value, Things.Value);
 
     /// <param name="side">From 0 at the left of the screen to 1 at the right.</param>
-    public static void Shot(double side, bool own) => Say(m => { int i; do i = Any.Next(m.Shots.Length); while (i == _last); return m.Shots[_last = i]; }, side, own ? 0.50f : 0.34f, 0.14);
+    public static void Shot(double side, bool own) => Say(m => { int i; do i = Any.Next(m.Shots.Length); while (i == _last); return m.Shots[_last = i]; }, side, own ? 0.62f : 0.42f, 0.14);
     public static void Hit(double side, bool own) => Say(m => m.Hits[Any.Next(m.Hits.Length)], side, own ? 0.42f : 0.30f, 0.10);
 
-    /// <summary>Whoever fires screams for as long as they do. Everybody has a voice of their own, and only one.</summary>
-    public static void Scream(string who, double side, bool own)
-    {
-        double voice;
-        lock (Gate)
-        {
-            var now = Environment.TickCount64;
-            if (Breath.TryGetValue(who, out var until) && now < until) return;
-            voice = 0.82 + who.Aggregate(7, (h, c) => (h * 31 + c) & 0xFFFF) % 8 * 0.075; // The same at all, and each time.
-            Breath[who] = now + (long)(1150 / voice);
-        }
-        Say(m => { int i; do i = Any.Next(m.Screams.Length); while (i == _before); return m.Screams[_before = i]; }, side, own ? 0.46f : 0.32f, 0.05, voice);
-    }
-    private static readonly Dictionary<string, long> Breath = [];
-    private static int _before = -1;
+    private static readonly Lazy<Task<Dictionary<string, (float[] What, float Loud)>>> Things = new(() => Task.Run(() => ToySounds.Acts.AsParallel().Select(a => (a.Key, Value: (a.Value.Make(), a.Value.Loud))).ToDictionary(a => a.Key, a => a.Value)));
 
-    private static async void Say(Func<(float[][] Shots, float[][] Hits, float[][] Screams), float[]> what, double side, float loud, double vary, double speed = 1)
+    /// <summary>One of the cues of an <see cref="EmojiAct"/>. Many of them are only seen.</summary>
+    public static async void Cue(string cue, double side, bool own)
+    {
+        if (!ToySounds.Acts.ContainsKey(cue) || Loud() is null) return;
+        var (what, loud) = (await Things.Value)[cue];
+        Say(_ => what, side, loud * (own ? 1 : 0.7f), cue is "gulp" or "munch" or "flick" or "clink" or "whoosh" ? 0.08 : 0.02);
+    }
+
+    private static async void Say(Func<(float[][] Shots, float[][] Hits), float[]> what, double side, float loud, double vary)
     {
         if (Loud() is not { } may) return;
         var output = Output();
@@ -66,7 +60,7 @@ internal static class Toys
             if (_output != output) (_output, _tries) = (output, 0);
             if (Voices.Count >= Most) Voices.RemoveAt(0);
             var pan = (float)Math.Clamp(side, 0.1, 0.9);
-            Voices.Add(new() { What = sound, Step = speed * (1 + (Any.NextDouble() * 2 - 1) * vary), Left = loud * MathF.Sqrt(2 * (1 - pan)), Right = loud * MathF.Sqrt(2 * pan) });
+            Voices.Add(new() { What = sound, Step = 1 + (Any.NextDouble() * 2 - 1) * vary, Left = loud * MathF.Sqrt(2 * (1 - pan)), Right = loud * MathF.Sqrt(2 * pan) });
             Played++;
             if (_thread is null) (_thread = new Thread(Work) { IsBackground = true, Name = "Toys", Priority = ThreadPriority.AboveNormal }).Start();
         }

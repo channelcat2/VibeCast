@@ -59,7 +59,22 @@ public sealed record ServerOptions(string Title, bool MembersInvite, bool Member
 /// <summary>A VibeCast that was let in, and the people who use it.</summary>
 public sealed record ServerDevice(string Id, string Name, List<string> People, bool Online);
 /// <summary>What only admins see.</summary>
-public sealed record ServerAdmin(ServerOptions Options, List<ServerDevice> Devices, string Version, int Games, long GamesSize);
+public sealed record ServerAdmin(ServerOptions Options, List<ServerDevice> Devices, string Version, int Games, long GamesSize)
+{
+    /// <summary>The server is open to the internet and can get a name for phones. Older ones can't.</summary>
+    public bool MayWebName { get; init; }
+    public WebNameState? WebName { get; init; }
+}
+/// <summary>How it goes with the name by which phones reach the server without a warning.</summary>
+public sealed record WebNameState(string Name, string Is, string? Why)
+{
+    public const string Working = "working", Ready = "ready", Failed = "failed";
+}
+/// <summary>The name and the token from duckdns.org. The token is a secret, so nothing may write it down or show it.</summary>
+public sealed record WebNameAsk(string Name, string Token)
+{
+    public override string ToString() => $"WebNameAsk {Name}";
+}
 public sealed record LevelAsk(Level Level);
 
 /// <summary>Somebody on the server. The face is one of a fixed set that every VibeCast draws itself, and the colour a number of the same kind.</summary>
@@ -98,6 +113,10 @@ public sealed record ServerState(string Title, string Device, string? Me, List<P
     public List<PartyCall>? Calls { get; init; }
     /// <summary>The server's clock when it said this, in milliseconds. 0 from one that knows no parties.</summary>
     public long Clock { get; init; }
+    /// <summary>
+    /// An answer and what the server pushes come on two ways, so an old one can arrive after a newer one. It would bring back the film that was on before.
+    /// </summary>
+    public static bool IsOld(long clock, long known) => clock > 0 && clock < known && known - clock < 10_000; // More is a clock that was set back.
 }
 public sealed record UseAsk(string? Person);
 

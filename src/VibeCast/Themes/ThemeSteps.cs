@@ -142,10 +142,55 @@ internal sealed unsafe partial class ThemePainter
     {
         var (w, h) = ((_width + 1) / 2, (_height + 1) / 2);
         if (s.Scene is { } had && (had.Width, had.Height) == (_width, _height)) return;
+        // The clouds there are go on in the new size, or all of them would have to gather again at once.
+        var (known, cloud, far) = (s.Known, s.Cloud[s.Turn], s.Far[s.Turn]);
+        if (known) s.Cloud[s.Turn] = s.Far[s.Turn] = null!;
         s.FreePictures();
         s.Scene = Fresh(_width, _height, Wide);
-        for (var i = 0; i < 2; i++) (s.Cloud[i], s.Far[i]) = (Fresh(w, h, Wide), Fresh(w, h, One));
+        for (var i = 0; i < 2; i++) (s.Cloud[i], s.Far[i]) = known && i == s.Turn ? (cloud, far) : (Fresh(w, h, Wide), Fresh(w, h, One));
+        s.Known = known;
         for (var i = 0; i < Glows; i++, w = Math.Max(1, w / 2), h = Math.Max(1, h / 2)) s.Glow[i] = Fresh(w, h, Small);
+    }
+
+    // ---- How long each step takes on the card, for ThemeShots ----
+
+    /// <summary>Set to learn it. What it takes is in milliseconds.</summary>
+    public Dictionary<string, double>? Costs { get; set; }
+    private readonly List<(string Step, nint Query)> _marks = [];
+    private nint _marking;
+
+    private nint Ask(int what)
+    {
+        nint p; var d = stackalloc int[] { what, 0 };
+        Check(((delegate* unmanaged<nint, void*, nint*, int>)At(_device, 24))(_device, d, &p));
+        return p;
+    }
+    private void Mark(string step)
+    {
+        if (Costs is null) return;
+        if (_marking == 0) { _marking = Ask(3); ((delegate* unmanaged<nint, nint, void>)At(_context, 27))(_context, _marking); }
+        var q = Ask(2);
+        ((delegate* unmanaged<nint, nint, void>)At(_context, 28))(_context, q);
+        _marks.Add((step, q));
+    }
+    private void Count()
+    {
+        if (_marking == 0) return;
+        ((delegate* unmanaged<nint, nint, void>)At(_context, 28))(_context, _marking);
+        var all = stackalloc ulong[2];
+        while (((delegate* unmanaged<nint, nint, void*, uint, uint, int>)At(_context, 29))(_context, _marking, all, 16, 0) != 0) Thread.Yield();
+        ulong before = 0;
+        foreach (var (step, q) in _marks)
+        {
+            ulong at;
+            while (((delegate* unmanaged<nint, nint, void*, uint, uint, int>)At(_context, 29))(_context, q, &at, 8, 0) != 0) Thread.Yield();
+            if (before != 0 && all[0] > 0) Costs![step] = Costs.GetValueOrDefault(step) + (at - before) * 1000.0 / all[0];
+            before = at;
+            Marshal.Release(q);
+        }
+        _marks.Clear();
+        Marshal.Release(_marking);
+        _marking = 0;
     }
 
     /// <summary>All steps but the last, which draws into the picture itself.</summary>
@@ -184,26 +229,36 @@ internal sealed unsafe partial class ThemePainter
         var numbers = s.Numbers;
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(_context, 16))(_context, 2, 1, &numbers);
 
+        Mark("");
         Into(s.Air); Read(none, none, none, none, none);
         Say(0, 0, 0, 0, 0, 0);
         Fill(s.Sky);
+        Mark("sky");
 
         for (var left = s.Known ? 1 : Ahead; left > 0; left--)
         {
             var (old, fresh) = (s.Turn, 1 - s.Turn);
+            if (s.Cloud[fresh].Width != s.Cloud[old].Width && s.Cloud[fresh].Width != (_width + 1) / 2)
+            {
+                var (cw, ch) = ((_width + 1) / 2, (_height + 1) / 2);
+                s.Cloud[fresh].Free(); s.Far[fresh].Free();
+                (s.Cloud[fresh], s.Far[fresh]) = (Fresh(cw, ch, Wide), Fresh(cw, ch, One));
+            }
             Into(s.Cloud[fresh], s.Far[fresh].Target); Read(s.Air.View, s.Cloud[old].View, s.Far[old].View, none, none);
             if (!s.Known) s.Before = moment;
             s.Frame = (s.Frame + 1) & 1023;
             // The first ones count the same, and later each new one a little.
             var first = Ahead - left;
-            Say(s.Before.Time.X, s.Before.Time.W, s.Frame, s.Known ? 0.09f : 1f / (first + 1), s.Cloud[0].Width, s.Cloud[0].Height);
+            Say(s.Before.Time.X, s.Before.Time.W, s.Frame, s.Known ? 0.09f : 1f / (first + 1), s.Cloud[fresh].Width, s.Cloud[fresh].Height);
             Fill(s.Clouds);
             s.Turn = fresh;
         }
         (s.Before, s.Known) = (moment, true);
+        Mark("clouds");
 
         Into(s.Scene!); Read(s.Air.View, s.Cloud[s.Turn].View, s.Far[s.Turn].View, none, none);
         Fill(_pixel);
+        Mark("land");
         if (_thingPixel != 0 && things > 0)
         {
             nint paints = s.Paints, names = s.Names.View;
@@ -211,6 +266,7 @@ internal sealed unsafe partial class ThemePainter
             ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(_context, 8))(_context, 9, 1, &names);
             DrawThings(things);
         }
+        Mark("planes");
 
         for (var i = 0; i < Glows; i++)
         {
@@ -227,6 +283,8 @@ internal sealed unsafe partial class ThemePainter
         }
         Into(new Layer { Target = _target, Width = _width, Height = _height }); Read(s.Air.View, s.Cloud[s.Turn].View, s.Far[s.Turn].View, s.Scene!.View, s.Glow[0].View);
         Fill(s.Finish);
+        Mark("finish");
+        Count();
     }
 
     /// <summary>What <see cref="Liveries"/> has, for the graphics card: the colours, and the names as one picture.</summary>

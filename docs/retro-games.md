@@ -181,7 +181,7 @@ Walking along the shelves plays a tune, very quietly: each step is its next note
 
 Everything in the room can be heard: boxes on their shelf, a cartridge taking hold of its contacts, the lid or the tray of a console, a disc that turns, the television. In the background there is, very quietly, what one hears through the window. **Settings > Plugins > Retro games > Game room sounds** turns off the background, or all of it.
 
-On headphones, each sound comes from in front of you and follows what makes it. This turns on by itself when Windows says that headphones are connected. Windows reports a DAC as speakers, so for headphones on one, choose **On** under **Settings > Plugins > Retro games > Spatial audio for headphones**. Nothing changes for speakers and receivers.
+On headphones, each sound comes from in front of you, follows what makes it, and sounds like the place your theme shows: a soft den, a stone castle, an open meadow, or under water. This turns on by itself when Windows says that headphones are connected. Windows reports a DAC as speakers, so for headphones on one, choose **On** under **Settings > Plugins > Retro games > Spatial audio for headphones**. Nothing changes for speakers and receivers.
 
 ## Play
 

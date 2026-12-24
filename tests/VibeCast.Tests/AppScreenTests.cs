@@ -338,7 +338,7 @@ public class TwitchScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.Wait("root().querySelector('.plate .called').innerText === 'Sample Three' && root().querySelector('.who')?.innerText.includes('Sample11')");
         await page.Press("ArrowRight", 39);
         await page.Until(d => Titled(d, "Sample Four"), "the next game");
-        await page.Wait("root().querySelector('.plate .called').innerText === 'Sample Four' && root().querySelector('.plate .story').innerText === 'About the fourth.'");
+        await page.Wait("root().querySelector('.plate .called').innerText === 'Sample Four' && root().querySelector('.plate .story').innerText === 'About the fourth.' && root().querySelector('.who')?.innerText.includes('Sample21')");
         await page.Press("ArrowLeft", 37);
         await page.Press("Enter", 13);
         await page.Until(d => d.GetProperty("screen").GetString() == "category" && Titled(d, "Sample Eleven") && Theme(d) == "scene", "the page of the game");
@@ -864,8 +864,8 @@ public class NetflixProfileTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await OpenShared("localStorage.setItem('vibecast-netflix-last-profile', 'SAMPLE'); localStorage.vibecastBefore || localStorage.setItem('vibecast-watchers', JSON.stringify({ by: 'main', of: { main: { id: 'SAMPLE' }, b: { id: 'OTHER' } } })); localStorage.vibecastBefore = 1;", "/browse", end.Token);
-        await page.Wait("window.clicks?.length");
-        Assert.Equal("[\"profile-selector+tile-OTHER\"]", await page.Evaluate("clicks"));
+        // In one look, since the page goes on after the click and then knows nothing of it.
+        await page.Wait("JSON.stringify(window.clicks) === '[\"profile-selector+tile-OTHER\"]'");
     }
 
     /// <summary>A film from VibeCast's own home page waits until the profile is right.</summary>
@@ -1406,6 +1406,43 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>
+    /// The page of the small picture of a party: the website is never seen, with its question about cookies or without a film, and also not after it has loaded anew.
+    /// The question stays unanswered.
+    /// </summary>
+    [Fact]
+    public async Task TheCornerShowsOnlyTheFilm()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("crunchyroll-film", end.Token);
+        await page.AddScript(AppScripts.OnlyFilm);
+        await page.AddScript("""
+            addEventListener('DOMContentLoaded', () => {
+              const ask = document.createElement('div');
+              ask.id = 'cookies';
+              ask.innerHTML = '<p>We use cookies</p><button style="visibility: visible">Accept all</button>';
+              ask.style.cssText = 'position: fixed; inset: 0; z-index: 2147483647; background: #fff; visibility: visible';
+              document.body.append(ask);
+              ask.querySelector('button').onclick = () => localStorage.accepted = 1;
+              if (localStorage.none) setTimeout(() => document.querySelectorAll('video').forEach(v => v.remove()), 50);
+            });
+            window.seen = () => [...document.querySelectorAll('html, html *')].filter(e => e !== document.documentElement && getComputedStyle(e).visibility !== 'hidden' && e.getClientRects().length).map(e => e.localName).join();
+            """);
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com/watch/E23EN");
+        await page.Wait("document.getElementById('cookies')");
+        await page.Wait("__vibecast.only()");
+        Assert.Equal("\"video\"", await page.Evaluate("seen()"));
+        // Its player ended and the website is all there is.
+        await page.Evaluate("localStorage.none = 1, location.reload()");
+        await page.Wait("localStorage.none && document.readyState === 'complete' && document.getElementById('cookies') && !document.querySelector('video')");
+        Assert.Equal("false", await page.Evaluate("__vibecast.only()"));
+        Assert.Equal("\"\"", await page.Evaluate("seen()"));
+        Assert.Equal("true", await page.Evaluate("!localStorage.accepted"));
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>Closing a film brings the screen back as it was, first on the page of the film and then on the site's first page.</summary>
     [Fact]
     public async Task AFilmShrinksIntoItsCard()
@@ -1665,7 +1702,8 @@ public sealed class SamplePage(ClientWebSocket socket, string id, CancellationTo
     public Task Go(string url) => Call("Page.navigate", new { url });
     public async Task Press(string key, int code)
     {
-        foreach (var type in new[] { "rawKeyDown", "keyUp" }) await Call("Input.dispatchKeyEvent", new { type, key, code = key, windowsVirtualKeyCode = code });
+        // Both at once: with a wait in between, a busy PC made it a long press, which opens a menu instead.
+        await Task.WhenAll(new[] { "rawKeyDown", "keyUp" }.Select(type => Call("Input.dispatchKeyEvent", new { type, key, code = key, windowsVirtualKeyCode = code })).ToArray());
     }
 
     public async Task Click(int x, int y)
