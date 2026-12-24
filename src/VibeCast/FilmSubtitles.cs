@@ -13,6 +13,9 @@ internal static unsafe class FilmSubtitles
     /// <summary>The part of VLC that draws text, by the name it has in vibecast.c. Without it VLC takes its own.</summary>
     public const string Option = "--text-renderer=vibecast_text";
 
+    /// <summary>The part that puts subtitles into the right place while the black bars of a film are left out.</summary>
+    public const string PlaceOption = "--sub-filter=vibecast_place";
+
     private static delegate* unmanaged[Cdecl]<nint, byte*, int, int, int, int, int, float, int, void> s_use;
     private static bool s_tried;
 

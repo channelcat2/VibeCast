@@ -436,13 +436,13 @@
 
   let held = null, asked = '';
   /** Lets a screen that lies over the page, such as the one for YouTube, answer first. */
-  const taken = what => !dispatchEvent(new CustomEvent('vibecast', { cancelable: true, detail: what }));
+  const taken = (what, more) => !dispatchEvent(Object.assign(new CustomEvent('vibecast', { cancelable: true, detail: what }), more));
   const api = {
     still(on) { setStill(!!on); inFrames('still', on); },
     /** Presses the button to skip the opening or an advert, if one is offered. */
     skip() { const b = [...document.querySelectorAll(skipButton)].find(b => area(b) > 0 && b.checkVisibility({ opacityProperty: true, visibilityProperty: true })); b?.click(); return !!b; },
     toggle(play) {
-      if (taken('toggle')) return;
+      if (taken('toggle', { play })) return;
       const v = player() || mainVideo();
       if (v) { if (play ?? v.paused) v.play().catch(() => {}); else v.pause(); }
       else inFrames('toggle', play);

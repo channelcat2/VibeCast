@@ -64,9 +64,11 @@ For 4K, Netflix wants a plan with Ultra HD and a 4K, 60 Hz screen with HDCP 2.2.
 
 ## Crunchyroll
 
-It shows what you were watching, suggestions, your watchlist, new episodes and genres. Up or Down during an episode opens the timeline or the buttons. A mouse opens the same bar. **Go to series**, or **Go to film**, leaves the video for its page, as in Netflix, with the episode you were watching highlighted.
+It shows what you were watching, suggestions, your watchlist, new episodes and genres. Up or Down during an episode opens the timeline or the buttons. A mouse opens the same bar. **Go to series**, or **Go to film**, leaves the video for its page, as in Netflix, with the episode you were watching highlighted. **Next episode** goes straight on, also into the next season. In a party only the host can use it.
 
 Hold OK, A or the mouse button on an episode for a menu with **Resume** or **Play**, and **Go to series**. The Menu button and a right-click open it too.
+
+The controls are there as soon as you open an episode, while it still loads. Skip ahead, pause or change the language right away, and the episode starts that way. Buttons that need the video first are dimmed until it plays.
 
 The subtitles button changes them at once, without loading the episode again. An English dub can have two kinds: everything that is said, or only signs and titles. Press it again for the next kind. Some dubs only come with the signs. The audio button swaps between Japanese and English and continues at the same spot, after a moment of dark picture.
 

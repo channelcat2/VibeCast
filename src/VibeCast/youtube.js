@@ -898,9 +898,9 @@
   for (const what of ['fullscreenchange', 'resize']) addEventListener(what, above);
 
   let began = 0, opened = null, impatient = false, swap = null; // How the last film took over from its preview, for describe.
-  const ask = vibecastAsker(send);
+  const askParty = vibecastAsker(send);
   /** The same for a video anywhere on YouTube, also over a playing film. False when nobody is asked. */
-  const askFor = (v, spot, then) => v.id?.length === 11 && ask({ url: new URL(watchUrl(v.id), location.href).href, title: v.title || '', image: `https://i.ytimg.com/vi/${v.id}/hq720.jpg` }, spot, then);
+  const askFor = (v, spot, then) => v.id?.length === 11 && askParty({ url: new URL(watchUrl(v.id), location.href).href, title: v.title || '', image: `https://i.ytimg.com/vi/${v.id}/hq720.jpg` }, spot, then);
   /** @param sure Nobody needs to be asked any more whether it plays now. */
   function play(sure) {
     if (zone === 'rows' && !busy && row()?.again) { row().again(); return; }

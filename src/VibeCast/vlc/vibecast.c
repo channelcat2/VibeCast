@@ -1,6 +1,7 @@
 /*
- * Two small parts for VLC 3. A sound filter that does nothing by itself: VibeCast works on the sound, see SoundWork.cs. And a renderer for
+ * Three small parts for VLC 3. A sound filter that does nothing by itself: VibeCast works on the sound, see SoundWork.cs. And a renderer for
  * subtitles that leaves the drawing to VLC's own, and starts that again when the look was changed. See SubtitleStyle.cs.
+ * And one that puts subtitles into the right place and shape in a film that is shown without its black bars. See BlackBars.cs.
  * Built with build.ps1 against the headers that come with VideoLAN.LibVLC.Windows.
  *
  * Copyright (C) 2026 the authors of VibeCast. GNU General Public License, version 2 or any later version.
@@ -233,6 +234,133 @@ static void CloseText(vlc_object_t *obj)
     free(sys);
 }
 
+/* ---- Subtitles of a film without its black bars ---- */
+
+/* When a part of the video is left out, VLC 3 goes on reckoning with the whole of it: text ends up beside the middle, and pictures, which are made
+ * for the whole video, are squeezed into the part that is left. Without anything left out, all of this passes everything on as it is. */
+
+static bool IsCropped(const video_format_t *f) { return f->i_visible_height < f->i_height - f->i_height / 32; }
+
+/* As if what is left were the whole video. */
+static video_format_t Left(const video_format_t *f)
+{
+    video_format_t l = *f;
+    if (!IsCropped(f)) return l;
+    l.i_width = l.i_visible_width;
+    l.i_height = l.i_visible_height;
+    l.i_x_offset = l.i_y_offset = 0;
+    return l;
+}
+
+typedef struct { subpicture_updater_t inner, own; } words_t;
+
+static int CheckWords(subpicture_t *s, bool new_src, const video_format_t *src, bool new_dst, const video_format_t *dst, vlc_tick_t at)
+{
+    words_t *w = (words_t *)s->updater.p_sys;
+    const video_format_t from = Left(src), to = Left(dst);
+    s->updater = w->inner;
+    const int result = s->updater.pf_validate(s, new_src, &from, new_dst, &to, at);
+    s->updater = w->own;
+    return result;
+}
+
+static void UpdateWords(subpicture_t *s, const video_format_t *src, const video_format_t *dst, vlc_tick_t at)
+{
+    words_t *w = (words_t *)s->updater.p_sys;
+    const video_format_t from = Left(src), to = Left(dst);
+    s->updater = w->inner;
+    s->updater.pf_update(s, &from, &to, at);
+    s->updater = w->own;
+}
+
+static void EndWords(subpicture_t *s)
+{
+    words_t *w = (words_t *)s->updater.p_sys;
+    s->updater = w->inner;
+    if (s->updater.pf_destroy != NULL) s->updater.pf_destroy(s);
+    free(w);
+}
+
+enum { MOST = 8 };
+typedef struct { int height, count, y[MOST]; } pictures_t; /* As they were made. */
+
+/* Pictures keep their shape and their place in the film. Those in the bars move into the picture, each group of lines as one. */
+static int PlacePictures(subpicture_t *s, bool new_src, const video_format_t *src, bool new_dst, const video_format_t *dst, vlc_tick_t at)
+{
+    (void)new_src; (void)new_dst; (void)dst; (void)at;
+    const pictures_t *p = (const pictures_t *)s->updater.p_sys;
+    const bool cropped = IsCropped(src);
+    const int height = cropped ? (int)((int64_t)p->height * src->i_visible_height / src->i_height) : p->height;
+    const int above = cropped ? (int)((int64_t)p->height * src->i_y_offset / src->i_height) : 0;
+    const int margin = height / 25;
+    int top = height, bottom = 0, i = 0;
+    for (const subpicture_region_t *r = s->p_region; r != NULL && i < p->count; r = r->p_next, i++)
+    {
+        const int y = p->y[i] - above, end = y + (int)r->fmt.i_visible_height;
+        if (y + end < height) { if (y < top) top = y; }
+        else if (end > bottom) bottom = end;
+    }
+    const int down = cropped && top < 0 ? margin - top : 0, up = cropped && bottom > height ? bottom - (height - margin) : 0;
+    i = 0;
+    for (subpicture_region_t *r = s->p_region; r != NULL && i < p->count; r = r->p_next, i++)
+    {
+        const int y = p->y[i] - above;
+        r->i_y = 2 * y + (int)r->fmt.i_visible_height < height ? y + down : y - up;
+        if (r->i_y < 0) r->i_y = 0;
+    }
+    s->i_original_picture_height = height;
+    return VLC_SUCCESS; /* Nothing has to be made anew. */
+}
+
+static void NoUpdate(subpicture_t *s, const video_format_t *src, const video_format_t *dst, vlc_tick_t at) { (void)s; (void)src; (void)dst; (void)at; }
+static void EndPictures(subpicture_t *s) { free(s->updater.p_sys); }
+
+static subpicture_t *Subtitle(filter_t *f, subpicture_t *s)
+{
+    (void)f;
+    if (!s->b_subtitle) return s;
+    if (s->updater.pf_validate != NULL && s->updater.pf_update != NULL)
+    {
+        words_t *w = malloc(sizeof(*w));
+        if (w == NULL) return s;
+        w->inner = s->updater;
+        w->own = (subpicture_updater_t){ .pf_validate = CheckWords, .pf_update = UpdateWords, .pf_destroy = EndWords, .p_sys = (subpicture_updater_sys_t *)w };
+        s->updater = w->own;
+        return s;
+    }
+    /* Only pictures made for a whole 16:9 video, as on Blu-rays. */
+    const int width = s->i_original_picture_width, height = s->i_original_picture_height;
+    if (s->updater.pf_validate != NULL || s->p_region == NULL || !s->b_absolute || height <= 0 || abs(width * 9 - height * 16) > height / 4) return s;
+    int count = 0;
+    for (const subpicture_region_t *r = s->p_region; r != NULL; r = r->p_next) count++;
+    if (count > MOST) return s;
+    pictures_t *p = malloc(sizeof(*p));
+    if (p == NULL) return s;
+    p->height = height;
+    p->count = 0;
+    for (const subpicture_region_t *r = s->p_region; r != NULL; r = r->p_next) p->y[p->count++] = r->i_y;
+    const subpicture_updater_t updater = { .pf_validate = PlacePictures, .pf_update = NoUpdate, .pf_destroy = EndPictures, .p_sys = (subpicture_updater_sys_t *)p };
+    subpicture_t *n = subpicture_New(&updater); /* VLC only asks one that was made with an updater. */
+    if (n == NULL) { free(p); return s; }
+    n->i_channel = s->i_channel;
+    n->i_order = s->i_order;
+    n->i_start = s->i_start;
+    n->i_stop = s->i_stop;
+    n->b_ephemer = s->b_ephemer;
+    n->b_fade = s->b_fade;
+    n->b_subtitle = s->b_subtitle;
+    n->b_absolute = s->b_absolute;
+    n->i_original_picture_width = width;
+    n->i_original_picture_height = height;
+    n->i_alpha = s->i_alpha;
+    n->p_region = s->p_region;
+    s->p_region = NULL;
+    subpicture_Delete(s);
+    return n;
+}
+
+static int OpenPlace(vlc_object_t *obj) { ((filter_t *)obj)->pf_sub_filter = Subtitle; return VLC_SUCCESS; }
+
 vlc_module_begin()
     set_shortname("VibeCast")
     set_description("VibeCast sound modes")
@@ -248,4 +376,11 @@ vlc_module_begin()
     set_capability("text renderer", 0)
     add_shortcut("vibecast_text")
     set_callbacks(OpenText, CloseText)
+    add_submodule()
+    set_description("VibeCast subtitles without black bars")
+    set_category(CAT_VIDEO)
+    set_subcategory(SUBCAT_VIDEO_SUBPIC)
+    set_capability("sub filter", 0)
+    add_shortcut("vibecast_place")
+    set_callbacks(OpenPlace, NULL)
 vlc_module_end()

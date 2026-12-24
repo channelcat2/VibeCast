@@ -606,6 +606,7 @@ public sealed class WebHost : Grid
                 }
             }
             FocusPage();
+            if (!await Answers(known)) Anew(known, app);
             return;
         }
         var clock = Stopwatch.StartNew();
@@ -682,7 +683,7 @@ public sealed class WebHost : Grid
     {
         var core = view.CoreWebView2;
         var s = core.Settings;
-        s.AreBrowserAcceleratorKeysEnabled = false; // No F5, Ctrl+P and the like.
+        s.AreBrowserAcceleratorKeysEnabled = false; // No Ctrl+P and the like. F5 is the window's.
         s.IsStatusBarEnabled = false;
         s.IsZoomControlEnabled = false;
         s.IsSwipeNavigationEnabled = false;
@@ -852,27 +853,89 @@ public sealed class WebHost : Grid
     private async void Rest(WebView2 view, string id)
     {
         _pictures.Remove(id);
-        try { if (view.CoreWebView2 is { } core) await core.ExecuteScriptAsync("window.__vibecast?.pause()"); }
+        var stuck = false;
+        try { if (view.CoreWebView2 is { } core) stuck = !await InTime(core.ExecuteScriptAsync("window.__vibecast?.pause()")); }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return; }
         var size = RenderSize;
-        if (App is null && await Capture(view) is { } packed && App is null && size == RenderSize) _pictures[id] = (packed, size);
+        if (App is null && !stuck && await Capture(view) is { } packed && App is null && size == RenderSize) _pictures[id] = (packed, size);
         if (App is null) Shown = false;
-        if (App?.Id != id) Retire(view, id);
+        if (App?.Id != id) Retire(view, id, stuck);
+    }
+
+    /// <summary>A page that is stuck answers nothing. One that works does so in a moment, also while it is busy.</summary>
+    private static async Task<bool> InTime(Task answer)
+    {
+        if (await Task.WhenAny(answer, Task.Delay(5000)) != answer) return false;
+        await answer;
+        return true;
+    }
+
+    private static async Task<bool> Answers(WebView2 view)
+    {
+        try { return view.CoreWebView2 is not { } core || await InTime(core.ExecuteScriptAsync("1")); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return true; } // It was closed, which has its own way.
+    }
+
+    /// <summary>Opens the service on screen in a new page, because its page is stuck.</summary>
+    private async void Anew(WebView2 view, WebApp app)
+    {
+        if (App != app || View != view) return; // Left again, or closed.
+        WebLog.Say(app.Name, "the page was stuck, so it is opened anew");
+        await EndStuck(view);
+        if (App != app || _views.ContainsKey(app.Id)) return; // Left meanwhile, or opened again already.
+        App = null;
+        Open(app);
+    }
+
+    /// <summary>Closes a page that is stuck, and ends its process. Otherwise the next page of the same service would be put into it, and be stuck too.</summary>
+    private async Task EndStuck(WebView2 view)
+    {
+        var ids = new List<int>();
+        try
+        {
+            if (view.CoreWebView2 is { } core)
+            {
+                var frame = core.FrameId;
+                var all = core.Environment.GetProcessExtendedInfosAsync();
+                if (await Task.WhenAny(all, Task.Delay(2000)) == all)
+                    ids.AddRange((await all).Where(p => p.ProcessInfo.Kind == CoreWebView2ProcessKind.Renderer && p.AssociatedFrameInfos.Any(f => f.FrameId == frame)).Select(p => p.ProcessInfo.ProcessId));
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException or NotImplementedException) { Debug.WriteLine(e); }
+        Discard(view);
+        await Task.Run(() =>
+        {
+            foreach (var id in ids)
+                try { using var p = Process.GetProcessById(id); p.Kill(); p.WaitForExit(2000); }
+                catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { } // It ended by itself.
+        });
+    }
+
+    /// <summary>Loads the page again.</summary>
+    public async void Reload()
+    {
+        if (App is not { } app || View is not { CoreWebView2: not null } view) return;
+        if (!await Answers(view)) Anew(view, app);
+        else if (App == app && View == view) Core?.Reload();
     }
 
     /// <summary>
     /// Puts a page to sleep. If it played a protected 4K film, its player lives on while the page sleeps and keeps every
     /// later film, in any service, from starting, so then the page is closed and the player ended. It reopens at its home.
     /// </summary>
-    private async void Retire(WebView2 view, string id)
+    /// <param name="stuck">It answers nothing, so it is closed in any case.</param>
+    private async void Retire(WebView2 view, string id, bool stuck = false)
     {
         try
         {
             var since = DateTime.Now;
-            Suspend(view);
+            if (stuck) view.Visibility = Visibility.Collapsed;
+            else Suspend(view);
             var players = await Task.Run(() => ProtectedPlayers.Before(since));
-            if (players.Count == 0 || App?.Id == id || _views.GetValueOrDefault(id) != view) return;
-            Remove(id);
+            if ((players.Count == 0 && !stuck) || App?.Id == id || _views.GetValueOrDefault(id) != view) return;
+            if (stuck) await EndStuck(view);
+            else Remove(id);
+            if (players.Count == 0) return;
             if (OthersPlay()) return; // One of them may be theirs. Closing the page has to do.
             await Task.Delay(2000); // Closing the page usually ends its player.
             await Task.Run(() => ProtectedPlayers.End(players));
@@ -923,15 +986,16 @@ public sealed class WebHost : Grid
         else Retire(v, App!.Id);
     }
 
-    private static async void Suspend(WebView2 view)
+    private async void Suspend(WebView2 view)
     {
         try
         {
             if (view.CoreWebView2 is not { } core) { view.Visibility = Visibility.Collapsed; return; }
             var paused = core.ExecuteScriptAsync("window.__vibecast?.pause()");
             view.Visibility = Visibility.Collapsed;
-            await paused;
+            var stuck = !await InTime(paused);
             if (view.Visibility == Visibility.Visible) return; // Already back.
+            if (stuck) { await EndStuck(view); return; } // It opens anew the next time.
             core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
             await core.TrySuspendAsync();
         }
@@ -962,13 +1026,6 @@ public sealed class WebHost : Grid
         if (!MayFocus()) return; // A menu may have opened over it while it was loading.
         if (View is { CoreWebView2: not null } v && Window.GetWindow(this) is { IsActive: true }) v.Focus();
     }
-
-    public void GoHome()
-    {
-        if (App is { } a) Core?.Navigate(a.Home);
-    }
-
-    public void Reload() => Core?.Reload();
 
     public void SetPaused(bool paused) => Run(paused ? "window.__vibecast?.hold()" : "window.__vibecast?.release()");
 
@@ -1113,11 +1170,12 @@ public sealed class WebHost : Grid
     internal sealed record Film(string App, string? Key, string Title, string? Picture, PlayerNow Player, long Length, bool Ended, bool Fixed);
 
     /// <param name="corner">Where the film may go when it is left, in parts of the window.</param>
+    /// <param name="guest">It is the film of a party with somebody else as the host, who alone goes on to another one.</param>
     /// <summary>The film that is on, or with <paramref name="chosen"/> the one that is highlighted. Null without one.</summary>
-    internal async Task<Film?> FilmNow(bool chosen = false, Rect? corner = null)
+    internal async Task<Film?> FilmNow(bool chosen = false, Rect? corner = null, bool guest = false)
     {
         if (App is not { } app || View is not { } view) return null;
-        return await Ask(view, app, chosen ? "chosen?.()" : $"now?.(false, {Spot(corner)})") is { } film && App == app ? film : null;
+        return await Ask(view, app, chosen ? "chosen?.()" : $"now?.(false, {Spot(corner)}, {(guest ? "true" : "false")})") is { } film && App == app ? film : null;
     }
 
     private static async Task<Film?> Ask(WebView2 view, WebApp app, string what)

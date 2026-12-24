@@ -496,7 +496,7 @@ public class ServerTests : IAsyncLifetime
         var over = (await ben.Party(new(PartyDo.Next, film.Id, On: true))).Party!;
         Assert.Null(over.Now);
         Assert.Single(over.Queue);
-        Assert.Null(over.Next());
+        Assert.Equal(wish.Id, over.Next()!.Id); // The host's VibeCast starts it, and not the server.
 
         // Somebody else has other games.
         party = (await ann.Party(new(PartyDo.Host, b))).Party!;
@@ -538,6 +538,12 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal([("x", b), ("y", a)], queue.Select(i => (i.Title, i.By)));
         Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Play, queue[0].Id))));
         Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Drop, queue[1].Id))));
+        // The host puts it in order, to no place that isn't there.
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Move, queue[0].Id, At: 1))));
+        var moved = (await ann.Party(new(PartyDo.Move, queue[0].Id, At: 1))).Party!;
+        Assert.Equal((true, "y x"), (moved.Sorts, string.Join(' ', moved.Queue.Select(i => i.Title))));
+        Assert.Equal("y x", string.Join(' ', (await ann.Party(new(PartyDo.Move, queue[0].Id, At: 99))).Party!.Queue.Select(i => i.Title)));
+        Assert.Equal("x y", string.Join(' ', (await ann.Party(new(PartyDo.Move, queue[0].Id, At: -3))).Party!.Queue.Select(i => i.Title)));
         var on = (await ann.Party(new(PartyDo.Play, queue[0].Id))).Party!;
         Assert.Equal(("x", false, 1), (on.Now!.Item.Title, on.Now.Paused, on.Queue.Count));
 

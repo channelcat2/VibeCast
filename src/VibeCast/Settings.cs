@@ -53,6 +53,8 @@ public sealed class Settings
     /// <summary>Play a little of the highlighted Plex title, without sound.</summary>
     [Personal] public bool Previews { get; set; } = true;
     public bool MatchRefreshRate { get; set; }
+    /// <summary>On a screen wider than 16:9, leave out black bars that are part of a film's video.</summary>
+    public bool CropBars { get; set; } = true;
     public bool HardwareDecoding { get; set; } = true;
     /// <summary>Quiet sounds while moving through the menus.</summary>
     [Personal] public bool Sounds { get; set; } = true;

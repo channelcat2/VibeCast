@@ -55,6 +55,10 @@ public interface IShell
     Task<bool> SignOut(WebApp app);
     Titles Titles { get; }
     Preview Preview { get; }
+    /// <summary>This title is in focus and may be played next. Gets it ready, so that it starts at once.</summary>
+    void LookAhead(PlexItem full);
+    /// <summary>The same for titles that are on the page, in this order, whenever there is nothing else to do.</summary>
+    void LookAhead(IEnumerable<PlexItem> titles);
     /// <summary>A list over the page: at the side, or at a point of the window.</summary>
     void ShowMenu(Point? at, Func<IEnumerable<MenuItem>> items, string title, MenuCard? card = null);
     /// <summary>The same with release notes beside the lines.</summary>

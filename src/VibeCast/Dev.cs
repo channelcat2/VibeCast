@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using VibeCast.Core;
 
 namespace VibeCast;
 
@@ -182,7 +183,8 @@ internal static class Dev
                         }
                         break;
                     case "mode": w.ToggleFullscreen(); await Task.Delay(400); break;
-                    case "window":
+                    case "window": // window:900x600 gives it that size first.
+                        if (arg.Split('x') is [var newWidth, var newHeight]) { (w.Width, w.Height) = (int.Parse(newWidth), int.Parse(newHeight)); await Task.Delay(300); }
                         Out($"full={w.Fullscreen} style={w.WindowStyle} at {w.Left:0},{w.Top:0} size {w.ActualWidth:0}x{w.ActualHeight:0} view {w.ViewSize.Width:0}x{w.ViewSize.Height:0} "
                             + $"escape={w.Escape.IsOpen} " + string.Join(" ", w.Playback.Overlays.Select(o => $"overlay {o.Left:0},{o.Top:0} {o.ActualWidth:0}x{o.ActualHeight:0}")));
                         break;
@@ -566,6 +568,35 @@ internal static class Dev
                             await Task.Delay(Math.Max(0, at - (int)clock.ElapsedMilliseconds));
                             Out($"{name} {clock.ElapsedMilliseconds} ms {w.Opening.Describe()}");
                             Shot(w, $"{name}{at:0000}.png");
+                        }
+                        break;
+                    case "watch": // watch:3986,600 plays that title of the Plex server from so many seconds on. Without a time, from its start.
+                        var title = (await w.Server.GetItemAsync(arg.Split(',')[0]))!;
+                        title.ViewOffset = 0;
+                        var begun = Stopwatch.StartNew();
+                        w.Play(title, true);
+                        while (!w.Playback.Pictured && begun.ElapsedMilliseconds < 30_000) await Task.Delay(5);
+                        Out($"first picture after {begun.ElapsedMilliseconds} ms");
+                        if (arg.Contains(','))
+                        {
+                            while (!w.Playback.Pictured) await Task.Delay(50);
+                            w.Playback.Put(false, long.Parse(arg.Split(',')[1]) * 1000);
+                        }
+                        break;
+                    case "next": w.Playback.Jump(1); await Task.Delay(100); break;
+                    case "title": Details.Open(w, (await w.Server.GetItemAsync(arg))!); await Task.Delay(100); break; // title:3986 opens the page of that title of the Plex server.
+                    case "bars": // bars:3986,12 looks at so many places of that title of the Plex server for black bars.
+                        if (MediaChoice.Best((await w.Server.GetItemAsync(arg.Split(',')[0]))!) is { } film)
+                        {
+                            var (many, looking) = (int.Parse(arg.Split(',')[1]), Stopwatch.StartNew());
+                            var (lib, rows) = ((await w.Playback.Engine()).Lib, new System.Collections.Concurrent.ConcurrentBag<(int, int)>());
+                            await Parallel.ForAsync(0, many, new ParallelOptions { MaxDegreeOfParallelism = int.Parse(arg.Split(',').ElementAtOrDefault(2) ?? "4") }, async (i, stop) =>
+                            {
+                                if (await FilmShapes.Look(lib, w.Server.FileUrl(film.Part.Key), film.Media.Height, (long)(film.Part.Duration * (i + 0.5) / many), stop) is not { } black) return;
+                                rows.Add((black.Top, black.Bottom));
+                                Note($"  {looking.ElapsedMilliseconds} ms: picture {i}, {black.Top} and {black.Bottom} black rows");
+                            });
+                            Out($"bars of {film.Media.Width}x{film.Media.Height}: {BlackBars.Judge(rows, film.Media.Height, (double)film.Media.Width / film.Media.Height)}, {looking.ElapsedMilliseconds} ms");
                         }
                         break;
                     case "search": w.Open(new SearchScreen(w, true)); await Task.Delay(300); break;
