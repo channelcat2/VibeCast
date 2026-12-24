@@ -321,7 +321,7 @@ internal static class Dev
                         GetLastInputInfo(ref idle);
                         var seconds = ((uint)Environment.TickCount - idle.Time) / 1000;
                         if (!FirstDesktop.InUse(new WindowInteropHelper(w).Handle)) { Out($"key {arg} skipped, on another desktop"); break; }
-                        if (!w.IsActive && seconds > 180) { FirstDesktop.MayActivate = true; w.Activate(); await Task.Delay(300); FirstDesktop.MayActivate = false; }
+                        if (!w.IsActive && seconds > 180 && Environment.GetEnvironmentVariable("VIBECAST_DESKTOP") == "current") { FirstDesktop.MayActivate = true; w.Activate(); await Task.Delay(300); FirstDesktop.MayActivate = false; }
                         if (GetForegroundWindow() != new WindowInteropHelper(w).Handle) { Out($"key {arg} skipped, PC idle for {seconds} s"); break; }
                         var vk = Convert.ToByte(arg, 16);
                         keybd_event(vk, 0, 1, 0);
@@ -751,6 +751,7 @@ internal static class Dev
     [DllImport("user32")] private static extern bool EnumChildWindows(nint h, EachWindow each, nint l);
     [DllImport("user32")] private static extern bool IsWindowVisible(nint h);
     private struct Pixel { public int X, Y; }
+    [DllImport("user32")] private static extern bool ClientToScreen(nint h, ref Pixel p);
     private static Pixel? _was;
     [DllImport("user32")] private static extern nint GetAncestor(nint h, uint what); // 3 is the owner of all.
     private struct CursorInfo { public int Size, Flags; public nint Cursor; public Pixel At; }
@@ -877,6 +878,32 @@ internal static class Dev
             r.Render(win);
             return r;
         }
+        if (!FirstDesktop.Unseen) return Print(win, cx, cy);
+        // Windows does not draw there what is WPF's own. So WPF draws that, and films, web pages and games come from Windows. Effects of the graphics card are missing.
+        var both = new DrawingVisual();
+        using (var dc = both.RenderOpen())
+        {
+            dc.DrawRectangle(new VisualBrush(win) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, win.ActualWidth, win.ActualHeight) }, null, new Rect(0, 0, win.ActualWidth, win.ActualHeight));
+            var handle = new WindowInteropHelper(win).Handle;
+            var corner = new Pixel();
+            ClientToScreen(handle, ref corner);
+            BitmapSource? all = null;
+            var parts = new List<Int32Rect>(); // The uppermost first.
+            for (var child = GetWindow(handle, 5); child != 0; child = GetWindow(child, 2))
+                if (IsWindowVisible(child) && GetWindowRect(child, out var at))
+                {
+                    var (l, t, right, b) = (Math.Max(0, at.L - corner.X), Math.Max(0, at.T - corner.Y), Math.Min(cx, at.R - corner.X), Math.Min(cy, at.B - corner.Y));
+                    if (right - l > 1 && b - t > 1) parts.Add(new(l, t, right - l, b - t));
+                }
+            foreach (var part in Enumerable.Reverse(parts)) dc.DrawImage(new CroppedBitmap(all ??= Print(win, cx, cy), part), new Rect(part.X / dpi, part.Y / dpi, part.Width / dpi, part.Height / dpi));
+        }
+        var made = new RenderTargetBitmap(cx, cy, 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
+        made.Render(both);
+        return made;
+    }
+
+    private static BitmapSource Print(Window win, int cx, int cy)
+    {
         var screen = GetDC(0);
         var dc = CreateCompatibleDC(screen);
         var bmp = CreateCompatibleBitmap(screen, cx, cy);
