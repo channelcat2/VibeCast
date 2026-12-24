@@ -922,6 +922,17 @@ public sealed partial class Together
             yield return new(JoinLabel(call), () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
     }
 
+    /// <summary>The popup for somebody who asks for it anywhere, or why there is none.</summary>
+    internal void Summon()
+    {
+        if (There) { if (!PageShown) OpenPanel(); }
+        else if (PageShown) { }
+        else if (_link.Joined && _window.Shows) _window.OpenParty(); // That page says what is missing.
+        else if (!_link.Joined) Tell(null, "Parties need a VibeCast server", "Connect to one under Settings > VibeCast > Server.");
+        else if (_link.Online) Tell(null, "Choose a profile first", "Open Party on the home page.");
+        else Tell(null, "Parties aren't available right now", "The VibeCast server isn't responding.");
+    }
+
     /// <summary>The popup, or the page where there is no place for it.</summary>
     internal void Show()
     {

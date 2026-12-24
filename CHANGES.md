@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: hold the Menu button of the remote to open Party anywhere, also in a game. On a Chromecast remote, hold Input
 
 ## 0.1.165
 - Parties: 40 more emojis, and your character acts them out. Press Right past the last one to see more

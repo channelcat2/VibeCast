@@ -90,7 +90,7 @@ If you used **Everybody's** saves before, they are now shared saves too.
 
 ## Watch together
 
-Choose your icon at the top of the home page or **Party** in the menu, or press F3 or the View button of a controller. Without a party, it shows the people on your server: choose a face to invite them, and the party starts.
+Choose your icon at the top of the home page or **Party** in the menu, press F3 or the View button of a controller, or hold the Menu button of a remote. On a Chromecast remote, that is Input. Without a party, it shows the people on your server: choose a face to invite them, and the party starts.
 
 ### The party panel
 
@@ -104,7 +104,7 @@ The button opens a panel at the right of the screen, over films, apps and games.
 - **Up next**, the whole queue right under it, with who added what. Press Down to get to it, and Left and Right to go through it. Choose something to play it now, move it or remove it.
 - **A few buttons**, only those that make sense right now: the next video, adding what you see to the queue, messages, more, and leaving. **Sync all** is there for the host when somebody is out of sync. **Full view**, under **More**, opens the page of the party.
 
-Press the button again to close it, or to return to what the party watches when you are somewhere else. In a game, press F3, or press both sticks in and then View. On a remote without a button for it, hold Back and then press Menu, or choose **Party** in the menu of a film or app. The menu of a retro game doesn't have it. While nobody else is in the party, or without one, hold Back, both sticks or F2 open the panel straight away in a game. When a party starts, a short hint shows the button. When you move the mouse or press a button, the people of the party also show at the right edge for a moment, and a click on them opens the panel.
+Press the button again to close it, or to return to what the party watches when you are somewhere else. In a game, press F3, or press both sticks in and then View. On a remote, hold Menu, or Input on a Chromecast remote. That works everywhere, also in a game, and an open menu makes way for the panel. Or choose **Party** in the menu of a film or app. The menu of a retro game doesn't have it. While nobody else is in the party, or without one, hold Back, both sticks or F2 open the panel straight away in a game. When a party starts, a short hint shows the button. When you move the mouse or press a button, the people of the party also show at the right edge for a moment, and a click on them opens the panel.
 
 A small sign on your icon on the home page means that something is waiting there: a bell for an invitation, an envelope for unread messages.
 
@@ -160,7 +160,7 @@ As the host of a party, just start a retro game. Everybody in the party then see
 
 - **The host's games**: while you are in somebody's party, Retro games shows what the host has, in the list and in the game room. When they open a game, you see in your game room how it goes into its console, and how it comes out again when they are done. The list goes straight into the game. **Show your own games**, in the menu of a game, brings yours back, and so does leaving the party. It needs version 1.26 of Retro games for the host and for you, and a server from version 0.1.104.
 - **Asking for a game**: choose one of the host's games, and it goes into the queue of the party. It starts on the host's PC when its turn comes, or when the host opens it.
-- **The party's popup** opens over the game with F3, with both sticks and then View, or on a remote with Back held and then Menu. While you are the host, **Game** is there too, with the players and their controllers, and how the game gets to the others.
+- **The party's popup** opens over the game with F3, with both sticks and then View, or on a remote with Menu held, which is Input on a Chromecast remote. On a keyboard, a game that uses F1 or F10 itself keeps them. While you are the host, **Game** is there too, with the players and their controllers, and how the game gets to the others.
 - **For you alone**: **Stop for everyone**, under **More** in the popup, lets the others go while you play on. **Play for everyone**, in the same place, shares the game again.
 - **Who is which player**: the party has one order, which everybody sees: **P1**, **P2** and so on, before the names in the popup. It stays the same from game to game, after films, and when somebody else becomes the host. Whoever joins is last. Whoever leaves and comes back has their old place again when the next game begins. Under **Game** in the party's popup, the host gives anybody another place, or lets them only watch. When a console has fewer controllers, the first in the order play and the rest watch. On a console for one, the host plays. A second controller at the same PC has a place of its own.
 - **Who presses what**: everybody's character sits small in the lower corners, beside the picture where it leaves room, with the controller of the console in its hands. It presses what they press, and the buttons light up. Whoever only looks on is there too, with popcorn. **People beside the game**, in the menu, turns this off for your own screen. It needs version 1.58 of the app Retro games for the characters, also where the game runs, and that a game opens for everybody by itself needs 1.24 there.

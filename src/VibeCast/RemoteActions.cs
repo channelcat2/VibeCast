@@ -39,7 +39,7 @@ public sealed class RemoteActions
 
     private readonly MainWindow _window;
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Input);
-    private RemoteButton? _held;
+    private RemoteButton? _held, _menu;
     private long _since;
     private bool _heldLong, _dark;
 
@@ -61,12 +61,15 @@ public sealed class RemoteActions
     /// <summary>A button of another remote, held as long as it is down.</summary>
     public void Press(RemoteButton b, bool down) => OnButton(b, down, false);
 
-    /// <summary>One press of something that is assigned to this, and that nobody sees being let go.</summary>
-    public void Act(ButtonAction action)
+    /// <summary>One press of something that is assigned to this.</summary>
+    /// <param name="code">The key of Windows it is on, if it is one.</param>
+    /// <param name="told">Whoever calls this says when it was let go, with <see cref="MenuHold.Up"/>.</param>
+    public void Act(ButtonAction action, int code = 0, bool told = false)
     {
         if (Wake()) return;
         Pointer.Hide();
         InHand.Take(Hand.Remote);
+        if (action is ButtonAction.Menu or ButtonAction.Apps && (told || code != 0)) { _window.MenuHold.Down(() => _window.Dispatch(action == ButtonAction.Menu ? Nav.Menu : Nav.Escape), code); return; }
         if (Button(action) is not { } b) Do(action);
         else if (Volume(b) is { } key) Turn(b, key);
         else if (b == RemoteButton.Ok) _window.Dispatch(Nav.Select);
@@ -80,6 +83,7 @@ public sealed class RemoteActions
         Seen?.Invoke(b, down);
         if (!down)
         {
+            if (_menu == b) { _menu = null; _window.MenuHold.Up(); return; }
             if (_held != b) return;
             var tapped = b is (RemoteButton.Ok or RemoteButton.Back) && !_heldLong;
             Release();
@@ -87,6 +91,7 @@ public sealed class RemoteActions
             return;
         }
         Release();
+        _menu = null;
         Pointer.Hide();
         InHand.Take(Hand.Remote, holds: true);
         if (_dark) { WakeScreen(); return; }
@@ -102,6 +107,7 @@ public sealed class RemoteActions
         {
             // Turning the screen off or the PC to sleep needs no window.
             if (action is not (ButtonAction.Nothing or ButtonAction.ScreenOff or ButtonAction.Sleep or ButtonAction.Exit)) _window.ComeForward(true);
+            if (action == ButtonAction.Apps) { _menu = b; _window.MenuHold.Down(() => Do(action)); return; }
             Do(action);
             return;
         }
@@ -109,6 +115,7 @@ public sealed class RemoteActions
         if (b == RemoteButton.Home) { _window.HomeButton(); return; }
         if (b == RemoteButton.Ok || b == RemoteButton.Back && (_window.MayReact || _window.MayGather)) { Hold(b, HoldMs); return; }
         if (Map(b) is not { } nav) return;
+        if (nav == Nav.Menu) { _menu = b; _window.MenuHold.Down(() => _window.Dispatch(nav)); return; }
         _window.Dispatch(nav);
         if (nav is Nav.Up or Nav.Down or Nav.Left or Nav.Right or Nav.PageUp or Nav.PageDown or Nav.Forward or Nav.Rewind) Hold(b, RepeatAfterMs);
     }
