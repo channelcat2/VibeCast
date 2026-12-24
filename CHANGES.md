@@ -7,6 +7,8 @@ The app shows this list when a new version is ready, after an update, and under 
 - The server is easier to install everywhere: an installer for Windows, one file for a NAS or Docker, and one command for Linux
 - A new server shows a setup code, and whoever enters it owns the server
 - The server's owner can turn on remote access in VibeCast, and check whether other houses can reach the server
+
+## 0.1.192
 - Holiday town: a new New Year in 3D, with fireworks that light up the town. Around midnight there are many more
 - Holiday town: a new winter in 3D, with deep snow, lit windows and the last sun on the mountains
 
