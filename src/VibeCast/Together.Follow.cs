@@ -78,8 +78,12 @@ public sealed partial class Together
         finally { _seeing = false; }
     }
 
+    /// <summary>What is here is another now, and the others need to know it before anything else.</summary>
+    internal void SeeNow() => _ = See();
+
     private async Task<Browsing?> Sees(bool all)
     {
+        if (_window.Tv.Said is { } channel) return _saw = channel; // Everybody has to know that what is on comes from a channel.
         if (_window.Playback.Active || _window.Playback.Ending || _window.InGame) return _saw = null;
         if (_window.Web.App is { } web)
         {

@@ -9,7 +9,7 @@ namespace VibeCast;
 /// </summary>
 internal static class DoorLook
 {
-    public static readonly (string Id, Look Look)[] All = [(DiscoverScreen.AppId, DiscoverScreen.Card), (StoreScreen.AppId, StoreScreen.Card)];
+    public static readonly (string Id, Look Look)[] All = [(DiscoverScreen.AppId, DiscoverScreen.Card), (StoreScreen.AppId, StoreScreen.Card), (CableScreen.AppId, CableScreen.Card)];
     private static readonly ConcurrentDictionary<(string, int), Task<(BitmapSource?, BitmapSource?)>> Kept = [];
 
     public static Look? Of(string id) => All.FirstOrDefault(d => d.Id == id).Look;

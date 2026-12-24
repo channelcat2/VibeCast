@@ -54,6 +54,8 @@ public sealed class Settings
     public bool StreamingHdr { get; set; }
     /// <summary>Switch Windows to Atmos while Netflix is open. See <see cref="SpatialSound"/>.</summary>
     public bool StreamingAtmos { get; set; } = true;
+    /// <summary>The channel of cable TV that was on last, by its id.</summary>
+    [Personal] public string? CableChannel { get; set; }
     /// <summary>Play a little of the highlighted Plex title, without sound.</summary>
     [Personal] public bool Previews { get; set; } = true;
     public bool MatchRefreshRate { get; set; }

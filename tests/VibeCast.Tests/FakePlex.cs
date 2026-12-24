@@ -274,7 +274,7 @@ public sealed class FakePlex : IDisposable
         art = "/library/metadata/5000/art/1", summary = "The crew follows the signal inland, and finds a station that was never on any map.",
         Image = Lettering(5000), Chapter = Chapters(60_000),
         Marker = new[] { new { type = "intro", startTimeOffset = 4_000, endTimeOffset = 20_000 }, new { type = "credits", startTimeOffset = 50_000, endTimeOffset = 60_000 } },
-        duration = 60_000, viewOffset = offset / 100, viewCount = _seen.TryGetValue(6000 + s * 100 + e, out var seen) ? seen ? 1 : 0 : s * 10 + e <= 21 ? 1 : 0, Media = Media(),
+        duration = _films is null ? 60_000 : 2_820_000, viewOffset = offset / 100, viewCount = _seen.TryGetValue(6000 + s * 100 + e, out var seen) ? seen ? 1 : 0 : s * 10 + e <= 21 ? 1 : 0, Media = Media(),
     };
 
     private static void Container(HttpListenerContext c, object o) => Json(c, new { MediaContainer = o });
