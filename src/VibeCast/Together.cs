@@ -1234,6 +1234,7 @@ public sealed partial class Together
                 new("Never", () => Set(false, false)) { Radio = true, On = () => !set.PartyFaces, Help = "Messages still appear at the top right." },
             ],
         };
+        yield return new("Name tags", () => { set.PartyNames = !set.PartyNames; set.Save(); }, Then.Stay) { Icon = MenuIcons.Person, On = () => set.PartyNames, Help = "Shows everyone's name under their character during films and on the home page. Only affects your screen." };
         yield return new("Reaction sounds", () => { set.PartySounds = !set.PartySounds; set.Save(); if (!set.PartySounds) Toys.Stop(); }, Then.Stay) { Icon = MenuIcons.Bell, On = () => set.PartySounds, Help = "Plays the sounds of the toy gun and of emojis such as beer and drums. Only affects your device." };
         if (Host)
         {

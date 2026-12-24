@@ -30,6 +30,7 @@ public sealed class PartyFaces
         public bool Placed;
         /// <summary>Their character sits on the stage, so there is no icon either.</summary>
         public bool Staged;
+        public UIElement? Tag;
         public Border? Bubble;
         public long BubbleUntil;
     }
@@ -89,7 +90,7 @@ public sealed class PartyFaces
         var there = people.Take(Most).ToList();
         var stage = _stage is not null && !PartyStage.Broken && !_window.InGame;
         bool Staged(Person p) => stage && places?.ContainsKey(p.Id) != true;
-        if (_stage is not null) _stage.Seat([.. there.Where(Staged)], _window.Together.ActOf);
+        if (_stage is not null) { _stage.Names = _window.Settings.PartyNames; _stage.Seat([.. there.Where(Staged)], _window.Together.ActOf); }
         if (there.Count == _seats.Count && there.Zip(_seats).All(p => p.First.Id == p.Second.Who.Id && Same(p.First, p.Second.Who) && p.Second.Staged == Staged(p.First) && p.Second.Placed == (places?.ContainsKey(p.First.Id) == true)) && _places == places) return;
         _places = places;
         foreach (var s in _seats.Where(s => there.All(p => p.Id != s.Who.Id)).ToList()) { Drop(s); _seats.Remove(s); Shrink(s); }
@@ -104,6 +105,12 @@ public sealed class PartyFaces
                 var icon = new Border { CornerRadius = new CornerRadius(Face), Padding = new Thickness(3), Background = Ui.Background, Child = Staged(p) ? null : Faces.Of(p, Face - 6), RenderTransformOrigin = new Point(0.5, 0.5) };
                 _seats.Add(seat = new() { Who = p, Icon = icon, Placed = place is not null, Staged = Staged(p) });
                 if (seat.Placed || seat.Staged) icon.Visibility = Visibility.Hidden;
+                if (!seat.Placed && !seat.Staged)
+                {
+                    var tag = PartyTag.Sign(p.Name, p.Colour);
+                    icon.Child = new Grid { Children = { Faces.Of(p, Face - 6), tag } };
+                    (seat.Tag, tag.Visibility) = (tag, _window.Settings.PartyNames ? Visibility.Visible : Visibility.Collapsed);
+                }
                 icon.RenderTransform = seat.Hop;
                 _faces.Children.Add(icon);
                 Spring(seat.Hop, 0.2, 1, 380);
@@ -297,6 +304,7 @@ public sealed class PartyFaces
         {
             // They always stay at the bottom, with the buttons in front of them.
             var was = stage.Top;
+            stage.Names = _window.Settings.PartyNames;
             Behind(stage);
             if (stage.Top != was) Canvas.SetBottom(_said, stage.Top + 4);
         }
@@ -306,6 +314,8 @@ public sealed class PartyFaces
         foreach (var s in _seats.Where(s => s.Staged)) if (_stage?.HeadOf(s.Who.Id) is { } head) (s.X, s.Y) = (head.X - Origin.X - Face / 2, High - head.Y - Face / 2);
         var now = Environment.TickCount64;
         foreach (var s in _seats)
+        {
+            if (s.Tag is { } tag) tag.Visibility = _window.Settings.PartyNames ? Visibility.Visible : Visibility.Collapsed;
             if (s.Bubble is { } b && now > s.BubbleUntil)
             {
                 s.Bubble = null;
@@ -313,6 +323,7 @@ public sealed class PartyFaces
                 fade.Completed += (_, _) => (b.Parent as Panel)?.Children.Remove(b);
                 b.BeginAnimation(UIElement.OpacityProperty, fade);
             }
+        }
         Cover();
         if (all.Aim.IsOn) _until = Math.Max(_until, now + 1200);
         if (now < _until || Stays) return;

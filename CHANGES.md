@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: everyone's name is under their character. To turn it off: Party > Party settings > Name tags
 
 ## 0.1.200
 - Airplanes: Sikorsky S-92, Airbus H155 and Bo 105 have their real lines, windows, engines and tails

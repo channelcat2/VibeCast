@@ -45,6 +45,8 @@ public sealed class Settings
     [Personal] public bool PartyFaces { get; set; } = true;
     /// <summary>And they stay as long as a film is on.</summary>
     [Personal] public bool PartyStays { get; set; } = true;
+    /// <summary>With their names under them.</summary>
+    [Personal] public bool PartyNames { get; set; } = true;
     /// <summary>The toy gun of a party can be heard, and what characters act out.</summary>
     [Personal] public bool PartySounds { get; set; } = true;
     /// <summary>The emojis sent to a party, the last one first. They come first where one is chosen.</summary>
