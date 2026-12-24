@@ -171,7 +171,7 @@ internal sealed class PlanesScreen : Screen, IOutside
         {
             case Nav.Left or Nav.Rewind or Nav.Previous: StopTour(); Step(-1); return true;
             case Nav.Right or Nav.Forward or Nav.Next: StopTour(); Step(1); return true;
-            case Nav.Up or Nav.Down when Chosen is null: _director.Push(0, 0, key == Nav.Up ? 1.25f : 0.8f); return true;
+            case Nav.Up or Nav.Down when Chosen is null: _director.Push(0, 0, key == Nav.Up ? 0.8f : 1.25f); return true;
             case Nav.Up or Nav.Down: StopTour(); Turn(key == Nav.Up ? -1 : 1); return true;
             case Nav.PageUp or Nav.PageDown when Chosen is not null: StopTour(); Turn(key == Nav.PageUp ? -1 : 1); return true;
             case Nav.Select:
@@ -193,7 +193,7 @@ internal sealed class PlanesScreen : Screen, IOutside
         if (text is "t" or "T") return OnNav(Nav.PlayPause);
         if (text is not ("+" or "-" or "=")) return false;
         Wake();
-        _director.Push(0, 0, text == "-" ? 0.85f : 1.18f);
+        _director.Push(0, 0, text == "-" ? 1.18f : 0.85f);
         return true;
     }
 
@@ -207,7 +207,7 @@ internal sealed class PlanesScreen : Screen, IOutside
         if (x == 0 && y == 0 && zoom == 0 || !_host.Shows()) return;
         Wake();
         StopTour();
-        _director.Push(x * (float)gone * 2.2f, y * (float)gone * 1.5f, MathF.Exp(zoom * (float)gone * 1.4f));
+        _director.Push(x * (float)gone * 2.2f, y * (float)gone * 1.5f, MathF.Exp(-zoom * (float)gone * 1.4f));
     }
 
     // ---- The mouse ----
@@ -260,7 +260,7 @@ internal sealed class PlanesScreen : Screen, IOutside
     {
         base.OnMouseWheel(e);
         Wake();
-        _director.Push(0, 0, MathF.Exp(e.Delta / 120f * 0.16f));
+        _director.Push(0, 0, MathF.Exp(-e.Delta / 120f * 0.16f));
         e.Handled = true;
     }
 
@@ -460,7 +460,8 @@ internal sealed class PlanesScreen : Screen, IOutside
     private List<Aircraft> Named(PlaneCamera cam)
     {
         var half = _labels.ActualHeight > 0 ? _labels.ActualWidth / _labels.ActualHeight / 2 : 0.89;
-        bool Free(Vector2 q) => q.Y > (_idle ? 0.06 : 0.14) && q.Y < (_idle ? 0.92 : 0.70) && q.X > -half + 0.02 && q.X < half - 0.27 && !(q.X < -half + 0.60 && q.Y > 0.28) && !(!_idle && q.X > half - 0.58 && q.Y < 0.32)
+        var page = Math.Min(half, Middle.Width / 1080 / 2); // The panel and the radar stay on it, however wide the picture is.
+        bool Free(Vector2 q) => q.Y > (_idle ? 0.06 : 0.14) && q.Y < (_idle ? 0.92 : 0.70) && q.X > -half + 0.02 && q.X < half - 0.27 && !(q.X > -page - 0.27 && q.X < -page + 0.55 && q.Y > (_more ? 0 : 0.28)) && !(!_idle && q.X > page - 0.58 && q.X < page && q.Y < 0.32)
             && !(_director.Target is not null && Vector2.Distance(q, _director.Spot) < _director.Big + 0.05f);
         return _air.All.Where(s => s != _director.Target && !s.Gone && s.Seen > 0.6f && cam.Spot(s.P) is { } q && Free(q)).OrderBy(s => Vector3.DistanceSquared(s.P, cam.Eye) * (_tags.Any(t => t.Of == s) ? 0.7f : 1))
             .Take(_director.Target is null ? _tags.Length : 3).ToList();

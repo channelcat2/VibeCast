@@ -45,7 +45,7 @@ internal sealed class PlaneDirector
         (_turn, _up, _zoom, _wantTurn, _wantUp, _wantZoom, _around, _set) = (0, 0, 1, 0, 0, 1, 0, true);
     }
 
-    /// <summary>Goes around what is shown, and nearer or further. In radians, and as a share.</summary>
+    /// <summary>Goes around what is shown, and nearer or further. In radians, and as a share: less than 1 is nearer.</summary>
     public void Push(float turn, float up, float zoom = 1)
     {
         _wantTurn += turn;

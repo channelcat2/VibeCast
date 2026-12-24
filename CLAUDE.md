@@ -12,6 +12,7 @@ Somebody is usually using the PC. A test run must never show on the desktop in u
 - Do not use computer use, `SetForegroundWindow` or real key presses on the window. The script steps `key` and `realmouse` skip themselves while it is on another desktop.
 - To see where key presses go, start the run with `tools/unseen.ps1`. It uses a Windows desktop that is never shown and has a keyboard focus of its own, so the steps `focus`, `focus:away` and `hit` are safe there. `dev.txt` then starts with `desktop: its own, unseen`.
 - Nothing that is only tried may listen on the network, or Windows asks the person about the firewall, once for each new folder. Listen on `127.0.0.1`, never on `IPAddress.Any`. A Debug build of the server does so by itself (`VIBECAST_SERVER_LOCAL`). Start a Release build or an older version of it with `VIBECAST_SERVER_LOCAL=1` and as `dotnet VibeCast.Server.dll`, never as `VibeCast.Server.exe`.
+- `VIBECAST_DESKTOP=cloaked` never shows the window at all, although it draws at full speed and `shot:` and `film:` work. Use it to measure or film anything while the person uses the PC. On the desktop of `tools/unseen.ps1` only some 8 pictures a second are drawn.
 - `VIBECAST_DESKTOP=current` opens it on the desktop in use, only when the person asks to watch.
 - A worktree made before this file existed needs `git fetch` and a rebase onto `origin/main` first.
 

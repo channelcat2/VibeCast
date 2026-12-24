@@ -1871,11 +1871,14 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        if (colour == _surrounded) return;
+        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen; // Its picture goes on beside the page.
+        if (colour == _surrounded && whole == _whole) return;
+        _whole = whole;
         _behind.Fill = _surrounded = colour;
         var c = (colour as SolidColorBrush ?? (SolidColorBrush)Ui.Background).Color;
-        (_sides[0].Fill, _sides[1].Fill) = (Middle.SideFill(c, true), Middle.SideFill(c, false));
+        (_sides[0].Fill, _sides[1].Fill) = whole ? (null, null) : (Middle.SideFill(c, true), Middle.SideFill(c, false));
     }
+    private bool _whole;
 
     /// <param name="stay">The bar keeps the focus.</param>
     private void ShowRoot(Screen s, bool withBar = false, bool stay = false)

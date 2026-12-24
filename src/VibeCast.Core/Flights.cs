@@ -145,7 +145,7 @@ public static class Flights
 
     private static readonly HashSet<string> Smalls = ["C150", "C152", "C172", "C182", "C206", "C208", "P28A", "PA28", "P28R", "PA32", "PA34", "SR20", "SR22", "S22T", "DA40", "DA42", "DA62", "BE20", "B350", "BE36", "PC12", "TBM9", "TBM8", "RV7", "RV8", "RV10"];
 
-    internal static readonly Dictionary<string, string> Airlines = new()
+    public static readonly IReadOnlyDictionary<string, string> Airlines = new Dictionary<string, string>
     {
         ["AAL"] = "American Airlines", ["AAR"] = "Asiana Airlines", ["ACA"] = "Air Canada", ["AEA"] = "Air Europa", ["AEE"] = "Aegean Airlines", ["AFR"] = "Air France", ["AIC"] = "Air India", ["AMX"] = "Aeroméxico", ["ANA"] = "All Nippon Airways", ["ANZ"] = "Air New Zealand",
         ["ASA"] = "Alaska Airlines", ["AUA"] = "Austrian Airlines", ["AVA"] = "Avianca", ["AZU"] = "Azul", ["BAW"] = "British Airways", ["BEL"] = "Brussels Airlines", ["CAL"] = "China Airlines", ["CCA"] = "Air China", ["CES"] = "China Eastern", ["CFG"] = "Condor", ["CMP"] = "Copa Airlines",

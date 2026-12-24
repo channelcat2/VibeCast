@@ -30,8 +30,8 @@ internal static class PlaneLook
     /// <summary>What kind of aircraft it is, in a few words.</summary>
     public static string Kind(PlaneForm f) => f switch
     {
-        PlaneForm.Narrow => "Single-aisle airliner", PlaneForm.Wide => "Twin-engine wide-body", PlaneForm.Jumbo => "Four-engine wide-body", PlaneForm.A380 => "Double-deck airliner", PlaneForm.FourEngines => "Four-engine jet",
-        PlaneForm.Regional => "Regional jet", PlaneForm.Turboprop => "Turboprop", PlaneForm.Business => "Business jet", PlaneForm.Airlifter => "Airlifter", PlaneForm.Hercules => "Four-engine turboprop",
+        PlaneForm.Narrow => "Single-aisle airliner", PlaneForm.Wide => "Wide-body twinjet", PlaneForm.Jumbo => "Wide-body, 4 engines", PlaneForm.A380 => "Double-deck airliner", PlaneForm.FourEngines => "Four-engine jet",
+        PlaneForm.Regional => "Regional jet", PlaneForm.Turboprop => "Turboprop", PlaneForm.Business => "Business jet", PlaneForm.Airlifter => "Airlifter", PlaneForm.Hercules => "Turboprop airlifter",
         PlaneForm.Small or PlaneForm.LowWing => "Light aircraft", PlaneForm.Helicopter => "Helicopter", PlaneForm.Glider => "Glider", _ => "Aircraft",
     };
 

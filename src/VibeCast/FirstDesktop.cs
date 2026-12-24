@@ -17,6 +17,12 @@ internal static class FirstDesktop
         && Environment.GetEnvironmentVariable("VIBECAST_DESKTOP") != "current" && !Unseen;
 
     /// <summary>
+    /// VIBECAST_DESKTOP=cloaked: the window is there and draws as fast as any other, but Windows never shows it. For measuring and filming while
+    /// somebody uses the PC.
+    /// </summary>
+    private static readonly bool Cloaked = Environment.GetEnvironmentVariable("VIBECAST_DESKTOP") == "cloaked";
+
+    /// <summary>
     /// Started by tools/unseen.ps1 on a desktop of its own that is never shown. It has a keyboard focus of its own, apart from
     /// everybody's, so a check may activate the window there and see where keys go.
     /// </summary>
@@ -75,10 +81,10 @@ internal static class FirstDesktop
                 SetWindowPos(window, (IntPtr)1, 0, 0, 0, 0, 0x13);
                 said += ", in use, so behind the other windows";
             }
-            return said;
+            return Cloaked ? said + ", cloaked" : said;
         }
         catch (Exception e) when (e is COMException or InvalidCastException) { return "desktop: NOT MOVED, " + e.Message; }
-        finally { Cloak(window, false); }
+        finally { if (!Cloaked) Cloak(window, false); }
     }
 
     /// <summary>Whether the window is on the desktop in use. Giving one elsewhere the keyboard would make Windows switch to it.</summary>
