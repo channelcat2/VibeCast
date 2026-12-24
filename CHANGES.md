@@ -6,6 +6,8 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: the host can choose whether everyone can pause, add to the queue or change what's playing. Open Party, then More
 - Parties: a notification shows who paused, resumed or skipped
 - Parties: when only the host can pause, nothing happens to the video if someone else tries. It used to pause and resume
+- Twitch: browse games, and open the page of a game to see who is live in it
+- Plugins: a new version can be installed as soon as it is announced, even before its full package is there
 
 ## 0.1.163
 - Parties: when the next video is in the same app, the app stays open and goes straight to it, in Plex and in the streaming apps
