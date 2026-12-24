@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Series on Netflix, Crunchyroll and Plex: arrows say how many episodes come before and after, and lead to the next season
+- Netflix and Crunchyroll: the seasons before and after are always in sight, with the number of the episode you are on
+- Netflix and Crunchyroll: Right on the last episode of a season goes on to the next season
+- Disney+, Max, Hulu, Prime Video and Apple TV: arrows show when a list or a page goes on, and Left and Right follow it
 
 ## 0.1.177
 - New in the home page's menu: Update VibeCast. One press looks for a new version, downloads it and restarts

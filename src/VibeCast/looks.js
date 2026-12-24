@@ -164,11 +164,12 @@ const vibecastThemeLooks = left => {
   .cover :is(.scenery, .plate), .all:not(.themed) .plate { display: none }
   .themed.cover { background: transparent !important } /* A film can begin under it, on the same page. */
   .same :is(.scenery, .plate, .plate *) { transition: none !important }
-  .themed h2 { width: max-content; max-width: 900px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .themed h2 { width: max-content; max-width: 1240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .themed .row.aside .track { pointer-events: none }
   .themed .row.aside h2 { cursor: pointer }
-  .themed .row.aside h2[data-count]::after { content: none }
-  .themed .row.tab .track { opacity: 0 }
+  .themed .row.aside h2[data-count]:not([data-far])::after { content: none }
+  .themed .row.tab h2 { max-width: 420px }
+  .themed h2 { transition: opacity .3s, transform .38s var(--ease) }
   .themed .seen { background: var(--a) }
   .themed .card.on .pic { box-shadow: 0 0 0 4px var(--a), 0 18px 50px #000b }
   .themed .stage.ringed { box-shadow: 0 0 0 var(--ring) var(--a) }
@@ -257,7 +258,7 @@ const vibecastThemeLooks = left => {
   .look-manga :is(.rail.on, .length) { color: #f3f4f6 }
   .look-manga .item.on { color: #111 }
   .look-manga h2 { font-weight: 800 }
-  .look-manga h2[data-count]::after, .look-manga .note { color: #444 }
+  .look-manga h2::after, .look-manga .note { color: #444 }
   .look-manga .blank { display: none }
   .look-manga .card { width: var(--w); height: var(--hi) }
   .look-manga .card::before { content: ""; position: absolute; inset: 0; background: #111; clip-path: var(--clip) }
@@ -292,6 +293,8 @@ const vibecastThemeLooks = left => {
   .look-list .plate .facts { top: 176px; width: 800px; color: ${c('h', '80%', '82%')} }
   .look-list .plate .story { display: none }
   .look-list .blank { display: none }
+  .look-list .lane { height: 718px }
+  .look-list .lane:is(.before, .after) { -webkit-mask: linear-gradient(var(--l) 90px, #000 160px, #000 calc(100% - 110px), var(--r)) }
   .look-list .track { left: ${left - 16}px }
   .look-list .card { width: 860px; height: 84px; border-radius: 14px }
   .look-list .card.on { height: 176px; background: linear-gradient(90deg, ${c('h', '60%', '30%')}, ${c('h', '60%', '20%', .5)}); box-shadow: 0 0 0 4px var(--a) }

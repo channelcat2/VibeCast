@@ -122,7 +122,7 @@ public sealed class FakePlex : IDisposable
                 return;
             case "/library/metadata/5000": Container(c, new { Metadata = new[] { Show() } }); return;
             case "/library/metadata/5000/allLeaves":
-                Container(c, new { Metadata = (from s in Enumerable.Range(1, 3) from e in Enumerable.Range(1, s == 3 ? LastSeason : 10) select Episode(s, e, Left(6000 + s * 100 + e))).ToArray() });
+                Container(c, new { Metadata = (from s in Enumerable.Range(1, Seasons) from e in Enumerable.Range(1, s == Seasons ? LastSeason : 10) select Episode(s, e, Left(6000 + s * 100 + e))).ToArray() });
                 return;
             case "/photo/:/transcode":
                 if (_image?.Invoke(q["url"] + "|" + q["width"] + "|" + q["height"]) is { } img) Bytes(c, img, "image/jpeg");
@@ -189,6 +189,8 @@ public sealed class FakePlex : IDisposable
     private readonly Dictionary<int, bool> _seen = []; // What was marked while it runs.
     /// <summary>FAKE_LAST=99 gives the last season so many episodes.</summary>
     private static readonly int LastSeason = int.TryParse(Environment.GetEnvironmentVariable("FAKE_LAST"), out var n) ? Math.Min(n, 99) : 10;
+    /// <summary>FAKE_SEASONS=14 gives the series so many seasons.</summary>
+    private static readonly int Seasons = int.TryParse(Environment.GetEnvironmentVariable("FAKE_SEASONS"), out var n) ? Math.Clamp(n, 1, 30) : 3;
     private long Left(int key) => _going.FirstOrDefault(g => g.Key == key).At;
     private List<(int Key, long At)> _going = [(3, 1_500_000), (6102, 600_000), (7, 3_000_000)];
 
