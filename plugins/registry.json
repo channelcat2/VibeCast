@@ -36,6 +36,17 @@
       "id": "filters",
       "versions": [
         {
+          "version": "1.2.4",
+          "api": 1,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.2.4/filters-1.2.4.zip",
+          "sha256": "001ea85a60a638d5b1a6292eb69f041096be71a3631dbcba0def909b392db68e",
+          "size": 516978,
+          "requires": {},
+          "changes": [
+            "The picture tube filters look the same and take about a third less time on the graphics card."
+          ]
+        },
+        {
           "version": "1.2.3",
           "api": 1,
           "url": "https://github.com/channelcat2/VibeCast-plugin-filters/releases/download/v1.2.3/filters-1.2.3.zip",
