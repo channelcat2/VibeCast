@@ -8,6 +8,8 @@ The app shows this list when a new version is ready, after an update, and under 
 - Party setup also shows everyone who is ready and who is missing something
 - Hosts can add someone to their Plex server from the party and choose which libraries to share
 - With an invitation to the host's Plex server, one press accepts it and the party's film opens
+- Parties: the player controls are hidden while the emojis are open
+- Parties: the cash emoji throws fewer, smaller bills near your character, and other emojis cover less of the picture
 
 ## 0.1.203
 - Screensaver: after 30 minutes without a button press or anything playing, VibeCast shows a dim clock on black

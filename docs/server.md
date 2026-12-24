@@ -186,7 +186,7 @@ The characters of everybody in the party sit small in the lower left corner and 
 
 ![Four characters watch a film, and one of them laughs](pictures/party-film.webp)
 
-To react, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. With the mouse, click your own character or the emoji at the right edge. A small card opens at your own character, with the emoji you sent last already chosen:
+To react, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. With the mouse, click your own character or the emoji at the right edge. A small card opens at your own character, with the emoji you sent last already chosen. The player controls are hidden while it is open:
 
 - **An emoji**: move to one and press OK. The card stays for a moment, so you can send more. The ones you sent last come first. The party menu shows the same 12 in the same order, and its **+** opens all of them. There are five pages of them: press Right past the last one, turn the mouse wheel over the card, or click a dot. On a keyboard, 1 to 8 send the first eight on the first page.
 - **Fire**: your character pulls out a toy gun and fires wildly into the air with its mouth wide open. The shot goes where the gun points. Press again to keep going. On a keyboard, press 9.
@@ -197,7 +197,7 @@ To react, hold **Back** on the remote, press the left stick of a controller in, 
 
 #### Emojis with props
 
-Your character does these for real, with sounds, and some of it flies over the picture for a few seconds:
+Your character does these for real, with sounds, and some of it flies through the air beside it for a moment:
 
 | Emoji | What happens |
 | --- | --- |
@@ -205,8 +205,8 @@ Your character does these for real, with sounds, and some of it flies over the p
 | 🥫 Can | Opens a can of beer, drinks it, crushes it and throws it away |
 | 🫗 Pour one out | Pours out a bottle with a hand on the heart |
 | 🍾 Champagne | Shakes the bottle until the cork flies |
-| ☕ Coffee | Takes a sip and spits it over the screen |
-| 💸 Cash | Throws dollar bills off a stack, all over the screen |
+| ☕ Coffee | Takes a sip and spits it out |
+| 💸 Cash | Throws dollar bills off a stack |
 | 🍅 Tomato | Throws a tomato at the screen |
 | 🥧 Pie | Pushes a cream pie into its own face |
 | 🌹 Rose | Throws roses |
@@ -219,7 +219,7 @@ Your character does these for real, with sounds, and some of it flies over the p
 | 🍕 Pizza | Eats a slice in three bites |
 | 👑 Crown | Gets a crown and waves to the people |
 | 🧨 Firecracker | Holds it for too long |
-| 🧯 Fire extinguisher | Covers the screen in foam |
+| 🧯 Fire extinguisher | Sprays a cloud of foam |
 
 The new ones among them need version 0.1.171 of the server and of VibeCast.
 
