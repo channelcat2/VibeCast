@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: the queue is one press away, right under what is playing in the party panel
+- Parties: Queue in the menu of films, apps and the home page leads straight to it, and so does the notification when something is added
 
 ## 0.1.160
 - Parties: choosing something to play asks whether to play it now or add it to the queue
