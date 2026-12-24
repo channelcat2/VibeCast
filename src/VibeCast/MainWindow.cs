@@ -3509,6 +3509,7 @@ public sealed partial class MainWindow : Window, IShell
 #if DEBUG
         if (msg == 0x24 && FirstDesktop.Unseen) { Marshal.WriteInt32(l, 32, 8000); Marshal.WriteInt32(l, 36, 8000); handled = true; return 0; } // A check may use a larger window than this screen, such as 3840x2160.
 #endif
+        if (msg == 0x20E && HomeInFront) { Pointer.Show(); _home.Wheel((short)(w >> 16), true); handled = true; return 0; } // A wheel that is tilted, which WPF doesn't tell.
         if (msg == 0x7E) Dispatcher.BeginInvoke(() => { if (Fullscreen) ApplyMode(true); }); // The display changed size, for example after a refresh rate switch.
         // A device came or went, or the PC woke up: the CEC adapter may have too.
         if (msg == 0xFF) { _remotes.OnInput(l); return 0; }

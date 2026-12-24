@@ -356,8 +356,14 @@ public sealed partial class Launcher
 
     protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
     {
-        if (!Moving) return;
+        if (_sheet is not null || Covering) return;
         e.Handled = true;
+        if (!Moving)
+        {
+            var sideways = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+            Wheel(sideways ? -e.Delta : e.Delta, sideways); // Down is to the right then, as everywhere in Windows.
+            return;
+        }
         Step(e.Delta > 0 ? -1 : 1);
     }
 
