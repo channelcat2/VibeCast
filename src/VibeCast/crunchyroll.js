@@ -506,7 +506,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     showSubtitles();
   }, true);
   /** A line for web.log about the timing of the lines, without what is watched. */
-  const note = what => window.chrome?.webview?.postMessage({ vibecast: 'note', what: ('subtitles: ' + what).slice(0, 300) });
+  const note = (what, about = 'subtitles: ') => window.chrome?.webview?.postMessage({ vibecast: 'note', what: (about + what).slice(0, 300) });
   let toNote = 0;
   /** Some seconds after the film starts or jumps: whether its clock, that of the page's player and the lines agree. */
   function noteSoon() {
@@ -603,6 +603,46 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     }),
   });
   const going = () => mine('discover/{account}/history', { n: 20 }), watchlist = () => mine('discover/{account}/watchlist', { n: 100, order: 'desc' });
+
+  // ---- What was watched, for VibeCast's suggestions on this PC ----
+
+  const seenKey = 'vibecast-seen', dayMs = 86400000;
+  let toldSeen = false;
+  /** Crunchyroll's list of all that was watched, episode by episode, as one entry for each series. Read now and then, and as a whole once a week. */
+  async function tellSeen() {
+    if (toldSeen) return;
+    toldSeen = true;
+    try {
+      await ready();
+      const whose = pass.profile || pass.account;
+      if (!pass.account || !whose) return;
+      let before = {};
+      try { before = JSON.parse(localStorage.getItem(seenKey)) || {}; } catch { /* Read as a whole. */ }
+      const was = before[whose] || { whole: 0, last: 0 }, start = Date.now(), whole = start - was.whole > 7 * dayMs;
+      if (start - was.last < dayMs / 4) return;
+      const found = new Map(); // By series, the latest first.
+      let read = 0;
+      for (let page = 1; page <= 20; page++) {
+        const all = (await ask('{account}/watch-history', { page_size: 100, page })).data || [];
+        read += all.length;
+        for (const h of all) {
+          const o = h.panel, m = o?.episode_metadata, id = m?.series_id, when = Date.parse(h.date_played) / 1000;
+          if (id && m.series_title && !found.has(id)) found.set(id, { id, title: m.series_title, series: !isFilm(o), ...(when > 0 ? { when: Math.floor(when) } : {}) });
+        }
+        const oldest = Date.parse(all.at(-1)?.date_played);
+        if (all.length < 100 || (!whole && oldest < was.last)) break;
+      }
+      const list = [...found.values()].slice(0, 500);
+      // The year only helps to tell titles apart, so it is left out when it does not come.
+      for (let i = 0; i < list.length; i += 50) {
+        const some = (await ask('cms/objects/' + list.slice(i, i + 50).map(s => s.id).join(',')).catch(() => null))?.data || [];
+        for (const o of some) { const y = o.series_metadata?.series_launch_year, s = found.get(o.id); if (s && y > 0) s.year = y; }
+      }
+      if (list.length) window.chrome?.webview?.postMessage({ vibecast: 'seen', list });
+      note(`watched: ${read} read, ${list.length} titles`, '');
+      try { localStorage.setItem(seenKey, JSON.stringify({ ...before, [whose]: { whole: whole ? start : was.whole, last: start } })); } catch { /* Read again next time. */ }
+    } catch (e) { console.warn('VibeCast', e); note(`watched: ${String(e?.message || e).slice(0, 80)}`, ''); }
+  }
 
   const genres = [['Action', 'action'], ['Fantasy', 'fantasy'], ['Comedy', 'comedy'], ['Romance', 'romance'], ['Adventure', 'adventure'], ['Drama', 'drama'], ['Sci-fi', 'sci-fi'], ['Slice of life', 'slice of life'], ['Sports', 'sports'], ['Supernatural', 'supernatural'], ['Thriller', 'thriller']];
   const film = () => { const all = [...document.querySelectorAll('video')]; return all.find(v => v.readyState > 0) || (held && all[0]) || null; };
@@ -797,6 +837,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       warmUp();
       if (subtitles === undefined) ready().then(readSubtitles).catch(() => {});
       if (screen === 'home') {
+        setTimeout(tellSeen, 5000); // After the rows, which matter more.
         add('Continue watching', async () => { await ask('discover/categories'); return pass.account ? going() : { items: [] }; });
         add('Suggested for you', async () => { await ready(); return pass.account ? { items: ((await ask('discover/{account}/recommendations', { n: 50 })).data || []).map(o => any(o)) } : { items: [] }; });
         add('My watchlist', async () => { await ready(); return pass.account ? watchlist() : { items: [] }; });
