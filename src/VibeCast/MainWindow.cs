@@ -1954,6 +1954,7 @@ public sealed partial class MainWindow : Window, IShell
     /// </summary>
     internal async Task LeaveToPage(PlexItem item)
     {
+        if (Together.Keeps()) return;
         if (!_playback.Active || _closing) return;
         var page = Page;
         if (page is not TitleScreen { } open || !open.IsAbout(item))
