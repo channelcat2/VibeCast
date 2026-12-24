@@ -1298,7 +1298,8 @@ public sealed class WebHost : Grid
     /// <summary>Shows the menu of the highlighted title. False when it has none, or nothing is highlighted.</summary>
     internal async Task<bool> TitleMenu()
     {
-        try { return Core is { } c && await c.ExecuteScriptAsync("window.__vibecastTv?.menu?.() === true") == "true"; }
+        try { return Core is { } c && await c.ExecuteScriptAsync("window.__vibecastTv?.menu?.() === true").WaitAsync(TimeSpan.FromMilliseconds(400)) == "true"; }
+        catch (TimeoutException) { return false; } // The page is busy. Whoever pressed the button gets VibeCast's menu then.
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
     }
 
