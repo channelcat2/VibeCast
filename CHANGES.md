@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Going home is much faster and smoother from Cable TV, Discover, the video store, Plex, streaming apps and games: what is on the screen moves at once, and home is there after about half a second
+- What you were watching shrinks into its place and then turns into its thumbnail, on the home page and in Crunchyroll, Netflix and Twitch
+- Fixed: leaving the game room of Retro games on an HDR screen showed a far too bright picture and stood still for a moment
+- HDR and the refresh rate of the screen go back after that movement, without holding it up
 
 ## 0.1.189
 - Holiday town: a new Christmas in 3D, with a decorated tree, a market, a frozen pond, lit windows and snowy mountains
