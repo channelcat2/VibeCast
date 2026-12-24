@@ -36,6 +36,14 @@ internal abstract class Way(DiscoverScreen page)
     public virtual bool Zoom(int by) => false;
     /// <summary>Its own controls, over the posters.</summary>
     public virtual FrameworkElement? Controls => null;
+    /// <summary>Where they go on the page.</summary>
+    public virtual Thickness Room => new(52, 0, 0, 90);
+    /// <summary>Text, buttons and spoken words, for a way with a box to type in. True when it had a use for it.</summary>
+    public virtual bool OnText(string text) => false;
+    public virtual bool OnPad(PadButton b) => false;
+    public virtual void OnEscape() { }
+    public virtual bool Writing => false;
+    public virtual SpokenBox? Box => null;
     /// <summary>What the arrows and OK do now.</summary>
     public abstract IEnumerable<(string Keys, string Does)> Hints { get; }
     /// <summary>A line about why the title in focus is here.</summary>

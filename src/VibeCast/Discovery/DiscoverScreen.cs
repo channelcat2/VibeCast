@@ -14,7 +14,7 @@ namespace VibeCast;
 /// The app Discover. First it asks how somebody wants to find something, and the posters behind the question already take the shape of each answer. Then one
 /// is inside of that way, see <see cref="Way"/>. All ways share one space with the same posters, so everything flies from one to the next.
 /// </summary>
-internal sealed class DiscoverScreen : Screen
+internal sealed class DiscoverScreen : Screen, ITakesSpeech
 {
     public const string AppId = "discover";
     public static readonly Look Card = new("Discover", "Find your next film or series", Look.Rgb(0x120A33), Look.Rgb(0x7A5CFF), Look.Rgb(0xFF6FA8),
@@ -26,13 +26,13 @@ internal sealed class DiscoverScreen : Screen
     private readonly MainWindow _window;
     private readonly Grid _wide = new(), _stage = new();
     private readonly Canvas _labels = new() { IsHitTestVisible = false };
-    private readonly List<TextBlock> _words = [];
+    private readonly Dictionary<(string Way, string Text, int Under), Moving> _words = [];
     private readonly StackPanel _hub = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(0, 0, 0, 56) };
     private readonly StackPanel _choices = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly TextBlock _about = Ui.Label("", 24, Ui.Dim);
     private readonly StackPanel _info = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(Side, 0, 0, 50), MaxWidth = 1150, IsHitTestVisible = false, Opacity = 0 };
     private readonly TextBlock _title = Ui.Label("", 52, bold: true), _facts = Ui.Label("", 23), _people = Ui.Label("", 20, Ui.Dim), _why = Ui.Label("", 21, Ui.Accent, true);
-    private readonly TextBlock _big = new() { FontFamily = Ui.Font, FontSize = 84, FontWeight = FontWeights.Bold, Foreground = Ui.Text, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(Side - 4, 22, 0, 0), Opacity = 0, IsHitTestVisible = false };
+    private readonly StackPanel _scores = new() { Orientation = Orientation.Horizontal, Height = 40, Margin = new(0, 12, 0, 0), Opacity = 0 };
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 26, 0, 0), IsHitTestVisible = false };
     private readonly Border _hints = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, Side, 56), IsHitTestVisible = false };
     private readonly TextBlock _loading = Ui.Label("Loading…", 26, Ui.Dim);
@@ -44,7 +44,6 @@ internal sealed class DiscoverScreen : Screen
     private int _choice;
     private bool _inside, _closed;
     private long _touched = Stopwatch.GetTimestamp();
-    private Matrix4x4 _see = Matrix4x4.Identity;
     private (Way Way, bool Inside)? _before;
 
     public Space Space { get; private set; } = null!;
@@ -71,8 +70,11 @@ internal sealed class DiscoverScreen : Screen
         _info.Children.Add(_title);
         _info.Children.Add(_facts.Margin(2, 6, 0, 0));
         _info.Children.Add(_people.Margin(2, 6, 0, 0));
+        _info.Children.Add(_scores);
         (_title.TextWrapping, _title.MaxWidth) = (TextWrapping.NoWrap, 1150);
-        foreach (var e in new UIElement[] { _stage, _big, _dots, _info, _hints, _hub, _loading }) Children.Add(e);
+        // As high for letters of every language, which come from other fonts.
+        foreach (var (t, high) in new[] { (_title, 68d), (_facts, 31), (_people, 27), (_why, 28) }) (t.LineHeight, t.LineStackingStrategy, t.MinHeight) = (high, LineStackingStrategy.BlockLineHeight, high);
+        foreach (var e in new UIElement[] { _stage, _dots, _info, _hints, _hub, _loading }) Children.Add(e);
         (_loading.HorizontalAlignment, _loading.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
         _tick.Tick += (_, _) => Run();
         _settle.Tick += (_, _) => { _settle.Stop(); Preview(); };
@@ -172,7 +174,7 @@ internal sealed class DiscoverScreen : Screen
     }
 
     public override void OnLeaving() { if (_view is not null) _view.Runs = false; }
-    public override void OnShown() => Touch();
+    public override void OnShown() { Touch(); if (_inside && Space is not null) Rate(Space.Selected); } // The settings may have changed.
 
     private void Touch() { _touched = Stopwatch.GetTimestamp(); Run(); }
 
@@ -225,7 +227,7 @@ internal sealed class DiscoverScreen : Screen
     private void In(Way way)
     {
         _stage.Children.Clear();
-        if (way.Controls is { } c) { c.Margin = new Thickness(Side - 20, 0, 0, 90); _stage.Children.Add(c); Ui.Animate(c, OpacityProperty, 1, 350, 0); }
+        if (way.Controls is { } c) { c.Margin = way.Room; _stage.Children.Add(c); Ui.Animate(c, OpacityProperty, 1, 350, 0); }
         way.Enter();
         Hint();
     }
@@ -257,6 +259,7 @@ internal sealed class DiscoverScreen : Screen
     /// <summary>What is said about the title in focus, or only a line.</summary>
     public void Tell(int title, string? line = null)
     {
+        Rate(title);
         if (title < 0 && line is null) { Ui.Animate(_info, OpacityProperty, 0, 160); return; }
         if (title < 0) { (_title.Text, _facts.Text, _people.Text, _why.Text) = (line!, "", "", ""); }
         else
@@ -274,16 +277,42 @@ internal sealed class DiscoverScreen : Screen
             _people.Text = f.Atlas is null ? "" : string.Join("   ·   ", new[] { f.Atlas.Makers.Length > 0 ? "By " + string.Join(" and ", f.Atlas.Makers.Select(p => people[p])) : "", f.Atlas.Cast.Length > 0 ? "With " + string.Join(", ", f.Atlas.Cast.Take(3).Select(p => people[p])) : "" }.Where(s => s.Length > 0));
             _why.Text = Taste.Knows(title) ? "Watched" : _way?.Why(title) ?? "";
         }
-        foreach (var t in new[] { _facts, _people, _why }) t.Visibility = t.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // An empty line keeps its place, so that the name stands at the same height for every title.
+        foreach (var t in new[] { _facts, _people, _why }) t.Visibility = t.Text.Length > 0 ? Visibility.Visible : Visibility.Hidden;
         Ui.Animate(_info, OpacityProperty, 1, 260);
     }
 
-    /// <summary>A large word at the top, such as the year. Marked when the arrows change it.</summary>
-    public void Big(string? text, bool marked)
+    private int _rated;
+    /// <summary>How the title in focus is rated, a moment after somebody stays on it, or at once when that is known.</summary>
+    private async void Rate(int title)
     {
-        if (text is not null) _big.Text = text;
-        _big.Foreground = marked ? Ui.Accent : Ui.Text;
-        Ui.Animate(_big, OpacityProperty, text is null ? 0 : 1, 240);
+        var turn = ++_rated;
+        _scores.Visibility = _window.ShowsRatings ? Visibility.Visible : Visibility.Collapsed;
+        if (title < 0 || !_window.ShowsRatings || Finds[title] is not { PlexId.Length: > 0 } f) { Ui.Animate(_scores, OpacityProperty, 0, 100); return; }
+        var ratings = _window.TitleRatings;
+#if DEBUG
+        IReadOnlyList<Score>? scores = MadeUp.On ? MadeUp.Scores(title) : ratings.AtHand(f.PlexId);
+#else
+        var scores = ratings.AtHand(f.PlexId);
+#endif
+        if (scores is null)
+        {
+            Ui.Animate(_scores, OpacityProperty, 0, 100);
+            await Task.Delay(260);
+            if (turn != _rated || _closed) return;
+            scores = await ratings.OfAsync(f.PlexId, f.Year);
+            if (turn != _rated || _closed) return;
+        }
+        var shown = _window.Settings.Shown(scores ?? []);
+        if (shown.Count == 0) { Ui.Animate(_scores, OpacityProperty, 0, 100); return; }
+        _scores.Children.Clear();
+        foreach (var s in shown)
+            _scores.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(150, 0x22, 0x26, 0x32)), CornerRadius = new(9), Padding = new(13, 4, 13, 6), Margin = new(0, 0, 10, 0),
+                Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Label(s.Source, 19, Ui.Dim).Margin(0, 1, 9, 0), Ui.Label(s.Value, 20, bold: true) } },
+            });
+        Ui.Animate(_scores, OpacityProperty, 1, 180);
     }
 
     public void Progress(int done, int of)
@@ -343,33 +372,61 @@ internal sealed class DiscoverScreen : Screen
         _hints.Child = line;
     }
 
-    /// <summary>Words stay with what they belong to.</summary>
+    /// <summary>A word on its way: where it is in the space, how large and how clearly it shows, and how fast that changes.</summary>
+    private sealed class Moving(TextBlock block)
+    {
+        public readonly TextBlock Block = block;
+        public readonly ScaleTransform Scale = new();
+        public readonly TranslateTransform Move = new();
+        public Vector3 At, AtSpeed, Look, LookSpeed; // Look is the size and how much it shows.
+        public bool Wanted;
+    }
+
+    /// <summary>Words stay with what they belong to, and glide when that goes somewhere else.</summary>
     private void Follow(Matrix4x4 see)
     {
-        _see = see;
-        var k = 0;
+        var gone = (float)Math.Min(0.1, Stopwatch.GetElapsedTime(_followed).TotalSeconds);
+        _followed = Stopwatch.GetTimestamp();
         var (w, h) = (_wide.ActualWidth, _wide.ActualHeight);
+        foreach (var t in _words.Values) t.Wanted = false;
         if (_way is not null)
             foreach (var word in _way.Words)
             {
                 var at = word.At;
                 if (word.Under >= 0) { Vector4? shown = null; Do(s => shown = s.Shown(word.Under)); if (shown is not { } c) continue; at = new(c.X, c.Y - c.W / 2 - 0.09f, c.Z); }
-                if (Space.On(see, at) is not { } p || p.X is < -0.1f or > 1.1f || p.Y is < -0.05f or > 1.05f || !_inside && p.Y > 0.68f) continue; // The question stands there.
-                if (_words.Count == k)
+                var key = (_way.Id, word.Text, word.Under);
+                if (!_words.TryGetValue(key, out var t))
                 {
-                    var fresh = new TextBlock { FontFamily = Ui.Font, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, RenderTransform = new TranslateTransform(), Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 0, Opacity = 0.95 } };
-                    _words.Add(fresh);
+                    var fresh = new TextBlock { Text = word.Text, FontSize = LargestWord, FontFamily = Ui.Font, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 0, Opacity = 0.95 } };
+                    TextOptions.SetTextHintingMode(fresh, TextHintingMode.Animated); // Else each line of text jumps from one row of pixels to the next.
+                    _words[key] = t = new(fresh) { At = at, Look = new((float)word.Size, 0, 0) };
+                    fresh.RenderTransform = new TransformGroup { Children = { t.Scale, t.Move } };
+                    fresh.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
                     _labels.Children.Add(fresh);
                 }
-                var t = _words[k++];
-                if (t.Text != word.Text || t.FontSize != word.Size) { (t.Text, t.FontSize) = (word.Text, word.Size); t.Measure(new(double.PositiveInfinity, double.PositiveInfinity)); }
-                (t.Opacity, t.Visibility) = (word.Shows, Visibility.Visible);
-                var m = (TranslateTransform)t.RenderTransform;
-                (m.X, m.Y) = (p.X * w - t.DesiredSize.Width / 2, p.Y * h - t.DesiredSize.Height / 2);
+                t.Wanted = true;
+                t.At = word.Under >= 0 ? at : Space.Glide(t.At, at, ref t.AtSpeed, 0.27f, gone);
+                t.Look = Space.Glide(t.Look, new((float)word.Size, (float)word.Shows, 0), ref t.LookSpeed, 0.2f, gone);
             }
-        for (; k < _words.Count; k++) _words[k].Visibility = Visibility.Collapsed;
+        foreach (var (key, t) in _words)
+        {
+            if (!t.Wanted)
+            {
+                t.Look = Space.Glide(t.Look, t.Look with { Y = 0 }, ref t.LookSpeed, 0.12f, gone);
+                if (t.Look.Y < 0.01f || key.Way != _way?.Id) { _labels.Children.Remove(t.Block); _words.Remove(key); continue; }
+            }
+            var p = Space.On(see, t.At) ?? new(-9, -9);
+            var hidden = p.X is < -0.1f or > 1.1f || p.Y is < -0.05f or > 1.05f || !_inside && p.Y > 0.68f; // The question stands there.
+            t.Block.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+            if (hidden) continue;
+            t.Block.Opacity = Math.Clamp(t.Look.Y, 0, 1);
+            var scale = t.Scale.ScaleX = t.Scale.ScaleY = t.Look.X / LargestWord;
+            (t.Move.X, t.Move.Y) = (p.X * w - t.Block.DesiredSize.Width * scale / 2, p.Y * h - t.Block.DesiredSize.Height * scale / 2);
+        }
         Steer();
     }
+    private const double LargestWord = 38;
+    private long _followed;
 
     // ---- Keys, controller and mouse ----
 
@@ -393,15 +450,23 @@ internal sealed class DiscoverScreen : Screen
         return false;
     }
 
+    SpokenBox? ITakesSpeech.Box => _inside ? _way?.Box : null;
+    public override bool Writing => _inside && _way?.Writing == true;
+    public override bool OnEscape() { if (_inside) _way?.OnEscape(); return false; }
+    /// <summary>Letters of a real keyboard come here, everything else as text.</summary>
+    public override void OnLetter(char c) => OnText(char.ToLowerInvariant(c).ToString());
+
     public override bool OnText(string text)
     {
         if (!_inside) return false;
+        if (_way?.OnText(text) == true) { Touch(); return true; }
         if (text is "+" or "=" or "-") { Touch(); _way?.Zoom(text == "-" ? -1 : 1); return true; }
         return text is "p" or "P" && OnNav(Nav.PlayPause);
     }
 
     public bool OnPad(PadButton b)
     {
+        if (_inside && _way?.OnPad(b) == true) { Touch(); return true; }
         if (!_inside || b is not (PadButton.LeftTrigger or PadButton.RightTrigger)) return false;
         Touch();
         _way?.Zoom(b == PadButton.RightTrigger ? 1 : -1);
