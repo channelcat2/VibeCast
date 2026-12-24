@@ -4,6 +4,10 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Airplanes: Boeing 757, 767, 777, 787 and Airbus A330, A340, A350 have their real lines, cockpit windows, wings and engines
+- Holiday town: spring, summer, autumn and all nine holidays are now in 3D, each with its own light and decorations
+- Holiday town: petals and leaves fall, fireflies glow, sky lanterns rise, and there is a rainbow, fog and bats on their days
+- Fixed: when choosing a theme, the previews of Airplanes and Mountain lake could stay empty or almost black
+- Looking through the themes leaves much less memory in use afterwards
 
 ## 0.1.195
 - Fixed: moving themes such as Airplanes and Mountain lake jerked on 120 Hz screens while the page was at rest

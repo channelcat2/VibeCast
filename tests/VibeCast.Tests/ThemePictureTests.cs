@@ -15,7 +15,7 @@ public class ThemePictureTests
         var code = File.ReadAllText(Path.Combine(Themes(), "ThemePictures.cs"));
         var listed = Regex.Match(code, @"Dressed = new\(\) \{(.*?)\};", RegexOptions.Singleline).Groups[1].Value;
         var days = Regex.Matches(listed, @"= ""(\w+)""").Select(m => m.Groups[1].Value).ToList();
-        Assert.NotEmpty(days);
+        Assert.Equal(13, days.Count); // Nine holidays and four seasons.
         foreach (var day in days)
             foreach (var part in new[] { "sky", "warm", "bulbs", "about", "marks", "glow", "shine" })
                 Assert.True(File.Exists(Path.Combine(Themes(), $"town-{day}-{part}.jpg")), $"town-{day}-{part}.jpg is missing");

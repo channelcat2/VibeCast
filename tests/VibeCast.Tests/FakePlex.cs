@@ -12,7 +12,7 @@ public sealed record Film(string Title, int Year, string[] Genres, string Taglin
 /// <summary>A small stand-in for Plex, so the client and the app can be tested without an account.</summary>
 public sealed class FakePlex : IDisposable
 {
-    private readonly HttpListener _listener = new();
+    private readonly HttpListener _listener;
     private readonly string? _media;
     private readonly Func<string, byte[]?>? _image;
     private readonly Film[]? _films;
@@ -31,18 +31,24 @@ public sealed class FakePlex : IDisposable
 
     public FakePlex(int port = 0, int movies = 2500, string? media = null, Func<string, byte[]?>? image = null, Film[]? films = null)
     {
-        if (port == 0)
-        {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-        }
         (Movies, _media, _image, _films) = (films?.Length - 1 ?? movies, media, image, films);
-        Url = $"http://127.0.0.1:{port}";
-        _listener.Prefixes.Add(Url + "/");
-        _listener.Start();
+        for (var tries = 0; ; tries++)
+        {
+            Url = $"http://127.0.0.1:{(port == 0 ? Free() : port)}";
+            _listener = new();
+            _listener.Prefixes.Add(Url + "/");
+            // Another program can take the free port before this does.
+            try { _listener.Start(); break; }
+            catch (HttpListenerException) when (port == 0 && tries < 5) { }
+        }
         _ = Loop();
+    }
+
+    private static int Free()
+    {
+        using var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        return ((IPEndPoint)probe.LocalEndpoint).Port;
     }
 
     private async Task Loop()

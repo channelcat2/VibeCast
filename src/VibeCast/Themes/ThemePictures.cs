@@ -11,16 +11,15 @@ namespace VibeCast;
 /// </summary>
 internal sealed unsafe partial class ThemePainter
 {
-    /// <summary>The days that have pictures, by the number of the holiday, or 10 and more for spring, summer, autumn and winter.</summary>
-    private static readonly Dictionary<int, string> Dressed = new() { [1] = "newyear", [9] = "christmas", [13] = "winter" };
+    /// <summary>The days, by the number of the holiday, or 10 and more for spring, summer, autumn and winter.</summary>
+    private static readonly Dictionary<int, string> Dressed = new() { [1] = "newyear", [2] = "lunarnewyear", [3] = "valentines", [4] = "stpatricks", [5] = "easter", [6] = "independence", [7] = "halloween", [8] = "thanksgiving", [9] = "christmas", [10] = "spring", [11] = "summer", [12] = "autumn", [13] = "winter" };
 
     private sealed class Town
     {
         public string Day = "";
-        public nint Program;
         /// <summary>Light of the sky and where no sky is; warm light and how near; bulbs in four groups; marks; and what shines around both.</summary>
         public readonly Layer?[] Parts = new Layer?[6];
-        public void Free() { foreach (var p in Parts) p?.Free(); Array.Clear(Parts); if (Program != 0) Marshal.Release(Program); Program = 0; }
+        public void Free() { foreach (var p in Parts) p?.Free(); Array.Clear(Parts); }
     }
     private Town? _town;
     private bool _dresses;
@@ -33,13 +32,13 @@ internal sealed unsafe partial class ThemePainter
         _dresses = name == "holidays";
     }
 
-    /// <summary>Puts the pictures of the day where the program reads them. Gives the program, or 0 when this day has none.</summary>
-    private nint Dress(in ThemeMoment now)
+    /// <summary>Puts the pictures of the day where the program of Holiday town reads them.</summary>
+    private void Dress(in ThemeMoment now)
     {
-        if (!_dresses) return 0;
+        if (!_dresses) return;
         var k = (int)(now.Holiday.X + 0.5f);
         if (k == 0) k = 10 + Math.Clamp((int)now.Time.Z, 0, 3);
-        if (!Dressed.TryGetValue(k, out var day)) { if (_town is not null) { _town.Free(); _town = null; } return 0; }
+        var day = Dressed.GetValueOrDefault(k, "winter");
         if (_town?.Day != day)
         {
             _town?.Free();
@@ -51,7 +50,6 @@ internal sealed unsafe partial class ThemePainter
         var views = stackalloc nint[6];
         for (var i = 0; i < 6; i++) views[i] = _town.Parts[i]!.View;
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(_context, 8))(_context, 1, 6, views);
-        return _town.Program;
     }
 
     private void Fill(Town t)
@@ -67,10 +65,6 @@ internal sealed unsafe partial class ThemePainter
             var (dots, from) = (all[i].Dots, i switch { 0 => 0, 1 => 1, _ => 2 });
             for (int p = 3, n = Math.Min(dots.Length, about.Length); p < n; p += 4) dots[p] = about[p - 3 + from];
         }
-        var made = Code("town.hlsl", "Show", "ps_5_0");
-        nint program;
-        fixed (byte* code = made) Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 15))(_device, code, (nuint)made.Length, 0, &program));
-        t.Program = program;
         var part = 0;
         foreach (var i in new[] { 0, 1, 2, 4, 5, 6 })
         {

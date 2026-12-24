@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using VibeCast.Core;
 
 namespace VibeCast;
@@ -20,7 +21,7 @@ internal sealed class ThemeView : FrameworkElement
 {
     private const int KeepFor = 8000;
 
-    private readonly D3DImage _image = new();
+    private readonly Shown _image = new();
     private readonly IOutside _outside;
     private readonly Vector4[] _things = new Vector4[ThemePainter.MostThings * ThemePainter.Each];
     private Worker? _worker;
@@ -58,6 +59,11 @@ internal sealed class ThemeView : FrameworkElement
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
         _away.Tick += (_, _) => { _away.Stop(); if (_worker is null) return; Lock(4); _worker.Slim(); }; // Without the lock its thread could wait for ever.
         _image.IsFrontBufferAvailableChanged += (_, _) => { _front = _image.IsFrontBufferAvailable; if (_front) { Forget(); if (IsVisible) Wake(); } };
+    }
+
+    private sealed class Shown : D3DImage
+    {
+        public BitmapSource Copy() => CopyBackBuffer();
     }
 
     /// <summary>All of the page, whatever size the picture has.</summary>
@@ -320,6 +326,8 @@ internal sealed class ThemeView : FrameworkElement
         }
     }
 #if DEBUG
+    /// <summary>What the graphics card drew last. A shot of the page may show an older picture of the theme, as WPF keeps a copy for that.</summary>
+    internal BitmapSource Drawn() => _image.Copy();
     internal static DateTimeOffset? Pretended = DateTimeOffset.TryParse(Environment.GetEnvironmentVariable("VIBECAST_NOW"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var then) ? then : null;
     internal string Describe() => $"theme {_theme.Id}, opacity {Opacity:0.00}, hears {_hears}, speed {_speed:0.00}, {(_worker is null ? "nothing on the graphics card" : _pace.Describe())}{(Broken ? ", BROKEN" : "")}";
 #endif
@@ -431,6 +439,8 @@ internal sealed class ThemeView : FrameworkElement
                     if (!_asked) continue;
                     _asked = false;
                     var ask = _ask;
+                    // Another theme gets a new device. What the last one had is some hundred megabytes, and the card gives back all of it only with its device.
+                    if (shown is not null && ask.Theme != shown) { painter?.Dispose(); painter = null; }
                     painter ??= new();
                     if (ask.Theme != shown) { painter.Take(ask.Theme.Id, ask.Theme.Things, ask.Theme.Steps); shown = ask.Theme; }
                     if (painter.Size != (ask.Width, ask.Height))
