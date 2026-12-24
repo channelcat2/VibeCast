@@ -6,6 +6,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Airplanes: planes fly at their real speed in smooth curves. Before, each new report made them race, slide or crawl
 - Airplanes: its button is now at the top of the home page while the Airplanes theme is on, and no longer among the apps
 - Airplanes: the live sky behind the home page itself becomes the full view, and the camera flies to a plane and back
+- Crunchyroll's subtitles always belong to the episode that's playing
 
 ## 0.1.217
 - Ratings no longer cover thumbnails. One rating stands on the line of the title instead
