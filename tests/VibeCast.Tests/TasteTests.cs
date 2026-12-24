@@ -16,8 +16,8 @@ public class TasteTests
         var (spirited, totoro) = (Of("Spirited Away", 2001), Of("My Neighbor Totoro", 1988));
         taste.Take([spirited, totoro, spirited, -1]);
         Assert.Equal([spirited, totoro], taste.Watched);
-        var best = taste.Best(20);
-        Assert.Equal(20, best.Count);
+        var best = taste.Best(10);
+        Assert.Equal(10, best.Count);
         Assert.DoesNotContain(spirited, best);
         Assert.DoesNotContain(totoro, best);
         Assert.Contains(best, i => Map.Common(Map.Titles[i], Map.Titles[spirited]) == "Also by Hayao Miyazaki");
