@@ -21,8 +21,11 @@ public sealed record Plane(string Hex, string? Callsign, string? Type, PlaneKind
     {
         var gone = Knots * KmPerNauticalMile / 3600 * (later + Age);
         var a = Track * Math.PI / 180;
-        return ((Longitude - at.Longitude) * 111.32 * Math.Cos(at.Latitude * Math.PI / 180) + gone * Math.Sin(a), (Latitude - at.Latitude) * 110.57 + gone * Math.Cos(a));
+        // The shorter way round, also over the date line.
+        return (Math.IEEERemainder(Longitude - at.Longitude, 360) * 111.32 * Math.Cos(at.Latitude * Math.PI / 180) + gone * Math.Sin(a), (Latitude - at.Latitude) * 110.57 + gone * Math.Cos(a));
     }
+    /// <summary>Whether it can belong to an answer about that place: a bit further than was asked is fine, another part of the world is not.</summary>
+    public bool Around(RoughPlace at, double km) => From(at, 0) is var (e, n) && Math.Sqrt(e * e + n * n) < km * 1.5;
     public double Height(double later) => Math.Clamp(Feet + Climb / 60 * Math.Min(later, 90), 0, 60000);
 
     /// <summary>The airline, from the first three letters of the callsign. Others only have the name they call themselves.</summary>

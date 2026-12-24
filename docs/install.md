@@ -9,6 +9,8 @@ description: One installer brings everything along. It takes a few minutes.
 - For Plex: a Plex account with a server you can watch from.
 - For the streaming services: your own account with each. YouTube, Twitch, Prime Video and Apple TV can be browsed without one.
 
+VibeCast adapts to the memory of your PC. With 8 GB, or when other programs use most of it, it closes streaming apps you left a while ago. They open again at the page you were on. With more than 32 GB, it keeps all of them ready.
+
 VLC and .NET are built in. If the Microsoft Edge WebView2 Runtime is missing, the installer adds it.
 
 ## Install it

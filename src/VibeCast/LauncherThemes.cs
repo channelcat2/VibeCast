@@ -138,8 +138,8 @@ public sealed partial class Launcher
     /// <summary>Pictures of the themes that were only looked at are some hundred megabytes, which .NET would keep for a long time. The page does not wait for this.</summary>
     private static async Task TidyThemes()
     {
-        await Task.Delay(3000); // The theme that stays is there by then.
-        await Task.Run(() => GC.Collect(2, GCCollectionMode.Forced, false));
+        await Task.Delay(1000); // The theme that stays is there by the time this begins.
+        Lean.Left();
     }
 
 #if DEBUG

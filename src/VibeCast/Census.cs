@@ -29,7 +29,7 @@ internal static class Census
         }
         var gens = gc.GenerationInfo;
         var sizes = blocks.Values.GroupBy(b => b.Bytes switch { >= 32 << 20 => "32+", >= 8 << 20 => "8-32", >= 2 << 20 => "2-8", >= 1 << 19 => "0.5-2", _ => "less" }).OrderByDescending(g => g.Sum(b => b.Bytes));
-        return $"memory{(tidy ? $" tidied, all stood still for {stood.TotalMilliseconds:0} ms" : "")}: private {own.PrivateMemorySize64 >> 20} MB, .NET committed {gc.TotalCommittedBytes >> 20}, objects {GC.GetTotalMemory(false) >> 20} (gen2 {gens[2].SizeAfterBytes >> 20}, large {gens[3].SizeAfterBytes >> 20}, pinned {gens[4].SizeAfterBytes >> 20})\n"
+        return $"memory{(tidy ? $" tidied, all stood still for {stood.TotalMilliseconds:0} ms" : "")}: private {own.PrivateMemorySize64 >> 20} MB, in use {own.WorkingSet64 >> 20}, {(CardMemory.Read() is { } r ? $"graphics {r[1]}, browsers {r[6]}, " : "")}.NET committed {gc.TotalCommittedBytes >> 20}, objects {GC.GetTotalMemory(false) >> 20} (gen2 {gens[2].SizeAfterBytes >> 20}, large {gens[3].SizeAfterBytes >> 20}, pinned {gens[4].SizeAfterBytes >> 20})\n"
             + "  blocks of so many MB: " + string.Join(", ", sizes.Select(g => $"{g.Key}: {g.Sum(b => b.Bytes) >> 20} in {g.Count()}"))
             + "\n  largest: " + string.Join(' ', blocks.OrderByDescending(b => b.Value.Bytes).Take(14).Select(b => $"{b.Value.Bytes >> 20}"));
     }

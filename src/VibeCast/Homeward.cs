@@ -314,20 +314,17 @@ public sealed partial class MainWindow
         EndHomeward();
     }
 
-    private static int _givesBack;
-    /// <summary>
-    /// What a page had is not in use any more, but .NET would keep it until it runs short itself, and other programs may be long before. It is cleaned up in
-    /// the background, twice: the pictures of WPF only go once the first round has found out that nobody has them. Nothing stands still for it.
-    /// </summary>
-    private static async void GiveBack()
+    private readonly DispatcherTimer _leanTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    /// <summary>What <see cref="Lean"/> needs to know, and what it may take.</summary>
+    private void KeepLean()
     {
-        var turn = Interlocked.Increment(ref _givesBack);
-        foreach (var ms in new[] { 2500, 4000 })
-        {
-            await Task.Delay(ms).ConfigureAwait(false);
-            if (turn != Volatile.Read(ref _givesBack)) return; // The page after that takes care of both.
-            GC.Collect(2, GCCollectionMode.Forced, blocking: false, compacting: false);
-        }
+        // Not while anything moves over the window or can be heard. A theme that stands still for a moment is all there is to see of it then.
+        Lean.Calm = () => _atHome && !_closing && !_starting && !_playback.Active && !_playback.Ending && !_web.Active && _homeward is null && _smallFilm is null && !_web.HasSmall
+            && !_opening.Arriving && Environment.TickCount64 - _lastInput > 4000;
+        Lean.Rests += () => { _web.Rest(); Images?.Rest(); ImageLoader.Web.Rest(); };
+        Lean.Wakes += () => { if (_atHome) PrepareWeb(); };
+        _leanTimer.Tick += (_, _) => { if (!_closing && Environment.TickCount64 - _lastInput > 3000) _web.Tidy(); };
+        _leanTimer.Start();
     }
 
     /// <summary>At once, because it is there or something else comes in front.</summary>
@@ -351,8 +348,8 @@ public sealed partial class MainWindow
             try { page.Close(); } catch (Exception e) { VlcEngine.Log("home: a page did not close well: " + e); }
             if (clock.ElapsedMilliseconds > 50) InputLog.Note($"{page.GetType().Name} took {clock.ElapsedMilliseconds} ms to close");
         }
-        if (_toClose.Count > 0) GiveBack();
         _toClose.Clear();
+        if (_atHome) Lean.Left(); // Also a film or a website leaves something behind.
         var film = _filmEnds;
         _filmEnds = null;
         film?.TrySetResult();
@@ -377,6 +374,7 @@ public sealed partial class MainWindow
     /// <summary>Starts a browser ahead once the home page has settled, so that the next service opens sooner.</summary>
     private async void PrepareWeb()
     {
+        Lean.Left(); // Starting leaves something behind as well.
         await Task.Delay(1200); // After the page has come into place, which it would hold up.
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         if (!_atHome || _closing || _playback.Active || _home.Covering) return;

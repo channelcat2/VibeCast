@@ -359,7 +359,7 @@ public sealed partial class Together
         var how = StateOf(h.Who);
         LogHeres();
         if (h.Who == party.Host && h.Who != Me && how == PartyIs.Opening && h.Title is { } title && Who(h.Who) is { } host) Card.Opening(host, $"{host.Name} is changing what's playing", title);
-        if (Host && h.Who != Me && how == PartyIs.Failed && before != how) Tell(h.Who, $"{Name(h.Who)} can't open this", h.Note ?? "");
+        if (Host && h.Who != Me && how == PartyIs.Failed && before != how) { Tell(h.Who, $"{Name(h.Who)} can't open this", h.Note ?? ""); AskForPlex(); }
         Faces.Acts();
         Heres?.Invoke();
     }

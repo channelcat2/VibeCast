@@ -14,12 +14,13 @@ namespace VibeCast;
 /// <summary>
 /// Shows a theme behind the home page. A thread of its own draws each picture while the one before is shown, so neither waits for the other. How many
 /// pixels it draws is <see cref="ThemePace"/>'s. It stands still when nobody has touched anything for a while and while a menu lies over it. Once the page has
-/// been away, the graphics card keeps only what took long to make, and the last picture, so that both are there at once when the page comes back.
+/// been away, the graphics card keeps only what took long to make, and the last picture, so that both are there at once when the page comes back. After a
+/// while longer it keeps only that picture, unless the PC has plenty of memory: the page then begins with it, and it moves again a moment later.
 /// The thread of the page never waits for the graphics card here: the other thread also copies each picture to where WPF reads it.
 /// </summary>
 internal sealed class ThemeView : FrameworkElement
 {
-    private const int KeepFor = 8000;
+    private const int KeepFor = 8000, KeepMore = 40_000;
 
     private readonly Shown _image = new();
     private readonly IOutside _outside;
@@ -57,8 +58,32 @@ internal sealed class ThemeView : FrameworkElement
         ThemePainter.Kept = Path.Combine(Settings.Folder, "themes");
         (Opacity, IsHitTestVisible) = (0, false);
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
-        _away.Tick += (_, _) => { _away.Stop(); if (_worker is null) return; Lock(4); _worker.Slim(); }; // So that WPF is done with the last picture.
+        _away.Tick += (_, _) =>
+        {
+            var all = _away.Interval.TotalMilliseconds > KeepFor;
+            _away.Stop();
+            if (_worker is null) return;
+            Slim(all);
+            if (all || Lean.Now.Roomy) return;
+            _away.Interval = TimeSpan.FromMilliseconds(KeepMore);
+            _away.Start();
+        };
+        Lean.Rests += Rest;
         _image.IsFrontBufferAvailableChanged += (_, _) => { _front = _image.IsFrontBufferAvailable; if (_front) { Forget(); if (IsVisible) Wake(); } };
+    }
+
+    private void Slim(bool all)
+    {
+        Lock(4); // So that WPF is done with the last picture.
+        _worker?.Slim(all);
+    }
+
+    /// <summary>Nobody comes back for long, so it does not wait with that.</summary>
+    private void Rest()
+    {
+        if (_worker is null || IsVisible) return;
+        _away.Stop();
+        Slim(true);
     }
 
     private sealed class Shown : D3DImage
@@ -150,7 +175,7 @@ internal sealed class ThemeView : FrameworkElement
     public void Leave()
     {
         Hear(false);
-        if (_worker is not null) { _away.Stop(); _away.Start(); }
+        if (_worker is not null) { _away.Stop(); _away.Interval = TimeSpan.FromMilliseconds(KeepFor); _away.Start(); }
     }
 
     /// <summary>While it stands still: the picture of this minute.</summary>
@@ -368,7 +393,7 @@ internal sealed class ThemeView : FrameworkElement
         worker.Dispose();
     }
 
-    public void Close() => Forget();
+    public void Close() { Lean.Rests -= Rest; Forget(); }
 
     /// <summary>The thread that draws, with what it has on the graphics card.</summary>
     private sealed unsafe class Worker : IDisposable
@@ -376,7 +401,7 @@ internal sealed class ThemeView : FrameworkElement
         private readonly Action<Worker, string> _trouble;
         private readonly System.Windows.Threading.Dispatcher _page = System.Windows.Threading.Dispatcher.CurrentDispatcher;
         private readonly AutoResetEvent _wanted = new(false);
-        private volatile bool _ready, _stop, _asked, _slim;
+        private volatile bool _ready, _stop, _asked, _slim, _none;
         private int _out; // How many were asked for and not taken yet.
         private readonly ManualResetEventSlim _open = new();
         private (HomeTheme Theme, int Turn, ThemeMoment Moment, int Width, int Height, int Things) _ask;
@@ -413,7 +438,8 @@ internal sealed class ThemeView : FrameworkElement
         public void Open(bool open) { if (open) { _open.Set(); _wanted.Set(); } else _open.Reset(); }
 
         /// <summary>Gives back what can be made again in a moment. The picture that was shown last stays.</summary>
-        public void Slim() { _slim = true; _wanted.Set(); }
+        /// <param name="all">Everything else too, with the device it is on.</param>
+        public void Slim(bool all) { _none = all; _slim = true; _wanted.Set(); }
 
         /// <summary>What is written on the plane in focus.</summary>
         public string? Number;
@@ -463,7 +489,8 @@ internal sealed class ThemeView : FrameworkElement
                         _slim = false;
                         Interlocked.Add(ref _out, -finished);
                         finished = 0;
-                        painter?.Slim();
+                        // What it lent to the page lives on there.
+                        if (_none) { painter?.Dispose(); (painter, shown) = (null, null); } else painter?.Slim();
                     }
                     if (finished > 0 && !_ready)
                     {

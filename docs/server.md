@@ -111,7 +111,7 @@ Whoever joins and is missing something sees **Party setup**, with one button for
 
 Below the steps, everybody sees who has what. As the host, choose **Change what's needed** to ask for something else.
 
-**Adding someone to Plex**: if your Plex server isn't shared with someone, **Add to Plex** is beside their name. Choose the libraries they may watch, then **Send invitation**. Nothing is shared before that, and libraries with personal videos are off until you turn them on. They accept with one press in Party setup, and what the party is watching opens for them. Only the owner of a Plex server can share it. They keep their access after the party; to remove it, open **Manage Library Access** at app.plex.tv.
+**Adding someone to Plex**: if your Plex server isn't shared with someone, **Add to Plex** is beside their name. If somebody can't open a film from your server, VibeCast offers this by itself, also when you hadn't chosen Plex for the party. Choose the libraries they may watch, then **Send invitation**. Nothing is shared before that, and libraries with personal videos are off until you turn them on. They accept with one press in Party setup, and what the party is watching opens for them. Only the owner of a Plex server can share it. They keep their access after the party; to remove it, open **Manage Library Access** at app.plex.tv.
 
 - Everybody uses their own accounts. VibeCast only tells the party whether somebody is signed in, never with what. The one exception is the Plex username of somebody who needs access, which only the host sees.
 - Someone with a Plex server of their own uses the host's during the party, and is back on their own afterwards.

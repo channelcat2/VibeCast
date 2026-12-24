@@ -3,6 +3,11 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: if someone can't open a film from your Plex server, you can add them right away, without choosing Plex first
+- Uses much less memory, most of all after the game room, Airplanes, films and streaming apps
+- On PCs with little memory, streaming apps you left a while ago are closed, and open again at the page you were on
+- On PCs with plenty of memory, more posters stay ready while you browse
+- Airplanes: flights are in the right place near the date line, such as around Fiji
 
 ## 0.1.207
 - Parties: after installing Retro games, you return to the party's game automatically

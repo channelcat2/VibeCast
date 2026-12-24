@@ -14,6 +14,8 @@
     <Compile Include="..\..\src\VibeCast\Discovery\Space.cs" LinkBase="Discovery" />
     <Compile Include="..\..\src\VibeCast\Discovery\SpaceCard.cs" LinkBase="Discovery" />
     <Compile Include="..\..\src\VibeCast\KeptProfiles.cs" LinkBase="App" />
+    <Compile Include="..\..\src\VibeCast\Pc.cs" LinkBase="App" />
+    <Compile Include="..\..\src\VibeCast\Folded.cs" LinkBase="App" />
     <PackageReference Include="Acornima" Version="1.9.5" />
     <None Include="Pages\*" CopyToOutputDirectory="PreserveNewest" />
     <!-- More classes at once than there are processor cores, because most of them wait. -->
