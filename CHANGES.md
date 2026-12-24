@@ -3,9 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Parties: slap, tickle, hug or high-five someone, or throw popcorn, a pie or a snowball at them: choose their character, then Interact or Throw something
-- Your last ones are among your recent emojis, so one press does it again
-- Mute someone in the party, just for yourself. As the host, you can also mute them for everyone
+- Parties: slap, tickle, hug or high-five someone: choose their character, then Interact
+- Parties: throw popcorn, a pie, a snowball and more at someone: choose their character, then Throw something
+- Parties: what you did last is among your recent emojis, so one press does it again
+- Parties: mute someone just for yourself, or as the host for everyone
 - Start party: choose who is coming and what everyone should have, such as your Plex server, Netflix or Retro games
 - Party setup guides everyone through what they still need, with one button for each step
 - Party setup also shows everyone who is ready and who is missing something
