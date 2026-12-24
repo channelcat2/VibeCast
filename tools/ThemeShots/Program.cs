@@ -29,11 +29,29 @@ ThemePainter.Text = name => File.ReadAllText(Path.Combine(source, name));
 ThemePainter.Kept = Path.Combine(Path.GetTempPath(), "ThemeShots");
 using var painter = new ThemePainter();
 painter.Fit(size[0], size[1]);
-painter.Patient = true;
+painter.Patient = true; painter.Number = "N928AK";
 var number = 0;
 foreach (var shot in args.Skip(1))
 {
     var parts = shot.Split(':');
+    if (parts[0] == "tails")
+    {
+        // The drawn tails, four beside each other. tails[:of=ASA] draws one of them large.
+        var one = parts.Length > 1 ? Livery(parts[1].Split('=')[1]) : -1;
+        var t = new Thread(() =>
+        {
+            const int w = 1024, h = 356;
+            var list = one >= 0 ? [one] : PlaneSkins.Drawn.ToList();
+            var (ww, hh) = one >= 0 ? (PlaneSkins.LargeWidth, PlaneSkins.LargeHeight) : (w, h);
+            var sheet = new DrawingVisual();
+            using (var d = sheet.RenderOpen()) for (var i = 0; i < list.Count; i++) d.DrawImage(BitmapSource.Create(ww, hh, 96, 96, PixelFormats.Bgra32, null, PlaneSkins.Tail(list[i], ww, hh), ww * 4), new(i % (one >= 0 ? 1 : 3) * w, i / (one >= 0 ? 1 : 3) * h, one >= 0 ? ww : w, one >= 0 ? hh : h));
+            var all = new RenderTargetBitmap(one >= 0 ? ww : 3 * w, one >= 0 ? hh : (list.Count + 2) / 3 * h, 96, 96, PixelFormats.Pbgra32); all.Render(sheet);
+            var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(all));
+            using var f = File.Create(Path.Combine(folder, "tails.png")); png.Save(f);
+        });
+        t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join();
+        continue;
+    }
     if (parts[0] == "portraits") { Portraits(parts); continue; }
     if (parts[0] == "made") { Made(); continue; }
     if (parts[0] == "tile") { Tile(); continue; }

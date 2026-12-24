@@ -56,6 +56,7 @@ internal sealed unsafe partial class ThemePainter
         if (_lampLook == 0) _lampLook = Program("Beams", "ps_5_0");
         if (_gather == 0) _gather = Program("Gather", "ps_5_0");
         if (_craft == 0) _craft = Buffer(sizeof(Craft));
+        _tails ??= Pictures(PlaneSkins.Small, PlaneSkins.SmallWidth, PlaneSkins.SmallHeight, 91, 4);
         _shadow ??= Depth(ShadowSize, ShadowSize, 1);
         _sky ??= Depth(SkySize, SkySize, 1);
         nint p;
@@ -215,6 +216,44 @@ internal sealed unsafe partial class ThemePainter
         }
     }
 
+    // ---- What is painted on them ----
+
+    private Layer? _tails, _tail, _words;
+    private PlaneSkins.Skin? _worn;
+    /// <summary>What is written on the one in focus, such as N123AB.</summary>
+    public string? Number { get; set; }
+
+    /// <summary>Several pictures of the same size, with smaller copies. They are blue, green, red and one more, as on a screen.</summary>
+    private Layer Pictures(IReadOnlyList<byte[]> all, int width, int height, uint format, int each)
+    {
+        var l = new Layer { Width = width, Height = height };
+        nint p;
+        try
+        {
+            var mips = 1 + (int)Math.Log2(Math.Max(width, height));
+            var d = new TextureDesc { Width = (uint)width, Height = (uint)height, Mips = (uint)mips, Array = (uint)all.Count, Format = format, Samples = 1, Bind = 0x28, Misc = 1 };
+            Check(((delegate* unmanaged<nint, TextureDesc*, nint, nint*, int>)At(_device, 5))(_device, &d, 0, &p)); l.Texture = p;
+            Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 7))(_device, l.Texture, 0, &p)); l.View = p;
+            for (var i = 0; i < all.Count; i++)
+                fixed (byte* bytes = all[i]) ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(_context, 48))(_context, l.Texture, (uint)(i * mips), 0, bytes, (uint)(width * each), 0);
+            ((delegate* unmanaged<nint, nint, void>)At(_context, 54))(_context, l.View);
+            return l;
+        }
+        catch { l.Free(); throw; }
+    }
+
+    /// <summary>Whether the large pictures are of this one.</summary>
+    private bool Wear(int livery)
+    {
+        if (_worn is { } w && (w.Livery, w.Number) == (livery, Number)) return true;
+        if (PlaneSkins.Of(livery, Number, Patient) is not { } skin) return false;
+        _tail?.Free(); _words?.Free(); (_tail, _words) = (null, null);
+        if (skin.Tail is { } t) _tail = Pictures([t], PlaneSkins.LargeWidth, PlaneSkins.LargeHeight, 91, 4);
+        _words = Pictures([skin.Words], PlaneSkins.WordsWidth, PlaneSkins.WordsHeight, 61, 1);
+        _worn = skin;
+        return true;
+    }
+
     // ---- Drawing ----
 
     private static readonly Vector4 NoWhere = new(0, 0, 0, 1);
@@ -250,10 +289,11 @@ internal sealed unsafe partial class ThemePainter
             var focus = look.Y > 0.5f;
             if (Take((int)(way.W + 0.5f), focus || big > 0.16f) is not { } m) continue;
             var (x, y, z) = Axes(way.X, way.Y, way.Z);
+            var worn = focus && Wear((int)(look.X + 0.5f));
             all.Add((new()
             {
                 At = new(Three(where), size / ((float)Airframe.Every[Math.Clamp((int)(way.W + 0.5f), 0, Airframe.Every.Count - 1)].Length / 2)), X = new(x, more.Y), Y = new(y, look.X), Z = new(z, more.Z),
-                Key = new(Vector3.Dot(key, x), Vector3.Dot(key, y), Vector3.Dot(key, z), 0), How = new(0, 0, m.Around, 0),
+                Key = new(Vector3.Dot(key, x), Vector3.Dot(key, y), Vector3.Dot(key, z), 0), How = new(worn ? 1 : 0, 0, m.Around, worn && _tail is not null ? 1 : 0),
             }, m, far));
         }
         if (all.Count == 0 && lines.Count == 0) return;
@@ -281,8 +321,8 @@ internal sealed unsafe partial class ThemePainter
         var port = stackalloc float[] { 0, 0, scene.Width, scene.Height, 0, 1 };
         ((delegate* unmanaged<nint, uint, float*, void>)At(c, 44))(c, 1, port);
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 16))(c, 3, 1, &paints);
-        var views = stackalloc nint[] { names.View, 0, 0, shaded is null ? 0 : _shadow!.View, 0, 0, 0 };
-        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 9, 7, views);
+        var views = stackalloc nint[] { names.View, 0, 0, shaded is null ? 0 : _shadow!.View, _tail?.View ?? 0, _words?.View ?? 0, 0, _tails!.View };
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 9, 8, views);
         ((delegate* unmanaged<nint, nint, float*, uint, void>)At(c, 35))(c, 0, null, uint.MaxValue);
         ((delegate* unmanaged<nint, nint, uint, void>)At(c, 36))(c, _depthOn, 0);
         ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _body, 0, 0);
@@ -328,8 +368,8 @@ internal sealed unsafe partial class ThemePainter
         ((delegate* unmanaged<nint, uint, nint*, nint, void>)At(c, 33))(c, 0, null, 0);
         ((delegate* unmanaged<nint, nint, void>)At(c, 43))(c, 0);
         ((delegate* unmanaged<nint, nint, uint, void>)At(c, 36))(c, 0, 0);
-        var none = stackalloc nint[] { 0, 0, 0, 0, 0, 0, 0 };
-        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 9, 7, none);
+        var none = stackalloc nint[] { 0, 0, 0, 0, 0, 0, 0, 0 };
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 9, 8, none);
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 25))(c, 10, 2, none);
     }
 
@@ -390,8 +430,8 @@ internal sealed unsafe partial class ThemePainter
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 10))(c, 0, 2, samplers);
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 16))(c, 3, 1, &paints);
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 0, 1, &noise);
-        var views = stackalloc nint[] { _cardNames.View, 0, 0, _shadow!.View, 0, 0, 0 };
-        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 9, 7, views);
+        var views = stackalloc nint[] { _cardNames.View, 0, 0, _shadow!.View, 0, 0, 0, _tails!.View };
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 9, 8, views);
         ((delegate* unmanaged<nint, nint, float*, uint, void>)At(c, 35))(c, 0, null, uint.MaxValue);
         ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _body, 0, 0);
         ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _paint, 0, 0);
@@ -410,8 +450,9 @@ internal sealed unsafe partial class ThemePainter
     {
         foreach (var m in _models.Values) m.Free();
         _models.Clear();
-        foreach (var l in new[] { _shadow, _sky, _many, _manyDepth, _cardNames }) l?.Free();
-        _shadow = _sky = _many = _manyDepth = _cardNames = null;
+        foreach (var l in new[] { _shadow, _sky, _many, _manyDepth, _cardNames, _tails, _tail, _words }) l?.Free();
+        _shadow = _sky = _many = _manyDepth = _cardNames = _tails = _tail = _words = null;
+        _worn = null;
         foreach (var p in new[] { _body, _shade, _skylight, _paint, _lampAt, _lampLook, _gather, _card, _craft, _free, _depthOn, _depthLook, _cardPaints }) if (p != 0) Marshal.Release(p);
         _body = _shade = _skylight = _paint = _lampAt = _lampLook = _gather = _card = _craft = _free = _depthOn = _depthLook = _cardPaints = 0;
     }

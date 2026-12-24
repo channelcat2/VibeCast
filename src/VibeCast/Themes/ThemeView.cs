@@ -177,6 +177,7 @@ internal sealed class ThemeView : FrameworkElement
         var moment = Moment(gone * _speed);
         moment.Holiday.Z = _pace.Low ? 1 : 0;
         var count = _theme.Things ? _outside.Fill(_things, _seconds, _free) : 0;
+        worker.Number = _outside.Number;
         worker.Ask(_theme, _turn, moment, w, h, _things.AsSpan(0, count * ThemePainter.Each), count);
     }
     private bool _still;
@@ -273,6 +274,9 @@ internal sealed class ThemeView : FrameworkElement
             return _new;
         }
 
+        /// <summary>What is written on the plane in focus.</summary>
+        public volatile string? Number;
+
         public void Ask(HomeTheme theme, int turn, ThemeMoment moment, int width, int height, ReadOnlySpan<Vector4> things, int count)
         {
             things.CopyTo(_things); // It is not drawing now, or nobody would ask.
@@ -309,6 +313,7 @@ internal sealed class ThemeView : FrameworkElement
                         _old = _surface;
                         _surface = _new = Lend(painter);
                     }
+                    painter.Number = Number;
                     var began = Stopwatch.GetTimestamp();
                     painter.Draw(ask.Moment, _things.AsSpan(0, ask.Things * ThemePainter.Each), ask.Things);
                     Took = Stopwatch.GetElapsedTime(began).TotalMilliseconds;

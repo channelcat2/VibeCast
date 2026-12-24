@@ -660,6 +660,7 @@ struct Corner1 { float3 p, n; float2 t; float stuff, more; };
 StructuredBuffer<Corner1> Corners : register(t10);
 StructuredBuffer<float2> Open : register(t11);   // How much of the sky each corner sees.
 Texture2D<float> Shadow : register(t12);
+Texture2DArray<float4> Tails : register(t16);    // The tails that are drawn in PlaneSkins.cs, small. Its left side is beside its right one.
 Texture2D<float4> Art : register(t13);           // What is on the fin of the one in focus, see PlaneSkins.cs.
 Texture2D<float4> Words : register(t14);         // And its name and number.
 
@@ -727,10 +728,10 @@ float rule(float d, float w, float px) { return saturate((w + px * 0.5 - abs(d))
 void name(inout Paint1 k, Livery y, float s, float w, float3 p, float px, float half1, inout float word)
 {
     if (y.ink.w < 0 || abs(p.z) < F[0].y * 0.12) return;
-    float fat = F[0].z, big = y.tip.w, aspect = y.engine.w; // 0 is over the windows, and 1 across them.
-    float high = fat * lerp(0.46, 0.98, big), len = min(high * aspect, F[0].x * (big > 0.5 ? 0.36 : 0.33)); high = len / aspect;
+    float fat = F[0].z, big = min(y.tip.w, 1), aspect = y.engine.w; // 0 is over the windows, and 1 across them.
+    float high = fat * (big > 0.5 ? 0.98 * y.tip.w : 0.46), len = min(high * aspect, F[0].x * (big > 0.5 ? 0.36 : 0.33)); high = len / aspect;
     float from = max(F[0].x * (big > 0.5 ? 0.185 : 0.165), F[3].z * 1.75 + 0.6), x = p.z < 0 ? (s - from) / len : (from + len - s) / len;
-    float v = 0.5 - (p.y - fat * lerp(F[2].w > 30 ? 0.30 : 0.60, 0.34, big)) / high;
+    float v = 0.5 - (p.y - fat * lerp(F[2].w > 30 ? 0.30 : 0.60, 0.42 / max(y.tip.w, 1), big)) / high;
     if (x <= 0 || x >= 1 || v <= 0 || v >= 1) return;
     if (How.x > 0.5) word = Words.SampleBias(Clamp, float2(x, v * 0.75), -0.5).x;
     else
@@ -819,7 +820,7 @@ Paint1 hullpaint(Bit b, Livery y, float px)
         if (F[2].z > 0 && p.y > F[1].w + 1.2) { g.y = p.y - F[3].x; on = step(F[2].z, s) * step(s, F[2].w - 1.5); row = 1; }
         [unroll] for (int j = 0; j < 6; j++) { float at2 = doors[j]; if (at2 > 0) on *= step(fat > 2.5 ? 0.85 : 0.72, abs(s - at2)); }
         float d = length(max(abs(g) - hw + r, 0)) - r, blur = saturate(px / (hw.x * 1.1) - 0.8);
-        float glass = lerp(inside(d, px * 1.2), 4 * hw.x * hw.y / F[1].x / (hw.y * 2 + px * 0.5) * inside(abs(g.y) - hw.y, px * 1.3), blur) * on * (1 - word * 0.75), frame = inside(d - 0.030, px * 1.2) * on * (1 - blur);
+        float glass = lerp(inside(d, px * 1.2), 4 * hw.x * hw.y / F[1].x / (hw.y * 2 + px * 0.5) * inside(abs(g.y) - hw.y, px * 1.3), blur) * on * 1, frame = inside(d - 0.030, px * 1.2) * on * (1 - blur);
         float n1 = hash(float2(i, row * 31 + (p.z > 0 ? 7 : 3)) + AZ.w * 19.7);
         lay(k, lerp(k.c, 0.42, 0.55), 0.35, frame * 0.8);
         // Some have their blinds down.
@@ -912,11 +913,11 @@ void finpaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
     k.rough = 0.20; float M = F[0].x * 0.5, s = M - p.x;
     float line1 = (s - F[6].x - F[7].x * (p.y - F[6].y)) , wide = lerp(F[6].w, F[7].y, saturate(v)), at1 = line1 / wide; // Without what runs forward at its foot.
     k.c = sign1(y, saturate(at1), v, px / max(F[6].z, 0.5));
-    if (How.x > 0.5)
+    if (y.tail.w > 99)
     {
-        // Drawn for a fin that leans back by 40 degrees, in parts of its height.
-        float2 g = float2((s - F[6].x) / F[6].z + (0.8391 - F[7].x) * v, v); g.x = p.z > 0 ? g.x : g.x;
-        float4 a = Art.SampleBias(Clamp, float2((g.x + 0.12) / 1.75, 1 - (g.y + 0.12) / 1.22), -0.4); k.c = k.c * (1 - a.a) + a.rgb;
+        // Drawn for a fin that leans back by 40 degrees, in parts of its height. The right side is seen in a mirror.
+        float2 g = float2((s - F[6].x) / F[6].z + (0.8391 - F[7].x) * v, v), at2 = float2(clamp((g.x + 0.12) / 1.75, 0.004, 0.996) * 0.5 + (p.z > 0 ? 0.5 : 0), 1 - (g.y + 0.12) / 1.22);
+        k.c = 0.88 * (How.w > 0.5 ? Art.SampleBias(Clamp, at2, -0.5).rgb : Tails.SampleBias(Clamp, float3(at2, y.tail.w - 100), -0.5).rgb);
     }
     if (form == 3) k.c = y.tail.rgb;
     float lum = dot(k.c, 0.333), rud = small ? 0.62 : 0.70;

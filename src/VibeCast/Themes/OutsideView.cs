@@ -58,6 +58,8 @@ internal sealed class OutsideView : IOutside
 
     // ---- The picture ----
 
+    /// <summary>What is written on the one that the camera is with.</summary>
+    public string? Number => _director.Target?.Plane.Registration;
     private readonly PlaneDirector _director = new() { Far = PlaneCamera.Over };
     private Vector2 _drift;
 
