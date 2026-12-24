@@ -46,6 +46,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     private int _width, _height;
 
     public nint Device => _device;
+    public nint Context => _context;
     /// <summary>For another device, see <see cref="ThemeView"/>.</summary>
     public nint Shared { get; private set; }
     public (int Width, int Height) Size => (_width, _height);
@@ -153,20 +154,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     public void Draw(ThemeMoment now, ReadOnlySpan<Vector4> things, int count)
     {
         var c = _context;
-        now.Size = new(_width, _height, 1f / _width, 1f / _height);
-        ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(c, 48))(c, _moment, 0, 0, &now, 0, 0);
-        nint target = _target, view = _noiseView;
-        var numbers = stackalloc nint[] { _moment, _things };
-        var samplers = stackalloc nint[] { _wrap, _clamp };
-        var port = stackalloc float[] { 0, 0, _width, _height, 0, 1 };
-        ((delegate* unmanaged<nint, uint, nint*, nint, void>)At(c, 33))(c, 1, &target, 0);
-        ((delegate* unmanaged<nint, uint, float*, void>)At(c, 44))(c, 1, port);
-        ((delegate* unmanaged<nint, uint, void>)At(c, 24))(c, 4);
-        ((delegate* unmanaged<nint, nint, float*, uint, void>)At(c, 35))(c, 0, null, uint.MaxValue);
-        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 7))(c, 0, 2, numbers);
-        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 16))(c, 0, 2, numbers);
-        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 0, 1, &view);
-        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 10))(c, 0, 2, samplers);
+        now = Begin(now);
         count = Math.Min(count, MostThings);
         if (_thingPixel != 0 && count > 0)
         {
@@ -182,9 +170,36 @@ internal sealed unsafe partial class ThemePainter : IDisposable
             ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
             if (_thingPixel != 0 && count > 0) DrawThings(count);
         }
+        Finish();
+    }
+
+    /// <summary>Everything that is the same for each picture, before something is drawn into it.</summary>
+    internal ThemeMoment Begin(ThemeMoment now)
+    {
+        var c = _context;
+        now.Size = new(_width, _height, 1f / _width, 1f / _height);
+        ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(c, 48))(c, _moment, 0, 0, &now, 0, 0);
+        nint target = _target, view = _noiseView;
+        var numbers = stackalloc nint[] { _moment, _things };
+        var samplers = stackalloc nint[] { _wrap, _clamp };
+        var port = stackalloc float[] { 0, 0, _width, _height, 0, 1 };
+        ((delegate* unmanaged<nint, uint, nint*, nint, void>)At(c, 33))(c, 1, &target, 0);
+        ((delegate* unmanaged<nint, uint, float*, void>)At(c, 44))(c, 1, port);
+        ((delegate* unmanaged<nint, uint, void>)At(c, 24))(c, 4);
+        ((delegate* unmanaged<nint, nint, float*, uint, void>)At(c, 35))(c, 0, null, uint.MaxValue);
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 7))(c, 0, 2, numbers);
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 16))(c, 0, 2, numbers);
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 0, 1, &view);
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 10))(c, 0, 2, samplers);
+        return now;
+    }
+
+    /// <summary>Waits until the graphics card is done. Whoever shows the picture reads it with another device, which knows nothing of what is still being drawn.</summary>
+    internal void Finish()
+    {
+        var c = _context;
         ((delegate* unmanaged<nint, nint, void>)At(c, 28))(c, _query);
         ((delegate* unmanaged<nint, void>)At(c, 111))(c);
-        // Whoever shows the picture reads it with another device, which knows nothing of what is still being drawn.
         for (var i = 0; ; i++)
         {
             int done;
@@ -336,12 +351,12 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     internal static nint At(nint p, int slot) => (*(nint**)p)[slot];
     internal static void Check(int hr) { if (hr < 0) throw new COMException($"Direct3D 0x{hr:X8}", hr); }
 
-    private struct TextureDesc { public uint Width, Height, Mips, Array, Format, Samples, Quality, Usage, Bind, Cpu, Misc; }
-    private struct BufferDesc { public uint Size, Usage, Bind, Cpu, Misc, Stride; }
-    private struct Filling { public nint Data; public uint Line, Slice; }
-    private struct Mapped { public nint Data; public uint Row, Depth; }
-    private struct SamplerDesc { public uint Filter, U, V, W; public float Bias; public uint Anisotropy, Compare; public float R, G, B, A, Min, Max; }
-    private struct BlendDesc { public int Cover, Each, Enable; public uint From, To, How, FromAlpha, ToAlpha, HowAlpha; public byte Mask; private fixed byte _rest[3 + 7 * 32]; }
+    internal struct TextureDesc { public uint Width, Height, Mips, Array, Format, Samples, Quality, Usage, Bind, Cpu, Misc; }
+    internal struct BufferDesc { public uint Size, Usage, Bind, Cpu, Misc, Stride; }
+    internal struct Filling { public nint Data; public uint Line, Slice; }
+    internal struct Mapped { public nint Data; public uint Row, Depth; }
+    internal struct SamplerDesc { public uint Filter, U, V, W; public float Bias; public uint Anisotropy, Compare; public float R, G, B, A, Min, Max; }
+    internal struct BlendDesc { public int Cover, Each, Enable; public uint From, To, How, FromAlpha, ToAlpha, HowAlpha; public byte Mask; private fixed byte _rest[3 + 7 * 32]; }
     [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern nint CreateWaitableTimerExW(nint security, string? name, uint flags, uint access);
     [DllImport("kernel32")] private static extern bool SetWaitableTimer(nint timer, long* due, int again, nint done, nint with, bool resume);
     [DllImport("kernel32")] private static extern uint WaitForSingleObject(nint what, uint ms);

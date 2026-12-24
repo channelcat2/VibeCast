@@ -92,6 +92,35 @@ public sealed class PlexOnline(HttpClient http, string clientId, Func<string?> t
     public async Task<FoundTitle?> TitleAsync(string plexId, CancellationToken ct = default) =>
         (await Get($"/library/metadata/{E(plexId)}?includeGuids=1", ct).ConfigureAwait(false)).Where(i => i.Type is "movie" or "show").Select(From).FirstOrDefault();
 
+    private bool _single;
+
+    /// <summary>Where the posters of these titles are, null for one that has none. Several at once in one request. Titles that were not answered are left out.</summary>
+    public async Task<Dictionary<string, string?>> PostersAsync(IReadOnlyList<string> plexIds, CancellationToken ct = default)
+    {
+        var found = new Dictionary<string, string?>();
+        void Take(IEnumerable<PlexItem> items) { foreach (var i in items) found[IdOf(i.GuidUri) ?? i.RatingKey] = i.Thumb; }
+        if (!_single && plexIds.Count > 1)
+        {
+            try { Take(await Get($"/library/metadata/{string.Join(',', plexIds.Select(E))}", ct).ConfigureAwait(false)); }
+            catch (HttpRequestException e) when (e.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotFound) { }
+            // Not one of several: then it only takes them one by one.
+            if (found.Count <= 1) _single = true;
+        }
+        if (_single || plexIds.Count == 1)
+        {
+            using var few = new SemaphoreSlim(6);
+            foreach (var list in await Task.WhenAll(plexIds.Where(i => !found.ContainsKey(i)).Select(async id =>
+            {
+                await few.WaitAsync(ct).ConfigureAwait(false);
+                try { return await Get($"/library/metadata/{E(id)}", ct).ConfigureAwait(false); }
+                catch (HttpRequestException e) when (e.StatusCode is System.Net.HttpStatusCode.NotFound) { return [new PlexItem { RatingKey = id }]; }
+                catch (HttpRequestException) { return []; }
+                finally { few.Release(); }
+            })).ConfigureAwait(false)) Take(list);
+        }
+        return found;
+    }
+
     private readonly Dictionary<string, TitleDetails> _details = [];
 
     /// <summary>Scores, critics, director and cast of a title. Kept, as they hardly change.</summary>

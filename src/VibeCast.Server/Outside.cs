@@ -13,6 +13,8 @@ internal sealed class Outside(string? set, int port, Action changed)
     /// <summary>For the VibeCasts, such as 203.0.113.7:30053. A name that was set stays one, since it follows a new address by itself.</summary>
     public string? Text => set is not null ? set.Contains(':') ? set : $"{set}:{port}" : _now is { } a ? $"{a}:{port}" : null;
 
+    public IPAddress? Now => _now;
+
     public async Task<IPAddress?> Look()
     {
         var before = _now;

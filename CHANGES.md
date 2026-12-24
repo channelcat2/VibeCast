@@ -6,6 +6,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Video store: a new card on the home page. Walk along the shelves of a 3D video store stocked with your Plex library
 - Video store: take a box in your hand, turn it around to read the back, and play it
 
+## 0.1.170
+- Parties: phones open the party page without a security warning. Set it up under Settings > VibeCast > Server
+
 ## 0.1.169
 - Parties: the small picture and its border now grow and shrink as one when you go back to the party's video or leave it
 

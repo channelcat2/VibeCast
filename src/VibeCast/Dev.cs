@@ -287,9 +287,10 @@ internal static class Dev
                         else if (arg.StartsWith("click,")) shop?.Click(float.Parse(arg.Split(',')[1]), float.Parse(arg.Split(',')[2]));
                         else Out(shop?.Describe() ?? "store: not open");
                         break;
+                    case "discover": Out((w.Page as DiscoverScreen)?.Describe() ?? "discover: not open"); break;
                     case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
                     case "theme": if (arg == "") Out(w.Home.ThemeSays); else w.ChooseTheme(); await Task.Delay(100); break; // theme says how it is drawn, theme:choose opens the strip.
-                    case "settings": w.ShowSettings(); await Task.Delay(600); break;
+                    case "settings": if (arg == "") w.ShowSettings(); else w.ShowSettings(arg); await Task.Delay(600); break;
                     case "native": // native:2000 opens a page that draws in a window of its own, as a game does, after so long.
                         w.OpenPlugin(new PluginApp("native", new Look("Native", "", Look.Rgb(0x2B1B5A), Look.Rgb(0x7E62C9), Look.Rgb(0xB9A7EE), []), () => new NativePage(int.Parse(arg))));
                         break;
