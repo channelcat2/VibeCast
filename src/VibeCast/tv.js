@@ -2179,7 +2179,7 @@ function vibecastScreen(service) {
       if (!v || open || service.isHome(location.pathname) || service.refused?.() || service.apart?.()) return null;
       const length = timeline?.length();
       const about = service.about?.();
-      return { url: lingers() ? former.url : service.filmUrl?.() || location.href, title: about?.title || '', image: about?.image, at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
+      return { url: lingers() ? former.url : service.filmUrl?.() || location.href, title: about?.title || '', by: about?.by || '', image: about?.image, at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
         paused: !!isPaused(), busy: starting() || v.readyState < 3 || v.seeking || !!service.holding?.(), goes: v.seeking && !service.holding?.(), ended: service.over ? service.over(v) : v.ended, seek: canSeek() };
     },
     put(paused, ms) {

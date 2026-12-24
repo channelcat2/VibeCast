@@ -84,6 +84,9 @@ public sealed record SubtitleStyle
 
         """;
 
+    /// <summary>Where the words of an app's subtitles are on its page, or null when that is not known.</summary>
+    public static string? Words(string app) => Players.TryGetValue(app, out var p) ? p.Text : null;
+
     /// <summary>The rules for one app's pages. Empty when its subtitles are to stay as they are.</summary>
     public string Css(string app)
     {

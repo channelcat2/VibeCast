@@ -134,6 +134,28 @@ internal sealed class Finder(MainWindow window) : IGuide
             return new(name, browses?.Title, null, window.InGame, at, length);
     }
 
+    public async Task<ScreenStory> Story(CancellationToken ct = default)
+    {
+        if (window.Playback is { Active: true, Item: { } film } play)
+        {
+            var (whole, lines) = await play.Said(ct);
+            return Of(film) with { Whole = whole, Lines = [.. lines.Select(l => (l.At, l.Text))] };
+        }
+        if (window.Web.App is not null)
+        {
+            if (await window.Web.FilmHere() is not { } on) return ScreenStory.None;
+            var (whole, lines) = await window.Web.Said();
+            return new() { Detail = on.Detail, Whole = whole, Lines = [.. lines.Select(l => (l.At, l.Text))] };
+        }
+        return window.Page is TitleScreen { Shown: { } item } ? Of(item) : ScreenStory.None;
+
+        static ScreenStory Of(PlexItem i) => new()
+        {
+            Series = i.Type == "episode" ? i.GrandparentTitle : null, Season = i.Type == "episode" ? i.ParentIndex : null, Episode = i.Type == "episode" ? i.Index : null, Year = i.Year,
+            Cast = [.. (i.Role ?? []).Where(r => r.Tag.Length > 0).Take(20).Select(r => (r.Tag, r.Role ?? ""))],
+        };
+    }
+
     private static string NameOf(PlexItem i) => i.Type == "episode" ? $"{i.GrandparentTitle}: {i.Title} (season {i.ParentIndex}, episode {i.Index})" : i.Title;
 
     // ---- What it does ----

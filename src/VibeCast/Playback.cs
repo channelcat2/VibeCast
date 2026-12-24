@@ -29,6 +29,10 @@ public sealed class Playback
     private IReadOnlyList<PlexStream> _subtitles = []; // By their number in VLC.
     private int? _spu;           // The subtitle picked here. VLC takes a moment to confirm one.
     private string? _lastSubtitle;
+    // What was said until now, for questions about the film.
+    private readonly ShownLines _shown = new();
+    private string? _drawn;
+    private (string Key, List<SubtitleLine> Lines)? _file;
     private PlexMarker? _marker, _passed; // The intro or credits playing now, and the one the person has dealt with.
     private long _markerUntil;
     private bool _onButtons;
@@ -97,6 +101,7 @@ public sealed class Playback
     public Playback(MainWindow window, VideoHost host, Settings settings)
     {
         (_window, _host, _settings) = (window, host, settings);
+        FilmSubtitles.Drawn += OnLine;
         _tick = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => Tick(), window.Dispatcher) { IsEnabled = false };
         _seek = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Normal, (_, _) => ApplySeek(), window.Dispatcher) { IsEnabled = false };
 
@@ -242,6 +247,8 @@ public sealed class Playback
         Hold(fromStart ? 0 : item.ViewOffset);
         _item = item;
         _choice = null;
+        _shown.Clear();
+        _drawn = null;
         LeaveBars();
         _subtitles = [];
         ClosePanels();
@@ -1695,6 +1702,43 @@ public sealed class Playback
 
         static IEnumerable<MenuItem> Group(string name, List<TrackChoice> all) => all.Count == 0 ? []
             : all.Select(c => new MenuItem(c.Label, c.Pick, Then.Stay, c.Current) { Radio = true }).Prepend(MenuItem.Heading(name));
+    }
+
+    /// <summary>It comes from a thread of VLC, which must not be held up nor asked for the time there.</summary>
+    private void OnLine(string line)
+    {
+        if (line == _drawn) return;
+        _drawn = line;
+        _window.Dispatcher.BeginInvoke(() => { if (Active && _pictured && _seekTarget is null) _shown.Add(TimeSpan.FromMilliseconds(Position), line); });
+    }
+
+    /// <summary>
+    /// What was said until now, and whether that is all of it from the beginning. A file beside the film has it all, also with subtitles off. From
+    /// subtitles inside the film, VibeCast knows the lines that were on the screen.
+    /// </summary>
+    internal async Task<(bool Whole, List<SubtitleLine> Lines)> Said(CancellationToken ct)
+    {
+        var (run, server, now) = (_run, _server, TimeSpan.FromMilliseconds(Position));
+        var on = SubtitleChoices().Skip(1).ToList().FindIndex(c => c.Current);
+        var chosen = on >= 0 && on < _subtitles.Count ? _subtitles[on] : null;
+        var file = chosen is { IsExternal: true } ? chosen : chosen is null ? _subtitles.FirstOrDefault(s => s.IsExternal && s.Codec is "srt" or "ass" or "ssa" or "vtt" or "webvtt") : null;
+        if (file is { Key: { } key, IsExternal: true })
+            try
+            {
+                if (_file?.Key != key)
+                {
+                    var bytes = await server.GetImageAsync(key, ct);
+                    string text;
+                    try { text = new System.Text.UTF8Encoding(false, true).GetString(bytes); }
+                    catch (System.Text.DecoderFallbackException) { text = System.Text.Encoding.Latin1.GetString(bytes); }
+                    var lines = await Task.Run(() => SubtitleLines.Read(text), ct);
+                    if (run != _run) return (false, []);
+                    _file = (key, lines);
+                }
+                if (_file?.Lines is { Count: > 0 } all) return (true, SubtitleLines.Until(all, now));
+            }
+            catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { } // What was on the screen is there still.
+        return (false, _shown.Until(now));
     }
 
     public sealed record TrackChoice(string Label, bool Current, Action Pick);
