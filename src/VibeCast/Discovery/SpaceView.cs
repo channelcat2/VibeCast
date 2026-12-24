@@ -1,0 +1,224 @@
+using System.Diagnostics;
+using System.IO;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace VibeCast;
+
+/// <summary>
+/// Shows a <see cref="Space"/>. A thread of its own moves everything and draws, as in <see cref="ThemeView"/>, so the page never waits for it. It draws
+/// fewer pixels when the graphics card needs too long.
+/// </summary>
+internal sealed class SpaceView : FrameworkElement
+{
+    private const int MostHigh = 2160;
+    private static readonly double[] Sizes = [1, 0.8, 0.667, 0.5, 0.4];
+
+    private readonly D3DImage _image = new();
+    private readonly Space _space;
+    private readonly int _most;
+    private readonly Func<int, bool, CancellationToken, Task<BitmapSource?>> _load;
+    private Worker? _worker;
+    private bool _hears, _locked, _front = true, _pictured, _runs;
+    private long _before;
+    private TimeSpan _last;
+    private static int _failed;
+
+    /// <summary>The graphics card can't do it.</summary>
+    public static bool Broken { get; private set; }
+    /// <summary>The first picture is there, or it turned out that there will be none.</summary>
+    public event Action? Pictured;
+    /// <summary>For each new picture, with how it was seen.</summary>
+    public event Action<Matrix4x4>? Drawn;
+    public Func<double>? Scale { get; init; }
+
+    public SpaceView(Space space, int most, Func<int, bool, CancellationToken, Task<BitmapSource?>> load)
+    {
+        (_space, _most, _load) = (space, most, load);
+        ThemePainter.Kept = Path.Combine(Settings.Folder, "themes");
+        (Opacity, IsHitTestVisible) = (0, false);
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
+        _image.IsFrontBufferAvailableChanged += (_, _) => { _front = _image.IsFrontBufferAvailable; if (_front && _runs) { Forget(); Runs = true; } };
+    }
+
+    protected override void OnRender(DrawingContext d) => d.DrawImage(_image, new Rect(RenderSize));
+
+    /// <summary>Whether it moves. Without that the last picture stays.</summary>
+    public bool Runs
+    {
+        get => _runs;
+        set
+        {
+            _runs = value;
+            var on = value && !Broken;
+            if (on && _worker is null) _worker = new(this);
+            if (_hears == on) return;
+            _hears = on;
+            _before = Stopwatch.GetTimestamp();
+            if (on) CompositionTarget.Rendering += Beat; else CompositionTarget.Rendering -= Beat;
+        }
+    }
+
+    private void Beat(object? sender, EventArgs e)
+    {
+        if (e is RenderingEventArgs r) { if (r.RenderingTime == _last) return; _last = r.RenderingTime; }
+        if (_worker is not { } worker || worker.Busy || _locked || !_front || ActualWidth < 1 || ActualHeight < 1) return;
+        var now = Stopwatch.GetTimestamp();
+        var gone = Math.Min(0.25, (now - _before) / (double)Stopwatch.Frequency);
+        // As fast as the screen, up to 240 pictures a second.
+        if (gone < 0.0036) return;
+        if (!_image.TryLock(new Duration(TimeSpan.FromMilliseconds(4)))) { _image.Unlock(); return; }
+        _before = now;
+        _locked = true;
+        var high = Math.Min(MostHigh, ActualHeight * (Scale?.Invoke() ?? 1)) * Sizes[worker.Down];
+        worker.Ask((float)gone, (int)Math.Ceiling(high * ActualWidth / ActualHeight / 8) * 8, (int)Math.Ceiling(high / 8) * 8);
+    }
+
+    private void Done(Worker from, nint surface, Matrix4x4 see, string? trouble)
+    {
+        if (from != _worker) return;
+        if (trouble is not null)
+        {
+            VlcEngine.Log("discover: " + trouble);
+            if (++_failed > 2) Broken = true;
+            var ran = _runs;
+            Forget();
+            if (Broken) Pictured?.Invoke(); else if (ran) Runs = true;
+            return;
+        }
+        if (surface != 0) _image.SetBackBuffer(D3DResourceType.IDirect3DSurface9, surface, true);
+        from.LetGo();
+        if (_image.PixelWidth > 0) _image.AddDirtyRect(new Int32Rect(0, 0, _image.PixelWidth, _image.PixelHeight));
+        Unlock();
+        Drawn?.Invoke(see);
+        if (_pictured) return;
+        (_pictured, _failed) = (true, 0);
+        Ui.Animate(this, OpacityProperty, 1, 500, 0);
+        Pictured?.Invoke();
+    }
+
+    private void Unlock()
+    {
+        if (!_locked) return;
+        _locked = false;
+        _image.Unlock();
+    }
+
+    private void Forget()
+    {
+        Runs = false;
+        if (_worker is not { } worker) return;
+        _worker = null;
+        _pictured = false;
+        BeginAnimation(OpacityProperty, null);
+        Opacity = 0;
+        if (!_locked) { _image.Lock(); _locked = true; }
+        _image.SetBackBuffer(D3DResourceType.IDirect3DSurface9, 0, true);
+        Unlock();
+        worker.Dispose();
+    }
+
+    public void Close() => Forget();
+    public string Describe() => _worker?.Describe() ?? $"nothing on the graphics card{(Broken ? ", BROKEN" : "")}";
+
+    private sealed unsafe class Worker : IDisposable
+    {
+        private readonly SpaceView _view;
+        private readonly AutoResetEvent _wanted = new(false);
+        private volatile bool _busy, _stop;
+        private (float Gone, int Width, int Height) _ask;
+        private nint _nine, _device, _surface, _old;
+        private double _took, _moved;
+        private int _slow, _count, _cards;
+        private long _began = Stopwatch.GetTimestamp();
+        private PosterShelf? _shelf;
+
+        public bool Busy => _busy;
+        public int Down { get; private set; }
+
+        public Worker(SpaceView view)
+        {
+            _view = view;
+            new Thread(Work) { IsBackground = true, Name = "Discover", Priority = ThreadPriority.AboveNormal }.Start();
+        }
+
+        public void Ask(float gone, int width, int height) { _ask = (gone, width, height); _busy = true; _wanted.Set(); }
+
+        public void LetGo()
+        {
+            if (_old != 0) Marshal.Release(_old);
+            _old = 0;
+            _busy = false;
+        }
+
+        public string Describe()
+        {
+            var told = $"{_ask.Width}x{_ask.Height}, {_cards} cards, moving {_moved:0.0} ms, drawing {_took:0.0} ms, {_count / Math.Max(0.1, Stopwatch.GetElapsedTime(_began).TotalSeconds):0} a second, down {Down}, posters {_shelf?.There} there and {_shelf?.Coming} coming";
+            (_count, _began) = (0, Stopwatch.GetTimestamp());
+            return told;
+        }
+
+        private void Work()
+        {
+            SpacePainter? painter = null;
+            var space = _view._space;
+            try
+            {
+                while (true)
+                {
+                    _wanted.WaitOne();
+                    if (_stop) break;
+                    var ask = _ask;
+                    nint fresh = 0;
+                    painter ??= new();
+                    _shelf ??= new(_view._most, _view._load);
+                    if (painter.Size != (ask.Width, ask.Height))
+                    {
+                        painter.Fit(ask.Width, ask.Height);
+                        _old = _surface;
+                        _surface = fresh = Lend(painter);
+                    }
+                    var began = Stopwatch.GetTimestamp();
+                    Matrix4x4 see;
+                    lock (space)
+                    {
+                        space.Step(ask.Gone, ask.Width / (float)ask.Height, ask.Height, _shelf);
+                        see = space.See;
+                    }
+                    var moved = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+                    _shelf.Step(painter, space.Wants, ask.Gone);
+                    var draws = Stopwatch.GetTimestamp();
+                    painter.Draw(space.Room, space.Cards.AsSpan(0, space.Count));
+                    var took = Stopwatch.GetElapsedTime(draws).TotalMilliseconds;
+                    _took += (took - _took) * 0.06;
+                    _moved += (moved - _moved) * 0.06;
+                    (_cards, _count) = (space.Count, _count + 1);
+                    _slow = took > 7 ? _slow + 2 : Math.Max(0, _slow - 1);
+                    if (_slow > 60 && Down < Sizes.Length - 1) { Down++; _slow = 0; _took = 0; }
+                    _view.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () => _view.Done(this, fresh, see, null));
+                }
+            }
+            catch (Exception e) when (e is COMException or DllNotFoundException or EntryPointNotFoundException or FileNotFoundException)
+            {
+                _view.Dispatcher.BeginInvoke(() => _view.Done(this, 0, default, e.Message));
+                while (!_stop) _wanted.WaitOne();
+            }
+            finally
+            {
+                _shelf?.Dispose();
+                painter?.Dispose();
+                foreach (var p in new[] { _old, _surface, _device, _nine }) if (p != 0) Marshal.Release(p);
+                _old = _surface = _device = _nine = 0;
+                _wanted.Dispose();
+            }
+        }
+
+        private nint Lend(SpacePainter painter) => ThemeView.Lend(ref _nine, ref _device, painter.Shared, painter.Size.Width, painter.Size.Height);
+
+        public void Dispose() { _stop = true; try { _wanted.Set(); } catch (ObjectDisposedException) { } }
+    }
+}

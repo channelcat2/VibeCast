@@ -59,4 +59,21 @@ public class HomeOrderTests
         Assert.Equal("h b a c", Move("a h b c", "a b c", "a", 1));
         Assert.Equal("a h c b", Move("a h b c", "a b c", "c", -1));
     }
+
+    [Fact]
+    public void Rows_of_the_Discover_app_are_hidden_until_somebody_shows_them()
+    {
+        var (hidden, shown) = (new List<string>(), new List<string>());
+        Assert.True(HomeOrder.Hides("Trending", hidden, shown));
+        Assert.False(HomeOrder.Hides("Continue watching", hidden, shown));
+        HomeOrder.Show("Trending", true, hidden, shown);
+        HomeOrder.Show("Continue watching", false, hidden, shown);
+        Assert.False(HomeOrder.Hides("Trending", hidden, shown));
+        Assert.True(HomeOrder.Hides("Continue watching", hidden, shown));
+        HomeOrder.Show("Trending", false, hidden, shown);
+        HomeOrder.Show("Continue watching", true, hidden, shown);
+        Assert.True(HomeOrder.Hides("Trending", hidden, shown));
+        Assert.False(HomeOrder.Hides("Continue watching", hidden, shown));
+        Assert.Empty(shown);
+    }
 }

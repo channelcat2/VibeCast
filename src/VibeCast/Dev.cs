@@ -275,6 +275,8 @@ internal static class Dev
                         if (arg == "") while (w.Updates.Busy) await Task.Delay(50);
                         w.Updates.Changed -= Say;
                         break;
+                    case "discover" when arg == "bare": (w.Page as DiscoverScreen)?.Bare(); break; // Only the posters, for the picture of its card.
+                    case "discover": Out((w.Page as DiscoverScreen)?.Describe() ?? "discover: not open"); break;
                     case "fromstart": w.Tv.FromStart(); break;
                     case "cable": Out($"{w.Tv.Describe()} | {(w.Page as CableScreen)?.Describe()}"); break;
                     case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;

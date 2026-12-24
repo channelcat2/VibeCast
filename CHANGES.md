@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Discover: a new card on the home page. 16,000 films and series fly through a space of posters, with seven ways to find one
+- Discover: a map where similar titles are neighbours, new and popular, this or that, mood, years, more like this, and surprise me
+- Discover: suggestions follow what you watched in Plex. That is worked out on your PC, and nothing about it is sent anywhere
+- Home: Trending, New films, New series, Coming soon and Most watchlisted moved into Discover. Edit home page shows them again
 - Cable TV: a new card on the home page. Your Plex library as channels that run all day, with a guide of what's on now and later
 - Cable TV: change channels with Up and Down, or type a number. Films play in full quality, and Plex marks nothing as watched
 - Cable TV: in a party, everyone watches the host's channel in sync
