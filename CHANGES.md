@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- The Weather theme is now called Mountain lake, after what it shows. It still follows the live weather and the time of day
 
 ## 0.1.184
 - Airplanes: 30 types of helicopters, from the Robinson R22 to the Chinook, each with its own shape, rotors and tail
