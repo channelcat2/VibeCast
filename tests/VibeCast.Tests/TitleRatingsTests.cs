@@ -164,7 +164,7 @@ public class NetflixRatingsTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
         Assert.Contains("""{\"id\":\"50\",\"title\":\"Sample Series\",\"series\":true,\"year\":2020,\"minutes\":0,\"seasons\":2}""", told);
 
         // The place for it is there before it is known, so nothing moves when it comes.
-        const string Places = "(() => { const c = inside('.card.on'), [t, a] = ['.title', '.about'].map(s => c.querySelector(s).getBoundingClientRect()); return [t.left, t.top, t.width, t.height, a.top].join(); })()";
+        const string Places = "['.title', '.about'].map(s => inside('.card.on ' + s)).map(e => [e.offsetLeft, e.offsetTop, e.clientWidth, e.offsetHeight]).join()"; // Where they lie, however far the page has glided in.
         var before = await page.Evaluate(Places);
         await page.Evaluate("__vibecastTv.rated('1', [['IMDb', '8.4', 'star', 'imdb'], ['Critics', '93%', 'fresh', 'critics'], ['Audience', '58%', 'spilled', 'audience'], ['TMDB', '8.1', 'clapper', 'tmdb']]); __vibecastTv.rated('2', []); __vibecastTv.rated('50', [['TMDB', '7.5', 'clapper', 'tmdb']])");
         await page.Wait("inside('.card.on .rated')?.textContent === '8.4'");
