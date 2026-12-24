@@ -31,6 +31,9 @@ internal static partial class Setup
     private static string Program => Path.Combine(App, "VibeCast.Server.exe");
     private static string Data => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "VibeCast Server");
 
+    /// <summary>The data of the service on this PC, for the program that manages it.</summary>
+    public static string? Kept => string.Equals(Environment.ProcessPath, Remover, StringComparison.OrdinalIgnoreCase) ? Data : null;
+
     /// <summary>What it was started for, or null when it is to be the server.</summary>
     public static int? Asked(string[] args)
     {

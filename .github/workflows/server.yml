@@ -42,6 +42,7 @@ jobs:
           if ($app) { throw 'The service can change what an administrator runs' }
           if (-not (Get-NetFirewallRule -DisplayName 'VibeCast server')) { throw 'No firewall rule' }
           if ((Get-Content 'C:\ProgramData\VibeCast Server\setup-code.txt').Trim() -notmatch '^\d{3} \d{3}$') { throw 'No setup code' }
+          if ((& 'C:\Program Files\VibeCast Server\VibeCast.Server.exe' invite | Out-String) -notmatch (Get-Content 'C:\ProgramData\VibeCast Server\setup-code.txt').Trim()) { throw 'It does not answer whoever is at the PC' }
           if (-not (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\VibeCastServer')) { throw 'It is not in the list of apps' }
       - name: Install it again, with a code from VibeCast
         run: |
@@ -131,6 +132,7 @@ jobs:
           sudo -E sh src/VibeCast.Server/install.sh | tee said.txt
           grep -E '^ +[0-9]{3} [0-9]{3}$' said.txt
           systemctl is-active vibecast-server
+          sudo vibecast-server invite | grep "$(sudo cat /var/lib/vibecast-server/setup-code.txt)"
           test "$(stat -c %U /var/lib/vibecast-server)" = vibecast-server
           sudo -u nobody cat /var/lib/vibecast-server/setup-code.txt && exit 1
           echo "A new version takes its place"

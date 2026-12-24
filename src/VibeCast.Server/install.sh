@@ -10,6 +10,7 @@ data=/var/lib/vibecast-server
 user=vibecast-server
 unit=/etc/systemd/system/vibecast-server.service
 settings=/etc/vibecast-server.conf
+command=/usr/local/bin/vibecast-server
 port=30053
 download="${VIBECAST_DOWNLOAD:-https://github.com/channelcat2/VibeCast/releases/latest/download/VibeCast.Server.zip}"
 
@@ -17,7 +18,7 @@ stop() { echo "$1" >&2; exit 1; }
 
 remove() {
   systemctl disable --now vibecast-server 2>/dev/null || true
-  rm -f "$unit"
+  rm -f "$unit" "$command"
   systemctl daemon-reload
   rm -rf "$home"
   if id "$user" >/dev/null 2>&1; then userdel "$user" || true; fi
@@ -99,6 +100,13 @@ ProtectSystem=full
 [Install]
 WantedBy=multi-user.target
 END
+  cat >"$command" <<END
+#!/bin/sh
+# Asks the VibeCast server on this computer for something: sudo vibecast-server invite [guest|member|admin|owner]
+[ \$# -gt 0 ] || { echo "Use it like this: sudo vibecast-server invite"; exit 1; }
+exec env VIBECAST_SERVER_DATA="$data" "$home/dotnet/dotnet" "$home/app/VibeCast.Server.dll" "\$@"
+END
+  chmod 755 "$command"
   systemctl daemon-reload
   systemctl enable vibecast-server >/dev/null 2>&1
   echo "Starting it..."

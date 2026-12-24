@@ -14,7 +14,8 @@ int Stop(string why) { Console.WriteLine($"The VibeCast server can't start. {why
 if (OperatingSystem.IsWindows() && Setup.Asked(args) is { } asked) return asked;
 var service = OperatingSystem.IsWindows() && args is ["service"];
 if (service && OperatingSystem.IsWindows()) Setup.Settle();
-var data = Path.GetFullPath(Env("DATA") ?? "data");
+// "invite" in the program for Windows means the service there.
+var data = Path.GetFullPath(Env("DATA") ?? (OperatingSystem.IsWindows() && args is ["invite", ..] ? Setup.Kept : null) ?? "data");
 if (!int.TryParse(Env("PORT") ?? ServerClient.Port.ToString(), out var port) || port is < 1 or > 65535) return Stop($"VIBECAST_SERVER_PORT has to be a number from 1 to 65535, and not \"{Env("PORT")}\".");
 try
 {

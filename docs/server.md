@@ -3,12 +3,19 @@ title: VibeCast server
 description: Bring VibeCasts together, at home and in other houses, with a name and a character for everybody.
 ---
 
-A VibeCast server is a small program for a NAS or another PC that is always on. Everybody who connects to it has a name and a character there, and sees who else is on. VibeCast works without one too.
+A VibeCast server is a small program that you run yourself, on a NAS, a PC or anything else that is always on. Everybody who connects to it has a name and a character there. VibeCast works without one, and with one it adds:
+
+- **Parties**: [watch and play together](#watch-together) in several houses, with messages and emojis.
+- **Games for everybody**: [one collection](#games-for-everybody) that every VibeCast plays from.
+- **Saves everywhere**: [go on](#your-saves-and-shared-saves) on another VibeCast where you left a game.
+- **Phones**: [take part](#take-part-with-a-phone) by scanning a code.
+
+**[Set up a server](server-install.md)** in a few minutes, or [connect to one](#connect-to-a-server) that is there.
 
 ## Connect to a server
 
 1. Open **Settings > VibeCast > Server** and choose **Connect to a server**. VibeCast looks for it on your home network by itself.
-2. Enter the code, if it asks for one. The very first VibeCast at home needs none, and whoever uses it owns the server.
+2. Enter the code. Somebody who is connected [makes it for you](#invite-people). A new server shows a [setup code](server-install.md#become-the-owner), and whoever enters that one owns the server.
 3. Say who you are: choose yourself, or **New profile** with a name, a character and a colour. There are 24 characters, from a fox and an axolotl to a robot and a bucket of popcorn, and the large one shows how it waves, watches, plays and laughs. **Hats**, **Outfits** and **Face** beside **Character** [dress it up](#hats-and-outfits).
 
 ![Choosing one of the characters](pictures/characters.webp)
@@ -23,7 +30,7 @@ If the server is in another house, somebody who is connected sends you an invita
 
 **Settings > VibeCast > Server > Invite people** asks whom it is for, a new member, guest or admin, or another VibeCast of yours, and then shows six digits. On the other VibeCast they go in after **Connect to a server**. A code works once, for five minutes. **Your other device** connects with your name and your saves, so keep that code to yourself.
 
-On a server that is [reached from anywhere](#reach-it-from-other-houses), it shows an invitation of 15 letters and digits instead. Send it to whoever you invite. It works once, for a day.
+On a server that is [reached from anywhere](server-install.md#reach-it-from-other-houses), it shows an invitation of 15 letters and digits instead. Send it to whoever you invite. It works once, for a day.
 
 The owner can take people off the server again: choose them in the same list.
 
@@ -232,28 +239,9 @@ As the host of a party, just start a retro game. Everybody in the party then see
 - **Saves with netplay**: everybody plays on with the host's game and saves. Your own saves of that game are left alone.
 - **Buttons over the internet** take a moment longer than at home. The menu shows how long. A cable helps more than Wi-Fi, and so does a fast upload where the game runs.
 
-## Set up a server
+## Run a server
 
-It runs in a container, on anything with Docker, such as TrueNAS, Unraid or Synology.
-
-1. Make a folder for it, with a folder `server/app` and a folder `data` inside.
-2. Download **VibeCast.Server.zip** from the [latest release](https://github.com/channelcat2/VibeCast/releases/latest) and unpack it into `server/app`.
-3. Copy `compose.yaml` from there into the outer folder, change the name in it to your liking, and run `docker compose up -d`.
-
-Then connect the first VibeCast right away, because that one becomes the owner.
-
-New versions are fetched by the server itself. Everything it knows is in `data`, so that is the folder to back up.
-
-Without Docker: install the [ASP.NET Core 10 runtime](https://dotnet.microsoft.com/download/dotnet/10.0) and run `dotnet VibeCast.Server.dll`.
-
-| Setting | What it does |
-| --- | --- |
-| `VIBECAST_SERVER_NAME` | The name people see |
-| `VIBECAST_SERVER_DATA` | The folder for everything it keeps |
-| `VIBECAST_SERVER_GAMES` | The folder with the games, if it is not `games` in the folder above |
-| `VIBECAST_SERVER_PORT` | The port, 30053 unless you change it. VibeCast only finds that one by itself |
-| `VIBECAST_SERVER_ANYWHERE` | `1` also answers [other houses](#reach-it-from-other-houses) |
-| `VIBECAST_SERVER_ADDRESS` | Its name on the internet, if it has one, such as `home.example.com`. Without it, the server finds out its address by itself |
+[Set up a server](server-install.md) says how to put one on a Windows PC, a NAS or Linux. It updates itself to each new version of VibeCast while no party is on.
 
 ### Who may do what
 
@@ -264,7 +252,7 @@ Without Docker: install the [ASP.NET Core 10 runtime](https://dotnet.microsoft.c
 | **Admin** | Invites people too, manages members and guests, and changes the server's settings |
 | **Owner** | Does everything, and is the only one who can make somebody an admin |
 
-Whoever connects first is the owner. Everybody who was on a server from before there were levels is a member.
+Whoever enters the setup code is the owner. Everybody who was on a server from before there were levels is a member.
 
 ### Manage the server
 
@@ -272,34 +260,18 @@ Admins find all of it under **Settings > VibeCast > Server**:
 
 - **People**: choose somebody to change what they may do, to disconnect a VibeCast of theirs that is lost, or to remove them. It counts at once.
 - **Pending invitations**: every code that nobody has used yet, to read it again or to take it back.
-- **Server**: its name, whether members may invite people, and whether they may add games.
+- **Server settings**: its name, whether members may invite people, and whether they may add games. The owner turns [remote access](server-install.md#reach-it-from-other-houses) on and off there.
 
 ### Invite from the server itself
 
-Whoever runs the server can make an invitation there, without a VibeCast: `docker compose exec vibecast-server dotnet /server/app/VibeCast.Server.dll invite`, or `dotnet VibeCast.Server.dll invite` without Docker. It is for a new member. Put `guest` or `admin` behind it for another level, or `owner` to connect another VibeCast of the owner, such as when theirs is lost.
+Whoever runs the server can make an invitation there, without a VibeCast:
 
-## Reach it from other houses
+- Docker: `docker compose exec vibecast-server dotnet /server/app/VibeCast.Server.dll invite`
+- Linux: `sudo vibecast-server invite`
+- Windows, in a terminal opened as administrator: `& "C:\Program Files\VibeCast Server\VibeCast.Server.exe" invite`
 
-1. Give the server the setting `VIBECAST_SERVER_ANYWHERE` with the value `1`, and start it again.
-2. In your router, forward TCP port 30053 to the computer that the server runs on.
-3. If nobody has connected yet, the server wrote the invitation of its owner into `data/owner-invite.txt`. Use that one on your own VibeCast.
-
-VibeCasts that are connected already stay connected, at home and away. They learn the new address of your home when it changes, as long as they are at home or connected at that time. A name that follows your address, set as `VIBECAST_SERVER_ADDRESS`, works at any time.
-
-The server asks ipify.org or Amazon for its address on the internet every ten minutes, unless it has a name.
-
-### A web name for phones
-
-With a free name from [DuckDNS](https://www.duckdns.org) and a certificate from [Let's Encrypt](https://letsencrypt.org), phones open the page of a party without a security warning. An admin sets it up once. It needs a server that is reached from other houses, as above, and nothing else changes in your router.
-
-1. Sign in at [duckdns.org](https://www.duckdns.org), type a name of your choice and choose **add domain**.
-2. In VibeCast, open **Settings > VibeCast > Server > Web name for phones** and enter that name.
-3. Copy the token from the top of duckdns.org, paste it with Ctrl+V and choose **Save**.
-
-After a minute or two the name is shown there, and new codes under **Party > Phones** use it. The server renews the certificate and tells DuckDNS when the address of your home changes.
-
-The token is a secret, for whoever has it can point your name elsewhere. It is kept only on your server, and VibeCast never shows it again. The name itself becomes public, as every certificate is listed publicly, so choose one that doesn't say who or where you are. Some routers don't let phones on your Wi-Fi use the name. The server notices that, and codes made at home then use the address there, with the warning. VibeCasts don't use the name.
+It is for a new member. Put `guest` or `admin` behind it for another level, or `owner` to connect another VibeCast of the owner, such as when theirs is lost. On a server without an owner it shows the setup code.
 
 ## Is it safe?
 
-Unless you open it, the server only answers your home network and private networks such as Tailscale. Opened, it lets in nobody without an invitation, not even the first VibeCast. An invitation is too long to be guessed, and whoever tries wrong ones is turned away. The connection is encrypted, and each VibeCast remembers the certificate of its server, so it talks to no other. Codes are never sent over the network.
+Nobody gets in without a code, not even the first VibeCast on a new server. Unless you turn on remote access, the server only answers your home network and private networks such as Tailscale. With remote access, an invitation is too long to be guessed, and whoever tries wrong ones is turned away. The connection is encrypted, and each VibeCast remembers the certificate of its server, so it talks to no other. Codes are never sent over the network.
