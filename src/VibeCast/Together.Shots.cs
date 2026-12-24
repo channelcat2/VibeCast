@@ -16,10 +16,10 @@ public sealed partial class Together
     internal void TakeAim()
     {
         if (!CanReact) return;
+        Panel.Close(); // While it is open every press is its own.
         ShowFaces(Me);
         Aim.Start(); // Before the reactions go, whose end would give the keyboard back to the page of a service.
         Quick.Close();
-        Panel.Close();
     }
 
     /// <summary>The window of the shots, where it belongs.</summary>

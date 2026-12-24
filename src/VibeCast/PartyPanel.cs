@@ -493,7 +493,7 @@ public sealed class PartyPanel
         Spot One(string id, FrameworkElement what, Action act) => Make("emoji/" + id, new Grid { Width = wide - 6, Height = high, Children = { Centred(what) } }, act, 18, 0);
         List<Spot> all =
         [
-            .. Shown.Append(Reaction.Gun).Select(e => One(e, Emoji.Draw(e, 38), () => _together.Send(e))),
+            .. Shown.Append(Reaction.Gun).Select(e => One(e, _together.Picture(e, 38), () => _together.Use(e))),
             One("aim", Emoji.Draw(QuickSay.Target, 38), _together.TakeAim),
             One("more", MenuIcons.Draw(MenuIcons.Plus, 26, Ui.Dim), () => _together.OpenQuick()),
         ];

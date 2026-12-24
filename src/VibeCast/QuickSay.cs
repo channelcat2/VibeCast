@@ -44,7 +44,7 @@ public sealed class QuickSay
     private static string? _before;
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Height = 18, Background = Brushes.Transparent };
     private int _page;
-    private int Pages => ((_dress is { } on ? Clothes(on).Count : Reaction.All.Count) + Page - 1) / Page;
+    private int Pages => ((_dress is { } on ? Clothes(on).Count : _emojis.Count) + Page - 1) / Page;
     /// <summary>The hats, outfits or things for the face are up instead of the emojis.</summary>
     private WearOn? _dress;
     private bool _only; // It was opened for them, so there is nothing to go back to.
@@ -195,7 +195,7 @@ public sealed class QuickSay
         foreach (var some in _emojis.Skip(_page * Page).Take(Page).Chunk(Across))
             Row(some.Select(e =>
             {
-                var face = Emoji.Draw(e, Cell - 26);
+                var face = _together.Picture(e, Cell - 26);
                 (face.HorizontalAlignment, face.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
                 return Make(e, face, Cell, Cell - 6, () => React(e), 22);
             }), 0);
@@ -306,7 +306,7 @@ public sealed class QuickSay
     {
         _before = e;
         if (_rows.SelectMany(r => r).FirstOrDefault(s => s.Id == e) is { } spot) Hop(spot.Ring.Child, 1.4, 340);
-        _together.Send(e);
+        _together.Use(e);
         Stay(Core.EmojiAct.All.ContainsKey(e) ? ActMs : SentMs); // For as many as somebody likes, but it is not in the way for long. A character that acts something out is right behind it.
     }
 
@@ -411,7 +411,7 @@ public sealed class QuickSay
     {
         var on = _rows[_at.Row][_at.At];
         foreach (var s in _rows.SelectMany(r => r)) s.Ring.Background = s == on ? Lit : Brushes.Transparent;
-        if ((Reaction.All.Contains(on.Id) || on.Id is Reaction.Gun or "aim") && _halo.On != Rect.Empty) Hop(on.Ring.Child, 0.85, 220);
+        if ((_emojis.Contains(on.Id) || on.Id is Reaction.Gun or "aim") && _halo.On != Rect.Empty) Hop(on.Ring.Child, 0.85, 220);
         if (_dress is { } place) _called.Text = on.Id.StartsWith("wear/") ? Clothes(place).Find(g => "wear/" + g?.Id == on.Id)?.Name ?? "Nothing" : "";
         Show();
     }

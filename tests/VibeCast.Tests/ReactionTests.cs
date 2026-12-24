@@ -136,6 +136,12 @@ public sealed class ReactionTests
         var shown = Reaction.For([.. recent, "x", EmojiAct.Beer]);
         Assert.Equal([EmojiAct.Beer, EmojiAct.Cash, .. Reaction.First], shown.Take(10));
         Assert.Equal(Reaction.All.Order(), shown.Order());
+        // Something else than an emoji can be among them where it is known, and is left out elsewhere.
+        static bool Known(string e) => e.StartsWith("do/");
+        var mixed = Reaction.Remember(Reaction.Remember(recent, "do/hug/ann", Known), EmojiAct.Pie, Known);
+        Assert.Equal([EmojiAct.Pie, "do/hug/ann", .. recent], mixed);
+        Assert.Equal(mixed, Reaction.For(mixed, Known).Take(mixed.Count));
+        Assert.DoesNotContain("do/hug/ann", Reaction.For(mixed));
         foreach (var e in Reaction.All) recent = Reaction.Remember(recent, e);
         Assert.Equal(Reaction.All.Reverse().Take(Reaction.Recent), recent);
     }

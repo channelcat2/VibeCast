@@ -456,7 +456,19 @@ public sealed partial class Together
     /// open, also on the way from one to the other.
     /// </summary>
     internal IReadOnlyList<string> Emojis { get; private set; } = Reaction.All;
-    private void Sort() { if (!Quick.IsOpen && !Panel.IsOpen) Emojis = Reaction.For(_window.Settings.RecentEmojis); }
+    private void Sort() { if (!Quick.IsOpen && !Panel.IsOpen) Emojis = Reaction.For(_window.Settings.RecentEmojis, Shows); }
+    /// <summary>
+    /// What else than an emoji can be in that list, such as something that is done to one person. It is a word of its own, which is kept in the settings
+    /// and also names that person. These three are all that the card and the panel ask about it: whether it can be used now, how it looks, and to do it.
+    /// </summary>
+    private bool Shows(string entry) => false;
+    internal System.Windows.FrameworkElement Picture(string entry, double size) => Emoji.Draw(entry, size);
+    internal void Use(string entry) => Send(entry);
+    private void Keep(string entry)
+    {
+        var recent = Reaction.Remember(_window.Settings.RecentEmojis, entry, Shows);
+        if (!recent.SequenceEqual(_window.Settings.RecentEmojis)) { _window.Settings.RecentEmojis = recent; _window.Settings.Save(); }
+    }
 
     /// <summary>Brings up the emojis and short messages to choose from, or closes them.</summary>
     internal void OpenQuick(bool beside = false, bool wardrobe = false)
@@ -497,8 +509,7 @@ public sealed partial class Together
     {
         if (!CanReact || !(emoji == Reaction.Gun ? _shots : _patience).Take(Environment.TickCount64)) return;
         _mine.Enqueue(Environment.TickCount64);
-        var recent = Reaction.Remember(_window.Settings.RecentEmojis, emoji);
-        if (!recent.SequenceEqual(_window.Settings.RecentEmojis)) { _window.Settings.RecentEmojis = recent; _window.Settings.Save(); }
+        Keep(emoji);
         Show(new(Me, emoji));
         if (await _link.Send(new Live(Reaction.Kind) { Text = emoji })) { _window.PartyLog("a reaction was sent"); return; }
         _window.PartyLog("a reaction couldn't be sent");
