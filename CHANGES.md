@@ -4,8 +4,8 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Parties: the queue is one press away, right under what is playing in the party panel
-- Parties: open it with Queue in the menu, or from the notification when something is added
-- Crunchyroll: when it refuses to play, VibeCast says why, such as too many streams on one account, and Try again works from the remote
+- Parties: open the queue with Queue in the menu, or from the notification when something is added
+- Crunchyroll: says why it refuses to play, such as too many streams on one account. Try again works with the remote
 - Parties: the others see when Crunchyroll refuses to play for someone, instead of Loading
 
 ## 0.1.161
