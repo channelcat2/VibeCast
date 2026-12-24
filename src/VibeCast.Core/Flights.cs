@@ -13,6 +13,8 @@ public enum PlaneKind { Airliner, Large, Small, Helicopter, Glider }
 public sealed record Plane(string Hex, string? Callsign, string? Type, PlaneKind Kind, double Latitude, double Longitude, double Feet, double Knots, double Track, double Climb, double Age, bool Military)
 {
     public const double KmPerNauticalMile = 1.852;
+    /// <summary>What is painted on it, such as N123AB.</summary>
+    public string? Registration { get; init; }
 
     /// <summary>Kilometres to the east and to the north of a place, so many seconds after the answer. It is taken to fly straight on.</summary>
     public (double East, double North) From(RoughPlace at, double later)
@@ -86,7 +88,7 @@ public static class Flights
                 "A7" => PlaneKind.Helicopter, "B1" or "B4" => PlaneKind.Glider, "A1" => PlaneKind.Small, "A5" => PlaneKind.Large,
                 _ => type is null ? feet < 9000 && knots < 180 ? PlaneKind.Small : PlaneKind.Airliner : Smalls.Contains(type) ? PlaneKind.Small : PlaneKind.Airliner,
             };
-            all.Add(new(hex, Text("flight"), type, kind, lat, lon, feet, knots, Of("track") ?? Of("true_heading") ?? 0, Of("baro_rate") ?? 0, Of("seen_pos") ?? 0, Of("dbFlags") is { } f && ((int)f & 1) != 0));
+            all.Add(new(hex, Text("flight"), type, kind, lat, lon, feet, knots, Of("track") ?? Of("true_heading") ?? 0, Of("baro_rate") ?? 0, Of("seen_pos") ?? 0, Of("dbFlags") is { } f && ((int)f & 1) != 0) { Registration = Text("r") });
         }
         return all;
     }
@@ -143,7 +145,7 @@ public static class Flights
 
     private static readonly HashSet<string> Smalls = ["C150", "C152", "C172", "C182", "C206", "C208", "P28A", "PA28", "P28R", "PA32", "PA34", "SR20", "SR22", "S22T", "DA40", "DA42", "DA62", "BE20", "B350", "BE36", "PC12", "TBM9", "TBM8", "RV7", "RV8", "RV10"];
 
-    internal static readonly Dictionary<string, string> Airlines = new()
+    public static readonly IReadOnlyDictionary<string, string> Airlines = new Dictionary<string, string>
     {
         ["AAL"] = "American Airlines", ["AAR"] = "Asiana Airlines", ["ACA"] = "Air Canada", ["AEA"] = "Air Europa", ["AEE"] = "Aegean Airlines", ["AFR"] = "Air France", ["AIC"] = "Air India", ["AMX"] = "Aeroméxico", ["ANA"] = "All Nippon Airways", ["ANZ"] = "Air New Zealand",
         ["ASA"] = "Alaska Airlines", ["AUA"] = "Austrian Airlines", ["AVA"] = "Avianca", ["AZU"] = "Azul", ["BAW"] = "British Airways", ["BEL"] = "Brussels Airlines", ["CAL"] = "China Airlines", ["CCA"] = "Air China", ["CES"] = "China Eastern", ["CFG"] = "Condor", ["CMP"] = "Copa Airlines",
@@ -153,6 +155,11 @@ public static class Flights
         ["NAX"] = "Norwegian", ["NKS"] = "Spirit Airlines", ["PAL"] = "Philippine Airlines", ["PGT"] = "Pegasus", ["QFA"] = "Qantas", ["QTR"] = "Qatar Airways", ["RAM"] = "Royal Air Maroc", ["RPA"] = "Republic Airways", ["RYR"] = "Ryanair", ["SAS"] = "SAS", ["SIA"] = "Singapore Airlines",
         ["SKW"] = "SkyWest Airlines", ["SVA"] = "Saudia", ["SWA"] = "Southwest Airlines", ["SWR"] = "Swiss", ["TAM"] = "LATAM Brasil", ["TAP"] = "TAP Air Portugal", ["THA"] = "Thai Airways", ["THY"] = "Turkish Airlines", ["TOM"] = "TUI Airways", ["TRA"] = "Transavia", ["UAE"] = "Emirates",
         ["UAL"] = "United Airlines", ["UPS"] = "UPS", ["VIR"] = "Virgin Atlantic", ["VLG"] = "Vueling", ["VOI"] = "Volaris", ["VOZ"] = "Virgin Australia", ["WJA"] = "WestJet", ["WZZ"] = "Wizz Air", ["WMT"] = "Wizz Air Malta", ["WUK"] = "Wizz Air UK",
+        ["AAY"] = "Allegiant Air", ["ARG"] = "Aerolíneas Argentinas", ["ATN"] = "Air Transport International", ["AXM"] = "AirAsia", ["BCS"] = "DHL", ["CFE"] = "BA CityFlyer", ["CHH"] = "Hainan Airlines", ["CKS"] = "Kalitta Air", ["CLH"] = "Lufthansa CityLine", ["CLX"] = "Cargolux",
+        ["DHK"] = "DHL Air UK", ["DHX"] = "DHL", ["EDV"] = "Endeavor Air", ["EJA"] = "NetJets", ["EJM"] = "Executive Jet Management", ["GEC"] = "Lufthansa Cargo", ["GFA"] = "Gulf Air", ["GIA"] = "Garuda Indonesia", ["HVN"] = "Vietnam Airlines", ["IBS"] = "Iberia Express", ["JZA"] = "Jazz", ["KAC"] = "Kuwait Airways",
+        ["KLC"] = "KLM Cityhopper", ["KQA"] = "Kenya Airways", ["LPE"] = "LATAM Perú", ["LXJ"] = "Flexjet", ["MEA"] = "Middle East Airlines", ["MXY"] = "Breeze Airways", ["NOZ"] = "Norwegian", ["NSZ"] = "Norwegian Air Sweden", ["OMA"] = "Oman Air", ["PAC"] = "Polar Air Cargo", ["PDT"] = "Piedmont Airlines", ["POE"] = "Porter Airlines",
+        ["QLK"] = "QantasLink", ["QXE"] = "Horizon Air", ["RJA"] = "Royal Jordanian", ["ROU"] = "Air Canada Rouge", ["RUK"] = "Ryanair UK", ["SAA"] = "South African Airways", ["SCX"] = "Sun Country Airlines", ["SHT"] = "British Airways", ["TGW"] = "Scoot", ["TSC"] = "Air Transat", ["TVS"] = "Smartwings",
+        ["TWY"] = "Solairus Aviation", ["VIV"] = "Viva Aerobus", ["VJA"] = "Vista America", ["VJT"] = "VistaJet", ["VXP"] = "Avelo Airlines",
     };
 
     internal static readonly Dictionary<string, string> Types = new()

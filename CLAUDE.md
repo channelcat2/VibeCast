@@ -21,6 +21,10 @@ $env:VIBECAST_WINDOW = '1280x720'; $env:VIBECAST_DATA = "$scratch\data"; $env:VI
 & .\src\VibeCast\bin\Debug\net10.0-windows10.0.19041.0\win-x64\VibeCast.exe | Out-Null   # The pipe makes PowerShell wait for it.
 ```
 
+## Themes of the home page
+
+The programs of Airplanes take long to compile, so they come with the app, in `src/VibeCast/Themes/made`. After each change of `planes.hlsl` or `themes.hlsli`, delete the files there and make them again: build `tools/ThemeShots` in Release and run it with `src/VibeCast/Themes/made made`. `PlaneTests` fails when they are old. ThemeShots also draws single pictures of a theme. Its first lines say how.
+
 ## The site and the README
 
 - `README.md` stays short, with pictures. What people need to know goes into the pages in `docs`, which are https://channelcat2.github.io/VibeCast/. `docs/_data/nav.yml` is their menu. A push to `main` publishes them.

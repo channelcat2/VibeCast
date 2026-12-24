@@ -26,6 +26,12 @@ internal struct ThemeMoment
     public Vector4 Wind;
     /// <summary>Which holiday it is, see <see cref="Core.Holiday"/>. Then whether there is snow outside, whether the graphics card is slow, and one that is free.</summary>
     public Vector4 Holiday;
+    /// <summary>For themes with a camera that moves: where it is, and how near its lens brings everything. See <see cref="PlaneCamera"/>.</summary>
+    public Vector4 Eye;
+    /// <summary>Where that camera looks, as a direction of length one, and how far it leans, in radians.</summary>
+    public Vector4 Ahead;
+    /// <summary>How far clouds have gone besides what the wind does, to the east and to the north.</summary>
+    public Vector4 Drift;
 }
 
 /// <summary>
@@ -229,6 +235,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     {
         _steps?.Free();
         _steps = null;
+        FreePortrait();
         foreach (var p in new[] { _stage, _target, _texture, _blend, _query, _clamp, _wrap, _noiseView, _noise, _things, _moment, _thingPixel, _thingVertex, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
         if (_timer != 0) CloseHandle(_timer);
         _stage = _target = _texture = _blend = _query = _clamp = _wrap = _noiseView = _noise = _things = _moment = _thingPixel = _thingVertex = _pixel = _vertex = _context = _device = 0;
@@ -275,12 +282,33 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         return r.ReadToEnd();
     };
 
-    private static byte[] Code(string file, string entry, string profile)
+    /// <summary>What the made program is called: it changes with every change of its text, but not with how lines end in it.</summary>
+    internal static string Name(string file, string entry)
+    {
+        var text = (file == "themes.hlsli" ? "" : Text("themes.hlsli") + "\n") + Text(file);
+        return $"{Path.GetFileNameWithoutExtension(file)}-{entry}-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r", ""))))[..16]}.cso";
+    }
+
+    /// <summary>Airplanes would take up to half a minute to make on a new PC, so its programs come with VibeCast. tools/ThemeShots makes them.</summary>
+    internal static byte[]? Shipped(string name)
+    {
+        using var s = typeof(ThemePainter).Assembly.GetManifestResourceStream("made/" + name);
+        if (s is null) return null;
+        var made = new byte[s.Length];
+        s.ReadExactly(made);
+        return made;
+    }
+    /// <summary>All of Airplanes, for whoever makes them ahead or checks that they are there.</summary>
+    internal static IEnumerable<(string Entry, string Profile)> PlaneParts => StepParts.Concat([("Show", "ps_5_0"), ("Place", "vs_5_0"), ("Thing", "ps_5_0")]);
+
+    internal static byte[] Code(string file, string entry, string profile)
     {
         var text = Text(file);
         if (file != "themes.hlsli") text = Text("themes.hlsli") + "\n#line 1\n" + text;
         var bytes = Encoding.UTF8.GetBytes(text);
-        var kept = Kept is null ? null : Path.Combine(Kept, $"{Path.GetFileNameWithoutExtension(file)}-{entry}-{Convert.ToHexString(SHA256.HashData(bytes))[..16]}.cso");
+        var name = Name(file, entry);
+        if (Shipped(name) is { } ready) return ready;
+        var kept = Kept is null ? null : Path.Combine(Kept, name);
         try { if (kept is not null && File.Exists(kept) && File.ReadAllBytes(kept) is { Length: > 64 } made && made.AsSpan(0, 4).SequenceEqual("DXBC"u8)) return made; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         nint code = 0, errors = 0;

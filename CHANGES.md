@@ -5,6 +5,9 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Parties: take part with a phone. Open Party, choose Phones and scan the code to react, write messages, add YouTube videos, and sort the queue or change what plays if you may. Nothing has to be installed
 - Parties: guests without VibeCast can join with their phone, under a name of their own. The host can disconnect them at any time
+- Airplanes: a new card on the home page. Fly along with the flights around you, see them from six sides and from the cockpit, and take a tour
+- Airplanes: aircraft wear the colors of more than 100 airlines, are smaller and finer, and come in many more types
+- Airplanes theme: the camera follows flights and goes on from one to the next
 
 ## 0.1.167
 - Parties: Lock to host now holds during a video too. Back doesn't leave it, and whoever was somewhere else is brought to it

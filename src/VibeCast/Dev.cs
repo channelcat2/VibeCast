@@ -274,6 +274,7 @@ internal static class Dev
                         if (arg == "") while (w.Updates.Busy) await Task.Delay(50);
                         w.Updates.Changed -= Say;
                         break;
+                    case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
                     case "theme": if (arg == "") Out(w.Home.ThemeSays); else w.ChooseTheme(); await Task.Delay(100); break; // theme says how it is drawn, theme:choose opens the strip.
                     case "settings": w.ShowSettings(); await Task.Delay(600); break;
                     case "native": // native:2000 opens a page that draws in a window of its own, as a game does, after so long.
@@ -560,7 +561,7 @@ internal static class Dev
                         CompositionTarget.Rendering += Beat;
                         await Task.Delay(300);
                         var chosen0 = pacing.Elapsed.TotalMilliseconds;
-                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else w.OpenPlugin(w.Plugins.Apps.First(p => p.Id == act));
+                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else w.OpenPlugin(w.CardApps.First(p => p.Id == act));
                         Out($"pace {act}: the press took {pacing.Elapsed.TotalMilliseconds - chosen0:0} ms");
                         await Task.Delay(during);
                         CompositionTarget.Rendering -= Beat;
@@ -648,7 +649,7 @@ internal static class Dev
                         var (order, id) = (arg.Split(',')[0], arg.Split(',')[1]);
                         if (order == "add") Out($"add {id}: {await w.Plugins.Add(id) ?? "done"}");
                         else if (order == "remove") w.Plugins.Remove(id, false);
-                        else if (order == "open") w.OpenPlugin(w.Plugins.Apps.First(p => p.Id == id));
+                        else if (order == "open") w.OpenPlugin(w.CardApps.First(p => p.Id == id));
                         else w.Plugins.Turn(id, order == "on");
                         await Task.Delay(300);
                         break;

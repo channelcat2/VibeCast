@@ -48,6 +48,7 @@
     <EmbeddedResource Include="prime.js" LogicalName="prime.js" />
     <EmbeddedResource Include="appletv.js" LogicalName="appletv.js" />
     <!-- The pictures of the app tiles. tools/tiles/tiles.py draws them. -->
+    <EmbeddedResource Include="Themes\made\*.cso" LogicalName="made/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Themes\*.hlsl;Themes\*.hlsli;Themes\*.jpg" LogicalName="themes/%(Filename)%(Extension)" />
     <EmbeddedResource Include="tiles\*" LogicalName="tiles/%(Filename)%(Extension)" />
     <EmbeddedResource Include="preview.html" LogicalName="preview.html" />
