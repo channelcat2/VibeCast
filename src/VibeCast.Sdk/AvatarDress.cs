@@ -49,7 +49,7 @@ public sealed partial class Avatar
 
     /// <summary>What it wears, or will once that is made, such as "wizard.robe". Empty for only its hoodie.</summary>
     internal string Clothes => _clothes;
-    /// <summary>Who it is and what it wears, as others are told: "fox:wizard.robe", or only "fox". Since version 24.</summary>
+    /// <summary>Who it is and what it wears, as others are told: "fox:wizard.robe", or only "fox". Since version 25.</summary>
     public string Whole => _clothes.Length == 0 ? Id : Id + ":" + _clothes;
     internal bool Changing => _changing;
     /// <summary>It is in the middle of its cloud, with nothing in its hands.</summary>
@@ -83,7 +83,7 @@ public sealed partial class Avatar
         Wear(":" + clothes, _clock == 0);
     }
 
-    /// <summary>Puts on what this avatar wears, such as "fox:wizard.robe", and takes everything else off. It is seen to do so, as soon as that is made. Since version 24.</summary>
+    /// <summary>Puts on what this avatar wears, such as "fox:wizard.robe", and takes everything else off. It is seen to do so, as soon as that is made. Since version 25.</summary>
     /// <param name="now">It has had it on all along.</param>
     public void Wear(string? avatar, bool now = false)
     {
