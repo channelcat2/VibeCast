@@ -79,7 +79,7 @@ public sealed partial class Together
 
     internal void Vote(Poll p, int option)
     {
-        Ask(new(PartyDo.PollVote, p.Id, At: option));
+        if (PollOf(p.Id) is { Ended: false }) Ask(new(PartyDo.PollVote, p.Id, At: option)); // It may have ended while the answers were open. Then its result shows.
         Polls.Show(p.Id, VotedMs);
     }
 
