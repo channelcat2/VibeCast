@@ -139,7 +139,7 @@ public sealed partial class Together
             }
             var alone = b.Members.Count < 2;
             if (b.Now?.Item.Id != a.Now?.Item.Id) _newAt = Environment.TickCount64;
-            if (b.Now is { } next && a.Now?.Item.Id != next.Item.Id && !alone)
+            if (b.Now is { } next && a.Now?.Item.Id != next.Item.Id && !alone && !b.Apart)
                 Card.Changed((next.By ?? b.Host) == Me ? "Now playing for everyone" : a.Queue.Any(i => i.Id == next.Item.Id) ? "Next in the queue" : $"{Name(next.By ?? b.Host)} changed what's playing", next.Item);
             if (b.Now is null && a.Now?.Item is { App: PartyItem.Game } mine && mine.By == Me) AfterGame();
             if (b.Now is null && a.Now is { Item.App: not PartyItem.Game } && !alone) Tell(b.Host, "Shared playback ended", "You can keep watching on your own.");
@@ -188,6 +188,7 @@ public sealed partial class Together
         _window.Web.InParty = now.Party is not null;
         (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);
         NeedsChanged(old, now.Party);
+        ModeChanged(old, now.Party);
         Changed?.Invoke(); // An open menu shows it too, such as the place of something in the queue.
     }
 
@@ -657,7 +658,7 @@ public sealed partial class Together
     /// <param name="aside">It does not open here: the host looks around, and sees it small.</param>
     internal async void Picked(PartyItem? item, long at, bool aside = false)
     {
-        if (item is null || !Host || !_clock.Known || _window.InGame || Party is not { Members.Count: > 1 } party) return;
+        if (item is null || !Host || Party?.Apart == true || !_clock.Known || _window.InGame || Party is not { Members.Count: > 1 } party) return;
         if (party.Now?.Item is { } on && on.App == item.App && on.Key == item.Key && _pick is null) return;
         var time = Environment.TickCount64;
 #if DEBUG
@@ -703,6 +704,7 @@ public sealed partial class Together
                 _watch.Return();
             }
             if (party.Now is not null && !With && Occupied) { _due = Environment.TickCount64 + 6000; return; } // It opens as soon as that is closed.
+            var stays = _watch.With; // Whoever saw the last one goes on to the next.
             var step = _watch.Step(party, Me, here, clock);
             if (step.Do == PartyMove.Put)
             {
@@ -728,6 +730,12 @@ public sealed partial class Together
                 case PartyMove.Open:
                     // A game is not pulled away from anybody. It may not be saved.
                     if (_window.InGame && !_wanted) { _watch.Skip(); Tell(party.Host, $"The party is watching {now.Item.Title}", "", new("Watch", Go, () => MayGo)); break; }
+                    if (party.Apart && !_wanted && !stays && now.By != Me)
+                    {
+                        _watch.Skip();
+                        Tell(now.By ?? now.Item.By, now.By is null ? $"Next in the queue: {now.Item.Title}" : $"{Name(now.By)} started {now.Item.Title}", "Join whenever you like.", new("Join", Go, () => MayGo));
+                        break;
+                    }
                     _wanted = false;
                     _failed = null;
                     Mirror(); // Opening it can take a while.
@@ -979,6 +987,7 @@ public sealed partial class Together
         // As with films, what the host opens is on for everybody. Only a game of somebody's own stays, for it may not be saved.
         if (!_wanted && !with && _window.InGame)
             Tell(game.By, $"{Name(game.By)} is playing {game.Title}", "Open the menu, then Party, to watch or join.");
+        else if (Party?.Apart == true && !_wanted && !with) Tell(game.By, $"{Name(game.By)} is playing {game.Title}", "Join whenever you like.", new("Join", Go, () => MayGo));
         else if (Occupied) _waits = game;
         else Join(game);
     }
@@ -1405,8 +1414,9 @@ public sealed partial class Together
             if (MayAdd) yield return new("Add to queue", MenuIcons.Plus, async () => { if (Of(await Whole(title)) is { } it) Add(it); });
         }
         else if (MayAdd && Of(_chosen) is { } chosen && party.Queue.All(i => i.Key != chosen.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(chosen));
-        if (CanLock && others.Count > 0) yield return new("Lock to host", LockOn ? LockIcon : OpenLockIcon, () => Lock(!LockOn)) { On = LockOn, Said = LockOn ? "Locked" : null };
-        else if (CanFollow) yield return new("Follow host", FollowIcon, () => Follow(!Following)) { On = Following };
+        if (Party!.Screens && others.Count > 0) yield return new("Party mode", ModeIcon, () => Over(ModeItems, "Party mode")) { On = ModeOn != PartyMode.Shared, Said = ModeName(ModeOn) };
+        else if (CanLock && others.Count > 0) yield return new("Lock to host", LockOn ? LockIcon : OpenLockIcon, () => Lock(!LockOn)) { On = LockOn, Said = LockOn ? "Locked" : null };
+        if (CanFollow) yield return new("Follow host", FollowIcon, () => Follow(!Following)) { On = Following };
         if (MayPoll) yield return new("Polls", PartyLook.Poll, OpenPolls, Count: party.Polls!.Count(p => !p.Ended && p.VoteOf(Me) is null));
         if (CanReact) yield return new("Outfits", MenuIcons.Hat, OpenWardrobe);
         if (CanReact) yield return new("Messages", MenuIcons.Mail, () => { Panel.Close(); Write(null); }, Count: _unread.GetValueOrDefault(""));

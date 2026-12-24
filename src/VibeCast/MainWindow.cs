@@ -180,7 +180,7 @@ public sealed partial class MainWindow : Window, IShell
         _ui.LayoutTransform = _scale;
         _ui.Visibility = Visibility.Collapsed;
         Link = new ServerLink(Settings, PlexAddressesAsync);
-        _home = new Launcher(this, a => SwitchTo(a), _shelf, p => Choose(Together.Of(p), () => SwitchTo(WebApp.All.First(a => a.Id == p.App), p), (long)(p.At * 1000)), OpenPlugin) { LayoutTransform = _scale };
+        _home = new Launcher(this, a => OpenApp(a, null), _shelf, p => Choose(Together.Of(p), () => SwitchTo(WebApp.All.First(a => a.Id == p.App), p), (long)(p.At * 1000)), p => OpenApp(null, p)) { LayoutTransform = _scale };
         OwnPresets.Start(Settings.FilterPresets, all => { Settings.FilterPresets = all; Settings.Save(); });
         Plugins = new PluginManager(this);
         _keyLog = new InputLog(() => Handle, () => $"on the screen: {Taker}{(_web.App is null ? "" : ", web=yes")}{(WindowState == WindowState.Minimized ? ", minimised" : "")}");
@@ -750,7 +750,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             var app = (look as AppLook)?.App;
             var here = plugin is not null ? !film && _plugin == plugin : film ? app is null : !_atHome && _plugin is null && app == _web.App;
-            if (here || !hidden) all.Add(new(look.Name, look.Fill(), look.Mark, () => { if (plugin is not null) OpenPlugin(plugin); else SwitchTo(app); }, here));
+            if (here || !hidden) all.Add(new(look.Name, look.Fill(), look.Mark, () => OpenApp(app, plugin), here));
         }
         return all;
     }
@@ -1220,6 +1220,16 @@ public sealed partial class MainWindow : Window, IShell
     // ---- The home page, and switching apps ----
 
     /// <summary>Goes to a service, or to Plex with null. Whatever is playing stops or pauses first.</summary>
+    /// <summary>The person here chose an app: this one, that of a plugin, or Plex without either. In a party that shares them it is asked who it is for.</summary>
+    internal void OpenApp(WebApp? app, PluginApp? plugin)
+    {
+        if (!Together.OffersApp(plugin?.Id ?? app?.Id ?? PartyPlaces.Plex, plugin?.Look.Name ?? app?.Name ?? "Plex", Go)) Go();
+        void Go() { if (plugin is not null) OpenPlugin(plugin); else SwitchTo(app); }
+    }
+
+    /// <summary>The app in front, by the id that a party knows it by. Null on the home page.</summary>
+    internal string? AppInFront => _web.App?.Id ?? (_atHome && !_playback.Active ? null : !_playback.Active && _plugin is { } p ? p.Id : _playback.Active || Page is BoardScreen ? PartyPlaces.Plex : null);
+
     /// <param name="title">Something to go on watching there, chosen in the rows of the home page.</param>
     /// <param name="url">A page of that service to open, such as a film chosen in the search.</param>
     /// <param name="known">What the party calls it, when it is its film.</param>
@@ -3450,7 +3460,7 @@ public sealed partial class MainWindow : Window, IShell
             e.Handled = true;
             if (e.IsRepeat) return;
             if (e.Key == Key.D0) PressHome(KeyInterop.VirtualKeyFromKey(e.Key));
-            else SwitchTo(e.Key == Key.D1 ? null : WebApp.All[e.Key - Key.D2]);
+            else OpenApp(e.Key == Key.D1 ? null : WebApp.All[e.Key - Key.D2], null);
             return;
         }
         if (Shortcut(e.Key == Key.System ? e.SystemKey : e.Key, e.IsRepeat)) { e.Handled = true; return; }

@@ -15,7 +15,7 @@ public sealed partial class Together
     private readonly DispatcherTimer _see = new() { Interval = TimeSpan.FromMilliseconds(SeeMs) };
     private Browsing? _saw, _told2;
     private long _sawWeb, _strange;
-    private bool _seeing, _moving, _locked, _was;
+    private bool _seeing, _moving, _was;
     private string? _tried;
     private FollowScreen? _view;
     private System.Windows.UIElement? _still;
@@ -70,8 +70,10 @@ public sealed partial class Together
     /// <summary>The lines about it for a menu.</summary>
     private IEnumerable<MenuItem> FollowItems()
     {
-        if (CanLock) yield return new("Lock to host", () => Lock(!LockOn), Then.Stay) { Icon = LockIcon, On = () => LockOn, Help = "Everyone sees your VibeCast as you do, and stays with what you play. Sign-ins, settings and messages stay hidden." };
-        else if (CanFollow) yield return new("Follow host", () => Follow(!Following)) { Icon = FollowIcon, On = () => Following, Help = $"Shows what {Name(Party!.Host)} selects while they browse. Press Back to stop." };
+        if (Party is { Screens: true })
+            yield return new("Party mode", () => { }) { Icon = ModeIcon, Value = () => ModeName(ModeOn), Sub = ModeItems, Help = "How much everyone does together: only the queue, the same apps, or everything the host sees." };
+        else if (CanLock) yield return new("Lock to host", () => Lock(!LockOn), Then.Stay) { Icon = LockIcon, On = () => LockOn, Help = "Everyone sees your VibeCast as you do, and stays with what you play. Sign-ins, settings and messages stay hidden." };
+        if (CanFollow) yield return new("Follow host", () => Follow(!Following)) { Icon = FollowIcon, On = () => Following, Help = $"Shows what {Name(Party!.Host)} selects while they browse. Press Back to stop." };
     }
 
     // ---- What is seen here, for the others ----
@@ -218,15 +220,9 @@ public sealed partial class Together
     {
         if (With && !_opens) (_dueItem, _due) = (Party?.Now?.Item.Id, 0); // It has begun, so whoever leaves it isn't waiting for it.
         var along = Along;
-        if (Following != _was || Locked != _locked)
-        {
-            var (was, locked) = (_was, _locked);
-            (_was, _locked) = (Following, Locked);
-            if (Locked && !locked && Party is { } p) Tell(p.Host, Host ? "Locked to host" : $"{Name(p.Host)} locked the party", Host ? "Everyone sees your VibeCast as you do, and stays with what you play. Sign-ins, settings and messages stay hidden." : "You see what they see. Open the menu for your own settings at any time.");
-            else if (!Locked && locked && Party is { } q) Tell(q.Host, "Party unlocked", Host ? "Everyone can browse on their own." : Following ? $"You still follow {Name(q.Host)}. Press Back to stop." : "You can browse on your own again.");
-            else if (was && !_was && Party is not null) Tell(null, "Stopped following", "Follow the host again at any time from the party panel.");
-        }
+        SayMode();
         if (Occupied) { Still(null); Bar.Close(); return; }
+        if (_waitsApp is { } place) { _waitsApp = null; if (place.Id == Party?.App?.Id) { GoTo(place); return; } }
         if (_waits is { } game)
         {
             _waits = null;

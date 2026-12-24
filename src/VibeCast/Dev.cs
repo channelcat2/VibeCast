@@ -226,6 +226,8 @@ internal static class Dev
                         Out($"capture {arg} -> {on?.GetType().Name} {on?.CaptureMouse()}");
                         break;
                     case "app": w.SwitchTo(WebApp.All.FirstOrDefault(a => a.Id == arg)); await Task.Delay(300); break;
+                    case "choose": w.OpenApp(WebApp.All.FirstOrDefault(a => a.Id == arg), w.Plugins.Apps.Concat(w.DoorApps).FirstOrDefault(p => p.Id == arg)); await Task.Delay(300); break; // As from its card.
+                    case "partymode": w.Together.SetMode(arg); break;
                     case "home": w.GoHome(); await Task.Delay(300); break;
                     case "web": Out(w.Web.Describe()); break;
                     case "js": Out("js " + await w.Web.Evaluate(arg)); break;

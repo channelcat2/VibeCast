@@ -38,6 +38,14 @@ public sealed partial class Together
     {
         var queued = Queued(item);
         if (queued is not null) yield return MenuItem.Heading("Already in the queue");
+        if (Party?.Apart == true)
+        {
+            yield return new("Play only for me", play, Then.Leave) { Icon = MenuIcons.Person, Help = "The others go on with what they do." };
+            if (queued is null && MayAdd) yield return Later();
+            if (MayPut(item)) yield return new("Play with the party", () => { PlayThis(item, from); if (Queued(item) is { } old && (Host || old.By == Me)) Ask(new(PartyDo.Drop, old.Id)); }, Then.Leave) { Icon = MenuIcons.People, Help = "Starts it for you, and everyone else can join with one press." };
+            if (queued is not null && (Host || queued.By == Me)) yield return new("Remove from queue", () => Ask(new(PartyDo.Drop, queued.Id))) { Icon = MenuIcons.Minus };
+            yield break;
+        }
         if (Host)
         {
             yield return new("Play now", () => { play(); if (Queued(item) is { } old) Ask(new(PartyDo.Drop, old.Id)); }, Then.Leave) { Icon = MenuIcons.Play, Help = "Opens it for everyone in the party." };

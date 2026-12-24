@@ -46,6 +46,20 @@ public sealed class PartyWatchTests
     }
 
     [Fact]
+    public void On_their_own_the_host_puts_nothing_on_for_the_others()
+    {
+        var (shared, apart) = (new PartyWatch(), new PartyWatch());
+        var party = With(new(One, false, 0, 1000)) with { Now = null };
+        List<PartyMove> Moves(PartyWatch w, Party p) => [.. Enumerable.Range(2, 20).Select(i => w.Step(p, "a", On(One, i * 500), i * 500).Do)];
+        shared.Step(party, "a", Nowhere, 500);
+        apart.Step(party with { Apart = true }, "a", Nowhere, 500);
+        Assert.Contains(PartyMove.Put, Moves(shared, party));
+        Assert.DoesNotContain(PartyMove.Put, Moves(apart, party with { Apart = true }));
+        // What was opened before isn't put on for everybody by the change alone.
+        Assert.DoesNotContain(PartyMove.Put, Moves(apart, party));
+    }
+
+    [Fact]
     public void Nobody_misses_the_beginning_while_the_host_loads()
     {
         var now = new PartyPlay(One, false, 0, 1000);
