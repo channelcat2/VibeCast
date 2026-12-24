@@ -7,8 +7,8 @@ using Microsoft.Win32;
 namespace VibeCast;
 
 /// <summary>
-/// Debug builds only. Keeps the windows of a scripted check on Desktop 1 of Windows' virtual desktops, so whoever uses the PC
-/// on another one sees nothing of it. Also part of VibeCast.Updating.
+/// Debug builds only, and only with VIBECAST_DESKTOP=first. Keeps the windows of a scripted check on Desktop 1 of Windows' virtual desktops, so
+/// whoever uses the PC on another one sees nothing of it. Everything else runs unseen, see TestCopy. Also part of VibeCast.Updating.
 /// </summary>
 internal static class FirstDesktop
 {
@@ -17,7 +17,7 @@ internal static class FirstDesktop
         && Environment.GetEnvironmentVariable("VIBECAST_DESKTOP") != "current" && !Unseen;
 
     /// <summary>
-    /// Started by tools/unseen.ps1 on a desktop of its own that is never shown. It has a keyboard focus of its own, apart from
+    /// Runs on a desktop of its own that is never shown. It has a keyboard focus of its own, apart from
     /// everybody's, so a check may activate the window there and see where keys go.
     /// </summary>
     public static bool Unseen
@@ -25,8 +25,16 @@ internal static class FirstDesktop
         get
         {
             var name = new char[80];
-            return GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), 2, name, 160, out _) && new string(name).TrimEnd('\0') == "VibeCastUnseen";
+            return GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), 2, name, 160, out _) && new string(name).TrimEnd('\0') == UnseenName;
         }
+    }
+    public const string UnseenName = "VibeCastUnseen"; // Plugins know it too.
+
+    /// <summary>Whether there is a Desktop 1 and somebody uses another one.</summary>
+    public static bool Free()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops");
+        return First() is { } first && key?.GetValue("CurrentVirtualDesktop") is byte[] { Length: 16 } now && new Guid(now) != first;
     }
 
     /// <summary>Hides a window that is about to be shown. Windows can only move it to another desktop once it is up.</summary>
