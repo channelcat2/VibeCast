@@ -42,7 +42,7 @@ foreach (var shot in args.Skip(1))
         var one = parts.Length > 1 ? Livery(parts[1].Split('=')[1]) : -1;
         var t = new Thread(() =>
         {
-            const int w = 1024, h = 356;
+            const int w = 1024, h = 444;
             var list = one >= 0 ? [one] : PlaneSkins.Drawn.ToList();
             var (ww, hh) = one >= 0 ? (PlaneSkins.LargeWidth, PlaneSkins.LargeHeight) : (w, h);
             var sheet = new DrawingVisual();

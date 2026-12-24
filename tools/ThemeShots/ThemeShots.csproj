@@ -14,6 +14,7 @@
     <Compile Include="..\..\src\VibeCast\Themes\ThemePictures.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\ThemePlanes.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\PlaneSkins.cs" />
+    <Compile Include="..\..\src\VibeCast\Themes\PlaneArt.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\ThemeSky.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\HomeTheme.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\Liveries.cs" />
