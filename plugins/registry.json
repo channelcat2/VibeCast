@@ -161,21 +161,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.81.0",
+          "version": "1.82.0",
           "api": 27,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.81.0/retro-1.81.0.zip",
-          "sha256": "fce90036cc40cf2785f5991753ac9615586c8e2503e34849ad751d86a8c785f9",
-          "size": 163793579,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.82.0/retro-1.82.0.zip",
+          "sha256": "2eb67228043b0f30dfa61b3a7b298d834974b8197d637456e9d3dd30b81f5d9f",
+          "size": 163796353,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "The game room uses about 400 MB less memory, and gives more of it back while you play a game"
+            "Shared games: avatars keep their places when the host changes, and only the console moves to the new host",
+            "Making someone else the host of the party moves the game to their PC, and when it can not move, both see why"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.81.0/retro-1.81.0-update.zip",
-            "sha256": "a9d398b32864ef165b2c2d8093e89c1a537006e5f8fa8ee48cff76b45ed39e93",
-            "size": 19622582,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.82.0/retro-1.82.0-update.zip",
+            "sha256": "ffc036e6411ae4252e30e16860c44f30eeb452cc8f4d537485bbc70e514a9d02",
+            "size": 19625356,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -312,6 +313,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.81.0",
+          "api": 27,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.81.0/retro-1.81.0.zip",
+          "sha256": "fce90036cc40cf2785f5991753ac9615586c8e2503e34849ad751d86a8c785f9",
+          "size": 163793579,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The game room uses about 400 MB less memory, and gives more of it back while you play a game"
+          ]
         },
         {
           "version": "1.80.0",
