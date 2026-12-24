@@ -304,7 +304,7 @@ public sealed class Playback
     private bool _looked;        // This film was looked at, whatever came of it.
     private CancellationTokenSource _lookStop = new();
     private Task _looking = Task.CompletedTask;
-    private const int FirstPlaces = 8, FirstMs = 4500, EveryMs = 45_000, RestMs = 1200, GrowMs = 500, ShelfRestMs = 4000, SoonPlaces = 5, ShelfMost = 12;
+    private const int FirstPlaces = 8, FirstMs = 4500, EveryMs = 45_000, RestMs = 1200, GrowMs = 500, ShelfRestMs = 4000, SoonPlaces = 5, ShelfMost = 12, FarPlaces = 16;
 
     private static double ShapeOf(PlexMedia m) => m.AspectRatio > 0.5 ? m.AspectRatio : m.Height > 0 ? (double)m.Width / m.Height : 16.0 / 9;
 
@@ -388,7 +388,8 @@ public sealed class Playback
             var length = choice.Part.Duration is > 0 and var ms ? ms : duration;
             if (length <= 0 || stop.IsCancellationRequested) return;
             using var enough = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            enough.CancelAfter(soon ? 2 * FirstMs : FirstMs * 4 / parallel);
+            enough.CancelAfter(soon ? server.IsNear ? 2 * FirstMs : FirstMs : // Over the internet the film itself needs the connection.
+                 FirstMs * 4 / parallel);
             var (seen, rows) = (new List<(int, int)>(), height);
             // The first and last minutes are often dark, and logos and credits have shapes of their own. They are looked at later.
             try
@@ -426,7 +427,7 @@ public sealed class Playback
     private async Task BarsBeforePicture(MediaChoice choice, int run)
     {
         if (!WideWindow) return;
-        await Look(_server, choice, _item?.Duration ?? 0, _server.IsNear ? FirstPlaces : 2, true); // From far away the film itself needs the connection.
+        await Look(_server, choice, _item?.Duration ?? 0, FirstPlaces, true);
         if (run != _run || !Active || _pictured || _looked) return;
         TakeBars(choice);
         if (_looked && Player is { State: VLCState.Opening or VLCState.Buffering or VLCState.Playing }) CropBars(); // Before that, Play does it.
@@ -437,7 +438,7 @@ public sealed class Playback
     {
         if (_looked || !WideWindow || _choice is not { } choice) return;
         _looked = true;
-        await Look(_server, choice, _item?.Duration ?? 0, _server.IsNear ? FirstPlaces : 2, true);
+        await Look(_server, choice, _item?.Duration ?? 0, FirstPlaces, true);
         if (run == _run) TakeBars(choice);
     }
 
@@ -472,10 +473,10 @@ public sealed class Playback
         var (lib, url, stop) = (_engine!.Result.Lib, _server.FileUrl(choice.Part.Key), _lookStop.Token);
         var (bars, height, from, length) = (_bars, choice.Media.Height, Position, choice.Part.Duration is > 0 and var ms ? ms : _item?.Duration ?? 0);
         _shapes.Keep(choice.Part.Key, bars, _rows, false);
-        if (!MayLookAhead(_server)) return; // The edges of the picture are watched all the same.
+        var every = MayLookAhead(_server) ? EveryMs : Math.Max(EveryMs, length / FarPlaces); // Each picture loads a few megabytes. The edges are watched all the same.
         var look = Task.Run(async () =>
         {
-            foreach (var at in BlackBars.Places(from + EveryMs / 2, length, EveryMs))
+            foreach (var at in BlackBars.Places(from + every / 2, length, every))
             {
                 do await Task.Delay(RestMs, stop); while (_buffering); // The film comes first.
                 if (await FilmShapes.Look(lib, url, height, at, stop) is not { } rows) continue;
