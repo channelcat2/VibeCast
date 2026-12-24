@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Fixed: streaming apps could all look signed out after a party's video went small
+- Parties: the menu begins with the party and its queue. The playing video and the app buttons above them are gone during a party
 
 ## 0.1.172
 - Parties: the small video never shows a streaming app's website. Until the video is there, you see the title's picture

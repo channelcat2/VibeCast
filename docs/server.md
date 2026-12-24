@@ -116,7 +116,7 @@ How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 
 ### The party in the menu
 
-During a party, the menu of a film, an app or the home page shows it right above its first line. Press Up to get there.
+During a party, the menu of a film, an app or the home page begins with it, in place of the playing video and the line of apps. Press Up to get there. **VibeCast home**, further down, leads to all apps.
 
 - **Party** shows who is in it and opens the party panel. **React** and **Messages** are beside it, and so is **Leave** on the home page and in Plex.
 - **Return to party**, **Watch with the party** or **Join game** is there while the party has something on that you don't see.
