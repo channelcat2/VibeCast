@@ -583,6 +583,9 @@ internal static class Dev
                         if (arg == "meter") Out("over: " + await Meter.Run(0, async () => { for (var i = 0; i < 3; i++) { w.OverGame.Show(); await Task.Delay(700); w.Escape.Close(); await Task.Delay(600); } }));
                         Out(w.OverGame.Describe());
                         break;
+                    case "lid": // lid:on lays a page over everything, as a plugin does when it answers, and lid:off takes it away.
+                        if (arg == "off") w.Over.Close(); else w.Over.Open(new MessageScreen("A page of a plugin", "It lies over whatever is on.", ("OK", w.Over.Close)), null);
+                        break;
                     case "gamebar": // gamebar:front and gamebar:back are what happens when VibeCast comes to the front or not. Debug builds have a key of their own for it.
                         if (arg != "") GameBar.Keep(w.Settings, arg == "front" && w.Settings.LogoAlone);
                         Out($"game bar off={GameBar.IsOff} before={w.Settings.GameBarBefore?.ToString() ?? "none"} away={w.Settings.LogoAlone}");

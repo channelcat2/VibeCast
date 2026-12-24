@@ -268,7 +268,7 @@ public sealed partial class MainWindow : Window, IShell
         TellVolume();
         Trying = new FilterTry(this);
         Over = new OverPage(this, _over);
-        Over.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
+        Over.Closed += () => { _uncovered = Environment.TickCount64; if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
         Guide = new Finder(this);
         _volumeKeys = new VolumeKeys(Receivers, OwnVolume, () => _closing || RemoteActions!.Trying || Saver!.Wake());
         Application.Current.Activated += (_, _) => HoldVolumeKeys();
@@ -1289,7 +1289,7 @@ public sealed partial class MainWindow : Window, IShell
         await StopFor(crosses, turn);
         if (_closing || turn != _turn) { LetGo(way); return; }
         if (!crosses) EndHomeward();
-        KeepHome();
+        _ = KeepHome();
         _atHome = false;
         LeavePlugin();
         Sounds.Play(Cue.Open);
@@ -1509,7 +1509,7 @@ public sealed partial class MainWindow : Window, IShell
         await StopFor(crosses, turn);
         if (_closing || turn != _turn) { LetGo(way); return; }
         if (!crosses) EndHomeward();
-        KeepHome();
+        _ = KeepHome();
         LeavePlugin();
         Screen page;
         try { page = app.Open(); }
@@ -2375,7 +2375,7 @@ public sealed partial class MainWindow : Window, IShell
         EndHomeward();
         while (_playback.Ending) await Task.Delay(15);
         if (_playback.Active || _closing) { _starting = false; return; }
-        KeepHome();
+        _ = KeepHome();
         Sounds.Stop();
         Toys.Stop();
         var picture = PictureInFocus;

@@ -20,7 +20,7 @@ public sealed partial class MainWindow
         _keyboard.Close();
         if (_atHome && !_playback.Active || !Together.MayLeave()) return;
         var turn = ++_turn;
-        var note = new WayHome(Front);
+        var note = new WayHome(Front, Handle, () => _atHome && !_closing && _home.Themed);
         var small = Together.KeepsFilm;
         if (!small) await Together.Browse();
         if (_closing || turn != _turn) return;
@@ -161,16 +161,24 @@ public sealed partial class MainWindow
 
     private Still? _homePicture, _black;
     private int _pictureTurn;
+    private long _uncovered = -1000; // When a page of a plugin over this window was closed.
 
     /// <summary>Something is about to open from the home page. Its picture is kept for the way back. It is taken elsewhere, so nothing waits for it.</summary>
-    private async void KeepHome()
+    internal async Task KeepHome()
     {
+        // A page of a plugin lies over it, or did a moment ago and is still on the screen. The picture from before that page is the right one.
+        if (Over.IsOpen || Environment.TickCount64 - _uncovered < 200) return;
         if (!_atHome || !_home.IsVisible || _home.Covering || _home.Sheet is not null || _smallFilm is not null || _web.HasSmall || _homeward is not null || _opening.Arriving || WindowState == WindowState.Minimized) return;
         var turn = ++_pictureTurn;
         var window = Handle;
         Still? taken;
 #if DEBUG
-        if (FirstDesktop.Unseen) taken = Still.Of(Dev.Drawn(this)); // Windows has no picture of it there.
+        if (FirstDesktop.Unseen)
+        {
+            var drawn = Dev.Drawn(this); // Windows has no picture of it there.
+            using (var file = System.IO.File.Create(System.IO.Path.Combine(Settings.Folder, "kept.png"))) new System.Windows.Media.Imaging.PngBitmapEncoder { Frames = { System.Windows.Media.Imaging.BitmapFrame.Create(drawn) } }.Save(file);
+            taken = Still.Of(drawn);
+        }
         else
 #endif
         taken = await Task.Run(() => Still.Take(window, half: true));
@@ -214,7 +222,7 @@ public sealed partial class MainWindow
     /// <summary>Waits for the page, and lets it take over. Buttons work all the while.</summary>
     private async Task FlyHome(Homeward? way, (Rect Area, double Corner)? card, bool covered, WayHome note)
     {
-        var (moves, started) = (Task.Delay(HomeMs + 20), System.Diagnostics.Stopwatch.StartNew());
+        var moves = Task.Delay(HomeMs + 20);
         var hurry = _hurry = new(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
@@ -227,13 +235,14 @@ public sealed partial class MainWindow
             }
             if (covered)
             {
-                // The page takes over while the app is on its way, unless its theme has nothing to show yet. That begins only after the movement,
-                // so that the graphics card has time for both.
-                var whole = _home.Whole;
-                await Task.WhenAny(whole ? Task.Delay(Math.Max(0, HomeMs / 2 - (int)started.ElapsedMilliseconds)) : moves, hurry.Task);
-                if (!whole)
+                // The page takes over when its picture has come to rest. Before that, both would be seen at once, one a little larger than the other. Its
+                // theme begins then too, so that the graphics card has time for the movement.
+                await Task.WhenAny(moves, hurry.Task);
+                note.Shrunk();
+                if (_homeward != way) return;
+                if (_home.Whole) _ = _home.Landed();
+                else
                 {
-                    note.Shrunk();
                     await Task.WhenAny(_home.Landed(), hurry.Task, Task.Delay(ThemeWaits));
                     await Drawn();
                 }
@@ -242,7 +251,6 @@ public sealed partial class MainWindow
                 way!.Glide.Lift(ms);
                 await Task.WhenAll(moves, Task.Delay(ms + 20));
                 if (_homeward != way) return;
-                if (whole) _ = _home.Landed();
                 note.Over();
             }
             else
@@ -265,13 +273,10 @@ public sealed partial class MainWindow
     {
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
         await Drawn();
-        var whole = _home.Whole;
-        await Task.WhenAny(Task.Delay(whole ? FlyMs / 3 : FlyMs), cut.Task);
-        if (!whole) await Task.WhenAny(_home.Landed(), cut.Task, Task.Delay(ThemeWaits));
+        await Task.WhenAny(Task.Delay(FlyMs), cut.Task); // Until the picture has come to rest, see FlyHome.
+        if (_home.Whole) _ = _home.Landed(); else await Task.WhenAny(_home.Landed(), cut.Task, Task.Delay(ThemeWaits));
         try { glide.Lift(LiftMs); }
         catch (COMException e) { VlcEngine.Log("home: " + e.Message); }
-        await Task.WhenAny(Task.Delay(FlyMs), cut.Task);
-        if (whole) _ = _home.Landed();
     }
 
     /// <summary>Shrinks into a card of the home page and melts into it.</summary>
@@ -339,6 +344,7 @@ public sealed partial class MainWindow
             way.Glide.Dispose();
             way.Still?.Dispose();
         }
+        if (_atHome) _home.FocusLeft();
         if (_live is not null && _atHome) _ui.Visibility = Visibility.Collapsed;
         _live = null;
         foreach (var page in _toClose.ToArray())

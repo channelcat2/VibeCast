@@ -340,7 +340,7 @@ public sealed partial class Launcher : Grid
     public (Rect Area, double Corner)? Await(WebApp? web, PluginApp? plugin, bool covered = false)
     {
         if (covered) _theme.Held = true;
-        var place = Ready(web, plugin);
+        var place = Ready(web, plugin, covered);
         if (_sheet is not null) { _theme.Held = false; return null; }
         _coming = true;
         return place;
@@ -351,6 +351,7 @@ public sealed partial class Launcher : Grid
     {
         _theme.Held = false;
         if (_sheet is not null) return;
+        FocusLeft();
         // As it looks when the movement begins, for it may be seen a moment before that.
         AsOne(true);
         (_depth.ScaleX, _depth.ScaleY, _sheetShade.Opacity) = (Far, Far, Dusk);
@@ -358,6 +359,9 @@ public sealed partial class Launcher : Grid
 
     /// <summary>All of it can be seen as soon as it is drawn. A theme that has begun anew is missing at first.</summary>
     public bool Whole => !_theme.Fresh;
+
+    /// <summary>A theme moves behind the page, with nothing of the page's own over it.</summary>
+    public bool Themed => _themed && _themeRuns && _sheet is null;
 
     /// <summary>Something is about to move over it.</summary>
     public void Hold() => _theme.Held = true;
@@ -370,29 +374,41 @@ public sealed partial class Launcher : Grid
         RunTheme();
         return shown;
     }
+
+    /// <summary>Nothing lies over it any more, so the focus goes to the app that was left, unless somebody has moved it.</summary>
+    public void FocusLeft()
+    {
+        if (_left is not { } l) return;
+        _left = null;
+        if (IsVisible && _sheet is null && _area == Area.Apps && _index == l.From && l.To < _cards.Count) Focus(Area.Apps, l.To);
+    }
+    private (int From, int To)? _left; // See FocusLeft.
     private const double Dusk = 0.5;
     private bool _coming; // The page is still on its way, and its rows keep still.
 
     /// <summary>Where a film of Plex goes that has no place of its own on the page.</summary>
     public (Rect Area, double Corner)? PlexCard => Ready(null, null);
 
-    private (Rect Area, double Corner)? Ready(WebApp? web, PluginApp? plugin)
+    private (Rect Area, double Corner)? Ready(WebApp? web, PluginApp? plugin, bool covered = false)
     {
         PutDown();
         Return();
         foreach (var c in _cards) c.Stand();
         foreach (var e in new UIElement[] { _hero, _rowBox }) { e.BeginAnimation(OpacityProperty, null); e.Opacity = 1; }
         var at = _cards.FindIndex(c => plugin is not null ? c.Plugin == plugin : c.Plugin is null && ((AppLook)c.Look).App == web);
-        if (_area == Area.Apps && at >= 0 && at != _index) Focus(Area.Apps, at); // It was opened from the menu.
+        _left = null;
+        // It was opened from the menu, or by voice. In the picture over the page the focus is where it was, so it moves on only once that is gone.
+        if (_area == Area.Apps && at >= 0 && at != _index) { if (covered) _left = (_index, at); else Focus(Area.Apps, at); }
         Reload();
         UpdateLayout();
         if (_sheet is not null || Window.GetWindow(this) is not { } window) return null;
         if (_area == Area.Rows && plugin is not null && _doors.Contains(plugin))
             return _board is { Selected: { } way } rows && way.Door == plugin.Id && TitleMenus.InWindow(rows, rows.FocusArea) is { } door ? (door, 10) : null;
-        if (_area == Area.Rows)
-            return plugin is null && _board is { Selected: { } item } board && (item.Web is { } place ? place.App == web?.Id : web is null) && TitleMenus.InWindow(board, board.FocusArea) is { } tile ? (tile, 10) : null;
-        if (_area != Area.Apps || at < 0) return null;
+        if (_area == Area.Rows && plugin is null && _board is { Selected: { } item } board && (item.Web is { } place ? place.App == web?.Id : web is null) && TitleMenus.InWindow(board, board.FocusArea) is { } tile) return (tile, 10);
+        if (at < 0) return null;
         var line = LineOf(_cards[at]);
+        // It was opened from elsewhere, such as by voice. Its card may still be in sight, and the focus stays where it was.
+        if (_area != Area.Apps || at != _index) return !_topHidden ? (line.Cards.TransformToAncestor(window).TransformBounds(new(Canvas.GetLeft(_cards[at]) + line.Shift - line.Slide.X, 0, CardWidth, CardHeight)), 22) : null;
         // Where it comes to rest, for the line may still be sliding and the card growing.
         var card = new Rect(Canvas.GetLeft(_cards[at]) + line.Shift - line.Slide.X, 0, CardWidth, CardHeight);
         card.Inflate(CardWidth * (Card.Lit - 1) / 2, CardHeight * (Card.Lit - 1) / 2);

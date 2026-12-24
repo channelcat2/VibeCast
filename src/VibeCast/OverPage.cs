@@ -33,6 +33,7 @@ internal sealed class OverPage
     public void Open(Screen page, Action? closed)
     {
         Close();
+        var home = _window.KeepHome(); // Without this page over it, for something may be opened from here.
         (Page, _closed) = (page, closed);
         (_window.NeedsWindow ? _above : _layer).Children.Add(page);
         Reposition();
@@ -40,6 +41,15 @@ internal sealed class OverPage
         _tick.Start();
         page.SetActive(true);
         page.OnShown();
+        if (!home.IsCompleted) _ = Late(home);
+    }
+
+    /// <summary>It is seen once the picture of the home page under it has been taken. It already hears every button.</summary>
+    private async Task Late(Task home)
+    {
+        _layer.Opacity = 0;
+        await Task.WhenAny(home, Task.Delay(250));
+        _layer.Opacity = 1;
     }
 
     /// <summary>What lies under it changed, so it may need its own window now, or none any more.</summary>

@@ -18,7 +18,7 @@ internal sealed class SpaceView : FrameworkElement
     private const int MostHigh = 2160;
     private static readonly double[] Sizes = [1, 0.8, 0.667, 0.5, 0.4];
 
-    private readonly D3DImage _image = new();
+    private readonly SentImage _image = new();
     private readonly Space _space;
     private readonly int _most;
     private readonly Func<int, bool, CancellationToken, Task<BitmapSource?>> _load;
@@ -69,6 +69,7 @@ internal sealed class SpaceView : FrameworkElement
         var now = e is RenderingEventArgs r ? r.RenderingTime : TimeSpan.FromSeconds(Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
         if (_last == default) _last = now - TimeSpan.FromMilliseconds(8);
         var gone = Math.Min(0.25, (now - _last).TotalSeconds);
+        if (_image.Waits) return;
         // As fast as the screen, up to 240 pictures a second.
         if (gone < 0.0036) return;
         if (!_image.TryLock(new Duration(TimeSpan.FromMilliseconds(4)))) { _image.Unlock(); return; }

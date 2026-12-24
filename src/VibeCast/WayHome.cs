@@ -16,7 +16,10 @@ internal sealed class WayHome
     private Task<string>? _pace;
     private volatile bool _over, _still;
 
-    public WayHome(string from) => _from = from;
+    /// <param name="window">The one whose page has to move again afterwards, when a theme is behind it.</param>
+    public WayHome(string from, nint window = 0, Func<bool>? themed = null) => (_from, _window, _themed) = (from, window, themed);
+    private readonly nint _window;
+    private readonly Func<bool>? _themed;
 
     private double Now => Stopwatch.GetElapsedTime(_pressed).TotalMilliseconds;
 
@@ -60,6 +63,11 @@ internal sealed class WayHome
         var end = Now;
         var pace = _pace is null ? "" : ", " + await _pace;
         InputLog.Note(FormattableString.Invariant($"Home from {_from}: moving after {_moving:0} ms, home after {_shrunk:0} ms, {how} after {end:0} ms{pace}. In ms: {string.Join(", ", _steps)}"));
+        // Not only whether the theme is drawn, but whether it is seen to move.
+        await Task.Delay(1000);
+        if (_window == 0 || _themed?.Invoke() != true) return;
+        var (looks, changes) = await WindowLooks.Watch(_window, 1500);
+        if (_themed()) InputLog.Note(looks == 0 ? "The theme behind the home page: nothing could be seen of it" : $"The theme behind the home page: {changes} new pictures seen in {looks} looks after the way home from {_from}");
     }
 
     // ---- What holds the page up at any time ----

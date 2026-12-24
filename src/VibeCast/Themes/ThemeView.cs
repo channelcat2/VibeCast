@@ -22,7 +22,7 @@ internal sealed class ThemeView : FrameworkElement
 {
     private const int KeepFor = 8000, KeepMore = 40_000;
 
-    private readonly Shown _image = new();
+    private readonly SentImage _image = new();
     private IOutside _outside;
     /// <summary>Whose weather, planes and camera it shows. Airplanes lends the picture of the home page, and it goes on without a break.</summary>
     public IOutside Outside { set => _outside = value; }
@@ -88,11 +88,6 @@ internal sealed class ThemeView : FrameworkElement
         if (_worker is null || IsVisible) return;
         _away.Stop();
         Slim(true);
-    }
-
-    private sealed class Shown : D3DImage
-    {
-        public BitmapSource Copy() => CopyBackBuffer();
     }
 
     /// <summary>All of the page, whatever size the picture has.</summary>
@@ -333,11 +328,12 @@ internal sealed class ThemeView : FrameworkElement
     private bool _locked;
     /// <summary>
     /// From now on Windows does not read the picture, so the next one can go there. The page goes on showing a copy of its own. False when Windows has not
-    /// read the last one yet. A lock that failed has to be given back all the same, or none ever works again.
+    /// read the last one yet, or WPF has not sent it. A lock that failed has to be given back all the same, or none ever works again.
     /// </summary>
     private bool Lock(int ms = 0)
     {
         if (_locked) return true;
+        if (_image.Waits) return false;
         if (!_image.TryLock(new Duration(TimeSpan.FromMilliseconds(ms)))) { _image.Unlock(); return false; }
         _locked = true;
         _worker?.Open(true);

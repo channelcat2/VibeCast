@@ -1,4 +1,5 @@
-// Smooth <seconds> [full|home] [cores=8] [busy=2] [heavy=8] [size=3840x2160]: how evenly the pictures of Airplanes come and how evenly it moves in them.
+// Smooth <seconds> [full|home] [theme=planes] [away=10] [cores=8] [busy=2] [heavy=8] [size=3840x2160]: how evenly the pictures of Airplanes or another theme come
+// and how evenly it moves in them, and how many of them Windows really has to show. With away the page leaves for so many seconds again and again.
 // Its window is hidden by Windows (cloaked) from before it is shown until it is gone, takes no keys and no mouse and is in no list. Keep runs short: it
 // draws as fast as the screen. VIBECAST_DATA is its folder, VIBECAST_OUTSIDE where the invented flights are.
 using System.Diagnostics;
@@ -42,8 +43,22 @@ void Run()
     var outside = new OutsideView(air);
     var view = new ThemeView(outside);
     var root = new Grid { LayoutTransform = new ScaleTransform(scale, scale), Children = { view, outside.Names, outside.Card } };
-    view.Take(HomeTheme.Of("planes"));
-    view.IsVisibleChanged += (_, _) => { if (view.IsVisible) { view.Moves = true; outside.Look(view.Theme, true, true); } };
+    view.Take(HomeTheme.Of(Of("theme", "planes")));
+    view.IsVisibleChanged += (_, _) => { if (view.IsVisible) { view.Wake(); view.Moves = true; outside.Look(view.Theme, true, true); } else view.Leave(); };
+    var backs = new List<long>();
+    // The page goes out of sight and comes back again and again, as with an app opened from it. After more than 8 seconds the theme has let go of its pictures.
+    if (int.Parse(Of("away", "0")) is > 0 and var away)
+    {
+        var turns = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        turns.Tick += (_, _) =>
+        {
+            var hides = view.IsVisible;
+            view.Visibility = hides ? Visibility.Hidden : Visibility.Visible;
+            if (!hides) backs.Add(Stopwatch.GetTimestamp());
+            turns.Interval = TimeSpan.FromSeconds(hides ? away : 4);
+        };
+        turns.Start();
+    }
     if (full)
     {
         // The home page gives way to it after some seconds, as in Launcher.OpenPlanes.
@@ -77,6 +92,7 @@ void Run()
     var began = Stopwatch.StartNew();
     var all = new List<(double At, double Content)>();
     var beats = new List<double>();
+    var looks = new List<(double At, uint Sum, long Clock)>();
     view.Traced = (at, content) => all.Add((at.TotalMilliseconds, content * 1000));
     var last = TimeSpan.Zero;
     CompositionTarget.Rendering += (_, e) => { var t = ((RenderingEventArgs)e).RenderingTime; if (t != last) { last = t; beats.Add(t.TotalMilliseconds); } };
@@ -100,11 +116,26 @@ void Run()
     var end = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
     end.Tick += (_, _) => { end.Stop(); Say(); ShowWindow(source.Handle, 0); app.Shutdown(); };
     end.Start();
+    // What Windows has of the window, which is what it would show: how many times a second that is another picture.
+    var hwnd = source.Handle;
+    new Thread(() =>
+    {
+        while (!Volatile.Read(ref stop))
+        {
+            looks.Add((began.Elapsed.TotalSeconds, WindowLooks.At(hwnd), Stopwatch.GetTimestamp()));
+            Thread.Sleep(1);
+        }
+    }) { IsBackground = true }.Start();
     app.Run();
 
     void Say()
     {
         var from = beats[0];
+        foreach (var b in backs)
+        {
+            var part = looks.ToArray().Where(l => l.Clock > b && Stopwatch.GetElapsedTime(b, l.Clock).TotalSeconds < 2).Select(l => (Ms: Stopwatch.GetElapsedTime(b, l.Clock).TotalMilliseconds, l.Sum)).ToList();
+            Console.WriteLine($"back: something to see after {part.FirstOrDefault(l => l.Sum != 0).Ms:0} ms, then black again at {string.Join(", ", part.SkipWhile(l => l.Sum == 0).Where(l => l.Sum == 0).Select(l => $"{l.Ms:0}"))}");
+        }
         Console.WriteLine($"still hidden: {Cloaked(source.Handle)}");
         var gaps = beats.Zip(beats.Skip(1), (a, b) => b - a).Order().ToList();
         var beat = gaps[gaps.Count / 2];
@@ -119,9 +150,15 @@ void Run()
             var off = steps.Select(s => Math.Abs(s.Moved - s.Gap)).ToList();
             Console.WriteLine($"{t / 1000,5:0.0} s: {part.Count,3} pictures, after beats {string.Join(' ', after),-22} moved wrongly by over 2 ms {off.Count(o => o > 2),3} times, the worst {off.Max():0.0} ms");
         }
+        Volatile.Write(ref stop, true);
+        for (var t = 0.0; t < seconds; t++)
+        {
+            var part = looks.ToArray().Where(l => l.At >= t && l.At < t + 1).ToList();
+            Console.WriteLine($"{t,5:0} s: looked {part.Count} times, {part.Zip(part.Skip(1), (a, b) => a.Sum != b.Sum).Count(o => o)} other pictures{(part.Count > 0 && part.Any(p => p.Sum == 0) ? $", black {part.Count(p => p.Sum == 0)} times" : "")}");
+        }
         Console.WriteLine(view.Says);
-        Console.WriteLine("late: " + string.Join("; ", lates));
-        Console.WriteLine("long: " + string.Join("; ", long1));
+        Console.WriteLine("late: " + string.Join("; ", lates.Take(20)));
+        Console.WriteLine("long: " + string.Join("; ", long1.Take(20)));
     }
 }
 
