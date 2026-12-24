@@ -161,22 +161,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.84.0",
+          "version": "1.85.0",
           "api": 27,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.84.0/retro-1.84.0.zip",
-          "sha256": "9e3cdd9cfb853a882ce684a9ce12b5a18bbff2821d8ce4b5de9e30a8a78b08bb",
-          "size": 163797217,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.85.0/retro-1.85.0.zip",
+          "sha256": "590201b7502f4f0153864f32a6ee612e748c359fb42a4ff49950979779b51881",
+          "size": 163802194,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Reading manuals no longer uses more memory with each one",
-            "Loading manuals for your server in the background uses almost no memory"
+            "While you are locked to the host of a party, you see how they hold a box or cartridge, turn it and zoom in, and the manual at the same page",
+            "The game room takes the theme of the host while you are locked to them"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.84.0/retro-1.84.0-update.zip",
-            "sha256": "9307e1300d5dbe930a20ed1ddd8765d759dbb8c0b23b181e05e024827ffeae12",
-            "size": 19626220,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.85.0/retro-1.85.0-update.zip",
+            "sha256": "f975d3ef02e9a457d4996abea951e43639a30f42b38e8c908d1ab7cabd24f850",
+            "size": 19631197,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -313,6 +313,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.84.0",
+          "api": 27,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.84.0/retro-1.84.0.zip",
+          "sha256": "9e3cdd9cfb853a882ce684a9ce12b5a18bbff2821d8ce4b5de9e30a8a78b08bb",
+          "size": 163797217,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Reading manuals no longer uses more memory with each one",
+            "Loading manuals for your server in the background uses almost no memory"
+          ]
         },
         {
           "version": "1.83.0",
