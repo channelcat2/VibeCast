@@ -21,9 +21,9 @@ If more people use your VibeCast, each can share these sign-ins or have their ow
 
 A video you finished is darker and has a check mark. One you started has a bar and says how much time is left. On Crunchyroll and Netflix, a series opens at the episode to go on with, marked **Continue** or **Up next**, and each season says how many episodes you've watched.
 
-Arrows at both ends of the episodes say how many come before and after, such as *7 earlier* and *12 more*. The season before and the one after are named too. Right on the last episode goes on to the next season. With a mouse, click an arrow or the name of a season.
+The episodes before and after are partly in sight at the edges, and the season before and the one after are named. Right on the last episode goes on to the next season. With a mouse, click the episode at the edge or the name of a season.
 
-Disney+, Max, Hulu, Prime Video and Apple TV show a series on their own page. There, arrows appear wherever a list or the page goes on.
+Disney+, Max, Hulu, Prime Video and Apple TV show a series on their own page. There, a small arrow at the top or bottom shows that the page goes on, and Left and Right follow a list past the edge.
 
 This comes from your account in each service, so it includes what you watched on other devices. YouTube also remembers what you watched in VibeCast without an account. Disney+, Hulu, HBO Max, Prime Video and Apple TV show it where their own home page does. Twitch has it for past broadcasts.
 

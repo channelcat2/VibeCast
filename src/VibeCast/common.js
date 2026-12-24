@@ -16,7 +16,6 @@ function vibecastFilmBeside(v, side) {
 const vibecastWideLooks = `
   @media (min-aspect-ratio: 1801/1000) {
     :host { --beside: round(down, 50vw - 88.8889vh, 1px) }
-    .ways { left: var(--beside); right: var(--beside) }
     .rows { left: var(--beside); right: var(--beside); -webkit-mask: linear-gradient(270deg, transparent, #000 90px) }
     .stage { left: var(--beside); width: calc(100vw - 2 * var(--beside)) }
     .marks { left: var(--beside) }

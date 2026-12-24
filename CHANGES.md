@@ -12,6 +12,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Choose where ratings in Discover and Netflix come from, or turn them off, under Settings > Apps
 - Discover: moving from title to title is smooth, without the posters around it jumping
 - Fixed: the P key did nothing in Discover
+- Series: the "earlier" and "more" arrows are gone. The episodes at the edges show that there are more
 
 ## 0.1.184
 - Airplanes: 30 types of helicopters, from the Robinson R22 to the Chinook, each with its own shape, rotors and tail

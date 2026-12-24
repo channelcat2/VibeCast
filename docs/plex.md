@@ -37,7 +37,7 @@ A film has its own page. It says when the film would end, and lets you choose su
 
 A series opens on the next episode you have not seen. All episodes are in one line, and the seasons above it jump along. A ✓ marks a season you have seen.
 
-Arrows at both ends of the episodes say how many come before and after in the season, or that another season follows. With many seasons, the line of seasons has arrows too. You can click them all.
+With many seasons, small arrows show that the line of seasons goes on. You can click them.
 
 The bar above the episodes is the season, with a piece for each episode. What you have watched is filled in, the episode you are on has an outline, and the line below the bar marks the highlighted episode. The words above it say the same, such as *Episode 5 of 12, 7 left after this*, and how much of the whole series you have watched. With a mouse, click a piece to go to that episode.
 
