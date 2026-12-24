@@ -691,6 +691,133 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, await Refused(List(ann, "of-somebody")));
     }
 
+    private static byte[] Packed(byte mark, bool state = true, string? other = null, int size = 100)
+    {
+        var all = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(all, System.IO.Compression.ZipArchiveMode.Create, true))
+            foreach (var name in new[] { state ? NamedSaves.State : null, NamedSaves.Picture, NamedSaves.Memory, other }.OfType<string>())
+            {
+                using var to = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.NoCompression).Open();
+                to.Write([mark, .. new byte[size]]);
+            }
+        return all.ToArray();
+    }
+
+    [Fact]
+    public async Task Shared_saves_have_names_and_know_who_played_them()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", null);
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
+        async Task<(ServerClient, string)> Other(string name, Level level = Level.Member)
+        {
+            var c = new ServerClient(_server.Address);
+            await c.Join(name, (await ann.Invite(new InviteAsk(level))).Code);
+            return (c, (await c.Add(new(name, "bear", 1))).Me!);
+        }
+        var ((ben, b), (cy, _), (guest, _)) = (await Other("Ben"), await Other("Cy"), await Other("Gus", Level.Guest));
+        using var wait = new CancellationTokenSource(20_000);
+        using var live = new LiveSocket(await ann.Open(wait.Token));
+        using var bens = new LiveSocket(await ben.Open(wait.Token));
+        const string at = "v1/shared-saves/1a2b";
+        Task Put(ServerClient who, string id, string rev, string had, byte[] what, string more = "&state=true") => who.Write($"{at}/{id}?rev={rev}&had={had}&time={DateTime.UtcNow.Ticks}{more}", new MemoryStream(what));
+        Task<List<NamedSave>> List(ServerClient who) => who.Send<List<NamedSave>>(HttpMethod.Get, at);
+        static async Task<byte[]> All(Task<Stream> from) { await using var s = await from; var m = new MemoryStream(); await s.CopyToAsync(m); return m.ToArray(); }
+
+        // Shared by Ben, and seen by the others but not by guests.
+        await Put(ben, "x1", "aa", "", Packed(1), "&state=true&name=%20Boss%20%20rush&core=c0re&disc=1");
+        while (await live.Receive(wait.Token) is { } heard) if (heard.Kind == NamedSaves.Told) { Assert.Equal("1a2b", heard.Text); break; }
+        var one = Assert.Single(await List(ann));
+        Assert.Equal(("Boss rush", b, "Ben", true), (one.Name, one.By, one.ByName, one.May)); // Ann owns the server.
+        Assert.Equal((true, "c0re", 1), (one.Plays[0].State, one.Plays[0].Core, one.Plays[0].Disc));
+        Assert.False(Assert.Single(await List(cy)).May);
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(List(guest)));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(Put(guest, "x2", "aa", "", Packed(1), "&state=true&name=x")));
+        Assert.Equal(Packed(1).Length, (await All(ann.Read($"{at}/x1?rev=aa"))).Length);
+        Assert.Equal(1, (await All(ann.Read($"{at}/x1/picture?rev=aa")))[0]);
+
+        // Two go on from the same place: the second one is told, and nothing of the first is lost.
+        await Put(ann, "x1", "bb", "aa", Packed(2), $"&state=true&seconds=600&with={b},nobody,{b}");
+        await Put(ann, "x1", "bb", "aa", Packed(2)); // The answer was not heard.
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(Put(cy, "x1", "cc", "aa", Packed(3))));
+        Assert.Equal(HttpStatusCode.Conflict, await Refused(Put(cy, "x1", "cc", "", Packed(3), "&state=true&name=x")));
+        one = Assert.Single(await List(cy));
+        Assert.Equal(["aa", "bb"], one.Plays.Select(p => p.Rev));
+        Assert.Equal(("Ann,Ben", $"{a},{b}", 600L), (string.Join(',', one.Plays[1].Names), string.Join(',', one.Plays[1].People), one.Plays[1].Seconds));
+
+        // Who plays it now, until their VibeCast is gone.
+        await ben.Send<object>(HttpMethod.Post, at + "/x1/playing", new PlayingAsk(true));
+        Assert.Equal([b], Assert.Single(await List(ann)).Now);
+        await bens.Close();
+        for (var i = 0; i < 100 && (await List(ann))[0].Now.Count > 0; i++) await Task.Delay(50);
+        Assert.Empty((await List(ann))[0].Now);
+
+        // Names, and going back.
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(cy.Send<object>(HttpMethod.Put, at + "/x1/name", new NameAsk("Mine"))));
+        Assert.Equal(HttpStatusCode.BadRequest, await Refused(ben.Send<object>(HttpMethod.Put, at + "/x1/name", new NameAsk(" "))));
+        await ben.Send<object>(HttpMethod.Put, at + "/x1/name", new NameAsk("Final castle"));
+        await cy.Send<object>(HttpMethod.Post, at + "/x1/restore", new RevAsk("aa"));
+        one = Assert.Single(await List(ann));
+        Assert.Equal(("Final castle", "aa bb aa"), (one.Name, string.Join(' ', one.Plays.Select(p => p.Rev))));
+        Assert.All(one.Plays, p => Assert.True(p.Kept));
+
+        // Only the older ones go, and all plays stay in the list.
+        for (var i = 0; i < 14; i++) await Put(ann, "x1", $"r{i}", i == 0 ? "aa" : $"r{i - 1}", Packed((byte)i));
+        one = Assert.Single(await List(ann));
+        Assert.Equal((17, 11), (one.Plays.Count, one.Plays.Where(p => p.Kept).Select(p => p.Rev).Distinct().Count()));
+        Assert.Equal(HttpStatusCode.Gone, await Refused(All(ann.Read($"{at}/x1?rev=aa"))));
+
+        // What is not a save, or didn't arrive whole, changes nothing.
+        foreach (var (what, more) in new[] { (Packed(1, other: "game.sfc"), "&state=true"), (Packed(1, false), "&state=true"), (new byte[50], "&state=true"), (Packed(1), "") })
+            Assert.Equal(HttpStatusCode.BadRequest, await Refused(Put(ann, "x3", "aa", "", what, more + "&name=Bad")));
+        Assert.Equal(HttpStatusCode.BadRequest, await Refused(Put(ann, "x3", "aa", "", Packed(1))));
+        Assert.Equal(HttpStatusCode.BadRequest, await Refused(Put(ann, "..%2Fx", "aa", "", Packed(1), "&state=true&name=x")));
+        await Put(ann, "x4", "aa", "", Packed(1, false), "&name=Cartridge");
+        Assert.Equal(2, (await List(ann)).Count);
+
+        // Deleted: nobody can go on with it, and says so to whoever still plays it.
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Send<object>(HttpMethod.Delete, at + "/x4")));
+        await ben.Send<object>(HttpMethod.Delete, at + "/x1");
+        Assert.Equal(HttpStatusCode.Gone, await Refused(Put(ann, "x1", "zz", "r13", Packed(1))));
+        await _server.Stop();
+        await _server.Start();
+        Assert.Equal("Cartridge", Assert.Single(await List(ann)).Name);
+        foreach (var c in new[] { ben, cy, guest }) c.Dispose();
+    }
+
+    [Fact]
+    public async Task The_saves_of_everybody_become_shared_saves()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", null);
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me;
+        Task Old(string name, string rev, string had, byte mark) => ann.Write($"v1/saves/all/1a2b/{name}?rev={rev}&had={had}&time=5&note=2", new MemoryStream([mark]));
+        Task<List<NamedSave>> List() => ann.Send<List<NamedSave>>(HttpMethod.Get, "v1/shared-saves/1a2b");
+        await Old("auto.png", "p1", "", 9);
+        await Old("auto.state", "a1", "", 1);
+        await Old("3.state", "c1", "", 3);
+        await Old("memory.zip", "m1", "", 4);
+        var all = await List();
+        Assert.Equal(["set-3", "set-auto"], all.Select(s => s.Id).Order());
+        var auto = all.Find(s => s.Id == "set-auto")!;
+        Assert.Equal((a, "Ann", 2, true), (auto.By, auto.ByName, auto.Plays[0].Disc, auto.Plays[0].State));
+        Assert.Equal(2, (await List()).Count);
+
+        // An older VibeCast goes on with the set.
+        await Old("auto.state", "a2", "a1", 2);
+        Assert.Equal(["a1", "a2"], (await List()).Find(s => s.Id == "set-auto")!.Plays.Select(p => p.Rev));
+        // Now somebody went on with it here, and the older one as well.
+        await ann.Write("v1/shared-saves/1a2b/set-auto?rev=n1&had=a2&time=7&state=true", new MemoryStream(Packed(1)));
+        await Old("auto.state", "a3", "a2", 3);
+        all = await List();
+        Assert.Equal((3, "n1"), (all.Count, all.Find(s => s.Id == "set-auto")!.Plays[^1].Rev));
+        Assert.Equal("a3", all.Find(s => s.Id == "set-auto-a3")!.Plays[^1].Rev);
+        // One that was deleted stays so, and the set is as it was.
+        await ann.Send<object>(HttpMethod.Delete, "v1/shared-saves/1a2b/set-3");
+        Assert.Equal(2, (await List()).Count);
+        Assert.Equal(4, (await ann.Send<List<SharedSave>>(HttpMethod.Get, "v1/saves/all/1a2b")).Count);
+    }
+
     [Fact]
     public async Task Pictures_of_games_are_kept_for_everybody()
     {

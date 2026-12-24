@@ -14,9 +14,16 @@ internal sealed class NamedStore(string data)
     /// <summary>For all together, for the older versions of one save, and what always stays free on the disk.</summary>
     private const long MostOfAll = 20L << 30, MostOlder = 512 << 20, Spare = 2L << 30;
     private const int Older = 10, MostPlays = 200, MostPicture = 4 << 20;
-    private readonly string _folder = Path.Combine(data, "shared-saves");
+    private readonly string _folder = Clean(Path.Combine(data, "shared-saves"));
     private readonly SemaphoreSlim _one = new(1);
     private readonly ConcurrentDictionary<string, (string Game, string Id, string Person)> _now = []; // By device.
+
+    /// <summary>Uploads that were cut off when the server stopped.</summary>
+    private static string Clean(string folder)
+    {
+        if (Directory.Exists(folder)) foreach (var f in Directory.GetFiles(folder, "*.part", SearchOption.AllDirectories)) File.Delete(f);
+        return folder;
+    }
 
     private static bool Fine(string text, int most) => text.Length > 0 && text.Length <= most && text.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-') && text[0] != '-';
     private string Place(string game, string id) => Path.Combine(_folder, game, id);
@@ -168,7 +175,7 @@ internal sealed class NamedStore(string data)
         return null;
     });
 
-    /// <summary>An older version is the newest from now on. What was played since is still there.</summary>
+    /// <summary>An older version is the newest from now on. What was played since is still there, so everybody who may play it may do this.</summary>
     public Task<(int Status, string Why)?> Restore(string game, string id, string rev, Store.PersonRow who) => Change(game, id, (place, s) =>
     {
         if (s.Plays.FindLast(p => p.Rev == rev) is not { } old || !File.Exists(Blob(place, rev))) return (410, "This version is no longer on the server.");
