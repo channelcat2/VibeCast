@@ -161,21 +161,21 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.77.3",
+          "version": "1.77.4",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.3/retro-1.77.3.zip",
-          "sha256": "d4cd447837b1de4e36107a1d318b22c8cff07b8a3d0299b2d1b02cb5599f6a83",
-          "size": 163764034,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.4/retro-1.77.4.zip",
+          "sha256": "da1cd741d1d4b57d7bb57e03efb9de4a7b4f76e3fcda47380e40e4167948f1c2",
+          "size": 163763978,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "The 7th Guest: videos no longer flicker or show parts of the next picture early"
+            "King's Quest V has its music and voices, so its opening cartoon plays in full instead of rushing past"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.3/retro-1.77.3-update.zip",
-            "sha256": "788000da53dc68945fe82815ed418124c4844bdefab08a41c77d91efba3d8281",
-            "size": 19593037,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.4/retro-1.77.4-update.zip",
+            "sha256": "74576e455dfc34f35871ffcc5caeb9aa0f938cba505df219416606a2d55a54db",
+            "size": 19592981,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -312,6 +312,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.77.3",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.3/retro-1.77.3.zip",
+          "sha256": "d4cd447837b1de4e36107a1d318b22c8cff07b8a3d0299b2d1b02cb5599f6a83",
+          "size": 163764034,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The 7th Guest: videos no longer flicker or show parts of the next picture early"
+          ]
         },
         {
           "version": "1.77.2",
