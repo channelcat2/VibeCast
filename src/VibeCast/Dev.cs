@@ -292,6 +292,9 @@ internal static class Dev
                         break;
                     case "fromstart": w.Tv.FromStart(); break;
                     case "cable": Out($"{w.Tv.Describe()} | {(w.Page as CableScreen)?.Describe()}"); break;
+                    case "planes" when arg.EndsWith(".png"): // The same of Airplanes.
+                        using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(((PlanesScreen)w.Page!).Drawn()) } }.Save(f);
+                        break;
                     case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
                     case "theme" when arg.EndsWith(".png"): // theme:a.png is the picture that the graphics card made last, which a shot does not always have.
                         using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(w.Home.ThemeDrawn()) } }.Save(f);

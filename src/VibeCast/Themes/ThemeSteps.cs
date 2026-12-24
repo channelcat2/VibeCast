@@ -34,6 +34,7 @@ internal sealed unsafe partial class ThemePainter
         public nint Paints; // How the airlines paint their aircraft.
         public Layer Names = null!;
         public int Gathered; // How many looks at the clouds are in what is known of them, up to Ahead.
+        public float Pause; // Between two pictures, in seconds, as it is most of the time.
         public bool Begun; // It has been complete once in this size.
 
         public void FreePictures()
@@ -238,8 +239,9 @@ internal sealed unsafe partial class ThemePainter
         Mark("sky");
 
         // The first time all of them are gathered before anybody sees it. When the camera jumps later, that would hold the picture up for some 50 ms, so a few do
-        // for the first look at the new place, and the others come with the next pictures.
-        var (jumped, whole) = (s.Gathered == 0, !s.Begun || Patient);
+        // for the first look at the new place, and the others come with the next pictures. When only few pictures come anyway, those would be too long in coming.
+        if (s.Begun) s.Pause += (Math.Clamp(now.Time.X - s.Before.Time.X, 0, 0.2f) - s.Pause) * 0.1f;
+        var (jumped, whole) = (s.Gathered == 0, !s.Begun || Patient || s.Pause > 0.045f);
         var many = s.Gathered >= Ahead ? 1 : whole ? Ahead - s.Gathered : jumped ? 3 : 2;
         for (var look = 0; look < many; look++)
         {

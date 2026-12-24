@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Airplanes: moves evenly again, with no jerk when the camera goes to another plane, and it no longer switches to fewer pictures
+- Mountain lake: keeps moving while you browse, and needs only half as much of the graphics card
+- Airplanes and Mountain lake: snow begins at different heights on each mountain, lower in gullies and on the shaded side
 
 ## 0.1.200
 - Airplanes: Sikorsky S-92, Airbus H155 and Bo 105 have their real lines, windows, engines and tails
