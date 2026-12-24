@@ -116,7 +116,7 @@ How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 
 ### The party in the menu
 
-During a party, the menu of a film, an app or the home page shows it right above its first line. Press Up to get there.
+During a party, the menu of a film, an app or the home page begins with it, in place of the playing video and the line of apps. Press Up to get there. **VibeCast home**, further down, leads to all apps.
 
 - **Party** shows who is in it and opens the party panel. **React** and **Messages** are beside it, and so is **Leave** on the home page and in Plex.
 - **Return to party**, **Watch with the party** or **Join game** is there while the party has something on that you don't see.
@@ -162,8 +162,8 @@ The characters of everybody in the party sit small in the lower left corner and 
 To react, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. With the mouse, click the emoji at the right edge. A small card opens at your own character, with the emoji you sent last already chosen:
 
 - **An emoji**: move to one and press OK. The card stays for a moment, so you can send more. The ones you sent last come first, here and in the party panel. There are five pages of them: press Right past the last one, turn the mouse wheel over the card, or click a dot. On a keyboard, 1 to 8 send the first eight on the first page.
-- **Fire**: your character pulls out a toy gun and fires wildly into the air with its mouth wide open. Press again to keep going. On a keyboard, press 9.
-- **Aim**: a crosshair appears over the film, app or game. Move it with the arrow buttons, the left stick or the mouse, and fire with OK, A, the right trigger or a click. Each shot makes a hole in the picture for a second, at the same place for everybody in the party. Press Back to stop, or click the right mouse button. Going to the home page stops it too. The film goes on meanwhile, and Play/Pause and the volume work as always. On a keyboard, press 0. The shots and the sounds of the emojis with props can be turned off under **More > Reaction sounds** in the party menu, only on your own device. They are also silent while a film sends Dolby or DTS to a receiver undecoded.
+- **Fire**: your character pulls out a toy gun and fires wildly into the air with its mouth wide open. The shot goes where the gun points. Press again to keep going. On a keyboard, press 9.
+- **Aim**: a crosshair appears over the film, app or game. Move it with the arrow buttons, the left stick or the mouse, and fire with OK, A, the right trigger or a click. Each shot makes a hole in the picture for a second, at the same place for everybody in the party. Your character stays on the screen meanwhile, and its arm and gun follow the crosshair, for you and for the others. Press Back to stop, or click the right mouse button. Going to the home page stops it too. The film goes on meanwhile, and Play/Pause and the volume work as always. On a keyboard, press 0. The shots and the sounds of the emojis with props can be turned off under **More > Reaction sounds** in the party menu, only on your own device. They are also silent while a film sends Dolby or DTS to a receiver undecoded.
 - **A ready message**, such as **Pause please** or **Be right back**: move down and press OK.
 - **A message of your own**: start typing on a keyboard, or choose **Write a message** for the keyboard on the screen. Or hold the microphone button of a remote and speak: with the reactions open, the message is sent when you let go. In the larger message window you can read it first.
 

@@ -85,12 +85,15 @@ public sealed unsafe class AvatarPainter : IDisposable
         {
             if (s.W < 4 || s.H < 4) continue;
             if (!Ready(s.Who)) { all = false; continue; }
-            lock (s.Who) { s.Who.Step(now); One(s); }
+            lock (s.Who) { s.Who.Looked = s.Turn; s.Who.Step(now); One(s); }
         }
         ((delegate* unmanaged<nint, nint, uint, nint, uint, uint, void>)At(c, 57))(c, _flat, 0, _colour, 0, Bgra);
         ((delegate* unmanaged<nint, void>)At(c, 110))(c);
         return all;
     }
+
+    /// <summary>How far from above they are looked at.</summary>
+    internal const float Down = 0.20f;
 
     /// <summary>From where somebody is looked at.</summary>
     private static (Matrix4x4 View, Vector3 Eye) Camera(in AvatarShot s)
@@ -101,7 +104,7 @@ public sealed unsafe class AvatarPainter : IDisposable
         var (low, high, wide) = s.Frame switch { AvatarFrame.Whole => (-0.62f, top + 0.10f, 2.6f), AvatarFrame.Bust => (-0.24f, top + 0.04f, 2.2f), _ => (0.62f, top + 0.05f, 2.1f) };
         var tall = Math.Max(high - low, wide / aspect);
         var middle = new Vector3(0, low + (high - low) / 2, 0.1f);
-        const float angle = 0.34f, down = 0.20f;
+        const float angle = 0.34f, down = Down;
         var far = tall / 2 / MathF.Tan(angle / 2) + 0.4f;
         var eye = middle + new Vector3(MathF.Sin(s.Turn) * MathF.Cos(down), MathF.Sin(down), MathF.Cos(s.Turn) * MathF.Cos(down)) * far;
         var view = Matrix4x4.CreateLookAt(eye, middle, Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(angle, aspect, far - 3.5f, far + 3.5f);
@@ -110,6 +113,9 @@ public sealed unsafe class AvatarPainter : IDisposable
 
     /// <summary>Where the end of its gun is in the picture, in pixels. For whoever has the lock on it.</summary>
     internal static Vector2 Muzzle(in AvatarShot s) => Seen(s, Vector3.Transform(AvatarCast.GunEnd, s.Who.Bones[Bone.Pad]));
+
+    /// <summary>Which way its gun points in the picture, as an angle of the screen: more than 0 is down.</summary>
+    internal static double Points(in AvatarShot s) { var way = Muzzle(s) - Seen(s, Vector3.Transform(Avatar.GunStart, s.Who.Bones[Bone.Pad])); return Math.Atan2(way.Y, way.X); }
 
     /// <summary>Where something beside it is in the picture, in pixels.</summary>
     internal static Vector2 Seen(in AvatarShot s, Vector3 at)

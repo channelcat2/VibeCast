@@ -44,7 +44,8 @@ public sealed class WebHost : Grid
 
     private readonly Dictionary<string, WebView2> _views = [];
     private readonly Dictionary<string, TaskCompletionSource> _drawn = [];
-    private Task<CoreWebView2Environment>? _environment;
+    /// <summary>One for all, with the small one of a party too, for they share the sign-ins.</summary>
+    private static Task<CoreWebView2Environment>? _environment;
     private int _nudge = 8;
 
     public WebApp? App { get; private set; }
@@ -104,7 +105,7 @@ public sealed class WebHost : Grid
         return new StreamReader(s).ReadToEnd();
     }
 
-    private Task<CoreWebView2Environment> Environment()
+    private static Task<CoreWebView2Environment> Environment()
     {
         if (_environment is { IsFaulted: false } e) return e;
         return _environment = CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.Folder, "Web"), new CoreWebView2EnvironmentOptions
@@ -120,10 +121,10 @@ public sealed class WebHost : Grid
         var all = await Environment();
         try
         {
-            if (login is null) { await view.EnsureCoreWebView2Async(all); return; }
-            var options = all.CreateCoreWebView2ControllerOptions();
-            options.ProfileName = login;
+            var options = login is null ? null : all.CreateCoreWebView2ControllerOptions();
+            if (options is not null) options.ProfileName = login;
             await view.EnsureCoreWebView2Async(all, options);
+            _ = KeptProfiles.Hold(all, login);
         }
         catch (NullReferenceException e) { throw new ObjectDisposedException("It was closed while it started, which WebView2 does not expect.", e); }
     }
@@ -163,7 +164,9 @@ public sealed class WebHost : Grid
         try
         {
             if (await AnyBrowser(login) is not { } core) return false;
+            await core.Profile.ClearBrowsingDataAsync(); // The browser removes the folder itself only when it ends.
             core.Profile.Delete();
+            KeptProfiles.Release(login);
             return true;
         }
         catch (Exception e) when (e is WebView2RuntimeNotFoundException or System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException or ArgumentException) { Debug.WriteLine(e); return false; }

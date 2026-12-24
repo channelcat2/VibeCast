@@ -63,7 +63,7 @@ Only the area of the city, to about 10 km, is sent, and only while one of these 
 
 Each profile has a theme of its own. Themes rest while a film, an app or a game is open, and after ten minutes without a button. If the graphics card is busy, they are drawn with fewer pixels.
 
-To come home from anywhere, choose the VibeCast mark at the top of the menu, press Home on a Chromecast remote or Ctrl+0 on a keyboard, or keep pressing Back or Esc.
+To come home from anywhere, choose the VibeCast mark at the top of the menu, or **VibeCast home** in it during a party, press Home on a Chromecast remote or Ctrl+0 on a keyboard, or keep pressing Back or Esc.
 
 ## Search
 
