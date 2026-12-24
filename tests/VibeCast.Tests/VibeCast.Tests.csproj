@@ -2,6 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
+    <!-- The browser package brings its WPF part along, which nothing here uses. -->
+    <MSBuildWarningsAsMessages>MSB3277</MSBuildWarningsAsMessages>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\VibeCast.RemoteHelper\Packets.cs" LinkBase="RemoteHelper" />
@@ -9,11 +11,13 @@
     <Compile Include="..\..\src\VibeCast.Sdk\Filters.cs" LinkBase="Sdk" />
     <Compile Include="..\..\tools\DemoReceivers\FakeReceivers.cs" LinkBase="Receivers" />
     <Compile Include="..\..\src\VibeCast\Themes\ThemePace.cs" LinkBase="Themes" />
+    <Compile Include="..\..\src\VibeCast\KeptProfiles.cs" LinkBase="App" />
     <PackageReference Include="Acornima" Version="1.9.5" />
     <None Include="Pages\*" CopyToOutputDirectory="PreserveNewest" />
     <!-- More classes at once than there are processor cores, because most of them wait. -->
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
     <ProjectReference Include="..\..\src\VibeCast.Core\VibeCast.Core.csproj" />

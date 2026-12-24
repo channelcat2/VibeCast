@@ -3,7 +3,7 @@ title: YouTube, Netflix and more
 description: Nine streaming services as rows of large pictures, all worked with the same few buttons.
 ---
 
-Open a service from the home page, from the line of apps in the menu (F10), or with Ctrl+2 to Ctrl+9.
+Open a service from the home page, from the line of apps in the menu (F10, not during a party), or with Ctrl+2 to Ctrl+9.
 
 Going from a video in one service or Plex to a video in another doesn't lead through the home page. The last picture stays until the artwork of the next video fades in, and the video follows as soon as it plays. If it can't play, you see why, and Back leads to the home page.
 
