@@ -864,8 +864,8 @@ public class NetflixProfileTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await OpenShared("localStorage.setItem('vibecast-netflix-last-profile', 'SAMPLE'); localStorage.vibecastBefore || localStorage.setItem('vibecast-watchers', JSON.stringify({ by: 'main', of: { main: { id: 'SAMPLE' }, b: { id: 'OTHER' } } })); localStorage.vibecastBefore = 1;", "/browse", end.Token);
-        await page.Wait("window.clicks?.length");
-        Assert.Equal("[\"profile-selector+tile-OTHER\"]", await page.Evaluate("clicks"));
+        // In one look, since the page goes on after the click and then knows nothing of it.
+        await page.Wait("JSON.stringify(window.clicks) === '[\"profile-selector+tile-OTHER\"]'");
     }
 
     /// <summary>A film from VibeCast's own home page waits until the profile is right.</summary>
@@ -1015,6 +1015,7 @@ public abstract class CrunchyrollScreenTestsShared(HeadlessEdge edge)
         await page.AddScript(AppScreenTests.Read("remote.js"));
         await page.Go("https://www.crunchyroll.com" + path);
         await page.Until(d => Shows(d, "home", "Sample One"), "the screen");
+        await page.Wait("performance.getEntriesByType('paint').length > 0"); // The browser drops keys that come before a page is drawn for the first time.
         return page;
     }
     protected const string AtFilm = "location.pathname === '/watch/E23EN' && document.readyState === 'complete' && told().covering";
