@@ -264,7 +264,7 @@ Click someone's character, or choose them in the party panel, for what you can d
 - **Mute** hides that person's messages, reactions, shots and interactions, just for you. They aren't told. You can still interact with them.
 - **Mute for everyone** is there for the host. That person can't react, interact, fire or send messages to the party until the host turns it off, and leaving and coming back doesn't change that. They and the others get a notification, and a sign is beside their name.
 
-On a phone, tap someone's face at the top of the page, and what you tap next is only for them. Everyone in the party sees interactions, and phones show them too. Emojis for one person need version 0.1.213 of the server and of VibeCast. What you used last is among your recent emojis, with a small picture of the person: press it to do it again. If that person has left the party, VibeCast asks who it is for.
+On a phone, tap someone's face at the top of the page, and what you tap next is only for them. Everyone in the party sees interactions, and phones show them too. Emojis for one person need version 0.1.214 of the server and of VibeCast. What you used last is among your recent emojis, with a small picture of the person: press it to do it again. If that person has left the party, VibeCast asks who it is for.
 
 ### Hats and outfits
 
