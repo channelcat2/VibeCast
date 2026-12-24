@@ -7,5 +7,6 @@
   <ItemGroup>
     <!-- The map of titles for Discover. tools/atlas makes it. -->
     <EmbeddedResource Include="Atlas\atlas.br" LogicalName="atlas.br" />
+    <EmbeddedResource Include="Sounds\*.wav" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
