@@ -55,14 +55,16 @@ public sealed partial class Together
     /// <summary>From the places of the characters to those of the shots, whose page begins at the edge of the window.</summary>
     private Point OnPage(Point p) => new(p.X + _window.Frame.Left / _window.UiScale, p.Y + _window.Frame.Bottom / _window.UiScale - 1080);
 
+    private Point OnStage(Point p) { var by = OnPage(default); return new(p.X - by.X, p.Y - by.Y); }
+
     private Point? Head(string who) => _window.InGame && _places?.TryGetValue(who, out var at) == true ? OnPage(at) : (Faces.HeadOf(who) ?? _across.HeadOf(who)) is { } head ? OnPage(head) : null;
 
     /// <summary>Asked again and again by the thread of the shots, until the gun is up.</summary>
-    private Func<Point?> Muzzle(string who, Point head)
+    private Func<(Point At, double Way)?> Muzzle(string who, Point head, Vector2 way)
     {
-        if (_window.InGame && _places?.ContainsKey(who) == true || Faces.Stage is not { IsOpen: true } stage || PartyStage.Broken) return () => new(head.X + 34, head.Y - 54); // A page or an icon doesn't say where it is.
+        if (_window.InGame && _places?.ContainsKey(who) == true || Faces.Stage is not { IsOpen: true } stage || PartyStage.Broken) return () => (new(head.X + 64 * way.X, head.Y - 64 * way.Y), Math.Atan2(-way.Y, way.X)); // A page or an icon doesn't say where it is.
         var by = OnPage(default);
-        return () => stage.MuzzleOf(who) is { } at ? new(at.X + by.X, at.Y + by.Y) : null;
+        return () => stage.MuzzleOf(who) is { } gun ? (new(gun.At.X + by.X, gun.At.Y + by.Y), gun.Way) : null;
     }
 
     /// <summary>Where on the screen that is, for the ears.</summary>
@@ -71,27 +73,72 @@ public sealed partial class Together
     /// <summary>Somebody fires into the air.</summary>
     private void Wild(string who)
     {
-        AvatarView.TellAll(who, a => a.Feel(Reaction.Gun));
+        var way = Avatar.IntoTheAir(Random.Shared); // The same wherever this character is seen.
+        AvatarView.TellAll(who, a => { a.Feel(Reaction.Gun); a.Toward(way); });
         Panel.Fly(who, "\U0001F4A5");
         var side = Head(who) is { } from ? Side(from) : 0.5;
         Toys.Shot(side, who == Me);
         if (PageShown) { Page!.Fly(who, "\U0001F4A5"); return; }
         ShowFaces(who);
         Faces.Fly(who, Reaction.Gun);
+        Faces.Stage?.Tell(who, a => a.Toward(way));
         _across.Fly(who, Reaction.Gun);
         if (Head(who) is not { } head) return;
         var colour = Who(who)?.Colour ?? 0;
         Show(Shots, colour, Quick.IsOpen || Aim.IsOn);
-        Shots.Air(Muzzle(who, head), colour);
+        Shots.Air(Muzzle(who, head, way), colour);
     }
 
     /// <summary>One's own character points at what one aims at.</summary>
     internal void Points(Point at)
     {
-        if (Me is not { } me || Head(me) is not { } head) return;
-        var way = new Vector2((float)(at.X - head.X), (float)(head.Y - at.Y));
-        AvatarView.TellAll(me, a => a.Point(way));
-        Faces.Stage?.Tell(me, a => a.Point(way));
+        if (Me is not { } me) return;
+        if (!PageShown && _window.Settings.PartyFaces && !Faces.IsOpen && !_across.IsOpen) ShowFaces(me); // It stays for as long as one aims.
+        Points(me, at, fire: false);
+        var (now, field) = (Environment.TickCount64, Field);
+        var aim = new Shot(me, Math.Round((at.X - field.X) / field.Width, 3), Math.Round((at.Y - field.Y) / field.Height, 3));
+        if (now - _aimedAt < (aim == _aimed ? Shot.StillMs : Shot.AimMs)) return;
+        (_aimed, _aimedAt) = (aim, now);
+        _link.Say(new Live(Shot.Aiming) { Data = System.Text.Json.JsonSerializer.SerializeToElement(aim, ServerClient.Json) });
+    }
+    private Shot? _aimed;
+    private long _aimedAt;
+
+    /// <summary>Somebody else aims somewhere.</summary>
+    private void Watches(Live live)
+    {
+        if (live.Data is not { } data || Shot.Read(data) is not { } aim || aim.From == Me || !CanReact || !Party!.Members.Contains(aim.From) || !_window.Settings.PartyFaces || _window.WindowState == WindowState.Minimized) return;
+        if (!PageShown) ShowFaces(aim.From);
+        Points(aim.From, At(aim), fire: false);
+    }
+
+    private Point At(Shot shot) { var field = Field; return new(field.X + shot.X * field.Width, field.Y + shot.Y * field.Height); }
+
+    /// <summary>Somebody's character points at a place of the page or fires at it, wherever it can be seen.</summary>
+    /// <returns>Where its head is and which way that place is from there, or null when it can't be seen.</returns>
+    private (Point Head, Vector2 Way)? Points(string who, Point at, bool fire)
+    {
+        Vector2 From(Point p) => Vector2.Normalize(new((float)(at.X - p.X), (float)(p.Y - at.Y) + 0.01f));
+        (Point, Vector2)? seen = null;
+        foreach (var v in AvatarView.Seen(who))
+        {
+            // Each from its own place, for a page shows them somewhere else than a film does.
+            if ((Middle(v) ?? Head(who)) is not { } middle) continue;
+            var turned = From(middle);
+            v.Tell(a => { if (fire) a.Shoot(turned); else a.Point(turned); });
+            seen ??= (middle, turned);
+        }
+        if (Head(who) is not { } head) return seen;
+        var way = From(head);
+        Avatar.TellAll(who, a => { if (fire) a.Shoot(way); else a.Point(way); });
+        Faces.Stage?.Aim(who, OnStage(at), way, fire);
+        return (head, way);
+    }
+
+    private Point? Middle(AvatarView v)
+    {
+        try { var p = v.TransformToAncestor(_window).Transform(new(v.ActualWidth / 2, v.ActualHeight * 0.45)); return new(p.X / _window.UiScale, p.Y / _window.UiScale); }
+        catch (InvalidOperationException) { return null; } // In a window of its own.
     }
 
     /// <summary>Fires at a place of the page. False when that was too soon after the ones before.</summary>
@@ -116,18 +163,11 @@ public sealed partial class Together
 
     private void Hole(Shot shot)
     {
-        var (field, colour) = (Field, Who(shot.From)?.Colour ?? 0);
-        var at = new Point(field.X + shot.X * field.Width, field.Y + shot.Y * field.Height);
+        var (at, colour) = (At(shot), Who(shot.From)?.Colour ?? 0);
         if (!PageShown) ShowFaces(shot.From);
-        var head = Head(shot.From);
-        if (head is { } h)
-        {
-            var way = new Vector2((float)(at.X - h.X), (float)(h.Y - at.Y));
-            AvatarView.TellAll(shot.From, a => a.Shoot(way));
-            Faces.Stage?.Tell(shot.From, a => a.Shoot(way));
-        }
+        var gun = Points(shot.From, at, fire: true);
         Show(Shots, colour, Aim.IsOn || Quick.IsOpen);
-        Shots.Hit(head is { } m ? Muzzle(shot.From, m) : () => null, at, colour);
+        Shots.Hit(gun is { } g ? Muzzle(shot.From, g.Head, g.Way) : () => null, at, colour);
         Toys.Hit(Side(at), shot.From == Me);
         if (Aim.IsOn) Aim.Place(); // The mouse is for the crosshair, whatever has come up.
     }

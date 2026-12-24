@@ -17,6 +17,7 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         public Patience Reactions { get; } = new(6, 350);
         /// <summary>Shots come quickly, so there may be a few more than VibeCast sends.</summary>
         public Patience Shots { get; } = new(Shot.Most + 4, Shot.EveryMs - 10);
+        public Patience Aims { get; } = new(8, Shot.AimMs - 30);
         /// <summary>A VibeCast says how it goes at most every second or so, and at once when something is on its way.</summary>
         public Patience Heres { get; } = new(12, 300);
         /// <summary>The focus moves quickly while somebody holds a key, so VibeCast says it only a few times a second.</summary>
@@ -108,6 +109,10 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
             case Shot.Kind when message.Data is { } aimed && Shot.Read(aimed) is { } shot && store.Device(from.Device)?.Person is { } shooter && from.Shots.Take(Environment.TickCount64):
                 var hit = new Live(Shot.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(shot with { From = shooter }, ServerClient.Json) };
                 foreach (var m in parties.For(shooter).Mine?.Members ?? []) To(m, hit);
+                break;
+            case Shot.Aiming when message.Data is { } pointed && Shot.Read(pointed) is { } aim && store.Device(from.Device)?.Person is { } aimer && from.Aims.Take(Environment.TickCount64):
+                var points = new Live(Shot.Aiming) { Data = System.Text.Json.JsonSerializer.SerializeToElement(aim with { From = aimer }, ServerClient.Json) };
+                foreach (var m in parties.For(aimer).Mine?.Members ?? []) if (m != aimer) To(m, points);
                 break;
             case PartyHere.Kind when message.Data is { } data && store.Device(from.Device)?.Person is { } who && from.Heres.Take(Environment.TickCount64):
                 if (PartyHere.Read(data) is not { } said || parties.Here(who, said) is not { } here) break;

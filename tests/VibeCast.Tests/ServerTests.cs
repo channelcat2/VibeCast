@@ -552,19 +552,24 @@ public class ServerPartyTests : ServerTestsShared
         await one.Send(new(Reaction.Kind) { Text = Reaction.Gun }, wait.Token);
         await one.Send(new(Reaction.Kind) { Text = "x" }, wait.Token);
         await one.Send(new(Reaction.Kind) { Text = Reaction.All[^1] }, wait.Token);
+        await one.Send(At(b, 0.4, 0.3) with { Kind = Shot.Aiming }, wait.Token);
         foreach (var hears in new[] { one, two })
         {
-            async Task<Live> Next() { while (await hears.Receive(wait.Token) is { } m) if (m.Kind is Shot.Kind or Reaction.Kind) return m; throw new IOException("It ended."); }
+            async Task<Live> Next() { while (await hears.Receive(wait.Token) is { } m) if (m.Kind is Shot.Kind or Reaction.Kind or Shot.Aiming) return m; throw new IOException("It ended."); }
             Assert.Equal(new Shot(a, 0.25, 0.75), Shot.Read((await Next()).Data!.Value));
             Assert.Equal(Reaction.Gun, (await Next()).Data!.Value.GetProperty("what").GetString());
             Assert.Equal(Reaction.All[^1], (await Next()).Data!.Value.GetProperty("what").GetString());
+            if (hears != two) continue;
+            // Where somebody aims is for the others only.
+            var aims = await Next();
+            Assert.Equal((Shot.Aiming, new Shot(a, 0.4, 0.3)), (aims.Kind, Shot.Read(aims.Data!.Value)));
         }
 
         // As many as somebody can press, but no flood.
         for (var i = 0; i < 200; i++) await two.Send(At(b, 0.5, 0.5), wait.Token);
         await two.Send(new(Reaction.Kind) { Text = Reaction.First[0] }, wait.Token);
         var shots = 0;
-        while (await one.Receive(wait.Token) is { } m && m.Kind != Reaction.Kind) if (m.Kind == Shot.Kind) shots++;
+        while (await one.Receive(wait.Token) is { } m && m.Kind != Reaction.Kind) { Assert.NotEqual(Shot.Aiming, m.Kind); if (m.Kind == Shot.Kind) shots++; }
         Assert.InRange(shots, Shot.Most, 150);
     }
 

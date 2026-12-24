@@ -56,6 +56,8 @@ public sealed class PopupMenu
     private FrameworkElement _shown = new();
     private AppStrip? _apps;
     private MenuParty? _party;
+    /// <summary>What stands at the top while there is no party.</summary>
+    private (MenuCard? Card, IReadOnlyList<MenuApp>? Apps) _above;
     private Action? _closed;
     private Point? _at;
     private int _turn;
@@ -140,10 +142,6 @@ public sealed class PopupMenu
         Clear(false);
         Shape();
         Light(small ? null : light ?? Color.FromRgb(0xE5, 0xA0, 0x0D));
-        ShowCard(small ? null : card);
-        _apps = !small && apps is { Count: > 0 } ? new AppStrip(apps, _width - 2 * Pad, Choose) : null;
-        if (_apps is not null) _apps.Pointed += () => ToApps(true);
-        _appsBox.Child = _apps;
         _party?.End();
         _party = !small && party is not null ? new MenuParty(_window, _width - 2 * Pad, party, Choose) : null;
         if (_party is { } mine)
@@ -152,6 +150,8 @@ public sealed class PopupMenu
             mine.Moved += SayHelp;
         }
         _partyBox.Child = _party;
+        _above = small ? (null, null) : (card, apps);
+        ShowAbove();
         _tick.IsEnabled = !small;
         ShowLevel(0);
         Reposition();
@@ -404,6 +404,17 @@ public sealed class PopupMenu
 
     // ---- Looks ----
 
+    /// <summary>What is on and the line of apps. In a party that and its queue have their place instead.</summary>
+    private void ShowAbove()
+    {
+        var (card, apps) = _party is { High: > 0 } ? (null, null) : _above;
+        ToApps(false);
+        ShowCard(card);
+        _apps = apps is { Count: > 0 } ? new AppStrip(apps, _width - 2 * Pad, Choose) : null;
+        if (_apps is not null) _apps.Pointed += () => ToApps(true);
+        _appsBox.Child = _apps;
+    }
+
     private void ShowCard(MenuCard? card)
     {
         _cardBox.Child = null;
@@ -595,6 +606,7 @@ public sealed class PopupMenu
         {
             var (has, on) = (_party.High > 0, _list.Selected?.Label);
             if (!has) ToParty(false);
+            if (has != had) ShowAbove();
             if (_pad is null && !_clear)
             {
                 // Without a party there is a line for it instead.

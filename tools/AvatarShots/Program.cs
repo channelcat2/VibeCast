@@ -149,6 +149,19 @@ switch (what)
     {
         var (id, w) = (args[2], Size(3, 240));
         AvatarPainter.Warm(id).Wait();
+        // How far gun and arm are off the way that was asked for, in degrees, from both sides somebody is looked at.
+        foreach (var turn in new[] { -0.36f, 0f, 0.3f })
+            for (var d = -30; d <= 210; d += 20)
+            {
+                var a = new Avatar(id, 6) { Act = AvatarAct.Watch, Looked = turn };
+                var shot = new AvatarShot(a, 0, 0, 400, 500, AvatarFrame.Whole, turn);
+                var leaves = -1.0;
+                a.Step(1000); a.Shoot(new(MathF.Cos(d * MathF.PI / 180), MathF.Sin(d * MathF.PI / 180)));
+                for (var t = 0.0; t < 0.6; t += 1 / 60.0) { a.Step(1000 + t); if (!a.Loaded) { leaves = t; break; } }
+                var arm = AvatarPainter.Seen(shot, a.Bones[Bone.Pad].Translation) - AvatarPainter.Seen(shot, a.GunArm);
+                double Off(double angle) => Math.IEEERemainder(-angle * 180 / Math.PI - d, 360);
+                Console.WriteLine($"turn {turn,5}: {d,4} degrees, gun off by {Off(AvatarPainter.Points(shot)):0.0}, arm by {Off(Math.Atan2(arm.Y, arm.X)):0.0}, after {leaves * 1000:0} ms");
+            }
         var all = new List<(Avatar, double, float, float, AvatarFrame)>();
         for (var i = 0; i < 24; i++)
         {
@@ -156,8 +169,8 @@ switch (what)
             var end = i < 16 ? 0.05 + i * 0.12 : 0.5;
             for (var (t, next) = (0.0, 0.0); t < end; t += 1 / 60.0)
             {
-                if (i >= 16) { if (t == 0) a.Point(new(MathF.Cos(i * 0.4f - 6.4f), MathF.Sin(i * 0.4f - 6.4f))); }
-                else if (t >= next) { a.Shoot(null); next += 0.3; }
+                if (i >= 16) { a.Looked = -0.36f; a.Point(new(MathF.Cos((i - 16) * 0.42f), MathF.Sin((i - 16) * 0.42f))); }
+                else if (t >= next) { a.Looked = -0.36f; a.Shoot(null); next += 0.3; }
                 a.Step(100 * i + t);
             }
             all.Add((a, 0, -0.36f, 0, AvatarFrame.Whole));
