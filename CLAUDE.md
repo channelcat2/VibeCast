@@ -33,4 +33,7 @@ $env:VIBECAST_WINDOW = '1280x720'; $env:VIBECAST_DATA = "$scratch\data"; $env:VI
 - `release.ps1`, `plugin.ps1` and `ship.ps1` wait for their turn by themselves. Do not poll GitHub for the release before.
 - `plugin.ps1` takes any worktree of a plugin. No fresh clone is needed: it would have to build everything anew.
 - A test must never depend on how fast the PC is. Wait for the thing itself, with a limit so long that it only matters when it never comes.
+- Tests run beside each other: classes in one process, and for a plugin with a `tests/parts.txt` several processes too. A class takes as long as all its tests together, so begin a new class when one needs more than some 10 seconds, and put a new emulator test into a part. Tests that only wait belong into one test that does them at once (`SamplePage.Each`).
+- Releases build and pack while the tests run. Nothing leaves the PC before they have passed.
+- A test must fail when what it waits for never comes. One that went on after its two minutes hid a real fault for days.
 - When a publishing command is refused or needs the person's OK, stop and say so. Never try the same thing in another way.
