@@ -5,6 +5,7 @@
 // ThemeShots <folder> tile draws the aircraft on the tile of Airplanes.
 // ThemeShots src/VibeCast/Themes/made made makes the programs of Airplanes anew, after each change of planes.hlsl or themes.hlsli.
 // PACE=1 draws no faster than the home page does, so the card stays as slow as it is there.
+// COSTS=1 says what each step of a theme that has them takes.
 // PAGE=1 lays the shade and the places of the home page over it. It says how long the graphics card takes for each.
 using System.Diagnostics;
 using System.Globalization;
@@ -64,11 +65,19 @@ foreach (var shot in args.Skip(1))
         var times = new List<double>();
         for (var i = 0; i < 240; i++) { m.Time.X += 1 / 60f; if (pace) Thread.Sleep(12); clock.Restart(); Draw(); if (i >= 140) times.Add(clock.Elapsed.TotalMilliseconds); } // The card needs a moment to come up to speed.
         times.Sort();
+        var costs = "";
+        if (theme.Steps && Environment.GetEnvironmentVariable("COSTS") == "1")
+        {
+            painter.Costs = [];
+            for (var i = 0; i < 60; i++) { m.Time.X += 1 / 60f; if (pace) Thread.Sleep(12); Draw(); }
+            costs = " (" + string.Join(", ", painter.Costs.Select(c => $"{c.Key} {c.Value / 60:0.00}")) + ")";
+            painter.Costs = null;
+        }
         BitmapSource picture = BitmapSource.Create(size[0], size[1], 96, 96, PixelFormats.Bgr32, null, bytes, size[0] * 4);
         if (page) picture = Page(picture);
         var file = Path.Combine(folder, $"{++number:00}-{parts[0]}.png");
         using (var f = File.Create(file)) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(picture)); e.Save(f); }
-        Console.WriteLine($"{shot}: {times[50]:0.00} ms, the first {first:0} ms, made in {made} ms");
+        Console.WriteLine($"{shot}: {times[50]:0.00} ms, the first {first:0} ms, made in {made} ms{costs}");
     }
     catch (System.Runtime.InteropServices.COMException e) { Console.WriteLine($"{shot}: {e.Message}"); }
 }
