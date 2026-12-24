@@ -145,7 +145,7 @@ public sealed class AnimeTaste
 
         Add("seasons", "New seasons of what you watched", airing.Concat(coming).Where(t => Continues(t) is not null), 1);
         Add("you", "For you", Best(24));
-        Add("week", "New episodes this week", airing.Where(t => t.Next is { } n && n.At > time && n.At < time + 7 * 86400).OrderBy(t => t.Next!.Value.At));
+        Add("week", "New episodes this week", airing.Where(t => t.Next is { } n && n.At > time && n.At < time + 7 * 86400).OrderBy(t => DateTimeOffset.FromUnixTimeSeconds(t.Next!.Value.At).LocalDateTime.Date).ThenByDescending(t => t.Fans));
         Add("trending", "Everyone's watching", _lists.Of(AnimeList.Trending).Where(t => t.Main && t.Status != "NOT_YET_RELEASED"));
         foreach (var w in _latest.Where(w => w.Likes.Length >= 4).Take(2))
             Add($"fans{w.Id}", $"Fans of {w.Name} also like", w.Likes.Where(l => _lists.Titles.ContainsKey(l.Id)).Select(l => _lists.Titles[l.Id]).Where(t => !Knows(t) && !t.Later), 3,

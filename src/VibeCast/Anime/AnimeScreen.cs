@@ -29,7 +29,7 @@ internal sealed class AnimeScreen : Screen
         Background = _stage.Colours.Deep;
         _rows = new(_stage.Colours) { Margin = new Thickness(0, 642, 0, 0) };
         (_loading.HorizontalAlignment, _loading.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
-        (_credit.HorizontalAlignment, _credit.VerticalAlignment, _credit.Margin, _credit.IsHitTestVisible) = (HorizontalAlignment.Right, VerticalAlignment.Top, new Thickness(0, 16, 40, 0), false);
+        (_credit.HorizontalAlignment, _credit.VerticalAlignment, _credit.Margin, _credit.IsHitTestVisible) = (HorizontalAlignment.Right, VerticalAlignment.Top, new Thickness(0, 654, 76, 0), false);
         _stage.Opacity = 0;
         foreach (var e in new UIElement[] { _stage, _rows, _credit, _loading }) Children.Add(e);
         Load();
@@ -43,7 +43,7 @@ internal sealed class AnimeScreen : Screen
             if (await Task.Run(source.AtHand) is { } known) await Fill(known);
             var lists = await Task.Run(() => source.GetAsync(some => Dispatcher.BeginInvoke(() => _ = Fill(some)), _gone.Token));
             if (_gone.IsCancellationRequested) return;
-            if (lists is null) { if (_lists is null) _loading.Text = "AniList can't be reached right now. Try again in a few minutes."; return; }
+            if (lists is null) { if (_lists is null) (_credit.Visibility, _loading.Text) = (Visibility.Collapsed, "AniList can't be reached right now. Try again in a few minutes."); return; }
             if (lists != _lists) await Fill(lists);
             // The history of a Plex server can take longer than the lists.
             var had = _taste;

@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Discover has a new Anime section: new episodes with their day, new seasons, and what is coming
+- Anime: picks from what you watched in Plex, Netflix, Crunchyroll and other apps, each with its reason
+- Anime: reviews and recommendations from fans, and in a party everyone can vote on what to watch
 - Discover: Mood now asks a few quick questions, and the posters change with every answer. Stop at any time
 - Discover: Mood has a new slider from fun to thought-provoking, and Sliders sets everything by hand
 - Discover: in Mood, See more adds titles, and Randomize shows another mix

@@ -141,7 +141,7 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
             if (MadeUp.On && Environment.GetEnvironmentVariable("VIBECAST_WATCHED") is { } made)
             {
                 Taste.Take(made.Split(';').Select(n => n.Split('@')).Select(n => (Finds.Atlas.OfName(n[0], null, null), n.Length > 1 ? DateTime.Now.AddDays(-int.Parse(n[1])) : (DateTime?)null)));
-                _seen.TrySetResult([.. made.Split(';').Select(n => new SeenTitle([n.Split('@')[0]], null, true, "netflix", null))]);
+                _seen.TrySetResult([.. made.Split(';').Select(n => new SeenTitle([n.Split('@')[0]], null, Finds.Atlas.OfName(n.Split('@')[0], null, false) < 0, "netflix", null))]);
                 if (!_inside) Preview();
                 return;
             }

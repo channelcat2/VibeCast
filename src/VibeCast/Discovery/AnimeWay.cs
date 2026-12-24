@@ -25,7 +25,7 @@ internal sealed class AnimeWay(DiscoverScreen page) : Way(page)
         {
             var (column, row) = (i / Rows, i % Rows);
             var x = (column + 1) / 2 * (column % 2 == 0 ? 1 : -1);
-            to[_all[i]] = new(new(x * 0.82f + (1.5f - row) * 0.30f, (1.5f - row) * 1.16f + 0.3f, 0), roll: -0.13f);
+            to[_all[i]] = new(new(x * 0.82f + (1.5f - row) * 0.30f, (1.5f - row) * 1.16f + 0.72f, 0), roll: -0.13f);
         }
         Page.Do(s =>
         {

@@ -72,7 +72,12 @@ internal sealed class AnimeTitleScreen : Screen
     private async void Look()
     {
         var plex = Quietly(InPlex);
-        var where = Quietly(async () => Pick(await _window.Catalog.SearchAsync(_title.Series)));
+        var where = Quietly(async () =>
+        {
+            if (Pick(await _window.Catalog.SearchAsync(_title.Series), _title.Names.Select(AnimeTitle.SeriesOf).Prepend(_title.Series)) is { } found) return found;
+            // A later part with a name of its own is a season of the series everywhere else, such as "Tokyo Revengers: War of the Three Titans Arc".
+            return _title is { Film: false, After.Length: > 0 } && _title.Series.IndexOf(": ", StringComparison.Ordinal) is > 2 and var end ? Pick(await _window.Catalog.SearchAsync(_title.Series[..end]), [_title.Series[..end]]) : null;
+        });
         _own = await plex;
         if (_closed) return;
         if (_own is not null) Fill();
@@ -82,16 +87,13 @@ internal sealed class AnimeTitleScreen : Screen
         var country = new RegionInfo(_window.Catalog.Country).EnglishName;
         _note.Text = _catalog is null ? _title.Places.Length > 0 ? "These services are listed on AniList. Not all of them have it in every country." : ""
             : _catalog.Platforms.Count == 0 ? $"Not available on any service in {country} right now, says JustWatch." : "";
-        // The focus stays on what somebody chose meanwhile, else it goes to the first place.
         Fill();
-        if (!_chosen) _rows.Wheel(9999);
     }
-    private bool _chosen;
 
-    private CatalogTitle? Pick(List<CatalogTitle> found)
+    private CatalogTitle? Pick(List<CatalogTitle> found, IEnumerable<string> names)
     {
         var type = _title.Film ? "movie" : "tv";
-        foreach (var name in _title.Names.Select(AnimeTitle.SeriesOf).Prepend(_title.Series).Distinct())
+        foreach (var name in names.Distinct())
             // The year of a later season is not that of the series.
             if (Catalog.Same(found, type, name, _title.Later ? null : _title.Year, null) is { } same) return same;
         return null;
@@ -128,7 +130,6 @@ internal sealed class AnimeTitleScreen : Screen
     public override bool OnNav(Nav key)
     {
         _stage.Awake();
-        if (key is Nav.Left or Nav.Right or Nav.Up or Nav.Down) _chosen = true;
         return _rows.OnNav(key);
     }
 
@@ -143,7 +144,7 @@ internal sealed class AnimeTitleScreen : Screen
         base.OnMouseWheel(e);
         e.Handled = true;
         if (Math.Abs(_wheel += e.Delta) < 120) return;
-        (_chosen, _wheel) = (true, 0);
+        _wheel = 0;
         _rows.Wheel(e.Delta);
     }
 

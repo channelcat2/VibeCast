@@ -82,7 +82,7 @@ internal sealed class AnimeStage : Grid
         _band.SizeChanged += (_, _) => { Cut(); if (_now is not null) foreach (var a in _art) Drift(a); };
         foreach (var a in _art) _band.Children.Add(new Canvas { Children = { a } });
         Rectangle Shade(Point from, Point to, params (double At, double Alpha)[] steps) => new() { Fill = new LinearGradientBrush([.. steps.Select(s => _colours.Stop(s.At, s.Alpha))], from, to), Margin = new Thickness(-1) };
-        _band.Children.Add(Shade(new(0, 0), new(1, 0), (0, 0.95), (0.3, 0.86), (0.5, 0.5), (0.72, 0.12), (1, 0.05)));
+        _band.Children.Add(Shade(new(0, 0), new(1, 0), (0, 0.97), (0.3, 0.92), (0.47, 0.7), (0.7, 0.14), (1, 0.05)));
         _band.Children.Add(new Image { Source = Slants.Dots.Value, Width = 1100, Height = High, Stretch = Stretch.Fill, Opacity = 0.13, HorizontalAlignment = HorizontalAlignment.Right });
         _wide.Children.Add(new Rectangle { Fill = _colours.Deep });
         // A little of its second colour rises from below, so that the lower half is not one plain colour.

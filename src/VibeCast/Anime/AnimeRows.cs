@@ -23,7 +23,7 @@ internal sealed class AnimeRows : Canvas
     private readonly Movement _movement;
     private readonly TitleColours _colours;
     private readonly CancellationTokenSource _gone = new();
-    private bool _active = true;
+    private bool _active = true, _touched;
 
     public int Index { get; private set; }
     public int Count => _lines.Count;
@@ -43,10 +43,10 @@ internal sealed class AnimeRows : Canvas
 
     public void Close() => _gone.Cancel();
 
-    /// <summary>Changes to these rows. The focus stays on the title it was on.</summary>
+    /// <summary>Changes to these rows. The focus stays on the title it was on, or at the top as long as nobody pressed anything.</summary>
     public void Set(IEnumerable<(string Id, string? Title, double High, double Gap, IReadOnlyList<GlideItem> Items)> rows)
     {
-        var (row, item) = (Id, Current?.Key);
+        var (row, item) = _touched ? (Id, Current?.Key) : (null, null);
         foreach (var l in _lines) l.Row.Active = false;
         Children.Clear();
         _lines.Clear();
@@ -62,7 +62,7 @@ internal sealed class AnimeRows : Canvas
             var l = new Line(id) { Row = line, All = all, High = high + (title is null ? 0 : Head) + Gap };
             all.RenderTransform = l.Move;
             SetLeft(all, Side);
-            line.Pointed += () => Go(_lines.IndexOf(l), false);
+            line.Pointed += () => { _touched = true; Go(_lines.IndexOf(l), false); };
             _lines.Add(l);
             Children.Add(all);
         }
@@ -114,6 +114,7 @@ internal sealed class AnimeRows : Canvas
 
     public bool OnNav(Nav key)
     {
+        _touched = true;
         switch (key)
         {
             case Nav.Up when Index > 0: Go(Index - 1); return true;
@@ -126,5 +127,9 @@ internal sealed class AnimeRows : Canvas
     }
 
     /// <summary>The wheel of a mouse.</summary>
-    public void Wheel(int delta) => Go(Math.Clamp(Index - Math.Sign(delta), 0, Math.Max(0, _lines.Count - 1)));
+    public void Wheel(int delta)
+    {
+        _touched = true;
+        Go(Math.Clamp(Index - Math.Sign(delta), 0, Math.Max(0, _lines.Count - 1)));
+    }
 }
