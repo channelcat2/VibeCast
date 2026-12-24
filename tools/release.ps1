@@ -69,12 +69,15 @@ if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 $changes = $changes -replace '(?m)^## Next *\n', "## Next`n`n## $Version`n"
 [IO.File]::WriteAllText($list, $changes)
 $committed = $false
+$tests = $null
 try {
 # A merge that was not finished must never go out. The pages' scripts are only text to the compiler, so it would not notice.
 if (git grep -lE '^(<{7}|>{7}) ') { throw 'A file still has the marks of an unfinished merge.' }
 Enter-Turn 'Tests'
-Invoke-Step 'Test' { dotnet test tests/VibeCast.Tests -c Release "-p:Version=$Version" }
-Exit-Turn 'Tests'
+Invoke-Step 'Build the tests' { dotnet build tests/VibeCast.Tests -c Release --nologo -v q "-p:Version=$Version" }
+# The tests run while everything is built and packed. Nothing leaves this PC before they have passed, see below.
+Write-Host '== Test, beside the next steps' -ForegroundColor Cyan
+$tests = Start-Beside 'Test' dotnet "test tests/VibeCast.Tests -c Release --nologo --no-build"
 # Self-contained: brings .NET along, so a PC without it works too.
 Invoke-Step 'Build' { dotnet publish src/VibeCast -c Release --self-contained -o "$out\app" "-p:Version=$Version" }
 # For a NAS or another PC that is always on. Runs on anything with .NET, and fetches later versions of itself from the releases.
@@ -109,6 +112,10 @@ Invoke-Step 'Build the installer' {
         --icon src/VibeCast/VibeCast.ico --framework webview2 --noPortable --releaseNotes "$out\notes.md" -o "$out\packages"
 }
 
+Write-Host '== Wait for the tests' -ForegroundColor Cyan
+Complete-Beside $tests 'Nothing was published.'
+Exit-Turn 'Tests'
+
 if ($DryRun) { Write-Host "Dry run: VibeCast $Version is in $out\packages. Nothing was published." -ForegroundColor Green; return }
 
 Invoke-Step 'Commit the list of changes' { git commit --quiet -m "Release $Version" -- CHANGES.md }
@@ -122,6 +129,7 @@ if ($LASTEXITCODE -ne 0) {
 $committed = $true
 }
 finally {
+    Stop-Beside $tests
     if (-not $committed) { git reset --quiet -- CHANGES.md; git checkout --quiet -- CHANGES.md }
 }
 try {

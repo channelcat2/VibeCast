@@ -1,6 +1,27 @@
 # Only one release at a time on this PC, and only one full run of tests: two at once take longer than one after the other, and fail for want of time.
 # A turn ends with the PowerShell that has it, however that ends. Whoever has it already may take it again.
 $script:turns = @{}
+# Something that takes a while, such as the tests, while this script goes on with what does not need its result. What it says is shown by Complete-Beside.
+function Start-Beside([string]$Name, [string]$Program, [string]$Given) {
+    $out = [IO.Path]::GetTempFileName()
+    $p = Start-Process $Program $Given -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+    [void]$p.Handle # Without it there is no exit code later.
+    @{ name = $Name; run = $p; out = $out }
+}
+# Waits for it. Whatever must not happen before it went well comes after this.
+function Complete-Beside($It, [string]$Otherwise) {
+    $It.run.WaitForExit()
+    Get-Content $It.out, "$($It.out).err" -Encoding utf8 | Where-Object { $_ } | Write-Host
+    $code = $It.run.ExitCode
+    Stop-Beside $It
+    if ($code -ne 0) { throw "$($It.name) failed. $Otherwise" }
+}
+# Also when this script fails or is stopped: what it started does not go on alone.
+function Stop-Beside($It) {
+    if (-not $It) { return }
+    if (-not $It.run.HasExited) { taskkill /pid $It.run.Id /t /f | Out-Null }
+    Remove-Item $It.out, "$($It.out).err" -ErrorAction SilentlyContinue
+}
 function Enter-Turn([string]$Name, [int]$Minutes = 25) {
     $m = [Threading.Mutex]::new($false, "Local\VibeCast.$Name")
     $mine = $false

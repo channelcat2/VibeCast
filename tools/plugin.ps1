@@ -26,10 +26,17 @@ $version = $m.version
 $tag = "v$version"
 
 if (git -C $dir status --porcelain) { throw "$name has changes that are not committed." }
-# Not again when exactly these files passed them already.
-& "$PSScriptRoot\test.ps1" $dir
 dotnet build "$dir\src" -c Release --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw 'The build failed. Nothing was published.' }
+$tests = $null
+try {
+if (Test-Path "$dir\tests") {
+    # They need the same files, so they are built before anything is packed. This does not change what was built above.
+    dotnet build "$dir\tests" -c Release --nologo -v q
+    if ($LASTEXITCODE -ne 0) { throw 'The tests do not build. Nothing was published.' }
+    # The tests run while it is packed. Nothing leaves this PC before they have passed, see below. Not again when exactly these files passed them already.
+    $tests = Start-Beside 'Test' powershell "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\test.ps1`" `"$dir`" -Built"
+}
 $bin = Get-ChildItem "$dir\src\bin\Release" -Directory | Where-Object { Test-Path "$($_.FullName)\$($m.assembly)" } | Sort-Object { (Get-Item "$($_.FullName)\$($m.assembly)").LastWriteTime } | Select-Object -Last 1
 if (-not $bin) { throw "$($m.assembly) was not built." }
 if (-not (Test-Path "$($bin.FullName)\plugin.json")) { throw 'plugin.json is not copied beside the built files.' }
@@ -125,6 +132,10 @@ if ($large) {
 }
 $smallFile = "$dir\build\small.json"
 [IO.File]::WriteAllText($smallFile, $(if ($small) { $small | ConvertTo-Json -Depth 5 } else { 'null' }))
+
+if ($tests) { Complete-Beside $tests 'Nothing was published.' }
+}
+finally { Stop-Beside $tests }
 
 if ($DryRun) {
     # The same list as it will be, but with the files on this PC.
