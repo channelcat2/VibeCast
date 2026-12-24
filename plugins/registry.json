@@ -161,22 +161,26 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.78.1",
+          "version": "1.79.0",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.78.1/retro-1.78.1.zip",
-          "sha256": "1eca176d9ffb5597424a017574dda051d6656c7bf6234e356a486f09c6cfc815",
-          "size": 163769042,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.79.0/retro-1.79.0.zip",
+          "sha256": "a0a9694024de6796e63c15c55296e642cf61f61bd3d5d72115a32e6e653fb417",
+          "size": 163784402,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "The Synthwave room has a solid, lit wall behind the games, and nothing sticks through the shelf any more.",
-            "In every theme the shelf stands farther from the TV."
+            "Neon rain: the sides of the shelves are no longer cut off, neither standing still nor while you move along them. The games now stand in a row of vending machines instead of a turning tower.",
+            "All game room looks: no box, cartridge or disc goes through a side, back or board of its shelf any more.",
+            "All game room looks: solid, lit backs behind the games, so that they are easier to see, and signs that can be read in dark rooms.",
+            "The circuit board, the pixel world and the sea have real walls with shelves instead of games in the air.",
+            "When Windows is short of memory, the game room gives back nearly all of its memory two minutes after you leave it. Leaving it never holds up VibeCast.",
+            "Large libraries: more room on the disk for box pictures, so that they are not fetched again and again."
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.78.1/retro-1.78.1-update.zip",
-            "sha256": "a11b6f9b8d888343478d593be973bc91b33d780dc624563aad61f1a03caba8b6",
-            "size": 19598045,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.79.0/retro-1.79.0-update.zip",
+            "sha256": "f0be5697d0db209668b42f3389b681ffdd33c25fbfbfb5572c6eded501f640fd",
+            "size": 19613405,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -313,6 +317,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.78.1",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.78.1/retro-1.78.1.zip",
+          "sha256": "1eca176d9ffb5597424a017574dda051d6656c7bf6234e356a486f09c6cfc815",
+          "size": 163769042,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "The Synthwave room has a solid, lit wall behind the games, and nothing sticks through the shelf any more.",
+            "In every theme the shelf stands farther from the TV."
+          ]
         },
         {
           "version": "1.78.0",
