@@ -161,21 +161,21 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.87.0",
-          "api": 28,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.87.0/retro-1.87.0.zip",
-          "sha256": "1c4af3727da92957faaac48b27cd451b7a5144421233b78de8478ded6cbbf993",
-          "size": 163804538,
+          "version": "1.88.0",
+          "api": 29,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.88.0/retro-1.88.0.zip",
+          "sha256": "1d209017ee522f07e94a66fdf8a0197f4d6ede35a07710912c5aa40c08dddeea",
+          "size": 163805751,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Manuals for your server load only while nothing else is running"
+            "Other plugins can find and start your games. Needs VibeCast 0.1.224"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.87.0/retro-1.87.0-update.zip",
-            "sha256": "cbd65682798382351e0ae536649ed8f9f9789be3aed59ff2b465c9593f186df1",
-            "size": 19632388,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.88.0/retro-1.88.0-update.zip",
+            "sha256": "aa34c4a35eef5db182790742ecee0a047867132ddff3c298ab0c1797a7cd4d35",
+            "size": 19633601,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -312,6 +312,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.87.0",
+          "api": 28,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.87.0/retro-1.87.0.zip",
+          "sha256": "1c4af3727da92957faaac48b27cd451b7a5144421233b78de8478ded6cbbf993",
+          "size": 163804538,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Manuals for your server load only while nothing else is running"
+          ]
         },
         {
           "version": "1.86.0",
