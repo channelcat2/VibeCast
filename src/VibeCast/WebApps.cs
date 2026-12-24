@@ -1099,11 +1099,12 @@ public sealed class WebHost : Grid
     internal sealed record Film(string App, string? Key, string Title, string? Picture, PlayerNow Player, long Length, bool Ended, bool Fixed);
 
     /// <param name="corner">Where the film may go when it is left, in parts of the window.</param>
+    /// <param name="guest">It is the film of a party with somebody else as the host, who alone goes on to another one.</param>
     /// <summary>The film that is on, or with <paramref name="chosen"/> the one that is highlighted. Null without one.</summary>
-    internal async Task<Film?> FilmNow(bool chosen = false, Rect? corner = null)
+    internal async Task<Film?> FilmNow(bool chosen = false, Rect? corner = null, bool guest = false)
     {
         if (App is not { } app || View is not { } view) return null;
-        return await Ask(view, app, chosen ? "chosen?.()" : $"now?.(false, {Spot(corner)})") is { } film && App == app ? film : null;
+        return await Ask(view, app, chosen ? "chosen?.()" : $"now?.(false, {Spot(corner)}, {(guest ? "true" : "false")})") is { } film && App == app ? film : null;
     }
 
     private static async Task<Film?> Ask(WebView2 view, WebApp app, string what)

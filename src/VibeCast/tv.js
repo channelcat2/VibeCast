@@ -931,8 +931,14 @@ function vibecastScreen(service) {
     }
     return true;
   }
+  // In somebody else's party only the host goes on to another film. VibeCast says so again and again while that is so, and the film's next page
+  // has to know it before it is told.
+  const guestKey = 'vibecast-guest';
+  function beGuest(on) { try { if (on) sessionStorage.setItem(guestKey, Date.now() + 5000); else sessionStorage.removeItem(guestKey); } catch { /* Then it is only not said. */ } }
+  const isGuest = () => { try { return Number(sessionStorage.getItem(guestKey)) > Date.now(); } catch { return false; } };
   /** From a film straight on to another one, such as the next episode. Where the first was started stays the way back. */
   function goTo(v) {
+    if (isGuest()) { say('Only the host can change the episode'); return; }
     const url = new URL(v.url, location.href).href, image = v.wide || v.image;
     send('chosen', { url, title: v.title || '', image, at: 0, seek: true }); // For a party, as in play().
     if (!goOn({ url, image, title: v.title, start: v.start })) location.assign(url);
@@ -1797,8 +1803,9 @@ function vibecastScreen(service) {
       return 'home';
     },
     /** For watching together: the film that is on and where it is, in milliseconds, or null without one. */
-    /** @param inCorner The one in the corner is meant. @param to Where the corner is, or null when the film should not go there. */
-    now(inCorner = false, to) {
+    /** @param inCorner The one in the corner is meant. @param to Where the corner is, or null when the film should not go there. @param guest Somebody else is the host of the party that watches it. */
+    now(inCorner = false, to, guest) {
+      if (guest !== undefined) beGuest(guest);
       if (to !== undefined) { corner = to && { ...to, when: Date.now() }; if (corner && tiny && tiny.is !== 'out') toPlace(); }
       if ((!!tiny && tiny.is !== 'out') !== inCorner) return null;
       const v = service.film();

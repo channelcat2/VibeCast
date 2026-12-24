@@ -891,6 +891,23 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessE
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>In a party only the host goes on. The page that comes next knows it too, and it ends with the party.</summary>
+    [Fact]
+    public async Task AGuestStaysAtTheEpisodeOfTheParty()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/watch/E22", end.Token);
+        await page.Evaluate("window.polls = setInterval(() => __vibecastTv.now(false, null, true), 300), __vibecastTv.now(false, null, true), 0");
+        await NetflixScreenTests.Choose(page, "Next episode");
+        await page.Wait("[...document.querySelectorAll('vibecast-tv, vibecast-watch, vibecast-toast')].some(e => /Only the host/.test(e.shadowRoot?.textContent || e.textContent)) || /Only the host/.test(document.documentElement.outerHTML)");
+        Assert.Equal("\"/watch/E22\"", await page.Evaluate("location.pathname"));
+        Assert.Equal("true", await page.Evaluate("Number(sessionStorage['vibecast-guest']) > Date.now()"));
+        await page.Evaluate("clearInterval(polls), __vibecastTv.now(false, null, false), 0");
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/E23'");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>Closing a film brings the screen back as it was, first on the page of the film and then on the site's first page.</summary>
     [Fact]
     public async Task AFilmShrinksIntoItsCard()
