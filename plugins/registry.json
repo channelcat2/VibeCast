@@ -161,26 +161,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.75.0",
+          "version": "1.76.0",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.75.0/retro-1.75.0.zip",
-          "sha256": "00661fcb5dbe98ad812b9464847bcd3371e65c9b5b896aac1fa23d2ac3e7d775",
-          "size": 163742437,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.76.0/retro-1.76.0.zip",
+          "sha256": "c7efcea2b2e82a3f97acec3e8f034b82ad9c54e2afdb61fb97c4b7375668efc2",
+          "size": 163744899,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "In a party, choosing a game asks whether to play it now or add it to the queue",
-            "Game room: the box is laid down beside the console, opens, and the game comes out of it",
-            "Game room on headphones: sounds come from in front of you and follow what makes them. With a DAC, turn it on in the settings under Spatial audio for headphones",
-            "Gauntlet Legends: no more crackling",
-            "Nintendo 64 games no longer end by themselves after a while",
-            "Boxes in the game room keep their covers when you scroll fast"
+            "In DOS games, the right stick of a controller moves the mouse. The right trigger clicks, and the left trigger right-clicks.",
+            "If a known game uses the triggers itself, the shoulder buttons click instead. Right stick, in the game settings, turns the mouse on or off for a game."
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.75.0/retro-1.75.0-update.zip",
-            "sha256": "5e2fd88369ae472b33cb2e97300abede626b6c8831d299ee53871347c1c90745",
-            "size": 19572246,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.76.0/retro-1.76.0-update.zip",
+            "sha256": "ba184cb3296e9e78e4a78d4779c8184da67732c74dbd06d9507266fb868736f7",
+            "size": 19574708,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -317,6 +313,24 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.75.0",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.75.0/retro-1.75.0.zip",
+          "sha256": "00661fcb5dbe98ad812b9464847bcd3371e65c9b5b896aac1fa23d2ac3e7d775",
+          "size": 163742437,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "In a party, choosing a game asks whether to play it now or add it to the queue",
+            "Game room: the box is laid down beside the console, opens, and the game comes out of it",
+            "Game room on headphones: sounds come from in front of you and follow what makes them. With a DAC, turn it on in the settings under Spatial audio for headphones",
+            "Gauntlet Legends: no more crackling",
+            "Nintendo 64 games no longer end by themselves after a while",
+            "Boxes in the game room keep their covers when you scroll fast"
+          ]
         },
         {
           "version": "1.74.0",
