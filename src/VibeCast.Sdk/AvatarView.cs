@@ -66,7 +66,21 @@ public sealed class AvatarView : Grid
     /// <summary>It holds still as it was drawn last, and costs nothing. One that was never drawn still is once.</summary>
     internal bool Still { get; set { if (field == value) return; field = value; Look(); } }
 
-    private void Look() { if (IsLoaded && IsVisible && !(Still && _shown is not null)) AvatarStudio.Come(this); else AvatarStudio.Leave(this); }
+    // What was seen last of somebody at each size. Pages are built again when something in them changes, and the new view goes on from there instead of from the icon.
+    private static readonly Dictionary<string, WeakReference<WriteableBitmap>> Last = [];
+    private string? _key;
+    private bool _began;
+
+    private void Begin()
+    {
+        if (_began || Whose is null) return;
+        _began = true;
+        _key = $"{Whose} {Clothed} {Colour} {Frame} {Turn} {Width}x{Height}";
+        if (_shown is not null || !Last.TryGetValue(_key, out var last) || !last.TryGetTarget(out var picture)) return;
+        (_image.Source, _image.Opacity, _flat.Visibility) = (picture, 1, Visibility.Collapsed); // Only until its own is drawn, for the other view may still draw into this one.
+    }
+
+    private void Look() { if (IsVisible) Begin(); if (IsLoaded && IsVisible && !(Still && _shown is not null)) AvatarStudio.Come(this); else AvatarStudio.Leave(this); }
 
     /// <summary>How large it is on the screen right now. False when nothing of it is seen.</summary>
     internal bool Measure()
@@ -94,6 +108,7 @@ public sealed class AvatarView : Grid
         if (_image.Margin.Left != -side || _image.Margin.Top != -top) _image.Margin = new(-side, -top, -side, -top);
         if (_shown is null || _shown.PixelWidth != w || _shown.PixelHeight != h) _image.Source = _shown = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null);
         _shown.WritePixels(new Int32Rect(x, y, w, h), from, line, 0, 0);
+        if (_key is not null && around == 0 && (!Last.TryGetValue(_key, out var last) || !last.TryGetTarget(out var known) || known != _shown)) Last[_key] = new(_shown);
         if (_flat.Visibility == Visibility.Visible) { _flat.Visibility = Visibility.Collapsed; Ui.Animate(_image, OpacityProperty, 1, 200); }
         if (Still) AvatarStudio.Leave(this);
     }
