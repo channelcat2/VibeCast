@@ -157,11 +157,12 @@ const vibecastThemeLooks = left => {
   .plate .mark.in { opacity: 1 }
   .plate .called { left: ${left}px; display: flex; align-items: flex-end; font-size: 50px; font-weight: 700; line-height: 1.08; opacity: 0; transition: opacity .3s }
   .plate .called.in { opacity: 1 }
-  .plate .called span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+  .plate .called span { padding-bottom: .16em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
   .plate .facts { left: ${left}px; font-size: 19px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .plate .story { left: ${left}px; font-size: 20px; line-height: 1.42; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
   .away :is(.scenery, .plate) { opacity: 0 }
   .cover :is(.scenery, .plate), .all:not(.themed) .plate { display: none }
+  .themed.cover { background: transparent !important } /* A film can begin under it, on the same page. */
   .same :is(.scenery, .plate, .plate *) { transition: none !important }
   .themed h2 { width: max-content; max-width: 900px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .themed .row.aside .track { pointer-events: none }

@@ -105,6 +105,7 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
     id: v.id, title: v.title, about: [v.game?.name, new Date(v.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })].filter(Boolean).join(' · '), image: v.previewThumbnailURL, length: clock(v.lengthSeconds), ...vibecastProgress(v.self?.viewingHistory?.position, v.lengthSeconds), url: '/videos/' + v.id,
   }), { login });
 
+  const onClip = () => /^\/[^/]+\/clip\//.test(location.pathname);
   const login = () => location.pathname.split('/')[1];
   const words = target => document.querySelector(`[data-a-target="${target}"]`)?.innerText.trim() || '';
   const film = () => [...document.querySelectorAll('.video-player video')].find(v => v.readyState > 0) || null;
@@ -243,7 +244,7 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
     },
     film,
     live: () => !/^\/(videos|[^/]+\/clip)\//.test(location.pathname), // Only past broadcasts and clips can be skipped through.
-    about: () => ({ title: words('stream-title') || document.title, by: [document.querySelector('h1.tw-title')?.innerText || login(), words('stream-game-link'), words('animated-channel-viewers-count') && words('animated-channel-viewers-count') + ' viewers'].filter(Boolean).join(' · ') }),
-    buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ['chat', 'Chat', () => chat(tools)], ['settings', 'Quality', () => quality(tools)], ['about', 'About', () => about(tools)]],
+    about: () => ({ title: words('stream-title') || document.title.replace(/ - Twitch$/, ''), by: [!onClip() && document.querySelector('h1.tw-title')?.innerText || login(), words('stream-game-link'), words('animated-channel-viewers-count') && words('animated-channel-viewers-count') + ' viewers'].filter(Boolean).join(' · ') }),
+    buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ...onClip() ? [] : [['chat', 'Chat', () => chat(tools)]], ['settings', 'Quality', () => quality(tools)], ['about', 'About', () => about(tools)]],
   });
 }
