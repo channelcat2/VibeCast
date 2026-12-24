@@ -18,7 +18,7 @@ Hold the microphone button of your remote and say "give me a christmas vibe" or 
 | Gemini | Not directly. AI Pro and Ultra include monthly credit for a paid key. | From [aistudio.google.com](https://aistudio.google.com). A free key has a small limit and can't search the internet, and Google uses what is sent with it to improve its products. |
 | Grok | Not yet | Paid by use, from [console.x.ai](https://console.x.ai) |
 
-To add a key, copy it on the PC and choose **Paste the key**. It is encrypted for your Windows account.
+To add a key, choose **Get a key**. The page of the service opens on the PC, where you make a key and copy it. VibeCast takes it by itself as soon as it is copied. A key you copied before goes in with **Paste the key**. It is encrypted for your Windows account.
 
 ## Asking
 
