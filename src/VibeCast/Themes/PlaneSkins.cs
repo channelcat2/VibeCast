@@ -50,6 +50,7 @@ internal static partial class PlaneSkins
 
     private static readonly Dictionary<string, Action<Easel>> Tails = new()
     {
+        ["VIV"] = e => Viva(e), ["POE"] = e => Porter(e), ["TSC"] = e => Transat(e), ["CKS"] = e => Kalitta(e), ["ELY"] = e => ElAl(e), ["AUA"] = e => Austrian(e), ["CFG"] = e => Condor(e), ["NAX"] = e => Norwegian(e), ["CCA"] = e => Phoenix(e), ["CES"] = e => Eastern(e), ["CSN"] = e => Southern(e), ["CHH"] = e => Hainan(e),
         ["FFT"] = e => Frontier(e), ["LAN"] = e => Latam(e), ["AVA"] = e => Avianca(e), ["SAS"] = e => Scandinavian(e), ["ICE"] = e => Iceland(e), ["GTI"] = e => Atlas(e), ["CLX"] = e => Cubes(e), ["PAC"] = e => Polar(e), ["ITY"] = e => Italia(e), ["TAP"] = e => Portugal(e),
         ["ASA"] = e => Alaska(e), ["HAL"] = e => Hawaii(e), ["DAL"] = e => Widget(e), ["EDV"] = e => Widget(e), ["AAL"] = e => Flag(e), ["ENY"] = e => Flag(e),
         ["UAL"] = e => United(e), ["SWA"] = e => Southwest(e), ["JBU"] = e => Jetblue(e), ["MXY"] = e => Breeze(e), ["VXP"] = e => Avelo(e), ["NKS"] = e => Spirit(e),

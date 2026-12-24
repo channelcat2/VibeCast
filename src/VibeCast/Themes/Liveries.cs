@@ -81,11 +81,11 @@ internal static class Liveries
         new("ACA,JZA", "AIR CANADA", 0x16181A, Sign.Disc, 0xE0202B, 0xE0202B, 0.19f) { Belly = 0x16181A, Waist = -0.62f, Ink = 0x16181A, Engine = 0x16181A, Big = true, Place = new(0.20f, 0.65f, 0.42f, 4.3f) },
         new("ROU", "rouge", 0xB01027, Sign.Disc, 0xF7F7F7, 0xF7F7F7, 0.19f) { Hull = Hull.Sweep, Ink = 0xB01027, Engine = 0xB01027, Big = true },
         new("WJA", "WESTJET", 0x003C71, Sign.Lines, 0x00A7A0, 0x6FD3CE, 0.15f) { Ink = 0x003C71, Engine = 0xF4F6F8, Tip = 0x00A7A0, Big = true, Place = new(0.60f, 0.74f, 0.40f, 5.2f), Ink2 = 0x00A7A0, Split = 0.59f },
-        new("POE", "porter", 0x13294B, Sign.Ring, 0xF4F6F8, 0xF4F6F8, 0.18f) { Belly = 0x13294B, Waist = -0.60f, Ink = 0x13294B, Engine = 0x13294B, Big = true },
+        new("POE", "porter", 0x13294B, Sign.Ring, 0xF4F6F8, 0xF4F6F8, 0.18f) { Ink = 0x13294B, Engine = 0xF4F6F8, Big = true },
         new("TSC", "air transat", 0x0084C9, Sign.Star, 0xF4F6F8, 0xF4F6F8, 0.42f) { Hull = Hull.Wave, At = -0.52f, Ink = 0x13365E, Engine = 0x0084C9, Big = true },
         new("AMX", "AEROMEXICO", 0x0B2343, Sign.Lines, 0xE1002A, 0xF4F6F8, 0.12f) { Hull = Hull.Sweep, Ink = 0x0B2343, Engine = 0x0B2343, Big = true, Place = new(0.25f, 0.73f, 0.33f, 3.35f) },
         new("VOI", "volaris", 0x2B2B33, Sign.Fields, 0xA3238E, 0x74C045, 8) { Ink = 0x2B2B33, Engine = 0x2B2B33, Tip = 0xA3238E, Big = true },
-        new("VIV", "viva", 0x00853F, Sign.Lines, 0x7AC143, 0xF4F6F8, 0.15f) { Hull = Hull.Sweep, At = -0.35f, Ink = 0x00853F, Engine = 0x00853F, Big = true, Font = "bi" },
+        new("VIV", "viva", 0x00853F, Sign.Lines, 0x7AC143, 0xF4F6F8, 0.15f) { Ink = 0x0FA84A, Engine = 0x0FA84A, Tip = 0x0FA84A, Big = true, Font = "bi" },
 
         // ---- Central and South America ----
         new("CMP", "Copa Airlines", 0x0B3C8C, Sign.Ring, 0xD9B46A, 0xF4F6F8, 0.19f) { Hull = Hull.Edge, Belly = 0xB8C4D2, Waist = -0.35f, Ink = 0x0B3C8C, Engine = 0x0B3C8C },
@@ -108,7 +108,7 @@ internal static class Liveries
         new("DLH,CLH", "Lufthansa", 0x05164D, Sign.Ring, 0xF4F6F8, 0xF4F6F8, 0.21f) { Hull = Hull.Sweep, At = -0.60f, Ink = 0x05164D, Engine = 0xF4F6F8, Place = new(0.30f, 0.67f, 0.44f, 2.8f) },
         new("GEC", "Lufthansa Cargo", 0x05164D, Sign.Ring, 0xF4F6F8, 0xF4F6F8, 0.21f) { Hull = Hull.Sweep, At = -0.60f, Ink = 0x05164D, Engine = 0xF4F6F8, Freight = true },
         new("SWR", "SWISS", 0xE2001A, Sign.Cross) { Ink = 0xE2001A, Engine = 0xF4F6F8, Big = true },
-        new("AUA", "Austrian", 0xD81E05, Sign.Lines, 0xF7F7F7, 0xD81E05, 0.05f) { Hull = Hull.Sweep, At = -0.55f, Ink = 0xD81E05, Engine = 0xD81E05, Belly = 0xBFC6CC, Waist = -0.60f, Big = true },
+        new("AUA", "Austrian", 0xD81E05, Sign.Lines, 0xF7F7F7, 0xD81E05, 0.05f) { Ink = 0xD81E05, Engine = 0xF4F5F6, Belly = 0xBFC6CC, Waist = -0.60f, Big = true },
         new("EWG", "Eurowings", 0x8E1F51, Sign.Stripes, 0x00AFD7, 0xF4F6F8, 2.4f) { Ink = 0x8E1F51, Engine = 0x8E1F51, Big = true },
         new("CFG", "Condor", 0xFFB000, Sign.Bands, 0xF7F7F7, 0xFFB000, 5.5f) { Tail3 = 0xF7F7F7, Hull = Hull.Rings, Ink = 0x22262A, Engine = 0xFFB000, Big = true },
         new("IBE,IBS", "IBERIA", 0xB3152A, Sign.Lines, 0xF6A800, 0xD7192D, 0.10f) { Body = 0xF1F2F3, Hull = Hull.Sweep, At = -0.55f, Ink = 0xB3152A, Engine = 0xF1F2F3, Big = true },
@@ -160,7 +160,7 @@ internal static class Liveries
         new("GIA", "Garuda Indonesia", 0x007F8C, Sign.Stripes, 0x2BB3C0, 0x9BDDE2, 3) { Hull = Hull.Sweep, Ink = 0x0B2C6B, Engine = 0xF7F8F9 },
         new("CAL", "CHINA AIRLINES", 0xB9A3D0, Sign.Disc, 0xD7598F, 0xD7598F, 0.20f) { Hull = Hull.Edge, Tail2 = 0x7A4E9B, Belly = 0xCFD5DD, Waist = -0.35f, Ink = 0x22305F, Engine = 0xF7F8F9 },
         new("EVA", "EVA AIR", 0x00623B, Sign.Ring, 0xF28A1A, 0xF28A1A, 0.20f) { Belly = 0x00623B, Waist = -0.34f, Ink = 0x00623B, Engine = 0x00623B, Big = true, Place = new(1.3f, 0.55f, 0.40f, 3.4f) },
-        new("CCA", "AIR CHINA", 0xF7F8F9, Sign.Feather, 0xD5152E, 0xD5152E) { Hull = Hull.Edge, Tail2 = 0xD5152E, Belly = 0xB8C4D2, Waist = -0.35f, Ink = 0x16181A, Engine = 0xF7F8F9 },
+        new("CCA", "AIR CHINA", 0xF7F8F9, Sign.Feather, 0xD5152E, 0xD5152E) { Hull = Hull.Edge, Tail2 = 0x1B4C9C, Belly = 0xB8C4D2, Waist = -0.35f, Ink = 0x16181A, Engine = 0xF7F8F9 },
         new("CES", "CHINA EASTERN", 0xF7F8F9, Sign.Peak, 0xD5152E, 0x14409A) { Ink = 0x14255B, Engine = 0xF7F8F9 },
         new("CSN", "CHINA SOUTHERN", 0x0074BC, Sign.Disc, 0xE2231A, 0xE2231A, 0.19f) { Hull = Hull.Lines, Tail2 = 0x7FC4EA, Ink = 0x0B2C6B, Engine = 0x0074BC, Tip = 0x0074BC },
         new("CHH", "HAINAN", 0xC8102E, Sign.Feather, 0xFFC72C, 0xFFC72C) { Hull = Hull.Wave, At = -0.40f, Tail2 = 0xFFC72C, Ink = 0xC8102E, Engine = 0xC8102E, Big = true },
@@ -182,7 +182,7 @@ internal static class Liveries
         new("CLX", "cargolux", 0xF7F8F9, Sign.Peak, 0xD5152E, 0x4BA3DB) { Tail2 = 0xD5152E, Ink = 0x3A3F47, Engine = 0xF7F8F9, Big = true, Freight = true },
         new("GTI", "ATLAS AIR", 0x0B2A5B, Sign.Disc, 0xD6A54A, 0xD6A54A, 0.19f) { Ink = 0x0B2A5B, Engine = 0xF7F8F9, Big = true, Freight = true },
         new("PAC", "POLAR AIR CARGO", 0xF7F8F9, Sign.Lines, 0x14409A, 0x14409A, 0.10f) { Ink = 0x12254F, Engine = 0xF7F8F9, Big = true, Freight = true },
-        new("CKS", "Kalitta Air", 0xD5152E, Sign.Lines, 0xF2B632, 0xF4F6F8, 0.14f) { Hull = Hull.Sweep, Ink = 0xD5152E, Engine = 0xF7F8F9, Big = true, Freight = true },
+        new("CKS", "Kalitta Air", 0xD5152E, Sign.Lines, 0xF2B632, 0xF4F6F8, 0.14f) { Ink = 0xD5152E, Engine = 0xF7F8F9, Big = true, Freight = true },
         new("ATN", "AIR TRANSPORT", 0x14409A, Sign.Lines, 0xD5152E, 0xF4F6F8, 0.16f) { Ink = 0x14409A, Engine = 0xF7F8F9, Freight = true },
 
         // ---- Business jets ----
