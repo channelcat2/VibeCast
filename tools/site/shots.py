@@ -1,4 +1,4 @@
-"""Takes the pictures of the site and the README again: shots.py <work folder> [name ...]. Everything runs on Desktop 1, behind the other windows.
+"""Takes the pictures of the site and the README again: shots.py <work folder> [name ...]. Everything runs on Desktop 1, and not while somebody is there.
 
 First, once: art.py <work folder>/media, and Debug builds of src/VibeCast (with -p:Version=<the latest>, which the home page shows) and tools/DemoServer.
 The games need three free test programs in <work folder>/roms: test.sfc, test.nes and test.gba, such as the 240p Test Suite.
@@ -45,7 +45,7 @@ JOBS = {
 
 def app(data, script, more):
     exe = next(root.glob("src/VibeCast/bin/Debug/*/win-x64/VibeCast.exe"))
-    env = os.environ | more | {"VIBECAST_SERVER": f"http://127.0.0.1:{PORT}", "VIBECAST_WINDOW": os.environ.get("SIZE", "1920x1080"), "VIBECAST_DATA": str(data), "VIBECAST_MOTION": "1", "VIBECAST_SCRIPT": script + ";quit"}
+    env = os.environ | more | {"VIBECAST_SERVER": f"http://127.0.0.1:{PORT}", "VIBECAST_WINDOW": os.environ.get("SIZE", "1920x1080"), "VIBECAST_DATA": str(data), "VIBECAST_MOTION": "1", "VIBECAST_DESKTOP": os.environ.get("VIBECAST_DESKTOP", "first"), "VIBECAST_SCRIPT": script + ";quit"}
     subprocess.run([exe], env=env, timeout=110, capture_output=True)
     said = (data / "dev.txt").read_text("utf-8", "replace")
     if "NOT MOVED" in said or "Exception" in said:

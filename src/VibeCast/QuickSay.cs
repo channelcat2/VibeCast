@@ -18,7 +18,7 @@ public sealed class QuickSay
     private const double Inner = 312, Pad = 12, Wide = Inner + 2 * Pad + 4, Cell = Inner / Across, Line = 46, Tail = 14;
     /// <summary>It overshoots a little when it comes, and needs room for that.</summary>
     private const double Room = 14;
-    private const int Across = 4, Down = 3, Page = Across * Down, StayMs = 6000, SentMs = 3000, AfterMs = 250, WriteMs = 60_000, MostLast = 3, MostText = 300;
+    private const int Across = 4, Down = 3, Page = Across * Down, StayMs = 6000, SentMs = 3000, AfterMs = 250, WriteMs = 60_000, MostText = 300;
     private static readonly string[] Watching = ["Love this!", "Wait, what?", "Pause please", "Be right back", "I'm back", "Ready?"], Playing = ["Nice one!", "Oops!", "One sec", "Again?", "Good game", "Ready?"];
 
     private sealed record Spot(Border Ring, string Id, Action Do);
@@ -183,12 +183,12 @@ public sealed class QuickSay
         return spot;
     }
 
-    /// <summary>What the party wrote last, for whoever has missed it.</summary>
+    /// <summary>What the party wrote in the last minutes, for whoever has missed it. Nothing older.</summary>
     internal void Last()
     {
         if (!IsOpen) return;
         _last.Children.Clear();
-        foreach (var m in _together.Recent.TakeLast(MostLast))
+        foreach (var m in _together.Recent)
         {
             var words = Emoji.Words(m.Text, 20, maxWidth: Wide - 40);
             (words.MaxHeight, words.TextTrimming) = (56, TextTrimming.CharacterEllipsis);
