@@ -85,9 +85,26 @@ public sealed class PlaneMesh
             if (from > 0) { var (nt, nb) = (_hull.Top(from), _hull.Bottom(from)); Disc(V(from, (nt + nb) / 2, 0), Vector3.UnitX, (float)((nt - nb) / 2), (float)_hull.Half(from), Stuff.Plain); }
         }
 
+        /// <summary>A body by its measures: rows of how far behind the front edge of the wing, how high, how low and half how wide, as far out as given.</summary>
+        private void Body(string measures, double z, double square, Stuff stuff)
+        {
+            var rows = measures.Split(',').Select(r => r.Split(' ').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray();
+            HullShape.Curve Of(int k) => new([.. rows.Select(r => (r[0] - rows[0][0], r[k]))]);
+            var (up, down, half) = (Of(1), Of(2), Of(3)); var long1 = rows[^1][0] - rows[0][0]; var (n, around) = (Many(44, 12), Many(40, 14));
+            double S(int i) => long1 * (0.5 - 0.5 * Math.Cos(Math.PI * i / (n - 1)));
+            Sheet(n, around + 1, (i, j) =>
+            {
+                var s = S(i); var (sn, cs) = Math.SinCos(j * Math.Tau / around); var (u, d) = (up.At(s), down.At(s));
+                return V(a.WingAt + rows[0][0] + s, (u + d) / 2 + (u - d) / 2 * Math.Sign(cs) * Math.Pow(Math.Abs(cs), 2 / square), z + half.At(s) * Math.Sign(sn) * Math.Pow(Math.Abs(sn), 2 / square));
+            }, (i, j) => (new((float)(S(i) / long1), j / (float)around), 0.9f), stuff, (i, _, p) => new(0, p.Y - (float)(up.At(S(i)) + down.At(S(i))) / 2, p.Z - (float)z), true);
+            // Its front is closed.
+            Disc(V(a.WingAt + rows[0][0] + 0.002, (rows[0][1] + rows[0][2]) / 2, z), Vector3.UnitX, (float)(rows[0][1] - rows[0][2]) / 2, (float)rows[0][3], stuff);
+        }
+
         private void Fairing()
         {
             // Where wing and hull meet, a smooth body below that has the wheels in it.
+            if (a.Belly != "") { Body(a.Belly, 0, 2.6, Stuff.Fairing); return; }
             if (a.WingY > 0.5 || _hull.Whole || a.Nose == NoseShape.Fighter) return;
             var (from, to) = a.Glove >= 0 ? (a.WingAt - a.Glove - a.Root * 0.20, a.WingAt + a.Root * 1.12) : (a.WingAt - a.Root * 0.32, a.WingAt + a.Root * 1.42);
             var (rows, around) = (Many(40, 12), Many(40, 14));
@@ -227,7 +244,7 @@ public sealed class PlaneMesh
                 var v = i < 0 ? -0.12 : i / (double)n; var c = a.FinRoot + (a.FinTip - a.FinRoot) * v;
                 // A root that runs forward along the back.
                 var s = _finFrom + tan * a.FinHigh * v; var run = Math.Pow(Math.Clamp((0.16 - v) / 0.28, 0, 1), 2) * a.FinRoot * (_hull.Whole ? 0.75 : 0.42);
-                if (a.Ridge > 0) { var u = Math.Clamp(1 - Math.Max(v, 0) * a.FinHigh / a.RidgeHigh, 0, 1); run = u < 0.12 ? (a.Ridge + tan * a.RidgeHigh) * u * u / 0.24 : (a.Ridge + tan * a.RidgeHigh) * (u - 0.06); run = Math.Max(0, run - (v < 0 ? 0.3 : 0)); }
+                if (a.Ridge > 0) { var u = Math.Clamp(1 - Math.Max(v, 0) * a.FinHigh / a.RidgeHigh, 0, 1); run = (a.Ridge + tan * a.RidgeHigh) * (a.RidgeBow > 1 ? Math.Pow(u, a.RidgeBow) : u < 0.12 ? u * u / 0.24 : u - 0.06); run = Math.Max(0, run - (v < 0 ? 0.3 : 0)); }
                 if (v > 0.97) { c *= 0.94; s += c * 0.05; }
                 cuts.Add(new(s - run, _finY + a.FinHigh * v, 0, c + run, Math.PI / 2, 0.095 * (a.FinRoot / (c + run)) * (c / a.FinRoot), v));
             }
@@ -247,7 +264,8 @@ public sealed class PlaneMesh
                 }
                 Wing(stab, side, Stuff.Stab, 0);
             }
-            if (up > 0.8) Pod(V(mid - a.StabRoot * 0.30, y0, 0), (float)(a.StabRoot * 1.5), (float)(a.StabRoot * 0.085), (float)(a.StabRoot * 0.075), Stuff.Plain);
+            if (a.Bullet) Pod(V(mid - a.StabRoot * 0.48, y0, 0), (float)(a.StabRoot * 1.95), (float)(a.StabRoot * 0.10), (float)(a.StabRoot * 0.11), Stuff.Plain);
+            else if (up > 0.8 && a.StabAt <= 0) Pod(V(mid - a.StabRoot * 0.30, y0, 0), (float)(a.StabRoot * 1.5), (float)(a.StabRoot * 0.085), (float)(a.StabRoot * 0.075), Stuff.Plain);
         }
 
         // ---- Round things ----
@@ -361,6 +379,15 @@ public sealed class PlaneMesh
                             if (a.Id == "B732") { under = r * 1.05; }
                             Engine(V(front, y - under, side * z), a.EngineWide, a.EngineLong, side, true, V(s, y - c * 0.03, side * z), c);
                         }
+                        else if (a.Nacelle != "")
+                        {
+                            var row = a.Nacelle.Split(',')[0].Split(' ').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); var from = a.WingAt + row[0]; var out1 = side * z;
+                            Body(a.Nacelle, out1, 2.5, Stuff.Nacelle);
+                            // Its mouth is below the propeller, and the pipe on the outer side.
+                            Disc(V(from - 0.012, row[2] + (a.Hub - row[2]) * 0.32, out1), Vector3.UnitX, (float)(a.Hub - row[2]) * 0.22f, (float)row[3] * 0.62f, Stuff.Dark);
+                            Propeller(V(from - 0.10, a.Hub, out1), a.PropWide, a.Blades, row[3] * 0.72);
+                            Rod(V(from + 2.3, a.Hub - 0.12, side * (z + 0.42)), V(from + 2.95, a.Hub - 0.16, side * (z + 0.70)), 0.13f, 0.17f, Stuff.Hot);
+                        }
                         else
                         {
                             // A body that carries the propeller in front and runs out under or over the wing.
@@ -379,7 +406,7 @@ public sealed class PlaneMesh
                     }
             if (a.Power == Power.TailFans)
             {
-                var r = a.EngineWide / 2; var s = a.EngineAhead + a.EngineLong * 0.4; var half = _hull.Half(s); var y = a.High * 0.16;
+                var r = a.EngineWide / 2; var s = a.EngineAhead + a.EngineLong * 0.4; var half = _hull.Half(s); var y = a.EngineY > 0 ? a.EngineY : a.High * 0.16;
                 foreach (var side in new[] { 1, -1 }) Engine(V(a.EngineAhead, y, side * (half + r * 1.22)), a.EngineWide, a.EngineLong, side, true, V(s, y - r * 0.1, side * half * 0.75), 1);
             }
             if (a.Engines == 3)
@@ -615,6 +642,8 @@ public sealed class PlaneMesh
                 var p = panes[i]; var k = p.Around ? Math.PI / 180 : 1;
                 n[16 + i * 2] = F(p.A0 * k, p.Y0, p.A1 * k, p.Y1); n[17 + i * 2] = F(p.A2 * k, p.Y2, p.A3 * k, p.Y3); n[28 + i] = F(p.Around ? 1 : 0);
             }
+            // The longest a name may be: up to the propellers, when those are beside the windows.
+            n[28].Y = (float)(a.Nacelle == "" ? a.Length * 0.47 : Math.Max(2.4, a.WingAt + double.Parse(a.Nacelle.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture) - Math.Abs(a.Doors.FirstOrDefault()) - 1.6));
             return n;
         }
     }
