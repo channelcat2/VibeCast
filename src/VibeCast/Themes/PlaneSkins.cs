@@ -123,24 +123,50 @@ internal static partial class PlaneSkins
     /// <summary>What that one has. It takes a moment, so it is null at first, unless one waits for it.</summary>
     public static Skin? Of(int livery, string? number, bool wait = false)
     {
+        _asked = Environment.TickCount64;
         if (_last is { } l && (l.Livery, l.Number) == (livery, number)) return l;
         if (Interlocked.Exchange(ref _busy, 1) == 1) return null;
         var t = Drawing(() =>
         {
             // Two sets of bytes in turn, as every flight one looks at needs one. The other one may still be on its way to the graphics card.
-            var (tail, words) = Spare[_spare ^= 1];
+            _spares ??= [(new byte[LargeWidth * LargeHeight * 4], new byte[WordsWidth * WordsHeight]), (new byte[LargeWidth * LargeHeight * 4], new byte[WordsWidth * WordsHeight])];
+            var (tail, words) = _spares[_spare ^= 1];
             try { _last = new(livery, number, Has(livery) ? Tail(livery, LargeWidth, LargeHeight, tail) : null, Words(livery, number, WordsWidth, WordsHeight, words)); }
             finally { _busy = 0; }
+            Tidy();
         });
         if (!wait) return null;
         t.Wait();
         return _last;
     }
-    private static readonly (byte[] Tail, byte[] Words)[] Spare = [(new byte[LargeWidth * LargeHeight * 4], new byte[WordsWidth * WordsHeight]), (new byte[LargeWidth * LargeHeight * 4], new byte[WordsWidth * WordsHeight])];
+    private static (byte[] Tail, byte[] Words)[]? _spares;
     private static int _spare;
+    private static long _asked;
+    private static bool _tidies;
+    /// <summary>So long after the last flight one looked at, the room for drawing them goes. Whoever still has a <see cref="Skin"/> keeps its bytes.</summary>
+    private const int Rests = 15_000;
+
+    /// <summary>On the thread that draws them, so it never takes away what is being drawn.</summary>
+    private static async void Tidy()
+    {
+        if (_tidies) return;
+        _tidies = true;
+        var rest = false;
+        while (!rest)
+        {
+            await Task.Delay(Rests).ConfigureAwait(false);
+            await Drawing(() =>
+            {
+                if (Environment.TickCount64 - Volatile.Read(ref _asked) < Rests) return;
+                (_last, _spares, _tidies, rest) = (null, null, false, true);
+                _large?.Clear();
+            }).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>All tails that are drawn here, one after the other.</summary>
     public static byte[][] Small => Smalls.Value;
-    private static readonly Lazy<byte[][]> Smalls = new(() => { byte[][] all = []; Drawing(() => all = Drawn.Select(i => Tail(i, SmallWidth, SmallHeight)).ToArray()).Wait(); return all; });
+    private static readonly Folded Smalls = new(() => { byte[][] all = []; Drawing(() => all = Drawn.Select(i => Tail(i, SmallWidth, SmallHeight)).ToArray()).Wait(); return all; });
 
     public const int GlyphsWidth = 512, GlyphsHeight = 192;
     /// <summary>Letters and digits for the screens of cockpits, from the space on, sixteen in a row.</summary>

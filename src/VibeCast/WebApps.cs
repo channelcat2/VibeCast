@@ -151,6 +151,7 @@ public sealed class WebHost : Grid
         foreach (var id in _views.Keys.ToList()) Remove(id);
         DropSpare();
         _elsewhere.Clear();
+        _at.Clear();
         (_aside, _direct, Away, Shown) = (false, false, false, false);
     }
 
@@ -684,6 +685,7 @@ public sealed class WebHost : Grid
         if (App == app && url is null) { FocusPage(); return; }
         Suspend();
         if (_elsewhere.Remove(app.Id)) url ??= app.Home;
+        _at.Remove(app.Id, out var was);
         _direct = url is not null && url != app.Home;
         App = app;
         _aside = aside;
@@ -730,7 +732,7 @@ public sealed class WebHost : Grid
             if (App != app) { Discard(view); return; } // Left before it started.
             await SetUp(view, app);
             view.CoreWebView2.DOMContentLoaded += (_, _) => { if (_drawn.TryGetValue(app.Id, out var d)) d.TrySetResult(); };
-            view.CoreWebView2.Navigate(url ?? app.Home);
+            view.CoreWebView2.Navigate(url ?? was ?? app.Home);
             _ = Time(view, app, clock, url is null || url == app.Home);
             if (App == app) FocusPage();
             else Suspend(view);
@@ -954,6 +956,39 @@ public sealed class WebHost : Grid
         v.Dispose();
     }
 
+    // ---- Apps nobody has looked at for long ----
+
+    /// <summary>When each was left, and where those were that were closed since. They open there again.</summary>
+    private readonly Dictionary<string, long> _left = [];
+    private readonly Dictionary<string, string> _at = [];
+
+    /// <summary>Closes the pages of apps that were left long ago. Each is some hundred megabytes, also while it sleeps. How long that is depends on the memory of the PC.</summary>
+    public void Tidy() => Close(Lean.Now.Old(Resting().Select(id => (id, TimeSpan.FromMilliseconds(System.Environment.TickCount64 - _left[id])))));
+
+    /// <summary>Closes all but the app that is on the screen or in the corner, and the browser that was started ahead.</summary>
+    public void Rest()
+    {
+        Close([.. Resting()]);
+        DropSpare();
+    }
+
+    private IEnumerable<string> Resting() => _views.Where(v => v.Key != App?.Id && v.Value != _small?.View && v.Value.CoreWebView2 is not null && v.Value.Visibility != Visibility.Visible && _left.ContainsKey(v.Key)).Select(v => v.Key);
+
+    private async void Close(List<string> old)
+    {
+        foreach (var id in old)
+            try
+            {
+                if (_views.GetValueOrDefault(id)?.CoreWebView2 is not { } core) continue;
+                var at = core.Source;
+                await Forget(id);
+                if (App?.Id == id || _views.ContainsKey(id)) continue; // Opened again meanwhile.
+                if (!_elsewhere.Contains(id) && at.StartsWith("https:", StringComparison.Ordinal)) _at[id] = at;
+                WebLog.Say(WebApp.All.First(a => a.Id == id).Name, "closed, because it was not used for a while");
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+    }
+
     private void Zoom(WebView2 view)
     {
         if (view.CoreWebView2 is not null && ActualHeight > 1) view.ZoomFactor = Math.Clamp(ActualHeight / PageHeight, 0.5, 4);
@@ -1081,6 +1116,7 @@ public sealed class WebHost : Grid
     /// <param name="stuck">It answers nothing, so it is closed in any case.</param>
     private async void Retire(WebView2 view, string id, bool stuck = false)
     {
+        _left[id] = System.Environment.TickCount64;
         try
         {
             var since = DateTime.Now;

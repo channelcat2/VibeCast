@@ -365,6 +365,7 @@ public sealed partial class MainWindow : Window, IShell
             }
             Receivers.Start();
             CardMemory.Watch(InputLog.Note);
+            KeepLean();
             Task.Run(ImageLoader.TrimDisk);
         };
         ContentRendered += async (_, _) => // Not before, or the first frames of the movement are lost.

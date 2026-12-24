@@ -115,7 +115,7 @@ internal static class Dev
                         Out(w.Saver.Describe());
                         break;
                     case "resumed": w.Saver.Resumed(arg != "alone"); await Task.Delay(300); break; // As when the PC woke up.
-                    case "memory": Out(Census.Take(arg == "tidy")); break; // What its own memory consists of. memory:tidy cleans up first.
+                    case "memory": if (arg is "rest" or "wake") { if (arg == "rest") Lean.Rest(); else Lean.Wake(); await Task.Delay(5000); } Out(Census.Take(arg == "tidy")); break; // What its own memory consists of. memory:tidy cleans up first.
                     case "state": Out(w.Playback.Describe() + "\n" + w.Preview.Describe()); break;
                     case "playing":
                         // Waits for the film's first picture, for at most 20 seconds.

@@ -36,13 +36,24 @@ internal sealed class PlanePortraits : IDisposable
         _wanted.Add(key);
     }
 
+    /// <summary>After so many milliseconds without anything to draw, it lets go of what it needs for that.</summary>
+    private const int Idle = 12_000;
+
     private void Work()
     {
         ThemePainter? painter = null;
         try
         {
-            foreach (var key in _wanted.GetConsumingEnumerable())
+            while (true)
             {
+                if (!_wanted.TryTake(out var key, painter is null ? Timeout.Infinite : Idle))
+                {
+                    if (_wanted.IsCompleted) break;
+                    // It has all of a device of the graphics card to itself, which is hundreds of megabytes.
+                    painter?.Dispose();
+                    painter = null;
+                    continue;
+                }
                 if (_closed) break;
                 painter ??= new(behind: true);
                 var high = (int)(key.Width / Shape / 8) * 8;
