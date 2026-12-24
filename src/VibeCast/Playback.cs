@@ -86,7 +86,7 @@ public sealed class Playback
         get
         {
             uint w = 0, h = 0;
-            return Player is { } p && p.Size(0, ref w, ref h) && w > 0 && h > 0 ? (double)w / h : 16.0 / 9;
+            return Player is { } p && p.Size(0, ref w, ref h) && w > 0 && h > 0 ? (double)w / h / (_cropped ? _bars.Height : 1) : 16.0 / 9;
         }
     }
     private readonly StackPanel _controls;
@@ -193,6 +193,7 @@ public sealed class Playback
         {
             if (old is not null)
             {
+                await LookEnds();
                 try { (await old).Dispose(); }
                 catch (VLCException) { }
             }
@@ -235,6 +236,7 @@ public sealed class Playback
         Hold(fromStart ? 0 : item.ViewOffset);
         _item = item;
         _choice = null;
+        LeaveBars();
         _subtitles = [];
         ClosePanels();
         _skip.Hide();
@@ -254,10 +256,14 @@ public sealed class Playback
             PlaceTicks();
             ShowBar();
             FindNext(full, run);
+            var bars = FindBars(run); // Meanwhile, because the display may take a moment too.
             await PrepareDisplay(choice);
             if (run != _run) return;
             var engine = await Engine();
             if (run != _run) return;
+            await bars; // First, so that the film starts in the size it keeps.
+            if (run != _run) return;
+            CropBars();
 
             using var media = new Media(engine.Lib, new Uri(server.FileUrl(choice.Part.Key)));
             if (!fromStart && full.ViewOffset > 0)
@@ -287,6 +293,147 @@ public sealed class Playback
         {
             if (run == _run) await Finish(e is VLCException ? "VLC couldn't start." : "Can't reach the server.");
         }
+    }
+
+    // ---- Black bars that are part of the video ----
+
+    private readonly FilmShapes _shapes = new();
+    private FilmPicture _bars;   // What is known of this film. Whole, until something is.
+    private int _rows;           // How many the video has.
+    private bool _barsDone, _cropped;
+    private bool _looked;        // This film was looked at, whatever came of it.
+    private CancellationTokenSource _lookStop = new();
+    private Task _looking = Task.CompletedTask;
+    private const int FirstPlaces = 8, FirstMs = 4500, EveryMs = 45_000, RestMs = 1200;
+
+    private static double ShapeOf(PlexMedia m) => m.AspectRatio > 0.5 ? m.AspectRatio : m.Height > 0 ? (double)m.Width / m.Height : 16.0 / 9;
+
+    /// <summary>The window is wider than 16:9 and than the video, so bars would keep the picture small.</summary>
+    private bool WideWindow => _settings.CropBars && !IsClip && _choice is { Media.Height: > 0 } c && _window.ViewSize is { Height: > 0 } view && BlackBars.Helps(view.Width / view.Height, ShapeOf(c.Media));
+
+    private void LeaveBars()
+    {
+        _filter?.Watch(null);
+        _lookStop.Cancel();
+        (_lookStop, _bars, _barsDone, _looked) = (new(), default, false, false);
+    }
+
+    /// <summary>Looks at a few places of the film at once, unless it is known. Takes a second or two, and not much longer than <see cref="FirstMs"/> with a slow server.</summary>
+    private async Task FindBars(int run)
+    {
+        if (_looked || !WideWindow || _choice is not { } choice) return;
+        _looked = true;
+        if (_shapes.Of(choice.Part.Key) is { } known) { (_bars, _rows, _barsDone) = (known.Picture, known.Height, known.Done); return; }
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(_lookStop.Token);
+        try
+        {
+            var lib = (await Engine()).Lib;
+            if (run != _run) return;
+            var (url, height, length) = (_server.FileUrl(choice.Part.Key), choice.Media.Height, choice.Part.Duration is > 0 and var ms ? ms : _item?.Duration ?? 0);
+            if (length <= 0) return;
+            stop.CancelAfter(FirstMs);
+            var seen = new List<(int, int)>();
+            // The first and last minutes are often dark, and logos and credits have shapes of their own. They are looked at later.
+            var look = Parallel.ForAsync(0, FirstPlaces, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = stop.Token }, async (i, token) =>
+            {
+                if (await FilmShapes.Look(lib, url, height, (long)(length * (0.08 + 0.8 * i / (FirstPlaces - 1))), token) is not { } rows) return;
+                lock (seen)
+                {
+                    seen.Add((rows.Top, rows.Bottom));
+                    _rows = rows.Real;
+                    if (BlackBars.Judge(seen, height, ShapeOf(choice.Media)) is { Whole: true }) stop.Cancel(); // More pictures can't change that.
+                }
+            });
+            _looking = Task.WhenAll(_looking, look);
+            try { await look; }
+            catch (OperationCanceledException) { }
+            if (run != _run) return;
+            lock (seen) _bars = BlackBars.Judge(seen, height, ShapeOf(choice.Media)) ?? default;
+            if (seen.Count > 0 && _bars.Whole) KeepWhole(choice, seen, height);
+        }
+        catch (VLCException) { } // The film itself then says so.
+    }
+
+    /// <summary>A picture without bars settles it. Too few pictures do not, and the next time looks again.</summary>
+    private void KeepWhole(MediaChoice choice, List<(int, int)> seen, int height)
+    {
+        if (BlackBars.Judge(seen, height, ShapeOf(choice.Media)) is null) return;
+        _barsDone = true;
+        _shapes.Keep(choice.Part.Key, default, _rows, true);
+    }
+
+    /// <summary>Has VLC leave the bars out, or show everything. VLC keeps this from film to film.</summary>
+    private void CropBars()
+    {
+        if (Player is not { } p) return;
+        _cropped = !_bars.Whole && WideWindow;
+        var (top, bottom) = ((int)Math.Round(_rows * _bars.Top) & ~1, (int)Math.Round(_rows * _bars.Bottom) & ~1);
+        p.CropGeometry = _cropped ? $"0+{top}+0+{bottom}" : null; // What to leave out at the left, top, right and bottom. VLC 3 miscalculates the other way of saying it, with a size and a place.
+        if (_cropped || _filter is not null) (_filter ??= new(_host.Handle, _window.FilterFailed)).Watch(_cropped ? () => On(ShowWhole) : null);
+    }
+
+    /// <summary>Something of the picture is in the bars after all, such as a scene for IMAX. From now on this film is shown whole, so that its size changes once at most.</summary>
+    private void ShowWhole()
+    {
+        if (!_cropped || _choice is not { } choice) return;
+        _lookStop.Cancel(); // Nothing is left to find out.
+        (_lookStop, _bars, _barsDone) = (new(), default, true);
+        _shapes.Keep(choice.Part.Key, default, _rows, true);
+        CropBars();
+#if DEBUG
+        Dev.Note("shown whole from here on");
+#endif
+    }
+
+    /// <summary>While a film plays without its bars, the rest of it is looked through, one picture at a time, for scenes that are taller.</summary>
+    private void LookOn()
+    {
+        if (!_cropped || _barsDone || _choice is not { } choice || Player is null) return;
+        var (lib, url, stop) = (_engine!.Result.Lib, _server.FileUrl(choice.Part.Key), _lookStop.Token);
+        var (bars, height, from, length) = (_bars, choice.Media.Height, Position, choice.Part.Duration is > 0 and var ms ? ms : _item?.Duration ?? 0);
+        _shapes.Keep(choice.Part.Key, bars, _rows, false);
+        var look = Task.Run(async () =>
+        {
+            foreach (var at in BlackBars.Places(from + EveryMs / 2, length, EveryMs))
+            {
+                do await Task.Delay(RestMs, stop); while (_buffering); // The film comes first.
+                if (await FilmShapes.Look(lib, url, height, at, stop) is not { } rows) continue;
+                if (rows.Top >= height * bars.Top && rows.Bottom >= height * bars.Bottom) continue;
+#if DEBUG
+                Dev.Note($"taller picture at {at / 1000} s: {rows}");
+#endif
+                On(ShowWhole);
+                return;
+            }
+            On(() =>
+            {
+                if (!_cropped || stop.IsCancellationRequested) return;
+                _barsDone = true;
+                _shapes.Keep(choice.Part.Key, bars, _rows, true);
+#if DEBUG
+                Dev.Note("looked through the whole film");
+#endif
+            });
+        }, stop);
+        _looking = Task.WhenAll(_looking, look.ContinueWith(_ => { }, TaskScheduler.Default));
+    }
+
+    /// <summary>The window has another shape. A film that was not looked at yet, because the window was not wide, is looked at now.</summary>
+    private async void FitWindow()
+    {
+        if (!Active || !_pictured || _cropped == (!_bars.Whole && WideWindow) && (_looked || !WideWindow)) return;
+        var run = _run;
+        await FindBars(run);
+        if (run != _run || !Active) return;
+        CropBars();
+        LookOn();
+    }
+
+    private async Task LookEnds()
+    {
+        _lookStop.Cancel();
+        try { await _looking; }
+        catch (OperationCanceledException) { }
     }
 
     private FilmFilter? _filter;
@@ -431,6 +578,7 @@ public sealed class Playback
         foreach (var s in _subtitles.Where(s => s.IsExternal).Skip(Priorities)) // One after the other, so in this order.
             Player?.AddSlave(MediaSlaveType.Subtitle, _server.FileUrl(s.Key!), false);
         BuildButtons(); // VLC knows its tracks now, and how long the film really is.
+        LookOn();
         PlaceTicks();
         var run = _run;
         await Task.Delay(FirstPictureMs);
@@ -562,6 +710,8 @@ public sealed class Playback
         PlaceTicks();
         _tick.Start();
         _host.PointerVisible = false;
+        CropBars(); // Watching the edges ended with the controls.
+        LookOn();
         Report(_paused ? "paused" : "playing");
         if (_paused) ShowBar();
         return true;
@@ -604,6 +754,7 @@ public sealed class Playback
         }
         Active = _started = _pictured = false;
         _run++;
+        _lookStop.Cancel();
         _tick.Stop();
         _seek.Stop();
         HideBar();
@@ -659,6 +810,7 @@ public sealed class Playback
         await Stop();
         EndSmall();
         await _ending;
+        await LookEnds();
         if (_engine is not null)
         {
             try { var e = await _engine; await Task.Run(e.Dispose); }
@@ -1064,6 +1216,7 @@ public sealed class Playback
         if (_about.Open) PlacePanel(_about, 860);
         if (_details.Open) PlacePanel(_details, 640);
         if (_skip.Open) PlaceSkip();
+        FitWindow();
     }
 
     /// <summary>With room for the pictures over the timeline, when there are any.</summary>
@@ -1351,6 +1504,7 @@ public sealed class Playback
         (string, string)[] facts =
         [
             ("Picture", $"{c.Media.Width} \u00d7 {c.Media.Height}, {c.Media.VideoCodec?.ToUpperInvariant()}{(v is { FrameRate: > 0 } ? $", {v.FrameRate:0.###} fps" : "")}"),
+            ("Black bars", _cropped ? $"Cropped to {c.Media.Width} \u00d7 {c.Media.Height * _bars.Height:0}" : ""),
             ("Dynamic range", range),
             ("Sound", sound),
             ("Audio output", FilmSound.Now is null && _settings.Passthrough ? "Sent to receiver (passthrough)" : "Decoded on this PC"),
@@ -1385,7 +1539,7 @@ public sealed class Playback
     {
         using var media = Player?.Media;
         var s = media?.Statistics;
-        return $"state={Player?.State} time={Player?.Time} len={Player?.Length} audio={Player?.AudioTrack} spu={Player?.Spu} "
+        return $"crop={Player?.CropGeometry ?? "none"} done={_barsDone} filter={Filtered} state={Player?.State} time={Player?.Time} len={Player?.Length} audio={Player?.AudioTrack} spu={Player?.Spu} "
             + $"shown={s?.DisplayedPictures} lost={s?.LostPictures} bar={_bar.Open} fill={_fill.ActualWidth:0}/{_track.ActualWidth:0} menu={_menu.Open} about={_about.Open} details={_details.Open} skip={(!_skip.Open ? "no" : _nextCard.IsVisible ? _nextCard.Said : _skipChip.Label)} peek={(_hovering ? $"{_hoverTime.Text} {_hoverName.Text} {(_peek.Source is null ? "no picture" : "picture")}" : "no")} buttons={(_onButtons ? _buttons.Selected?.Name() : "no")} host={_host.IsVisible}";
     }
 

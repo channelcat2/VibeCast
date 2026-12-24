@@ -463,6 +463,8 @@ internal sealed class OptionsPage : Screen
                 + "The whole screen changes to HDR, so menus and ordinary videos can look a little different.", () => s.StreamingHdr, v => s.StreamingHdr = v) with { Of = ["youtube", "netflix"] },
             Switch(picture, MenuIcons.Film, "Match refresh rate", $"Switches the screen to a rate that shows each film frame evenly. It is at {Displays.CurrentHz(display.Device)} Hz now. "
                 + "The screen goes black for a moment when it has to switch. At 120 Hz most films need no switch.", () => s.MatchRefreshRate, v => s.MatchRefreshRate = v) with { Of = [Plex] },
+            Switch(picture, MenuIcons.Screen, "Crop black bars", "On ultrawide screens, widescreen films fill the screen even when the file has black bars above and below the picture. Nothing is cut off the picture. "
+                + "Has no effect on 16:9 screens.", () => s.CropBars, v => s.CropBars = v) with { Of = [Plex] },
             Switch(picture, MenuIcons.Chip, "Hardware decoding", "Uses the graphics card to decode video. Only turn this off if you see picture errors.", () => s.HardwareDecoding, v => s.HardwareDecoding = v),
             Pick(picture, MenuIcons.Screen, "Screen", "Which display VibeCast uses. Takes effect the next time VibeCast starts.",
                 displays.Select(d => (d.Device, $"{d.Name} ({d.Width}×{d.Height})")).ToList(), () => Displays.Choose(s.Display).Device, v => s.Display = v),

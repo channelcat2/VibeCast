@@ -1,13 +1,14 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using VibeCast.Core;
 
 namespace VibeCast;
 
 /// <summary>
 /// Puts a filter on the films that VLC plays. VLC 3 has no way to add one, so this steps in where VLC hands each finished picture
 /// to Windows (IDXGISwapChain.Present), copies it, and lets the filter draw it anew in its place, on the graphics card and without a delay.
-/// Until somebody chooses a filter for the first time nothing of this is in place, and without one every picture passes untouched.
+/// Until somebody chooses a filter or a film is shown without its black bars nothing of this is in place, and without one every picture passes untouched.
 /// Other windows, the small previews and copy-protected apps never come through here.
 /// </summary>
 internal sealed unsafe class FilmFilter
@@ -44,7 +45,105 @@ internal sealed unsafe class FilmFilter
     /// <summary>The film is over. What was made for its device goes.</summary>
     public void Rest()
     {
-        lock (_lock) Drop();
+        lock (_lock) { Drop(); DropRows(); }
+    }
+
+    // ---- Watching the edges of a film that is shown without its black bars ----
+
+    private const int EveryMs = 200, Often = 3;
+    private volatile Action? _reached;
+    private nint _rows;          // The first and the last row of a picture, on their way to the processor.
+    private nint _rowsDevice;
+    private uint _rowsWidth, _rowsFormat;
+    private bool _rowsFull;
+    private long _nextRows;
+    private int _times;
+    private byte[] _light = [];
+
+    /// <summary>
+    /// Tells when the film's picture reaches into the bars that were left out. A few of their rows are still on the screen, at its upper and lower edge,
+    /// and those are black for as long as the picture ends before them.
+    /// </summary>
+    /// <param name="reached">Called once, on VLC's thread. Null to stop watching.</param>
+    public void Watch(Action? reached)
+    {
+        if (reached is not null && s_present is null) Install();
+        _times = 0;
+        _reached = reached;
+    }
+
+    private void LookAtEdges(nint chain, SwapChainDesc d)
+    {
+        var now = _clock.ElapsedMilliseconds;
+        if (now < _nextRows || d.Format is not (24 or 28 or 87) || d.Samples > 1 || d.Height < 2) return;
+        nint device = 0, context = 0, buffer = 0;
+        Guid device1 = Device1, texture2D = Texture2D;
+        Check(((delegate* unmanaged[Stdcall]<nint, Guid*, nint*, int>)(*(nint**)chain)[7])(chain, &device1, &device));
+        try
+        {
+            ((delegate* unmanaged[Stdcall]<nint, nint*, void>)(*(nint**)device)[40])(device, &context);
+            if (_rows == 0 || device != _rowsDevice || d.Width != _rowsWidth || d.Format != _rowsFormat)
+            {
+                DropRows();
+                var t = new TextureDesc { Width = d.Width, Height = 2, Mips = 1, Layers = 1, Format = d.Format, Samples = 1, Usage = 3, Cpu = 0x20000 };
+                nint rows = 0;
+                Check(((delegate* unmanaged[Stdcall]<nint, TextureDesc*, nint, nint*, int>)(*(nint**)device)[5])(device, &t, 0, &rows));
+                Marshal.AddRef(device);
+                (_rows, _rowsDevice, _rowsWidth, _rowsFormat, _rowsFull) = (rows, device, d.Width, d.Format, false);
+            }
+            if (_rowsFull)
+            {
+                Mapped m;
+                var got = ((delegate* unmanaged[Stdcall]<nint, nint, uint, uint, uint, Mapped*, int>)(*(nint**)context)[14])(context, _rows, 0, 1, 0x100000, &m); // Never waits for the graphics card.
+                if (got < 0) return;
+                var reaches = Reaches((uint*)m.Data) || Reaches((uint*)(m.Data + (nint)m.RowPitch));
+                ((delegate* unmanaged[Stdcall]<nint, nint, uint, void>)(*(nint**)context)[15])(context, _rows, 0);
+#if DEBUG
+                if (reaches) Dev.Note($"in the bars: {d.Width}x{d.Height}, light {_light.Min()} to {_light.Max()}, {_light.Average(b => (double)b):0.0}");
+#endif
+                _rowsFull = false;
+                _nextRows = now + EveryMs;
+                _times = reaches ? _times + 1 : 0;
+                if (_times < Often) return;
+                var tell = _reached;
+                _reached = null;
+                tell?.Invoke();
+                return;
+            }
+            Check(((delegate* unmanaged[Stdcall]<nint, uint, Guid*, nint*, int>)(*(nint**)chain)[9])(chain, 0, &texture2D, &buffer));
+            for (uint i = 0; i < 2; i++)
+            {
+                var y = i * (d.Height - 1);
+                var box = new Box { Right = d.Width, Top = y, Bottom = y + 1, Back = 1 };
+                ((delegate* unmanaged[Stdcall]<nint, nint, uint, uint, uint, uint, nint, uint, Box*, void>)(*(nint**)context)[46])(context, _rows, 0, 0, i, 0, buffer, 0, &box);
+            }
+            _rowsFull = true;
+        }
+        finally
+        {
+            Release(buffer);
+            Release(context);
+            Release(device);
+        }
+
+        bool Reaches(uint* row)
+        {
+            var n = (int)d.Width / 4; // Every fourth pixel is plenty.
+            if (_light.Length != n) _light = new byte[n];
+            for (var x = 0; x < n; x++)
+            {
+                var p = row[x * 4];
+                _light[x] = d.Format == 24 ? (byte)(Math.Max(p & 1023, Math.Max(p >> 10 & 1023, p >> 20 & 1023)) >> 2)
+                    : (byte)Math.Max(p & 255, Math.Max(p >> 8 & 255, p >> 16 & 255));
+            }
+            return BlackBars.Reaches(_light);
+        }
+    }
+
+    private void DropRows()
+    {
+        Release(ref _rows);
+        Release(ref _rowsDevice);
     }
 
     // ---- Stepping in ----
@@ -105,11 +204,23 @@ internal sealed unsafe class FilmFilter
 
     private void Picture(nint chain)
     {
-        if (_wanted is not { } wanted) return;
+        var wanted = _wanted;
+        if (wanted is null && _reached is null) return;
         SwapChainDesc d;
         if (((delegate* unmanaged[Stdcall]<nint, SwapChainDesc*, int>)(*(nint**)chain)[12])(chain, &d) < 0 || !IsChild(_window, d.Window)) return;
         lock (_lock)
         {
+            if (_reached is not null)
+            {
+                try { LookAtEdges(chain, d); } // Before a filter draws, which may light up the edges.
+                catch (Exception e)
+                {
+                    _reached = null;
+                    DropRows();
+                    VlcEngine.Log($"the edges of the film can't be watched: {e.Message}");
+                }
+            }
+            if (wanted is null) return;
             try { Draw(chain, d, wanted); }
             catch (Exception e)
             {
@@ -255,6 +366,11 @@ internal sealed unsafe class FilmFilter
 
     [StructLayout(LayoutKind.Sequential)]
     private struct TextureDesc { public uint Width, Height, Mips, Layers, Format, Samples, Quality, Usage, Bind, Cpu, Misc; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Mapped { public nint Data; public uint RowPitch, DepthPitch; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Box { public uint Left, Top, Front, Right, Bottom, Back; }
 
     [DllImport("d3d11")] private static extern int D3D11CreateDeviceAndSwapChain(nint adapter, int driver, nint software, uint flags, uint* levels, uint count, uint sdk, SwapChainDesc* desc, nint* chain, nint* device, uint* level, nint* context);
     [DllImport("kernel32", SetLastError = true)] private static extern bool VirtualProtect(void* at, nuint size, uint protect, out uint was);

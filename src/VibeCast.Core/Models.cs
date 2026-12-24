@@ -238,6 +238,8 @@ public sealed class PlexMedia
     public string? VideoResolution { get; set; }
     public int Height { get; set; }
     public int Width { get; set; }
+    /// <summary>Width over height as it is meant to be seen, which for DVDs is not that of the pixels.</summary>
+    public double AspectRatio { get; set; }
     public int Bitrate { get; set; }
     public string? VideoCodec { get; set; }
     public string? AudioCodec { get; set; }
