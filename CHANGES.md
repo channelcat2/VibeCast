@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.174
 - Parties: the arm and the toy gun point where the shot goes, and follow your crosshair for everyone in the party
 - Parties: your character stays on the screen while you aim
 
