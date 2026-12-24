@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Crunchyroll: the player controls show as soon as you open an episode. Skip, pause, change the language or go back while it loads
 
 ## 0.1.158
 - Ultrawide screens: widescreen Plex films now fill the screen, even when the file has black bars above and below the picture

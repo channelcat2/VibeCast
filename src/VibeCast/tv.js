@@ -5,11 +5,23 @@ function vibecastScreen(service) {
   const send = (vibecast, more) => window.chrome?.webview?.postMessage({ vibecast, ...more });
   // How to move through a film. Most sites' players follow their video when its time is set, so that is the way unless a service
   // brings its own (Netflix stops with an error otherwise), or says seek: false. Live streams have no length, so their own keys stay.
-  const seeker = service.seek === false ? null : service.seek || (service.film && {
+  const player = service.seek === false ? null : service.seek || (service.film && {
     at: () => service.film()?.currentTime,
     length: () => { const v = service.film(); return v && !service.live?.() && Number.isFinite(v.duration) ? v.duration : NaN; },
     to: s => { const v = service.film(); if (v) v.currentTime = s; },
   }) || null;
+  // For services with begins(): what is known of a film before it plays, and what was pressed by then. { title, by, length, at, moved, paused, press, hidden, unasked, given }
+  // "at" is where it will start, not known at first. It counts instead of the player until the film moves, which then gets what is wanted.
+  let load = null;
+  /** A film was opened and its player is not there yet, but the bar over it already is. From the first press on, before its page is even asked for. */
+  function starting() { return !!load && busy && !returning && !leaving && !failed; }
+  const ahead = () => starting() && !load.given ? load : null;
+  const seeker = player && {
+    ...player,
+    at: () => { const l = ahead(); return l ? l.at : player.at(); },
+    length: () => { const l = ahead(); return !l ? player.length() : l.at === undefined ? NaN : l.length || NaN; },
+    to: s => { const l = ahead(); if (l) { l.at = s; l.moved = true; } else player.to(s); },
+  };
   const canSeek = () => !!seeker && seeker.length() > 0;
 
   // Sizes in page pixels. The app scales every page to 900 high.
@@ -773,7 +785,7 @@ function vibecastScreen(service) {
    * @param back Where to begin: the "key" of a row, and in "places" the card of each row.
    */
   function leaveTo(name, what, back) {
-    if (isOver()) return;
+    if (isOver() && !starting()) return;
     leaveFilm();
     back = { ...back, arrived: true };
     const same = p => p?.screen === name && String(p.arg?.id) === String(what.id);
@@ -819,6 +831,7 @@ function vibecastScreen(service) {
     opened = v;
     goal = { url: v.url, image: v.wide || v.image, tries: 0 };
     keep({ opening: { url: v.url, image: v.wide || v.image, when: Date.now() }, kept: service.closes && contents() });
+    const trip = load = service.begins ? { ...v.start } : null; // Another one, or none, once this was given up.
     const from = leaving ? location.pathname : null;
     leaving = false;
     send('chosen', { url: new URL(v.url, location.href).href, title: v.title || '', image: v.wide || v.image, at: 0, seek: true }); // For a party, so that the others can open it at the same time.
@@ -831,9 +844,49 @@ function vibecastScreen(service) {
     setTimeout(() => { if (busy) stageAt(true); }, 280); // In one step, just before its edges reach those of the screen.
     service.banner?.film()?.pause();
     // Building the next page keeps the browser busy for a moment, so let the zoom get going first.
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => service.go(v.url), service.sameDocument ? 0 : service.leadIn ?? 420)));
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { if (load === trip) service.go(v.url); }, service.sameDocument ? 0 : service.leadIn ?? 420)));
     untilItPlays(service.sameDocument ? 560 : 1e9, from);
+    if (trip) setTimeout(() => { if (load === trip && starting() && !mode && !load.hidden) { showWatch('line'); load.unasked = true; } }, 280); // As the picture has nearly arrived.
   }
+  /** Back while the film is only on its way: the picture returns to its card, and nothing is opened. */
+  function giveUp() {
+    const v = opened;
+    clearInterval(waiting);
+    leaveFilm();
+    service.gaveUp?.();
+    busy = false;
+    load = opened = goal = null;
+    sayLate();
+    keep();
+    last = v;
+    all.classList.remove('away');
+    stageAt(false);
+    timer = setTimeout(() => { if (last === v && !busy && !leaving) { last = undefined; focused(); } }, 600);
+  }
+  /** What was pressed so far goes along to the page of the film. */
+  function carry() {
+    if (target !== null && ahead()) load.at = target;
+    saved.opening = { ...saved.opening, load, mode, pick };
+    try { sessionStorage.setItem(store, JSON.stringify(saved)); } catch { /* It starts as usual. */ }
+  }
+  addEventListener('pagehide', () => { if (saved.opening && starting()) carry(); });
+  /** Another version of the film takes the place of one that does not play yet, with everything as it is. False once it plays. */
+  function swap(url) {
+    const l = ahead();
+    if (!l || service.isHome(location.pathname)) return false;
+    l.moved = l.at !== undefined; // It has a place of its own in the account.
+    saved.opening = { url, image: goal.image, when: Date.now(), direct: !!window.__vibecastDirect };
+    carry();
+    location.replace(url);
+    return true;
+  }
+  /** The film moves: it goes where it is wanted, or stops. Everything pressed from here on is for the player. */
+  addEventListener('playing', e => {
+    if (!load || load.given || service.isHome(location.pathname) || e.target !== service.film()) return;
+    const { at, moved, paused } = load;
+    load.given = true;
+    if (moved || paused) service.begins({ at, paused: !!paused });
+  }, true);
   /**
    * The party goes on to another film: its picture comes at once, and the service opens it as from its own rows. One that is still on its way is given up.
    * False when that is not possible now, and the film has to be opened with a page of its own.
@@ -845,6 +898,7 @@ function vibecastScreen(service) {
     clearInterval(waiting);
     clearTimeout(timer);
     leaveFilm();
+    load = null;
     sayLate();
     stopPreview();
     service.film()?.pause();
@@ -875,14 +929,15 @@ function vibecastScreen(service) {
     clearInterval(waiting);
     waiting = setInterval(() => {
       const there = !service.isHome(location.pathname) && location.pathname !== before, film = there && service.film(), past = performance.now() - began;
-      if (film?.paused && film.readyState > 2 && past > 1500) film.play().catch(() => {});
-      const runs = film && !film.paused && film.readyState > 2 && was !== undefined && film.currentTime > was;
+      const rests = !!load?.given && !!film?.paused && !!isPaused(); // It was paused before it played.
+      if (film?.paused && !rests && film.readyState > 2 && past > 1500) film.play().catch(() => {});
+      const runs = film && film.readyState > 2 && !(load && service.holding?.()) && (rests ? !film.seeking : !film.paused && was !== undefined && film.currentTime > was);
       was = film ? film.currentTime : undefined;
       if (!busy || (runs && past > least)) hide(busy);
       else if (there && past > 1200 && service.blocked?.()) { hide(); if (service.stays) window.__vibecast?.lay(); }
       else if (!service.stays) { if (past > 12000) { if (there) hide(); else settle(); } }
       else if (past > 12000 || (!there && past > 4000)) { if (goal.tries) fail('Couldn\'t start playback'); else again(); }
-      else if (past > 3000) sayLate('Loading…');
+      else if (past > 3000) sayLate(mode ? '' : 'Loading…'); // The bar says so itself.
     }, 50);
   }
 
@@ -892,7 +947,9 @@ function vibecastScreen(service) {
     rising?.();
     const up = parts === true && host.matches(':popover-open') && !stage.classList.contains('film') && poster.naturalWidth > 0;
     clearInterval(waiting);
+    if (starting() && mode) until = Math.max(until, performance.now() + 2500); // The bar stays for a moment, over the film.
     open = busy = covering = failed = returning = leaving = false;
+    pressed();
     sayLate();
     last = undefined;
     if (!up && host.matches(':popover-open')) host.hidePopover();
@@ -904,7 +961,7 @@ function vibecastScreen(service) {
     if (up) rising = vibecastPart(host, all, stage, () => { rising = null; if (host.matches(':popover-open')) host.hidePopover(); });
   }
   // Full screen puts the player over everything. While its film starts this screen stays above it, and also while its picture dissolves.
-  const above = () => { if ((leaving || busy && !returning && !service.isHome(location.pathname) && service.film() || rising) && host.matches(':popover-open')) { host.hidePopover(); host.showPopover(); } };
+  const above = () => { if ((leaving || busy && !returning && !service.isHome(location.pathname) && service.film() || rising) && host.matches(':popover-open')) { host.hidePopover(); host.showPopover(); if (glass.matches(':popover-open')) { glass.hidePopover(); glass.showPopover(); } } };
   for (const what of ['fullscreenchange', 'resize']) addEventListener(what, above);
   function raise() {
     rising?.();
@@ -935,6 +992,7 @@ function vibecastScreen(service) {
     if (!r?.items?.length) return false;
     clearInterval(waiting);
     leaveFilm();
+    load = null;
     raise();
     leaving = open = busy = covering = true;
     all.classList.add('still', 'same');
@@ -981,7 +1039,23 @@ function vibecastScreen(service) {
     poster.src = o?.image || '';
     stage.classList.add('on');
     stageAt(true);
+    load = service.begins ? { ...o?.load } : null;
     untilItPlays(0);
+    if (!load) return;
+    if (load.hidden) return; // It was put away on the way here.
+    if (o?.mode) bar.style.transition = 'none'; // It was there already, on the page before.
+    const unasked = !o?.mode || load.unasked;
+    showWatch(o?.mode === 'bar' ? 'bar' : 'line');
+    load.unasked = unasked;
+    if (mode === 'bar') { pick = clamp(o.pick, -1, buttons.length - 1); paintWatch(); }
+    requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = ''; }));
+  }
+  /** What the page of the film has found out about it. What somebody has chosen meanwhile stays. */
+  function learned({ at, ...facts }) {
+    if (!load) return;
+    Object.assign(load, facts);
+    if (!load.moved && !load.given && at !== undefined) load.at = at;
+    if (mode) tell();
   }
 
   function appear() {
@@ -1158,6 +1232,12 @@ function vibecastScreen(service) {
   const isOver = () => open || covering || !!tiny;
   // This script is added before the one for other pages, so it sees each button first.
   addEventListener('keydown', e => {
+    if (starting()) {
+      if (goBack.test(e.key)) return; // It comes back as what the app asks, below.
+      if (watchKey(e)) e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     if (!isOver()) { if (watchKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
     e.stopImmediatePropagation();
     const typing = root.activeElement === input;
@@ -1228,6 +1308,10 @@ function vibecastScreen(service) {
     .under { display: flex; align-items: center; gap: 18px; height: 76px; margin-top: 8px }
     .time { margin-left: auto; font-size: 21px; font-variant-numeric: tabular-nums; white-space: nowrap }
     .time small { margin-right: 16px; font-size: 20px; color: #c3c8d0 }
+    .time.waits::before { content: ""; display: inline-block; width: 18px; height: 18px; margin: 0 14px -2px 0; box-sizing: border-box; border: 3px solid #ffffff40; border-top-color: #fff; border-radius: 50%; animation: turn .9s linear infinite }
+    @keyframes turn { to { transform: rotate(360deg) } }
+    .button.waits:not(.on) { opacity: .4 }
+    .button.waits.on { background: #aab1bc }
     .time.live::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 10px; background: #f03 }
     /* Round icon buttons. The chosen one grows, turns white and says its name beneath it. */
     .button { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: 50%; background: #ffffff1f; cursor: pointer;
@@ -1295,8 +1379,11 @@ function vibecastScreen(service) {
     at: () => service.film()?.currentTime,
     length: () => { const v = service.film(); return v && !service.live?.() && Number.isFinite(v.duration) ? v.duration : NaN; },
   });
-  const isPaused = () => service.paused?.() ?? !!service.film()?.paused;
+  const isPaused = () => ahead() ? !!load.paused : service.paused?.() ?? !!service.film()?.paused;
+  /** The page asks for something else first, instead of playing. On this screen's own page there is nothing of that yet. */
+  const barred = () => !(starting() && open) && !!service.blocked?.();
   const filmOn = () => {
+    if (starting()) return true;
     const v = !isOver() && !service.isHome(location.pathname) && service.film();
     if (!isOver() && service.holding?.()) return v || true; // Another version of the film takes its place, and the bar stays meanwhile.
     if (!v) return null;
@@ -1321,20 +1408,38 @@ function vibecastScreen(service) {
     toastTimer = setTimeout(() => { toast.classList.remove('in'); lower(); }, 2200);
   }
   function togglePlay() {
+    const l = ahead();
+    if (l) { l.paused = !l.paused; if (mode) tell(); return; }
     if (service.toggle) service.toggle(); else window.__vibecast?.toggle();
     setTimeout(() => { if (mode) tell(); }, 150);
+  }
+
+  /** A button that can't do anything before the film is there. It looks so, and one that is pressed does its work as soon as it can. */
+  const waits = id => starting() && (id === 'quality' || (id === 'restart' && !canSeek()) || !!service.waits?.(id));
+  function press(b) {
+    if (!b) return;
+    if (!waits(b.id)) { b.run(); return; }
+    load.press = b.id;
+    say('Loading…');
+  }
+  function pressed() {
+    if (!load?.press || waits(load.press)) return;
+    if (!buttons.length) build();
+    const b = buttons.find(b => b.id === load.press);
+    load.press = null;
+    b?.run();
   }
 
   /** The buttons, most used first and in the same order for every service: play, the service's own, start over, its page, description, details. */
   function build() {
     const own = service.buttons(tools), late = b => b[0] === 'page' || b[0] === 'about', about = own.filter(late);
     const all = [['resume', () => isPaused() ? 'Play' : 'Pause', togglePlay, 'main solid'], ...own.filter(b => !late(b))];
-    if (canSeek() || service.restart) all.push(['restart', 'Start over', startOver]);
+    if (canSeek() || service.restart || starting()) all.push(['restart', 'Start over', startOver]);
     all.push(...about, ['quality', 'Details', () => details()]);
     buttons = all.map(([id, label, run, cls = '']) => {
       // A label can be a function, for a button that says what is on now, such as the language.
       const tip = el('div', 'tip', typeof label === 'function' ? label() : label), b = { id, label, run, tip, e: el('div', 'button ' + cls, icon(icons[id]), tip) };
-      b.e.onclick = () => { pick = buttons.indexOf(b); showWatch('bar'); run(); };
+      b.e.onclick = () => { pick = buttons.indexOf(b); showWatch('bar'); press(b); };
       b.e.onpointermove = m => { if (ours && (m.movementX || m.movementY)) { pick = buttons.indexOf(b); showWatch('bar', 4000); } };
       return b;
     });
@@ -1342,10 +1447,11 @@ function vibecastScreen(service) {
   }
   /** What is on now: the title, the labels that change, and the place in the film. */
   function tell() {
-    const a = service.about();
+    const a = starting() && load.title ? load : service.about();
     if (name.textContent !== (a.title || '')) name.textContent = a.title || ''; // Some of it arrives later.
     if (by.textContent !== (a.by || '')) by.textContent = a.by || '';
     for (const b of buttons) if (typeof b.label === 'function') { const w = b.label(); if (b.tip.textContent !== w) b.tip.textContent = w; }
+    for (const b of buttons) b.e.classList.toggle('waits', waits(b.id));
     const p = buttons.find(b => b.id === 'resume')?.e.firstChild.firstChild, d = icons[isPaused() ? 'resume' : 'pause'];
     if (p && p.getAttribute('d') !== d) p.setAttribute('d', d);
     paintTime();
@@ -1354,12 +1460,14 @@ function vibecastScreen(service) {
     if (what !== 'panel' && mode === 'panel') { leavePanel?.(); leavePanel = null; entries = []; }
     if (!mode) { build(); pick = clamp(pick, -1, buttons.length - 1); lift(); }
     until = performance.now() + ms;
+    if (starting()) load.hidden = false;
     mode = what;
     ticker ||= setInterval(tick, 250);
     paintWatch();
   }
   function tick() {
-    if (!filmOn() || service.blocked?.()) { leaveFilm(); return; }
+    if (!filmOn() || barred()) { leaveFilm(); return; }
+    if (starting()) { until = Math.max(until, performance.now() + 2500); pressed(); }
     if (mode !== 'panel' && target === null && !dragging && performance.now() > until && !isPaused()) { leaveFilm(); return; }
     if (mode === 'line' || mode === 'bar') tell();
   }
@@ -1368,6 +1476,8 @@ function vibecastScreen(service) {
     leavePanel = null;
     entries = [];
     if (!mode) return;
+    if (load) load.unasked = false;
+    if (starting()) load.hidden = true;
     mode = '';
     lineFrom = -1;
     if (dragging) target = null;
@@ -1422,7 +1532,7 @@ function vibecastScreen(service) {
     scroll = clamp(scroll, 0, Math.max(0, list.offsetHeight - high));
     set(list, 'transform', `translateY(${-Math.round(scroll)}px)`);
   }
-  const tools = { el, say, openPanel, leaveTo, close: leaveFilm };
+  const tools = { el, say, openPanel, leaveTo, swap, close: leaveFilm };
 
   // ---- Details: what is really playing, for every service ----
 
@@ -1481,7 +1591,7 @@ function vibecastScreen(service) {
   function seekTo(to) {
     const long = seeker.length(), first = target === null;
     target = clamp(to, 0, Math.max(0, long - 3));
-    if (first) seeker.to(sentTo = target);
+    if (first || ahead()) seeker.to(sentTo = target);
     clearTimeout(seekSettle);
     seekSettle = setTimeout(() => {
       if (target !== sentTo) seeker.to(sentTo = target);
@@ -1500,9 +1610,10 @@ function vibecastScreen(service) {
       snap = false;
       if (jump) lineGlide.put(share); else if (target === null) lineGlide.go(share, 250); else lineGlide.go(share);
     }
-    const ahead = target !== null ? Math.round(target - now) : 0, words = live ? 'Live' : long > 0 ? `${clock(at)} / ${clock(long)}` : '';
+    const ahead = target !== null ? Math.round(target - now) : 0, words = live ? 'Live' : long > 0 ? `${clock(at)} / ${clock(long)}` : starting() ? 'Loading…' : '';
     const jump = Math.abs(ahead) >= 5 ? `${ahead > 0 ? '+' : '−'}${clock(Math.abs(ahead))}` : '';
     time.classList.toggle('live', live);
+    time.classList.toggle('waits', starting());
     if (time.dataset.words !== words + jump) { time.dataset.words = words + jump; time.replaceChildren(...(jump ? [el('small', '', jump)] : []), words); }
   }
   /** The place and the film's own small picture of it, above the line. */
@@ -1546,7 +1657,8 @@ function vibecastScreen(service) {
     // The player's own controls never show, so a mouse, a click on the film and the media buttons all bring this bar instead.
     const placeOf = e => { const r = line.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * seeker.length(); };
     addEventListener('pointermove', e => {
-      if (!ours || !e.isTrusted || (!e.movementX && !e.movementY) || mode === 'panel' || !filmOn() || service.blocked?.() || (!mode && service.offers?.())) return;
+      if (!ours || !e.isTrusted || (!e.movementX && !e.movementY) || mode === 'panel' || !filmOn() || barred() || (!mode && service.offers?.())) return;
+      if (load) load.unasked = false;
       const path = e.composedPath();
       if (mode !== 'bar' || !path.some(p => p.classList?.contains('button'))) pick = -1; // It shows the buttons without choosing one.
       pointed = dragging || (path.includes(line) && canSeek());
@@ -1577,6 +1689,7 @@ function vibecastScreen(service) {
   /** True when the key was for the bar or the panel. Everything else stays with the player. */
   function watchKey(e) {
     if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey || !(arrows.test(e.key) || (ours && e.key === ' ')) || (service.ownBar && !ours)) return false;
+    if (load) load.unasked = false;
     const along = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0, across = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
     if (mode === 'panel') {
       if (e.key === 'Enter') { if (!e.repeat) { const c = entries[chosen]; if (c) c.run?.(); else togglePlay(); } }
@@ -1585,13 +1698,13 @@ function vibecastScreen(service) {
       else if (along) { scroll += along * 260; markEntry(); }
       return true;
     }
-    if (!filmOn() || service.blocked?.()) { leaveFilm(); return false; }
+    if (!filmOn() || barred()) { leaveFilm(); return false; }
     if (ours && (e.key === ' ' || (e.key === 'Enter' && !(mode === 'bar' && pick >= 0)))) { // OK is for a skip button that is offered, unless one of the bar's own is chosen.
-      if (!e.repeat && !(e.key === 'Enter' && window.__vibecast?.skip())) togglePlay();
+      if (!e.repeat && !(e.key === 'Enter' && !starting() && window.__vibecast?.skip())) togglePlay();
       return true;
     }
     if (mode === 'bar') {
-      if (e.key === 'Enter') { if (!e.repeat) { showWatch('bar'); buttons[pick]?.run(); } }
+      if (e.key === 'Enter') { if (!e.repeat) { showWatch('bar'); press(buttons[pick]); } }
       else if (along < 0) { if (!e.repeat) { lineFrom = pick; showWatch('line'); } } // Up from the buttons goes to the timeline.
       else if (along > 0 && pick < 0) { pick = 0; showWatch('bar'); } // A mouse brought the bar.
       else if (along > 0) { if (!e.repeat) leaveFilm(); }
@@ -1614,11 +1727,25 @@ function vibecastScreen(service) {
 
   addEventListener('vibecast', e => {
     const what = e.detail;
+    if (starting()) {
+      if (what === 'toggle') { if (typeof e.play !== 'boolean' || e.play === !!isPaused()) togglePlay(); e.preventDefault(); return; }
+      if (what === 'restart') { if (canSeek()) startOver(); e.preventDefault(); return; }
+      if (what === 'back') {
+        if (mode === 'panel') showWatch('bar');
+        else if (open) giveUp();
+        else if (!closeFilm()) { load = null; hide(); return; }
+        e.preventDefault();
+        return;
+      }
+    }
     if (!isOver()) {
       if (what === 'wake') { if (site === 'asks') site = ''; if (site === 'empty' && !nothing.lately()) location.reload(); else check(); }
       if (what === 'back' && site === 'asks' && service.isHome(location.pathname)) { site = ''; check(); e.preventDefault(); return; } // The question was not answered.
       if (what === 'restart' && (canSeek() || service.restart) && filmOn() && !service.blocked?.()) { startOver(); e.preventDefault(); }
-      if (what === 'back' && mode) { if (mode === 'panel') showWatch('bar'); else leaveFilm(); e.preventDefault(); }
+      if (what === 'back' && mode && !load?.unasked) { // A bar that came by itself, as the film was opened, is not a step of its own.
+        if (mode === 'panel') showWatch('bar'); else leaveFilm();
+        e.preventDefault();
+      }
       return;
     }
     if (what === 'back' && !back()) return;
@@ -1660,7 +1787,7 @@ function vibecastScreen(service) {
       if (!v || open || service.isHome(location.pathname)) return null;
       const length = timeline?.length();
       return { url: location.href, title: service.about?.()?.title || '', at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
-        paused: !!isPaused(), busy: v.readyState < 3 || v.seeking || !!service.holding?.(), goes: v.seeking && !service.holding?.(), ended: v.ended, seek: canSeek() };
+        paused: !!isPaused(), busy: starting() || v.readyState < 3 || v.seeking || !!service.holding?.(), goes: v.seeking && !service.holding?.(), ended: v.ended, seek: canSeek() };
     },
     put(paused, ms) {
       if (canSeek() && Math.abs(seeker.at() * 1000 - ms) > 250) seeker.to(ms / 1000);
@@ -1681,7 +1808,7 @@ function vibecastScreen(service) {
     chosen() { const o = open && !busy && screen !== 'search' ? item() : null; return o?.url ? { url: new URL(o.url, location.href).href, title: o.title || '', image: o.image } : null; },
     describe: () => JSON.stringify({ open, leaving, covering, busy, site, late: late.classList.contains('in') ? late.innerText : '', screen, theme: themes?.theme, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },
       account: account.inside && account.shown().map(m => (m.person?.on ? '*' : '') + m.name),
-      mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
+      load: starting() ? { ...load, waits: buttons.filter(b => waits(b.id)).map(b => b.id) } : null, clock: time.textContent, name: name.textContent, mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
   }) });
   if (ours) document.adoptedStyleSheets.push(unseen);
   if (service.able) {
@@ -1694,5 +1821,5 @@ function vibecastScreen(service) {
   window.navigation?.addEventListener('currententrychange', check);
   setInterval(() => { if (open && !busy && vibecastAsksPerson()) hide(); else if (!isOver()) check(); }, 1000); // Whatever led here, the website is not left in sight.
   for (const what of ['popstate', 'pageshow']) addEventListener(what, e => { if (e.persisted) { leaving = false; hide(); } check(); });
-  return { check, forget: () => keep({ trail: [], now: null }), /** The rows are read anew when it shows itself again. */ afresh() { screen = ''; } };
+  return { check, learned, forget: () => keep({ trail: [], now: null }), /** The rows are read anew when it shows itself again. */ afresh() { screen = ''; } };
 }

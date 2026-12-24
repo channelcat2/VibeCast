@@ -68,6 +68,8 @@ It shows what you were watching, suggestions, your watchlist, new episodes and g
 
 Hold OK, A or the mouse button on an episode for a menu with **Resume** or **Play**, and **Go to series**. The Menu button and a right-click open it too.
 
+The controls are there as soon as you open an episode, while it still loads. Skip ahead, pause or change the language right away, and the episode starts that way. Buttons that need the video first are dimmed until it plays.
+
 The subtitles button changes them at once, without loading the episode again. An English dub can have two kinds: everything that is said, or only signs and titles. Press it again for the next kind. Some dubs only come with the signs. The audio button swaps between Japanese and English and continues at the same spot, after a moment of dark picture.
 
 Crunchyroll sends a code to your email to sign in. To use the password instead, close the keyboard and choose **Log in with password**.

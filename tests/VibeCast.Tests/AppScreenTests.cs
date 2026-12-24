@@ -887,6 +887,163 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessE
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>
+    /// A player that is only there when "deliver" is called. Its film can be moved and is as long as the episode. Like the real one it goes to the place in the account by itself.
+    /// </summary>
+    private const string SlowPlayer = """
+        const hush = () => new Response('{"data": [{"content_id": "E23EN", "playhead": 300}, {"content_id": "E23", "playhead": 700}]}');
+        const plain = window.fetch;
+        window.fetch = (what, o) => /playheads/.test(what?.url || what) ? Promise.resolve(hush()) : plain(what, o);
+        Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', { set() { this.remove(); }, get() { return null; } });
+        window.deliver = () => {
+          const rate = 3000, n = rate * 1400, head = new DataView(new ArrayBuffer(44)), put = (at, w) => [...w].forEach((c, i) => head.setUint8(at + i, c.charCodeAt(0)));
+          put(0, 'RIFF'); head.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, 1, true);
+          head.setUint32(24, rate, true); head.setUint32(28, rate, true); head.setUint16(32, 1, true); head.setUint16(34, 8, true); put(36, 'data'); head.setUint32(40, n, true);
+          const v = document.createElement('video');
+          Object.assign(v, { muted: true, autoplay: true, src: URL.createObjectURL(new Blob([head, new Uint8Array(n).fill(128)], { type: 'audio/wav' })) });
+          v.style.cssText = 'position: fixed; inset: 0; width: 100vw; height: 100vh';
+          v.addEventListener('loadedmetadata', () => { v.currentTime = 300; });
+          document.getElementById('content').append(v);
+        };
+        window.told = () => JSON.parse(__vibecastTv.describe());
+        """;
+
+    private async Task<SamplePage> OpenSlow(CancellationToken end, string path = "/")
+    {
+        var page = await edge.Open("crunchyroll-film", end);
+        await page.AddScript(SlowPlayer + "(window.chrome ??= {}).webview = { postMessage: m => localStorage.setItem('told', (localStorage.getItem('told') || '') + JSON.stringify(m)), addEventListener() {} };");
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com" + path);
+        await page.Until(d => Shows(d, "home", "Sample One"), "the screen");
+        return page;
+    }
+
+    private const string AtFilm = "location.pathname === '/watch/E23EN' && document.readyState === 'complete' && told().covering";
+
+    /// <summary>The controls are there while the episode loads. Where it is moved to, and a pause, count from its first moment.</summary>
+    [Fact]
+    public async Task TheControlsWorkWhileAnEpisodeLoads()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenSlow(end.Token);
+        await page.Press("Enter", 13);
+        await page.Wait(AtFilm + " && told().mode === 'line'");
+        Assert.Equal("\"5:00 / 23:20\"", await page.Evaluate("told().clock"));
+        Assert.Matches("Sample One|Third", await page.Evaluate("told().name"));
+        // In front of the picture, which still covers the page.
+        Assert.Equal("\"vibecast-watch\"", await page.Evaluate("[...document.querySelectorAll('vibecast-tv, vibecast-watch')].at(-1).localName"));
+        Assert.Equal("true", await page.Evaluate("document.querySelector('vibecast-watch').matches(':popover-open') && !document.querySelector('video')"));
+        await page.Press("ArrowRight", 39);
+        await page.Wait("told().load.at === 310 && /5:10/.test(told().clock)");
+        await page.Press("Enter", 13);
+        await page.Wait("told().load.paused === true");
+        // What needs the player looks so, and is done once that is there.
+        await page.Press("ArrowDown", 40);
+        await page.Wait("told().mode === 'bar' && told().load.waits.includes('quality') && !told().load.waits.includes('about') && !told().load.waits.includes('audio')");
+        await page.Evaluate("deliver()");
+        await page.Wait("!told().covering && !told().busy");
+        await page.Wait("document.querySelector('video').paused && Math.abs(document.querySelector('video').currentTime - 310) < 2");
+        await page.Until(d => d.GetProperty("mode").GetString() == "bar" && d.GetProperty("load").ValueKind == JsonValueKind.Null, "the controls, over the paused film");
+        // From here on they are the player's.
+        await page.Press("ArrowUp", 38);
+        await page.Press("Enter", 13);
+        await page.Wait("!document.querySelector('video').paused");
+        await page.Press("ArrowRight", 39);
+        await page.Wait("document.querySelector('video').currentTime > 318");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>Without any press it starts as ever, and the controls go by themselves.</summary>
+    [Fact]
+    public async Task AnEpisodeThatIsLeftAloneStartsAsEver()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenSlow(end.Token);
+        await page.Press("Enter", 13);
+        await page.Wait(AtFilm + " && told().mode === 'line'");
+        await page.Evaluate("window.sent = 0, addEventListener('seeking', () => sent++, true), deliver()");
+        await page.Wait("!told().covering && !told().busy && document.querySelector('video').currentTime > 300");
+        await page.Wait("told().mode === ''");
+        Assert.Equal("1", await page.Evaluate("sent")); // Only the player's own.
+        Assert.Equal("false", await page.Evaluate("document.querySelector('video').paused"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>What is pressed before the page of the film is there goes along with it, also a button that has to wait for the player.</summary>
+    [Fact]
+    public async Task WhatIsPressedOnTheWayCounts()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenSlow(end.Token);
+        await page.Evaluate("""
+            window.look = setInterval(() => {
+              if (!told().load || !told().open) return;
+              clearInterval(look);
+              __vibecast.toggle(false); __vibecast.toggle(false);
+              localStorage.first = JSON.stringify(told());
+            }, 5)
+            """);
+        await page.Press("Enter", 13);
+        await page.Wait(AtFilm + " && told().load.paused === true");
+        Assert.Equal("true", await page.Evaluate("JSON.parse(localStorage.first).open && JSON.parse(localStorage.first).load.paused"));
+        await page.Press("ArrowDown", 40);
+        for (var i = 0; i < 9 && await page.Evaluate("told().button") != "\"Details\""; i++) { await page.Press("ArrowRight", 39); await Task.Delay(50, end.Token); }
+        await page.Press("Enter", 13);
+        await page.Wait("told().load.press === 'quality'");
+        await page.Evaluate("deliver()");
+        await page.Until(d => !d.GetProperty("covering").GetBoolean() && d.GetProperty("mode").GetString() == "panel", "the details once the film is there");
+        Assert.Equal("true", await page.Evaluate("document.querySelector('video').paused"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>Back works at any moment of it: before the page of the film is asked for, and while its player loads.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task BackWorksWhileAnEpisodeLoads(bool early)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenSlow(end.Token);
+        if (early) await page.Evaluate("window.stays = true, window.look = setInterval(() => { if (told().load && told().open) { clearInterval(look); __vibecast.back(); window.gone = true; } }, 5)");
+        await page.Press("Enter", 13);
+        if (early)
+        {
+            await page.Wait("window.gone");
+            await Task.Delay(2000, end.Token); // Longer than the way to the film takes.
+            Assert.Equal("\"true /\"", await page.Evaluate("window.stays + ' ' + location.pathname"));
+        }
+        else
+        {
+            await page.Wait(AtFilm);
+            await page.Press("Backspace", 8);
+            await page.Wait("location.pathname === '/'");
+        }
+        await page.Until(d => Shows(d, "home", "Sample One") && d.GetProperty("mode").GetString() == "" && !d.GetProperty("leaving").GetBoolean(), "the screen again");
+        Assert.DoesNotContain("\"start\"", await page.Evaluate("localStorage.told || ''"));
+        // It can be opened again.
+        await page.Press("Enter", 13);
+        await page.Wait(AtFilm + " && told().mode === 'line'");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>Another language takes the place of the one that loads, at the same spot, though it has a place of its own in the account.</summary>
+    [Fact]
+    public async Task TheLanguageCanBeChangedWhileAnEpisodeLoads()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenSlow(end.Token);
+        await page.Press("Enter", 13);
+        await page.Wait(AtFilm + " && told().mode === 'line'");
+        await page.Press("ArrowDown", 40);
+        await page.Wait("told().mode === 'bar' && !told().load.waits.includes('audio')");
+        for (var i = 0; i < 9 && await page.Evaluate("told().button") != "\"English\""; i++) { await page.Press("ArrowRight", 39); await Task.Delay(50, end.Token); }
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/E23' && document.readyState === 'complete' && told().covering && told().mode === 'bar'");
+        Assert.Equal("300", await page.Evaluate("told().load.at"));
+        await page.Evaluate("deliver()");
+        await page.Wait("!told().covering && document.querySelector('video').currentTime > 300 && document.querySelector('video').currentTime < 320");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>OK held on an episode asks VibeCast for its menu, which can lead to the series. A short press still plays it.</summary>
     [Fact]
     public async Task AnEpisodeThatIsHeldOffersItsSeries()
