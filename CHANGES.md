@@ -3,7 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Set up a VibeCast server on this PC with one press, under Settings > VibeCast > Server. It runs in the background and updates itself
+- Set up a VibeCast server on this PC with one press, under Settings > VibeCast > Server. It starts with Windows
 - The VibeCast server is easier to install: an installer for Windows, one file for a NAS or Docker, and one command for Linux
 - A new server shows a setup code, and whoever enters it owns the server
 - The owner can turn on remote access in VibeCast, and check whether other houses can reach the server
