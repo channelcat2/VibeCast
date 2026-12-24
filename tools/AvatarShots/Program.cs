@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using VibeCast;
+using VibeCast.Core;
 
 // AvatarShots <out.png> <what>
 //   all [size]              everybody as they sit there
@@ -12,6 +13,10 @@ using VibeCast;
 //   gun <id> [size]        firing into the air, and then aiming
 //   film <id> <mood|act> [size]   one movement, picture after picture
 //   steps <id> [size]      standing, walking, looking along a shelf, and sitting down
+//   hats|outfits|faces [ids] [size]   everything of one kind, on these characters in turn
+//   fit <clothes> [size]   the same clothes on everybody
+//   wear <id:clothes,...> [size]   these
+//   change <id:clothes> <id:clothes> [size] [from] [step]   changing from one to the other, picture after picture
 //   pace [people] [size]    how long the drawing takes
 var (file, what) = (args[0], args.Length > 1 ? args[1] : "all");
 var (device, context) = AvatarPainter.OwnDevice()!.Value;
@@ -26,7 +31,7 @@ void Save(List<(Avatar Who, double At, float Turn, float Glow, AvatarFrame Frame
     var rows = (all.Count + across - 1) / across;
     var sheet = new byte[across * w * rows * h * 4];
     var one = new byte[w * h * 4];
-    Task.WaitAll([.. all.Select(a => a.Who.Id).Distinct().Select(id => AvatarPainter.Warm(id))]);
+    Task.WaitAll([.. all.Select(a => a.Who.Whole).Distinct().Select(id => AvatarPainter.Warm(id))]);
     Console.WriteLine($"made in {clock.ElapsedMilliseconds} ms");
     var now = 0.0;
     for (var i = 0; i < all.Count; i++)
@@ -61,6 +66,41 @@ switch (what)
     {
         var w = Size(3, 480);
         Save([.. args[2].Split(',').Select((a, i) => (new Avatar(a, i * 3 + 1) { Act = AvatarAct.Idle }, 0.7, i % 2 * 0.5f, 0f, AvatarFrame.Whole))], 4, w, w * 5 / 4);
+        break;
+    }
+    case "hats" or "outfits" or "faces":
+    {
+        var (ids, w) = (args.Length > 2 ? args[2].Split(',') : ["fox"], Size(3, 240));
+        var on = what == "hats" ? WearOn.Head : what == "outfits" ? WearOn.Body : WearOn.Face;
+        Save([.. Wardrobe.For(on).Select((g, i) => (new Avatar(Wardrobe.With(ids[i % ids.Length], on, g.Id), i) { Act = AvatarAct.Idle }, 0.7, 0f, 0f, AvatarFrame.Whole))], 8, w, w * 5 / 4);
+        break;
+    }
+    case "fit":
+    {
+        var w = Size(3, 240);
+        Save([.. Avatar.All.Select((a, i) => (new Avatar(a.Id + ":" + args[2], i) { Act = AvatarAct.Idle }, 0.7, 0f, 0f, AvatarFrame.Whole))], 8, w, w * 5 / 4);
+        break;
+    }
+    case "wear":
+    {
+        var w = Size(3, 480);
+        Save([.. args[2].Split(',').Select((a, i) => (new Avatar(a, i * 3 + 1) { Act = AvatarAct.Idle }, 0.7, 0f, 0f, AvatarFrame.Whole))], 4, w, w * 5 / 4);
+        break;
+    }
+    case "change":
+    {
+        var (w, from, step) = (Size(4, 220), Size(5, 0) / 100.0, Size(6, 14) / 100.0);
+        Task.WaitAll(AvatarPainter.Warm(args[2]), AvatarPainter.Warm(args[3]));
+        var all = new List<(Avatar, double, float, float, AvatarFrame)>();
+        for (var i = 0; i < 24; i++)
+        {
+            var a = new Avatar(args[2], 6) { Act = AvatarAct.Idle };
+            for (var t = 0.0; t < 1; t += 1 / 60.0) a.Step(100 * i + t);
+            a.Wear(args[3]);
+            for (var t = 1.0; t < 1 + from + i * step; t += 1 / 60.0) a.Step(100 * i + t);
+            all.Add((a, 0, 0, 0, AvatarFrame.Whole));
+        }
+        Save(all, 8, w, w * 5 / 4);
         break;
     }
     case "moods":

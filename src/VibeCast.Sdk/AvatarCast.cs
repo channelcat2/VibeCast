@@ -184,10 +184,10 @@ internal static class AvatarCast
     private static AvatarFit FitOf(string id) => id switch
     {
         "fox" => new(0.56f, 0.02f, 0.86f), "cat" => new(0.55f, 0.02f, 0.88f), "dog" => new(0.55f, 0.02f, 1.02f), "bear" or "panda" => new(0.56f, 0.04f, 0.92f), "koala" => new(0.56f, 0.02f, 1.0f),
-        "raccoon" => new(0.55f, 0.03f, 0.88f), "rabbit" => new(0.58f, 0.16f, 0.74f), "owl" => new(0.56f, 0.02f, 0.94f), "penguin" => new(0.56f, 0.02f, 1.02f), "frog" => new(0.50f, -0.06f, 0.82f),
+        "raccoon" => new(0.55f, 0.03f, 0.88f), "rabbit" => new(0.58f, 0.16f, 0.74f), "owl" => new(0.56f, 0.02f, 0.94f), "penguin" => new(0.56f, 0.02f, 1.02f), "frog" => new(0.82f, -0.04f, 0.98f),
         "octopus" => new(0.84f, -0.02f, 0.96f), "axolotl" => new(0.50f, 0.02f, 0.98f), "dragon" => new(0.56f, 0.10f, 0.80f), "unicorn" => new(0.62f, -0.06f, 0.92f), "alien" => new(0.72f, 0.0f, 0.98f),
-        "robot" => new(0.64f, 0.0f, 1.05f), "ghost" => new(0.72f, 0.0f, 0.92f), "moon" => new(0.58f, 0.0f, 1.0f), "star" => new(0.62f, 0.0f, 0.70f, 0, 0.10f), "rocket" => new(0.86f, 0.0f, 0.86f),
-        "popcorn" => new(0.82f, 0.0f, 0.90f), "pad" => new(0.50f, 0.0f, 0.86f), "crown" => new(0.58f, 0.0f, 1.0f), _ => new(0.56f, 0.02f, 0.95f),
+        "robot" => new(0.64f, 0.0f, 1.05f), "ghost" => new(0.72f, 0.0f, 0.92f), "moon" => new(0.58f, 0.0f, 1.0f), "star" => new(0.84f, 0.0f, 0.74f, 0, 0.10f), "rocket" => new(1.02f, 0.0f, 0.86f),
+        "popcorn" => new(0.82f, 0.0f, 0.90f), "pad" => new(0.50f, 0.0f, 0.86f), "crown" => new(0.96f, 0.0f, 1.12f), _ => new(0.56f, 0.02f, 0.95f),
     };
 
     private static readonly Vector3 Low = new(-1.5f, -1.0f, -1.2f), High = new(1.5f, 1.9f, 1.3f);

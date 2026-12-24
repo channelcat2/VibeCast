@@ -49,6 +49,8 @@ public sealed partial class Avatar
 
     /// <summary>What it wears, or will once that is made, such as "wizard.robe". Empty for only its hoodie.</summary>
     internal string Clothes => _clothes;
+    /// <summary>Who it is and what it wears, as others are told: "fox:wizard.robe", or only "fox". Since version 24.</summary>
+    public string Whole => _clothes.Length == 0 ? Id : Id + ":" + _clothes;
     internal bool Changing => _changing;
     /// <summary>It is in the middle of its cloud, with nothing in its hands.</summary>
     internal bool Whirls => _changing && _whirl && Since < WhirlFor - 0.3;
@@ -165,7 +167,7 @@ public sealed partial class Avatar
         eyes = gone ? (Eye.Open, Eye.Open) : beat is > 0.35f and < 0.75f ? (Eye.Open, Eye.Tight) : (Eye.Happy, Eye.Happy);
         (mouth, roll) = (gone ? new(0.2f, 0.25f, 0.55f, 0.8f) : new(1, 0.45f, 1.1f, 0), 0.12f * MathF.Sin(beat * 6));
         if (gone) (gaze, brows) = (new(0, 0.9f), new(0.8f, -0.3f, 0.8f, 0));
-        if (left > 0.4f && Act != AvatarAct.Play) b = hats ? new() { At = HeadPlace(V(-0.66f, fit.Up + 0.02f, 0.30f)), Fingers = V(0.4f, 0.9f, 0), Palm = V(0.8f, -0.2f, 0) } : new() { At = HeadPlace(V(-0.66f, -0.02f, 0.62f)), Fingers = V(0.6f, 0.8f, 0.1f), Palm = V(0.6f, 0, -0.6f) };
+        if (left > 0.4f && Act != AvatarAct.Play) b = hats ? new() { At = HeadPlace(V(-0.86f, fit.Up - 0.04f, 0.40f)), Fingers = V(0.4f, 0.9f, 0), Palm = V(0.8f, -0.2f, 0) } : new() { At = HeadPlace(V(-0.74f, -0.02f, 0.66f)), Fingers = V(0.6f, 0.8f, 0.1f), Palm = V(0.6f, 0, -0.6f) };
     }
 
     // ---- Where all of it is ----
@@ -243,7 +245,7 @@ public sealed partial class Avatar
             var angle = i * MathF.Tau / AvatarCloset.Puffs + t * 11;
             var far = (row == 0 ? 0.72f : 0.80f) + 0.10f * MathF.Sin(t * 9 + i * 2.1f) + 0.9f * bursts;
             var scale = thick * (0.85f + 0.30f * MathF.Sin(t * 12 + i * 1.7f) * 0.5f + 0.25f * one) * (1 - bursts * bursts);
-            b[Bone.FirstButton + i] = Matrix4x4.CreateScale(Math.Max(0.001f, scale)) * Matrix4x4.CreateRotationZ(t * 4 + i) * Matrix4x4.CreateTranslation(MathF.Sin(angle) * far, (row == 0 ? 0.12f : 0.72f) + 0.16f * one + 0.5f * bursts * one, MathF.Cos(angle) * far * 0.85f + 0.12f);
+            b[Bone.FirstButton + i] = Matrix4x4.CreateScale(scale < 0.03f ? 0 : scale) * Matrix4x4.CreateRotationZ(t * 4 + i) * Matrix4x4.CreateTranslation(MathF.Sin(angle) * far, (row == 0 ? 0.12f : 0.72f) + 0.16f * one + 0.5f * bursts * one, MathF.Cos(angle) * far * 0.85f + 0.12f);
         }
         for (var i = 0; i < AvatarCloset.Flying; i++)
         {

@@ -136,11 +136,11 @@ internal static class AvatarCloset
             case "tiny": return new([.. TopHat(f => Turn(f, Matrix4x4.CreateScale(0.42f) * Matrix4x4.CreateRotationZ(-0.26f) * Matrix4x4.CreateTranslation(0.24f, 0.10f, 0.12f)), 0.42f)]) { Top = 0.45f };
             case "wizard":
             {
-                var cone = Join(0.10f, Bar(V(0, -0.05f, 0), V(0.02f, 0.50f, 0), 0.44f, 0.25f), Bar(V(0.02f, 0.50f, 0), V(0.16f, 0.92f, -0.03f), 0.25f, 0.13f), Bar(V(0.16f, 0.92f, -0.03f), V(0.42f, 1.05f, 0.02f), 0.13f, 0.035f));
-                Form brim = p => Tube(-0.075f, 0.0f, 0.78f, 0.78f, 0.035f)(p with { Y = p.Y + 0.05f * MathF.Sin(Angle(p) * 3) * Round(p) });
+                var cone = Join(0.10f, Bar(V(0, 0.02f, 0), V(0.02f, 0.50f, 0), 0.44f, 0.25f), Bar(V(0.02f, 0.50f, 0), V(0.16f, 0.92f, -0.03f), 0.25f, 0.13f), Bar(V(0.16f, 0.92f, -0.03f), V(0.42f, 1.05f, 0.02f), 0.13f, 0.035f));
+                Form brim = p => Tube(-0.005f, 0.07f, 0.80f, 0.80f, 0.035f)(p with { Y = p.Y + 0.05f * MathF.Sin(Angle(p) * 3) * Round(p) });
                 return new([
-                    Part(hat, Join(0.06f, cone, brim), [0x4B45C4, 0xFFDE59, 0x352F98], p => P(p.Y < 0.12f ? 1 : Stars(p with { Y = p.Y + 0.02f }, 0.095f, 5, 3.4f), p.Y < 0.03f ? -1 : 1)),
-                    Part(hat, Ring(0.05f, 0.43f, 0.055f), [Gold], gloss: 0.5f, grid: 0.03f),
+                    Part(hat, Join(0.06f, cone, brim), [0x4B45C4, 0xFFDE59, 0x352F98], p => P(p.Y < 0.19f ? 1 : Stars(p with { Y = p.Y + 0.02f }, 0.095f, 5, 3.4f), 0.08f - p.Y > 0 ? -1 : 1)),
+                    Part(hat, Ring(0.13f, 0.42f, 0.055f), [Gold], gloss: 0.5f, grid: 0.03f),
                 ]) { Top = 1.14f };
             }
             case "cowboy":
@@ -193,7 +193,7 @@ internal static class AvatarCloset
                 float Skull(Vector3 p) => p.Z < 0.1f ? 1 : Math.Max(Least(new Vector2(p.X / 1.1f, p.Y - 0.27f).Length() - 0.125f, Math.Max(Math.Abs(p.X) - 0.075f, Math.Abs(p.Y - 0.13f) - 0.055f)), -Least(new Vector2(Math.Abs(p.X) - 0.055f, p.Y - 0.26f).Length() - 0.036f, new Vector2(p.X, p.Y - 0.185f).Length() - 0.016f));
                 float Bones(Vector3 p) { if (p.Z < 0.1f) return 1; var (x, y) = (Math.Abs(p.X), p.Y - 0.18f); return Math.Max(Math.Abs(y - (x - 0.22f) * 0.3f + 0.02f) - 0.022f, Math.Max(x - 0.30f, 0.15f - x)); }
                 return new([
-                    Part(hat, Join(0.08f, Dome(0.52f, 0.42f), front, p => Slab(side, -0.32f, 0.09f, 0.035f)(p with { Z = p.Z - 0.42f * p.X * p.X }) * 0.75f), [0x2B2A38, White, Gold], p => P(Math.Min(Skull(p), Bones(p)), Math.Abs(p.Z) > 0.05f && Math.Abs(side(new(p.X, p.Y)) + 0.035f) < 0.04f ? -0.01f : 0.01f), 0.1f, 0.030f),
+                    Part(hat, Join(0.08f, Dome(0.52f, 0.42f), front, p => Slab(side, -0.32f, 0.09f, 0.035f)(p with { Z = p.Z - 0.42f * p.X * p.X }) * 0.75f), [0x2B2A38, White, Gold], p => P(Math.Min(Skull(p), Bones(p)), Math.Abs(p.Z) > 0.05f && p.Y > -0.02f ? Math.Abs(side(new(p.X, p.Y)) + 0.030f) - 0.045f : 1), 0.1f, 0.024f),
                 ]) { Top = 0.68f };
             }
             case "santa":
@@ -297,7 +297,7 @@ internal static class AvatarCloset
                     Part(hat, Join(0.05f, Ball(0, 0.04f, 0, 0.44f, 0.30f, 0.44f), Ring(-0.05f, 0.42f, 0.065f), Tube(0.22f, 0.42f, 0.17f, 0.11f)), [0xC8392F], gloss: 0.5f), Part(own, Bar(V(0, 0.34f, 0), V(0.02f, 1.16f, 0), 0.058f, 0.058f), [0xD9A566, 0xB5803F], p => P(MathF.Sin(p.X * 60 + p.Y * 3) * 0.02f), 0.35f, 0.024f),
                 ]) { Top = 1.22f, Twirl = AvatarTwirl.Sway, Pivot = V(0, 0.3f, 0) };
             case "cone":
-                return new([Part(hat, Join(0.03f, Block(V(0, -0.06f, 0), V(1.12f, 0.10f, 1.12f), 0.05f), Tube(-0.05f, 0.98f, 0.42f, 0.075f)), [0xFF6A1F, White], p => P(Math.Min(Math.Abs(p.Y - 0.32f) - 0.09f, Math.Abs(p.Y - 0.68f) - 0.07f)), 0.35f)]) { Top = 1.02f };
+                return new([Part(hat, Join(0.03f, Block(V(0, 0.04f, 0), V(1.16f, 0.12f, 1.16f), 0.05f), Tube(0.04f, 1.02f, 0.42f, 0.075f)), [0xFF6A1F, White], p => P(Math.Min(Math.Abs(p.Y - 0.32f) - 0.09f, Math.Abs(p.Y - 0.68f) - 0.07f)), 0.35f)]) { Top = 1.02f };
             case "rain":
             {
                 var cloud = Join(0.10f, Ball(0, 0.72f, 0, 0.42f, 0.24f, 0.32f), Ball(0.40f, 0.66f, 0.02f, 0.28f, 0.20f, 0.25f), Ball(-0.42f, 0.66f, 0.02f, 0.30f, 0.21f, 0.26f), Ball(0.14f, 0.88f, 0, 0.27f, 0.22f, 0.25f), Ball(-0.16f, 0.84f, 0.03f, 0.23f, 0.20f, 0.23f));
@@ -321,7 +321,7 @@ internal static class AvatarCloset
                 Form canopy = p => { var r = Round(p); var ribs = 0.05f * MathF.Pow(Math.Abs(MathF.Sin(Angle(p) * 4)), 1.5f) * r; var shell = Math.Abs(new Vector3(p.X / 0.98f, (p.Y - 0.42f - ribs) / 0.52f, p.Z / 0.98f).Length() - 1) * 0.52f - 0.022f; return Both(_ => shell, q => 0.44f + ribs - q.Y, 0.02f)(p) * 0.85f; };
                 return new([
                     Part(own, canopy, [0xFF5A5A, 0xFFD23C, 0x4FA8F5, 0x55C86A], p => { var k = ((int)MathF.Floor(Angle(p) / MathF.Tau * 8) + 8) % 4; var e = Math.Abs(MathF.IEEERemainder(Angle(p) / MathF.Tau * 8, 1)) * 0.6f * Round(p); return P(k == 1 ? -e : e, k == 2 ? -e : e, k == 3 ? -e : e); }, 0.3f, 0.034f),
-                    Part(own, Join(0.01f, Bar(V(0, 0.02f, 0), V(0, 1.02f, 0), 0.028f, 0.028f), Ball(0, 1.03f, 0, 0.045f, 0.06f, 0.045f)), [0xE8E8EE], gloss: 0.8f, grid: 0.02f), Part(hat, Dome(0.50f, 0.17f), [0x3B4668], gloss: 0.2f),
+                    Part(own, Join(0.01f, Bar(V(0, 0.02f, 0), V(0, 1.02f, 0), 0.028f, 0.028f), Ball(0, 1.03f, 0, 0.045f, 0.06f, 0.045f)), [0xE8E8EE], gloss: 0.8f, grid: 0.02f), Part(hat, Dome(0.52f, 0.30f), [0xFFD23C], gloss: 0.3f),
                 ]) { Top = 1.10f, Twirl = AvatarTwirl.Sway, Pivot = V(0, 0.05f, 0) };
             }
         }
@@ -341,7 +341,7 @@ internal static class AvatarCloset
         const int on = Bone.Front;
         static Form Hoop(float r, float thick, float z = 0.03f) => p => new Vector2(new Vector2(Math.Abs(p.X) - 0.32f, p.Y).Length() - r, p.Z - z).Length() - thick;
         // To the ears, around the head.
-        static Form Arms(float from) => Twice(Bar(V(from, 0.03f, 0.0f), V(0.84f, 0.06f, -0.55f), 0.024f, 0.024f));
+        static Form Arms(float from) => Twice(Bar(V(from, 0.03f, 0.0f), V(0.76f, 0.05f, -0.50f), 0.024f, 0.024f));
         switch (id)
         {
             case "shades":
@@ -364,7 +364,7 @@ internal static class AvatarCloset
                 return new([Part(on, Twice(Join(0.03f, Bar(V(0.02f, 0.0f, 0.05f), V(0.20f, -0.05f, 0.02f), 0.060f, 0.055f), Bar(V(0.20f, -0.05f, 0.02f), V(0.36f, 0.02f, -0.04f), 0.055f, 0.035f), Bar(V(0.36f, 0.02f, -0.04f), V(0.40f, 0.12f, -0.05f), 0.035f, 0.026f), Bar(V(0.40f, 0.12f, -0.05f), V(0.33f, 0.15f, -0.03f), 0.026f, 0.016f))), [0x3A2417], gloss: 0.25f, grid: 0.018f)]) { Place = AvatarPlace.Lip };
             case "beard":
             {
-                var beard = Join(0.08f, Ball(0, -0.30f, -0.02f, 0.44f, 0.24f, 0.17f), Ball(0, -0.56f, 0.03f, 0.34f, 0.26f, 0.15f), Bar(V(0, -0.72f, 0.05f), V(0.05f, -1.06f, 0.10f), 0.20f, 0.03f), Twice(Bar(V(0.38f, -0.18f, -0.08f), V(0.62f, 0.14f, -0.34f), 0.12f, 0.07f)));
+                var beard = Join(0.08f, Ball(0, -0.30f, -0.02f, 0.44f, 0.24f, 0.17f), Ball(0, -0.56f, 0.03f, 0.34f, 0.26f, 0.15f), Bar(V(0, -0.72f, 0.05f), V(0.05f, -1.06f, 0.10f), 0.20f, 0.03f), Twice(Bar(V(0.36f, -0.20f, -0.10f), V(0.48f, -0.08f, -0.26f), 0.12f, 0.08f)));
                 return new([Part(on, Join(0.02f, beard, Twice(Bar(V(0.03f, 0.0f, 0.05f), V(0.30f, -0.09f, 0.0f), 0.062f, 0.026f))), [0xF1EEF3, 0xD3CEDD], p => P(MathF.Sin(p.X * 26 + MathF.Sin(p.Y * 9) * 1.4f) * 0.02f + 0.006f), grid: 0.026f)]) { Place = AvatarPlace.Lip };
             }
             case "disguise":
@@ -378,7 +378,7 @@ internal static class AvatarCloset
             case "patch":
                 return new([
                     Part(on, p => Slab(Line([new(-0.52f, 0.13f), new(-0.14f, 0.14f), new(-0.15f, -0.08f), new(-0.30f, -0.20f), new(-0.46f, -0.12f)]), 0.03f, 0.05f, 0.022f)(p with { Z = p.Z + 0.30f * (p.X + 0.32f) * (p.X + 0.32f) - 0.0f }), [0x1D1B24], gloss: 0.3f, grid: 0.02f),
-                    Part(on, Join(0.01f, Bar(V(-0.16f, 0.12f, 0.02f), V(0.30f, 0.30f, -0.05f), 0.020f, 0.020f), Bar(V(0.30f, 0.30f, -0.05f), V(0.66f, 0.40f, -0.38f), 0.020f, 0.020f), Bar(V(-0.50f, 0.10f, 0.0f), V(-0.86f, 0.02f, -0.45f), 0.020f, 0.020f)), [0x1D1B24], grid: 0.016f),
+                    Part(on, Join(0.01f, Bar(V(-0.16f, 0.12f, 0.02f), V(0.30f, 0.30f, -0.05f), 0.020f, 0.020f), Bar(V(0.30f, 0.30f, -0.05f), V(0.54f, 0.38f, -0.34f), 0.020f, 0.020f), Bar(V(-0.50f, 0.10f, 0.0f), V(-0.74f, 0.04f, -0.40f), 0.020f, 0.020f)), [0x1D1B24], grid: 0.016f),
                 ]);
             case "snorkel":
             {
@@ -452,7 +452,7 @@ internal static class AvatarCloset
             }
             case "knight":
                 return new([
-                    Trunk(Shirt(0.03f), [0xAEB9CB, 0x6E7A92], p => P(Math.Min(Math.Abs(p.Y - 0.12f) - 0.012f, Math.Abs(p.Y - 0.24f) - 0.012f)), 0.95f), Trunk(p => Both(Fatter(Torso, 0.055f), Block(V(0, 0.55f, 0.5f), V(0.52f, 0.95f, 0.9f), 0.03f))(p), [Tone, White, Dark], p => P(p.Z < 0 ? 1 : Least(Math.Max(Math.Abs(p.X) - 0.045f, Math.Abs(p.Y - 0.58f) - 0.20f), Math.Max(Math.Abs(p.X) - 0.15f, Math.Abs(p.Y - 0.63f) - 0.045f)), 0.225f - Math.Abs(p.X)), 0.1f, 0.028f),
+                    Trunk(Shirt(0.03f), [0xAEB9CB, 0x6E7A92], p => P(Math.Min(Math.Abs(p.Y - 0.12f) - 0.012f, Math.Abs(p.Y - 0.24f) - 0.012f)), 0.95f), Trunk(p => Both(Fatter(Torso, 0.055f), Block(V(0, 0.55f, 0.5f), V(0.52f, 0.95f, 0.9f), 0.03f))(p), [Tone, White, Dark], p => P(p.Z < 0 ? 1 : Math.Max(Math.Abs(MathF.IEEERemainder(p.Y + Math.Abs(p.X) * 0.7f - 0.10f, 0.26f)) - 0.05f, Math.Max(p.Y - 0.84f, 0.22f - p.Y)), 0.225f - Math.Abs(p.X)), 0.1f, 0.028f),
                     Trunk(Ring(0.97f, 0.34f, 0.07f), [0x8C98AE], gloss: 0.95f), Part(Sides(Bone.UpperA, Bone.UpperB), Twice(Join(0.02f, Ball(0.44f, 0.84f, 0.02f, 0.23f, 0.20f, 0.23f), Ball(0.60f, 0.80f, 0.02f, 0.15f, 0.185f, 0.19f))), [0xC3CCDB, 0x6E7A92], p => P(Math.Abs(Math.Abs(p.X) - 0.56f) - 0.012f), 0.95f, 0.03f),
                     Arms([0xAEB9CB, 0x6E7A92], p => P(Math.Min(Math.Abs(Math.Abs(p.X) - Elbow) - 0.02f, Cuff(p))), 0.95f, 0.018f), Mitts([0xAEB9CB], 0.9f), Pants([0xAEB9CB, 0x6E7A92], p => P(Math.Abs(p.Z - 0.52f) - 0.02f), 0.95f, by: 0.02f),
                 ]) { Legs = false, Hands = false };

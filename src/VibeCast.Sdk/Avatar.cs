@@ -118,7 +118,7 @@ public sealed partial class Avatar
 
     // ---- How it looks now ----
 
-    private enum Mood { None, Love, Laugh, Good, Wow, Fire, Clap, Sad, Party, Wave, Yawn, Wake, Hey, Roll, Sob, Blown, Dead, Scream, Think, Doze, Cool, Angry, Sick, Roller, Salute, Munch, Peek, Hide, Boo, Haunt, Palm, Rock, Beg, Flap, Leap, Melt, Dance, Bonk }
+    private enum Mood { None, Love, Laugh, Good, Wow, Fire, Clap, Sad, Party, Wave, Yawn, Wake, Hey, Roll, Sob, Blown, Dead, Scream, Think, Doze, Cool, Angry, Sick, Roller, Salute, Munch, Peek, Hide, Boo, Haunt, Palm, Rock, Beg, Flap, Leap, Melt, Dance }
     internal enum Eye { Open, Happy, Heart, Star, Asleep, Tight }
 
     /// <summary>Everything about the face, for the graphics card.</summary>
@@ -523,13 +523,6 @@ public sealed partial class Avatar
                 (lean, roll, yaw, hop) = (0.20f * step, -0.22f * step, 0.30f * MathF.Sin(since * 3.75f), 0.08f * MathF.Abs(step));
                 a = new() { At = V(0.72f, step > 0 ? 1.56f : 0.62f, 0.36f), Fingers = V(0.4f, step > 0 ? 1 : -0.2f, 0.3f), Palm = V(0, 0, 1) }; b = new() { At = V(-0.72f, step > 0 ? 0.62f : 1.56f, 0.36f), Fingers = V(-0.4f, step > 0 ? -0.2f : 1, 0.3f), Palm = V(0, 0, 1) };
                 break;
-            case Mood.Bonk:
-                // Something fell on its head.
-                eyes = (Eye.Tight, Eye.Tight);
-                (mouth, brows, jaw) = (new(-0.6f, 0.35f, 0.8f, 0.4f), new(0.4f, -0.7f, 1, 0), 0.4f);
-                (pitch, roll, hop, earTo) = (0.24f * MathF.Exp(-since * 3), 0.16f * MathF.Sin(since * 11) * MathF.Exp(-since * 1.4f), since < 0.22f ? -0.16f : 0, -1);
-                b = new() { At = HeadPlace(V(-0.34f, 0.62f, 0.34f)), Fingers = V(0.8f, 0.2f, 0), Palm = V(0, -1, 0) };
-                break;
             case Mood.Yawn:
                 var gape = Ease(since / 0.5f) * Ease((1.45f - since) / 0.35f);
                 eyes = since < 0.25f ? (Eye.Open, Eye.Open) : (Eye.Asleep, Eye.Asleep);
@@ -564,7 +557,7 @@ public sealed partial class Avatar
         }
 
         // Both hands are at the controller, but for one that is needed elsewhere.
-        var free = mood is Mood.Good or Mood.Fire or Mood.Wave ? 1 : mood is Mood.Clap or Mood.Party || mood == Mood.Wake && since < 0.95f ? 2 : mood is Mood.Wake or Mood.Yawn or Mood.Think or Mood.Salute or Mood.Boo or Mood.Palm or Mood.Bonk ? 1 : mood >= Mood.Roll && mood is not (Mood.Doze or Mood.Roller or Mood.Peek or Mood.Melt) ? 2 : 0;
+        var free = mood is Mood.Good or Mood.Fire or Mood.Wave ? 1 : mood is Mood.Clap or Mood.Party || mood == Mood.Wake && since < 0.95f ? 2 : mood is Mood.Wake or Mood.Yawn or Mood.Think or Mood.Salute or Mood.Boo or Mood.Palm ? 1 : mood >= Mood.Roll && mood is not (Mood.Doze or Mood.Roller or Mood.Peek or Mood.Melt) ? 2 : 0;
         if (HasGun || Whirls) free = 2;
         Pads(dt, act == AvatarAct.Play ? free : 2, ref a, ref b);
 
