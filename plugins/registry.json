@@ -161,22 +161,23 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.76.1",
+          "version": "1.77.0",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.76.1/retro-1.76.1.zip",
-          "sha256": "27d4339db4e770c98a7c58d46610a83c8e8241f6fe9af33fb19d1ffa6e963be9",
-          "size": 163744948,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.0/retro-1.77.0.zip",
+          "sha256": "c1442894c29b0c8e5526d7b4b2d8e7306a36702bfc89e91397da5a1df5ff6388",
+          "size": 163763081,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Parties: a game that comes from the host no longer fails now and then while it loads",
-            "Game room: a label that has arrived is no longer loaded over and over"
+            "In a party, the console stands beside the character of whoever hosts the game. It is thrown over when somebody takes over, and exchanged when the next game is for another console",
+            "On headphones, each theme of the game room sounds like the place it shows",
+            "Solarian II for the Mac has its black sky: Mac games can now change white and black too"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.76.1/retro-1.76.1-update.zip",
-            "sha256": "49d9fcde33ab4adab9a45ca95c147dc12630f5b387e7b13a09f313c037ae6548",
-            "size": 19574757,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.0/retro-1.77.0-update.zip",
+            "sha256": "3ce6e73d2f8ce66e3fa03d15bb9bc4573837d8db285fe427782d070c4d70ba8b",
+            "size": 19592890,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -313,6 +314,20 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.76.1",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.76.1/retro-1.76.1.zip",
+          "sha256": "27d4339db4e770c98a7c58d46610a83c8e8241f6fe9af33fb19d1ffa6e963be9",
+          "size": 163744948,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Parties: a game that comes from the host no longer fails now and then while it loads",
+            "Game room: a label that has arrived is no longer loaded over and over"
+          ]
         },
         {
           "version": "1.76.0",
