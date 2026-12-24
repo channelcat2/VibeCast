@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Without a receiver, the volume buttons now change only VibeCast, so Discord and other apps stay as loud as they are
+- Volume is also in the menu, for remotes without volume buttons
+- With a receiver, the buttons switch to VibeCast's own volume while the sound goes to headphones
 
 ## 0.1.200
 - Airplanes: Sikorsky S-92, Airbus H155 and Bo 105 have their real lines, windows, engines and tails

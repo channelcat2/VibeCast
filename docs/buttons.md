@@ -44,7 +44,7 @@ For YouTube, see [its own table](apps.md#youtube).
 | Ring, OK | Move and choose. Hold OK for the menu of a title, or to move or hide an app or row of the home page |
 | Back, Home | One step back, and the VibeCast home page |
 | Home, held, or once more on the home page | In a party, back to what it watches or plays. When nothing is on, the [party panel](server.md#the-party-panel) |
-| Volume, Mute | The sound of the PC, or of a [receiver](receivers.md). It shows small at the top of the screen for a moment |
+| Volume, Mute | The volume of VibeCast only, so other apps such as Discord stay as they are, or of a [receiver](receivers.md). It shows small at the top of the screen for a moment |
 | YouTube, Netflix | Open that app |
 | Input | The menu with all apps. Hold it for the [party panel](server.md#the-party-panel) |
 | Power | Turns the screen off. Any button turns it on again |

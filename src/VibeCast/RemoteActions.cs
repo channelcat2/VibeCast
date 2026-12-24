@@ -238,10 +238,10 @@ public sealed class RemoteActions
 
     private bool ForReceiver(RemoteButton b) => Volume(b) is not null && _window.Receivers.TakesVolume;
 
-    /// <summary>The volume of the receiver, or else of Windows.</summary>
+    /// <summary>The volume of the receiver, or else of VibeCast itself, or of Windows over the game of another program.</summary>
     private void Turn(RemoteButton b, byte key)
     {
-        if (!ForReceiver(b) && _window.TurnsPc) _window.PcVolume.Press(b == RemoteButton.Mute ? 0 : b == RemoteButton.VolumeUp ? 1 : -1);
+        if (!ForReceiver(b) && _window.TurnsOwn) _window.OwnVolume.Press(b == RemoteButton.Mute ? 0 : b == RemoteButton.VolumeUp ? 1 : -1);
         else if (!ForReceiver(b)) Tap(key);
         else if (b == RemoteButton.Mute) _window.Receivers.ToggleMute();
         else _window.Receivers.Turn(b == RemoteButton.VolumeUp ? 1 : -1);

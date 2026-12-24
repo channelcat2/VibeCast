@@ -75,8 +75,9 @@ public sealed class ReceiversScreen : Screen, ITakesSpeech
         };
         if (Receivers.All.Count == 0) yield break;
         yield return MenuItem.Heading("Volume");
-        yield return Choice("Volume buttons control", MenuIcons.Remote, [(true, "The receiver"), (false, "This PC")], () => s.ReceiverVolume, v => s.ReceiverVolume = v,
-            "Applies to the volume and mute buttons of a Chromecast remote, and of a keyboard while VibeCast is active. This PC's volume has no effect when audio is sent to the receiver unchanged.");
+        yield return Choice("Volume buttons control", MenuIcons.Remote, [(0, "Automatic"), (1, "The receiver"), (2, "VibeCast")], () => !s.ReceiverVolume ? 2 : s.ReceiverAlways ? 1 : 0, v => (s.ReceiverVolume, s.ReceiverAlways) = (v != 2, v == 1),
+            "Applies to the volume and mute buttons of a Chromecast remote, and of a keyboard while VibeCast is active. Automatic controls the receiver, or only VibeCast's own volume while sound goes to headphones or PC speakers. "
+            + "VibeCast's volume has no effect on Dolby and DTS audio that is sent to the receiver unchanged.");
         const string stepHelp = "How much each press changes the volume. Hold the button to keep changing it.", limitHelp = "VibeCast won't go above this volume. The receiver's own remote still can.";
         if (Receivers.Volume.Kind.InDecibels)
         {

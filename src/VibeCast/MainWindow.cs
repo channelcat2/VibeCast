@@ -105,9 +105,9 @@ public sealed partial class MainWindow : Window, IShell
     public Receivers Receivers { get; }
     internal VolumeView VolumeView => _volume;
     internal VolumeKeys VolumeKeys => _volumeKeys;
-    internal PcVolume PcVolume { get; }
-    /// <summary>VibeCast turns the volume of the PC, and shows it. Over the game of another program that is left to Windows, whose display can lie over it.</summary>
-    internal bool TurnsPc => (_devSize is not null || InFront) && OverGame.Game is null;
+    internal OwnVolume OwnVolume { get; }
+    /// <summary>VibeCast turns its own volume, and shows it. Over the game of another program that would change nothing, so there it is left to Windows.</summary>
+    internal bool TurnsOwn => (_devSize is not null || InFront) && OverGame.Game is null;
     /// <summary>What else can be at the top of the screen, in the middle.</summary>
     internal IEnumerable<Window> AtTop => [Together.Card.Window, _padHints.Window, Trying.Window];
     public RemoteActions RemoteActions { get; }
@@ -248,9 +248,13 @@ public sealed partial class MainWindow : Window, IShell
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
-        _volume = new VolumeView(this, Receivers, PcVolume = new PcVolume(Dispatcher));
+        _volume = new VolumeView(this, Receivers, OwnVolume = new OwnVolume(Dispatcher, Settings, () => _playback.Active ? Settings.AudioDevice : null));
+        Receivers.SoundIsHere = () => OwnVolume.IsReceivers;
+        Receivers.Changed += OwnVolume.Refresh;
+        OwnVolume.Moved += () => { HoldVolumeKeys(); _escape.Refresh(); };
+        OwnVolume.Turned += (_, _) => { SaveSoon(); _escape.Refresh(); };
         Trying = new FilterTry(this);
-        _volumeKeys = new VolumeKeys(Receivers, PcVolume, () => _closing || RemoteActions!.Trying);
+        _volumeKeys = new VolumeKeys(Receivers, OwnVolume, () => _closing || RemoteActions!.Trying);
         Application.Current.Activated += (_, _) => HoldVolumeKeys();
         Application.Current.Deactivated += (_, _) => { HoldVolumeKeys(false); _steam!.Left(); };
         SourceInitialized += (_, _) => _steam!.Window = Handle;
@@ -404,6 +408,7 @@ public sealed partial class MainWindow : Window, IShell
             Plugins.Stop();
             if (!_restart || updated is not null) Hide(); // Without the update screen, this one stays up for as long as it can.
             await Together.Corner.Shutdown();
+            await OwnVolume.Stop();
             await _web.Shutdown();
             KeptProfiles.ReleaseAll();
             await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
@@ -535,7 +540,7 @@ public sealed partial class MainWindow : Window, IShell
     internal OverGame OverGame { get; }
     internal void UnderGame(GameUnder? game) { OverGame.Set(game); HoldVolumeKeys(); }
     /// <summary>What the menu over such a game has besides what is about the game.</summary>
-    internal IEnumerable<MenuItem> ItemsOverGame() => Together.Items(above: true).Concat(PluginLines).Concat(VolumeItem);
+    internal IEnumerable<MenuItem> ItemsOverGame() => Together.Items(above: true).Concat(PluginLines).Concat(Receivers.TakesVolume ? VolumeItem : []);
     internal List<MenuApp> Apps() => MenuApps();
     internal Color? LightHere => (_plugin?.Look ?? Look(null)).Bright;
     internal void OnVeilKey(KeyEventArgs e) { TakeKey(e); e.Handled = true; }
@@ -545,7 +550,8 @@ public sealed partial class MainWindow : Window, IShell
     [DllImport("user32")] private static extern uint GetWindowThreadProcessId(nint window, out int process);
 
     /// <summary>For remotes without volume buttons, and to see where it is.</summary>
-    private IEnumerable<MenuItem> VolumeItem => Receivers.Current is null ? [] :
+    private IEnumerable<MenuItem> VolumeItem => !Receivers.TakesVolume ?
+        [new("Volume", () => OwnVolume.Press(0), Then.Stay) { Icon = MenuIcons.Sound, Value = () => OwnVolume.Status, Adjust = OwnVolume.Press, Help = "Left and Right change the volume of VibeCast only. Other apps stay as they are. OK mutes it." }] :
         [new("Volume", Receivers.ToggleMute, Then.Stay) { Icon = MenuIcons.Sound, Value = () => Receivers.Status, Adjust = Receivers.Turn, Help = "Left and Right change the volume of the receiver. OK mutes it." }];
 
     /// <summary>A point in the window as a place for another window.</summary>
@@ -2183,7 +2189,7 @@ public sealed partial class MainWindow : Window, IShell
         SaveSoon();
     }
 
-    public void SettingsChanged() { _web.TitleTheme = Settings.TitleTheme; _web.Ratings = RatingsOn; HoldVolumeKeys(); _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
+    public void SettingsChanged() { _web.TitleTheme = Settings.TitleTheme; _web.Ratings = RatingsOn; OwnVolume.Refresh(); HoldVolumeKeys(); _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
 
     public List<(string Id, string Name)> AudioDevices()
     {

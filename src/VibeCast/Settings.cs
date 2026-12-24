@@ -110,8 +110,11 @@ public sealed class Settings
     public List<Core.ReceiverInfo> Receivers { get; set; } = [];
     /// <summary>The address of the one in use.</summary>
     public string? Receiver { get; set; }
-    /// <summary>The volume buttons turn the receiver, and not Windows.</summary>
+    /// <summary>The volume buttons turn the receiver while the sound goes to it, and otherwise VibeCast's own volume. Always turns the receiver wherever the sound goes. See <see cref="VibeCast.OwnVolume"/>.</summary>
     public bool ReceiverVolume { get; set; } = true;
+    public bool ReceiverAlways { get; set; }
+    /// <summary>VibeCast's own volume in percent. Null until somebody turns it.</summary>
+    public int? AppVolume { get; set; }
     /// <summary>In decibels, as is the limit, which VibeCast never goes past.</summary>
     public double VolumeStep { get; set; } = 1;
     public double VolumeLimit { get; set; }

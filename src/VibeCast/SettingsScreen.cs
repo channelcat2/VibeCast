@@ -473,7 +473,7 @@ internal sealed class OptionsPage : Screen
                 displays.Select(d => (d.Device, $"{d.Name} ({d.Width}×{d.Height})")).ToList(), () => Displays.Choose(s.Display).Device, v => s.Display = v),
 
             Pick(sound, MenuIcons.Surround, "Dolby Atmos and surround", "Sends Dolby and DTS audio unchanged to a TV, soundbar or receiver over HDMI. Required for Atmos. "
-                + "For headphones, a DAC or PC speakers, choose Decode on this PC. When audio is sent to a receiver, use the receiver's volume. To control it from VibeCast, add it in Devices > Receivers.",
+                + "For headphones, a DAC or PC speakers, choose Decode on this PC. When audio is sent to a receiver, use the receiver's volume, because VibeCast's own has no effect on it. To control it from VibeCast, add it in Devices > Receivers.",
                 [(false, "Decode on this PC"), (true, "Send to receiver")], () => s.Passthrough, v => s.Passthrough = v),
             Pick(sound, MenuIcons.Sound, "Sound output", "The device that plays the sound. For Atmos, choose the HDMI output your TV or receiver is connected to.",
                 devices, () => s.AudioDevice ?? "", v => s.AudioDevice = v.Length > 0 ? v : null),

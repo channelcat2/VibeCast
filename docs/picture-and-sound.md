@@ -22,6 +22,12 @@ Under **Settings > Sound**, set **Dolby Atmos and surround** to **Send to receiv
 
 With headphones or PC speakers, leave it on **Decode on this PC**.
 
+## VibeCast's own volume
+
+Without a receiver, the volume buttons change only VibeCast. Windows' volume and other apps, such as Discord, stay as they are. It covers films, streaming apps and retro games, and VibeCast remembers it. **Volume** in the menu does the same for remotes without volume buttons. Over a Steam or Xbox game, the buttons change Windows' volume.
+
+Dolby and DTS sound that goes out untouched can't be made quieter on the PC. Use the volume of the TV or receiver, or choose **Decode on this PC**.
+
 ## Sound modes
 
 Sound modes spread the sound of a Plex film over your surround speakers. Choose **Sound mode** in the film's menu, then **Live preview**: Left and Right go through them.

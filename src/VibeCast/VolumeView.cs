@@ -8,7 +8,7 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// The volume of the receiver or of this PC, small at the top of the screen for a moment whenever it changes. Lies over films, websites and games too.
+/// The volume of the receiver or of VibeCast itself, small at the top of the screen for a moment whenever it changes. Lies over films, websites and games too.
 /// Everything that moves follows one clock that only runs while something moves, and once it is gone there is no window left over the picture.
 /// </summary>
 public sealed class VolumeView
@@ -39,7 +39,7 @@ public sealed class VolumeView
     public bool IsOpen { get; private set; }
     internal Window Window => _overlay;
 
-    public VolumeView(MainWindow window, Receivers receivers, PcVolume pc)
+    public VolumeView(MainWindow window, Receivers receivers, OwnVolume own)
     {
         (_window, _receivers) = (window, receivers);
         _fill = new Border { Width = Bar, Height = Thick, CornerRadius = new CornerRadius(Thick / 2), Background = Ui.Text, RenderTransform = _level };
@@ -69,7 +69,7 @@ public sealed class VolumeView
             (_was, _latest) = (_latest, OfReceiver());
             if (IsOpen && _ofReceiver) { if (_latest is { } look) Paint(look); else Close(); }
         };
-        pc.Turned += (before, now) => { _ofReceiver = false; Show(before, now); };
+        own.Turned += (before, now) => { _ofReceiver = false; Show(before, now); };
     }
 
     private static System.Windows.Shapes.Path Sign(string data) => MenuIcons.Draw(data, 28, Ui.Text);
