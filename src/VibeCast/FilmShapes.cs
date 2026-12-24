@@ -21,6 +21,10 @@ internal sealed class FilmShapes
     }
 
     private const int Width = 240, Most = 2000;
+#if DEBUG
+    /// <summary>For checks: how much of films was loaded for this, in bytes.</summary>
+    internal static long Loaded;
+#endif
     private readonly string _file = Path.Combine(Settings.Folder, "film-shapes.json");
     private readonly Lock _lock = new();
     private Dictionary<string, Known>? _known;
@@ -100,7 +104,12 @@ internal sealed class FilmShapes
             // It decodes on the processor, a picture here and there, and leaves the graphics card to the film.
             foreach (var o in new[] { ":no-audio", ":no-spu", ":sub-track=999", ":input-fast-seek", ":network-caching=100", ":avcodec-hw=none" }) media.AddOption(o);
             if (!player.Play(media)) return null;
+#if DEBUG
+            try { return await shown.Task.WaitAsync(TimeSpan.FromSeconds(10), stop); }
+            finally { Interlocked.Add(ref Loaded, media.Statistics.ReadBytes); }
+#else
             return await shown.Task.WaitAsync(TimeSpan.FromSeconds(10), stop);
+#endif
         }
         catch (Exception e) when (e is OperationCanceledException or TimeoutException) { return null; }
         finally

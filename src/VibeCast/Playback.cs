@@ -304,7 +304,7 @@ public sealed class Playback
     private bool _looked;        // This film was looked at, whatever came of it.
     private CancellationTokenSource _lookStop = new();
     private Task _looking = Task.CompletedTask;
-    private const int FirstPlaces = 8, FirstMs = 4500, EveryMs = 45_000, RestMs = 1200, GrowMs = 500, ShelfRestMs = 700, SoonPlaces = 5;
+    private const int FirstPlaces = 8, FirstMs = 4500, EveryMs = 45_000, RestMs = 1200, GrowMs = 500, ShelfRestMs = 4000, SoonPlaces = 5, ShelfMost = 60;
 
     private static double ShapeOf(PlexMedia m) => m.AspectRatio > 0.5 ? m.AspectRatio : m.Height > 0 ? (double)m.Width / m.Height : 16.0 / 9;
 
@@ -342,7 +342,7 @@ public sealed class Playback
     public async void LookAhead(PlexServer server, IEnumerable<PlexItem> titles, Func<string, Task<PlexItem?>> full)
     {
         var turn = ++_shelf;
-        foreach (var title in titles.ToList())
+        foreach (var title in titles.Take(ShelfMost).ToList())
         {
             if (!title.IsPlayable || title.Type is not ("movie" or "episode")) continue;
             do await Task.Delay(ShelfRestMs); while (turn == _shelf && (Active || Small || !_window.PagesVisible && !_window.Home.IsVisible || _first is { Ends.IsCompleted: false }));
@@ -352,7 +352,7 @@ public sealed class Playback
             {
                 if (await full(title.RatingKey) is not { } item || MediaChoice.Best(item) is not { } choice || !Wide(choice)) continue;
                 if (turn != _shelf || Active || Small) continue;
-                await Look(server, choice, item.Duration, 2);
+                await Look(server, choice, item.Duration, 1); // There is no hurry, and the server may have others to serve.
             }
             catch (Exception e) when (Errors.IsNetwork(e)) { return; }
         }
@@ -401,7 +401,7 @@ public sealed class Playback
             if (BlackBars.Judge(seen, height, shape) is { } found) _shapes.Keep(part, found, rows, found.Whole);
             else if (!stop.IsCancellationRequested && seen.Count >= SoonPlaces) _unsure.Add(part); // With fewer, the server was slow, and the next time may do better.
 #if DEBUG
-            Dev.Note($"bars: {(_shapes.Of(part) is { } k ? k.ToString() : "not known")}");
+            Dev.Note($"{FilmShapes.Loaded / 1e6:0} MB so far, bars: {(_shapes.Of(part) is { } k ? k.ToString() : "not known")}");
 #endif
         }
         catch (VLCException) { } // The film itself then says so.
