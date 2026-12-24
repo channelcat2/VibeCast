@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: the menu shows the queue with pictures, right above its first line. Choose a title to play, move or remove it
+- Parties: the menu shows who is in the party, with React and Messages beside it
 
 ## 0.1.168
 - Parties: scan a code with your phone to react, write messages and add YouTube videos. Open Party, then Phones

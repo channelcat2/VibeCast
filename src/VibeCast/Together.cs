@@ -176,8 +176,7 @@ public sealed partial class Together
         Corner.Refresh();
         _window.Web.InParty = now.Party is not null;
         (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);
-        _window.Escape.Refresh(); // Such as the place of something in the queue.
-        Changed?.Invoke();
+        Changed?.Invoke(); // An open menu shows it too, such as the place of something in the queue.
     }
 
     /// <summary>What the host lets the others do is another now.</summary>
@@ -970,11 +969,40 @@ public sealed partial class Together
         if (There && !_window.OverGame.HasScreen) OpenPanel(); else if (_window.Shows) _window.OpenParty();
     }
 
+    /// <summary>The party and its queue for the top of the menu at the side. Null without a party.</summary>
+    /// <param name="wrap">Over the game of another program, what opens something of VibeCast has to get past the game first.</param>
+    internal PartyLines? InMenu(Func<MenuItem, MenuItem>? wrap = null)
+    {
+        if (!There || Party is not { } party) return null;
+        wrap ??= i => i;
+        var over = _window.OverGame.HasScreen;
+        var crowd = Crowd();
+        var side = new List<(MenuItem, int)>();
+        if (!over && CanReact)
+        {
+            side.Add((new("React", () => OpenQuick()) { Icon = MenuIcons.Person, Help = $"Sends an emoji or a short message that appears on everyone's screen. To do that at any time, {Shortcut}." }, 0));
+            side.Add((new("Messages", () => Write(null)) { Icon = MenuIcons.Mail, Help = "Messages from everyone in the party." }, Unread));
+        }
+        if (_window.Shows) side.Add((wrap(Leave(party) with { Label = "Leave" }), 0));
+        return new(crowd, wrap(new("Party", Show, over && _window.Shows ? Then.Leave : Then.Close)
+            {
+                Icon = MenuIcons.People, Value = () => crowd.Count == 1 ? "Only you" : $"{crowd.Count} people", Help = "See how everyone is doing, invite people and change what the others can do.", Sub = over && !_window.Shows ? Menu : null,
+            }), side,
+            MayGo && party.Now is { Item: var on } ? (wrap(new(on.App == PartyItem.Game ? "Join game" : _watch.Browsing ? "Return to party" : "Watch with the party", Go, Then.Leave)
+            {
+                Icon = on.App == PartyItem.Game ? MenuIcons.Pad : MenuIcons.Play, Help = on.App == PartyItem.Game ? "The game is streamed here. The host assigns the controllers." : "Opens it here at the party's position.",
+            }), on) : null,
+            party.Queue.Count == 0 ? null : wrap(new("Queue", OpenQueue) { Icon = MenuIcons.Rows, Value = () => party.Queue.Count == 1 ? "1 title" : $"{party.Queue.Count} titles", Help = "See and change what the party plays next.", Sub = over ? QueueItems : null }),
+            [.. QueueItems().Zip(party.Queue, (i, of) => (wrap(i with { Sub = () => QueueItem(of, stays: true) }), of))]);
+    }
+
     /// <summary>The lines for VibeCast's own menu. None without a server.</summary>
-    internal IEnumerable<MenuItem> Items()
+    /// <param name="above">The party has its place above the lines, see <see cref="InMenu"/>.</param>
+    internal IEnumerable<MenuItem> Items(bool above = false)
     {
         if (!There) yield break;
         foreach (var item in Waiting()) yield return item;
+        if (above && Party is not null) yield break;
         if (Corner.IsOpen && Party?.Now is { } small) yield return new("Return to party", Return, Then.Leave) { Icon = MenuIcons.Screen, Value = () => TitleMenus.Short(small.Item.Title), Help = "Returns to full screen at the party's position." };
         // While nothing is on, it has the whole screen.
         var page = _window.Shows;
@@ -1338,15 +1366,18 @@ public sealed partial class Together
         Sub = () => QueueItem(i),
     }) ?? [];
 
-    internal IEnumerable<MenuItem> QueueItem(PartyItem i)
+    /// <param name="stays">What changes the queue leads back to it, where the menu shows it as it is then.</param>
+    internal IEnumerable<MenuItem> QueueItem(PartyItem i, bool stays = false)
     {
+        var then = stays ? Then.Stay : Then.Close;
+        Func<int>? backs = stays ? () => 1 : null;
         if (MayPut(i)) yield return new("Play now", () => Start(i)) { Icon = MenuIcons.Play, Help = "Opens it for everyone in the party." };
         if (Host)
         {
-            yield return new("Play next", () => Ask(new(PartyDo.First, i.Id))) { Icon = MenuIcons.Next, Help = "Moves it to the top of the queue." };
+            yield return new("Play next", () => Ask(new(PartyDo.First, i.Id)), then) { Icon = MenuIcons.Next, Help = "Moves it to the top of the queue.", Backs = backs };
             if (Party is { Sorts: true, Queue.Count: > 1 }) { yield return Shift(i, -1); yield return Shift(i, 1); }
         }
-        if (Host || i.By == Me) yield return new("Remove from queue", () => Ask(new(PartyDo.Drop, i.Id))) { Icon = MenuIcons.Minus };
+        if (Host || i.By == Me) yield return new("Remove from queue", () => Ask(new(PartyDo.Drop, i.Id)), then) { Icon = MenuIcons.Minus, Backs = backs };
         else if (!MayPut(i)) yield return new("Only the host can change this", () => { }) { Icon = MenuIcons.About };
     }
 
