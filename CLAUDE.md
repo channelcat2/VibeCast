@@ -2,19 +2,18 @@
 
 ## Trying the app on this PC
 
-Somebody is usually using the PC. A test run must never show on the desktop in use, take the keyboard or make Windows switch desktops.
+Somebody is usually using the PC, often to watch something in VibeCast itself. No test run and no test copy may ever show on their screen, take the keyboard or make Windows switch desktops.
 
-- Use a **Debug** build and always set `VIBECAST_WINDOW` (such as `1280x720`) and `VIBECAST_DATA` (a scratch folder of its own). That alone puts every window of the run on Desktop 1 of Windows' virtual desktops, and keeps it from coming to the front. Nothing else is needed. See `src/VibeCast/FirstDesktop.cs`.
-- Never start a Release build, the installed app, or a Debug build without `VIBECAST_WINDOW` to test something: those open full screen in front of the person.
-- Drive it with `VIBECAST_SCRIPT` and look at it with `shot:`. Pictures, films, web pages and frame rates work on a desktop that is not in use. `dev.txt` in the data folder starts with `desktop: 1`. If it says `NOT MOVED`, stop and find out why.
+- Use a **Debug** build and always set `VIBECAST_WINDOW` (such as `1280x720`) and `VIBECAST_DATA` (a scratch folder of its own). It then starts itself again on a Windows desktop that is never shown and waits for that, see `src/VibeCast/TestCopy.cs`. Stopping the one you started stops the copy too. `dev.txt` in the data folder starts with `desktop: its own, unseen`. If it says anything else, stop and find out why.
+- Never start a Release build or the installed app to test something: those open full screen in front of the person. A Debug build without `VIBECAST_WINDOW` refuses to start.
+- Drive it with `VIBECAST_SCRIPT` and look at it with `shot:`. Pages, films and web pages work there. WPF draws only some 5 pictures a second there, and `shot:` leaves out effects of the graphics card in WPF's own pages. The steps `focus`, `focus:away` and `hit` are safe there.
+- `VIBECAST_DESKTOP=first` is only for what needs smooth movement or a true picture, such as `pace:`. It uses Desktop 1 of Windows' virtual desktops, and refuses when somebody is on it. Then try later, and do not use `current` instead.
+- `VIBECAST_DESKTOP=current` opens it on the desktop in use. Only when the person asks to watch.
+- A program of your own that opens windows, such as a tool or a test, has to keep to the same: headless, unseen, or never shown.
+- A worktree from before this rule still opens copies on Desktop 1, also when somebody is there. Rebase it onto `origin/main` before starting one, or start it with `tools/unseen.ps1`.
 - Never switch the real screen to HDR or back for a test. A Debug build only pretends to, so nothing is needed for that. In a worktree from before this rule, set `VIBECAST_HDR=300,0`. `VIBECAST_HDR=real` uses the screen itself: only when the test cannot do without it, as shortly as possible, and check afterwards that HDR is as it was.
 - A scripted run without `VIBECAST_SERVER` uses the real library. It then changes nothing on the server: no places, watched marks or tracks. Prefer the stand-in server (`tools/DemoServer`), and set `VIBECAST_WRITE=1` only when the person asked for it.
 - Do not use computer use, `SetForegroundWindow` or real key presses on the window. The script steps `key` and `realmouse` skip themselves while it is on another desktop.
-- To see where key presses go, start the run with `tools/unseen.ps1`. It uses a Windows desktop that is never shown and has a keyboard focus of its own, so the steps `focus`, `focus:away` and `hit` are safe there. `dev.txt` then starts with `desktop: its own, unseen`.
-- Nothing that is only tried may listen on the network, or Windows asks the person about the firewall, once for each new folder. Listen on `127.0.0.1`, never on `IPAddress.Any`. A Debug build of the server does so by itself (`VIBECAST_SERVER_LOCAL`). Start a Release build or an older version of it with `VIBECAST_SERVER_LOCAL=1` and as `dotnet VibeCast.Server.dll`, never as `VibeCast.Server.exe`.
-- `VIBECAST_DESKTOP=cloaked` never shows the window at all, although it draws at full speed and `shot:` and `film:` work. Use it to measure or film anything while the person uses the PC. On the desktop of `tools/unseen.ps1` only some 8 pictures a second are drawn.
-- `VIBECAST_DESKTOP=current` opens it on the desktop in use, only when the person asks to watch.
-- A worktree made before this file existed needs `git fetch` and a rebase onto `origin/main` first.
 
 ```powershell
 dotnet build src/VibeCast -c Debug

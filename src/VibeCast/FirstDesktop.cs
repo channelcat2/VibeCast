@@ -7,8 +7,8 @@ using Microsoft.Win32;
 namespace VibeCast;
 
 /// <summary>
-/// Debug builds only. Keeps the windows of a scripted check on Desktop 1 of Windows' virtual desktops, so whoever uses the PC
-/// on another one sees nothing of it. Also part of VibeCast.Updating.
+/// Debug builds only, and only with VIBECAST_DESKTOP=first. Keeps the windows of a scripted check on Desktop 1 of Windows' virtual desktops, so
+/// whoever uses the PC on another one sees nothing of it. Everything else runs unseen, see TestCopy. Also part of VibeCast.Updating.
 /// </summary>
 internal static class FirstDesktop
 {
@@ -17,13 +17,7 @@ internal static class FirstDesktop
         && Environment.GetEnvironmentVariable("VIBECAST_DESKTOP") != "current" && !Unseen;
 
     /// <summary>
-    /// VIBECAST_DESKTOP=cloaked: the window is there and draws as fast as any other, but Windows never shows it. For measuring and filming while
-    /// somebody uses the PC.
-    /// </summary>
-    private static readonly bool Cloaked = Environment.GetEnvironmentVariable("VIBECAST_DESKTOP") == "cloaked";
-
-    /// <summary>
-    /// Started by tools/unseen.ps1 on a desktop of its own that is never shown. It has a keyboard focus of its own, apart from
+    /// Runs on a desktop of its own that is never shown. It has a keyboard focus of its own, apart from
     /// everybody's, so a check may activate the window there and see where keys go.
     /// </summary>
     public static bool Unseen
@@ -31,8 +25,16 @@ internal static class FirstDesktop
         get
         {
             var name = new char[80];
-            return GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), 2, name, 160, out _) && new string(name).TrimEnd('\0') == "VibeCastUnseen";
+            return GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), 2, name, 160, out _) && new string(name).TrimEnd('\0') == UnseenName;
         }
+    }
+    public const string UnseenName = "VibeCastUnseen"; // Plugins know it too.
+
+    /// <summary>Whether there is a Desktop 1 and somebody uses another one.</summary>
+    public static bool Free()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops");
+        return First() is { } first && key?.GetValue("CurrentVirtualDesktop") is byte[] { Length: 16 } now && new Guid(now) != first;
     }
 
     /// <summary>Hides a window that is about to be shown. Windows can only move it to another desktop once it is up.</summary>
@@ -81,10 +83,10 @@ internal static class FirstDesktop
                 SetWindowPos(window, (IntPtr)1, 0, 0, 0, 0, 0x13);
                 said += ", in use, so behind the other windows";
             }
-            return Cloaked ? said + ", cloaked" : said;
+            return said;
         }
         catch (Exception e) when (e is COMException or InvalidCastException) { return "desktop: NOT MOVED, " + e.Message; }
-        finally { if (!Cloaked) Cloak(window, false); }
+        finally { Cloak(window, false); }
     }
 
     /// <summary>Whether the window is on the desktop in use. Giving one elsewhere the keyboard would make Windows switch to it.</summary>

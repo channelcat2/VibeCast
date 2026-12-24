@@ -7,6 +7,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Airplanes: aircraft wear the colors of more than 100 airlines, are smaller and finer, and come in many more types
 - Airplanes theme: the camera follows flights and goes on from one to the next
 
+## 0.1.166
+- Parties: messages older than three minutes no longer show above the reactions. They are under Messages in the party panel
+
 ## 0.1.165
 - Parties: 40 more emojis, and your character acts them out. Press Right past the last one to see more
 - Parties: Fire makes your character shoot a toy gun wildly into the air. Watch out for what falls down
