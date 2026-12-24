@@ -814,6 +814,12 @@ public sealed partial class Together
         }
         // It follows like a guest's and never decides anything, whoever looks at it.
         var seen = await Corner.Now();
+        if (Corner.Lost && Corner.Item?.Id == now.Item.Id)
+        {
+            _small = new();
+            _ = Corner.Open(now.Item, now.Where(clock));
+            return;
+        }
         _length = seen.Length;
         var step = _small.Step(party with { Host = "", Open = false }, Me, seen, clock);
         if (step.Do is PartyMove.Pause or PartyMove.Play) Corner.Put(step.Do == PartyMove.Pause, step.At);
