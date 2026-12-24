@@ -155,6 +155,15 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         (_width, _height) = (width, height);
     }
 
+    /// <summary>Nobody looks for a while: gives back all that has the size of the picture, but not the last one that was given.</summary>
+    public void Slim()
+    {
+        Release(ref _target, ref _texture, ref _stage);
+        _steps?.FreePictures();
+        SlimPlanes();
+        (_width, _height) = (0, 0);
+    }
+
     /// <summary>Copies the finished picture to where another device reads it, and comes back when that is done. The next one can be drawn while this one is shown.</summary>
     public void Give()
     {

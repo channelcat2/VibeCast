@@ -122,6 +122,7 @@ public sealed class PopupMenu
     {
         var arriving = !IsOpen || _at != at;
         if (!IsOpen) _openedAt = Environment.TickCount64;
+        ThemeView.Menu(true);
         (_at, _closed) = (at, closed);
         _turn++;
         IsOpen = true;
@@ -555,6 +556,7 @@ public sealed class PopupMenu
     {
         if (!IsOpen) return;
         IsOpen = false;
+        ThemeView.Menu(false);
         Clear(false);
         Leave();
         var closed = _closed;
@@ -632,6 +634,7 @@ public sealed class PopupMenu
 
     public void OnNav(Nav key)
     {
+        ThemeView.MenuMoves();
         if (_pad is { } pad)
         {
             if (!pad.OnNav(key) && key is Nav.Back or Nav.Menu) Back();

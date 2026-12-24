@@ -253,6 +253,7 @@ internal sealed unsafe partial class ThemePainter
             Say(s.Before.Time.X, s.Before.Time.W, s.Frame, s.Known ? 0.09f : 1f / (first + 1), s.Cloud[fresh].Width, s.Cloud[fresh].Height);
             Fill(s.Clouds);
             s.Turn = fresh;
+            if (!s.Known && left > 1 && Costs is null) { Finish(); Rest(1.5); } // Fourteen at once would hold up the page, which may be moving into place.
         }
         (s.Before, s.Known) = (moment, true);
         Mark("clouds");
