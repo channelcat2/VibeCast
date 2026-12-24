@@ -1675,7 +1675,7 @@ public sealed partial class MainWindow : Window, IShell
         _connecting.Cancel();
         var ct = (_connecting = new CancellationTokenSource()).Token;
 #if DEBUG
-        if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev)
+        if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev && !SignsIn)
         {
             Use(dev, "dev", "dev");
             return;
@@ -1898,7 +1898,7 @@ public sealed partial class MainWindow : Window, IShell
     private List<PlexUser> _people = [];
     private string? Token => Settings.Unprotect(Settings.ProtectedToken)
 #if DEBUG
-        ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null ? null : "dev")
+        ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null || SignsIn ? null : "dev")
 #endif
         ;
 
@@ -2009,7 +2009,7 @@ public sealed partial class MainWindow : Window, IShell
 
     public void Open(Screen s)
     {
-        if (_plugin is null && s is not (FollowScreen or PartyScreen) && !Together.MayLeave()) return;
+        if (_plugin is null && s is not (FollowScreen or PartyScreen or PartySetupScreen) && !Together.MayLeave()) return;
         if (_atHome)
         {
             _turn++;
@@ -2303,7 +2303,7 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>Plays what the party has on, whatever is here now.</summary>
     /// <summary>The id of the Plex server in use, the same for everybody who uses it.</summary>
-    internal string? PlexId => Settings.ServerId ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null ? null : Environment.GetEnvironmentVariable("VIBECAST_SERVER_ID") ?? "dev"); // Two test copies in a party can have different ones.
+    internal string? PlexId => Settings.ServerId ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null || SignsIn ? null : Environment.GetEnvironmentVariable("VIBECAST_SERVER_ID") ?? "dev"); // Two test copies in a party can have different ones.
     /// <summary>What a party has on, in this Plex library. Null when it is not there.</summary>
     internal async Task<PlexItem?> FindForParty(string key) => key.StartsWith("server/", StringComparison.Ordinal)
         ? PartyPlaces.OnServer(key, PlexId) is { } id ? await Server.GetItemAsync(id) : null : await Server.FindForPartyAsync(key);

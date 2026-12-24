@@ -99,6 +99,26 @@ If you used **Everybody's** saves before, they are now shared saves too.
 
 Choose your icon at the top of the home page or **Party** in the menu, press F3 or the View button of a controller, or hold the Menu button of a remote. On a Chromecast remote, that is Input. Without a party, it shows the people on your server: choose a face to invite them, and the party starts.
 
+### Everyone has what they need
+
+Choose **Start party** on the page of the party. Pick who is coming, and under **What should everyone have?** the things you want to use together: your Plex server, Netflix, Crunchyroll, Disney+, Hulu, HBO Max, Prime Video, Apple TV or Retro games. It shows which of them you have yourself. VibeCast remembers your choice for the next party.
+
+![Choosing who is coming and what everyone should have](pictures/party-start.webp)
+
+Whoever joins and is missing something sees **Party setup**, with one button for each step: **Sign in**, **Accept invitation**, **Install** or **Turn on**. Everybody can do that later too, and can join with something missing. **Party setup** is on the page of the party, and as **Setup** in the party panel, also during a film.
+
+![Party setup, with what each person has and a button to add someone to Plex](pictures/party-setup.webp)
+
+Below the steps, everybody sees who has what. As the host, choose **Change what's needed** to ask for something else.
+
+**Adding someone to Plex**: if your Plex server isn't shared with someone, **Add to Plex** is beside their name. Choose the libraries they may watch, then **Send invitation**. Nothing is shared before that, and libraries with personal videos are off until you turn them on. They accept with one press in Party setup, and what the party is watching opens for them. Only the owner of a Plex server can share it. They keep their access after the party; to remove it, open **Manage Library Access** at app.plex.tv.
+
+- Everybody uses their own accounts. VibeCast only tells the party whether somebody is signed in, never with what. The one exception is the Plex username of somebody who needs access, which only the host sees.
+- Someone with a Plex server of their own uses the host's during the party, and is back on their own afterwards.
+- Disney+ and Apple TV don't always show whether you are signed in. Open them to check, then choose **I'm signed in**.
+- For Retro games, everybody needs the plugin, and only the host needs the game.
+- YouTube and Twitch aren't in the list, because they work without an account.
+
 ### The party panel
 
 ![The party panel over the home page, with the queue right under what is playing](pictures/party-panel.webp)
@@ -134,7 +154,7 @@ During a party, the menu of a film, an app or the home page begins with it, in p
 - **The host** is whoever started the party, and wears the crown. What they choose opens for everybody at the same time, in any app, and stays at the same place. Of several quick choices, the last one counts. When they pause, move or skip, so do all. They sort the queue, and can take somebody out or make somebody else the host.
 - **What the others may do** is up to the host, with three switches under **More** in the party panel. **Everyone can pause** includes resuming and skipping, and is off at first. **Everyone can add to queue** is on at first. **Everyone can switch videos** lets them play something else for all, and is off at first. Starting a game stays with the host. A change counts at once, in every app, and the others are told. The last two need version 0.1.164 of the server and of everybody's VibeCast.
 - **Who paused**: a notification shows everybody who paused, resumed or skipped. While only the host may do that, the buttons of the others leave the video alone, and a note says why.
-- **Starting one**: invite somebody, or play a film or video and choose **Party** and **Watch together** in the menu. In Plex, a title also offers **Watch together** before it plays.
+- **Starting one**: choose **Start party** on the page of the party, invite somebody, or play a film or video and choose **Party** and **Watch together** in the menu. In Plex, a title also offers **Watch together** before it plays.
 - **Play now or Add to queue**: choose something to play while you are in a party, and a small menu asks. For the host, **Play now** opens it for everybody. For the others, **Add to queue** comes first, and **Play only for me** leaves the party's film for something of their own. It asks in Plex, YouTube, Netflix, Crunchyroll, Twitch, Prime Video and Apple TV, for videos on the home page and for retro games. In Disney+, Hulu and HBO Max it asks once the video has started, and pauses it meanwhile.
 - **The queue**: everybody can add to it, unless the host turned that off. When something ends, the next one starts for all, also when that is a game of the host. When the next video is in the same app, the app stays open and goes straight to it. When it is in another app, the last picture melts into the artwork of the next one and then into the video, without the home page in between. After a game the host is asked first. The host changes the order with **Move up** and **Move down**: open Party and choose something in the queue. The menu of a film, an app or the home page shows the queue too, see below. So does the notification when something was added.
 - **Looking around**: go to the home page, another app or another video, and what the party watches shrinks into the corner without stopping and goes on there. It is silent while you play something yourself. Opening the app it runs in brings it back to the whole screen, and Back from there leads to the pages of that app.

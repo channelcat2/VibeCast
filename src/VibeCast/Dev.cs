@@ -468,6 +468,8 @@ internal static class Dev
                     case "undrawn": // As when Windows can't draw any more. The one that starts then goes on with VIBECAST_SCRIPT_AGAIN.
                         _ = w.Dispatcher.BeginInvoke((Action)(() => throw new System.Runtime.InteropServices.COMException("UCEERR_RENDERTHREADFAILURE", unchecked((int)0x88980406))));
                         await Task.Delay(8000); Out("still there"); break;
+                    case "needs": Out(w.Page switch { PartyStartScreen p => p.Describe(), PartySetupScreen p => p.Describe(), var p => $"no page about it, but {p?.GetType().Name}" } + $" note={w.Together.Note.Said}"); break; // What the pages about the needs of a party show.
+                    case "setup": if (arg == "start") w.Open(new PartyStartScreen(w)); else if (arg == "party") w.OpenParty(); else w.Together.OpenSetup(); await Task.Delay(300); break;
                     case "go": w.Together.Go(); await Task.Delay(300); break; // To what the party has on.
                     case "rejoin": w.Together.Rejoin(); await Task.Delay(50); break; // Home held.
                     case "quick": w.Together.Press(); await Task.Delay(300); break; // The button of the party.

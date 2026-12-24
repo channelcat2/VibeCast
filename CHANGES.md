@@ -3,6 +3,11 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Start party: choose who is coming and what everyone should have, such as your Plex server, Netflix or Retro games
+- Party setup guides everyone through what they still need, with one button for each step
+- Party setup also shows everyone who is ready and who is missing something
+- Hosts can add someone to their Plex server from the party and choose which libraries to share
+- With an invitation to the host's Plex server, one press accepts it and the party's film opens
 
 ## 0.1.203
 - Screensaver: after 30 minutes without a button press or anything playing, VibeCast shows a dim clock on black

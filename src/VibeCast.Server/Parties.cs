@@ -37,9 +37,15 @@ internal sealed partial class Parties
         public List<Phone> Phones { get; init; } = [];
         /// <summary>With it, phones come in as guests. Null while nobody asked for it.</summary>
         public string? GuestCode { get; set; }
+        /// <summary>What everybody should have, and what each says is there.</summary>
+        public List<PartyNeed> Needs { get; set; } = [];
+        public Dictionary<string, List<PartyHas>> Kits { get; init; } = [];
+        public HashSet<string> Shared { get; init; } = [];
         /// <summary>So many guests can come at once, and then one after a while.</summary>
         public Patience Comers { get; } = new(12, 5000);
-        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true, Shops = true, Adds = Adds, Switches = Switches, Phones = [.. Phones.Select(p => new PartyPhone(p.Id, p.Of, p.Name, p.Avatar, p.Colour, p.Line is not null))] };
+        /// <param name="to">Who gets it. What somebody is called at Plex is only for the host and themselves.</param>
+        public Party Show(string? to = null) => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true, Shops = true, Adds = Adds, Switches = Switches, Phones = [.. Phones.Select(p => new PartyPhone(p.Id, p.Of, p.Name, p.Avatar, p.Colour, p.Line is not null))],
+            Needs = [.. Needs], Shared = [.. Shared], Kits = [.. Kits.Select(k => new PartyKit(k.Key, to is not null && (to == Host || to == k.Key) ? k.Value : [.. k.Value.Select(h => h with { Account = null })]))] };
     }
 
     private readonly Lock _gate = new();
@@ -58,7 +64,7 @@ internal sealed partial class Parties
     // ---- When the server starts again ----
 
     /// <summary>What is kept of a party, so that it goes on after the server was away for a moment. Not what people wrote in it.</summary>
-    private sealed record Kept(string Id, string Host, List<string> Members, Dictionary<string, string> Invited, List<PartyItem> Queue, PartyPlay? Now, bool Open, bool Locked, List<string> Follows, Dictionary<string, PartyHere> Here, Seats Seats, bool? Adds = null, bool? Switches = null, List<Phone>? Phones = null, string? GuestCode = null);
+    private sealed record Kept(string Id, string Host, List<string> Members, Dictionary<string, string> Invited, List<PartyItem> Queue, PartyPlay? Now, bool Open, bool Locked, List<string> Follows, Dictionary<string, PartyHere> Here, Seats Seats, bool? Adds = null, bool? Switches = null, List<Phone>? Phones = null, string? GuestCode = null, List<PartyNeed>? Needs = null, Dictionary<string, List<PartyHas>>? Kits = null);
     /// <summary>After a longer time, nobody expects to be in it any more.</summary>
     internal static readonly TimeSpan Keeps = TimeSpan.FromMinutes(15);
     private byte[] _saved = [];
@@ -71,7 +77,7 @@ internal sealed partial class Parties
             if (DateTime.UtcNow - File.GetLastWriteTimeUtc(_kept) < Keeps)
                 foreach (var k in JsonSerializer.Deserialize<List<Kept>>(File.ReadAllBytes(_kept)) ?? [])
                     if (k is { Members.Count: > 0, Seats: not null })
-                        _rooms.Add(new(k.Host) { Id = k.Id, Members = k.Members, Invited = k.Invited, Queue = k.Queue, Now = k.Now, Open = k.Open, Locked = k.Locked, Follows = [.. k.Follows], Here = k.Here, Seats = k.Seats, Adds = k.Adds ?? true, Switches = k.Switches ?? false, Phones = k.Phones ?? [], GuestCode = k.GuestCode });
+                        _rooms.Add(new(k.Host) { Id = k.Id, Members = k.Members, Invited = k.Invited, Queue = k.Queue, Now = k.Now, Open = k.Open, Locked = k.Locked, Follows = [.. k.Follows], Here = k.Here, Seats = k.Seats, Adds = k.Adds ?? true, Switches = k.Switches ?? false, Phones = k.Phones ?? [], GuestCode = k.GuestCode, Needs = k.Needs ?? [], Kits = k.Kits ?? [] });
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { _rooms.Clear(); }
         Save();
@@ -84,7 +90,7 @@ internal sealed partial class Parties
             try
             {
                 if (_rooms.Count == 0) { _saved = []; File.Delete(_kept); return; }
-                var now = JsonSerializer.SerializeToUtf8Bytes(_rooms.Select(r => new Kept(r.Id, r.Host, r.Members, r.Invited, r.Queue, r.Now, r.Open, r.Locked, [.. r.Follows], r.Here, r.Seats, r.Adds, r.Switches, r.Phones, r.GuestCode)));
+                var now = JsonSerializer.SerializeToUtf8Bytes(_rooms.Select(r => new Kept(r.Id, r.Host, r.Members, r.Invited, r.Queue, r.Now, r.Open, r.Locked, [.. r.Follows], r.Here, r.Seats, r.Adds, r.Switches, r.Phones, r.GuestCode, r.Needs, r.Kits)));
                 if (!now.AsSpan().SequenceEqual(_saved)) { Store.WriteWhole(_kept, now); _saved = now; }
                 else if (DateTime.UtcNow - File.GetLastWriteTimeUtc(_kept) > Keeps / 5) File.SetLastWriteTimeUtc(_kept, DateTime.UtcNow); // It is still going on.
             }
@@ -101,7 +107,7 @@ internal sealed partial class Parties
     public (Party? Mine, List<PartyCall> Calls) For(string? person)
     {
         if (person is null) return (null, []);
-        lock (_gate) return (Of(person)?.Show(), [.. _rooms.Where(r => r.Invited.ContainsKey(person)).Select(r => new PartyCall(r.Id, r.Invited[person]))]);
+        lock (_gate) return (Of(person)?.Show(person), [.. _rooms.Where(r => r.Invited.ContainsKey(person)).Select(r => new PartyCall(r.Id, r.Invited[person]))]);
     }
 
     /// <summary>Says what is wrong, or null when it is done.</summary>
@@ -119,10 +125,10 @@ internal sealed partial class Parties
                 return null;
             }
             if (ask.Do == PartyDo.Decline) { _rooms.Find(r => r.Id == ask.Id)?.Invited.Remove(me); return null; }
-            // Whoever invites somebody or puts something on has a party from then on.
-            if (room is null && ask.Do is PartyDo.Invite or PartyDo.Add or PartyDo.Play)
+            // Whoever invites somebody puts something on or says what everybody should have, has a party from then on.
+            if (room is null && ask.Do is PartyDo.Invite or PartyDo.Add or PartyDo.Play or PartyDo.Needs)
             {
-                if (ask.Do == PartyDo.Invite ? ask.Id is not { } who || who == me || !known(who) : Good(ask.Item, me) is null) return (400, "That isn't possible.");
+                if (ask.Do != PartyDo.Needs && (ask.Do == PartyDo.Invite ? ask.Id is not { } who || who == me || !known(who) : Good(ask.Item, me) is null)) return (400, "That isn't possible.");
                 if (!mayHost) return (403, "Guests can join parties but can't start one.");
                 _rooms.Add(room = new(me));
             }
@@ -136,6 +142,21 @@ internal sealed partial class Parties
                     if (!room.Members.Contains(guest)) room.Invited[guest] = me;
                     return null;
                 case PartyDo.Leave: Out(room, me); return null;
+                case PartyDo.Needs:
+                    if (!host) return (403, only);
+                    if (ask.Needs is not { Count: <= PartyNeed.Most } needs) return (400, "That isn't possible.");
+                    room.Needs = [.. needs.Select(n => n?.Clean()).OfType<PartyNeed>().DistinctBy(n => n.App)];
+                    return null;
+                case PartyDo.Has:
+                    if (!room.Members.Contains(me) || ask.Has is not { Count: <= PartyNeed.Most } has) return (400, "That isn't possible.");
+                    room.Kits[me] = [.. has.Select(h => h?.Clean()).OfType<PartyHas>().DistinctBy(h => h.App)];
+                    if (room.Kits[me].Exists(h => h.App == PartyPlaces.Plex && h.Is != HasIs.Access)) room.Shared.Remove(me); // They found it.
+                    return null;
+                case PartyDo.Shared:
+                    if (!host) return (403, only);
+                    if (ask.Id is not { } added || !room.Members.Contains(added)) return (404, "They are no longer in the party.");
+                    room.Shared.Add(added);
+                    return null;
                 case PartyDo.End:
                     if (!host) return (403, only);
                     _rooms.Remove(room);
@@ -263,6 +284,8 @@ internal sealed partial class Parties
         room.Here.Remove(who);
         room.Follows.Remove(who);
         room.Looks.Remove(who);
+        room.Kits.Remove(who);
+        room.Shared.Remove(who);
         _own.Remove(who);
         HangUp(room, p => p.Of == who, "You left the party.");
         if (room.Members.Count == 0) { _rooms.Remove(room); HangUp(room, _ => true, Ended); return; }

@@ -73,6 +73,12 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     public bool Shops { get; init; }
     /// <summary>The phones that are connected to it. Null from a server that knows none.</summary>
     public List<PartyPhone>? Phones { get; init; }
+    /// <summary>What everybody should have, as the host chose it. Null from a server that doesn't keep that.</summary>
+    public List<PartyNeed>? Needs { get; init; }
+    /// <summary>What they have of it, as far as they have said.</summary>
+    public List<PartyKit>? Kits { get; init; }
+    /// <summary>Whom the host has just invited to their Plex server. Their VibeCast looks for the invitation then.</summary>
+    public List<string>? Shared { get; init; }
 }
 
 /// <summary>Which player somebody in a party is.</summary>
@@ -90,7 +96,13 @@ public sealed record PartyCall(string Party, string From);
 /// <summary>What somebody wants to do with their party. What is filled in depends on the first.</summary>
 /// <param name="Do">One of <see cref="PartyDo"/>.</param>
 /// <param name="Id">A person, a party or an item of the queue.</param>
-public sealed record PartyAsk(string Do, string? Id = null, PartyItem? Item = null, long At = 0, bool On = false);
+public sealed record PartyAsk(string Do, string? Id = null, PartyItem? Item = null, long At = 0, bool On = false)
+{
+    /// <summary>For <see cref="PartyDo.Needs"/>.</summary>
+    public List<PartyNeed>? Needs { get; init; }
+    /// <summary>For <see cref="PartyDo.Has"/>.</summary>
+    public List<PartyHas>? Has { get; init; }
+}
 
 public static class PartyDo
 {
@@ -111,7 +123,13 @@ public static class PartyDo
         /// <summary>A phone goes, by its id: one's own, or any that the host chooses.</summary>
         HangUp = "hangup",
         /// <summary>The host takes back the code for guests' phones. Those who came with it go too.</summary>
-        NoGuests = "noguests";
+        NoGuests = "noguests",
+        /// <summary>The host says what everybody should have.</summary>
+        Needs = "needs",
+        /// <summary>Somebody's VibeCast says what is there of it.</summary>
+        Has = "has",
+        /// <summary>The host has invited somebody to their Plex server.</summary>
+        Shared = "shared";
 }
 
 /// <summary>A phone in a party, which has the page of the server open. It belongs to a member and does what they may do, or it is a guest with a name of their own.</summary>

@@ -53,6 +53,8 @@ public sealed class MessageScreen : Screen
         Children.Add(s);
     }
 
+    /// <summary>There is something to choose, so nothing goes on by itself.</summary>
+    internal bool Asks => _chips.Children.Count > 0;
     public override bool OnNav(Nav key) => _chips.OnNav(key);
 }
 

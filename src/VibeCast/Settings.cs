@@ -17,6 +17,8 @@ public sealed class Settings
     [Personal] public string? ProtectedEmail { get; set; }
     [Personal] public string? ServerId { get; set; }
     [Personal] public string? ServerUri { get; set; }
+    /// <summary>The Plex server from before this one uses that of a party's host. It is back when the party is over.</summary>
+    [Personal] public string? PlexBefore { get; set; }
     /// <summary>The VibeCast server this one belongs to. See <see cref="ServerLink"/>.</summary>
     public LinkInfo? Link { get; set; }
     /// <summary>What a plugin does to the picture of films.</summary>
@@ -49,6 +51,8 @@ public sealed class Settings
     [Personal] public bool PartyNames { get; set; } = true;
     /// <summary>The toy gun of a party can be heard, and what characters act out.</summary>
     [Personal] public bool PartySounds { get; set; } = true;
+    /// <summary>What everybody in a party should have, by app, as it was chosen last. Null before the first time.</summary>
+    [Personal] public List<string>? PartyNeeds { get; set; }
     /// <summary>The emojis sent to a party, the last one first. They come first where one is chosen.</summary>
     [Personal] public List<string> RecentEmojis { get; set; } = [];
     public bool AutoHdr { get; set; } = true;

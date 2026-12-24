@@ -59,6 +59,7 @@ public sealed partial class Together
         _afterShots.Tick += (_, _) => { Shots.Rest(); if (!Shots.IsOpen) _afterShots.Stop(); }; // A film is quicker without a window over it.
         if (Faces.Stage is { } stage) stage.Happens = (who, cue, thing, mouth) => _window.Dispatcher.BeginInvoke(() => Happens(who, cue, OnPage(thing), OnPage(mouth)));
         StartFollow();
+        StartNeeds();
     }
 
     internal NoteView Note => _note;
@@ -101,7 +102,7 @@ public sealed partial class Together
     private void OnChanged()
     {
         var (old, now) = (_before, There ? _link.State : null);
-        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
+        if (now is null) { _check.Stop(); _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
         if (old is null && now.Party?.Now is not null) _watch.Back();
         // First of all, so that they change their clothes where they are instead of being there anew in others.
@@ -182,6 +183,7 @@ public sealed partial class Together
         Corner.Refresh();
         _window.Web.InParty = now.Party is not null;
         (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);
+        NeedsChanged(old, now.Party);
         Changed?.Invoke(); // An open menu shows it too, such as the place of something in the queue.
     }
 
@@ -301,7 +303,7 @@ public sealed partial class Together
     {
         if (IsGuest(person)) return Who(person)!.Online ? "On phone" : "Phone is asleep";
         var how = StateOf(person);
-        return how != PartyIs.Nothing ? PartyIs.Say(how, _heres.GetValueOrDefault(person), Party?.Now) : Here(person) ? Who(person)?.Doing ?? "Online" : "Offline";
+        return how != PartyIs.Nothing ? PartyIs.Say(how, _heres.GetValueOrDefault(person), Party?.Now) : !Here(person) ? "Offline" : LackingOf(person).Count > 0 ? Standing(person) : Who(person)?.Doing ?? "Online";
     }
 
     /// <summary>All of them in one line, with those first for whom it doesn't go well.</summary>
@@ -1308,7 +1310,8 @@ public sealed partial class Together
         }
         if (Party is not { } party)
         {
-            if (_link.May.Host || MayBringIn) yield return ("Invite", MenuIcons.Plus, () => _window.ShowMenu(null, Asked, "Invite"), Calls.Count == 0);
+            if (MayBegin) yield return ("Start party", MenuIcons.People, () => _window.Open(new PartyStartScreen(_window)), Calls.Count == 0);
+            else if (_link.May.Host || MayBringIn) yield return ("Invite", MenuIcons.Plus, () => _window.ShowMenu(null, Asked, "Invite"), Calls.Count == 0);
             yield return ("Profiles", MenuIcons.Person, () => _window.ShowMenu(null, Mine, "Profiles"), false);
             yield return ("Server", SettingsScreen.ServerIcon, () => _window.ShowSettings("Server"), false);
             yield break;
@@ -1318,6 +1321,7 @@ public sealed partial class Together
         if (MayPause && on is not null)
             yield return (on.Paused ? "Resume" : "Pause", on.Paused ? MenuIcons.Play : MenuIcons.Pause, () => Ask(new(PartyDo.Sync, on.Item.Id, At: on.Where(_clock.At(Environment.TickCount64)), On: !on.Paused)), false);
         if (party.Queue is [var first, ..] && MayPut(first)) yield return (on is null ? "Start queue" : "Next", MenuIcons.Next, () => Start(first), on is null);
+        if (party.Needs is { Count: > 0 } || Host && party.Needs is not null) yield return (ToDo > 0 ? $"Party setup ({ToDo})" : "Party setup", MenuIcons.Check, OpenSetup, ToDo > 0 && !MayGo);
         if (CanReact) yield return ("React", MenuIcons.Person, () => OpenQuick(), false);
         yield return ("Write", MenuIcons.Mail, () => Write(null), false);
         yield return ("Invite", MenuIcons.Plus, () => _window.ShowMenu(null, Asked, "Invite"), party.Members.Count == 1);
@@ -1374,6 +1378,7 @@ public sealed partial class Together
         var on = party.Now;
         if (MayGo) yield return new(on!.Item.App == PartyItem.Game ? "Join game" : _watch.Browsing ? "Return to party" : "Watch with the party", on.Item.App == PartyItem.Game ? MenuIcons.Pad : MenuIcons.Play, Go, true);
         if (party.Queue is [var first, ..] && MayPut(first)) yield return new(on is null ? "Start queue" : "Next", MenuIcons.Next, () => Start(first), on is null, Detail: first.Title);
+        if (party.Needs is { Count: > 0 } || Host && party.Needs is not null) yield return new("Setup", MenuIcons.Check, OpenSetup, Count: ToDo);
         if (Shares) yield return new("Game", MenuIcons.Pad, () => Over(OfApps, "Game"));
         var others = party.Members.Where(m => m != Me).ToList();
         if (Host && With && others.Any(m => StateOf(m) == PartyIs.Off)) yield return new("Sync all", MenuIcons.Reload, SyncAll);
@@ -1497,6 +1502,7 @@ public sealed partial class Together
             yield return new("Decline", () => Ask(new(PartyDo.Decline, call.Party))) { Icon = MenuIcons.Minus, Help = "Dismisses the invitation." };
         }
         if (!inside && (party is not null || _link.May.Host)) yield return new(party?.Invited.Contains(id) == true ? "Invite again" : "Invite to watch together", () => Invite(id)) { Icon = MenuIcons.Plus, Help = $"Invites {Name(id)} to join{(party is null ? " a party with you" : "")}." };
+        if (MayAddToPlex(id)) yield return new("Add to Plex", () => AddToPlex(id), Then.Leave) { Icon = MenuIcons.Plus, Help = $"Shares your Plex server with {Name(id)}. You choose the libraries first." };
         yield return WriteLine("Send message", id, $"Only you and {Name(id)} can see it.");
         if (!inside || !Host) yield break;
         if (With && StateOf(id) == PartyIs.Off) yield return new("Sync all", SyncAll) { Icon = MenuIcons.Reload, Help = "Brings everyone to the party's position." };

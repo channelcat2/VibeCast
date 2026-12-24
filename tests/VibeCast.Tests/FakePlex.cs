@@ -81,7 +81,16 @@ public sealed class FakePlex : IDisposable
         switch (path)
         {
             case "/api/v2/pins": Json(c, new { id = 42, code = "AB12", expiresIn = 900, authToken = (string?)null }); return;
-            case "/api/v2/pins/42": Json(c, new { id = 42, code = "AB12", expiresIn = 900, authToken = PinPollsBeforeToken-- > 0 ? null : "account-token" }); return;
+            case "/api/v2/pins/42": Json(c, new { id = 42, code = "AB12", expiresIn = 900, authToken = PinPollsBeforeToken-- > 0 ? null : PinToken }); return;
+            case "/api/v2/user" when token == Guest: Json(c, new { id = 9, uuid = "g9", title = "Bo", username = GuestName, email = "bo@example.com" }); return;
+            case "/api/v2/resources": Json(c, (object[])[.. token != Guest || _access == Access.Accepted ? new[] { Resource(token != Guest) } : [], .. token == Guest && Own is { } own ? new[] { Resource(true, own, "machine-2", "Bo's server") } : []]); return;
+            case "/api/invites/requests": Xml(c, token == Guest && _access == Access.Invited ? $"<MediaContainer size=\"1\"><Invite id=\"77\" friend=\"1\" home=\"0\" server=\"1\" username=\"alex\" friendlyName=\"Alex\" email=\"alex@example.com\"><Server name=\"{Name}\" numLibraries=\"2\"/></Invite></MediaContainer>" : "<MediaContainer size=\"0\"/>"); return;
+            case "/api/invites/requests/77":
+                if (c.Request.HttpMethod != "PUT" || token != Guest || _access != Access.Invited) { c.Response.StatusCode = 404; c.Response.Close(); return; }
+                _access = Access.Accepted;
+                c.Response.Close();
+                return;
+            case var sharing when sharing.StartsWith("/api/servers/"): Share(c, sharing[13..], token!); return;
             case "/api/v2/user": Json(c, User(token!.StartsWith("switched-") ? token[9..] : "u1")); return;
             case "/api/v2/home/users": Json(c, new { id = 1, name = "Home", users = new[] { User("u1"), User("u2"), User("u3") } }); return;
             case "/api/v2/home/users/u1/switch" or "/api/v2/home/users/u2/switch" or "/api/v2/home/users/u3/switch":
@@ -189,6 +198,49 @@ public sealed class FakePlex : IDisposable
         c.Response.StatusCode = 404;
         c.Response.Close();
     }
+
+    // ---- plex.tv: an owner, and one guest who has nothing at first ----
+
+    /// <summary>The sign-in of the guest. Every other one is the owner's.</summary>
+    public const string Guest = "guest-token", GuestName = "bo_plex", Name = "Alex's server";
+    /// <summary>Who a code signs in. FAKE_GUEST=1 makes it the guest.</summary>
+    public string PinToken { get; set; } = Environment.GetEnvironmentVariable("FAKE_GUEST") == "1" ? Guest : "account-token";
+    /// <summary>What the last invitation asked for.</summary>
+    public string? Shared { get; private set; }
+    private enum Access { None, Invited, Accepted }
+    private volatile Access _access;
+
+    /// <summary>Where the guest has a server of their own, called machine-2. FAKE_OWN names it.</summary>
+    public string? Own { get; set; } = Environment.GetEnvironmentVariable("FAKE_OWN");
+
+    private object Resource(bool owned) => Resource(owned, Url, MachineId, Name);
+    private static object Resource(bool owned, string Url, string MachineId, string Name) => new
+    {
+        name = Name, provides = "server", clientIdentifier = MachineId, accessToken = owned ? "server-token" : "guest-server-token", owned, presence = true,
+        connections = new[] { new { protocol = "http", address = "127.0.0.1", port = new Uri(Url).Port, uri = Url, local = true, relay = false } },
+    };
+
+    /// <summary>The older part of plex.tv, which speaks XML and lets nobody but the owner in.</summary>
+    private void Share(HttpListenerContext c, string path, string token)
+    {
+        if (token == Guest) { c.Response.StatusCode = 401; c.Response.Close(); return; }
+        if (path == MachineId)
+        {
+            Xml(c, $"<MediaContainer size=\"1\"><Server name=\"{Name}\"><Section id=\"501\" key=\"1\" type=\"movie\" title=\"Films\"/><Section id=\"502\" key=\"2\" type=\"show\" title=\"TV Shows\"/><Section id=\"503\" key=\"3\" type=\"artist\" title=\"Music\"/><Section id=\"504\" key=\"4\" type=\"movie\" title=\"Family videos\"/></Server></MediaContainer>");
+            return;
+        }
+        if (path != MachineId + "/shared_servers") { c.Response.StatusCode = 404; c.Response.Close(); return; }
+        if (c.Request.HttpMethod == "POST")
+        {
+            using var r = new StreamReader(c.Request.InputStream);
+            Shared = r.ReadToEnd();
+            if (_access != Access.None) { c.Response.StatusCode = 422; c.Response.Close(); return; }
+            _access = Access.Invited;
+        }
+        Xml(c, $"<MediaContainer size=\"1\">{(_access == Access.None ? "" : $"<SharedServer id=\"5\" username=\"{GuestName}\" email=\"bo@example.com\" accessToken=\"secret\" acceptedAt=\"{(_access == Access.Accepted ? "1700000000" : "")}\"/>")}</MediaContainer>");
+    }
+
+    private static void Xml(HttpListenerContext c, string text) => Bytes(c, Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + text), "application/xml");
 
     private static object User(string id, string? token = null) =>
         new { id = id[1] - '0', uuid = id, title = id == "u1" ? "Alex" : id == "u2" ? "Sam" : "Robin", thumb = "", @protected = id == "u3", admin = id == "u1", authToken = token };

@@ -264,7 +264,7 @@ public sealed class PartyScreen : Screen
     internal string Describe() => $"party page row={_row} people={_people.Count}:{_people.Index} do={string.Join(",", _do.Children.Cast<Chip>().Select(c => c.Label))}:{_do.Index} next={_next.Count}:{_next.Index} said={_said.Count}";
 
     /// <summary>Things in a line that slides when there are more than fit.</summary>
-    private sealed class Strip : Canvas
+    internal sealed class Strip : Canvas
     {
         private const double Pad = 12, Gap = 4;
         private readonly double _wide;

@@ -39,7 +39,7 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         var me = store.Device(device)?.Person;
         var (party, calls) = parties.For(me);
         return new(title(), device, me,
-            [.. store.People.Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Avatar = p.Avatar, Owner = p.Owner, Level = p.Level, Online = here.Contains(p.Id), Doing = here[p.Id].FirstOrDefault(d => d is not null) })]) { Outside = outside(), Party = party, Calls = calls, Clock = Parties.Clock, May = store.May(device), Mine = store.Device(device)?.Mine };
+            [.. store.People.Select(p => new Person(p.Id, p.Name, p.Face, p.Colour) { Avatar = p.Avatar, Owner = p.Owner, Level = p.Level, Online = here.Contains(p.Id), Doing = here[p.Id].FirstOrDefault(d => d is not null) })]) { Outside = outside(), Party = party, Calls = calls, Clock = Parties.Clock, Prepares = true, May = store.May(device), Mine = store.Device(device)?.Mine };
     }
 
     /// <summary>This VibeCast is connected right now.</summary>
