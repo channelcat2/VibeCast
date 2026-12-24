@@ -68,6 +68,9 @@ public sealed record PluginEntry(string Id, string Name, string Description, str
             && (after is null || v.Number > Plugins.Parse(after)) && (upTo is null || v.Number <= Plugins.Parse(upTo))).OrderByDescending(v => v.Number).ToList();
 }
 
+/// <summary>A setting of a plugin, by its name only, to be shown while the plugin is off.</summary>
+public sealed record KeptSetting(string Group, string Icon, string Name);
+
 /// <summary>plugins/registry.json in VibeCast's repository. Only what is listed there can be added.</summary>
 public sealed record PluginRegistry(List<PluginEntry> Plugins)
 {
@@ -118,6 +121,7 @@ public sealed class PluginStates
 [JsonSerializable(typeof(PluginManifest))]
 [JsonSerializable(typeof(PluginRegistry))]
 [JsonSerializable(typeof(PluginStates))]
+[JsonSerializable(typeof(List<KeptSetting>))]
 public sealed partial class PluginJson : JsonSerializerContext;
 
 /// <summary>Which plugins go with which, worked out without touching any of them.</summary>
@@ -454,6 +458,22 @@ public sealed class PluginStore
     }
 
     /// <summary>Forgets a plugin. Its files go now, or at the next start when they are in use.</summary>
+    /// <summary>Remembers which settings a plugin has. They lie beside its versions, so they go when it is removed.</summary>
+    public void Keep(string id, IEnumerable<KeptSetting> settings)
+    {
+        if (!Directory.Exists(Path.Combine(_folder, id))) return;
+        File.WriteAllText(KeptFile(id), JsonSerializer.Serialize(settings.ToList(), PluginJson.Default.ListKeptSetting));
+    }
+
+    /// <summary>The settings a plugin had when it was turned off. Empty when that is not known.</summary>
+    public List<KeptSetting> Kept(string id)
+    {
+        try { return (JsonSerializer.Deserialize(File.ReadAllText(KeptFile(id)), PluginJson.Default.ListKeptSetting) ?? []).Where(k => k is { Group.Length: > 0, Icon.Length: > 0, Name.Length: > 0 }).ToList(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; }
+    }
+
+    private string KeptFile(string id) => Path.Combine(_folder, id, "settings.json");
+
     public void Remove(string id)
     {
         if (!States.Plugins.Remove(id)) return;

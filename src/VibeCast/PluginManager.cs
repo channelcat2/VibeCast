@@ -29,6 +29,8 @@ public sealed class PluginManager
     private readonly List<RunningPlugin> _running = [];
     private readonly Dictionary<string, string> _problems = [];
     private readonly Dictionary<string, (string Name, string Folder)> _dev = [];
+    private readonly HashSet<string> _devOff = []; // Until the next start.
+    private readonly Dictionary<string, (string? Profile, List<Option> Lines)> _kept = [];
     private static readonly string LogFile = Path.Combine(Settings.Folder, "plugins.log");
 
     public PluginStore Store { get; } = new(Path.Combine(Settings.Folder, "plugins"));
@@ -67,7 +69,7 @@ public sealed class PluginManager
 
     public IReadOnlyList<PluginManifest> Installed => Store.States.Plugins.Keys.Select(Store.Manifest).OfType<PluginManifest>()
         .Where(m => !_dev.ContainsKey(m.Id)).Concat(_dev.Values.Select(d => PluginStore.ReadFolder(d.Folder)).OfType<PluginManifest>()).OrderBy(m => m.Name).ToList();
-    public bool IsOn(string id) => _dev.ContainsKey(id) || Store.States.Plugins.GetValueOrDefault(id)?.Enabled == true;
+    public bool IsOn(string id) => _dev.ContainsKey(id) ? !_devOff.Contains(id) : Store.States.Plugins.GetValueOrDefault(id)?.Enabled == true;
     public string? Problem(string id) => _problems.GetValueOrDefault(id);
     public bool Runs(string id) => _running.Any(r => r.Manifest.Id == id);
     /// <summary>The version that runs while a newer one is here already, which takes over at the next start. Null when there is nothing to wait for.</summary>
@@ -211,6 +213,7 @@ public sealed class PluginManager
         {
             void On(string id)
             {
+                _devOff.Remove(id);
                 if (Store.States.Plugins.TryGetValue(id, out var state)) state.Enabled = true;
                 foreach (var need in all.FirstOrDefault(m => m.Id == id)?.Requires.Keys ?? Enumerable.Empty<string>()) On(need);
             }
@@ -221,6 +224,8 @@ public sealed class PluginManager
         else
         {
             var off = Core.Plugins.Dependents(all, id).Append(id).ToHashSet();
+            foreach (var r in _running.Where(r => off.Contains(r.Manifest.Id))) Keep(r);
+            _devOff.UnionWith(off.Where(_dev.ContainsKey));
             foreach (var o in off) if (Store.States.Plugins.TryGetValue(o, out var state)) state.Enabled = false;
             foreach (var o in off) _problems.Remove(o);
             Save();
@@ -230,6 +235,30 @@ public sealed class PluginManager
         }
         Changed?.Invoke();
     }
+
+    /// <summary>
+    /// Remembers what a plugin has to set before it is turned off, for its page. Only the names go to the disk: what is set is each person's own, so that is
+    /// remembered until VibeCast closes, and for them alone.
+    /// </summary>
+    private void Keep(RunningPlugin r)
+    {
+        try
+        {
+            if (SettingsScreen.OptionsOf(r) is not { Count: > 0 } all) return;
+            var off = $"{r.Manifest.Name} is off. Turn it on to change this setting.";
+            _kept[r.Manifest.Id] = (_window.Settings.Now?.Id, all.Select(o =>
+            {
+                var (on, value, help) = (o.On?.Invoke(), o.Choices is { } choices && o.At!() is var at && choices() is var c && at >= 0 && at < c.Count ? c[at] : o.Value?.Invoke(), o.Help());
+                return new Option(o.Group, o.Icon, o.Name, () => $"{off}\n\n{help}") { On = on is { } was ? () => was : null, Value = value is null ? null : () => value, Do = () => { }, Faint = true };
+            }).ToList());
+            if (!_dev.ContainsKey(r.Manifest.Id)) Store.Keep(r.Manifest.Id, all.Select(o => new KeptSetting(o.Group, o.Icon, o.Name)));
+        }
+        catch (Exception e) { r.Log($"its settings can't be shown while it is off: {e.Message}"); }
+    }
+
+    /// <summary>What a plugin that is off has to set, to be seen only.</summary>
+    internal List<Option> Kept(string id) => _kept.TryGetValue(id, out var kept) && kept.Profile == _window.Settings.Now?.Id ? kept.Lines
+        : Store.Kept(id).Select(k => new Option(k.Group, k.Icon, k.Name, () => $"{NameOf(id)} is off. Turn it on to see and change this setting.") { Do = () => { }, Faint = true }).ToList();
 
     /// <summary>The plugins, by name, that would stop working without this one.</summary>
     public List<string> NeedIt(string id) => Core.Plugins.Dependents(Installed.Where(m => IsOn(m.Id)), id).Select(NameOf).ToList();
@@ -432,6 +461,7 @@ public sealed class PluginManager
         Turn(id, false);
         Store.Remove(id);
         _problems.Remove(id);
+        _kept.Remove(id);
         // What came along only for it goes too, unless something else needs it.
         foreach (var (other, state) in Store.States.Plugins.ToList())
             if (state.Dependency && !Installed.Any(m => m.Requires.ContainsKey(other))) { Turn(other, false); Store.Remove(other); }

@@ -20,6 +20,8 @@ public sealed record Option(string Group, string Icon, string Name, Func<string>
     internal string? Page { get; init; }
     /// <summary>The apps it is about, by their ids. It is among their own settings too.</summary>
     internal string[] Of { get; init; } = [];
+    /// <summary>It has no effect now, for its plugin is off.</summary>
+    internal bool Faint { get; init; }
     /// <summary>Shown above the explanation in place of the icon, and drawn again after each change.</summary>
     public Func<FrameworkElement>? Picture { get; init; }
 }

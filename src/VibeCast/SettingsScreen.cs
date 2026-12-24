@@ -26,7 +26,7 @@ public sealed class SettingsScreen : Screen, ITakesSpeech
     private readonly IShell _shell;
     private readonly List<Section> _sections;
     private readonly Dictionary<string, Screen> _pages = [];
-    private readonly Dictionary<string, RunningPlugin> _ofPlugin = []; // Whose pages were opened.
+    private readonly Dictionary<string, string> _ofPlugin = []; // The plugins whose pages were opened, by name, with their ids.
     private readonly MenuList _side = new(68, 26) { RestOpacity = 0.22, FollowsPointer = false, Active = false, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly TextBlock _way = Ui.Label("", 22, Ui.Dim, true); // Over a page that is under another one: where Back goes, and what it is.
     private Section? _at;
@@ -67,14 +67,15 @@ public sealed class SettingsScreen : Screen, ITakesSpeech
         shell.Plugins.Changed += OnPlugins;
     }
 
-    /// <summary>The section with this name. What a plugin has to set is under the plugins, by the plugin's name.</summary>
+    /// <summary>The section with this name. Each plugin that is here has one under the plugins, by its name, also while it is off.</summary>
     private Section? Find(string name) => _sections.FirstOrDefault(s => s.Name == name)
-        ?? (_shell.Plugins.Running.FirstOrDefault(r => r.Manifest.Name == name && HasSection(r)) is { } r ? new(name, r.Manifest.Icon ?? MenuIcons.Plugin, () => { _ofPlugin[name] = r; return OfPlugin(_shell, r); }, Plugins) : null);
+        ?? (_shell.Plugins.Installed.FirstOrDefault(m => m.Name == name) is { } m ? new(name, m.Icon ?? MenuIcons.Plugin, () => { _ofPlugin[name] = m.Id; return new PluginPage(_shell, m.Id); }, Plugins) : null);
 
-    /// <summary>A plugin was turned on or off, or is another version now, so the page of its settings goes.</summary>
+    /// <summary>A plugin was turned on or off, which the line over its page says, or removed, and then its page goes.</summary>
     private void OnPlugins()
     {
-        foreach (var (name, _) in _ofPlugin.Where(p => !_shell.Plugins.Running.Contains(p.Value)).ToList())
+        var here = _shell.Plugins.Installed;
+        foreach (var (name, id) in _ofPlugin.Where(p => here.All(m => m.Id != p.Value)).ToList())
         {
             var page = _pages[name];
             _pages.Remove(name);
@@ -82,23 +83,31 @@ public sealed class SettingsScreen : Screen, ITakesSpeech
             if (page == _page)
             {
                 _page = null;
-                Show(Find(name) ?? Find(Plugins)!);
+                Show(Find(Plugins)!);
+                (_page as PluginsScreen)?.Go(id);
             }
             Children.Remove(page);
             page.Close();
         }
+        SayWay();
     }
 
     internal static bool HasSection(RunningPlugin r) => r.Page is not null || r.Options is not null;
-    internal static bool HasSection(IShell shell, string plugin) => shell.Plugins.Running.Any(r => r.Manifest.Id == plugin && HasSection(r));
 
-    /// <summary>What a plugin has to set. One that fails at it only loses its section.</summary>
+    /// <summary>The list of what a plugin has to set, or null when it has none or fails at it.</summary>
+    internal static List<Option>? OptionsOf(RunningPlugin r)
+    {
+        try { return r.Options?.Invoke().ToList(); }
+        catch (Exception e) { r.Log($"its settings failed: {e}"); return null; }
+    }
+
+    /// <summary>What a plugin has to set, over its own app. It can't be turned off there, for its app is open. One that fails at it only loses its section.</summary>
     internal static Screen OfPlugin(IShell shell, RunningPlugin r)
     {
         try
         {
             if (r.Page is { } page) return page();
-            if (r.Options?.Invoke().ToList() is { Count: > 0 } options) return new OptionsPage(shell, options);
+            if (OptionsOf(r) is { Count: > 0 } options) return new OptionsPage(shell, options);
         }
         catch (Exception e) { r.Log($"its settings failed: {e}"); }
         return new MessageScreen("No settings available", $"{r.Manifest.Name} is turned off, or its settings couldn't be loaded.");
@@ -120,6 +129,7 @@ public sealed class SettingsScreen : Screen, ITakesSpeech
     {
         if (Find(section) is not { } to) return;
         Show(to);
+        (_page as PluginPage)?.ToTop();
         Enter(true);
     }
 
@@ -161,7 +171,7 @@ public sealed class SettingsScreen : Screen, ITakesSpeech
         }
         (_at, _page) = (to, page);
         _way.Visibility = to.Under is null ? Visibility.Collapsed : Visibility.Visible;
-        _way.Text = $"‹  {to.Under}  /  {to.Name}";
+        SayWay();
         page.Visibility = Visibility.Visible;
         page.SetActive(_active && _inside);
         Ui.Animate(page, OpacityProperty, 1, 200, 0);
@@ -174,11 +184,17 @@ public sealed class SettingsScreen : Screen, ITakesSpeech
         page.OnShown();
     }
 
+    private void SayWay()
+    {
+        if (_at is { Under: { } up } at) _way.Text = $"‹  {up}  /  {at.Name}{(_ofPlugin.TryGetValue(at.Name, out var id) && !_shell.Plugins.IsOn(id) ? "  (off)" : "")}";
+    }
+
     /// <summary>From a page to the one it is under. False when it is under none.</summary>
     private bool Up()
     {
-        if (_at?.Under is not { } up) return false;
+        if (_at is not { Under: { } up } at) return false;
         Show(Find(up)!);
+        if (_ofPlugin.TryGetValue(at.Name, out var id)) (_page as PluginsScreen)?.Go(id); // Its page may have been opened from elsewhere.
         Sounds.Play(Cue.Move);
         return true;
     }
@@ -269,10 +285,22 @@ internal sealed class OptionsPage : Screen
         Children.Add(_list);
         Children.Add(_detail);
         SizeChanged += (_, e) => SettingsScreen.Split(_list, _detail, e.NewSize);
-        _list.Fill(options.GroupBy(o => o.Group).SelectMany(g => g.Select(Line).Prepend(MenuItem.Heading(g.Key))), 1);
+        Fill(options);
         shell.Updates.Changed += Updated;
         shell.Link.Changed += _list.Refresh;
         shell.MenuClosed += _list.Refresh;
+    }
+
+    /// <summary>Shows these settings, and stays on the one with the same name.</summary>
+    /// <param name="now">What a setting is called now, by what it was called.</param>
+    public void Fill(List<Option> options, Func<string, string>? now = null)
+    {
+        var was = _list.Selected?.Label;
+        if (was is not null && now is not null && options.All(o => o.Name != was)) was = now(was);
+        _byItem.Clear();
+        var lines = options.GroupBy(o => o.Group).SelectMany(g => g.Select(Line).Prepend(MenuItem.Heading(g.Key))).ToList();
+        if (_shown is { } shown && options.FirstOrDefault(o => o.Name == shown.Name) is { } same) _shown = same; // It doesn't come in anew.
+        _list.Fill(lines, Math.Max(1, lines.FindIndex(l => !l.IsHeading && l.Label == was)));
     }
 
     /// <summary>While an update arrives this comes several times a second, so the explanation is only drawn again when it changed.</summary>
@@ -288,6 +316,7 @@ internal sealed class OptionsPage : Screen
             : o.On is { } on ? new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, On = on }
             : o.Choices is not null ? new(o.Name, () => { }, Then.Open) { Icon = o.Icon, Value = () => Now(o) }
             : new(o.Name, o.Do!, Then.Stay) { Icon = o.Icon, Value = o.Value, Progress = o.Progress };
+        if (o.Faint) item = item with { Faint = true };
         _byItem[item] = o;
         return item;
     }
@@ -355,6 +384,10 @@ internal sealed class OptionsPage : Screen
 
     /// <summary>Draws the values again, after something outside the list changed them.</summary>
     public void Refresh() => _list.Refresh();
+    /// <summary>Highlights the first setting.</summary>
+    public void ToTop() => _list.Focus(1, moving: false);
+    /// <summary>Draws only the values again, and not the explanation.</summary>
+    public void Paint() => _list.Paint();
 
     // ---- Accounts ----
 

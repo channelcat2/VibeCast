@@ -55,6 +55,9 @@ public sealed record MenuItem(string Label, Action Do, Then Then = Then.Close, b
     /// <summary>With Then.Stay: the list has other lines once it is done, or the same ones in another order.</summary>
     internal bool Relists { get; init; }
 
+    /// <summary>It has no effect now, and is only there to be seen.</summary>
+    internal bool Faint { get; init; }
+
     public static MenuItem Heading(string text) => new(text, () => { }) { IsHeading = true };
 }
 
@@ -504,6 +507,8 @@ public sealed class MenuList : Canvas
         public void Paint(bool focused)
         {
             if (Item.IsHeading) return;
+            // Not the whole line, which comes in with its own opacity.
+            if (Item.Faint) foreach (UIElement part in Box.Children) part.Opacity = focused ? 0.6 : 0.4;
             _label.Foreground = focused ? Ui.OnAccent : Current ? Ui.Accent : Ui.Text;
             if (_icon is not null) _icon.Stroke = focused ? Ui.OnAccent : Current ? Ui.Accent : Ui.Dim;
             if (_value is not null)

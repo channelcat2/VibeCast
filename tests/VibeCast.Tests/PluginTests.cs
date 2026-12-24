@@ -308,6 +308,27 @@ public sealed class PluginTests : IDisposable
     }
 
     [Fact]
+    public void WhatAPluginHasToSetIsKnownWhileItIsOffAndGoesWithIt()
+    {
+        var store = new PluginStore(_folder);
+        KeptSetting[] settings = [new("Games", "M4 4H20", "Folder"), new("Sound", "M4 4H20", "Room sounds")];
+        store.Keep("thing", settings); // It is not here, so there is nothing to remember.
+        Assert.Empty(store.Kept("thing"));
+        Directory.CreateDirectory(store.FolderOf("thing", "1.0.0"));
+        store.States.Plugins["thing"] = new() { Version = "1.0.0", Enabled = true };
+        store.Save();
+        store.Keep("thing", settings);
+        store = new PluginStore(_folder);
+        store.Clean();
+        Assert.Equal(settings, store.Kept("thing"));
+        File.WriteAllText(Path.Combine(_folder, "thing", "settings.json"), "[null, { nonsense");
+        Assert.Empty(store.Kept("thing"));
+        store.Keep("thing", settings);
+        store.Remove("thing");
+        Assert.Empty(store.Kept("thing"));
+    }
+
+    [Fact]
     public void TheListInThisRepositoryIsInOrder()
     {
         var folder = AppContext.BaseDirectory;

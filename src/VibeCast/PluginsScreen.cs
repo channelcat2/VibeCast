@@ -46,7 +46,7 @@ internal sealed class PluginsScreen : Screen
         var label = _list.Selected?.Label;
         _ids.Clear();
         var items = new List<MenuItem> { MenuItem.Heading("Plugins") };
-        foreach (var m in here) items.Add(Line(m.Id, m.Name, m.Icon, () => Offer(m.Id)));
+        foreach (var m in here) items.Add(Line(m.Id, m.Name, m.Icon, () => Enter(m.Id), true));
         if (here.Count == 0) items.Add(new("No plugins installed", () => { }, Then.Stay) { Icon = MenuIcons.Plugin });
         items.Add(MenuItem.Heading("Updates"));
         if (_all.Waiting.Count > 0) items.Add(new(Restart, _shell.Restart, Then.Stay) { Icon = MenuIcons.Reload, Value = () => Names(_all.Waiting) });
@@ -86,16 +86,19 @@ internal sealed class PluginsScreen : Screen
         Fill();
     }
 
-    private MenuItem Line(string id, string name, string? icon, Action act)
+    /// <param name="leads">Drawn as one that leads on.</param>
+    private MenuItem Line(string id, string name, string? icon, Action act, bool leads = false)
     {
-        MenuItem item = new(name, act, Then.Stay) { Icon = icon ?? MenuIcons.Plugin, Value = () => State(id), Progress = () => _all.Fetching is { } f && f.Id == id ? f.Share : null };
+        MenuItem item = new(name, act, Then.Stay) { Icon = icon ?? MenuIcons.Plugin, Sub = leads ? () => [] : null, Value = () => State(id), Progress = () => _all.Fetching is { } f && f.Id == id ? f.Share : null };
         _ids[item] = id;
         return item;
     }
 
     private string State(string id) => _all.Fetching is { } f && f.Id == id ? $"{f.Share:0%}" : _all.Installed.FirstOrDefault(m => m.Id == id) is not { } m ? "Add"
-        : _all.Problem(id) is not null ? "Error" : _all.NewerOf(m) is { } newer ? $"Update to {newer.Version}"
-        : _all.RunsStill(id) is not null ? $"Restart for {m.Version}" : $"{m.Version}   ·   {(_all.IsOn(id) ? "On" : "Off")}";
+        : _all.Problem(id) is not null ? "Error" : _all.NewerOf(m) is { } newer ? $"Update to {newer.Version}{Off(id)}"
+        : _all.RunsStill(id) is not null ? $"Restart for {m.Version}{Off(id)}" : $"{m.Version}   ·   {(_all.IsOn(id) ? "On" : "Off")}";
+
+    private string Off(string id) => _all.IsOn(id) ? "" : "   ·   Off";
 
     private async void Add(string id)
     {
@@ -106,35 +109,14 @@ internal sealed class PluginsScreen : Screen
         Fill();
     }
 
-    /// <summary>What can be done with one that is here.</summary>
-    private void Offer(string id) => _shell.ShowMenu(() =>
+    /// <summary>The page of one that is here, with the switch that turns it on and off and what it has to set.</summary>
+    private void Enter(string id) => _open(_all.NameOf(id));
+
+    /// <summary>Highlights the line of this plugin.</summary>
+    public void Go(string id)
     {
-        if (_all.Installed.FirstOrDefault(m => m.Id == id) is not { } m) return [];
-        var need = _all.NeedIt(id);
-        var items = new List<MenuItem>();
-        // First, so that OK twice on a plugin with an update fetches it.
-        if (_all.NewerOf(m) is { } newer) items.Add(new($"Update to {newer.Version}", () => Add(id)) { Icon = MenuIcons.Update, Help = $"You have {m.Version}. The update downloads now and is installed when VibeCast restarts." });
-        if (_all.RunsStill(id) is not null) items.Add(new("Restart VibeCast", _shell.Restart, Then.Leave) { Icon = MenuIcons.Reload, Help = $"Installs version {m.Version}." });
-        if (SettingsScreen.HasSection(_shell, id)) items.Add(new("Settings", () => _open(m.Name)) { Icon = MenuIcons.Settings });
-        items.Add(
-            new("On", () => _all.Turn(id, !_all.IsOn(id)), Then.Stay)
-            {
-                Icon = MenuIcons.Exit, On = () => _all.IsOn(id),
-                Help = need.Count > 0 ? $"{string.Join(" and ", need)} requires it and will also be turned off." : m.Requires.Count > 0 ? $"Turning it on also turns on {string.Join(" and ", m.Requires.Keys.Select(_all.NameOf))}." : "Takes effect immediately.",
-            });
-        items.Add(new("Remove", () => { })
-        {
-            Icon = MenuIcons.Trash, Help = "Removes it from this PC. You can add it again later.",
-            Sub = () =>
-            [
-                new("Remove and keep data", () => _all.Remove(id, false)) { Icon = MenuIcons.Trash, Help = "Keeps its settings and saved files in case you add it again." },
-                new("Remove and delete data", () => _all.Remove(id, true)) { Icon = MenuIcons.Trash, Help = "Also deletes its settings and saved files. This can't be undone." },
-                new("Cancel", () => { }) { Icon = MenuIcons.Check },
-            ],
-        });
-        items.Insert(items.Count - 1, new("Release notes", () => _shell.ShowChanges(m.Name)) { Icon = MenuIcons.Episodes, Help = "What's new in every version." });
-        return items;
-    }, _all.NameOf(id), NewsOf(id) is { } news ? [news] : []);
+        for (var i = 0; i < _list.Count; i++) if (_ids.GetValueOrDefault(_list[i]) == id) { _list.Focus(i, moving: false); return; }
+    }
 
     /// <summary>What is new in a plugin with an update, whether that is here already or not.</summary>
     private News? NewsOf(string id) => _all.Installed.FirstOrDefault(m => m.Id == id) is not { } m ? null
@@ -167,7 +149,7 @@ internal sealed class PluginsScreen : Screen
             if (requires is { Count: > 0 }) lines.Add(($"Requires {string.Join(" and ", requires.Keys.Select(_all.NameOf))}{(m is null ? ", which will also be added" : "")}.", Ui.Dim));
             var newer = m is null ? null : _all.NewerOf(m);
             var still = m is null ? null : _all.RunsStill(m.Id);
-            if (newer is not null) lines.Add(($"Version {newer.Version} is available. Press OK to update.", Ui.Accent));
+            if (newer is not null) lines.Add(($"Version {newer.Version} is available. Press OK for its settings and the update.", Ui.Accent));
             else if (still is not null) lines.Add(($"Version {m!.Version} is ready and will be installed when VibeCast restarts.", Ui.Accent));
             if (NewsOf(id!) is { Versions.Count: > 0 } news)
             {
@@ -175,14 +157,14 @@ internal sealed class PluginsScreen : Screen
                 var few = items.Count <= MostChanges + 1 ? items.Count : MostChanges;
                 lines.Add(($"What's new since {news.Has}", Ui.Text));
                 foreach (var change in items.Take(few)) lines.Add(("•  " + change, Ui.Text));
-                if (items.Count > few) lines.Add(($"And {items.Count - few} more changes. Press OK to see them all.", Ui.Accent));
+                if (items.Count > few) lines.Add(($"And {items.Count - few} more changes", Ui.Accent));
             }
             if (m is not null && _all.TooNew(m) is { } later) lines.Add((_all.Coming(m.Id) == later ? $"Version {later} is ready and will be installed with the next VibeCast update."
                 : $"Version {later} requires a newer version of VibeCast. Update VibeCast to get it.", Ui.Dim));
             lines.Add((string.Join("   ·   ", new[] { m is not null ? $"Installed version: {still ?? m.Version}" : release is not null ? $"Version {release.Version}" : "", p?.Author is { Length: > 0 } a ? $"By {a}" : "",
                 m is null && release is not null ? $"{Math.Max(1, release.Size >> 20)} MB" : "" }.Where(s => s.Length > 0)), Ui.Dim));
             if (m is null) lines.Add(("Press OK to add it.", Ui.Text));
-            else if (newer is null && SettingsScreen.HasSection(_shell, m.Id)) lines.Add(("Press OK for its settings.", Ui.Text));
+            else if (newer is null) lines.Add((_all.IsOn(m.Id) ? "Press OK for its settings." : "It's off. Press OK to turn it on or see its settings.", Ui.Text));
         }
         lines = [.. lines.Select(l => (InHand.Say(l.Text), l.Colour))];
         var key = item.Label + string.Join("\n", lines.Select(l => l.Text));

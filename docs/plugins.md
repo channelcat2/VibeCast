@@ -11,7 +11,7 @@ When VibeCast opens for the first time, it shows the plugins as cards. Those tha
 
 ![The settings for plugins](pictures/plugins.webp)
 
-Open **Settings > Plugins** and choose one under **Available plugins**. Whatever it needs comes along with it. The same page shows its version, updates it, turns it off or removes it. A plugin with an update shows what is new since your version, and **What's new** shows that for all of them.
+Open **Settings > Plugins** and choose one under **Available plugins**. Whatever it needs comes along with it. OK on a plugin you have opens its settings. The switch at the top turns it on or off, and at the end are its version, its release notes and **Remove**. While it is off you still see its settings, but they are dimmed and can't be changed. An update appears right below the switch. A plugin with an update shows what is new since your version, and **What's new** shows that for all of them.
 
 | Plugin | What it does |
 | --- | --- |
