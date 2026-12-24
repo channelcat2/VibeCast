@@ -174,12 +174,15 @@ internal sealed unsafe class PartyStage : IDisposable
     {
         if (a.Target is not { } t || !a.Is.AimsAt) return;
         var from = AvatarPainter.Seen(shot, a.Is.HasGun ? Vector3.Transform(Avatar.GunStart, a.Is.Bones[Bone.Pad]) : a.Is.GunArm);
-        var way = new Vector2((float)(t.X * _scale) - from.X, from.Y - (float)((t.Y - 1080 + High + (Above ? Room : 0)) * _scale));
+        var way = new Vector2((float)(t.X * _scale) - from.X, from.Y - (float)((t.Y - 1080 + High) * _scale));
         if (way.Length() > 60 * _scale) a.Is.Toward(way);
     }
     public void Tell(Func<string, AvatarAct> act) { lock (_lock) foreach (var a in _actors) if (!a.Bye) a.Is.Act = act(a.Who.Id); }
 
     // ---- Its window ----
+
+    /// <summary>Right behind that window, and in front of all that is behind it.</summary>
+    internal void Under(nint other) { if (_window != 0 && other != 0) SetWindowPos(_window, other, 0, 0, 0, 0, 0x1 | 0x2 | 0x10); }
 
     /// <param name="x">In pixels of the screen, as all here.</param>
     /// <param name="scale">Pixels for each one of a page of 1920 by 1080.</param>

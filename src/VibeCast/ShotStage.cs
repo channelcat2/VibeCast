@@ -36,7 +36,7 @@ internal sealed unsafe partial class ShotStage
     }
 
     /// <summary>Something that waits until the gun is up.</summary>
-    private sealed record Volley(long Due, Func<Point?> From, Action<Point> Go);
+    private sealed record Volley(long Due, Func<(Point At, double Way)?> From, Action<(Point At, double Way)> Go);
 
     /// <summary>The crosshair: where it is after so many seconds, and how large. Null when nobody aims. Asked by the thread of this.</summary>
     public Func<double, (double X, double Y, double Size, string Art)?>? Cross { get; set; }
