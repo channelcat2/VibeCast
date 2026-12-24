@@ -37,7 +37,7 @@ The theme under **Settings > Apps > Series, film and game pages** applies here t
 - **Sliders** shows what your answers have set. Change anything by hand, and go back with **Step by step**.
 - **Start over** clears everything.
 
-If you watch in Plex, one question is about what is new to you and what you have seen before. For titles you have seen, choose **Recently**, which is the last three months, or **It's been a while**. This stays on your PC too.
+Once you have watched something in Plex or a streaming app of VibeCast, one question is about what is new to you and what you have seen before. For titles you have seen, choose **Recently**, which is the last three months, or **It's been a while**. Titles for which a streaming app gives no date are only under **Seen before**. This stays on your PC too.
 
 ## Anime
 
