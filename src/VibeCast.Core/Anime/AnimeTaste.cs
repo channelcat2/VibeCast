@@ -119,7 +119,7 @@ public sealed class AnimeTaste
         foreach (var (id, fits) in _fits.OrderByDescending(f => f.Value.Fits * (0.8 + 0.4 * Kinship(_lists.Titles[f.Key]))))
         {
             var t = _lists.Titles[id];
-            if (Knows(t) || t.Later || !t.Main || t.Score is > 0 and < 60 || reasons.GetValueOrDefault(fits.Because) >= 4 || !series.Add(Key(t))) continue;
+            if (t.Racy || Knows(t) || t.Later || !t.Main || t.Score is > 0 and < 60 || reasons.GetValueOrDefault(fits.Because) >= 4 || !series.Add(Key(t))) continue;
             reasons[fits.Because] = reasons.GetValueOrDefault(fits.Because) + 1;
             all.Add(t);
             if (all.Count == count) break;
@@ -133,7 +133,7 @@ public sealed class AnimeTaste
         var rows = new List<AnimeRow>();
         void Add(string id, string title, IEnumerable<AnimeTitle> titles, int least = 4, Func<AnimeTitle, string?>? why = null)
         {
-            var list = titles.Where(t => t.Cover is not null).DistinctBy(t => t.Id).Take(24).ToList();
+            var list = titles.Where(t => t.Cover is not null && (id == "seasons" || !t.Racy)).DistinctBy(t => t.Id).Take(24).ToList();
             if (list.Count < least) return;
             var reasons = new Dictionary<int, string>();
             foreach (var t in list) if ((why?.Invoke(t) ?? Why(t)) is { } w) reasons[t.Id] = w;

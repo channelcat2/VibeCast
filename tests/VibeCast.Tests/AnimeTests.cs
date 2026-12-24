@@ -178,4 +178,12 @@ public sealed class AnimeTests : IDisposable
     [InlineData(1, "WINTER", 2026)]
     [InlineData(4, "SPRING", 2026)]
     public void Seasons(int month, string season, int year) => Assert.Equal((season, year), AniList.SeasonOf(new DateTime(2026, month, 5)));
+
+    [Fact]
+    public void Racy_titles_are_only_offered_as_new_seasons_of_what_was_watched()
+    {
+        var l = Lists((AnimeList.Trending, [Of(1, "A"), Of(2, "B"), Of(3, "C"), Of(4, "D"), Of(5, "E", genres: ["Ecchi"])]), (AnimeList.Season, [Of(6, "E Season 2", 2026, status: "RELEASING", after: [5], genres: ["Ecchi"])]));
+        Assert.DoesNotContain(new AnimeTaste(l, []).Rows(DateTimeOffset.UtcNow).SelectMany(r => r.Titles), t => t.Racy);
+        Assert.Equal([6], new AnimeTaste(l, [Saw("E")]).Rows(DateTimeOffset.UtcNow).Where(r => r.Titles.Any(t => t.Racy)).SelectMany(r => r.Titles).Select(t => t.Id));
+    }
 }
