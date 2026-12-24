@@ -161,23 +161,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.77.0",
+          "version": "1.77.1",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.0/retro-1.77.0.zip",
-          "sha256": "c1442894c29b0c8e5526d7b4b2d8e7306a36702bfc89e91397da5a1df5ff6388",
-          "size": 163763081,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.1/retro-1.77.1.zip",
+          "sha256": "c040e30d2570f9e0d55b3d84669a89a4decb74f01980de325c549742748b42db",
+          "size": 163763296,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "In a party, the console stands beside the character of whoever hosts the game. It is thrown over when somebody takes over, and exchanged when the next game is for another console",
-            "On headphones, each theme of the game room sounds like the place it shows",
-            "Solarian II for the Mac has its black sky: Mac games can now change white and black too"
+            "BattleTanx and BattleTanx: Global Assault run at a smooth 30 pictures a second, also when a lot is going on",
+            "Both BattleTanx games start every time. Before, they sometimes hung at the start"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.0/retro-1.77.0-update.zip",
-            "sha256": "3ce6e73d2f8ce66e3fa03d15bb9bc4573837d8db285fe427782d070c4d70ba8b",
-            "size": 19592890,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.1/retro-1.77.1-update.zip",
+            "sha256": "c53d053ed3b2b76004859e9c4904382087ced01ad5071f117fd2b99183a96beb",
+            "size": 19593069,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -307,13 +306,28 @@
               },
               {
                 "path": "mupen64plus_next_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.75.0/mupen64plus_next_libretro.dll.04d1d1145530.gz",
-                "sha256": "04d1d11455305f590859b46e3c660608027a0b26f04b77bb7998e7d00a43cac9",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.1/mupen64plus_next_libretro.dll.e6bb81ccdebe.gz",
+                "sha256": "e6bb81ccdebeaa1e9b4829c533a611c100d51cbc46035fbb62f996677c320a87",
                 "size": 4868096,
-                "packed": 1805628
+                "packed": 1805664
               }
             ]
           }
+        },
+        {
+          "version": "1.77.0",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.0/retro-1.77.0.zip",
+          "sha256": "c1442894c29b0c8e5526d7b4b2d8e7306a36702bfc89e91397da5a1df5ff6388",
+          "size": 163763081,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "In a party, the console stands beside the character of whoever hosts the game. It is thrown over when somebody takes over, and exchanged when the next game is for another console",
+            "On headphones, each theme of the game room sounds like the place it shows",
+            "Solarian II for the Mac has its black sky: Mac games can now change white and black too"
+          ]
         },
         {
           "version": "1.76.1",
