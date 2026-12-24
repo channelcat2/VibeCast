@@ -59,7 +59,22 @@ public sealed record ServerOptions(string Title, bool MembersInvite, bool Member
 /// <summary>A VibeCast that was let in, and the people who use it.</summary>
 public sealed record ServerDevice(string Id, string Name, List<string> People, bool Online);
 /// <summary>What only admins see.</summary>
-public sealed record ServerAdmin(ServerOptions Options, List<ServerDevice> Devices, string Version, int Games, long GamesSize);
+public sealed record ServerAdmin(ServerOptions Options, List<ServerDevice> Devices, string Version, int Games, long GamesSize)
+{
+    /// <summary>The server is open to the internet and can get a name for phones. Older ones can't.</summary>
+    public bool MayWebName { get; init; }
+    public WebNameState? WebName { get; init; }
+}
+/// <summary>How it goes with the name by which phones reach the server without a warning.</summary>
+public sealed record WebNameState(string Name, string Is, string? Why)
+{
+    public const string Working = "working", Ready = "ready", Failed = "failed";
+}
+/// <summary>The name and the token from duckdns.org. The token is a secret, so nothing may write it down or show it.</summary>
+public sealed record WebNameAsk(string Name, string Token)
+{
+    public override string ToString() => $"WebNameAsk {Name}";
+}
 public sealed record LevelAsk(Level Level);
 
 /// <summary>Somebody on the server. The face is one of a fixed set that every VibeCast draws itself, and the colour a number of the same kind.</summary>
