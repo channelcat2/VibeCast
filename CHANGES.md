@@ -8,6 +8,8 @@ The app shows this list when a new version is ready, after an update, and under 
 - Discover: in Mood, See more adds titles, and Randomize shows another mix
 - Discover: in Mood, choose titles that are new to you, that you saw recently, or that it's been a while since you saw
 - Discover: titles you have watched say how long ago that was
+- Continue watching on the home page now has your Crunchyroll episodes and films
+- When you finish an episode on Crunchyroll, the next one takes its place in Continue watching
 
 ## 0.1.218
 - Airplanes: planes fly at their real speed in smooth curves. Before, each new report made them race, slide or crawl
