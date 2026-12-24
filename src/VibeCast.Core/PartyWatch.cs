@@ -40,7 +40,7 @@ public sealed class PartyWatch
     private readonly PartySync _sync = new();
     private string? _item, _over, _mine, _not;
     private bool _came, _fresh, _leads;
-    private long _at, _length, _here, _missing, _since, _without;
+    private long _at, _length, _here, _missing, _since, _without, _opens;
     /// <summary>What the host has just chosen, which is told to the party before it runs here, and when that was.</summary>
     private (string What, long When)? _chosen;
     /// <summary>The server has it within this time, or it did not arrive.</summary>
@@ -95,6 +95,7 @@ public sealed class PartyWatch
             _not = same ? null : what; // The one before may still be on for a moment.
             if (Aside && !Browsing) Aside = false; // Only the last one could not be watched here.
             if (!same && host && _chosen?.What == $"{item.App} {item.Key}") { (Aside, Browsing) = (false, false); return default; }
+            _opens = clock;
             if (!same) return Aside ? default : new(PartyMove.Open, now.Where(clock), now.Paused);
         }
         if (Aside)
@@ -110,7 +111,7 @@ public sealed class PartyWatch
             if (_came) return Away(party, here, host, clock);
             // Some services make another film of what was chosen, as Netflix does of a series the episode it goes on with. Everybody has to know that one, or nobody is ever in step.
             if (host && here.App == item.App && what is not null && Mine(what, here, clock) is { Do: PartyMove.Put } real) return real;
-            if (host && _chosen is null && _fresh && now.Where(clock) > Comes && what is null) (Aside, Browsing) = (true, true); // Its host gave it up, and the others have it on.
+            if (host && _chosen is null && _fresh && now.Where(clock) > Comes && clock - _opens > Comes && what is null) (Aside, Browsing) = (true, true); // Its host gave it up, and the others have it on.
             return default;
         }
         _missing = 0;

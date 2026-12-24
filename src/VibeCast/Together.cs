@@ -597,7 +597,9 @@ public sealed partial class Together
             var time = Environment.TickCount64;
             if (time - _pinged > (_pings < 4 ? 500 : PingMs)) { (_pinged, _pings) = (time, _pings + 1); _link.Say(new Live("ping") { Text = $"{time}" }); }
             if (!_clock.Known || _window.Ends) return;
+            var left = _left;
             var here = await Here();
+            if (left != _left) { _again = true; return; } // It was still on when this look began.
             if (_window.Settings.PartyStays && CanReact && !_window.Shows && !Faces.IsOpen && !_across.IsOpen) ShowFaces();
             if (Party is not { Now: null or { Item.App: not PartyItem.Game } } party) return;
             _here = here;
@@ -671,11 +673,33 @@ public sealed partial class Together
     private bool _noCorner;
 
     /// <summary>The person here goes to another page or app. The party's film goes on small.</summary>
-    internal async Task Browse()
+    internal Task Browse() => Leaves ? _browse! : _browse = LeaveFilm();
+    private Task? _browse;
+    private int _left;
+    private void LeaveIt() { _left++; _watch.Leave(); }
+    private bool Leaves => _browse is { IsCompleted: false };
+
+    /// <summary>
+    /// While the film is still on its way into the corner, nobody can go back to it yet. Whoever wants to does as soon as it is there.
+    /// </summary>
+    private bool Later(Action then)
+    {
+        if (!Leaves) return false;
+        Wait();
+        return true;
+        async void Wait()
+        {
+            await _browse!;
+            await _window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background); // The page that it was left for comes first.
+            then();
+        }
+    }
+
+    private async Task LeaveFilm()
     {
         if (!With) return;
         if (MayShrink && _window.Web.Active && await _window.Web.Shrink()) return;
-        _watch.Leave();
+        LeaveIt();
         _ = Look();
     }
 
@@ -696,7 +720,7 @@ public sealed partial class Together
     internal void TakeFilm(LibVLCSharp.Shared.MediaPlayer player, long length, int ms)
     {
         if (Party?.Now is not { } now) return;
-        _watch.Leave();
+        LeaveIt();
         _small = new();
         Corner.Adopt(now.Item, player, length, ms);
         _ = Look();
@@ -723,7 +747,7 @@ public sealed partial class Together
     private void OnShrunk()
     {
         if (Party?.Now is not { } now || now.Item.App != _window.Web.SmallApp?.Id || !_watch.With && !_watch.Browsing) { _window.Web.EndSmall(); return; }
-        _watch.Leave();
+        LeaveIt();
         _small = new();
         Corner.Adopt(now.Item);
         _ = Look();
@@ -757,7 +781,7 @@ public sealed partial class Together
     }
 
     /// <summary>One press leads to what the others watch or play.</summary>
-    internal bool MayGo => Party?.Now?.Item is { } on && (on.App == PartyItem.Game ? on.By != Me && !Plays : !With);
+    internal bool MayGo => Party?.Now?.Item is { } on && (on.App == PartyItem.Game ? on.By != Me && !Plays : (!With || Leaves));
     /// <summary>How much of what is on is over, from 0 to 1. Null while nobody here knows how long it is.</summary>
     internal double? Part => Party?.Now is { } now && _clock.Known && (With ? _here.Length : _length) is > 0 and var all ? Math.Clamp(now.Where(_clock.At(Environment.TickCount64)) / (double)all, 0, 1) : null;
     private long _length;
@@ -797,10 +821,20 @@ public sealed partial class Together
     /// <summary>For a note about the queue. Not where one sees it already, or where the panel can't open.</summary>
     private NoteAct? SeeQueue => Panel.IsOpen || PageShown || _window.OverGame.HasScreen ? null : new("Queue", OpenQueue, () => Party?.Queue.Count > 0);
 
+    /// <summary>Straight to what the party has on. When nothing is, or one is there already, its popup comes up.</summary>
+    internal void Rejoin()
+    {
+        if (Later(Rejoin)) return;
+        if (!MayGo) { if (!PageShown) OpenPanel(); return; }
+        Quick.Close();
+        Talk.Close();
+        Go();
+    }
+
     /// <summary>To what the party has on, and otherwise to its page.</summary>
     internal void Go()
     {
-        if (!There) return;
+        if (!There || Later(Go)) return;
         if (!MayGo) _window.OpenParty();
         else if (Party!.Now!.Item is { App: PartyItem.Game } game) Join(game);
         else Return();
@@ -811,7 +845,7 @@ public sealed partial class Together
     /// <summary>The party itself opens something now.</summary>
     internal bool Opening => _opens;
 
-    internal void Return() { Panel.Close(); _failed = null; (_wanted, _noCorner) = (true, false); _watch.Return(); _ = Look(); }
+    internal void Return() { if (Later(Return)) return; Panel.Close(); _failed = null; (_wanted, _noCorner) = (true, false); _watch.Return(); _ = Look(); }
 
     /// <summary>The page of a party's film in its app, at this place where the app knows how.</summary>
     internal static string? Address(PartyItem item, long at) => PartyPlaces.Address(item.App, item.Key) is not { } url ? null

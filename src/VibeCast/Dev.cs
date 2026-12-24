@@ -315,7 +315,18 @@ internal static class Dev
                         await Task.Delay(500);
                         Out($"front {GetForegroundWindow() == new WindowInteropHelper(w).Handle}, refused {FirstDesktop.Refused - refused}, {FirstDesktop.Refused} in all");
                         break;
-                    case "appcommand": SendMessageW(new WindowInteropHelper(w).Handle, 0x319, 0, int.Parse(arg) << 16); await Task.Delay(60); break;
+                    case "appcommand": // appcommand:7,800 is the Home key held for so long, which Windows tells again and again.
+                        var (command, commandFor) = (int.Parse(arg.Split(',')[0]), arg.Contains(',') ? int.Parse(arg.Split(',')[1]) : 0);
+                        MenuHold.Pretend = commandFor > 0 && command == 7 ? 0xAC : 0;
+                        for (var left = commandFor; ; left -= 100)
+                        {
+                            SendMessageW(new WindowInteropHelper(w).Handle, 0x319, 0, command << 16);
+                            if (left <= 0) break;
+                            await Task.Delay(Math.Min(left, 100));
+                        }
+                        MenuHold.Pretend = 0;
+                        await Task.Delay(60);
+                        break;
                     case "key":
                         // Real key presses go to whatever has the keyboard, so only when nobody is using the PC.
                         var idle = new LastInput { Size = 8 };
@@ -424,6 +435,7 @@ internal static class Dev
                         _ = w.Dispatcher.BeginInvoke((Action)(() => throw new System.Runtime.InteropServices.COMException("UCEERR_RENDERTHREADFAILURE", unchecked((int)0x88980406))));
                         await Task.Delay(8000); Out("still there"); break;
                     case "go": w.Together.Go(); await Task.Delay(300); break; // To what the party has on.
+                    case "rejoin": w.Together.Rejoin(); await Task.Delay(50); break; // Home held.
                     case "quick": w.Together.Press(); await Task.Delay(300); break; // The button of the party.
                     case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue. A third word is another app.
                         Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: new("", arg.Split(',').ElementAtOrDefault(2) ?? "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;

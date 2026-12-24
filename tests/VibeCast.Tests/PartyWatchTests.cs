@@ -60,6 +60,21 @@ public sealed class PartyWatchTests
     }
 
     [Fact]
+    public void A_host_who_comes_back_may_take_a_while_to_load_it()
+    {
+        PartyPlay now = new(One, false, 60_000, 1000);
+        var w = Watching("a", now);
+        w.Leave();
+        w.Return();
+        Assert.Equal(PartyMove.Open, w.Step(With(now), "a", Nowhere, 5000).Do);
+        w.Step(With(now), "a", Nowhere, 5600);
+        w.Step(With(now), "a", Nowhere, 15_000);
+        Assert.False(w.Aside);
+        w.Step(With(now), "a", Nowhere, 26_000); // They gave it up.
+        Assert.True(w.Aside);
+    }
+
+    [Fact]
     public void What_the_host_chooses_is_told_before_it_runs()
     {
         var now = new PartyPlay(One, false, 60_000, 1000);

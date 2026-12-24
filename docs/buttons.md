@@ -28,6 +28,7 @@ VibeCast names the buttons of what you used last. Pick up a controller and the h
 | F5 | Reloads the page of a streaming app | |
 | F11, Alt+Enter | Full screen or a window | The same |
 | Ctrl+0, Alt+Home | Home page | The same |
+| Ctrl+0 or Alt+Home, held, or once more on the home page | In a party, back to what it watches or plays | The same |
 | Ctrl+1 to Ctrl+9 | Plex and the other apps | The same |
 
 On the VibeCast home page there is nothing to go back to, so there Esc opens the menu. In a [retro game](retro-games.md) it opens the menu of the game. **Menu** at the top of the home page and of Plex opens the menu too, and so does **VibeCast menu** at the left of YouTube, Netflix, Crunchyroll and Twitch.
@@ -42,6 +43,7 @@ For YouTube, see [its own table](apps.md#youtube).
 | --- | --- |
 | Ring, OK | Move and choose. Hold OK for the menu of a title, or to move or hide an app or row of the home page |
 | Back, Home | One step back, and the VibeCast home page |
+| Home, held, or once more on the home page | In a party, back to what it watches or plays. When nothing is on, the [party panel](server.md#the-party-panel) |
 | Volume, Mute | The sound of the PC, or of a [receiver](receivers.md). It shows small at the top of the screen for a moment |
 | YouTube, Netflix | Open that app |
 | Input | The menu with all apps. Hold it for the [party panel](server.md#the-party-panel) |
@@ -84,7 +86,8 @@ Controllers of Xbox, PlayStation, Switch and most others work by cable or Blueto
 | Triggers | | 5 minutes |
 | View, Share, − | Opens the [party panel](server.md#the-party-panel). Without a party, invite people there | The same in a party. In a game, a controller needs both sticks first |
 | Start, Menu, Options, + | The menu with all apps. Enter while typing | The same |
-| The logo: Xbox, PS or Home | The home page. On the home page, out of the settings and up to the apps | The same. The film keeps its place |
+| The logo: Xbox, PS or Home | The home page. On the home page, out of the settings and up to the apps | The same. The film keeps its place. In a retro game, the menu of the game |
+| The logo, held, or once more on the home page | In a party, back to what it watches or plays | The same, also in a retro game |
 
 In a [retro game](retro-games.md), the game has the controller to itself. **Settings > Devices > Controllers** turns this off, and shows which controllers are connected.
 
