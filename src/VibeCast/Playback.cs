@@ -304,7 +304,7 @@ public sealed class Playback
     private bool _looked;        // This film was looked at, whatever came of it.
     private CancellationTokenSource _lookStop = new();
     private Task _looking = Task.CompletedTask;
-    private const int FirstPlaces = 8, FirstMs = 4500, EveryMs = 45_000, RestMs = 1200, GrowMs = 500, ShelfRestMs = 4000, SoonPlaces = 5, ShelfMost = 60;
+    private const int FirstPlaces = 8, FirstMs = 4500, EveryMs = 45_000, RestMs = 1200, GrowMs = 500, ShelfRestMs = 4000, SoonPlaces = 5, ShelfMost = 12;
 
     private static double ShapeOf(PlexMedia m) => m.AspectRatio > 0.5 ? m.AspectRatio : m.Height > 0 ? (double)m.Width / m.Height : 16.0 / 9;
 
@@ -325,11 +325,19 @@ public sealed class Playback
 
     private bool Wide(MediaChoice c) => _settings.CropBars && c.Media.Height > 0 && _window.ViewSize is { Height: > 0 } view && BlackBars.Helps(view.Width / view.Height, ShapeOf(c.Media));
 
+    /// <summary>Films are only looked at before they are opened when that costs nobody anything: not over the internet, nor on a connection that is paid by what it loads.</summary>
+    private static bool MayLookAhead(PlexServer server)
+    {
+        if (!server.IsNear) return false;
+        try { return Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetConnectionCost()?.NetworkCostType is null or Windows.Networking.Connectivity.NetworkCostType.Unrestricted or Windows.Networking.Connectivity.NetworkCostType.Unknown; }
+        catch (System.Runtime.InteropServices.COMException) { return false; }
+    }
+
     /// <summary>Someone is looking at this title, so it may be played next. Finds its bars now, so that it starts at once and in the size it keeps.</summary>
     /// <param name="full">The title with its files.</param>
     public void LookAhead(PlexServer server, PlexItem full)
     {
-        if (Small || full.Type is not ("movie" or "episode") || MediaChoice.Best(full) is not { } choice || !Wide(choice)) return;
+        if (Small || full.Type is not ("movie" or "episode") || !MayLookAhead(server) || MediaChoice.Best(full) is not { } choice || !Wide(choice)) return;
         _ = Look(server, choice, full.Duration, Active ? 1 : 4); // One at a time while a film plays.
     }
 
@@ -342,11 +350,10 @@ public sealed class Playback
     public async void LookAhead(PlexServer server, IEnumerable<PlexItem> titles, Func<string, Task<PlexItem?>> full)
     {
         var turn = ++_shelf;
-        foreach (var title in titles.Take(ShelfMost).ToList())
+        foreach (var title in titles.Where(t => t.IsPlayable).Take(ShelfMost).ToList())
         {
-            if (!title.IsPlayable || title.Type is not ("movie" or "episode")) continue;
             do await Task.Delay(ShelfRestMs); while (turn == _shelf && (Active || Small || !_window.PagesVisible && !_window.Home.IsVisible || _first is { Ends.IsCompleted: false }));
-            if (turn != _shelf || !_settings.CropBars) return;
+            if (turn != _shelf || !_settings.CropBars || !MayLookAhead(server)) return;
             if (_window.ViewSize is not { Height: > 0 } view || !BlackBars.Helps(view.Width / view.Height, 16.0 / 9)) return; // Nothing would come of it on this screen.
             try
             {
@@ -419,7 +426,7 @@ public sealed class Playback
     private async Task BarsBeforePicture(MediaChoice choice, int run)
     {
         if (!WideWindow) return;
-        await Look(_server, choice, _item?.Duration ?? 0, FirstPlaces, true);
+        await Look(_server, choice, _item?.Duration ?? 0, _server.IsNear ? FirstPlaces : 2, true); // From far away the film itself needs the connection.
         if (run != _run || !Active || _pictured || _looked) return;
         TakeBars(choice);
         if (_looked && Player is { State: VLCState.Opening or VLCState.Buffering or VLCState.Playing }) CropBars(); // Before that, Play does it.
@@ -430,7 +437,7 @@ public sealed class Playback
     {
         if (_looked || !WideWindow || _choice is not { } choice) return;
         _looked = true;
-        await Look(_server, choice, _item?.Duration ?? 0, FirstPlaces, true);
+        await Look(_server, choice, _item?.Duration ?? 0, _server.IsNear ? FirstPlaces : 2, true);
         if (run == _run) TakeBars(choice);
     }
 
@@ -465,6 +472,7 @@ public sealed class Playback
         var (lib, url, stop) = (_engine!.Result.Lib, _server.FileUrl(choice.Part.Key), _lookStop.Token);
         var (bars, height, from, length) = (_bars, choice.Media.Height, Position, choice.Part.Duration is > 0 and var ms ? ms : _item?.Duration ?? 0);
         _shapes.Keep(choice.Part.Key, bars, _rows, false);
+        if (!MayLookAhead(_server)) return; // The edges of the picture are watched all the same.
         var look = Task.Run(async () =>
         {
             foreach (var at in BlackBars.Places(from + EveryMs / 2, length, EveryMs))
