@@ -112,8 +112,10 @@ public sealed partial class Together
     /// <summary>The host's game is over. Perhaps another one starts, and otherwise the queue can go on. Nobody is pulled out of the games, so it asks.</summary>
     private async void AfterGame()
     {
+        var party = Party?.Id;
         await Task.Delay(1500);
-        if (Party is not { Now: null, Queue: [var first, ..] } || !Host || _window.InGame || _window.Escape.IsOpen) return;
+        for (var i = 0; i < 40 && _window.InGame && Party?.Now is null; i++) await Task.Delay(250); // The game room takes the game out of its console first.
+        if (Party is not { Now: null, Queue: [var first, ..] } now || now.Id != party || !Host || _window.InGame || _window.Escape.IsOpen || Panel.IsOpen) return;
         _window.Escape.Open(null, () => { }, () =>
         [
             new("Play now", () => Start(first), Then.Leave) { Icon = MenuIcons.Play, Help = "Opens it for everyone in the party." },

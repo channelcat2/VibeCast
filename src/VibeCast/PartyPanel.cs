@@ -418,7 +418,7 @@ public sealed class PartyPanel
             _now.Children.Add(new Border
             {
                 Background = Ui.Panel, CornerRadius = new CornerRadius(20), Padding = new Thickness(22, 14, 22, 16),
-                Child = Ui.Stack(Ui.Label("Nothing is playing", 22, bold: true), Ui.Label(_together.IsHost ? "Play a film, video or game, and it opens for everyone." : $"What {_together.Name(party.Host)} plays opens here too.", 19, Ui.Dim, maxWidth: Inner - 50)),
+                Child = Ui.Stack(Ui.Label("Nothing is playing", 22, bold: true), Ui.Label(_together.IsHost ? "Choose something to play it for everyone or add it to the queue." : $"What {_together.Name(party.Host)} plays opens here too.", 19, Ui.Dim, maxWidth: Inner - 50)),
             });
             return [];
         }

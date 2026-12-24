@@ -165,7 +165,7 @@ internal sealed class Parties
                     return null;
                 case PartyDo.Add:
                     if (Good(ask.Item, me) is not { } item || item.App == PartyItem.Game && room.Shelf is null) return (400, "That can't be watched together.");
-                    if (item.App == PartyItem.Game && room.Queue.Exists(i => i.App == item.App && i.Key == item.Key)) return null;
+                    if (room.Queue.Exists(i => i.App == item.App && i.Key == item.Key)) return null; // Two may choose the same at once.
                     if (room.Queue.Count >= MostItems) return (409, "The queue is full.");
                     room.Queue.Add(item);
                     return null;
