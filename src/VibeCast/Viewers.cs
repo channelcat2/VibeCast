@@ -93,6 +93,7 @@ public sealed partial class MainWindow
             _playback.UseFilter();
             Link.Rebind();
             Plugins.SayProfile();
+            ForgetHome();
             _home.Afresh();
             Connect();
             SettingsChanged();

@@ -7,6 +7,21 @@ The app shows this list when a new version is ready, after an update, and under 
 - The server is easier to install everywhere: an installer for Windows, one file for a NAS or Docker, and one command for Linux
 - A new server shows a setup code, and whoever enters it owns the server
 - The server's owner can turn on remote access in VibeCast, and check whether other houses can reach the server
+- Holiday town: a new New Year in 3D, with fireworks that light up the town. Around midnight there are many more
+- Holiday town: a new winter in 3D, with deep snow, lit windows and the last sun on the mountains
+
+## 0.1.191
+- Going home is much faster and smoother from Cable TV, Discover, the video store, Plex, streaming apps and games
+- What you were watching shrinks into its place and turns into its thumbnail, also in Crunchyroll, Netflix and Twitch
+- Fixed: leaving the game room of Retro games on an HDR screen showed a far too bright picture and stood still for a moment
+- HDR and the refresh rate of the screen go back after that movement, without holding it up
+
+## 0.1.190
+- Airplanes: the tails of 15 airlines are drawn anew after photos, with what they paint on the rear of the fuselage
+
+## 0.1.189
+- Holiday town: a new Christmas in 3D, with a decorated tree, a market, a frozen pond, lit windows and snowy mountains
+- Holiday town: snow falls near and far, lights twinkle, chimneys smoke, and the church clock shows the time
 
 ## 0.1.188
 - Home and the menu stay smooth with the Airplanes theme and the other moving themes, which now wait for the page

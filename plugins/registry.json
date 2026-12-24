@@ -161,24 +161,22 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.78.0",
+          "version": "1.78.1",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.78.0/retro-1.78.0.zip",
-          "sha256": "4a50f18ae3334e7c971315526cae0c603236f2a4cda1381fb6a26a9b0aa0e95f",
-          "size": 163769323,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.78.1/retro-1.78.1.zip",
+          "sha256": "1eca176d9ffb5597424a017574dda051d6656c7bf6234e356a486f09c6cfc815",
+          "size": 163769042,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "DOS and Mac games: the arrows of a remote glide the mouse. A tap is a small exact step, and it gets faster while you hold",
-            "Remote: OK clicks. Hold OK to drag, and press it again to drop",
-            "DOS games with a mouse: Back on a remote right-clicks. Input opens the menu, or press Back three times quickly",
-            "DOS and Mac games: Pointer speed and Remote arrows under Game settings"
+            "The Synthwave room has a solid, lit wall behind the games, and nothing sticks through the shelf any more.",
+            "In every theme the shelf stands farther from the TV."
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.78.0/retro-1.78.0-update.zip",
-            "sha256": "e358631d5351ff1c6b7100188ae737808b6024faf45915c8ac6dd76b741d9bbd",
-            "size": 19598326,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.78.1/retro-1.78.1-update.zip",
+            "sha256": "a11b6f9b8d888343478d593be973bc91b33d780dc624563aad61f1a03caba8b6",
+            "size": 19598045,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -315,6 +313,22 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.78.0",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.78.0/retro-1.78.0.zip",
+          "sha256": "4a50f18ae3334e7c971315526cae0c603236f2a4cda1381fb6a26a9b0aa0e95f",
+          "size": 163769323,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "DOS and Mac games: the arrows of a remote glide the mouse. A tap is a small exact step, and it gets faster while you hold",
+            "Remote: OK clicks. Hold OK to drag, and press it again to drop",
+            "DOS games with a mouse: Back on a remote right-clicks. Input opens the menu, or press Back three times quickly",
+            "DOS and Mac games: Pointer speed and Remote arrows under Game settings"
+          ]
         },
         {
           "version": "1.77.4",

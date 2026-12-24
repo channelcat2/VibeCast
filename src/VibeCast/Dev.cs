@@ -882,6 +882,15 @@ internal static class Dev
         Out($"frames {name}: {all.Count}");
     }
 
+    /// <summary>What WPF draws of a window, without films and web pages.</summary>
+    internal static BitmapSource Drawn(Window win)
+    {
+        var dpi = VisualTreeHelper.GetDpi(win).DpiScaleX;
+        var r = new RenderTargetBitmap((int)(win.ActualWidth * dpi), (int)(win.ActualHeight * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
+        r.Render(win);
+        return r;
+    }
+
     private static void Shot(MainWindow w, string file)
     {
         var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(Whole(w)) } };
