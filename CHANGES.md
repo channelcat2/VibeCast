@@ -5,6 +5,9 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Airplanes: 15 helicopters have their real lines, windows, fins and engines, from the Black Hawk and Chinook to the Robinson R44
 - Airplanes: you can look into the cockpits of helicopters, with a pilot, the seats and the panel behind clear glass
+- Airplanes: Airbus A220, CRJ, ERJ-145, ATR and Dash 8 have their real lines, cockpit windows, engines and tails
+- Airplanes: tails redrawn from photos for Frontier, LATAM, Avianca, SAS, Icelandair, Singapore, ITA and TAP
+- Airplanes: cargo airlines Atlas Air, Polar and Cargolux have their real tails too
 
 ## 0.1.197
 - Airplanes: Boeing 757, 767, 777, 787 and Airbus A330, A340, A350 have their real lines, cockpit windows, wings and engines

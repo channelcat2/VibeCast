@@ -50,6 +50,7 @@ internal static partial class PlaneSkins
 
     private static readonly Dictionary<string, Action<Easel>> Tails = new()
     {
+        ["FFT"] = e => Frontier(e), ["LAN"] = e => Latam(e), ["AVA"] = e => Avianca(e), ["SAS"] = e => Scandinavian(e), ["ICE"] = e => Iceland(e), ["GTI"] = e => Atlas(e), ["CLX"] = e => Cubes(e), ["PAC"] = e => Polar(e), ["ITY"] = e => Italia(e), ["TAP"] = e => Portugal(e),
         ["ASA"] = e => Alaska(e), ["HAL"] = e => Hawaii(e), ["DAL"] = e => Widget(e), ["EDV"] = e => Widget(e), ["AAL"] = e => Flag(e), ["ENY"] = e => Flag(e),
         ["UAL"] = e => United(e), ["SWA"] = e => Southwest(e), ["JBU"] = e => Jetblue(e), ["MXY"] = e => Breeze(e), ["VXP"] = e => Avelo(e), ["NKS"] = e => Spirit(e),
         ["AAY"] = e => Allegiant(e), ["SCX"] = e => Country(e), ["WJA"] = e => Westjet(e), ["UPS"] = e => Brown(e), ["FDX"] = e => Purple(e),
@@ -70,7 +71,6 @@ internal static partial class PlaneSkins
         ["TOM"] = e => e.All(0x70CBF4).In(800, 720, 1, l => l.Line(0xE2001A, 72, "M -250,-60 C -170,130 150,140 235,-70").Disc(0xE2001A, -250, -150, 45).Fill(0xE2001A, "M 170,-85 L 300,-150 L 280,-10 Z")),
         ["THY"] = e => e.All(0xC70A0C).Ring(0xF7F8FA, 26, 800, 700, 250).In(800, 700, 1, l => l
             .Fill(0xF7F8FA, "M -232,85 C -120,20 -70,-20 -20,-95 C 0,-130 45,-190 120,-216 C 75,-150 60,-100 62,-60 C 110,-105 165,-125 232,-100 C 150,-70 110,-20 80,30 C 130,20 180,30 222,62 C 120,60 40,85 -30,130 C 0,80 5,50 -5,20 C -70,60 -140,85 -232,85 Z")),
-        ["ICE"] = e => e.All(0x0A1E78).Fill(0xF5C518, "M 560,1000 C 760,960 940,780 1010,560 C 1060,730 960,960 760,1050 Z").Line(0xF5C518, 40, "M 560,860 C 700,820 850,690 910,520").Line(0xF5C518, 26, "M 575,745 C 690,705 780,620 825,510"),
         ["UAE"] = e => Emirates(e),
         ["QTR"] = e => Oryx(e),
         ["ETD"] = e => Facets(e),
@@ -79,9 +79,7 @@ internal static partial class PlaneSkins
             .Line(0xF4F6F8, 22, "M 600,1050 C 850,1000 960,860 935,740").Line(0xF4F6F8, 16, "M 1010,560 C 1040,470 1090,380 1160,300").Line(0xF4F6F8, 16, "M 930,520 C 960,420 1010,330 1080,250"),
         ["JAL"] = e => Tsuru(e),
         ["ANA"] = e => e.All(0x13448F).Fill(0x00A0E9, "M 0,1220 L 0,1010 C 420,980 860,760 1150,300 L 1500,300 L 1500,560 C 1120,960 640,1150 0,1220 Z").Text("ANA", 0xF7F8FA, 830, 690, 235, "Arial", true, -30, FontWeights.Black),
-        ["SIA"] = e => e.All(0x0B2A5B).In(810, 700, 1.05, l => l
-            .Fill(0xD9A441, "M -330,190 C -230,60 -130,-20 0,-60 C 60,-160 170,-270 330,-340 C 260,-210 200,-120 130,-60 C 220,-90 290,-90 360,-60 C 250,-30 170,20 100,90 C 160,90 210,110 250,150 C 100,140 -20,170 -120,250 C -90,170 -60,130 -20,90 C -120,100 -220,130 -330,190 Z").Disc(0x0B2A5B, -40, -8, 9)
-            .Line(0x0B2A5B, 13, "M -10,30 C 90,-40 200,-160 300,-300").Line(0x0B2A5B, 11, "M 40,60 C 130,-10 230,-60 330,-62")),
+        ["SIA"] = e => Singapore(e),
         ["CPA"] = e => e.All(0x005D5D).Fill(0xF4F6F8, "M 330,1010 C 560,820 830,690 1180,330 C 1140,520 1060,650 930,760 C 830,840 640,900 500,1100 C 480,1000 420,980 330,1010 Z").Line(0x005D5D, 15, "M 500,1010 C 660,850 960,730 1130,450").Line(0x005D5D, 12, "M 560,905 C 740,780 920,660 1100,440"),
         ["KAL"] = e => e.All(0x73B9DC).In(800, 700, 1, l => l.Disc(0xFFFFFF, 0, 0, 262).Fill(0xCD2E3A, "M -240,0 A 240,240 0 0 1 240,0 A 120,120 0 0 1 0,0 A 120,120 0 0 0 -240,0 Z").Fill(0x0047A0, "M 240,0 A 240,240 0 0 1 -240,0 A 120,120 0 0 1 0,0 A 120,120 0 0 0 240,0 Z").Line(0xFFFFFF, 24, "M -330,-20 C -250,-20 -120,60 0,0 C 120,-60 250,20 330,20"), -18),
         ["CAL"] = e => e.Fade(300, 1100, 1100, 100, (0, 0xD9C7E6), (1, 0xA58AC4)).In(800, 700, 1.25, l =>
