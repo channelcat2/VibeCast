@@ -576,6 +576,7 @@ public sealed partial class MainWindow : Window, IShell
             {
                 Icon = MenuIcons.Sun, On = () => HdrWanted, Help = "Websites only offer HDR while the whole screen is in HDR.",
             };
+        foreach (var item in HomeItem) yield return item;
         yield return ModeItem;
         yield return new("VibeCast settings", () => { GoHome(); _home.OpenSettings(); }, Then.Leave) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Opens on the home page." };
         foreach (var item in EndItems) yield return item;
@@ -617,9 +618,14 @@ public sealed partial class MainWindow : Window, IShell
         if (_atHome) yield return new("Edit home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, show or hide apps and rows." };
         if (_atHome) yield return new("Theme", ChooseTheme, Then.Leave) { Icon = HomeTheme.Icon, Value = () => HomeTheme.Of(Settings.Theme).Name, Help = "Choose the background of the home page." };
         foreach (var item in ViewerItems()) yield return item;
+        if (!_atHome) foreach (var item in HomeItem) yield return item;
         yield return ModeItem;
         foreach (var item in EndItems) yield return item;
     }
+
+    /// <summary>The way home, for a party has the place of the line of apps in the menu.</summary>
+    private IEnumerable<MenuItem> HomeItem => Together is { There: true, Party: not null, Kept: false }
+        ? [new("VibeCast home", GoHome, Then.Leave) { Icon = MenuIcons.Home, Help = "The home page, with all apps." }] : [];
 
     /// <summary>What plugins do in the background.</summary>
     private IEnumerable<MenuItem> PluginLines => Plugins.Running.SelectMany(p => p.Lines?.Invoke() ?? []);
@@ -697,6 +703,7 @@ public sealed partial class MainWindow : Window, IShell
             yield return new("Previous episode", () => _playback.Jump(-1)) { Icon = MenuIcons.Previous };
         }
         yield return new("Plex settings", () => { }) { Icon = MenuIcons.Settings, Help = "Autoplay, skip length and more. Playback stays open.", Sub = () => OptionsPage.Build(this).Where(o => o.Group == OptionsPage.PlayingBack).Select(OptionsPage.InMenu) };
+        if (!playing) foreach (var item in HomeItem) yield return item;
         yield return ModeItem;
         if (!Together.Kept) yield return new("Stop", _playback.GoOut, Then.Leave) { Icon = MenuIcons.Stop, Help = "Plex saves your position." };
         if (!playing) yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
