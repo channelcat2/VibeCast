@@ -194,36 +194,6 @@ public class ReceiverTests
 
     // ---- Finding them ----
 
-    private static async Task<IReadOnlyList<ReceiverInfo>> Find(int upnp = 9, int onkyo = 9) => (await ReceiverSearch.Find(_ => { }, [Here], upnp, onkyo)).Found;
-
-    [Fact]
-    public async Task Finds_an_Onkyo_by_its_model()
-    {
-        using var it = new FakeOnkyo(Here);
-        Assert.Equal(new ReceiverInfo("TX-NR609", "", "127.0.0.1", it.Port, "Onkyo", "onkyo"), Assert.Single(await Find(onkyo: it.AskPort)));
-    }
-
-    [Fact]
-    public async Task Finds_an_Integra_and_a_newer_Pioneer()
-    {
-        using (var it = new FakeOnkyo(Here, model: "DTR-40.5")) Assert.Equal("Integra DTR-40.5", Assert.Single(await Find(onkyo: it.AskPort)).Title);
-        using (var it = new FakeOnkyo(Here, model: "VSX-932", hears: 'p')) Assert.Equal("Pioneer VSX-932", Assert.Single(await Find(onkyo: it.AskPort)).Title);
-    }
-
-    [Fact]
-    public async Task Finds_a_Yamaha_with_its_port()
-    {
-        using var it = new FakeUpnp(Here, "Yamaha Corporation", "RX-V479", "Den", FakeUpnp.Yamaha(Here, 8012));
-        Assert.Equal(new ReceiverInfo("RX-V479", "Den", "127.0.0.1", 8012, "Yamaha", "yamaha"), Assert.Single(await Find(it.Port)));
-    }
-
-    [Fact]
-    public async Task Leaves_out_other_devices_and_pages_elsewhere()
-    {
-        using (var tv = new FakeUpnp(Here, "Samsung", "QN90", "TV")) Assert.Empty(await Find(tv.Port));
-        using (var sly = new FakeUpnp(Here, "Yamaha Corporation", "RX-V479", "Den", FakeUpnp.Yamaha(Here, 80), elsewhere: "http://127.0.0.9:1/desc.xml")) Assert.Empty(await Find(sly.Port));
-    }
-
     [Theory]
     [InlineData("Denon", "*AVR-X2100W", "Denon AVR-X2100W", "denon")]
     [InlineData("Marantz", "Marantz SR6010", "Marantz SR6010", "denon")]
@@ -257,32 +227,6 @@ public class ReceiverTests
         Assert.Contains(steps ? "SetRelativeVolume 3" : "SetVolume 23", it.Texts);
         t.Mute();
         await t.Until(() => it.Muted);
-    }
-
-    [Fact]
-    public async Task Finds_speakers_that_have_a_volume()
-    {
-        using var it = new FakeSpeaker(Here, "Sonos, Inc.", "Sonos Beam", "Cinema", true);
-        using var u = new FakeUpnp(Here, "", "", "", elsewhere: it.Page);
-        var r = Assert.Single(await Find(u.Port));
-        Assert.Equal(new ReceiverInfo("Sonos Beam", "Cinema", "127.0.0.1", it.Port, "Sonos", "upnp", it.Path), r);
-        Assert.Equal("Sonos Beam", r.Title);
-        it.HasVolume = false;
-        Assert.Empty(await Find(u.Port));
-    }
-
-    [Fact]
-    public async Task Finds_two_speakers_at_once()
-    {
-        var (one, two) = (IPAddress.Parse("127.0.0.21"), IPAddress.Parse("127.0.0.22"));
-        using var beam = new FakeSpeaker(one, "Sonos, Inc.", "Sonos Beam", "Cinema", true);
-        using var bar = new FakeSpeaker(two, "Sony Corporation", "HT-A7000", "", false);
-        using var a = new FakeUpnp(one, "", "", "", elsewhere: beam.Page);
-        using var b = new FakeUpnp(two, "", "", "", port: a.Port, elsewhere: bar.Page);
-        var told = new List<string>();
-        var all = await ReceiverSearch.Find(r => told.Add(r.Model), [one, two], a.Port, 9);
-        Assert.Equal(["HT-A7000", "Sonos Beam"], all.Found.Select(r => r.Model).Order());
-        Assert.Equal(2, told.Count);
     }
 
     [Theory]
@@ -319,5 +263,68 @@ public class ReceiverTests
         var r = JsonSerializer.Deserialize<ReceiverInfo>("""{"Model":"XMC-2","Name":"Cinema","Address":"10.0.0.9","Port":7002,"Title":"Emotiva XMC-2"}""")!;
         Assert.Equal(new ReceiverInfo("XMC-2", "Cinema", "10.0.0.9", 7002), r);
         Assert.Equal("Emotiva XMC-2", r.Title);
+    }
+}
+
+/// <summary>Finding them, in a class of its own so that it runs beside the others.</summary>
+public class ReceiverSearchTests
+{
+    private static readonly IPAddress Here = IPAddress.Loopback;
+    private static async Task<IReadOnlyList<ReceiverInfo>> Find(int upnp = 9, int onkyo = 9) => (await ReceiverSearch.Find(_ => { }, [Here], upnp, onkyo)).Found;
+
+    [Fact]
+    public async Task Finds_an_Onkyo_by_its_model()
+    {
+        using var it = new FakeOnkyo(Here);
+        Assert.Equal(new ReceiverInfo("TX-NR609", "", "127.0.0.1", it.Port, "Onkyo", "onkyo"), Assert.Single(await Find(onkyo: it.AskPort)));
+    }
+
+    [Fact]
+    public async Task Finds_an_Integra_and_a_newer_Pioneer()
+    {
+        using (var it = new FakeOnkyo(Here, model: "DTR-40.5")) Assert.Equal("Integra DTR-40.5", Assert.Single(await Find(onkyo: it.AskPort)).Title);
+        using (var it = new FakeOnkyo(Here, model: "VSX-932", hears: 'p')) Assert.Equal("Pioneer VSX-932", Assert.Single(await Find(onkyo: it.AskPort)).Title);
+    }
+
+    [Fact]
+    public async Task Finds_a_Yamaha_with_its_port()
+    {
+        using var it = new FakeUpnp(Here, "Yamaha Corporation", "RX-V479", "Den", FakeUpnp.Yamaha(Here, 8012));
+        Assert.Equal(new ReceiverInfo("RX-V479", "Den", "127.0.0.1", 8012, "Yamaha", "yamaha"), Assert.Single(await Find(it.Port)));
+    }
+
+    [Fact]
+    public async Task Leaves_out_other_devices_and_pages_elsewhere()
+    {
+        // Beside each other, for a search that finds nothing takes its whole time.
+        using var tv = new FakeUpnp(Here, "Samsung", "QN90", "TV");
+        using var sly = new FakeUpnp(Here, "Yamaha Corporation", "RX-V479", "Den", FakeUpnp.Yamaha(Here, 80), elsewhere: "http://127.0.0.9:1/desc.xml");
+        Assert.All(await Task.WhenAll(Find(tv.Port), Find(sly.Port)), Assert.Empty);
+    }
+
+    [Fact]
+    public async Task Finds_speakers_that_have_a_volume()
+    {
+        using var it = new FakeSpeaker(Here, "Sonos, Inc.", "Sonos Beam", "Cinema", true);
+        using var u = new FakeUpnp(Here, "", "", "", elsewhere: it.Page);
+        var r = Assert.Single(await Find(u.Port));
+        Assert.Equal(new ReceiverInfo("Sonos Beam", "Cinema", "127.0.0.1", it.Port, "Sonos", "upnp", it.Path), r);
+        Assert.Equal("Sonos Beam", r.Title);
+        it.HasVolume = false;
+        Assert.Empty(await Find(u.Port));
+    }
+
+    [Fact]
+    public async Task Finds_two_speakers_at_once()
+    {
+        var (one, two) = (IPAddress.Parse("127.0.0.21"), IPAddress.Parse("127.0.0.22"));
+        using var beam = new FakeSpeaker(one, "Sonos, Inc.", "Sonos Beam", "Cinema", true);
+        using var bar = new FakeSpeaker(two, "Sony Corporation", "HT-A7000", "", false);
+        using var a = new FakeUpnp(one, "", "", "", elsewhere: beam.Page);
+        using var b = new FakeUpnp(two, "", "", "", port: a.Port, elsewhere: bar.Page);
+        var told = new List<string>();
+        var all = await ReceiverSearch.Find(r => told.Add(r.Model), [one, two], a.Port, 9);
+        Assert.Equal(["HT-A7000", "Sonos Beam"], all.Found.Select(r => r.Model).Order());
+        Assert.Equal(2, told.Count);
     }
 }
