@@ -424,8 +424,10 @@ internal static class Dev
                         await Task.Delay(8000); Out("still there"); break;
                     case "go": w.Together.Go(); await Task.Delay(300); break; // To what the party has on.
                     case "quick": w.Together.Press(); await Task.Delay(300); break; // The button of the party.
-                    case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue.
-                        Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: new("", "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;
+                    case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue. partyadd:twitch=v123,A name is for another service.
+                        Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: arg.Split('=') is [var service, var what] ? new("", service, what.Split(',')[0], what.Split(',')[1], null, "") : new("", "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;
+                    case "offer": Out($"offer: {w.OpenOffer(arg, "A title") ?? "opens"}"); await Task.Delay(100); break; // offer:https://... opens that page as from the page of a title.
+                    case "put": w.Playback.Put(false, long.Parse(arg) * 1000); break; // put:50 goes to that second of the film.
                     case "partyfilm": // partyfilm:3986 puts that title of the Plex server into the queue, and partynext starts the first of the queue.
                         Out(await w.Link.Ask(async c => await c.Party(new(VibeCast.Core.PartyDo.Add, Item: w.Together.Of((await w.Server.GetItemAsync(arg))!)))) ?? "added"); break;
                     case "partynext": w.Together.StartNext(); break;
@@ -575,6 +577,10 @@ internal static class Dev
                         var filming = Film(new WindowInteropHelper(w).Handle, (int)(w.ViewSize.Width * VisualTreeHelper.GetDpi(w).DpiScaleX), (int)(w.ViewSize.Height * VisualTreeHelper.GetDpi(w).DpiScaleX), $"{arg.Split(',').ElementAtOrDefault(2)}{when}", span);
                         if (when != "ready") w.Dispatch(Enum.Parse<Nav>(when));
                         await filming;
+                        break;
+                    case "reel": // reel:12000 photographs the main window some ten times a second for so long, small, while the next steps go on. Without still pictures that lie over it.
+                        Mark("reel");
+                        Reel(w, int.Parse(arg));
                         break;
                     case "opening":
                     case "closing":
@@ -866,6 +872,17 @@ internal static class Dev
         }
         Out($"{name}: {shots.Count} pictures in {shots[^1].At} ms");
     });
+
+    private static async void Reel(MainWindow w, int span)
+    {
+        for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < span; await Task.Delay(70))
+        {
+            var at = clock.ElapsedMilliseconds;
+            var jpg = new JpegBitmapEncoder { Frames = { BitmapFrame.Create(new TransformedBitmap(Capture(w), new ScaleTransform(0.4, 0.4))) } };
+            using var f = File.Create(Path.Combine(Settings.Folder, $"reel{at:00000}.jpg"));
+            jpg.Save(f);
+        }
+    }
 
     // Asks the window to draw itself, video included, so nothing else on the desktop is captured.
     private static BitmapSource Capture(Window win)

@@ -1818,6 +1818,8 @@ function vibecastScreen(service) {
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     get open() { return open; },
     get covering() { return covering; },
+    /** The page shows something of its own that somebody has to see, and no film will come. */
+    get stuck() { return !!site || !!service.refused?.(); },
     /** A film is in front or on its way, and not this screen. */
     get atFilm() { return !returning && !leaving && !tiny && (covering || (busy && !!opened) || (!open && !!service.isFilm?.(location.pathname))); },
     /** False when the browser's own way back is right. */

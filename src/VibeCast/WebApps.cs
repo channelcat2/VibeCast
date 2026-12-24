@@ -296,12 +296,15 @@ public sealed class WebHost : Grid
     /// Waits until a title opened aside plays and fills its page, or the page clearly wants something else first, such as a sign-in or a profile.
     /// True when it plays.
     /// </summary>
-    public async Task<bool> Playing(WebApp app)
+    /// <param name="direct">Back leads out of the app and not to its list.</param>
+    public async Task<bool> Playing(WebApp app, bool direct = true)
     {
-        const string state = """
+        var state = (direct ? "window.__vibecastDirect = true;" : "") + """
             (() => {
-              window.__vibecastDirect = true;
+              if (window.__vibecastTv?.stuck) return 'asks';
               if (document.querySelector('[data-uia^="profile-gate"], .profiles-gate-container, .list-profiles, input[type=password], input[type=email], ytd-consent-bump-v2-lightbox')) return 'asks';
+              const f = window.__vibecastTv?.now?.(); // Finds a player also where the page hides it from others.
+              if (f && !f.paused && !f.busy && f.at > 0 && !window.__vibecastTv.covering) { window.__vibecast?.lay(); return 'plays'; }
               const v = [...document.querySelectorAll('video')].filter(v => v.currentSrc || v.srcObject).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
               if (!v || v.paused || v.readyState < 3 || !(v.currentTime > 0)) return 'waits';
               window.__vibecast?.lay();
