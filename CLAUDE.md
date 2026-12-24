@@ -8,6 +8,7 @@ Somebody is usually using the PC, often to watch something in VibeCast itself. N
 - Never start a Release build or the installed app to test something: those open full screen in front of the person. A Debug build without `VIBECAST_WINDOW` refuses to start.
 - Drive it with `VIBECAST_SCRIPT` and look at it with `shot:`. Pages, films and web pages work there. WPF draws only some 5 pictures a second there, and `shot:` leaves out effects of the graphics card in WPF's own pages. The steps `focus`, `focus:away` and `hit` are safe there.
 - `VIBECAST_DESKTOP=first` is only for what needs smooth movement or a true picture, such as `pace:`. It uses Desktop 1 of Windows' virtual desktops, and refuses when somebody is on it. Then try later, and do not use `current` instead.
+- How evenly Airplanes and its home theme move: `tools/Smooth`. Its window runs at the full rate of the screen and Windows never shows it, so it works while somebody uses the PC. Keep runs short.
 - `VIBECAST_DESKTOP=current` opens it on the desktop in use. Only when the person asks to watch.
 - A program of your own that opens windows, such as a tool or a test, has to keep to the same: headless, unseen, or never shown.
 - A worktree from before this rule still opens copies on Desktop 1, also when somebody is there. Rebase it onto `origin/main` before starting one, or start it with `tools/unseen.ps1`.

@@ -60,12 +60,7 @@ public sealed partial class Together
     private IEnumerable<MenuItem> WithPerson(string id)
     {
         if (id == Me || Party is not { } party || !party.Members.Contains(id) && !IsGuest(id)) yield break;
-        IEnumerable<MenuItem> These(bool thrown) => MayPoke(id) ? Pokes.All.Where(k => k.Thrown == thrown).Select(k => new MenuItem(k.Name, () => Poke(k, id), Then.Stay)) : [];
-        if (MayPoke(id))
-        {
-            yield return new("Interact", () => { }) { Icon = MenuIcons.Person, Sub = () => These(false), Help = $"Slap, tickle or hug {Name(id)}. Everyone in the party sees it." };
-            yield return new("Throw something", () => { }) { Icon = MenuIcons.Throw, Sub = () => These(true), Help = $"Throw popcorn, a pie or something else at {Name(id)}. Everyone in the party sees it." };
-        }
+        if (MayPoke(id)) yield return new("React", () => OpenQuick(to: id), Then.Leave) { Icon = MenuIcons.Person, Help = $"Send {Name(id)} an emoji, throw something, slap or hug them. Everyone in the party sees it." };
         yield return new("Mute", () => Silence(id), Then.Stay) { Icon = MenuIcons.Muted, On = () => Silenced(id), Help = $"Hides {Name(id)}'s messages, reactions and interactions. Only affects you." };
         if (Host && party.Muted is not null)
             yield return new("Mute for everyone", () => Ask(new(PartyDo.Mute, id, On: !HostMuted(id))), Then.Stay) { Icon = MenuIcons.Muted, On = () => HostMuted(id), Help = $"{Name(id)} can't react, interact or send messages to the party until you turn this off." };
@@ -139,42 +134,104 @@ public sealed partial class Together
         {
             if (!await Until(starts)) return;
             if (kind.How != PokeWay.Near) Toys.Cue("whoosh", Where(p.From) is { } h ? Side(h) : 0.5, p.From == Me);
-            if (Where(p.From) is { } from && Where(p.To) is { } to && Stage(kind)) Shots.Throw(kind.Id, new(from.X + side * 24, from.Y - 6), to, kind.Hits - starts);
+            if (Where(p.From) is { } from && Where(p.To) is { } to && Stage(kind.Id)) Shots.Throw(kind.Id, new(from.X + side * 24, from.Y - 6), to, kind.Hits - starts);
         }
         if (!await Until(kind.Hits)) return;
         AvatarView.TellAll(p.To, v => v.Gets(kind, -side));
         Faces.Gets(p.To, kind, -side);
         var at = Where(p.To);
         Toys.Cue(kind.Sound, at is { } there ? Side(there) : 0.5, p.From == Me);
-        if (at is { } head && Stage(kind)) Shots.Land(kind.Id, head, -side);
+        if (at is { } head && Stage(kind.Id)) Shots.Land(kind.Id, head, -side);
     }
 
     /// <summary>Has the window for what flies ready.</summary>
-    private bool Stage(PokeKind kind)
+    private bool Stage(string what)
     {
         var dots = System.Windows.Media.VisualTreeHelper.GetDpi(_window).DpiScaleX;
-        if (_window.WindowState == WindowState.Minimized || !Shots.ReadyFor(kind.Id, _window.UiScale * dots)) return false;
+        if (_window.WindowState == WindowState.Minimized || !Shots.ReadyFor(what, _window.UiScale * dots)) return false;
         var above = Panel.IsOpen || Quick.IsOpen || Aim.IsOn;
         if (Shots.Hidden || above != _shotsAbove || Environment.TickCount64 - _shotsAt > 400) Show(Shots, 0, above);
         return true;
     }
 
+    // ---- An emoji for one person ----
+
+    /// <summary>
+    /// Whoever sends it turns to the other one, and it flies over there. That one feels it too when it arrives. True when both are seen, and
+    /// otherwise it is shown like one for everybody.
+    /// </summary>
+    private async void Give(Reaction r, EmojiAct? act, string to)
+    {
+        if (_window.WindowState == WindowState.Minimized) return;
+        var shown = r.From == Me || _window.Settings.PartyFaces;
+        if (shown && !PageShown)
+        {
+            var up = Faces.IsOpen;
+            ShowFaces(to);
+            if (!up && Faces.IsOpen) await Task.Delay(550); // They come up first.
+        }
+        if (!CanReact) return;
+        if (!shown || Where(r.From) is not { } a || Where(to) is not { } b) { ToAll(r, act); return; }
+        var side = a.X > b.X ? -1 : 1;
+        _toLeft[r.From] = side < 0;
+        Feels(r.From, r.What, side < 0);
+        if (act is not null && (PageShown || !Faces.Plays(r.From, r.What))) Cues(r.From, act);
+        // Money comes in bills, and everything else once.
+        double[] when = r.What == EmojiAct.Cash ? [0.5, 0.85, 1.2, 1.55, 1.9] : act is null ? [0.12] : [0.9];
+        const double takes = 0.6;
+        var began = Stopwatch.GetTimestamp();
+        async Task<bool> Until(double seconds)
+        {
+            var wait = seconds * 1000 - Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+            if (wait > 1) await Task.Delay((int)wait);
+            return CanReact;
+        }
+        async void Fly(double at)
+        {
+            if (!await Until(at)) return;
+            Toys.Cue("whoosh", Where(r.From) is { } h ? Side(h) : 0.5, r.From == Me);
+            if (Where(r.From) is { } from && Where(to) is { } there && Stage(r.What)) Shots.Throw(r.What, new(from.X + side * 24, from.Y - 6), there, takes);
+        }
+        foreach (var at in when) Fly(at);
+        foreach (var (i, at) in when.Index())
+        {
+            if (!await Until(at + takes)) return;
+            // What it does to them: the same feeling, or what one feels when that is thrown at one.
+            if (i == 0) Feels(to, act is null ? r.What : r.What is EmojiAct.Cash or EmojiAct.Crown ? "\U0001F929" : act.Cues.Any(c => c.What is "bang" or "boom" or "spray" or "spit" or "shout") ? "\U0001F62E" : "\U0001F602", side > 0);
+            if (Where(to) is { } head && Stage(r.What)) Shots.Land(r.What, head, -side);
+        }
+    }
+
     // ---- Among the last emojis ----
 
-    private const string Entries = "poke";
+    /// <summary>What was sent to one person, as a word in the list of the last emojis: something that is done, or an emoji.</summary>
+    internal sealed record Given(PokeKind? Kind, string Emoji, string To);
+    private const string Entries = "poke", Emojis = "at";
     private static string Entry(PokeKind kind, string to) => $"{Entries}/{kind.Id}/{to}";
-    /// <summary>What was done to whom, from a word in the list of the last emojis. Null for an emoji.</summary>
-    internal static (PokeKind Kind, string To)? Done(string entry) => entry.Split('/', 3) is [Entries, var what, { Length: > 0 } to] && Pokes.Of(what) is { } kind ? (kind, to) : null;
+    /// <summary>Null for an emoji that was for everybody.</summary>
+    internal static Given? Done(string entry) => entry.Split('/', 3) switch
+    {
+        [Entries, var what, { Length: > 0 } to] when Pokes.Of(what) is { } kind => new(kind, kind.Id, to),
+        [Emojis, var emoji, { Length: > 0 } to] when Reaction.All.Contains(emoji) => new(null, emoji, to),
+        _ => null,
+    };
 
-    private List<Person> Others => [.. Crowd().Where(p => MayPoke(p.Id))];
+    /// <summary>Whom something can be done to.</summary>
+    internal List<Person> Others => [.. Crowd().Where(p => MayPoke(p.Id))];
 
     private bool Shows(string entry) => Done(entry) is not null && Others.Count > 0;
+
+    /// <summary>What an entry shows, without whom it is for.</summary>
+    internal string SignOf(string entry) => Done(entry)?.Emoji ?? entry;
+    internal string TitleOf(string entry) => Done(entry) is not { } done ? EmojiGroup.NameOf(entry) : done.Kind?.Name ?? EmojiGroup.NameOf(done.Emoji);
+    /// <summary>Whom it is for, when that isn't everybody. An entry knows it itself.</summary>
+    internal string PersonOf(string entry, string? to) => (Done(entry) is { } done && MayPoke(done.To) ? done.To : to) is { } who ? Name(who) : "";
 
     /// <summary>The thing, with the face of whom it goes to.</summary>
     internal FrameworkElement Picture(string entry, double size)
     {
-        if (Done(entry) is not { } done) return Emoji.Draw(entry, size);
-        var thing = Emoji.Draw(done.Kind.Emoji, size);
+        if (Done(entry) is not { } done) return Emoji.Draw(entry, size, 3);
+        var thing = Emoji.Draw(done.Emoji, size, 3);
         if (!MayPoke(done.To) || Who(done.To) is not { } who) return thing;
         var face = Small(who, size * 0.52);
         return new Grid { Width = size, Height = size, Children = { thing, face } };
@@ -186,16 +243,19 @@ public sealed partial class Together
         Child = VibeCast.Faces.Icon(Avatar.IdOf(who.Avatar, who.Face), who.Colour, size),
     };
 
-    internal void Use(string entry)
+    /// <param name="to">Whom an emoji is for. Null for everybody.</param>
+    internal void Use(string entry, string? to = null)
     {
-        if (Done(entry) is not { } done) { Send(entry); return; }
-        if (MayPoke(done.To)) { Poke(done.Kind, done.To); return; }
+        if (Done(entry) is not { } done) { Send(entry, to); return; }
+        if (MayPoke(done.To)) { Again(done.To); return; }
         // They are gone, so it goes to somebody else, and the old one leaves the list.
-        void To(string who) { _window.Settings.RecentEmojis.Remove(entry); Poke(done.Kind, who); }
+        void Again(string who) { if (done.Kind is { } kind) Poke(kind, who); else Send(done.Emoji, who); }
+        void To(string who) { _window.Settings.RecentEmojis.Remove(entry); Again(who); }
         var others = Others;
+        if (to is not null && MayPoke(to)) { To(to); return; }
         if (others.Count == 1) { To(others[0].Id); return; }
         if (others.Count == 0) return;
         Quick.Close();
-        Over(() => Others.Select(p => new MenuItem(p.Name, () => To(p.Id), Then.Stay) { Icon = MenuIcons.Person }), done.Kind.Name);
+        Over(() => Others.Select(p => new MenuItem(p.Name, () => To(p.Id), Then.Stay) { Icon = MenuIcons.Person }), TitleOf(entry));
     }
 }

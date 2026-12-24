@@ -37,6 +37,10 @@ public sealed unsafe class Controllers : IDisposable
     /// <summary>How far the left stick is that is moved most, and the cross as directions. Down and right are more than 0. On any thread.</summary>
     public Vector2 Stick => new(Volatile.Read(ref _stickX), Volatile.Read(ref _stickY));
     public Vector2 Cross => new(Volatile.Read(ref _crossX), Volatile.Read(ref _crossY));
+    /// <summary>One of the buttons is held that fire. On any thread.</summary>
+    public bool Fires => _fires;
+    private volatile bool _fires;
+    internal const uint FireButtons = 1u << (int)PadButton.South | 1u << (int)PadButton.LeftShoulder | 1u << (int)PadButton.RightShoulder | 1u << (int)PadButton.LeftTrigger | 1u << (int)PadButton.RightTrigger;
     private float _stickX, _stickY, _crossX, _crossY;
     /// <summary>The page in front takes <see cref="Stick"/> as it is, so the left stick presses no directions. The cross still does.</summary>
     public volatile bool StickFree;
@@ -122,7 +126,7 @@ public sealed unsafe class Controllers : IDisposable
                 if (_open.Count > 0)
                 {
                     SDL_UpdateGamepads();
-                    var (holding, logoHeld) = (false, false);
+                    var (holding, logoHeld, fires) = (false, false, false);
                     var free = StickFree;
                     (float X, float Y, float Zoom) right = default;
                     var (stick, cross) = (Vector2.Zero, Vector2.Zero);
@@ -131,6 +135,7 @@ public sealed unsafe class Controllers : IDisposable
                         var state = Read(o.Pad);
                         if (front && !Trying && Aside(o.Pad) is var aside && aside != default) right = aside;
                         holding |= state.Buttons != 0;
+                        fires |= !listens && (state.Buttons & FireButtons) != 0;
                         logoHeld |= (state.Buttons & 1u << (int)PadButton.Guide) != 0;
                         if (new Vector2(state.X, state.Y) is var tilt && tilt.LengthSquared() > stick.LengthSquared()) stick = tilt;
                         float Down(PadButton b) => (state.Buttons & 1u << (int)b) != 0 ? 1 : 0;
@@ -162,12 +167,12 @@ public sealed unsafe class Controllers : IDisposable
                         }
                     }
                     wasFree = free;
-                    (_holding, _logoHeld) = (holding, logoHeld);
+                    (_holding, _logoHeld, _fires) = (holding, logoHeld, fires);
                     Right = right;
                     if (listens) (stick, cross) = (default, default); // Those are the game's.
                     (_stickX, _stickY, _crossX, _crossY) = (stick.X, stick.Y, cross.X, cross.Y);
                 }
-                else (Right, _logoHeld) = (default, false);
+                else (Right, _logoHeld, _fires) = (default, false, false);
                 _stop.Wait(_open.Count == 0 ? 250 : 12); // A tap on the button is short, also while a game is on.
             }
         }

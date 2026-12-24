@@ -51,6 +51,10 @@ internal sealed unsafe partial class ThemePainter
         }
     }
     private Steps? _steps;
+#if DEBUG
+    /// <summary>For tools/Smooth: how often the land is drawn once more, to be as slow as another card.</summary>
+    internal static int Heavy;
+#endif
 
     /// <summary>The parts of the program of such a theme, besides Show, Place and Thing.</summary>
     private static readonly (string Entry, string Profile)[] StepParts =
@@ -267,6 +271,9 @@ internal sealed unsafe partial class ThemePainter
 
         Into(s.Scene!); Read(s.Air.View, s.Cloud[s.Turn].View, s.Far[s.Turn].View, none, none);
         Fill(_pixel);
+#if DEBUG
+        for (var i = 0; i < Heavy; i++) Fill(_pixel);
+#endif
         Mark("land");
         if (_thingPixel != 0 && things.Length > 0) DrawPlanes(s.Scene!, s.Paints, s.Names, now, things);
         Mark("planes");

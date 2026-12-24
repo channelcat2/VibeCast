@@ -1,12 +1,12 @@
 namespace VibeCast.Core;
 
-/// <summary>What the toy gun of a party sounds like, and the things that characters act out an emoji with. All of it is worked out here, as one channel of 48000 samples a second from -1 to 1, so there are no sound files.</summary>
+/// <summary>What the toy gun of a party sounds like, and the things that characters act out an emoji with. The shots are recordings, and all the rest is worked out here. Each is one channel of 48000 samples a second from -1 to 1.</summary>
 public static partial class ToySounds
 {
     public const int Rate = 48000;
 
-    /// <summary>What comes out of the gun: a pistol, never twice quite the same.</summary>
-    public static IReadOnlyList<(string Name, Func<float[]> Make)> Shots { get; } = [.. Enumerable.Range(0, 9).Select(i => ($"pistol{i}", (Func<float[]>)(() => Pistol(i))))];
+    /// <summary>What comes out of the gun: real pistols, recorded outdoors. Sounds/README.md says by whom.</summary>
+    public static IReadOnlyList<(string Name, Func<float[]> Make)> Shots { get; } = [.. Enumerable.Range(0, 10).Select(i => ($"pistol{i}", (Func<float[]>)(() => Recorded($"pistol{i}.wav"))))];
 
     /// <summary>When it hits the picture.</summary>
     public static IReadOnlyList<(string Name, Func<float[]> Make)> Hits { get; } =
@@ -45,36 +45,15 @@ public static partial class ToySounds
 
     private static Func<double> Noise(int seed) { var r = new Random(seed); return () => r.NextDouble() * 2 - 1; }
 
-    /// <summary>A shot as one hears it from beside: the crack, the pressure of it, the slide that goes back and forth, and what the walls send back.</summary>
-    private static float[] Pistol(int seed)
+    /// <summary>One that comes with VibeCast: one channel of 16 bits at <see cref="Rate"/>, after the 44 bytes that say so.</summary>
+    private static float[] Recorded(string name)
     {
-        var r = new Random(seed * 7919 + 5);
-        double Some(double from, double to) => from + (to - from) * r.NextDouble();
-        var (deep, sharp, hard, rings, back, forth) = (Some(58, 76), Some(0.0025, 0.0045), Some(0.020, 0.032), Some(0.15, 0.24), Some(0.058, 0.075), Some(0.100, 0.130));
-        var walls = new[] { (At: Some(0.028, 0.045), Loud: 0.20), (At: Some(0.075, 0.105), Loud: 0.16), (At: Some(0.150, 0.200), Loud: 0.12) };
-        double Low(ref double state, double value, double pitch) => state += (value - state) * (1 - Math.Exp(-2 * Math.PI * pitch / Rate));
-        var (noise, last, blast, blast2, tail, tail2, turn) = (Noise(seed + 31), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-        var shot = Make(0.95, t =>
-        {
-            var n = noise();
-            var crack = (n - last) * Math.Exp(-t / sharp);
-            last = n;
-            var open = 2400 + 11000 * Math.Exp(-t / 0.018);
-            Low(ref blast2, Low(ref blast, n, open), open);
-            turn += 2 * Math.PI * (deep + 190 * Math.Exp(-t / 0.011)) / Rate;
-            Low(ref tail2, Low(ref tail, n, 900 + 3200 * Math.Exp(-t / 0.10)), 4200);
-            return Math.Tanh(3.0 * (1.3 * crack + 3.4 * blast2 * Math.Exp(-t / hard) + 0.55 * Math.Sin(turn) * Math.Exp(-t / 0.038))) + 1.1 * tail2 * Math.Exp(-t / rings) * Math.Min(1, t / 0.012);
-        }, 0.0004, 0.08);
-        var dull = 0.0;
-        var echo = shot.Select(v => (float)Low(ref dull, v, 2600)).ToArray();
-        return Join(1.0, [(0, shot), .. walls.Select(w => (w.At, Mul(echo, (float)w.Loud))), (back, Mul(Clack(seed, 2500), 0.11f)), (forth, Mul(Clack(seed + 50, 1900), 0.15f))]);
-    }
-
-    /// <summary>Metal on metal.</summary>
-    private static float[] Clack(int seed, double pitch)
-    {
-        var noise = Noise(seed);
-        return Make(0.05, t => 0.6 * noise() * Math.Exp(-t / 0.004) + Math.Exp(-t / 0.010) * (0.5 * Math.Sin(2 * Math.PI * pitch * t) + 0.35 * Math.Sin(2 * Math.PI * pitch * 1.73 * t) + 0.2 * Math.Sin(2 * Math.PI * pitch * 2.61 * t)), 0.0005);
+        using var from = typeof(ToySounds).Assembly.GetManifestResourceStream(name)!;
+        var bytes = new byte[from.Length];
+        from.ReadExactly(bytes);
+        var s = new float[(bytes.Length - 44) / 2];
+        for (var i = 0; i < s.Length; i++) s[i] = BitConverter.ToInt16(bytes, 44 + i * 2) / 32768f;
+        return s;
     }
 
     /// <summary>A dull blow.</summary>

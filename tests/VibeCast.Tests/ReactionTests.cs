@@ -15,11 +15,43 @@ public sealed class ReactionTests
         Assert.Equal(Reaction.First, Reaction.All.Take(Reaction.First.Count));
         Assert.All(Reaction.All, e => Assert.Single(e.EnumerateRunes()));
         Assert.Equal(Reaction.All.Count, Reaction.All.Distinct().Count());
-        Assert.Equal(0, Reaction.All.Count % 12); // Whole pages.
         Assert.DoesNotContain(Reaction.Gun, Reaction.All);
         Assert.True(Reaction.Is(Reaction.Gun) && Reaction.Is(Reaction.All[^1]));
         Assert.False(Reaction.Is("x") || Reaction.Is(""));
     }
+
+    [Fact]
+    public void Each_emoji_is_in_one_group_of_the_menu_and_has_a_name()
+    {
+        var all = EmojiGroup.All.SelectMany(g => g.Emojis).ToList();
+        Assert.Equal(Reaction.All.Order(), all.Order());
+        Assert.All(EmojiGroup.All, g => Assert.True(g.Emojis.Count <= EmojiGroup.Most));
+        Assert.All(all.Append(Reaction.Gun), e => Assert.Matches("^[A-Z0-9]", EmojiGroup.NameOf(e)));
+        Assert.Equal(all.Count, all.Select(EmojiGroup.NameOf).Distinct().Count());
+    }
+
+    [Fact]
+    public void Each_emoji_has_its_picture_in_the_app_and_on_the_phone_page()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "CHANGES.md"))) root = root.Parent!;
+        var names = Reaction.All.Concat([Reaction.Gun, "\U0001F3AF"]).Select(e => e.EnumerateRunes().First().Value.ToString("x")).Append("laser").ToList();
+        foreach (var (folder, kind) in new[] { ("VibeCast.Sdk/emoji", "png"), ("VibeCast.Server/phone/emoji", "webp") })
+        {
+            bool There(string name) => File.Exists(Path.Combine(root.FullName, "src", folder, $"{name}.{kind}"));
+            Assert.All(names, n => Assert.True(There(n), n));
+            Assert.All(Pokes.All, k => Assert.True(There(k.Id) || There(k.Emoji.EnumerateRunes().First().Value.ToString("x")), k.Id));
+            Assert.True(File.Exists(Path.Combine(root.FullName, "src", folder, "LICENSE.txt")));
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"from":"a","what":"x","to":"b"}""", "b")]
+    [InlineData("""{"from":"a","what":"x"}""", null)]
+    [InlineData("""{"to":7}""", null)]
+    [InlineData("""[1]""", null)]
+    [InlineData("""null""", null)]
+    public void A_reaction_can_be_for_one_person(string json, string? to) => Assert.Equal(to, Reaction.For(JsonDocument.Parse(json).RootElement));
 
     [Theory]
     [InlineData("""{"from":"a","x":0.25,"y":0.75}""", true)]
@@ -34,6 +66,19 @@ public sealed class ReactionTests
         var shot = Shot.Read(JsonDocument.Parse(json).RootElement);
         Assert.Equal(good, shot is not null);
         if (good) Assert.NotNull(shot!.From);
+    }
+
+    [Theory]
+    [InlineData("""{"from":"a","x":0.25,"y":0.75,"on":true}""", true)]
+    [InlineData("""{"x":1.4,"y":-0.4,"on":false}""", true)]
+    [InlineData("""{"from":"a","x":1.6,"y":0.5,"on":true}""", false)]
+    [InlineData("""{"from":"a","x":0.5,"y":0.5,"on":"yes"}""", false)]
+    [InlineData("""null""", false)]
+    public void A_laser_shines_somewhere_on_the_screen(string json, bool good)
+    {
+        var laser = Laser.Read(JsonDocument.Parse(json).RootElement);
+        Assert.Equal(good, laser is not null);
+        if (good) Assert.NotNull(laser!.From);
     }
 
     private static double Go(AimPoint p, int steps, Vector2 held = default, Vector2 stick = default, long from = 0)

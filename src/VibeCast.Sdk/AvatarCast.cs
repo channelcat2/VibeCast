@@ -178,6 +178,22 @@ internal static class AvatarCast
         ];
     });
 
+    /// <summary>The end of the laser pointer, which lies in the hand as the gun does.</summary>
+    public static readonly Vector3 LaserEnd = new(0.60f, 0.10f, 0);
+
+    /// <summary>A laser pointer, as thick as a marker so that it can be seen from the sofa.</summary>
+    public static readonly Lazy<AvatarPart[]> Laser = new(() =>
+    {
+        var (low, high) = (V(-0.40f, -0.12f, -0.22f), V(0.74f, 0.34f, 0.22f));
+        return
+        [
+            new(Cast(Bar(V(-0.26f, 0.10f, 0), V(0.44f, 0.10f, 0), 0.088f, 0.088f), low, high, 0.022f, On(Bone.Pad)), [0x2E3650], 0.75f),
+            new(Cast(Join(0.01f, Bar(V(0.44f, 0.10f, 0), V(0.56f, 0.10f, 0), 0.100f, 0.074f), Bar(V(-0.32f, 0.10f, 0), V(-0.25f, 0.10f, 0), 0.094f, 0.094f)), low, high, 0.022f, On(Bone.Pad)), [0xD9DEE6], 0.9f),
+            new(Cast(Ball(0.10f, 0.19f, 0, 0.075f, 0.035f, 0.045f), low, high, 0.018f, On(Bone.Pad)), [0xE8322E], 0.5f),
+            new(Cast(Ball(0.57f, 0.10f, 0, 0.035f, 0.05f, 0.05f), low, high, 0.016f, On(Bone.Pad)), [0xFF5A4E], 0.4f, Glow: 0.8f),
+        ];
+    });
+
     // ---- Each of them ----
 
     /// <summary>Looked at with every hat: ears, horns and points stay in sight, and the hat sits between them.</summary>

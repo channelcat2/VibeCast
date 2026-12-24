@@ -21,6 +21,7 @@
     <!-- Over remote desktop WPF otherwise draws with the processor, which takes a whole core and halves the frame rate. -->
     <PackageReference Include="QRCoder" Version="1.10.0" />
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Media.EnableHardwareAccelerationInRdp" Value="true" />
+    <InternalsVisibleTo Include="Smooth" />
     <PackageReference Include="LibCecSharp" Version="8.1.7" />
     <PackageReference Include="LibVLCSharp" Version="3.10.2" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />

@@ -161,22 +161,21 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.84.0",
+          "version": "1.86.0",
           "api": 27,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.84.0/retro-1.84.0.zip",
-          "sha256": "9e3cdd9cfb853a882ce684a9ce12b5a18bbff2821d8ce4b5de9e30a8a78b08bb",
-          "size": 163797217,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.86.0/retro-1.86.0.zip",
+          "sha256": "75e895604131ae8ce24cfc9eeb7dd9e9f20f0c24f696e50f845ed276e841a40d",
+          "size": 163803327,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Reading manuals no longer uses more memory with each one",
-            "Loading manuals for your server in the background uses almost no memory"
+            "Pokemon Snap: pictures can be shown to Professor Oak again. Load a save from before the camera check."
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.84.0/retro-1.84.0-update.zip",
-            "sha256": "9307e1300d5dbe930a20ed1ddd8765d759dbb8c0b23b181e05e024827ffeae12",
-            "size": 19626220,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.86.0/retro-1.86.0-update.zip",
+            "sha256": "76e9df252f9f8bfb06b6fc3880761c15e6218322a42909255799445ba95e2fb1",
+            "size": 19631177,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -291,13 +290,6 @@
                 "packed": 5993652
               },
               {
-                "path": "mupen64plus_next_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.1/mupen64plus_next_libretro.dll.e6bb81ccdebe.gz",
-                "sha256": "e6bb81ccdebeaa1e9b4829c533a611c100d51cbc46035fbb62f996677c320a87",
-                "size": 4868096,
-                "packed": 1805664
-              },
-              {
                 "path": "bsnes_libretro.dll",
                 "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.2/bsnes_libretro.dll.a4f8333c695c.gz",
                 "sha256": "a4f8333c695c7c2939d56097435d2c06233fa7bc6daa5177afb06cb2c85ac74d",
@@ -310,9 +302,44 @@
                 "sha256": "c3e34e30328760adbcb6419342a0ef3416634606f46b4ebcc98f8d4ce2830965",
                 "size": 3124736,
                 "packed": 1557942
+              },
+              {
+                "path": "mupen64plus_next_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.86.0/mupen64plus_next_libretro.dll.69c0d41da6c0.gz",
+                "sha256": "69c0d41da6c08270b9dab53bcbf9e6eaf15d53642d3087e8b7c92882211f9df6",
+                "size": 4873728,
+                "packed": 1806817
               }
             ]
           }
+        },
+        {
+          "version": "1.85.0",
+          "api": 27,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.85.0/retro-1.85.0.zip",
+          "sha256": "590201b7502f4f0153864f32a6ee612e748c359fb42a4ff49950979779b51881",
+          "size": 163802194,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "While you are locked to the host of a party, you see how they hold a box or cartridge, turn it and zoom in, and the manual at the same page",
+            "The game room takes the theme of the host while you are locked to them"
+          ]
+        },
+        {
+          "version": "1.84.0",
+          "api": 27,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.84.0/retro-1.84.0.zip",
+          "sha256": "9e3cdd9cfb853a882ce684a9ce12b5a18bbff2821d8ce4b5de9e30a8a78b08bb",
+          "size": 163797217,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Reading manuals no longer uses more memory with each one",
+            "Loading manuals for your server in the background uses almost no memory"
+          ]
         },
         {
           "version": "1.83.0",

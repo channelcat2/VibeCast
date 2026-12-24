@@ -5,7 +5,7 @@
     play: 'M7 4.5L19 12 7 19.5Z', pause: 'M8 5V19M16 5V19', next: 'M5 5L14 12 5 19ZM18.5 5V19', plus: 'M12 5V19M5 12H19', check: 'M5 12.5L10 17.5 19.5 7', trash: 'M4 7H20M9 7V4H15V7M6.5 7L7.5 20H16.5L17.5 7',
     leave: 'M14 4H5V20H14M10 12H21M17 8L21 12 17 16', settings: 'M4 7H13M18 7H20M15.5 4.7A2.3 2.3 0 1 0 15.5 9.3A2.3 2.3 0 1 0 15.5 4.7M4 17H6M11 17H20M8.5 14.7A2.3 2.3 0 1 0 8.5 19.3A2.3 2.3 0 1 0 8.5 14.7',
     crown: 'M4 8L8.5 12 12 6 15.5 12 20 8 18.5 18H5.5Z', phone: 'M7 3H17V21H7ZM11 18H13', screen: 'M3 5H21V16H3ZM9 20H15', mail: 'M3 5.5H21V18.5H3ZM3.5 6.5L12 13 20.5 6.5', search: 'M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4M15.5 15.5L20.5 20.5',
-    send: 'M4 12L20 4 15 20 11.5 13ZM11.5 13L20 4', up: 'M12 20V4.5M5.5 11L12 4.5 18.5 11', grip: 'M5 9H19M5 15H19', pad: 'M7.5 7H16.5A5.5 5.5 0 0 1 21.6 14.4L21 16.6A2.4 2.4 0 0 1 17 17.6L15 15H9L7 17.6A2.4 2.4 0 0 1 3 16.6L2.4 14.4A5.5 5.5 0 0 1 7.5 7',
+    close: 'M6 6L18 18M18 6L6 18', send: 'M4 12L20 4 15 20 11.5 13ZM11.5 13L20 4', up: 'M12 20V4.5M5.5 11L12 4.5 18.5 11', grip: 'M5 9H19M5 15H19', pad: 'M7.5 7H16.5A5.5 5.5 0 0 1 21.6 14.4L21 16.6A2.4 2.4 0 0 1 17 17.6L15 15H9L7 17.6A2.4 2.4 0 0 1 3 16.6L2.4 14.4A5.5 5.5 0 0 1 7.5 7',
     mute: 'M4 9.5V14.5H8L13 19V5L8 9.5ZM17 9.500L21 14.500M21 9.500L17 14.500',
     good: 'M3.5 11H7.5V20.5H3.5ZM7.5 11.5L11.5 3.5C13.3 3.5 14.3 5 14 6.6L13.3 10H18.8C20.2 10 21.1 11.2 20.8 12.5L19.4 18.7C19.1 19.8 18.2 20.5 17.1 20.5H7.5', bad: 'M3.5 13H7.5V3.5H3.5ZM7.5 12.5L11.5 20.5C13.3 20.5 14.3 19 14 17.4L13.3 14H18.8C20.2 14 21.1 12.8 20.8 11.5L19.4 5.3C19.1 4.2 18.2 3.5 17.1 3.5H7.5',
     poll: 'M5 20V12M12 20V4M19 20V8.5', stop: 'M6 6H18V18H6Z', dots: 'M5 12H5.01M12 12H12.01M19 12H19.01',
@@ -106,9 +106,9 @@
       if (m.message.from !== now?.me) { unread++; bottom(); jump(m.message.from); note(`${name(m.message.from)}: ${m.message.text}`); }
       return;
     }
-    if (m.kind === 'react') { if (!(m.from === now?.me && Date.now() - flew < 1500)) fly(m.what, head(m.from)); jump(m.from); return; }
+    if (m.kind === 'react') { if (!(m.from === now?.me && Date.now() - flew < 1500)) fly(m.what, head(m.from), false, m.to ? head(m.to) : null); jump(m.to || m.from); return; }
     if (m.kind === 'poke') {
-      fly(m.emoji, head(m.to));
+      if (!(m.from === now?.me && Date.now() - flew < 1500)) fly(m.id, head(m.from), false, head(m.to));
       jump(m.to);
       if (m.to === now?.me) note(`${name(m.from)} ${m.did} you`);
       return;
@@ -164,9 +164,11 @@
   function people() {
     const along = top.querySelector('.people')?.scrollLeft || 0;
     const list = el('div.people', {}, now.people.map(p => {
-      const w = el('div.who', { 'data-id': p.id }, face(p, p.id === now.host ? 'crown' : now.muted?.includes(p.id) ? 'mute' : p.phone ? 'phone' : null), el('b', {}, p.id === now.me ? 'You' : p.name));
+      const mine = p.id === now.me;
+      const w = el(mine ? 'div.who' : 'button.who', { 'data-id': p.id, 'aria-pressed': mine ? null : String(p.id === to), 'aria-label': mine ? null : `Send emojis only to ${p.name}`, onclick: mine ? null : () => aim(p.id === to ? null : p.id) }, face(p, p.id === now.host ? 'crown' : now.muted?.includes(p.id) ? 'mute' : p.phone ? 'phone' : null), el('b', {}, p.id === now.me ? 'You' : p.name));
       w.classList.toggle('me', p.id === now.me);
       w.classList.toggle('off', !p.online);
+      w.classList.toggle('to', p.id === to);
       return w;
     }));
     top.replaceChildren(list, el('button.round', { 'aria-label': 'Party settings', onclick: more }, icon('settings')));
@@ -389,6 +391,10 @@
 
   // ---- Reactions and messages ----
 
+  // Whom the emojis are for. Null for everybody.
+  let to = null;
+  function aim(id) { to = id; navigator.vibrate?.(8); people(); if (tab === 'add') go('party'); else emojis(); }
+
   let shown = '', flew = 0, sent = [], last = [];
   try { sent = JSON.parse(localStorage.getItem(kept + '-sent')) || []; } catch { }
   if (!Array.isArray(sent)) sent = [];
@@ -397,33 +403,40 @@
   sort();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { sort(); if (now && bar.querySelector('.emojis')) emojis(); } });
   function emojis() {
-    const some = last.filter(e => now.reactions.includes(e)).slice(0, 8), is = some.join('') + '|' + now.reactions.join('');
+    if (to && !who(to)) { to = null; people(); }
+    const all = [...to ? now.touches : [], ...now.emojis.filter(e => !to || e.art !== '1f52b')], some = last.map(t => all.find(e => e.text === t)).filter(Boolean).slice(0, 8);
+    const is = [to && name(to), ...some, '|', ...all].map(e => e?.text || e).join();
     if (shown === is && bar.querySelector('.emojis')) return;
     shown = is;
-    for (const old of bar.querySelectorAll('.emojis')) old.remove();
-    bar.prepend(...some.length ? [strip(some, 'Recent reactions', '.last')] : [], strip(now.reactions, 'Reactions', ''));
+    for (const old of bar.querySelectorAll('.emojis, .for')) old.remove();
+    bar.prepend(...to ? [el('button.for', { 'aria-label': `Only for ${name(to)}. Send to everyone instead.`, onclick: () => aim(null) }, 'Only for ', el('b', {}, name(to)), icon('close'))] : [], ...some.length ? [strip(some, 'Recent reactions', '.last')] : [], strip(all, 'Reactions', ''));
   }
   function strip(all, name, kind) {
-    return el('div.emojis' + kind, { 'aria-label': name }, all.map(e => el('button', { 'aria-label': `React with ${e}`, onclick: b => {
+    return el('div.emojis' + kind, { 'aria-label': name }, all.map(e => el('button', { 'aria-label': e.name, onclick: b => {
       flew = Date.now();
       const r = b.currentTarget.getBoundingClientRect();
-      fly(e, { x: r.x + r.width / 2, y: r.y }, true);
+      fly(e.text, { x: r.x + r.width / 2, y: r.y }, true, to ? head(to) : null);
       navigator.vibrate?.(12);
-      ask('react', { text: e });
-      sent = [e, ...sent.filter(o => o !== e)].slice(0, 12);
+      ask('react', to ? { text: e.text, to } : { text: e.text });
+      sent = [e.text, ...sent.filter(o => o !== e.text)].slice(0, 12);
       try { localStorage.setItem(kept + '-sent', JSON.stringify(sent)); } catch { }
-    } }, e)));
+    } }, picture(e.art))));
   }
   const head = id => { const h = top?.querySelector(`[data-id="${CSS.escape(id)}"] .face`)?.getBoundingClientRect(); return h ? { x: h.x + h.width / 2, y: h.bottom } : { x: innerWidth / 2, y: 90 }; };
   function jump(id) { const h = top?.querySelector(`[data-id="${CSS.escape(id)}"] .face`); if (h) { h.classList.remove('jump'); void h.offsetWidth; h.classList.add('jump'); } }
-  function fly(what, from, up) {
+  const picture = art => el('img', { src: `/phone/file/emoji/${art}.webp`, alt: '', loading: 'lazy', draggable: 'false' });
+  /** From a place on the page, to somebody or just away. */
+  function fly(what, from, up, there) {
     if (document.querySelectorAll('.fly').length > 14) return;
-    const f = el('div.fly', { 'aria-hidden': 'true' }, what);
+    const known = [...now?.emojis || [], ...now?.touches || []].find(e => e.text === what);
+    if (!known) return;
+    const f = el(there ? 'div.fly.over' : 'div.fly', { 'aria-hidden': 'true' }, picture(known.art));
     f.style.left = `${Math.max(4, Math.min(innerWidth - 50, from.x - 21))}px`;
     f.style.top = `${from.y - 20}px`;
     f.style.setProperty('--one', up ? '-60px' : '20px');
     f.style.setProperty('--far', up ? '-46vh' : '110px');
-    f.style.setProperty('--side', `${Math.round(Math.random() * 60 - 30)}px`);
+    if (there) { f.style.setProperty('--far', `${there.y - from.y - 24}px`); f.style.setProperty('--side', `${there.x - from.x}px`); }
+    else f.style.setProperty('--side', `${Math.round(Math.random() * 60 - 30)}px`);
     f.onanimationend = () => f.remove();
     document.body.append(f);
   }

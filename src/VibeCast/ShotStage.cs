@@ -31,6 +31,8 @@ internal sealed unsafe partial class ShotStage
         public bool Small;
         /// <summary>As wide as it looks while it turns over.</summary>
         public double Thin => Turns == 0 ? 1 : Math.Cos(Age * Turns + Phase) is var c && Math.Abs(c) < 0.1 ? 0.1 : Math.Abs(Math.Cos(Age * Turns + Phase));
+        /// <summary>So many times as long as its picture, for a beam.</summary>
+        public double Long = 1;
         /// <summary>From its age: how large it is, and how solid.</summary>
         public Func<double, (double Size, double Solid)> Look = static _ => (1, 1);
         public nint Visual, Effect;
@@ -139,6 +141,7 @@ internal sealed unsafe partial class ShotStage
             _volleys.RemoveAt(i);
             v.Go(from);
         }
+        Lasers(gone, now);
         List<(double X, double Y, bool Up)>? hits = null;
         var (w, h) = (_at.W / _at.Scale, _at.H / _at.Scale);
         foreach (var s in _sprites)
@@ -166,11 +169,11 @@ internal sealed unsafe partial class ShotStage
             Add(new() { Art = "ducky", Layer = 1, X = x, Y = -50, Vx = Some(-70, 70), Weight = 900, Spin = Some(-420, 420), Age = -0.45, Life = 2.6, Floor = h - 34, Look = t => (0.55, Math.Min(1, (2.6 - t) / 0.4)) });
             for (var i = 0; i < 6; i++) Add(new() { Art = "feather", Layer = 1, X = x + Some(-40, 40), Y = -20, Vy = Some(20, 90), Weight = 90, Drag = 1.2, Sway = 90, Turns = Some(1, 3), Phase = Some(0, 6), Angle = _random.Next(360), Spin = Some(-60, 60), Age = -0.45 - i * 0.06, Life = 3.0, Small = true, Look = t => (0.6, Math.Min(1, (3 - t) / 0.6)) });
         }
-        return _sprites.Count + _volleys.Count > 0;
+        return _sprites.Count + _volleys.Count + _beams.Count > 0;
     }
 
-    private static Matrix3x2 Place(ShotArt.Picture p, double x, double y, double size, double angle, double scale, double thin = 1) =>
-        Matrix3x2.CreateTranslation(-p.PixelsWide / 2f, -p.PixelsHigh / 2f) * Matrix3x2.CreateScale((float)size, (float)(size * thin)) * Matrix3x2.CreateRotation((float)(angle * Math.PI / 180)) * Matrix3x2.CreateTranslation((float)(x * scale), (float)(y * scale));
+    private static Matrix3x2 Place(ShotArt.Picture p, double x, double y, double size, double angle, double scale, double thin = 1, double along = 1) =>
+        Matrix3x2.CreateTranslation(-p.PixelsWide / 2f, -p.PixelsHigh / 2f) * Matrix3x2.CreateScale((float)(size * along), (float)(size * thin)) * Matrix3x2.CreateRotation((float)(angle * Math.PI / 180)) * Matrix3x2.CreateTranslation((float)(x * scale), (float)(y * scale));
 
     // ---- Its window ----
 
@@ -216,7 +219,7 @@ internal sealed unsafe partial class ShotStage
         _thread?.Join(1000);
         DestroyWindow(_window);
         (_window, _thread, _empty, Hidden) = (0, null, true, true);
-        lock (_lock) { _sprites.Clear(); _volleys.Clear(); }
+        lock (_lock) { _sprites.Clear(); _volleys.Clear(); _beams.Clear(); }
     }
 
 #if DEBUG
@@ -226,13 +229,13 @@ internal sealed unsafe partial class ShotStage
         if (_window == 0) return;
         lock (_lock)
         {
-            foreach (var s in _sprites.Where(s => s.Age >= 0).OrderBy(s => s.Layer)) { var (size, solid) = s.Look(s.Age); One(s.Art, s.X, s.Y, size, s.Angle, solid, s.Thin); }
+            foreach (var s in _sprites.Where(s => s.Age >= 0).OrderBy(s => s.Layer)) { var (size, solid) = s.Look(s.Age); One(s.Art, s.X, s.Y, size, s.Angle, solid, s.Thin, s.Long); }
             if (Cross?.Invoke(0) is { } c) One(c.Art, c.X, c.Y, c.Size, 0, 1);
         }
-        void One(string art, double x, double y, double size, double angle, double solid, double thin = 1)
+        void One(string art, double x, double y, double size, double angle, double solid, double thin = 1, double along = 1)
         {
             if (!_art.TryGetValue(art, out var p) || p.Image is not { } image) return;
-            var m = Place(p, x, y, size, angle, _at.Scale, thin);
+            var m = Place(p, x, y, size, angle, _at.Scale, thin, along);
             dc.PushTransform(new System.Windows.Media.MatrixTransform(m.M11 * by, m.M12 * by, m.M21 * by, m.M22 * by, m.M31 * by, m.M32 * by));
             dc.PushOpacity(Math.Clamp(solid, 0, 1));
             dc.DrawImage(image, new Rect(0, 0, p.PixelsWide, p.PixelsHigh));
@@ -241,7 +244,7 @@ internal sealed unsafe partial class ShotStage
         }
     }
 #endif
-    internal string Describe() { lock (_lock) return $"shots window={_window != 0} empty={_empty} holes={_sprites.Count(s => s.Layer == 0)} all={_sprites.Count} waiting={_volleys.Count} broken={Broken} {Pictures} pictures {Ticks * 1000.0 / Stopwatch.Frequency / Math.Max(1, Pictures):0.00} ms each"; }
+    internal string Describe() { lock (_lock) return $"shots window={_window != 0} empty={_empty} holes={_sprites.Count(s => s.Layer == 0)} all={_sprites.Count} lasers={string.Join("/", _beams.Values.Select(b => $"{b.At.X:0},{b.At.Y:0}"))} waiting={_volleys.Count} broken={Broken} {Pictures} pictures {Ticks * 1000.0 / Stopwatch.Frequency / Math.Max(1, Pictures):0.00} ms each"; }
 
     // ---- Its thread ----
 
@@ -292,10 +295,10 @@ internal sealed unsafe partial class ShotStage
                 Check(((delegate* unmanaged<nint, int>)At(s, 4))(s));
                 return made[art] = s;
             }
-            void Turn(nint visual, string art, double x, double y, double size, double angle, double thin = 1)
+            void Turn(nint visual, string art, double x, double y, double size, double angle, double thin = 1, double along = 1)
             {
                 if (!_art.TryGetValue(art, out var picture)) return;
-                var m = Place(picture, x, y, size, angle, scale, thin);
+                var m = Place(picture, x, y, size, angle, scale, thin, along);
                 Check(((delegate* unmanaged<nint, Matrix3x2*, int>)At(visual, 8))(visual, &m));
             }
 
@@ -325,7 +328,7 @@ internal sealed unsafe partial class ShotStage
                             up.Add(s);
                         }
                         var (size, solid) = s.Look(s.Age);
-                        Turn(s.Visual, s.Art, s.X, s.Y, Math.Max(0.01, size), s.Angle, s.Thin);
+                        Turn(s.Visual, s.Art, s.X, s.Y, Math.Max(0.01, size), s.Angle, s.Thin, s.Long);
                         Check(((delegate* unmanaged<nint, float, int>)At(s.Effect, 4))(s.Effect, (float)Math.Clamp(solid, 0, 1)));
                     }
                 }
@@ -365,7 +368,7 @@ internal sealed unsafe partial class ShotStage
         {
             VlcEngine.Log("shots: " + e.Message);
             if (++_failed > 2) Broken = true; // Once can be a new driver.
-            lock (_lock) { _sprites.Clear(); _volleys.Clear(); }
+            lock (_lock) { _sprites.Clear(); _volleys.Clear(); _beams.Clear(); }
             (_emptySince, _empty) = (0, true); // So it is closed at the next rest.
         }
         finally

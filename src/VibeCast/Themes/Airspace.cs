@@ -260,7 +260,8 @@ internal sealed class Airspace
         // Time goes on by as much as from picture to picture, or they would tremble: when somebody gets to ask for the time is a matter of chance.
         _clock += TimeSpan.FromSeconds(gone);
         var off = DateTime.UtcNow - _clock;
-        _clock = Math.Abs(off.TotalSeconds) > 0.4 ? DateTime.UtcNow : _clock + off * (1 - Math.Exp(-gone * 0.7));
+        // A picture that came late leaves it behind. It catches up so slowly that nobody sees it.
+        _clock = Math.Abs(off.TotalSeconds) > 3 ? DateTime.UtcNow : _clock + TimeSpan.FromSeconds(Math.Clamp(off.TotalSeconds * (1 - Math.Exp(-gone * 0.7)), -gone * 0.06, gone * 0.06));
         Settle((float)gone);
     }
     private DateTime _clock;
@@ -268,7 +269,7 @@ internal sealed class Airspace
     private void Settle(float ease)
     {
         var at = Place ?? Nowhere;
-        var now = Math.Abs((DateTime.UtcNow - _clock).TotalSeconds) > 1 ? DateTime.UtcNow : _clock;
+        var now = Math.Abs((DateTime.UtcNow - _clock).TotalSeconds) > 3.5 ? DateTime.UtcNow : _clock;
         _all.Clear();
         foreach (var (hex, s) in _planes.ToList())
         {

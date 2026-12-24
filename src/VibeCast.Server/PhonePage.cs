@@ -14,7 +14,7 @@ namespace VibeCast.Server;
 internal static class PhonePage
 {
     public sealed record Come(string? Code, string? Name = null, string? Avatar = null, int Colour = 0);
-    public sealed record Said(string? Text);
+    public sealed record Said(string? Text, string? To = null);
 
     public const int MostBody = 8 << 10;
     private const int MostWrong = 20;
@@ -23,6 +23,7 @@ internal static class PhonePage
     /// <summary>Everything that is served, by its address. Nothing is ever looked up on the disk.</summary>
     private static readonly FrozenDictionary<string, (byte[] Bytes, string Type)> Files = Load();
 
+    internal static bool Has(string name) => Files.ContainsKey(name);
     private static FrozenDictionary<string, (byte[], string)> Load()
     {
         var (all, from) = (new Dictionary<string, (byte[], string)>(), typeof(PhonePage).Assembly);
@@ -141,12 +142,34 @@ internal static class PhonePage
         page.MapPost("/api/react", (HttpContext c, Said what) =>
         {
             if (From(c) is not { } phone) return No(401, out_);
-            if (what.Text is not { } emoji || !Reaction.Is(emoji)) return No(400, "That reaction isn't there.");
+            var act = what is { Text: { } said, To: not null } ? Pokes.Of(said) ?? Pokes.With(said) : null;
+            if (what.Text is not { } emoji || act is null && !Reaction.Is(emoji)) return No(400, "That reaction isn't there.");
             if (!phone.Reactions.Take(Environment.TickCount64)) return Results.Json(new { }); // Nobody misses one of very many.
             var me = Parties.Self(phone);
             if (parties.Muted(me)) return No(403, Parties.MutedYou);
-            hub.Party(me, new Live(Reaction.Kind) { Data = JsonSerializer.SerializeToElement(new Reaction(me, emoji), json) });
-            parties.ToPhones(me, new { kind = Reaction.Kind, from = me, what = emoji });
+            var to = what.To is { Length: <= 60 } one && parties.Reaches(me, one) ? one : null;
+            if (act is not null)
+            {
+                if (to is null) return No(400, "They're no longer in the party.");
+                if (!(act.Thrown ? phone.Throws : phone.Pokes).Take(Environment.TickCount64)) return Results.Json(new { });
+                hub.Party(me, new Live(Poke.Kind) { Data = JsonSerializer.SerializeToElement(new Poke(me, to, act.Id), json) });
+                parties.ToPhones(me, new { kind = Poke.Kind, from = me, to, act.Id, act.Emoji, act.Did });
+                return Results.Json(new { });
+            }
+            hub.Party(me, new Live(Reaction.Kind) { Data = JsonSerializer.SerializeToElement(new Reaction(me, emoji, to), json) });
+            parties.ToPhones(me, new { kind = Reaction.Kind, from = me, what = emoji, to });
+            return Results.Json(new { });
+        });
+        // Where it shines: { x, y, on }, from 0 to 1 across the picture. Again and again while a finger holds it, and once with "on": false.
+        page.MapPost("/api/laser", (HttpContext c, Laser laser) =>
+        {
+            if (From(c) is not { } phone) return No(401, out_);
+            if (laser is not { X: >= -0.5 and <= 1.5, Y: >= -0.5 and <= 1.5 }) return No(400, "That is beside the picture.");
+            var me = Parties.Self(phone);
+            if (laser.On && parties.Muted(me)) return No(403, Parties.MutedYou);
+            if (laser.On ? !phone.Lasers.Take(Environment.TickCount64) : !phone.Shines) return Results.Json(new { });
+            phone.Shines = laser.On;
+            hub.Party(me, new Live(Laser.Kind) { Data = JsonSerializer.SerializeToElement(laser with { From = me }, json) });
             return Results.Json(new { });
         });
         page.MapPost("/api/say", (HttpContext c, Said what) =>

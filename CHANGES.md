@@ -6,6 +6,20 @@ The app shows this list when a new version is ready, after an update, and under 
 - Instagram is a new app: reels fill the height of the screen, and Up and Down go to the previous and next one
 - Parties: add reels to the queue, or play one for everyone. They follow each other by themselves
 
+## 0.1.215
+- Airplanes: flights and the camera move evenly at 120 Hz, without the small stops and jumps from before
+- Moving home themes glide more evenly too
+
+## 0.1.214
+- Parties: a new emoji menu with recent emojis, faces, reactions, props and actions in one place, the same everywhere it opens
+- Parties: send any emoji to one person. It flies from your character to theirs, and they react
+- Parties: nicer emoji pictures everywhere, also on phones
+- Phones in a party: tap someone's face to slap them, throw something or send emojis only to them
+- Parties: a laser pointer that shines while you hold the button, at the same place for everybody
+
+## 0.1.213
+- Parties: the toy gun sounds like a real one, with recordings of real pistols
+
 ## 0.1.212
 - Parties: the host chooses a party mode for everyone: Separate, Shared or Lock to host
 - Separate: everyone does what they want, and only the queue is shared. Join what it plays with one press

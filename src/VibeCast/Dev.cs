@@ -220,7 +220,7 @@ internal static class Dev
                         var over = w.PointAt(spot[0] * w.ViewSize.Width, spot[1] * w.ViewSize.Height);
                         var dpiHere = VisualTreeHelper.GetDpi(w).DpiScaleX;
                         var small = w.Together.Corner.Frame;
-                        var mine = new Window[] { w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Polls.Window, w.Together.Note.Window, w.Together.Panel.Window };
+                        var mine = new Window[] { w.Together.Quick.Window, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Polls.Window, w.Together.Note.Window, w.Together.Panel.Window };
                         var root = (UIElement)(mine.FirstOrDefault(o => o.IsVisible && !w.Escape.Window.IsVisible && new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? (w.Escape.Window.IsVisible ? w.Escape.Window.Content : small.IsVisible && new Rect(small.Left, small.Top, small.Width, small.Height).Contains(over) ? small.Content : w.Playback.Overlays.FirstOrDefault(o => new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? w.Content));
                         var on = root.InputHitTest(root.PointFromScreen(new Point(over.X * dpiHere, over.Y * dpiHere)));
                         Out($"capture {arg} -> {on?.GetType().Name} {on?.CaptureMouse()}");
@@ -483,6 +483,7 @@ internal static class Dev
                         w.Together.Poke(VibeCast.Core.Pokes.Of(arg.Split(',')[0])!, w.Link.People.First(p => p.Name == arg.Split(',')[1]).Id); break;
                     case "person": w.Together.OpenPerson(w.Link.People.First(p => p.Name == arg).Id); await Task.Delay(500); break;
                     case "aim": w.Together.TakeAim(); break; // The crosshair. Then mouse:move,0.4,0.3 and mouse:click,0.4,0.3, or keys.
+                    case "laser": w.Together.TakeLaser(); break; // Then mouse:down,0.4,0.3, mouse:drag,0.6,0.4 and mouse:up,0.6,0.4, or aimkey:Enter and aimkey:-Enter.
                     case "fire": w.Together.Aim.Fire(); break;
                     case "shots": Out($"shots at {w.Together.Shots.Handle}, characters at {w.Together.Faces.Stage?.Handle}"); break; // Their windows, for a program that takes a picture of them.
                     case "volley": // volley:3000 fires all over the screen for so long, as fast as it goes.
@@ -640,6 +641,27 @@ internal static class Dev
                         Out($"{parts[0]} {w.Home.Timing}, uncovered at {opened.ElapsedMilliseconds} ms, {gaps.Count} frames, longest gaps "
                             + string.Join(", ", gaps.OrderByDescending(g => g.Gap).Take(4).Select(g => $"{g.Gap:0} ms at {g.At:0}")));
                         break;
+                    case "threads":
+                    {
+                        // threads:4000 counts for so long what each thread took of the processor for one picture of the page. The one of WPF that draws has no name in .NET.
+                        static Dictionary<int, double> Used()
+                        {
+                            using var self = Process.GetCurrentProcess();
+                            var all = new Dictionary<int, double>();
+                            foreach (ProcessThread t in self.Threads) try { all[t.Id] = t.TotalProcessorTime.TotalMilliseconds; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                            return all;
+                        }
+                        var (pictures, shownAt, garbage) = (0, TimeSpan.Zero, GC.GetTotalAllocatedBytes());
+                        void Each(object? s, EventArgs e) { if (((RenderingEventArgs)e).RenderingTime is var t && t != shownAt) { shownAt = t; pictures++; } }
+                        CompositionTarget.Rendering += Each;
+                        var at0 = Used();
+                        await Task.Delay(int.Parse(arg));
+                        var at1 = Used();
+                        CompositionTarget.Rendering -= Each;
+                        Out($"threads: {pictures} pictures, {(GC.GetTotalAllocatedBytes() - garbage) / 1024.0 / Math.Max(1, pictures):0.0} KB each; ms of the processor for each: "
+                            + string.Join(", ", at1.Select(t => (Id: t.Key, Ms: (t.Value - at0.GetValueOrDefault(t.Key)) / Math.Max(1, pictures))).OrderByDescending(t => t.Ms).Take(6).Select(t => $"{(t.Id == Environment.CurrentManagedThreadId ? "page" : t.Id)} {t.Ms:0.00}")));
+                        break;
+                    }
                     case "even":
                         // even:3000 counts for so long how many pictures of the page showed nothing new, after which WPF loses step with the screen, and how far apart they were.
                         var media = typeof(Visual).Assembly.GetType("System.Windows.Media.MediaContext")!;

@@ -118,7 +118,7 @@ internal sealed class RadarView : Grid
             }
         }
         back.Freeze();
-        Children.Add(new Rectangle { Width = Wide, Height = Wide, Fill = PlaneLook.Made(new DrawingBrush(back)) });
+        Children.Add(new Rectangle { Width = Wide, Height = Wide, Fill = PlaneLook.Made(new DrawingBrush(back)), CacheMode = new BitmapCache(2) }); // Kept as pictures, or all these lines would be made anew for each picture.
         // The beam, as narrow slices that become fainter.
         var beam = new DrawingGroup();
         using (var d = beam.Open())
@@ -138,7 +138,7 @@ internal sealed class RadarView : Grid
             }
         }
         beam.Freeze();
-        Children.Add(new Rectangle { Width = Wide, Height = Wide, Fill = PlaneLook.Made(new DrawingBrush(beam)), RenderTransform = _turn });
+        Children.Add(new Rectangle { Width = Wide, Height = Wide, Fill = PlaneLook.Made(new DrawingBrush(beam)), CacheMode = new BitmapCache(2), RenderTransform = _turn });
         Children.Add(_blips = new(this) { Width = Wide, Height = Wide });
         var north = PlaneLook.Word("N", 16, Ui.Text, true);
         (north.HorizontalAlignment, north.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Top);
