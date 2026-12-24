@@ -50,6 +50,7 @@ internal sealed class ThemePace
     {
         (_late, _good, _since, _took, _uneven) = (0, 0, 0, 0, 0);
         (_moved, _stuck, Strained) = (0, 0, false); // The page may move better by now.
+        _pausesBefore = GC.GetTotalPauseDuration(); // What was before that is not its own.
     }
 
     /// <summary>The page comes to the screen, so long after the time before.</summary>
