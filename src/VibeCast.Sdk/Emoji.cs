@@ -46,7 +46,7 @@ public static class Emoji
     private static Drawing? Of(int rune)
     {
         if (rune < 0x2190) return null; // Digits and the like are in there too, as parts of others.
-        if (!Drawn.TryGetValue(rune, out var d)) Drawn[rune] = d = rune == 0x1F52B ? Toy() : Pile(rune);
+        if (!Drawn.TryGetValue(rune, out var d)) Drawn[rune] = d = rune switch { 0x1F52B => Toy(), 0x1F96B => Can(), _ => Pile(rune) };
         return d;
     }
 
@@ -71,6 +71,23 @@ public static class Emoji
         Add(Solid(0xFF, 0x7A, 0x2F), "M0.25,0.17 L0.37,0.17 0.37,0.48 0.25,0.48 Z");
         Add(Solid(0x93, 0xA2, 0xBE), "M0.53,0.17 L0.74,0.17 C0.79,0.27 0.79,0.48 0.74,0.58 L0.53,0.58 C0.48,0.48 0.48,0.27 0.53,0.17 Z");
         Add(null, "M0.55,0.31 L0.71,0.31 M0.55,0.44 L0.71,0.44", 0.035);
+        all.Freeze();
+        return all;
+    }
+
+    /// <summary>A can of beer. Windows has only one with food in it.</summary>
+    private static DrawingGroup Can()
+    {
+        var all = new DrawingGroup();
+        void Add(Brush fill, string path) => all.Children.Add(new GeometryDrawing(fill, null, Geometry.Parse(path)));
+        Add(Solid(0xA9, 0xB3, 0xC2), "M0.24,0.20 L0.32,0.12 0.68,0.12 0.76,0.20 0.76,0.90 0.69,0.98 0.31,0.98 0.24,0.90 Z");
+        Add(Solid(0xE0, 0x36, 0x3B), "M0.22,0.23 L0.78,0.23 0.78,0.88 0.22,0.88 Z");
+        Add(Solid(0xB9, 0x23, 0x2A), "M0.66,0.23 L0.78,0.23 0.78,0.88 0.66,0.88 Z");
+        Add(Solid(0xFF, 0xF4, 0xDC), "M0.22,0.46 L0.78,0.36 0.78,0.64 0.22,0.74 Z");
+        Add(Solid(0xF5, 0xB0, 0x2E), "M0.50,0.42 L0.545,0.51 0.64,0.52 0.57,0.585 0.59,0.68 0.50,0.63 0.41,0.68 0.43,0.585 0.36,0.52 0.455,0.51 Z");
+        // Open, with foam.
+        Add(Solid(0xE6, 0xEB, 0xF2), "M0.30,0.12 C0.30,0.07 0.70,0.07 0.70,0.12 C0.70,0.17 0.30,0.17 0.30,0.12 Z");
+        Add(Solid(0xFF, 0xFB, 0xEE), "M0.50,0.13 C0.42,0.12 0.44,0.03 0.52,0.05 C0.53,-0.02 0.64,-0.01 0.64,0.05 C0.72,0.05 0.72,0.14 0.64,0.14 Z");
         all.Freeze();
         return all;
     }

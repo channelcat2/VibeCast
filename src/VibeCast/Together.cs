@@ -55,6 +55,8 @@ public sealed partial class Together
         link.Heard += OnHeard;
         Panel.Closed += () => { _note.Reposition(); Welcome(); };
         _tick.Tick += async (_, _) => await Look();
+        _afterShots.Tick += (_, _) => { Shots.Rest(); if (!Shots.IsOpen) _afterShots.Stop(); }; // A film is quicker without a window over it.
+        if (Faces.Stage is { } stage) stage.Happens = (who, cue, thing, mouth) => _window.Dispatcher.BeginInvoke(() => Happens(who, cue, OnPage(thing), OnPage(mouth)));
         StartFollow();
     }
 
@@ -471,6 +473,8 @@ public sealed partial class Together
     {
         if (!CanReact || !(emoji == Reaction.Gun ? _shots : _patience).Take(Environment.TickCount64)) return;
         _mine.Enqueue(Environment.TickCount64);
+        var recent = Reaction.Remember(_window.Settings.RecentEmojis, emoji);
+        if (!recent.SequenceEqual(_window.Settings.RecentEmojis)) { _window.Settings.RecentEmojis = recent; _window.Settings.Save(); }
         Show(new(Me, emoji));
         if (await _link.Send(new Live(Reaction.Kind) { Text = emoji })) { _window.PartyLog("a reaction was sent"); return; }
         _window.PartyLog("a reaction couldn't be sent");
@@ -581,10 +585,13 @@ public sealed partial class Together
     private void Show(Reaction r)
     {
         if (r.What == Reaction.Gun) { if (r.From == Me || _window.Settings.PartyFaces) Wild(r.From); return; }
+        var act = ActsOut(r);
         AvatarView.TellAll(r.From, a => a.Feel(r.What));
         Panel.Fly(r.From, r.What);
-        if (PageShown) { Page!.Fly(r.From, r.What); return; }
+        if (PageShown) { Page!.Fly(r.From, r.What); if (act is not null) Cues(r.From, act); return; }
         ShowFaces(r.From);
+        if (act is not null && Faces.Plays(r.From, r.What)) return; // With the real thing, so none flies.
+        if (act is not null) Cues(r.From, act);
         Faces.Fly(r.From, r.What);
         _across.Fly(r.From, r.What);
     }
@@ -1153,7 +1160,7 @@ public sealed partial class Together
                 new("Never", () => Set(false, false)) { Radio = true, On = () => !set.PartyFaces, Help = "Messages still appear at the top right." },
             ],
         };
-        yield return new("Reaction sounds", () => { set.PartySounds = !set.PartySounds; set.Save(); if (!set.PartySounds) Toys.Stop(); }, Then.Stay) { Icon = MenuIcons.Bell, On = () => set.PartySounds, Help = "Plays the sounds of the toy gun. Only affects your device." };
+        yield return new("Reaction sounds", () => { set.PartySounds = !set.PartySounds; set.Save(); if (!set.PartySounds) Toys.Stop(); }, Then.Stay) { Icon = MenuIcons.Bell, On = () => set.PartySounds, Help = "Plays the sounds of the toy gun and of emojis such as beer and drums. Only affects your device." };
         if (Host)
         {
             yield return new("Everyone can pause", () => Ask(new(PartyDo.Open, On: Party?.Open != true)), Then.Stay) { Icon = MenuIcons.Pause, On = () => Party?.Open == true, Help = "Pause, resume and skip, for the whole party. When off, only you can." };

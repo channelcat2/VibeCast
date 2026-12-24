@@ -18,7 +18,7 @@ public sealed class QuickSay
     private const double Inner = 312, Pad = 12, Wide = Inner + 2 * Pad + 4, Cell = Inner / Across, Line = 46, Tail = 14;
     /// <summary>It overshoots a little when it comes, and needs room for that.</summary>
     private const double Room = 14;
-    private const int Across = 4, Down = 3, Page = Across * Down, StayMs = 6000, SentMs = 3000, AfterMs = 250, WriteMs = 60_000, MostText = 300;
+    private const int Across = 4, Down = 3, Page = Across * Down, StayMs = 6000, SentMs = 3000, ActMs = 700, AfterMs = 250, WriteMs = 60_000, MostText = 300;
     private static readonly string[] Watching = ["Love this!", "Wait, what?", "Pause please", "Be right back", "I'm back", "Ready?"], Playing = ["Nice one!", "Oops!", "One sec", "Again?", "Good game", "Ready?"];
 
     private sealed record Spot(Border Ring, string Id, Action Do);
@@ -49,6 +49,8 @@ public sealed class QuickSay
     private int First => _dress is null ? 0 : 1; // The row in which the pages begin.
     private int Rest => _dress is null ? StayMs : DressMs;
     private readonly TextBlock _called = Ui.Label("", 19, bold: true, maxWidth: Inner);
+    /// <summary>The emojis sent last come first. They keep their places while this is open.</summary>
+    private IReadOnlyList<string> _emojis = Reaction.All;
     private Point? _mouse;
     private Point _head;
     private bool _beside, _takes;
@@ -94,6 +96,7 @@ public sealed class QuickSay
         _head = _together.OwnHead ?? new(64, 1080 - 61);
         Toys.Ready();
         _halo.Hide();
+        _emojis = Reaction.For(_window.Settings.RecentEmojis);
         Begin();
         Last();
         Paint();
@@ -124,7 +127,7 @@ public sealed class QuickSay
     private void Begin()
     {
         var chosen = _dress is { } on ? "wear/" + VibeCast.Core.Wardrobe.On(_together.Clothed, on)?.Id : _before;
-        _page = Math.Max(0, _dress is { } at ? Clothes(at).FindIndex(g => "wear/" + g?.Id == chosen) : Reaction.All.ToList().IndexOf(_before ?? "")) / Page;
+        _page = Math.Max(0, _dress is { } at ? Clothes(at).FindIndex(g => "wear/" + g?.Id == chosen) : _emojis.ToList().IndexOf(_before ?? "")) / Page;
         Fill();
         var row = _rows.FindIndex(r => r.Any(s => s.Id == chosen));
         _at = row < 0 ? (0, 0) : (row, _rows[row].FindIndex(s => s.Id == chosen));
@@ -185,7 +188,7 @@ public sealed class QuickSay
         _lines.Children.Clear();
         _rows = [];
         if (_dress is { } on) { Dresses(on); return; }
-        foreach (var some in Reaction.All.Skip(_page * Page).Take(Page).Chunk(Across))
+        foreach (var some in _emojis.Skip(_page * Page).Take(Page).Chunk(Across))
             Row(some.Select(e =>
             {
                 var face = Emoji.Draw(e, Cell - 26);
@@ -288,7 +291,7 @@ public sealed class QuickSay
         _before = e;
         if (_rows.SelectMany(r => r).FirstOrDefault(s => s.Id == e) is { } spot) Hop(spot.Ring.Child, 1.4, 340);
         _together.Send(e);
-        Stay(SentMs); // For as many as somebody likes, but it is not in the way for long.
+        Stay(Core.EmojiAct.All.ContainsKey(e) ? ActMs : SentMs); // For as many as somebody likes, but it is not in the way for long. A character that acts something out is right behind it.
     }
 
     private void Say(string text) { Close(); _together.Say(text); }
@@ -312,7 +315,7 @@ public sealed class QuickSay
     internal void OnText(string text)
     {
         if (_dress is not null) return;
-        if (_text.Length == 0 && text is [>= '1' and <= '8']) { var e = Reaction.First[text[0] - '1']; Turn(0); To(_rows.SelectMany(r => r).First(s => s.Id == e)); React(e); return; }
+        if (_text.Length == 0 && text is [>= '1' and <= '8']) { var e = _emojis[text[0] - '1']; Turn(0); To(_rows.SelectMany(r => r).First(s => s.Id == e)); React(e); return; }
         if (_text.Length == 0 && text is "9" or "0") { var s = _rows.SelectMany(r => r).First(s => s.Id == (text == "9" ? Reaction.Gun : "aim")); To(s); Press(s); return; }
         if (_text.Length + text.Length > MostText || text == " " && (_text.Length == 0 || _text.EndsWith(' '))) return;
         _text += text;

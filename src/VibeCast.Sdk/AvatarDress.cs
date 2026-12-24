@@ -125,6 +125,7 @@ public sealed partial class Avatar
         // The hat goes on in the air, everything else in the thick of it.
         if (!_swapped && t > (_whirl ? Out : _old[2] != _new[2] && !hats ? 0.48 : 0.60)) { _swapped = true; _new.CopyTo(_worn, 0); _has = _gets; }
         if (hats && _new[0] is not null && !_landed && t > Falls.To) { _landed = true; _hopSpeed -= 1.5f; }
+        if (Thing is not null && !_whirl) return; // Its hands are busy with that, so only the hat comes.
         (yaw, gaze, blush) = (0, Vector2.Zero, 0.6f);
         (HasCup, HasMorsel) = (HasCup && !_whirl, false);
         var bump = _landed ? MathF.Exp(-(t - (float)Falls.To) * 7) : 0;
@@ -273,6 +274,7 @@ public sealed partial class Avatar
         var (hat, dress, front) = (_worn[0], _worn[1], _worn[2]);
         // One that flew away is gone, and one that comes is not there yet.
         if (_changing && _old[0] != _new[0] && (_swapped ? Since < Falls.From : Since > Off.To)) hat = null;
+        if (Thing == EmojiAct.Crown && _now - _moodStart > 0.62) hat = null; // The crown takes its place as it lands.
         foreach (var p in body.Parts)
         {
             if (p.Cap && hat is not null || dress is { Tail: false } && p.Mesh.Points[0].One == Bone.Tail) continue;
@@ -292,6 +294,7 @@ public sealed partial class Avatar
         if (Snores) for (var i = 4; i < 7; i++) add(props[i], 0);
         if (Whirls) foreach (var p in AvatarCloset.Cloud.Value) add(p, 0);
         else if (HasGun) foreach (var p in AvatarCast.Gun.Value) add(p, 0);
+        else if (Thing is { } thing) { foreach (var p in AvatarThings.Of(thing) ?? []) add(p, 0); }
         else if (HasPad)
         {
             // The body comes first. A button lights up while it is held, or from afar nobody saw it.

@@ -109,9 +109,12 @@ public sealed unsafe class AvatarPainter : IDisposable
     }
 
     /// <summary>Where the end of its gun is in the picture, in pixels. For whoever has the lock on it.</summary>
-    internal static Vector2 Muzzle(in AvatarShot s)
+    internal static Vector2 Muzzle(in AvatarShot s) => Seen(s, Vector3.Transform(AvatarCast.GunEnd, s.Who.Bones[Bone.Pad]));
+
+    /// <summary>Where something beside it is in the picture, in pixels.</summary>
+    internal static Vector2 Seen(in AvatarShot s, Vector3 at)
     {
-        var p = Vector4.Transform(new Vector4(Vector3.Transform(AvatarCast.GunEnd, s.Who.Bones[Bone.Pad]), 1), Camera(s).View);
+        var p = Vector4.Transform(new Vector4(at, 1), Camera(s).View);
         return new(s.X + (p.X / p.W + 1) / 2 * s.W, s.Y + (1 - p.Y / p.W) / 2 * s.H);
     }
 
@@ -124,7 +127,7 @@ public sealed unsafe class AvatarPainter : IDisposable
 
         var (view, eye) = Camera(s);
         // What sticks out of its piece of the picture is there too: a larger piece around the same middle, and all in it as large as before.
-        var around = s.Around ?? (who.HasGun ? Math.Max(s.W, s.H) / 2 : 0);
+        var around = s.Around ?? (who.HasGun || who.Thing is not null ? Math.Max(s.W, s.H) / 2 : 0);
         view *= Matrix4x4.CreateScale(s.W / (float)(s.W + 2 * around), s.H / (float)(s.H + 2 * around), 1);
         var n = new Scene { View = view, Eye = new(eye, (float)(Environment.TickCount64 % 100_000 / 1000.0)) };
         var at = new Vector3(who.Screen.X * 0.9f, 0.25f + who.Screen.Y * 0.5f, 1);
