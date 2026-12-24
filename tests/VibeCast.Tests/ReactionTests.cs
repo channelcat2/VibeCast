@@ -85,9 +85,9 @@ public sealed class ReactionTests
     }
 
     [Fact]
-    public void The_toy_gun_and_the_screams_can_be_heard()
+    public void The_toy_gun_can_be_heard()
     {
-        foreach (var (name, make) in ToySounds.Shots.Concat(ToySounds.Hits).Concat(ToySounds.Screams))
+        foreach (var (name, make) in ToySounds.Shots.Concat(ToySounds.Hits))
         {
             var s = make();
             Assert.True(s.All(v => float.IsFinite(v) && Math.Abs(v) <= 1), name);

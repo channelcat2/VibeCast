@@ -25,17 +25,6 @@ public static partial class ToySounds
         ("ricochet", () => Join(0.85, (0, Bang(0.6)), (0.03, Slide(0.60, 3300, 900, 0.40, 0.28, wobble: 0.035)), (0.02, Mul(Glass(0.6, 3), 0.6f)))),
     ];
 
-    /// <summary>What whoever fires screams meanwhile. Each is a voice of its own, and played faster or slower it is that of somebody else.</summary>
-    public static IReadOnlyList<(string Name, Func<float[]> Make)> Screams { get; } =
-    [
-        ("aaah", () => Scream(1.25, x => 430 + 520 * Math.Sin(Math.PI * Math.Pow(x, 0.6)), _ => 1, 0.05, 6.5, 0.35)),
-        ("goat", () => Scream(1.15, x => 470 - 90 * x, x => 0.62 + 0.38 * Math.Sign(Math.Sin(2 * Math.PI * 9.5 * x * 1.15)), 0.03, 9.5, 0.75)),
-        ("yodel", () => Scream(1.30, x => (int)(x * 9) % 2 == 0 ? 480 : 800, _ => 1, 0.02, 6, 0.15)),
-        ("squeal", () => Scream(1.20, x => 900 + 620 * Math.Min(1, x * 3) - 500 * Math.Max(0, x - 0.75) * 4, _ => 1, 0.07, 8, 0.25)),
-        ("maniac", () => Scream(1.35, x => 760 - 300 * x + 240 * Math.Abs(Math.Sin(Math.PI * 7 * x)), x => Math.Pow(Math.Abs(Math.Sin(Math.PI * 7 * x)), 0.5), 0.02, 6, 0.30)),
-        ("falling", () => Scream(1.40, x => 980 * Math.Pow(0.30, x), _ => 1, 0.06, 5.5, 0.45)),
-    ];
-
     // ---- What they are made of ----
 
     private static float[] Make(double seconds, Func<double, double> at, double attack = 0.002, double release = 0.012)
@@ -144,28 +133,6 @@ public static partial class ToySounds
     }
 
     private static float[] Quack(double seconds) => Voice(seconds, x => 300 - 95 * x, x => 800 + 900 * Math.Sin(Math.PI * Math.Min(1, x * 1.3)), 0.30, 2.5);
-
-    /// <summary>A mouth wide open, and a voice that is far too much for it.</summary>
-    /// <param name="pitch">From the start at 0 to the end at 1, and so is how loud it is.</param>
-    /// <param name="rough">How hoarse, from 0 to 1.</param>
-    private static float[] Scream(double seconds, Func<double, double> pitch, Func<double, double> loud, double shake, double shakes, double rough)
-    {
-        var (noise, turn, drift, f, l) = (Noise(17), 0.0, 0.0, pitch(0), 0.0);
-        return Join(seconds, (0, Make(seconds, t =>
-        {
-            var x = t / seconds;
-            f += (pitch(x) - f) * 0.0025; // A voice slides.
-            l += (loud(x) - l) * 0.004;
-            drift += (noise() - drift) * 0.02;
-            var now = f * (1 + shake * Math.Sin(2 * Math.PI * shakes * t) * Math.Min(1, t * 4) + 0.25 * rough * drift);
-            turn += 2 * Math.PI * now / Rate;
-            var (v, wide) = (0.0, 0.75 + 0.25 * Math.Min(1, t / 0.12)); // From "w" to "aah".
-            for (var k = 1; k * now < 7000; k++)
-                v += Math.Sin(k * turn + k * k * 0.4) * (Near(k * now, 950 * wide, 260) + 0.8 * Near(k * now, 1500 * wide, 300) + 0.45 * Near(k * now, 3000, 450));
-            v *= 1 + 0.55 * rough * Math.Sin(turn / 2); // Breaks at every other beat.
-            return l * Math.Tanh(0.42 * v + 0.10 * rough * noise());
-        }, 0.02, 0.12)));
-    }
 
     private static float[] Raspberry(double seconds)
     {
