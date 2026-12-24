@@ -6,7 +6,7 @@ using System.Windows.Media;
 namespace VibeCast;
 
 /// <summary>An arrow at the end of a list that goes on there, with how many more there are. It never has the focus: it is only to be seen, and for a click.</summary>
-public sealed class Way : Border
+public sealed class ListArrow : Border
 {
     private static readonly Brush Back = Make(0xD9, 0x0B, 0x0D, 0x10), Edge = Make(0x2E, 255, 255, 255);
     private readonly TextBlock _words = Ui.Label("", 18, bold: true);
@@ -14,7 +14,7 @@ public sealed class Way : Border
 
     /// <param name="by">Which way it leads: -1 to the left, 1 to the right.</param>
     /// <param name="size">With words it is as high as that and at least as wide. Without, it is a small square.</param>
-    public Way(int by, bool words, double size, Action go)
+    public ListArrow(int by, bool words, double size, Action go)
     {
         (HorizontalAlignment, VerticalAlignment) = (by < 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right, VerticalAlignment.Top);
         (Height, MinWidth, CornerRadius, Cursor) = (size, size, new CornerRadius(words ? 18 : 14), Cursors.Hand);

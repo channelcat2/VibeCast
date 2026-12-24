@@ -290,7 +290,7 @@ public sealed class ShowScreen : TitleScreen
     private readonly SeasonStrip _strip = new() { Margin = new Thickness(70, 556, 70, 0) };
     private int _stripOf;
     private readonly Grid _ways = new();
-    private readonly Way _before, _after, _tabsBefore, _tabsAfter;
+    private readonly ListArrow _before, _after, _tabsBefore, _tabsAfter;
     private bool _lifted;
     private List<PlexItem> _episodes = [];
     private List<Season> _seasons = [];
@@ -308,10 +308,10 @@ public sealed class ShowScreen : TitleScreen
         if (known is not null) Showcase.Show(known, null); // Its artwork is there at once, and the episodes follow.
         Children.Add(_tabBox = Line(_tabs, 484));
         Children.Add(_strip);
-        _ways.Children.Add(_before = new Way(-1, true, 96, () => Along(-1)).Margin(18, 731, 0, 0));
-        _ways.Children.Add(_after = new Way(1, true, 96, () => Along(1)).Margin(0, 731, 24, 0));
-        _ways.Children.Add(_tabsBefore = new Way(-1, false, 50, () => { if (_stripOf > 0) { ToSeason(_seasons[_stripOf - 1]); FocusRow(null); } }).Margin(14, 485, 0, 0));
-        _ways.Children.Add(_tabsAfter = new Way(1, false, 50, () => { if (_stripOf < _seasons.Count - 1) { ToSeason(_seasons[_stripOf + 1]); FocusRow(null); } }).Margin(0, 485, 14, 0));
+        _ways.Children.Add(_before = new ListArrow(-1, true, 96, () => Along(-1)).Margin(18, 731, 0, 0));
+        _ways.Children.Add(_after = new ListArrow(1, true, 96, () => Along(1)).Margin(0, 731, 24, 0));
+        _ways.Children.Add(_tabsBefore = new ListArrow(-1, false, 50, () => { if (_stripOf > 0) { ToSeason(_seasons[_stripOf - 1]); FocusRow(null); } }).Margin(14, 485, 0, 0));
+        _ways.Children.Add(_tabsAfter = new ListArrow(1, false, 50, () => { if (_stripOf < _seasons.Count - 1) { ToSeason(_seasons[_stripOf + 1]); FocusRow(null); } }).Margin(0, 485, 14, 0));
         Children.Add(_ways);
         _tabBox.ScrollChanged += (_, _) => ShowWays();
         _strip.Picked += i => { Board.Select(0, _seasons[_stripOf].First + i); FocusRow(null); };
