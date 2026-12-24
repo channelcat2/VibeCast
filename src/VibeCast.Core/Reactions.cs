@@ -1,7 +1,8 @@
 namespace VibeCast.Core;
 
 /// <summary>Something somebody in the party felt just now. It is shown for a moment and kept nowhere.</summary>
-public sealed record Reaction(string From, string What)
+/// <param name="To">Whom it is for, when it isn't for everybody. An older server or VibeCast leaves that out.</param>
+public sealed record Reaction(string From, string What, string? To = null)
 {
     /// <summary>The kind of the message that carries it, in both directions.</summary>
     public const string Kind = "react";
@@ -30,6 +31,9 @@ public sealed record Reaction(string From, string What)
         what == Gun ? [.. recent] : [what, .. recent.Where(e => e != what && (All.Contains(e) || also?.Invoke(e) == true)).Take(Recent - 1)];
     /// <summary>So many are remembered. Fewer are seen, for some can't be used while somebody is away.</summary>
     public const int Recent = 12;
+    /// <summary>What a message says about whom it is for. Null for everybody.</summary>
+    public static string? For(System.Text.Json.JsonElement? data) =>
+        data is { ValueKind: System.Text.Json.JsonValueKind.Object } d && d.TryGetProperty("to", out var to) && to.ValueKind == System.Text.Json.JsonValueKind.String && to.GetString() is { Length: > 0 and <= 60 } id ? id : null;
     public static bool Is(string what) => what == Gun || All.Contains(what);
 }
 
@@ -54,6 +58,28 @@ public sealed record Shot(string From, double X, double Y)
         try { s = System.Text.Json.JsonSerializer.Deserialize<Shot>(data, ServerClient.Json); }
         catch (System.Text.Json.JsonException) { return null; }
         return s is not null && s.X is >= -0.5 and <= 1.5 && s.Y is >= -0.5 and <= 1.5 ? s with { From = s.From ?? "" } : null;
+    }
+}
+
+/// <summary>Where somebody's laser pointer shines, for as long as they hold the button. Kept nowhere.</summary>
+/// <param name="X">As in <see cref="Shot"/>, so everybody sees it at the same place of the film.</param>
+/// <param name="On">False once it goes out.</param>
+public sealed record Laser(string From, double X, double Y, bool On)
+{
+    /// <summary>The kind of the message that carries it, in both directions. Whoever doesn't know it leaves it alone.</summary>
+    public const string Kind = "laser";
+    /// <summary>It goes out this often while it moves, and this often while it stands still.</summary>
+    public const int MoveMs = 50, StillMs = 300;
+    /// <summary>Nothing was heard for so long, so whoever held it is gone and it goes out.</summary>
+    public const int LostMs = 1200;
+
+    /// <summary>What somebody sent, or null when it is none.</summary>
+    public static Laser? Read(System.Text.Json.JsonElement data)
+    {
+        Laser? l;
+        try { l = System.Text.Json.JsonSerializer.Deserialize<Laser>(data, ServerClient.Json); }
+        catch (System.Text.Json.JsonException) { return null; }
+        return l is not null && l.X is >= -0.5 and <= 1.5 && l.Y is >= -0.5 and <= 1.5 ? l with { From = l.From ?? "" } : null;
     }
 }
 

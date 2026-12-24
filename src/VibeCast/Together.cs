@@ -160,6 +160,8 @@ public sealed partial class Together
         Welcome();
         _told = false;
         Tab.On = now.Party is not null;
+        // Their pictures are there before somebody opens the menu, and only during a party.
+        if (CanReact != _pictures) { _pictures = CanReact; if (_pictures) _ = Task.Run(() => Emoji.Warm([.. Reaction.All, Reaction.Gun, QuickSay.Target, "laser", .. Pokes.All.Select(k => k.Id)])); else Emoji.Forget(); }
         var (came2, went) = old?.Party is { } o && now.Party is { } p && o.Id == p.Id ? (p.Members.Except(o.Members).Concat(Guests(p).Select(g => g.Id).Except(Guests(o).Select(g => g.Id))).ToList(), o.Members.Except(p.Members).Any(m => m != Me)) : ([], false);
         if (went)
         {
@@ -372,6 +374,7 @@ public sealed partial class Together
         if (live.Kind == Shot.Kind) { Hears(live); return; }
         if (live.Kind == Core.Poke.Kind) { Poked(live); return; }
         if (live.Kind == Shot.Aiming) { Watches(live); return; }
+        if (live.Kind == Laser.Kind) { Lights(live); return; }
         if (live.Kind == PartyHere.Kind) { if (live.Data is { } how && PartyHere.Read(how) is { } h) OnHere(h); return; }
         if (live.Kind != "message" || live.Data is not { } data) return;
         Message? m;
@@ -478,14 +481,17 @@ public sealed partial class Together
         if (!recent.SequenceEqual(_window.Settings.RecentEmojis)) { _window.Settings.RecentEmojis = recent; _window.Settings.Save(); }
     }
 
+    private bool _pictures;
+
     /// <summary>Brings up the emojis and short messages to choose from, or closes them.</summary>
-    internal void OpenQuick(bool beside = false, bool wardrobe = false)
+    /// <param name="to">For this person, and not for everybody.</param>
+    internal void OpenQuick(bool beside = false, bool wardrobe = false, string? to = null)
     {
         if (!CanReact) return;
         if (Quick.IsOpen) { Quick.Close(); return; }
         Sort();
         if (!Panel.IsOpen) ShowFaces(); // It comes up at one's own character.
-        Quick.Open(beside, wardrobe); // Before the others go, whose end would give the keyboard back to the page of a service.
+        Quick.Open(beside, wardrobe, to); // Before the others go, whose end would give the keyboard back to the page of a service.
         Panel.Close();
         Talk.Close();
         _note.Close();
@@ -513,13 +519,17 @@ public sealed partial class Together
     private readonly Queue<long> _mine = [];
 
     /// <summary>One's own character does it at once, and not only when the server says so.</summary>
-    internal async void Send(string emoji)
+    /// <param name="to">Whom it is for. Null for everybody.</param>
+    internal async void Send(string emoji, string? to = null)
     {
+        if (emoji == Reaction.Gun || to is not null && !MayPoke(to)) to = null;
+        if (to is not null && Pokes.With(emoji) is { } thrown) { Poke(thrown, to); return; }
         if (Hushed() || !CanReact || !(emoji == Reaction.Gun ? _shots : _patience).Take(Environment.TickCount64)) return;
         _mine.Enqueue(Environment.TickCount64);
-        Keep(emoji);
-        Show(new(Me, emoji));
-        if (await _link.Send(new Live(Reaction.Kind) { Text = emoji })) { _window.PartyLog("a reaction was sent"); return; }
+        Keep(to is null ? emoji : $"{Emojis}/{emoji}/{to}");
+        var sent = new Reaction(Me, emoji, to);
+        Show(sent);
+        if (await _link.Send(new Live(Reaction.Kind) { Text = emoji, Data = to is null ? null : System.Text.Json.JsonSerializer.SerializeToElement(sent, ServerClient.Json) })) { _window.PartyLog("a reaction was sent"); return; }
         _window.PartyLog("a reaction couldn't be sent");
         Tell(null, "Reaction not sent", "The server isn't responding.");
     }
@@ -634,7 +644,14 @@ public sealed partial class Together
     {
         if (r.What == Reaction.Gun) { if (r.From == Me || _window.Settings.PartyFaces) Wild(r.From); return; }
         var act = ActsOut(r);
+        if (r.To is { } to && to != r.From && (Party!.Members.Contains(to) || IsGuest(to))) Give(r, act, to); else ToAll(r, act);
+    }
+
+    private void ToAll(Reaction r, EmojiAct? act)
+    {
+        _toLeft.Remove(r.From);
         TellEach(r.From, (a, right) => { a.Leftward = right; a.Feel(r.What); });
+        Faces.Stage?.Tell(r.From, a => a.Leftward = false); // It sits at the left.
         Panel.Fly(r.From, r.What);
         if (PageShown) { Page!.Fly(r.From, r.What); if (act is not null) Cues(r.From, act); return; }
         ShowFaces(r.From);

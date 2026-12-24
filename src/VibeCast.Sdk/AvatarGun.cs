@@ -20,6 +20,9 @@ public sealed partial class Avatar
 
     /// <summary>It has its gun out.</summary>
     internal bool HasGun { get; private set; }
+    /// <summary>What it has out is a laser pointer and no gun. It is held and turned the same way.</summary>
+    internal bool HasLaser { get; private set; }
+    private bool _lit;
     /// <summary>The gun is up, so what comes out of it can be shown.</summary>
     internal bool Aims => HasGun && _drawn > 0.75f;
     /// <summary>The shot has yet to leave. That is once arm and gun point where it goes.</summary>
@@ -38,14 +41,23 @@ public sealed partial class Avatar
         Toward(at ?? IntoTheAir(_random));
         // The more shots follow each other, the less it knows where they go.
         _wild = Math.Min(1, _now - _shotAt < 0.9 ? _wild + 0.16f : 0.35f);
-        (_shotAt, _loaded) = (_now, true);
+        (_shotAt, _loaded, HasLaser) = (_now, true, false);
     }
 
     /// <summary>Holds the gun this way for a moment without firing. Has to be said again and again while somebody aims. Since version 23.</summary>
     public void Point(Vector2 way)
     {
         Toward(way);
-        (_aimEnd, _wildly) = (_now + 0.6, false);
+        (_aimEnd, _wildly, HasLaser) = (_now + 0.6, false, false);
+    }
+
+    /// <summary>Holds a laser pointer this way for a moment, as <see cref="Point"/> does with the gun.</summary>
+    /// <param name="lit">It shines.</param>
+    internal void Shine(Vector2 way, bool lit)
+    {
+        Point(way);
+        // No kick or shot of a gun it had a moment ago.
+        (HasLaser, _lit, _loaded, _kickAt, _gunEnd) = (true, lit, false, 1e9, -9);
     }
 
     /// <summary>The way it points from now on, if it has its gun out.</summary>
@@ -72,7 +84,8 @@ public sealed partial class Avatar
     /// <summary>Its shoulder, from where the arm goes the same way as the gun.</summary>
     internal Vector3 GunArm => Vector3.Transform(AvatarCast.Shoulder with { X = _side * AvatarCast.Shoulder.X }, ChestNow());
     /// <summary>Where the barrel begins, right behind its end.</summary>
-    internal static readonly Vector3 GunStart = AvatarCast.GunEnd with { X = 0 };
+    internal Vector3 BarrelStart => BarrelEnd with { X = 0 };
+    internal Vector3 BarrelEnd => HasLaser ? AvatarCast.LaserEnd : AvatarCast.GunEnd;
 
     /// <summary>The hand with the gun: from the shoulder straight to where it points, and as far in front of the head as it takes to get past it.</summary>
     private Hand GunHand(Vector3 way)
@@ -145,6 +158,14 @@ public sealed partial class Avatar
         if (_wildly)
         {
             Wild(fit, way, since, ref (_side > 0 ? ref a : ref b), ref other, ref eyes, ref mouth, ref brows, ref size, ref jaw, ref hop, ref lean, ref tilt, ref roll, ref pitch, ref yaw, ref gaze, ref ears);
+            return;
+        }
+        if (HasLaser)
+        {
+            // Quite the lecturer, and pleased with it.
+            (eyes, size, brows) = ((Eye.Open, Eye.Open), _lit ? 1.12f : 1.04f, new(0.3f, 0.1f, 1, 0));
+            (mouth, jaw) = (_lit ? new(1, 0.45f, 1.1f, 0) : new(0.8f, 0.05f, 0.9f, 0), _lit ? 0.4f : 0.05f);
+            (yaw, pitch, gaze, roll, ears) = (way.X * 0.5f, -way.Y * 0.30f, new(way.X * 0.8f, way.Y * 0.8f), 0.06f, 0.6f);
             return;
         }
         // One eye closed, and the mouth wide open once it fires.

@@ -41,6 +41,6 @@ Run your own small server to watch and play with friends in other houses, share 
 
 ## Licence
 
-GNU General Public License, version 2 or any later version. See [LICENSE](LICENSE). VibeCast includes LibCecSharp (GPL-2.0-or-later), LibVLC and LibVLCSharp (LGPL-2.1-or-later), Velopack (MIT), Whisper.net and whisper.cpp (MIT), QRCoder (MIT), SDL (zlib) and SDL3-CS (MIT) and the Microsoft WebView2 SDK.
+GNU General Public License, version 2 or any later version. See [LICENSE](LICENSE). VibeCast includes LibCecSharp (GPL-2.0-or-later), LibVLC and LibVLCSharp (LGPL-2.1-or-later), Velopack (MIT), Whisper.net and whisper.cpp (MIT), QRCoder (MIT), SDL (zlib) and SDL3-CS (MIT), emoji pictures from Microsoft's Fluent Emoji (MIT) and the Microsoft WebView2 SDK.
 
 The films and games in the pictures are invented.

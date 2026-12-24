@@ -58,8 +58,8 @@ internal static partial class ShotArt
     {
         if (name.StartsWith("poke."))
         {
-            // What is done, as an emoji.
-            if (Emoji.Picture(Core.Pokes.Of(name[5..])?.Emoji ?? "") is { } sign) { dc.PushTransform(new ScaleTransform(80, 80)); dc.DrawDrawing(sign); dc.Pop(); }
+            // An emoji, or what is done.
+            if (Emoji.Picture(name[5..]) is { } sign) { dc.PushTransform(new ScaleTransform(80, 80)); dc.DrawDrawing(sign); dc.Pop(); }
             return (80, 80);
         }
         var kind = name.Split('/')[0];
@@ -89,6 +89,13 @@ internal static partial class ShotArt
             case "streak":
                 dc.DrawRoundedRectangle(new LinearGradientBrush([new(Color.FromArgb(0, tone.R, tone.G, tone.B), 0), new(tone, 0.7), new(Colors.White, 0.95)], new Point(0, 0), new Point(1, 0)), null, new(0, 1, 110, 7), 3.5, 3.5);
                 return (110, 9);
+            case "beam":
+                // Lies along X, and is drawn out to where it shines.
+                dc.DrawRectangle(new LinearGradientBrush([new(Color.FromArgb(0, tone.R, tone.G, tone.B), 0), new(Color.FromArgb(0x70, tone.R, tone.G, tone.B), 0.32), new(Color.FromArgb(0xFF, (byte)(tone.R / 2 + 127), (byte)(tone.G / 2 + 127), (byte)(tone.B / 2 + 127)), 0.45), new(Colors.White, 0.5), new(Color.FromArgb(0xFF, (byte)(tone.R / 2 + 127), (byte)(tone.G / 2 + 127), (byte)(tone.B / 2 + 127)), 0.55), new(Color.FromArgb(0x70, tone.R, tone.G, tone.B), 0.68), new(Color.FromArgb(0, tone.R, tone.G, tone.B), 1)], new Point(0, 0), new Point(0, 1)), null, new(0, 0, 100, 20));
+                return (100, 20);
+            case "dot":
+                dc.DrawEllipse(new RadialGradientBrush([new(Colors.White, 0), new(Colors.White, 0.16), new(tone, 0.26), new(Color.FromArgb(0x90, tone.R, tone.G, tone.B), 0.45), new(Color.FromArgb(0, tone.R, tone.G, tone.B), 1)]), null, new(40, 40), 40, 40);
+                return (80, 80);
             case "cross":
             {
                 // Seen on snow and in the night: dark around, and in the colour of whoever aims.

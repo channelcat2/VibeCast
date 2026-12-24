@@ -296,7 +296,7 @@ public sealed partial class Avatar
         if (HasMorsel) add(props[3], 0);
         if (Snores) for (var i = 4; i < 7; i++) add(props[i], 0);
         if (Whirls) foreach (var p in AvatarCloset.Cloud.Value) add(p, 0);
-        else if (HasGun) foreach (var p in AvatarCast.Gun.Value) add(p, 0);
+        else if (HasGun) foreach (var p in (HasLaser ? AvatarCast.Laser : AvatarCast.Gun).Value) add(p, 0);
         else if (Thing is { } thing) { foreach (var p in AvatarThings.Of(thing, ThingMirrored) ?? []) add(p, 0); }
         else if (HasPad)
         {

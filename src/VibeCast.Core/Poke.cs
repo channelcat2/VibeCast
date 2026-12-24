@@ -70,5 +70,7 @@ public static class Pokes
     ];
 
     private static PokeKind Throw(string id, string name, string emoji, string did) => new(id, name, emoji, did, 1.6, 0.75, PokeWay.Thrown);
+    /// <summary>What it is to send this emoji to one person: those that can be thrown are.</summary>
+    public static PokeKind? With(string emoji) => All.FirstOrDefault(p => p.Thrown && p.Emoji == emoji);
     public static PokeKind? Of(string id) => All.FirstOrDefault(p => p.Id == id);
 }

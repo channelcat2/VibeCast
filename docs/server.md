@@ -210,14 +210,18 @@ The characters of everybody in the party sit small in the lower left corner and 
 
 ![Four characters watch a film, and one of them laughs](pictures/party-film.webp)
 
-To react, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. With the mouse, click your own character or the emoji at the right edge. A small card opens at your own character, with the emoji you sent last already chosen. The player controls are hidden while it is open:
+To react, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. With the mouse, click your own character or the emoji at the right edge. A menu opens at your own character, with the emoji you sent last already chosen, so pressing OK sends it again. The line at the top says what you're about to send. The player controls are hidden while it is open:
 
-- **An emoji**: move to one and press OK. The card stays for a moment, so you can send more. The ones you used last are in a row of their own, **Recent**, and all of them always stay in the same place below it. The party menu shows recent ones and the first page too, and its **+** opens all of them. There are five pages: press Right past the last one, turn the mouse wheel over the card, or click a dot. On a keyboard, 1 to 8 send the first eight on the first page, whatever you used last.
+- **Who it's for**: the faces at the top. **Everyone** is chosen each time the menu opens. Choose a person instead, and what you send flies from your character to theirs, and theirs reacts. Everybody in the party sees it.
+- **Recent**: the ones you used last, in a row of their own.
+- **Emojis**: faces, reactions and [props](#emojis-with-props), always in the same place. Press Right past the last one for the next group, choose a group in the row below, or turn the mouse wheel. The menu stays for a moment, so you can send more. On a keyboard, 1 to 8 send the most common ones.
+- **Actions**, the last group: slap or hug someone, throw something, and the toy gun and the laser pointer. If nobody is chosen yet, VibeCast asks who it's for.
 - **Fire**: your character pulls out a toy gun and has no control of it at all. Each press fires one shot, and each time something else goes wrong: the kick throws it back, swings its arm about, tears the gun out of its hands, lifts it off its chair or spins the gun around. The shot flies off anywhere and bounces off the edges of the screen, and the characters beside it duck. On a keyboard, press 9.
 - **Aim**: a crosshair appears over the film, app or game. Move it with the arrow buttons, the left stick or the mouse, and fire with OK, A, the right trigger or a click. Each shot makes a hole in the picture for a second, at the same place for everybody in the party. Your character stays on the screen meanwhile, and its arm and gun follow the crosshair, for you and for the others. Press Back to stop, or click the right mouse button. Going to the home page stops it too. The film goes on meanwhile, and Play/Pause and the volume work as always. On a keyboard, press 0. The shots and the sounds of the emojis with props can be turned off under **More > Reaction sounds** in the party menu, only on your own device. They are also silent while a film sends Dolby or DTS to a receiver undecoded.
-- **Party menu**, at the top: opens the party menu. The Menu button of a remote, the View button of a controller and F3 do the same from anywhere in the card.
-- **A ready message**, such as **Pause please** or **Be right back**: move down and press OK.
-- **A message of your own**: start typing on a keyboard, or choose **Write a message** for the keyboard on the screen. Or hold the microphone button of a remote and speak: with the reactions open, the message is sent when you let go. In the larger message window you can read it first.
+- **Laser pointer**: the same crosshair, but your character holds a laser pointer. Hold OK, A, the right trigger, Enter or the mouse button to shine, and move meanwhile. Everybody in the party sees the beam at the same place in the picture, on any screen shape. It goes out when you let go. With a remote that doesn't say how long a button is held, each press shines for a moment. Press Back to stop.
+- **Party menu**, at the bottom: opens the party menu. The Menu button of a remote, the View button of a controller and F3 do the same from anywhere in the menu.
+- **Send a message**, at the bottom: a ready message such as **Pause please** or **Be right back**, or one of your own.
+- **A message of your own**: start typing on a keyboard, or choose the text box under **Send a message** for the keyboard on the screen. Or hold the microphone button of a remote and speak: with the menu open, the message is sent when you let go. In the larger message window you can read it first.
 
 #### Emojis with props
 
@@ -247,7 +251,7 @@ Your character does these for real, with sounds, and some of it flies through th
 
 The new ones among them need version 0.1.171 of the server and of VibeCast.
 
-Messages of the last three minutes stand above the card, three at most. Older ones are under **Messages** in the party panel. It closes with Back, and by itself when you don't use it. Nothing is paused by it, and a game doesn't get the buttons you press there. If something can't be sent, VibeCast says so. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu of a film or app.
+Messages of the last three minutes stand above the menu, three at most. Older ones are under **Messages** in the party panel. The menu closes with Back, and by itself when you don't use it. Nothing is paused by it, and a game doesn't get the buttons you press there. If something can't be sent, VibeCast says so. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu of a film or app.
 
 **Click a character** to open the party panel with what you can do with that person, such as sending a message or making them the host. Your own character opens the reactions instead. That also works beside a shared game. While a film shows its buttons, the characters stay where they are, a little darker, with the buttons in front of them. A click on a button is for the button. In apps that only have their own website's buttons, the characters turn see-through meanwhile.
 
@@ -255,18 +259,18 @@ Messages of the last three minutes stand above the card, three at most. Older on
 
 Click someone's character, or choose them in the party panel, for what you can do with them:
 
-- **Interact**: slap them, bonk them with a toy hammer, tickle, high-five or hug them, or blow them a kiss. Your character goes over to theirs and does it, and theirs reacts.
-- **Throw something**: popcorn, a tomato, a cream pie, a snowball, a water balloon, a pillow, a rubber duck or a rose. It flies from your character to theirs. The menu stays open, so press again to throw more.
+- **React**: opens the emoji menu with that person already chosen. Send them any emoji, or slap them, bonk them with a toy hammer, tickle, high-five or hug them, or blow them a kiss. Your character goes over to theirs and does it, and theirs reacts.
+- In the same menu are things to throw: popcorn, a tomato, a cream pie, a snowball, a water balloon, a pillow, a rubber duck or a rose. It flies from your character to theirs. The menu stays open, so press again to throw more.
 - **Mute** hides that person's messages, reactions, shots and interactions, just for you. They aren't told. You can still interact with them.
 - **Mute for everyone** is there for the host. That person can't react, interact, fire or send messages to the party until the host turns it off, and leaving and coming back doesn't change that. They and the others get a notification, and a sign is beside their name.
 
-Everyone in the party sees interactions, and phones show them too. What you used last is among your recent emojis, with a small picture of the person: press it to do it again. If that person has left the party, VibeCast asks who it is for.
+On a phone, tap someone's face at the top of the page, and what you tap next is only for them. Everyone in the party sees interactions, and phones show them too. Emojis for one person need version 0.1.214 of the server and of VibeCast. What you used last is among your recent emojis, with a small picture of the person: press it to do it again. If that person has left the party, VibeCast asks who it is for.
 
 ### Hats and outfits
 
 ![Eight characters in costumes](pictures/outfits.webp)
 
-Every character can wear a hat, an outfit and something on its face: a wizard's robe and beard, a tuxedo, a hungry shark, a birthday cake, a hot dog, a cardboard robot, or just a barrel. Choose them in your profile, or in a party without leaving the film: open the reactions and choose **Hats and outfits**, or open the party panel and choose **Outfits**. Each one you press is put on at once, and everybody in the party sees your character change in a cloud of flying clothes. **Surprise me** puts together something at random, and **Remove all** brings back the hoodie.
+Every character can wear a hat, an outfit and something on its face: a wizard's robe and beard, a tuxedo, a hungry shark, a birthday cake, a hot dog, a cardboard robot, or just a barrel. Choose them in your profile, or in a party without leaving the film: open the emoji menu and choose **Hats and outfits** at the bottom, or open the party panel and choose **Outfits**. Each one you press is put on at once, and everybody in the party sees your character change in a cloud of flying clothes. **Surprise me** puts together something at random, and **Remove all** brings back the hoodie.
 
 They are saved with your profile on the server. People with an older version of VibeCast see your character without them.
 
