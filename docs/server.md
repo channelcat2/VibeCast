@@ -141,7 +141,7 @@ On the phone, you can send reactions and messages, search YouTube or paste a lin
 
 A phone gets into that one party and to nothing else on the server. Everybody can disconnect their own phone under **Phones**. The host can also disconnect a guest there, or choose **Disconnect all and create a new code**. When the party ends, so does the connection of every phone.
 
-The browser of the phone shows a security warning the first time, because the server has made its certificate itself. Choose to continue to the site.
+The browser of the phone shows a security warning the first time, because the server has made its certificate itself. Choose to continue to the site. A [free web name](#a-web-name-for-phones) takes the warning away.
 
 This needs version 0.1.168 of the server and of the VibeCast that shows the code. In an older VibeCast, a guest is shown as **Someone**.
 
@@ -243,6 +243,18 @@ Whoever runs the server can make an invitation there, without a VibeCast: `docke
 VibeCasts that are connected already stay connected, at home and away. They learn the new address of your home when it changes, as long as they are at home or connected at that time. A name that follows your address, set as `VIBECAST_SERVER_ADDRESS`, works at any time.
 
 The server asks ipify.org or Amazon for its address on the internet every ten minutes, unless it has a name.
+
+### A web name for phones
+
+With a free name from [DuckDNS](https://www.duckdns.org) and a certificate from [Let's Encrypt](https://letsencrypt.org), phones open the page of a party without a security warning. An admin sets it up once. It needs a server that is reached from other houses, as above, and nothing else changes in your router.
+
+1. Sign in at [duckdns.org](https://www.duckdns.org), type a name of your choice and choose **add domain**.
+2. In VibeCast, open **Settings > VibeCast > Server > Web name for phones** and enter that name.
+3. Copy the token from the top of duckdns.org, paste it with Ctrl+V and choose **Save**.
+
+After a minute or two the name is shown there, and new codes under **Party > Phones** use it. The server renews the certificate and tells DuckDNS when the address of your home changes.
+
+The token is a secret, for whoever has it can point your name elsewhere. It is kept only on your server, and VibeCast never shows it again. The name itself becomes public, as every certificate is listed publicly, so choose one that doesn't say who or where you are. Some routers don't let phones on your Wi-Fi use the name. The server notices that, and codes made at home then use the address there, with the warning. VibeCasts don't use the name.
 
 ## Is it safe?
 

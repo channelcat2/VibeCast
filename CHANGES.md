@@ -9,6 +9,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Fixed: a host who went back to the party's video could land in the small picture again when it loaded slowly
 - Fixed: going home right while an app was starting could close VibeCast
 
+## 0.1.170
+- Parties: phones open the party page without a security warning. Set it up under Settings > VibeCast > Server
+
 ## 0.1.169
 - Parties: the small picture and its border now grow and shrink as one when you go back to the party's video or leave it
 

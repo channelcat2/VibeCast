@@ -338,7 +338,7 @@ public class TwitchScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.Wait("root().querySelector('.plate .called').innerText === 'Sample Three' && root().querySelector('.who')?.innerText.includes('Sample11')");
         await page.Press("ArrowRight", 39);
         await page.Until(d => Titled(d, "Sample Four"), "the next game");
-        await page.Wait("root().querySelector('.plate .called').innerText === 'Sample Four' && root().querySelector('.plate .story').innerText === 'About the fourth.'");
+        await page.Wait("root().querySelector('.plate .called').innerText === 'Sample Four' && root().querySelector('.plate .story').innerText === 'About the fourth.' && root().querySelector('.who')?.innerText.includes('Sample21')");
         await page.Press("ArrowLeft", 37);
         await page.Press("Enter", 13);
         await page.Until(d => d.GetProperty("screen").GetString() == "category" && Titled(d, "Sample Eleven") && Theme(d) == "scene", "the page of the game");
@@ -864,8 +864,8 @@ public class NetflixProfileTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await OpenShared("localStorage.setItem('vibecast-netflix-last-profile', 'SAMPLE'); localStorage.vibecastBefore || localStorage.setItem('vibecast-watchers', JSON.stringify({ by: 'main', of: { main: { id: 'SAMPLE' }, b: { id: 'OTHER' } } })); localStorage.vibecastBefore = 1;", "/browse", end.Token);
-        await page.Wait("window.clicks?.length");
-        Assert.Equal("[\"profile-selector+tile-OTHER\"]", await page.Evaluate("clicks"));
+        // In one look, since the page goes on after the click and then knows nothing of it.
+        await page.Wait("JSON.stringify(window.clicks) === '[\"profile-selector+tile-OTHER\"]'");
     }
 
     /// <summary>A film from VibeCast's own home page waits until the profile is right.</summary>
@@ -1665,7 +1665,8 @@ public sealed class SamplePage(ClientWebSocket socket, string id, CancellationTo
     public Task Go(string url) => Call("Page.navigate", new { url });
     public async Task Press(string key, int code)
     {
-        foreach (var type in new[] { "rawKeyDown", "keyUp" }) await Call("Input.dispatchKeyEvent", new { type, key, code = key, windowsVirtualKeyCode = code });
+        // Both at once: with a wait in between, a busy PC made it a long press, which opens a menu instead.
+        await Task.WhenAll(new[] { "rawKeyDown", "keyUp" }.Select(type => Call("Input.dispatchKeyEvent", new { type, key, code = key, windowsVirtualKeyCode = code })).ToArray());
     }
 
     public async Task Click(int x, int y)
