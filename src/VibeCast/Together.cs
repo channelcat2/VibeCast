@@ -115,6 +115,7 @@ public sealed partial class Together
             if (old?.Calls?.Contains(call) != true)
                 Tell(call.From, $"{Name(call.From)} invites you to watch together", "", new("Join", () => Join(call), () => Calls.Contains(call)));
         if (old?.Party is { } ended && now.Party is null && !_leaves) Tell(ended.Host, "Party ended", $"{Name(ended.Host)} ended the party or removed you.");
+        else if (old?.Party is not null && now.Party is null) _note.Close(); // What it said was about the party that was left.
         _leaves = false;
         if (now.Party is null) { _new = false; Card.Close(); }
         else if (old is not null && old.Party?.Id != now.Party.Id) _new = true;
