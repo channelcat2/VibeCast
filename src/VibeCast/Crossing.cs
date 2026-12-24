@@ -13,6 +13,8 @@ public partial class MainWindow
 {
     /// <summary>The turn in which a film ends only to make way for another app.</summary>
     private int _crossing;
+    /// <summary>The turn in which the party opened something here. Nobody has to go back to it while it loads.</summary>
+    private int _partys;
 
     /// <summary>An app or a film is in front, and not the home page. A film that was opened from there still counts the home page as its own.</summary>
     private bool InApp => !_atHome || _playback.Active;
@@ -67,7 +69,7 @@ public partial class MainWindow
         _starting = true;
         try
         {
-            _turn++;
+            _partys = ++_turn;
             _backToPage = false;
             _escape.Close();
             Together.Panel.Close();

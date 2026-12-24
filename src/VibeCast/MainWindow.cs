@@ -1107,6 +1107,7 @@ public sealed partial class MainWindow : Window, IShell
             return;
         }
         var turn = ++_turn;
+        if (Together.Opening) _partys = turn;
         if (app != _web.App || _playback.Active) await Together.Browse();
         if (_closing || turn != _turn) return;
         var way = InApp ? Hold() : null;
@@ -1411,7 +1412,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_opening.Arriving) return true;
         if (_home.Covering)
         {
-            if (Together.With || Together.Opening) return true; // It is what opens.
+            if (Together.With || Together.Opening || _partys == _turn) return true; // It is what opens.
             HomeButton(); // The app that opens is left first.
             RejoinFromHome();
             return true;

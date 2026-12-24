@@ -230,8 +230,20 @@ public sealed class ServerLink : IServer
     /// <summary>What the server answered to a change is how things are now.</summary>
     public void Take(ServerState state) => Take(state, false);
 
+    /// <summary>
+    /// An answer and what the server pushes come on two ways, so an old one can arrive after a newer one. It would bring back the film that was on before.
+    /// </summary>
+    internal static bool IsOld(long clock, long known) => clock > 0 && clock < known && known - clock < 10_000; // More is a clock that was set back.
+
     private void Take(ServerState state, bool chosen)
     {
+        if (_told is { } last && IsOld(state.Clock, last.Clock))
+        {
+#if DEBUG
+            Dev.Note($"an old state, by {last.Clock - state.Clock} ms");
+#endif
+            return;
+        }
         _told = state;
         State = state = Belongs(state, chosen);
         if (_settings.Link is { } l && (l.Title, l.Outside) != (state.Title, state.Outside)) { (l.Title, l.Outside) = (state.Title, state.Outside); _settings.Save(); }
