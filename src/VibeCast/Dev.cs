@@ -641,6 +641,27 @@ internal static class Dev
                         Out($"{parts[0]} {w.Home.Timing}, uncovered at {opened.ElapsedMilliseconds} ms, {gaps.Count} frames, longest gaps "
                             + string.Join(", ", gaps.OrderByDescending(g => g.Gap).Take(4).Select(g => $"{g.Gap:0} ms at {g.At:0}")));
                         break;
+                    case "threads":
+                    {
+                        // threads:4000 counts for so long what each thread took of the processor for one picture of the page. The one of WPF that draws has no name in .NET.
+                        static Dictionary<int, double> Used()
+                        {
+                            using var self = Process.GetCurrentProcess();
+                            var all = new Dictionary<int, double>();
+                            foreach (ProcessThread t in self.Threads) try { all[t.Id] = t.TotalProcessorTime.TotalMilliseconds; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                            return all;
+                        }
+                        var (pictures, shownAt, garbage) = (0, TimeSpan.Zero, GC.GetTotalAllocatedBytes());
+                        void Each(object? s, EventArgs e) { if (((RenderingEventArgs)e).RenderingTime is var t && t != shownAt) { shownAt = t; pictures++; } }
+                        CompositionTarget.Rendering += Each;
+                        var at0 = Used();
+                        await Task.Delay(int.Parse(arg));
+                        var at1 = Used();
+                        CompositionTarget.Rendering -= Each;
+                        Out($"threads: {pictures} pictures, {(GC.GetTotalAllocatedBytes() - garbage) / 1024.0 / Math.Max(1, pictures):0.0} KB each; ms of the processor for each: "
+                            + string.Join(", ", at1.Select(t => (Id: t.Key, Ms: (t.Value - at0.GetValueOrDefault(t.Key)) / Math.Max(1, pictures))).OrderByDescending(t => t.Ms).Take(6).Select(t => $"{(t.Id == Environment.CurrentManagedThreadId ? "page" : t.Id)} {t.Ms:0.00}")));
+                        break;
+                    }
                     case "even":
                         // even:3000 counts for so long how many pictures of the page showed nothing new, after which WPF loses step with the screen, and how far apart they were.
                         var media = typeof(Visual).Assembly.GetType("System.Windows.Media.MediaContext")!;

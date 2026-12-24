@@ -138,8 +138,12 @@ internal sealed class PlanesScreen : Screen, IOutside
         var quiet = Now - _touched;
         if (!_idle && quiet > IdleAfter && !_more && _pictured) Idle(true);
         if (_tour ? Now - _toured > TourStays && _director.Arrived >= 1 : Chosen is null && quiet > TourAfter && _pictured && _cards.Count > 1) { SetTour(true); Next(); }
-        Say();
+        if (!_idle) TellSome();
+        // What can be read changes once a second at most.
+        if (++_ticks % 4 == 0) Say();
     }
+
+    private int _ticks;
 
     /// <summary>Somebody is there, so everything comes back.</summary>
     private void Wake()
@@ -267,18 +271,21 @@ internal sealed class PlanesScreen : Screen, IOutside
     {
         if (_closed) return;
         var was = Chosen;
-        if (_cards.Count == 0) AddCard(null);
         var there = _air.All.Where(s => !s.Gone).ToHashSet();
-        var changed = false;
+        var changed = _cards.Count == 0;
+        if (changed) AddCard(null);
         foreach (var c in _cards.Where(c => c.Of is { } s && !there.Contains(s) && s != was).ToList()) { _cards.Remove(c); _strip.Children.Remove(c); changed = true; }
         var known = _cards.Select(c => c.Of).ToHashSet();
         // The nearest first. Airliners go before others, as there is more to tell about them.
         foreach (var s in there.Where(s => !known.Contains(s)).OrderBy(s => _air.Away(s).Km * (s.Plane.Airline is null ? 1.8 : 1))) { AddCard(s); changed = true; }
-        var pixels = Math.Clamp((int)(FlightCard.Wide * _host.Scale()), 160, 520);
-        foreach (var c in _cards) c.Tell(_portraits, pixels, _air.All.Count);
-        if (changed) { _index = Math.Max(0, _cards.FindIndex(c => c.Of == was)); Focus(_index, false); }
-        Say();
+        // All at once only when there are new ones. Otherwise a few with each tick, or this would hold up a picture every second.
+        if (changed) foreach (var c in _cards) Tell(c);
+        if (changed) { _index = Math.Max(0, _cards.FindIndex(c => c.Of == was)); Focus(_index, false); Say(); }
     }
+
+    private void Tell(FlightCard c) => c.Tell(_portraits, Math.Clamp((int)(FlightCard.Wide * _host.Scale()), 160, 520), _air.All.Count);
+    private int _told;
+    private void TellSome() { for (var i = 0; i < 4 && _cards.Count > 0; i++) Tell(_cards[_told = (_told + 1) % _cards.Count]); }
 
     private void OnMoved()
     {
@@ -723,6 +730,7 @@ internal sealed class PlanesScreen : Screen, IOutside
         More(more);
     }
 #if DEBUG
+    internal ThemeView View => _view;
     internal System.Windows.Media.Imaging.BitmapSource Drawn() => _view.Drawn();
     internal string Describe() => $"airplanes: {_cards.Count - 1} flights, {(Chosen?.Plane.Callsign ?? "all")} {_chosen}, tour {_tour}, idle {_idle}, more {_more}, at {_drawnAt:0}, {_view.Describe()}";
 #endif
