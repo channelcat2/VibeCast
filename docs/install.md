@@ -7,7 +7,7 @@ description: One installer brings everything along. It takes a few minutes.
 
 - A PC with Windows 10 or 11, 64-bit.
 - For Plex: a Plex account with a server you can watch from.
-- For the streaming services: your own account with each. YouTube, Twitch, Prime Video and Apple TV can be browsed without one.
+- For the streaming services: your own account with each. YouTube, Twitch, Prime Video and Apple TV can be browsed without one, and Instagram shows a few reels.
 
 VibeCast adapts to the memory of your PC. With 8 GB, or when other programs use most of it, it closes streaming apps you left a while ago. They open again at the page you were on. With more than 32 GB, it keeps all of them ready.
 

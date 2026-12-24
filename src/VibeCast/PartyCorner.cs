@@ -233,7 +233,7 @@ public sealed class PartyCorner
         var seen = _web is { } page && await page.HasFilm();
         if (run != _run) return default;
         if (_web is not null) Sees(seen);
-        var (guest, more) = (!Together.Host, Together.Party?.Next() is not null);
+        var (guest, more) = (!_window.Together.Host, _window.Together.Party?.Next() is not null);
         if ((_lent ? await _window.Web.SmallNow(guest, more) : _web is { } w ? await w.FilmNow(guest: guest, more: more) : null) is not { } f || Item != item) { if (run == _run && _lent) Sees(false); return default; }
         if (_lent) Sees(true);
         if (!_started) { _started = true; _web?.Silence(_silent); }

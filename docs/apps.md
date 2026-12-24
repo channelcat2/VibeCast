@@ -1,6 +1,6 @@
 ---
 title: YouTube, Netflix and more
-description: Nine streaming services as rows of large pictures, all worked with the same few buttons.
+description: Nine streaming services as rows of large pictures, and Instagram's reels, all worked with the same few buttons.
 ---
 
 Open a service from the home page, from the line of apps in the menu (F10, not during a party), or with Ctrl+2 to Ctrl+9.
@@ -101,6 +101,22 @@ They show the rows of their own home page for your profile. OK on a title opens 
 ## Apple TV
 
 It shows the rows of Apple's own originals, also without an account. **Sign in** opens Apple's own window.
+
+## Instagram
+
+It opens with reels, as high as your screen, one after another.
+
+| Button | What it does |
+| --- | --- |
+| Up, Down | The previous or next reel. A mouse wheel and Channel up/down do the same |
+| OK | Pause |
+| Left, Right | The buttons: like, browse, volume, start over, about and details |
+
+**Browse** leads to the rest of Instagram: search and explore, accounts you follow, your profile and what you saved. These are Instagram's own pages. A reel you choose there fills the screen too.
+
+Without an account, Instagram shows only a few reels before it asks you to sign in. A reel opened by its link or from a party's queue plays without an account, unless it is private or for adults. If Instagram doesn't show a reel, VibeCast says so. Photos and stories are only on Instagram's own pages.
+
+In a party, OK on a reel asks whether to play it for everyone or add it to the queue. Until then, only you see the reels you look through. Reels in the queue play one after another, and the last one repeats, as on Instagram. When the host goes to the next reel, everyone does.
 
 ## Subtitles
 

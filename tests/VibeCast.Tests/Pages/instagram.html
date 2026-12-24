@@ -1,0 +1,42 @@
+<!DOCTYPE html><html><head><title>Instagram</title><style>
+  body { margin: 0; color: #fff; background: #0c1014 } header { position: fixed; z-index: 2; height: 60px }
+  .list { height: 860px; width: 700px; margin: 60px auto 0; overflow-y: auto; scroll-snap-type: y mandatory } .reel { height: 800px; margin: 20px 0; scroll-snap-align: center; display: flex } .box, .inner { width: 420px; height: 740px } video { width: 100%; height: 100% }
+</style><script>
+  // An invented page that behaves as Instagram's does: a list that snaps, an address that follows the reel in sight, sound that is off at first,
+  // reels that begin anew when they are over, and a question to sign in after a few of them. Its videos only say that they run.
+  const codes = ['SampleOne01', 'SampleTwo02', 'SampleThr03', 'SampleFou04', 'SampleFiv05'], length = 12, now = new WeakMap();
+  const of = v => { if (!now.has(v)) now.set(v, { at: 0, since: 0, runs: false, over: false }); return now.get(v); };
+  const at = v => { const s = of(v); return Math.min(length, s.at + (s.runs ? (performance.now() - s.since) / 1000 : 0)); };
+  const say = (v, what) => v.dispatchEvent(new Event(what));
+  const fake = { currentTime: { get() { return at(this); }, set(x) { Object.assign(of(this), { at: x, since: performance.now(), over: false }); say(this, 'seeked'); } }, duration: { get: () => length }, readyState: { get: () => 4 }, seeking: { get: () => false },
+    paused: { get() { return !of(this).runs; } }, ended: { get() { return of(this).over; } }, videoWidth: { get: () => 720 }, videoHeight: { get: () => 1280 }, muted: { get() { return this.quiet ?? true; }, set(x) { this.quiet = x; } },
+    play: { value() { const s = of(this); if (s.over) s.at = 0; if (!s.runs || s.over) { Object.assign(s, { runs: true, over: false, since: performance.now() }); say(this, 'play'); say(this, 'playing'); } return Promise.resolve(); } },
+    pause: { value() { const s = of(this); if (s.runs) { s.at = at(this); s.runs = false; say(this, 'pause'); } } } };
+  for (const k in fake) Object.defineProperty(HTMLMediaElement.prototype, k, { configurable: true, ...fake[k] });
+  addEventListener('DOMContentLoaded', () => {
+    const code = () => /^\/reels\/([\w-]+)/.exec(location.pathname)?.[1], list = document.createElement('div'), main = document.querySelector('main');
+    let seen = 0;
+    list.className = 'list';
+    function fill() {
+      const first = code();
+      if (first?.startsWith('Gone')) { main.replaceChildren('Reel isn\'t available'); return; }
+      const all = first ? [first, ...codes.filter(c => c !== first)] : codes;
+      list.replaceChildren(...all.map(c => { const e = document.createElement('div'); e.className = 'reel'; e.dataset.code = c; e.innerHTML = `<div class="box"><div class="inner"><video></video><div class="over"><svg aria-label="Audio is muted"></svg></div></div></div><div class="side"><a role="link" href="/someone.${c.slice(0, 9).toLowerCase()}/reels/">x</a><span dir="auto">Words about ${c}</span></div>`; e.querySelector('video').addEventListener('ended', function () { this.currentTime = 0; this.play(); }); return e; }));
+      main.replaceChildren(list);
+      list.scrollTop = 0;
+      look();
+    }
+    function look() {
+      if (!list.isConnected || document.querySelector('[role=dialog]')) return;
+      const middle = innerHeight / 2, e = [...list.children].find(e => { const r = e.getBoundingClientRect(); return r.top <= middle && r.bottom > middle && e.checkVisibility({ visibilityProperty: true }); });
+      if (!e) return;
+      for (const v of list.querySelectorAll('video')) if (!e.contains(v)) v.pause();
+      if (e.dataset.code !== list.now) { list.now = e.dataset.code; history.replaceState({}, '', `/reels/${list.now}/`); e.querySelector('video').play(); if (++seen > 4) wall(); }
+    }
+    function wall() { for (const v of list.querySelectorAll('video')) v.pause(); document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-modal="true" style="position:fixed;inset:200px 500px;background:#222"><div role="button" tabindex="0">Sign up</div><div role="button" tabindex="0">Log in</div></div>'); }
+    list.addEventListener('scroll', () => setTimeout(look, 12));
+    addEventListener('popstate', () => { list.now = null; fill(); });
+    setInterval(() => { for (const v of list.querySelectorAll('video')) { const s = of(v); if (s.runs && at(v) >= length) { Object.assign(s, { at: length, runs: false, over: true }); say(v, 'ended'); } } }, 40);
+    fill();
+  });
+</script></head><body><header>Instagram <a href="/accounts/login/">Log in</a></header><main></main></body></html>

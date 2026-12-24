@@ -75,7 +75,7 @@ public sealed partial class Together
     public Party? Party => There ? _link.State?.Party : null;
     internal List<PartyCall> Calls => There ? _link.State?.Calls ?? [] : [];
     internal string Me => _link.State?.Me ?? "";
-    private bool Host => Party is { } p && p.Host == Me;
+    internal bool Host => Party is { } p && p.Host == Me;
     /// <summary>The party's film is on here, so nothing may pause it without meaning to.</summary>
     public bool With => Party?.Now is not null && _watch.With;
     /// <summary>The next one comes from the queue, not from the app.</summary>
