@@ -6,6 +6,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: 40 more emojis, and your character acts them out. Press Right past the last one to see more
 - Parties: Fire makes your character shoot a toy gun wildly into the air. Watch out for what falls down
 - Parties: Aim puts a crosshair on the screen. Shoot holes in the picture that everybody sees, and press Back to stop
+- Parties: the characters are at the bottom from the first moment when you open an app with the mouse
 
 ## 0.1.164
 - Parties: the host can choose whether everyone can pause, add to the queue or change what's playing. Open Party, then More
