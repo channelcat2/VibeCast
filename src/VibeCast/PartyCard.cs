@@ -226,11 +226,11 @@ internal sealed class PartyTab
         if (IsOpen) Reposition();
     }
 
-    /// <summary>A click on somebody opens the panel at that person.</summary>
+    /// <summary>A click on somebody opens the panel at that person, and on oneself the emojis.</summary>
     private FrameworkElement One(Person p)
     {
         var one = new Border { Child = PartyLook.Member(p, Face, _together.StateOf(p.Id)), Background = System.Windows.Media.Brushes.Transparent, Margin = new Thickness(0, 0, 0, 6) };
-        one.MouseLeftButtonUp += (_, e) => { e.Handled = true; _together.OpenPerson(p.Id); };
+        one.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (p.Id == _together.Me) Hide(); _together.OpenPerson(p.Id, true); };
         return one;
     }
 

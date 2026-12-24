@@ -22,9 +22,15 @@ public sealed record Reaction(string From, string What)
     /// <summary>The character pulls out a toy gun and fires it into the air. It has a button of its own and is not among the others.</summary>
     public const string Gun = "\U0001F52B";
     /// <summary>All of them for somebody who sent these before, the last one first: those come before the others.</summary>
-    public static IReadOnlyList<string> For(IEnumerable<string> recent) => [.. recent.Where(All.Contains).Distinct().Take(Recent), .. All.Except(recent.Where(All.Contains).Distinct().Take(Recent))];
+    /// <param name="also">What else than an emoji may be among those that were sent before. Anything else is left out, so an older VibeCast copes with what is new.</param>
+    public static IReadOnlyList<string> For(IEnumerable<string> recent, Func<string, bool>? also = null)
+    {
+        List<string> first = [.. recent.Where(e => All.Contains(e) || also?.Invoke(e) == true).Distinct().Take(Recent)];
+        return [.. first, .. All.Except(first)];
+    }
     /// <summary>These were sent before, the last one first, and now this one.</summary>
-    public static List<string> Remember(IEnumerable<string> recent, string what) => what == Gun ? [.. recent] : [what, .. recent.Where(e => e != what && All.Contains(e)).Take(Recent - 1)];
+    public static List<string> Remember(IEnumerable<string> recent, string what, Func<string, bool>? also = null) =>
+        what == Gun ? [.. recent] : [what, .. recent.Where(e => e != what && (All.Contains(e) || also?.Invoke(e) == true)).Take(Recent - 1)];
     /// <summary>So many are remembered, as many as are seen at once.</summary>
     public const int Recent = 12;
     public static bool Is(string what) => what == Gun || All.Contains(what);

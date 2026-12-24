@@ -451,11 +451,31 @@ public sealed partial class Together
         if (Quick.IsOpen) Quick.Wardrobe(); else OpenQuick(wardrobe: true);
     }
 
+    /// <summary>
+    /// The emojis in the order in which both the card and the panel show them, those sent last first. They keep their places while one of the two is
+    /// open, also on the way from one to the other.
+    /// </summary>
+    internal IReadOnlyList<string> Emojis { get; private set; } = Reaction.All;
+    private void Sort() { if (!Quick.IsOpen && !Panel.IsOpen) Emojis = Reaction.For(_window.Settings.RecentEmojis, Shows); }
+    /// <summary>
+    /// What else than an emoji can be in that list, such as something that is done to one person. It is a word of its own, which is kept in the settings
+    /// and also names that person. These three are all that the card and the panel ask about it: whether it can be used now, how it looks, and to do it.
+    /// </summary>
+    private bool Shows(string entry) => false;
+    internal System.Windows.FrameworkElement Picture(string entry, double size) => Emoji.Draw(entry, size);
+    internal void Use(string entry) => Send(entry);
+    private void Keep(string entry)
+    {
+        var recent = Reaction.Remember(_window.Settings.RecentEmojis, entry, Shows);
+        if (!recent.SequenceEqual(_window.Settings.RecentEmojis)) { _window.Settings.RecentEmojis = recent; _window.Settings.Save(); }
+    }
+
     /// <summary>Brings up the emojis and short messages to choose from, or closes them.</summary>
     internal void OpenQuick(bool beside = false, bool wardrobe = false)
     {
         if (!CanReact) return;
         if (Quick.IsOpen) { Quick.Close(); return; }
+        Sort();
         if (!Panel.IsOpen) ShowFaces(); // It comes up at one's own character.
         Quick.Open(beside, wardrobe); // Before the others go, whose end would give the keyboard back to the page of a service.
         Panel.Close();
@@ -489,8 +509,7 @@ public sealed partial class Together
     {
         if (!CanReact || !(emoji == Reaction.Gun ? _shots : _patience).Take(Environment.TickCount64)) return;
         _mine.Enqueue(Environment.TickCount64);
-        var recent = Reaction.Remember(_window.Settings.RecentEmojis, emoji);
-        if (!recent.SequenceEqual(_window.Settings.RecentEmojis)) { _window.Settings.RecentEmojis = recent; _window.Settings.Save(); }
+        Keep(emoji);
         Show(new(Me, emoji));
         if (await _link.Send(new Live(Reaction.Kind) { Text = emoji })) { _window.PartyLog("a reaction was sent"); return; }
         _window.PartyLog("a reaction couldn't be sent");
@@ -557,9 +576,11 @@ public sealed partial class Together
         Touch.Show([.. spots], Faces.Stage is { IsOpen: true, Behind: true } stage ? stage.Front : []);
     }
 
-    /// <summary>The panel, with what there is to do with somebody beside it.</summary>
-    internal void OpenPerson(string id)
+    /// <summary>The panel, with what there is to do with somebody beside it. For one's own character the emojis, which lead to the panel too.</summary>
+    /// <param name="beside">It was clicked at the right edge.</param>
+    internal void OpenPerson(string id, bool beside = false)
     {
+        if (id == Me && CanReact) { if (!Quick.IsOpen) OpenQuick(beside); return; }
         OpenPanel();
         if (!Panel.IsOpen || Who(id) is not { } who) return;
         Panel.Go("who/" + id);
@@ -879,6 +900,7 @@ public sealed partial class Together
     internal void OpenPanel()
     {
         if (!There || Panel.IsOpen) return;
+        Sort();
         Quick.Close();
         Talk.Close();
         _new = false; // Whoever opens it knows how.

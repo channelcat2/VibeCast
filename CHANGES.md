@@ -10,6 +10,8 @@ The app shows this list when a new version is ready, after an update, and under 
 - Volume is also in the menu, for remotes without volume buttons
 - With a receiver, the buttons switch to VibeCast's own volume while the sound goes to headphones
 - Parties: everyone's name is under their character. To turn it off: Party > Party settings > Name tags
+- Parties: clicking your own character opens the emojis, and Party menu at the top of them opens the party menu
+- Parties: the party menu shows the same 12 emojis as the reactions, in the same order, and Aim
 
 ## 0.1.200
 - Airplanes: Sikorsky S-92, Airbus H155 and Bo 105 have their real lines, windows, engines and tails
