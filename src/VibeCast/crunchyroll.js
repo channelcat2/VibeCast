@@ -92,13 +92,32 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   const plays = new Map(); // The same for every film that this page asked about.
   let played = null, listed = null; // What the page itself was told about its stream, and which list of pieces it then chose.
   /** The kinds of subtitles that come as files of their own, by language. */
-  const filesOf = a => ({ signs: a?.subtitles || {}, words: a?.captions || {} });
+  function filesOf(a) {
+    const signs = { ...a?.subtitles }, words = { ...a?.captions };
+    // Newer answers name them with the part of the stream that they belong to.
+    for (const t of partsOf(a).find(p => p.type === 'main')?.textTracks || []) {
+      const to = t.role === 'subtitle' ? signs : words;
+      if (t.format === 'external' && t.externalTextUrl && !to[t.language]?.url) to[t.language] = { url: t.externalTextUrl, format: /\.ass\b/.test(t.externalTextUrl) ? 'ass' : 'vtt' };
+    }
+    return { signs, words };
+  }
+  // Crunchyroll puts parts of its own, such as its logo, into the stream before an episode or into it. The video's clock runs through those too,
+  // while the subtitles, the places in the account and the length of the episode know nothing of them. Everything here goes by the episode.
+  const partsOf = a => (Array.isArray(a?.stitchedElements) ? a.stitchedElements : []).filter(p => p && p.end > p.start).sort((x, y) => x.start - y.start);
+  const partsNow = () => partsOf(plays.get(watched()) || played);
+  /** The time in the episode at this time of the video. */
+  const inEpisode = (t, parts = partsNow()) => !parts.length ? t : parts.reduce((sum, p) => p.track ? sum + Math.max(0, Math.min(t, p.end) - p.start) : sum, 0);
+  /** The time of the video for this one of the episode, after what was put in before it. */
+  const inStream = (t, parts = partsNow()) => parts.reduce((at, p) => !p.track && at >= p.start ? at + p.end - p.start : at, t);
+  const lengthOf = v => v.duration - partsNow().reduce((sum, p) => p.track ? sum : sum + p.end - p.start, 0);
+  const timeOf = v => inEpisode(v.currentTime);
   /**
    * The player would load the whole film again for every change of subtitles, because most are drawn into a picture of their own. Here
    * it is told of the picture without any, and the files are drawn over it here. False when some exist only within a picture.
    */
-  const ownSubtitles = a => { const f = filesOf(a); return !!a?.url && !a.burnedInLocale && Object.keys(a.hardSubs || {}).every(l => l === 'none' || f.signs[l]?.url || f.words[l]?.url); };
-  const bare = r => !r.ok ? r : r.clone().json().then(a => ownSubtitles(a) ? new Response(JSON.stringify({ ...a, hardSubs: {}, subtitles: {}, captions: {} }), { status: r.status, headers: { 'content-type': 'application/json' } }) : r, () => r);
+  const drawnOf = a => [...Object.keys(a.hardSubs || {}), ...partsOf(a).flatMap(p => p.textTracks || []).filter(t => /^burned.in$/.test(t.format)).map(t => t.language)];
+  const ownSubtitles = a => { const f = filesOf(a); return !!a?.url && !a.burnedInLocale && drawnOf(a).every(l => l === 'none' || f.signs[l]?.url || f.words[l]?.url); };
+  const bare = r => !r.ok ? r : r.clone().json().then(a => ownSubtitles(a) ? new Response(JSON.stringify({ ...a, hardSubs: {}, subtitles: {}, captions: {}, ...(Array.isArray(a.stitchedElements) ? { stitchedElements: a.stitchedElements.map(p => p && { ...p, textTracks: [] }) } : {}) }), { status: r.status, headers: { 'content-type': 'application/json' } }) : r, () => r);
   const listOf = a => ownSubtitles(a) ? a.url : a.hardSubs?.[localStorage.getItem('vibecast-hardsub')]?.url || a.url;
 
   // Copy protection costs the player most of a second, often more: Windows makes its part ready, then the first request for a licence
@@ -371,7 +390,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   // While another language loads, the picture is dark and the timeline stays where it was: { id, at, length, paused }.
   let held = null, curtain = null, lifting;
   function hold(id, v) {
-    held = { id, at: v?.currentTime || 0, length: v?.duration || NaN, paused: !!v?.paused };
+    held = { id, at: v ? timeOf(v) : 0, length: v ? lengthOf(v) : NaN, paused: !!v?.paused };
     curtain ||= Object.assign(document.createElement('div'), { id: 'vibecast-curtain' });
     curtain.style.cssText = 'position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .16s; pointer-events: none; z-index: 2';
     v?.parentElement?.append(curtain);
@@ -402,12 +421,14 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     } catch { /* The page is built differently now. */ }
     return null;
   }
-  /** Goes to a place in the film. A far jump goes through the page's own player: it loads that part at once, where the video alone has it load all that lies between. */
+  /** Goes to a place in the episode. A far jump goes through the page's own player: it loads that part at once, where the video alone has it load all that lies between. */
   function go(v, s) {
-    if (Math.abs(s - v.currentTime) > 15) {
-      try { const own = ownPlayer(); if (own) { own.seek(s); return; } } catch { /* The video itself, then. */ }
+    const parts = partsNow(), to = inStream(s, parts);
+    if (Math.abs(to - v.currentTime) > 15) {
+      // Its own timeline has some of those parts and leaves others out.
+      try { const own = ownPlayer(); if (own) { own.seek(inEpisode(to, parts.map(p => ({ ...p, track: p.timeline })))); return; } } catch { /* The video itself, then. */ }
     }
-    v.currentTime = s;
+    v.currentTime = to;
   }
   /** The other version plays. It starts some seconds early, so it first goes to the right place, still in the dark. */
   async function arrive(v) {
@@ -415,7 +436,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     if (h.starts && h.paused) v.pause(); // It was paused before it began, so it is not heard either.
     // The player also goes to its own place once more, so this looks until the film really runs from here.
     for (let still = 0, sent = 0, end = performance.now() + 5000; still < 3 && performance.now() < end && held === h; await new Promise(r => setTimeout(r, 25))) {
-      const off = v.currentTime - h.at;
+      const off = timeOf(v) - h.at;
       if (off < -0.4 || off > 1.5) { still = 0; if (!v.seeking && performance.now() - sent > 400) { sent = performance.now(); go(v, h.at); } } else if (!v.seeking && v.readyState > 2) still++;
     }
     if (held !== h) return;
@@ -434,7 +455,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     const f = film();
     hold(v.guid, f);
     await new Promise(r => setTimeout(r, 160));
-    if (f && !f.ended) held.at = f.currentTime;
+    if (f && !f.ended) held.at = timeOf(f);
     try { sessionStorage.setItem('vibecast-at', JSON.stringify({ id: v.guid, at: held.at, when: Date.now() })); } catch { /* It starts where the account says. */ }
     const chosen = await inMenu(audio => { const item = audio?.find(i => i.getAttribute('aria-label') === tongue(to)); item?.click(); return !!item; });
     if (!chosen) location.assign('/watch/' + v.guid);
@@ -460,7 +481,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
 
   // ---- Subtitles drawn here ----
 
-  const captions = vibecastCaptions({ film: () => held ? null : film() });
+  const captions = vibecastCaptions({ film: () => held ? null : film(), clock: v => partsNow().some(p => !p.track && v.currentTime >= p.start && v.currentTime < p.end) ? -1 : timeOf(v) });
   /** What this film has, in the language of the profile: { words, signs }, each a list of files, or null. */
   function kindsOf(a) {
     const { signs, words } = filesOf(a), own = subtitles && !/^(none|on)$/.test(subtitles) ? subtitles : prefs.language || navigator.language || 'en-US';
@@ -481,7 +502,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   function begins({ at, paused }) {
     const v = film();
     if (held || !v) return;
-    held = { id: watched(), at: at ?? v.currentTime, length: v.duration, paused, arrived: true, starts: true };
+    held = { id: watched(), at: at ?? timeOf(v), length: lengthOf(v), paused, arrived: true, starts: true };
     clearTimeout(lifting);
     lifting = setTimeout(release, 15000);
     arrive(v);
@@ -518,7 +539,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       await new Promise(r => setTimeout(r, 5000));
       if (film() !== v || held || v.paused || v.seeking) return;
       const now = v.currentTime, ran = (performance.now() - began) / 1000, own = await Promise.resolve(ownPlayer()?.getCurrentTime?.()).catch(() => null), t = captions.timing();
-      note(`${kindNow(a)}, heard ${a.audioLocale}, ${t.files.join(' and ') || 'none'}; film ${now.toFixed(2)} of ${v.duration.toFixed(2)}, player ${Number.isFinite(own) ? own.toFixed(2) : '?'}, ${(now - from).toFixed(2)} s in ${ran.toFixed(2)} s at ${v.playbackRate}x, latest line ${t.late.toFixed(2)} s late${document.hidden ? ', page hidden' : ''}`);
+      note(`${kindNow(a)}, heard ${a.audioLocale}, ${t.files.join(' and ') || 'none'}; film ${now.toFixed(2)} of ${v.duration.toFixed(2)}, episode ${timeOf(v).toFixed(2)}, parts ${partsNow().map(p => `${p.type} ${p.start}-${p.end}`).join(' ') || 'none'}, player ${Number.isFinite(own) ? own.toFixed(2) : '?'}, ${(now - from).toFixed(2)} s in ${ran.toFixed(2)} s at ${v.playbackRate}x, latest line ${t.late.toFixed(2)} s late${document.hidden ? ', page hidden' : ''}`);
     }, 5000);
   }
   for (const what of ['playing', 'seeked']) document.addEventListener(what, e => { if (e.target.tagName === 'VIDEO' && watched()) noteSoon(); }, true);
@@ -680,7 +701,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   }
   /** Where the film on this page is. */
   async function tell() {
-    const v = film(), id = watched(), at = v?.currentTime, long = v?.duration;
+    const v = film(), id = watched(), at = v && timeOf(v), long = v && lengthOf(v);
     if (!v || !id || held || changing || !(at > 20) || !(long > 0)) return;
     const o = await now().catch(() => null), m = o?.episode_metadata;
     if (!m || o.id !== id || watched() !== id) return;
@@ -732,7 +753,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     versions = [];
     try {
       const at = JSON.parse(sessionStorage.getItem('vibecast-at'));
-      if (at?.id === id) { sessionStorage.removeItem('vibecast-at'); if (!held && Date.now() - at.when < 30000 && Math.abs(e.target.currentTime - at.at) > 1) e.target.currentTime = at.at; }
+      if (at?.id === id) { sessionStorage.removeItem('vibecast-at'); if (!held && Date.now() - at.when < 30000 && Math.abs(timeOf(e.target) - at.at) > 1) e.target.currentTime = inStream(at.at); }
       const m = (await now())?.episode_metadata;
       if (!m || watched() !== id) return;
       versions = (m.versions || []).map(v => v.guid);
@@ -946,8 +967,8 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     ownBar: '[data-testid="top-controls-autohide"], [data-testid="bottom-controls-autohide"], [data-testid="top-gradient-background"]',
     bar: up => captions.raise(up),
     seek: {
-      at: () => held ? held.at : film()?.currentTime,
-      length: () => { const v = film(); return held ? held.length : v && Number.isFinite(v.duration) ? v.duration : NaN; },
+      at: () => { const v = !held && film(); return held ? held.at : v ? timeOf(v) : undefined; },
+      length: () => { const v = film(); return held ? held.length : v && Number.isFinite(v.duration) ? lengthOf(v) : NaN; },
       to: s => { if (held) held.at = s; else { const v = film(); if (v) go(v, s); } },
     },
     begins, gaveUp,

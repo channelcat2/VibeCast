@@ -1467,19 +1467,24 @@ public class CrunchyrollGoingOnTests(HeadlessEdge edge) : CrunchyrollScreenTests
 /// <summary>The lines that VibeCast draws over Crunchyroll's films, with one for every second that says which second and film it belongs to.</summary>
 public class CrunchyrollLineTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
 {
+    /// <summary>With a part of Crunchyroll's own before the episode, the files, the places and the length still go by the episode.</summary>
     [Fact]
-    public async Task TheLinesKeepToTheFilmAfterItResumesAndJumps()
+    public Task TheLinesKeepToTheEpisodeAfterAnIntroOfCrunchyroll() => Look(17);
+    [Fact]
+    public Task TheLinesKeepToTheFilmAfterItResumesAndJumps() => Look(0);
+
+    private async Task Look(int intro)
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var page = await edge.Open("crunchyroll-film", end.Token);
-        await page.AddScript(SlowPlayer + """
+        await page.AddScript($"window.intro = {intro};" + SlowPlayer + """
             const before = window.fetch, two = n => String(n).padStart(2, '0'), time = s => `${two(s / 3600 | 0)}:${two((s / 60 | 0) % 60)}:${two(s % 60)}.000`;
             const lines = id => 'WEBVTT\n\n' + Array.from({ length: 1400 }, (_, i) => `${time(i)} --> ${time(i + 1)}\n${id} ${i}`).join('\n\n');
             window.fetch = (what, o) => {
               const id = String(what?.url || what).match(/\/playback\/v3\/(\w+)\/web\/chrome\/play/)?.[1];
               if (!id) return before(what, o);
               const url = URL.createObjectURL(new Blob([lines(id)]));
-              return Promise.resolve(new Response(JSON.stringify({ token: 'x', url: 'https://www.crunchyroll.com/none.mpd', audioLocale: 'ja-JP', hardSubs: {}, captions: {}, subtitles: { 'en-US': { url, format: 'vtt', language: 'en-US' } } }), { headers: { 'content-type': 'application/json' } }));
+              return Promise.resolve(new Response(JSON.stringify({ token: 'x', url: 'https://www.crunchyroll.com/none.mpd', audioLocale: 'ja-JP', hardSubs: {}, captions: {}, subtitles: { 'en-US': { url, format: 'vtt', language: 'en-US' } }, stitchedElements: intro ? [{ id: 'p0', type: 'logo', start: 0, end: intro, track: false, timeline: false, textTracks: [], audioTracks: [] }, { id: 'p1', type: 'main', start: intro, end: 1400, track: true, timeline: true, textTracks: [{ role: 'subtitle', format: 'external', language: 'en-US', externalTextUrl: url }], audioTracks: [] }] : [] }), { headers: { 'content-type': 'application/json' } }));
             };
             window.askFor = id => fetch(`https://www.crunchyroll.com/playback/v3/${id}/web/chrome/play`).then(r => r.json());
             // At every picture: how far the line shown is from the film, in seconds.
@@ -1487,7 +1492,7 @@ public class CrunchyrollLineTests(HeadlessEdge edge) : CrunchyrollScreenTestsSha
             window.watchLines = () => {
               const v = document.querySelector('video'), said = document.querySelector('.vibecast-caption')?.textContent.split(' ');
               if (said && v && !v.seeking && !v.paused) {
-                const s = +said[1], t = v.currentTime;
+                const s = +said[1], t = v.currentTime - intro;
                 if (said[0] !== 'E23EN') others++;
                 seen.add(s);
                 worst = Math.max(worst, s - t, t - s - 1);
@@ -1499,19 +1504,22 @@ public class CrunchyrollLineTests(HeadlessEdge edge) : CrunchyrollScreenTestsSha
         await page.AddScript(AppScreenTests.Read("remote.js"));
         await page.Go("https://www.crunchyroll.com/watch/E23EN");
         await page.Wait("document.readyState === 'complete' && !!window.__vibecastTv");
-        await page.Evaluate("askFor('E23EN').then(deliver), 0");
-        await page.Wait("document.querySelector('.vibecast-caption')?.textContent.startsWith('E23EN 30')");
+        await page.Evaluate("askFor('E23EN').then(a => { window.told2 = a; deliver(); }), 0");
+        await page.Wait($"/^E23EN {(intro > 0 ? 28 : 30)}/.test(document.querySelector('.vibecast-caption')?.textContent)");
         await page.Evaluate("watchLines()");
         await page.Wait("seen.size > 3");
-        await page.Evaluate("document.querySelector('video').currentTime = 974");
+        await page.Evaluate("document.querySelector('video').currentTime = 974 + intro");
         await page.Wait("seen.has(976)");
         // The page asks about the next episode while this one plays.
         await page.Evaluate("askFor('E24EN').then(() => window.asked = true), 0");
         await page.Wait("window.asked && seen.has(980)");
         Assert.Equal("0", await page.Evaluate("others"));
         Assert.InRange(double.Parse(await page.Evaluate("worst"), System.Globalization.CultureInfo.InvariantCulture), 0, 0.5);
+        // The page's player draws none of its own, and moving goes to that second of the episode.
+        Assert.Equal("true", await page.Evaluate("told2.stitchedElements.every(p => p.textTracks.length === 0) && !Object.keys(told2.subtitles).length"));
+        Assert.Equal((1400 - intro).ToString(), await page.Evaluate("Math.round(__vibecastTv.now().length / 1000)"));
         // The log says how it went, without what is watched.
-        await page.Wait("/subtitles: words, heard ja-JP, 1400 lines 0-1400; film 9/.test(localStorage.told)");
+        await page.Wait("/subtitles: words, heard ja-JP, 1400 lines 0-1400; film \\d+.*episode 9/.test(localStorage.told)");
         Assert.Empty(page.Errors);
     }
 }

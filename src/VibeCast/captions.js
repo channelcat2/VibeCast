@@ -1,7 +1,9 @@
 // Draws a service's own subtitle files over its film, so that they can be turned on, off or into another kind at any moment without the player
 // loading its film again. Reads WebVTT, which gets the look chosen in VibeCast, and ASS, which keeps the look and the places its makers gave it.
-/** film() is the playing video, or null. Gives back { show(files), raise(on), describe() }. */
-function vibecastCaptions({ film }) {
+/**
+ * film() is the playing video, or null. clock(video) is the time that its files go by, below 0 while something plays that they are not about. Gives back { show(files), raise(on), describe() }.
+ */
+function vibecastCaptions({ film, clock = v => v.currentTime }) {
   // ---- Reading ----
 
   const seconds = t => t.trim().split(':').reduce((sum, p) => sum * 60 + parseFloat(p.replace(',', '.')), 0);
@@ -316,7 +318,7 @@ function vibecastCaptions({ film }) {
     cancelAnimationFrame(frame);
     const v = film();
     if (!v || !files.length) { due = NaN; if (on.size) clear(); return; }
-    const at = v.currentTime;
+    const at = clock(v);
     if (at >= due && !v.seeking) late = Math.max(late, at - due);
     due = NaN;
     // A line that cannot be drawn never stops the ones after it.
@@ -326,7 +328,7 @@ function vibecastCaptions({ film }) {
     for (const f of files) for (const c of f.cues) { if (c.from > at && c.from < next) next = c.from; if (c.to > at && c.to < next) next = c.to; }
     due = next;
     if ([...on.values()].some(d => d?.whole?.fade || d?.whole?.move?.some((n, i, m) => i < 2 && n !== m[i + 2]))) frame = requestAnimationFrame(follow);
-    timer = setTimeout(follow, Math.min(1000, Math.max(4, (next - at) * 1000 / (v.playbackRate || 1) + 2)));
+    timer = setTimeout(follow, Math.min(at < 0 ? 200 : 1000, Math.max(4, (next - at) * 1000 / (v.playbackRate || 1) + 2)));
   }
   for (const what of ['playing', 'seeked', 'loadeddata', 'pause', 'ratechange', 'waiting']) document.addEventListener(what, e => { if (e.target.tagName === 'VIDEO' && files.length) { due = NaN; follow(); } }, true);
   document.addEventListener('emptied', e => { if (e.target.tagName === 'VIDEO') clear(); }, true);
