@@ -65,6 +65,8 @@ public sealed class QuickSay
     /// <summary>When it was last open.</summary>
     internal long Used => IsOpen ? Environment.TickCount64 : _closed;
     internal Window Window => _overlay;
+    /// <summary>It is at the right edge, not at one's own character.</summary>
+    internal bool Beside => _beside;
 
     internal QuickSay(MainWindow window, Together together)
     {
@@ -419,12 +421,13 @@ public sealed class QuickSay
         const double high = 800;
         var (s, view) = (_window.UiScale, _window.Frame);
         double x, bottom;
-        if (_beside) (x, bottom) = (1920 - Wide - 90, 830);
+        var wide = view.Width / s; // Less than 1920 where the screen is not as wide as 16:9.
+        if (_beside) (x, bottom) = (Math.Max(Room, wide - Wide - 90), 830);
         else
         {
             // Above one's own head, or beside it where there is no room above.
-            (x, bottom) = (Math.Clamp(_head.X - 50, 14, 1920 - Wide - 14), _head.Y - 45);
-            if (bottom < 640) (x, bottom) = (_head.X > 960 ? _head.X - Wide - 70 : _head.X + 70, Math.Max(640, _head.Y + 200));
+            (x, bottom) = (Math.Clamp(_head.X - 50, Room, Math.Max(Room, wide - Wide - Room)), _head.Y - 45);
+            if (bottom < 640) (x, bottom) = (_head.X > wide / 2 ? _head.X - Wide - 70 : _head.X + 70, Math.Max(640, _head.Y + 200));
         }
         var above = !_beside && bottom == _head.Y - 45;
         _tail.Visibility = above ? Visibility.Visible : Visibility.Collapsed;

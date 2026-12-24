@@ -3,6 +3,14 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: the small video never shows a streaming app's website. Until the video is there, you see the title's picture
+- Switching to a video in another app no longer shows the home page. The last picture stays until the next video fades in
+- Fixed: in a party, the host could stay on the old video while the others went on to the next one
+- Parties: the reactions are no longer cut off at the right on screens that aren't widescreen
+- Parties: the characters stay at the bottom, and only go out of the way while a video shows its buttons
+- Parties: click somebody at the right edge to open the party panel at that person
+- Airplanes: up to 120 pictures a second, evenly, and as sharp as 4K when the graphics card has time for it
+- Fixed: Airplanes and the moving themes could become blurry and jerky while the graphics card was hardly busy
 - Parties: characters no longer yell while they fire the toy gun
 
 ## 0.1.171

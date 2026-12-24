@@ -688,7 +688,7 @@ public sealed class Playback
 
     /// <summary>Whether the next episode may start by itself. A party with a queue goes on with that instead.</summary>
     public Func<bool>? MayGoOn { get; set; }
-    /// <summary>Whether another film follows here at once, chosen by the party. The player then waits for it instead of making way for the pages.</summary>
+    /// <summary>Whether something else follows at once, chosen by the party, in whatever app. The player then waits for it instead of making way for the pages.</summary>
     public Func<bool>? Follows { get; set; }
     private bool _over; // This one has ended, and waits for that.
     private const int FollowMs = 15_000;
@@ -791,13 +791,16 @@ public sealed class Playback
     }
 
     /// <param name="plain">Without showing the page the film came from.</param>
-    public Task Stop(bool plain = false)
+    /// <param name="hands">Another app takes over the screen, and sets it for itself. Turning HDR off and on again would only take time.</param>
+    public Task Stop(bool plain = false, bool hands = false)
     {
         if (!Active) return _ending;
+        _hands = hands;
         if (_started) Report("stopped");
         return Finish(null, plain);
     }
 
+    private bool _hands;
     private Task _ending = Task.CompletedTask;
     /// <summary>The film is over, but VLC and the display are not ready for anything else yet.</summary>
     public bool Ending { get; private set; }
@@ -898,11 +901,11 @@ public sealed class Playback
             if (_refreshChanged && _displayDevice is not null) Displays.RestoreRefreshRate(_displayDevice);
             _refreshChanged = false;
             // The pages wait for this. Anything they draw in between would show in the wrong colours, and a preview would keep them.
-            await _window.Hdr.Off();
+            if (!_hands) await _window.Hdr.Off();
             Displays.KeepAwake(false);
             _ = _window.SurroundOut.Use(Film, false); // Not waited for: it stays a moment, for the next episode.
         }
-        finally { Ending = false; }
+        finally { Ending = _hands = false; }
 #if DEBUG
         Dev.Note("pages come back");
 #endif

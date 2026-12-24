@@ -1384,6 +1384,8 @@
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     get open() { return open; },
     get covering() { return covering; },
+    /** It said that the video can't play, which somebody has to see. */
+    get stuck() { return failed; },
     /** A film is in front or on its way, and not the list. */
     get atFilm() { return !returning && !tiny && (covering || (busy && !!opened) || (!open && isFilm(location.pathname))); },
     leave,

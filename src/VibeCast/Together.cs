@@ -76,8 +76,6 @@ public sealed partial class Together
     public bool With => Party?.Now is not null && _watch.With;
     /// <summary>The next one comes from the queue, not from the app.</summary>
     public bool HasNext => With && Party!.Next() is not null;
-    /// <summary>It is one of Plex, for which the player can stay.</summary>
-    internal bool HasNextFilm => With && Party!.Next()?.App == PartyPlaces.Plex;
 
     public string Name(string id) => id == Me ? "You" : Who(id)?.Name ?? "Someone";
     internal Person? Who(string id) => _link.People.FirstOrDefault(p => p.Id == id) ?? Guests(Party).FirstOrDefault(p => p.Id == id);
@@ -816,6 +814,12 @@ public sealed partial class Together
         }
         // It follows like a guest's and never decides anything, whoever looks at it.
         var seen = await Corner.Now();
+        if (Corner.Lost && Corner.Item?.Id == now.Item.Id)
+        {
+            _small = new();
+            _ = Corner.Open(now.Item, now.Where(clock));
+            return;
+        }
         _length = seen.Length;
         var step = _small.Step(party with { Host = "", Open = false }, Me, seen, clock);
         if (step.Do is PartyMove.Pause or PartyMove.Play) Corner.Put(step.Do == PartyMove.Pause, step.At);
@@ -995,7 +999,7 @@ public sealed partial class Together
         if (await _window.GoesOnTo(app, item, Address(item, at) ?? url)) return;
         if (Party?.Now?.Item.Id != item.Id) return;
         if (item.App is "youtube" or "netflix") _window.SwitchTo(app, new WebPlace(item.App, item.Key, item.Title, "", item.Picture, at > 10_000 ? at / 1000.0 : 0, 0, 0));
-        else _window.SwitchTo(app, null, url);
+        else _window.SwitchTo(app, null, url, item);
     }
 
     // ---- Lists ----

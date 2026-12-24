@@ -28,11 +28,8 @@ internal sealed unsafe class PartyStage : IDisposable
 
     /// <summary>The buttons of a film are there, so they go down out of the way until those are gone.</summary>
     public bool Down { get; set; }
-    /// <summary>They sit over the buttons of a film, where the mouse can reach them. Whoever sets it has to show it at its new place.</summary>
-    public bool Above { get; set; }
-    /// <summary>All of them are below the edge.</summary>
-    public bool Sunk { get { lock (_lock) return _actors.All(a => a.Up < 0.04); } }
-    private double Raised => Down || Above ? Room : 0;
+    /// <summary>What they say stays over those buttons.</summary>
+    private double Raised => Down ? Room : 0;
 
     private sealed class Actor
     {
@@ -100,7 +97,7 @@ internal sealed unsafe class PartyStage : IDisposable
 
     /// <summary>What a character acts out has come to one of its cues: who, what, and where the thing and the mouth are on a page of 1920 by 1080. On its own thread.</summary>
     public Action<string, string, Point, Point>? Happens { get; set; }
-    private Point OnPage(Vector2 m) => new(m.X / _scale, 1080 - High - (Above ? Room : 0) + m.Y / _scale);
+    private Point OnPage(Vector2 m) => new(m.X / _scale, 1080 - High + m.Y / _scale);
 
     /// <summary>Somebody acts out an emoji. False when they don't sit here.</summary>
     public bool Plays(string id, string emoji) { lock (_lock) { if (!IsOpen || Broken || _actors.Find(a => a.Who.Id == id && !a.Leaves) is not { } a) return false; a.Is.Tells = true; a.Is.Feel(emoji); return true; } }
@@ -108,7 +105,7 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>Where they sit now, for the mouse, on a page of 1920 by 1080.</summary>
     public List<(string Id, Rect At)> Places()
     {
-        lock (_lock) return Down || !IsOpen ? [] : [.. _actors.Where(a => !a.Leaves && a.Up > 0.6).Select(a => (a.Who.Id, new Rect(a.X + 10, 1080 - Raised - Tall + Below + 4, Each - 20, Tall - Below - 4)))];
+        lock (_lock) return Down || !IsOpen ? [] : [.. _actors.Where(a => !a.Leaves && a.Up > 0.6).Select(a => (a.Who.Id, new Rect(a.X + 10, 1080 - Tall + Below + 4, Each - 20, Tall - Below - 4)))];
     }
 
     /// <summary>Where the highest of them ends.</summary>

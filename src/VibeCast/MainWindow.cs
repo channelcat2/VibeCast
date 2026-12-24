@@ -225,7 +225,7 @@ public sealed partial class MainWindow : Window, IShell
         _web.Barred += Together.Refused;
         _playback.Stays = Together.Keeps;
         _web.Stays += () => Together.Keeps();
-        _playback.Follows = () => Together.HasNextFilm;
+        _playback.Follows = () => Together.HasNext;
         _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn;
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside };
@@ -1077,7 +1077,8 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>Goes to a service, or to Plex with null. Whatever is playing stops or pauses first.</summary>
     /// <param name="title">Something to go on watching there, chosen in the rows of the home page.</param>
     /// <param name="url">A page of that service to open, such as a film chosen in the search.</param>
-    internal async void SwitchTo(WebApp? app, WebPlace? title = null, string? url = null)
+    /// <param name="known">What the party calls it, when it is its film.</param>
+    internal async void SwitchTo(WebApp? app, WebPlace? title = null, string? url = null, PartyItem? known = null)
     {
         if (!Together.Opening)
         {
@@ -1106,12 +1107,14 @@ public sealed partial class MainWindow : Window, IShell
             return;
         }
         var turn = ++_turn;
+        if (Together.Opening) _partys = turn;
         if (app != _web.App || _playback.Active) await Together.Browse();
         if (_closing || turn != _turn) return;
-        await _playback.Stop(!_atHome);
-        if (_closing || turn != _turn) return;
-        EndHomeward();
-        var fromHome = _atHome;
+        var way = InApp ? Hold() : null;
+        var (crosses, fromHome) = (InApp, !InApp);
+        await StopFor(crosses, turn);
+        if (_closing || turn != _turn) { LetGo(way); return; }
+        if (!crosses) EndHomeward();
         _atHome = false;
         LeavePlugin();
         Sounds.Play(Cue.Open);
@@ -1125,17 +1128,22 @@ public sealed partial class MainWindow : Window, IShell
                 await FadeInPages();
             }
             if (turn == _turn) _home.Hide();
+            _ = Unveil(way);
             return;
         }
-        var cover = !_web.HasDrawn(app);
+        // From one video to another the old picture stays until that of the next one is there, and never the home page in between.
+        var film = crosses && (title is not null || url is not null && PartyPlaces.Key(app.Id, url) is not null);
+        var cover = film || !_web.HasDrawn(app);
         var steps = new WebSteps(app.Name);
         var moved = Task.CompletedTask;
         if (fromHome || cover)
         {
             _web.Leave();
-            moved = _home.Cover(app, title is not null);
+            if (film) _home.Next(app, title?.Title ?? known?.Title ?? app.Name, (title?.Image ?? known?.Picture) is { } still ? Art(ImageLoader.Web, still) : null);
+            else moved = _home.Cover(app, title is not null);
             TakeKeys(); // Back must work while it loads.
         }
+        if (cover) _ = Unveil(way);
         // The screen and the sound switch over while the card grows.
         if (!app.HasHdr) ScreenBack();
         else if (Settings.StreamingHdr) TurnHdrOn();
@@ -1143,7 +1151,7 @@ public sealed partial class MainWindow : Window, IShell
         if (!app.HasAtmos || !Settings.StreamingAtmos) SoundBack();
         else if (SpatialSound.Output() is { } output) sound = Task.WhenAny(Atmos.On(output), Task.Delay(2500));
         // Starting a browser keeps this thread busy, which would make the movement stutter. One that is there, or was started ahead, only has to wake up.
-        if (cover && !_web.StartsQuickly(app)) await moved;
+        if (cover && !_web.StartsQuickly(app)) await (film ? Drawn() : moved);
         if (_closing || turn != _turn) return;
         Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
@@ -1153,12 +1161,24 @@ public sealed partial class MainWindow : Window, IShell
         steps.Next("Atmos");
         if (_closing || turn != _turn) return;
         _web.Open(app, fromHome || cover, title?.Url ?? url);
-        if (title is not null)
+        if (!cover && crosses) _ = Unveil(way, 80);
+        if (film)
+        {
+            await _web.Playing(app, title is not null);
+            if (_closing || turn != _turn) return;
+            // The picture of the next one stays over its page while that comes in front, and then melts into it. That also works for protected films.
+            var last = Hold();
+            _web.Reveal();
+            await Task.Delay(50);
+            if (_closing || turn != _turn) { LetGo(last); return; }
+            _ = Unveil(last, 40, 320);
+        }
+        else if (title is not null)
         {
             // The picture stays until the film moves. A picture of a protected film would be black, so only YouTube's fades in.
             var plays = await _web.Playing(app);
             if (_closing || turn != _turn) return;
-            if (plays && app.Id == "youtube" && await _web.Picture() is { } film && !_closing && turn == _turn) await _home.FadeIn(new ImageBrush(film) { Stretch = Stretch.Fill });
+            if (plays && app.Id == "youtube" && await _web.Picture() is { } shows && !_closing && turn == _turn) await _home.FadeIn(new ImageBrush(shows) { Stretch = Stretch.Fill });
             if (_closing || turn != _turn) return;
             _web.Reveal();
             await Task.Delay(50);
@@ -1281,14 +1301,14 @@ public sealed partial class MainWindow : Window, IShell
         _keyboard.Close();
         if (_plugin == app && !_playback.Active) return;
         var turn = ++_turn;
-        await _playback.Stop(!_atHome);
-        if (_closing || turn != _turn) return;
-        EndHomeward();
+        var (crosses, way) = (InApp, InApp ? Hold() : null);
+        await StopFor(crosses, turn);
+        if (_closing || turn != _turn) { LetGo(way); return; }
+        if (!crosses) EndHomeward();
         LeavePlugin();
         Screen page;
         try { page = app.Open(); }
         catch (Exception e) when (Plugins.Blame(e)) { GoHome(); _home.ShowMessage($"Can't open {app.Look.Name}", e.Message); return; }
-        var fromHome = _atHome;
         (_atHome, _homeDepth, _plugin) = (false, _stack.Count, app);
         Sounds.Play(Cue.Open);
         Preview.Stop();
@@ -1298,7 +1318,12 @@ public sealed partial class MainWindow : Window, IShell
         _pages.Children.Add(page);
         FocusBar(false);
         ShowPlex();
-        if (!fromHome) { Appear(page, 0.97); return; }
+        if (crosses)
+        {
+            _home.Hide();
+            if (way is null) Appear(page, 0.97); else _ = Unveil(way, 0, 320);
+            return;
+        }
         _plex.UpdateLayout();
         _ = _home.Cover(app);
         await FadeInPages();
@@ -1384,7 +1409,7 @@ public sealed partial class MainWindow : Window, IShell
     private bool BackToParty()
     {
         if (Together.Party is null) return false;
-        if (_opening.Arriving) return true;
+        if (_opening.Arriving || !Together.With && _partys == _turn && (_crossing == _turn || _starting || _home.Covering)) return true;
         if (_home.Covering)
         {
             if (Together.With || Together.Opening) return true; // It is what opens.
@@ -2292,7 +2317,7 @@ public sealed partial class MainWindow : Window, IShell
             await _playback.GoOnWith(item, fromStart);
             return;
         }
-        if (_web.Active || _plugin is not null) GoHome();
+        if (_web.Active || _plugin is not null || _crossing != 0 || _home.Covering) { await CrossTo(item, fromStart, still); return; }
         for (var i = 0; i < 100 && (_home.Moving || _home.Covering || _playback.Ending || _playback.Active) && !_closing; i++) await Task.Delay(50);
         if (!still()) return;
         _escape.Close();
@@ -2356,6 +2381,15 @@ public sealed partial class MainWindow : Window, IShell
     private async void ShowFilm()
     {
         const int fade = 380, part = 950, settle = 140; // VLC's window is empty for a few frames after it is shown.
+        if (_home.Covering) // It comes after the video of another app, see CrossTo.
+        {
+            var last = Hold();
+            _video.Visibility = Visibility.Visible;
+            await Task.Delay(settle);
+            if (_playback.Active) _home.Hide();
+            _ = Unveil(last, 0, fade);
+            return;
+        }
         _video.Visibility = Visibility.Visible;
         _zoom.Hide();
         if (Preview.Lifted)
@@ -2671,6 +2705,17 @@ public sealed partial class MainWindow : Window, IShell
     private void OnFinished(string? error)
     {
         if (_closing) return;
+        if (_crossing != 0 && _crossing == _turn)
+        {
+            // Another app comes, and a still picture lies over everything until then. So no page comes back.
+            (_left, _still) = (false, null);
+            Preview.Stop();
+            Uncover();
+            StandStill();
+            _zoom.Clear();
+            HideVideo();
+            return;
+        }
         var left = _left;
         _left = false;
         if (left)
