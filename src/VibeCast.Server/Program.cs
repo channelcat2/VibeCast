@@ -6,12 +6,18 @@ using VibeCast.Server;
 // VIBECAST_SERVER_GAMES is the folder with the games, "games" beside the rest without it.
 // VIBECAST_SERVER_UPDATE is the folder new versions are put in, see Updater. Only the home network is answered.
 // VIBECAST_SERVER_ANYWHERE=1 lifts that, for a server that people in other houses reach, and VIBECAST_SERVER_ADDRESS is its name on the internet, if it has one.
+// VIBECAST_SERVER_LOCAL=1 answers this computer alone, as Debug builds do without it: else Windows asks about the firewall for each copy. 0 answers others.
 string? Env(string name) => Environment.GetEnvironmentVariable("VIBECAST_SERVER_" + name) is { Length: > 0 } v ? v : null;
 var data = Path.GetFullPath(Env("DATA") ?? "data");
 Directory.CreateDirectory(data);
 var port = int.Parse(Env("PORT") ?? ServerClient.Port.ToString());
 var named = ServerText.Clean(Env("NAME"), 40) ?? "VibeCast server";
 var anywhere = Env("ANYWHERE") == "1";
+#if DEBUG
+var local = Env("LOCAL") != "0";
+#else
+var local = Env("LOCAL") == "1";
+#endif
 
 if (args is ["invite", ..]) return await Desk.Invite(data, port, args.ElementAtOrDefault(1) ?? "member");
 // Else it watches the folder it was started in, with all below, for settings that it has none of. A file renamed there ended the program.
@@ -24,7 +30,8 @@ builder.WebHost.UseKestrelHttpsConfiguration().ConfigureKestrel(k =>
     k.Limits.MaxRequestBodySize = 1 << 20;
     k.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(10);
     (k.Limits.MaxConcurrentConnections, k.Limits.MaxConcurrentUpgradedConnections) = (500, 200);
-    k.ListenAnyIP(port, l => l.UseHttps(certificate));
+    if (local) k.ListenLocalhost(port, l => l.UseHttps(certificate));
+    else k.ListenAnyIP(port, l => l.UseHttps(certificate));
 });
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull);
 var app = builder.Build();

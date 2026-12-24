@@ -50,15 +50,16 @@ public sealed class UdpLink : ReceiverLink
     private readonly IPEndPoint _to;
     private volatile bool _closed;
 
-    public UdpLink(IPAddress to, int port) => (_to, _socket) = (new(to, port), Bind(port));
+    public UdpLink(IPAddress to, int port) => (_to, _socket) = (new(to, port), Bind(port, [to]));
 
-    public static Socket Bind(int port)
+    /// <param name="to">Who will be asked. When they are all pretended on this PC, nobody else can answer either: Windows would ask the person about the firewall, once for each copy of VibeCast.</param>
+    public static Socket Bind(int port, IEnumerable<IPAddress> to)
     {
         var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { EnableBroadcast = true };
         try
         {
             if (OperatingSystem.IsWindows()) s.IOControl(unchecked((int)0x9800000C), [0], null); // A receiver that is gone must not break the socket.
-            s.Bind(new IPEndPoint(IPAddress.Any, port));
+            s.Bind(new IPEndPoint(to.All(IPAddress.IsLoopback) ? IPAddress.Loopback : IPAddress.Any, port));
             return s;
         }
         catch { s.Dispose(); throw; }
