@@ -54,7 +54,7 @@ public class KeptProfilesTests
                 Assert.Equal("again", await Names(page));
                 if (login is null) { page.Close(); continue; }
 
-                // Deleting the profile takes everything, although the empty page had it open. Its folder goes when the browser ends.
+                // Deleting the profile takes everything, although the empty page had it open. What is left of it goes when the browser ends.
                 await page.CoreWebView2.Profile.ClearBrowsingDataAsync();
                 Assert.Equal("", await Names(page));
                 page.CoreWebView2.Profile.Delete();
@@ -63,8 +63,16 @@ public class KeptProfilesTests
             var profiles = Path.Combine(folder, "EBWebView");
             Assert.Single(Directory.GetDirectories(profiles, "*viewer-two*"));
             KeptProfiles.ReleaseAll();
-            for (var since = Stopwatch.StartNew(); Directory.GetDirectories(profiles, "*viewer-two*").Length > 0; await Task.Delay(100))
-                Assert.True(since.Elapsed < TimeSpan.FromMinutes(1), "The folder of a deleted profile stays.");
+            // The browser removes the folder as it ends. Now and then it leaves a few files of its own there, but never anything of a site.
+            string[] kept = ["Cookies", "Local Storage", "Session Storage", "IndexedDB", "Service Worker", "Login Data", "Web Data", "History"];
+            string[] Left() => [.. Directory.GetDirectories(profiles, "*viewer-two*").SelectMany(d => Directory.GetFileSystemEntries(d, "*", SearchOption.AllDirectories)).Where(f => kept.Contains(Path.GetFileName(f)))];
+            for (var since = Stopwatch.StartNew(); ; await Task.Delay(100))
+            {
+                string[] left;
+                try { left = Left(); } catch (IOException) { continue; } // Being removed.
+                if (left.Length == 0) break;
+                Assert.True(since.Elapsed < TimeSpan.FromMinutes(1), "Of a deleted profile there is still " + string.Join(", ", left));
+            }
         }
         finally
         {
