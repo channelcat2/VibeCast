@@ -12,8 +12,22 @@ using Xunit;
 namespace VibeCast.Tests;
 
 /// <summary>The name by which phones reach the server without a warning. DuckDNS and Let's Encrypt are stand-ins here, so nothing goes out.</summary>
-public class ServerWebNameTests
+public class ServerWebNameTests : IDisposable
 {
+    /// <summary>
+    /// Who signs the certificates, by another name in each run. Windows keeps what it has seen of them in the person's own store, and with many of
+    /// one name it tries them all and gives up after 100 signatures. So those of this run are also taken out again.
+    /// </summary>
+    private static readonly string Signer = $"CN=Stand-in {Guid.NewGuid():N}";
+
+    public void Dispose()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var store = new X509Store(StoreName.CertificateAuthority, StoreLocation.CurrentUser);
+        store.Open(OpenFlags.ReadWrite);
+        foreach (var c in store.Certificates.Where(c => c.Subject == Signer)) store.Remove(c);
+    }
+
     private const string Token = "0a1b2c3d-1111-2222-3333-444455556666", Host = "my-home.duckdns.org";
 
     private static async Task<HttpStatusCode> Refused(Task asked) => (await Assert.ThrowsAsync<ServerRefused>(() => asked)).Status;
@@ -91,7 +105,7 @@ public class ServerWebNameTests
         private void Issue(byte[] csr)
         {
             var now = DateTimeOffset.UtcNow;
-            var top = new CertificateRequest("CN=Stand-in", _root, HashAlgorithmName.SHA256);
+            var top = new CertificateRequest(Signer, _root, HashAlgorithmName.SHA256);
             top.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
             using var root = top.CreateSelfSigned(now.AddDays(-100), now.AddDays(100));
             var ask = CertificateRequest.LoadSigningRequest(csr, HashAlgorithmName.SHA256, CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions);
