@@ -40,6 +40,8 @@ internal sealed class ThemeView : FrameworkElement
     public event Action<bool>? Showing;
     /// <summary>How much of the page is out of the way, from 0 to 1. Themes may show more then.</summary>
     public double Free { get; set; }
+    /// <summary>How many dots of the screen a unit of the page has. By itself it asks the page around it.</summary>
+    public Func<double>? Scale { get; init; }
 
     public ThemeView(IOutside outside)
     {
@@ -132,6 +134,7 @@ internal sealed class ThemeView : FrameworkElement
         // Pictures come at most sixty times a second, also on a faster screen.
         if (gone < 0.0145 && !_fresh) return;
         _before = now;
+        if (_fresh) _free = Free;
         _speed = Math.Clamp(_speed + (_moves ? gone / 0.8 : -gone / 2.5), 0, 1);
         _seconds = (_seconds + gone * _speed) % 36000;
         _free += Math.Clamp(Free - _free, -gone / 0.35, gone / 0.35);
@@ -140,7 +143,7 @@ internal sealed class ThemeView : FrameworkElement
         _locked = true;
         var near = (float)(1 - Math.Exp(-gone * 3.2));
         _bright = Vector4.Lerp(_bright, _toBright, near); _second = Vector4.Lerp(_second, _toSecond, near); _deep = Vector4.Lerp(_deep, _toDeep, near);
-        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleY * ((Parent as FrameworkElement)?.LayoutTransform is ScaleTransform s ? s.ScaleY : 1);
+        var dpi = Scale?.Invoke() ?? VisualTreeHelper.GetDpi(this).DpiScaleY * ((Parent as FrameworkElement)?.LayoutTransform is ScaleTransform s ? s.ScaleY : 1);
         var high = Math.Min(MostHigh, ActualHeight * dpi) * Sizes[worker.Step];
         var (h, w) = ((int)Math.Ceiling(high / 8) * 8, (int)Math.Ceiling(high * ActualWidth / ActualHeight / 8) * 8);
         var moment = Moment(gone * _speed);

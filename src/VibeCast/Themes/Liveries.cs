@@ -230,7 +230,7 @@ internal static class Liveries
             var (r, g, b) = ((c >> 16 & 255) / 255.0, (c >> 8 & 255) / 255.0, (c & 255) / 255.0);
             if (Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) < 0.10) continue;
             // As light as it must be, with the same tone.
-            for (var i = 0; i < 20 && 0.3 * r + 0.59 * g + 0.11 * b < 0.42; i++) (r, g, b) = (r + (1 - r) * 0.08, g + (1 - g) * 0.08, b + (1 - b) * 0.08);
+            for (var i = 0; i < 30 && 0.3 * r + 0.59 * g + 0.11 * b < 0.54; i++) (r, g, b) = (r + (1 - r) * 0.08, g + (1 - g) * 0.08, b + (1 - b) * 0.08);
             return Color.FromRgb((byte)(r * 255), (byte)(g * 255), (byte)(b * 255));
         }
         return Color.FromRgb(0xB9, 0xC4, 0xD0);

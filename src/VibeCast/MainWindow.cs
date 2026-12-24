@@ -269,11 +269,12 @@ public sealed partial class MainWindow : Window, IShell
         _playback.RightClicked += OpenContext;
         Deactivated += (_, _) => { if (_escape.AtPointer) _escape.Close(); };
 
-        Plugins.Added += () => { _home.PluginsChanged(Plugins.Apps); _escape.Refresh(); };
+        Plugins.Added += () => { _home.PluginsChanged(CardApps); _escape.Refresh(); };
         Plugins.Changed += () => { if (PluginsToTell is not null) _noticeTimer.Start(); };
         Plugins.FiltersChanged += () => _playback?.UseFilter();
         // Not when only the settings could not be read, for then this is nobody new.
         if (!Settings.Existed && !Settings.AnyFile && Plugins.Installed.Count == 0) Settings.WelcomeDue = true;
+        _home.PluginsChanged(CardApps);
         Plugins.Start();
         NotePlugins();
         if (Settings.WelcomeDue && Welcomes)
@@ -587,6 +588,7 @@ public sealed partial class MainWindow : Window, IShell
     private IEnumerable<MenuItem> PageItems()
     {
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
+        if (Page is PlanesScreen planes) foreach (var item in planes.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
         var plex = !_atHome && _plugin is null && _tabs.Count > 0 && _connected;
@@ -1231,6 +1233,10 @@ public sealed partial class MainWindow : Window, IShell
         try { await _home.FadeIn(new VisualBrush(_plex) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(ViewSize) }); }
         finally { _under.Opacity = 1; }
     }
+
+    /// <summary>What has a card besides Plex and the streaming services: the apps of plugins, and Airplanes, which comes with VibeCast.</summary>
+    internal IReadOnlyList<PluginApp> CardApps => [.. Plugins.Apps, _planes ??= new(PlanesScreen.AppId, PlanesScreen.Card, () => new PlanesScreen(new(_home.Air, () => PagesVisible && !_home.Covering, () => UiScale * Dpi, () => Open(new PlaceScreen(this)))))];
+    private PluginApp? _planes;
 
     /// <summary>Goes to the app of a plugin. Its card grows until its first page takes over.</summary>
     internal async void OpenPlugin(PluginApp app)
@@ -2708,7 +2714,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>What the buttons would be for now, for the line that says so.</summary>
     internal PadHints.Place PadPlace => _closing || _escape.IsOpen || Trying.IsOpen || Carded || Typing || _home.Covering || _home.Moving || _home.Telling || _opening.Arriving || _playback.Ending || Voice.IsOpen ? PadHints.Place.None
         : _playback.Active ? _playback.TracksOpen ? PadHints.Place.None : PadHints.Place.Film : _web.Active ? PadHints.Place.Web
-        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen ? PadHints.Place.None : PadHints.Place.Page;
+        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen or PlanesScreen ? PadHints.Place.None : PadHints.Place.Page;
 
     /// <summary>
     /// Runs a press, unless it is not this one's turn. The plugin and VibeCast see the same press at nearly the same time. When it opens or closes a
@@ -2896,7 +2902,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_escape.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && Together.Talk.IsOpen && Together.Talk.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && _keyboard.IsOpen && _keyboard.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
-        if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), StepsScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), WriteScreen t => t.OnPad(b), _ => false })) { _lastInput = Environment.TickCount64; return; }
+        if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), StepsScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), WriteScreen t => t.OnPad(b), PlanesScreen a => a.OnPad(b), _ => false })) { _lastInput = Environment.TickCount64; return; }
         var film = !over && _playback.Active && !_playback.TracksOpen && !Typing;
         if (!over && _web.Active && !Typing && b is PadButton.LeftShoulder or PadButton.RightShoulder)
         {

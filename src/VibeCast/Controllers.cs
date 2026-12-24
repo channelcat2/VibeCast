@@ -57,6 +57,10 @@ public sealed unsafe class Controllers : IDisposable
     public event Action<PadInfo, uint>? Held;
     /// <summary>The page that shows the controllers is open, so they are read even when they don't move through VibeCast.</summary>
     public volatile bool Shown;
+    /// <summary>The right stick, and how much more the right trigger is held than the left one, from -1 to 1. Of whichever controller is moved, while VibeCast is in front.</summary>
+    internal static (float X, float Y, float Zoom) Right { get { lock (RightLock) return _right; } private set { lock (RightLock) _right = value; } }
+    private static (float, float, float) _right;
+    private static readonly Lock RightLock = new();
     /// <summary>Their buttons are being tried, and do nothing else.</summary>
     public bool Trying { get; set; }
 
@@ -109,9 +113,11 @@ public sealed unsafe class Controllers : IDisposable
                 {
                     SDL_UpdateGamepads();
                     var holding = false;
+                    (float X, float Y, float Zoom) right = default;
                     foreach (var o in _open.Values)
                     {
                         var state = Read(o.Pad);
+                        if (front && !Trying && Aside(o.Pad) is var aside && aside != default) right = aside;
                         holding |= state.Buttons != 0;
                         if (listens)
                         {
@@ -138,13 +144,23 @@ public sealed unsafe class Controllers : IDisposable
                         }
                     }
                     _holding = holding;
+                    Right = right;
                 }
+                else Right = default;
                 _stop.Wait(_open.Count == 0 ? 250 : 12); // A tap on the button is short, also while a game is on.
             }
         }
         catch (Exception e) when (e is DllNotFoundException or SEHException or EntryPointNotFoundException) { PluginManager.Log("controllers", $"stopped: {e}"); return; }
         Look(false);
         SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD);
+    }
+
+    private static (float X, float Y, float Zoom) Aside(SDL_Gamepad* pad)
+    {
+        // A stick never rests exactly in the middle.
+        static float Free(float v) => MathF.Abs(v) < 0.18f ? 0 : (v - MathF.CopySign(0.18f, v)) / 0.82f;
+        float Of(SDL_GamepadAxis a) => Free(SDL_GetGamepadAxis(pad, a) / 32767f);
+        return (Of(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTX), Of(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTY), Of(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) - Of(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
     }
 
     private static PadState Read(SDL_Gamepad* pad)

@@ -282,12 +282,33 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         return r.ReadToEnd();
     };
 
-    private static byte[] Code(string file, string entry, string profile)
+    /// <summary>What the made program is called: it changes with every change of its text, but not with how lines end in it.</summary>
+    internal static string Name(string file, string entry)
+    {
+        var text = (file == "themes.hlsli" ? "" : Text("themes.hlsli") + "\n") + Text(file);
+        return $"{Path.GetFileNameWithoutExtension(file)}-{entry}-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r", ""))))[..16]}.cso";
+    }
+
+    /// <summary>Airplanes would take up to half a minute to make on a new PC, so its programs come with VibeCast. tools/ThemeShots makes them.</summary>
+    internal static byte[]? Shipped(string name)
+    {
+        using var s = typeof(ThemePainter).Assembly.GetManifestResourceStream("made/" + name);
+        if (s is null) return null;
+        var made = new byte[s.Length];
+        s.ReadExactly(made);
+        return made;
+    }
+    /// <summary>All of Airplanes, for whoever makes them ahead or checks that they are there.</summary>
+    internal static IEnumerable<(string Entry, string Profile)> PlaneParts => StepParts.Concat([("Show", "ps_5_0"), ("Place", "vs_5_0"), ("Thing", "ps_5_0")]);
+
+    internal static byte[] Code(string file, string entry, string profile)
     {
         var text = Text(file);
         if (file != "themes.hlsli") text = Text("themes.hlsli") + "\n#line 1\n" + text;
         var bytes = Encoding.UTF8.GetBytes(text);
-        var kept = Kept is null ? null : Path.Combine(Kept, $"{Path.GetFileNameWithoutExtension(file)}-{entry}-{Convert.ToHexString(SHA256.HashData(bytes))[..16]}.cso");
+        var name = Name(file, entry);
+        if (Shipped(name) is { } ready) return ready;
+        var kept = Kept is null ? null : Path.Combine(Kept, name);
         try { if (kept is not null && File.Exists(kept) && File.ReadAllBytes(kept) is { Length: > 64 } made && made.AsSpan(0, 4).SequenceEqual("DXBC"u8)) return made; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         nint code = 0, errors = 0;

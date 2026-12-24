@@ -2,6 +2,8 @@
 // Keys: hour=21.5 season=3.0 holiday=9 cloud= rain= snow= fog= wind= thunder= turned= white=(snow on the ground) t=seconds sun=degrees(height) phase= free=1 (no page over it) low=1 (a slow graphics card) later=200 (after so many pictures)
 // Airplanes: near=<form + 1> code=<number of a livery> turn= shows one close by. ex= ey= ez= is where the camera is, look= up= lean= where it looks, in degrees, and lens= how near.
 // ThemeShots <folder> portraits[:turn=1.5708] draws one of each livery as the interface shows them.
+// ThemeShots <folder> tile draws the aircraft on the tile of Airplanes.
+// ThemeShots src/VibeCast/Themes/made made makes the programs of Airplanes anew, after each change of planes.hlsl or themes.hlsli.
 // PACE=1 draws no faster than the home page does, so the card stays as slow as it is there.
 // PAGE=1 lays the shade and the places of the home page over it. It says how long the graphics card takes for each.
 using System.Diagnostics;
@@ -30,6 +32,8 @@ foreach (var shot in args.Skip(1))
 {
     var parts = shot.Split(':');
     if (parts[0] == "portraits") { Portraits(parts); continue; }
+    if (parts[0] == "made") { Made(); continue; }
+    if (parts[0] == "tile") { Tile(); continue; }
     var keys = parts.Skip(1).Select(p => p.Split('=')).ToDictionary(p => p[0], p => float.Parse(p[1]));
     float Key(string k, float or) => keys.GetValueOrDefault(k, or);
     try
@@ -84,6 +88,23 @@ void Planes(List<Vector4> all, PlaneCamera cam, int near, float turn, int code, 
         Add(new(p, size), new(h, 0, 0, form), new(i * 3 % Liveries.All.Length, 0, 0, 0), new(0, 1, i * 0.13f, 0));
     }
     if (near > 0) Add(new(cam.Eye + cam.Ahead * far, 0.42f), new(turn, 0.04f, bank, near - 1), new(code, 1, 0, 0), new(0, 1, 0.3f, 0));
+}
+
+// The programs of Airplanes, which come with VibeCast.
+void Made()
+{
+    foreach (var old in Directory.GetFiles(folder, "*.cso")) File.Delete(old);
+    Parallel.ForEach(ThemePainter.PlaneParts, p => File.WriteAllBytes(Path.Combine(folder, ThemePainter.Name("planes.hlsl", p.Entry)), ThemePainter.Code("planes.hlsl", p.Entry, p.Profile)));
+}
+
+// The aircraft on the tile of Airplanes. It has the colours of nobody. tile.png becomes tiles/planes-front.png, and the sky behind it is a shot of the theme.
+void Tile()
+{
+    using var one = new ThemePainter();
+    var bytes = one.Portrait(5, Array.FindIndex(Liveries.All, l => l.Tail == 0x2E4A7A && l.Codes == ""), 800, 536, 1.02f, 0.17f, 0.98f, 0.10f);
+    using var f = File.Create(Path.Combine(folder, "tile.png"));
+    var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(BitmapSource.Create(800, 536, 96, 96, PixelFormats.Pbgra32, null, bytes, 800 * 4)) } };
+    png.Save(f);
 }
 
 void Portraits(string[] parts)

@@ -13,6 +13,8 @@ public enum PlaneKind { Airliner, Large, Small, Helicopter, Glider }
 public sealed record Plane(string Hex, string? Callsign, string? Type, PlaneKind Kind, double Latitude, double Longitude, double Feet, double Knots, double Track, double Climb, double Age, bool Military)
 {
     public const double KmPerNauticalMile = 1.852;
+    /// <summary>What is painted on it, such as N123AB.</summary>
+    public string? Registration { get; init; }
 
     /// <summary>Kilometres to the east and to the north of a place, so many seconds after the answer. It is taken to fly straight on.</summary>
     public (double East, double North) From(RoughPlace at, double later)
@@ -86,7 +88,7 @@ public static class Flights
                 "A7" => PlaneKind.Helicopter, "B1" or "B4" => PlaneKind.Glider, "A1" => PlaneKind.Small, "A5" => PlaneKind.Large,
                 _ => type is null ? feet < 9000 && knots < 180 ? PlaneKind.Small : PlaneKind.Airliner : Smalls.Contains(type) ? PlaneKind.Small : PlaneKind.Airliner,
             };
-            all.Add(new(hex, Text("flight"), type, kind, lat, lon, feet, knots, Of("track") ?? Of("true_heading") ?? 0, Of("baro_rate") ?? 0, Of("seen_pos") ?? 0, Of("dbFlags") is { } f && ((int)f & 1) != 0));
+            all.Add(new(hex, Text("flight"), type, kind, lat, lon, feet, knots, Of("track") ?? Of("true_heading") ?? 0, Of("baro_rate") ?? 0, Of("seen_pos") ?? 0, Of("dbFlags") is { } f && ((int)f & 1) != 0) { Registration = Text("r") });
         }
         return all;
     }
