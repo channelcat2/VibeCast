@@ -561,7 +561,7 @@ internal static class Dev
                         CompositionTarget.Rendering += Beat;
                         await Task.Delay(300);
                         var chosen0 = pacing.Elapsed.TotalMilliseconds;
-                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else w.OpenPlugin(w.CardApps.First(p => p.Id == act));
+                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else w.OpenPlugin(w.CardApps.Concat(w.DoorApps).First(p => p.Id == act));
                         Out($"pace {act}: the press took {pacing.Elapsed.TotalMilliseconds - chosen0:0} ms");
                         await Task.Delay(during);
                         CompositionTarget.Rendering -= Beat;
@@ -650,7 +650,7 @@ internal static class Dev
                         var (order, id) = (arg.Split(',')[0], arg.Split(',')[1]);
                         if (order == "add") Out($"add {id}: {await w.Plugins.Add(id) ?? "done"}");
                         else if (order == "remove") w.Plugins.Remove(id, false);
-                        else if (order == "open") w.OpenPlugin(w.CardApps.First(p => p.Id == id));
+                        else if (order == "open") w.OpenPlugin(w.CardApps.Concat(w.DoorApps).First(p => p.Id == id));
                         else w.Plugins.Turn(id, order == "on");
                         await Task.Delay(300);
                         break;

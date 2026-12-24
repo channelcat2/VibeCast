@@ -283,6 +283,7 @@ public sealed partial class MainWindow : Window, IShell
         Plugins.FiltersChanged += () => _playback?.UseFilter();
         // Not when only the settings could not be read, for then this is nobody new.
         if (!Settings.Existed && !Settings.AnyFile && Plugins.Installed.Count == 0) Settings.WelcomeDue = true;
+        _home.Doors = DoorApps;
         _home.PluginsChanged(CardApps);
         Plugins.Start();
         NotePlugins();
@@ -1268,6 +1269,10 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>What has a card besides Plex and the streaming services: the apps of plugins, and Airplanes, which comes with VibeCast.</summary>
     internal IReadOnlyList<PluginApp> CardApps => [.. Plugins.Apps, _planes ??= new(PlanesScreen.AppId, PlanesScreen.Card, () => new PlanesScreen(new(_home.Air, () => PagesVisible && !_home.Covering, () => UiScale * Dpi, () => Open(new PlaceScreen(this)))))];
     private PluginApp? _planes;
+
+    /// <summary>The apps that find something to watch. They have large cards in a row of the home page, under Continue watching, and need nothing else than a line here.</summary>
+    internal IReadOnlyList<PluginApp> DoorApps => _doorApps ??= [new(DiscoverScreen.AppId, DiscoverScreen.Card, () => new DiscoverScreen(this))];
+    private IReadOnlyList<PluginApp>? _doorApps;
 
     /// <summary>Goes to the app of a plugin. Its card grows until its first page takes over.</summary>
     internal async void OpenPlugin(PluginApp app)

@@ -34,7 +34,18 @@ public sealed partial class Launcher
     internal bool Telling => _hintTimer.IsEnabled;
 
     /// <summary>All apps in their order, for the menu.</summary>
-    public IEnumerable<(Look Look, PluginApp? Plugin, bool Hidden)> Apps => Ordered.Select(c => (c.Look, c.Plugin, !_cards.Contains(c)));
+    public IEnumerable<(Look Look, PluginApp? Plugin, bool Hidden)> Apps => Ordered.Select(c => (c.Look, c.Plugin, !_cards.Contains(c)))
+        .Concat(_doors.Select(d => (d.Look, (PluginApp?)d, Kept.HiddenRows.Contains(DoorsRow))));
+
+    /// <summary>The row under Continue watching with the ways to find something to watch: apps of VibeCast's own, with a large card each.</summary>
+    internal const string DoorsRow = "Discover";
+    private IReadOnlyList<PluginApp> _doors = [];
+    private List<PlexItem> _doorTiles = [];
+    /// <summary>The apps of that row. The picture of a card is tiles/&lt;id&gt;-door.jpg, and what stands before it &lt;id&gt;-door.png, 1200 x 460.</summary>
+    internal IReadOnlyList<PluginApp> Doors
+    {
+        set => (_doors, _doorTiles) = (value, [.. value.Select(d => new PlexItem { RatingKey = "door:" + d.Id, Type = "door", Door = d.Id, Title = d.Look.Name, Tagline = d.Look.Tagline })]);
+    }
 
     private Settings Kept => _shell.Settings;
     private List<Card> Ordered => InLines(HomeOrder.Sort(_all, c => c.Id, Kept.AppOrder, true)) is var (apps, games) ? [.. apps, .. games] : [];

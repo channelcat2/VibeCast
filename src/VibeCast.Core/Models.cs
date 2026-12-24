@@ -122,6 +122,8 @@ public sealed class PlexItem
     [JsonIgnore] public FoundTitle? Found { get; set; }
     /// <summary>Set for a film or series of the catalogue of every service, which is not in Plex.</summary>
     [JsonIgnore] public CatalogTitle? Catalog { get; set; }
+    /// <summary>Set for the way into an app of VibeCast that has its card in a row of the home page, such as Discover. It is that app's id.</summary>
+    [JsonIgnore] public string? Door { get; set; }
     /// <summary>Such as "tmdb://603". Only there when asked for with includeGuids.</summary>
     [JsonPropertyName("Guid")] public List<PlexGuid>? Guids { get; set; }
     /// <summary>Plex's own name for the title, such as "plex://movie/5d77…", which is the same on every server and on plex.tv.</summary>
@@ -186,7 +188,7 @@ public sealed class PlexItem
         _ when Catalog is { } c => c.Note,
         "episode" => $"S{ParentIndex} · E{Index} · {Title}",
         "season" => Title,
-        "web" or "person" => Tagline ?? "",
+        "web" or "person" or "door" => Tagline ?? "",
         "clip" => Subtype switch { "trailer" => "Trailer", "behindTheScenes" => "Behind the scenes", "deletedScene" => "Deleted scene", "interview" => "Interview", "featurette" => "Featurette", _ => "Extra" },
         "show" when LeafCount is > 0 => $"{LeafCount} episodes",
         _ => Year?.ToString() ?? "",

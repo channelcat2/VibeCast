@@ -275,9 +275,9 @@ public sealed partial class Launcher : Grid
         var turn = ++_infoTurn;
         _infoShown = item.RatingKey;
         _infoTitle.Text = item.Type == "episode" ? item.GrandparentTitle ?? item.Title : item.DisplayTitle;
-        _infoMeta.Text = item.Web is not null ? item.DisplaySubtitle : Showcase.Meta(item);
+        _infoMeta.Text = item.Web is not null || item.Door is not null ? item.DisplaySubtitle : Showcase.Meta(item);
         _infoAbout.Text = item.Found?.Overview ?? item.Summary ?? "";
-        if (item.Web is not null || item.Found is not null || item.Catalog is not null || !string.IsNullOrEmpty(item.Summary) || _shell.Server is null) return;
+        if (item.Web is not null || item.Door is not null || item.Found is not null || item.Catalog is not null || !string.IsNullOrEmpty(item.Summary) || _shell.Server is null) return;
         await Task.Delay(150); // Running along a row asks Plex nothing.
         if (turn != _infoTurn) return;
         try
@@ -353,6 +353,8 @@ public sealed partial class Launcher : Grid
         Reload();
         UpdateLayout();
         if (_sheet is not null || Window.GetWindow(this) is not { } window) return null;
+        if (_area == Area.Rows && plugin is not null && _doors.Contains(plugin))
+            return _board is { Selected: { } way } rows && way.Door == plugin.Id && TitleMenus.InWindow(rows, rows.FocusArea) is { } door ? (door, 10) : null;
         if (_area == Area.Rows)
             return plugin is null && _board is { Selected: { } item } board && (item.Web is { } place ? place.App == web?.Id : web is null) && TitleMenus.InWindow(board, board.FocusArea) is { } tile ? (tile, 10) : null;
         if (_area != Area.Apps || at < 0) return null;
@@ -416,16 +418,20 @@ public sealed partial class Launcher : Grid
     /// </summary>
     /// <param name="fromTile">Grows the picture in focus in the rows instead, for opening that title.</param>
     public Task Cover(WebApp? app, bool fromTile = false) => _growing = Grow(_all.First(c => c.Plugin is null && ((AppLook)c.Look).App == app), fromTile);
-    public Task Cover(PluginApp app) => _growing = _all.FirstOrDefault(c => c.Plugin == app) is { } card ? Grow(card, false) : Task.CompletedTask;
+    public Task Cover(PluginApp app) => _growing = _all.FirstOrDefault(c => c.Plugin == app) is { } card ? Grow(card, false)
+        : _doors.Contains(app) ? Grow(null, _area == Area.Rows && _board?.Selected?.Door == app.Id, app.Look) : Task.CompletedTask;
 
-    private async Task Grow(Card card, bool fromTile)
+    /// <param name="card">Null for an app whose card is in a row, see <see cref="Doors"/>.</param>
+    private async Task Grow(Card? card, bool fromTile, Look? door = null)
     {
 #if DEBUG
         (_covered, Timing) = (DateTime.UtcNow, "no picture");
 #endif
         PutDown();
-        var fromCard = IsVisible && !Covering && ActualWidth > 0 && (fromTile || _cards.Contains(card));
+        var look = card?.Look ?? door!;
+        var fromCard = IsVisible && !Covering && ActualWidth > 0 && (fromTile || card is not null && _cards.Contains(card));
         var tile = fromTile && fromCard && _board is { FocusArea: { IsEmpty: false } area } b && b.FocusImage is { } shown ? (Area: b.TransformToAncestor(this).TransformBounds(area), Image: shown) : ((Rect Area, ImageSource Image)?)null;
+        fromCard &= card is not null || tile is not null;
         _leaving = false;
         CloseSheet();
         EndSplash();
@@ -434,10 +440,10 @@ public sealed partial class Launcher : Grid
         IsHitTestVisible = false;
         Visibility = Visibility.Visible;
 
-        var fill = new Grid { Background = card.Look.Fill() };
-        if (tile is null) card.Paint(fill);
+        var fill = new Grid { Background = look.Fill() };
+        if (tile is null) card?.Paint(fill);
         var dark = new Rectangle { Fill = Ui.Background, Opacity = 0 };
-        var mark = card.Look.Mark(SplashMark);
+        var mark = look.Mark(SplashMark);
         Border Pane(Brush? picture) => new() { Background = Ui.Background, Child = new Rectangle { Fill = picture }, Opacity = picture is null ? 0 : 1, RenderTransformOrigin = new Point(0.5, 0.5) };
         _app = Pane(null);
         var window = new Grid();
@@ -449,8 +455,8 @@ public sealed partial class Launcher : Grid
         _splash.Visibility = Visibility.Visible;
         if (fromCard)
         {
-            var r = tile?.Area ?? card.TransformToAncestor(this).TransformBounds(new Rect(0, 0, CardWidth, CardHeight));
-            var m = tile is null ? card.MarkCentre(this) : new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+            var r = tile?.Area ?? card!.TransformToAncestor(this).TransformBounds(new Rect(0, 0, CardWidth, CardHeight));
+            var m = tile is null ? card!.MarkCentre(this) : new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
             // The app keeps its proportions, so the growing card is a window onto the middle of it.
             var (near, aside, edge) = (new ScaleTransform(), new TranslateTransform(), new RectangleGeometry());
             var least = Math.Max(r.Width / ActualWidth, r.Height / ActualHeight);
@@ -467,11 +473,11 @@ public sealed partial class Launcher : Grid
             Move(size, ScaleTransform.ScaleYProperty, 1, 380, from: r.Height / ActualHeight);
             Move(slide, TranslateTransform.XProperty, 0, 380, from: r.X);
             Move(slide, TranslateTransform.YProperty, 0, 380, from: r.Y);
-            var (grow, go) = (new ScaleTransform(), new TranslateTransform());
+            var (grow, go, near0) = (new ScaleTransform(), new TranslateTransform(), (card?.MarkSize ?? 60) / SplashMark);
             mark.RenderTransformOrigin = new Point(0.5, 0.5);
             mark.RenderTransform = new TransformGroup { Children = { grow, go } };
-            Move(grow, ScaleTransform.ScaleXProperty, 1, 460, from: card.MarkSize / SplashMark);
-            Move(grow, ScaleTransform.ScaleYProperty, 1, 460, from: card.MarkSize / SplashMark);
+            Move(grow, ScaleTransform.ScaleXProperty, 1, 460, from: near0);
+            Move(grow, ScaleTransform.ScaleYProperty, 1, 460, from: near0);
             Move(go, TranslateTransform.XProperty, 0, 460, from: m.X - ActualWidth / 2);
             Move(go, TranslateTransform.YProperty, 0, 460, from: m.Y - ActualHeight / 2);
         }
@@ -531,7 +537,8 @@ public sealed partial class Launcher : Grid
         _board.Clicked += () => Focus(Area.Rows, 0);
         _board.Activated += item =>
         {
-            if (item.Web is { } web) _openWeb(web);
+            if (item.Door is { } door) _openPlugin(_doors.First(d => d.Id == door));
+            else if (item.Web is { } web) _openWeb(web);
             else if (_resume.Contains(item)) _shell.Play(item);
             else if (item.Found is not null) Discover.Open(_shell, item, _discover.SamePlex);
             else Details.Open(_shell, item);
@@ -600,6 +607,7 @@ public sealed partial class Launcher : Grid
         var (selected, row, column) = (board.Selected, board.Row, board.Column);
         var lists = new List<(string Title, TileShape Shape, List<PlexItem> Items)>();
         if (resume.Count > 0) lists.Add(("Continue watching", TileShape.Wide, resume));
+        if (_doors.Count > 0) lists.Add((DoorsRow, TileShape.Door, _doorTiles));
         // Plex's own picks from the library are one more row of Discover, after what is like what was watched.
         var discover = _discover.Rows.Select(r => (r.Title, Shape: TileShape.Poster, r.Items)).ToList();
         if (recommended.Count > 0)
@@ -694,7 +702,7 @@ public sealed partial class Launcher : Grid
 
         var item = _area == Area.Rows ? _board?.Selected : null;
         ShowInfo(item, down > 0);
-        var look = _area != Area.Rows ? _cards[_index].Look : AppLook.All.First(l => l.App?.Id == item?.Web?.App);
+        var look = _area != Area.Rows ? _cards[_index].Look : item?.Door is { } door ? _doors.First(d => d.Id == door).Look : AppLook.All.First(l => l.App?.Id == item?.Web?.App);
         var plex = look is AppLook { App: null };
         var (title, subtitle) = item is null ? (look.Name, plex && _plexNote is { } note ? note : look.Tagline)
             : (item.DisplayTitle, string.Join("   ·   ", new[] { item.DisplaySubtitle, TimeLeft(item) }.Where(t => t.Length > 0)));
@@ -1051,7 +1059,8 @@ public sealed partial class Launcher : Grid
 
     /// <summary>What is in focus here, for those who follow along.</summary>
     internal Browsing Looks(Func<PlexItem?, string, Browsing?> title) =>
-        _area == Area.Rows && title(_board?.Selected, Browsing.Home) is { } t ? t : new(Browsing.Home) { Name = "VibeCast", Item = _cards[_index].Id, Title = _cards[_index].Look.Name, Detail = _cards[_index].Look.Tagline };
+        _area == Area.Rows && _board?.Selected is { Door: { } door } way ? new(Browsing.Home) { Name = "VibeCast", Item = $"vibecast/{door}", Title = way.Title, Detail = way.Tagline }
+        : _area == Area.Rows && title(_board?.Selected, Browsing.Home) is { } t ? t : new(Browsing.Home) { Name = "VibeCast", Item = _cards[_index].Id, Title = _cards[_index].Look.Name, Detail = _cards[_index].Look.Tagline };
 
 #if DEBUG
     internal string Where => $"area={_area} app={_index} top={(_topChips.Children[_topChips.Index] as Chip)?.Label} row={_board?.Row},{_board?.Column} held={_held?.Look.Name ?? _heldRow} apps={string.Join(",", _cards.Take(_split).Select(c => c.Look.Name))} games={string.Join(",", _cards.Skip(_split).Select(c => c.Look.Name))} rows={string.Join(",", _rowTitles)}";
