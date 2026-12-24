@@ -21,9 +21,14 @@ internal sealed class ThemePace
     private double _beat = 1 / 60.0; // Seconds between two pictures of the screen.
     private double _took, _late, _good, _since, _uneven;
     private readonly int[] _failed = new int[9]; // How often it was too much, for each level.
+    private int _from = -1; // Where it was before pictures came too unevenly there.
+    private bool _pageLate; // The page itself came late since the last picture.
 
     // For the log.
-    private int _shown, _slow, _changes;
+    private int _shown, _slow, _changes, _byPage, _byDrawing;
+    private readonly int[] _gaps = new int[4];
+    private double _whole;
+    private TimeSpan _pausesBefore = GC.GetTotalPauseDuration();
     private double _all, _longest, _worst, _high;
 
     /// <summary>How evenly the page itself came to the screen.</summary>
@@ -31,7 +36,7 @@ internal sealed class ThemePace
     private readonly Tally[] _pages = new Tally[3];
     private double _moved, _stuck, _cost, _most;
     private int _costs;
-    /// <summary>The page came late too often while it moved. From then on the theme holds its picture meanwhile.</summary>
+    /// <summary>The page came late far too often while it moved, and the theme takes much of the time. From then on it holds its picture meanwhile.</summary>
     public bool Strained { get; private set; }
 
     private Level Now => _levels[_at];
@@ -55,12 +60,13 @@ internal sealed class ThemePace
             ref var t = ref _pages[(int)use];
             var late = gone > _beat * 1.6 && gone > 0.012;
             t.Pages++; t.All += gone; t.Worst = Math.Max(t.Worst, gone);
-            if (late) t.Late++;
-            if (use == ThemeUse.Moving && !Strained)
+            if (late) (t.Late, _pageLate) = (t.Late + 1, true);
+            // Longer than that is the page making something new, and no theme.
+            if (use == ThemeUse.Moving && !Strained && gone < 0.1)
             {
                 // What was long ago counts less and less.
                 (_moved, _stuck) = (_moved * 0.995 + 1, _stuck * 0.995 + (late ? 1 : 0));
-                Strained = _moved > 60 && _stuck > _moved * 0.06;
+                Strained = _moved > 60 && _stuck > _moved * 0.15 && _took > Room * 0.35; // One that stands still is seen, so a few late ones are no reason.
             }
         }
         // Some are left out now and then, and none comes early.
@@ -72,7 +78,7 @@ internal sealed class ThemePace
     public bool Due(double pause, bool fluent)
     {
         var levels = fluent && _beat < 0.0125 ? Quick : Calm;
-        if (levels != _levels) (_levels, _at) = (levels, Math.Min(_at, Start));
+        if (levels != _levels) (_levels, _at, _from) = (levels, Math.Min(_at, Start), -1);
         return Now.All || pause > 0.0145;
     }
 
@@ -89,26 +95,31 @@ internal sealed class ThemePace
     public void Shown(double pause, double took)
     {
         if (pause > 0.5) return; // Somebody was away.
-        var (room, late) = (Room, pause > Room * 1.5);
+        var (room, late, page) = (Room, pause > Room * 1.5, _pageLate);
+        _pageLate = false;
         _took += (took / 1000 - _took) * (_took == 0 ? 1 : 0.05);
         (_shown, _all, _longest, _worst) = (_shown + 1, _all + pause, Math.Max(_longest, pause), Math.Max(_worst, took));
-        if (late) _slow++;
+        _gaps[Math.Clamp((int)Math.Round(pause / _beat), 1, 4) - 1]++;
+        if (Now.All) _whole += pause;
+        if (late) { _slow++; if (page) _byPage++; else if (took / 1000 > room * 0.8) _byDrawing++; }
         _since += pause;
         // It is the card only when drawing takes that long, and not when the page itself was busy.
         _late = late && took / 1000 > room * 0.8 ? _late + pause : Math.Max(0, _late - pause * 0.25);
         if (_late > 1.2 && _since > 2 && _at < _levels.Length - 1) { _failed[_at]++; Go(_at + 1); return; }
         // Whatever holds them up: when not every picture of a fast screen gets a new one, every second one looks smoother, as that comes evenly.
-        _uneven += ((late ? 1 : 0) - _uneven) * Math.Min(1, pause / 3);
-        if (Now.All && _since > 6 && _uneven > 0.1) { while (Now.All) _failed[_at++]++; Go(_at); return; }
+        // When the page itself came late, fewer pictures would not help.
+        _uneven += ((late && !page ? 1 : 0) - _uneven) * Math.Min(1, pause / 3);
+        if (Now.All && _since > 6 && _uneven > 0.1) { var from = _at; while (Now.All) _failed[_at++]++; Go(_at); _from = from; return; }
         if (_at <= _top) return;
-        // Up again when that would leave a good deal of time.
-        var next = _levels[_at - 1];
+        // Up again when that would leave a good deal of time: to where it was, as another size is a moment of standing still.
+        var up = _from >= 0 ? _from : _at - 1;
+        var next = _levels[up];
         var needs = _took * Math.Pow(next.Size / Now.Size, 2) / (next.All ? _beat : Math.Max(_beat, 1 / 60.0));
         _good = needs < 0.6 && !late ? _good + pause : Math.Max(0, _good - pause * 3);
-        if (_good > 5 * (1 + 4 * _failed[_at - 1]) && _failed[_at - 1] < 3) Go(_at - 1);
+        if (_good > 5 * (1 + 4 * _failed[up]) && _failed[up] < 3) Go(up);
     }
 
-    private void Go(int to) { (_at, _late, _good, _since, _took, _uneven) = (to, 0, 0, 0, 0, 0); _changes++; }
+    private void Go(int to) { _from = -1; (_at, _late, _good, _since, _took, _uneven) = (to, 0, 0, 0, 0, 0); _changes++; }
 
     /// <summary>There is enough for a line in the log: once a minute.</summary>
     public bool Full => _all > 60;
@@ -128,13 +139,19 @@ internal sealed class ThemePace
     /// <summary>What it was like since the last time, when there was enough of it.</summary>
     public string? Said()
     {
-        var said = _all > 3 || _pages.Sum(p => p.All) > 3 ? Describe() + Pages() : null;
+        var said = _all > 3 || _pages.Sum(p => p.All) > 3 ? Describe() + Pages() + Gaps() : null;
         Array.Clear(_pages);
         (_costs, _cost, _most) = (0, 0, 0);
         (_cards, _card, _cardMost, _slowest, _fastest) = (0, 0, 0, 0, 0);
         (_shown, _slow, _changes, _all, _longest, _worst) = (0, 0, 0, 0, 0, 0);
+        (_byPage, _byDrawing, _whole, _pausesBefore) = (0, 0, 0, GC.GetTotalPauseDuration());
+        Array.Clear(_gaps);
         return said;
     }
+
+    /// <summary>After how many pictures of the screen the next one came, and what held up those that were late.</summary>
+    private string Gaps() => _shown == 0 ? "" : FormattableString.Invariant(
+        $"; after 1, 2, 3 and more pictures of the screen: {string.Join(", ", _gaps)}; for each one {_whole / Math.Max(0.001, _all) * 100:0} % of the time; late by the page {_byPage}, by drawing {_byDrawing}, otherwise {_slow - _byPage - _byDrawing}; memory cleared for {(GC.GetTotalPauseDuration() - _pausesBefore).TotalMilliseconds:0} ms");
 
     private string Pages()
     {

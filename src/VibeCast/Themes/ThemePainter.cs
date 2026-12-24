@@ -44,7 +44,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
 {
     private const uint Bgra = 87;
     private nint _device, _context, _vertex, _pixel, _thingVertex, _thingPixel, _moment, _things, _noise, _noiseView, _wrap, _clamp, _query, _blend;
-    private nint _texture, _target, _stage, _lent;
+    private nint _texture, _target, _stage, _lent, _otherTexture, _otherTarget;
     private int _width, _height;
 
     public nint Device => _device;
@@ -55,8 +55,14 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     /// <summary>The most things a theme can draw, and how many numbers of four each has.</summary>
     public const int MostThings = 128, Each = 4;
 
-    public ThemePainter()
+    /// <summary>There are two pictures to draw into, in turns, so that a finished one can wait while the next is drawn.</summary>
+    public bool Double { get; init; }
+    private readonly int _goes;
+
+    /// <param name="behind">It is for something that has time, so everything else on the graphics card goes first.</param>
+    public ThemePainter(bool behind = false)
     {
+        _goes = behind ? -7 : -3;
         nint d, c;
         Check(D3D11CreateDevice(0, 1, 0, 0x20, null, 0, 7, &d, null, &c));
         (_device, _context) = (d, c);
@@ -69,7 +75,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         var one = new Guid("77db970f-6276-48ba-ba28-070143b4392c"); // IDXGIDevice1
         if (Marshal.QueryInterface(_device, in one, out dxgi) >= 0)
         {
-            ((delegate* unmanaged<nint, int, int>)At(dxgi, 10))(dxgi, -3); // The page itself goes first.
+            ((delegate* unmanaged<nint, int, int>)At(dxgi, 10))(dxgi, _goes); // The page itself goes first.
             Marshal.Release(dxgi);
         }
         _moment = Buffer(sizeof(ThemeMoment));
@@ -134,7 +140,47 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         }
         Release(ref _pixel, ref _thingVertex, ref _thingPixel);
         (_pixel, _thingVertex, _thingPixel) = (pixel, vertex, thing);
+        TakeLaid(name);
         TakeTown(name);
+    }
+
+    // ---- What a theme works out once ----
+
+    /// <summary>Themes with a function Lay: what it says about their land, once, in a picture they read at t1.</summary>
+    private static readonly string[] Lays = ["weather"];
+    private Layer? _laid;
+    private nint _lay; // Its program, until it was drawn.
+
+    private void TakeLaid(string name)
+    {
+        nint none = 0, p = 0;
+        Release(ref _lay, ref none, ref none);
+        _laid?.Free(); _laid = null;
+        if (!Lays.Contains(name)) return;
+        var made = Code(name + ".hlsl", "Lay", "ps_5_0");
+        fixed (byte* code = made) Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 15))(_device, code, (nuint)made.Length, 0, &p));
+        _lay = p;
+    }
+    private void Lay(ThemeMoment now)
+    {
+        var c = _context;
+        if (_lay != 0)
+        {
+            const int size = 2048;
+            nint none = 0;
+            _laid = Fresh(size, size, 16); // Two numbers of 32 bits.
+            nint target = _laid.Target;
+            var port = stackalloc float[] { 0, 0, size, size, 0, 1 };
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 1, 1, &none);
+            ((delegate* unmanaged<nint, uint, nint*, nint, void>)At(c, 33))(c, 1, &target, 0);
+            ((delegate* unmanaged<nint, uint, float*, void>)At(c, 44))(c, 1, port);
+            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _vertex, 0, 0);
+            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _lay, 0, 0);
+            ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
+            Release(ref _lay, ref none, ref none);
+            Begin(now);
+        }
+        if (_laid is { } l) { nint view = l.View; ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 1, 1, &view); }
     }
 
     /// <summary>A picture of another size. The one before is gone then.</summary>
@@ -142,13 +188,19 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     {
         if ((_width, _height) == (width, height) && _texture != 0) return;
         Release(ref _target, ref _texture, ref _stage);
-        Release(ref _lent, ref _lent, ref _lent);
+        Release(ref _lent, ref _otherTexture, ref _otherTarget);
         nint p;
         var d = new TextureDesc { Width = (uint)width, Height = (uint)height, Mips = 1, Array = 1, Format = Bgra, Samples = 1, Bind = 0x28 };
         Check(((delegate* unmanaged<nint, TextureDesc*, nint, nint*, int>)At(_device, 5))(_device, &d, 0, &p)); _texture = p;
         d.Misc = 2; // Shared.
         Check(((delegate* unmanaged<nint, TextureDesc*, nint, nint*, int>)At(_device, 5))(_device, &d, 0, &p)); _lent = p;
         Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 9))(_device, _texture, 0, &p)); _target = p;
+        if (Double)
+        {
+            d.Misc = 0;
+            Check(((delegate* unmanaged<nint, TextureDesc*, nint, nint*, int>)At(_device, 5))(_device, &d, 0, &p)); _otherTexture = p;
+            Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 9))(_device, _otherTexture, 0, &p)); _otherTarget = p;
+        }
         var resource = new Guid("035f3ab4-482e-4e50-b41f-8a7f8bd8960b"); // IDXGIResource
         Check(Marshal.QueryInterface(_lent, in resource, out var shared));
         try { Check(((delegate* unmanaged<nint, nint*, int>)At(shared, 8))(shared, &p)); Shared = p; }
@@ -160,15 +212,17 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     public void Slim()
     {
         Release(ref _target, ref _texture, ref _stage);
+        Release(ref _otherTarget, ref _otherTexture, ref _stage);
         _steps?.FreePictures();
         SlimPlanes();
         (_width, _height) = (0, 0);
     }
 
     /// <summary>Copies the finished picture to where another device reads it, and comes back when that is done. The next one can be drawn while this one is shown.</summary>
-    public void Give()
+    /// <param name="before">Not the last one, but the one before it.</param>
+    public void Give(bool before = false)
     {
-        ((delegate* unmanaged<nint, nint, nint, void>)At(_context, 47))(_context, _lent, _texture);
+        ((delegate* unmanaged<nint, nint, nint, void>)At(_context, 47))(_context, _lent, before ? _otherTexture : _texture);
         Finish();
     }
 
@@ -176,6 +230,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     public void Draw(ThemeMoment now, ReadOnlySpan<Vector4> things, int count)
     {
         var c = _context;
+        if (Double) (_texture, _target, _otherTexture, _otherTarget) = (_otherTexture, _otherTarget, _texture, _target);
         Clock();
         now = Begin(now);
         count = Math.Min(count, MostThings);
@@ -190,6 +245,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         else
         {
             Dress(now);
+            Lay(now);
             ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _vertex, 0, 0);
             ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _pixel, 0, 0);
             ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
@@ -307,10 +363,13 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         _steps = null;
         _town?.Free();
         _town = null;
+        _laid?.Free(); _laid = null;
+        if (_lay != 0) Marshal.Release(_lay);
+        _lay = 0;
         FreePlanes();
-        foreach (var p in new[] { _stage, _lent, _target, _texture, _blend, _query, _clamp, _wrap, _noiseView, _noise, _things, _moment, _thingPixel, _thingVertex, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
+        foreach (var p in new[] { _stage, _lent, _otherTarget, _otherTexture, _target, _texture, _blend, _query, _clamp, _wrap, _noiseView, _noise, _things, _moment, _thingPixel, _thingVertex, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
         if (_timer != 0) CloseHandle(_timer);
-        _stage = _lent = _target = _texture = _blend = _query = _clamp = _wrap = _noiseView = _noise = _things = _moment = _thingPixel = _thingVertex = _pixel = _vertex = _context = _device = 0;
+        _stage = _lent = _otherTarget = _otherTexture = _target = _texture = _blend = _query = _clamp = _wrap = _noiseView = _noise = _things = _moment = _thingPixel = _thingVertex = _pixel = _vertex = _context = _device = 0;
     }
 
     private static void Release(ref nint a, ref nint b, ref nint c)
@@ -340,6 +399,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
                 {
                     Code(t.Id + ".hlsl", "Show", "ps_5_0");
                     if (t.Steps) foreach (var (entry, profile) in StepParts) Code(t.Id + ".hlsl", entry, profile);
+                    if (Lays.Contains(t.Id)) Code(t.Id + ".hlsl", "Lay", "ps_5_0");
                     if (!t.Things) continue;
                     Code(t.Id + ".hlsl", "Place", "vs_5_0");
                     Code(t.Id + ".hlsl", "Thing", "ps_5_0");

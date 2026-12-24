@@ -82,6 +82,38 @@ public class ThemePaceTests
     }
 
     [Fact]
+    public void APageThatComesLateItselfDoesNotSlowTheThemeDown()
+    {
+        // Every fifth picture of the page is left out, so there could not be one of the theme either.
+        var pace = new ThemePace();
+        for (var i = 1; i < 120 * 20; i++)
+        {
+            var gone = i % 5 == 0 ? 2 / 120.0 : 1 / 120.0;
+            pace.Beat(gone);
+            if (pace.Due(gone, true)) { pace.Shown(gone, 1); pace.High(1440, true); }
+        }
+        var said = pace.Said();
+        Assert.Contains("for each one 100 % of the time", said);
+        Assert.Contains("0 changes of size", said);
+        Assert.Contains("by drawing 0, otherwise 0", said);
+    }
+
+    [Fact]
+    public void AfterUnevenPicturesItGoesBackToTheSizeItHad()
+    {
+        var pace = new ThemePace();
+        double now = 0, shown = 0; var sizes = new HashSet<double>(); var last = 0.0;
+        for (var i = 1; i < 120 * 60; i++)
+        {
+            now += 1 / 120.0; pace.Beat(1 / 120.0);
+            if (!pace.Due(now - shown, true) || i < 120 * 15 && i % 5 == 0) continue; // Something holds them up only at first.
+            pace.Shown(last = now - shown, 1); sizes.Add(pace.High(1440, true)); shown = now;
+        }
+        Assert.Equal([1440], sizes);
+        Assert.InRange(last, 0.008, 0.009); // One for each picture of the screen again.
+    }
+
+    [Fact]
     public void TheLogSaysWhatTheCardItselfNeeds()
     {
         var pace = new ThemePace();
@@ -100,10 +132,11 @@ public class ThemePaceTests
     }
 
     /// <summary>Beats of the page, every so many of them twice as long.</summary>
-    private static ThemePace Page(ThemeUse use, int beats, int lateEach)
+    private static ThemePace Page(ThemeUse use, int beats, int lateEach, double took = 9, double late = 2 / 60.0)
     {
         var pace = new ThemePace();
-        for (var i = 1; i <= beats; i++) pace.Beat(lateEach > 0 && i % lateEach == 0 ? 2 / 60.0 : 1 / 60.0, use);
+        for (var i = 0; i < 60; i++) pace.Shown(1 / 60.0, took);
+        for (var i = 1; i <= beats; i++) pace.Beat(lateEach > 0 && i % lateEach == 0 ? late : 1 / 60.0, use);
         return pace;
     }
 
@@ -112,7 +145,9 @@ public class ThemePaceTests
     {
         Assert.True(Page(ThemeUse.Moving, 300, 5).Strained);
         Assert.False(Page(ThemeUse.Moving, 300, 0).Strained);
-        Assert.False(Page(ThemeUse.Moving, 300, 60).Strained); // One now and then is nothing.
+        Assert.False(Page(ThemeUse.Moving, 300, 15).Strained); // One now and then is nothing.
+        Assert.False(Page(ThemeUse.Moving, 300, 5, took: 3).Strained); // It takes so little that holding still would not help.
+        Assert.False(Page(ThemeUse.Moving, 300, 5, late: 0.2).Strained); // The page made something new.
         Assert.False(Page(ThemeUse.Rest, 300, 5).Strained); // Nothing moves that somebody would see jerk.
     }
 
