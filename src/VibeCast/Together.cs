@@ -113,7 +113,7 @@ public sealed partial class Together
             if (b.Host != a.Host) Tell(b.Host, b.Host == Me ? "You're now the host" : $"{Name(b.Host)} is now the host", b.Host == Me ? "You control what plays." : "They control what plays.");
             foreach (var i in b.Queue.Where(i => i.By != Me && a.Queue.All(o => o.Id != i.Id)))
             {
-                if (i.App != PartyItem.Game) Tell(i.By, $"{Name(i.By)} added to the queue", i.Title, b is { Now: null } && b.Host == Me ? PlayIt(i.Id) : null);
+                if (i.App != PartyItem.Game) Tell(i.By, $"{Name(i.By)} added to the queue", i.Title, b is { Now: null } && b.Host == Me ? PlayIt(i.Id) : SeeQueue);
                 else Tell(i.By, $"{Name(i.By)} wants to play {i.Title}", "", b.Host == Me ? new("Start game", () => Start(i), () => Party?.Queue.Any(q => q.Id == i.Id) == true) : null);
             }
             var alone = b.Members.Count < 2;
@@ -703,6 +703,15 @@ public sealed partial class Together
         Panel.Open();
     }
 
+    /// <summary>The panel, at what is next in the queue.</summary>
+    internal void OpenQueue()
+    {
+        OpenPanel();
+        Panel.Go("next/");
+    }
+    /// <summary>For a note about the queue. Not where one sees it already, or where the panel can't open.</summary>
+    private NoteAct? SeeQueue => Panel.IsOpen || PageShown || _window.OverGame.HasScreen ? null : new("Queue", OpenQueue, () => Party?.Queue.Count > 0);
+
     /// <summary>To what the party has on, and otherwise to its page.</summary>
     internal void Go()
     {
@@ -849,7 +858,7 @@ public sealed partial class Together
     internal IEnumerable<MenuItem> Waiting()
     {
         if (!There) yield break;
-        if (_note.Waits is { } act && act.Label is not ("Join" or "Party")) yield return new(act.Label, () => _note.Use(), Then.Leave) { Icon = MenuIcons.Bell, Value = () => TitleMenus.Short(_note.Title), Help = _note.Title };
+        if (_note.Waits is { } act && act.Label is not ("Join" or "Party" or "Queue")) yield return new(act.Label, () => _note.Use(), Then.Leave) { Icon = MenuIcons.Bell, Value = () => TitleMenus.Short(_note.Title), Help = _note.Title };
         foreach (var call in Calls)
             yield return new(JoinLabel(call), () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
     }
@@ -875,6 +884,11 @@ public sealed partial class Together
             Value = () => _unread.Values.Sum() is > 0 and var n ? $"{n} new" : Party is { } p ? p.Members.Count == 1 ? "Only you" : $"{p.Members.Count} people" : "",
             Sub = page || quick ? null : Menu,
         };
+        if (Party?.Queue.Count > 0)
+            yield return new("Queue", OpenQueue)
+            {
+                Icon = MenuIcons.Rows, Value = () => $"{Party?.Queue.Count ?? 0}", Help = "What the party plays next.", Sub = quick ? null : QueueItems,
+            };
         if (page && Party is { } mine) yield return Leave(mine);
     }
 
@@ -1230,7 +1244,7 @@ public sealed partial class Together
     private async void Add(PartyItem item)
     {
         if (!await Try(new(PartyDo.Add, Item: item))) return;
-        Tell(null, "Added to queue", item.Title, Host && Party is { Now: null } && Queued(item) is { } mine ? PlayIt(mine.Id) : null);
+        Tell(null, "Added to queue", item.Title, Host && Party is { Now: null } && Queued(item) is { } mine ? PlayIt(mine.Id) : SeeQueue);
     }
 
     /// <summary>While nothing is on, what was just added can start with one press.</summary>

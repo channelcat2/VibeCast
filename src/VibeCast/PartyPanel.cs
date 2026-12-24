@@ -10,24 +10,27 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// The party at the right of the screen, over whatever is on: everybody in it, reactions, what plays, the few things to do, and the queue.
+/// The party at the right of the screen, over whatever is on: everybody in it, reactions, what plays, the queue right under it, and the few things to do.
 /// Without a party it is where one starts. Nothing is paused by it.
 /// </summary>
 public sealed class PartyPanel
 {
     private const double Edge = 20, Wide = 640, Side = 26, Inner = Wide - Edge - 2 * Side, Across = 4, Tiles = 5, SeatWide = (Inner - 16) / Across, MenuWide = 430;
-    private const int MostQueued = 30, AfterMs = 250, MostAsked = 3;
+    private const int MostQueued = 30, CardWide = 150, CardHigh = 180, AfterMs = 250, MostAsked = 3;
 
     private sealed record Spot(Border Ring, string Id, Action Do);
 
     private readonly MainWindow _window;
     private readonly Together _together;
     private readonly OverlayWindow _overlay;
-    private readonly TextBlock _title = Ui.Label("Party", 36, bold: true), _about = Ui.Label("", 20, Ui.Dim, maxWidth: Inner), _hint = Ui.Label("", 18, Ui.Dim), _nextTitle = Ui.Label("", 22, bold: true).Margin(4, 20, 0, 8);
-    private readonly StackPanel _people = new(), _react = new(), _now = new(), _do = new(), _next = new();
+    private readonly TextBlock _title = Ui.Label("Party", 36, bold: true), _about = Ui.Label("", 20, Ui.Dim, maxWidth: Inner), _hint = Ui.Label("", 18, Ui.Dim), _nextTitle = Ui.Label("", 22, bold: true).Margin(4, 12, 0, 6);
+    private readonly StackPanel _people = new(), _react = new(), _now = new(), _big = new(), _do = new(), _next = new();
     private readonly Border _stage;
     private readonly Canvas _air = new() { IsHitTestVisible = false };
     private readonly Halo _halo = new();
+    /// <summary>The queue, one beside the other, and how far it is moved along.</summary>
+    private StackPanel? _strip;
+    private double _along;
     private readonly StackPanel _lines;
     private readonly Grid _all;
     private readonly Border _view, _shut, _box;
@@ -64,7 +67,7 @@ public sealed class PartyPanel
         var light = new RadialGradientBrush(Color.FromRgb(0x3A, 0x33, 0x4E), Color.FromRgb(0x1B, 0x1E, 0x24)) { Center = new Point(0.5, 0.35), GradientOrigin = new Point(0.5, 0.35), RadiusX = 0.75, RadiusY = 0.9 };
         light.Freeze();
         _stage = new Border { Background = light, CornerRadius = new CornerRadius(24), Padding = new Thickness(8, 10, 8, 4), Child = _people };
-        _lines = Ui.Stack(_stage, _react.Margin(0, 10, 0, 0), _now.Margin(0, 10, 0, 0), _do.Margin(0, 10, 0, 0), _nextTitle, _next);
+        _lines = Ui.Stack(_stage, _react.Margin(0, 10, 0, 0), _now.Margin(0, 10, 0, 0), _big.Margin(0, 10, 0, 0), _nextTitle, _next, _do.Margin(0, 4, 0, 0));
         _all = new Grid { Width = Inner, RenderTransform = _slide, VerticalAlignment = VerticalAlignment.Top, Children = { _lines, _halo, _air } };
         var cross = MenuIcons.Draw("M6 6L18 18M18 6L6 18", 24, Ui.Dim);
         _shut = new Border { Child = cross, Background = Brushes.Transparent, Padding = new Thickness(10), CornerRadius = new CornerRadius(22), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
@@ -168,7 +171,7 @@ public sealed class PartyPanel
         var at = 0;
         if (_together.Unread > 0 && _rows.FindIndex(r => r.Any(s => s.Id == "do/Messages")) is >= 0 and var news && (row < 0 || _rows[row][0].Id == "now")) (row, at) = (news, _rows[news].FindIndex(s => s.Id == "do/Messages"));
         // Alone, somebody to invite. Never oneself, for one press too many would open one's profiles.
-        foreach (var other in new[] { "ask/", "do/Messages", "invite", "emoji/", "do/", "who/" })
+        foreach (var other in new[] { "ask/", "next/", "do/Messages", "invite", "emoji/", "do/", "who/" })
             if (row < 0 && (row = _rows.FindIndex(r => r.Any(s => s.Id.StartsWith(other)))) >= 0) at = _rows[row].FindIndex(s => s.Id.StartsWith(other));
         _at = (Math.Max(0, row), at);
         Paint();
@@ -220,17 +223,16 @@ public sealed class PartyPanel
         Part(_react, $"{_together.CanReact}", () => _together.CanReact ? Emojis() : []);
         Part(_now, $"{party?.Now?.Item.Id} {party?.Now?.Paused} {party is null} {_together.IsHost} {_together.MayPause && !_together.MayGo}", () => party is null ? [] : Now(party));
         var tiles = _together.Tiles(more && full).ToList();
-        Part(_do, string.Join('|', tiles.Select(t => $"{t.Label} {t.Detail} {t.Icon} {t.First} {t.Count}")), () =>
+        foreach (var (into, first) in new[] { (_big, true), (_do, false) })
         {
-            var rows = tiles.Where(t => t.First).Select(t => { var s = Big(t); _do.Children.Add(s.Ring); return new List<Spot> { s }; }).ToList();
-            rows.AddRange(Lines([.. tiles.Where(t => !t.First).Select(Tile)], (int)Tiles, _do));
-            return rows;
-        });
+            var some = tiles.Where(t => t.First == first).ToList();
+            Part(into, string.Join('|', some.Select(t => $"{t.Label} {t.Detail} {t.Icon} {t.Count}")), () => first ? [.. some.Select(t => { var s = Big(t); into.Children.Add(s.Ring); return new List<Spot> { s }; })] : Lines([.. some.Select(Tile)], (int)Tiles, into));
+        }
         _nextTitle.Visibility = party is null ? Visibility.Collapsed : Visibility.Visible;
         _nextTitle.Text = party is not { Queue.Count: > 0 } ? "Up next" : $"Up next: {party.Queue.Count}";
         Part(_next, party is null ? "" : "#" + string.Join('|', party.Queue.Select(i => $"{i.Id} {_together.Name(i.By)}")), () => party is null ? [] : Queue(party));
 
-        _rows = [.. new Panel[] { _people, _react, _now, _do, _next }.SelectMany(p => _built[p].Rows).Where(r => r.Count > 0)];
+        _rows = [.. new Panel[] { _people, _react, _now, _big, _next, _do }.SelectMany(p => _built[p].Rows).Where(r => r.Count > 0)];
         // What had the focus keeps it, wherever it is now. Whoever was invited is still the same person.
         static string Same(string? id) => id is null ? "" : id.StartsWith("ask/") ? "who/" + id[4..] : id;
         var row = _rows.FindIndex(r => r.Any(s => Same(s.Id) == Same(focused)));
@@ -491,23 +493,43 @@ public sealed class PartyPanel
     private List<List<Spot>> Queue(Party party)
     {
         if (party.Queue.Count == 0) { _next.Children.Add(Ui.Label("Choose something to play, then Add to queue. Anyone in the party can.", 19, Ui.Dim, maxWidth: Inner).Margin(2, 0, 0, 0)); return []; }
-        var rows = new List<List<Spot>>();
+        var strip = _strip = new StackPanel { Orientation = Orientation.Horizontal, RenderTransform = new TranslateTransform(-_along, 0) };
+        var row = new List<Spot>();
         foreach (var (n, item) in party.Queue.Take(MostQueued).Index())
         {
-            const double wide = 116, high = 65;
-            var number = Ui.Label($"{n + 1}", 20, Ui.Dim, true);
-            (number.Width, number.VerticalAlignment) = (32, VerticalAlignment.Center);
-            var title = Ui.Label(item.Title, 20, bold: true, maxWidth: Inner - wide - 80);
-            (title.TextWrapping, title.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
-            var words = Ui.Stack(title, Ui.Label(item.By == _window.Link.Me?.Id ? "Added by you" : $"Added by {_together.Name(item.By)}", 17, Ui.Dim));
-            (words.VerticalAlignment, words.Margin) = (VerticalAlignment.Center, new Thickness(16, 0, 0, 0));
-            var line = new DockPanel { Children = { number, new Grid { Children = { Thumb(item, wide, high) } }, words } };
-            var spot = Make($"next/{item.Id}", line, () => _together.Over(() => _together.QueueItem(item), item.Title), 16, 6);
-            _next.Children.Add(spot.Ring);
-            rows.Add([spot]);
+            const double high = CardWide * 9 / 16;
+            var number = Ui.Label($"{n + 1}", 16, bold: true);
+            (number.HorizontalAlignment, number.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+            var badge = new Border { Background = Ui.Background, CornerRadius = new CornerRadius(12), MinWidth = 24, Height = 24, Margin = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Child = number };
+            var title = Ui.Label(item.Title, 18, bold: true, maxWidth: CardWide);
+            (title.MaxHeight, title.TextTrimming) = (48, TextTrimming.CharacterEllipsis);
+            var by = Ui.Label(item.By == _window.Link.Me?.Id ? "Added by you" : $"Added by {_together.Name(item.By)}", 15, Ui.Dim, maxWidth: CardWide);
+            (by.TextWrapping, by.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+            var card = Ui.Stack(new Grid { Width = CardWide, Height = high, Children = { Thumb(item, CardWide, high), badge } }, title.Margin(2, 6, 0, 0), by.Margin(2, 1, 0, 0));
+            (card.Width, card.Height) = (CardWide, CardHigh - 18);
+            var spot = Make($"next/{item.Id}", card, () => _together.Over(() => _together.QueueItem(item), item.Title), 16, 6);
+            strip.Children.Add(spot.Ring);
+            row.Add(spot);
         }
-        if (party.Queue.Count > MostQueued) _next.Children.Add(Ui.Label($"And {party.Queue.Count - MostQueued} more", 18, Ui.Dim).Margin(8, 6, 0, 0));
-        return rows;
+        if (party.Queue.Count > MostQueued) strip.Children.Add(Ui.Label($"And {party.Queue.Count - MostQueued} more", 18, Ui.Dim).Margin(10, 40, 10, 0));
+        // A canvas, for anything else would cut off what doesn't fit before it is moved along.
+        var view = new Canvas { Width = Inner, Height = CardHigh, ClipToBounds = true, Background = Brushes.Transparent, Children = { strip } };
+        view.MouseWheel += (_, e) => e.Handled = Slide(_along - e.Delta); // At its end the wheel moves all of it.
+        strip.SizeChanged += (_, _) => { Slide(_along); Show(); };
+        _next.Children.Add(view);
+        return [row];
+    }
+
+    /// <summary>Moves the queue along. False when it is there already.</summary>
+    private bool Slide(double to)
+    {
+        if (_strip is not { } strip) return false;
+        to = Math.Clamp(to, 0, Math.Max(0, strip.ActualWidth - Inner));
+        if (to == _along) return false;
+        _along = to;
+        Ui.Animate((TranslateTransform)strip.RenderTransform, TranslateTransform.XProperty, -to, 200);
+        Show();
+        return true;
     }
 
     private void Tick()
@@ -550,7 +572,11 @@ public sealed class PartyPanel
     private Rect Place(FrameworkElement e)
     {
         var at = new Vector();
-        for (Visual? v = e; v is not null && v != _all; v = VisualTreeHelper.GetParent(v) as Visual) at += VisualTreeHelper.GetOffset(v);
+        for (Visual? v = e; v is not null && v != _all; v = VisualTreeHelper.GetParent(v) as Visual)
+        {
+            at += VisualTreeHelper.GetOffset(v);
+            if (v == _strip) at.X -= _along;
+        }
         return new(new Point(at.X, at.Y), e.RenderSize);
     }
 
@@ -566,14 +592,25 @@ public sealed class PartyPanel
     {
         if (Focused is not { } on || !on.Ring.IsDescendantOf(_all)) return;
         if (Later(on, Show) || on.Ring.ActualHeight <= 0) return;
-        _halo.To(Place(on.Ring), on.Ring.CornerRadius.TopLeft);
+        var at = Place(on.Ring);
+        if (InQueue(on)) at.Intersect(new Rect(0, at.Y, Inner, at.Height)); // The mouse may be on one that is only partly in sight.
+        if (at.IsEmpty || at.Width < 8) _halo.Hide(); // The wheel moved it out of sight.
+        else _halo.To(at, on.Ring.CornerRadius.TopLeft);
     }
+
+    private static bool InQueue(Spot s) => s.Id.StartsWith("next/");
 
     /// <summary>What has the focus is in sight, with a little of what comes after it.</summary>
     private void Follow()
     {
         if (!IsOpen) return;
         if (Focused is not { } on || !on.Ring.IsDescendantOf(_all) || Later(on, Follow) || _high <= 0) return;
+        if (InQueue(on))
+        {
+            // With a part of the one before and after it.
+            var (left, wide) = (Place(on.Ring).X + _along, on.Ring.ActualWidth);
+            Slide(left - 32 < _along ? left - 32 : left + wide + 32 > _along + Inner ? left + wide + 32 - Inner : _along);
+        }
         Show();
         var (top, bottom) = (Place(on.Ring).Top, Place(on.Ring).Bottom);
         var to = _moved;
@@ -603,7 +640,7 @@ public sealed class PartyPanel
                 if (to < 0 || to >= _rows.Count) { if (key == Nav.Down) Scroll(double.MaxValue); return; }
                 // To what lies straight under it, for the lines have different many.
                 var from = Middle(_rows[_at.Row][_at.At]);
-                _at = (to, _rows[to].Index().MinBy(s => Math.Abs(Middle(s.Item) - from)).Index);
+                _at = (to, InQueue(_rows[to][0]) ? 0 : _rows[to].Index().MinBy(s => Math.Abs(Middle(s.Item) - from)).Index); // In the queue to what is next.
                 break;
             case Nav.Left or Nav.Right:
                 var at = _at.At + (key == Nav.Left ? -1 : 1);
@@ -666,11 +703,12 @@ public sealed class PartyPanel
         _thumbs.Clear();
         _built.Clear();
         _rows = [];
-        foreach (var p in new[] { _people, _react, _now, _do, _next }) p.Children.Clear();
+        foreach (var p in new[] { _people, _react, _now, _big, _next, _do }) p.Children.Clear();
         _air.Children.Clear();
         _seats.Clear();
         _byes.Clear();
         _were.Clear();
+        (_strip, _along) = (null, 0);
         Ui.Animate(_come, TranslateTransform.XProperty, 60, 160);
         _overlay.Vanish(160);
         Closed?.Invoke();
@@ -690,7 +728,7 @@ internal sealed class Halo : FrameworkElement
     protected override void OnRender(DrawingContext dc) => dc.DrawGeometry(null, _pen, _shape);
 
     internal Rect On => _at;
-    public void Hide() { _at = Rect.Empty; Opacity = 0; }
+    public void Hide() { _at = Rect.Empty; BeginAnimation(OpacityProperty, null); Opacity = 0; }
 
     public void To(Rect to, double round)
     {

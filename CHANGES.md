@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: the queue is one press away, right under what is playing in the party panel
+- Parties: Queue in the menu of films, apps and the home page leads straight to it, and so does the notification when something is added
 - Crunchyroll: when it refuses to play, VibeCast says why, such as too many streams on one account, and Try again works from the remote
 - Parties: the others see when Crunchyroll refuses to play for someone, instead of Loading
 
