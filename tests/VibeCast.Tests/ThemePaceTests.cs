@@ -114,6 +114,43 @@ public class ThemePaceTests
     }
 
     [Fact]
+    public void WhatMovesWaitsAfterALatePictureAndDoesNotLeap()
+    {
+        var pace = new ThemePace();
+        double now = 0, shown = 0;
+        for (var i = 1; i < 120 * 20; i++)
+        {
+            now += 1 / 120.0; pace.Beat(1 / 120.0);
+            if (i % 120 == 0 || !pace.Due(now - shown, true)) continue; // One a second is lost.
+            pace.Shown(now - shown, 1); pace.High(1440, true); shown = now;
+            if (i > 60) Assert.InRange(pace.Step, 0.0082, 0.0085); // It learns first how fast the screen is.
+        }
+    }
+
+    [Fact]
+    public void PicturesThatAlwaysComeSlowerAreNoSlowMotion()
+    {
+        var pace = new ThemePace();
+        for (var i = 1; i < 60 * 20; i++) { pace.Beat(1 / 60.0); if (i % 2 == 0) pace.Shown(1 / 30.0, 1); }
+        Assert.InRange(pace.Step, 0.029, 0.034);
+    }
+
+    [Theory, InlineData(60, 1), InlineData(100, 2), InlineData(120, 2), InlineData(144, 2), InlineData(240, 4)]
+    public void CalmThemesStayForAsManyPicturesOfTheScreenEachTime(int hertz, int each)
+    {
+        var pace = new ThemePace();
+        double now = 0, shown = 0; var pauses = new HashSet<int>();
+        for (var i = 1; i < hertz * 10; i++)
+        {
+            now += 1.0 / hertz; pace.Beat(1.0 / hertz);
+            if (!pace.Due(now - shown, false)) continue;
+            if (i > hertz) pauses.Add((int)Math.Round((now - shown) * hertz)); // It learns first how fast the screen is.
+            pace.Shown(now - shown, 1); shown = now;
+        }
+        Assert.Equal([each], pauses);
+    }
+
+    [Fact]
     public void TheLogSaysWhatTheCardItselfNeeds()
     {
         var pace = new ThemePace();

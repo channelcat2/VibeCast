@@ -254,6 +254,8 @@ internal sealed class ThemeView : FrameworkElement
         }
         var pause = _shown == TimeSpan.Zero ? 1 : (now - _shown).TotalSeconds;
         if (!_fresh && !_pace.Due(pause, Fluent)) return;
+        // One that is finished and only has to be handed over is worth a moment. Otherwise the last one would stay for twice as long.
+        if (!worker.Ready && worker.Has && Lock(2)) worker.Await(3);
         if (worker.Ready)
         {
             if (!Lock()) return;
@@ -265,7 +267,11 @@ internal sealed class ThemeView : FrameworkElement
             }
             catch (COMException x) { Unlock(); Trouble(worker, x.Message); return; }
             Unlock();
+#if DEBUG
+            Traced?.Invoke(now, worker.Stamp);
+#endif
             worker.LetGo();
+            _ahead = 0;
             _ = Dispatcher.BeginInvoke(LockAhead, System.Windows.Threading.DispatcherPriority.Background);
             if (_shown != TimeSpan.Zero) _pace.Shown(pause, worker.Took);
             if (worker.Card is { } card) { _pace.Card(card.Ms, card.Clock); worker.Card = null; }
@@ -287,7 +293,7 @@ internal sealed class ThemeView : FrameworkElement
             return;
         }
         if (!worker.Room) return;
-        var gone = _before == TimeSpan.Zero ? 1 / 60.0 : Math.Min(0.1, (now - _before).TotalSeconds);
+        var gone = _before == TimeSpan.Zero ? 1 / 60.0 : _pace.Step;
         _before = now;
         if (_fresh) _free = Free;
         _speed = Math.Clamp(_speed + (_moves ? gone / 0.8 : -gone / 2.5), 0, 1);
@@ -330,7 +336,12 @@ internal sealed class ThemeView : FrameworkElement
         _image.Unlock();
     }
     /// <summary>Right after the page was drawn, so that the next picture is there in time. Otherwise the next beat does it.</summary>
-    private void LockAhead() { if (_worker is not null && _listens) Lock(1); }
+    private void LockAhead()
+    {
+        // WPF may still wait for the screen before it reads the last one. Presses get their turn in between.
+        if (_worker is not null && _listens && !Lock(1) && ++_ahead < 5) _ = Dispatcher.BeginInvoke(LockAhead, System.Windows.Threading.DispatcherPriority.Background);
+    }
+    private int _ahead;
 
     private ThemeMoment Moment(double gone)
     {
@@ -356,6 +367,9 @@ internal sealed class ThemeView : FrameworkElement
         }
     }
 #if DEBUG
+    /// <summary>For tools/Smooth: when a picture of the theme goes to the screen, and the moment it shows, in seconds.</summary>
+    internal Action<TimeSpan, double>? Traced;
+    internal string Says => _pace.Said() ?? "nothing said";
     /// <summary>What the graphics card drew last. A shot of the page may show an older picture of the theme, as WPF keeps a copy for that.</summary>
     internal BitmapSource Drawn() => _image.Copy();
     internal static DateTimeOffset? Pretended = DateTimeOffset.TryParse(Environment.GetEnvironmentVariable("VIBECAST_NOW"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var then) ? then : null;
@@ -417,11 +431,19 @@ internal sealed class ThemeView : FrameworkElement
         public bool Idle => _out == 0;
         /// <summary>A picture is where WPF can read it. Until <see cref="LetGo"/> no other goes there.</summary>
         public bool Ready => _ready;
+        /// <summary>One is finished, but not there yet.</summary>
+        public bool Has => _has;
+        private volatile bool _has;
+        private readonly ManualResetEventSlim _given = new();
+        /// <summary>Waits until it is there, for so many milliseconds at most.</summary>
+        public void Await(int ms) => _given.Wait(ms);
         /// <summary>What the last one took, in milliseconds.</summary>
         public double Took { get; private set; }
         /// <summary>What the graphics card itself needed, now and then, and how fast it ran.</summary>
         public (double Ms, int Clock)? Card;
         private int _drawn;
+        /// <summary>The moment that the one that is ready shows, in seconds.</summary>
+        public double Stamp { get; private set; }
         /// <summary>Which change of themes the one that is ready belongs to.</summary>
         public int Turn { get; private set; }
 
@@ -461,6 +483,7 @@ internal sealed class ThemeView : FrameworkElement
             if (_old != 0) Marshal.Release(_old);
             (_old, _new) = (0, 0);
             Interlocked.Decrement(ref _out);
+            _given.Reset();
             _ready = false;
             _wanted.Set();
         }
@@ -473,7 +496,7 @@ internal sealed class ThemeView : FrameworkElement
             {
                 var things = new Vector4[_things.Length];
                 var finished = 0; // Drawn, and not yet where WPF reads them. The painter has room for two.
-                var (turn, before) = (0, 0); // What the last one of them belongs to, and the one before it.
+                var (turn, before, stamp, stamped) = (0, 0, 0.0, 0.0); // What the last one of them belongs to, and the one before it.
                 while (true)
                 {
                     if (!Next()) _wanted.WaitOne();
@@ -489,6 +512,7 @@ internal sealed class ThemeView : FrameworkElement
                         _slim = false;
                         Interlocked.Add(ref _out, -finished);
                         finished = 0;
+                        _has = false;
                         // What it lent to the page lives on there.
                         if (_none) { painter?.Dispose(); (painter, shown) = (null, null); } else painter?.Slim();
                     }
@@ -499,9 +523,11 @@ internal sealed class ThemeView : FrameworkElement
                         if (_new != 0 || _open.IsSet) // Nobody reads a new surface yet.
                         {
                             painter!.Give(finished > 1);
-                            Turn = finished > 1 ? before : turn;
+                            (Turn, Stamp) = finished > 1 ? (before, stamped) : (turn, stamp);
                             finished--;
+                            _has = finished > 0;
                             _ready = true;
+                            _given.Set();
                             return true;
                         }
                     }
@@ -530,8 +556,9 @@ internal sealed class ThemeView : FrameworkElement
                     painter.Draw(ask.Moment, things.AsSpan(0, ask.Things * ThemePainter.Each), ask.Things);
                     Took = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
                     if (painter.Card is { } ms) Card = (ms, ask1 == 20 ? CardClock.Now : 0);
-                    (before, turn) = (turn, ask.Turn);
+                    (before, turn, stamped, stamp) = (turn, ask.Turn, stamp, ask.Moment.Time.X);
                     finished++;
+                    _has = true;
                     return true;
                 }
             }

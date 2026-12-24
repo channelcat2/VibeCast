@@ -23,6 +23,7 @@ internal sealed class ThemePace
     private readonly int[] _failed = new int[9]; // How often it was too much, for each level.
     private int _from = -1; // Where it was before pictures came too unevenly there.
     private bool _pageLate; // The page itself came late since the last picture.
+    private double _real; // What there really was between two pictures lately, in seconds.
 
     // For the log.
     private int _shown, _slow, _changes, _byPage, _byDrawing;
@@ -48,7 +49,7 @@ internal sealed class ThemePace
     /// <summary>Somebody looks again.</summary>
     public void Begin()
     {
-        (_late, _good, _since, _took, _uneven) = (0, 0, 0, 0, 0);
+        (_late, _good, _since, _took, _uneven, _real) = (0, 0, 0, 0, 0, 0);
         (_moved, _stuck, Strained) = (0, 0, false); // The page may move better by now.
         _pausesBefore = GC.GetTotalPauseDuration(); // What was before that is not its own.
     }
@@ -80,8 +81,18 @@ internal sealed class ThemePace
     {
         var levels = fluent && _beat < 0.0125 ? Quick : Calm;
         if (levels != _levels) (_levels, _at, _from) = (levels, Math.Min(_at, Start), -1);
-        return Now.All || pause > 0.0145;
+        return pause > (Every - 0.5) * _beat;
     }
+
+    /// <summary>Each picture stays for so many of the screen's, and always for as many: 60 of 120, 72 of 144 and 50 of 100, but never some for one and some for two.</summary>
+    private int Every => Now.All ? 1 : Math.Max(1, (int)Math.Round(1 / 60.0 / _beat));
+
+    /// <summary>
+    /// How much later the next picture shows everything, in seconds: as long as this one is meant to stay. What there was between two of them until now is
+    /// no measure: after one that came late, what moves would leap ahead once and hang back once more. That way it only waits for a moment. When they
+    /// keep coming slower than they are meant to, it follows that, or everything would be in slow motion.
+    /// </summary>
+    public double Step => Math.Max(Every * _beat, _real / 1.08);
 
     /// <summary>How many lines it draws on a page that has so many.</summary>
     /// <param name="fine">Whether more than 1440 are worth it.</param>
@@ -104,23 +115,30 @@ internal sealed class ThemePace
         if (Now.All) _whole += pause;
         if (late) { _slow++; if (page) _byPage++; else if (took / 1000 > room * 0.8) _byDrawing++; }
         _since += pause;
+        _real = _since < Settles ? Every * _beat : _real + (Math.Min(pause, Every * _beat * 3) - _real) * Math.Min(1, Every * _beat / 1.5); // One long pause is no slower pace.
+        if (_since < Settles) return; // The first ones after a change say nothing.
         // It is the card only when drawing takes that long, and not when the page itself was busy.
         _late = late && took / 1000 > room * 0.8 ? _late + pause : Math.Max(0, _late - pause * 0.25);
-        if (_late > 1.2 && _since > 2 && _at < _levels.Length - 1) { _failed[_at]++; Go(_at + 1); return; }
+        if (_late > 1.2 && _at < _levels.Length - 1) { _failed[_at]++; Go(_at + 1); return; }
         // Whatever holds them up: when not every picture of a fast screen gets a new one, every second one looks smoother, as that comes evenly.
         // When the page itself came late, fewer pictures would not help.
         _uneven += ((late && !page ? 1 : 0) - _uneven) * Math.Min(1, pause / 3);
-        if (Now.All && _since > 6 && _uneven > 0.1) { var from = _at; while (Now.All) _failed[_at++]++; Go(_at); _from = from; return; }
+        if (Now.All && _since > 4 && _uneven > 0.05) { var from = _at; while (Now.All) _failed[_at++]++; Go(_at); _from = from; return; }
         if (_at <= _top) return;
         // Up again when that would leave a good deal of time: to where it was, as another size is a moment of standing still.
+        // One step at once to the best one, for each is seen.
         var up = _from >= 0 ? _from : _at - 1;
+        while (_from < 0 && up > _top && _levels[up - 1].All == Now.All && _failed[up - 1] == 0 && Needs(up - 1) < 0.6) up--;
         var next = _levels[up];
-        var needs = _took * Math.Pow(next.Size / Now.Size, 2) / (next.All ? _beat : Math.Max(_beat, 1 / 60.0));
-        _good = needs < 0.6 && !late ? _good + pause : Math.Max(0, _good - pause * 3);
-        if (_good > 5 * (1 + 4 * _failed[up]) && _failed[up] < 3) Go(up);
+        _good = Needs(up) < 0.6 && !late ? _good + pause : Math.Max(0, _good - pause * 3);
+        // The first time it is quick about it. Going from sixty to all of them is seen most, so that is tried only once more.
+        if (_good > (_failed[up] > 0 ? 25 * _failed[up] : _changes == 0 ? 1 : 5) && _failed[up] < (next.All && !Now.All ? 2 : 3)) Go(up);
     }
+    private const double Settles = 1.2;
+    /// <summary>How much of its time a picture would take there, going by what one takes now.</summary>
+    private double Needs(int level) => _took * Math.Pow(_levels[level].Size / Now.Size, 2) / (_levels[level].All ? _beat : Math.Max(_beat, 1 / 60.0));
 
-    private void Go(int to) { _from = -1; (_at, _late, _good, _since, _took, _uneven) = (to, 0, 0, 0, 0, 0); _changes++; }
+    private void Go(int to) { _from = -1; (_at, _late, _good, _since, _took, _uneven, _real) = (to, 0, 0, 0, 0, 0, 0); _changes++; }
 
     /// <summary>There is enough for a line in the log: once a minute.</summary>
     public bool Full => _all > 60;
