@@ -132,6 +132,8 @@ public sealed class PlexItem
     [JsonPropertyName("Guid")] public List<PlexGuid>? Guids { get; set; }
     /// <summary>Plex's own name for the title, such as "plex://movie/5d77…", which is the same on every server and on plex.tv.</summary>
     [JsonPropertyName("guid")] public string? GuidUri { get; set; }
+    /// <summary>The same of the series that an episode belongs to.</summary>
+    public string? GrandparentGuid { get; set; }
     /// <summary>Such as "2026-12-23".</summary>
     public string? OriginallyAvailableAt { get; set; }
     [JsonIgnore] public int? TmdbId => Guids?.Select(g => g.Id).FirstOrDefault(g => g.StartsWith("tmdb://")) is { } t && int.TryParse(t[7..], out var n) ? n : null;

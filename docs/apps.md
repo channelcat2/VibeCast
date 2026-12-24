@@ -1,6 +1,6 @@
 ---
 title: YouTube, Netflix and more
-description: Nine streaming services as rows of large pictures, all worked with the same few buttons.
+description: Nine streaming services as rows of large pictures, and Instagram's reels, all worked with the same few buttons.
 ---
 
 Open a service from the home page, from the line of apps in the menu (F10, not during a party), or with Ctrl+2 to Ctrl+9.
@@ -64,7 +64,7 @@ Each [profile](profiles.md) has its own choice. The effects stop while a video p
 
 Netflix asks who is watching, then shows that profile's rows, My List, series, films and search. A title says whether it has Dolby Vision or Atmos. While it plays, **Details** shows the resolution and format Netflix really uses.
 
-Films and series show their ratings with an icon for each source. A star is IMDb, a tomato the critics of Rotten Tomatoes, a popcorn tub its audience and a clapperboard TMDB. When fewer than 60% liked a title, the tomato is a green splat and the tub has tipped over. They come from Plex, so you need to be signed in to Plex. A title without a rating has none there, or VibeCast can't be sure which title it is. In **Settings > Apps**, **Ratings** turns them off and **Rating source** chooses where they come from. Both apply to all of VibeCast.
+Films and series show one rating on the line of their title, and all of them on their own page, with an icon for each source. A star is IMDb, a tomato the critics of Rotten Tomatoes, a popcorn tub its audience and a clapperboard TMDB. When fewer than 60% liked a title, the tomato is a green splat and the tub has tipped over. They come from Plex, so you need to be signed in to Plex. A title without a rating has none there, or VibeCast can't be sure which title it is. In **Settings > Apps**, **Ratings** turns them off and **Rating source** chooses which one stands beside the title: IMDb, Rotten Tomatoes critics or audience, or TMDB. Both apply to all of VibeCast.
 
 Up or Down while it plays opens the timeline or the buttons. A mouse opens the same bar. **Go to series**, or **Go to film**, leaves the video for its page. A series opens at the episode you were watching, with the other episodes and seasons around it. Back goes to where you started it.
 
@@ -101,6 +101,22 @@ They show the rows of their own home page for your profile. OK on a title opens 
 ## Apple TV
 
 It shows the rows of Apple's own originals, also without an account. **Sign in** opens Apple's own window.
+
+## Instagram
+
+It opens with reels, as high as your screen, one after another.
+
+| Button | What it does |
+| --- | --- |
+| Up, Down | The previous or next reel. A mouse wheel and Channel up/down do the same |
+| OK | Pause |
+| Left, Right | The buttons: like, browse, volume, start over, about and details |
+
+**Browse** leads to the rest of Instagram: search and explore, accounts you follow, your profile and what you saved. These are Instagram's own pages. A reel you choose there fills the screen too.
+
+Without an account, Instagram shows only a few reels before it asks you to sign in. A reel opened by its link or from a party's queue plays without an account, unless it is private or for adults. If Instagram doesn't show a reel, VibeCast says so. Photos and stories are only on Instagram's own pages.
+
+In a party, OK on a reel asks whether to play it for everyone or add it to the queue. Until then, only you see the reels you look through. Reels in the queue play one after another, and the last one repeats, as on Instagram. When the host goes to the next reel, everyone does.
 
 ## Subtitles
 

@@ -22,6 +22,7 @@ public static partial class PartyPlaces
         ["max"] = ("play.hbomax.com", Max(), "https://play.hbomax.com/video/watch/"),
         ["prime"] = ("www.primevideo.com", Prime(), "https://www.primevideo.com/detail/"),
         ["appletv"] = ("tv.apple.com", Apple(), "https://tv.apple.com/"),
+        ["instagram"] = ("www.instagram.com", Instagram(), "https://www.instagram.com/reels/"),
     };
 
     /// <summary>What a party calls the film at this address of a service, or null when that is no film.</summary>
@@ -53,4 +54,6 @@ public static partial class PartyPlaces
     [GeneratedRegex(@"^/video/watch/(?<id>[\w-]{8,60}(?:/[\w-]{8,60})?)/?(?:\?|$)")] private static partial Regex Max();
     [GeneratedRegex(@"^/(?:[\w-]+/)*detail/(?:[^/?]+/)?(?<id>[A-Z0-9]{8,40})(?:/|\?|$)")] private static partial Regex Prime();
     [GeneratedRegex(@"^/(?<id>[a-z]{2}/(?:movie|episode)/[\w%-]{1,120}/umc\.[\w.]{5,60})(?:\?|$)")] private static partial Regex Apple();
+    // Only reels: what is under /p/ can also be a photo, which has no length and no end.
+    [GeneratedRegex(@"^/(?:[\w.]{1,30}/)?reels?/(?<id>[\w-]{8,60})/?(?:\?|$)")] private static partial Regex Instagram();
 }

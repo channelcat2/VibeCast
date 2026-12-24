@@ -29,17 +29,14 @@ public class TitleRatingsTests
         Assert.Null(Pick(new("!!!", false, 2020, 0, 0), Film("z", "???", 2020)));
     }
 
-    [Fact]
-    public void OnlyTheChosenSourceIsShown()
+    [Theory]
+    [InlineData("imdb", "8.4"), InlineData("critics", "93%"), InlineData("audience", "88%"), InlineData("tmdb", "8.1")]
+    [InlineData("all", "8.4"), InlineData("somebody new", "8.4"), InlineData(null, "8.4")] // Settings of other versions.
+    public void OnlyTheChosenSourceIsShown(string? id, string value)
     {
-        Score[] all = [new("IMDb", "8.4"), new("Rotten Tomatoes", "93%"), new("Audience", "88%"), new("TMDB", "8.1")];
-        Assert.Equal(all, RatingSource.Shown(all, "all"));
-        Assert.Equal(all, RatingSource.Shown(all, "somebody new"));
-        Assert.Equal(["8.4"], RatingSource.Shown(all, "imdb").Select(s => s.Value));
-        Assert.Equal(["93%"], RatingSource.Shown(all, "critics").Select(s => s.Value));
-        Assert.Equal(["88%"], RatingSource.Shown(all, "audience").Select(s => s.Value));
-        Assert.Equal(["8.1"], RatingSource.Shown(all, "tmdb").Select(s => s.Value));
-        Assert.Empty(RatingSource.Shown(all[..1], "tmdb"));
+        Score[] all = [new("TVDB", "7.0"), new("TMDB", "8.1"), new("Audience", "88%"), new("Rotten Tomatoes", "93%"), new("IMDb", "8.4")];
+        Assert.Equal(value, RatingSource.One(all, id)?.Value);
+        Assert.Null(RatingSource.One(all.Where(s => s.Value != value), id)); // And never another number in its place.
     }
 
     [Fact]
@@ -159,30 +156,37 @@ public class NetflixRatingsTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
     public async Task RatingsAreShownWhenTheyAreWanted()
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var page = await OpenNetflixFilm("/browse", end.Token, "window.__vibecastRatings = true;" + Facts);
+        await using var page = await OpenNetflixFilm("/browse", end.Token, "window.__vibecastRatings = 'imdb';" + Facts);
         await page.Until(d => IsOpen(d, "home") && Filled(d) >= 2, "the screen with its rows");
         await page.Wait("""localStorage.told?.includes('"rate"') && localStorage.told.includes('Sample Series')""");
         var told = await page.Evaluate("localStorage.told");
         Assert.Contains("""{\"id\":\"1\",\"title\":\"Sample One\",\"series\":false,\"year\":2021,\"minutes\":100,\"seasons\":0}""", told);
         Assert.Contains("""{\"id\":\"50\",\"title\":\"Sample Series\",\"series\":true,\"year\":2020,\"minutes\":0,\"seasons\":2}""", told);
 
-        await page.Evaluate("__vibecastTv.rated('1', [['IMDb', '8.4', 'star'], ['Critics', '93%', 'fresh'], ['Audience', '58%', 'spilled'], ['TMDB', '8.1', 'clapper']]); __vibecastTv.rated('2', []); __vibecastTv.rated('50', [['TMDB', '7.5', 'clapper']])");
-        await page.Wait("inside('.card.on .rated')?.textContent === '8.493%58%'");
-        Assert.Equal("\"IMDb 8.4,Critics 93%,Audience 58%\"", await page.Evaluate("[...inside('.card.on .rated').children].map(e => e.getAttribute('aria-label')).join()"));
+        // The place for it is there before it is known, so nothing moves when it comes.
+        const string Places = "['.title', '.about'].map(s => inside('.card.on ' + s)).map(e => [e.offsetLeft, e.offsetTop, e.clientWidth, e.offsetHeight]).join()"; // Where they lie, however far the page has glided in.
+        var before = await page.Evaluate(Places);
+        await page.Evaluate("__vibecastTv.rated('1', [['IMDb', '8.4', 'star', 'imdb'], ['Critics', '93%', 'fresh', 'critics'], ['Audience', '58%', 'spilled', 'audience'], ['TMDB', '8.1', 'clapper', 'tmdb']]); __vibecastTv.rated('2', []); __vibecastTv.rated('50', [['TMDB', '7.5', 'clapper', 'tmdb']])");
+        await page.Wait("inside('.card.on .rated')?.textContent === '8.4'");
+        Assert.Equal(before, await page.Evaluate(Places));
+        Assert.Equal("\"IMDb 8.4\"", await page.Evaluate("[...inside('.card.on .rated').children].map(e => e.getAttribute('aria-label')).join()"));
         Assert.Equal("true", await page.Evaluate("[...inside('.card.on .rated').querySelectorAll('svg')].every(s => s.getBBox().width > 15 && s.children.length)"));
-        Assert.Equal("2", await page.Evaluate("inside('.rows').querySelectorAll('.rated').length"));
+        // Beside the name and not over the picture. Whoever has none from IMDb shows nothing, and not the number of somebody else.
+        Assert.Equal("true", await page.Evaluate("(() => { const c = inside('.card.on'), [t, r] = ['.title', '.rated'].map(s => c.querySelector(s).getBoundingClientRect()); return Math.abs(t.top + t.height / 2 - r.top - r.height / 2) < 5 && r.right <= t.right + 1; })()"));
+        Assert.Equal("true", await page.Evaluate("!inside('.pic .rates') && !inside('.marks .rates')"));
+        Assert.Equal("1", await page.Evaluate("inside('.rows').querySelectorAll('.rated').length"));
 
         // Turned off and on again in the settings, while the page is open.
-        await page.Evaluate("window.__vibecastRatings = false; __vibecastTv.ratings()");
+        await page.Evaluate("window.__vibecastRatings = null; __vibecastTv.ratings()");
         await page.Wait("getComputedStyle(inside('.card.on .rated')).display === 'none'");
-        await page.Evaluate("window.__vibecastRatings = true; __vibecastTv.ratings()");
+        await page.Evaluate("window.__vibecastRatings = 'imdb'; __vibecastTv.ratings()");
         await page.Wait("getComputedStyle(inside('.card.on .rated')).display !== 'none'");
 
-        // From another source everything is asked for again.
-        await page.Evaluate("localStorage.told = ''; window.__vibecastRatings = 'audience'; __vibecastTv.ratings()");
-        await page.Wait("""!inside('.rows').querySelector('.rated') && localStorage.told.includes('"rate"')""");
-        await page.Evaluate("__vibecastTv.rated('1', [['Audience', '88%', 'popcorn']])");
-        await page.Wait("inside('.card.on .rated')?.textContent === '88%'");
+        // Another source is there at once.
+        await page.Evaluate("window.__vibecastRatings = 'audience'; __vibecastTv.ratings()");
+        await page.Wait("inside('.card.on .rated')?.textContent === '58%'");
+        await page.Evaluate("window.__vibecastRatings = 'tmdb'; __vibecastTv.ratings()");
+        await page.Wait("inside('.rows').querySelectorAll('.rated').length === 2");
         Assert.Empty(page.Errors);
     }
 
@@ -190,12 +194,12 @@ public class NetflixRatingsTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
     public async Task ThePageOfATitleSaysMore()
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var page = await OpenNetflixFilm("/browse", end.Token, "window.__vibecastRatings = true;" + Facts
+        await using var page = await OpenNetflixFilm("/browse", end.Token, "window.__vibecastRatings = 'imdb';" + Facts
             + "sessionStorage.setItem('vibecast-tv', JSON.stringify({ trail: [], now: { screen: 'series', arg: { id: '50', title: 'Sample Series' } } }));");
         await page.Until(d => IsOpen(d, "series"), "the series");
         await page.Wait("localStorage.told?.includes('\"rate\"')");
-        await page.Evaluate("__vibecastTv.rated('50', [['IMDb', '8.4', 'star'], ['Critics', '93%', 'fresh'], ['Audience', '88%', 'popcorn'], ['TMDB', '8.1', 'clapper']])");
-        await page.Wait("inside('.plate .facts .rates')?.textContent === '8.493%88%'");
+        await page.Evaluate("__vibecastTv.rated('50', [['IMDb', '8.4', 'star', 'imdb'], ['Critics', '93%', 'fresh', 'critics'], ['Audience', '58%', 'spilled', 'audience'], ['TMDB', '8.1', 'clapper', 'tmdb']])");
+        await page.Wait("inside('.plate .facts .rates')?.textContent === '8.493%58%8.1'");
         Assert.Empty(page.Errors);
     }
 

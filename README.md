@@ -13,7 +13,7 @@
 </div>
 
 - **Plex at its best**: plays the original files, with HDR and Dolby Atmos.
-- **Everything in one place**: YouTube, Netflix, Crunchyroll, Twitch, Disney+, Hulu, HBO Max, Prime Video and Apple TV.
+- **Everything in one place**: YouTube, Netflix, Crunchyroll, Twitch, Disney+, Hulu, HBO Max, Prime Video, Apple TV and Instagram's reels.
 - **Any remote**: a Chromecast remote, a media remote, the TV's own, a game controller or a keyboard.
 - **Plugins**: play your old console games, or watch a film as on a picture tube.
 - **Together**: watch parties and shared games over [a server of your own](#the-vibecast-server).

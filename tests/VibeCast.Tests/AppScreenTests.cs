@@ -19,13 +19,13 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
     internal static string Source([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", "..", "src", "VibeCast"));
     internal static string Read(string name) => File.ReadAllText(Path.Combine(Source(), name));
 
-    /// <summary>Every app in the list of the app itself, so that a new one without a sample page fails here.</summary>
+    /// <summary>Every app in the list of the app itself, so that a new one without a sample page fails here. Instagram has reels instead of rows, see InstagramTests.</summary>
     public static TheoryData<string, string> Apps
     {
         get
         {
             var all = new TheoryData<string, string>();
-            foreach (Match m in Regex.Matches(Read("WebApps.cs"), """^\s+new\("(\w+)", "[^"]+", "(https://[^"]+)",""", RegexOptions.Multiline)) all.Add(m.Groups[1].Value, m.Groups[2].Value);
+            foreach (Match m in Regex.Matches(Read("WebApps.cs"), """^\s+new\("(\w+)", "[^"]+", "(https://[^"]+)",""", RegexOptions.Multiline)) if (m.Groups[1].Value != "instagram") all.Add(m.Groups[1].Value, m.Groups[2].Value);
             return all;
         }
     }

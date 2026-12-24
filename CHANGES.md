@@ -9,6 +9,14 @@ The app shows this list when a new version is ready, after an update, and under 
 - Discover: in Mood, choose titles that are new to you, that you saw recently, or that it's been a while since you saw
 - Discover: titles you have watched say how long ago that was
 
+## 0.1.217
+- Ratings no longer cover thumbnails. One rating stands on the line of the title instead
+- Choose which rating that is under Settings > Apps > Rating source: IMDb, Rotten Tomatoes critics or audience, or TMDB
+
+## 0.1.216
+- Instagram is a new app: reels fill the height of the screen, and Up and Down go to the previous and next one
+- Parties: add reels to the queue, or play one for everyone. They follow each other by themselves
+
 ## 0.1.215
 - Airplanes: flights and the camera move evenly at 120 Hz, without the small stops and jumps from before
 - Moving home themes glide more evenly too

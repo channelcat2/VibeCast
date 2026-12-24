@@ -27,7 +27,10 @@ public sealed record Option(string Group, string Icon, string Name, Func<string>
 /// <summary>What a menu is about, at its top: a film with its picture and how far it is, or the page that is open.</summary>
 public sealed record MenuCard(string Title, string Detail, Task<BitmapSource?>? Picture = null, double Progress = 0, Brush? Fill = null, Func<double, FrameworkElement>? Mark = null)
 {
-    /// <summary>Writes the line with the details itself, when there is more in it than words. It is told how wide the line may be.</summary>
+    /// <summary>Makes what stands behind the title on its line, such as a rating. It is told how large the letters of the title are.</summary>
+    public Func<double, FrameworkElement>? Beside { get; init; }
+    /// <summary>Writes the line with the details itself, and is told how wide that may be. Still here for plugins that were built with it.</summary>
+    [Obsolete("Use Beside for what stands behind the title.")]
     public Action<TextBlock, double>? Write { get; init; }
 }
 

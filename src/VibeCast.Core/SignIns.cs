@@ -25,6 +25,7 @@ public sealed record SignInSites(string App, string[] Domains, string[] Markers,
         new("prime", ["primevideo.com", "amazon.com"], ["at-main", "sess-at-main", "x-main", "at-main-av", "sess-at-main-av"]),
         // The Apple Account's cookies are on apple.com itself, which nothing else in this browser uses.
         new("appletv", ["apple.com"], []),
+        new("instagram", ["instagram.com"], ["sessionid"]),
     ];
 
     public static SignInSites? Of(string app) => All.FirstOrDefault(s => s.App == app);

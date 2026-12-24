@@ -44,7 +44,7 @@ Go up to **Search for a title** and press OK. Type with the arrows, a keyboard o
 
 ## Ratings
 
-The title in focus shows its ratings from IMDb, Rotten Tomatoes and TMDB. A star is IMDb, a tomato the critics of Rotten Tomatoes, a popcorn tub its audience and a clapperboard TMDB. When fewer than 60% liked a title, the tomato is a green splat and the tub has tipped over. They come from Plex, so you need to be signed in to Plex. In **Settings > Apps**, **Ratings** turns them off and **Rating source** shows only one of them. Both settings apply to all of VibeCast.
+The title in focus shows one rating beside its name, and its page shows those of IMDb, Rotten Tomatoes and TMDB. A star is IMDb, a tomato the critics of Rotten Tomatoes, a popcorn tub its audience and a clapperboard TMDB. When fewer than 60% liked a title, the tomato is a green splat and the tub has tipped over. They come from Plex, so you need to be signed in to Plex. In **Settings > Apps**, **Ratings** turns them off and **Rating source** chooses which one stands beside names. A title without a rating from there shows none. Both settings apply to all of VibeCast.
 
 ## What it knows about you
 
