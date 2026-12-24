@@ -75,7 +75,6 @@ public sealed partial class Together
         Panel.Fly(who, "\U0001F4A5");
         var side = Head(who) is { } from ? Side(from) : 0.5;
         Toys.Shot(side, who == Me);
-        Toys.Scream(who, side, who == Me);
         if (PageShown) { Page!.Fly(who, "\U0001F4A5"); return; }
         ShowFaces(who);
         Faces.Fly(who, Reaction.Gun);
@@ -130,7 +129,6 @@ public sealed partial class Together
         Show(Shots, colour, Aim.IsOn || Quick.IsOpen);
         Shots.Hit(head is { } m ? Muzzle(shot.From, m) : () => null, at, colour);
         Toys.Hit(Side(at), shot.From == Me);
-        Toys.Scream(shot.From, head is { } mouth ? Side(mouth) : 0.5, shot.From == Me);
         if (Aim.IsOn) Aim.Place(); // The mouse is for the crosshair, whatever has come up.
     }
 }

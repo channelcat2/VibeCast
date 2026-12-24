@@ -11,6 +11,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: click somebody at the right edge to open the party panel at that person
 - Airplanes: up to 120 pictures a second, evenly, and as sharp as 4K when the graphics card has time for it
 - Fixed: Airplanes and the moving themes could become blurry and jerky while the graphics card was hardly busy
+- Parties: characters no longer yell while they fire the toy gun
 
 ## 0.1.171
 - Dress up your character with 27 hats, 23 outfits and 10 things for the face, from a tuxedo to a hot dog. Open Edit profile
