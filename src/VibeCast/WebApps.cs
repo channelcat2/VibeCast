@@ -72,6 +72,11 @@ public sealed class WebHost : Grid
     internal event Action<string, string, string>? Refused;
     /// <summary>Somebody tried to pause or move the film while <see cref="Fixed"/>.</summary>
     internal event Action? Barred;
+    /// <summary>The buttons over a film came, went or moved.</summary>
+    internal event Action? Fronts;
+    private (string App, bool On, bool All, double[] Shapes)? _front;
+    /// <summary>Whether the buttons over the film are there, whether those are all of them, and where they are as parts of the window. Null for an app that said nothing yet.</summary>
+    internal (bool On, bool All, double[] Shapes)? Front => _front is { } f && f.App == App?.Id ? (f.On, f.All, f.Shapes) : null;
     /// <summary>Somebody tried to leave the film while it is <see cref="Kept"/>.</summary>
     internal event Action? Stays;
 
@@ -1180,6 +1185,14 @@ public sealed class WebHost : Grid
         }
         if (View != view) return;
         if (kind.GetString() == "small") { OnSmall(doc.RootElement); return; }
+        if (kind.GetString() == "front")
+        {
+            if (app is null || source is null || !doc.RootElement.TryGetProperty("shapes", out var shapes) || shapes.ValueKind != JsonValueKind.Array) return;
+            bool Is(string name) => doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+            _front = (app, Is("on"), Is("all"), [.. shapes.EnumerateArray().Take(5 * PartySeats.Most).Select(n => n.ValueKind == JsonValueKind.Number ? n.GetDouble() : double.NaN)]);
+            Fronts?.Invoke();
+            return;
+        }
         if (kind.GetString() == "refused")
         {
             if (app is not null && source is not null && Read(app, doc.RootElement).Key is { } film)

@@ -29,6 +29,7 @@ public sealed unsafe class AvatarPainter : IDisposable
 {
     private const int Samples = 4;
     private nint _device, _context, _vertex, _pixel, _layout, _scene, _piece, _raster, _colour, _colourTarget, _depth, _depthTarget, _flat, _view, _stage;
+    private nint _across, _before, _front, _less, _flatTarget;
     private int _width, _height, _samples = Samples;
     private readonly Dictionary<AvatarMesh, (nint Points, nint Order, int Count)> _meshes = [];
 
@@ -211,6 +212,7 @@ public sealed unsafe class AvatarPainter : IDisposable
     {
         if (_width == width && _height == height && _flat != 0) return;
         (_width, _height) = (width, height);
+        if (_flatTarget != 0) { Marshal.Release(_flatTarget); _flatTarget = 0; }
         Free(ref _colourTarget, ref _colour, ref _depthTarget, ref _depth, ref _view, ref _flat, ref _stage);
         nint p;
         var d = new TextureDesc { Width = (uint)width, Height = (uint)height, Mips = 1, Array = 1, Format = Bgra, Samples = (uint)_samples, Bind = 0x20 };
@@ -225,6 +227,49 @@ public sealed unsafe class AvatarPainter : IDisposable
     }
 
     internal nint Flat => _flat;
+
+    /// <summary>Takes away from the last picture what lies in front of it.</summary>
+    /// <param name="shapes">The place and size in pixels, and the radius of the corners.</param>
+    /// <param name="there">From 0 to 1, how far those are there already.</param>
+    /// <param name="light">How bright the rest is, and how solid.</param>
+    internal void Cut(IReadOnlyList<(float X, float Y, float W, float H, float Round)> shapes, float there, float light, float solid)
+    {
+        nint p;
+        var c = _context;
+        if (_across == 0)
+        {
+            var (across, before) = CutCodes.Value;
+            fixed (byte* code = across) { Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 12))(_device, code, (nuint)across.Length, 0, &p)); _across = p; }
+            fixed (byte* code = before) { Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 15))(_device, code, (nuint)before.Length, 0, &p)); _before = p; }
+            _front = Buffer(null, sizeof(Front), 4);
+            var less = new BlendDesc(); // What is there, less what the shader says, for the colour and for how solid it is.
+            (less.On, less.From, less.To, less.How, less.FromSolid, less.ToSolid, less.HowSolid, less.Mask) = (1, 1, 4, 1, 1, 6, 1, 15);
+            Check(((delegate* unmanaged<nint, BlendDesc*, nint*, int>)At(_device, 20))(_device, &less, &p)); _less = p;
+        }
+        if (_flatTarget == 0) { Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 9))(_device, _flat, 0, &p)); _flatTarget = p; }
+        var n = new Front { Count = Math.Min(shapes.Count, 32), There = there, Light = light, Solid = solid };
+        for (var i = 0; i < (int)n.Count; i++)
+        {
+            var s = shapes[i];
+            (n.Shapes[i * 8], n.Shapes[i * 8 + 1], n.Shapes[i * 8 + 2], n.Shapes[i * 8 + 3]) = (s.X + s.W / 2, s.Y + s.H / 2, s.W / 2, s.H / 2);
+            n.Shapes[i * 8 + 4] = Math.Min(s.Round, Math.Min(s.W, s.H) / 2);
+        }
+        ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(c, 48))(c, _front, 0, 0, &n, 0, 0);
+        var (target, front) = (_flatTarget, _front);
+        ((delegate* unmanaged<nint, uint, nint*, nint, void>)At(c, 33))(c, 1, &target, 0);
+        var port = stackalloc float[] { 0, 0, _width, _height, 0, 1 };
+        ((delegate* unmanaged<nint, uint, float*, void>)At(c, 44))(c, 1, port);
+        ((delegate* unmanaged<nint, nint, void>)At(c, 17))(c, 0);
+        ((delegate* unmanaged<nint, uint, void>)At(c, 24))(c, 4);
+        ((delegate* unmanaged<nint, nint, void>)At(c, 43))(c, 0);
+        ((delegate* unmanaged<nint, nint, float*, uint, void>)At(c, 35))(c, _less, null, uint.MaxValue);
+        ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _across, 0, 0);
+        ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _before, 0, 0);
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 16))(c, 2, 1, &front);
+        ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
+        target = 0;
+        ((delegate* unmanaged<nint, uint, nint*, nint, void>)At(c, 33))(c, 1, &target, 0); // It is copied from next.
+    }
 
     private void Open()
     {
@@ -271,6 +316,8 @@ public sealed unsafe class AvatarPainter : IDisposable
         foreach (var (points, order, _) in _meshes.Values) { Marshal.Release(points); Marshal.Release(order); }
         _meshes.Clear();
         Free(ref _colourTarget, ref _colour, ref _depthTarget, ref _depth, ref _view, ref _flat, ref _stage);
+        foreach (var p in new[] { _across, _before, _front, _less, _flatTarget }) if (p != 0) Marshal.Release(p);
+        _across = _before = _front = _less = _flatTarget = 0;
         foreach (var p in new[] { _raster, _piece, _scene, _layout, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
         _raster = _piece = _scene = _layout = _pixel = _vertex = _context = _device = 0;
     }
@@ -289,13 +336,14 @@ public sealed unsafe class AvatarPainter : IDisposable
 
     // ---- Direct3D ----
 
-    private static readonly Lazy<(byte[] Vertex, byte[] Pixel)> Codes = new(() =>
+    private static readonly Lazy<(byte[] Vertex, byte[] Pixel)> Codes = new(() => Both("Place", "Show")), CutCodes = new(() => Both("Across", "Before"));
+    private static (byte[], byte[]) Both(string vertex, string pixel)
     {
         using var s = typeof(AvatarPainter).Assembly.GetManifestResourceStream("avatar.hlsl")!;
         using var m = new MemoryStream();
         s.CopyTo(m);
-        return (Compile(m.ToArray(), "Place", "vs_4_0"), Compile(m.ToArray(), "Show", "ps_4_0"));
-    });
+        return (Compile(m.ToArray(), vertex, "vs_4_0"), Compile(m.ToArray(), pixel, "ps_4_0"));
+    }
 
     private static byte[] Compile(byte[] text, string entry, string profile)
     {
@@ -317,6 +365,8 @@ public sealed unsafe class AvatarPainter : IDisposable
     private const uint Bgra = 87;
     private struct Scene { public Matrix4x4 View; public Vector4 Eye, Lamp, LampColour, HeadAt, Eyes, Gaze, Brows, Mouth, FaceEyes, FaceMouth, InkEyes, IrisMouth; public fixed float Bones[Bone.Count * 12]; }
     private struct Piece { public fixed float Coats[20]; public Vector4 Surface; }
+    private struct Front { public fixed float Shapes[256]; public float Count, There, Light, Solid; }
+    [StructLayout(LayoutKind.Sequential, Size = 264)] private struct BlendDesc { public int Coverage, Each, On, From, To, How, FromSolid, ToSolid, HowSolid; public byte Mask; }
     private struct TextureDesc { public uint Width, Height, Mips, Array, Format, Samples, Quality, Usage, Bind, Cpu, Misc; }
     private struct BufferDesc { public uint Size, Usage, Bind, Cpu, Misc, Stride; }
     private struct Filling { public nint Data; public uint Line, Slice; }

@@ -19,6 +19,7 @@ internal sealed class PartyTouch(MainWindow window, Together together)
 
     private nint _window;
     private List<(string Id, Rect At)> _all = [];
+    private List<InFront> _front = [];
     private (Point At, double Scale) _page;
     private string? _over, _down;
 
@@ -30,13 +31,14 @@ internal sealed class PartyTouch(MainWindow window, Together together)
 
     /// <summary>Puts it where they are now, or away without any.</summary>
     /// <param name="all">On a page of 1920 by 1080.</param>
-    internal void Show(IReadOnlyList<(string Id, Rect At)> all)
+    /// <param name="front">Buttons in front of them, which get their clicks themselves.</param>
+    internal void Show(IReadOnlyList<(string Id, Rect At)> all, IReadOnlyList<InFront> front)
     {
         if (all.Count == 0) { Hide(); return; }
         var (s, view, dots) = (window.UiScale, window.Frame, System.Windows.Media.VisualTreeHelper.GetDpi(window).DpiScaleX);
         var page = (window.PointAt(view.Left, view.Bottom - 1080 * s), s * dots);
         var up = IsOpen;
-        if (up && page == _page && all.SequenceEqual(_all)) return;
+        if (up && page == _page && all.SequenceEqual(_all) && front.SequenceEqual(_front)) return;
         var owner = new System.Windows.Interop.WindowInteropHelper(window).Handle;
         if (_window == 0)
         {
@@ -46,13 +48,19 @@ internal sealed class PartyTouch(MainWindow window, Together together)
             _window = CreateWindowExW(0x08000000 | 0x80 | 0x200000, "VibeCastTouch", null, 0x80000000, 0, 0, 1, 1, owner, 0, GetModuleHandleW(null), 0);
             if (_window == 0) { window.PartyLog($"characters can't be clicked, {Marshal.GetLastWin32Error()}"); return; }
         }
-        (_page, _all) = (page, [.. all]);
+        (_page, _all, _front) = (page, [.. all], [.. front]);
         var region = CreateRectRgn(0, 0, 0, 0);
+        int P(double v) => (int)Math.Round(v * page.Item2);
         foreach (var (_, r) in all)
         {
-            int P(double v) => (int)Math.Round(v * page.Item2);
             var one = CreateRoundRectRgn(P(r.Left), P(r.Top), P(r.Right), P(r.Bottom), P(r.Width * 0.7), P(r.Width * 0.7));
             CombineRgn(region, region, one, 2);
+            DeleteObject(one);
+        }
+        foreach (var f in front)
+        {
+            var one = CreateRoundRectRgn(P(f.X), P(f.Y), P(f.X + f.Wide), P(f.Y + f.High), P(f.Round * 2), P(f.Round * 2));
+            CombineRgn(region, region, one, 4);
             DeleteObject(one);
         }
         SetWindowRgn(_window, region, false); // It has the region from now on.
@@ -88,6 +96,7 @@ internal sealed class PartyTouch(MainWindow window, Together together)
     private string? At(nint l)
     {
         var at = new Point((short)(l & 0xFFFF) / _page.Scale, (short)((l >> 16) & 0xFFFF) / _page.Scale);
+        if (_front.Any(f => new Rect(f.X, f.Y, f.Wide, f.High).Contains(at))) return null;
         foreach (var (id, r) in _all) if (r.Contains(at)) return id;
         return null;
     }

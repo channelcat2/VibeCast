@@ -1365,6 +1365,7 @@ public sealed class Playback
         _controls.MaxWidth = _window.Frame.Width < view.Width ? Middle.Width - 140 : double.PositiveInfinity; // The shade behind them goes on to the sides.
         var height = FullBar;
         _bar.ShowAt(_window.PointAt(0, view.Height - height * s), view.Width, height * s, s);
+        _window.Together.Faces.Fronts();
         _window.Together.Panel.Raise();
     }
 
@@ -1669,6 +1670,27 @@ public sealed class Playback
     /// <summary>For checks: the place that the timeline shows, as a share of it, and the time beside it.</summary>
     /// <summary>The title, the timeline and the buttons are over the film.</summary>
     internal bool Controls => _bar.Open;
+    /// <summary>Their window, or 0 while they are not there.</summary>
+    internal nint ControlsWindow => _bar.IsVisible ? new System.Windows.Interop.WindowInteropHelper(_bar).Handle : 0;
+    /// <summary>The buttons and the timeline, on a page of 1920 by 1080 in the middle of the window, for whoever sits behind them.</summary>
+    internal List<InFront> InFront
+    {
+        get
+        {
+            var all = new List<InFront>();
+            if (!_bar.IsVisible || _bar.ActualHeight <= 0) return all;
+            var (s, view) = (_window.UiScale, _window.Frame);
+            void Add(FrameworkElement e, double round)
+            {
+                if (!e.IsVisible || e.ActualWidth <= 0 || !e.IsDescendantOf(_bar)) return;
+                var r = e.TransformToAncestor(_bar).TransformBounds(new Rect(e.RenderSize));
+                all.Add(new((r.X - view.Left) / s, 1080 - (_bar.ActualHeight - r.Y) / s, r.Width / s, r.Height / s, round < 0 ? r.Height / s / 2 : round));
+            }
+            foreach (var (e, round) in _buttons.Shapes) Add(e, round);
+            Add(_track, 4);
+            return all;
+        }
+    }
     internal string Shown => !_bar.IsVisible ? "no bar" : $"{(_track.ActualWidth > 0 ? _fill.ActualWidth / _track.ActualWidth * 100 : 0):0}% {_now.Text}, {_left.Text.Split(' ')[0]} left";
 
     /// <summary>For checks: what the engine reports right now.</summary>
