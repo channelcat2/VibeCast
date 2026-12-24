@@ -1451,8 +1451,7 @@ public sealed partial class MainWindow : Window, IShell
         while (_stack.Count > Math.Max(_homeDepth, 0))
         {
             var gone = _stack.Pop();
-            _pages.Children.Remove(gone);
-            if (later && Waits(gone)) { _toClose.Add(gone); continue; }
+            if (PutAway(gone, later)) continue;
             try { gone.Close(); } catch (Exception e) { PluginManager.Log(app.Id, $"a page did not close well: {e}"); }
         }
         _homeDepth = 0;
@@ -2052,8 +2051,7 @@ public sealed partial class MainWindow : Window, IShell
             if (_stack.Count == _homeDepth + 1 && !_atHome) _early = LeaveBehind();
             Preview.Stop();
             var gone = _stack.Pop();
-            _pages.Children.Remove(gone);
-            if (_early is not null && Waits(gone)) _toClose.Add(gone); else gone.Close();
+            if (!PutAway(gone, _early is not null)) gone.Close();
             _stack.Peek().Visibility = Visibility.Visible;
             if (_stack.Count == 1) _barBox.Visibility = Visibility.Visible;
             if (_stack.Count == _homeDepth)

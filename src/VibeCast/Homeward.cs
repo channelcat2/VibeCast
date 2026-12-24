@@ -66,11 +66,11 @@ public sealed partial class MainWindow
         LeavePlugin(screen: false, later: covered);
         _homeDepth = 0;
         note.Step("the page");
-        _webLeaves = way is { Still: null } && _web.App is not null;
+        _webLeaves = way is { Still: null } && _live is null && _web.App is not null;
         if (_webLeaves) _web.Still(); else _web.Leave();
         note.Step("the website");
         Keyboard.Focus(this);
-        _ui.Visibility = Visibility.Collapsed;
+        if (_live is null) _ui.Visibility = Visibility.Collapsed; // A window in it would go at once.
         _root.UpdateLayout();
         note.Step("home");
         _ = FlyHome(way, card, covered, note);
@@ -99,6 +99,13 @@ public sealed partial class MainWindow
         if (WindowState == WindowState.Minimized || !IsVisible || _smallFilm is not null || _cover is not null || _web.HasSmall) return null;
         if (_playback is { Active: true, Pictured: true } && _video.IsVisible && Glide.Take(Handle, _video.Handle, WholeLook) is { } live)
             return _homeward = new(null, live, WholeLook, _playback.Shape); // Nothing is copied, so this takes no time at all.
+        // A page that draws in a window of its own, such as the game room, moves with that. A picture of it would take longer, and Windows knows nothing of
+        // the light of HDR in such pictures, so they come out far too bright.
+        if (_plugin is not null && _web.App is null && Page is { } drawn && Drawing(drawn) is not 0 and var own && Glide.Take(Handle, own, WholeLook) is { } moving)
+        {
+            _live = (drawn, own);
+            return _homeward = new(null, moving, WholeLook, ViewSize.Width / ViewSize.Height);
+        }
         if (Still.Take(Handle) is not { } still) return null;
         // Nobody may copy a protected film, but Windows can move the window that shows it.
         if (still.Black && _web.PageWindow is not 0 and var page && Glide.Take(Handle, page, WholeLook) is { } guarded)
@@ -111,6 +118,43 @@ public sealed partial class MainWindow
         if (Glide.Of(Handle, still, full) is { } glide) return _homeward = new(still, glide, full, _playback.Active ? _playback.Shape : all.Width / all.Height);
         still.Dispose();
         return null;
+    }
+
+    /// <summary>The page whose own window is moving, and that window. The page stays as it is until then, or the window would go along with it.</summary>
+    private (Screen Page, nint Window)? _live;
+
+    /// <summary>The window in which this page draws everything there is to see of it, or 0.</summary>
+    private nint Drawing(DependencyObject at)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++)
+        {
+            var child = VisualTreeHelper.GetChild(at, i);
+            if (child is UIElement { IsVisible: false }) continue;
+            if (child is System.Windows.Interop.HwndHost { Handle: not 0 } host)
+            {
+                if (host.ActualWidth * host.ActualHeight == 0) continue;
+                var area = host.TransformToAncestor(this).TransformBounds(new(host.RenderSize));
+                if (area.Width >= ViewSize.Width * 0.98 && area.Height >= ViewSize.Height * 0.98) return host.Handle;
+            }
+            else if (Drawing(child) is not 0 and var found) return found;
+        }
+        return 0;
+    }
+
+    /// <summary>Takes a page that was left out of the window and closes it. True when that waits for the end of the movement.</summary>
+    private bool PutAway(Screen page, bool later)
+    {
+        if (_live?.Page == page)
+        {
+            // It stands still, is silent and lets go of the controllers, but its window is still on its way.
+            try { page.OnLeaving(); } catch (Exception e) { VlcEngine.Log("home: " + e.Message); }
+            _toClose.Add(page);
+            return true;
+        }
+        _pages.Children.Remove(page);
+        if (!later || !Waits(page)) return false;
+        _toClose.Add(page);
+        return true;
     }
 
     // ---- The kept picture of the home page ----
@@ -274,11 +318,19 @@ public sealed partial class MainWindow
         if (_homeward is { } way)
         {
             _homeward = _early = null;
-            if (way.Still is null) { if (_webLeaves) LeaveWeb(); else HideVideo(); } // Before its window is given back, or it would flash.
+            // Before its window is given back, or it would flash.
+            if (_live is { } live) ShowWindow(live.Window, 0);
+            else if (way.Still is null) { if (_webLeaves) LeaveWeb(); else HideVideo(); }
             way.Glide.Dispose();
             way.Still?.Dispose();
         }
-        foreach (var page in _toClose) page.Close();
+        if (_live is not null && _atHome) _ui.Visibility = Visibility.Collapsed;
+        _live = null;
+        foreach (var page in _toClose.ToArray())
+        {
+            _pages.Children.Remove(page);
+            try { page.Close(); } catch (Exception e) { VlcEngine.Log("home: a page did not close well: " + e); }
+        }
         _toClose.Clear();
         var film = _filmEnds;
         _filmEnds = null;
