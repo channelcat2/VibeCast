@@ -1665,8 +1665,8 @@ public sealed class SamplePage(ClientWebSocket socket, string id, CancellationTo
     public Task Go(string url) => Call("Page.navigate", new { url });
     public async Task Press(string key, int code)
     {
-        await Wait("performance.getEntriesByType('paint').length > 0"); // The browser drops keys that come before a page is drawn for the first time.
-        foreach (var type in new[] { "rawKeyDown", "keyUp" }) await Call("Input.dispatchKeyEvent", new { type, key, code = key, windowsVirtualKeyCode = code });
+        // Both at once: with a wait in between, a busy PC made it a long press, which opens a menu instead.
+        await Task.WhenAll(new[] { "rawKeyDown", "keyUp" }.Select(type => Call("Input.dispatchKeyEvent", new { type, key, code = key, windowsVirtualKeyCode = code })).ToArray());
     }
 
     public async Task Click(int x, int y)
