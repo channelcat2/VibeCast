@@ -15,7 +15,11 @@ public enum AvatarFrame { /// <summary>All of it, in its chair.</summary>
 /// <param name="Turn">From where it is seen, in radians: more than 0 from its left, so that it looks to the left of the picture.</param>
 /// <param name="Glow">How bright the screen is that it looks at, from 0 to 1.</param>
 /// <param name="Behind">In which row it is, from 0 to 3, where pieces lie over each other. Those with less are in front.</param>
-public readonly record struct AvatarShot(Avatar Who, int X, int Y, int W, int H, AvatarFrame Frame = AvatarFrame.Whole, float Turn = 0, float Glow = 0, int Behind = 0);
+public readonly record struct AvatarShot(Avatar Who, int X, int Y, int W, int H, AvatarFrame Frame = AvatarFrame.Whole, float Turn = 0, float Glow = 0, int Behind = 0)
+{
+    /// <summary>How far around its piece it may be seen, in pixels, such as with a gun in its hand. Without this as far as it needs. Since version 24.</summary>
+    public int? Around { get; init; }
+}
 
 /// <summary>
 /// Draws characters into a picture of its own with somebody's Direct3D 11 device, clear where nobody is, and with colours already multiplied by
@@ -119,6 +123,9 @@ public sealed unsafe class AvatarPainter : IDisposable
         var head = who.Bones[Bone.Head];
 
         var (view, eye) = Camera(s);
+        // What sticks out of its piece of the picture is there too: a larger piece around the same middle, and all in it as large as before.
+        var around = s.Around ?? (who.HasGun ? Math.Max(s.W, s.H) / 2 : 0);
+        view *= Matrix4x4.CreateScale(s.W / (float)(s.W + 2 * around), s.H / (float)(s.H + 2 * around), 1);
         var n = new Scene { View = view, Eye = new(eye, (float)(Environment.TickCount64 % 100_000 / 1000.0)) };
         var at = new Vector3(who.Screen.X * 0.9f, 0.25f + who.Screen.Y * 0.5f, 1);
         // The light of a film is never still.
@@ -139,7 +146,7 @@ public sealed unsafe class AvatarPainter : IDisposable
             (b[i * 3], b[i * 3 + 1], b[i * 3 + 2]) = (new(m.M11, m.M21, m.M31, m.M41), new(m.M12, m.M22, m.M32, m.M42), new(m.M13, m.M23, m.M33, m.M43));
         }
         ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(c, 48))(c, _scene, 0, 0, &n, 0, 0);
-        var port = stackalloc float[] { s.X, s.Y, s.W, s.H, Math.Clamp(s.Behind, 0, 3) / 4f, (Math.Clamp(s.Behind, 0, 3) + 1) / 4f };
+        var port = stackalloc float[] { s.X - around, s.Y - around, s.W + 2 * around, s.H + 2 * around, Math.Clamp(s.Behind, 0, 3) / 4f, (Math.Clamp(s.Behind, 0, 3) + 1) / 4f };
         ((delegate* unmanaged<nint, uint, float*, void>)At(c, 44))(c, 1, port);
 
         var tone = Faces.Tone(who.Colour);

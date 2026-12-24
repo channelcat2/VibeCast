@@ -85,6 +85,7 @@ public sealed class QuickSay
         (_text, _mouse, _beside) = ("", null, beside);
         // It keeps its place while it is open, also when the buttons of a film come up.
         _head = _together.OwnHead ?? new(64, 1080 - 61);
+        Toys.Ready();
         _halo.Hide();
         _page = Math.Max(0, Reaction.All.ToList().IndexOf(_before ?? "")) / Page;
         Fill();

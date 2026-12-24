@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: the toy gun has silly sounds, and your character screams while firing. Turn off under Party > More > Reaction sounds
+- Parties: nothing falls from the sky any more when you press Fire, and the gun has a new icon
+- Parties: the crosshair glides smoothly with the stick and held arrows, and Home puts the gun away
+- Parties: the gun is no longer cut off beside your character
 
 ## 0.1.165
 - Parties: 40 more emojis, and your character acts them out. Press Right past the last one to see more

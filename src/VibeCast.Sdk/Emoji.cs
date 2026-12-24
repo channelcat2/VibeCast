@@ -46,8 +46,34 @@ public static class Emoji
     private static Drawing? Of(int rune)
     {
         if (rune < 0x2190) return null; // Digits and the like are in there too, as parts of others.
-        if (!Drawn.TryGetValue(rune, out var d)) Drawn[rune] = d = Pile(rune);
+        if (!Drawn.TryGetValue(rune, out var d)) Drawn[rune] = d = rune == 0x1F52B ? Toy() : Pile(rune);
         return d;
+    }
+
+    private static SolidColorBrush Solid(byte r, byte g, byte b) { var s = new SolidColorBrush(Color.FromRgb(r, g, b)); s.Freeze(); return s; }
+
+    /// <summary>The toy gun, as the characters hold it. Windows has a green water pistol for it, which is hard to make out when it is small.</summary>
+    private static DrawingGroup Toy()
+    {
+        var all = new DrawingGroup();
+        var dark = Solid(0x2A, 0x20, 0x33);
+        var edge = new Pen(dark, 0.045) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        void Add(Brush fill, string path, bool line = true) => all.Children.Add(new GeometryDrawing(fill, line ? edge : null, Geometry.Parse(path)));
+        // The shot, at the upper left.
+        Add(Solid(0xFF, 0x8A, 0x1E), "M0.27,0.34 L0.19,0.43 0.17,0.53 0.11,0.44 0.02,0.45 0.08,0.36 0.03,0.27 0.12,0.28 0.15,0.17 0.21,0.26 0.29,0.21 Z");
+        Add(Solid(0xFF, 0xE0, 0x4A), "M0.22,0.345 L0.17,0.39 0.155,0.43 0.13,0.385 0.085,0.385 0.115,0.345 0.09,0.305 0.135,0.31 0.155,0.265 0.18,0.305 0.215,0.30 Z", false);
+        // The grip, the guard with the trigger, and the hammer.
+        Add(Solid(0xFF, 0x7A, 0x2F), "M0.68,0.50 L0.90,0.47 C0.90,0.58 0.95,0.72 0.97,0.82 C0.97,0.89 0.80,0.91 0.77,0.85 C0.75,0.74 0.72,0.64 0.66,0.58 Z");
+        all.Children.Add(new GeometryDrawing(null, new Pen(dark, 0.05), Geometry.Parse("M0.50,0.55 C0.50,0.74 0.66,0.74 0.70,0.62")));
+        all.Children.Add(new GeometryDrawing(null, new Pen(dark, 0.045) { EndLineCap = PenLineCap.Round }, Geometry.Parse("M0.61,0.55 C0.61,0.60 0.59,0.62 0.57,0.63")));
+        Add(Solid(0x8E, 0x99, 0xAD), "M0.82,0.33 L0.90,0.20 0.97,0.24 0.93,0.40 Z");
+        // The barrel with its orange tip, the frame and the drum.
+        Add(Solid(0xC3, 0xCC, 0xDB), "M0.36,0.28 L0.90,0.28 C0.95,0.36 0.94,0.47 0.90,0.52 L0.64,0.55 0.50,0.55 0.48,0.45 0.36,0.45 Z");
+        Add(Solid(0xFF, 0x7A, 0x2F), "M0.29,0.24 L0.38,0.24 0.38,0.49 0.29,0.49 Z");
+        Add(Solid(0x9A, 0xA6, 0xBC), "M0.52,0.25 L0.73,0.25 C0.77,0.33 0.77,0.48 0.73,0.57 L0.52,0.57 C0.48,0.48 0.48,0.33 0.52,0.25 Z");
+        all.Children.Add(new GeometryDrawing(null, new Pen(dark, 0.028), Geometry.Parse("M0.54,0.36 L0.71,0.36 M0.54,0.46 L0.71,0.46")));
+        all.Freeze();
+        return all;
     }
 
     private static DrawingGroup? Pile(int rune)

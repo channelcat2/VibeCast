@@ -113,13 +113,18 @@ public sealed class RemoteActions
         if (nav is Nav.Up or Nav.Down or Nav.Left or Nav.Right or Nav.PageUp or Nav.PageDown or Nav.Forward or Nav.Rewind) Hold(b, RepeatAfterMs);
     }
 
+    /// <summary>The direction that is held on a remote which says when it is let go. Down and right are more than 0. On any thread.</summary>
+    internal System.Numerics.Vector2 Way => (RemoteButton)Volatile.Read(ref _way) switch { RemoteButton.Up => new(0, -1), RemoteButton.Down => new(0, 1), RemoteButton.Left => new(-1, 0), RemoteButton.Right => new(1, 0), _ => default };
+    private int _way = -1;
+
     private void Hold(RemoteButton b, int ms)
     {
+        Volatile.Write(ref _way, (int)b);
         (_held, _since, _heldLong) = (b, Environment.TickCount64, false);
         _timer.Interval = TimeSpan.FromMilliseconds(ms);
         _timer.Start();
     }
-    private void Release() { _held = null; _timer.Stop(); }
+    private void Release() { _held = null; _timer.Stop(); Volatile.Write(ref _way, -1); }
 
     private void OnTimer()
     {
