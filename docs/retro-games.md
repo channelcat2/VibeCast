@@ -162,8 +162,8 @@ Press the right trigger (R2) on a controller, Fast forward on a remote or Tab on
 - **Sunset drive**: a deck above a neon road, under a sun that never goes down. The television sits on the back of a car, and each game is on a neon sign beside the road.
 - **Midnight arcade**: rows of cabinets that play their own games, below a mirror ball. The games are in a claw machine, and its claw follows you.
 - **Orbit**: a space station with a ringed planet outside. Each game is in a lit pod in the hull of a round tower, which turns on its place to the one you want.
-- **Under the sea**: a sunken temple with jellyfish and shoals of fish. The television is a diving helmet, and each game floats in a bubble of its own.
-- **Neon rain**: a room high above a city on a rainy night. The games are in a tower of vending machines that turns on its place.
+- **Under the sea**: a sunken temple with jellyfish and shoals of fish. The television is a diving helmet, and each game stands in a lit porthole of a ship.
+- **Neon rain**: a room high above a city on a rainy night. The games are in a row of vending machines with light behind them.
 - **Inside the machine**: on a circuit board, between chips and turning fans. Chips hold each game in a frame of light.
 - **Dragon's keep**: a castle hall by torchlight, and something large flies outside. You sit on a throne, and the games are in the niches of a treasury, between candles, coins and jewels.
 - **Pixel land**: a sunny land of blocks, coins and small creatures. The games stand on golden star blocks, along steps of bricks.
