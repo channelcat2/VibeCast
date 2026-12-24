@@ -12,6 +12,10 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: the cash emoji makes your character throw dollar bills all over the screen
 - Parties: 12 new emojis, such as a beer can to drink, crush and throw away, pour one out, a tomato and a pie
 - Parties: the emojis you used last come first
+- Parties: hold Home anywhere, or press it on the home page, to go back to what the party watches or plays
+- Fixed: Return to party right after leaving the party's video opened its page instead of the video
+- Fixed: a host who went back to the party's video could land in the small picture again when it loaded slowly
+- Fixed: going home right while an app was starting could close VibeCast
 
 ## 0.1.169
 - Parties: the small picture and its border now grow and shrink as one when you go back to the party's video or leave it

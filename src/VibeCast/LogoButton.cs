@@ -19,6 +19,9 @@ internal sealed unsafe class LogoButton : IDisposable
     private ulong _token;
     private GCHandle _self;
     private readonly Action _pressed;
+    private volatile bool _down, _tells;
+    /// <summary>It is down now. Never true until Windows has said once that it was let go, which it may not do for every controller.</summary>
+    public bool Held => _down && _tells;
 
     /// <summary>What came of it, for the report.</summary>
     public string Status { get; private set; } = "not asked";
@@ -50,7 +53,10 @@ internal sealed unsafe class LogoButton : IDisposable
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
     private static void Changed(ulong token, nint context, nint device, ulong time, int now, int before)
     {
-        if ((now & GuideButton) != 0 && (before & GuideButton) == 0 && GCHandle.FromIntPtr(context).Target is LogoButton b) b._pressed();
+        if (GCHandle.FromIntPtr(context).Target is not LogoButton b) return;
+        b._down = (now & GuideButton) != 0;
+        if (!b._down) b._tells = true;
+        else if ((before & GuideButton) == 0) b._pressed();
     }
 
     public void Dispose()

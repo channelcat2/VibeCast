@@ -118,10 +118,14 @@ public sealed class WebHost : Grid
     private async Task Begin(WebView2 view, string? login)
     {
         var all = await Environment();
-        if (login is null) { await view.EnsureCoreWebView2Async(all); return; }
-        var options = all.CreateCoreWebView2ControllerOptions();
-        options.ProfileName = login;
-        await view.EnsureCoreWebView2Async(all, options);
+        try
+        {
+            if (login is null) { await view.EnsureCoreWebView2Async(all); return; }
+            var options = all.CreateCoreWebView2ControllerOptions();
+            options.ProfileName = login;
+            await view.EnsureCoreWebView2Async(all, options);
+        }
+        catch (NullReferenceException e) { throw new ObjectDisposedException("It was closed while it started, which WebView2 does not expect.", e); }
     }
 
     // ---- Who watches ----
