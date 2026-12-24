@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Fixed: in a party, Netflix could keep playing the old title after the party went on to another one
 
 ## 0.1.175
 - Fixed: the screen went black for seconds when you closed a Plex film in HDR. Now it shrinks back into its place at once

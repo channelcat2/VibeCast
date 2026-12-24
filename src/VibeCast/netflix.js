@@ -241,6 +241,18 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   // ---- Over a playing film ----
 
   const watched = () => +(location.pathname.match(/\/watch\/(\d+)/)?.[1] || 0);
+  /**
+   * The number of the film its player really has. The address can be ahead of it: led from one film to the next, the player keeps the first.
+   * One that gets the next episode ready has both, and then the address is right.
+   */
+  function playing() {
+    const here = watched();
+    try {
+      const all = window.netflix.appContext.state.playerApp.getAPI().videoPlayer;
+      const has = all.getAllPlayerSessionIds().filter(i => i.startsWith('watch')).map(i => +all.getVideoPlayerBySessionId(i)?.getMovieId?.()).filter(Boolean);
+      return !has.length || has.includes(here) ? here : has.at(-1);
+    } catch { return here; }
+  }
   function player() {
     try {
       const all = window.netflix.appContext.state.playerApp.getAPI().videoPlayer, id = all.getAllPlayerSessionIds().filter(i => i.startsWith('watch')).at(-1);
@@ -455,13 +467,15 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       }
     },
     // Netflix's own router opens the player in the same page, as its own tiles do. Back then returns to this screen as it was, at once.
-    get sameDocument() { return !!router()?.pushState; },
+    // From one film to another it only changes the address and the first one plays on, so that takes a page of its own.
+    get sameDocument() { return !watched() && !!router()?.pushState; },
     go(url) {
-      try { if (router()?.pushState) { router().pushState(url, {}); return; } } catch (e) { console.warn('VibeCast', e); }
+      try { if (this.sameDocument) { router().pushState(url, {}); return; } } catch (e) { console.warn('VibeCast', e); }
       location.assign(url);
     },
     film: () => watched() ? document.querySelector('[data-uia="player"] video, .watch-video video') : null,
     isFilm: path => /^\/watch\//.test(path),
+    filmUrl: () => `${location.origin}/watch/${playing()}`,
     blocked: () => !!document.querySelector('[data-uia*="error"], [data-uia*="maturity"], [data-uia*="interstitial"], [data-uia*="pin-"], [data-uia="interrupt-autoplay"]'),
     // Everything its player lays over the film to control it, also the sign after a key and what it says during a long pause. Skip buttons,
     // the next episode, adverts, age ratings, messages and questions are beside these, and stay.

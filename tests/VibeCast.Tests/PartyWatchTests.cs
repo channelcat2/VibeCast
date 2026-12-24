@@ -226,6 +226,35 @@ public sealed class PartyWatchTests
         for (var t = 5000; t < 9000; t += 500) Assert.Equal(PartyMove.Nothing, w.Step(With(null), "a", On(One, t - 1000), t).Do);
     }
 
+    /// <summary>The app was led on to the next film and its player kept the one before. Only a new page helps, for a guest and for the host.</summary>
+    [Theory, InlineData("a"), InlineData("b")]
+    public void An_app_that_keeps_the_film_before_is_loaded_again(string me)
+    {
+        var w = Watching(me, new PartyPlay(One, false, 0, 1000));
+        var next = With(new PartyPlay(Two, false, 0, 5000));
+        Assert.Equal(PartyMove.Open, w.Step(next, me, On(One, 4000), 5000).Do);
+        for (var t = 5500; t <= 13_000; t += 500) Assert.Equal(PartyMove.Nothing, w.Step(next, me, On(One, t - 1000), t).Do);
+        Assert.False(w.With); // The others don't hear that it is in step.
+        Assert.Equal(new(PartyMove.Reopen, 8500), w.Step(next, me, On(One, 12_500), 13_500));
+        for (var t = 14_000; t < 40_000; t += 500) Assert.NotEqual(PartyMove.Reopen, w.Step(next, me, On(One, t - 1000), t).Do); // Once.
+        w = Watching(me, new PartyPlay(One, false, 0, 1000));
+        w.Step(next, me, On(One, 4000), 5000);
+        for (var t = 5500; t < 40_000; t += 500) Assert.NotEqual(PartyMove.Reopen, w.Step(next, me, t < 9000 ? Nowhere : On(Two, t - 5000), t).Do);
+        Assert.True(w.With);
+    }
+
+    /// <summary>The host chose the next one, so nothing told their app to open it. It is looked after all the same.</summary>
+    [Fact]
+    public void What_the_host_chose_is_loaded_again_too()
+    {
+        var w = Watching("a", new PartyPlay(One, false, 0, 1000));
+        w.Chose(Two.App, Two.Key, 5000);
+        var next = With(new PartyPlay(Two, false, 0, 5000));
+        var all = Enumerable.Range(0, 60).Select(i => 5000 + i * 500).Select(t => w.Step(next, "a", On(One, t - 1000), t).Do).ToList();
+        Assert.DoesNotContain(PartyMove.Put, all);
+        Assert.Single(all, PartyMove.Reopen);
+    }
+
     [Fact]
     public void One_that_can_not_be_opened_does_not_end_the_evening()
     {
