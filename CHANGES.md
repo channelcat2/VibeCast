@@ -4,6 +4,18 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 
+## 0.1.182
+- Airplanes: aircraft have the shape of their real type, with the right engines, wingtips and length, and much finer detail up close
+- Airplanes: sit in a real cockpit with working instruments, in every aircraft
+- Airplanes: Alaska's tail shows the portrait it should, and 48 more airlines have detailed tails
+- Airplanes: the weather, the sun, the moon and the local time are those where the plane flies, with rain and snow
+- Airplanes: the sea looks and moves like water
+- Airplanes: low planes can be seen from every side, not only from above
+- Weather and Airplanes find your location by themselves. Choose a city or turn it off under Settings > Apps > Location
+
+## 0.1.181
+- Fixed: in a party, Play now could do nothing when the rows had changed while the question was open
+
 ## 0.1.180
 - Discover: home videos in your Plex library no longer count for the suggestions
 - Cable TV: home movies and videos Plex does not recognise no longer appear on the channels

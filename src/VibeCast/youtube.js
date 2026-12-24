@@ -901,23 +901,27 @@
   const askParty = vibecastAsker(send);
   /** The same for a video anywhere on YouTube, also over a playing film. False when nobody is asked. */
   const askFor = (v, spot, then) => v.id?.length === 11 && askParty({ url: new URL(watchUrl(v.id), location.href).href, title: v.title || '', image: `https://i.ytimg.com/vi/${v.id}/hq720.jpg` }, spot, then);
-  /** @param sure Nobody needs to be asked any more whether it plays now. */
-  function play(sure) {
-    if (zone === 'rows' && !busy && row()?.again) { row().again(); return; }
-    const v = zone === 'rows' && item();
+  /** Plays what somebody was asked about, from its card. The pointer may have gone over other cards since, and the rows may have been loaded anew or be others. */
+  function playNow(v, r) {
+    if (!open || busy) return;
+    const place = l => l.items.findIndex(o => o === v || (v.id && o?.id === v.id)), line = [r, ...rows].find(l => rows.includes(l) && place(l) >= 0);
+    if (line && (zone !== 'rows' || row() !== line || line.index !== place(line))) { zone = 'rows'; at = rows.indexOf(line); line.index = place(line); paint(true); }
+    play(true, line ? item() : v);
+  }
+  /**
+   * @param sure Nobody needs to be asked any more whether it plays now.
+   * @param which What to play, also when it has no card any more. Otherwise it is the chosen card.
+   */
+  function play(sure, which) {
+    if (!which && zone === 'rows' && !busy && row()?.again) { row().again(); return; }
+    const v = which || zone === 'rows' && item();
     if (!v || busy) return;
     if (tiny && document.querySelector('#movie_player')?.getVideoData?.()?.video_id === v.id) { send('small', { back: true }); return; }
     const r = row();
-    if (sure !== true && askFor(v, { x: left + r.offset + r.index * step + big * .12 + vibecastBeside(), y: r.y + head + high(big) * .62 }, () => {
-      // The pointer may have gone over other cards on its way to the answer.
-      const line = rows.indexOf(r), i = r.items.findIndex(o => o === v || o?.id === v.id);
-      if (!open || busy || line < 0 || i < 0) return;
-      if (zone !== 'rows' || at !== line || r.index !== i) { zone = 'rows'; at = line; r.index = i; paint(true); }
-      play(true);
-    })) return;
+    if (sure !== true && askFor(v, { x: left + r.offset + r.index * step + big * .12 + vibecastBeside(), y: r.y + head + high(big) * .62 }, () => playNow(v, r))) return;
     dropSmall();
     clearTimeout(timer);
-    if (!playing || wanted !== v.id) { stopPreview(); poster.src = v.image || ''; stageAt(false); }
+    if (!playing || wanted !== v.id) { stopPreview(); poster.src = v.image || ''; stageAt(zone !== 'rows' || item() !== v); } // Without a card, the picture is there at full size.
     busy = true;
     opened = v;
     began = performance.now();

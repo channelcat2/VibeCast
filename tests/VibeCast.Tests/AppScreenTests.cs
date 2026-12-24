@@ -141,8 +141,50 @@ public class AppScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.Press("Enter", 13);
         await page.Wait($"{asked}.at(-1).turn > 1");
         await page.Press("ArrowRight", 39);
-        await page.Evaluate($"__vibecastAnswer({asked}.at(-1).turn, true)");
-        Assert.Equal(title, await page.Evaluate($"{chosen}.at(-1)?.title"));
+        // Read at once: the film's own page may come right after it, where nothing was told yet.
+        Assert.Equal(title, await page.Evaluate($"__vibecastAnswer({asked}.at(-1).turn, true); {chosen}.at(-1)?.title"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>The title that a party was asked about plays, also when its row was replaced before the answer came.</summary>
+    [Theory, InlineData("crunchyroll", "https://www.crunchyroll.com/"), InlineData("youtube", "https://www.youtube.com/"), InlineData("twitch", "https://www.twitch.tv/"), InlineData("netflix", "https://www.netflix.com/browse")]
+    public async Task ATitleAskedAboutPlaysWithoutItsRow(string id, string url)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open(id, end.Token);
+        await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m), addEventListener() {} }; window.__vibecastInParty = true;");
+        await page.AddScript(AppScripts.Of(id, Read));
+        await page.Go(url);
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 1, "the screen with its rows");
+        const string asked = "told.filter(m => m.vibecast === 'ask')", chosen = "told.filter(m => m.vibecast === 'chosen')";
+        await page.Press("Enter", 13);
+        await page.Wait($"{asked}.length > 0");
+        var film = await page.Evaluate($"[{asked}.at(-1).title, {asked}.at(-1).url]");
+        await page.Press("x", 88); // Typing anywhere starts a search, in place of all rows.
+        await page.Until(d => d.GetProperty("rows").GetArrayLength() == 0, "the search without rows");
+        Assert.Equal(film, await page.Evaluate($"__vibecastAnswer({asked}.at(-1).turn, true); [{chosen}.at(-1)?.title, {chosen}.at(-1)?.url]"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>The same when the rows were loaded again and hold it once more: it plays from its new card.</summary>
+    [Theory, InlineData("crunchyroll", "https://www.crunchyroll.com/"), InlineData("twitch", "https://www.twitch.tv/"), InlineData("netflix", "https://www.netflix.com/browse")]
+    public async Task ATitleAskedAboutPlaysFromRowsLoadedAgain(string id, string url)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open(id, end.Token);
+        await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m), addEventListener() {} }; window.__vibecastInParty = true;");
+        await page.AddScript(AppScripts.Of(id, Read));
+        await page.Go(url);
+        await page.Until(d => d.GetProperty("open").GetBoolean() && Filled(d) >= 1, "the screen with its rows");
+        const string asked = "told.filter(m => m.vibecast === 'ask')", chosen = "told.filter(m => m.vibecast === 'chosen')";
+        await page.Press("Enter", 13);
+        await page.Wait($"{asked}.length > 0");
+        var film = await page.Evaluate($"[{asked}.at(-1).title, {asked}.at(-1).url]");
+        await page.Press("ArrowLeft", 37); // Home in the side menu loads its rows anew.
+        await page.Press("Enter", 13);
+        await page.Until(d => d.GetProperty("zone").GetString() == "rows" && Filled(d) >= 1, "the new rows");
+        await page.Press("ArrowRight", 39);
+        Assert.Equal(film, await page.Evaluate($"__vibecastAnswer({asked}.at(-1).turn, true); [JSON.parse(__vibecastTv.describe()).title, {chosen}.at(-1)?.url]")); // Its card is the chosen one again.
         Assert.Empty(page.Errors);
     }
 

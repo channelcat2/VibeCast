@@ -11,6 +11,19 @@ public class AlmanacTests
     [Fact]
     public void ThePlaceIsOnlyRough() => Assert.Equal(new RoughPlace("Greenwich", 51.5, -0.1), RoughPlace.Of("Greenwich", 51.4778, -0.1234));
 
+    /// <summary>Known to be so: the moon was before the sun, and across from it.</summary>
+    [Fact]
+    public void TheMoonStandsWhereItShould()
+    {
+        var eclipse = DateTimeOffset.Parse("2026-08-12T17:46Z");
+        var (sun, moon) = (Almanac.Sun(eclipse, 65.2, -25.2), Almanac.Moon(eclipse, 65.2, -25.2));
+        Assert.Equal(sun.Height, moon.Height, 2.0);
+        Assert.Equal(sun.Direction, moon.Direction, 3.0);
+        var dark = DateTimeOffset.Parse("2026-03-03T11:34Z"); // The moon in the shadow of the earth, seen from Hawaii.
+        (sun, moon) = (Almanac.Sun(dark, 20.8, -156.3), Almanac.Moon(dark, 20.8, -156.3));
+        Assert.Equal(-sun.Height, moon.Height, 2.5);
+    }
+
     [Theory]
     [InlineData("2026-06-21T12:02Z", 61.9)] // Noon on the longest day: 90 - 51.5 + 23.4.
     [InlineData("2026-12-21T11:58Z", 15.1)]

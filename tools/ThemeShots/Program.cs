@@ -1,7 +1,7 @@
 // Draws a theme of the home page into a picture: ThemeShots <folder> <theme>[:key=value...] ... at 1280x720, or SIZE=2560x1440.
 // Keys: hour=21.5 season=3.0 holiday=9 cloud= rain= snow= fog= wind= thunder= turned= white=(snow on the ground) t=seconds sun=degrees(height) phase= free=1 (no page over it) low=1 (a slow graphics card) later=200 (after so many pictures) fly=0.05 (with later: the camera goes sideways so far for each picture and ends where it is said to be)
-// Airplanes: near=<form + 1> code=<number of a livery> turn= shows one close by. ex= ey= ez= is where the camera is, look= up= lean= where it looks, in degrees, and lens= how near.
-// ThemeShots <folder> portraits[:turn=1.5708] draws one of each livery as the interface shows them.
+// Airplanes: type=B738 airline=ASA (or the number of a livery) turn= shows one close by. ex= ey= ez= is where the camera is, look= up= lean= where it looks, in degrees, and lens= how near.
+// ThemeShots <folder> portraits[:turn=1.5708] draws one of each livery as the interface shows them, and portraits:of=B738,A320[:airline=ASA:big=2] these types.
 // ThemeShots <folder> tile draws the aircraft on the tile of Airplanes.
 // ThemeShots src/VibeCast/Themes/made made makes the programs of Airplanes anew, after each change of planes.hlsl or themes.hlsli.
 // PACE=1 draws no faster than the home page does, so the card stays as slow as it is there.
@@ -15,6 +15,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using VibeCast;
+using VibeCast.Core;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var folder = Directory.CreateDirectory(args[0]).FullName;
@@ -28,14 +29,35 @@ ThemePainter.Text = name => File.ReadAllText(Path.Combine(source, name));
 ThemePainter.Kept = Path.Combine(Path.GetTempPath(), "ThemeShots");
 using var painter = new ThemePainter();
 painter.Fit(size[0], size[1]);
+painter.Patient = true; painter.Number = "N928AK";
 var number = 0;
 foreach (var shot in args.Skip(1))
 {
     var parts = shot.Split(':');
+    if (parts[0] == "tails")
+    {
+        // The drawn tails, four beside each other. tails[:of=ASA] draws one of them large.
+        var one = parts.Length > 1 ? Livery(parts[1].Split('=')[1]) : -1;
+        var t = new Thread(() =>
+        {
+            const int w = 1024, h = 356;
+            var list = one >= 0 ? [one] : PlaneSkins.Drawn.ToList();
+            var (ww, hh) = one >= 0 ? (PlaneSkins.LargeWidth, PlaneSkins.LargeHeight) : (w, h);
+            var sheet = new DrawingVisual();
+            using (var d = sheet.RenderOpen()) for (var i = 0; i < list.Count; i++) d.DrawImage(BitmapSource.Create(ww, hh, 96, 96, PixelFormats.Bgra32, null, PlaneSkins.Tail(list[i], ww, hh), ww * 4), new(i % (one >= 0 ? 1 : 3) * w, i / (one >= 0 ? 1 : 3) * h, one >= 0 ? ww : w, one >= 0 ? hh : h));
+            var all = new RenderTargetBitmap(one >= 0 ? ww : 3 * w, one >= 0 ? hh : (list.Count + 2) / 3 * h, 96, 96, PixelFormats.Pbgra32); all.Render(sheet);
+            var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(all));
+            using var f = File.Create(Path.Combine(folder, "tails.png")); png.Save(f);
+        });
+        t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join();
+        continue;
+    }
     if (parts[0] == "portraits") { Portraits(parts); continue; }
     if (parts[0] == "made") { Made(); continue; }
     if (parts[0] == "tile") { Tile(); continue; }
-    var keys = parts.Skip(1).Select(p => p.Split('=')).ToDictionary(p => p[0], p => float.Parse(p[1]));
+    var words = parts.Skip(1).Select(p => p.Split('=')).ToDictionary(p => p[0], p => p[1]);
+    var (type, airline) = (words.GetValueOrDefault("type"), words.GetValueOrDefault("airline", ""));
+    var keys = words.Where(p => p.Key is not ("type" or "airline")).ToDictionary(p => p.Key, p => float.Parse(p.Value));
     float Key(string k, float or) => keys.GetValueOrDefault(k, or);
     try
     {
@@ -50,11 +72,29 @@ foreach (var shot in args.Skip(1))
         (m.Bright, m.Second, m.Deep) = (new(0.898f, 0.627f, 0.051f, 1), new(0.541f, 0.184f, 0.420f, 1), new(0.353f, 0.196f, 0, 1));
         m.Weather = new(Key("cloud", 0.35f), Key("rain", 0), Key("snow", 0), Key("fog", 0));
         m.Wind = new(Key("wind", 0.2f), Key("thunder", 0), Key("turned", 0.4f), Math.Abs(Key("wind", 0.2f)));
-        m.Holiday = new(Key("holiday", 0), Key("white", 0), Key("low", 0), 0);
+        m.Holiday = new(Key("holiday", 0), Key("white", 0), Key("low", 0), Key("ice", 0.3f));
+        // Airplanes has them where they truly are. The day of the year comes from the season.
+        if (parts[0] == "planes") m.Time.Y = type is null ? 0 : Key("far", 1.15f);
+        if (parts[0] == "planes") ThemeSky.True(ref m, new DateTimeOffset(2026, 3, 20, 0, 0, 0, TimeSpan.Zero).AddDays(MathF.Round(Key("season", 1.6f) * 91.3f)).AddHours(hour), Key("lat", 45), 0);
+        var windy = Key("from", 260) * MathF.PI / 180;
+        m.Drift = new(0, 0, -MathF.Sin(windy), -MathF.Cos(windy));
+        m.Rush = new(Key("rx", 0.4f), Key("ry", -1.5f), Key("rz", 0), 3.3f);
         var things = new List<Vector4>();
         var cam = keys.ContainsKey("ey") ? new PlaneCamera(new(Key("ex", 0), Key("ey", 5), Key("ez", -13)), PlaneCamera.Way(Key("look", 0) * MathF.PI / 180, Key("up", -10) * MathF.PI / 180), Key("lean", 0) * MathF.PI / 180, Key("lens", 1.25f)) : PlaneCamera.Over(m.Time.X, m.Time.W);
+        // From the seat in its cockpit.
+        var inside = keys.ContainsKey("seat") && type is not null;
+        if (inside)
+        {
+            var a = Airframe.Known(type!)!; var (x, y, z) = ThemePainter.Axes(Key("turn", 1), Key("climb", 0.0f), Key("bank", -0.2f)); var seat = CabinMesh.Seat(a) * (0.05f / ((float)a.Length / 2));
+            var (st, ct) = MathF.SinCos(Key("look", 0) * MathF.PI / 180); var (su, cu) = MathF.SinCos(Key("up", -11.5f) * MathF.PI / 180);
+            var ahead = (x * ct + z * st) * cu + y * su; var over = y * cu - (x * ct + z * st) * su; var plain = new PlaneCamera(default, ahead);
+            cam = new(new Vector3(0, 5, 0) + x * seat.X + y * seat.Y + z * seat.Z, ahead, MathF.Atan2(-Vector3.Dot(over, plain.Right), Vector3.Dot(over, plain.Up)), Key("lens", 0.74f));
+        }
+        painter.Dials = new(Key("knots", 452), Key("feet", 35020), Key("climb", 0.0f) * 9000, 63840);
         cam.Into(ref m);
-        if (theme.Things) Planes(things, cam, (int)Key("near", 0), Key("turn", 1), (int)Key("code", 0), Key("far", 1.15f), Key("bank", -0.2f));
+        if (theme.Things) Planes(things, cam, type, Key("turn", 1), Livery(airline), Key("far", 1.15f), Key("bank", -0.2f), Key("climb", 0.0f), inside);
+        // Then it may look a bit aside, at a part of it.
+        if (keys.ContainsKey("ax") || keys.ContainsKey("ay")) new PlaneCamera(cam.Eye, cam.Ahead + cam.Right * Key("ax", 0) + cam.Up * Key("ay", 0), cam.Lean, cam.Lens).Into(ref m);
         m.Eye.X -= Key("fly", 0) * Key("later", 0);
         void Draw() => painter.Draw(m, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(things), things.Count / 4);
         clock.Restart();
@@ -82,22 +122,25 @@ foreach (var shot in args.Skip(1))
     catch (System.Runtime.InteropServices.COMException e) { Console.WriteLine($"{shot}: {e.Message}"); }
 }
 
+static int Livery(string code) => code == "" ? 0 : int.TryParse(code, out var n) ? n : Array.FindIndex(Liveries.All, l => l.Codes.Split(',').Contains(code));
+
 // Aircraft for Airplanes, which PlaneScene has from outside.
-void Planes(List<Vector4> all, PlaneCamera cam, int near, float turn, int code, float far, float bank)
+void Planes(List<Vector4> all, PlaneCamera cam, string? near, float turn, int code, float far, float bank, float climb, bool inside)
 {
     void Add(Vector4 a, Vector4 b, Vector4 c, Vector4 d) { all.Add(a); all.Add(b); all.Add(c); all.Add(d); }
     var chance = new Random(5);
     var many = new List<(Vector3 P, int I, float H)>();
-    for (var i = 0; i < 26 && near == 0; i++) many.Add((new((float)chance.NextDouble() * 22 - 11, 1.2f + (float)chance.NextDouble() * 3.6f, (float)chance.NextDouble() * 20 - 8), i, (float)chance.NextDouble() * MathF.Tau));
+    for (var i = 0; i < 26 && near is null; i++) many.Add((new((float)chance.NextDouble() * 22 - 11, 1.2f + (float)chance.NextDouble() * 3.6f, (float)chance.NextDouble() * 20 - 8), i, (float)chance.NextDouble() * MathF.Tau));
     foreach (var (p, i, h) in many.OrderByDescending(x => Vector3.Distance(x.P, cam.Eye)))
     {
         var way = new Vector3(MathF.Sin(h), 0, MathF.Cos(h));
-        var form = new[] { 0, 0, 5, 0, 7, 0, 1, 8, 5, 9, 0, 3, 13 }[i % 13];
-        var size = 0.05f * MathF.Pow(new[] { 38, 71, 8, 12, 8, 64, 73, 32, 27, 19, 52, 31, 60, 8 }[form] / 40f, 0.6f) + 0.011f * Vector3.Distance(p, cam.Eye);
-        if (form is 0 or 1 or 5 or 7) Add(new(p - way * size * 0.9f, 0.014f), new(p - way * 3.5f, 0), new(0.9f, 0.95f, 1, 0.5f), new(0, 1, 0, 1));
-        Add(new(p, size), new(h, 0, 0, form), new(i * 3 % Liveries.All.Length, 0, 0, 0), new(0, 1, i * 0.13f, 0));
+        var a = Airframe.Known(new[] { "B738", "A20N", "B789", "A321", "CRJ9", "BCS3", "B744", "AT76", "B77W", "C56X", "B739", "EC35", "SR22" }[i % 13])!;
+        var form = a.Form;
+        var size = 0.05f * MathF.Pow((float)a.Length / 40f, 0.6f) + 0.011f * Vector3.Distance(p, cam.Eye);
+        if (form is PlaneForm.Narrow or PlaneForm.Jumbo or PlaneForm.Wide or PlaneForm.Regional) Add(new(p - way * size * 0.9f, 0.014f), new(p - way * 3.5f, 0), new(0.9f, 0.95f, 1, 0.5f), new(0, 1, 0, 1));
+        Add(new(p, size), new(h, 0, 0, a.Number), new(i * 3 % Liveries.All.Length, 0, 0, 0), new(0, 1, i * 0.13f, 0));
     }
-    if (near > 0) Add(new(cam.Eye + cam.Ahead * far, 0.42f), new(turn, 0.04f, bank, near - 1), new(code, 1, 0, 0), new(0, 1, 0.3f, 0));
+    if (near is not null) Add(new(inside ? new(0, 5, 0) : cam.Eye + cam.Ahead * far, inside ? 0.05f : 0.42f), new(turn, climb, bank, Airframe.Known(near)!.Number), new(code, 1, inside ? 1 : 0, 0), new(0, 1, 0.3f, 0));
 }
 
 // The programs of Airplanes, which come with VibeCast.
@@ -111,7 +154,7 @@ void Made()
 void Tile()
 {
     using var one = new ThemePainter();
-    var bytes = one.Portrait(5, Array.FindIndex(Liveries.All, l => l.Tail == 0x2E4A7A && l.Codes == ""), 800, 536, 1.02f, 0.17f, 0.98f, 0.10f);
+    var bytes = one.Portrait(Airframe.Known("B789")!.Number, Array.FindIndex(Liveries.All, l => l.Tail == 0x2E4A7A && l.Codes == ""), 800, 536, 1.02f, 0.17f, 0.98f, 0.10f);
     using var f = File.Create(Path.Combine(folder, "tile.png"));
     var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(BitmapSource.Create(800, 536, 96, 96, PixelFormats.Pbgra32, null, bytes, 800 * 4)) } };
     png.Save(f);
@@ -119,20 +162,25 @@ void Tile()
 
 void Portraits(string[] parts)
 {
-    var keys = parts.Skip(1).Select(p => p.Split('=')).ToDictionary(p => p[0], p => float.Parse(p[1]));
-    const int w = 460, h = 170, across = 6;
-    var (first, only) = ((int)keys.GetValueOrDefault("first", 0), (int)keys.GetValueOrDefault("form", -1));
+    var words = parts.Skip(1).Select(p => p.Split('=')).ToDictionary(p => p[0], p => p[1]);
+    var keys = words.Where(p => p.Key is not ("of" or "airline")).ToDictionary(p => p.Key, p => float.Parse(p.Value));
+    var of = words.GetValueOrDefault("of")?.Split(',');
+    if (of is ["all"]) of = Airframe.Every.Select(a => Airframe.Codes.First(c => Airframe.Known(c) == a)).ToArray();
+    var big = keys.GetValueOrDefault("big", 1);
+    int w = (int)(460 * big), h = (int)(170 * big * keys.GetValueOrDefault("high", 1)), across = (int)(6 / big);
+    var first = (int)keys.GetValueOrDefault("first", 0);
+    if (of is not null) of = of[first..Math.Min(of.Length, first + 60)];
     using var one = new ThemePainter();
     var v = new DrawingVisual();
-    var number1 = only >= 0 ? 14 : Math.Min(66, Liveries.All.Length - first);
+    var number1 = of?.Length ?? Math.Min(66, Liveries.All.Length - first);
     using (var d = v.RenderOpen())
     {
         d.DrawRectangle(new SolidColorBrush(Color.FromRgb(38, 50, 66)), null, new Rect(0, 0, w * across, h * ((number1 + across - 1) / across)));
         for (var i = 0; i < number1; i++)
         {
-            var (livery, form) = only >= 0 ? (first, i) : (first + i, (first + i) switch { >= 122 => 13, >= 115 => 9, _ => (first + i) % 3 == 1 ? 5 : 0 });
+            var (livery, type) = of is not null ? (Livery(words.GetValueOrDefault("airline", "")), of[i]) : (first + i, (first + i) switch { >= 122 => "SR22", >= 115 => "C56X", _ => (first + i) % 3 == 1 ? "B789" : "B738" });
             var clock = Stopwatch.StartNew();
-            var bytes = one.Portrait(form, livery, w, h, keys.GetValueOrDefault("turn", MathF.PI / 2), keys.GetValueOrDefault("up", 0.06f), 1.08f, 0.09f);
+            var bytes = one.Portrait(Airframe.Known(type)!.Number, livery, w, h, keys.GetValueOrDefault("turn", MathF.PI / 2), keys.GetValueOrDefault("up", 0.06f), keys.GetValueOrDefault("wide", 1.08f), keys.GetValueOrDefault("middle", 0.09f));
             if (i < 3) Console.WriteLine($"portrait {clock.ElapsedMilliseconds} ms");
             d.DrawImage(BitmapSource.Create(w, h, 96, 96, PixelFormats.Pbgra32, null, bytes, w * 4), new Rect(i % across * w, i / across * h, w, h));
         }

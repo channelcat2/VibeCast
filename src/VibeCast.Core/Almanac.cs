@@ -24,12 +24,29 @@ public static class Almanac
     public static (double Height, double Direction) Sun(DateTimeOffset at, double latitude, double longitude)
     {
         var d = Days(at);
+        return Seen(d, SunAt(d), 0, latitude, longitude);
+    }
+
+    /// <summary>The same for the moon. Right to about a degree.</summary>
+    public static (double Height, double Direction) Moon(DateTimeOffset at, double latitude, double longitude)
+    {
+        var d = Days(at);
+        return Seen(d, SunAt(d) + MoonPhase(at) * 2 * Math.PI, 5.13 * Math.Sin((93.272 + 13.22935024 * d) * Rad) * Rad, latitude, longitude);
+    }
+
+    /// <summary>How far the sun has come on its way through the stars.</summary>
+    private static double SunAt(double d)
+    {
         var g = (357.529 + 0.98560028 * d) * Rad;
-        var q = 280.459 + 0.98564736 * d;
-        var l = (q + 1.915 * Math.Sin(g) + 0.020 * Math.Sin(2 * g)) * Rad;
+        return (280.459 + 0.98564736 * d + 1.915 * Math.Sin(g) + 0.020 * Math.Sin(2 * g)) * Rad;
+    }
+
+    /// <summary>Where something stands that is so far along the way of the sun, and so far beside it.</summary>
+    private static (double Height, double Direction) Seen(double d, double l, double beside, double latitude, double longitude)
+    {
         var e = (23.439 - 0.00000036 * d) * Rad;
-        var right = Math.Atan2(Math.Cos(e) * Math.Sin(l), Math.Cos(l));
-        var up = Math.Asin(Math.Sin(e) * Math.Sin(l));
+        var right = Math.Atan2(Math.Cos(e) * Math.Sin(l) - Math.Tan(beside) * Math.Sin(e), Math.Cos(l));
+        var up = Math.Asin(Math.Sin(beside) * Math.Cos(e) + Math.Cos(beside) * Math.Sin(e) * Math.Sin(l));
         var turned = ((18.697374558 + 24.06570982441908 * d) * 15 + longitude) * Rad - right;
         var lat = latitude * Rad;
         var height = Math.Asin(Math.Sin(lat) * Math.Sin(up) + Math.Cos(lat) * Math.Cos(up) * Math.Cos(turned));

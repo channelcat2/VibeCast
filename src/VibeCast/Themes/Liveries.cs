@@ -14,8 +14,8 @@ internal enum Sign { Plain, Bands, Disc, Ring, Peak, Lines, Flag, Dots, Cross, S
 internal enum Hull { Plain, Sweep, Edge, Lines, Colours, Rings, Nose, Wave }
 
 /// <summary>
-/// How airlines paint their aircraft: their colours, where these are, and their name in plain letters. No logo and no lettering of an airline is in here.
-/// Tails have simple shapes in the same colours, which all come from planes.hlsl.
+/// How airlines paint their aircraft: their colours, where these are, and their name in plain letters.
+/// The best-known tails are drawn in <see cref="PlaneSkins"/>. All others have simple shapes in the same colours, which come from planes.hlsl.
 /// </summary>
 /// <param name="Codes">The first three letters of the callsigns, for all that fly in these colours.</param>
 /// <param name="Title">The name on the hull.</param>
@@ -33,6 +33,8 @@ internal sealed record Livery(string Codes, string Title, uint Tail, Sign Sign =
     public uint? Ink { get; init; }
     /// <summary>The name goes over the windows in large letters, and not along above them.</summary>
     public bool Big { get; init; }
+    /// <summary>How large it is then.</summary>
+    public float Size { get; init; } = 1.25f;
     /// <summary>It carries freight and has no windows.</summary>
     public bool Freight { get; init; }
     /// <summary>b for bold, l for light, i for leaning, s for letters with feet.</summary>
@@ -51,17 +53,17 @@ internal static class Liveries
     public static readonly Livery[] All =
     [
         // ---- North America ----
-        new("AAL", "American", 0xB3202C, Sign.Bands, 0xF4F6F8, 0x14558F, 4.5f) { Body = 0xCFD5DB, Belly = 0xB9C0C8, Waist = -0.75f, Ink = 0x4C5B68, Big = true, Engine = 0xCFD5DB },
+        new("AAL", "American", 0xB3202C, Sign.Bands, 0xF4F6F8, 0x14558F, 4.5f) { Body = 0xCFD5DB, Belly = 0xB9C0C8, Waist = -0.75f, Ink = 0x4C5B68, Big = true, Engine = 0xCFD5DB, Size = 1.4f },
         new("ENY,JIA,PDT", "American Eagle", 0xB3202C, Sign.Bands, 0xF4F6F8, 0x14558F, 4.5f) { Body = 0xCFD5DB, Belly = 0xB9C0C8, Waist = -0.75f, Ink = 0x4C5B68, Engine = 0xCFD5DB },
         new("DAL", "DELTA", 0x0B2A5B, Sign.Peak, 0xE01933, 0x991933) { Belly = 0x0B2A5B, Waist = -0.72f, Engine = 0x0B2A5B, Ink = 0x0B2A5B, Tip = 0x0B2A5B, Big = true },
         new("EDV", "DELTA CONNECTION", 0x0B2A5B, Sign.Peak, 0xE01933, 0x991933) { Belly = 0x0B2A5B, Waist = -0.72f, Engine = 0x0B2A5B, Ink = 0x0B2A5B },
-        new("UAL", "UNITED", 0x0033A0, Sign.Fade, 0x1565C8, 0x69B3E7) { Hull = Hull.Edge, Belly = 0xB8C4D2, Waist = -0.30f, Engine = 0x0033A0, Ink = 0x0033A0, Tip = 0x0033A0, Big = true },
-        new("SWA", "Southwest", 0x304CB2, Sign.Lines, 0xD5152E, 0xFFBF27, 0.22f) { Body = 0x304CB2, Belly = 0x304CB2, Engine = 0x304CB2, Tip = 0xFFBF27, Ink = 0xFFFFFF, Big = true },
-        new("ASA,QXE", "Alaska", 0x01426A, Sign.Lines, 0x2F8F3A, 0x8BD0C8, 0.12f) { Hull = Hull.Colours, At = -0.62f, Engine = 0x01426A, Tip = 0x2F8F3A, Ink = 0x01426A, Big = true, Font = "bi" },
-        new("HAL", "HAWAIIAN", 0x3B1B7A, Sign.Fade, 0xB01C82, 0xE5569E) { Hull = Hull.Edge, Belly = 0xD9D6E4, Waist = -0.45f, Ink = 0x3B1B7A, Engine = 0x3B1B7A, Big = true },
-        new("JBU", "jetBlue", 0x003876, Sign.Fields, 0x1C6BC0, 0x5BB4E5, 6) { Belly = 0x003876, Waist = -0.42f, Engine = 0x003876, Tip = 0x5BB4E5, Ink = 0x003876, Big = true },
-        new("NKS", "spirit", 0xFFE600, Sign.Dots, 0x111111, 0x111111, 13) { Body = 0xFFE600, Belly = 0xFFE600, Engine = 0xFFE600, Ink = 0x111111, Tip = 0x111111, Big = true },
-        new("FFT", "FRONTIER", 0x00573C, Sign.Fade, 0x0E8A56, 0x7FC98F) { Hull = Hull.Sweep, At = -0.58f, Ink = 0x00573C, Engine = 0xF4F6F8, Tip = 0x00573C, Big = true },
+        new("UAL", "UNITED", 0x0033A0, Sign.Fade, 0x1565C8, 0x69B3E7) { Hull = Hull.Edge, Belly = 0xB8C4D2, Waist = -0.30f, Engine = 0x0033A0, Ink = 0x0033A0, Tip = 0x0033A0, Big = true, Size = 1.45f },
+        new("SWA", "Southwest", 0x304CB2, Sign.Lines, 0xD5152E, 0xFFBF27, 0.22f) { Body = 0x304CB2, Belly = 0x304CB2, Engine = 0x304CB2, Tip = 0xFFBF27, Ink = 0xFFFFFF, Big = true, Size = 1.6f },
+        new("ASA,QXE", "Alaska", 0x01284F, Sign.Lines, 0x2B9CC0, 0xB5D334, 0.12f) { Hull = Hull.Colours, At = -0.62f, Engine = 0xF4F6F8, Tip = 0xF4F6F8, Ink = 0x01426A, Big = true, Font = "bi", Size = 1.95f },
+        new("HAL", "HAWAIIAN", 0x3B1B7A, Sign.Fade, 0xB01C82, 0xE5569E) { Hull = Hull.Edge, Belly = 0xD9D6E4, Waist = -0.45f, Ink = 0x3B1B7A, Engine = 0x3B1B7A, Big = true, Size = 1.3f },
+        new("JBU", "jetBlue", 0x003876, Sign.Fields, 0x1C6BC0, 0x5BB4E5, 6) { Belly = 0x003876, Waist = -0.42f, Engine = 0x003876, Tip = 0x5BB4E5, Ink = 0x003876, Big = true, Size = 1.6f },
+        new("NKS", "spirit", 0xFFE600, Sign.Dots, 0x111111, 0x111111, 13) { Body = 0xFFE600, Belly = 0xFFE600, Engine = 0xFFE600, Ink = 0x111111, Tip = 0x111111, Big = true, Size = 1.6f },
+        new("FFT", "FRONTIER", 0x00573C, Sign.Fade, 0x0E8A56, 0x7FC98F) { Hull = Hull.Sweep, At = -0.58f, Ink = 0x00573C, Engine = 0xF4F6F8, Tip = 0x00573C, Big = true, Size = 1.5f },
         new("AAY", "Allegiant", 0x0A4C96, Sign.Rays, 0xF9A01B, 0xFBC94A, 5) { Belly = 0x0A4C96, Waist = -0.55f, Engine = 0x0A4C96, Ink = 0x0A4C96, Big = true },
         new("SCX", "sun country", 0x0B2D52, Sign.Rays, 0xF47B20, 0xFDB827, 4) { Hull = Hull.Sweep, Ink = 0x0B2D52, Engine = 0xF47B20, Big = true },
         new("MXY", "breeze", 0x1556C5, Sign.Lines, 0x5FC7F0, 0x9BE0FA, 0.10f) { Hull = Hull.Sweep, At = -0.40f, Ink = 0x1556C5, Engine = 0x1556C5, Big = true },
@@ -88,7 +90,7 @@ internal static class Liveries
         // ---- Europe ----
         new("BAW,SHT,CFE", "BRITISH AIRWAYS", 0xC8202F, Sign.Flag, 0xF4F6F8, 0x14255B) { Belly = 0x14255B, Waist = -0.28f, Ink = 0x14255B, Engine = 0x14255B },
         new("VIR", "virgin atlantic", 0xC1001F, Sign.Lines, 0xE3242B, 0x8C0018, 0.20f) { Body = 0xEDEFF1, Ink = 0x5B2A6E, Engine = 0xC1001F, Tip = 0xC1001F, Big = true },
-        new("EZY,EJU,EZS", "easyJet", 0xFF6600) { Hull = Hull.Sweep, At = -0.36f, Ink = 0xFF6600, Engine = 0xF4F6F8, Tip = 0xFF6600, Big = true },
+        new("EZY,EJU,EZS", "easyJet", 0xFF6600) { Hull = Hull.Sweep, At = -0.36f, Ink = 0xFF6600, Engine = 0xF4F6F8, Tip = 0xFF6600, Big = true, Size = 1.6f },
         new("EXS", "Jet2.com", 0xD0021B, Sign.Lines, 0xF4F6F8, 0xB9C2CA, 0.10f) { Body = 0xC3CAD1, Belly = 0xC3CAD1, Ink = 0xD0021B, Engine = 0xD0021B, Big = true, Font = "bi" },
         new("TOM", "TUI", 0x0E2A66, Sign.Ring, 0xD40E14, 0xD40E14, 0.20f) { Hull = Hull.Wave, At = -0.25f, Tail2 = 0x70CBF4, Body = 0xF4F8FA, Belly = 0x70CBF4, Waist = -0.40f, Ink = 0xD40E14, Engine = 0x70CBF4, Big = true },
         new("RYR,RUK", "RYANAIR", 0x073590, Sign.Feather, 0xF1C933, 0xF1C933) { Belly = 0x073590, Waist = -0.52f, Ink = 0x073590, Engine = 0xF4F6F8, Tip = 0xF1C933, Big = true },
@@ -102,7 +104,7 @@ internal static class Liveries
         new("EWG", "Eurowings", 0x8E1F51, Sign.Stripes, 0x00AFD7, 0xF4F6F8, 2.4f) { Ink = 0x8E1F51, Engine = 0x8E1F51, Big = true },
         new("CFG", "Condor", 0xFFB000, Sign.Bands, 0xF7F7F7, 0xFFB000, 5.5f) { Tail3 = 0xF7F7F7, Hull = Hull.Rings, Ink = 0x22262A, Engine = 0xFFB000, Big = true },
         new("IBE,IBS", "IBERIA", 0xB3152A, Sign.Lines, 0xF6A800, 0xD7192D, 0.10f) { Body = 0xF1F2F3, Hull = Hull.Sweep, At = -0.55f, Ink = 0xB3152A, Engine = 0xF1F2F3, Big = true },
-        new("VLG", "vueling", 0xFFCC00, Sign.Dots, 0x55585C, 0x8B8F94, 9) { Hull = Hull.Sweep, At = -0.42f, Ink = 0x55585C, Engine = 0xFFCC00, Big = true },
+        new("VLG", "vueling", 0xFFCC00, Sign.Dots, 0x55585C, 0x8B8F94, 9) { Hull = Hull.Sweep, At = -0.42f, Ink = 0x55585C, Engine = 0xFFCC00, Big = true, Size = 1.6f },
         new("AEA", "AirEuropa", 0x0E2C8A, Sign.Lines, 0x2C7DE0, 0xE2231A, 0.18f) { Hull = Hull.Sweep, At = -0.50f, Ink = 0x0E2C8A, Engine = 0x0E2C8A, Big = true },
         new("TAP", "TAP AIR PORTUGAL", 0x007A4D, Sign.Lines, 0xD5152E, 0xF4F6F8, 0.12f) { Hull = Hull.Colours, At = -0.56f, Ink = 0xD5152E, Engine = 0xF4F6F8, Tip = 0x007A4D },
         new("ITY", "ITA AIRWAYS", 0x0B4DA2, Sign.Lines, 0x009A44, 0xF4F6F8, 0.10f) { Tail3 = 0xD5152E, Body = 0x1C62B9, Belly = 0x1C62B9, Ink = 0xFFFFFF, Engine = 0x1C62B9, Tip = 0xFFFFFF, Big = true },
@@ -122,7 +124,7 @@ internal static class Liveries
         // ---- Middle East and Africa ----
         new("ELY", "EL AL", 0xF7F8F9, Sign.Bands, 0x0B3C8C, 0xF7F8F9, 1.6f) { Hull = Hull.Edge, Belly = 0xD6DCE3, Waist = -0.40f, Ink = 0x0B3C8C, Engine = 0xF7F8F9, Big = true },
         new("MSR", "EGYPTAIR", 0x0B2A5B, Sign.Disc, 0xD6A54A, 0xD6A54A, 0.18f) { Hull = Hull.Sweep, Ink = 0x0B2A5B, Engine = 0x0B2A5B, Big = true },
-        new("UAE", "Emirates", 0x00793A, Sign.Flag, 0xF4F6F8, 0x16181A) { Ink = 0xC59A42, Engine = 0xF7F8F9, Tip = 0xD5152E, Hull = Hull.Plain, Big = true, Font = "bs" },
+        new("UAE", "Emirates", 0x00793A, Sign.Flag, 0xF4F6F8, 0x16181A) { Ink = 0xC59A42, Engine = 0xF7F8F9, Tip = 0xD5152E, Hull = Hull.Plain, Big = true, Font = "bs", Size = 1.6f },
         new("ETD", "ETIHAD", 0xBD8B3A, Sign.Fields, 0xD9C39A, 0xF0E6D2, 6) { Body = 0xF6F1E7, Belly = 0xE7DCC8, Waist = -0.40f, Ink = 0xA47A32, Engine = 0xF6F1E7, Tip = 0xBD8B3A, Big = true },
         new("QTR", "QATAR", 0x5C0632, Sign.Ring, 0xC9CDD2, 0xC9CDD2, 0.20f) { Body = 0xD9DCE0, Belly = 0xC9CDD2, Waist = -0.40f, Ink = 0x5C0632, Engine = 0xD9DCE0, Tip = 0x5C0632, Big = true },
         new("SVA", "SAUDIA", 0x00573C, Sign.Feather, 0xD9C08A, 0xF4F6F8) { Body = 0xF6F2E8, Hull = Hull.Sweep, Ink = 0x00573C, Engine = 0x00573C, Belly = 0xD9C9A8, Waist = -0.48f, Big = true },
@@ -260,37 +262,46 @@ internal static class Liveries
         return made;
     });
 
+    /// <summary>The name in its letters. Needs a thread of WPF.</summary>
+    internal static FormattedText Text(Livery l)
+    {
+        var face = new Typeface(new FontFamily(l.Font.Contains('s') ? "Georgia" : "Segoe UI"), l.Font.Contains('i') ? FontStyles.Italic : FontStyles.Normal, l.Font.Contains('l') ? FontWeights.Normal : l.Font.Contains('h') ? FontWeights.Black : FontWeights.Bold, FontStretches.Normal);
+        return new(l.Title, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 38, Brushes.White, 1);
+    }
+    /// <summary>How long the picture of the name is for its height.</summary>
+    internal static float Aspect(Livery l) => Math.Min(NameWidth, (float)Text(l).WidthIncludingTrailingWhitespace + 8) / NameHeight;
+
     private static (Vector4[], byte[]) Draw()
     {
         var numbers = new Vector4[Most * 8];
         var names = new byte[NameWidth * NameHeight * Most];
         var picture = new RenderTargetBitmap(NameWidth, NameHeight, 96, 96, PixelFormats.Pbgra32);
         var dots = new byte[NameWidth * NameHeight * 4];
+        var tails = PlaneSkins.Drawn.ToList();
         for (var i = 0; i < All.Length; i++)
         {
             var l = All[i];
             var aspect = 0f;
             if (l.Title.Length > 0)
             {
-                var face = new Typeface(new FontFamily(l.Font.Contains('s') ? "Georgia" : "Segoe UI"), l.Font.Contains('i') ? FontStyles.Italic : FontStyles.Normal, l.Font.Contains('l') ? FontWeights.Normal : FontWeights.Bold, FontStretches.Normal);
-                var text = new FormattedText(l.Title, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 38, Brushes.White, 1);
+                var text = Text(l);
                 var v = new DrawingVisual();
                 using (var d = v.RenderOpen()) d.DrawText(text, new Point(4, (NameHeight - text.Height) / 2));
                 picture.Clear();
                 picture.Render(v);
                 picture.CopyPixels(dots, NameWidth * 4, 0);
                 for (var k = 0; k < NameWidth * NameHeight; k++) names[i * NameWidth * NameHeight + k] = dots[k * 4 + 3];
-                aspect = Math.Min(NameWidth, (float)text.WidthIncludingTrailingWhitespace + 8) / NameHeight;
+                aspect = Aspect(l);
             }
             Vector4 With(uint c, float w) => new(Light(c), w);
             var at = i * 8;
             numbers[at] = With(l.Body, (int)l.Hull);
             numbers[at + 1] = With(l.Belly, l.Waist + (l.Freight ? 10 : 0));
-            numbers[at + 2] = With(l.Tail, (int)l.Sign);
+            numbers[at + 2] = With(l.Tail, tails.IndexOf(i) is >= 0 and var t ? 100 + t : (int)l.Sign);
             numbers[at + 3] = With(l.Tail2, l.K);
             numbers[at + 4] = With(l.Tail3, l.At);
             numbers[at + 5] = With(l.Engine ?? l.Body, aspect);
-            numbers[at + 6] = With(l.Tip ?? l.Tail, l.Big ? 1 : 0);
+            numbers[at + 6] = With(l.Tip ?? l.Tail, l.Big ? l.Size : 0);
             numbers[at + 7] = With(l.Ink ?? l.Tail, aspect > 0 ? i : -1);
         }
         return (numbers, names);

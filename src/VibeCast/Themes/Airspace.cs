@@ -20,6 +20,9 @@ internal sealed class Aircraft
     public Vector3 P;
     public int Livery;
     public PlaneForm Form;
+    /// <summary>The shape of its type, and whether that is known. Otherwise it is that of others of its size.</summary>
+    public Airframe Frame = null!;
+    public bool Sure;
     /// <summary>Half of its length, when it is close by.</summary>
     public float Half;
     public FlightRoute? Route;
@@ -27,12 +30,15 @@ internal sealed class Aircraft
 
     public float Heading => Track * MathF.PI / 180;
     public Vector3 Way => new(MathF.Sin(Heading), 0, MathF.Cos(Heading));
+    /// <summary>Where it is now, on the map.</summary>
+    public (double Latitude, double Longitude) Over;
     public bool Jet => Form is not (PlaneForm.Small or PlaneForm.LowWing or PlaneForm.Helicopter or PlaneForm.Glider or PlaneForm.Turboprop);
 
     public void Know()
     {
         Livery = Liveries.Of(Plane);
         (Form, var length) = PlaneForms.Of(Plane);
+        (Frame, Sure) = Airframe.Of(Plane.Type, Form, Plane.Airline is null ? null : Plane.Callsign is { Length: > 3 } c ? c[..3] : null);
         // Small ones are shown a bit larger than they are beside a jumbo, or nobody would find them.
         Half = 0.05f * MathF.Pow((float)length / 40, 0.6f);
     }
@@ -84,8 +90,15 @@ internal sealed class Airspace
     /// <summary>Another place was chosen, so everything there was is gone.</summary>
     public event Action? Moved;
 
-    public RoughPlace? Place => _settings.Place;
-    public string City => Place?.Name.Split(',')[0] ?? "";
+    public RoughPlace? Place => _settings.PlaceOff ? null : _settings.Place ?? Whereabouts.Place;
+    /// <summary>Nobody chose a city, so VibeCast finds out by itself.</summary>
+    private bool Finds => _settings.Place is null && !_settings.PlaceOff;
+    /// <summary>It is about to know where it is.</summary>
+    public bool Searching => Finds && Place is null && !Whereabouts.Tried;
+    /// <summary>What the menu calls the choice.</summary>
+    public string Says => PlaceScreen.Says(_settings);
+    /// <summary>What to call the place within a sentence.</summary>
+    public string City => Place?.Name.Split(',')[0] is { } name ? name == Whereabouts.Here ? "your location" : name : "";
     public WeatherNow? Weather { get; private set; }
     public int WeatherFailed { get; private set; }
     /// <summary>All that are in the picture.</summary>
@@ -117,11 +130,13 @@ internal sealed class Airspace
 
     private void Tick()
     {
+        if (Finds) _ = Whereabouts.Look();
         if (Place != _of)
         {
             _of = Place;
             (Weather, _askWeather, _askFlights, _range, Answered, WeatherFailed, _flightsFailed) = (null, default, default, 0, false, 0, 0);
             Forget();
+            (_with, _covered) = (null, false);
             Moved?.Invoke();
         }
         if (_of is { } at)
@@ -132,8 +147,9 @@ internal sealed class Airspace
             if (Answered && now - FlightsAt > _pause + TimeSpan.FromMinutes(3)) Answered = false;
             if (now >= _askWeather && !_askingWeather) AskWeather(at);
             if (_flights && now >= _askFlights && !_askingFlights) AskFlights(at);
+            if (_flights && _with is { Gone: false } s && now - _since > Stays && now >= _askThere && !_askingThere) AskThere(s);
         }
-        else if (_flights && _planes.Count == 0) Invent();
+        else if (_flights && _planes.Count == 0 && !Searching) Invent();
         Changed?.Invoke();
     }
 
@@ -261,6 +277,7 @@ internal sealed class Airspace
             if (s.Gone && s.Seen == 0) { _planes.Remove(hex); continue; }
             s.Off *= MathF.Exp(-ease * 0.5f);
             var (east, north) = s.Plane.From(at, later);
+            s.Over = (at.Latitude + (north + s.Off.Y) / 110.57, at.Longitude + (east + s.Off.X) / (111.32 * Math.Cos(at.Latitude * Math.PI / 180)));
             s.P = new((float)(east + s.Off.X) / Unit, 0.15f + (float)s.Plane.Height(later) * 0.0003048f * HighUp, (float)(north + s.Off.Y) / Unit);
             if (Place is null && s.P.X * s.P.X + s.P.Z * s.P.Z > 200)
             {
@@ -309,10 +326,89 @@ internal sealed class Airspace
         return (Math.Sqrt(e * e + n * n), (Math.Atan2(e, n) * 180 / Math.PI + 360) % 360);
     }
 
-    /// <summary>The weather goes into the picture. A new one comes slowly, as outside.</summary>
-    public void Fill(ref ThemeMoment m, double gone)
+    // ---- The weather where a plane is ----
+
+    private readonly Dictionary<(double, double), (WeatherNow Weather, DateTime At)> _there = [];
+    private Aircraft? _with;
+    private DateTime _since, _askThere;
+    private int _thereFailed;
+    private bool _askingThere;
+    /// <summary>Only a camera that stays with a plane for so long asks for its weather.</summary>
+    private static readonly TimeSpan Stays = TimeSpan.FromSeconds(3);
+    /// <summary>All planes within the same half of a degree, some 50 km, share their weather. So few questions are enough, and none tells where a plane is.</summary>
+    internal static (double Latitude, double Longitude) Field((double Latitude, double Longitude) at) => (Math.Round(at.Latitude * 2) / 2, Math.Round(at.Longitude * 2) / 2);
+
+    /// <summary>The weather below this one, or null while it isn't known.</summary>
+    public WeatherNow? WeatherAt(Aircraft s) => Place is null ? null : Away(s).Km < 25 ? Weather : _there.TryGetValue(Field(s.Over), out var w) && DateTime.UtcNow - w.At < WeatherOld ? w.Weather : null;
+
+    private async void AskThere(Aircraft s)
     {
-        var w = Weather ?? WeatherNow.Friendly;
+        var at = Field(s.Over);
+        if (Away(s).Km < 25 || _there.TryGetValue(at, out var had) && DateTime.UtcNow - had.At < WeatherLasts) return;
+        _askingThere = true;
+        try
+        {
+            var w = await FromOutside("weather-there.json", WeatherNow.Read) ?? await OpenMeteo.Weather(new("", at.Latitude, at.Longitude));
+            _there[at] = (w, DateTime.UtcNow);
+            _thereFailed = 0;
+            foreach (var old in _there.Where(t => DateTime.UtcNow - t.Value.At > WeatherOld).Select(t => t.Key).ToList()) _there.Remove(old);
+            Changed?.Invoke();
+        }
+        catch (Exception e) when (IsTrouble(e)) { _askThere = DateTime.UtcNow + Wait(++_thereFailed); }
+        finally { _askingThere = false; }
+    }
+
+    private (double Latitude, double Longitude)? _under;
+    private Vector2 _blown, _sea = new(1, 0), _to = new(0.25f, 0);
+
+    /// <summary>
+    /// What Airplanes needs besides: sun and moon as they truly stand over the plane that the camera is with, its weather, and where the wind blows to.
+    /// </summary>
+    /// <param name="rides">How much of the way of clouds and drops comes from the plane that the camera flies with.</param>
+    public void Fill(ref ThemeMoment m, double gone, Aircraft? with, Vector2 drift, float rides)
+    {
+        if (with != _with) (_with, _since) = (with, DateTime.UtcNow);
+        var w = (with is null ? null : WeatherAt(with)) ?? Weather ?? WeatherNow.Friendly;
+        Fill(ref m, gone, w);
+        var near = (float)(1 - Math.Exp(-gone * 0.6));
+        m.Weather.X = _cover = _covered ? float.Lerp(_cover, (float)w.Low, near) : (float)w.Low;
+        m.Holiday.W = _ice = _covered ? float.Lerp(_ice, (float)w.High, near) : (float)w.High;
+        _covered = Weather is not null || Place is null || _covered;
+
+        // Without a place it is the hour of this PC, somewhere in the middle of its time zone.
+        var now = ThemeView.Now;
+        var home = Place is { } p ? (p.Latitude, p.Longitude) : (Latitude: 40.0, Longitude: TimeZoneInfo.Local.GetUtcOffset(now).TotalHours * 15 - (TimeZoneInfo.Local.IsDaylightSavingTime(now) ? 15 : 0));
+        var over = Place is not null && with is not null ? with.Over : home;
+        var sun = 1 - Math.Exp(-gone * 1.2);
+        _under = _under is { } u && Math.Abs(u.Latitude - over.Latitude) + Math.Abs(u.Longitude - over.Longitude) < 20
+            ? (u.Latitude + (over.Latitude - u.Latitude) * sun, u.Longitude + (over.Longitude - u.Longitude) * sun) : over;
+        ThemeSky.True(ref m, now, _under.Value.Latitude, _under.Value.Longitude);
+
+        var to = (w.From + 180) * Math.PI / 180;
+        var way = new Vector2((float)Math.Sin(to), (float)Math.Cos(to));
+        _to = Vector2.Lerp(_to, way * (float)w.Wind, near);
+        // Waves keep their way until the wind has really turned: all of them turning at once would look like nothing that water does.
+        if (Vector2.Dot(_sea, way) < 0.9f) _sea = way;
+        _blown = new((float)Math.IEEERemainder(_blown.X + (_to.X * 0.012 + way.X * 0.004) * gone + drift.X, 21 * 50), (float)Math.IEEERemainder(_blown.Y + (_to.Y * 0.012 + way.Y * 0.004) * gone + drift.Y, 21 * 50));
+        m.Drift = new(_blown, _sea.X, _sea.Y);
+
+        // Metres in a second: down, along with the wind, and towards somebody who flies.
+        var fall = new Vector3(_to.X * 16, _sky.Z > _sky.Y ? -1.6f : -8.5f, _to.Y * 16);
+        if (with is not null) fall -= with.Way * (float)with.Plane.Knots * 0.5144f * Math.Clamp(rides, 0, 1);
+        var speed = fall.Length();
+        var each = Math.Max(1.5f, speed * 0.11f);
+        _drops = (float)((_drops + speed / each * gone) % 512);
+        m.Rush = new(fall / speed * each, _drops);
+        // Its picture has no use for the hour, and needs to know how far away that plane is.
+        m.Time.Y = with is null ? 0 : Vector3.Distance(with.P, new(m.Eye.X, m.Eye.Y, m.Eye.Z)) * Math.Clamp(rides, 0, 1);
+    }
+    private float _cover, _ice, _drops;
+    private bool _covered;
+
+    /// <summary>The weather goes into the picture. A new one comes slowly, as outside.</summary>
+    public void Fill(ref ThemeMoment m, double gone, WeatherNow? of = null)
+    {
+        var w = of ?? Weather ?? WeatherNow.Friendly;
         var south = Place is { Latitude: < 0 };
         var near = _eased ? (float)(1 - Math.Exp(-gone * 0.6)) : 1;
         _eased = Weather is not null || Place is null || _eased;
@@ -327,6 +423,6 @@ internal sealed class Airspace
     }
 
 #if DEBUG
-    internal string Describe() => $"outside: place {(Place is null ? "none" : "chosen")}, weather {Weather?.Words ?? "unknown"}, {_planes.Count} planes of {Count}, range {Ranges[_range]}, asks {_tick.IsEnabled}";
+    internal string Describe() => $"outside: place {(Place is null ? "none" : Finds ? Whereabouts.Exact ? "found" : "time zone" : "chosen")}, weather {Weather?.Words ?? "unknown"}, {_planes.Count} planes of {Count}, range {Ranges[_range]}, asks {_tick.IsEnabled}";
 #endif
 }

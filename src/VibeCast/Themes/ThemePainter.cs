@@ -24,14 +24,16 @@ internal struct ThemeMoment
     public Vector4 Weather;
     /// <summary>Wind to the right, how near a thunderstorm is, how far windmills have turned, and how hard it blows.</summary>
     public Vector4 Wind;
-    /// <summary>Which holiday it is, see <see cref="Core.Holiday"/>. Then whether there is snow outside, whether the graphics card is slow, and one that is free.</summary>
+    /// <summary>Which holiday it is, see <see cref="Core.Holiday"/>. Then whether there is snow outside, whether the graphics card is slow, and how much ice there is high in the sky, for Airplanes.</summary>
     public Vector4 Holiday;
     /// <summary>For themes with a camera that moves: where it is, and how near its lens brings everything. See <see cref="PlaneCamera"/>.</summary>
     public Vector4 Eye;
     /// <summary>Where that camera looks, as a direction of length one, and how far it leans, in radians.</summary>
     public Vector4 Ahead;
-    /// <summary>How far clouds have gone besides what the wind does, to the east and to the north.</summary>
+    /// <summary>For Airplanes: how far clouds have gone, to the east and to the north, and where waves run to.</summary>
     public Vector4 Drift;
+    /// <summary>Where rain and snow go as seen from the camera, as far as the next drop in metres, and how many of those have come past.</summary>
+    public Vector4 Rush;
 }
 
 /// <summary>
@@ -166,13 +168,14 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         var c = _context;
         now = Begin(now);
         count = Math.Min(count, MostThings);
+        things = things[..Math.Min(things.Length, count * Each)];
         if (_thingPixel != 0 && count > 0)
         {
             var all = stackalloc Vector4[MostThings * Each];
-            things[..Math.Min(things.Length, count * Each)].CopyTo(new Span<Vector4>(all, MostThings * Each));
+            things.CopyTo(new Span<Vector4>(all, MostThings * Each));
             ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(c, 48))(c, _things, 0, 0, all, 0, 0);
         }
-        if (_steps is not null) DrawSteps(_steps, now, count);
+        if (_steps is not null) DrawSteps(_steps, now, things);
         else
         {
             ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _vertex, 0, 0);
@@ -260,7 +263,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     {
         _steps?.Free();
         _steps = null;
-        FreePortrait();
+        FreePlanes();
         foreach (var p in new[] { _stage, _lent, _target, _texture, _blend, _query, _clamp, _wrap, _noiseView, _noise, _things, _moment, _thingPixel, _thingVertex, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
         if (_timer != 0) CloseHandle(_timer);
         _stage = _lent = _target = _texture = _blend = _query = _clamp = _wrap = _noiseView = _noise = _things = _moment = _thingPixel = _thingVertex = _pixel = _vertex = _context = _device = 0;

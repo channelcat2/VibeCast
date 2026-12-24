@@ -13,7 +13,7 @@ namespace VibeCast;
 /// </summary>
 internal sealed class PlanePortraits : IDisposable
 {
-    private readonly record struct Key(PlaneForm Form, int Livery, int Width);
+    private readonly record struct Key(int Frame, int Livery, int Width);
     private readonly Dictionary<Key, List<Action<ImageSource>>> _waiting = [];
     private readonly Dictionary<Key, ImageSource> _made = [];
     private readonly BlockingCollection<Key> _wanted = [];
@@ -26,10 +26,10 @@ internal sealed class PlanePortraits : IDisposable
     public PlanePortraits() => new Thread(Work) { IsBackground = true, Name = "Portraits of aircraft", Priority = ThreadPriority.BelowNormal }.Start();
 
     /// <summary>Gives the picture to this at once, or when it is there.</summary>
-    public void Get(PlaneForm form, int livery, int width, Action<ImageSource> take)
+    public void Get(int frame, int livery, int width, Action<ImageSource> take)
     {
         if (_closed) return;
-        var key = new Key(form, livery, (width + 7) / 8 * 8);
+        var key = new Key(frame, livery, (width + 7) / 8 * 8);
         if (_made.TryGetValue(key, out var made)) { take(made); return; }
         if (_waiting.TryGetValue(key, out var others)) { others.Add(take); return; }
         _waiting[key] = [take];
@@ -46,7 +46,7 @@ internal sealed class PlanePortraits : IDisposable
                 if (_closed) break;
                 painter ??= new();
                 var high = (int)(key.Width / Shape / 8) * 8;
-                var bytes = painter.Portrait((int)key.Form, key.Livery, key.Width, high, MathF.PI / 2, 0.06f, 1.08f, 0.09f);
+                var bytes = painter.Portrait(key.Frame, key.Livery, key.Width, high, MathF.PI / 2, 0.06f, 1.08f, 0.09f);
                 var picture = BitmapSource.Create(key.Width, high, 96, 96, PixelFormats.Pbgra32, null, bytes, key.Width * 4);
                 picture.Freeze();
                 _page.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>

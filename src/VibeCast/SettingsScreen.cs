@@ -514,8 +514,8 @@ internal sealed class OptionsPage : Screen
             new(apps, SettingsScreen.RatingsIcon, "Ratings in Netflix", () => "Shows ratings from IMDb and Rotten Tomatoes on films and series. "
                 + (shell.PlexAccountName is null ? "Sign in to Plex to see them. Plex provides the ratings." : "Plex provides the ratings, so titles it can't identify have none."))
                 { On = () => s.Ratings, Do = Saved(() => s.Ratings = !s.Ratings), Of = ["netflix"] },
-            new(apps, PlaceScreen.Icon, "Location", () => "Used by the Weather and Airplanes themes. Only the area, to about 10 km, is sent to Open-Meteo and adsb.lol.")
-                { Value = () => s.Place?.Name.Split(',')[0] ?? "Not set", Do = () => shell.Open(new PlaceScreen(shell)) },
+            new(apps, PlaceScreen.Icon, "Location", () => "Used by the Weather and Airplanes themes. Found automatically, or choose a city. Only the area, to about 10 km, is sent to Open-Meteo and adsb.lol.")
+                { Value = () => PlaceScreen.Says(s), Do = () => shell.Open(new PlaceScreen(shell)) },
             new(apps, MenuIcons.Person, "Accounts", () => "Manage sign-ins for all services.") { Page = "Accounts" },
 
             new(general, MenuIcons.People, "Profiles", () => "Add people who use this VibeCast. Each has their own home page, history, settings and retro games, and can share sign-ins or use their own.")

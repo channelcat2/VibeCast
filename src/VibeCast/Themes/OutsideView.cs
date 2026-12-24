@@ -17,6 +17,8 @@ internal interface IOutside
     void Fill(ref ThemeMoment m, double gone, double free);
     /// <summary>The planes. Says how many things there are to draw.</summary>
     int Fill(Vector4[] things, double t, double free);
+    /// <summary>The one that the camera is with.</summary>
+    Aircraft? Focus { get; }
 }
 
 /// <summary>What the home page says about the weather and the flights of <see cref="Airspace"/>, and how the camera of Airplanes moves behind it.</summary>
@@ -58,22 +60,20 @@ internal sealed class OutsideView : IOutside
 
     // ---- The picture ----
 
+    public Aircraft? Focus => _director.Target;
     private readonly PlaneDirector _director = new() { Far = PlaneCamera.Over };
-    private Vector2 _drift;
 
     /// <summary>The weather goes into the picture, and the camera.</summary>
     public void Fill(ref ThemeMoment m, double gone, double free)
     {
-        Air.Fill(ref m, gone);
-        if (_theme.Id != "planes") return;
+        if (_theme.Id != "planes") { Air.Fill(ref m, gone); return; }
         Air.Move(gone);
         // In the strip above the tiles, and in the middle once these are gone.
         var f = (float)free;
         _director.Spot = Vector2.Lerp(new(0.03f, 0.185f), new(0, 0.46f), f);
         _director.Big = float.Lerp(0.125f, 0.26f, f);
         _director.Step(m.Time.X, gone, f).Into(ref m);
-        _drift -= Drift(_director, gone);
-        m.Drift = new(_drift, 0, 0);
+        Air.Fill(ref m, gone, _director.Target, -Drift(_director, gone), _director.Near);
     }
 
     /// <summary>Clouds come towards a plane faster than they would, for it is much too large for the land below it.</summary>
@@ -247,7 +247,7 @@ internal sealed class OutsideView : IOutside
         if (!_theme.Outside) return;
         if (Place is null)
         {
-            (_big.Text, _said.Text, _where.Text, _source.Text) = ("", "No location set", "Settings > Apps > Location", "");
+            (_big.Text, _said.Text, _where.Text, _source.Text) = ("", Air.Searching ? "Finding your location…" : "No location set", Air.Searching ? "" : "Settings > Apps > Location", "");
             return;
         }
         if (_theme.Id == "weather")

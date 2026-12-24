@@ -11,7 +11,8 @@ cbuffer Moment : register(b0)
     float4 Holiday;
     float4 Eye;     // Where a camera that moves is, and how near its lens brings everything.
     float4 Ahead;   // Where it looks, and how it leans.
-    float4 Drift;   // How far clouds have gone besides the wind.
+    float4 Drift;   // How far clouds have gone, and where waves run to.
+    float4 Rush;    // Where drops go as seen from the camera, as long as their distance, and how many came past.
 };
 Texture2D<float2> Chance : register(t0);
 SamplerState Wrap : register(s0);

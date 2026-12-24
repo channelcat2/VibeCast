@@ -130,8 +130,10 @@ public sealed class Settings
     [Personal] public string TitleTheme { get; set; } = Core.TitleTheme.Default;
     /// <summary>Netflix shows how films and series are rated on IMDb and Rotten Tomatoes. See <see cref="Core.TitleRatings"/>.</summary>
     [Personal] public bool Ratings { get; set; } = true;
-    /// <summary>Where the themes look at the weather and the flights. Only a rough place, and only when somebody chose it.</summary>
+    /// <summary>Where the themes look at the weather and the flights, when somebody chose a city. Otherwise see <see cref="Whereabouts"/>.</summary>
     [Personal] public Core.RoughPlace? Place { get; set; }
+    /// <summary>The themes know no place at all, and show weather and flights that are made up.</summary>
+    [Personal] public bool PlaceOff { get; set; }
     /// <summary>The apps for games stand in a row of their own, under the others.</summary>
     [Personal] public bool GamesRow { get; set; } = true;
 
