@@ -89,6 +89,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   // The page of a film asks for its stream half a second after it starts loading, and only then for the list of the stream's pieces.
   // Here both are asked for as soon as the page starts, with the sign-in of the page before it, and handed over when the page asks.
   const early = new Map(), lists = new Map(); // Addresses, with the answer to each.
+  const plays = new Map(); // The same for every film that this page asked about.
   let played = null, listed = null; // What the page itself was told about its stream, and which list of pieces it then chose.
   /** The kinds of subtitles that come as files of their own, by language. */
   const filesOf = a => ({ signs: a?.subtitles || {}, words: a?.captions || {} });
@@ -240,7 +241,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       const u = new URL(what?.url || what, location.href), film = u.pathname.match(/^\/playback\/v\d+\/(\w+)\/web\/\w+\/play$/)?.[1];
       if (film) {
         try { localStorage.setItem('vibecast-play', u.origin + u.pathname.replace(`/${film}/`, '/{id}/') + u.search); } catch { /* As above. */ }
-        answer.then(r => { if (!r.ok) refuse(film, r); return r.ok ? r.clone().json() : null; }).then(t => { if (t?.token) { if (film === watched()) accept(); stream = { film, token: t.token }; played = { ...t, film }; learn(); showSubtitles(); } }).catch(() => {});
+        answer.then(r => { if (!r.ok) refuse(film, r); return r.ok ? r.clone().json() : null; }).then(t => { if (t?.token) { if (film === watched()) accept(); stream = { film, token: t.token }; const now = watched(), other = film !== now && plays.has(now) && !held && !changing; plays.set(film, { ...t, film }); if (!other) { played = plays.get(film); learn(); showSubtitles(); } } }).catch(() => {});
         return answer.then(bare);
       }
     } catch { /* Not an address. The page finds out by itself. */ }
@@ -388,18 +389,23 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     c.style.opacity = '0';
     setTimeout(() => { if (!held) c.remove(); }, 300);
   }
+  /** The page's own player, or null. */
+  function ownPlayer() {
+    try {
+      const root = document.querySelector('[data-testid="player-controls-root"]');
+      let part = root?.[Object.keys(root).find(k => k.startsWith('__reactFiber'))];
+      for (let i = 0; part && i < 30; part = part.return, i++)
+        for (let c = part.dependencies?.firstContext; c; c = c.next) {
+          const own = Object.values(c.memoizedValue?.viewModelContainer ?? {}).find(m => typeof m?._player?.seek === 'function')?._player;
+          if (own) return own;
+        }
+    } catch { /* The page is built differently now. */ }
+    return null;
+  }
   /** Goes to a place in the film. A far jump goes through the page's own player: it loads that part at once, where the video alone has it load all that lies between. */
   function go(v, s) {
     if (Math.abs(s - v.currentTime) > 15) {
-      try {
-        const root = document.querySelector('[data-testid="player-controls-root"]');
-        let part = root?.[Object.keys(root).find(k => k.startsWith('__reactFiber'))];
-        for (let i = 0; part && i < 30; part = part.return, i++)
-          for (let c = part.dependencies?.firstContext; c; c = c.next) {
-            const own = Object.values(c.memoizedValue?.viewModelContainer ?? {}).find(m => typeof m?._player?.seek === 'function')?._player;
-            if (own) { own.seek(s); return; }
-          }
-      } catch { /* The page is built differently now. */ }
+      try { const own = ownPlayer(); if (own) { own.seek(s); return; } } catch { /* The video itself, then. */ }
     }
     v.currentTime = s;
   }
@@ -490,6 +496,32 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     captions.prepare([...has.words || [], ...has.signs || []]); // So that a change shows at once.
     await captions.show(has[kindNow(a)] || []).catch(e => console.warn('VibeCast', e));
   }
+  // The page can ask about another film than the one it plays, such as the next one. The lines always belong to the one that plays, also
+  // when it was asked about before the page changed to it.
+  document.addEventListener('playing', e => {
+    const id = watched(), mine = id && plays.get(id);
+    if (e.target.tagName !== 'VIDEO' || !mine || held || changing || played?.film === id) return;
+    played = mine;
+    learn();
+    showSubtitles();
+  }, true);
+  /** A line for web.log about the timing of the lines, without what is watched. */
+  const note = what => window.chrome?.webview?.postMessage({ vibecast: 'note', what: ('subtitles: ' + what).slice(0, 300) });
+  let toNote = 0;
+  /** Some seconds after the film starts or jumps: whether its clock, that of the page's player and the lines agree. */
+  function noteSoon() {
+    clearTimeout(toNote);
+    toNote = setTimeout(async () => {
+      const v = film(), a = played;
+      if (!v || held || v.paused || !ownSubtitles(a)) return;
+      const from = v.currentTime, began = performance.now();
+      await new Promise(r => setTimeout(r, 5000));
+      if (film() !== v || held || v.paused || v.seeking) return;
+      const now = v.currentTime, ran = (performance.now() - began) / 1000, own = await Promise.resolve(ownPlayer()?.getCurrentTime?.()).catch(() => null), t = captions.timing();
+      note(`${kindNow(a)}, heard ${a.audioLocale}, ${t.files.join(' and ') || 'none'}; film ${now.toFixed(2)} of ${v.duration.toFixed(2)}, player ${Number.isFinite(own) ? own.toFixed(2) : '?'}, ${(now - from).toFixed(2)} s in ${ran.toFixed(2)} s at ${v.playbackRate}x, latest line ${t.late.toFixed(2)} s late${document.hidden ? ', page hidden' : ''}`);
+    }, 5000);
+  }
+  for (const what of ['playing', 'seeked']) document.addEventListener(what, e => { if (e.target.tagName === 'VIDEO' && watched()) noteSoon(); }, true);
   async function nextKind({ say }) {
     const has = kindsOf(played), all = ['words', 'signs', 'none'].filter(k => k === 'none' || has[k]);
     if (all.length < 2) { say('This episode has no subtitles'); return; }
