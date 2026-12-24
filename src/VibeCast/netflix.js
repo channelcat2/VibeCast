@@ -474,7 +474,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     renews: true,
     opensAt,
     pageOf: (v, { screen, arg }) => v.from && !(/^(series|film)$/.test(screen) && arg?.id === v.from.arg.id) ? { name: v.from.kind === 'Movie' ? 'film' : 'series', there: () => pageOf(v.from) } : null,
-    rows(screen, arg, { add, addBanner, startAt, learn }) {
+    rows(screen, arg, { add, addSeasons, addBanner, startAt, learn }) {
       // VibeCast's home page knows little about it, and what it kept may be the number of an episode.
       if (arg?.unsure) metadata(arg.id).then(({ video }) => { const { screen, arg: a } = pageFor(video, arg.id); learn(screen, { ...a, wide: arg.wide || a.wide, unsure: false }); }).catch(e => console.warn('VibeCast', e));
       if (screen === 'home') { addBanner(banner); browse('/browse', add); }
@@ -494,7 +494,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
         return { items: ids.length ? await films(ids) : [] };
       });
       if (screen === 'series') {
-        for (let i = 0; i < 40; i++) add(`#${i + 1}`, async () => { const s = (await seasons)[i]; return s ? { name: s.title, counted: true, items: (await episodesOf(s.videoId)).map(episode) } : { items: [] }; });
+        addSeasons(seasons, i => `#${i + 1}`, async s => ({ name: s.title, counted: true, items: (await episodesOf(s.videoId)).map(episode) }));
       }
     },
     // Netflix's own router opens the player in the same page, as its own tiles do. Back then returns to this screen as it was, at once.

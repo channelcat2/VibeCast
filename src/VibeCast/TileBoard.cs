@@ -18,6 +18,8 @@ public sealed class BoardRow(string? title, TileShape shape, int count, Func<int
     public TileShape Shape => shape;
     public int Count => count;
     public PlexItem? this[int i] => get(i);
+    /// <summary>On a stage: how much further to the right the title in focus is than the first one, so that the one before it stays in sight.</summary>
+    public double Peek { get; init; }
     internal int Column;
     internal double ScrollX;
 }
@@ -498,7 +500,7 @@ public sealed class TileBoard : FrameworkElement
                 if (_board._stage)
                 {
                     max += _board.Opens(_row) ? Extra : 0;
-                    x = left;
+                    x = left - (_row.Column > 0 ? _row.Peek : 0);
                 }
                 else if (left - step < x) x = left - step;
                 if (!_board._stage && left + 2 * step + _board.Inset > x + width) x = left + 2 * step + _board.Inset - width;

@@ -1,0 +1,94 @@
+using VibeCast.Core;
+using Xunit;
+
+namespace VibeCast.Tests;
+
+/// <summary>On the page of a series it shows that there are more episodes and seasons, before and after, and it leads there.</summary>
+public class SeriesWaysTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
+{
+    /// <summary>A series with seasons of 6, 20 and 4 episodes. Everything before the eighth episode of the second season was watched.</summary>
+    private const string Series = """
+        window.told = () => JSON.parse(__vibecastTv.describe());
+        window.root = () => [...document.querySelectorAll('*')].map(e => e.shadowRoot).find(r => r?.querySelector('.lane'));
+        window.pills = () => [...root().querySelectorAll('.way.in')].map(w => w.innerText.replace(/\s+/g, ' ').trim());
+        sessionStorage['vibecast-tv'] ??= JSON.stringify({ trail: [{ screen: 'home' }], now: { screen: 'series', arg: { id: 'S1', title: 'Many' } } });
+        const sizes = [6, 20, 4], plain = window.fetch, say = data => Promise.resolve(new Response(JSON.stringify({ data })));
+        window.fetch = (what, o) => {
+          const url = String(what?.url || what), season = +url.match(/cms\/seasons\/B(\d)\/episodes/)?.[1];
+          if (/series\/S1\/seasons/.test(url)) return say(sizes.map((_, i) => ({ id: `B${i + 1}`, title: `Season ${i + 1}`, versions: [] })));
+          if (season) return say(Array.from({ length: sizes[season - 1] }, (_, i) => ({ id: `E${season}_${i + 1}`, type: 'episode', title: `Part ${season}-${i + 1}`, description: '', episode_number: i + 1, episode: String(i + 1), season_id: `B${season}`, series_id: 'S1', versions: [], duration_ms: 1440000, images: {} })));
+          if (/up_next/.test(url)) return say([{ playhead: 0, fully_watched: false, never_watched: false, panel: { id: 'E2_8', type: 'episode', episode_metadata: { series_id: 'S1', season_id: 'B2' } } }]);
+          if (/playheads/.test(url)) return say(['E1_1', 'E1_2', 'E1_3', 'E1_4', 'E1_5', 'E1_6', ...[1, 2, 3, 4, 5, 6, 7].map(n => `E2_${n}`)].map(content_id => ({ content_id, playhead: 1430, fully_watched: true, last_modified: '2026-12-01T00:00:00Z' })));
+          return plain(what, o);
+        };
+        """;
+
+    private async Task<SamplePage> Open(string theme, CancellationToken end)
+    {
+        var page = await edge.Open("crunchyroll-film", end);
+        await page.AddScript($"window.__vibecastTitleTheme = '{theme}';" + Series);
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com/");
+        await page.Until(d => NetflixScreenTestsShared.IsOpen(d, "series") && d.GetProperty("title").GetString() == "Part 2-8", "the series at the episode to go on with");
+        return page;
+    }
+
+    [Theory, InlineData("scene"), InlineData("poster"), InlineData("classic"), InlineData("manga"), InlineData("list")]
+    public async Task ItShowsWhatComesBeforeAndAfter(string theme)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open(theme, end.Token);
+        await page.Wait("pills().some(p => /7 earlier/.test(p)) && pills().some(p => /12 more/.test(p))");
+        // The season in focus says where one is, and the ones beside it can be seen by name.
+        await page.Wait("[...root().querySelectorAll('h2')].some(h => /(Episode )?8 of 20/.test(h.dataset.at || ''))");
+        await page.Wait("['Season 1', 'Season 3'].every(name => [...root().querySelectorAll('h2')].some(h => { const b = h.getBoundingClientRect(); return h.innerText.toLowerCase().includes(name.toLowerCase()) && b.width > 0 && b.right > 0 && b.left < innerWidth && b.bottom > 0 && b.top < innerHeight; }))");
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task RightGoesOnToTheNextSeason()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("scene", end.Token);
+        for (var i = 9; i <= 20; i++)
+        {
+            await page.Press("ArrowRight", 39);
+            await page.Until(d => d.GetProperty("title").GetString() == $"Part 2-{i}", $"episode {i}");
+        }
+        await page.Wait("pills().some(p => /Next season/.test(p))");
+        await page.Press("ArrowRight", 39);
+        await page.Until(d => d.GetProperty("title").GetString() == "Part 3-1", "the first episode of the next season");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>The services' own pages, where Right used to stop at the edge of the window.</summary>
+    [Fact]
+    public async Task ThePagesOfTheServicesHaveArrowsToo()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("series", end.Token);
+        await page.AddScript("window.shown = () => [...document.querySelectorAll('[data-way]')].filter(a => a.style.opacity === '1').map(a => a.dataset.way).join(' '); window.on = () => document.activeElement.id;");
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.disneyplus.com/browse/entity-1");
+        await page.Wait("shown() === 'down'"); // Before anything has the focus.
+        await page.Press("ArrowDown", 40);
+        await page.Wait("document.activeElement.localName === 'button'");
+        await page.Press("ArrowDown", 40);
+        await page.Wait("on() === 'e1_5' && /left right.*down/.test(shown())");
+        // Its line is scrolled.
+        await page.Press("ArrowLeft", 37);
+        await page.Wait("on() === 'e1_4' && e1_4.getBoundingClientRect().left >= 0");
+        await page.Press("ArrowDown", 40);
+        await page.Wait("/^e2_/.test(on())");
+        for (var i = 0; i < 4 && await page.Evaluate("on()") != "\"e2_4\""; i++) { await page.Press("ArrowRight", 39); await page.Wait("/^e2_/.test(on())"); }
+        // This one only moves with the site's own button.
+        await page.Wait("/right/.test(shown()) && !/left/.test(shown())");
+        await page.Press("ArrowRight", 39);
+        await page.Wait("on() === 'e2_5' && /left right/.test(shown())");
+        // A line that is all in view has none.
+        await page.Press("ArrowDown", 40);
+        await page.Wait("/^e3_/.test(on()) && !/left|right/.test(shown())");
+        Assert.Empty(page.Errors);
+    }
+}
