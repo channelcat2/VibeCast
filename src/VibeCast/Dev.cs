@@ -274,6 +274,7 @@ internal static class Dev
                         if (arg == "") while (w.Updates.Busy) await Task.Delay(50);
                         w.Updates.Changed -= Say;
                         break;
+                    case "fromstart": w.Tv.FromStart(); break;
                     case "cable": Out($"{w.Tv.Describe()} | {(w.Page as CableScreen)?.Describe()}"); break;
                     case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
                     case "theme": if (arg == "") Out(w.Home.ThemeSays); else w.ChooseTheme(); await Task.Delay(100); break; // theme says how it is drawn, theme:choose opens the strip.

@@ -103,12 +103,15 @@ public class CableTests
     [Fact]
     public void Channels_need_enough_titles_and_keep_their_numbers()
     {
-        List<PlexItem> films = [.. Enumerable.Range(1, 12).Select(i => Film(i, "Western")), .. Enumerable.Range(20, 5).Select(i => Film(i, "Horror"))];
+        List<PlexItem> films = [.. Enumerable.Range(1, 5).Select(i => Film(i, "Western")), .. Enumerable.Range(20, 4).Select(i => Film(i, "Horror"))];
         var channels = Cable.Channels(films, [], Today);
         Assert.Equal(["films/all", "films/western"], channels.Where(c => c.Group == CableGroup.Films).Select(c => c.Id));
         Assert.Equal(117, channels.Single(c => c.Id == "films/western").Number);
         Assert.Equal(channels.OrderBy(c => c.Number).Select(c => c.Id), channels.Select(c => c.Id));
         Assert.Empty(Cable.Channels([], [], Today));
+        // A large library asks for more, or it would have dozens of thin ones.
+        films.AddRange(Enumerable.Range(100, 150).Select(i => Film(i, "Drama")));
+        Assert.Equal(["films/all", "films/drama"], Cable.Channels(films, [], Today).Where(c => c.Group == CableGroup.Films).Select(c => c.Id));
     }
 
     [Fact]

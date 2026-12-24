@@ -256,6 +256,9 @@ public sealed partial class Together
     internal bool IsHost => Host;
     /// <summary>There is somebody else in the party.</summary>
     internal bool InOne => Party is { Members.Count: > 1 };
+    internal bool HasQueue => Party?.Next() is not null;
+    /// <summary>What the party has on of Plex. Null for anything else, or nothing.</summary>
+    internal string? NowKey => Party?.Now?.Item is { } i ? i.App == PartyPlaces.Plex ? i.Key : "" : null;
 
     /// <summary>Whose connection was lost, and when. Most are back in a moment, so nobody is told before that is over.</summary>
     private readonly Dictionary<string, long> _lost = [];
@@ -576,7 +579,8 @@ public sealed partial class Together
     /// Somebody chose a film here. When it is the host, the others open it at the same time, and not only once it runs here. Of several
     /// chosen quickly after each other only the last one goes out while the one before is still on its way.
     /// </summary>
-    internal async void Picked(PartyItem? item, long at)
+    /// <param name="aside">It does not open here: the host looks around, and sees it small.</param>
+    internal async void Picked(PartyItem? item, long at, bool aside = false)
     {
         if (item is null || !Host || !_clock.Known || _window.InGame || Party is not { Members.Count: > 1 } party) return;
         if (party.Now?.Item is { } on && on.App == item.App && on.Key == item.Key && _pick is null) return;
@@ -584,7 +588,7 @@ public sealed partial class Together
 #if DEBUG
         Dev.Mark($"picked {item.Key}");
 #endif
-        _watch.Chose(item.App, item.Key, _clock.At(time));
+        if (!aside) _watch.Chose(item.App, item.Key, _clock.At(time));
         _pick = (item, at, time);
         if (_picking) return;
         _picking = true;
@@ -764,7 +768,7 @@ public sealed partial class Together
         _length = seen.Length;
         var step = _small.Step(party with { Host = "", Open = false }, Me, seen, clock);
         if (step.Do is PartyMove.Pause or PartyMove.Play) Corner.Put(step.Do == PartyMove.Pause, step.At);
-        else if (step.Do == PartyMove.Next) await Next(now);
+        else if (step.Do == PartyMove.Next && !_window.Tv.GoesOnBeside) await Next(now);
     }
 
     /// <summary>One press leads to what the others watch or play.</summary>
@@ -879,7 +883,7 @@ public sealed partial class Together
         _film = null;
         // Between two programmes of a channel the party stays with the last one, unless it has something of its own to go on with.
         if (_window.Playback is { Active: true, OnAir: true, Started: false } rest && !(rest.Over && HasNext) && (rest.Air is not null || rest.Over))
-            return new(PartyPlaces.Plex, Party?.Now?.Item is { App: PartyPlaces.Plex, Key: var last } ? last : null, default);
+            return rest.Air is null && rest.Item is { } was ? new(PartyPlaces.Plex, Key(was), default) : Party?.Now?.Item is { App: PartyPlaces.Plex, Key: var last } ? new(PartyPlaces.Plex, last, default) : default;
         if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.Holds }, play.Time.Length, play.Over);
         if (_window.Playback.Ending || _window.Web.App is null) return default;
         (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);

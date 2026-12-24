@@ -27,8 +27,9 @@ public sealed record Airing(PlexItem Item, DateTime Start, DateTime Next)
 /// </summary>
 public static class Cable
 {
-    /// <summary>Films a channel needs at least, so that a day of it does not repeat itself.</summary>
-    public const int FewestFilms = 12;
+    /// <summary>Films a channel needs at least in a small library, where a day of it may repeat itself, and in any other.</summary>
+    public const int FewestFilms = 5, EnoughFilms = 12;
+    private const int SmallLibrary = 150;
     private const int FewestShows = 2, ShowsAtOnce = 8, MostMarathons = 40, LongShow = 26, ShortShow = 8;
     private const int DayMinutes = 24 * 60;
     /// <summary>When a day begins, at night in America.</summary>
@@ -66,9 +67,10 @@ public static class Cable
         shows = Known([.. shows.Where(s => s.LeafCount is > 0)], day);
         var made = new List<CableChannel>();
         if (films.Count > 0) made.Add(new("films/all", 101, "Movies", CableGroup.Films, films));
+        var least = films.Count < SmallLibrary ? FewestFilms : EnoughFilms;
         foreach (var k in Films)
-            if (Of(films, k) is { Count: >= FewestFilms } some) made.Add(new($"films/{k.Id}", k.Number, k.Name, CableGroup.Films, some));
-        foreach (var decade in films.Where(f => f.Year is >= 1920).GroupBy(f => f.Year!.Value / 10 * 10).Where(g => g.Count() >= FewestFilms).OrderBy(g => g.Key))
+            if (Of(films, k) is var some && some.Count >= least) made.Add(new($"films/{k.Id}", k.Number, k.Name, CableGroup.Films, some));
+        foreach (var decade in films.Where(f => f.Year is >= 1920).GroupBy(f => f.Year!.Value / 10 * 10).Where(g => g.Count() >= least).OrderBy(g => g.Key))
             made.Add(new($"films/{decade.Key}s", 150 + (decade.Key - 1920) / 10, decade.Key < 2000 ? $"The {decade.Key % 100}s" : $"The {decade.Key}s", CableGroup.Decades, [.. decade]));
 
         if (shows.Count >= FewestShows) made.Add(new("series/all", 201, "Series", CableGroup.Series, AtOnce("series/all", shows, day)));

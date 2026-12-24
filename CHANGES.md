@@ -3,6 +3,9 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Cable TV: a new card on the home page. Your Plex library as channels that run all day, with a guide of what's on now and later
+- Cable TV: change channels with Up and Down, or type a number. Films play in full quality, and Plex marks nothing as watched
+- Cable TV: in a party, everyone watches the host's channel in sync
 
 ## 0.1.169
 - Parties: the small picture and its border now grow and shrink as one when you go back to the party's video or leave it

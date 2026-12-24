@@ -63,7 +63,7 @@ internal sealed class CableScreen : Screen
         {
             var channels = await Tv.Channels();
             if (_closed) return;
-            if (channels.Count == 0) { Say("No channels yet", $"Channels are made from your library. A channel needs at least {Cable.FewestFilms} films, or a series with several episodes."); return; }
+            if (channels.Count == 0) { Say("No channels yet", $"Channels are made from your library. A channel needs at least {Cable.FewestFilms} films, or a series with 8 episodes."); return; }
             _grid.Guide = Tv.Guide;
             _grid.Take(channels, Tv.Channel?.Id);
         }

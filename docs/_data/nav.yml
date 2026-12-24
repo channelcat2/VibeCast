@@ -7,6 +7,7 @@
 - title: Watch
   pages:
     - { title: Plex, url: /plex.html }
+    - { title: Cable TV, url: /cable-tv.html }
     - { title: "YouTube, Netflix and more", url: /apps.html }
     - { title: Picture and sound, url: /picture-and-sound.html }
 - title: Control

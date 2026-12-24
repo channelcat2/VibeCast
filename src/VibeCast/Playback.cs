@@ -225,9 +225,10 @@ public sealed class Playback
     public async Task Play(PlexServer server, PlexItem item, bool fromStart, Airing? air = null)
     {
         var run = ++_run;
+        air ??= Tv?.Resumes(item);
         (_air, Waits, _began) = (air, false, Environment.TickCount64);
-        if (air is null) Tv?.Leave();
-        else fromStart = true; // Places kept in Plex mean nothing here.
+        Tv?.Opens(air);
+        if (air is not null) fromStart = true; // Places kept in Plex mean nothing here.
         _server = server;
         Active = true;
         _started = _pictured = _paused = _dragging = _onButtons = _over = false; // An episode may come right after another one.
@@ -937,7 +938,7 @@ public sealed class Playback
         _tick.Stop();
         _seek.Stop();
         HideBar();
-        Tv?.Leave();
+        Tv?.Leave(stays ? _air : null);
         foreach (var o in Overlays.ToList()) o.Hide(); // At once, because the film is about to shrink.
         _host.PointerVisible = true;
         if (stays)

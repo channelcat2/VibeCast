@@ -37,6 +37,7 @@ internal sealed class CableTv
         _tick.Tick += (_, _) => Tick();
         _settle.Tick += (_, _) => { _settle.Stop(); _ = Go(++_turn); };
         _number.Tick += (_, _) => ToNumber();
+        _besideTick.Tick += (_, _) => Beside();
         window.Playback.PictureReady += () => { if (window.Playback.OnAir) _veil.Vanish(260); };
     }
 
@@ -171,11 +172,11 @@ internal sealed class CableTv
     // ---- What the player says ----
 
     /// <summary>It is about to play, now or after a break. The party hears of it, first that it is from a channel.</summary>
-    public void Begins(PlexItem item, Airing air)
+    public void Begins(PlexItem item, Airing air, bool aside = false)
     {
         _party = PartyPlaces.PlexKey(item, _window.PlexId) ?? "";
         Party.SeeNow();
-        Party.Picked(Party.Of(item), air.At(DateTime.UtcNow));
+        Party.Picked(Party.Of(item), air.At(DateTime.UtcNow), aside);
     }
 
     /// <summary>The programme is over.</summary>
@@ -197,13 +198,65 @@ internal sealed class CableTv
     }
 
     /// <summary>What the party is told: which channel this is, and which film belongs to it. Null while no channel is on.</summary>
-    public Browsing? Said => Player.Air is null || Channel is not { } channel ? null : new(AppId)
+    public Browsing? Said => Player.Air is null && _beside is null || Channel is not { } channel ? null : new(AppId)
     {
         Name = CableScreen.Card.Name, Place = $"{channel.Number}", Item = _party.Length > 0 ? _party : null, Title = channel.Name, Detail = On is { } on ? (Player.Waits ? "Up next: " : "") + Named(on.Item) : null,
     };
 
     /// <summary>The host of the party has what is on here from a channel.</summary>
-    public bool FromHost => Player.Item is { } item && Party.HostSees is { App: AppId, Item: { } key } && key == PartyPlaces.PlexKey(item, _window.PlexId);
+    public bool FromHost
+    {
+        get
+        {
+            if (Player.Item is not { } item || PartyPlaces.PlexKey(item, _window.PlexId) is not { } key) return false;
+            if (Party.HostSees is { App: AppId, Item: { } on } && on == key) _hosts = key; // It stays so when the host has gone on already.
+            return _hosts == key;
+        }
+    }
+    private string? _hosts;
+
+    /// <summary>The player begins with something else. Without a channel the banner goes.</summary>
+    public void Opens(Airing? air)
+    {
+        _hosts = null;
+        if (air is null) Leave();
+        EndBeside();
+    }
+
+    // ---- The host is elsewhere ----
+
+    // The party watches on while the host looks around with the channel in the corner. So the channel goes on from here, without the player.
+    private Airing? _beside;
+    private bool _due;
+    private readonly DispatcherTimer _besideTick = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    /// <summary>What is on in the corner is followed by the next one of its channel, unless the party has a queue.</summary>
+    public bool GoesOnBeside => _beside is not null && !Party.HasQueue;
+
+    private void EndBeside() { _besideTick.Stop(); (_beside, _due) = (null, false); }
+
+    /// <summary>The host comes back to the channel in the corner, which has gone on meanwhile.</summary>
+    public Airing? Resumes(PlexItem item) => _beside is { } b && b.Item.RatingKey == item.RatingKey ? On = b : null;
+
+    private async void Beside()
+    {
+        if (_beside is not { } on || Channel is not { } channel) { EndBeside(); return; }
+        if (Player.Small && Player.Air is null || Player.Active || !Party.InOne || !Party.IsHost) { EndBeside(); return; }
+        var now = DateTime.UtcNow;
+        var theirs = Party.NowKey;
+        if (theirs is not null ? theirs != _party : now < on.End - Late) { EndBeside(); return; } // They have something else, or it was ended.
+        if (Party.HasQueue || now < on.End || _due) return;
+        _due = true;
+        Airing? next = null;
+        try { next = await After(channel, on); }
+        catch (Exception e) when (Errors.IsNetwork(e)) { }
+        while (next is not null && _beside == on && next.Start > DateTime.UtcNow) await Task.Delay(250);
+        if (_beside != on) return;
+        _due = false;
+        if (next is null) { EndBeside(); return; }
+        (_beside, On) = (next, next);
+        Begins(next.Item, next, true);
+    }
 
     private static string Named(PlexItem i) => i.Type == "episode" ? $"{i.DisplayTitle}, {i.Title}" : i.Title;
 
@@ -289,9 +342,11 @@ internal sealed class CableTv
     public void HideBanner() { _banner.Hide(200); _ahead = 0; if (_digits.Length > 0) Type(""); }
 
     /// <summary>The player makes way for the pages.</summary>
-    public void Leave()
+    /// <param name="corner">The party watches on, and here it goes into the corner.</param>
+    public void Leave(Airing? corner = null)
     {
         _turn++;
+        if (corner is not null && Party.InOne && Party.IsHost) { _beside = corner; _besideTick.Start(); }
         _settle.Stop();
         _tick.Stop();
         Type("");
