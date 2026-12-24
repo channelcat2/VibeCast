@@ -240,7 +240,9 @@ app.MapGet("/v1/remote", async (HttpContext c) =>
 {
     if (!store.May(Me(c)).Manage) return No(403, "Only admins can see this.");
     if (!anywhere) return No(409, "Remote access is off.");
-    var home = WebName.Inside(c.Request.Host.Host) && c.Request.Host.Host is var host && !(System.Net.IPAddress.TryParse(host, out var ip) && System.Net.IPAddress.IsLoopback(ip)) ? host : null;
+    // As this VibeCast knows it. One on the same computer doesn't, and in a container the server doesn't either.
+    var home = !WebName.Inside(c.Request.Host.Host) ? null : !System.Net.IPAddress.IsLoopback(System.Net.IPAddress.Parse(c.Request.Host.Host)) ? c.Request.Host.Host
+        : Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true" ? null : HomeNetwork.Mine()?.ToString();
     return Results.Json(local ? new ServerReach(ServerReach.Unknown, outside.Text, home, Outer()) : await reach.Look(home, c.RequestAborted));
 });
 app.MapDelete("/v1/web-name", (HttpContext c) =>
