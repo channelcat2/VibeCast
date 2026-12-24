@@ -17,7 +17,7 @@ Left and Right choose how you want to find something, and the posters behind sho
 | **More like this** | One title in the middle, and around it others with what they have in common. OK makes one of them the middle, and so on. |
 | **Surprise me** | One press, one title. Right gives another. |
 
-OK on a title opens its page, which says where you can watch it. In every way, Play/Pause, P or X on a controller shows more like the title in focus, and so does **More like this** in the menu.
+OK on a title opens its page, which says where you can watch it. Play/Pause, P or X on a controller shows more like the title in focus in most of the ways, and **More like this** in the menu does so in all of them. The line at the bottom says what the buttons do.
 
 With the mouse, click a poster to go to it, click it again for its page, and turn the wheel to go closer or further away. On a controller, the triggers do that, and the right stick looks around.
 
