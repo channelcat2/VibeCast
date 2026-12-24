@@ -82,7 +82,7 @@ Your own saves of retro games follow you to every VibeCast you use. Under **Save
 - **Copy to my saves** puts a copy in one of your empty slots.
 - **Rename** is for every member. **Delete** is for whoever shared the save and for the owner of the server.
 
-If two people play the same save at the same time, both are kept: the one who leaves last gets a separate save, with their name in it. Without the server you can go on with shared saves you have played before, and your progress is sent once it is back. If someone deletes a save that you have played, your copy moves to your own saves.
+If two people play the same save at the same time, both are kept: the one who leaves last gets a separate save, with their name in it. Without the server you can go on with shared saves you have played before, and your progress is sent once it is back. If someone deletes a save that you are playing, you keep a copy in your own saves.
 
 Only the save goes to the server, never the game. A game can have 50 shared saves. The Xbox 360, the PlayStation 3 and the Wii U are not part of this, and Macintosh saves can't be shared.
 
