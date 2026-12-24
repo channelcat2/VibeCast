@@ -69,14 +69,37 @@ public sealed class RunningServer : IAsyncLifetime
     }
 }
 
-public class ServerTests : IAsyncLifetime
+/// <summary>A server for each test. The tests are in several classes, because classes run beside each other.</summary>
+public abstract class ServerTestsShared : IAsyncLifetime
 {
-    private readonly RunningServer _server = new();
+    protected readonly RunningServer _server = new();
     public Task InitializeAsync() => _server.InitializeAsync();
     public Task DisposeAsync() => _server.DisposeAsync();
+    protected static async Task<HttpStatusCode> Refused(Task asked) => (await Assert.ThrowsAsync<ServerRefused>(() => asked)).Status;
 
-    private static async Task<HttpStatusCode> Refused(Task asked) => (await Assert.ThrowsAsync<ServerRefused>(() => asked)).Status;
+    /// <summary>Lets somebody new in with an invitation of that level.</summary>
+    protected async Task<(ServerClient Client, string Id)> Come(ServerClient by, string name, Level level)
+    {
+        var c = new ServerClient(_server.Address);
+        await c.Join(name + "'s PC", (await by.Invite(new InviteAsk(level))).Code);
+        return (c, (await c.Add(new(name, "bear", 1))).Me!);
+    }
 
+    protected static byte[] Packed(byte mark, bool state = true, string? other = null, int size = 100)
+    {
+        var all = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(all, System.IO.Compression.ZipArchiveMode.Create, true))
+            foreach (var name in new[] { state ? NamedSaves.State : null, NamedSaves.Picture, NamedSaves.Memory, other }.OfType<string>())
+            {
+                using var to = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.NoCompression).Open();
+                to.Write([mark, .. new byte[size]]);
+            }
+        return all.ToArray();
+    }
+}
+
+public class ServerTests : ServerTestsShared
+{
     [Fact]
     public async Task The_first_needs_no_code_and_the_next_do()
     {
@@ -174,14 +197,6 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal("Ann", (await other.State()) is var s ? s.People.Single(p => p.Id == s.Me).Name : null);
         await again.Leave();
         Assert.Equal(HttpStatusCode.Unauthorized, await Refused(again.State()));
-    }
-
-    /// <summary>Lets somebody new in with an invitation of that level.</summary>
-    private async Task<(ServerClient Client, string Id)> Come(ServerClient by, string name, Level level)
-    {
-        var c = new ServerClient(_server.Address);
-        await c.Join(name + "'s PC", (await by.Invite(new InviteAsk(level))).Code);
-        return (c, (await c.Add(new(name, "bear", 1))).Me!);
     }
 
     [Fact]
@@ -406,7 +421,10 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal(["PlayStation/Short/a.bin"], await All());
         member.Dispose(); guest.Dispose();
     }
+}
 
+public class ServerPartyTests : ServerTestsShared
+{
     [Fact]
     public async Task A_game_is_shared_with_the_party_only()
     {
@@ -696,19 +714,10 @@ public class ServerTests : IAsyncLifetime
         foreach (var bad in new[] { "..%2F..%2Fserver.json", ".hidden", "A" }) Assert.Equal(HttpStatusCode.BadRequest, await Refused(Put(ann, "all", "ee", "", [1], bad)));
         Assert.Equal(HttpStatusCode.Forbidden, await Refused(List(ann, "of-somebody")));
     }
+}
 
-    private static byte[] Packed(byte mark, bool state = true, string? other = null, int size = 100)
-    {
-        var all = new MemoryStream();
-        using (var zip = new System.IO.Compression.ZipArchive(all, System.IO.Compression.ZipArchiveMode.Create, true))
-            foreach (var name in new[] { state ? NamedSaves.State : null, NamedSaves.Picture, NamedSaves.Memory, other }.OfType<string>())
-            {
-                using var to = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.NoCompression).Open();
-                to.Write([mark, .. new byte[size]]);
-            }
-        return all.ToArray();
-    }
-
+public class ServerSavesTests : ServerTestsShared
+{
     [Fact]
     public async Task Shared_saves_have_names_and_know_who_played_them()
     {
@@ -948,7 +957,6 @@ public class ServerTests : IAsyncLifetime
         version = "v0.0.1";
         Assert.False(await updater.Fetch(default));
     }
-
 }
 
 public class OpenServerTests : IAsyncLifetime
