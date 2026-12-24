@@ -11,6 +11,14 @@ The app shows this list when a new version is ready, after an update, and under 
 - Cable TV: change channels with Up and Down, or type a number. Films play in full quality, and Plex marks nothing as watched
 - Cable TV: in a party, everyone watches the host's channel in sync
 
+## 0.1.175
+- Fixed: the screen went black for seconds when you closed a Plex film in HDR. Now it shrinks back into its place at once
+- Fixed: Home during a Plex film showed black before the home page came
+
+## 0.1.174
+- Parties: the arm and the toy gun point where the shot goes, and follow your crosshair for everyone in the party
+- Parties: your character stays on the screen while you aim
+
 ## 0.1.173
 - Fixed: streaming apps could all look signed out after a party's video went small
 - Parties: the menu begins with the party and its queue. The playing video and the app buttons above them are gone during a party

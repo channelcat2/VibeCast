@@ -857,13 +857,19 @@ internal static class Dev
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())
         {
-            foreach (var win in all.OrderByDescending(Depth))
+            var stage = w.Together.Faces.Stage;
+            var order = all.OrderByDescending(Depth).ToList();
+            // Behind the characters are all windows that lie deeper than theirs.
+            var under = 0;
+            for (var h = stage?.Handle ?? 0; h != 0 && (h = GetWindow(h, 3)) != 0;) under++;
+            var below = order.LastOrDefault(o => Depth(o) > under) ?? w;
+            foreach (var win in order)
             {
                 // The window that darkens the page is not one of WPF's, so it is drawn here by hand.
                 if (win == w.Escape.Window) dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(w.Escape.Dim * 255), 0, 0, 0)), null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
                 dc.DrawImage(Capture(win), new Rect(win.Left - w.Left, win.Top - w.Top, win.ActualWidth, win.ActualHeight));
-                // Not one of WPF's either, and right above the main window.
-                if (win == w && w.Together.Faces.Stage?.Photo() is { } p)
+                // Not one of WPF's either.
+                if (win == below && stage?.Photo() is { } p)
                     dc.DrawImage(BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Pbgra32, null, p.Bytes, p.Width * 4), new Rect(0, w.ActualHeight - p.Height / dpi, p.Width / dpi, p.Height / dpi));
                 if (win == w && !(w.Together.Aim.IsOn || w.Together.Quick.IsOpen)) w.Together.Shots.Paint(dc, 1 / dpi);
             }
