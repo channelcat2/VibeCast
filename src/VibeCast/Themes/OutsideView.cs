@@ -228,8 +228,8 @@ internal sealed class OutsideView
     private static (Vector3 Eye, Vector3 Ahead, Vector3 Right, Vector3 Up) Camera(double t, float free)
     {
         var a = (float)(0.10 * Math.Sin(t * 0.021));
-        var eye = new Vector3(13 * MathF.Sin(a), float.Lerp(2.7f, 7, free), -13 * MathF.Cos(a));
-        var ahead = Vector3.Normalize(new Vector3(-MathF.Sin(a), -float.Lerp(0.150f, 0.265f, free), MathF.Cos(a)));
+        var eye = new Vector3(13 * MathF.Sin(a), float.Lerp(2.7f, 5.6f, free), -13 * MathF.Cos(a));
+        var ahead = Vector3.Normalize(new Vector3(-MathF.Sin(a), -float.Lerp(0.185f, 0.200f, free), MathF.Cos(a)));
         var right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, ahead));
         return (eye, ahead, right, Vector3.Cross(ahead, right));
     }
@@ -302,10 +302,14 @@ internal sealed class OutsideView
     {
         if (p.Military) return new(0.30f, 0.36f, 0.30f);
         var n = (p.Callsign is { Length: > 2 } c ? c[..3] : p.Hex).Aggregate(17, (a, c) => a * 31 + c) & 0xFFFF;
-        var h = n % 360 / 60.0;
-        float Of(double o) => (float)(0.08 + 0.72 * Math.Clamp(Math.Abs((h + o) % 6 - 3) - 1, 0, 1));
-        return new(Of(0), Of(4), Of(2));
+        return Paints[n % Paints.Length];
     }
+    /// <summary>Such as airlines use. As light, so they look darker here than on a tail.</summary>
+    private static readonly Vector3[] Paints =
+    [
+        new(0.008f, 0.035f, 0.160f), new(0.010f, 0.110f, 0.480f), new(0.520f, 0.012f, 0.020f), new(0.006f, 0.190f, 0.200f), new(0.010f, 0.130f, 0.055f), new(0.720f, 0.170f, 0.010f), new(0.020f, 0.280f, 0.600f),
+        new(0.210f, 0.010f, 0.035f), new(0.680f, 0.400f, 0.020f), new(0.030f, 0.035f, 0.045f), new(0.004f, 0.320f, 0.300f), new(0.120f, 0.020f, 0.230f), new(0.560f, 0.020f, 0.130f), new(0.012f, 0.055f, 0.260f),
+    ];
 
     /// <summary>Where something is on the page, in parts of its height, with the middle of its width at 0.</summary>
     private static Vector2 Spot((Vector3 Eye, Vector3 Ahead, Vector3 Right, Vector3 Up) c, Vector3 p)

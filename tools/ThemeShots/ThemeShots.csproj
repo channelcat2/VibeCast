@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\VibeCast\Themes\ThemePainter.cs" />
+    <Compile Include="..\..\src\VibeCast\Themes\ThemeSteps.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\ThemeSky.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\HomeTheme.cs" />
     <ProjectReference Include="..\..\src\VibeCast.Core\VibeCast.Core.csproj" />
