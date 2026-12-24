@@ -351,7 +351,7 @@ internal sealed class StoreBuilding
         var tv = new Vector3(at.X + 0.05f, top, at.Z + 0.85f);
         Mesh.Box(tv + new Vector3(-0.20f, 0, -0.27f), tv + new Vector3(0.22f, 0.44f, 0.27f), StoreKindOf.Polished, StorePaint.Black, 0.7f, 1);
         Mesh.Quad(tv + new Vector3(-0.202f, 0.06f, -0.22f), new(0, 0, 0.44f), new(0, 0.33f, 0), StoreKindOf.Screen, slice: 0);
-        Sign(new(_plan.Wide - 0.06f, 2.12f, at.Z), -Vector3.UnitZ, -Vector3.UnitX, 1.9f, CounterSign);
+        Sign(new(_plan.Wide - 0.06f, 2.12f, at.Z), Vector3.UnitZ, -Vector3.UnitX, 1.9f, CounterSign);
         Solid.Add((new(_plan.Wide - 0.45f, 0, at.Z - 1.3f), new(_plan.Wide, 0.9f, at.Z + 1.3f)));
         Mesh.Box(new(_plan.Wide - 0.45f, 0, at.Z - 1.3f), new(_plan.Wide, 0.9f, at.Z + 1.3f), StoreKindOf.Paint, StorePaint.Cream, 0.5f, 1, "lfkt");
         // Tapes that came back stand on the board behind the counter.

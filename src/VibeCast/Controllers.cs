@@ -38,6 +38,8 @@ public sealed unsafe class Controllers : IDisposable
     public Vector2 Stick => new(Volatile.Read(ref _stickX), Volatile.Read(ref _stickY));
     public Vector2 Cross => new(Volatile.Read(ref _crossX), Volatile.Read(ref _crossY));
     private float _stickX, _stickY, _crossX, _crossY;
+    /// <summary>The page in front takes <see cref="Stick"/> as it is, so the left stick presses no directions. The cross still does.</summary>
+    public volatile bool StickFree;
     private readonly Action<PadInfo, PadButton> _press;
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     private readonly ManualResetEventSlim _stop = new();
@@ -111,6 +113,7 @@ public sealed unsafe class Controllers : IDisposable
             _logo.Start();
             if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD)) { PluginManager.Log("controllers", $"can't be read: {SDL_GetError()}"); return; }
             var looked = 0L;
+            var wasFree = false;
             while (!_stop.IsSet)
             {
                 var front = _front();
@@ -120,6 +123,7 @@ public sealed unsafe class Controllers : IDisposable
                 {
                     SDL_UpdateGamepads();
                     var (holding, logoHeld) = (false, false);
+                    var free = StickFree;
                     (float X, float Y, float Zoom) right = default;
                     var (stick, cross) = (Vector2.Zero, Vector2.Zero);
                     foreach (var o in _open.Values)
@@ -148,13 +152,16 @@ public sealed unsafe class Controllers : IDisposable
                             var held = o.Held = state.Buttons;
                             if (Shown) _ui.BeginInvoke(() => Held?.Invoke(o.Info, held));
                         }
-                        foreach (var b in o.Presses.Next(state, Environment.TickCount64))
+                        // A stick that is still held from walking means nothing in the menu that has come up.
+                        if (wasFree && !free && Math.Max(Math.Abs(state.X), Math.Abs(state.Y)) > 0.3f) o.Presses.Next(state, Environment.TickCount64, false);
+                        foreach (var b in o.Presses.Next(free ? state with { X = 0, Y = 0 } : state, Environment.TickCount64))
                         {
                             var logo = b == PadButton.Guide && _front();
                             if (logo) LogoDown?.Invoke();
                             _ui.BeginInvoke(() => { if (_stop.IsSet || !logo && !_front()) return; if (b == PadButton.Guide) Logo(o.Info); else _press(o.Info, b); });
                         }
                     }
+                    wasFree = free;
                     (_holding, _logoHeld) = (holding, logoHeld);
                     Right = right;
                     if (listens) (stick, cross) = (default, default); // Those are the game's.

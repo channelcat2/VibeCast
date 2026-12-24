@@ -8,7 +8,7 @@ public class StoreTests
 {
     private static readonly string[] Some = ["Action", "Comedy", "Drama", "Horror", "Science Fiction", "Family", "Romance", "Western", "Thriller", "Documentary"];
     private static PlexItem Film(int i, params string[] genres) => new() { RatingKey = i.ToString(), GuidUri = $"plex://movie/{i}", Type = "movie", Title = $"Film {i:0000}", OriginallyAvailableAt = $"{1960 + i % 60}-05-{1 + i % 28:00}", Genre = [.. genres.Select(g => new PlexTag { Tag = g })] };
-    private static StorePlan Store(int films, int series, int picks = 60, int going = 12)
+    internal static StorePlan Store(int films, int series, int picks = 60, int going = 12)
     {
         var chance = new Random(films * 7 + series);
         var all = Enumerable.Range(0, films).Select(i => Film(i, Some[(int)(chance.NextDouble() * chance.NextDouble() * Some.Length)], "Drama")).ToList();

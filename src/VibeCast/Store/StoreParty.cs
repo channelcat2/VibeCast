@@ -123,19 +123,19 @@ internal sealed class StoreParty
     // ---- Who is where ----
 
     /// <summary>The box somebody stands before, for the others: in which library, in which section, and which title.</summary>
-    public static Browsing At(string server, int section, StoreTitle title, string sign, bool held) =>
-        new(StoreScreen.AppId) { Name = StoreScreen.Card.Name, Place = held ? "held" : "shelf", Item = $"{server}/{section}/{title.Id}", Title = title.Name, Detail = sign };
+    public static Browsing At(string server, int section, StoreTitle title, string sign, bool held, StorePose? walks = null) =>
+        new(StoreScreen.AppId) { Name = StoreScreen.Card.Name, Place = held ? "held" : walks?.Say() ?? "shelf", Item = $"{server}/{section}/{title.Id}", Title = title.Name, Detail = sign };
 
     /// <summary>What such a message says, or null when it is about another store than this.</summary>
-    public static (int Section, string Title, bool Held)? Read(Browsing? b, string server) =>
-        b is { App: StoreScreen.AppId } && b.Item?.Split('/') is [var s, var section, var id] && s == server && int.TryParse(section, out var n) ? (n, id, b.Place == "held") : null;
+    public static (int Section, string Title, bool Held, StorePose? Walks)? Read(Browsing? b, string server) =>
+        b is { App: StoreScreen.AppId } && b.Item?.Split('/') is [var s, var section, var id] && s == server && int.TryParse(section, out var n) ? (n, id, b.Place == "held", StorePose.Read(b.Place)) : null;
 
     /// <summary>Everybody else of the party who is in this store, and where.</summary>
-    public IEnumerable<(Person Who, Browsing Sees, int Section, string Title, bool Held)> Others(string server) =>
+    public IEnumerable<(Person Who, Browsing Sees, int Section, string Title, bool Held, StorePose? Walks)> Others(string server) =>
         from id in Together.Party?.Members ?? [] where id != Together.Me
         let sees = _window.Link.BrowsingOf(id)
         let at = Read(sees, server)
         let who = Together.Who(id)
         where at is not null && who is not null
-        select (who, sees, at.Value.Section, at.Value.Title, at.Value.Held);
+        select (who, sees, at.Value.Section, at.Value.Title, at.Value.Held, at.Value.Walks);
 }

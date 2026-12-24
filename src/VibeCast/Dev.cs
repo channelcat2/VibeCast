@@ -293,6 +293,9 @@ internal static class Dev
                             new PngBitmapEncoder { Frames = { BitmapFrame.Create(BitmapSource.Create(wide0, high0, 96, 96, PixelFormats.Bgr32, null, dots, wide0 * 4)) } }.Save(file0);
                         }
                         else if (arg.StartsWith("to,")) shop?.GoTo(int.Parse(arg[3..]));
+                        else if (arg == "walk") shop?.Walk(); // The line Walk around of its menu.
+                        else if (arg.StartsWith("drag,")) shop?.Drag(float.Parse(arg.Split(',')[1]), float.Parse(arg.Split(',')[2])); // In parts of the height.
+                        else if (arg.EndsWith(".txt")) File.WriteAllText(Path.Combine(Settings.Folder, arg), shop?.Trace() ?? ""); // Each picture since the last time: when, for how long, where one stands and looks.
                         else if (arg.StartsWith("click,")) shop?.Click(float.Parse(arg.Split(',')[1]), float.Parse(arg.Split(',')[2]));
                         else Out(shop?.Describe() ?? "store: not open");
                         break;
