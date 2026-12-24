@@ -24,6 +24,7 @@ VibeCast names the buttons of what you used last. Pick up a controller and the h
 | Ctrl+F | Search | |
 | F2 | In a party: [react or write a message](server.md#reactions) | The same. In a retro game with nobody else in the party, it opens the party panel |
 | F3 | Opens the [party panel](server.md#the-party-panel). Without a party, invite people there | The same in a party |
+| F5 | Reloads the page of a streaming app | |
 | F11, Alt+Enter | Full screen or a window | The same |
 | Ctrl+0, Alt+Home | Home page | The same |
 | Ctrl+1 to Ctrl+9 | Plex and the other apps | The same |
