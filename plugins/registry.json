@@ -2441,19 +2441,22 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.1.0",
-          "api": 29,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.1.0/assistant-0.1.0.zip",
-          "sha256": "f4c9a5c613f6256f68a530ea3fded13975a56c20e4825acb9ed20457163f7128",
-          "size": 11455326,
+          "version": "0.2.0",
+          "api": 30,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.2.0/assistant-0.2.0.zip",
+          "sha256": "38307d2877e1327542042eccb83ad200bdcbb77d787a8d858e40434393cd597a",
+          "size": 11464015,
           "requires": {},
           "changes": [
-            "The first version: ask for a film, a mood or a game, and Claude, ChatGPT, Gemini or Grok finds it"
+            "Ask about what you're watching: who is that, what did they just say, what happened so far",
+            "Can send your voice as a recording to Gemini or ChatGPT, if you turn that on",
+            "Get a key: opens the right page and takes the key as soon as you copy it",
+            "A question no longer makes the picture pause for a moment"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.1.0/assistant-0.1.0-update.zip",
-            "sha256": "ae3e71ab320690748aadbb44e305e7bdf3a5d852906f985bc99cbc8b2c71ed4e",
-            "size": 707310,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.2.0/assistant-0.2.0-update.zip",
+            "sha256": "3a3b79efaf0bab1e07de79b33d0e3f2412552c4343febb1867937a061ee35940",
+            "size": 715999,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2471,6 +2474,17 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.1.0",
+          "api": 29,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.1.0/assistant-0.1.0.zip",
+          "sha256": "f4c9a5c613f6256f68a530ea3fded13975a56c20e4825acb9ed20457163f7128",
+          "size": 11455326,
+          "requires": {},
+          "changes": [
+            "The first version: ask for a film, a mood or a game, and Claude, ChatGPT, Gemini or Grok finds it"
+          ]
         }
       ],
       "name": "Assistant",
