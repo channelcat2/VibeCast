@@ -547,6 +547,13 @@
   }
   if (top) setInterval(offerField, 400);
 
+  // Only VibeCast's own pages over a website may be seen by others in a party. The website itself can ask for a sign-in, or show who uses it.
+  if (top) {
+    let said = null;
+    const own = () => { const now = window.__vibecastTv?.open === true && !signInPage(); if (now !== said) send('own', { on: said = now }); };
+    setInterval(own, 50);
+  }
+
   // ---- What the app may call ----
 
   // Somebody else decides about the party's film. VibeCast says so again and again while that is so, and a page that hears nothing any more is free.

@@ -467,6 +467,10 @@ internal static class Dev
                     case "vote": Out(await w.Link.Ask(c => c.Party(new VibeCast.Core.PartyAsk("vote", w.Together.Party?.Queue[int.Parse(arg.Split(',')[0])].Id, At: long.Parse(arg.Split(',')[1])))) ?? "voted"); break; // vote:2,1 is a thumb up for the third in the queue.
                     case "follow": w.Together.Follow(arg != "off"); await Task.Delay(300); break;
                     case "lock": w.Together.Lock(arg != "off"); await Task.Delay(300); break; // As the host.
+                    case "seen": // seen:x.png keeps the host's screen as it is shown here.
+                        if ((w.Page as FollowScreen)?.Seen is { } there) { using var into = File.Create(Path.Combine(Settings.Folder, arg)); var keep = new PngBitmapEncoder { Frames = { BitmapFrame.Create(there) } }; keep.Save(into); }
+                        Out($"seen {(w.Page as FollowScreen)?.Said ?? "not on the page"}");
+                        break;
                     case "words": w.Together.Talk.OnText(arg); break; // Into the messages, when they are open.
                     case "clip": // clip:aqz-KE-bpKQ opens that video of YouTube.
                         w.SwitchTo(WebApp.All.First(a => a.Id == "youtube"), new VibeCast.Core.WebPlace("youtube", arg, arg, "", null, 0, 0, 0)); await Task.Delay(300); break;

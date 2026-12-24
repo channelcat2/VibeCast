@@ -50,7 +50,7 @@ internal sealed partial class Parties
         /// <summary>What the host put at its place in the queue by hand. Votes move nothing past it.</summary>
         public HashSet<string> Placed { get; init; } = [];
         /// <param name="to">Who gets it. What somebody is called at Plex is only for the host and themselves.</param>
-        public Party Show(string? to = null) => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true, Shops = true, Adds = Adds, Switches = Switches, Phones = [.. Phones.Select(p => new PartyPhone(p.Id, p.Of, p.Name, p.Avatar, p.Colour, p.Line is not null))],
+        public Party Show(string? to = null) => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Screens = true, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true, Shops = true, Adds = Adds, Switches = Switches, Phones = [.. Phones.Select(p => new PartyPhone(p.Id, p.Of, p.Name, p.Avatar, p.Colour, p.Line is not null))],
             Muted = [.. Mutes.Where(Within)], Polls = [.. Polls], Votes = [.. Votes], Needs = [.. Needs], Shared = [.. Shared], Kits = [.. Kits.Select(k => new PartyKit(k.Key, to is not null && (to == Host || to == k.Key) ? k.Value : [.. k.Value.Select(h => h with { Account = null })]))] };
         /// <summary>A member, or a guest with a phone.</summary>
         public bool Within(string who) => Members.Contains(who) || Phones.Exists(p => p.Of is null && p.Id == who);
@@ -383,6 +383,9 @@ internal sealed partial class Parties
 
     /// <summary>The party of this person has that game on.</summary>
     public bool Plays(string person, string game) { lock (_gate) return Of(person)?.Now?.Item is { App: PartyItem.Game } i && i.Key == game; }
+    /// <summary>This person is in that party, and its host has locked it, so everybody in it sees the host's screen.</summary>
+    public bool Sees(string person, string party) { lock (_gate) return Of(person) is { Locked: true } r && r.Id == party; }
+    public bool Shows(string person, string party) { lock (_gate) return Of(person) is { Locked: true } r && r.Id == party && r.Host == person; }
     /// <summary>It is this person who put it on, so it runs there.</summary>
     public bool Runs(string person, string game) { lock (_gate) return Of(person)?.Now?.Item is { App: PartyItem.Game } i && i.Key == game && i.By == person; }
     /// <summary>The game has ended. True when a party had it on.</summary>

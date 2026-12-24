@@ -21,10 +21,14 @@ internal sealed class FollowScreen : Screen
     private readonly ChipRow _do = new() { Active = true, HorizontalAlignment = HorizontalAlignment.Left };
     private CancellationTokenSource _turn = new();
     private string? _shown, _chips, _pictured;
+    private Mirror.ScreenView? _screen;
+    /// <summary>The host's screen comes in, or word that it isn't for others right now.</summary>
+    internal bool Heard => _screen is { } s && (s.There || s.Hidden);
+    internal BitmapSource? Seen => _screen is { There: true } s ? s.Now : null;
 
     /// <summary>The page of a plugin that this lies over, because it doesn't know what the host has selected.</summary>
     public Screen? Under { get; init; }
-    internal string Said => $"{_who.Text} / {_title.Text} / {_detail.Text} / picture={_pictured}";
+    internal string Said => $"screen={(_screen is null ? "none" : _screen.There ? $"there {_screen.Count}" : _screen.Hidden ? "hidden" : "waiting")} {_who.Text} / {_title.Text} / {_detail.Text} / picture={_pictured}";
 
     public FollowScreen(MainWindow window, Together together)
     {
@@ -39,12 +43,18 @@ internal sealed class FollowScreen : Screen
         Children.Add(_back);
         Children.Add(_stage);
         Children.Add(words);
+        MouseLeftButtonUp += (_, e) => { if (_screen is { There: true }) { e.Handled = true; _together.OpenPanel(); } }; // Its buttons lie under the picture.
     }
 
     /// <summary>Shows this, or while something is on for the party that isn't on here, what that is.</summary>
     public void Show(Browsing? sees, PartyItem? on)
     {
         if (_together.Party is not { } party) return;
+        if (_together.Mirrors != _screen is not null)
+        {
+            if (_screen is null) Children.Add(_screen = _together.Watch(party.Id));
+            else { Children.Remove(_screen); _screen.Dispose(); _screen = null; }
+        }
         Buttons(on);
         var host = _together.Who(party.Host);
         var name = host?.Name ?? "The host";
@@ -139,8 +149,13 @@ internal sealed class FollowScreen : Screen
         _note.Text = _together.CanFollow ? "Back also stops following." : "The host has locked the party. You can leave it at any time.";
     }
 
-    public override bool OnNav(Nav key) => _do.OnNav(key);
-    public override void Close() => _turn.Cancel();
+    public override bool OnNav(Nav key)
+    {
+        if (_screen is not { There: true }) return _do.OnNav(key);
+        if (key is Nav.Select or Nav.Menu) _together.OpenPanel();
+        return true;
+    }
+    public override void Close() { _turn.Cancel(); _screen?.Dispose(); _screen = null; }
 }
 
 /// <summary>Says over the page of an app that it follows the host, and leads out of that with the mouse.</summary>

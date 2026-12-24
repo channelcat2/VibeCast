@@ -5,7 +5,8 @@ namespace VibeCast;
 
 /// <summary>
 /// Following the host: what they look at before anything is on shows here too, on the page of the same app where that knows how, and otherwise as
-/// its picture and name. Whoever wants to can do that, and the host can have it so for everybody. Only what is in focus is sent, never the screen.
+/// its picture and name. Whoever wants to can do that, and the host can have it so for everybody. Then only what is in
+/// focus is sent. In a locked party the others see the host's own screen: see <see cref="Mirror.ScreenShare"/>.
 /// </summary>
 public sealed partial class Together
 {
@@ -35,7 +36,23 @@ public sealed partial class Together
     /// <summary>The host has a party in which others can be made to follow.</summary>
     internal bool CanLock => Host && Knows;
     internal bool Locked => Party?.Locked == true;
-    internal void Lock(bool on) { if (CanLock) Ask(new(PartyDo.Lock, On: on)); }
+    /// <summary>What the button shows: at once what was chosen, and not only when the server has answered.</summary>
+    internal bool LockOn => _lockAsked ?? Locked;
+    private bool? _lockAsked;
+    private int _asks;
+    internal async void Lock(bool on)
+    {
+        if (!CanLock) return;
+        var turn = ++_asks;
+        _lockAsked = on;
+        Changed?.Invoke();
+        var done = await Try(new(PartyDo.Lock, On: on));
+        // The word that it is so can come a moment after the answer.
+        for (var i = 0; done && i < 40 && turn == _asks && Locked != on; i++) await Task.Delay(50);
+        if (turn != _asks) return;
+        _lockAsked = null;
+        Changed?.Invoke();
+    }
     /// <summary>Somebody else is the host, and leaves the choice.</summary>
     internal bool CanFollow => !Host && Knows && !Locked;
     internal bool Following => !Host && Party is { Follows: { } all } p && (p.Locked || all.Contains(Me));
@@ -47,12 +64,13 @@ public sealed partial class Together
     }
 
     internal const string LockIcon = "M6 11H18V20H6ZM8.5 11V8A3.5 3.5 0 0 1 15.5 8V11";
+    internal const string OpenLockIcon = "M6 11H18V20H6ZM8.5 11V7A3.5 3.5 0 0 1 15 5";
     internal static string FollowIcon => MenuIcons.People;
 
     /// <summary>The lines about it for a menu.</summary>
     private IEnumerable<MenuItem> FollowItems()
     {
-        if (CanLock) yield return new("Lock to host", () => Lock(!Locked), Then.Stay) { Icon = LockIcon, On = () => Locked, Help = "Everyone stays with what you play. While nothing is playing, they see what you select. They can still leave the party." };
+        if (CanLock) yield return new("Lock to host", () => Lock(!LockOn), Then.Stay) { Icon = LockIcon, On = () => LockOn, Help = "Everyone sees your VibeCast as you do, and stays with what you play. Sign-ins, settings and messages stay hidden." };
         else if (CanFollow) yield return new("Follow host", () => Follow(!Following)) { Icon = FollowIcon, On = () => Following, Help = $"Shows what {Name(Party!.Host)} selects while they browse. Press Back to stop." };
     }
 
@@ -69,6 +87,7 @@ public sealed partial class Together
         try
         {
             Follows();
+            ShareScreen();
             if (Party is not { Members.Count: > 1, Follows: { } follows } party) { _told2 = null; return; }
             var now = await Sees(Host && (party.Locked || follows.Count > 0));
             if (now is null ? _told2 is null : now.Same(_told2)) return;
@@ -201,14 +220,14 @@ public sealed partial class Together
         {
             var (was, locked) = (_was, _locked);
             (_was, _locked) = (Following, Locked);
-            if (Locked && !locked && Party is { } p) Tell(p.Host, Host ? "Locked to host" : $"{Name(p.Host)} locked the party", Host ? "Everyone stays with what you play and select." : "You stay with what they play and select. You can leave the party at any time.");
+            if (Locked && !locked && Party is { } p) Tell(p.Host, Host ? "Locked to host" : $"{Name(p.Host)} locked the party", Host ? "Everyone sees your VibeCast as you do, and stays with what you play. Sign-ins, settings and messages stay hidden." : "You stay with what they play and select. You can leave the party at any time.");
             else if (!Locked && locked && Party is { } q) Tell(q.Host, "Party unlocked", Host ? "Everyone can browse on their own." : Following ? $"You still follow {Name(q.Host)}. Press Back to stop." : "You can browse on your own again.");
             else if (was && !_was && Party is not null) Tell(null, "Stopped following", "Follow the host again at any time from the party panel.");
         }
         if (!along || _window.Page is PartyScreen) { if (!along) Rest(); return; }
         if (_moving || _window.Home.Covering || _window.Home.Moving || _window.Playback.Ending) return;
         var sees = Party!.Now is null ? HostSees : null;
-        if (sees is not null && _window.Plugins.Apps.Concat(_window.DoorApps).FirstOrDefault(a => a.Id == sees.App) is { Follow: { } follow } app)
+        if (!Mirrors && sees is not null && _window.Plugins.Apps.Concat(_window.DoorApps).FirstOrDefault(a => a.Id == sees.App) is { Follow: { } follow } app)
         {
             if (_window.AppOfPlugin?.Id != app.Id && _tried == app.Id && Environment.TickCount64 < _strange) return;
             if (_window.AppOfPlugin?.Id != app.Id && _tried != app.Id)
@@ -229,9 +248,42 @@ public sealed partial class Together
             if (page is not null && Environment.TickCount64 < _strange && _view is null) { Still(page); Bar.Open(); return; }
         }
         else _tried = null;
-        if (_view is null || !_window.Has(_view)) _ = Bring(sees is not null && _window.AppOfPlugin?.Id == sees.App);
+        if (_view is null || !_window.Has(_view)) _ = Bring(!Mirrors && sees is not null && _window.AppOfPlugin?.Id == sees.App);
         else { Bar.Close(); _view.Show(sees, Party.Now?.Item); }
     }
+
+    // ---- The host's screen ----
+
+    private Mirror.ScreenShare? _screen;
+    private string? _screenOf;
+    private long _dark;
+    private bool _noPicture;
+
+    /// <summary>As the host of a locked party, shows the others what is on the screen here while nothing is on for everybody.</summary>
+    private void ShareScreen()
+    {
+        var of = There && !_window.Ends && Host && Party is { Locked: true, Screens: true, Now: null, Members.Count: > 1 } p && Mirror.WindowEye.Can ? p.Id : null;
+        if (of == _screenOf) return;
+        _screenOf = of;
+        _screen?.Dispose();
+        _screen = of is null ? null : new(_link, of, _window.Dispatcher, _window.Sight, _window.PartyLog);
+    }
+
+    /// <summary>What the host's screen shows is seen here. When no picture of it comes, what the host selects is shown in the old way.</summary>
+    internal bool Mirrors
+    {
+        get
+        {
+            if (!(Following && Party is { Locked: true, Screens: true, Now: null })) { (_dark, _noPicture) = (0, false); return false; }
+            var time = Environment.TickCount64;
+            if (_view is { Heard: true }) (_dark, _noPicture) = (time, false);
+            else if (_dark == 0) _dark = time;
+            else if (time - _dark > DarkMs) _noPicture = true;
+            return !_noPicture;
+        }
+    }
+    private const int DarkMs = 8000;
+    internal Mirror.ScreenView Watch(string party) => new(_link, party, _window.PartyLog);
 
     /// <summary>What the party has on opens here now, however long that takes.</summary>
     private async Task Opens(Func<Task> how)
@@ -290,6 +342,6 @@ public sealed partial class Together
     internal bool Steers => _still is not null;
 
 #if DEBUG
-    private string FollowState => $"locked={Locked} following={Following} along={Along} host sees={HostSees?.App}/{HostSees?.Place}/{HostSees?.Title} says={_told2?.App}/{_told2?.Title} view={(_view is { } v && _window.Has(v) ? v.Said : "none")} bar={Bar.IsOpen}";
+    private string FollowState => $"screen={_screen?.Guests.ToString() ?? "none"} ({_screen?.Said}) sight={(_window.Sight() is { } s ? string.Join(",", s.Panes.Count) : "hidden")} locked={Locked} following={Following} along={Along} host sees={HostSees?.App}/{HostSees?.Place}/{HostSees?.Title} says={_told2?.App}/{_told2?.Title} view={(_view is { } v && _window.Has(v) ? v.Said : "none")} bar={Bar.IsOpen}";
 #endif
 }

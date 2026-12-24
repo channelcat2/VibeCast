@@ -84,6 +84,14 @@ public sealed class PopupMenu
     /// <summary>For checks: how dark the page under the menu is.</summary>
     internal double Dim => _dimmer.Level;
 
+    /// <summary>
+    /// Those who see the host's screen may see this menu too: the first lines of VibeCast's own, and those that a page opens about what is on it. Never
+    /// what is about people and accounts, or what somebody writes.
+    /// </summary>
+    internal bool ForAll => IsOpen && !Private && !Asks && _levels.Count > 0 && (_levels.Count == 1 || _levels[0].Title != "VibeCast");
+    /// <summary>It is about people or accounts. Until it opens the next time.</summary>
+    internal bool Private { get; set; }
+
     public PopupMenu(MainWindow window)
     {
         _window = window;
@@ -125,7 +133,7 @@ public sealed class PopupMenu
         ThemeView.Menu(true);
         (_at, _closed) = (at, closed);
         _turn++;
-        IsOpen = true;
+        (IsOpen, Private) = (true, false);
         var small = at is not null;
         _over = over;
         if (_overlay.Topmost != over) _overlay.Topmost = over && _window.MayCover;

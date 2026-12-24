@@ -32,6 +32,8 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     public List<PartyHere>? Here { get; init; }
     /// <summary>Everybody else sees what the host browses, and can't browse on their own.</summary>
     public bool Locked { get; init; }
+    /// <summary>While it is locked, the server passes the host's screen on to the others. An older one can't.</summary>
+    public bool Screens { get; init; }
     /// <summary>Those who chose to see what the host browses. Null from a server that can't do that.</summary>
     public List<string>? Follows { get; init; }
     /// <summary>What those in it look at, as far as they have said.</summary>

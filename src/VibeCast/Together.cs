@@ -1342,10 +1342,11 @@ public sealed partial class Together
     /// <param name="First">What most would want now.</param>
     /// <param name="Count">New messages and the like, shown on it.</param>
     /// <param name="On">It is a switch, and on.</param>
-    internal sealed record QuickOne(string Label, string Icon, Action Do, bool First = false, int Count = 0, string? Detail = null, bool On = false);
+    /// <param name="Said">What stands under it, where that is not its name.</param>
+    internal sealed record QuickOne(string Label, string Icon, Action Do, bool First = false, int Count = 0, string? Detail = null, bool On = false, string? Said = null);
 
     /// <summary>A menu about something: beside the panel while that is open, and otherwise at the side.</summary>
-    internal void Over(Func<IEnumerable<MenuItem>> items, string title) { if (Panel.IsOpen) Panel.Menu(items, title); else _window.ShowMenu(null, items, title); }
+    internal void Over(Func<IEnumerable<MenuItem>> items, string title) { if (Panel.IsOpen) Panel.Menu(items, title); else { _window.ShowMenu(null, items, title); _window.Escape.Private = true; } }
     internal void InviteMenu() => Over(Asked, "Invite");
 
     /// <summary>Whom one can see around the table: those in the party, those who were asked, and, for somebody alone, a few to ask.</summary>
@@ -1402,7 +1403,7 @@ public sealed partial class Together
             if (MayAdd) yield return new("Add to queue", MenuIcons.Plus, async () => { if (Of(await Whole(title)) is { } it) Add(it); });
         }
         else if (MayAdd && Of(_chosen) is { } chosen && party.Queue.All(i => i.Key != chosen.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(chosen));
-        if (CanLock && others.Count > 0) yield return new("Lock to host", LockIcon, () => Lock(!Locked)) { On = Locked };
+        if (CanLock && others.Count > 0) yield return new("Lock to host", LockOn ? LockIcon : OpenLockIcon, () => Lock(!LockOn)) { On = LockOn, Said = LockOn ? "Locked" : null };
         else if (CanFollow) yield return new("Follow host", FollowIcon, () => Follow(!Following)) { On = Following };
         if (MayPoll) yield return new("Polls", PartyLook.Poll, OpenPolls, Count: party.Polls!.Count(p => !p.Ended && p.VoteOf(Me) is null));
         if (CanReact) yield return new("Outfits", MenuIcons.Hat, OpenWardrobe);

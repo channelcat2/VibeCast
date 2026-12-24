@@ -5,11 +5,13 @@ using System.Text;
 namespace VibeCast.Server;
 
 /// <summary>
-/// Passes a game on that one person of a party runs: its picture and sound to everybody who looks on, and their buttons back. What is in the
+/// Passes a game on that one person of a party runs, or the screen of the host: its picture and sound to everybody who looks on, and their buttons back. What is in the
 /// messages is between the VibeCasts. The server only knows the first byte of what is shown: 1 is a picture that stands on its own, 2 one that
 /// needs those before it, 10 is only for those whose bits are set in the two bytes after it, anything else must arrive. What comes back is given on with the number of who sent it in front.
 /// </summary>
-internal sealed class Relay(Func<string, string, bool> may)
+/// <param name="may">Whether a person may look on.</param>
+/// <param name="shows">Whether a person may show, where not everybody who looks on may.</param>
+internal sealed class Relay(Func<string, string, bool> may, Func<string, string, bool>? shows = null)
 {
     public const byte Whole = 1, Part = 2, Some = 10, Server = 255, Came = 1, Left = 2, WantsWhole = 3;
     private const int Most = 1 << 20, MostWatchers = 16;
@@ -82,7 +84,7 @@ internal sealed class Relay(Func<string, string, bool> may)
     {
         foreach (var show in _shows.Values)
         {
-            if (!may(show.Person, show.Key)) { show.Stop.Cancel(); continue; }
+            if (!(shows ?? may)(show.Person, show.Key)) { show.Stop.Cancel(); continue; }
             foreach (var w in show.Watchers.Values) if (!may(w.Person, show.Key)) try { w.Stop.Cancel(); } catch (ObjectDisposedException) { }
         }
     }
