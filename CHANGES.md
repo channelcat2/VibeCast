@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.170
 - Parties: phones open the party page without a security warning. Set it up under Settings > VibeCast > Server
 
 ## 0.1.169
