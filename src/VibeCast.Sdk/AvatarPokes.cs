@@ -74,8 +74,8 @@ public sealed partial class Avatar
                 var up = Over(s, 0.2f, 0.75f) * (1 - Over(s, hit - 0.12f, hit));
                 var down = Over(s, hit - 0.12f, hit) * (1 - Over(s, hit + 0.5f, hit + 0.9f));
                 var bounce = s > hit ? 0.16f * MathF.Abs(MathF.Sin((s - hit) * 13)) * MathF.Exp(-(s - hit) * 5) : 0;
-                var at = V(side * (0.55f + 0.42f * down), 0.80f + 0.72f * up + 0.62f * down + bounce, 0.50f);
-                var way = Vector3.Normalize(V(side * (-0.35f * up + 1.0f * down + 0.05f), 1 - 0.72f * down + bounce, 0.05f));
+                var at = V(side * (0.62f + 0.34f * up + 0.35f * down), 0.80f + 0.72f * up + 0.62f * down + bounce, 0.50f);
+                var way = Vector3.Normalize(V(side * (0.12f * up + 1.0f * down + 0.05f), 1 - 0.72f * down + bounce, 0.05f));
                 (_thingAt, _thingUp) = (To(_thingAt, at, 24, _pokeStep), Vector3.Normalize(To(_thingUp, way, 24, _pokeStep) + V(0, 0.0001f, 0)));
                 var place = Held(_thingAt, _thingUp, Vector3.UnitZ);
                 for (var i = 1; i < 4; i++) _thing[i] = Gone;
@@ -100,7 +100,8 @@ public sealed partial class Avatar
             {
                 var up = Over(s, 0.2f, 0.6f);
                 var hits = Over(s, hit - 0.12f, hit) * (1 - Over(s, hit + 0.15f, hit + 0.4f));
-                near = new() { At = V(side * (0.70f + 0.34f * hits), 0.75f + 0.88f * up, 0.45f), Fingers = V(0.1f * side, 1, 0), Palm = V(side, 0, 0.35f) };
+                yaw = side * 0.45f;
+                near = new() { At = V(side * (1.02f + 0.26f * hits), 0.75f + 0.88f * up, 0.45f), Fingers = V(0.1f * side, 1, 0), Palm = V(side, 0, 0.35f) };
                 (eyes, mouth, jaw, hop, blush) = (s > hit ? (Eye.Happy, Eye.Happy) : (Eye.Open, Eye.Open), new(1, 0.6f, 1.2f, 0), 0.5f, 0.16f * hits, 0.4f);
                 break;
             }
@@ -131,8 +132,8 @@ public sealed partial class Avatar
                 // Throws overarm.
                 var back = 1 - Over(s, 0.18f, 0.34f);
                 var after = Over(s, 0.6f, 1.0f);
-                far = new() { At = V(side * (0.75f - 1.35f * back - 0.35f * after), 1.30f + 0.30f * back - 0.5f * after, 0.75f - 0.75f * back), Fingers = V(side * (1 - back), 0.4f + 0.6f * back, 0.4f), Palm = V(side * 0.4f, -0.6f * (1 - back), 0.6f) };
-                near = new() { At = V(side * 0.62f, 0.62f + 0.35f * back, 0.52f), Fingers = V(side, 0.4f * back, 0.4f), Palm = V(0, -1, 0) };
+                near = new() { At = V(side * (1.28f - 0.30f * back - 0.40f * after), 1.22f + 0.42f * back - 0.45f * after, 0.70f - 0.65f * back), Fingers = V(side * (1 - back) + 0.01f, 0.4f + 0.6f * back, 0.4f), Palm = V(side * 0.4f, -0.6f * (1 - back), 0.6f) };
+                far = new() { At = V(-side * 0.55f, 0.62f + 0.20f * back, 0.52f), Fingers = V(side * 0.4f, 0.2f, 0.8f), Palm = V(0, -1, 0) };
                 (lean, hop, mouth, jaw) = (side * (0.20f - 0.38f * back) * (1 - after), 0.06f * (1 - back) * (1 - after), new(1, 0.45f, 1.1f, 0), 0.35f);
                 if (s > 0.8f) (eyes, blush) = ((Eye.Happy, Eye.Happy), kind.Id == Pokes.Rose ? 1 : 0.4f);
                 else brows = new(-0.2f, 0.9f, 1, 0);
@@ -183,7 +184,7 @@ public sealed partial class Avatar
                 break;
             }
             case Pokes.HighFive:
-                near = new() { At = V(side * 0.85f, 1.60f - 0.55f * Over(s, 0.35f, 0.8f), 0.45f), Fingers = V(0.1f * side, 1, 0), Palm = V(side, 0, 0.35f) };
+                near = new() { At = V(side * (1.12f - 0.25f * Over(s, 0.35f, 0.8f)), 1.60f - 0.55f * Over(s, 0.35f, 0.8f), 0.45f), Fingers = V(0.1f * side, 1, 0), Palm = V(side, 0, 0.35f) };
                 (eyes, mouth, jaw, hop, blush, yaw) = ((Eye.Happy, Eye.Happy), new(1, 0.6f, 1.2f, 0), 0.5f, 0.12f * MathF.Exp(-s * 3), 0.4f, side * 0.4f);
                 break;
             case Pokes.Hug:

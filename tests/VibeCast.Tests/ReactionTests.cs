@@ -108,7 +108,8 @@ public sealed class ReactionTests
             Assert.Equal(act.Cues.OrderBy(c => c.At), act.Cues);
             Assert.Contains(act.Cues, c => ToySounds.Acts.ContainsKey(c.What));
         }
-        var cues = EmojiAct.All.Values.SelectMany(a => a.Cues).Select(c => c.What).ToHashSet();
+        var cues = EmojiAct.All.Values.SelectMany(a => a.Cues).Select(c => c.What).Concat(Pokes.All.Select(k => k.Sound)).ToHashSet();
+        Assert.All(Pokes.All, k => Assert.Contains(k.Sound, ToySounds.Acts.Keys));
         Assert.All(ToySounds.Acts.Keys, s => Assert.Contains(s, cues));
     }
 

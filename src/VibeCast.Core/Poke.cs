@@ -31,6 +31,8 @@ public sealed record Poke(string From, string To, string What)
 public sealed record PokeKind(string Id, string Name, string Emoji, string Did, double Seconds, double Hits, PokeWay How)
 {
     public bool Thrown => How == PokeWay.Thrown;
+    /// <summary>What is heard when it arrives, one of <see cref="ToySounds.Acts"/>.</summary>
+    public string Sound => Id is Pokes.Tomato or Pokes.Pie ? "splat" : Id;
 }
 
 public enum PokeWay

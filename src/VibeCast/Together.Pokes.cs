@@ -144,7 +144,7 @@ public sealed partial class Together
         AvatarView.TellAll(p.To, v => v.Gets(kind, -side));
         Faces.Gets(p.To, kind, -side);
         var at = Where(p.To);
-        Toys.Cue(kind.Id, at is { } there ? Side(there) : 0.5, p.From == Me);
+        Toys.Cue(kind.Sound, at is { } there ? Side(there) : 0.5, p.From == Me);
         if (at is { } head && Stage(kind)) Shots.Land(kind.Id, head, -side);
     }
 

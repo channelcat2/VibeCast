@@ -448,6 +448,9 @@ internal static class Dev
                     case "react": w.React(); break;
                     case "gun": w.Together.Send(VibeCast.Core.Reaction.Gun); break; // Into the air.
                     case "emoji": w.Together.Send(arg); break;
+                    case "poke": // poke:slap,Bo does that to Bo.
+                        w.Together.Poke(VibeCast.Core.Pokes.Of(arg.Split(',')[0])!, w.Link.People.First(p => p.Name == arg.Split(',')[1]).Id); break;
+                    case "person": w.Together.OpenPerson(w.Link.People.First(p => p.Name == arg).Id); await Task.Delay(500); break;
                     case "aim": w.Together.TakeAim(); break; // The crosshair. Then mouse:move,0.4,0.3 and mouse:click,0.4,0.3, or keys.
                     case "fire": w.Together.Aim.Fire(); break;
                     case "shots": Out($"shots at {w.Together.Shots.Handle}, characters at {w.Together.Faces.Stage?.Handle}"); break; // Their windows, for a program that takes a picture of them.
