@@ -30,7 +30,7 @@
     + '.skip__button, [data-testid="player-ux-skip-button"], [class*="atvwebplayersdk-skipelement-button"], .SkipButton, [aria-label^="Skip intro" i], [aria-label^="Skip recap" i], [aria-label^="Skip credits" i], button:not([aria-hidden="true"]):has([data-testid^="skip-"])';
   const watchPage = () =>
     /youtube\.com$/.test(location.hostname) ? location.pathname === '/watch' || location.pathname.startsWith('/live/')
-    : /twitch\.tv$/.test(location.hostname) ? !!document.querySelector(fullscreenButton) && /^\/(videos\/\d+|[^/]+)\/?$/.test(location.pathname) && !/^\/(directory|search|settings)/.test(location.pathname)
+    : /twitch\.tv$/.test(location.hostname) ? /^\/\w+\/clip\/[\w-]+\/?$/.test(location.pathname) || !!document.querySelector(fullscreenButton) && /^\/(videos\/\d+|[^/]+)\/?$/.test(location.pathname) && !/^\/(directory|search|settings)/.test(location.pathname)
     : /crunchyroll\.com$/.test(location.hostname) ? /\/watch\//.test(location.pathname)
     : /disneyplus\.com$/.test(location.hostname) ? /\/(video|play)\//.test(location.pathname)
     : /hulu\.com$/.test(location.hostname) ? /^\/watch\//.test(location.pathname)

@@ -13,20 +13,60 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
     if (!a.data) throw new Error(a.errors?.[0]?.message || `Twitch answered ${r.status}`);
     return a.data;
   }
-  const stream = 'id title viewersCount previewImageURL(width: 1280, height: 720) game { name } broadcaster { login displayName }';
+  const stream = 'id title viewersCount previewImageURL(width: 1280, height: 720) game { name } createdAt freeformTags { name } broadcaster { login displayName profileImageURL(width: 70) }';
   const live = s => s?.broadcaster && ({
     id: s.broadcaster.login, title: s.title || s.broadcaster.displayName, about: [s.broadcaster.displayName, s.game?.name, `${count(s.viewersCount)} viewers`].filter(Boolean).join(' · '),
-    image: s.previewImageURL, length: 'LIVE', live: true, url: '/' + s.broadcaster.login,
+    image: s.previewImageURL, face: s.broadcaster.profileImageURL, length: 'LIVE', live: true, game: s.game?.name, url: '/' + s.broadcaster.login,
   });
-  const category = g => g && ({ id: g.name, title: g.name, about: `${count(g.viewersCount)} viewers`, image: g.boxArtURL, tall: true, enter: 'category', arg: { name: g.name, title: g.name } });
+  const game = 'name viewersCount channelsCount followersCount description tags(tagType: CONTENT) { tagName localizedName } boxArtURL(width: 600, height: 800)';
+  const people = (n, one, more = one + 's') => n ? `${count(n)} ${n === 1 ? one : more}` : '';
+  const factsOf = g => [people(g.viewersCount, 'viewer'), people(g.channelsCount, 'channel'), people(g.followersCount, 'follower'), (g.tags || []).slice(0, 2).map(t => t.localizedName).join(', ')];
+  const wordsOf = g => (g.description || '').replace(/\s+/g, ' ').trim();
+  const category = g => g && ({
+    id: g.name, title: g.name, about: people(g.viewersCount, 'viewer'), image: g.boxArtURL, tall: true, enter: 'category', kinds: (g.tags || []).map(t => t.tagName),
+    arg: { id: g.name, name: g.name, title: g.name, live: true, art: g.boxArtURL, facts: factsOf(g), words: wordsOf(g) },
+  });
+  /** The page of a game says its name already, so a stream there has room for more about itself. */
+  const inThis = s => {
+    const v = live(s), minutes = s && Math.max(1, Math.round((Date.now() - new Date(s.createdAt)) / 60000));
+    return v && { ...v, about: [s.broadcaster.displayName, people(s.viewersCount, 'viewer')].filter(Boolean).join(' · '), short: people(s.viewersCount, 'viewer'),
+      words: [minutes && `Live for ${minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`}`, ...(s.freeformTags || []).slice(0, 5).map(t => t.name)].filter(Boolean).join(' · ') };
+  };
   /** A list of streams or categories, with a way to get the next page of it. */
   async function page(query, pick, make, variables = {}) {
     const c = pick(await ask(query, variables)), edges = c?.edges || [], after = edges.at(-1)?.cursor;
     return { items: edges.map(e => make(e.node)).filter(Boolean), more: after && edges.length > 9 ? () => page(query, pick, make, { ...variables, after }) : null };
   }
   const streams = () => page(`query($after: Cursor) { streams(first: 30, after: $after) { edges { cursor node { ${stream} } } } }`, d => d.streams, live);
-  const games = () => page('query($after: Cursor) { games(first: 30, after: $after) { edges { cursor node { name viewersCount boxArtURL(width: 600, height: 800) } } } }', d => d.games, category);
-  const inGame = name => page(`query($name: String!, $after: Cursor) { game(name: $name) { streams(first: 30, after: $after) { edges { cursor node { ${stream} } } } } }`, d => d.game?.streams, live, { name });
+  // Twitch only answers the first page of a list here, so all that is wanted is asked for at once.
+  const games = (first = 30) => page(`query($first: Int!) { games(first: $first) { edges { node { ${game} } } } }`, d => d.games, category, { first });
+  const inGame = name => page(`query($name: String!) { game(name: $name) { streams(first: 30) { edges { node { ${stream} } } } } }`, d => d.game?.streams, live, { name });
+  const gameStreams = (name, first, languages) => page(`query($name: String!, $first: Int!, $languages: [Language!]) { game(name: $name) { streams(first: $first, options: { sort: VIEWER_COUNT, broadcasterLanguages: $languages }) { edges { node { ${stream} } } } } }`, d => d.game?.streams, inThis, { name, first, languages })
+    .then(f => ({ items: f.items.map((v, i) => ({ ...v, number: i + 1 })) }));
+  const clips = name => page('query($name: String!) { game(name: $name) { clips(first: 40, criteria: { period: LAST_WEEK, sort: VIEWS_DESC }) { edges { node { slug title viewCount durationSeconds createdAt thumbnailURL(width: 480, height: 272) broadcaster { login displayName profileImageURL(width: 70) } } } } } }', d => d.game?.clips, c => c?.broadcaster && ({
+    id: c.slug, title: c.title, about: [c.broadcaster.displayName, people(c.viewCount, 'view')].filter(Boolean).join(' · '), image: c.thumbnailURL, wide: c.thumbnailURL, face: c.broadcaster.profileImageURL, length: clock(c.durationSeconds), url: `/${c.broadcaster.login}/clip/${c.slug}`,
+  }), { name });
+  const followed = async () => { const all = cookie('auth-token') && (await ask(`{ currentUser { followedGames(first: 40, type: LIVE) { nodes { ${game} } } } }`)).currentUser?.followedGames?.nodes; return { items: (all || []).map(category).filter(Boolean) }; };
+
+  // What the page of a game is made of, asked for as soon as the game is highlighted, so that its page is complete at once.
+  const known = new Map();
+  /** The words of Twitch for a kind of game, as looks.js knows them. */
+  const moods = { Horror: 'horror', 'Driving/Racing Game': 'sports', 'Sports Game': 'sports', 'Rhythm & Music Game': 'music', RPG: 'fantasy', 'Adventure Game': 'fantasy', Shooter: 'action', FPS: 'action', Fighting: 'action', MOBA: 'action', Survival: 'action' };
+  function looks(_, { name }) {
+    const old = known.get(name);
+    if (old && Date.now() - old.when < 60000) return old.answer;
+    const answer = ask(`query($name: String!) { game(name: $name) { ${game} small: boxArtURL(width: 120, height: 160) large: boxArtURL(width: 1200, height: 1600) streams(first: 15) { edges { node { viewersCount wide: previewImageURL(width: 1280, height: 720) small: previewImageURL(width: 440, height: 248) broadcaster { displayName profileImageURL(width: 70) } } } } } }`, { name }).then(({ game: g }) => {
+      if (!g) throw new Error('This game is not known');
+      const all = (g.streams?.edges || []).map(e => e.node).filter(s => s?.broadcaster);
+      return { art: g.boxArtURL, hero: g.large, colours: [g.small], facts: factsOf(g), words: wordsOf(g), genres: (g.tags || []).map(t => moods[t.tagName]).filter(Boolean).concat('nature'), wall: all.map(s => s.small),
+        streams: all.slice(0, 5).map(s => ({ image: s.wide, face: s.broadcaster.profileImageURL, about: `${s.broadcaster.displayName} · ${people(s.viewersCount, 'viewer')}` })) };
+    });
+    answer.catch(() => known.delete(name));
+    known.set(name, { when: Date.now(), answer });
+    return answer;
+  }
+  const kinds = [['Shooters', 'Shooter', 'FPS'], ['Role-playing games', 'RPG'], ['Strategy', 'Strategy', 'RTS', 'MOBA'], ['Survival and horror', 'Survival', 'Horror'], ['Open world', 'Open World'], ['Simulation', 'Simulation'],
+    ['Sports and racing', 'Sports Game', 'Driving/Racing Game'], ['Puzzle and card games', 'Puzzle', 'Card & Board Game'], ['Indie games', 'Indie Game'], ['Chat, music and art', 'IRL', 'Creative']];
   const asked = () => page(`query($after: Cursor) { currentUser { followedLiveUsers(first: 30, after: $after) { edges { cursor node { stream { ${stream} } } } } } }`, d => d.currentUser?.followedLiveUsers, u => live(u.stream));
   /** Twitch does not always answer that. Then the list at the side of its own page has the channels, those that are live first. */
   async function listed() {
@@ -55,13 +95,17 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
     }))] };
   }
   async function found(query) {
-    const all = (await ask('query($query: String!) { searchCategories(query: $query, first: 30) { edges { node { name viewersCount boxArtURL(width: 600, height: 800) } } } }', { query })).searchCategories?.edges || [];
+    const all = (await ask(`query($query: String!) { searchCategories(query: $query, first: 30) { edges { node { ${game} } } } }`, { query })).searchCategories?.edges || [];
     return { items: all.map(e => e.node).filter(g => g?.viewersCount).sort((a, b) => b.viewersCount - a.viewersCount).map(category) };
   }
+  const popular = name => page('query($name: String!) { game(name: $name) { videos(first: 30, sort: VIEWS) { edges { node { id title lengthSeconds viewCount previewThumbnailURL(width: 640, height: 360) owner { displayName profileImageURL(width: 70) } self { viewingHistory { position } } } } } } }', d => d.game?.videos, v => v && ({
+    id: v.id, title: v.title, about: [v.owner?.displayName, people(v.viewCount, 'view')].filter(Boolean).join(' · '), image: v.previewThumbnailURL, face: v.owner?.profileImageURL, length: clock(v.lengthSeconds), ...vibecastProgress(v.self?.viewingHistory?.position, v.lengthSeconds), url: '/videos/' + v.id,
+  }), { name });
   const videos = login => page('query($login: String!, $after: Cursor) { user(login: $login) { videos(first: 30, after: $after, sort: TIME) { edges { cursor node { id title lengthSeconds publishedAt previewThumbnailURL(width: 640, height: 360) game { name } self { viewingHistory { position } } } } } } }', d => d.user?.videos, v => v && ({
     id: v.id, title: v.title, about: [v.game?.name, new Date(v.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })].filter(Boolean).join(' · '), image: v.previewThumbnailURL, length: clock(v.lengthSeconds), ...vibecastProgress(v.self?.viewingHistory?.position, v.lengthSeconds), url: '/videos/' + v.id,
   }), { login });
 
+  const onClip = () => /^\/[^/]+\/clip\//.test(location.pathname);
   const login = () => location.pathname.split('/')[1];
   const words = target => document.querySelector(`[data-a-target="${target}"]`)?.innerText.trim() || '';
   const film = () => [...document.querySelectorAll('.video-player video')].find(v => v.readyState > 0) || null;
@@ -138,11 +182,14 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
   }
 
   vibecastScreen({
+    looks,
+    themed: name => name === 'category' || name === 'categories',
+    browse: 'categories', // Its games are shown large above their row.
     name: 'Twitch', accent: '#9146FF', sameDocument: true,
     isHome: path => path === '/',
     renews: true,
     stays: true,
-    isFilm: path => /^\/(videos\/\d+|[^/]+)(\/home)?\/?$/.test(path) && !/^\/(directory|search|settings|subscriptions|drops|wallet|inventory|login|signup|logout|following|friends|messages|prime|turbo|store|jobs|downloads|privacy|products|bits|p|u|popout|moderator)(\/|$)/i.test(path),
+    isFilm: path => /^\/(videos\/\d+|[^/]+\/clip\/[\w-]+|[^/]+)(\/home)?\/?$/.test(path) && !/^\/(directory|search|settings|subscriptions|drops|wallet|inventory|login|signup|logout|following|friends|messages|prime|turbo|store|jobs|downloads|privacy|products|bits|p|u|popout|moderator)(\/|$)/i.test(path),
     blocked: () => !!document.querySelector('[data-a-target*="content-classification-gate"], [data-a-target*="mature-accept"]'), // It asks first whether to show this.
     menu: [['following', 'Following', 'M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z', true], ['categories', 'Categories', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z']],
     logo: () => document.querySelector('[data-a-target="home-link"] svg'),
@@ -162,14 +209,28 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
         add('Live now', streams);
         const top = games();
         top.catch(() => {});
-        add('Categories', () => top);
+        add('Categories', () => top, true);
         for (let i = 0; i < 8; i++) add(`Popular ${i + 1}`, async () => { const g = (await top).items[i]; return g ? { name: g.title, ...await inGame(g.id) } : { items: [] }; });
       }
-      if (screen === 'search') { add('Channels', () => channels(arg.query)); add('Categories', () => found(arg.query)); }
+      if (screen === 'search') { add('Channels', () => channels(arg.query)); add('Categories', () => found(arg.query), true); }
       if (screen === 'channel') add('Videos', () => videos(arg.id));
       if (screen === 'following') addRows(following(), 'Following', 'More', 'And more');
-      if (screen === 'categories') addRows(games(), 'Categories', 'More categories', 'And more');
-      if (screen === 'category') addRows(inGame(arg.name), 'Most watched', 'More streams', 'And more');
+      if (screen === 'categories') {
+        const all = games(100);
+        all.catch(() => {});
+        if (cookie('auth-token')) add('Categories you follow', followed, true);
+        add('Most watched', () => all, true);
+        for (const [name, ...tags] of kinds) add(name, async () => { const items = (await all).items.filter(v => v.kinds.some(k => tags.includes(k))); return { items: items.length > 2 ? items : [] }; }, true);
+      }
+      if (screen === 'category') {
+        const first = gameStreams(arg.name, 100), code = navigator.language.split('-')[0];
+        first.catch(() => {});
+        add('Live now', () => first);
+        if (cookie('auth-token')) add('Channels you follow', async () => ({ items: (await following()).items.filter(v => v.game === arg.name) }));
+        add(`In ${new Intl.DisplayNames('en', { type: 'language' }).of(code)}`, async () => (await first).items.length > 5 ? gameStreams(arg.name, 40, [code.toUpperCase()]) : { items: [] });
+        add('Top clips this week', () => clips(arg.name));
+        add('Popular videos', () => popular(arg.name));
+      }
     },
     preview: v => v.live && `https://player.twitch.tv/?channel=${encodeURIComponent(v.id)}&parent=www.twitch.tv&muted=true&autoplay=true&controls=false`,
     previewState(e) {
@@ -182,8 +243,8 @@ if (window === window.top && location.hostname === 'www.twitch.tv' && !window.__
       dispatchEvent(new PopStateEvent('popstate', { state: {} }));
     },
     film,
-    live: () => !/^\/videos\//.test(location.pathname), // Only past broadcasts can be skipped through.
-    about: () => ({ title: words('stream-title') || document.title, by: [document.querySelector('h1.tw-title')?.innerText || login(), words('stream-game-link'), words('animated-channel-viewers-count') && words('animated-channel-viewers-count') + ' viewers'].filter(Boolean).join(' · ') }),
-    buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ['chat', 'Chat', () => chat(tools)], ['settings', 'Quality', () => quality(tools)], ['about', 'About', () => about(tools)]],
+    live: () => !/^\/(videos|[^/]+\/clip)\//.test(location.pathname), // Only past broadcasts and clips can be skipped through.
+    about: () => ({ title: words('stream-title') || document.title.replace(/ - Twitch$/, ''), by: [!onClip() && document.querySelector('h1.tw-title')?.innerText || login(), words('stream-game-link'), words('animated-channel-viewers-count') && words('animated-channel-viewers-count') + ' viewers'].filter(Boolean).join(' · ') }),
+    buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ...onClip() ? [] : [['chat', 'Chat', () => chat(tools)]], ['settings', 'Quality', () => quality(tools)], ['about', 'About', () => about(tools)]],
   });
 }

@@ -139,6 +139,9 @@ const vibecastThemes = {
   list: { big: 270, small: 124, first: 222, under: 0, tabs: true, list: true, line: 86, more: 98 },
 };
 
+/** The page to browse games: the chosen one is shown large above its row, whatever the theme. It has no theme of its own to choose. */
+const vibecastBrowse = { big: 400, small: 270, first: 436, under: 26 };
+
 const vibecastThemeLooks = left => {
   const c = (h, s, l, a = 1) => `hsl(var(--${h}) ${s} ${l} / ${a})`, deep = (l, a) => c('h', 'var(--deep)', l, a);
   return `
@@ -154,11 +157,12 @@ const vibecastThemeLooks = left => {
   .plate .mark.in { opacity: 1 }
   .plate .called { left: ${left}px; display: flex; align-items: flex-end; font-size: 50px; font-weight: 700; line-height: 1.08; opacity: 0; transition: opacity .3s }
   .plate .called.in { opacity: 1 }
-  .plate .called span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+  .plate .called span { padding-bottom: .16em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
   .plate .facts { left: ${left}px; font-size: 19px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .plate .story { left: ${left}px; font-size: 20px; line-height: 1.42; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
   .away :is(.scenery, .plate) { opacity: 0 }
-  .cover :is(.scenery, .plate) { display: none }
+  .cover :is(.scenery, .plate), .all:not(.themed) .plate { display: none }
+  .themed.cover { background: transparent !important } /* A film can begin under it, on the same page. */
   .same :is(.scenery, .plate, .plate *) { transition: none !important }
   .themed h2 { width: max-content; max-width: 900px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .themed .row.aside .track { pointer-events: none }
@@ -186,6 +190,37 @@ const vibecastThemeLooks = left => {
   .look-scene .plate .facts { top: 262px; width: 900px; color: ${c('h', '80%', '82%')} }
   .look-scene .plate .story { top: 298px; width: 680px }
   .look-scene .card.on .pic { box-shadow: 0 0 0 4px var(--a), 0 18px 60px ${c('h', '90%', '40%', .5)} }
+
+  /* A game in Twitch: its box beside its name, and a wall of what is live in it right now. */
+  .live .facts::before { content: "LIVE"; display: inline-block; margin-right: 14px; padding: 1px 9px; border-radius: 6px; background: #d8121f; color: #fff; font-size: 16px; line-height: 1.4; font-weight: 700 }
+  .plate .art { opacity: 0; transition: opacity .35s }
+  .look-scene .plate .art { left: ${left}px; top: 72px; width: 252px; height: 336px; object-fit: cover; border-radius: 16px; box-shadow: 0 0 0 1px #ffffff26, 0 20px 70px ${c('h', '90%', '35%', .7)} }
+  .look-scene .plate .art.in { opacity: 1 }
+  .plate:not(.game) .art, .themed:not(.look-scene) .art { display: none }
+  .look-scene .game :is(.called, .facts, .story) { left: ${left + 288}px }
+  .look-scene .game .called { top: 62px; width: 640px; height: 146px; font-size: 56px }
+  .look-scene .game .facts { top: 224px; width: 780px }
+  .look-scene .game .story { top: 266px; width: 640px; -webkit-line-clamp: 4 }
+  .wall { right: -120px; top: -260px; width: 1330px; height: 1150px; display: flex; gap: 18px; transform: rotate(-8deg) }
+  .wall div { flex: 1; display: flex; flex-direction: column; gap: 18px; animation: climb 70s linear infinite alternate; will-change: transform }
+  .wall div:nth-child(2) { animation-direction: alternate-reverse }
+  .wall img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; background: ${deep('14%')} }
+  @keyframes climb { from { transform: translateY(0) } to { transform: translateY(-270px) } }
+  .resting .wall div { animation-play-state: paused }
+  .walled .veil { background: linear-gradient(90deg, ${deep('7%', .97)} calc(var(--beside, 0px) + 420px), ${deep('8%', .8)} calc(var(--beside, 0px) + 860px), transparent calc(var(--beside, 0px) + 1240px)), linear-gradient(0deg, ${deep('6%')} 22%, ${deep('7%', .8)} 43%, transparent 60%) !important }
+
+  .look-browse { background: ${deep('7%')}; transition: background .5s }
+  .look-browse .show { right: 0; top: 0; width: calc(100% - var(--beside, 0px) - 560px); height: 585px; overflow: hidden; -webkit-mask: linear-gradient(90deg, transparent, #000 46%), linear-gradient(0deg, transparent, #000 46%); -webkit-mask-composite: source-in; mask-composite: intersect }
+  .look-browse .show img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .9s }
+  .look-browse .show img.in { opacity: 1 }
+  .look-browse .tone { inset: 0; background: radial-gradient(120% 90% at 78% 0, ${c('h', '70%', '34%', .28)}, transparent 70%) }
+  .look-browse .who { right: 48px; top: 40px; display: flex; align-items: center; gap: 12px; max-width: 520px; padding: 6px 18px 6px 6px; border-radius: 30px; background: #000a; font-size: 18px; font-weight: 600; white-space: nowrap }
+  .look-browse .who img { width: 40px; height: 40px; border-radius: 50% }
+  .look-browse .frame { right: var(--beside, 0px) }
+  .look-browse .plate .called { top: 44px; width: 760px; height: 134px; font-size: 56px }
+  .look-browse .plate .facts { top: 196px; width: 820px; color: ${c('h', '80%', '84%')} }
+  .look-browse .plate .story { top: 240px; width: 660px; -webkit-line-clamp: 4 }
+  .look-browse .row.tall .card.on .words { opacity: 0 }
 
   .look-poster { background: ${c('h', 'max(45%, var(--deep))', '16%')} }
   .look-poster .frame::before { content: ""; position: absolute; left: calc(-1 * var(--beside, 0px)); top: 0; width: var(--beside, 0px); height: 900px; background: ${c('h', 'min(85%, var(--strong))', '29%')} }
@@ -243,7 +278,7 @@ const vibecastThemeLooks = left => {
   .look-manga .about, .look-manga .card.on .about { flex: none; font-size: 15px; font-weight: 600; color: #444; margin: 0; max-width: 60% }
   .look-manga .about[data-short] { font-size: 0 !important; max-width: none !important }
   .look-manga .about[data-short]::after { content: attr(data-short); font-size: 15px }
-  .look-manga .state { display: none }
+  .look-manga .state, .look-manga .face { display: none }
   .look-manga .card .more { display: none }
 
   .look-list .bg { right: 0; top: 0; width: calc(100% - var(--beside, 0px) - 560px); height: 100%; object-fit: cover; object-position: 78% 50% }
@@ -279,8 +314,9 @@ const vibecastThemeLooks = left => {
  */
 function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
   const store = 'vibecast-looks', scenery = [el('div', 'scenery'), el('div', 'scenery')];
-  const mark = el('img', 'mark'), named = el('span'), called = el('div', 'called', named), facts = el('div', 'facts'), story = el('div', 'story'), plate = el('div', 'plate');
+  const mark = el('img', 'mark'), named = el('span'), called = el('div', 'called', named), facts = el('div', 'facts'), story = el('div', 'story'), art = el('img', 'art'), plate = el('div', 'plate');
   before.before(...scenery, plate);
+  let featured = null, soon = 0, cycle = 0, asks = null;
   let layout = null, theme = '', key = '', turn = 0, words = '', large = null, draw = null, frame = 0, woken = 0, time = 0, last = 0, lit = 0;
   const chosen = () => { const t = window.__vibecastTitleTheme || 'scene'; return vibecastThemes[t] ? t : null; };
   const base = (() => { const n = parseInt(accent.slice(1), 16), [h, s] = vibecastHsl(n >> 16, n >> 8 & 255, n & 255); return { h, s, h2: (h + 180) % 360 }; })();
@@ -300,13 +336,13 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
     return vibecastColours(g.getImageData(0, 0, c.width, c.height).data);
   }
   /** What is known about a title, kept for a while: the page after a film looks at once as the one before it. */
-  async function about(id, ask) {
+  async function about(id, ask, live) {
     let kept = [];
     try { kept = JSON.parse(sessionStorage.getItem(store)) || []; } catch { /* Asked for. */ }
-    const known = kept.find(k => k.id === id);
+    const known = !live && kept.find(k => k.id === id); // Who is live changes all the time.
     if (known) return known;
-    const found = await ask(), it = { id, hero: found.hero, logo: found.logo, facts: (found.facts || []).filter(Boolean).map(String), mood: vibecastMood(found.genres || []), colours: await coloursOf(found.colours) };
-    try { sessionStorage.setItem(store, JSON.stringify([it, ...kept.filter(k => k.id !== id)].slice(0, 30))); } catch { /* Asked for again. */ }
+    const found = await ask(), it = { id, hero: found.hero, logo: found.logo, wall: found.wall, art: found.art, words: found.words, facts: (found.facts || []).filter(Boolean).map(String), mood: vibecastMood(found.genres || []), colours: await coloursOf(found.colours) };
+    if (!live) try { sessionStorage.setItem(store, JSON.stringify([it, ...kept.filter(k => k.id !== id)].slice(0, 30))); } catch { /* Asked for again. */ }
     return it;
   }
   const paint = ({ h, s, h2 }) => { for (const [k, v] of Object.entries({ '--h': h.toFixed(0), '--h2': h2.toFixed(0), '--deep': (Math.min(.6, s) * 100).toFixed(0) + '%', '--strong': (Math.max(.75, s) * 100).toFixed(0) + '%' })) all.style.setProperty(k, v); };
@@ -329,6 +365,56 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
     frame = requestAnimationFrame(step);
   }
 
+  const faded = i => { i.decoding = 'async'; i.onload = () => i.classList.add('in'); return i; };
+  /** Three slanted columns of small pictures that slowly pass each other. */
+  function wallOf(pictures) {
+    const wall = el('div', 'wall'), each = 7;
+    for (let n = 0; n < 3; n++) wall.append(el('div', '', ...Array.from({ length: each }, (_, i) => { const e = el('img'); e.decoding = 'async'; e.src = pictures[(n * 5 + i) % pictures.length]; e.onerror = () => { e.style.visibility = 'hidden'; }; return e; })));
+    return wall;
+  }
+  /** The game that is chosen while browsing: its words at once, and what is live in it as soon as nobody moves on. */
+  function feature(v, ask) {
+    if (!v || v === featured) return;
+    featured = v;
+    const mine = ++turn, tell = it => { story.textContent = it.words || ''; facts.textContent = (it.facts || []).filter(Boolean).join('  ·  '); };
+    named.textContent = v.title || '';
+    called.classList.toggle('long', named.textContent.length > 36);
+    called.classList.add('in');
+    tell(v.arg || {});
+    clearTimeout(soon);
+    soon = setTimeout(async () => {
+      try {
+        const it = await ask(v.arg), colours = await coloursOf(it.colours);
+        if (mine !== turn) return;
+        tell(it);
+        const streams = it.streams || [], show = el('div', 'show'), who = el('div', 'who');
+        let n = 0;
+        const next = async () => {
+          const s = streams[n++ % streams.length], i = el('img');
+          i.src = s.image;
+          try { await i.decode(); } catch { return; }
+          if (mine !== turn) return;
+          const face = el('img');
+          face.src = s.face || '';
+          who.replaceChildren(...s.face ? [face] : [], el('span', '', s.about));
+          show.append(i);
+          i.getBoundingClientRect();
+          i.classList.add('in');
+          setTimeout(() => { while (show.firstChild !== i && i.isConnected) show.firstChild.remove(); }, 1000);
+        };
+        if (streams.length) await next();
+        if (mine !== turn) return;
+        paint(colours || base);
+        const box = scenery[lit ^= 1], old = scenery[lit ^ 1];
+        box.replaceChildren(show, el('div', 'tone'), el('div', 'frame', ...streams.length ? [who] : []));
+        box.classList.add('in');
+        old.classList.remove('in');
+        clearInterval(cycle);
+        if (streams.length > 1) cycle = setInterval(() => { if (runs() && performance.now() - woken < 180000) next(); }, 5000);
+      } catch (e) { console.warn('VibeCast', e); }
+    }, 180);
+  }
+
   /** Puts the picture and all that belongs to it behind the rows, and then brings it in. */
   async function dress(it, mine) {
     paint(it.colours || base);
@@ -336,13 +422,16 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
     if (theme === 'manga' || theme === 'poster') facts.style.display = it.facts.length ? '' : 'none';
     const bg = el('img', 'bg'), box = scenery[lit ^= 1], old = scenery[lit ^ 1];
     let paints = null;
-    if (theme === 'scene') { const c = canvas(); paints = vibecastScene(c, it.mood, it.colours || base); box.replaceChildren(bg, el('div', 'veil'), c); }
+    if (it.words && !words) story.textContent = words = it.words;
+    const walled = theme === 'scene' && it.wall?.length > 2;
+    box.classList.toggle('walled', walled);
+    if (theme === 'scene') { const c = canvas(); paints = vibecastScene(c, it.mood, it.colours || base); box.replaceChildren(walled ? wallOf(it.wall) : bg, el('div', 'veil'), c); }
     if (theme === 'list') box.replaceChildren(bg, el('div', 'veil'));
     if (theme === 'poster') { large = el('div', 'large', large?.textContent || ''); box.replaceChildren(el('div', 'frame', el('div', 'shape'), el('div', 'pane', bg), el('div', 'slash'), large)); }
     if (theme === 'manga') { const c = canvas(); vibecastRays(c); box.replaceChildren(el('div', 'top', c, bg, el('div', 'tint'))); }
     const logo = it.logo ? (mark.src = it.logo, mark.decode().then(() => true, () => false)) : Promise.resolve(false);
     logo.then(there => { if (mine !== turn) return; mark.classList.toggle('in', there); called.classList.toggle('in', !there); });
-    if (it.hero) { bg.src = it.hero; await bg.decode().catch(() => bg.remove()); }
+    if (it.hero && !walled) { bg.src = it.hero; await bg.decode().catch(() => bg.remove()); }
     if (mine !== turn) return;
     draw = paints;
     draw?.(time);
@@ -357,17 +446,21 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
     get layout() { return layout; },
     get theme() { return theme; },
     /** Which theme is wanted now, so that a page can see that it has another. */
-    wanted: () => chosen() || '',
+    wanted: browse => chosen() ? browse ? 'browse' : chosen() : '',
     /**
      * The page of a title comes, or with null one that has no theme.
      * @param what Its { id, title, words }. @param ask Gives { hero, logo, facts, genres, colours: pictures to take them from }.
      */
     open(what, ask) {
-      const to = what && ask ? chosen() : null, now = to ? `${to} ${what.id}` : '';
+      const to = what && ask ? this.wanted(what.browse) : null, now = to ? `${to} ${what.id}` : '';
       if (now === key) return;
       const mine = ++turn;
+      featured = null;
+      clearTimeout(soon);
+      clearInterval(cycle);
+      asks = ask;
       if (theme) all.classList.remove('themed', 'look-' + theme);
-      [key, theme, layout, draw, large] = [now, to || '', to ? vibecastThemes[to] : null, null, null];
+      [key, theme, layout, draw, large] = [now, to || '', to ? vibecastThemes[to] || vibecastBrowse : null, null, null];
       rest();
       mark.classList.remove('in');
       called.classList.remove('in');
@@ -375,16 +468,23 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
       if (!layout) { mark.removeAttribute('src'); return; }
       all.classList.add('themed', 'look-' + theme);
       paint(base);
+      plate.classList.toggle('live', !!(what.live || what.browse));
+      plate.classList.toggle('game', !!what.live);
+      art.classList.remove('in');
+      if (what.live && theme === 'scene') faded(art).src = what.art; else art.removeAttribute('src');
       named.textContent = what.title || ''; called.classList.toggle('long', named.textContent.length > 36);
       story.textContent = words = what.words || '';
-      facts.textContent = '';
-      if (theme === 'manga') plate.replaceChildren(el('div', 'board'), mark, called, el('div', 'say', facts, story)); else plate.replaceChildren(mark, called, facts, story);
+      facts.textContent = (what.live && what.facts || []).filter(Boolean).join('  ·  ');
+      if (theme === 'manga') plate.replaceChildren(el('div', 'board'), mark, called, el('div', 'say', facts, story)); else plate.replaceChildren(art, mark, called, facts, story);
+      if (what.browse) return;
+      if (what.live) called.classList.add('in'); // Games come without a logo.
       // Its name only when the logo is late, so that it does not flash up before it.
       const late = setTimeout(() => { if (mine === turn && !mark.classList.contains('in')) called.classList.add('in'); }, 900);
-      about(String(what.id), ask).then(it => { if (mine === turn) return dress(it, mine); }).catch(e => { console.warn('VibeCast', e); if (mine === turn) { clearTimeout(late); called.classList.add('in'); } });
+      about(String(what.id), ask, what.live).then(it => { if (mine === turn) return dress(it, mine); }).catch(e => { console.warn('VibeCast', e); if (mine === turn) { clearTimeout(late); called.classList.add('in'); } });
     },
     /** Which episode is highlighted. @param told Somebody has moved, so a page without room for it on the card says what it is about. */
     at(v, told) {
+      if (theme === 'browse') { feature(v, asks); return; }
       if (large && v) large.textContent = v.number || '';
       if (theme !== 'manga') return;
       const say = told && v?.words || words;

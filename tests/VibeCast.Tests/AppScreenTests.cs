@@ -328,6 +328,36 @@ public class TwitchScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>The chosen game is shown large while browsing. Its page has what is live, clips, and every theme.</summary>
+    [Fact]
+    public async Task GamesAreBrowsedAndOpened()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("window.root = () => document.querySelector('vibecast-tv')?.shadowRoot; sessionStorage.setItem('vibecast-tv', JSON.stringify({ trail: [{ screen: 'home' }], now: { screen: 'categories' } }));", end.Token);
+        await page.Until(d => Titled(d, "Sample Three") && Theme(d) == "browse", "the games");
+        await page.Wait("root().querySelector('.plate .called').innerText === 'Sample Three' && root().querySelector('.who')?.innerText.includes('Sample11')");
+        await page.Press("ArrowRight", 39);
+        await page.Until(d => Titled(d, "Sample Four"), "the next game");
+        await page.Wait("root().querySelector('.plate .called').innerText === 'Sample Four' && root().querySelector('.plate .story').innerText === 'About the fourth.'");
+        await page.Press("ArrowLeft", 37);
+        await page.Press("Enter", 13);
+        await page.Until(d => d.GetProperty("screen").GetString() == "category" && Titled(d, "Sample Eleven") && Theme(d) == "scene", "the page of the game");
+        foreach (var theme in new[] { "list", "manga", "poster", "classic", "scene" })
+        {
+            await page.Evaluate($"window.__vibecastTitleTheme = '{theme}'; __vibecastTv.rethemed()");
+            await page.Until(d => Theme(d) == (theme == "classic" ? "" : theme) && Titled(d, "Sample Eleven"), theme + " at the same stream");
+            await page.Wait("(() => { const c = root().querySelector('.card.on .pic').getBoundingClientRect(); return c.x > 100 && c.right <= innerWidth && c.bottom <= innerHeight && c.width > 200; })()");
+        }
+        await page.Press("ArrowDown", 40);
+        await page.Until(d => Titled(d, "Sample Clip"), "the clips of the game");
+        await page.Evaluate("__vibecast.back()");
+        await page.Evaluate("__vibecast.back()");
+        await page.Until(d => d.GetProperty("screen").GetString() == "categories" && Titled(d, "Sample Three") && Theme(d) == "browse", "the games again");
+        Assert.Empty(page.Errors);
+    }
+
+    private static string? Theme(JsonElement d) => d.TryGetProperty("theme", out var t) ? t.GetString() : null;
+
     /// <summary>When Twitch does not say who is followed, the list of its own page does.</summary>
     [Fact]
     public async Task FollowedChannelsComeFromThePageWhenTwitchDoesNotTell()
