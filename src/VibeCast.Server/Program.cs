@@ -39,6 +39,7 @@ var relay = new Relay(parties.Plays);
 hub = new Hub(store, parties, Title, () => anywhere ? outside.Text : null);
 var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => hub.All(new Live("games")));
 var saves = new Saves(data);
+var shares = new NamedStore(data);
 var pictures = new Pictures(data);
 var console = Desk.Key(data);
 
@@ -240,6 +241,49 @@ app.MapDelete("/v1/saves/{set}/{game}/{name}", async (HttpContext c, string set,
     if (Whose(c, set) is not { } whose) return No(403, nobody);
     if (await saves.Remove(whose, game, name, had) is { } wrong) return No(wrong.Status, wrong.Why);
     Saved(c, set, game);
+    return Results.Json(new { });
+});
+
+// Saves that people share by name. Guests have only their own.
+const string members = "Only members can use shared saves.";
+Store.PersonRow? Sharer(HttpContext c) => store.May(Me(c)).ShareSaves ? store.User(Me(c)) : null;
+void Named(string game) => hub.All(new Live(NamedSaves.Told) { Text = game });
+async Task<IResult> Change(HttpContext c, string game, Func<Store.PersonRow, Task<(int Status, string Why)?>> what)
+{
+    if (Sharer(c) is not { } me) return No(403, members);
+    if (await what(me) is { } wrong) return No(wrong.Status, wrong.Why);
+    Named(game);
+    return Results.Json(new { });
+}
+app.MapGet("/v1/shared-saves/{game}", async (HttpContext c, string game) => Sharer(c) is not { } me ? No(403, members)
+    : await shares.List(game, me, store.People, hub.Here) is { } all ? Results.Json(all) : No(400, "There is no such game."));
+app.MapGet("/v1/shared-saves/{game}/{id}", (HttpContext c, string game, string id, string rev) => Sharer(c) is null ? No(403, members)
+    : shares.Find(game, id, rev) is { } file ? Results.File(file, "application/octet-stream") : No(410, "This save was deleted from the server."));
+app.MapGet("/v1/shared-saves/{game}/{id}/picture", (HttpContext c, string game, string id, string rev) => Sharer(c) is null ? No(403, members)
+    : shares.Picture(game, id, rev) is { } picture ? Results.Bytes(picture, "image/png") : No(410, "This save has no picture."));
+app.MapPut("/v1/shared-saves/{game}/{id}", async (HttpContext c, string game, string id, string rev, long time, string? had, string? name, long? seconds, bool? state, int? disc, string? core, string? with) =>
+{
+    if (Sharer(c) is not { } me) return No(403, members);
+    if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = NamedSaves.Most;
+    // Whoever held a controller too. Only those who are known here.
+    List<Store.PersonRow> all = [me, .. (with ?? "").Split(',').Distinct().Take(8).Select(w => store.People.Find(p => p.Id == w)).OfType<Store.PersonRow>().Where(p => p.Id != me.Id)];
+    var play = new NamedPlay(rev, Math.Clamp(time, 0, DateTime.UtcNow.Ticks), Math.Clamp(seconds ?? 0, 0, 10_000_000), [.. all.Select(p => p.Id)], [.. all.Select(p => p.Name)], c.Request.ContentLength ?? 0) { State = state == true, Disc = Math.Clamp(disc ?? 0, 0, 20), Core = core is { Length: > 0 } ? core : null };
+    if (await shares.Put(game, id, name, play, had ?? "", me, c.Request.Body, c.RequestAborted) is { } wrong)
+    {
+        // An answer in the middle of an upload would look like a broken connection.
+        if (wrong.Status != 413) await c.Request.Body.CopyToAsync(Stream.Null, c.RequestAborted); else c.Response.Headers.Connection = "close";
+        return No(wrong.Status, wrong.Why);
+    }
+    Named(game);
+    return Results.Json(new { });
+});
+app.MapPut("/v1/shared-saves/{game}/{id}/name", (HttpContext c, string game, string id, NameAsk ask) => Change(c, game, me => shares.Rename(game, id, ask.Name, me)));
+app.MapPost("/v1/shared-saves/{game}/{id}/restore", (HttpContext c, string game, string id, RevAsk ask) => Change(c, game, me => shares.Restore(game, id, ask.Rev, me)));
+app.MapDelete("/v1/shared-saves/{game}/{id}", (HttpContext c, string game, string id) => Change(c, game, me => shares.Delete(game, id, me)));
+app.MapPost("/v1/shared-saves/{game}/{id}/playing", (HttpContext c, string game, string id, PlayingAsk ask) =>
+{
+    if (Sharer(c) is not { } me) return No(403, members);
+    if (shares.Plays(Me(c), me.Id, game, id, ask.On)) Named(game);
     return Results.Json(new { });
 });
 
