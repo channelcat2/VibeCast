@@ -3022,7 +3022,12 @@ public sealed partial class MainWindow : Window, IShell
         if (key == Key.F10 && mods == ModifierKeys.None) { if (!repeat) Dispatch(Nav.Escape); return true; }
         if (mods == ModifierKeys.Alt && key == Key.Left) { if (!repeat) Dispatch(Nav.Back); return true; }
         if (mods == ModifierKeys.Alt && key == Key.Home) { if (!repeat) HomeButton(); return true; }
-        if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) return false; // The rest is the page's own.
+        if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing)
+        {
+            if (key != Key.F5 || mods != ModifierKeys.None) return false; // The rest is the page's own.
+            if (!repeat) _web.Reload();
+            return true;
+        }
         if (mods == ModifierKeys.Control && key == Key.F && (HomeInFront || (KeyPage is not null && _connected && _plugin is null)))
         {
             if (!repeat) { Pointer.Hide(); TypeToSearch(""); }
