@@ -27,7 +27,7 @@ public sealed class ImageLoader(PlexServer? server, string serverId)
     public static (ImageLoader From, string Key) For(PlexItem item, string picture, int width, int height, ImageLoader plex) =>
         item.Web is null && item.Found is null && item.Catalog is null ? (plex, PlexServer.ImagePath(picture, width, height)) : (Web, picture);
 
-    private const long MemoryLimit = 256L << 20, DiskLimit = 512L << 20;
+    private const long DiskLimit = 512L << 20;
     private static readonly string Folder = Path.Combine(Settings.Folder, "images");
 
     private readonly Dictionary<string, LinkedListNode<(string Key, BitmapSource Image, long Bytes)>> _map = [];
@@ -94,10 +94,29 @@ public sealed class ImageLoader(PlexServer? server, string serverId)
         b.CacheOption = BitmapCacheOption.OnLoad;
         b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
         if (width > 0) b.DecodePixelWidth = width;
-        b.StreamSource = new MemoryStream(data, false);
+        using var from = new Packed(data);
+        b.StreamSource = from;
         b.EndInit();
         b.Freeze();
         return b;
+    }
+
+    /// <summary>The picture keeps where it came from for as long as it lives, although it has all of it by then. This lets go of the bytes.</summary>
+    private sealed class Packed(byte[] data) : Stream
+    {
+        private MemoryStream _in = new(data, false);
+        protected override void Dispose(bool disposing) { _in = new([], false); base.Dispose(disposing); }
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => _in.Length;
+        public override long Position { get => _in.Position; set => _in.Position = value; }
+        public override int Read(byte[] to, int at, int count) => _in.Read(to, at, count);
+        public override int Read(Span<byte> to) => _in.Read(to);
+        public override long Seek(long to, SeekOrigin from) => _in.Seek(to, from);
+        public override void Flush() { }
+        public override void SetLength(long length) => throw new NotSupportedException();
+        public override void Write(byte[] from, int at, int count) => throw new NotSupportedException();
     }
 
     private BitmapSource Store(string key, BitmapSource image)
@@ -108,15 +127,23 @@ public sealed class ImageLoader(PlexServer? server, string serverId)
             if (_map.TryGetValue(key, out var old)) return old.Value.Image;
             _map[key] = _recent.AddFirst((key, image, bytes));
             _bytes += bytes;
-            while (_bytes > MemoryLimit && _recent.Last is { } last)
-            {
-                _recent.RemoveLast();
-                _map.Remove(last.Value.Key);
-                _bytes -= last.Value.Bytes;
-            }
+            Shrink(Lean.Now.Pictures);
         }
         return image;
     }
+
+    private void Shrink(long most)
+    {
+        while (_bytes > most && _recent.Last is { } last)
+        {
+            _recent.RemoveLast();
+            _map.Remove(last.Value.Key);
+            _bytes -= last.Value.Bytes;
+        }
+    }
+
+    /// <summary>Lets go of all that is in memory. It is on the disk as well.</summary>
+    public void Rest() { lock (_map) Shrink(0); }
 
     public static void TrimDisk()
     {

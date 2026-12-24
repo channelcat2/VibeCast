@@ -257,19 +257,21 @@ internal static class Liveries
     /// <summary>How many times four numbers there are for each.</summary>
     public const int Each = 10;
     /// <summary>These numbers, in the order of Livery in planes.hlsl.</summary>
-    public static Vector4[] Numbers => Drawn.Value.Numbers;
+    public static Vector4[] Numbers { get { _ = Drawn.Value; return _numbers!; } }
+    private static Vector4[]? _numbers;
     /// <summary>The names as one picture, one under the other. A byte says how much of a dot is covered.</summary>
-    public static byte[] Names => Drawn.Value.Names;
+    public static byte[] Names => Drawn.Value[0];
 
-    private static readonly Lazy<(Vector4[] Numbers, byte[] Names)> Drawn = new(() =>
+    private static readonly Folded Drawn = new(() =>
     {
-        (Vector4[], byte[]) made = default;
+        (Vector4[], byte[]) made = ([], []);
         // Letters are drawn by WPF, which leaves something behind in each thread that does it. So this one ends again.
         var t = new Thread(() => { made = Draw(); System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); }) { IsBackground = true, Name = "Liveries" };
         t.SetApartmentState(ApartmentState.STA);
         t.Start();
         t.Join();
-        return made;
+        _numbers = made.Item1;
+        return [made.Item2];
     });
 
     /// <summary>The name in its letters, spaced and stretched as on the hull. Needs a thread of WPF.</summary>
