@@ -49,6 +49,13 @@ public sealed class PollTests : IDisposable
     [InlineData("Who? 1, 2, 3, 4, 5, 6, 7, 8, 9")]
     public void Something_else_is_none(string line) => Assert.Null(Poll.Read(line));
 
+    [Theory]
+    [InlineData("Who gets voted off?", true)]
+    [InlineData("What's next", true)]
+    [InlineData("Who gets voted off? Rob, Amy", false)]
+    [InlineData("Is he lying?", false)]
+    public void Who_or_what_needs_answers(string line, bool needs) => Assert.Equal(needs, Poll.NeedsAnswers(line));
+
     [Fact]
     public void Everybody_has_one_vote_until_the_poll_ends()
     {

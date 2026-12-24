@@ -7,7 +7,7 @@ using Xunit;
 namespace VibeCast.Tests;
 
 /// <summary>A phone that scanned the code of a party: what it may do, and above all what it may not.</summary>
-public class ServerPhoneTests : ServerTestsShared
+public partial class ServerPhoneTests : ServerTestsShared
 {
     /// <summary>The browser of a phone.</summary>
     private sealed class Browser(string address) : IDisposable

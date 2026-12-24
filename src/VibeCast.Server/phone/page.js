@@ -7,6 +7,8 @@
     crown: 'M4 8L8.5 12 12 6 15.5 12 20 8 18.5 18H5.5Z', phone: 'M7 3H17V21H7ZM11 18H13', screen: 'M3 5H21V16H3ZM9 20H15', mail: 'M3 5.5H21V18.5H3ZM3.5 6.5L12 13 20.5 6.5', search: 'M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4M15.5 15.5L20.5 20.5',
     send: 'M4 12L20 4 15 20 11.5 13ZM11.5 13L20 4', up: 'M12 20V4.5M5.5 11L12 4.5 18.5 11', grip: 'M5 9H19M5 15H19', pad: 'M7.5 7H16.5A5.5 5.5 0 0 1 21.6 14.4L21 16.6A2.4 2.4 0 0 1 17 17.6L15 15H9L7 17.6A2.4 2.4 0 0 1 3 16.6L2.4 14.4A5.5 5.5 0 0 1 7.5 7',
     mute: 'M4 9.5V14.5H8L13 19V5L8 9.5ZM17 9.500L21 14.500M21 9.500L17 14.500',
+    good: 'M3.5 11H7.5V20.5H3.5ZM7.5 11.5L11.5 3.5C13.3 3.5 14.3 5 14 6.6L13.3 10H18.8C20.2 10 21.1 11.2 20.8 12.5L19.4 18.7C19.1 19.8 18.2 20.5 17.1 20.5H7.5', bad: 'M3.5 13H7.5V3.5H3.5ZM7.5 12.5L11.5 20.5C13.3 20.5 14.3 19 14 17.4L13.3 14H18.8C20.2 14 21.1 12.8 20.8 11.5L19.4 5.3C19.1 4.2 18.2 3.5 17.1 3.5H7.5',
+    poll: 'M5 20V12M12 20V4M19 20V8.5', stop: 'M6 6H18V18H6Z', dots: 'M5 12H5.01M12 12H12.01M19 12H19.01',
     back: 'M4 5V10H9M4.5 10A8 8 0 1 1 4.1 14', forth: 'M20 5V10H15M19.5 10A8 8 0 1 0 19.9 14', person: 'M12 4A4 4 0 1 0 12 12A4 4 0 1 0 12 4M4 21C4 17 8 15 12 15S20 17 20 21',
   };
   const tones = ['E5A00D', 'F2643D', 'E0405E', 'E255A1', '9B5DE5', '5B6CF0', '2F9BE8', '17A9A5', '2FA866', '86A82B', '8A6A52', '66707F'];
@@ -117,6 +119,11 @@
     const was = now;
     now = m;
     if (!was) { shell(); return; }
+    for (const p of now.polls) {
+      const old = was.polls.find(o => o.id === p.id);
+      if (!old && !p.ended && p.by !== 'You' && tab !== 'party') note(`${p.by} asks: ${p.question}`);
+      if (old && old.right === null && p.right !== null && p.votes.length) note(p.mine === p.right ? `You called it: ${p.options[p.right]}` : `The answer is ${p.options[p.right]}`);
+    }
     if (!was.may.put && now.may.put && !now.may.sort) note("You can change what's playing now.");
     if (hushed(was) !== hushed(now)) note(hushed(now) ? `${name(now.host)} muted you` : `${name(now.host)} unmuted you`);
     if (dragging) return; // What is under the finger stays there.
@@ -166,7 +173,12 @@
   }
   function bottom() {
     nav.replaceChildren(...[['party', 'Party', 'screen'], ['add', 'YouTube', 'search'], ['chat', 'Messages', 'mail']].map(([id, text, i]) =>
-      el('button', { role: 'tab', 'aria-selected': String(tab === id), onclick: () => go(id) }, icon(i), text, id === 'chat' && unread ? el('em', {}, unread > 9 ? '9+' : String(unread)) : null)));
+      el('button', { role: 'tab', 'aria-selected': String(tab === id), onclick: () => go(id) }, icon(i), text, badge(id))));
+  }
+
+  function badge(id) {
+    const n = id === 'chat' ? unread : id === 'party' && tab !== 'party' ? now.polls.filter(p => !p.ended && p.mine === null).length : 0;
+    return n ? el('em', {}, n > 9 ? '9+' : String(n)) : null;
   }
 
   /** The picture of something, or the name of its app. */
@@ -198,13 +210,17 @@
         el('div.words', {}, el('div.state', {}, el('span', {}, n.paused ? 'Paused' : 'Now playing'), game ? null : el('span#at', {}, time(place() / 1000))), el('h1', {}, n.item.title), el('p.sub', {}, apps[n.item.app] || '')),
         keys.childElementCount ? keys : el('p.only', {}, game ? `Hosted by ${n.item.by}` : `Only ${name(now.host)} can pause and skip.`)));
     }
+    // Those that are open, and what became of the last two.
+    all.push(...now.polls.filter(p => !p.ended).reverse().map(poll), ...now.polls.filter(p => p.ended).slice(-2).reverse().map(poll));
+    all.push(el('button.wide.soft', { onclick: askPoll }, icon('poll'), 'Ask a poll'));
     all.push(el('h2', {}, 'Up next ', now.queue.length ? el('span', {}, String(now.queue.length)) : null));
     if (!now.queue.length) all.push(el('p.empty', {}, may.add ? 'The queue is empty.' : `Only ${name(now.host)} can add to the queue.`));
     const rows = el('div.rows');
     now.queue.forEach((q, i) => {
       const mine = may.sort || q.mine;
       const words = [el('b', {}, q.title), el('small', {}, q.by === 'You' ? 'Added by you' : `Added by ${q.by}`)];
-      const row = el('div.row', { 'data-id': q.id }, shot(q), mine || may.put ? el('button.words', { onclick: () => queued(q.id) }, words) : el('div.words', {}, words));
+      const thumb = (up, all) => el('button', { 'aria-label': `Thumbs ${up ? 'up' : 'down'} for ${q.title}${all.length ? `, from ${all.join(', ')}` : ''}`, 'aria-pressed': String(q.thumb === up), title: all.join(', '), onclick: () => act('vote', { id: q.id, at: q.thumb === up ? 0 : up ? 1 : -1 }) }, icon(up ? 'good' : 'bad'), all.length ? String(all.length) : null);
+      const row = el('div.row', { 'data-id': q.id }, shot(q), el('div.words', {}, mine || may.put ? el('button.words', { onclick: () => queued(q.id) }, words) : words, el('div.thumbs', {}, thumb(true, q.up), thumb(false, q.down))));
       if (may.sort && now.queue.length > 1) { const g = el('button.round.grip', { 'aria-label': `Move ${q.title}` }, icon('grip')); g.onpointerdown = e => drag(e, row, i); row.append(g); }
       else if (mine) row.append(el('button.round', { 'aria-label': `Remove ${q.title}`, onclick: () => act('drop', { id: q.id }) }, icon('trash')));
       rows.append(row);
@@ -225,6 +241,58 @@
       may.sort && at > 0 && ['up', 'Play next', null, () => act('first', { id })],
       (may.sort || q.mine) && ['trash', 'Remove from queue', null, () => act('drop', { id }), true],
     ]);
+  }
+
+  // ---- Polls ----
+
+  function poll(p) {
+    const most = Math.max(1, ...p.options.map((_, i) => p.votes.filter(v => v.option === i).length));
+    const right = p.votes.filter(v => v.option === p.right).map(v => v.name);
+    return el('section.poll', {},
+      el('div.ask', {}, el('div', {}, el('small', {}, p.right !== null ? 'The answer is in' : p.ended ? 'Poll ended' : p.by === 'You' ? 'Your poll' : `${p.by} asks`), el('h1', {}, p.question)),
+        p.may ? el('button.round', { 'aria-label': `Options for ${p.question}`, onclick: () => about(p.id) }, icon('dots')) : null),
+      p.options.map((o, i) => {
+        const by = p.votes.filter(v => v.option === i).map(v => v.name), mine = p.mine === i, best = p.right !== null ? p.right === i : p.ended && by.length === most;
+        const bar = el('i.share');
+        bar.style.width = `${p.votes.length ? by.length / p.votes.length * 100 : 0}%`;
+        const b = el('button.option', { 'aria-pressed': String(mine), onclick: () => act('pollvote', { id: p.id, at: mine ? -1 : i }) }, bar, el('span', {}, o, by.length ? el('small', {}, by.join(', ')) : null), mine || p.right === i ? icon('check') : null, el('b', {}, by.length ? String(by.length) : ''));
+        b.classList.toggle('best', best);
+        if (p.ended) b.disabled = true;
+        return b;
+      }),
+      p.right !== null ? el('p.sub', {}, right.length ? `${right.join(', ')} called it!` : 'Nobody called it.') : null);
+  }
+  function about(id) {
+    const p = now.polls.find(q => q.id === id);
+    if (!p) return;
+    sheet(p.question, [
+      ...p.options.map((o, i) => ['check', p.right === i ? `${o} was right` : `${o} is right`, p.right === i ? 'Tap to remove the mark' : p.ended ? null : 'Ends the poll', () => act('pollright', { id, at: p.right === i ? -1 : i })]),
+      !p.ended && ['stop', 'End poll', 'You can still mark the right answer later', () => act('pollend', { id })],
+      ['trash', 'Remove poll', null, () => act('polldrop', { id }), true],
+    ]);
+  }
+  function askPoll() {
+    const field = (hint, label, most) => el('input', { type: 'text', placeholder: hint, 'aria-label': label, maxlength: most, autocomplete: 'off', enterkeyhint: 'next' });
+    const question = field('Who gets voted off?', 'Question', 120), answers = el('div.answers');
+    const add = () => { const n = answers.childElementCount + 1; if (n <= 8) answers.append(field(n === 1 ? 'Yes' : n === 2 ? 'No' : `Answer ${n}`, `Answer ${n}`, 40)); more.hidden = n >= 8; return answers.lastChild; };
+    const more = el('button.wide.soft', { onclick: () => add().focus() }, icon('plus'), 'Add an answer');
+    add(); add();
+    const send = el('button.wide', {}, 'Ask everyone');
+    send.type = 'submit';
+    const form = el('form', { onsubmit: async e => {
+      e.preventDefault();
+      if (!question.value.trim()) { question.focus(); return; }
+      const all = [...answers.children].map(a => a.value.trim()).filter(Boolean);
+      if (all.length === 1) { note('Write another answer too.'); return; }
+      send.disabled = true;
+      const r = await act('poll', { text: question.value.trim(), options: all.length ? all : ['Yes', 'No'] });
+      send.disabled = false;
+      if (r && !r.wrong) { close(); main.scrollTop = 0; }
+    } }, question, answers, more, send);
+    const { box, close } = sheet('Ask a poll', []);
+    box.classList.add('form');
+    box.append(form);
+    question.focus();
   }
 
   // ---- Moving something in the queue ----
@@ -376,6 +444,7 @@
     }
     document.body.append(veil, box);
     box.querySelector('button')?.focus({ preventScroll: true });
+    return { box, close };
   }
   function more() {
     const r = now.rules, rule = what => on => act(what, { on });
