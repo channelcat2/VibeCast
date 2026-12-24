@@ -642,6 +642,9 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     /// <summary>The page is one of this plugin's.</summary>
     public bool Made(Screen page) => System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(page.GetType().Assembly) == context;
     public void Press(Nav key) { ReadsPads = true; window.OnPluginPad(this, key); }
+    /// <summary>What its page does with the buttons of a remote while they are held.</summary>
+    internal Func<Nav, bool, bool>? Held { get; private set; }
+    public void HoldRemote(Func<Nav, bool, bool>? takes) => Held = takes;
     public void UnderGame(GameUnder? game)
     {
         if (game is null && !_game) return; // Another plugin's may be running.

@@ -161,21 +161,24 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.77.4",
+          "version": "1.78.0",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.4/retro-1.77.4.zip",
-          "sha256": "da1cd741d1d4b57d7bb57e03efb9de4a7b4f76e3fcda47380e40e4167948f1c2",
-          "size": 163763978,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.78.0/retro-1.78.0.zip",
+          "sha256": "4a50f18ae3334e7c971315526cae0c603236f2a4cda1381fb6a26a9b0aa0e95f",
+          "size": 163769323,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "King's Quest V has its music and voices, so its opening cartoon plays in full instead of rushing past"
+            "DOS and Mac games: the arrows of a remote glide the mouse. A tap is a small exact step, and it gets faster while you hold",
+            "Remote: OK clicks. Hold OK to drag, and press it again to drop",
+            "DOS games with a mouse: Back on a remote right-clicks. Input opens the menu, or press Back three times quickly",
+            "DOS and Mac games: Pointer speed and Remote arrows under Game settings"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.4/retro-1.77.4-update.zip",
-            "sha256": "74576e455dfc34f35871ffcc5caeb9aa0f938cba505df219416606a2d55a54db",
-            "size": 19592981,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.78.0/retro-1.78.0-update.zip",
+            "sha256": "e358631d5351ff1c6b7100188ae737808b6024faf45915c8ac6dd76b741d9bbd",
+            "size": 19598326,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -312,6 +315,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.77.4",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.4/retro-1.77.4.zip",
+          "sha256": "da1cd741d1d4b57d7bb57e03efb9de4a7b4f76e3fcda47380e40e4167948f1c2",
+          "size": 163763978,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "King's Quest V has its music and voices, so its opening cartoon plays in full instead of rushing past"
+          ]
         },
         {
           "version": "1.77.3",

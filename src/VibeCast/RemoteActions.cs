@@ -42,6 +42,9 @@ public sealed class RemoteActions
     private RemoteButton? _held, _menu;
     private long _since;
     private bool _heldLong, _dark;
+    private readonly Dictionary<RemoteButton, Action> _given = []; // The buttons that a page has for itself while they are held, and how it hears that they were let go.
+    private readonly DispatcherTimer _lost = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(LongestHoldMs) };
+    private long _gaveBack = -1000;
 
     /// <summary>Every press and release, for the page that shows them.</summary>
     public event Action<RemoteButton, bool>? Seen;
@@ -52,7 +55,9 @@ public sealed class RemoteActions
     {
         _window = window;
         _timer.Tick += (_, _) => OnTimer();
+        _lost.Tick += (_, _) => TakeBack(); // The remote may have gone without a word.
         remotes.Button += OnButton;
+        remotes.Second += (b, down) => { if (!down) { if (_given.ContainsKey(b)) TakeBack(b); } else if (_given.Count > 0 && !_given.ContainsKey(b)) Give(b); };
     }
 
     /// <summary>The microphone button reports by way of the sound.</summary>
@@ -84,6 +89,7 @@ public sealed class RemoteActions
         Seen?.Invoke(b, down);
         if (!down)
         {
+            if (_given.ContainsKey(b)) { if (!_window.Remotes.IsDown(b)) TakeBack(b); return; }
             if (_menu == b) { _menu = null; _window.MenuHold.Up(); return; }
             if (_held != b) return;
             var tapped = b is (RemoteButton.Ok or RemoteButton.Back) && !_heldLong;
@@ -91,6 +97,7 @@ public sealed class RemoteActions
             if (tapped && !trying) _window.Dispatch(b == RemoteButton.Ok ? Nav.Select : Nav.Back); // On the way up, because holding it means something else.
             return;
         }
+        if (_given.ContainsKey(b)) return; // Held already, together with another one.
         Release();
         _menu = null;
         Pointer.Hide();
@@ -101,6 +108,7 @@ public sealed class RemoteActions
             Program.LightScreen();
             if (b != RemoteButton.Home) return; // Nobody can see yet what it would do.
         }
+        if (!trying && windowsToo && b == RemoteButton.Back && !_window.Aside && Give(b)) { _gaveBack = Environment.TickCount64; return; } // Windows tells of it too, but not when it is let go.
         if (trying || windowsToo || b == RemoteButton.Voice) return;
         SetThreadExecutionState(3); // Windows does not count these as input, and would turn the screen off.
         if (Volume(b) is { } key) { Turn(b, key); Hold(b, RepeatAfterMs); return; }
@@ -116,12 +124,33 @@ public sealed class RemoteActions
         }
         if (!_window.ComeForward(b == RemoteButton.Home)) return; // A game or another program has the screen. Only Home and the app buttons bring it back.
         if (b == RemoteButton.Home) { _menu = b; _window.PressHome(told: true, there: there); return; }
+        if (Give(b)) return;
         if (b == RemoteButton.Ok || b == RemoteButton.Back && (_window.MayReact || _window.MayGather)) { Hold(b, HoldMs); return; }
         if (Map(b) is not { } nav) return;
         if (nav == Nav.Menu) { _menu = b; _window.MenuHold.Down(() => _window.Dispatch(nav)); return; }
         _window.Dispatch(nav);
         if (nav is Nav.Up or Nav.Down or Nav.Left or Nav.Right or Nav.PageUp or Nav.PageDown or Nav.Forward or Nav.Rewind) Hold(b, RepeatAfterMs);
     }
+
+    /// <summary>To the page in front, if it follows how long buttons are held. Never one that leads to a menu or home.</summary>
+    private bool Give(RemoteButton b)
+    {
+        if ((b == RemoteButton.Ok ? Nav.Select : Map(b)) is not { } nav || nav == Nav.Menu) return false;
+        if (_window.GiveHeld(nav) is not { } letGo) return false;
+        _given[b] = letGo;
+        _lost.Stop();
+        _lost.Start();
+        return true;
+    }
+    private void TakeBack(RemoteButton b)
+    {
+        if (!_given.Remove(b, out var letGo)) return;
+        if (_given.Count == 0) _lost.Stop();
+        letGo();
+    }
+    private void TakeBack() { foreach (var b in _given.Keys.ToList()) TakeBack(b); }
+    /// <summary>Whether a page got the Back that Windows tells of now, from the remote itself.</summary>
+    internal bool GaveBack => _given.ContainsKey(RemoteButton.Back) || Environment.TickCount64 - _gaveBack < 400;
 
     /// <summary>The direction that is held on a remote which says when it is let go. Down and right are more than 0. On any thread.</summary>
     internal System.Numerics.Vector2 Way => (RemoteButton)Volatile.Read(ref _way) switch { RemoteButton.Up => new(0, -1), RemoteButton.Down => new(0, 1), RemoteButton.Left => new(-1, 0), RemoteButton.Right => new(1, 0), _ => default };

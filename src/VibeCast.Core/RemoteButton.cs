@@ -49,6 +49,10 @@ public static class RemoteButtons
         return button is not null;
     }
 
+    /// <summary>The second button in a report that lists those held, when two are down at once. Null for one, and for remotes that only know one.</summary>
+    public static RemoteButton? Second(ReadOnlySpan<byte> report) =>
+        report.Length is 2 or 8 && report[0] is not 0 && report[0] < ByIndex.Length && report[1] < ByIndex.Length && report[1] != report[0] && TryRead(report, out _) ? ByIndex[report[1]] : null;
+
     /// <summary>
     /// Reads a message of Google's own key service. A remote that was set up to control a TV sends its volume, mute, power and input buttons only there:
     /// 0 for down or 1 for up, a zero, and Android's number for the key.
