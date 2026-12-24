@@ -1255,11 +1255,11 @@ public sealed class WebHost : Grid
             if (app is not null && source?.StartsWith($"https://www.{app}.com/", StringComparison.Ordinal) == true) _shelf.Take(app, doc.RootElement, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             return;
         }
-        if (kind.GetString() == "trouble")
+        if (kind.GetString() is "trouble" or "note")
         {
             if (WebApp.All.FirstOrDefault(a => a.Id == app) is { } from && source?.StartsWith(new Uri(from.Home).GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal) == true
                 && doc.RootElement.TryGetProperty("what", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() is { Length: > 0 and <= 300 } trouble)
-                WebLog.Say(from.Name, "trouble: " + string.Concat(trouble.Select(c => char.IsControl(c) ? ' ' : c)));
+                WebLog.Say(from.Name, (kind.GetString() == "trouble" ? "trouble: " : "") + string.Concat(trouble.Select(c => char.IsControl(c) ? ' ' : c)));
             return;
         }
         if (kind.GetString() == "quality")
