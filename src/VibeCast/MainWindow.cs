@@ -3012,7 +3012,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Together.Panel.IsOpen && !_escape.IsOpen) { Together.Panel.Go("emoji/"); return; }
         if (_escape is { IsOpen: true, Asks: false }) _escape.Close();
         if (Together.Talk.IsOpen) Together.Talk.Close();
-        if (MayReact) { Together.OpenQuick(); return; }
+        if (MayReact) { if (!Together.Answer()) Together.OpenQuick(); return; }
         PartyLog($"reactions have to wait for {Taker}");
         var until = Environment.TickCount64 + 5000;
         _reacts = new(TimeSpan.FromMilliseconds(100), System.Windows.Threading.DispatcherPriority.Background, (_, _) =>

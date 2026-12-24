@@ -27,6 +27,25 @@ internal static class PartyLook
         return row;
     }
 
+    public const string Up = "M3.500 11H7.500V20.500H3.500ZM7.500 11.500L11.500 3.500C13.300 3.500 14.300 5 14 6.600L13.300 10H18.800C20.200 10 21.100 11.200 20.800 12.500L19.400 18.700C19.100 19.800 18.200 20.500 17.100 20.500H7.500",
+        Down = "M3.500 13H7.500V3.500H3.500ZM7.500 12.500L11.500 20.500C13.300 20.500 14.300 19 14 17.400L13.300 14H18.800C20.200 14 21.100 12.800 20.800 11.500L19.400 5.300C19.100 4.200 18.200 3.500 17.100 3.500H7.500",
+        Poll = "M5 20V12M12 20V4M19 20V8.500";
+    /// <summary>How many thumbs up and down something has. Null without any.</summary>
+    public static StackPanel? Thumbs(int up, int down, double size)
+    {
+        if (up + down == 0) return null;
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (n, sign) in new[] { (up, Up), (down, Down) })
+        {
+            if (n == 0) continue;
+            var count = Ui.Label($"{n}", size, bold: true);
+            count.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(MenuIcons.Draw(sign, size * 1.1, Ui.Text).Margin(row.Children.Count == 0 ? 0 : 12, 0, 5, 0));
+            row.Children.Add(count);
+        }
+        return row;
+    }
+
     public const string Crown = "M3 8L8 12 12 5 16 12 21 8 19 18H5Z";
     private const string Wrong = "M12 5V13.5M12 18.5V18.51";
     private static readonly Brush Green = Solid(0x4C, 0xC3, 0x8A), Blue = Solid(0x6F, 0xB1, 0xF5);

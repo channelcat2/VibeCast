@@ -53,6 +53,15 @@ public sealed record Poll(string Id, string By, string Question, List<string> Op
         return Clean(question + "?", answers.Count == 0 ? YesNo : answers);
     }
 
+    /// <summary>A line that asks who or what, but has no answers.</summary>
+    public static bool NeedsAnswers(string line)
+    {
+        line = line.Trim();
+        var at = line.IndexOf('?');
+        return (at < 0 ? !line.Contains(':') : line[(at + 1)..].Trim().Length == 0) && Asks.Contains(line.Split(' ', '?', '\'')[0], StringComparer.OrdinalIgnoreCase);
+    }
+    private static readonly string[] Asks = ["who", "whom", "whose", "what", "which", "where", "when", "why", "how"];
+
     /// <summary>The answers in a line, between commas or "or".</summary>
     public static List<string> Answers(string line)
     {

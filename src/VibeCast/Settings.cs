@@ -57,6 +57,8 @@ public sealed class Settings
     [Personal] public List<string> RecentEmojis { get; set; } = [];
     /// <summary>People whose messages and reactions are not shown here, by their ids at the server.</summary>
     [Personal] public List<string> MutedPeople { get; set; } = [];
+    /// <summary>Answers that were written for polls, a line for each poll, the last one first.</summary>
+    [Personal] public List<string> RecentAnswers { get; set; } = [];
     public bool AutoHdr { get; set; } = true;
     /// <summary>Keep Windows HDR on while YouTube or Netflix is open. Websites only offer HDR when it already is.</summary>
     public bool StreamingHdr { get; set; }

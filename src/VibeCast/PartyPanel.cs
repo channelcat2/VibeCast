@@ -247,7 +247,7 @@ public sealed class PartyPanel
         }
         _nextTitle.Visibility = party is null ? Visibility.Collapsed : Visibility.Visible;
         _nextTitle.Text = party is not { Queue.Count: > 0 } ? "Up next" : $"Up next: {party.Queue.Count}";
-        Part(_next, party is null ? "" : $"#{party.Adds}" + string.Join('|', party.Queue.Select(i => $"{i.Id} {_together.Name(i.By)}")), () => party is null ? [] : Queue(party));
+        Part(_next, party is null ? "" : $"#{party.Adds}" + string.Join('|', party.Queue.Select(i => $"{i.Id} {_together.Name(i.By)}")) + $"#{_together.MayVote}#{string.Join('|', party.Votes ?? [])}", () => party is null ? [] : Queue(party));
 
         _rows = [.. new Panel[] { _people, _react, _now, _big, _next, _do }.SelectMany(p => _built[p].Rows).Where(r => r.Count > 0)];
         Keep(focused);
@@ -625,7 +625,8 @@ public sealed class PartyPanel
     {
         if (party.Queue.Count == 0) { _next.Children.Add(Ui.Label(!_together.MayAdd ? $"Only {_together.Name(party.Host)} can add to the queue." : party.Adds == false ? "Choose something to play, then Add to queue. Only you can." : "Choose something to play, then Add to queue. Anyone in the party can.", 19, Ui.Dim, maxWidth: Inner).Margin(2, 0, 0, 0)); return []; }
         var strip = _strip = new StackPanel { Orientation = Orientation.Horizontal, RenderTransform = new TranslateTransform(-_along, 0) };
-        var row = new List<Spot>();
+        var (row, thumbs) = (new List<Spot>(), new List<Spot>());
+        var votes = _together.MayVote;
         foreach (var (n, item) in party.Queue.Take(MostQueued).Index())
         {
             const double high = CardWide * 9 / 16;
@@ -639,16 +640,44 @@ public sealed class PartyPanel
             var card = Ui.Stack(new Grid { Width = CardWide, Height = high, Children = { Thumb(item, CardWide, high), badge } }, title.Margin(2, 6, 0, 0), by.Margin(2, 1, 0, 0));
             (card.Width, card.Height) = (CardWide, CardHigh - 18);
             var spot = Make($"next/{item.Id}", card, () => _together.Over(() => _together.QueueItem(item), item.Title), 16, 6);
-            strip.Children.Add(spot.Ring);
             row.Add(spot);
+            if (!votes) { strip.Children.Add(spot.Ring); continue; }
+            var both = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            foreach (var up in new[] { true, false })
+            {
+                var thumb = Thumb(party, item, up);
+                both.Children.Add(thumb.Ring);
+                thumbs.Add(thumb);
+            }
+            strip.Children.Add(Ui.Stack(spot.Ring, both));
         }
         if (party.Queue.Count > MostQueued) strip.Children.Add(Ui.Label($"And {party.Queue.Count - MostQueued} more", 18, Ui.Dim).Margin(10, 40, 10, 0));
         // A canvas, for anything else would cut off what doesn't fit before it is moved along.
-        var view = new Canvas { Width = Inner, Height = CardHigh, ClipToBounds = true, Background = Brushes.Transparent, Children = { strip } };
+        var view = new Canvas { Width = Inner, Height = CardHigh + (votes ? ThumbsHigh : 0), ClipToBounds = true, Background = Brushes.Transparent, Children = { strip } };
         view.MouseWheel += (_, e) => e.Handled = Slide(_along - e.Delta); // At its end the wheel moves all of it.
         strip.SizeChanged += (_, _) => { Slide(_along); Show(); };
         _next.Children.Add(view);
-        return [row];
+        return [row, thumbs];
+    }
+
+    private const double ThumbsHigh = 76;
+    /// <summary>A thumb under something in the queue, with how many and who gave it.</summary>
+    private Spot Thumb(Party party, PartyItem item, bool up)
+    {
+        var who = party.Thumbs(item.Id, up).ToList();
+        var mine = party.ThumbOf(item.Id, _together.Me) == up;
+        var ink = mine ? Ui.OnAccent : Ui.Text;
+        var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { MenuIcons.Draw(up ? PartyLook.Up : PartyLook.Down, 21, ink) } };
+        if (who.Count > 0)
+        {
+            var count = Ui.Label($"{who.Count}", 17, ink, true);
+            count.VerticalAlignment = VerticalAlignment.Center;
+            line.Children.Add(count.Margin(6, 0, 0, 0));
+        }
+        var pill = new Border { Width = 66, Height = 34, CornerRadius = new CornerRadius(17), Background = mine ? Ui.Accent : Ui.PanelHigh, Child = line };
+        var faces = PartyLook.Circle([.. who.Select(_together.Who).OfType<Person>()], 18, 3);
+        (faces.HorizontalAlignment, faces.Height) = (HorizontalAlignment.Center, 26);
+        return Make($"vote/{item.Id}/{(up ? "up" : "down")}", Ui.Stack(pill, faces.Margin(0, 2, 0, 0)), () => _together.Vote(item.Id, up), 18, 2);
     }
 
     /// <summary>Moves the queue along. False when it is there already.</summary>
@@ -729,7 +758,7 @@ public sealed class PartyPanel
         else _halo.To(at, on.Ring.CornerRadius.TopLeft);
     }
 
-    private static bool InQueue(Spot s) => s.Id.StartsWith("next/");
+    private static bool InQueue(Spot s) => s.Id.StartsWith("next/") || s.Id.StartsWith("vote/");
 
     /// <summary>What has the focus is in sight, with a little of what comes after it.</summary>
     private void Follow()
@@ -772,7 +801,7 @@ public sealed class PartyPanel
                 if (to < 0 || to >= _rows.Count) { if (key == Nav.Down) Scroll(double.MaxValue); return; }
                 // To what lies straight under it, for the lines have different many.
                 var from = Middle(_rows[_at.Row][_at.At]);
-                _at = (to, InQueue(_rows[to][0]) ? 0 : _rows[to].Index().MinBy(s => Math.Abs(Middle(s.Item) - from)).Index); // In the queue to what is next.
+                _at = (to, InQueue(_rows[to][0]) && !InQueue(_rows[_at.Row][_at.At]) ? 0 : _rows[to].Index().MinBy(s => Math.Abs(Middle(s.Item) - from)).Index); // In the queue to what is next.
                 break;
             case Nav.Left or Nav.Right:
                 var at = _at.At + (key == Nav.Left ? -1 : 1);

@@ -45,6 +45,7 @@ public sealed partial class Together
         (Quick, Touch) = (new(window, this), new(window, this));
         Aim = new(window, this);
         (Panel, Card, Tab) = (new(window, this), new(window, this), new(window, this));
+        Polls = new(window, this);
         _gameTick.Tick += (_, _) => ReportGame();
         window.Web.Shrunk += OnShrunk;
         window.Web.SmallGone += () => { Corner.Release(); _ = Look(); };
@@ -102,7 +103,7 @@ public sealed partial class Together
     private void OnChanged()
     {
         var (old, now) = (_before, There ? _link.State : null);
-        if (now is null) { _check.Stop(); _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
+        if (now is null) { _check.Stop(); _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Polls.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
         if (old is null && now.Party?.Now is not null) _watch.Back();
         // First of all, so that they change their clothes where they are instead of being there anew in others.
@@ -154,6 +155,7 @@ public sealed partial class Together
             }
         }
         else if (now.Party is { Members.Count: > 1, Now: { } on } came && old is not null && came.Host != Me) Card.Changed($"You joined {Name(came.Host)}'s party", on.Item);
+        OnPolls(old?.Party, now.Party);
         Welcome();
         _told = false;
         Tab.On = now.Party is not null;
@@ -1102,6 +1104,7 @@ public sealed partial class Together
     {
         if (!There) yield break;
         if (_note.Waits is { } act && act.Label is not ("Join" or "Party" or "Queue")) yield return new(act.Label, () => _note.Use(), Then.Leave) { Icon = MenuIcons.Bell, Value = () => TitleMenus.Short(_note.Title), Help = _note.Title };
+        foreach (var poll in PollWaits()) yield return poll;
         foreach (var call in Calls)
             yield return new(JoinLabel(call), () => Join(call), Then.Leave) { Icon = MenuIcons.Check, Help = "Watch or play together, each from your own home." };
     }
@@ -1398,6 +1401,7 @@ public sealed partial class Together
         else if (MayAdd && Of(_chosen) is { } chosen && party.Queue.All(i => i.Key != chosen.Key)) yield return new("Add to queue", MenuIcons.Plus, () => Add(chosen));
         if (CanLock && others.Count > 0) yield return new("Lock to host", LockIcon, () => Lock(!Locked)) { On = Locked };
         else if (CanFollow) yield return new("Follow host", FollowIcon, () => Follow(!Following)) { On = Following };
+        if (MayPoll) yield return new("Polls", PartyLook.Poll, OpenPolls, Count: party.Polls!.Count(p => !p.Ended && p.VoteOf(Me) is null));
         if (CanReact) yield return new("Outfits", MenuIcons.Hat, OpenWardrobe);
         if (CanReact) yield return new("Messages", MenuIcons.Mail, () => { Panel.Close(); Write(null); }, Count: _unread.GetValueOrDefault(""));
         if (invite) yield return new("Invite", MenuIcons.Plus, InviteMenu);
@@ -1535,13 +1539,14 @@ public sealed partial class Together
         var then = stays ? Then.Stay : Then.Close;
         Func<int>? backs = stays ? () => 1 : null;
         if (MayPut(i)) yield return new("Play now", () => Start(i)) { Icon = MenuIcons.Play, Help = "Opens it for everyone in the party." };
+        foreach (var thumb in Thumbs(i)) yield return thumb;
         if (Host)
         {
             yield return new("Play next", () => Ask(new(PartyDo.First, i.Id)), then) { Icon = MenuIcons.Next, Help = "Moves it to the top of the queue.", Backs = backs };
             if (Party is { Sorts: true, Queue.Count: > 1 }) { yield return Shift(i, -1); yield return Shift(i, 1); }
         }
         if (Host || i.By == Me) yield return new("Remove from queue", () => Ask(new(PartyDo.Drop, i.Id)), then) { Icon = MenuIcons.Minus, Backs = backs };
-        else if (!MayPut(i)) yield return new("Only the host can change this", () => { }) { Icon = MenuIcons.About };
+        else if (!MayPut(i) && !MayVote) yield return new("Only the host can change this", () => { }) { Icon = MenuIcons.About };
     }
 
     private async void PlayThis(PartyItem item, long at)
@@ -1569,12 +1574,12 @@ public sealed partial class Together
         if (MayAdd) yield return Queue(item);
     }
 
-    internal void Reposition() { _note.Reposition(); Talk.Reposition(); Faces.Reposition(); _across.Reposition(); Quick.Reposition(); Touch.Hide(); if (Aim.IsOn) { Aim.Place(); Show(Shots, 0, true); } else Shots.Close(); Corner.Reposition(); Tab.Reposition(); Card.Reposition(); Panel.Reposition(); Bar.Reposition(); }
-    internal void Close() { _tick.Stop(); Aim.Stop(); Shots.Close(); Toys.Stop(); _note.Close(); Talk.Close(); Gone(); Quick.Close(); Touch.Close(); Corner.Close(); _gameTick.Stop(); Tab.On = false; Card.Close(); Panel.Close(); _see.Stop(); Bar.Close(); }
+    internal void Reposition() { _note.Reposition(); Talk.Reposition(); Faces.Reposition(); _across.Reposition(); Quick.Reposition(); Touch.Hide(); if (Aim.IsOn) { Aim.Place(); Show(Shots, 0, true); } else Shots.Close(); Corner.Reposition(); Tab.Reposition(); Card.Reposition(); Panel.Reposition(); Polls.Reposition(); Bar.Reposition(); }
+    internal void Close() { _tick.Stop(); Aim.Stop(); Shots.Close(); Toys.Stop(); _note.Close(); Talk.Close(); Gone(); Quick.Close(); Touch.Close(); Corner.Close(); _gameTick.Stop(); Tab.On = false; Card.Close(); Polls.Close(); Panel.Close(); _see.Stop(); Bar.Close(); }
 
 #if DEBUG
     internal void StartNext() { if (Party is { Queue: [var first, ..] }) Start(first); }
     internal string Describe() => $"together there={There} party={(Party is { } p ? $"{p.Members.Count} host={Name(p.Host)} queue={p.Queue.Count} now={p.Now?.Item.Title} paused={p.Now?.Paused}" : "none")} calls={Calls.Count} with={With} aside={_watch.Aside} "
-        + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} {Aim.Describe()} {Shots.Describe()} {Toys.Describe()} talk={Talk.IsOpen} note={_note.Said} {Quick.Describe()} touch={Touch.IsOpen} over={Touch.Over} {Faces.Describe()} {_across.Describe()} {Page?.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} {Panel.Describe()} {Card.Describe()} {Tab.Describe()} {FollowState}";
+        + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} {Aim.Describe()} {Shots.Describe()} {Toys.Describe()} talk={Talk.IsOpen} note={_note.Said} {Quick.Describe()} touch={Touch.IsOpen} over={Touch.Over} {Faces.Describe()} {_across.Describe()} {Page?.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} {Panel.Describe()} {Card.Describe()} {Polls.Describe()} {Tab.Describe()} {FollowState}";
 #endif
 }

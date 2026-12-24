@@ -260,7 +260,7 @@ public sealed class PopupMenu
     private FrameworkElement Keys(MenuWriting w)
     {
         var said = Ui.Label(w.Help, 21, Ui.Dim, maxWidth: 840);
-        var pad = _pad = new WordPad("Name", "Save", OwnPresets.LongestName, true, text =>
+        var pad = _pad = new WordPad(w.Empty, w.Enter, w.Most ?? OwnPresets.LongestName, true, text =>
         {
             if (_levels[^1].Writing != w) return; // Saved already, and on its way out.
             if (w.Done(text) is { } wrong) { said.Text = wrong; said.Foreground = Ui.Danger; }

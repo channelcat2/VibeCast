@@ -75,7 +75,7 @@ public sealed class PartyScreen : Screen
             : party.Host == _shell.Link.Me?.Id ? "You're the host. " + (party.Open && party.Switches == true ? "Everyone can pause and change what's playing." : party.Open ? "Everyone can pause." : party.Switches == true ? "Everyone can change what's playing." : "You control playback for everyone.") : $"{_together.Name(party.Host)} is the host.";
         // Built again only when something is another, for faces should not blink and the focus has to stay.
         var seats = Seats().ToList();
-        var now = string.Join('|', seats.Select(s => $"{s.Who} {s.In} {s.State} {_together.PlaceOf(s.Who.Id)}")) + $"#{party?.Host}#{party?.Now?.Item.Id} {string.Join(' ', party?.Queue.Select(i => i.Id) ?? [])}#{party?.Members.Contains(_shell.Link.Me?.Id ?? "")}";
+        var now = string.Join('|', seats.Select(s => $"{s.Who} {s.In} {s.State} {_together.PlaceOf(s.Who.Id)}")) + $"#{party?.Host}#{party?.Now?.Item.Id} {string.Join(' ', party?.Queue.Select(i => i.Id) ?? [])} {string.Join('|', party?.Votes ?? [])}#{party?.Members.Contains(_shell.Link.Me?.Id ?? "")}";
         if (now != _shown)
         {
             _shown = now;
@@ -154,7 +154,9 @@ public sealed class PartyScreen : Screen
         var title = Ui.Label(item.Title, 21, bold: true, maxWidth: TileWide);
         var from = Ui.Label(by, 17, now ? Ui.Accent : Ui.Dim, maxWidth: TileWide);
         title.TextWrapping = from.TextWrapping = TextWrapping.NoWrap;
-        return Ui.Stack(box, title.Margin(2, 8, 0, 0), from.Margin(2, 1, 0, 0));
+        var all = Ui.Stack(box, title.Margin(2, 8, 0, 0), from.Margin(2, 1, 0, 0));
+        if (!now && _together.Party is { } party && PartyLook.Thumbs(party.Thumbs(item.Id, true).Count(), party.Thumbs(item.Id, false).Count(), 17) is { } thumbs) all.Children.Add(thumbs.Margin(2, 5, 0, 0));
+        return all;
     }
 
     private void Actions()

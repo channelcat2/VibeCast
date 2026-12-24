@@ -60,6 +60,10 @@ internal sealed record MenuWriting(string Help, string Start, Func<string, strin
 {
     /// <summary>How many lists it goes back once it is done. The first is the keys themselves.</summary>
     public int Backs { get; init; } = 1;
+    /// <summary>What stands there while nothing is written, what the last key says, and how long it may be. As for a name, unless said otherwise.</summary>
+    public string Empty { get; init; } = "Name";
+    public string Enter { get; init; } = "Save";
+    public int? Most { get; init; }
 }
 
 /// <summary>Line drawings on a 24 by 24 square.</summary>
