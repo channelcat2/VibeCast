@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.191
 - Going home is much faster and smoother from Cable TV, Discover, the video store, Plex, streaming apps and games
 - What you were watching shrinks into its place and turns into its thumbnail, also in Crunchyroll, Netflix and Twitch
 - Fixed: leaving the game room of Retro games on an HDR screen showed a far too bright picture and stood still for a moment
