@@ -313,7 +313,7 @@ public sealed partial class Together
         if (m.To is null && CanReact)
         {
             ShowFaces(m.From);
-            if (Faces.Say(m.From, Name(m.From), m.Text) || _across.Say(m.From, Name(m.From), m.Text)) { if (m.From != Me && !Quick.IsOpen) _unread[""] = _unread.GetValueOrDefault("") + 1; return; }
+            if (Faces.Say(m.From, Name(m.From), m.Text) || _across.Say(m.From, Name(m.From), m.Text)) { if (m.From != Me && !Quick.IsOpen) { _unread[""] = _unread.GetValueOrDefault("") + 1; Changed?.Invoke(); } return; }
         }
         if (m.From == Me) return;
         _unread[with ?? ""] = _unread.GetValueOrDefault(with ?? "") + 1;
@@ -350,9 +350,10 @@ public sealed partial class Together
         Talk.Close();
         _note.Close();
         ShowFaces();
-        _unread.Remove("");
+        var read = _unread.Remove("");
         System.Windows.Input.Keyboard.Focus(_window);
         Remember();
+        if (read) Changed?.Invoke();
     }
 
     /// <summary>The middle of one's own face, on a page of 1920 by 1080, wherever that is shown.</summary>
