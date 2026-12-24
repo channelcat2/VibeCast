@@ -1,7 +1,7 @@
 """Fills the video store for its pictures on the site: store.py <folder> <how many films> <a film.mkv>.
 
 Makes invented films with drawn posters, for tools/DemoServer. Then a test copy at 1600x900 (see CLAUDE.md) with this script gives both pictures:
-wait:3000;plugin:open,store;wait:3500;PageDown;wait:3000;Right;Right;Down;wait:900;store:store.png;Select;wait:1800;store:store-box.png;quit
+wait:3000;plugin:open,store;wait:1600;store:store.png;wait:3000;PageDown;wait:3000;Right;Right;Right;Down;Down;wait:900;Select;wait:1800;store:store-box.png;quit
 """
 import json, math, random, shutil, sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter

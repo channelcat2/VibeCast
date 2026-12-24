@@ -197,7 +197,7 @@ public sealed class FakePlex : IDisposable
     private object Named(int i, long offset) => new
     {
         ratingKey = i.ToString(), key = $"/library/metadata/{i}", type = "movie", title = _films![i].Title, year = _films[i].Year, summary = _films[i].Summary, tagline = _films[i].Tagline,
-        thumb = $"/library/metadata/{i}/thumb/1", originallyAvailableAt = $"{_films[i].Year}-{i % 12 + 1:00}-{i % 28 + 1:00}", art = $"/library/metadata/{i}/art/1", duration = 6_480_000 + i * 263_000, viewOffset = offset, contentRating = _films[i].Rated,
+        thumb = $"/library/metadata/{i}/thumb/1", originallyAvailableAt = $"{_films[i].Year}-{i % 12 + 1:00}-{i % 28 + 1:00}", art = $"/library/metadata/{i}/art/1", duration = 6_480_000 + i * 263_000 % 3_900_000, viewOffset = offset, contentRating = _films[i].Rated,
         Image = Lettering(i), Chapter = Chapters(60_000), Extras = Trailer(i),
         audienceRating = _films[i].Imdb, audienceRatingImage = "imdb://image.rating", rating = _films[i].Tomatoes, ratingImage = "rottentomatoes://image.rating.ripe",
         Genre = _films[i].Genres.Select(g => new { tag = g }).ToArray(), Media = Media(true), guid = $"plex://movie/{i}",
