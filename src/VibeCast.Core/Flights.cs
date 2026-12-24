@@ -153,6 +153,11 @@ public static class Flights
         ["NAX"] = "Norwegian", ["NKS"] = "Spirit Airlines", ["PAL"] = "Philippine Airlines", ["PGT"] = "Pegasus", ["QFA"] = "Qantas", ["QTR"] = "Qatar Airways", ["RAM"] = "Royal Air Maroc", ["RPA"] = "Republic Airways", ["RYR"] = "Ryanair", ["SAS"] = "SAS", ["SIA"] = "Singapore Airlines",
         ["SKW"] = "SkyWest Airlines", ["SVA"] = "Saudia", ["SWA"] = "Southwest Airlines", ["SWR"] = "Swiss", ["TAM"] = "LATAM Brasil", ["TAP"] = "TAP Air Portugal", ["THA"] = "Thai Airways", ["THY"] = "Turkish Airlines", ["TOM"] = "TUI Airways", ["TRA"] = "Transavia", ["UAE"] = "Emirates",
         ["UAL"] = "United Airlines", ["UPS"] = "UPS", ["VIR"] = "Virgin Atlantic", ["VLG"] = "Vueling", ["VOI"] = "Volaris", ["VOZ"] = "Virgin Australia", ["WJA"] = "WestJet", ["WZZ"] = "Wizz Air", ["WMT"] = "Wizz Air Malta", ["WUK"] = "Wizz Air UK",
+        ["AAY"] = "Allegiant Air", ["ARG"] = "Aerolíneas Argentinas", ["ATN"] = "Air Transport International", ["AXM"] = "AirAsia", ["BCS"] = "DHL", ["CFE"] = "BA CityFlyer", ["CHH"] = "Hainan Airlines", ["CKS"] = "Kalitta Air", ["CLH"] = "Lufthansa CityLine", ["CLX"] = "Cargolux",
+        ["DHK"] = "DHL Air UK", ["DHX"] = "DHL", ["EDV"] = "Endeavor Air", ["EJA"] = "NetJets", ["EJM"] = "Executive Jet Management", ["GEC"] = "Lufthansa Cargo", ["GFA"] = "Gulf Air", ["GIA"] = "Garuda Indonesia", ["HVN"] = "Vietnam Airlines", ["IBS"] = "Iberia Express", ["JZA"] = "Jazz", ["KAC"] = "Kuwait Airways",
+        ["KLC"] = "KLM Cityhopper", ["KQA"] = "Kenya Airways", ["LPE"] = "LATAM Perú", ["LXJ"] = "Flexjet", ["MEA"] = "Middle East Airlines", ["MXY"] = "Breeze Airways", ["NOZ"] = "Norwegian", ["NSZ"] = "Norwegian Air Sweden", ["OMA"] = "Oman Air", ["PAC"] = "Polar Air Cargo", ["PDT"] = "Piedmont Airlines", ["POE"] = "Porter Airlines",
+        ["QLK"] = "QantasLink", ["QXE"] = "Horizon Air", ["RJA"] = "Royal Jordanian", ["ROU"] = "Air Canada Rouge", ["RUK"] = "Ryanair UK", ["SAA"] = "South African Airways", ["SCX"] = "Sun Country Airlines", ["SHT"] = "British Airways", ["TGW"] = "Scoot", ["TSC"] = "Air Transat", ["TVS"] = "Smartwings",
+        ["TWY"] = "Solairus Aviation", ["VIV"] = "Viva Aerobus", ["VJA"] = "Vista America", ["VJT"] = "VistaJet", ["VXP"] = "Avelo Airlines",
     };
 
     internal static readonly Dictionary<string, string> Types = new()

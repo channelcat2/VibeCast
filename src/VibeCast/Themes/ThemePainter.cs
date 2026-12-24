@@ -26,6 +26,12 @@ internal struct ThemeMoment
     public Vector4 Wind;
     /// <summary>Which holiday it is, see <see cref="Core.Holiday"/>. Then whether there is snow outside, whether the graphics card is slow, and one that is free.</summary>
     public Vector4 Holiday;
+    /// <summary>For themes with a camera that moves: where it is, and how near its lens brings everything. See <see cref="PlaneCamera"/>.</summary>
+    public Vector4 Eye;
+    /// <summary>Where that camera looks, as a direction of length one, and how far it leans, in radians.</summary>
+    public Vector4 Ahead;
+    /// <summary>How far clouds have gone besides what the wind does, to the east and to the north.</summary>
+    public Vector4 Drift;
 }
 
 /// <summary>
@@ -229,6 +235,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     {
         _steps?.Free();
         _steps = null;
+        FreePortrait();
         foreach (var p in new[] { _stage, _target, _texture, _blend, _query, _clamp, _wrap, _noiseView, _noise, _things, _moment, _thingPixel, _thingVertex, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
         if (_timer != 0) CloseHandle(_timer);
         _stage = _target = _texture = _blend = _query = _clamp = _wrap = _noiseView = _noise = _things = _moment = _thingPixel = _thingVertex = _pixel = _vertex = _context = _device = 0;
