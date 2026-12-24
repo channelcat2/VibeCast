@@ -933,6 +933,7 @@ internal static class Dev
             for (var child = GetWindow(handle, 5); child != 0; child = GetWindow(child, 2))
                 if (IsWindowVisible(child) && GetWindowRect(child, out var at))
                 {
+                    if (GetWindowRgnBox(child, out Box cut) > 1) (at.R, at.B, at.L, at.T) = (at.L + cut.R, at.T + cut.B, at.L + cut.L, at.T + cut.T); // Only this part of it shows, as of a film that is small.
                     var (l, t, right, b) = (Math.Max(0, at.L - corner.X), Math.Max(0, at.T - corner.Y), Math.Min(cx, at.R - corner.X), Math.Min(cy, at.B - corner.Y));
                     if (right - l > 1 && b - t > 1) parts.Add(new(l, t, right - l, b - t));
                 }
@@ -943,6 +944,7 @@ internal static class Dev
         return made;
     }
 
+    [DllImport("user32")] private static extern int GetWindowRgnBox(nint h, out Box box);
     private static BitmapSource Print(Window win, int cx, int cy)
     {
         var screen = GetDC(0);
