@@ -7,6 +7,8 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: when the host updates or restarts VibeCast, the video no longer jumps back for the others
 - Fixed: a party notification such as Shared playback ended could stay on the screen for good
 - Netflix: hold OK on something you were watching for a menu with Resume and Go to series. It works on the home page too
+
+## 0.1.176
 - Netflix: films and series show their ratings from IMDb and Rotten Tomatoes, if you are signed in to Plex
 - Netflix: turn ratings off under Settings > Apps > Ratings in Netflix
 - YouTube: Start over and Up next are side by side in the player, and so are Like and Dislike
