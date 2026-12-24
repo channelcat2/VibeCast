@@ -84,6 +84,9 @@ Invoke-Step 'Build' { dotnet publish src/VibeCast -c Release --self-contained -o
 # For a NAS or another PC that is always on. Runs on anything with .NET, and fetches later versions of itself from the releases.
 Invoke-Step 'Build the server' { dotnet publish src/VibeCast.Server -c Release -o "$out\server" "-p:Version=$Version" "-p:UseAppHost=false" }
 Compress-Archive "$out\server\*" "$out\VibeCast.Server.zip"
+# The same as one file with .NET inside, which installs itself on Windows.
+Invoke-Step 'Build the installer of the server' { dotnet publish src/VibeCast.Server -c Release -o "$out\server-win" "-p:Version=$Version" "-p:ServerSetup=true" }
+Copy-Item "$out\server-win\VibeCast.Server.exe" "$out\VibeCastServer-win-Setup.exe"
 Invoke-Step 'Get the packaging tool' { dotnet tool restore }
 if ($last -gt [version]'0.0.0') {
     # With the last release at hand, the new one includes a small update holding only what changed.
@@ -145,7 +148,13 @@ try {
         dotnet vpk upload github --repoUrl $repo --publish --releaseName "VibeCast $Version" --tag "v$Version" --targetCommitish $commit -o "$out\packages"
     } "Look at $repo/releases for a half-finished release before trying again."
     $release = Invoke-RestMethod "https://api.github.com/repos/channelcat2/VibeCast/releases/tags/v$Version" -Headers @{ Authorization = "Bearer $token" }
-    Invoke-RestMethod "https://uploads.github.com/repos/channelcat2/VibeCast/releases/$($release.id)/assets?name=VibeCast.Server.zip" -Method Post -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/zip' -InFile "$out\VibeCast.Server.zip" | Out-Null
+    foreach ($file in 'VibeCast.Server.zip', 'VibeCastServer-win-Setup.exe') {
+        Invoke-RestMethod "https://uploads.github.com/repos/channelcat2/VibeCast/releases/$($release.id)/assets?name=$file" -Method Post -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/octet-stream' -InFile "$out\$file" | Out-Null
+    }
+    # What to download comes first on the page of the release. The app has its own copy of the changes.
+    $get = "$repo/releases/download/v$Version"
+    $page = "**VibeCast for Windows**: [VibeCastApp-win-Setup.exe]($get/VibeCastApp-win-Setup.exe)`n**VibeCast server**: [for Windows]($get/VibeCastServer-win-Setup.exe), [for a NAS, Docker or Linux](https://channelcat2.github.io/VibeCast/server-install.html)`n`n$($release.body)"
+    Invoke-RestMethod "https://api.github.com/repos/channelcat2/VibeCast/releases/$($release.id)" -Method Patch -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes((@{ body = $page } | ConvertTo-Json))) | Out-Null
 }
 finally { Remove-Item Env:VPK_TOKEN -ErrorAction SilentlyContinue }
 Write-Host "Published: $repo/releases/tag/v$Version" -ForegroundColor Green

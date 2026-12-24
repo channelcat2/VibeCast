@@ -8,7 +8,15 @@ Texture2D<float4> Glowing : register(t5); // What a lens spreads around windows 
 Texture2D<float4> Shining : register(t6); // and around the first three groups.
 
 static const float Wide = 3440.0 / 1440, View = 0.46602; // Of the pictures: how wide they are for their height, and how high at a distance of one.
-static const float3 Low = float3(0.085, 0.130, 0.235), Top = float3(0.010, 0.026, 0.085), Night = float3(0.17, 0.24, 0.42);
+// The colours of the day: of the sky at the horizon and above, as in town.py, and of what floats in the air. Then how many flakes fall.
+static int Day; static float3 Low, Top, Night; static float Falls;
+void dress()
+{
+    Day = (int)(Holiday.x + 0.5); if (Day == 0) Day = 10 + (int)Time.z;
+    Low = float3(0.085, 0.130, 0.235); Top = float3(0.010, 0.026, 0.085); Night = float3(0.17, 0.24, 0.42); Falls = 0.62;
+    if (Day == 1) { Low = float3(0.040, 0.050, 0.125); Top = float3(0.004, 0.008, 0.034); Night = float3(0.10, 0.13, 0.26); Falls = 0.24; }
+    if (Day == 13) { Low = float3(0.235, 0.215, 0.285); Top = float3(0.022, 0.060, 0.185); Night = float3(0.34, 0.37, 0.52); Falls = 0.70; }
+}
 static const float3 Tone[4] = { float3(1.00, 0.055, 0.030), float3(0.045, 0.72, 0.11), float3(0.065, 0.23, 1.00), float3(1.00, 0.52, 0.15) };
 static const float2 MoonAt = float2(0.137, 0.080);
 
@@ -27,7 +35,10 @@ float3 heaven(float2 p, float t)
     float3 white = float3(1.0, 0.95, 0.84);
     // Stars, fewer around the moon.
     float3 s = stars(p * 52, 0.34, t) * 0.34 + stars(p * 21 + 3, 0.15, t) * 0.75;
-    c += s * smoothstep(0.30, 0.02, p.y) * smoothstep(0.04, 0.35, far) * 0.75;
+    bool dusk = Day == 13;
+    c += s * smoothstep(0.30, 0.02, p.y) * smoothstep(0.04, 0.35, far) * (dusk ? 0.16 : 0.75);
+    // The last of the sun, behind the mountains on the left.
+    if (dusk) c += float3(0.85, 0.30, 0.10) * exp(-pow((p.x + 0.42) * 1.5, 2)) * exp(-max(0, 0.27 - p.y) * 9.5) * 0.75;
     float2 m = moonface(mul(turn(-0.35), q / big), max(0.20, Moon.w), Size.w / big);
     c = lerp(c, c + white * m.x * 1.35, m.y);
     float3 moon = white * (0.090 * exp(-far * 13) + 0.055 * exp(-far * 3.6));
@@ -36,7 +47,7 @@ float3 heaven(float2 p, float t)
     float bend = clouds(w * 2.1 + float2(t * 0.0035, 3), 3);
     float a = clouds(w * float2(2.3, 2.6) + float2(t * 0.0085, 0) + bend * 0.9, 5), b = clouds(w * float2(6.1, 7.5) + float2(t * 0.012, 9) + bend * 1.6, 4);
     float thick = smoothstep(0.44, 0.86, a * 0.78 + b * 0.26);
-    float3 lit = lerp(Low * 0.75, Low * 1.25, b) + white * (0.36 * exp(-far * 8) + 0.05 * exp(-far * 2)) * (1.15 - thick * 0.8);
+    float3 lit = lerp(Low * 0.75, Low * 1.25, b) + (dusk ? float3(0.42, 0.14, 0.09) * smoothstep(0.75, 0.35, thick) * smoothstep(1.0, -0.6, p.x) * smoothstep(0.0, 0.2, p.y + 0.05) : 0) + white * (0.36 * exp(-far * 8) + 0.05 * exp(-far * 2)) * (1.15 - thick * 0.8);
     c = lerp(c, lit, thick * 0.72 * smoothstep(0.42, 0.05, p.y));
     return c + moon * (1 - thick * 0.35);
 }
@@ -52,7 +63,7 @@ float flakes(float2 p, float away, float t, float layer, float px)
     q += (sin(p.yx * float2(5.1, 4.3) + float2(t * 0.31, t * -0.23) + layer * 2.1) + 0.6 * sin(p.yx * float2(8.7, 9.9) - float2(t * 0.42, t * 0.37) + layer * 5.3)) * 0.017 / pow(away, 0.5);
     q = mul(turn(layer * 0.9), q) / cell;
     float2 i = floor(q), r = hash2(i + layer * 57.3), r2 = hash2(i.yx + layer * 23.1 + 40);
-    if (r2.x > 0.62) return 0;
+    if (r2.x > Falls) return 0;
     float2 at = 0.5 + (r - 0.5) * 0.44 + 0.10 * float2(sin(t * (0.5 + r.x) + r.y * 40), cos(t * (0.4 + r.y) + r.x * 40));
     float size = 0.0088 * (0.35 + 0.80 * r2.y * r2.y * r2.y) / away / View;
     // Near ones are out of focus, and far ones smaller than a pixel.
@@ -134,10 +145,82 @@ float sleigh(float2 s, float t, float px)
     return dark;
 }
 
+// ---- Fireworks ----
+
+static const float3 Stuff[6] = { float3(1.00, 0.55, 0.16), float3(1.00, 0.10, 0.07), float3(0.12, 0.85, 0.28), float3(0.16, 0.38, 1.00), float3(0.80, 0.20, 1.00), float3(1.00, 0.86, 0.66) };
+static const int Shells = 6;
+/// One after the other from each place: where it opens and how large, how long ago that was, and by chance what it is.
+struct Shell { float2 at; float big, age, kind; float3 tone, late; };
+Shell shell(int i, float t, float wide)
+{
+    // Around midnight they come thick and fast.
+    bool twelve = Time.y < 0.35 || Time.y > 23.97;
+    float every = (twelve ? 4.2 : 8.2) + 0.83 * i, u = t / every + i * 0.377, n = floor(u);
+    float2 r = hash2(float2(n, i * 7.7 + 3)), q = hash2(float2(i * 3.1 + 11, n));
+    Shell s;
+    s.age = frac(u) * every - 1.25;
+    if (!twelve && q.x > 0.80) s.age = -9; // Now and then one stays out.
+    s.at = float2(((i + 0.5 + (r.x - 0.5) * 0.9) / Shells - 0.5) * wide * 0.92, 0.060 + 0.085 * r.y);
+    s.kind = q.y; s.big = q.y < 0.28 ? 0.150 : 0.085 + 0.055 * frac(r.x * 13);
+    s.tone = q.y < 0.28 ? Stuff[0] : Stuff[(int)(frac(r.y * 17) * 5.99)];
+    s.late = q.y < 0.28 ? float3(0.9, 0.33, 0.07) : Stuff[(int)(frac(r.x * 29) * 5.99)];
+    return s;
+}
+float went(float t) { return 1 - exp(-2.7 * max(t, 0)); }
+float sank(float t) { return 0.0105 * t * t; }
+
+/// What burns in the air there.
+float3 fire(float2 p, Shell s, float px)
+{
+    float3 c = 0;
+    float2 q = p - s.at;
+    if (s.age < 0)
+    {
+        // It climbs, slower and slower, with sparks behind it.
+        float up = -s.age / 1.25;
+        if (up > 1) return 0;
+        float y = 0.30 * up * up, x = 0.012 * (s.kind - 0.5) * 8 * up;
+        float2 h = q - float2(x, y);
+        float tail = saturate(1 - h.y / 0.055) * step(0, h.y), w = 0.0009 + px * 0.5 + h.y * 0.022;
+        return Stuff[0] * (exp(-pow(h.x / w, 2)) * tail * tail * (0.5 + 0.5 * noise(float2(p.y * 900, s.age * 30))) * 0.9 + exp(-dot(h, h) / (w * w + 1.5e-6)) * 1.4) * smoothstep(1, 0.7, up);
+    }
+    bool willow = s.kind < 0.28;
+    float life = willow ? 3.7 : 2.5, a = s.age / life, far = length(q);
+    if (a > 1 || far > s.big * 1.35 + sank(s.age)) return 0;
+    // Where it opened, everything is bright for a moment.
+    c += (s.tone + 0.20) * exp(-s.age * 11) * (0.9 * exp(-far * far * 5200) + 0.20 * exp(-far * 26));
+    float trail = willow ? 0.50 + 1.1 * a : 0.20 + 0.55 * a, now = went(s.age), then = went(s.age - trail);
+    float drop = sank(s.age), drop2 = sank(max(0, s.age - trail));
+    float2 z = q - float2(0, drop);
+    float way = atan2(z.y, z.x) / (2 * PI) + 0.5;
+    float3 tone = lerp(s.tone, s.late, smoothstep(0.30, 0.48, a));
+    float wide = 0.00062 + px * 0.50, thin = pow(0.0011 / max(wide, 0.0011), 1.0);
+    float ends = smoothstep(1.0, 0.55, a);
+    // Sparks fly to all sides of a ball. Seen from here that is ring within ring, and on each of them one spark is nearest.
+    [loop] for (int k = Holiday.z > 0.5 ? 4 : 0; k < 10; k++)
+    {
+        float u = (k + 0.35) / 10, round = sqrt(1 - (1 - u) * (1 - u)); // Many near the edge, as on a ball.
+        float n = floor(4 + 38 * round), cell = floor(way * n + k * 0.37);
+        float2 r = hash2(float2(cell - n * floor(cell / n), k * 5.3 + s.kind * 91));
+        float angle = ((cell - k * 0.37 + 0.5 + (r.x - 0.5) * 0.55) / n - 0.5) * 2 * PI;
+        float2 to = float2(cos(angle), sin(angle)) * round * (0.80 + 0.30 * r.y) * s.big;
+        float2 head = to * now + float2(0, drop), foot = to * then + float2(0, drop2);
+        float2 e = q - foot, l = head - foot;
+        float along = saturate(dot(e, l) / max(dot(l, l), 1e-9)), d = length(e - l * along);
+        float glint = lerp(1, smoothstep(0.35, 0.8, noise(float2(s.age * 17 + r.x * 60, r.y * 91))) * 1.7, smoothstep(0.42, 0.8, a));
+        float body = exp(-pow(d / (wide * (0.5 + 0.5 * along)), 2)) * along * along * (willow ? 0.75 + 0.5 * noise(float2(along * 14 + r.x * 50, s.age * 9)) : 1);
+        float tip = exp(-dot(q - head, q - head) / (wide * wide * 1.3));
+        float halo = exp(-length(q - head) * 260) * 0.10;
+        c += (tone * (body * lerp(0.35, 1.3, saturate(s.age * 1.3)) + halo) + lerp(tone, 1, 0.22) * tip * 1.1) * glint * thin * ends * (0.35 + 1.0 * r.x);
+    }
+    return c * (1 + 1.6 * exp(-s.age * 3.5));
+}
+
 float3 film(float3 c) { return saturate(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14)); }
 
 float4 Show(Point v) : SV_Target
 {
+    dress();
     float t = Time.x, clear = Time.w;
     // A page that is wider than the pictures loses some above and below.
     float shape = Size.x * Size.w, px = Size.w, zoom = max(1, shape / Wide);
@@ -172,7 +255,25 @@ float4 Show(Point v) : SV_Target
         quick[g] = 0.42 + 1.15 * n * n * 1.35; slow[g] = 0.80 + 0.40 * m;
     }
     float4 bulbs = lit * lerp(slow * 0.62, quick * slow, saturate(lit * 1.2 - 0.1));
-    float3 coloured = bulbs.x * Tone[0] + bulbs.y * Tone[1] + bulbs.z * Tone[2] + bulbs.w * Tone[3];
+    float3 coloured = bulbs.w * Tone[3], flash = 0;
+    Shell shells[Shells];
+    float2 high = p + sway * -0.35; // They are above the woods.
+    [branch] if (Day == 1)
+    {
+        // Every one that opens lights the town, from the left, the middle or the right.
+        [loop] for (int i = 0; i < Shells; i++)
+        {
+            Shell f = shell(i, t, min(shape, Wide) / 1.0);
+            shells[i] = f;
+            if (f.age < 0) continue;
+            float x = clamp(f.at.x / 0.7, -1, 1);
+            float3 share = float3(saturate(-x), 1 - abs(x), saturate(x));
+            float3 shine = lerp(f.tone, f.late, smoothstep(0.7, 1.2, f.age)) * smoothstep(0, 0.09, f.age) * exp(-f.age * 1.9) * (f.big / 0.12);
+            coloured += shine * dot(share, lit.xyz) * lerp(0.45, 0.75, clear); // Calmer behind the page.
+            flash += shine * 0.07;
+        }
+    }
+    else coloured += bulbs.x * Tone[0] + bulbs.y * Tone[1] + bulbs.z * Tone[2];
     // Fires and candles are never quite still.
     float candle = 0.93 + 0.14 * noise(float2(uv.x * 40 + uv.y * 17, t * 1.6));
     float3 warm = light(w.rgb) * candle;
@@ -200,15 +301,32 @@ float4 Show(Point v) : SV_Target
         }
     }
 
+    [branch] if (Day == 1 && metres > 160 && p.y < 0.36)
+    {
+        // Smoke hangs where they were, and each new one lights it.
+        float3 sparks = 0;
+        [loop] for (int i = 0; i < Shells; i++)
+        {
+            Shell f = shells[i];
+            float reach = length(high - f.at);
+            [branch] if (f.age < 0 ? f.age > -1.25 && reach < 0.32 : reach < f.big * 1.35 + 0.15) sparks += fire(high, f, px);
+            [branch] if (f.age < 0 || f.age > 6.5 || reach > f.big * 1.5) continue;
+            float2 q = high - f.at - float2(0.006 * f.age, 0.004 * f.age);
+            float ball = exp(-dot(q, q) / (f.big * f.big * 0.42 * (0.3 + went(f.age))));
+            [branch] if (ball > 0.02) sparks += (f.tone * exp(-f.age * 1.5) * 0.24 + Night * 0.10) * ball * smoothstep(0.25, 0.75, clouds(float3(q * 21, f.kind * 40 + f.age * 0.15), 4)) * smoothstep(0, 0.4, f.age) * smoothstep(6.5, 2, f.age);
+        }
+        c += sparks * lerp(0.62, 1, clear) * smoothstep(160, 200, metres) * smoothstep(0.27, 0.21, p.y);
+    }
+
     // Cold air lies between the houses and in the woods, and drifts.
     float2 z = float2(p.x * 1.6 - t * 0.010, p.y * 5.5);
     float deep = saturate((metres - 85) / 320) * smoothstep(0.10, 0.27, p.y);
-    [branch] if (deep > 0) c = lerp(c, Low * 0.80 + around * 0.35, deep * smoothstep(0.34, 0.80, clouds(float3(z, t * 0.018), 4)) * 0.62);
+    [branch] if (deep > 0) c = lerp(c, Low * 0.80 + around * 0.35 + flash, deep * smoothstep(0.34, 0.80, clouds(float3(z, t * 0.018), 4)) * 0.62);
     // Smoke, in the light of the moon.
     float grey = smoke(at, metres, t);
-    c = lerp(c, Night * 0.95 + around * 0.5, grey * 0.70);
+    c = lerp(c, Night * 0.95 + around * 0.5 + flash, grey * 0.70);
 
-    if ((int)(Holiday.x + 0.5) == 9)
+    if (Day == 9)
     {
         float u = frac(t / 80 + 0.60) * 80, turned = 0.09 * cos(u * 0.19);
         float2 q = p - float2(0.98 - u * 0.082, 0.150 - 0.050 * sin(u * 0.19));
@@ -234,7 +352,7 @@ float4 Show(Point v) : SV_Target
     c += around * 0.21;
     // Snow falls between here and there, and takes the colour of the light it comes past.
     static const float Away[9] = { 2.3, 3.4, 5.2, 8.0, 12.5, 19, 29, 44, 66 };
-    float3 flake = Night * 1.05 + around * 1.5;
+    float3 flake = Night * 1.05 + around * 1.5 + flash * 2;
     int many = Holiday.z > 0.5 ? 6 : 9;
     [loop] for (int l = 0; l < many; l++)
     {
@@ -248,7 +366,7 @@ float4 Show(Point v) : SV_Target
     float2 o = v.uv - 0.5;
     c *= 1 - 0.60 * dot(o, o);
     c *= lerp(1.12, 1.55, clear);
-    c = max(0, c - 0.010) * float3(1.02, 1.0, 0.98); // Dark places are dark.
+    c = max(0, c - 0.010) * (Day == 13 ? float3(0.99, 1.02, 0.95) : float3(1.02, 1.0, 0.98)); // Dark places are dark.
     // Bright light keeps its colour longer than with a curve for each part of it.
     float most = max(c.r, max(c.g, max(c.b, 1e-4)));
     c = lerp(film(c), c / most * film(most).x, 0.55);

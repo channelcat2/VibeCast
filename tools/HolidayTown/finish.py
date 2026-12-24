@@ -15,7 +15,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter, zoom
 
 day, work, out = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
-HAZE = {"christmas": (0.060, 0.092, 0.170)}[day]
+HAZE = {"christmas": (0.060, 0.092, 0.170), "newyear": (0.028, 0.036, 0.090), "winter": (0.130, 0.125, 0.205)}[day]
 
 
 def load(name):
@@ -46,6 +46,7 @@ def glow(x):
 
 
 sky, warm, bulbs, four, about = (load(n) for n in ("sky", "warm", "bulbs", "bulbs3", "about"))
+bulbs = np.zeros_like(sky) if bulbs is None else bulbs
 alpha = np.clip(sky[..., 3:], 0, 1)
 metres = np.where(alpha > 0.02, about[..., :1], 1) * 5000
 clear = 1 - 0.80 * (1 - np.exp(-np.maximum(metres - 45, 0) / 1500))

@@ -59,7 +59,7 @@ public class ServerPhoneTests : ServerTestsShared
     private async Task<(ServerClient Ann, string Id, ServerClient Ben, string BenId)> Party()
     {
         var ann = new ServerClient(_server.Address);
-        await ann.Join("Living room", null);
+        await ann.Join("Living room", await _server.Setup());
         var id = (await ann.Add(new("Ann", "fox", 3))).Me!;
         var (ben, benId) = await Come(ann, "Ben", Level.Member);
         await ann.Party(new(PartyDo.Invite, benId));

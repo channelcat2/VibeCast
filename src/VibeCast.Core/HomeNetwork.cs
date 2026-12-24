@@ -42,6 +42,12 @@ public static class HomeNetwork
         return nets;
     }
 
+    /// <summary>Where others at home find this computer: its address on the network that leads to the router.</summary>
+    public static IPAddress? Mine() => NetworkInterface.GetAllNetworkInterfaces()
+        .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback).Select(n => n.GetIPProperties())
+        .Where(p => p.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)))
+        .SelectMany(p => p.UnicastAddresses).Select(a => a.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && IsHome(a));
+
     /// <summary>An address that only exists inside a home, on this computer, or in a private network such as Tailscale.</summary>
     public static bool IsHome(IPAddress a)
     {

@@ -1,0 +1,151 @@
+# Builds the server from nothing and installs it on fresh machines, each way that the docs describe. It publishes nothing.
+name: Server
+on:
+  push:
+    paths: ["src/VibeCast.Server/**", "src/VibeCast.Core/**", ".github/workflows/server.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - name: Build the installer, and a newer one to update to
+        run: |
+          dotnet publish src/VibeCast.Server -c Release -p:ServerSetup=true -p:Version=99.0.0 -o old --nologo -v q
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet publish src/VibeCast.Server -c Release -p:ServerSetup=true -p:Version=100.0.0 -o new --nologo -v q
+          if ($LASTEXITCODE) { exit 1 }
+          Get-Item old/VibeCast.Server.exe, new/VibeCast.Server.exe | Format-Table FullName, Length
+      - name: Install it
+        run: |
+          $p = Start-Process old/VibeCast.Server.exe 'install --quiet' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode) { Get-Content 'C:\ProgramData\VibeCast Server\server.log' -ErrorAction Ignore; throw "It ended with $($p.ExitCode)" }
+          $hello = curl.exe -sk https://127.0.0.1:30053/v1/hello | ConvertFrom-Json
+          if (-not $hello.setup) { throw 'It asks for no setup code' }
+          $s = Get-CimInstance Win32_Service -Filter "Name='VibeCastServer'"
+          $s | Format-List Name, State, StartMode, StartName, PathName
+          if ($s.StartName -ne 'NT SERVICE\VibeCastServer' -or $s.StartMode -ne 'Auto' -or $s.State -ne 'Running') { throw 'The service is not as it should be' }
+          $acl = (Get-Acl 'C:\ProgramData\VibeCast Server').Access
+          $acl | Format-Table IdentityReference, FileSystemRights, IsInherited
+          if ($acl | Where-Object { "$($_.IdentityReference)" -match 'Users|Everyone|Authenticated' }) { throw 'Others can read the codes' }
+          $app = (Get-Acl 'C:\Program Files\VibeCast Server').Access | Where-Object { "$($_.IdentityReference)" -match 'VibeCastServer' }
+          if ($app) { throw 'The service can change what an administrator runs' }
+          if (-not (Get-NetFirewallRule -DisplayName 'VibeCast server')) { throw 'No firewall rule' }
+          if ((Get-Content 'C:\ProgramData\VibeCast Server\setup-code.txt').Trim() -notmatch '^\d{3} \d{3}$') { throw 'No setup code' }
+          if ((& 'C:\Program Files\VibeCast Server\VibeCast.Server.exe' invite | Out-String) -notmatch (Get-Content 'C:\ProgramData\VibeCast Server\setup-code.txt').Trim()) { throw 'It does not answer whoever is at the PC' }
+          if (-not (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\VibeCastServer')) { throw 'It is not in the list of apps' }
+      - name: Install it again, with a code from VibeCast
+        run: |
+          $p = Start-Process old/VibeCast.Server.exe 'install --quiet --code 00000000000000F' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode) { throw "It ended with $($p.ExitCode)" }
+          Get-Content 'C:\ProgramData\VibeCast Server\server.log'
+      - name: Update itself
+        run: |
+          $sum = (Get-FileHash new/VibeCast.Server.exe).Hash.ToLower()
+          @{ tag_name = 'v100.0.0'; assets = @(@{ name = 'VibeCastServer-win-Setup.exe'; digest = "sha256:$sum"; browser_download_url = 'http://127.0.0.1:8123/VibeCast.Server.exe' }) } | ConvertTo-Json -Depth 4 | Set-Content new/latest.json
+          $web = Start-Process python '-m http.server 8123 --bind 127.0.0.1 --directory new' -PassThru
+          New-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\VibeCastServer Environment -PropertyType MultiString -Value 'VIBECAST_SERVER_RELEASES=http://127.0.0.1:8123/latest.json' | Out-Null
+          Restart-Service VibeCastServer
+          $is = ''
+          foreach ($n in 1..60) {
+            Start-Sleep 2
+            $is = (Get-FileHash 'C:\Program Files\VibeCast Server\app\VibeCast.Server.exe' -ErrorAction Ignore).Hash
+            if ($is -eq $sum -and (curl.exe -sk https://127.0.0.1:30053/v1/hello)) { break }
+          }
+          Get-Content 'C:\ProgramData\VibeCast Server\server.log'
+          Stop-Process $web.Id
+          if ($is -ne $sum) { throw 'The new version did not take its place' }
+          if ((Get-Service VibeCastServer).Status -ne 'Running') { throw 'It did not start again' }
+          if (-not (Select-String 'VibeCast server 100.0.0 is ready' 'C:\ProgramData\VibeCast Server\server.log')) { throw 'The new version does not run' }
+      - name: Remove it
+        run: |
+          $p = Start-Process 'C:\Program Files\VibeCast Server\VibeCast.Server.exe' 'uninstall --quiet' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode) { throw "It ended with $($p.ExitCode)" }
+          if (Get-Service VibeCastServer -ErrorAction Ignore) { throw 'The service is still there' }
+          if (Get-NetFirewallRule -DisplayName 'VibeCast server' -ErrorAction Ignore) { throw 'The firewall rule is still there' }
+          if (Test-Path 'C:\Program Files\VibeCast Server\app') { throw 'The program is still there' }
+          if (-not (Test-Path 'C:\ProgramData\VibeCast Server\server.json')) { throw 'What it kept is gone' }
+      - name: And install it once more
+        run: |
+          $p = Start-Process old/VibeCast.Server.exe 'install --quiet' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode) { throw "It ended with $($p.ExitCode)" }
+
+      - name: What it said
+        if: failure()
+        run: |
+          $said = (Get-Content 'C:\ProgramData\VibeCast Server\server.log' -Tail 40 -ErrorAction Ignore) + (sc.exe qc VibeCastServer) + (Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager' } -MaxEvents 8 | ForEach-Object Message)
+          Write-Output "::error::$($said -join '%0A')"
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, ubuntu-24.04-arm] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - name: Build the download, and serve it
+        run: |
+          for v in 99 100; do
+            dotnet publish src/VibeCast.Server -c Release -p:UseAppHost=false -p:Version=$v.0.0 -o out/$v/app --nologo -v q
+            (cd out/$v/app && zip -qr ../VibeCast.Server.zip .)
+          done
+          echo '{"tag_name":"v100.0.0","assets":[{"name":"VibeCast.Server.zip","digest":"sha256:'$(sha256sum out/100/VibeCast.Server.zip | cut -d' ' -f1)'","browser_download_url":"http://127.0.0.1:8123/100/VibeCast.Server.zip"}]}' >out/latest.json
+          (cd out && nohup python3 -m http.server 8123 >/dev/null 2>&1 &)
+      - name: Docker with compose.yaml alone
+        run: |
+          mkdir nas && cp src/VibeCast.Server/compose.yaml nas && cd nas
+          export VIBECAST_DOWNLOAD="http://$(hostname -I | cut -d' ' -f1):8123/99/VibeCast.Server.zip"
+          docker compose up -d
+          for n in $(seq 60); do sudo test -f data/setup-code.txt && break; sleep 2; done
+          docker compose logs
+          curl -fsk https://127.0.0.1:30053/v1/hello | grep '"setup":true'
+          docker compose logs | grep "$(sudo cat data/setup-code.txt)"
+          docker compose exec -T vibecast-server dotnet /server/app/VibeCast.Server.dll invite | grep "$(sudo cat data/setup-code.txt)"
+          docker compose exec -T vibecast-server wget -q --no-check-certificate -O /dev/null https://127.0.0.1:30053/v1/hello
+          docker compose restart
+          for n in $(seq 30); do curl -fsk https://127.0.0.1:30053/v1/hello && break; sleep 1; done
+          docker compose down
+      - name: An image of its own
+        run: |
+          docker build -q -f src/VibeCast.Server/Dockerfile -t vibecast-server .
+          docker run -d --name own -p 30053:30053 vibecast-server
+          for n in $(seq 30); do curl -fsk https://127.0.0.1:30053/v1/hello && break; sleep 1; done
+          docker logs own
+          docker logs own | grep 'setup code'
+          docker rm -f own
+      - name: Linux with install.sh
+        run: |
+          export VIBECAST_DOWNLOAD=http://127.0.0.1:8123/99/VibeCast.Server.zip
+          sudo env "VIBECAST_DOWNLOAD=$VIBECAST_DOWNLOAD" sh src/VibeCast.Server/install.sh | tee said.txt
+          grep -E '^ +[0-9]{3} [0-9]{3}$' said.txt
+          systemctl is-active vibecast-server
+          sudo vibecast-server invite | tee /dev/stderr | grep "$(sudo cat /var/lib/vibecast-server/setup-code.txt)"
+          test "$(stat -c %U /var/lib/vibecast-server)" = vibecast-server
+          sudo -u nobody cat /var/lib/vibecast-server/setup-code.txt && exit 1
+          echo "A new version takes its place"
+          echo VIBECAST_SERVER_RELEASES=http://127.0.0.1:8123/latest.json | sudo tee -a /etc/vibecast-server.conf
+          sudo systemctl restart vibecast-server
+          for n in $(seq 90); do sudo journalctl -u vibecast-server --no-pager | grep 'VibeCast server 100.0.0 is ready' && break; sleep 1; done
+          sudo journalctl -u vibecast-server --no-pager | grep 'VibeCast server 100.0.0 is ready'
+          curl -fsk https://127.0.0.1:30053/v1/hello
+          echo "Again, and away"
+          sudo env "VIBECAST_DOWNLOAD=$VIBECAST_DOWNLOAD" sh src/VibeCast.Server/install.sh
+          sudo sh src/VibeCast.Server/install.sh remove
+          test ! -e /opt/vibecast-server
+          sudo test -f /var/lib/vibecast-server/server.json
+      - name: What it said
+        if: failure()
+        run: echo "::error::$(sudo journalctl -u vibecast-server --no-pager | tail -40 | sed ':a;N;$!ba;s/\n/%0A/g')"

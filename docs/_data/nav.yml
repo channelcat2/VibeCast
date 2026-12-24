@@ -20,6 +20,7 @@
 - title: Together
   pages:
     - { title: VibeCast server, url: /server.html }
+    - { title: Set up a server, url: /server-install.html }
 - title: Plugins
   pages:
     - { title: Adding plugins, url: /plugins.html }

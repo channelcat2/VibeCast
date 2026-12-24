@@ -7,4 +7,4 @@ The theme shows a town that was built and lit ahead of time. That way its light 
 3. `python finish.py christmas <work> ../../src/VibeCast/Themes` adds the haze and what shines around lamps, and writes `town-christmas-*.jpg`.
 4. `tools/ThemeShots` draws the result: `ThemeShots <folder> holidays:holiday=9:free=1`.
 
-`src/VibeCast/Themes/town.hlsl` puts them together, and `ThemePictures.cs` knows which days have pictures. Days without them still use `holidays.hlsl`. Where chimneys and the clock are comes from `<work>/<day>.json`: copy it to `town.hlsl` when houses move.
+`src/VibeCast/Themes/town.hlsl` puts them together, and `ThemePictures.cs` knows which days have pictures. A line of its own in `SKY` and `HAZE`, the colours in `dress()` of `town.hlsl` and a line in `Dressed` make a new day. For New Year the first three groups are not bulbs but the light of fireworks from the left, the middle and the right. Days without them still use `holidays.hlsl`. Where chimneys and the clock are comes from `<work>/<day>.json`: copy it to `town.hlsl` when houses move.

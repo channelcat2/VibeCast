@@ -64,6 +64,35 @@ public class ThemePaceTests
     }
 
     [Fact]
+    public void PicturesThatKeepMissingAFastScreenComeEvenlyInstead()
+    {
+        // The card is quick, but something else holds up every fifth one.
+        var pace = new ThemePace();
+        double now = 0, shown = 0; var pauses = new List<double>();
+        for (var i = 1; i < 120 * 20; i++)
+        {
+            now += 1 / 120.0; pace.Beat(1 / 120.0);
+            if (!pace.Due(now - shown, true) || i % 5 == 0) continue;
+            pace.Shown(now - shown, 1); pace.High(1440, true);
+            if (i > 120 * 10) pauses.Add(now - shown);
+            shown = now;
+        }
+        Assert.True(pauses.Average() > 0.0160); // One for every second picture of the screen, not one for each.
+        Assert.Contains("1440 lines", pace.Describe()); // With all pixels.
+    }
+
+    [Fact]
+    public void TheLogSaysWhatTheCardItselfNeeds()
+    {
+        var pace = new ThemePace();
+        for (var i = 0; i < 300; i++) { pace.Beat(1 / 60.0); pace.Shown(1 / 60.0, 3); }
+        pace.Card(1, 210); pace.Card(2, 0); pace.Card(3, 840);
+        Assert.Contains("(the card 2.0, at most 3.0, at 210 to 840 MHz)", pace.Said());
+        for (var i = 0; i < 300; i++) pace.Shown(1 / 60.0, 3);
+        Assert.DoesNotContain("the card", pace.Said());
+    }
+
+    [Fact]
     public void AScreenWithSixtyGetsSixty()
     {
         var (many, _) = Run(new(), 60, 1080, 30, _ => 2);

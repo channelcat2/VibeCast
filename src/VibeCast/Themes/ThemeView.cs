@@ -45,8 +45,13 @@ internal sealed class ThemeView : FrameworkElement
     /// <summary>How many dots of the screen a unit of the page has. By itself it asks the page around it.</summary>
     public Func<double>? Scale { get; init; }
 
+    private readonly EvenBeat _even = new();
+    protected override int VisualChildrenCount => 1;
+    protected override Visual GetVisualChild(int index) => _even;
+
     public ThemeView(IOutside outside)
     {
+        AddVisualChild(_even);
         _outside = outside;
         ThemePainter.Kept = Path.Combine(Settings.Folder, "themes");
         (Opacity, IsHitTestVisible) = (0, false);
@@ -207,6 +212,7 @@ internal sealed class ThemeView : FrameworkElement
         var use = _menu || clock < _menuUntil ? ThemeUse.Menu : clock < _busyUntil ? ThemeUse.Moving : ThemeUse.Rest;
         if (_last != TimeSpan.Zero) _pace.Beat((now - _last).TotalSeconds, use);
         _last = now;
+        _even.Next();
         if (_worker is not { } worker || !_front || ActualWidth < 1 || ActualHeight < 1) return;
         if (!_fresh && (use == ThemeUse.Menu || use == ThemeUse.Moving && _pace.Strained))
         {
@@ -231,6 +237,7 @@ internal sealed class ThemeView : FrameworkElement
             worker.LetGo();
             _ = Dispatcher.BeginInvoke(LockAhead, System.Windows.Threading.DispatcherPriority.Background);
             if (_shown != TimeSpan.Zero) _pace.Shown(pause, worker.Took);
+            if (worker.Card is { } card) { _pace.Card(card.Ms, card.Clock); worker.Card = null; }
             _shown = now;
             if (_fresh && worker.Turn == _turn)
             {
@@ -368,6 +375,9 @@ internal sealed class ThemeView : FrameworkElement
         public bool Ready => _ready;
         /// <summary>What the last one took, in milliseconds.</summary>
         public double Took { get; private set; }
+        /// <summary>What the graphics card itself needed, now and then, and how fast it ran.</summary>
+        public (double Ms, int Clock)? Card;
+        private int _drawn;
         public int Turn => _ask.Turn;
 
         public Worker(Action<Worker, string> trouble)
@@ -430,9 +440,12 @@ internal sealed class ThemeView : FrameworkElement
                         _surface = _new = Lend(painter);
                     }
                     (painter.Number, painter.Dials) = (Number, Dials);
+                    var ask1 = _drawn++ % 240; // Some of them are measured, and only then is the card asked for its clock.
+                    painter.Timed = ask1 % 30 == 20;
                     var began = Stopwatch.GetTimestamp();
                     painter.Draw(ask.Moment, _things.AsSpan(0, ask.Things * ThemePainter.Each), ask.Things);
                     Took = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+                    if (painter.Card is { } ms) Card = (ms, ask1 == 20 ? CardClock.Now : 0);
                     if (_new == 0) while (!_open.Wait(1000)) if (_stop) break; // Nobody reads a new surface yet.
                     if (_stop) break;
                     painter.Give();
