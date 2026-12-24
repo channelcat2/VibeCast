@@ -6,6 +6,18 @@ The app shows this list when a new version is ready, after an update, and under 
 - Video store: a new card on the home page. Walk along the shelves of a 3D video store stocked with your Plex library
 - Video store: take a box in your hand, turn it around to read the back, and play it
 
+## 0.1.175
+- Fixed: the screen went black for seconds when you closed a Plex film in HDR. Now it shrinks back into its place at once
+- Fixed: Home during a Plex film showed black before the home page came
+
+## 0.1.174
+- Parties: the arm and the toy gun point where the shot goes, and follow your crosshair for everyone in the party
+- Parties: your character stays on the screen while you aim
+
+## 0.1.173
+- Fixed: streaming apps could all look signed out after a party's video went small
+- Parties: the menu begins with the party and its queue. The playing video and the app buttons above them are gone during a party
+
 ## 0.1.172
 - Parties: the small video never shows a streaming app's website. Until the video is there, you see the title's picture
 - Switching to a video in another app no longer shows the home page. The last picture stays until the next video fades in

@@ -260,6 +260,8 @@ public sealed class PartyFaces
     private long _input;
     /// <summary>When the party's panel was last open, or somebody last aimed.</summary>
     private long _menu;
+    /// <summary>When they were last in front of the buttons of the film, which is while one aims.</summary>
+    private long _over;
 
     private void Look()
     {
@@ -275,7 +277,10 @@ public sealed class PartyFaces
         {
             // They only ever go down and come up again at the bottom, never to another place.
             var was = stage.Top;
-            stage.Down = Covered;
+            stage.Down = Covered && !all.Aim.IsOn; // One's own character points at what one aims at.
+            // The buttons of a paused film would dim them. Afterwards they go back to their place behind everything.
+            if (all.Aim.IsOn) { if (Covered) { stage.Under(all.Shots.Handle); _over = Environment.TickCount64; } }
+            else if (_over > 0 && Environment.TickCount64 - _over > 900) { _over = 0; Reposition(); }
             if (stage.Top != was) Canvas.SetBottom(_said, stage.Top + 4);
         }
         // They move up when somebody has gone.
@@ -290,6 +295,7 @@ public sealed class PartyFaces
                 b.BeginAnimation(UIElement.OpacityProperty, fade);
             }
         Cover();
+        if (all.Aim.IsOn) _until = Math.Max(_until, now + 1200);
         if (now < _until || Stays) return;
         if (_leaving) { if (now > _until + 700) Close(); return; }
         _leaving = true;
@@ -336,7 +342,7 @@ public sealed class PartyFaces
         _overlay.Hide();
         _stage?.Close();
         if (_stage is not null) _stage.Down = false;
-        _on = default;
+        (_on, _over) = (default, 0);
     }
 
     internal string Describe() => $"faces{(_right ? " right" : "")} open={IsOpen} {string.Join(", ", _seats.Select(s => s.Who.Name + (s.Bubble is null ? "" : " says")))} flying={_flying.Children.Count} cover={_overlay.IsVisible}{(_stage is { IsOpen: true } g ? $" stage {g.Pictures} pictures, {(_stage.Down ? "down" : "seated")}, {g.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, g.Pictures):0.00} ms each" : "")}{(PartyStage.Broken ? " stage broken" : "")}";
