@@ -16,7 +16,8 @@ internal static class PhonePage
     public sealed record Come(string? Code, string? Name = null, string? Avatar = null, int Colour = 0);
     public sealed record Said(string? Text);
 
-    private const int MostBody = 8 << 10, MostWrong = 20;
+    public const int MostBody = 8 << 10;
+    private const int MostWrong = 20;
     private static readonly TimeSpan Closed = TimeSpan.FromMinutes(15), Beat = TimeSpan.FromSeconds(12);
 
     /// <summary>Everything that is served, by its address. Nothing is ever looked up on the disk.</summary>
@@ -45,9 +46,7 @@ internal static class PhonePage
         var page = app.MapGroup(PhonePass.Path);
         page.AddEndpointFilter(async (at, next) =>
         {
-            var c = at.HttpContext;
-            if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = MostBody;
-            var h = c.Response.Headers;
+            var h = at.HttpContext.Response.Headers;
             h.ContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://i.ytimg.com; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
             (h.XContentTypeOptions, h["Referrer-Policy"], h.CacheControl) = ("nosniff", "no-referrer", "no-store");
             return await next(at);
@@ -159,11 +158,13 @@ internal static class PhonePage
             parties.ToPhones(me, new { kind = "message", message = said.Message });
             return Results.Json(new { });
         });
+        // All phones together, so that YouTube doesn't take the server for a machine.
+        var finds = new Patience(20, 1000);
         page.MapPost("/api/find", async (HttpContext c, Said what) =>
         {
             if (From(c) is not { } phone) return No(401, out_);
             if (ServerText.Clean(what.Text, 300) is not { } words) return Results.Json(new { videos = Array.Empty<object>() });
-            if (!phone.Finds.Take(Environment.TickCount64)) return No(429, "That was too quick. Try again in a moment.");
+            if (!phone.Finds.Take(Environment.TickCount64) || !finds.Take(Environment.TickCount64)) return No(429, "That was too quick. Try again in a moment.");
             try { return Results.Json(new { videos = await PhoneFind.Look(words, c.RequestAborted) }); }
             catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException && !c.RequestAborted.IsCancellationRequested) { return No(502, "YouTube isn't responding. Try again in a moment."); }
         });

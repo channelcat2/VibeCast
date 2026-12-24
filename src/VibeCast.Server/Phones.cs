@@ -27,6 +27,7 @@ internal sealed record Phone(string Id, string Token, string? Of, string Name, s
 internal sealed partial class Parties
 {
     private const int MostPhones = 30, MostOwn = 4;
+    private const long MostAt = 24 * 3600_000;
     /// <summary>The toy gun is one of them here, right after those that are used most.</summary>
     private static readonly string[] Reactions = [.. Reaction.First, Reaction.Gun, .. Reaction.All.Skip(Reaction.First.Count)];
     private const string Ended = "The party has ended.";
@@ -89,6 +90,8 @@ internal sealed partial class Parties
                 return (token, null);
             }
             if (who is null) return (null, "Enter your name.");
+            // Somebody who comes again and again would get past the limits of a phone, and push out those who are asleep.
+            if (!room.Comers.Take(Environment.TickCount64)) return (null, "Too many phones are joining right now. Try again in a minute.");
             // Those who are away make room, for nobody says goodbye with a phone.
             if (room.Phones.Count(p => p.Of is null) >= MostPhones && room.Phones.Find(p => p.Of is null && p.Line is null) is { } away) room.Phones.Remove(away);
             if (room.Phones.Count(p => p.Of is null) >= MostPhones) return (null, "Too many phones are connected.");
@@ -134,10 +137,13 @@ internal sealed partial class Parties
         if (!OnPhones.Contains(ask.Do)) return (400, "That can't be done from a phone.");
         if (ask.Item is { } item)
         {
-            // The others load the picture, so it is never one of somebody's choice.
-            if (PartyPlaces.Address(item.App, item.Key) is null) return (400, "That can't be watched together.");
-            ask = ask with { Item = item with { Picture = item.App == "youtube" ? PhoneFind.Picture(item.Key) : null } };
+            // Only videos of YouTube. The others load the picture, so it is never one of somebody's choice.
+            if (item.App != "youtube" || item.Key is null || PartyPlaces.Address(item.App, item.Key) is null) return (400, "Only YouTube videos can be added from a phone.");
+            ask = ask with { Item = item with { Picture = PhoneFind.Picture(item.Key) } };
         }
+        // A VibeCast says with this that its film is over, and nobody has to be allowed that. A phone plays nothing, so for it this is always a skip.
+        if (ask.Do == PartyDo.Next) ask = ask with { On = false };
+        ask = ask with { At = Math.Clamp(ask.At, 0, MostAt) };
         return Do(Self(phone), ask, _ => false, false);
     }
 

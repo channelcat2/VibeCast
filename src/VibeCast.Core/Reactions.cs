@@ -46,15 +46,19 @@ public sealed record Shot(string From, double X, double Y)
 /// <summary>Lets a few through at once, and then only as many as are fun for the others.</summary>
 public sealed class Patience(int most, int everyMs)
 {
+    private readonly Lock _gate = new();
     private double _left = most;
     private long _last;
 
     public bool Take(long now)
     {
-        _left = Math.Min(most, _left + Math.Max(0, now - _last) / (double)everyMs);
-        _last = now;
-        if (_left < 1) return false;
-        _left--;
-        return true;
+        lock (_gate)
+        {
+            _left = Math.Min(most, _left + Math.Max(0, now - _last) / (double)everyMs);
+            _last = now;
+            if (_left < 1) return false;
+            _left--;
+            return true;
+        }
     }
 }

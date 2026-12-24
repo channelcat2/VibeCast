@@ -394,7 +394,7 @@
     keep(null);
     line?.abort();
     [line, now, said, unread, found, sought] = [null, null, [], 0, null, ''];
-    door(face({ avatar: 'moon', colour: 5 }), el('h1', {}, why || 'This phone is no longer connected.'), el('p', {}, 'To join again, open Party on the screen, choose Phone and scan the code.'));
+    door(face({ avatar: 'moon', colour: 5 }), el('h1', {}, why || 'This phone is no longer connected.'), el('p', {}, 'To join again, open Party on the screen, choose Phones and scan the code.'));
     app.querySelector('.face').classList.add('big');
   }
   async function enter(code, as) {

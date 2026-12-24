@@ -143,7 +143,7 @@ A phone gets into that one party and to nothing else on the server. Everybody ca
 
 The browser of the phone shows a security warning the first time, because the server has made its certificate itself. Choose to continue to the site.
 
-This needs version 0.1.166 of the server and of the VibeCast that shows the code. In an older VibeCast, a guest is shown as **Someone**.
+This needs version 0.1.168 of the server and of the VibeCast that shows the code. In an older VibeCast, a guest is shown as **Someone**.
 
 ### Reactions
 

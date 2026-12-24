@@ -20,7 +20,8 @@ public class ServerPhoneTests : ServerTestsShared
             using var ask = new HttpRequestMessage(HttpMethod.Post, $"/phone/api/{what}") { Content = JsonContent.Create(body) };
             if (Token is not null) ask.Headers.Authorization = new("Bearer", Token);
             using var r = await _http.SendAsync(ask);
-            return (r.StatusCode, JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement);
+            var said = await r.Content.ReadAsStringAsync();
+            return (r.StatusCode, said.Length > 0 ? JsonDocument.Parse(said).RootElement : default);
         }
         public async Task<HttpStatusCode> Status(string what, object body) => (await Post(what, body)).Status;
         public Task<HttpStatusCode> Do(string what, string? id = null, bool on = false, object? item = null, long at = 0) => Status("do", new { Do = what, Id = id, On = on, Item = item, At = at });
@@ -136,7 +137,12 @@ public class ServerPhoneTests : ServerTestsShared
         Assert.Equal(HttpStatusCode.Forbidden, await second.Do(PartyDo.Drop, item.Id));
         Assert.Equal(HttpStatusCode.Forbidden, await cy.Do(PartyDo.Play, item.Id));
         Assert.Equal(HttpStatusCode.Forbidden, await cy.Do(PartyDo.Adds));
-        Assert.Equal(HttpStatusCode.BadRequest, await cy.Do(PartyDo.Add, item: Video("https://example.com", "browser")));
+        foreach (var (key, app) in new[] { ("https://example.com", "browser"), ("80100172", "netflix"), ("https://example.com/x", "youtube"), ("a game", PartyItem.Game) }) Assert.Equal(HttpStatusCode.BadRequest, await cy.Do(PartyDo.Add, item: Video(key, app)));
+        // What a VibeCast says when its film is over is no way around the host.
+        await ann.Party(new(PartyDo.Play, Item: new("", "youtube", "R6MlUcmOul8", "Another", null, "")));
+        var plays = (await ann.State()).Party!.Now!.Item.Id;
+        Assert.Equal(HttpStatusCode.Forbidden, await cy.Do(PartyDo.Next, plays, on: true));
+        Assert.Equal(plays, (await ann.State()).Party!.Now!.Item.Id);
         await ann.Party(new(PartyDo.Switches, On: true));
         await cy.Hear(live, m => Is(m, "state") && m.GetProperty("may").GetProperty("put").GetBoolean());
         Assert.Equal(HttpStatusCode.OK, await cy.Do(PartyDo.Play, item.Id));
@@ -151,6 +157,14 @@ public class ServerPhoneTests : ServerTestsShared
         Assert.Equal(HttpStatusCode.OK, await second.Status("react", new { Text = Reaction.Gun }));
         await cy.Hear(live, m => Is(m, Reaction.Kind) && m.GetProperty("what").GetString() == Reaction.Gun);
         Assert.Equal(HttpStatusCode.BadRequest, await cy.Status("react", new { Text = "<b>" }));
+
+        // Neither many messages nor coming in again and again get far.
+        var many = new List<HttpStatusCode>();
+        for (var i = 0; i < 12; i++) many.Add(await second.Status("say", new { Text = $"Hey {i}" }));
+        Assert.Contains(HttpStatusCode.TooManyRequests, many);
+        many.Clear();
+        for (var i = 0; i < 14; i++) { using var more = new Browser(_server.Address); many.Add(await more.Join(code, "Cy")); }
+        Assert.Contains(HttpStatusCode.Forbidden, many);
 
         // The host is done with guests: they are out, and so is their code. One's own phone stays.
         Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.NoGuests))));
@@ -176,6 +190,7 @@ public class ServerPhoneTests : ServerTestsShared
             Assert.StartsWith("default-src 'none'", page.Headers.GetValues("Content-Security-Policy").Single());
         }
         foreach (var path in new[] { "/phone/file/../server.json", "/phone/file/%2e%2e/server.json", "/phone/file/nothing.js" }) using (var r = await phone.Get(path)) Assert.NotEqual(HttpStatusCode.OK, r.StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await phone.Status("look", new { Code = new string('a', 100_000) }));
         foreach (var what in new[] { "do", "react", "say", "find" }) Assert.Equal(HttpStatusCode.Unauthorized, await phone.Status(what, new { Do = PartyDo.Add, Text = "x" }));
 
         var guests = (await ann.Phone(true)).Code;

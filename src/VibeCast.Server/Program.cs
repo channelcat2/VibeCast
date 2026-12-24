@@ -54,6 +54,8 @@ app.UseWebSockets(new() { KeepAliveInterval = TimeSpan.FromSeconds(15), KeepAliv
 app.Use(async (c, next) =>
 {
     if (!anywhere && (c.Connection.RemoteIpAddress is not { } from || !HomeNetwork.IsHome(from))) { c.Abort(); return; }
+    // What anybody may send is small. It is read before the addresses below look at it, so the limit is set here.
+    if ((c.Request.Path.Value == "/v1/join" || c.Request.Path.StartsWithSegments(PhonePass.Path)) && c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = PhonePage.MostBody;
     // Phones have codes of their own, which are good for nothing else here.
     if (c.Request.Path.Value is "/v1/hello" or "/v1/join" || c.Request.Path.StartsWithSegments(PhonePass.Path)) { await next(); return; }
     var token = c.Request.Headers.Authorization.ToString() is ['B', 'e', 'a', 'r', 'e', 'r', ' ', .. var t] ? t : null;

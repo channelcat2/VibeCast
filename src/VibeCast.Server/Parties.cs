@@ -35,6 +35,8 @@ internal sealed partial class Parties
         public List<Phone> Phones { get; init; } = [];
         /// <summary>With it, phones come in as guests. Null while nobody asked for it.</summary>
         public string? GuestCode { get; set; }
+        /// <summary>So many guests can come at once, and then one after a while.</summary>
+        public Patience Comers { get; } = new(12, 5000);
         public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true, Adds = Adds, Switches = Switches, Phones = [.. Phones.Select(p => new PartyPhone(p.Id, p.Of, p.Name, p.Avatar, p.Colour, p.Line is not null))] };
     }
 
