@@ -462,11 +462,11 @@ public sealed partial class Together
     }
 
     /// <summary>
-    /// The emojis in the order in which both the card and the panel show them, those sent last first. They keep their places while one of the two is
-    /// open, also on the way from one to the other.
+    /// What was sent last, for the place that both the card and the panel have for it above all the emojis, which always stay where they are. It keeps its
+    /// order while one of the two is open, also on the way from one to the other.
     /// </summary>
-    internal IReadOnlyList<string> Emojis { get; private set; } = Reaction.All;
-    private void Sort() { if (!Quick.IsOpen && !Panel.IsOpen) Emojis = Reaction.For(_window.Settings.RecentEmojis, Shows); }
+    internal IReadOnlyList<string> LastSent { get; private set; } = [];
+    private void Sort() { if (!Quick.IsOpen && !Panel.IsOpen) LastSent = Reaction.Last(_window.Settings.RecentEmojis, Shows); }
     /// <summary>
     /// What else than an emoji can be in that list, such as something that is done to one person. It is a word of its own, which is kept in the settings
     /// and also names that person. These three are all that the card and the panel ask about it: whether it can be used now, how it looks, and to do it.

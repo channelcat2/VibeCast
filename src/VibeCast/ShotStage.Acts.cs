@@ -105,7 +105,7 @@ internal sealed unsafe partial class ShotStage
                 for (var i = 0; i < 6; i++) Add(new() { Art = "petal", Layer = 1, X = thing.X, Y = thing.Y, Vx = Some(300, 1300), Vy = Some(-1200, -500), Weight = 420, Drag = 1.9, Sway = 130, Turns = Some(3, 6), Phase = Some(0, 6), Spin = Some(-120, 120), Life = 3.0, Small = true, Angle = _random.Next(360), Look = Grows(0.4, 1, 0.4, 3.0, 0.6) });
                 break;
             case "mic":
-                Add(new() { Art = "mic", Layer = 1, X = thing.X, Y = thing.Y, Vx = 45, Vy = 0, Weight = 2100, Angle = 8, Spin = 210, Life = 2.3, Floor = 1056, Look = Grows(1, 1.15, 0.3, 2.3, 0.4) });
+                Add(new() { Art = "mic", Layer = 1, X = thing.X, Y = thing.Y, Vx = 45, Vy = 0, Weight = 2100, Angle = 8, Spin = 210, Life = 2.3, Floor = 1056, Look = Grows(0.85, 1, 0.3, 2.3, 0.4) });
                 break;
             case "sigh":
                 Add(new() { Art = "note0/5", Layer = 1, X = thing.X, Y = thing.Y, Vx = Some(130, 260), Vy = -210, Weight = 230, Drag = 0.4, Sway = 60, Angle = 10, Spin = 16, Life = 2.1, Look = Grows(0.3, 1, 0.4, 2.1, 0.6) });

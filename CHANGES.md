@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: your character starts an emoji like the mic drop right away, without growing first
+- Parties: recently used emojis have their own row, and all the others always stay in the same place
 
 ## 0.1.210
 - Video store: walk around freely with the sticks of a controller, or W A S D and the mouse

@@ -49,10 +49,15 @@ public sealed class QuickSay
     private WearOn? _dress;
     private bool _only; // It was opened for them, so there is nothing to go back to.
     private const int DressMs = 30_000; // Looking through them takes longer.
-    private const int First = 1; // The row in which the pages begin. Above it is the way to the party menu, or what to put on.
+    /// <summary>What was sent last has a line of its own above the pages, so many at most.</summary>
+    private const int MostLast = 6;
+    private const string Sent = "last/";
+    private List<string> LastSent => [.. _together.LastSent.Take(MostLast)];
+    /// <summary>The row in which the pages begin. Above it is the way to the party menu with what was sent last, or what to put on.</summary>
+    private int First => _dress is null && _together.LastSent.Count > 0 ? 2 : 1;
     private int Rest => _dress is null ? StayMs : DressMs;
     private readonly TextBlock _called = Ui.Label("", 19, bold: true, maxWidth: Inner);
-    private IReadOnlyList<string> _emojis => _together.Emojis;
+    private static IReadOnlyList<string> _emojis => Reaction.All;
     private Point? _mouse;
     private Point _head;
     private bool _beside, _takes;
@@ -119,7 +124,7 @@ public sealed class QuickSay
         _all.RenderTransformOrigin = _beside ? new Point(1, 0.5) : new Point(_tail.Margin.Left / Wide, 1);
         foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
             _grow.BeginAnimation(p, new DoubleAnimation(0.7, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = new BackEase { Amplitude = 0.45, EasingMode = EasingMode.EaseOut } });
-        foreach (var (i, s) in _rows.Skip(First).Take(Down).SelectMany(r => r).Index()) Hop(s.Ring.Child, 0.2, 300, 30 + i * 22);
+        foreach (var (i, s) in _rows.Skip(1).Take(First - 1 + Down).SelectMany(r => r).Index()) Hop(s.Ring.Child, 0.2, 300, 30 + i * 22);
     }
 
     private static void Hop(UIElement e, double from, int ms, int after = 0)
@@ -133,11 +138,11 @@ public sealed class QuickSay
     /// <summary>Fills it with what is on now, at what is chosen already.</summary>
     private void Begin()
     {
-        var chosen = _dress is { } on ? "wear/" + VibeCast.Core.Wardrobe.On(_together.Clothed, on)?.Id : _before;
+        var chosen = _dress is { } on ? "wear/" + VibeCast.Core.Wardrobe.On(_together.Clothed, on)?.Id : LastSent.Contains(_before ?? "") ? Sent + _before : _before;
         _page = Math.Max(0, _dress is { } at ? Clothes(at).FindIndex(g => "wear/" + g?.Id == chosen) : _emojis.ToList().IndexOf(_before ?? "")) / Page;
         Fill();
         var row = _rows.FindIndex(r => r.Any(s => s.Id == chosen));
-        _at = row < 0 ? (First, 0) : (row, _rows[row].FindIndex(s => s.Id == chosen));
+        _at = row < 0 ? (1, 0) : (row, _rows[row].FindIndex(s => s.Id == chosen));
     }
 
     /// <summary>Hats and outfits instead of the emojis.</summary>
@@ -196,13 +201,19 @@ public sealed class QuickSay
         _rows = [];
         if (_dress is { } on) { Dresses(on); return; }
         Row([Make("party", Tile(MenuIcons.Draw(MenuIcons.People, 26, Ui.Text, 2.2), "Party menu", Shortcut()), Inner, Line, _together.OpenPanel, 18)], 0);
-        foreach (var some in _emojis.Skip(_page * Page).Take(Page).Chunk(Across))
-            Row(some.Select(e =>
-            {
-                var face = _together.Picture(e, Cell - 26);
-                (face.HorizontalAlignment, face.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
-                return Make(e, face, Cell, Cell - 6, () => React(e), 22);
-            }), 0);
+        Spot One(string id, string e, double wide, double high, double size)
+        {
+            var face = _together.Picture(e, size);
+            (face.HorizontalAlignment, face.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+            return Make(id, face, wide, high, () => React(e), 18);
+        }
+        if (LastSent is { Count: > 0 } last)
+        {
+            _lines.Children.Add(Ui.Label("Recent", 16, Ui.Dim).Margin(8, 2, 0, 0));
+            Row(last.Select(e => One(Sent + e, e, Inner / MostLast, 48, 36)), 0);
+            _lines.Children.Add(new Border { Height = 1, Background = Ui.PanelHigh, Margin = new Thickness(6, 4, 6, 4) });
+        }
+        foreach (var some in _emojis.Skip(_page * Page).Take(Page).Chunk(Across)) Row(some.Select(e => One(e, e, Cell, Cell - 6, Cell - 26)), 0);
         Dots();
         FrameworkElement Gun(string emoji, string text)
         {
@@ -309,7 +320,7 @@ public sealed class QuickSay
     private void React(string e)
     {
         _before = e;
-        if (_rows.SelectMany(r => r).FirstOrDefault(s => s.Id == e) is { } spot) Hop(spot.Ring.Child, 1.4, 340);
+        if (_rows[_at.Row][_at.At] is { } spot) Hop(spot.Ring.Child, 1.4, 340);
         _together.Use(e);
         Stay(Core.EmojiAct.All.ContainsKey(e) ? ActMs : SentMs); // For as many as somebody likes, but it is not in the way for long. A character that acts something out is right behind it.
     }
@@ -415,7 +426,7 @@ public sealed class QuickSay
     {
         var on = _rows[_at.Row][_at.At];
         foreach (var s in _rows.SelectMany(r => r)) s.Ring.Background = s == on ? Lit : Brushes.Transparent;
-        if ((_emojis.Contains(on.Id) || on.Id is Reaction.Gun or "aim") && _halo.On != Rect.Empty) Hop(on.Ring.Child, 0.85, 220);
+        if ((_emojis.Contains(on.Id) || on.Id.StartsWith(Sent) || on.Id is Reaction.Gun or "aim") && _halo.On != Rect.Empty) Hop(on.Ring.Child, 0.85, 220);
         if (_dress is { } place) _called.Text = on.Id.StartsWith("wear/") ? Clothes(place).Find(g => "wear/" + g?.Id == on.Id)?.Name ?? "Nothing" : "";
         Show();
     }
@@ -436,7 +447,7 @@ public sealed class QuickSay
     public void Reposition()
     {
         if (!IsOpen) return;
-        const double high = 860;
+        const double high = 920;
         var (s, view) = (_window.UiScale, _window.Frame);
         double x, bottom;
         var wide = view.Width / s; // Less than 1920 where the screen is not as wide as 16:9.

@@ -237,7 +237,7 @@ public sealed class PartyPanel
             _sat = there;
             return rows;
         });
-        Part(_react, $"{_together.CanReact} {string.Join(' ', Shown)}", () => _together.CanReact ? Emojis() : []);
+        Part(_react, $"{_together.CanReact} {string.Join(' ', LastSent)}", () => _together.CanReact ? Emojis() : []);
         Part(_now, $"{party?.Now?.Item.Id} {party?.Now?.Paused} {party is null} {_together.IsHost} {_together.MayPause && !_together.MayGo}", () => party is null ? [] : Now(party));
         var tiles = _together.Tiles(more && full).ToList();
         foreach (var (into, first) in new[] { (_big, true), (_do, false) })
@@ -483,22 +483,29 @@ public sealed class PartyPanel
 
     // ---- Reactions ----
 
-    /// <summary>The first page of the card with the emojis, in the same order.</summary>
-    private IEnumerable<string> Shown => _together.Emojis.Take(QuickSay.Page);
+    private const int ReactAcross = 8;
+    /// <summary>What was sent last, in a line of its own.</summary>
+    private IEnumerable<string> LastSent => _together.LastSent.Take(ReactAcross);
 
     private List<List<Spot>> Emojis()
     {
-        const int across = 8;
-        const double wide = Inner / across, high = 44;
+        const double wide = Inner / ReactAcross, high = 44;
         Spot One(string id, FrameworkElement what, Action act) => Make("emoji/" + id, new Grid { Width = wide - 6, Height = high, Children = { Centred(what) } }, act, 18, 0);
         List<Spot> all =
         [
-            .. Shown.Append(Reaction.Gun).Select(e => One(e, _together.Picture(e, 38), () => _together.Use(e))),
+            .. Reaction.All.Take(QuickSay.Page).Append(Reaction.Gun).Select(e => One(e, _together.Picture(e, 38), () => _together.Use(e))), // The first page of the card.
             One("aim", Emoji.Draw(QuickSay.Target, 38), _together.TakeAim),
             One("more", MenuIcons.Draw(MenuIcons.Plus, 26, Ui.Dim), () => _together.OpenQuick()),
         ];
-        var rows = Lines(all, across, _react);
-        foreach (StackPanel line in _react.Children) line.HorizontalAlignment = HorizontalAlignment.Left; // Under each other.
+        var rows = new List<List<Spot>>();
+        if (LastSent.Any())
+        {
+            _react.Children.Add(Ui.Label("Recent", 17, Ui.Dim).Margin(10, 0, 0, 2));
+            rows.AddRange(Lines([.. LastSent.Select(e => One("last/" + e, _together.Picture(e, 38), () => _together.Use(e)))], ReactAcross, _react));
+            _react.Children.Add(Ui.Label("All", 17, Ui.Dim).Margin(10, 2, 0, 2));
+        }
+        rows.AddRange(Lines(all, ReactAcross, _react));
+        foreach (var line in _react.Children.OfType<StackPanel>()) line.HorizontalAlignment = HorizontalAlignment.Left; // Under each other.
         return rows;
     }
 
