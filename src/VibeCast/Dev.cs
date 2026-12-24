@@ -399,12 +399,23 @@ internal static class Dev
                         Out($"party {arg}: {await w.Link.Ask(c => c.Party(new VibeCast.Core.PartyAsk(does, id))) ?? "done"}");
                         break;
                     }
+                    case "allow": Out($"allow {arg}: {await w.Link.Ask(c => c.Party(new VibeCast.Core.PartyAsk(arg.Split(',')[0], On: !arg.EndsWith(",off")))) ?? "done"}"); break; // allow:open, allow:adds,off or allow:switches, as the host.
                     case "follow": w.Together.Follow(arg != "off"); await Task.Delay(300); break;
                     case "lock": w.Together.Lock(arg != "off"); await Task.Delay(300); break; // As the host.
                     case "words": w.Together.Talk.OnText(arg); break; // Into the messages, when they are open.
                     case "clip": // clip:aqz-KE-bpKQ opens that video of YouTube.
                         w.SwitchTo(WebApp.All.First(a => a.Id == "youtube"), new VibeCast.Core.WebPlace("youtube", arg, arg, "", null, 0, 0, 0)); await Task.Delay(300); break;
                     case "react": w.React(); break;
+                    case "gun": w.Together.Send(VibeCast.Core.Reaction.Gun); break; // Into the air.
+                    case "emoji": w.Together.Send(arg); break;
+                    case "aim": w.Together.TakeAim(); break; // The crosshair. Then mouse:move,0.4,0.3 and mouse:click,0.4,0.3, or keys.
+                    case "fire": w.Together.Aim.Fire(); break;
+                    case "shots": Out($"shots at {w.Together.Shots.Handle}, characters at {w.Together.Faces.Stage?.Handle}"); break; // Their windows, for a program that takes a picture of them.
+                    case "volley": // volley:3000 fires all over the screen for so long, as fast as it goes.
+                        _ = Volley(w, int.Parse(arg)); break;
+                    case "aimkey": w.Together.Aim.OnKey(Enum.Parse<System.Windows.Input.Key>(arg.TrimStart('-')), arg[0] != '-', false); break; // aimkey:Right holds it, aimkey:-Right lets go.
+                    case "frames": // frames:3000,name takes a picture as often as it can for so long, while the script goes on.
+                        Frames(w, int.Parse(arg.Split(',')[0]), arg.Split(',')[1]); break;
                     case "undrawn": // As when Windows can't draw any more. The one that starts then goes on with VIBECAST_SCRIPT_AGAIN.
                         _ = w.Dispatcher.BeginInvoke((Action)(() => throw new System.Runtime.InteropServices.COMException("UCEERR_RENDERTHREADFAILURE", unchecked((int)0x88980406))));
                         await Task.Delay(8000); Out("still there"); break;
@@ -412,6 +423,9 @@ internal static class Dev
                     case "quick": w.Together.Press(); await Task.Delay(300); break; // The button of the party.
                     case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue.
                         Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: new("", "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;
+                    case "partyfilm": // partyfilm:3986 puts that title of the Plex server into the queue, and partynext starts the first of the queue.
+                        Out(await w.Link.Ask(async c => await c.Party(new(VibeCast.Core.PartyDo.Add, Item: w.Together.Of((await w.Server.GetItemAsync(arg))!)))) ?? "added"); break;
+                    case "partynext": w.Together.StartNext(); break;
                     case "partysay": await w.Link.Client!.Say(new(null, arg)); break; // Something for the party.
                     case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;
                     case "enter": // enter:code.txt,Cy,cat,3 joins the server of VIBECAST_LINK with that code, as somebody new.
@@ -576,7 +590,7 @@ internal static class Dev
                         title.ViewOffset = 0;
                         var begun = Stopwatch.StartNew();
                         w.Play(title, true);
-                        while (!w.Playback.Pictured && begun.ElapsedMilliseconds < 30_000) await Task.Delay(5);
+                        while (!w.Playback.Pictured && !w.Escape.Window.IsVisible && begun.ElapsedMilliseconds < 30_000) await Task.Delay(5); // Or a party asks first.
                         Out($"first picture after {begun.ElapsedMilliseconds} ms");
                         if (arg.Contains(','))
                         {
@@ -696,7 +710,8 @@ internal static class Dev
         var p = new Pixel { X = (int)(dip.X * dpi), Y = (int)(dip.Y * dpi) };
         var h = w.Playback.Overlays.Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(new Window[] { w.Together.Quick.Window, w.Together.Talk.Window, w.Together.Corner.Frame, w.Together.Tab.Window, w.Together.Card.Window, w.Together.Note.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Select(o => new WindowInteropHelper(o).Handle).Append(new WindowInteropHelper(w).Handle)
             .First(o => GetWindowRect(o, out var r) && p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B);
-        if (w.Together.Touch.Has(p.X, p.Y) && w.Playback.Overlays.Append(w).Any(o => new WindowInteropHelper(o).Handle == h)) h = w.Together.Touch.Handle; // The film has nothing over them.
+        if (w.Together.Aim.Touch is not 0 and var aims) h = aims; // It has the mouse, whatever is on.
+        else if (w.Together.Touch.Has(p.X, p.Y) && w.Playback.Overlays.Append(w).Any(o => new WindowInteropHelper(o).Handle == h)) h = w.Together.Touch.Handle; // The film has nothing over them.
         // Skips disabled and transparent children, as Windows does when it routes real clicks.
         for (var c = p; ; c = p)
         {
@@ -746,12 +761,48 @@ internal static class Dev
     private static void Out(string s) =>
         File.AppendAllText(Path.Combine(Settings.Folder, "dev.txt"), s + "\n");
 
+    private static async Task Volley(MainWindow w, int span)
+    {
+        var random = new Random(3);
+        for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < span; await Task.Delay(100)) w.Together.Fire(new(random.Next(200, 1700), random.Next(100, 800)));
+    }
+
+    private static async void Frames(MainWindow w, int span, string name)
+    {
+        var clock = Stopwatch.StartNew();
+        var all = new List<(long At, BitmapSource Picture)>();
+        while (clock.ElapsedMilliseconds < span)
+        {
+            var at = clock.ElapsedMilliseconds;
+            all.Add((at, Whole(w)));
+            await Task.Delay((int)Math.Max(12, 50 - (clock.ElapsedMilliseconds - at)));
+        }
+        await Task.Run(() =>
+        {
+            foreach (var (at, picture) in all)
+            {
+                var jpg = new JpegBitmapEncoder { QualityLevel = 93, Frames = { BitmapFrame.Create(picture) } };
+                using var f = File.Create(Path.Combine(Settings.Folder, $"{name}{at:00000}.jpg"));
+                jpg.Save(f);
+            }
+        });
+        Out($"frames {name}: {all.Count}");
+    }
+
     private static void Shot(MainWindow w, string file)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
+        var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(Whole(w)) } };
+        using var f = File.Create(Path.Combine(Settings.Folder, file));
+        png.Save(f);
+    }
+
+    private static RenderTargetBitmap Whole(MainWindow w)
+    {
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Aim.Hint, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())
+        {
             foreach (var win in all.OrderByDescending(Depth))
             {
                 // The window that darkens the page is not one of WPF's, so it is drawn here by hand.
@@ -760,12 +811,14 @@ internal static class Dev
                 // Not one of WPF's either, and right above the main window.
                 if (win == w && w.Together.Faces.Stage?.Photo() is { } p)
                     dc.DrawImage(BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Pbgra32, null, p.Bytes, p.Width * 4), new Rect(0, w.ActualHeight - p.Height / dpi - (w.Together.Faces.Stage.Above ? PartyStage.Room * w.UiScale : 0), p.Width / dpi, p.Height / dpi));
+                if (win == w && !(w.Together.Aim.IsOn || w.Together.Quick.IsOpen)) w.Together.Shots.Paint(dc, 1 / dpi);
             }
+            if (w.Together.Aim.IsOn || w.Together.Quick.IsOpen) w.Together.Shots.Paint(dc, 1 / dpi);
+        }
         var bmp = new RenderTargetBitmap((int)(w.ActualWidth * dpi), (int)(w.ActualHeight * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
         bmp.Render(dv);
-        var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(bmp) } };
-        using var f = File.Create(Path.Combine(Settings.Folder, file));
-        png.Save(f);
+        bmp.Freeze();
+        return bmp;
     }
 
     private static Task Film(nint hwnd, int cx, int cy, string name, int span) => Task.Run(() =>

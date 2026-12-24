@@ -828,7 +828,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     waits: id => !watched() || (id === 'subtitles' ? !ownSubtitles(played) : /^(next|audio|page|about)$/.test(id) && known?.id !== watched()),
     holding: () => !!held,
     paused: () => held ? held.paused : !!film()?.paused,
-    toggle() { if (held) held.paused = !held.paused; else window.__vibecast?.toggle(); },
+    toggle() { if (held) held.paused = !held.paused; else window.__vibecast?.toggle(undefined, true); },
     /** The page asks for a sign-in or a subscription instead of playing, or says why it can't, such as too many streams at once. */
     isFilm: path => /\/watch\//.test(path),
     refused: isRefused,

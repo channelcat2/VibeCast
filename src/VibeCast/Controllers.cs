@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -31,6 +32,10 @@ public sealed unsafe class Controllers : IDisposable
     /// <summary>Something on a controller is held. On any thread.</summary>
     public bool Holding => _holding;
     private volatile bool _holding;
+    /// <summary>How far the left stick is that is moved most, and the cross as directions. Down and right are more than 0. On any thread.</summary>
+    public Vector2 Stick => new(Volatile.Read(ref _stickX), Volatile.Read(ref _stickY));
+    public Vector2 Cross => new(Volatile.Read(ref _crossX), Volatile.Read(ref _crossY));
+    private float _stickX, _stickY, _crossX, _crossY;
     private readonly Action<PadInfo, PadButton> _press;
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     private readonly ManualResetEventSlim _stop = new();
@@ -114,11 +119,15 @@ public sealed unsafe class Controllers : IDisposable
                     SDL_UpdateGamepads();
                     var holding = false;
                     (float X, float Y, float Zoom) right = default;
+                    var (stick, cross) = (Vector2.Zero, Vector2.Zero);
                     foreach (var o in _open.Values)
                     {
                         var state = Read(o.Pad);
                         if (front && !Trying && Aside(o.Pad) is var aside && aside != default) right = aside;
                         holding |= state.Buttons != 0;
+                        if (new Vector2(state.X, state.Y) is var tilt && tilt.LengthSquared() > stick.LengthSquared()) stick = tilt;
+                        float Down(PadButton b) => (state.Buttons & 1u << (int)b) != 0 ? 1 : 0;
+                        if (new Vector2(Down(PadButton.Right) - Down(PadButton.Left), Down(PadButton.Down) - Down(PadButton.Up)) is var way && way != default) cross = way;
                         if (listens)
                         {
                             var logo = (state.Buttons & 1u << (int)PadButton.Guide) != 0;
@@ -145,6 +154,8 @@ public sealed unsafe class Controllers : IDisposable
                     }
                     _holding = holding;
                     Right = right;
+                    if (listens) (stick, cross) = (default, default); // Those are the game's.
+                    (_stickX, _stickY, _crossX, _crossY) = (stick.X, stick.Y, cross.X, cross.Y);
                 }
                 else Right = default;
                 _stop.Wait(_open.Count == 0 ? 250 : 12); // A tap on the button is short, also while a game is on.

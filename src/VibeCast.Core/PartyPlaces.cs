@@ -47,7 +47,7 @@ public static partial class PartyPlaces
     [GeneratedRegex(@"^/watch\?(?:[^#]*&)?v=(?<id>[\w-]{11})(?:&|$)")] private static partial Regex YouTube();
     [GeneratedRegex(@"^/watch/(?<id>\d{1,12})(?:\?|$)")] private static partial Regex Netflix();
     [GeneratedRegex(@"^/(?:[a-z]{2}(?:-[a-z0-9]{2,3})?/)?watch/(?<id>[A-Z0-9]{6,16})(?:/|\?|$)")] private static partial Regex Crunchyroll();
-    [GeneratedRegex(@"^/(?<id>videos/\d{1,14}|(?!(?:directory|search|settings|videos|p|u|login|signup|subscriptions|wallet|drops|friends)(?:[/?]|$))\w{3,25})/?(?:\?|$)")] private static partial Regex Twitch();
+    [GeneratedRegex(@"^/(?<id>videos/\d{1,14}|(?!videos/)\w{3,25}/clip/[\w-]{5,100}|(?!(?:directory|search|settings|videos|p|u|login|signup|subscriptions|wallet|drops|friends)(?:[/?]|$))\w{3,25})/?(?:\?|$)")] private static partial Regex Twitch();
     [GeneratedRegex(@"^/(?:[a-z]{2}-[a-z0-9]{2,3}/)?(?:play|video)/(?<id>[\w-]{8,60})(?:/|\?|$)")] private static partial Regex Disney();
     [GeneratedRegex(@"^/watch/(?<id>[\w-]{8,60})(?:/|\?|$)")] private static partial Regex Hulu();
     [GeneratedRegex(@"^/video/watch/(?<id>[\w-]{8,60}(?:/[\w-]{8,60})?)/?(?:\?|$)")] private static partial Regex Max();

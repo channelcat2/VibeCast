@@ -18,9 +18,11 @@ public sealed record PartyPlay(PartyItem Item, bool Paused, long At, long Since)
 {
     /// <summary>Where it is at a time of the server's clock.</summary>
     public long Where(long now) => Paused ? At : At + Math.Max(0, now - Since);
+    /// <summary>Who put it on, or last paused it, went on or moved in it. Null when it came on by itself, and from an older server.</summary>
+    public string? By { get; init; }
 }
 
-/// <summary>People who watch together. Everybody in it adds to the queue, and the host decides what is on.</summary>
+/// <summary>People who watch together. The host decides what is on, and what the others may do: at first they only add to the queue.</summary>
 /// <param name="Open">Everybody may pause and move in the film, not only the host.</param>
 public sealed record Party(string Id, string Host, List<string> Members, List<string> Invited, List<PartyItem> Queue, PartyPlay? Now, bool Open)
 {
@@ -55,6 +57,16 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     }
     /// <summary>What comes on by itself when something is over. A game runs at the host, whose VibeCast starts it.</summary>
     public PartyItem? Next() => Queue.FirstOrDefault();
+    /// <summary>Everybody may add to the queue. Null from an older server, where they always may.</summary>
+    public bool? Adds { get; init; }
+    /// <summary>Everybody may put on another film. Null from an older server, where only the host does.</summary>
+    public bool? Switches { get; init; }
+    public bool MayPause(string person) => person == Host || Open;
+    public bool MayAdd(string person) => person == Host || Adds != false;
+    /// <summary>A game is never ended by anybody but the host, for it may not be saved.</summary>
+    public bool MaySwitch(string person) => person == Host || Switches == true && Now?.Item.App != PartyItem.Game;
+    /// <summary>The same for this one. Games run at the host, so nobody else starts one.</summary>
+    public bool MayPut(string person, PartyItem item) => person == Host || MaySwitch(person) && item.App != PartyItem.Game;
     /// <summary>The server can move something to any place of the queue. An older one can't.</summary>
     public bool Sorts { get; init; }
 }
@@ -79,6 +91,10 @@ public sealed record PartyAsk(string Do, string? Id = null, PartyItem? Item = nu
 public static class PartyDo
 {
     public const string Invite = "invite", Join = "join", Decline = "decline", Leave = "leave", End = "end", Remove = "remove", Host = "host", Open = "open",
+        /// <summary>The host lets everybody add to the queue, or not.</summary>
+        Adds = "adds",
+        /// <summary>The host lets everybody change what is on, or not.</summary>
+        Switches = "switches",
         Add = "add", Drop = "drop", First = "first",
         /// <summary>The host moves something in the queue to the place At, from 0.</summary>
         Move = "move",

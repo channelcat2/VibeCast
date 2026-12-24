@@ -166,7 +166,7 @@ public sealed partial class MainWindow : Window, IShell
         _ui.LayoutTransform = _scale;
         _ui.Visibility = Visibility.Collapsed;
         Link = new ServerLink(Settings, PlexAddressesAsync);
-        _home = new Launcher(this, a => SwitchTo(a), _shelf, p => Choose(Together.Of(p), () => SwitchTo(WebApp.All.First(a => a.Id == p.App), p)), OpenPlugin) { LayoutTransform = _scale };
+        _home = new Launcher(this, a => SwitchTo(a), _shelf, p => Choose(Together.Of(p), () => SwitchTo(WebApp.All.First(a => a.Id == p.App), p), (long)(p.At * 1000)), OpenPlugin) { LayoutTransform = _scale };
         OwnPresets.Start(Settings.FilterPresets, all => { Settings.FilterPresets = all; Settings.Save(); });
         Plugins = new PluginManager(this);
         _keyLog = new InputLog(() => Handle, () => $"on the screen: {Taker}{(_web.App is null ? "" : ", web=yes")}{(WindowState == WindowState.Minimized ? ", minimised" : "")}");
@@ -201,6 +201,7 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Lends = film => !_closing && WindowState != WindowState.Minimized && _video is { IsVisible: true } && Together!.Lends(film);
         _playback.Shrinking = ShrinkFilm;
         _playback.Left += (film, at) => _leftAt = (film, at);
+        Sounds.OverAllowed = () => Settings.Sounds && _devSize is null && !(_playback.Active && Settings.Passthrough);
         Sounds.Allowed = () => Settings.Sounds && !_playback.Active && _devSize is null; // Never over a film, which may have the sound output to itself.
         Updates = new Updates(Settings, () => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true });
         _brought = Brought();
@@ -215,10 +216,14 @@ public sealed partial class MainWindow : Window, IShell
         Together = new Together(this, Link, _shelf);
         Together.Changed += () => { TellParty(); _home.BuildChips(); };
         Together.Panel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
-        Together.Quick.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
+        Together.Aim.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
+        Together.Quick.Closed += () => { if (!Together.Aim.IsOn && _web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
         Together.Talk.Closed += () => { if (_web.Active && !_home.Covering) _web.FocusPage(); };
         _playback.MayGoOn = () => !Together.HasNext;
-        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen;
+        (_playback.Fixed, _playback.Refused, _playback.Asks) = (() => Together.Fixed, Together.Refused, Together.OfferNext);
+        _web.Barred += Together.Refused;
+        _playback.Follows = () => Together.HasNextFilm;
+        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn;
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
@@ -655,8 +660,8 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>What there is to do with the film that plays, for both its menus.</summary>
     private IEnumerable<MenuItem> FilmItems(bool playing)
     {
-        yield return !playing ? new("Resume", () => _playback.SetPaused(false)) { Icon = MenuIcons.Play }
-            : new(_playback.Paused ? "Play" : "Pause", () => _playback.SetPaused(!_playback.Paused)) { Icon = _playback.Paused ? MenuIcons.Play : MenuIcons.Pause };
+        yield return !playing ? new("Resume", _playback.Resume) { Icon = MenuIcons.Play }
+            : new(_playback.Paused ? "Play" : "Pause", _playback.TogglePause) { Icon = _playback.Paused ? MenuIcons.Play : MenuIcons.Pause };
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
         foreach (var item in VolumeItem) yield return item;
         if (_playback.Started)
@@ -701,7 +706,7 @@ public sealed partial class MainWindow : Window, IShell
 
     private IEnumerable<MenuItem> SoundItems()
     {
-        yield return new("Live preview", () => { _playback.SetPaused(false); _playback.OpenMenu(true); }) { Icon = MenuIcons.Play, Help = "Try sound modes during playback. Left and Right change the mode. It takes a second or two to apply." };
+        yield return new("Live preview", () => { _playback.Resume(); _playback.OpenMenu(true); }) { Icon = MenuIcons.Play, Help = "Try sound modes during playback. Left and Right change the mode. It takes a second or two to apply." };
         foreach (var item in SoundMenu.Build(() => Settings.FilmSound, c => { _playback.SetSound(c); SaveSoon(); }, "Plays the original sound. Dolby and DTS are sent unchanged.")) yield return item;
         if (Settings.Passthrough) yield return _playback.ModesForDolby;
     }
@@ -719,7 +724,7 @@ public sealed partial class MainWindow : Window, IShell
     private void TryFilters()
     {
         if (!_playback.Active) return;
-        _playback.SetPaused(false);
+        _playback.Resume();
         _playback.Bare = true;
         Trying.Open(new(Plugins.Filters, () => Settings.FilmFilter, SetFilter), () => _playback.Active, () => _playback.Bare = false, f => f is not null && f.Id == _filterFailed ? "This filter isn't supported on this PC." : null);
     }
@@ -826,7 +831,7 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>What a key goes to now, for the log. In the order of <see cref="Dispatch"/>.</summary>
     private string Taker => _opening.Arriving ? "the opening" : Voice.IsOpen ? "the voice search" : _escape.IsOpen ? "the menu" : Trying.IsOpen ? "the filters" : _changes.IsOpen ? "the list of changes" : _whoPage.IsOpen ? "the profiles"
-        : _notice.IsOpen ? "the card about updates" : _welcome is { IsOpen: true } ? "the welcome" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Quick.IsOpen ? "the reactions" : Together.Talk.IsOpen ? "the messages" : Together.Panel.IsOpen ? "the party" : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
+        : _notice.IsOpen ? "the card about updates" : _welcome is { IsOpen: true } ? "the welcome" : _keyboard.IsOpen ? "the on-screen keyboard" : Together.Aim.IsOn ? "the crosshair" : Together.Quick.IsOpen ? "the reactions" : Together.Talk.IsOpen ? "the messages" : Together.Panel.IsOpen ? "the party" : _home.Covering ? "an app that is opening" : _web.App is { } web ? web.Name
         : _playback.Active ? "the film" : _atHome ? _home.Sheet?.GetType().Name ?? "home" : _barFocused ? "the bar" : Page?.GetType().Name ?? "no page";
 
     private string? _noticedPlugins;
@@ -1070,6 +1075,18 @@ public sealed partial class MainWindow : Window, IShell
     /// <param name="url">A page of that service to open, such as a film chosen in the search.</param>
     internal async void SwitchTo(WebApp? app, WebPlace? title = null, string? url = null)
     {
+        if (!Together.Opening)
+        {
+            (_web.Through, _intoPlex) = (null, false);
+            if (title is null && url is null && (app != _web.App || _plugin is not null || _atHome) && !_playback.Active && Together.Runs(app?.Id ?? PartyPlaces.Plex))
+            {
+                // The party's film runs in this app and is only small. The app opens with it, and Back leads to the app's own pages.
+                _escape.Close();
+                (_web.Through, _intoPlex) = (app?.Id, app is null);
+                Together.Return();
+                return;
+            }
+        }
         if (!Together.MayLeave()) return;
         _backToPage = false;
         _escape.Close();
@@ -1081,7 +1098,7 @@ public sealed partial class MainWindow : Window, IShell
         _keyboard.Close();
         if (app == _web.App && url is null && title is null && _plugin is null && (!_atHome || _playback.Active))
         {
-            if (_playback.Active) _playback.SetPaused(false);
+            if (_playback.Active) _playback.Resume();
             return;
         }
         var turn = ++_turn;
@@ -1167,6 +1184,14 @@ public sealed partial class MainWindow : Window, IShell
         if (!_escape.IsOpen) _web.FocusPage();
     }
 
+    private bool _intoPlex; // The film was reached by opening Plex, so its pages come after it and not the home page.
+    private void SettleInPlex()
+    {
+        if (!_intoPlex) return;
+        _intoPlex = false;
+        if (_stack.Count > 0) _atHome = false;
+    }
+
     // The screen and the sound switch with a moment of black and silence, which a film that goes on in the corner is spared.
     private bool _screenWaits, _soundWaits;
     private void ScreenBack() { if (Together.Corner.Lent) _screenWaits = true; else _ = Hdr.Off(); }
@@ -1176,7 +1201,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         var (screen, sound) = (_screenWaits, _soundWaits);
         (_screenWaits, _soundWaits) = (false, false);
-        if (_closing || _playback.Active || _web.App is not null) return; // What is in front has set them for itself.
+        if (_closing || _starting || _playback.Active || _web.App is not null) return; // What is in front, or a film that starts now, has set them for itself.
         if (screen) _ = Hdr.Off();
         if (sound) _ = Atmos.Off();
     }
@@ -2055,10 +2080,10 @@ public sealed partial class MainWindow : Window, IShell
     internal bool Has(Screen page) => !_atHome && _stack.Contains(page);
     internal Screen? Page => _atHome || _stack.Count == 0 ? null : _stack.Peek();
 
-    public void Watch(WebPlace place) => Choose(Together.Of(place), () => OpenFilm(place));
+    public void Watch(WebPlace place) => Choose(Together.Of(place), () => OpenFilm(place), (long)(place.At * 1000));
 
     /// <summary>Opens something of a streaming app that was chosen here, or first asks a party about it.</summary>
-    private void Choose(PartyItem? item, Action open) { if (!Together.Offer(item, Chosen, open)) open(); }
+    private void Choose(PartyItem? item, Action open, long from = 0) { if (!Together.Offer(item, Chosen, open, from: from)) open(); }
 
     /// <summary>Where a small menu about what has the focus comes up: on the button, or on the picture of the card. Null without either.</summary>
     private Point? Chosen
@@ -2149,7 +2174,7 @@ public sealed partial class MainWindow : Window, IShell
         try { named = await Together.Named(item); }
         finally { _naming = false; }
         if (_closing || _playback.Active || _starting) return;
-        if (!Together.Offer(named, at, () => PlayNow(item, fromStart))) PlayNow(item, fromStart);
+        if (!Together.Offer(named, at, () => PlayNow(item, fromStart), from: fromStart ? 0 : item.ViewOffset)) PlayNow(item, fromStart);
     }
     private bool _naming;
 
@@ -2157,12 +2182,9 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (!Together.MayLeave()) return;
         if (_playback.Active || _starting) return;
-        if (_smallFilm is not null)
-        {
-            if (!fromStart && Together.Returns(item)) return;
-            Together.Corner.Close(); // There is one player for whole films.
-        }
+        if (_smallFilm is not null && !fromStart && Together.Returns(item)) return;
         _starting = true;
+        if (_smallFilm is not null) Together.Corner.Close(); // There is one player for whole films.
         Together.Picked(Together.Of(item), fromStart ? 0 : item.ViewOffset);
         _cut?.TrySetResult();
         while (_playback.Ending) await Task.Delay(15);
@@ -2194,6 +2216,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             _ui.Visibility = Visibility.Collapsed; // Nothing but video is drawn while a film plays.
             _home.Hide();
+            SettleInPlex();
         }
         await playing;
     }
@@ -2208,7 +2231,14 @@ public sealed partial class MainWindow : Window, IShell
     /// <param name="still">Whether that is still so, for the host may have chosen another one by now.</param>
     internal async Task PlayFor(PlexItem item, bool fromStart, Func<bool> still)
     {
-        if (_playback.Active) await _playback.Stop(false);
+        if (_playback.Active)
+        {
+            // Plex is open with a film already, so it goes straight on to this one.
+            if (!still()) return;
+            _escape.Close();
+            await _playback.GoOnWith(item, fromStart);
+            return;
+        }
         if (_web.Active || _plugin is not null) GoHome();
         for (var i = 0; i < 100 && (_home.Moving || _home.Covering || _playback.Ending || _playback.Active) && !_closing; i++) await Task.Delay(50);
         if (!still()) return;
@@ -2435,6 +2465,7 @@ public sealed partial class MainWindow : Window, IShell
             glide.Dispose();
             _ui.Visibility = Visibility.Collapsed; // Nothing but video is drawn while a film plays.
             _home.Hide();
+            SettleInPlex();
             if (_screenWaits && !_playback.IsHdr) _ = Hdr.Off();
             if (_soundWaits) _ = Atmos.Off();
             (_screenWaits, _soundWaits) = (false, false);
@@ -2533,6 +2564,7 @@ public sealed partial class MainWindow : Window, IShell
             return;
         }
         await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        if (_cover != cover) return; // Another film was chosen meanwhile.
         glide.Fade(0, 1, 160);
         await Task.Delay(170);
         if (_cover != cover) return;
@@ -2824,7 +2856,8 @@ public sealed partial class MainWindow : Window, IShell
     internal bool MayGather => InGame && Together.There && !Together.CanReact && (!Typing || Together.Panel.IsOpen) && Free;
     private bool Free => !_closing && !_escape.IsOpen && !Trying.IsOpen && !Carded && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen;
     /// <summary>The characters can be clicked: nothing lies over them.</summary>
-    internal bool MayTouch => Together.CanReact && Free && !Together.Quick.IsOpen && !Together.Talk.IsOpen && WindowState != WindowState.Minimized;
+    internal bool MayAim => Together.CanReact && Free && !Typing && WindowState != WindowState.Minimized;
+    internal bool MayTouch => !Together.Aim.IsOn && Together.CanReact && Free && !Together.Quick.IsOpen && !Together.Talk.IsOpen && WindowState != WindowState.Minimized;
 
     /// <summary>What became of a reaction or a message, never what it was, for when it is said that they don't work.</summary>
     internal void PartyLog(string what) => _keyLog.Say("Party: " + what);
@@ -2839,6 +2872,7 @@ public sealed partial class MainWindow : Window, IShell
         if (!Together.There || _closing) return;
         _lastInput = Environment.TickCount64;
         _reacts?.Stop();
+        if (Together.Aim.IsOn) { Together.Aim.Stop(); return; }
         if (Together.Quick.IsOpen) { Together.Quick.Close(); return; }
         if (!Together.CanReact)
         {
@@ -2868,6 +2902,7 @@ public sealed partial class MainWindow : Window, IShell
     /// </summary>
     private bool Reacts(PadButton b)
     {
+        if (Together.Aim.IsOn) { _lastInput = Environment.TickCount64; Together.Aim.OnPad(b); return true; }
         if (b is (PadButton.LeftStick or PadButton.RightStick) && (Together.Quick.IsOpen || MayReact || MayGather || Together.Party is not null && Free && (!Typing || Together.Panel.IsOpen)))
         {
             var (now, both) = (Environment.TickCount64, _stick != b && Environment.TickCount64 - _stickAt < 250);
@@ -2939,6 +2974,7 @@ public sealed partial class MainWindow : Window, IShell
         Pointer.Hide();
         if (_opening.Arriving) { _opening.Skip(); return; }
         if (Voice.OnNav(key)) return;
+        if (Together.Aim.IsOn && Together.Aim.OnNav(key)) return;
         if (Together.Quick.IsOpen)
         {
             if (key == Nav.Menu) Together.OpenPanel(); // For a remote, which has no button for the party.
@@ -3115,7 +3151,7 @@ public sealed partial class MainWindow : Window, IShell
         return GetWindowRect(new WindowInteropHelper(this).Handle, out var r) && at.X >= r.L && at.X < r.R && at.Y >= r.T && at.Y < r.B;
     }
     /// <summary>Others are in the party, and nothing here shows them or has a button for them.</summary>
-    internal bool WantsPartyTab => Together.CanReact && !_closing && WindowState != WindowState.Minimized && !Typing && !Together.Quick.IsOpen && !_escape.IsOpen && !Trying.IsOpen && !Carded && !Together.Card.IsOpen && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen
+    internal bool WantsPartyTab => Together.CanReact && !_closing && WindowState != WindowState.Minimized && !Typing && !Together.Aim.IsOn && !Together.Quick.IsOpen && !_escape.IsOpen && !Trying.IsOpen && !Carded && !Together.Card.IsOpen && !_home.Covering && !_opening.Arriving && !_playback.Ending && !Voice.IsOpen
         && (_playback.Active || _web.Active || !_atHome && _barBox.Visibility != Visibility.Visible && Page is not PartyScreen);
 
     /// <summary>A page that reads the keyboard itself, such as a game, while nothing lies over it.</summary>
@@ -3123,6 +3159,7 @@ public sealed partial class MainWindow : Window, IShell
 
     protected override void OnPreviewKeyUp(KeyEventArgs e)
     {
+        if (Together.Aim.IsOn && Together.Aim.OnKey(e.Key, false, false)) { e.Handled = true; return; }
         if (Page?.OnKey(e.Key == Key.System ? e.SystemKey : e.Key, false, false) == true) e.Handled = true;
     }
 
@@ -3153,6 +3190,7 @@ public sealed partial class MainWindow : Window, IShell
             if (!e.IsRepeat) Together.Press();
             return;
         }
+        if (Together.Aim.IsOn && Together.Aim.OnKey(e.Key == Key.System ? e.SystemKey : e.Key, true, e.IsRepeat)) { e.Handled = true; _lastInput = Environment.TickCount64; Pointer.Hide(); return; }
         if (Together.Quick.IsOpen && (Together.Quick.Writing && e.Key == Key.Space || e.Key is (>= Key.D0 and <= Key.Z) or (>= Key.NumPad0 and <= Key.Divide) or (>= Key.Oem1 and <= Key.OemBackslash))) return; // They arrive as text.
         if (Together.Quick.IsOpen && e.Key is (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Space or Key.Back or Key.Escape))
         {

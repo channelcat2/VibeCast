@@ -32,7 +32,10 @@ function vibecastScreen(service) {
   // On the page of a title its theme says how large everything is, see looks.js. "S" has the sizes that count now.
   const plain = { big, small, step, extra };
   let S = plain;
-  const heightOf = (r, open) => r?.banner ? bannerHigh : themes?.layout ? head + high(S.big) + S.under : rowHeight(open);
+  const sizeOf = r => r?.tall ? tall : S;
+  // Games come with the upright picture of their box, so a row of them has sizes of its own.
+  const tall = { big: 240, small: 168, step: 168 + gap, extra: 72 }, highOf = r => r?.tall ? tall.big * 4 / 3 : high(S.big);
+  const heightOf = (r, open) => r?.banner ? bannerHigh : r?.tall ? head + (themes?.layout ? highOf(r) + S.under : (open ? highOf(r) : tall.small * 4 / 3) + 92) : themes?.layout ? head + high(S.big) + S.under : rowHeight(open);
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
   const el = (tag, cls, ...inside) => {
@@ -115,7 +118,14 @@ function vibecastScreen(service) {
     .card.on .words { width: ${big}px; transform: translateY(${high(big) - high(small) + 4}px); opacity: 1 }
     .card.on .title { font-size: 24px; -webkit-line-clamp: 1 }
     .card.on .about { font-size: 18px }
-    .card.on .more { display: -webkit-box }
+    ${service.described ? '' : ':where(.themed) '}.card.on .more { display: -webkit-box }
+    .face { position: absolute; left: 0; top: 3px; width: 42px; height: 42px; border-radius: 50%; object-fit: cover; background: #1c2027 }
+    .words.faced { padding-left: 54px }
+    .row.tall .card { width: ${tall.small}px }
+    .row.tall .pic { width: ${tall.big}px; height: ${tall.big * 4 / 3}px; transform: scale(${tall.small / tall.big}) }
+    .row.tall .words { width: ${tall.small}px; top: ${tall.small * 4 / 3 + 10}px }
+    .row.tall .card.on .pic { transform: none }
+    .row.tall .card.on .words { width: ${tall.big + 130}px; transform: translateY(${tall.extra * 4 / 3 + 4}px) }
     .blank .pic { animation: wait 1.2s infinite alternate }
     @keyframes wait { to { opacity: .45 } }
     .note { position: absolute; left: ${left}px; top: 60px; font-size: 21px; color: #aab1bc }
@@ -210,7 +220,7 @@ function vibecastScreen(service) {
   // The film of this page went on in the corner, with its browser. The one that comes after it begins where that was.
   try {
     const left = JSON.parse(localStorage.getItem(store + '-left'));
-    if (left && !sessionStorage.getItem(store) && Date.now() - left.when < 15000 && left.who === window.__vibecastWatcher?.id) saved = left.saved;
+    if (left && !sessionStorage.getItem(store) && Date.now() - left.when < 7200000 && left.who === window.__vibecastWatcher?.id) saved = left.saved;
     if (left) localStorage.removeItem(store + '-left');
   } catch { /* Starts at home. */ }
   let rows = [], at = 0, top = 0, zone = 'rows', screen = '', arg = null, railAt = 0, trail = [];
@@ -248,10 +258,11 @@ function vibecastScreen(service) {
    * A name such as #3 only stands for the place, until the row says what it is called.
    * @param index The card to begin at, by its number in the row or, as a text, by its id.
    */
-  function addRow(name, load, index = 0) {
-    const r = { load, guide, items: [], cards: [], index: 0, want: index, offset: 0, y: 0, track: el('div', 'track'), state: 'new', key: name, title: el('h2', '', name[0] === '#' ? '' : name), list: rows };
-    r.box = el('div', 'row', r.title, r.track);
-    for (let i = 0; i < 5; i++) { const c = el('div', 'card blank', el('div', 'pic')); c.style.transform = `translateX(${i * S.step}px)`; r.track.append(c); }
+  /** @param upright It holds games, whose pictures are upright. */
+  function addRow(name, load, index = 0, upright = false) {
+    const r = { load, guide, items: [], cards: [], index: 0, want: index, offset: 0, y: 0, track: el('div', 'track'), state: 'new', key: name, title: el('h2', '', name[0] === '#' ? '' : name), list: rows, tall: upright };
+    r.box = el('div', upright ? 'row tall' : 'row', r.title, r.track);
+    for (let i = 0; i < (upright ? 8 : 5); i++) { const c = el('div', 'card blank', el('div', 'pic')); c.style.transform = `translateX(${i * sizeOf(r).step}px)`; r.track.append(c); }
     r.title.onclick = () => { if (busy || !themes?.layout || row() === r) return; zone = 'rows'; at = rows.indexOf(r); arrived = false; paint(); };
     rows.push(r);
     rowsBox.append(r.box);
@@ -290,11 +301,12 @@ function vibecastScreen(service) {
     if (found.count) r.title.dataset.count = found.count;
     for (const v of found.items) {
       if (!v || r.items.some(o => o.id === v.id)) continue;
-      const img = el('img', v.tall ? 'tall' : ''), pic = el('div', 'pic'), imgs = v.tall ? [el('img', 'behind'), img] : [img];
+      const img = el('img', v.tall ? 'tall' : ''), pic = el('div', 'pic'), imgs = v.tall && !r.tall ? [el('img', 'behind'), img] : [img];
       for (const m of imgs) { m.decoding = 'async'; m.onload = () => m.classList.add('in'); }
       pic.append(...imgs);
       if (v.length) pic.append(el('div', 'length', v.length));
       const card = el('div', 'card' + (v.live ? ' live' : ''), pic, el('div', 'words', el('div', 'title', v.title), el('div', 'about', v.about || ''), el('div', 'more', v.words || '')));
+      if (v.face) { const f = el('img', 'face'), w = card.querySelector('.words'); f.decoding = 'async'; f.src = v.face; w.classList.add('faced'); w.prepend(f); }
       if (v.number) card.append(el('div', 'number', String(v.number)));
       if (v.length) card.querySelector('.about').dataset.length = v.length;
       vibecastShowSeen(card, v);
@@ -458,7 +470,7 @@ function vibecastScreen(service) {
   }
   /** Where the picture of the chosen card is, in the rows. */
   function cardAt(r) {
-    const c = r.spot || { x: r.offset + r.index * S.step, y: 0, w: S.big, h: high(S.big) };
+    const { big, step } = sizeOf(r), c = r.spot || { x: r.offset + r.index * step, y: 0, w: big, h: highOf(r) };
     return { ...c, x: left + c.x, y: r.y + head + c.y };
   }
   /** The cards of a theme that has them below each other. */
@@ -485,7 +497,7 @@ function vibecastScreen(service) {
       const [x, y, w, h, clip] = p;
       set(card, 'transform', `translate(${x}px, ${y}px)`);
       for (const [k, v] of [['--w', w + 'px'], ['--hi', h + 'px'], ['--clip', clip]]) if (card.style.getPropertyValue(k) !== v) card.style.setProperty(k, v);
-      const v = r.items[n], short = v.done ? 'Watched' : v.seen && v.left ? vibecastLeft(v.left) : v.length || (v.about?.length < 22 ? v.about : '');
+      const v = r.items[n], short = v.short ? v.short : v.done ? 'Watched' : v.seen && v.left ? vibecastLeft(v.left) : v.length || (v.about?.length < 22 ? v.about : '');
       const about = card.querySelector('.about');
       if (about.dataset.short !== short) about.dataset.short = short;
     });
@@ -495,7 +507,7 @@ function vibecastScreen(service) {
   function hideCard(card, gone) { set(card, 'opacity', gone ? '0' : '1'); set(card, 'pointerEvents', gone ? 'none' : ''); }
 
   function placeRow(r, y, i, x0 = 0) {
-    const on = i === at && zone === 'rows', { big, step, extra } = S;
+    const on = i === at && zone === 'rows', { big, step, extra } = sizeOf(r);
     r.y = y;
     set(r.box, 'transform', x0 ? `translate(${x0}px, ${y}px)` : `translateY(${y}px)`);
     set(r.box, 'opacity', i < top ? '0' : '1');
@@ -535,7 +547,8 @@ function vibecastScreen(service) {
     names.forEach((name, i) => add(name, () => loading.then(f => i < names.length - 1 ? { items: f.items.slice(i * 10, i * 10 + 10) } : { items: f.items.slice(i * 10), more: f.more })));
   }
   let places = {};
-  const add = (name, load) => addRow(name, load, places[name] || 0);
+  const add = (name, load, upright) => addRow(name, load, places[name] || 0, upright);
+  const isThemed = name => name === 'series' || name === 'film' || !!service.themed?.(name);
 
   function show(name, what = null, back = null) {
     screen = name;
@@ -546,7 +559,7 @@ function vibecastScreen(service) {
     at = top = 0;
     zone = 'rows';
     rowsBox.replaceChildren();
-    themes?.open(name === 'series' || name === 'film' ? what : null, () => service.looks(name, what));
+    themes?.open(isThemed(name) ? service.browse === name ? { id: name, browse: true } : what : null, v => service.looks(name, v || what));
     S = themes?.layout ? { ...themes.layout, step: themes.layout.small + gap, extra: themes.layout.big - themes.layout.small } : plain;
     heroName.textContent = what?.title || '';
     heroWords.textContent = what?.words || '';
@@ -1167,7 +1180,7 @@ function vibecastScreen(service) {
     setTimeout(() => {
       if (tiny !== mine || mine.is !== 'in') return;
       mine.is = 'on';
-      try { if (!window.__vibecastDirect) localStorage.setItem(store + '-left', JSON.stringify({ when: Date.now(), who: window.__vibecastWatcher?.id, saved: { ...saved, opening: null } })); } catch { /* The next one starts at home. */ }
+      try { if (saved.now?.screen) localStorage.setItem(store + '-left', JSON.stringify({ when: Date.now(), who: window.__vibecastWatcher?.id, saved: { ...saved, opening: null } })); } catch { /* The next one starts at home. */ }
       send('small', { alone: true });
     }, smallMs + 20);
     return true;
@@ -1192,7 +1205,7 @@ function vibecastScreen(service) {
 
   /** Another theme was chosen, here or while this screen was away. The page stays where it was. */
   function rethemed() {
-    if (!themes || themes.theme === themes.wanted() || !/^(series|film)$/.test(screen)) return;
+    if (!themes || !isThemed(screen) || themes.theme === themes.wanted(service.browse === screen)) return;
     if (!open || busy) { stale = true; return; }
     stale = false;
     const kept = contents();
@@ -1448,10 +1461,12 @@ function vibecastScreen(service) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toast.classList.remove('in'); lower(); }, 2200);
   }
-  function togglePlay() {
+  /** @param sure It is the party that does it. */
+  function togglePlay(sure) {
+    if (sure !== true && window.__vibecast?.refuses()) return;
     const l = ahead();
     if (l) { l.paused = !l.paused; if (mode) tell(); return; }
-    if (service.toggle) service.toggle(); else window.__vibecast?.toggle();
+    if (service.toggle) service.toggle(); else window.__vibecast?.toggle(undefined, true);
     setTimeout(() => { if (mode) tell(); }, 150);
   }
 
@@ -1624,7 +1639,7 @@ function vibecastScreen(service) {
   };
   function seekBy(sign) {
     const s = seeker, long = s.length(), now = performance.now(), gap = now - lastPress;
-    if (!(long > 0)) return;
+    if (!(long > 0) || window.__vibecast?.refuses()) return;
     seekSteps = gap < 450 ? seekSteps + 1 : 0;
     lastPress = now;
     seekTo((target ?? (s.at() || 0)) + sign * (seekSteps > 24 ? 60 : seekSteps > 8 ? 30 : 10));
@@ -1684,6 +1699,7 @@ function vibecastScreen(service) {
   }
   /** Back to the very beginning, playing. The timeline shows where that is. */
   function startOver() {
+    if (window.__vibecast?.refuses()) return;
     if (canSeek()) {
       seekTo(0);
       clearTimeout(seekSettle);
@@ -1708,7 +1724,7 @@ function vibecastScreen(service) {
       if (pointed) paintSpot(placeOf(e)); else if (target === null) spot.classList.remove('in');
     }, { capture: true, passive: true });
     line.onpointerdown = e => {
-      if (e.button || !canSeek()) return;
+      if (e.button || !canSeek() || window.__vibecast?.refuses()) return;
       e.preventDefault();
       line.setPointerCapture(e.pointerId);
       clearTimeout(seekSettle);
@@ -1801,6 +1817,8 @@ function vibecastScreen(service) {
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     get open() { return open; },
     get covering() { return covering; },
+    /** A film is in front or on its way, and not this screen. */
+    get atFilm() { return !returning && !leaving && !tiny && (covering || (busy && !!opened) || (!open && !!service.isFilm?.(location.pathname))); },
     /** False when the browser's own way back is right. */
     leave() {
       const isFilm = service.isFilm;
@@ -1833,7 +1851,7 @@ function vibecastScreen(service) {
     },
     put(paused, ms) {
       if (canSeek() && Math.abs(seeker.at() * 1000 - ms) > 250) seeker.to(ms / 1000);
-      if (!!isPaused() !== paused) togglePlay();
+      if (!!isPaused() !== paused) togglePlay(true);
     },
     goOn,
     get small() { return !!tiny; },

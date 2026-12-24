@@ -526,6 +526,49 @@ public class ServerPartyTests : ServerTestsShared
     }
 
     [Fact]
+    public async Task Shots_reach_everybody_in_the_party_and_nobody_else()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", null);
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
+        using var cat = new ServerClient(_server.Address);
+        await cat.Join("Three", (await ann.Invite()).Code);
+        await cat.Add(new("Cat", "cat", 2));
+        using var wait = new CancellationTokenSource(60_000);
+        using var one = new LiveSocket(await ann.Open(wait.Token));
+        using var two = new LiveSocket(await ben.Open(wait.Token));
+        using var three = new LiveSocket(await cat.Open(wait.Token));
+        var party = (await ann.Party(new(PartyDo.Invite, b))).Party!;
+        await ben.Party(new(PartyDo.Join, party.Id));
+
+        static Live At(string from, double x, double y) => new(Shot.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(new Shot(from, x, y), ServerClient.Json) };
+        await three.Send(At(a, 0.1, 0.1), wait.Token); // Not in the party, and says that it was Ann.
+        await one.Send(At(a, 7, 0.5), wait.Token); // Nowhere.
+        await one.Send(new(Shot.Kind), wait.Token);
+        await one.Send(At(b, 0.25, 0.75), wait.Token); // It was Ann, whatever she says.
+        await one.Send(new(Reaction.Kind) { Text = Reaction.Gun }, wait.Token);
+        await one.Send(new(Reaction.Kind) { Text = "x" }, wait.Token);
+        await one.Send(new(Reaction.Kind) { Text = Reaction.All[^1] }, wait.Token);
+        foreach (var hears in new[] { one, two })
+        {
+            async Task<Live> Next() { while (await hears.Receive(wait.Token) is { } m) if (m.Kind is Shot.Kind or Reaction.Kind) return m; throw new IOException("It ended."); }
+            Assert.Equal(new Shot(a, 0.25, 0.75), Shot.Read((await Next()).Data!.Value));
+            Assert.Equal(Reaction.Gun, (await Next()).Data!.Value.GetProperty("what").GetString());
+            Assert.Equal(Reaction.All[^1], (await Next()).Data!.Value.GetProperty("what").GetString());
+        }
+
+        // As many as somebody can press, but no flood.
+        for (var i = 0; i < 200; i++) await two.Send(At(b, 0.5, 0.5), wait.Token);
+        await two.Send(new(Reaction.Kind) { Text = Reaction.First[0] }, wait.Token);
+        var shots = 0;
+        while (await one.Receive(wait.Token) is { } m && m.Kind != Reaction.Kind) if (m.Kind == Shot.Kind) shots++;
+        Assert.InRange(shots, Shot.Most, 150);
+    }
+
+    [Fact]
     public async Task People_watch_together()
     {
         using var ann = new ServerClient(_server.Address);
@@ -620,6 +663,57 @@ public class ServerPartyTests : ServerTestsShared
         Assert.Null((await ben.State()).Party);
         Assert.Empty((await cat.State()).Calls!);
         Assert.Equal(HttpStatusCode.BadRequest, await Refused(ann.Party(new(PartyDo.Play, Item: new("", "Bad App", "x", "x", null, "")))));
+    }
+
+    /// <summary>What the others may do is for the host to say, holds for everybody at once, and is kept by the server, whatever version they have.</summary>
+    [Fact]
+    public async Task The_host_says_what_others_may_do()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", null);
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
+        static PartyItem Clip(string title) => new("", "youtube", "https://www.youtube.com/watch?v=" + title, title, null, "");
+        async Task<Party> Host(string what, bool on) => (await ann.Party(new(what, On: on))).Party!;
+        await ben.Party(new(PartyDo.Join, (await ann.Party(new(PartyDo.Invite, b))).Party!.Id));
+        var party = (await ann.Party(new(PartyDo.Play, Item: Clip("a")))).Party!;
+        Assert.Equal((false, true, false, a), (party.Open, party.Adds, party.Switches, party.Now!.By));
+        Assert.Equal((false, true, false), (party.MayPause(b), party.MayAdd(b), party.MaySwitch(b)));
+        foreach (var what in new[] { PartyDo.Open, PartyDo.Adds, PartyDo.Switches }) Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(what, On: true))));
+
+        // The queue.
+        await ben.Party(new(PartyDo.Add, Item: Clip("b")));
+        Assert.False((await Host(PartyDo.Adds, false)).MayAdd(b));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Add, Item: Clip("c")))));
+        party = (await ann.Party(new(PartyDo.Add, Item: Clip("c")))).Party!;
+        Assert.Equal("b c", string.Join(' ', party.Queue.Select(i => i.Title)));
+
+        // Another film, one that was chosen now or from the queue.
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Play, party.Queue[0].Id))));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Next, party.Now!.Item.Id))));
+        Assert.True((await Host(PartyDo.Switches, true)).MaySwitch(b));
+        party = (await ben.Party(new(PartyDo.Play, party.Queue[0].Id))).Party!;
+        Assert.Equal(("b", b), (party.Now!.Item.Title, party.Now.By));
+        party = (await ben.Party(new(PartyDo.Play, Item: Clip("d")))).Party!;
+        Assert.Equal(("d", b), (party.Now!.Item.Title, party.Now.By));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Stop))));
+
+        // It is known who paused. One permission doesn't bring another.
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Sync, party.Now.Item.Id, On: true))));
+        await Host(PartyDo.Open, true);
+        party = (await ben.Party(new(PartyDo.Sync, party.Now.Item.Id, At: 7, On: true))).Party!;
+        Assert.Equal((true, b), (party.Now!.Paused, party.Now.By));
+        Assert.Equal(a, (await ann.Party(new(PartyDo.Sync, party.Now.Item.Id, At: 7))).Party!.Now!.By);
+
+        // Games stay with the host.
+        var game = new PartyItem("", PartyItem.Game, "g", "A game", null, "");
+        Assert.False(party.MayPut(b, game));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Play, Item: game))));
+        party = (await ann.Party(new(PartyDo.Play, Item: game))).Party!;
+        Assert.False(party.MaySwitch(b));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Play, Item: Clip("e")))));
     }
 
     [Fact]

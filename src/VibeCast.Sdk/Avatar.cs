@@ -77,13 +77,22 @@ public sealed partial class Avatar
     /// <summary>It feels this for a moment. One of the reactions of a party; anything else only cheers it up.</summary>
     public void Feel(string emoji)
     {
-        var what = emoji switch { "\u2764" or "\u2764\uFE0F" => Mood.Love, "\U0001F602" => Mood.Laugh, "\U0001F44D" => Mood.Good, "\U0001F62E" => Mood.Wow, "\U0001F525" => Mood.Fire, "\U0001F44F" => Mood.Clap, "\U0001F622" => Mood.Sad, "\U0001F389" => Mood.Party, "\U0001F44B" => Mood.Wave, _ => Mood.Good };
+        if (emoji == Reaction.Gun) { Shoot(null); return; }
+        var what = emoji.TrimEnd('\uFE0F') switch
+        {
+            "\u2764" or "\U0001F60D" or "\U0001F308" => Mood.Love, "\U0001F602" or "\U0001F4A9" => Mood.Laugh, "\U0001F923" or "\U0001F921" => Mood.Roll, "\U0001F44D" or "\U0001F4AF" => Mood.Good, "\U0001F62E" => Mood.Wow,
+            "\U0001F525" or "\U0001F929" or "\u2B50" => Mood.Fire, "\U0001F44F" => Mood.Clap, "\U0001F622" => Mood.Sad, "\U0001F62D" => Mood.Sob, "\U0001F389" or "\U0001F973" or "\U0001F37A" or "\U0001F4B8" => Mood.Party, "\U0001F44B" => Mood.Wave,
+            "\U0001F92F" or "\U0001F9E8" => Mood.Blown, "\U0001F480" => Mood.Dead, "\U0001F631" => Mood.Scream, "\U0001F914" => Mood.Think, "\U0001F634" => Mood.Doze, "\U0001F60E" or "\U0001F451" => Mood.Cool, "\U0001F971" => Mood.Yawn,
+            "\U0001F621" => Mood.Angry, "\U0001F92E" => Mood.Sick, "\U0001F644" => Mood.Roller, "\U0001FAE1" => Mood.Salute, "\U0001F37F" or "\U0001F355" => Mood.Munch, "\U0001F440" => Mood.Peek, "\U0001F648" => Mood.Hide,
+            "\U0001F44E" => Mood.Boo, "\U0001F47B" => Mood.Haunt, "\U0001F926" => Mood.Palm, "\U0001F918" or "\U0001F3B8" => Mood.Rock, "\U0001F64F" => Mood.Beg, "\U0001F986" or "\U0001F414" => Mood.Flap, "\U0001F680" => Mood.Leap,
+            "\U0001FAE0" => Mood.Melt, "\U0001F483" => Mood.Dance, _ => Mood.Good,
+        };
         if (_mood != what || _now > _moodEnd) _moodStart = _now;
-        (_mood, _moodEnd) = (what, _now + (what is Mood.Wave ? 2.2 : 3.2));
+        (_mood, _moodEnd) = (what, _now + (what switch { Mood.Wave => 2.2, Mood.Yawn => YawnFor, _ => 3.2 }));
     }
 
     /// <summary>It moves a lot right now, so it should be drawn often.</summary>
-    public bool Moved => _now < _moodEnd + 0.4 || _now < _talkEnd || _now - _biteStart < 2 || Act == AvatarAct.Play;
+    public bool Moved => _now < _moodEnd + 0.4 || HasGun || _now < _talkEnd || _now - _biteStart < 2 || Act == AvatarAct.Play;
 
     /// <summary>It waves at whoever sits in front of the screen, so it should be turned to them.</summary>
     internal bool Waves => _now < _moodEnd && _mood is (Mood.Wave or Mood.Wake or Mood.Hey);
@@ -107,7 +116,7 @@ public sealed partial class Avatar
 
     // ---- How it looks now ----
 
-    private enum Mood { None, Love, Laugh, Good, Wow, Fire, Clap, Sad, Party, Wave, Yawn, Wake, Hey }
+    private enum Mood { None, Love, Laugh, Good, Wow, Fire, Clap, Sad, Party, Wave, Yawn, Wake, Hey, Roll, Sob, Blown, Dead, Scream, Think, Doze, Cool, Angry, Sick, Roller, Salute, Munch, Peek, Hide, Boo, Haunt, Palm, Rock, Beg, Flap, Leap, Melt, Dance, Bonk }
     internal enum Eye { Open, Happy, Heart, Star, Asleep, Tight }
 
     /// <summary>Everything about the face, for the graphics card.</summary>
@@ -343,6 +352,182 @@ public sealed partial class Avatar
                 roll = -0.12f;
                 hop = since < 0.4f ? 0.12f * MathF.Sin(since / 0.4f * MathF.PI) : 0;
                 break;
+            case Mood.Roll:
+                // Laughs until it falls from one side to the other.
+                eyes = since % 1.2f < 0.8f ? (Eye.Tight, Eye.Tight) : (Eye.Happy, Eye.Happy);
+                (mouth, tears, blush, jaw) = (new(1, 0.9f, 1.3f, 0), 1, 0.9f, 0.7f + 0.3f * MathF.Sin(since * 23));
+                roll = 0.42f * MathF.Sin(since * 5.2f); lean = 0.30f * MathF.Sin(since * 5.2f); tilt = -0.16f; pitch = -0.12f;
+                hop = 0.09f * MathF.Abs(MathF.Sin(since * 10.4f)); earTo = -0.3f;
+                a = new() { At = V(0.36f, 0.42f, 0.42f), Fingers = V(-1, 0.05f, 0.2f), Palm = V(0, 0, -1) }; b = new() { At = V(-0.80f, 0.62f + 0.14f * MathF.Sin(since * 16), 0.36f), Fingers = V(-0.2f, -0.2f, 1), Palm = V(0, -1, 0) };
+                break;
+            case Mood.Sob:
+                eyes = (Eye.Tight, Eye.Tight);
+                (tears, mouth, brows, blush, jaw) = (1, new(-0.8f, 0.80f + 0.2f * MathF.Sin(since * 13), 1.2f, 0), new(0.5f, -1, 1, 0), 0.8f, 0.7f);
+                (pitch, roll, tilt, earTo) = (-0.16f + 0.05f * MathF.Sin(since * 13), 0.05f * MathF.Sin(since * 26), 0.04f, -1);
+                a = Cheek(1); b = Cheek(-1);
+                break;
+            case Mood.Blown:
+                // First it swells, and then it goes off.
+                var fuse = Math.Min(1, since / 0.55f);
+                eyes = since < 0.55f ? (Eye.Tight, Eye.Tight) : (Eye.Open, Eye.Open);
+                (size, mouth, brows, jaw) = (since < 0.55f ? 1 : 1.42f, since < 0.55f ? new(-0.2f, 0, 0.6f, 0) : new(0, 1, 0.75f, 1), new(1, 0, 1, 0), since < 0.55f ? 0 : 1);
+                (roll, gaze) = (since < 0.55f ? 0.07f * fuse * MathF.Sin(since * 60) : 0, Vector2.Zero);
+                hop = since is > 0.55f and < 1.05f ? 0.30f * MathF.Sin((since - 0.55f) / 0.5f * MathF.PI) : 0; tilt = since < 0.55f ? 0.10f : -0.18f; earTo = 1;
+                var burst = since < 0.55f ? 0 : 0.10f * MathF.Sin(since * 20);
+                a = since < 0.55f ? Cheek(1) : new() { At = V(1.00f, 1.42f + burst, 0.30f), Fingers = V(0.8f, 0.8f, 0), Palm = V(0, 0, 1) };
+                b = since < 0.55f ? Cheek(-1) : new() { At = V(-1.00f, 1.42f + burst, 0.30f), Fingers = V(-0.8f, 0.8f, 0), Palm = V(0, 0, 1) };
+                break;
+            case Mood.Dead:
+                // Falls over, with one last twitch.
+                eyes = (Eye.Tight, Eye.Tight);
+                var fall = Ease(since / 0.35f);
+                (mouth, jaw, roll, lean, tilt, pitch) = (new(-0.1f, 0.5f, 0.7f, 0.6f), 0.5f, 0.75f * fall, 0.42f * fall, -0.20f * fall, 0.12f * fall);
+                a = new() { At = V(0.92f, 0.20f + (since is > 1.6f and < 1.9f ? 0.22f : 0), 0.40f), Fingers = V(0.5f, -0.6f, 0.6f), Palm = V(0, 0.6f, 0.6f) }; b = new() { At = V(-0.80f, 0.20f, 0.42f), Fingers = V(-0.4f, -0.6f, 0.6f), Palm = V(0, 0.6f, 0.6f) };
+                earTo = -1;
+                break;
+            case Mood.Scream:
+                eyes = (Eye.Open, Eye.Open);
+                (size, mouth, brows, jaw, gaze) = (1.40f, new(-0.1f, 1, 0.70f, 1), new(1, -0.8f, 1, 0), 1, Vector2.Zero);
+                (roll, yaw, tilt, earTo) = (0.035f * MathF.Sin(since * 47), 0.05f * MathF.Sin(since * 53), -0.14f, 1);
+                a = Cheek(1); b = Cheek(-1);
+                hop = 0.03f * MathF.Abs(MathF.Sin(since * 22));
+                break;
+            case Mood.Think:
+                eyes = (Eye.Open, Eye.Open);
+                (mouth, brows, gaze) = (new(-0.15f + 0.1f * MathF.Sin(since * 2), 0, 0.55f, 0), new(0.7f, 0.35f, 1, 0), new(-0.6f, 0.8f));
+                (roll, pitch, yaw) = (0.20f, -0.05f, 0.10f);
+                b = new() { At = V(-0.16f + 0.03f * MathF.Sin(since * 5), 1.12f, 0.66f), Fingers = V(0.55f, 0.75f, 0.1f), Palm = V(0.2f, 0.2f, -1) };
+                break;
+            case Mood.Doze:
+                // Nods off, and starts up again.
+                var nod = since < 2.3f ? Ease(since / 1.9f) : 0;
+                eyes = since < 2.3f ? (Eye.Asleep, Eye.Asleep) : (Eye.Open, Eye.Open);
+                (pitch, roll, mouth, Snores) = (0.42f * nod, 0.16f * nod, new(0.1f, 0.2f + 0.1f * MathF.Sin(since * 3), 0.5f, 1), false);
+                if (since > 2.3f) (size, hop, earTo) = (1.25f, since < 2.6f ? 0.14f * MathF.Sin((since - 2.3f) / 0.3f * MathF.PI) : 0, 0.8f);
+                break;
+            case Mood.Cool:
+                eyes = (Eye.Happy, since is > 0.9f and < 1.5f ? Eye.Tight : Eye.Happy);
+                (mouth, brows, blush) = (new(0.8f, 0, 1.1f, 0), new(0.4f, 0.4f, 1, 0), 0.2f);
+                (pitch, roll, lean, tilt) = (0.07f * MathF.Sin(since * 6), 0.12f, -0.12f, -0.16f);
+                a = new() { At = V(0.42f, 0.66f, 0.46f), Fingers = V(-1, 0.1f, 0), Palm = V(0, -0.4f, -1) }; b = new() { At = V(-0.42f, 0.58f, 0.50f), Fingers = V(1, 0.1f, 0), Palm = V(0, -0.4f, -1) };
+                break;
+            case Mood.Angry:
+                eyes = (Eye.Open, Eye.Open);
+                (size, brows, mouth, blush, jaw) = (1.1f, new(-0.6f, 1.3f, 1, 0), new(-0.9f, 0.35f + 0.25f * MathF.Sin(since * 19), 1, 0), 1, 0.4f);
+                (roll, tilt, pitch, earTo) = (0.03f * MathF.Sin(since * 40), 0.14f, 0.08f, -0.8f);
+                var pound = MathF.Abs(MathF.Sin(since * 8));
+                a = new() { At = V(0.70f, 0.40f + 0.45f * pound, 0.52f), Fingers = V(-0.2f, 0.1f, 1), Palm = V(0, -1, 0) }; b = new() { At = V(-0.70f, 0.40f + 0.45f * (1 - pound), 0.52f), Fingers = V(0.2f, 0.1f, 1), Palm = V(0, -1, 0) };
+                hop = 0.03f * pound;
+                break;
+            case Mood.Sick:
+                eyes = (Eye.Tight, Eye.Tight);
+                var heave = MathF.Max(0, MathF.Sin(since * 4.2f - 0.6f));
+                (mouth, jaw, blush, brows) = (new(-0.4f, 0.15f + 0.85f * heave, 0.9f, 0.7f), heave, 0, new(0.3f, -0.8f, 1, 0));
+                (pitch, tilt, earTo) = (0.10f + 0.32f * heave, 0.06f + 0.24f * heave, -0.9f);
+                a = new() { At = V(0.32f, 0.44f, 0.46f), Fingers = V(-1, 0, 0.2f), Palm = V(0, 0, -1) }; b = new() { At = V(-0.32f, 0.38f, 0.46f), Fingers = V(1, 0, 0.2f), Palm = V(0, 0, -1) };
+                break;
+            case Mood.Roller:
+                // Its eyes go all the way around, and its head comes along.
+                eyes = (Eye.Open, Eye.Open);
+                var turn = Math.Min(since * 3.4f, MathF.Tau);
+                (gaze, size, mouth, brows) = (new Vector2(-MathF.Sin(turn - 0.6f), 0.35f + 0.8f * MathF.Cos(turn - 0.6f)) * 1.1f, 1.18f, new(-0.35f, 0, 0.8f, 0), new(0.5f, -0.2f, 0.8f, 0));
+                (roll, pitch, yaw) = (-0.16f * MathF.Sin(turn), -0.10f, 0);
+                break;
+            case Mood.Salute:
+                eyes = (Eye.Open, Eye.Open);
+                (mouth, brows, tilt, yaw, pitch, gaze) = (new(0.15f, 0, 0.8f, 0), new(-0.1f, 0.5f, 1, 0), -0.10f, 0, -0.04f, Vector2.Zero);
+                b = since < 2.5f ? new() { At = HeadPlace(V(-0.62f, 0.30f, 0.56f)), Fingers = V(0.75f, 0.45f, -0.05f), Palm = V(0.2f, -0.7f, 0.4f) } : b;
+                hop = since < 0.3f ? 0.08f * MathF.Sin(since / 0.3f * MathF.PI) : 0;
+                break;
+            case Mood.Munch:
+                eyes = (Eye.Open, Eye.Open);
+                var bites = since * 2.6f % 1;
+                (size, mouth, jaw, blush) = (1.15f, new(0.5f, bites is > 0.35f and < 0.7f ? 0.8f : 0.15f * MathF.Abs(MathF.Sin(since * 24)), 0.9f, 0.2f), bites is > 0.35f and < 0.7f ? 0.9f : 0.2f, 0.7f);
+                b = bites < 0.35f ? new() { At = V(-0.02f, 0.86f, 0.44f), Fingers = V(0.4f, -0.9f, 0.1f), Palm = V(0.6f, -0.3f, -0.4f) } : new() { At = MouthPlace + V(-0.22f, -0.18f, 0.10f), Fingers = V(0.55f, 0.65f, -0.35f), Palm = V(0.2f, 0.1f, -1) };
+                (HasMorsel, HasCup) = (bites is > 0.2f and < 0.6f, act != AvatarAct.Play);
+                break;
+            case Mood.Peek:
+                eyes = (Eye.Open, Eye.Open);
+                var side = MathF.Sin(since * 3.6f) > 0 ? 1 : -1;
+                (size, gaze, yaw, pitch, brows, mouth) = (1.30f, new(side, 0), side * 0.30f, 0.02f, new(0.8f, 0, 0.7f, 0), new(0, 0, 0.5f, 0));
+                (tilt, earTo) = (0.12f, 0.9f);
+                break;
+            case Mood.Hide:
+                // Both hands over its eyes, and now and then a look between them.
+                var peeps = since % 1.5f > 1.0f;
+                eyes = peeps ? (Eye.Open, Eye.Open) : (Eye.Tight, Eye.Tight);
+                (size, mouth, blush, pitch, tilt, earTo) = (1.05f, new(-0.2f, 0, 0.6f, 0), 0.9f, 0.10f, 0.06f, -0.7f);
+                var gap = peeps ? 0.24f : 0;
+                a = new() { At = HeadPlace(V(0.44f + gap, -0.10f - gap, 0.88f)), Fingers = V(-0.35f, 1, 0), Palm = V(0, 0, -1) }; b = new() { At = HeadPlace(V(-0.44f, -0.10f, 0.88f)), Fingers = V(0.35f, 1, 0), Palm = V(0, 0, -1) };
+                break;
+            case Mood.Boo:
+                eyes = (Eye.Open, Eye.Open);
+                (mouth, brows, yaw, blush) = (new(-0.8f, 0.2f, 0.9f, 0), new(-0.3f, 0.9f, 1, 0), 0.24f * MathF.Sin(since * 7), 0.2f);
+                b = new() { At = V(-0.72f, 0.72f + 0.08f * MathF.Sin(since * 9), 0.52f), Fingers = V(0.5f, -0.1f, 0.6f), Palm = V(-0.35f, 0, 1) };
+                (thumb, earTo) = (1, -0.5f);
+                break;
+            case Mood.Haunt:
+                eyes = (Eye.Open, Eye.Open);
+                (size, mouth, jaw, brows) = (1.25f, new(0.3f, 0.85f, 0.8f, 1), 0.8f, new(0.6f, 0.4f, 0.8f, 0));
+                (roll, lean, yaw, gaze) = (0.16f * MathF.Sin(since * 4), 0.10f * MathF.Sin(since * 4), 0, Vector2.Zero);
+                a = new() { At = V(0.66f, 1.34f + 0.10f * MathF.Sin(since * 9), 0.56f), Fingers = V(0, 0.2f, 1), Palm = V(0, -1, 0.3f) }; b = new() { At = V(-0.66f, 1.34f - 0.10f * MathF.Sin(since * 9), 0.56f), Fingers = V(0, 0.2f, 1), Palm = V(0, -1, 0.3f) };
+                hop = 0.05f + 0.05f * MathF.Sin(since * 4);
+                break;
+            case Mood.Palm:
+                eyes = (Eye.Asleep, Eye.Asleep);
+                (mouth, pitch, roll, tilt, earTo) = (new(-0.5f, 0, 0.7f, 0), 0.16f, 0.05f + 0.10f * MathF.Sin(since * 3.2f), 0.08f, -0.7f);
+                b = since < 0.12f ? new() { At = V(-0.6f, 1.2f, 0.8f), Fingers = V(0.2f, 1, 0), Palm = V(0, 0, -1) } : new() { At = HeadPlace(V(-0.12f, -0.16f, 0.92f)), Fingers = V(0.12f, 1, -0.1f), Palm = V(0, 0, -1) };
+                break;
+            case Mood.Rock:
+                eyes = (Eye.Tight, Eye.Tight);
+                var beats = MathF.Sin(since * 13);
+                (mouth, jaw, brows, blush) = (new(0.7f, 0.7f, 1.1f, 0), 0.6f, new(-0.2f, 0.9f, 1, 0), 0.5f);
+                (pitch, tilt, roll, earTo) = (0.10f + 0.30f * beats, 0.08f * beats, 0.10f * MathF.Sin(since * 6.5f), 0.8f * beats);
+                a = new() { At = V(0.36f, 0.56f + 0.03f * beats, 0.52f), Fingers = V(-1, 0.1f, 0.2f), Palm = V(0, 0, -1) }; b = new() { At = V(-0.92f, 1.46f + 0.10f * beats, 0.32f), Fingers = V(-0.1f, 1, 0.1f), Palm = V(0.2f, 0, 1) };
+                hop = 0.04f * MathF.Max(0, beats);
+                break;
+            case Mood.Beg:
+                eyes = since % 1.8f < 1.2f ? (Eye.Open, Eye.Open) : (Eye.Tight, Eye.Tight);
+                (size, brows, mouth, gaze, pitch) = (1.22f, new(0.6f, -0.9f, 1, 0), new(-0.2f, 0.12f, 0.6f, 0), Vector2.Zero, 0.06f);
+                var rub = 0.03f * MathF.Sin(since * 14);
+                a = new() { At = V(0.10f, 0.86f + rub, 0.66f), Fingers = V(-0.1f, 1, 0.15f), Palm = V(-1, 0, 0) }; b = new() { At = V(-0.10f, 0.86f - rub, 0.66f), Fingers = V(0.1f, 1, 0.15f), Palm = V(1, 0, 0) };
+                (lean, earTo) = (0.05f * MathF.Sin(since * 5), -0.6f);
+                break;
+            case Mood.Flap:
+                // Its hands at its shoulders, and the elbows are wings.
+                eyes = (Eye.Open, Eye.Open);
+                var flaps = MathF.Sin(since * 15);
+                (size, mouth, jaw, brows) = (1.15f, new(0.2f, 0.4f + 0.4f * MathF.Sin(since * 9), 0.55f, 0.6f), 0.5f + 0.5f * MathF.Sin(since * 9), new(0.6f, 0, 0.6f, 0));
+                (pitch, hop, earTo) = (0.14f * MathF.Sin(since * 9), 0.10f * MathF.Max(0, flaps), 0.4f * flaps);
+                a = new() { At = V(0.72f + 0.10f * flaps, 0.78f + 0.34f * flaps, 0.10f), Fingers = V(0.9f, 0.5f * flaps, 0), Palm = V(0, -1, 0) }; b = new() { At = V(-0.72f - 0.10f * flaps, 0.78f + 0.34f * flaps, 0.10f), Fingers = V(-0.9f, 0.5f * flaps, 0), Palm = V(0, -1, 0) };
+                break;
+            case Mood.Leap:
+                eyes = (Eye.Happy, Eye.Happy);
+                var up = since % 0.8f / 0.8f;
+                (mouth, jaw, blush, hop) = (new(1, 0.8f, 1.2f, 0), 0.8f, 0.7f, up < 0.65f ? 0.42f * MathF.Sin(up / 0.65f * MathF.PI) : 0);
+                a = new() { At = V(0.30f, 1.95f, 0.30f), Fingers = V(-0.25f, 1, 0), Palm = V(-1, 0, 0) }; b = new() { At = V(-0.30f, 1.95f, 0.30f), Fingers = V(0.25f, 1, 0), Palm = V(1, 0, 0) };
+                (pitch, earTo) = (-0.16f, up < 0.3f ? -1 : 1);
+                break;
+            case Mood.Melt:
+                // Slides down, still with a smile.
+                var warm = Ease(since / 1.8f) * Ease((float)(_moodEnd - _now) / 0.4f);
+                eyes = since < 1.6f ? (Eye.Open, Eye.Open) : (Eye.Happy, Eye.Happy);
+                (mouth, blush, hop, lean, roll, tilt, pitch, earTo) = (new(0.7f, 0, 1.2f, 0), 0.7f, -0.13f * warm, 0.26f * warm, 0.40f * warm, 0.10f * warm, 0.12f * warm, -warm);
+                break;
+            case Mood.Dance:
+                eyes = (Eye.Happy, Eye.Happy);
+                var step = MathF.Sin(since * 7.5f);
+                (mouth, blush, jaw) = (new(1, 0.4f, 1.1f, 0), 0.7f, 0.3f);
+                (lean, roll, yaw, hop) = (0.20f * step, -0.22f * step, 0.30f * MathF.Sin(since * 3.75f), 0.08f * MathF.Abs(step));
+                a = new() { At = V(0.72f, step > 0 ? 1.56f : 0.62f, 0.36f), Fingers = V(0.4f, step > 0 ? 1 : -0.2f, 0.3f), Palm = V(0, 0, 1) }; b = new() { At = V(-0.72f, step > 0 ? 0.62f : 1.56f, 0.36f), Fingers = V(-0.4f, step > 0 ? -0.2f : 1, 0.3f), Palm = V(0, 0, 1) };
+                break;
+            case Mood.Bonk:
+                // Something fell on its head.
+                eyes = (Eye.Tight, Eye.Tight);
+                (mouth, brows, jaw) = (new(-0.6f, 0.35f, 0.8f, 0.4f), new(0.4f, -0.7f, 1, 0), 0.4f);
+                (pitch, roll, hop, earTo) = (0.24f * MathF.Exp(-since * 3), 0.16f * MathF.Sin(since * 11) * MathF.Exp(-since * 1.4f), since < 0.22f ? -0.16f : 0, -1);
+                b = new() { At = HeadPlace(V(-0.34f, 0.62f, 0.34f)), Fingers = V(0.8f, 0.2f, 0), Palm = V(0, -1, 0) };
+                break;
             case Mood.Yawn:
                 var gape = Ease(since / 0.5f) * Ease((1.45f - since) / 0.35f);
                 eyes = since < 0.25f ? (Eye.Open, Eye.Open) : (Eye.Asleep, Eye.Asleep);
@@ -368,6 +553,7 @@ public sealed partial class Avatar
                 (roll, earTo) = (-0.10f, 0.6f);
                 break;
         }
+        Armed(dt, ref a, ref b, ref eyes, ref mouth, ref brows, ref size, ref jaw, ref hop, ref lean, ref tilt, ref roll, ref pitch, ref yaw, ref gaze, ref earTo);
         if (talking)
         {
             var say = 0.5f + 0.5f * MathF.Sin(t * 17) * MathF.Sin(t * 7.3f + 1);
@@ -375,7 +561,8 @@ public sealed partial class Avatar
         }
 
         // Both hands are at the controller, but for one that is needed elsewhere.
-        var free = mood is Mood.Good or Mood.Fire or Mood.Wave ? 1 : mood is Mood.Clap or Mood.Party || mood == Mood.Wake && since < 0.95f ? 2 : mood is Mood.Wake or Mood.Yawn ? 1 : 0;
+        var free = mood is Mood.Good or Mood.Fire or Mood.Wave ? 1 : mood is Mood.Clap or Mood.Party || mood == Mood.Wake && since < 0.95f ? 2 : mood is Mood.Wake or Mood.Yawn or Mood.Think or Mood.Salute or Mood.Boo or Mood.Palm or Mood.Bonk ? 1 : mood >= Mood.Roll && mood is not (Mood.Doze or Mood.Roller or Mood.Peek or Mood.Melt) ? 2 : 0;
+        if (HasGun) free = 2;
         Pads(dt, act == AvatarAct.Play ? free : 2, ref a, ref b);
 
         // Everything goes there softly.
@@ -386,7 +573,7 @@ public sealed partial class Avatar
         _brows = To(_brows, brows with { W = 0 }, 12, dt); _mouth = To(_mouth, mouth, 17, dt);
         _tears = To(_tears, tears, 5, dt); _blush = To(_blush, blush, 5, dt); _jaw = To(_jaw, jaw, 20, dt); _size = To(_size, size, 13, dt);
         _ear = To(_ear, earTo + 0.05f * MathF.Sin(t * 1.9f), 9, dt); _thumbDown = To(_thumbDown, thumb, 12, dt);
-        var quick = mood is Mood.Clap or Mood.Party or Mood.Wave or Mood.Fire || mood == Mood.Wake && since > 0.95f ? 26f : _padUp > 0.5f ? 20 : 9;
+        var quick = HasGun || mood is Mood.Clap or Mood.Party or Mood.Wave or Mood.Fire or Mood.Angry or Mood.Flap or Mood.Rock or Mood.Dance or Mood.Blown || mood == Mood.Wake && since > 0.95f ? 26f : _padUp > 0.5f ? 20 : 9;
         for (var i = 0; i < 2; i++)
         {
             var to = i == 0 ? a : b;
@@ -440,7 +627,7 @@ public sealed partial class Avatar
         var on = Act == AvatarAct.Play && free < 2;
         _padUp = To(_padUp, on ? 1 : 0, 9, dt);
         _padAt = To(_padAt, on ? V(0, 0.70f, 0.62f) : V(0, 0.36f, 0.44f), 9, dt);
-        _thumbsOnPad = Act == AvatarAct.Play;
+        _thumbsOnPad = Act == AvatarAct.Play && !HasGun;
         if (Act != AvatarAct.Play) { _live = false; return; }
         if (!_live && _now > _tap)
         {
@@ -458,7 +645,7 @@ public sealed partial class Avatar
             var along = _padUp > 0.5f ? new Vector2(thumb.X - rest.X, thumb.Y - rest.Y) * 0.55f : default;
             return new() { At = Vector3.Transform(V(-s * (pad.Wide / 2 - 0.015f) + along.X, -0.15f + along.Y * 0.8f, -0.05f), m), Fingers = D(s * 0.12f, 1, -0.25f), Palm = D(s, 0, 0.12f) };
         }
-        a = Grip(1);
+        if (!HasGun) a = Grip(1);
         if (free == 0) b = Grip(-1);
         for (var i = 0; i < pad.Buttons.Count; i++) _down[i] = To(_down[i], (_held & 1 << pad.Buttons[i].Bit) != 0 ? 1 : 0, 45, dt);
 
@@ -513,7 +700,7 @@ public sealed partial class Avatar
 
         // What it has in its hands.
         var padNow = PadNow();
-        b[Bone.Pad] = padNow;
+        b[Bone.Pad] = HasGun ? GunNow() : padNow;
         var pad = Pad ?? AvatarPad.Plain;
         for (var i = 0; i < pad.Buttons.Count; i++)
         {

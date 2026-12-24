@@ -40,9 +40,9 @@ While a video plays:
 
 Shorts are left out.
 
-## Themes for series and films
+## Series, film and game pages
 
-On Crunchyroll and Netflix, the page of a series or film takes its colors, artwork and logo from that title. Choose how it looks in **Settings > Apps > Series and film pages**, or in the menu (F10) of either app.
+On Crunchyroll and Netflix, the page of a series or film takes its colors, artwork and logo from that title. The page of a game on Twitch does the same with its box and what is live in it. Choose how these pages look in **Settings > Apps > Series, film and game pages**, or in the menu (F10) of each app.
 
 | Theme | How it looks |
 |---|---|
@@ -79,6 +79,10 @@ Crunchyroll sends a code to your email to sign in. To use the password instead, 
 ## Twitch
 
 It shows who is live, the categories, and the channels you follow once you are signed in. Search finds channels and categories. A channel that is not live opens its videos. While you watch, the buttons have the chat beside the stream, subtitles and the picture quality.
+
+**Categories** in the menu is for browsing games by the pictures of their boxes: the most watched, the ones you follow, and a row for each kind, such as shooters or strategy. The highlighted game fills the top of the screen, with what is live in it right now, how many are watching and what it is about.
+
+The page of a game shows its live streams, the ones in your language, the top clips of the week and popular videos. It takes its colors from the game, and uses the same [theme](#series-film-and-game-pages) as the pages of series.
 
 ## Disney+, Hulu, HBO Max and Prime Video
 

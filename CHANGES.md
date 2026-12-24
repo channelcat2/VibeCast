@@ -3,6 +3,27 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Airplanes: a new card on the home page. Fly along with the flights around you, see them from six sides and from the cockpit, and take a tour
+- Airplanes: aircraft wear the colors of more than 100 airlines, are smaller and finer, and come in many more types
+- Airplanes theme: the camera follows flights and goes on from one to the next
+
+## 0.1.165
+- Parties: 40 more emojis, and your character acts them out. Press Right past the last one to see more
+- Parties: Fire makes your character shoot a toy gun wildly into the air. Watch out for what falls down
+- Parties: Aim puts a crosshair on the screen. Shoot holes in the picture that everybody sees, and press Back to stop
+- Parties: the characters are at the bottom from the first moment when you open an app with the mouse
+
+## 0.1.164
+- Parties: the host can choose whether everyone can pause, add to the queue or change what's playing. Open Party, then More
+- Parties: a notification shows who paused, resumed or skipped
+- Parties: when only the host can pause, nothing happens to the video if someone else tries. It used to pause and resume
+- Twitch: browse games, and open the page of a game to see who is live in it
+- Plugins: a new version can be installed as soon as it is announced, even before its full package is there
+
+## 0.1.163
+- Parties: when the next video is in the same app, the app stays open and goes straight to it, in Plex and in the streaming apps
+- Apps open where you last browsed instead of at an old video. If the party's video is still running in the app, it opens that
+- Fixed: switching from one HDR film to another could close VibeCast
 
 ## 0.1.162
 - Parties: the queue is one press away, right under what is playing in the party panel

@@ -478,7 +478,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     },
     buttons: tools => [['subtitles', 'Subtitles', () => subtitles(tools)], ['audio', 'Audio', () => sound(tools)], ['page', () => ({ show: 'Go to series', film: 'Go to film' })[kind()] || 'Go to title', () => toPage(tools)], ['about', 'Description', () => about(tools)]],
     // Its own player plays and pauses, so that it keeps track of what it is doing.
-    toggle() { const p = player(); if (!p?.isPaused) window.__vibecast?.toggle(); else if (p.isPaused()) p.play(); else p.pause(); },
+    toggle() { const p = player(); if (!p?.isPaused) window.__vibecast?.toggle(undefined, true); else if (p.isPaused()) p.play(); else p.pause(); },
     paused: () => player()?.isPaused?.(),
     async details() { const q = await quality(); note(q); return q || { Netflix: 'Its statistics are not available at the moment.' }; },
   });

@@ -15,6 +15,8 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         /// <summary>What they are up to there, in their own words.</summary>
         public string? Doing { get; set; }
         public Patience Reactions { get; } = new(6, 350);
+        /// <summary>Shots come quickly, so there may be a few more than VibeCast sends.</summary>
+        public Patience Shots { get; } = new(Shot.Most + 4, Shot.EveryMs - 10);
         /// <summary>A VibeCast says how it goes at most every second or so, and at once when something is on its way.</summary>
         public Patience Heres { get; } = new(12, 300);
         /// <summary>The focus moves quickly while somebody holds a key, so VibeCast says it only a few times a second.</summary>
@@ -95,9 +97,13 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         {
             case "ping": Say(from, new Live("pong") { Text = $"{message.Text}/{Parties.Clock}" }); break;
             case "doing" when ServerText.Clean(message.Text, 80) is var doing && doing != from.Doing: from.Doing = doing; Tell(); break;
-            case Reaction.Kind when message.Text is { } what && Reaction.All.Contains(what) && store.Device(from.Device)?.Person is { } me && from.Reactions.Take(Environment.TickCount64):
+            case Reaction.Kind when message.Text is { } what && Reaction.Is(what) && store.Device(from.Device)?.Person is { } me && (what == Reaction.Gun ? from.Shots : from.Reactions).Take(Environment.TickCount64):
                 var told = new Live(Reaction.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(new Reaction(me, what), ServerClient.Json) };
                 foreach (var m in parties.For(me).Mine?.Members ?? []) To(m, told);
+                break;
+            case Shot.Kind when message.Data is { } aimed && Shot.Read(aimed) is { } shot && store.Device(from.Device)?.Person is { } shooter && from.Shots.Take(Environment.TickCount64):
+                var hit = new Live(Shot.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(shot with { From = shooter }, ServerClient.Json) };
+                foreach (var m in parties.For(shooter).Mine?.Members ?? []) To(m, hit);
                 break;
             case PartyHere.Kind when message.Data is { } data && store.Device(from.Device)?.Person is { } who && from.Heres.Take(Environment.TickCount64):
                 if (PartyHere.Read(data) is not { } said || parties.Here(who, said) is not { } here) break;

@@ -89,6 +89,9 @@ public static class Emoji
         return null;
     }
 
+    /// <summary>Its shapes in a square of 1 by 1, for a picture of one's own. Null without a font that has it in colour.</summary>
+    internal static Drawing? Picture(string emoji) => emoji.Length > 0 && Rune.TryGetRuneAt(emoji, 0, out var r) ? Of(r.Value) : null;
+
     /// <summary>One emoji. Without a font that has it in colour it is drawn as text.</summary>
     public static FrameworkElement Draw(string emoji, double size)
     {

@@ -10,7 +10,7 @@
     getProgressState: () => ({ current: at.now, duration: length, loaded: length, seekableStart: 0, seekableEnd: length, allowSeeking: true }),
     getVideoData: () => ({ video_id: 'sample00001', title: 'Sample One', author: 'Sample', isLive: false }),
     getPlayerResponse: () => ({ videoDetails: { videoId: 'sample00001', title: 'Sample One', author: 'Sample', lengthSeconds: String(length) } }),
-    getOption: () => null, isSubtitlesOn: () => false,
+    getOption: () => null, isSubtitlesOn: () => false, getCurrentTime: () => at.now,
     seekTo(to) { at.now = to; }, playVideo() { at.paused = false; }, pauseVideo() { at.paused = true; },
   });
 </script></body></html>

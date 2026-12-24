@@ -326,41 +326,51 @@ public sealed class PluginManager
         }
     }
 
-    /// <summary>Fetches a version and puts its files in place. Of one that is here in an older version, only what is different, when that is known and less.</summary>
+    /// <summary>
+    /// Fetches a version and puts its files in place. Of one that is here in an older version, only what is different, when that is known and less.
+    /// Of a new version the whole package comes last, some minutes after the others. Until then it is put together from its parts.
+    /// </summary>
     private async Task Bring(PluginEntry plugin, PluginRelease release, Action<double> progress)
     {
         try
         {
-            if (release.Small is { } small && await Task.Run(() => Store.Have(plugin.Id, small)) is { } here)
-            {
-                var missing = small.Parts.Where(p => !here.ContainsKey(p)).ToList();
-                var (all, done) = (small.Size + missing.Sum(p => p.Packed), 0L);
-                if (all < release.Size)
-                {
-                    var fetched = new Dictionary<PluginPart, Stream>();
-                    try
-                    {
-                        using var file = await Fetch(small.Url, small.Size, n => progress((double)n / all));
-                        done = small.Size;
-                        foreach (var part in missing)
-                        {
-                            fetched[part] = await Fetch(part.Url, part.Packed, n => progress((double)(done + n) / all));
-                            done += part.Packed;
-                        }
-                        await Task.Run(() => Store.Place(file, plugin, release, here, fetched));
-                    }
-                    finally { foreach (var f in fetched.Values) f.Dispose(); }
-                    Log(plugin.Id, $"{release.Version}: fetched {all >> 10} KB of {release.Size >> 10} KB, {here.Count} large files were here, {missing.Count} new");
-                    return;
-                }
-            }
+            if (release.Small is { } small && await Task.Run(() => Store.Have(plugin.Id, small)) is { } here
+                && small.Size + small.Parts.Where(p => !here.ContainsKey(p)).Sum(p => p.Packed) < release.Size) { await Parts(small, here); return; }
         }
         catch (Exception e) when (Errors.IsNetwork(e) || e is InvalidDataException or UnauthorizedAccessException)
         {
             Log(plugin.Id, $"{release.Version}: only the changes did not work, so all of it is fetched: {e.Message}");
         }
-        using var whole = await Fetch(release.Url, release.Size, n => progress((double)n / release.Size));
-        await Task.Run(() => Store.Place(whole, plugin, release));
+        try
+        {
+            using var whole = await Fetch(release.Url, release.Size, n => progress((double)n / release.Size));
+            await Task.Run(() => Store.Place(whole, plugin, release));
+        }
+        catch (Exception e) when (release.Small is not null && Errors.IsNetwork(e))
+        {
+            Log(plugin.Id, $"{release.Version}: the whole package can't be fetched, so it is put together from its parts: {e.Message}");
+            await Parts(release.Small, []);
+        }
+
+        async Task Parts(PluginSmall small, Dictionary<PluginPart, string> here)
+        {
+            var missing = small.Parts.Where(p => !here.ContainsKey(p)).ToList();
+            var (all, done) = (small.Size + missing.Sum(p => p.Packed), 0L);
+            var fetched = new Dictionary<PluginPart, Stream>();
+            try
+            {
+                using var file = await Fetch(small.Url, small.Size, n => progress((double)n / all));
+                done = small.Size;
+                foreach (var part in missing)
+                {
+                    fetched[part] = await Fetch(part.Url, part.Packed, n => progress((double)(done + n) / all));
+                    done += part.Packed;
+                }
+                await Task.Run(() => Store.Place(file, plugin, release, here, fetched));
+            }
+            finally { foreach (var f in fetched.Values) f.Dispose(); }
+            Log(plugin.Id, $"{release.Version}: fetched {all >> 10} KB, the whole is {release.Size >> 10} KB, {here.Count} large files were here, {missing.Count} new");
+        }
     }
 
     /// <summary>A file of a release, in a temporary file that goes when it is closed. Never more of it than the list says there is.</summary>
@@ -624,7 +634,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     }
     public void TryFilters(FilterSteps steps, Action? closed = null) => window.TryFilters(steps, closed);
     public void PlacePeople(IReadOnlyDictionary<string, Point>? places) => window.Together.Places = places;
-    public bool ButtonsTaken => window.Together.Quick.Takes || window.Together.Panel.Takes || window.Together.Talk.Takes || window.Together.Steers;
+    public bool ButtonsTaken => window.Together.Quick.Takes || window.Together.Aim.Takes || window.Together.Panel.Takes || window.Together.Talk.Takes || window.Together.Steers;
     public void OpenPerson(string id) => window.Together.OpenPerson(id);
     public bool MenuOpen => window.Escape.IsOpen;
     /// <summary>It reads controllers itself.</summary>
