@@ -170,6 +170,13 @@ internal sealed class CableScreen : Screen
         if (on.Item.Type == "movie") yield return new("Details", () => Details.Open(_window, on.Item)) { Icon = MenuIcons.About };
     }
 
+    /// <summary>What is in focus in the guide, for those who follow the host of a party.</summary>
+    internal Browsing Looks()
+    {
+        if (_message is not null || _grid.Channel is not { } channel || _grid.Now is not { } on) return new(AppId) { Name = Card.Name };
+        return new(AppId) { Name = Card.Name, Title = on.Item.DisplayTitle, Detail = $"{channel.Number}  {channel.Name}" };
+    }
+
     /// <summary>In the menu of VibeCast.</summary>
     public IEnumerable<MenuItem> Items()
     {

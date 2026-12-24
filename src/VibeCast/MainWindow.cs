@@ -221,6 +221,8 @@ public sealed partial class MainWindow : Window, IShell
         _noticeTimer.IsEnabled = Updates.Ready || _brought.Count > 0;
         _noticeTimer.Tick += (_, _) => OfferUpdate();
         _escape = new PopupMenu(this);
+        _escape.Gone += () => _updating = false; // It goes on arriving, and the card offers it.
+        Updates.Changed += () => { if (_atHome) _escape.Refresh(); };
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
         Together = new Together(this, Link, _shelf);
@@ -573,6 +575,8 @@ public sealed partial class MainWindow : Window, IShell
             _escape.Open(null, () => { if (alone) _web.SetPaused(false); if (!Typing) _web.FocusPage(); }, () => WebItems(app), card: new(title, title == app.Name ? look.Tagline : app.Name, Fill: look.Fill(), Mark: look.Mark), apps: MenuApps(), light: look.Bright, party: () => Together.InMenu());
             return;
         }
+        (_updating, _updateAsked) = (false, false);
+        if (_atHome && Settings.AutoUpdate && Updates.Possible) Updates.LookUp(); // So that the line about updates knows the newest version.
         _escape.Open(null, () => { }, PageItems, apps: MenuApps(), light: _atHome ? null : (_plugin?.Look ?? Look(null)).Bright, party: () => Together.InMenu());
     }
 
@@ -646,12 +650,16 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>What plugins do in the background.</summary>
     private IEnumerable<MenuItem> PluginLines => Plugins.Running.SelectMany(p => p.Lines?.Invoke() ?? []);
 
+    private bool HomeMenu => _atHome && !_playback.Active && _web.App is null;
+
     private IEnumerable<MenuItem> EndItems
     {
         get
         {
-            if (Updates.Ready) yield return new("Restart to update", RestartToUpdate, Then.Open) { Icon = MenuIcons.Update, Value = () => Updates.ReadyVersion ?? "", Help = "Takes about ten seconds. VibeCast reopens automatically." };
-            else if (Plugins.Waiting.Count > 0) yield return new("Restart to update plugins", Restart, Then.Leave) { Icon = MenuIcons.Update, Help = $"{string.Join(", ", Plugins.Waiting.Select(m => $"{m.Name} {m.Version}"))} will be installed. VibeCast reopens automatically." };
+            if (HomeMenu && Updates.Possible)
+                yield return new("Update VibeCast", UpdateFromMenu, Then.Stay) { Icon = MenuIcons.Update, Value = () => Updates.Brief(_updateAsked), Progress = () => Updates.Share, Help = UpdateHelp + (Together.Party is null ? "" : " You come back to the party.") };
+            else if (Updates.Ready) yield return new("Restart to update", RestartToUpdate, Then.Open) { Icon = MenuIcons.Update, Value = () => Updates.ReadyVersion ?? "", Help = "Takes about ten seconds. VibeCast reopens automatically." };
+            if (!Updates.Ready && Plugins.Waiting.Count > 0) yield return new("Restart to update plugins", Restart, Then.Leave) { Icon = MenuIcons.Update, Help = $"{string.Join(", ", Plugins.Waiting.Select(m => $"{m.Name} {m.Version}"))} will be installed. VibeCast reopens automatically." };
             yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
         }
     }
@@ -1046,6 +1054,36 @@ public sealed partial class MainWindow : Window, IShell
         _escape.Open(null, () => { }, PluginQuestion, "Update your plugins?", news: QuestionNews);
     }
 
+    // ---- The line of the home page's menu ----
+
+    private const string UpdateHelp = "Downloads the newest version, then restarts VibeCast automatically.";
+    /// <summary>It was pressed, and VibeCast restarts as soon as the update is here. Closing the menu before that calls the restart off.</summary>
+    private bool _updating;
+    /// <summary>It was pressed since the menu came up.</summary>
+    private bool _updateAsked;
+    private int _updateTurn;
+
+    private async void UpdateFromMenu()
+    {
+        if (_updating || _asking) return;
+        _updating = _updateAsked = true;
+        var turn = ++_updateTurn;
+        var plugins = Plugins.Refresh();
+        var looked = Updates.CheckToEnd();
+        // One that waits already may no longer be the newest. When GitHub doesn't answer, it goes in as it is.
+        if (Updates.Ready) await Task.WhenAny(looked, Task.Delay(5000));
+        if (!Updates.Ready || Updates.Share is not null) await looked;
+        await Task.WhenAny(plugins, Task.Delay(3000));
+        if (turn != _updateTurn || !_updating || _closing || !_escape.IsOpen) return;
+        _updating = false;
+        if (Updates.Ready) RestartToUpdate();
+        else if (NewPlugins.Count + Plugins.Waiting.Count > 0) // As in the settings.
+        {
+            _noticedPlugins = PluginsToTell ?? _noticedPlugins;
+            _escape.Open(null, () => { }, PluginQuestion, "Update your plugins?", news: QuestionNews);
+        }
+    }
+
 #if DEBUG
     /// <summary>For checks: gets what a restart would have been for, and nothing restarts.</summary>
     internal Action<string>? InsteadOfRestart;
@@ -1164,7 +1202,7 @@ public sealed partial class MainWindow : Window, IShell
         }
         // From one video to another the old picture stays until that of the next one is there, and never the home page in between.
         var film = crosses && (title is not null || url is not null && PartyPlaces.Key(app.Id, url) is not null);
-        var cover = film || !_web.HasDrawn(app);
+        var cover = film || fromHome && url is not null || !_web.HasDrawn(app); // Another page than the one that is there has to load first.
         var steps = new WebSteps(app.Name);
         var moved = Task.CompletedTask;
         if (fromHome || cover)
@@ -2217,6 +2255,8 @@ public sealed partial class MainWindow : Window, IShell
     public void Watch(WebPlace place) => Choose(Together.Of(place), () => OpenFilm(place), (long)(place.At * 1000));
 
     /// <summary>Opens something of a streaming app that was chosen here, or first asks a party about it.</summary>
+    public void PlayNow(WebPlace place) => OpenFilm(place);
+    public void OpenPage(WebPlace place) => SwitchTo(WebApp.All.First(a => a.Id == place.App), null, place.Page);
     private void Choose(PartyItem? item, Action open, long from = 0) { if (!Together.Offer(item, Chosen, open, from: from)) open(); }
 
     /// <summary>Where a small menu about what has the focus comes up: on the button, or on the picture of the card. Null without either.</summary>
@@ -3173,6 +3213,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_opening.Arriving) { _opening.Skip(); return; }
         if (Voice.OnNav(key)) return;
         if (Together.Aim.IsOn && Together.Aim.OnNav(key)) return;
+        if (key is Nav.Back or Nav.Escape) Together.Note.Close(); // Besides what it does otherwise.
         if (Together.Quick.IsOpen)
         {
             if (key == Nav.Menu) Together.OpenPanel(); // For a remote, which has no button for the party.
@@ -3258,6 +3299,7 @@ public sealed partial class MainWindow : Window, IShell
     internal void OnEscapeKey()
     {
         if (_closing) return;
+        Together.Note.Close();
         if (_opening.Arriving || _playback.Ending || Voice.IsOpen || RemoteActions.Trying) { Dispatch(Nav.Back); return; }
         if (Typing && !_escape.IsOpen && !Trying.IsOpen && !Carded) { Dispatch(Nav.Escape); return; } // Closes it.
         _escape.OnEscape();
