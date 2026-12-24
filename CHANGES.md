@@ -3,6 +3,11 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: the host chooses a party mode for everyone: Separate, Shared or Lock to host
+- Separate: everyone does what they want, and only the queue is shared. Join what it plays with one press
+- Party mode shows at once which one is on, for the host and for everyone else
+- Lock to host: your own menu, settings and party panel open at any time and stay open
+- Shared: opening an app asks first when something is on or in the queue: for everyone, add to queue or only for you
 
 ## 0.1.211
 - Parties: your character starts an emoji like the mic drop right away, without growing first

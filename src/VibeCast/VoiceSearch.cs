@@ -153,7 +153,7 @@ public sealed class VoiceSearch
         if (asked.Kind is not (SpokenKind.Pause or SpokenKind.Stop or SpokenKind.Open or SpokenKind.Home or SpokenKind.Settings) || !_window.Playback.Active) resume?.Invoke();
         switch (asked.Kind)
         {
-            case SpokenKind.Open: _window.SwitchTo(WebApp.All.FirstOrDefault(a => a.Id == asked.App)); break;
+            case SpokenKind.Open: _window.OpenApp(WebApp.All.FirstOrDefault(a => a.Id == asked.App), null); break;
             case SpokenKind.Home: _window.GoHome(); break;
             case SpokenKind.Settings: _window.ShowSettings(); break;
             default:
