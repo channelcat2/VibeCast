@@ -18,7 +18,6 @@ Open **Settings > Plugins** and choose one under **Available plugins**. Whatever
 | [Video filters](filters.md) | Makes films and games look like a picture tube, video tape, film grain and more |
 | [Retro games](retro-games.md) | Plays your own console games with any controller |
 | [Xbox games](xbox-games.md) | Starts the PC games of the Xbox app, and shows what is in PC Game Pass |
-| [Assistant](assistant.md) | Claude, ChatGPT, Gemini or Grok helps you find something to watch, listen to or play |
 | [Steam](steam.md) | Plays and installs the games of your Steam account |
 | [Reelhound](reelhound.md) | Downloads films and series into your Plex |
 

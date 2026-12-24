@@ -64,7 +64,7 @@ The title in focus shows one rating beside its name, and its page shows those of
 
 ## What it knows about you
 
-If you watch films and series in Plex, or in the streaming apps of VibeCast, Discover looks at what you watched lately and prefers titles that go with it. This is worked out on your PC, and nothing about it is sent anywhere. (The [Assistant](assistant.md) plugin can be allowed to send what you watched. That is off until you turn it on.) Signing out of a streaming app also deletes what VibeCast remembered from it.
+If you watch films and series in Plex, or in the streaming apps of VibeCast, Discover looks at what you watched lately and prefers titles that go with it. This is worked out on your PC, and nothing about it is sent anywhere. Signing out of a streaming app also deletes what VibeCast remembered from it.
 
 For **Anime**, every VibeCast asks AniList for the same general lists, so AniList doesn't learn what you watched. JustWatch is asked only about a title whose page you open. Posters come from Plex's catalog, so your Plex sign-in is needed for them.
 
