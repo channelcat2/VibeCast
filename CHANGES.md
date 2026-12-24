@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Airplanes: Boeing 757, 767, 777, 787 and Airbus A330, A340, A350 have their real lines, cockpit windows, wings and engines
 
 ## 0.1.195
 - Fixed: moving themes such as Airplanes and Mountain lake jerked on 120 Hz screens while the page was at rest
