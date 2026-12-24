@@ -27,7 +27,10 @@ public sealed record StoreShare(string Server, List<StoreSection> Sections)
     public static (string Title, bool Large)? Read(string? poster) =>
         poster is { Length: >= 3 and <= 14 } p && p[^2] == '-' && p[^1] is 's' or 'l' && p[..^2].All(char.IsAsciiDigit) ? (p[..^2], p[^1] == 'l') : null;
 
-    public static StoreShare Of(string server, IEnumerable<StoreSection> sections) => new(server, [.. sections.Where(s => s.Kind != StoreKind.Going)]);
+    public static StoreShare Of(string server, IEnumerable<StoreSection> sections) => new(server, Clean(sections.Where(s => s.Kind != StoreKind.Going)));
+
+    /// <summary>Only published titles go to others, and only those are taken from them: an older VibeCast still sent home movies.</summary>
+    private static List<StoreSection> Clean(IEnumerable<StoreSection> sections) => [.. sections.Select(s => s with { Titles = [.. s.Titles.Where(t => t.Known)] }).Where(s => s.Titles.Count > 0)];
 
     public byte[] Pack()
     {
@@ -46,7 +49,7 @@ public sealed record StoreShare(string Server, List<StoreSection> Sections)
             for (int n; (n = from.Read(part)) > 0; all.Write(part, 0, n)) if (all.Length > MostWhole) return null;
             all.Position = 0;
             return JsonSerializer.Deserialize<StoreShare>(all, ServerClient.Json) is { Server: not null, Sections: { } s } share
-                && s.All(o => o is { Name: not null, Titles: not null } && o.Kind != StoreKind.Going && o.Titles.All(t => t is { Id: not null, Name: not null })) ? share : null;
+                && s.All(o => o is { Name: not null, Titles: not null } && o.Kind != StoreKind.Going && o.Titles.All(t => t is { Id: not null, Name: not null })) ? share with { Sections = Clean(s) } : null;
         }
         catch (Exception e) when (e is JsonException or InvalidDataException or InvalidOperationException) { return null; }
     }

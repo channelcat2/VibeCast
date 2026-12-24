@@ -21,6 +21,9 @@ public sealed record StoreTitle(string Id, string Name)
 
     private const int MostAbout = 420;
 
+    /// <summary>Whether it is a published title, see <see cref="KnownTitles"/>. Home movies never stand in the store.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Known => KnownTitles.Is(new PlexItem { GuidUri = Key });
+
     public static StoreTitle Of(PlexItem i) => new(i.RatingKey, i.Type == "episode" ? $"{i.DisplayTitle}, S{i.ParentIndex} E{i.Index}" : i.DisplayTitle)
     {
         Key = i.GuidUri, Series = i.Type == "show", Year = i.Year, Minutes = (int)Math.Round(i.Duration / 60_000.0), Episodes = i.LeafCount ?? 0, Rated = i.ContentRating, Score = i.Ratings.FirstOrDefault(), Poster = i.PosterThumb,
@@ -54,11 +57,14 @@ public static class StoreStock
     private static readonly string[] Walk = ["Action", "Adventure", "Science fiction", "Fantasy", "Horror", "Thriller", "Crime and mystery", "Comedy", "Romance", "Drama", "War", "Westerns", "Family", "Animation", "Music", "Documentary"];
     public const string Rest = "More films", RestSeries = "More TV";
 
+    /// <summary>Home movies and whatever else is in no catalog are left out, for a whole party may walk through here.</summary>
     /// <param name="films">In the order in which they stand beside each other, as from A to Z.</param>
     /// <param name="picks">Staff picks.</param>
     /// <param name="going">What somebody is in the middle of.</param>
     public static List<StoreSection> Sort(IReadOnlyList<PlexItem> films, IReadOnlyList<PlexItem> series, IEnumerable<PlexItem> picks, IEnumerable<PlexItem> going)
     {
+        static List<PlexItem> Known(IEnumerable<PlexItem> all) => [.. all.Where(KnownTitles.Is)];
+        (films, series, picks, going) = (Known(films), Known(series), Known(picks), Known(going));
         var all = new List<StoreSection>();
         void Add(string name, StoreKind kind, IEnumerable<PlexItem> items) { var t = items.DistinctBy(i => i.RatingKey).Select(StoreTitle.Of).ToList(); if (t.Count > 0) all.Add(new(name, kind, t)); }
         Add("Continue watching", StoreKind.Going, going.Take(MostGoing));

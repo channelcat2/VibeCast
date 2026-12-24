@@ -13,6 +13,8 @@ description: Walk along the shelves of a 3D video store stocked with your Plex l
 - **New releases** fill the back wall.
 - The aisles are sorted by genre, with signs above them. **TV series** have their own shelves.
 
+Home movies never stand in the store, and nobody in a party gets their titles or pictures. That goes for libraries of personal videos and for single titles that Plex's catalog doesn't know. You still find them in Plex.
+
 ## Look around
 
 Left and Right go from box to box, Up and Down from shelf to shelf. Up from the top shelf opens **Sections**, the list of everything in the store, and takes you there. The channel buttons of a remote, Page Up and Page Down, or LB and RB on a controller go to the next section. The right stick looks around.

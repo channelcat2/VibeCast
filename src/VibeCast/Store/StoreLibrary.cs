@@ -23,7 +23,8 @@ internal sealed record StoreLibrary(IReadOnlyList<StoreSection> Sections, IReadO
 
     private static async Task<StoreLibrary> Load(PlexServer server)
     {
-        var libraries = await server.GetLibrariesAsync().ConfigureAwait(false);
+        // Videos of one's own don't stand in a store, and least of all in one that a party walks through. Single ones in other libraries are left out by StoreStock.
+        var libraries = (await server.GetLibrariesAsync().ConfigureAwait(false)).Where(KnownTitles.Has).ToList();
         var home = Quiet(server.GetHomeAsync());
         var picks = Quiet(server.GetRecommendedAsync(60, (int)(DateTime.Now.Date - DateTime.UnixEpoch).TotalDays));
         var all = await Task.WhenAll(libraries.Select(async l =>
@@ -40,7 +41,7 @@ internal sealed record StoreLibrary(IReadOnlyList<StoreSection> Sections, IReadO
         var recommended = await picks.ConfigureAwait(false) ?? [];
         var (films, series) = (Of("movie"), Of("show"));
         var items = new Dictionary<string, PlexItem>();
-        foreach (var i in films.Concat(series).Concat(recommended).Concat(going)) items[i.RatingKey] = i;
+        foreach (var i in films.Concat(series).Concat(recommended).Concat(going).Where(KnownTitles.Is)) items[i.RatingKey] = i;
         return new(StoreStock.Sort(films, series, recommended, going), items);
     }
 

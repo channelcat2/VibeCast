@@ -6,6 +6,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Discover: home videos in your Plex library no longer count for the suggestions
 - Cable TV: home movies and videos Plex does not recognise no longer appear on the channels
 - Fixed: in Cable TV, a file with a wrong length could fill a channel for most of the day
+- Fixed: the video store no longer shows home movies, to you or to your party. Only films and series that Plex knows are there
 
 ## 0.1.179
 - Parties: everyone's characters are on the home page too, with their reactions and messages
