@@ -3,6 +3,19 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Holiday town: spring, summer, autumn and all nine holidays are now in 3D, each with its own light and decorations
+- Holiday town: petals and leaves fall, fireflies glow, sky lanterns rise, and there is a rainbow, fog and bats on their days
+
+## 0.1.194
+- Set up a VibeCast server on this PC with one press, under Settings > VibeCast > Server. It starts with Windows
+- The VibeCast server is easier to install: an installer for Windows, one file for a NAS or Docker, and one command for Linux
+- A new server shows a setup code, and whoever enters it owns the server
+- The owner can turn on remote access in VibeCast, and check whether other houses can reach the server
+
+## 0.1.193
+- Airplanes: Boeing 737, Airbus A320 and Embraer 175 have their real lines, from the nose and cockpit windows to the tail
+
+## 0.1.192
 - Holiday town: a new New Year in 3D, with fireworks that light up the town. Around midnight there are many more
 - Holiday town: a new winter in 3D, with deep snow, lit windows and the last sun on the mountains
 

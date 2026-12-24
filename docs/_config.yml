@@ -4,6 +4,7 @@ url: https://channelcat2.github.io
 baseurl: /VibeCast
 repo: https://github.com/channelcat2/VibeCast
 download: https://github.com/channelcat2/VibeCast/releases/latest/download/VibeCastApp-win-Setup.exe
+server_download: https://github.com/channelcat2/VibeCast/releases/latest/download/VibeCastServer-win-Setup.exe
 markdown: kramdown
 kramdown:
   toc_levels: 2..3

@@ -51,11 +51,11 @@ public sealed class ServerClient : IDisposable
     }
 
     /// <summary>Asks for something. What the server refuses comes as a <see cref="ServerRefused"/> with its reason.</summary>
-    public async Task<T> Send<T>(HttpMethod how, string path, object? body = null, CancellationToken ct = default)
+    public async Task<T> Send<T>(HttpMethod how, string path, object? body = null, CancellationToken ct = default, int seconds = 20)
     {
         using var ask = Ask(how, path, body is null ? null : JsonContent.Create(body, body.GetType(), options: Json));
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        wait.CancelAfter(TimeSpan.FromSeconds(20));
+        wait.CancelAfter(TimeSpan.FromSeconds(seconds));
         using var res = await _http.SendAsync(ask, wait.Token).ConfigureAwait(false);
         await Check(res, wait.Token).ConfigureAwait(false);
         return await res.Content.ReadFromJsonAsync<T>(Json, wait.Token).ConfigureAwait(false) ?? throw new HttpRequestException("Empty answer");
@@ -100,7 +100,7 @@ public sealed class ServerClient : IDisposable
     public async Task<ServerHello> Hello(CancellationToken ct = default) =>
         await Send<ServerHello>(HttpMethod.Get, "v1/hello", null, ct).ConfigureAwait(false) is { Name: Name } h ? h : throw new HttpRequestException("That isn't a VibeCast server");
 
-    /// <summary>Asks to be let in, with the code that another VibeCast shows, or without one as the very first. Gives the token to keep.</summary>
+    /// <summary>Asks to be let in, with the code that another VibeCast or the server itself shows. Without one only an older server lets in the very first. Gives the token to keep.</summary>
     public async Task<string> Join(string device, string? code, CancellationToken ct = default)
     {
         if (Pin is null) await Hello(ct).ConfigureAwait(false);
@@ -121,6 +121,10 @@ public sealed class ServerClient : IDisposable
     public Task<ServerAdmin> Admin(CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Get, "v1/admin", null, ct);
     /// <summary>Gives the server its name for phones, or takes it away with null.</summary>
     public Task<ServerAdmin> WebName(WebNameAsk? ask, CancellationToken ct = default) => Send<ServerAdmin>(ask is null ? HttpMethod.Delete : HttpMethod.Put, "v1/web-name", ask, ct);
+    /// <summary>Only the owner decides whether other houses reach it.</summary>
+    public Task<ServerAdmin> Remote(bool on, CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Put, "v1/remote", new RemoteAsk(on), ct);
+    /// <summary>Looks whether they really do. Takes some seconds.</summary>
+    public Task<ServerReach> Reach(CancellationToken ct = default) => Send<ServerReach>(HttpMethod.Get, "v1/remote", null, ct, 45);
     public Task<ServerState> Set(ServerOptions options, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, "v1/admin", options, ct);
     public Task<ServerState> SetLevel(string person, Level level, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, $"v1/people/{Uri.EscapeDataString(person)}/level", new LevelAsk(level), ct);
     /// <summary>Lets another VibeCast in no more.</summary>

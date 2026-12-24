@@ -20,6 +20,10 @@ VLC and .NET are built in. If the Microsoft Edge WebView2 Runtime is missing, th
 
 Every version is on the [releases page]({{ site.repo }}/releases).
 
+## Add a server
+
+For watching and playing together, shared games and saves, [set up a VibeCast server](server-install.md). It is a program of its own, and VibeCast works without one.
+
 ## Updates
 
 VibeCast looks for a new version shortly after it starts and every 6 hours, and downloads it while nothing is playing. A card then lists what is new and offers **Update now** or **Later**. After **Later**, the update goes in when you exit.

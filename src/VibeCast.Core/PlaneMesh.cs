@@ -89,7 +89,7 @@ public sealed class PlaneMesh
         {
             // Where wing and hull meet, a smooth body below that has the wheels in it.
             if (a.WingY > 0.5 || _hull.Whole || a.Nose == NoseShape.Fighter) return;
-            var (from, to) = (a.WingAt - a.Root * 0.32, a.WingAt + a.Root * 1.42);
+            var (from, to) = a.Glove >= 0 ? (a.WingAt - a.Glove - a.Root * 0.20, a.WingAt + a.Root * 1.12) : (a.WingAt - a.Root * 0.32, a.WingAt + a.Root * 1.42);
             var (rows, around) = (Many(40, 12), Many(40, 14));
             var (h, w) = (a.High / 2, a.Wide / 2);
             Sheet(rows, around + 1, (i, j) =>
@@ -142,7 +142,8 @@ public sealed class PlaneMesh
             var chord = z < bend ? a.Root + (a.Mid - a.Root) * Math.Max(0, z - body * 0.8) / (bend - body * 0.8) : a.Mid + (a.Tip - a.Mid) * (z - bend) / (flat - bend);
             var s = a.WingAt + Math.Tan(a.Sweep * Math.PI / 180) * (z - body);
             // The front edge is a bit further ahead at the hull.
-            if (!_hull.Whole && a.Sweep > 12) { var g = Math.Clamp((bend * 0.62 - z) / (bend * 0.62), 0, 1); s -= g * g * a.Root * 0.06; }
+            if (a.Glove >= 0) s -= a.Glove * Math.Clamp((bend - z) / (bend - body), 0, 1.3);
+            else if (!_hull.Whole && a.Sweep > 12) { var g = Math.Clamp((bend * 0.62 - z) / (bend * 0.62), 0, 1); s -= g * g * a.Root * 0.06; }
             return (s, a.WingY * a.High / 2 + Math.Tan(a.Rise * Math.PI / 180) * Math.Max(z - body * 0.6, 0) + Flex * semi * u * u, Math.Max(chord, 0.05));
         }
 
@@ -181,7 +182,7 @@ public sealed class PlaneMesh
             var deg = Math.PI / 180;
             switch (a.End)
             {
-                case WingEnd.Blended or WingEnd.Split: End(77 * deg, 0.42, 42, a.EndHigh * 1.16, 0.34); break;
+                case WingEnd.Blended or WingEnd.Split: End((a.Glove >= 0 ? 82 : 77) * deg, 0.36, a.Glove >= 0 ? 34 : 42, a.EndHigh * 1.16, 0.34); break;
                 case WingEnd.Sharklet: End(80 * deg, 0.36, 40, a.EndHigh * 1.13, 0.36); break;
                 case WingEnd.Canted: End(62 * deg, 0.10, 48, a.EndHigh * 1.12, 0.36, 0.92); break;
                 case WingEnd.Sickle: End(84 * deg, 1.0, 58, a.EndHigh * 1.45, 0.26, 1, 0, 1.6); break;
@@ -219,13 +220,14 @@ public sealed class PlaneMesh
         {
             if (a.FinHigh <= 0 || a.Nose == NoseShape.Bubble) return;
             var back = a.Length - a.FinBack; var tan = Math.Tan(a.FinSweep * Math.PI / 180);
-            _finFrom = back - a.FinRoot; _finY = _hull.Top(back - a.FinRoot * 0.45) - 0.02 * a.High;
+            _finFrom = back - a.FinRoot; _finY = _hull.Top(back - a.FinRoot * 0.45) - (a.Ridge > 0 ? 0 : 0.02 * a.High);
             var n = Many(14, 5); var cuts = new List<Cut>();
             for (var i = -1; i <= n; i++)
             {
                 var v = i < 0 ? -0.12 : i / (double)n; var c = a.FinRoot + (a.FinTip - a.FinRoot) * v;
                 // A root that runs forward along the back.
                 var s = _finFrom + tan * a.FinHigh * v; var run = Math.Pow(Math.Clamp((0.16 - v) / 0.28, 0, 1), 2) * a.FinRoot * (_hull.Whole ? 0.75 : 0.42);
+                if (a.Ridge > 0) { var u = Math.Clamp(1 - Math.Max(v, 0) * a.FinHigh / a.RidgeHigh, 0, 1); run = u < 0.12 ? (a.Ridge + tan * a.RidgeHigh) * u * u / 0.24 : (a.Ridge + tan * a.RidgeHigh) * (u - 0.06); run = Math.Max(0, run - (v < 0 ? 0.3 : 0)); }
                 if (v > 0.97) { c *= 0.94; s += c * 0.05; }
                 cuts.Add(new(s - run, _finY + a.FinHigh * v, 0, c + run, Math.PI / 2, 0.095 * (a.FinRoot / (c + run)) * (c / a.FinRoot), v));
             }
@@ -233,7 +235,8 @@ public sealed class PlaneMesh
             var high = _finY + a.FinHigh * a.StabUp; var up = a.StabUp;
             var mid = a.StabUp > 0.05 ? _finFrom + tan * a.FinHigh * up + (a.FinRoot + (a.FinTip - a.FinRoot) * up) * (up > 0.8 ? 0.12 : 0.30) : a.Length - a.FinBack - a.StabRoot * 0.86;
             var y0 = up > 0.05 ? high : (_hull.Top(mid) + _hull.Bottom(mid)) / 2 + (_hull.Top(mid) - _hull.Bottom(mid)) * 0.16;
-            var riseS = up > 0.05 ? -0.02 : a.Form is PlaneForm.Small or PlaneForm.LowWing || a.Nose == NoseShape.Fighter ? 0 : 0.105;
+            if (a.StabAt > 0) (mid, y0) = (a.Length - a.StabAt, a.StabY);
+            var riseS = a.StabRise > 0 ? a.StabRise * Math.PI / 180 : up > 0.05 ? -0.02 : a.Form is PlaneForm.Small or PlaneForm.LowWing || a.Nose == NoseShape.Fighter ? 0 : 0.105;
             foreach (var side in new[] { 1, -1 })
             {
                 var stab = new List<Cut>(); var z0 = up > 0.05 ? 0 : _hull.Half(mid) * 0.35;
@@ -291,7 +294,7 @@ public sealed class PlaneMesh
         {
             // at is the middle of its front, and it goes back from there.
             var r = wide / 2; var l = long1; var axis = -Vector3.UnitX;
-            var fan = r * 0.80; var end = a.Mixed ? l : l * (a.EngineWide > 2 ? 0.70 : 0.78); var endR = a.Mixed ? r * 0.60 : r * 0.80;
+            var fan = r * 0.80; var end = a.Mixed ? l : l * (a.EngineWide > 2 && !a.Flat ? 0.70 : 0.78); var endR = a.Mixed ? r * 0.60 : r * 0.80;
             // Flat below: the lower part is pushed up.
             (double, double, double) Bend(double x, double y, double z) { if (!a.Flat) return (x, y, z); var k = Math.Clamp(1 - x / (end * 0.8), 0, 1); return (x, y < 0 ? y * (1 - 0.13 * k) : y, z * (1 + 0.045 * k)); }
             var outer = new List<(double, double)>(); var m = Many(26, 9);
@@ -595,6 +598,7 @@ public sealed class PlaneMesh
             n[3] = F(a.Nose == NoseShape.Jumbo ? 3.05 : 2.15, a.Id is "A359" or "A35K" or "A339" or "A338" ? 1 : 0, _hull.Eye, panes.Length);
             for (var i = 0; i < 6; i++) { var d = i < a.Doors.Length ? a.Doors[i] : 0; if (i < 4) n[4][i] = (float)d; else n[5][i - 4] = (float)d; }
             if (_hull.Whole) { var at = a.Length * (a.Own is null ? 0.70 : 0.645); var (up, low) = (_hull.Top(at), _hull.Bottom(at)); n[44] = F(at, (up + low) / 2, Math.Min((up - low) * 0.32, a.Own is null ? 0.15 : 0.24)); } // Its registration.
+            if (a.Ridge > 0) n[44].W = (float)(a.RidgeHigh / a.FinHigh); // Only above it the front edge of the fin is metal.
             n[5].Z = _hull.Whole ? 1 : 0; n[5].W = (int)a.Form;
             n[6] = F(_finFrom, _finY, a.FinHigh, a.FinRoot);
             n[7] = F(Math.Tan(a.FinSweep * Math.PI / 180), a.FinTip, a.Length - a.TailLong, a.StabSpan / 2);

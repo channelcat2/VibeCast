@@ -59,6 +59,9 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
     /// <summary>For everybody in a party who has it on a screen.</summary>
     public void Party(string member, Live message) { foreach (var m in parties.For(member).Mine?.Members ?? []) To(m, message); }
 
+    /// <summary>Every VibeCast has to come in anew.</summary>
+    public void DropAll() { foreach (var l in _lines.Values) l.Stop.Cancel(); }
+
     public void Drop(string device) { if (_lines.TryGetValue(device, out var l)) l.Stop.Cancel(); }
 
     public async Task Serve(string device, WebSocket socket, CancellationToken stopping)
