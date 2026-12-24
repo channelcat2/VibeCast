@@ -85,7 +85,11 @@ public sealed class ServerScreen : Screen
             yield return new("Connect to a server", () => _shell.Open(new JoinScreen(_shell)), Then.Open)
             {
                 Icon = SettingsScreen.ServerIcon,
-                Help = (_link.Lost is { } lost ? lost + "\n\n" : "") + "A VibeCast server runs on a NAS or another PC at home that is always on. Everyone who connects has a profile and can see who else is online.\n\nIt's found automatically. You may need a code to connect.",
+                Help = (_link.Lost is { } lost ? lost + "\n\n" : "") + "A VibeCast server brings your devices, friends and family together: watch parties, shared games and saves, and phones that join in. Everyone who connects has a profile.\n\nServers on your home network are found automatically. You need a code to connect.",
+            };
+            if (!ServerHere.Installed) yield return new("Set up a server on this PC", () => _shell.Open(new JoinScreen(_shell, true)), Then.Open)
+            {
+                Icon = MenuIcons.Screen, Help = "Installs a server that runs in the background, and connects to it. Best on a PC that is always on.\n\nFor a NAS, Docker or Linux, see channelcat2.github.io/VibeCast/server-install",
             };
             yield break;
         }
@@ -125,6 +129,13 @@ public sealed class ServerScreen : Screen
             yield return new("Name", Rename, Then.Open) { Icon = SettingsScreen.ServerIcon, Value = () => o.Title, Help = "The name shown to everyone." };
             yield return new("Members can invite people", () => Set(o with { MembersInvite = !o.MembersInvite }), Then.Stay) { Icon = MenuIcons.People, On = () => o.MembersInvite, Help = "When on, members can invite new members and guests. When off, only admins can." };
             yield return new("Members can add games", () => Set(o with { MembersAddGames = !o.MembersAddGames }), Then.Stay) { Icon = MenuIcons.Pad, On = () => o.MembersAddGames, Help = "When on, members can copy their own retro games to the server. When off, only admins can." };
+            if (admin.Remote is { } remote)
+            {
+                const string about = "Lets people in other houses connect, without a VPN. They always need an invitation.";
+                if (_link.Me is { Owner: true }) yield return new("Remote access", () => Remote(!remote), Then.Stay) { Icon = MenuIcons.Wifi, On = () => remote, Help = _reach ?? about + (remote ? "" : " Your router has to forward TCP port 30053 to the server. After you turn this on, VibeCast checks the connection.") };
+                else yield return new("Remote access", () => { }, Then.Stay) { Icon = MenuIcons.Wifi, Value = () => remote ? "On" : "Off", Help = about + " Only the server owner can change this." };
+                if (remote) yield return new("Check connection", Check, Then.Stay) { Icon = MenuIcons.Reload, Help = _reach ?? "Checks whether the server can be reached from the internet. The website ifconfig.co is asked to try it." };
+            }
             if (admin.MayWebName) yield return new("Web name for phones", WebName, Then.Open)
             {
                 Icon = MenuIcons.Screen,
@@ -193,6 +204,35 @@ public sealed class ServerScreen : Screen
 
     private async void Do(Func<ServerClient, Task<ServerState>> what) { _problem = await _link.Ask(what); Explain(); }
     private void Set(ServerOptions o) => Do(c => c.Set(o));
+
+    private string? _reach; // What the last check of the connection said.
+
+    private async void Remote(bool on)
+    {
+        if (_link.Client is not { } c) return;
+        _problem = null;
+        try
+        {
+            _admin = await c.Remote(on);
+            _reach = null;
+            if (_closed) return;
+            Fill(_list.Index);
+            if (on) Check();
+        }
+        catch (ServerRefused e) { _problem = e.Message; Explain(); }
+        catch (Exception e) when (ServerLink.IsNetwork(e)) { _problem = "The server isn't responding. Check that it's on."; Explain(); }
+    }
+
+    private async void Check()
+    {
+        if (_link.Client is not { } c) return;
+        _reach = "Checking the connection…";
+        Fill(_list.Index);
+        try { _reach = (await c.Reach()).Text; }
+        catch (ServerRefused e) { _reach = e.Message; }
+        catch (Exception e) when (ServerLink.IsNetwork(e)) { _reach = "The server isn't responding. Check that it's on."; }
+        if (!_closed) Fill(_list.Index);
+    }
 
     private void Rename()
     {

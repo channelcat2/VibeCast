@@ -176,6 +176,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     public void Draw(ThemeMoment now, ReadOnlySpan<Vector4> things, int count)
     {
         var c = _context;
+        Clock();
         now = Begin(now);
         count = Math.Min(count, MostThings);
         things = things[..Math.Min(things.Length, count * Each)];
@@ -194,7 +195,37 @@ internal sealed unsafe partial class ThemePainter : IDisposable
             ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
             if (_thingPixel != 0 && count > 0) DrawThings(count);
         }
+        if (_clocks is { } q) { ((delegate* unmanaged<nint, nint, void>)At(c, 28))(c, q.End); ((delegate* unmanaged<nint, nint, void>)At(c, 28))(c, q.Both); }
         Finish();
+        Clocked();
+    }
+
+    // ---- What the graphics card itself needs, for the log ----
+
+    /// <summary>Whether the next picture is measured.</summary>
+    public bool Timed { get; set; }
+    /// <summary>How long the card drew the last one, in milliseconds, when that was measured.</summary>
+    public double? Card { get; private set; }
+    private (nint Both, nint Start, nint End)? _clocks;
+
+    private void Clock()
+    {
+        Card = null;
+        if (!Timed || Costs is not null) return;
+        var (c, q) = (_context, (Both: Ask(3), Start: Ask(2), End: Ask(2)));
+        ((delegate* unmanaged<nint, nint, void>)At(c, 27))(c, q.Both);
+        ((delegate* unmanaged<nint, nint, void>)At(c, 28))(c, q.Start);
+        _clocks = q;
+    }
+    private void Clocked()
+    {
+        if (_clocks is not { } q) return;
+        _clocks = null;
+        var how = stackalloc ulong[2]; ulong a = 0, b = 0; // How many ticks a second, and whether they went evenly.
+        // The picture is finished, so these are there or come at once. If not, there is no number this time.
+        bool Got(nint query, void* into, uint size) { for (var i = 0; i < 50; i++) { if (((delegate* unmanaged<nint, nint, void*, uint, uint, int>)At(_context, 29))(_context, query, into, size, 0) == 0) return true; Thread.Yield(); } return false; }
+        if (Got(q.Both, how, 16) && Got(q.Start, &a, 8) && Got(q.End, &b, 8) && (int)how[1] == 0 && how[0] > 0 && b > a) Card = (b - a) * 1000.0 / how[0];
+        foreach (var p in new[] { q.Both, q.Start, q.End }) Marshal.Release(p);
     }
 
     /// <summary>Everything that is the same for each picture, before something is drawn into it.</summary>

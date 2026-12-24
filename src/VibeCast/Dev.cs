@@ -483,7 +483,7 @@ internal static class Dev
                     {
                         var who = arg.Split(',');
                         var (joins, hello) = (await w.Link.Find(default)).First();
-                        await w.Link.Join(joins, File.ReadAllText(who[0]).Trim() is { Length: > 0 } sign ? sign : null, hello.Title, default);
+                        await w.Link.Join(joins, File.ReadAllText(who[0]).Trim().Replace(" ", "") is { Length: > 0 } sign ? sign : null, hello.Title, default);
                         w.Link.Take(await joins.Add(new(who[1], who[2], int.Parse(who[3]))));
                         break;
                     }
@@ -600,6 +600,26 @@ internal static class Dev
                         CompositionTarget.Rendering -= Frame;
                         Out($"{parts[0]} {w.Home.Timing}, uncovered at {opened.ElapsedMilliseconds} ms, {gaps.Count} frames, longest gaps "
                             + string.Join(", ", gaps.OrderByDescending(g => g.Gap).Take(4).Select(g => $"{g.Gap:0} ms at {g.At:0}")));
+                        break;
+                    case "even":
+                        // even:3000 counts for so long how many pictures of the page showed nothing new, after which WPF loses step with the screen, and how far apart they were.
+                        var media = typeof(Visual).Assembly.GetType("System.Windows.Media.MediaContext")!;
+                        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance;
+                        var context = media.GetMethod("From", Hidden, [typeof(System.Windows.Threading.Dispatcher)])!.Invoke(null, [w.Dispatcher])!;
+                        var (result, ways, apart, tick) = (media.GetField("_lastPresentationResults", Hidden)!, new Dictionary<string, int>(), new List<double>(), TimeSpan.Zero);
+                        void Tick(object? s, EventArgs e)
+                        {
+                            var t = ((RenderingEventArgs)e).RenderingTime;
+                            if (t == tick) return;
+                            if (tick != TimeSpan.Zero) apart.Add((t - tick).TotalMilliseconds);
+                            tick = t;
+                            var way = result.GetValue(context)!.ToString()!; ways[way] = ways.GetValueOrDefault(way) + 1;
+                        }
+                        CompositionTarget.Rendering += Tick;
+                        await Task.Delay(int.Parse(arg));
+                        CompositionTarget.Rendering -= Tick;
+                        apart.Sort();
+                        Out($"even: {string.Join(", ", ways.Select(p => $"{p.Key} {p.Value}"))}; apart {apart.ElementAtOrDefault(apart.Count / 10):0.0}, {apart.ElementAtOrDefault(apart.Count / 2):0.0} and {apart.ElementAtOrDefault(apart.Count * 9 / 10):0.0} ms at 10, 50 and 90 %");
                         break;
                     case "pace":
                         // pace:retro,4000 opens the app of a plugin from the home page and tells how evenly pictures came until it had been there for so long. pace:Select,4000 presses a key instead.

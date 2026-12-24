@@ -6,6 +6,15 @@ The app shows this list when a new version is ready, after an update, and under 
 - Fixed: when choosing a theme, the previews of Airplanes and Mountain lake could stay empty or almost black
 - Choosing a theme gives back the memory that the previews took
 
+## 0.1.195
+- Fixed: moving themes such as Airplanes and Mountain lake jerked on 120 Hz screens while the page was at rest
+
+## 0.1.194
+- Set up a VibeCast server on this PC with one press, under Settings > VibeCast > Server. It starts with Windows
+- The VibeCast server is easier to install: an installer for Windows, one file for a NAS or Docker, and one command for Linux
+- A new server shows a setup code, and whoever enters it owns the server
+- The owner can turn on remote access in VibeCast, and check whether other houses can reach the server
+
 ## 0.1.193
 - Airplanes: Boeing 737, Airbus A320 and Embraer 175 have their real lines, from the nose and cockpit windows to the tail
 

@@ -3,11 +3,13 @@ using System.Text;
 
 namespace VibeCast.Core;
 
-/// <summary>What a VibeCast server says to anybody who asks. "Claimed" is false until the first VibeCast has connected, which needs no code.</summary>
+/// <summary>What a VibeCast server says to anybody who asks. "Claimed" is only false from servers up to 0.1.188 that nobody has connected to, which let in the first without a code.</summary>
 public sealed record ServerHello(string Name, int Api, string Id, string Title, bool Claimed)
 {
     /// <summary>It is reached from anywhere, and lets people in with a <see cref="ServerInvite"/>.</summary>
     public bool Open { get; init; }
+    /// <summary>Nobody owns it yet. Whoever enters its setup code does.</summary>
+    public bool Setup { get; init; }
     /// <summary>The server's clock, in milliseconds. It tells how long the way there alone takes, as against the way back. 0 from older servers.</summary>
     public long Now { get; init; }
 }
@@ -64,6 +66,24 @@ public sealed record ServerAdmin(ServerOptions Options, List<ServerDevice> Devic
     /// <summary>The server is open to the internet and can get a name for phones. Older ones can't.</summary>
     public bool MayWebName { get; init; }
     public WebNameState? WebName { get; init; }
+    /// <summary>Whether it answers other houses. Null from an older server, which only says so when it is started.</summary>
+    public bool? Remote { get; init; }
+}
+public sealed record RemoteAsk(bool On);
+/// <summary>Whether other houses reach the server, as far as it can tell.</summary>
+/// <param name="Address">Where they would find it, or null when it doesn't know its address on the internet.</param>
+/// <param name="Home">Its address at home, where the router has to send them. Null when that isn't known.</param>
+public sealed record ServerReach(string Is, string? Address, string? Home, int Port)
+{
+    public const string Yes = "yes", No = "no", Offline = "offline", Unknown = "unknown";
+    /// <summary>What to tell people.</summary>
+    public string Text => Is switch
+    {
+        Yes => $"The server can be reached from the internet at {Address}. Invite people to connect from other houses.",
+        No => $"The server can't be reached from the internet yet. In your router's settings, forward TCP port {Port} to {Home ?? "the computer the server runs on"}, then check again.\n\nIf it still can't be reached, a firewall may block the port, or your internet provider shares one address between several homes. Ask them for a public IPv4 address.",
+        Offline => "The server couldn't find its address on the internet. Check its internet connection, then try again.",
+        _ => $"Couldn't check the connection right now. Other houses can connect if your router forwards TCP port {Port} to {Home ?? "the computer the server runs on"}.",
+    };
 }
 /// <summary>How it goes with the name by which phones reach the server without a warning.</summary>
 public sealed record WebNameState(string Name, string Is, string? Why)
