@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: the names under the characters are smaller, so more of them fit in full
 
 ## 0.1.203
 - Screensaver: after 30 minutes without a button press or anything playing, VibeCast shows a dim clock on black
