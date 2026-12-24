@@ -49,7 +49,7 @@ public class AirframeTests
     [InlineData("EC30", 10.7, 10.69, 3)]
     [InlineData("EC35", 10.2, 10.2, 4)]
     [InlineData("EC45", 10.2, 11.0, 4)]
-    [InlineData("H145", 10.9, 10.8, 5)]
+    [InlineData("H145", 11.7, 10.8, 5)]
     [InlineData("B06", 9.5, 10.16, 2)]
     [InlineData("B407", 10.6, 10.67, 4)]
     [InlineData("A109", 11.4, 11.0, 4)]

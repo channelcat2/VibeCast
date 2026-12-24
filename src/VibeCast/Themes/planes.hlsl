@@ -969,9 +969,9 @@ Paint1 hullpaint(Bit b, Livery y, float px)
     if (F[3].y > 0.5 && !fairing) { float band = mask(p, s, px); lay(k, 0.010, 0.10, band); }
     if (eyes.y > 0)
     {
-        float3 rim = F[3].y > 0.5 ? 0.012 : small ? 0.30 : lum > 0.12 ? float3(0.20, 0.21, 0.22) : 0.10; float edge = saturate(eyes.y - eyes.x);
+        float3 rim = F[3].y > 0.5 ? 0.012 : copter ? min(k.c * 0.6 + 0.008, 0.10) : small ? 0.30 : lum > 0.12 ? float3(0.20, 0.21, 0.22) : 0.10; float edge = saturate(eyes.y - eyes.x);
         // A frame of metal with bolts, then a dark seal, and behind the glass a hint of the panel and the seats.
-        lay(k, rim, 0.40, eyes.y); k.metal = edge * 0.5; float deep = saturate(p.y / fat * 1.6 - 0.3);
+        lay(k, rim, 0.40, eyes.y); k.metal = copter ? 0 : edge * 0.5; float deep = saturate(p.y / fat * 1.6 - 0.3);
         lay(k, lerp(float3(0.030, 0.028, 0.026), float3(0.007, 0.009, 0.012), deep) * (0.6 + 0.8 * noise(float2(s * 3, b.t.y * 26))), 0.02, eyes.x); k.metal = lerp(k.metal, 0.05, eyes.x); k.coat *= 1 - 0.7 * eyes.x; k.lit = max(k.lit * (1 - eyes.y), eyes.x * 0.10);
     }
     Glassy = eyes.x;
@@ -1182,16 +1182,36 @@ float4 Paint(Bit b, uint samples : SV_Coverage) : SV_Target
     if (Glassy > 0 && F[5].z > 0.5 && b.stuff < 0.5)
     {
         // One looks into a small cabin: past the seats, and out through the windows on the other side.
-        float3 q = float3(dot(d, AX.xyz), dot(d, AY.xyz), dot(d, AZ.xyz)); float half1 = F[0].y * 0.46, M = F[0].x * 0.5, eye = F[3].z, fat = F[0].z;
+        float3 q = float3(dot(d, AX.xyz), dot(d, AY.xyz), dot(d, AZ.xyz)); float half1 = F[0].y * 0.46, M = F[0].x * 0.5, eye = F[3].x, fat = F[0].z;
         float t1 = min((q.z * b.p.z < 0 ? half1 + abs(b.p.z) : 0.6) / max(abs(q.z), 0.02), 5); t1 = min(t1, (q.y < 0 ? -fat * 0.75 - b.p.y : fat * 0.85 - b.p.y) / (abs(q.y) < 0.001 ? 0.001 : q.y)); t1 = max(t1, 0.05);
         float3 o = b.p + q * t1; float2 through = lookout(o, M - o.x, px); float3 cabin = lerp(float3(0.030, 0.030, 0.032), float3(0.10, 0.10, 0.105), saturate(0.5 + o.y / fat)) * (sun * 0.35 + above * 0.30);
-        float3 beyond = studio ? 0.42 : around(d, 0.02, below * 1.6, false); cabin = lerp(cabin, beyond * 0.62, through.x);
+        float3 beyond = studio ? lerp(float3(0.050, 0.060, 0.072), float3(0.13, 0.155, 0.18), saturate(0.5 + o.y / fat)) : around(d, 0.02, below * 1.6, false); cabin = lerp(cabin, beyond * float3(0.50, 0.56, 0.55), through.x);
         [unroll] for (int i = 0; i < 4; i++)
         {
             // Two rows of seats, with rests for the head.
             float side1 = i < 2 ? 1 : -1, z1 = side1 * sign(q.z) * -half1 * 0.48, t2 = (z1 - b.p.z) / (abs(q.z) < 0.001 ? 0.001 : q.z); if (t2 < 0 || t2 > t1) continue;
-            float3 at2 = b.p + q * t2; float s2 = M - at2.x - eye - (i % 2) * 1.0 - 0.20, h2 = at2.y - fat * 0.05; float lean = s2 - (h2 + 0.3) * 0.18;
+            float3 at2 = b.p + q * t2; float s2 = M - at2.x - eye - (i % 2) * 1.0 - 0.10, h2 = at2.y - fat * 0.05; float lean = s2 - (h2 + 0.3) * 0.18;
             float seat = min(box(float2(lean, h2 + 0.22), float2(0.055, 0.36)) - 0.04, min(box(float2(lean - 0.01, h2 - 0.30), float2(0.035, 0.07)) - 0.03, box(float2(s2 + 0.22, h2 + 0.52), float2(0.24, 0.05)) - 0.03));
+            // Who flies it sits in front on the right, with a headset or a helmet, and a hand at the stick. The panel is ahead of both.
+            if (i == 0 || i == 2)
+            {
+                float2 dash = float2(M - at2.x - eye + 0.55, h2 + 0.44); cabin = lerp(cabin, float3(0.020, 0.021, 0.023) * (1 + above), inside(box(dash, float2(0.08, 0.16)) - 0.03, px * 1.5));
+                if (z1 > 0)
+                {
+                    float2 g = float2(M - at2.x - eye, h2); float round1 = saturate(0.55 + (g.y - 0.20) * 2.2 - g.x * 1.2);
+                    float body = min(box(g - float2(0.03 + g.y * -0.12, -0.18), float2(0.055, 0.20)) - 0.07, min(box(g - float2(-0.20, -0.46), float2(0.20, 0.03)) - 0.06, box(float2(g.x + 0.17, g.y + 0.14 - g.x * 0.5), float2(0.15, 0.005)) - 0.035));
+                    cabin = lerp(cabin, float3(0.040, 0.050, 0.066) * (0.5 + saturate(0.6 + g.y)) * (sun * 0.35 + above * 0.5), inside(body, px * 1.5));
+                    float2 e1 = (g - float2(-0.015, 0.19)) * float2(1, 0.84); float head = length(e1) - 0.098; float3 lit1 = (0.35 + 0.65 * round1) * (sun * 0.35 + above * 0.5);
+                    bool helmet = F[15].w > 1.5; // Those with two engines work for hospitals, the police and the forces.
+                    cabin = lerp(cabin, (helmet ? float3(0.30, 0.31, 0.32) : float3(0.34, 0.20, 0.14)) * lit1, inside(head, px * 1.5));
+                    if (helmet) cabin = lerp(cabin, float3(0.010, 0.012, 0.015), inside(max(head + 0.004, max(g.x + 0.055, abs(g.y - 0.19) - 0.040)), px * 1.5));
+                    else
+                    {
+                        cabin = lerp(cabin, float3(0.030, 0.022, 0.016) * lit1 * 2, inside(max(head - 0.004, min(0.045 - (g.y - 0.19) - g.x * 0.4, 0.02 - g.x)), px * 1.5));
+                        cabin = lerp(cabin, 0.03 * (0.5 + round1), inside(min(length((g - float2(-0.005, 0.175)) * float2(1, 0.8)) - 0.034, max(abs(head - 0.008) - 0.007, 0.19 - g.y + abs(g.x) * 1.5)), px * 1.5));
+                    }
+                }
+            }
             float in1 = inside(seat, px * 1.5); cabin = lerp(cabin, (i % 2 ? float3(0.11, 0.095, 0.08) : float3(0.055, 0.057, 0.062)) * (sun * 0.35 + above * 0.45), in1);
         }
         c = lerp(c, cabin + around(m, 0.02, below * 1.6, studio) * f * 0.85, Glassy);

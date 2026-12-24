@@ -87,6 +87,8 @@ public sealed class HullShape
         if (a.Own is { } own)
         {
             var rows = Copter.Read(own.Hull).Select(r => r.Of).ToList();
+            // Its fin can reach further back than the hull, which ends here.
+            if (rows[^1] is var end && a.Length > end[0] + 0.1) rows.Add([end[0] + 0.05, (end[1] + end[2]) / 2 + 0.0005, (end[1] + end[2]) / 2 - 0.0005, 0.0005]);
             (_up, _down, _side) = (new(rows.Select(r => (r[0], r[1] - own.Mid)).ToList()), new(rows.Select(r => (r[0], r[2] - own.Mid)).ToList()), new(rows.Select(r => (r[0], r[3])).ToList()));
             (_scale, _h, _w, Eye) = (1, 1, 1, own.Eye);
             Panes = [.. Copter.Read(own.Panes).Select(r => { var y = own.Mid; var p = r.Of; return new Pane(r.Kind == "T", p[0], p[1] - y, p[2], p[3] - y, p[4], p[5] - y, p[6], p[7] - y); })];

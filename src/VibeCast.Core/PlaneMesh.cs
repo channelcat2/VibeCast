@@ -278,10 +278,11 @@ public sealed class PlaneMesh
             var (n, m) = (Many(around, 6), Many(around / 2, 4));
             Sheet(m + 1, n + 1, (i, j) => { var (s, c) = MathF.SinCos(MathF.PI * i / m); var (s2, c2) = MathF.SinCos(MathF.Tau * j / n); return at + new Vector3(c, s * c2, s * s2) * size; }, (i, j) => (new(i / (float)m, j / (float)n), 1), stuff, (_, _, p) => (p - at) / (size * size), true);
         }
-        private void Pod(Vector3 at, float long1, float wide, float high, Stuff stuff)
+        private void Pod(Vector3 at, float long1, float wide, float high, Stuff stuff, bool blunt = false)
         {
-            var (m, n) = (Many(16, 6), Many(16, 6));
-            Sheet(m + 1, n + 1, (i, j) => { var u = i / (float)m; var r = MathF.Pow(MathF.Max(0, MathF.Sin(MathF.PI * MathF.Pow(u, 0.62f))), 0.75f); var (s, c) = MathF.SinCos(MathF.Tau * j / n); return at + new Vector3(-u * long1, c * r * high, s * r * wide); }, (i, j) => (new(i / (float)m, j / (float)n), 1), stuff, (_, _, p) => new(0, p.Y - at.Y, p.Z - at.Z), true);
+            // A blunt one is a long box with round edges.
+            var (m, n) = (Many(blunt ? 28 : 16, blunt ? 12 : 6), Many(blunt ? 28 : 16, blunt ? 12 : 6));
+            Sheet(m + 1, n + 1, (i, j) => { var u = i / (float)m; if (blunt) u = 0.5f - 0.5f * MathF.Cos(MathF.PI * u); var r = blunt ? MathF.Pow(MathF.Max(0, 1 - MathF.Pow(MathF.Abs(2 * u - 1), 9)), 0.4f) : MathF.Pow(MathF.Max(0, MathF.Sin(MathF.PI * MathF.Pow(u, 0.62f))), 0.75f); var (s, c) = MathF.SinCos(MathF.Tau * j / n); if (blunt) (s, c) = (MathF.Sign(s) * MathF.Pow(MathF.Abs(s), 0.55f), MathF.Sign(c) * MathF.Pow(MathF.Abs(c), 0.55f)); return at + new Vector3(-u * long1, c * r * high, s * r * wide); }, (i, j) => (new(i / (float)m, j / (float)n), 1), stuff, (_, _, p) => new(0, p.Y - at.Y, p.Z - at.Z), true);
         }
         private void Disc(Vector3 at, Vector3 axis, float high, float wide, Stuff stuff) => Turned(at, axis, [(0, 1), (0.001, 0)], stuff, 28, 0, (x, y, z) => (x, y * high, z * wide));
         private void Rod(Vector3 a1, Vector3 b1, float thick, float deep, Stuff stuff)
@@ -517,7 +518,7 @@ public sealed class PlaneMesh
             foreach (var (kind, p) in Copter.Read(c.Pods))
                 foreach (var side in new[] { 1, -1 })
                 {
-                    if (kind != "E") { Pod(At(p[0], p[1], side * p[2]), (float)p[3], (float)p[4], (float)p[5], Stuff.Fairing); continue; }
+                    if (kind != "E") { Pod(At(p[0], p[1], side * p[2]), (float)p[3], (float)p[4], (float)p[5], Stuff.Fairing, kind == "B"); continue; }
                     var at = At(p[0], p[1], side * p[2]); var (l, r) = (p[3], p[4]);
                     Turned(at, -Vector3.UnitX, [(0, r * 0.72), (l * 0.04, r * 0.86), (l * 0.18, r), (l * 0.6, r), (l * 0.86, r * 0.80), (l * 0.98, r * 0.66)], Stuff.Fairing, 40);
                     Turned(at, -Vector3.UnitX, [(0, r * 0.72), (0.03, r * 0.62), (0.25, r * 0.52), (0.4, 0)], Stuff.Dark, 32, 0, null, true); Turned(at, -Vector3.UnitX, [(l * 0.95, r * 0.60), (l, r * 0.62), (l * 0.99, r * 0.52), (l * 0.9, 0)], Stuff.Hot, 32);
@@ -525,8 +526,8 @@ public sealed class PlaneMesh
             // A Chinook carries its rotors on two towers.
             if (c.Second is { } far)
             {
-                Wing([new(0.62, Y(2.55), 0, 4.0, Math.PI / 2, 0.40, 0), new(0.78, Y(3.0), 0, 3.4, Math.PI / 2, 0.40, 0.4), new(1.02, Y(3.6), 0, 2.4, Math.PI / 2, 0.44, 0.8), new(1.25, Y(3.95), 0, 1.3, Math.PI / 2, 0.42, 1)], 1, Stuff.Fairing, 0);
-                Wing([new(10.4, Y(2.9), 0, 5.1, Math.PI / 2, 0.34, 0), new(11.1, Y(3.6), 0, 4.4, Math.PI / 2, 0.30, 0.3), new(11.6, Y(4.8), 0, 3.8, Math.PI / 2, 0.26, 0.8), new(12.3, Y(5.25), 0, 2.4, Math.PI / 2, 0.32, 1)], 1, Stuff.Fairing, 0);
+                Wing([new(1.22, Y(3.45), 0, 2.72, Math.PI / 2, 0.66, 0), new(1.38, Y(4.2), 0, 2.54, Math.PI / 2, 0.60, 0.4), new(1.46, Y(4.5), 0, 1.95, Math.PI / 2, 0.62, 0.8), new(1.62, Y(4.76), 0, 1.15, Math.PI / 2, 0.70, 1)], 1, Stuff.Fairing, 0);
+                Wing([new(10.7, Y(2.7), 0, 4.95, Math.PI / 2, 0.36, 0), new(11.35, Y(4.2), 0, 4.28, Math.PI / 2, 0.34, 0.4), new(11.65, Y(4.8), 0, 3.92, Math.PI / 2, 0.32, 0.7), new(12.15, Y(5.25), 0, 3.35, Math.PI / 2, 0.30, 0.9), new(12.95, Y(5.55), 0, 1.95, Math.PI / 2, 0.34, 1)], 1, Stuff.Fairing, 0);
                 foreach (var z in new[] { a.Wide / 2, -a.Wide / 2 }) _tips.Add(At(far.S - 3, 2.2, z));
             }
             else { var h = Copter.Read(c.Flats).FirstOrDefault(f => f.Kind.StartsWith('H')).Of; foreach (var side in new[] { 1, -1 }) _tips.Add(h is null ? At(2, 1, side * a.Wide / 2) : At(h[4] + 0.1, h[5], side * h[6])); }
@@ -595,7 +596,9 @@ public sealed class PlaneMesh
             n[1] = F(a.Pitch, a.PaneWide / 2, a.PaneHigh / 2, a.PaneY);
             // The second row is far up in a jumbo, and in the other one all along.
             n[2] = F(a.PaneFrom, a.PaneTo, a.Upper > 0 ? a.Nose == NoseShape.Jumbo ? 8.2 : 9.6 : 0, a.Upper);
-            n[3] = F(a.Nose == NoseShape.Jumbo ? 3.05 : 2.15, a.Id is "A359" or "A35K" or "A339" or "A338" ? 1 : 0, _hull.Eye, panes.Length);
+            // In a helicopter the first of them is where the pilots sit: behind the window of their door.
+            var door = Copter.Read(a.Own?.Panes ?? "").FirstOrDefault(p => p.Kind == "S").Of;
+            n[3] = F(a.Own is not null ? door is null ? _hull.Eye : (door[0] + door[2] + door[4] + door[6]) / 4 + 0.05 : a.Nose == NoseShape.Jumbo ? 3.05 : 2.15, a.Id is "A359" or "A35K" or "A339" or "A338" ? 1 : 0, _hull.Eye, panes.Length);
             for (var i = 0; i < 6; i++) { var d = i < a.Doors.Length ? a.Doors[i] : 0; if (i < 4) n[4][i] = (float)d; else n[5][i - 4] = (float)d; }
             if (_hull.Whole) { var at = a.Length * (a.Own is null ? 0.70 : 0.645); var (up, low) = (_hull.Top(at), _hull.Bottom(at)); n[44] = F(at, (up + low) / 2, Math.Min((up - low) * 0.32, a.Own is null ? 0.15 : 0.24)); } // Its registration.
             if (a.Ridge > 0) n[44].W = (float)(a.RidgeHigh / a.FinHigh); // Only above it the front edge of the fin is metal.
@@ -606,7 +609,7 @@ public sealed class PlaneMesh
             n[9] = F(a.WingAt, a.Root, a.Mid, a.Tip);
             for (var i = 0; i < 2 && i < _tips.Count; i++) n[10 + i] = new(_tips[i], 0);
             n[12] = new(_tail, 0); n[13] = F(0, _hull.Top(a.Length * 0.44) + 0.1, a.Length / 2 - a.Length * 0.44, _hull.Bottom(a.Length * 0.44) - 0.05);
-            n[14] = F(a.EngineAt, a.EngineAt2, a.EngineWide, a.EngineLong); n[15] = F(a.Blades, a.PropWide, (int)a.Power, a.Mixed ? 1 : 0);
+            n[14] = F(a.EngineAt, a.EngineAt2, a.EngineWide, a.EngineLong); n[15] = F(a.Blades, a.PropWide, (int)a.Power, a.Own is not null ? a.Engines : a.Mixed ? 1 : 0);
             for (var i = 0; i < panes.Length && i < 6; i++)
             {
                 var p = panes[i]; var k = p.Around ? Math.PI / 180 : 1;
