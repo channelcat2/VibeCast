@@ -275,6 +275,23 @@ internal static class Dev
                         if (arg == "") while (w.Updates.Busy) await Task.Delay(50);
                         w.Updates.Changed -= Say;
                         break;
+                    case "discover" when arg == "bare": (w.Page as DiscoverScreen)?.Bare(); break; // Only the posters, for the picture of its card.
+                    case "discover": Out((w.Page as DiscoverScreen)?.Describe() ?? "discover: not open"); break;
+                    case "store":
+                        // store tells about the video store, store:shop.png keeps what its window shows, store:to,120 goes to a box, and store:click,0.1,-0.2 clicks there.
+                        var shop = w.Page as StoreScreen;
+                        if (arg.EndsWith(".png") && shop?.Photo() is { } photo)
+                        {
+                            var (dots, wide0, high0) = await photo;
+                            using var file0 = File.Create(Path.Combine(Settings.Folder, arg));
+                            new PngBitmapEncoder { Frames = { BitmapFrame.Create(BitmapSource.Create(wide0, high0, 96, 96, PixelFormats.Bgr32, null, dots, wide0 * 4)) } }.Save(file0);
+                        }
+                        else if (arg.StartsWith("to,")) shop?.GoTo(int.Parse(arg[3..]));
+                        else if (arg.StartsWith("click,")) shop?.Click(float.Parse(arg.Split(',')[1]), float.Parse(arg.Split(',')[2]));
+                        else Out(shop?.Describe() ?? "store: not open");
+                        break;
+                    case "fromstart": w.Tv.FromStart(); break;
+                    case "cable": Out($"{w.Tv.Describe()} | {(w.Page as CableScreen)?.Describe()}"); break;
                     case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
                     case "theme": if (arg == "") Out(w.Home.ThemeSays); else w.ChooseTheme(); await Task.Delay(100); break; // theme says how it is drawn, theme:choose opens the strip.
                     case "settings": if (arg == "") w.ShowSettings(); else w.ShowSettings(arg); await Task.Delay(600); break;
@@ -582,7 +599,7 @@ internal static class Dev
                         CompositionTarget.Rendering += Beat;
                         await Task.Delay(300);
                         var chosen0 = pacing.Elapsed.TotalMilliseconds;
-                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else w.OpenPlugin(w.CardApps.First(p => p.Id == act));
+                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else w.OpenPlugin(w.CardApps.Concat(w.DoorApps).First(p => p.Id == act));
                         Out($"pace {act}: the press took {pacing.Elapsed.TotalMilliseconds - chosen0:0} ms");
                         await Task.Delay(during);
                         CompositionTarget.Rendering -= Beat;
@@ -675,7 +692,7 @@ internal static class Dev
                         var (order, id) = (arg.Split(',')[0], arg.Split(',')[1]);
                         if (order == "add") Out($"add {id}: {await w.Plugins.Add(id) ?? "done"}");
                         else if (order == "remove") w.Plugins.Remove(id, false);
-                        else if (order == "open") w.OpenPlugin(w.CardApps.First(p => p.Id == id));
+                        else if (order == "open") w.OpenPlugin(w.CardApps.Concat(w.DoorApps).First(p => p.Id == id));
                         else w.Plugins.Turn(id, order == "on");
                         await Task.Delay(300);
                         break;
@@ -697,7 +714,7 @@ internal static class Dev
                     case "titles": w.Settings.TitleTheme = arg; w.SettingsChanged(); await Task.Delay(100); break; // titles:manga is the theme of the pages of series and films.
                     case "trying": Out(w.Trying.Describe()); break;
                     case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
-                    case "digits": foreach (var c in arg.Replace("+", "")) { w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
+                    case "digits": foreach (var c in arg.Replace("+", "")) { if (!w.Tv.OnText(c.ToString())) w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
                     case "quit": _other?.Close(); w.Close(); return;
                     default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;
                 }

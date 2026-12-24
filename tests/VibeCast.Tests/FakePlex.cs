@@ -105,7 +105,7 @@ public sealed class FakePlex : IDisposable
                 return;
             // How a party finds the same film in each one's own library.
             case "/library/all" when q["guid"]?.StartsWith("plex://movie/") == true && int.TryParse(q["guid"]![13..], out var same):
-                Container(c, new { Metadata = new[] { Movie(same) } });
+                Container(c, new { Metadata = _films is null || same < Movies ? new[] { Movie(same) } : [] });
                 return;
             case "/library/sections/2/all": Container(c, new { totalSize = 1, Metadata = new[] { Show() } }); return;
             case "/library/sections/1/genre" or "/library/sections/2/genre":
@@ -197,7 +197,7 @@ public sealed class FakePlex : IDisposable
     private object Named(int i, long offset) => new
     {
         ratingKey = i.ToString(), key = $"/library/metadata/{i}", type = "movie", title = _films![i].Title, year = _films[i].Year, summary = _films[i].Summary, tagline = _films[i].Tagline,
-        thumb = $"/library/metadata/{i}/thumb/1", art = $"/library/metadata/{i}/art/1", duration = 6_480_000 + i * 263_000, viewOffset = offset, contentRating = _films[i].Rated,
+        thumb = $"/library/metadata/{i}/thumb/1", originallyAvailableAt = $"{_films[i].Year}-{i % 12 + 1:00}-{i % 28 + 1:00}", art = $"/library/metadata/{i}/art/1", duration = 6_480_000 + i * 263_000 % 3_900_000, viewOffset = offset, contentRating = _films[i].Rated,
         Image = Lettering(i), Chapter = Chapters(60_000), Extras = Trailer(i),
         audienceRating = _films[i].Imdb, audienceRatingImage = "imdb://image.rating", rating = _films[i].Tomatoes, ratingImage = "rottentomatoes://image.rating.ripe",
         Genre = _films[i].Genres.Select(g => new { tag = g }).ToArray(), Media = Media(true), guid = $"plex://movie/{i}",
@@ -274,7 +274,7 @@ public sealed class FakePlex : IDisposable
         art = "/library/metadata/5000/art/1", summary = "The crew follows the signal inland, and finds a station that was never on any map.",
         Image = Lettering(5000), Chapter = Chapters(60_000),
         Marker = new[] { new { type = "intro", startTimeOffset = 4_000, endTimeOffset = 20_000 }, new { type = "credits", startTimeOffset = 50_000, endTimeOffset = 60_000 } },
-        duration = 60_000, viewOffset = offset / 100, viewCount = _seen.TryGetValue(6000 + s * 100 + e, out var seen) ? seen ? 1 : 0 : s * 10 + e <= 21 ? 1 : 0, Media = Media(),
+        duration = _films is null ? 60_000 : 2_820_000, viewOffset = offset / 100, viewCount = _seen.TryGetValue(6000 + s * 100 + e, out var seen) ? seen ? 1 : 0 : s * 10 + e <= 21 ? 1 : 0, Media = Media(),
     };
 
     private static void Container(HttpListenerContext c, object o) => Json(c, new { MediaContainer = o });

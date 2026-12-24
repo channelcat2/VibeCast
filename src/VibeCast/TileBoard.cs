@@ -9,8 +9,8 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>Landscape is for the episodes of one show. Wide is the same size, for films and episodes of any show.
-/// Story is a poster with the ratings and the description beside it. Person is a round picture.</summary>
-public enum TileShape { Poster, Landscape, Wide, Story, Person }
+/// Story is a poster with the ratings and the description beside it. Person is a round picture. Door is the large card of an app, see <see cref="PlexItem.Door"/>.</summary>
+public enum TileShape { Poster, Landscape, Wide, Story, Person, Door }
 
 public sealed class BoardRow(string? title, TileShape shape, int count, Func<int, PlexItem?> get)
 {
@@ -95,9 +95,9 @@ public sealed class TileBoard : FrameworkElement
     {
         TileShape.Landscape or TileShape.Wide when _stage => Episode,
         TileShape.Person => new(168, 168),
-        TileShape.Poster => Poster, TileShape.Story => new(690, 240), _ => new(370, 208),
+        TileShape.Poster => Poster, TileShape.Story => new(690, 240), TileShape.Door => new(600, 230), _ => new(370, 208),
     };
-    private double LabelsOf(TileShape s) => Wall is not null ? 0 : s == TileShape.Story ? 12 : LabelHeight;
+    private double LabelsOf(TileShape s) => Wall is not null ? 0 : s is TileShape.Story or TileShape.Door ? 12 : LabelHeight;
     public int ColumnsFor(double width) => Math.Max(1, (int)((width - Side - (Wall is null ? Side : 10) + Gap) / (Poster.Width + Gap)));
 
     /// <summary>Space before the first tile of each row.</summary>
@@ -561,7 +561,7 @@ public sealed class TileBoard : FrameworkElement
                 r.Inflate(4 + _size.Width * (grown - 1) / 2, 4 + _size.Height * (grown - 1) / 2);
                 return r;
             }
-            var place = Around(_row.Shape == TileShape.Story ? 1.025 : 1.05);
+            var place = Around(_row.Shape is TileShape.Story or TileShape.Door ? 1.025 : 1.05);
             _frame.RadiusX = _frame.RadiusY = _row.Shape == TileShape.Person ? place.Width / 2 : 14;
             var start = from < 0 ? Around(0.98) : _frame.Rect;
             if (Math.Abs(start.X - place.X) > 1.5 * _board.ActualWidth) start = Around(0.98); // After a long jump it opens where it lands.
@@ -634,6 +634,7 @@ public sealed class TileBoard : FrameworkElement
         public async void SetItem(PlexItem item)
         {
             Item = item;
+            if (_shape == TileShape.Door) { OpenDoor(item); return; }
             DrawLabels(item);
             var thumb = _shape is TileShape.Poster or TileShape.Story ? item.PosterThumb
                 : _shape == TileShape.Wide && item.Type != "episode" ? item.Art ?? item.Thumb : item.Thumb ?? item.Art;
@@ -648,6 +649,48 @@ public sealed class TileBoard : FrameworkElement
                 if (image is not null && !_cts.IsCancellationRequested) Draw(image, true);
             }
             catch (OperationCanceledException) { }
+        }
+
+        // ---- The card of an app ----
+
+        private readonly ScaleTransform _near = new();
+
+        /// <summary>Its picture, what stands before that and comes nearer in focus, and its mark, name and a few words.</summary>
+        private async void OpenDoor(PlexItem item)
+        {
+            if (item.Door is not { } id || DoorLook.Of(id) is not { } look) return;
+            var front = new DrawingVisual { Transform = _near };
+            var words = new DrawingVisual { Transform = _scale };
+            (_near.CenterX, _near.CenterY) = (_size.Width * 0.7, _size.Height / 2);
+            var over = new ContainerVisual { Transform = _scale, Clip = new RectangleGeometry(new Rect(_size), 16, 16) };
+            over.Children.Add(front);
+            void Back(BitmapSource? image)
+            {
+                using var dc = _picture.RenderOpen();
+                dc.DrawRoundedRectangle(look.Fill(), null, new Rect(_size), 16, 16);
+                if (image is null) return;
+                dc.DrawRoundedRectangle(new ImageBrush(image) { Stretch = Stretch.UniformToFill }, null, new Rect(_size), 16, 16);
+            }
+            Back(null);
+            using (var dc = words.RenderOpen())
+            {
+                var shade = new LinearGradientBrush(Color.FromArgb(0xD8, look.Deep.R, look.Deep.G, look.Deep.B), Color.FromArgb(0, look.Deep.R, look.Deep.G, look.Deep.B), new Point(0, 0.5), new Point(0.62, 0.42));
+                dc.DrawRoundedRectangle(shade, null, new Rect(_size), 16, 16);
+                dc.PushTransform(new MatrixTransform(2.2, 0, 0, 2.2, 30, 34));
+                foreach (var (path, opacity) in look.Marks) { dc.PushOpacity(opacity); dc.DrawGeometry(Brushes.White, null, Geometry.Parse(path)); dc.Pop(); }
+                dc.Pop();
+                dc.DrawText(_board.Format(look.Name, 36, Bold, Brushes.White, _size.Width - 60), new Point(30, _size.Height - 112));
+                dc.DrawText(_board.Format(look.Tagline, 21, Regular, Showcase.Soft, 330, 2), new Point(31, _size.Height - 64));
+            }
+            Visual.Children.Add(over);
+            Visual.Children.Add(words);
+            var (back, near) = await DoorLook.Art(id, (int)Math.Ceiling(_size.Width * _board.PixelScale() / 40) * 40);
+            if (_cts.IsCancellationRequested) return;
+            _small = back;
+            Back(back);
+            if (near is null) return;
+            using var into = front.RenderOpen();
+            into.DrawImage(near, new Rect(_size));
         }
 
         private static Rect Around(Rect r) { r.Inflate(4, 4); return r; }
@@ -856,9 +899,12 @@ public sealed class TileBoard : FrameworkElement
         {
             _focused = on;
             if (_wide is not null) { Open(on, animate); return; }
-            var grown = _shape == TileShape.Story ? 1.025 : 1.05;
+            var grown = _shape is TileShape.Story or TileShape.Door ? 1.025 : 1.05;
             Slide(_scale, ScaleTransform.ScaleXProperty, on ? grown : 1, animate, 200);
             Slide(_scale, ScaleTransform.ScaleYProperty, on ? grown : 1, animate, 200);
+            if (_shape != TileShape.Door) return;
+            Slide(_near, ScaleTransform.ScaleXProperty, on ? 1.07 : 1, animate, 700);
+            Slide(_near, ScaleTransform.ScaleYProperty, on ? 1.07 : 1, animate, 700);
         }
 
         public void Dispose() => _cts.Cancel();

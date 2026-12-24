@@ -4,4 +4,8 @@
     <!-- Plugins use it too. The number stays, so that they find it after every update. -->
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The map of titles for Discover. tools/atlas makes it. -->
+    <EmbeddedResource Include="Atlas\atlas.br" LogicalName="atlas.br" />
+  </ItemGroup>
 </Project>

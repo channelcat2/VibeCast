@@ -203,7 +203,7 @@ public sealed class Playback
             e.Player.TimeChanged += (_, _) => { if (!_pictured) On(() => _ = OnPicture()); };
             e.Player.Paused += (_, _) => On(() => { _paused = true; Report("paused"); ShowBar(); });
             e.Player.EndReached += (_, _) => On(() => _ = OnEnd());
-            e.Player.EncounteredError += (_, _) => On(() => _ = Finish("VLC couldn't play this file."));
+            e.Player.EncounteredError += (_, _) => On(() => _ = Fail("VLC couldn't play this file."));
             e.Player.Buffering += (_, b) => On(() => { _buffering = b.Cache < 100; UpdateBar(); });
             return e;
         });
@@ -221,9 +221,14 @@ public sealed class Playback
 
     // ---- Starting and stopping ----
 
-    public async Task Play(PlexServer server, PlexItem item, bool fromStart)
+    /// <param name="air">It is on a channel of cable TV, and begins where the channel is by now. When that has not begun, it waits.</param>
+    public async Task Play(PlexServer server, PlexItem item, bool fromStart, Airing? air = null)
     {
         var run = ++_run;
+        air ??= Tv?.Resumes(item);
+        (_air, Waits, _began) = (air, false, Environment.TickCount64);
+        Tv?.Opens(air);
+        if (air is not null) fromStart = true; // Places kept in Plex mean nothing here.
         _server = server;
         Active = true;
         _started = _pictured = _paused = _dragging = _onButtons = _over = false; // An episode may come right after another one.
@@ -241,6 +246,7 @@ public sealed class Playback
         _subtitles = [];
         ClosePanels();
         _skip.Hide();
+        if (air is not null) Hold(air.At(DateTime.UtcNow));
         BuildButtons();
         Displays.KeepAwake(true);
         _tick.Start();
@@ -250,13 +256,13 @@ public sealed class Playback
         {
             var full = IsClip && item.Media is { Count: > 0 } ? item : await server.GetItemAsync(item.RatingKey);
             if (run != _run) return;
-            if (full is null || MediaChoice.Best(full) is not { } choice) { await Finish("This title has no playable file."); return; }
+            if (full is null || MediaChoice.Best(full) is not { } choice) { await Fail("This title has no playable file."); return; }
             (_item, _choice) = (full, choice);
-            Hold(fromStart ? 0 : full.ViewOffset);
+            Hold(air?.At(DateTime.UtcNow) ?? (fromStart ? 0 : full.ViewOffset));
             BuildButtons();
             PlaceTicks();
             ShowBar();
-            FindNext(full, run);
+            if (air is null) FindNext(full, run);
             _ = BarsBeforePicture(choice, run); // On the side. The display often needs long enough for it.
             await PrepareDisplay(choice);
             if (run != _run) return;
@@ -265,7 +271,24 @@ public sealed class Playback
             TakeBars(choice); // Never waited for. What isn't known yet is found out once the film runs.
             CropBars();
 
+            if (air is not null)
+            {
+                Waits = true;
+                if (air.Start - DateTime.UtcNow > TimeSpan.FromSeconds(1)) Tv?.Rests();
+                while (air.Start - DateTime.UtcNow is { Ticks: > 0 } left)
+                {
+                    await Task.Delay(left < TimeSpan.FromMilliseconds(500) ? left : TimeSpan.FromMilliseconds(500));
+                    if (run != _run) return;
+                }
+                Waits = false;
+                Tv?.Begins(full, air);
+            }
             using var media = new Media(engine.Lib, new Uri(server.FileUrl(choice.Part.Key)));
+            if (air?.At(DateTime.UtcNow) is > 2000 and var into)
+            {
+                Hold(into);
+                media.AddOption(string.Create(System.Globalization.CultureInfo.InvariantCulture, $":start-time={into / 1000.0:0.###}"));
+            }
             if (!fromStart && full.ViewOffset > 0)
                 media.AddOption(string.Create(System.Globalization.CultureInfo.InvariantCulture, $":start-time={full.ViewOffset / 1000.0:0.###}"));
             // Follow the tracks chosen in Plex. 999 matches no track, which stops VLC turning subtitles on by itself. This number goes before
@@ -287,12 +310,45 @@ public sealed class Playback
 #if DEBUG
             Dev.Note("film opens");
 #endif
-            if (!engine.Player.Play(media)) await Finish("VLC couldn't open this file.");
+            if (!engine.Player.Play(media)) await Fail("VLC couldn't open this file.");
         }
         catch (Exception e) when (Errors.IsNetwork(e) || e is VLCException)
         {
-            if (run == _run) await Finish(e is VLCException ? "VLC couldn't start." : "Can't reach the server.");
+            if (run == _run) await Fail(e is VLCException ? "VLC couldn't start." : "Can't reach the server.");
         }
+    }
+
+    // ---- Cable TV ----
+
+    /// <summary>The channels. They show a banner of their own instead of the controls, and choose what comes next.</summary>
+    internal CableTv? Tv { get; set; }
+    private Airing? _air;
+    private long _began;
+    /// <summary>What the channel has on that is tuned in here, or null.</summary>
+    internal Airing? Air => Active || Small ? _air : null;
+    /// <summary>The channel has a break, and the next one is ready to begin.</summary>
+    internal bool Waits { get; private set; }
+    /// <summary>From a channel, here or at the host of the party. Plex is told nothing of it: no place, and not that it was watched.</summary>
+    internal bool OnAir => _air is not null || Tv?.FromHost == true;
+
+    /// <summary>The picture is gone, and the next one is about to be chosen. The film before is no longer heard.</summary>
+    internal async Task Blank()
+    {
+        _run++;
+        Hold(Position);
+        _seekTarget = null;
+        _started = _pictured = Waits = false;
+        if (Player is { } p) await Task.Run(p.Stop);
+    }
+
+    /// <summary>One film that can't be played is no reason to leave the channel.</summary>
+    private Task Fail(string error)
+    {
+        if (_air is null || Tv is not { } tv) return Finish(error);
+        _run++;
+        _started = false;
+        tv.Failed(error);
+        return Task.CompletedTask;
     }
 
     // ---- Black bars that are part of the video ----
@@ -706,8 +762,18 @@ public sealed class Playback
         _seekTarget = null;
         Hold(Length);
         if (IsClip) { await Finish(null); return; }
+        if (_air is not null && MayGoOn?.Invoke() != false && Tv is { } tv) { tv.Ended(); return; }
+        if (_air is null && Tv?.FromHost == true && MayGoOn?.Invoke() != false)
+        {
+            // The host's channel has a break, and what comes next is theirs to begin.
+            _over = true;
+            Tv.Rests();
+            for (var i = 0; i < 1200 && run == _run && Tv.FromHost; i++) await Task.Delay(500);
+            if (run == _run) await Finish(null);
+            return;
+        }
         _over = Follows?.Invoke() == true;
-        try { await server.SetWatchedAsync(item, true); }
+        try { if (!OnAir) await server.SetWatchedAsync(item, true); }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
         if (run != _run) return;
         if (_over)
@@ -779,7 +845,7 @@ public sealed class Playback
     internal Func<PlexItem, Action, Task<bool>>? Asks { get; set; }
 
     /// <summary>From one film straight to another one. The player, the screen and the sound stay as they are where the next one needs the same.</summary>
-    internal async Task GoOnWith(PlexItem next, bool fromStart = false)
+    internal async Task GoOnWith(PlexItem next, bool fromStart = false, Airing? air = null)
     {
         Report("stopped");
         var run = ++_run;
@@ -787,7 +853,7 @@ public sealed class Playback
         _seekTarget = null;
         _started = false;
         if (Player is { } p) await Task.Run(p.Stop);
-        if (run == _run) await Play(_server, next, fromStart);
+        if (run == _run) await Play(_server, next, fromStart, air);
     }
 
     /// <param name="plain">Without showing the page the film came from.</param>
@@ -874,7 +940,7 @@ public sealed class Playback
         {
             if (!stays) Player!.SetPause(true); // The picture that flies back is still, and there is no more sound.
             // Plex keeps no place in the first minute, and counts what is nearly over as watched.
-            if (_item is { } item && !IsClip && (item.ViewOffset > 0 || Position >= 60_000) && Length > 0 && Position is > 0 and var at && at < Length * 0.9) Left?.Invoke(item, at);
+            if (_item is { } item && !IsClip && !OnAir && (item.ViewOffset > 0 || Position >= 60_000) && Length > 0 && Position is > 0 and var at && at < Length * 0.9) Left?.Invoke(item, at);
         }
         Active = _started = _pictured = _over = false;
         _run++;
@@ -882,6 +948,7 @@ public sealed class Playback
         _tick.Stop();
         _seek.Stop();
         HideBar();
+        Tv?.Leave(stays ? _air : null);
         foreach (var o in Overlays.ToList()) o.Hide(); // At once, because the film is about to shrink.
         _host.PointerVisible = true;
         if (stays)
@@ -925,6 +992,7 @@ public sealed class Playback
     public void Leave()
     {
         _leaving = true;
+        Tv?.Leave();
         if (Active) SetPaused(true);
         foreach (var o in Overlays.ToList()) o.Hide();
     }
@@ -961,11 +1029,15 @@ public sealed class Playback
 
     private async void Report(string state, long? at = null)
     {
-        if (_item is not { } item || !_started || IsClip) return;
+        if (_item is not { } item || !_started || IsClip || OnAir) return;
+        // Whether the host has it from a channel comes a moment after the film itself.
+        if (_window.Together is { With: true, IsHost: false } && Environment.TickCount64 - _began < KnownMs) { _lastReport = Environment.TickCount64 - ReportEveryMs + KnownMs; return; }
         _lastReport = Environment.TickCount64;
         try { await _server.ReportTimelineAsync(item, state, at ?? Position, Length); }
         catch (Exception e) when (Errors.IsNetwork(e)) { /* progress is retried by the next report */ }
     }
+
+    private const long KnownMs = 5000;
 
     private void Tick()
     {
@@ -991,6 +1063,7 @@ public sealed class Playback
     private void FollowMarkers(long now)
     {
         if (!_started || !_pictured) return;
+        if (OnAir) { _skip.Vanish(160); return; }
         var at = Position;
         // Before the next one starts by itself, it says so and counts down. Back keeps it from starting.
         if (_next is not null && GoesOn && Length > 3 * TailMs / 2) _tail ??= new PlexMarker { Type = "credits", StartTimeOffset = Length - TailMs, EndTimeOffset = Length };
@@ -1048,6 +1121,7 @@ public sealed class Playback
             return true;
         }
         if (_menu.Open) return MenuNav(key);
+        if (!_details.Open && OnAir && Tv!.OnNav(key)) return true;
         if (_details.Open)
         {
             if (key is Nav.PlayPause or Nav.Play or Nav.Pause) TogglePause();
@@ -1316,6 +1390,7 @@ public sealed class Playback
 
     private void HideBar()
     {
+        Tv?.HideBanner();
         HideHover();
         if (_bar.Open)
         {
@@ -1361,6 +1436,7 @@ public sealed class Playback
         if (_about.Open) PlacePanel(_about, 860);
         if (_details.Open) PlacePanel(_details, 640);
         if (_skip.Open) PlaceSkip();
+        Tv?.Reposition();
         FitWindow();
     }
 
@@ -1404,6 +1480,7 @@ public sealed class Playback
         _hideAt = Environment.TickCount64 + HideAfterMs;
         UpdateBar();
         if (Bare || TracksOpen || !Active || _leaving) return;
+        if (OnAir) { if (_bar.Open) HideBar(); Tv!.ShowBanner(); return; }
         var (open, there) = (_bar.Open, _bar.IsVisible);
         PlaceBar();
         if (!open) Arrive(there);
@@ -1723,7 +1800,7 @@ public sealed class Playback
         return $"timeline under point={hit is not null}, held={held}, target={target}, released={!_dragging}";
     }
 
-    internal IEnumerable<Window> Overlays => new Window[] { _bar, _menu, _about, _details, _skip }.Where(w => w.IsVisible);
+    internal IEnumerable<Window> Overlays => new Window[] { _bar, _menu, _about, _details, _skip }.Concat(Tv?.Windows ?? []).Where(w => w.IsVisible);
 }
 
 /// <summary>Offers the episode that comes next, with its picture.</summary>
