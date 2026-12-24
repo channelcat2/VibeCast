@@ -163,9 +163,6 @@ internal static partial class ShotArt
             case "star":
                 dc.DrawGeometry(Round(C(0xFFF6B0), C(0xFFB81E)), new Pen(B(0xB87404), 2) { LineJoin = PenLineJoin.Round }, Shape([.. Enumerable.Range(0, 10).Select(i => On(24, 25, i * Math.PI / 5 - Math.PI / 2, i % 2 == 0 ? 22 : 9.5))], true));
                 return (48, 48);
-            case "sign":
-                if (Emoji.Picture(Core.Pokes.Of(name[5..])?.Emoji ?? "") is { } sign) { dc.PushTransform(new ScaleTransform(80, 80)); dc.DrawDrawing(sign); dc.Pop(); }
-                return (80, 80);
             case "bill": return Bill(dc);
             default: throw new ArgumentException(name);
         }

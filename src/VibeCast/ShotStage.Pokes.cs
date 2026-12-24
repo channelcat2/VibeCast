@@ -19,7 +19,7 @@ internal sealed unsafe partial class ShotStage
         [Pokes.Pillow] = ["feather", "pillow"], [Pokes.Duck] = ["ducky"], [Pokes.Rose] = ["petal", "heart"],
     };
     /// <summary>Where nobody can go over to somebody else, a sign of it flies.</summary>
-    private static (string Art, double Size, double Spin) Fly(string what) => Flies.TryGetValue(what, out var f) ? f : ($"sign/{what}", 0.7, 0);
+    private static (string Art, double Size, double Spin) Fly(string what) => Flies.TryGetValue(what, out var f) ? f : ($"poke.{what}", 0.7, 0);
     /// <summary>Everything that can be thrown or land has its picture.</summary>
     internal static IEnumerable<string> Thrown => Pokes.All.Select(k => Fly(k.Id).Art).Concat(Lands.Values.SelectMany(l => l)).Distinct();
 
