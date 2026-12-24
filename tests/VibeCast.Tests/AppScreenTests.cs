@@ -338,7 +338,7 @@ public class TwitchScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         await page.Wait("root().querySelector('.plate .called').innerText === 'Sample Three' && root().querySelector('.who')?.innerText.includes('Sample11')");
         await page.Press("ArrowRight", 39);
         await page.Until(d => Titled(d, "Sample Four"), "the next game");
-        await page.Wait("root().querySelector('.plate .called').innerText === 'Sample Four' && root().querySelector('.plate .story').innerText === 'About the fourth.'");
+        await page.Wait("root().querySelector('.plate .called').innerText === 'Sample Four' && root().querySelector('.plate .story').innerText === 'About the fourth.' && root().querySelector('.who')?.innerText.includes('Sample21')");
         await page.Press("ArrowLeft", 37);
         await page.Press("Enter", 13);
         await page.Until(d => d.GetProperty("screen").GetString() == "category" && Titled(d, "Sample Eleven") && Theme(d) == "scene", "the page of the game");
