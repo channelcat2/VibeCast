@@ -30,6 +30,19 @@ public class TitleRatingsTests
     }
 
     [Fact]
+    public void OnlyTheChosenSourceIsShown()
+    {
+        Score[] all = [new("IMDb", "8.4"), new("Rotten Tomatoes", "93%"), new("Audience", "88%"), new("TMDB", "8.1")];
+        Assert.Equal(all, RatingSource.Shown(all, "all"));
+        Assert.Equal(all, RatingSource.Shown(all, "somebody new"));
+        Assert.Equal(["8.4"], RatingSource.Shown(all, "imdb").Select(s => s.Value));
+        Assert.Equal(["93%"], RatingSource.Shown(all, "critics").Select(s => s.Value));
+        Assert.Equal(["88%"], RatingSource.Shown(all, "audience").Select(s => s.Value));
+        Assert.Equal(["8.1"], RatingSource.Shown(all, "tmdb").Select(s => s.Value));
+        Assert.Empty(RatingSource.Shown(all[..1], "tmdb"));
+    }
+
+    [Fact]
     public void ASeriesHasToFitItsNewestYearAndSeasons()
     {
         TitleFound[] pieces = [Show("anime", "One Piece", 1999, 23, 24), Show("live", "ONE PIECE (2023)", 2023, 3, 60), Show("other", "The One Piece", 2027, 1, 24)];
@@ -95,9 +108,17 @@ public class TitleRatingsTests
             Assert.Equal(2, (await Make().OfAsync(dune))!.Count);
             Assert.Equal(4, plex.Asked.Count);
 
+            // A title whose number is known needs no search.
+            Assert.Null(ratings.AtHand("5d776d1847dd6e001f6f002f"));
+            Assert.Equal(2, (await ratings.OfAsync("5d776d1847dd6e001f6f002f", 2021))!.Count);
+            Assert.Equal(2, ratings.AtHand("5d776d1847dd6e001f6f002f")!.Count);
+            var asked = plex.Asked.Count;
+            await ratings.OfAsync("5d776d1847dd6e001f6f002f", 2021);
+            Assert.Equal(asked, plex.Asked.Count);
+
             clock.Now += TimeSpan.FromDays(15);
             await Make().OfAsync(dune);
-            Assert.True(plex.Asked.Count > 4);
+            Assert.True(plex.Asked.Count > asked);
 
             await File.WriteAllTextAsync(file, "{\"x\":null, damaged");
             Assert.Equal(2, (await Make().OfAsync(dune))!.Count);
@@ -141,6 +162,12 @@ public class NetflixRatingsTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
         await page.Wait("getComputedStyle(inside('.card.on .rated')).display === 'none'");
         await page.Evaluate("window.__vibecastRatings = true; __vibecastTv.ratings()");
         await page.Wait("getComputedStyle(inside('.card.on .rated')).display !== 'none'");
+
+        // From another source everything is asked for again.
+        await page.Evaluate("localStorage.told = ''; window.__vibecastRatings = 'audience'; __vibecastTv.ratings()");
+        await page.Wait("""!inside('.rows').querySelector('.rated') && localStorage.told.includes('"rate"')""");
+        await page.Evaluate("__vibecastTv.rated('1', [['Audience', '88%']])");
+        await page.Wait("inside('.card.on .rated')?.textContent === 'Audience88%'");
         Assert.Empty(page.Errors);
     }
 

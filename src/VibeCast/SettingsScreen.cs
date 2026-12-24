@@ -511,9 +511,11 @@ internal sealed class OptionsPage : Screen
             new(apps, HomeTheme.Icon, "Theme", () => "Choose the background of the home page.") { Value = () => HomeTheme.Of(s.Theme).Name, Do = shell.ChooseTheme },
             Pick(apps, HomeTheme.Icon, "Series, film and game pages", "The theme of series and film pages in Crunchyroll and Netflix, and of the pages of games in Twitch. Colors and artwork come from each title. "
                 + string.Join(" ", TitleTheme.All.Select(t => $"{t.Name}: {t.Help}")), TitleTheme.All.Select(t => (t.Id, t.Name)).ToList(), () => TitleTheme.Of(s.TitleTheme).Id, v => s.TitleTheme = v) with { Of = ["crunchyroll", "netflix", "twitch"] },
-            new(apps, SettingsScreen.RatingsIcon, "Ratings in Netflix", () => "Shows ratings from IMDb and Rotten Tomatoes on films and series. "
+            new(apps, SettingsScreen.RatingsIcon, "Ratings", () => "Shows ratings on films and series in Discover and Netflix. "
                 + (shell.PlexAccountName is null ? "Sign in to Plex to see them. Plex provides the ratings." : "Plex provides the ratings, so titles it can't identify have none."))
-                { On = () => s.Ratings, Do = Saved(() => s.Ratings = !s.Ratings), Of = ["netflix"] },
+                { On = () => s.Ratings, Do = Saved(() => s.Ratings = !s.Ratings), Of = [DiscoverScreen.AppId, "netflix"] },
+            Pick(apps, SettingsScreen.RatingsIcon, "Rating source", "Where ratings in Discover and Netflix come from. With a single source, titles it hasn't rated show no rating.",
+                RatingSource.Choices.Select(c => (c.Id, c.Name)).ToList(), () => RatingSource.Of(s.RatingSource), v => s.RatingSource = v) with { Of = [DiscoverScreen.AppId, "netflix"] },
             new(apps, PlaceScreen.Icon, "Location", () => "Used by the Weather and Airplanes themes. Found automatically, or choose a city. Only the area, to about 10 km, is sent to Open-Meteo and adsb.lol.")
                 { Value = () => PlaceScreen.Says(s), Do = () => shell.Open(new PlaceScreen(shell)) },
             new(apps, MenuIcons.Person, "Accounts", () => "Manage sign-ins for all services.") { Page = "Accounts" },

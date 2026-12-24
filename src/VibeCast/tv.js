@@ -523,6 +523,13 @@ function vibecastScreen(service) {
   let rateTimer, about = null; // The title that this page is about: { arg, rate }.
   const rateLine = (e, list) => { const words = list.filter(([who], i) => who !== 'TMDB' || !i).map(s => s.join(' ')).join('  ·  '); if (words) { e.dataset.rated = words; e.style.display = ''; } else delete e.dataset.rated; };
   const rates = () => !!service.rates && !!window.__vibecastRatings;
+  let rater = window.__vibecastRatings;
+  /** The setting may have changed. With another source everything is asked for again. */
+  function reRate() {
+    const now = window.__vibecastRatings;
+    if (now && now !== rater) { if (rater) for (const id of [...scores.keys()]) rated(id, []); scores.clear(); rater = now; }
+    rate();
+  }
   function ratePage() {
     const list = (screen === 'series' || screen === 'film') && scores.get(String(arg?.id)) || [];
     for (const e of [heroName, ...themes ? [themes.facts] : []]) rateLine(e, list);
@@ -2069,7 +2076,7 @@ function vibecastScreen(service) {
     chose,
     rethemed,
     rated,
-    ratings: rate,
+    ratings: reRate,
     toCorner,
     grow,
     dropSmall,
