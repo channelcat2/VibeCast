@@ -185,7 +185,7 @@ Your character does these for real, with sounds, and some of it flies over the p
 | 🧨 Firecracker | Holds it for too long |
 | 🧯 Fire extinguisher | Covers the screen in foam |
 
-The new ones among them need version 0.1.170 of the server and of VibeCast.
+The new ones among them need version 0.1.171 of the server and of VibeCast.
 
 Messages of the last three minutes stand above the card, three at most. Older ones are under **Messages** in the party panel. It closes with Back, and by itself when you don't use it. Nothing is paused by it, and a game doesn't get the buttons you press there. If something can't be sent, VibeCast says so. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu of a film or app.
 
