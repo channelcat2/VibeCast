@@ -579,14 +579,16 @@ function vibecastScreen(service) {
   // ---- The menu of a title, for those that lead somewhere else than to their film ----
 
   let asked = null;
+  /** Where a small menu about the chosen title comes up. */
+  const menuSpot = () => { const b = row().buttons?.[row().index]?.getBoundingClientRect(), c = !b && cardAt(row()); return b ? { x: b.left + b.width * .3, y: b.bottom + 8 } : { x: c.x + c.w * .12 + vibecastBeside(), y: c.y + c.h * .62 }; };
   /** Has VibeCast show it. @param at Where the pointer is, or nothing to have it at the card. False for a title without one. */
   function titleMenu(at) {
     const v = open && !busy && zone === 'rows' && item(), page = v && v.url && service.pageOf?.(v, { screen, arg });
     if (!page) return false;
-    const c = cardAt(row()), { x, y } = at || { x: c.x + c.w * .12 + vibecastBeside(), y: c.y + c.h * .62 };
+    const { x, y } = at || menuSpot();
     asked = { v, there: page.there() }; // Asked for already while the menu is read.
     asked.there.catch(() => {});
-    send('title', { title: v.title || '', page: page.name, begun: !!v.seen, x: x / innerWidth, y: y / innerHeight });
+    send('title', { title: v.title || '', page: page.name, begun: !!v.seen, url: new URL(v.url, location.href).href, image: v.wide || v.image, x: x / innerWidth, y: y / innerHeight });
     return true;
   }
   /** What was chosen in it: "play", or "page" for the page of its series. */
@@ -594,7 +596,7 @@ function vibecastScreen(service) {
     const { v, there } = asked || {};
     asked = null;
     if (!v || !open || busy || item() !== v) return;
-    if (what === 'play') { play(); return; }
+    if (what === 'play') { play(true); return; }
     try {
       const { arg, place: to } = await there;
       if (!open || busy || item() !== v) return;
@@ -802,13 +804,23 @@ function vibecastScreen(service) {
     last = undefined;
     appear();
   }
-  function play() {
+  const ask = vibecastAsker(send);
+  /** @param sure Nobody needs to be asked any more whether it plays now. */
+  function play(sure) {
     if (zone === 'rows' && !busy && row()?.again) { row().again(); return; }
     const v = zone === 'rows' && item();
     if (!v || busy) return;
     if (v.enter) { enter(v.enter, v.arg); return; }
     if (!v.url) return;
     if (service.mustSignIn?.()) { keep(); location.href = service.signInUrl; return; } // It comes back to this screen.
+    const r = row();
+    if (sure !== true && ask({ url: new URL(v.url, location.href).href, title: v.title || '', image: v.wide || v.image }, menuSpot(), () => {
+      // The pointer may have gone over other cards on its way to the answer.
+      const line = rows.indexOf(r), i = r.items.findIndex(o => o === v || o?.id === v.id);
+      if (!open || busy || line < 0 || i < 0) return;
+      if (zone !== 'rows' || at !== line || r.index !== i) { zone = 'rows'; at = line; r.index = i; paint(true); }
+      play(true);
+    })) return;
     clearTimeout(timer);
     if (!playing || wanted !== v) {
       stopPreview();

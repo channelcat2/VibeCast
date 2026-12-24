@@ -164,7 +164,7 @@ public sealed partial class MainWindow : Window, IShell
         _ui.LayoutTransform = _scale;
         _ui.Visibility = Visibility.Collapsed;
         Link = new ServerLink(Settings, PlexAddressesAsync);
-        _home = new Launcher(this, a => SwitchTo(a), _shelf, p => SwitchTo(WebApp.All.First(a => a.Id == p.App), p), OpenPlugin) { LayoutTransform = _scale };
+        _home = new Launcher(this, a => SwitchTo(a), _shelf, p => Choose(Together.Of(p), () => SwitchTo(WebApp.All.First(a => a.Id == p.App), p)), OpenPlugin) { LayoutTransform = _scale };
         OwnPresets.Start(Settings.FilterPresets, all => { Settings.FilterPresets = all; Settings.Save(); });
         Plugins = new PluginManager(this);
         _keyLog = new InputLog(() => Handle, () => $"on the screen: {Taker}{(_web.App is null ? "" : ", web=yes")}{(WindowState == WindowState.Minimized ? ", minimised" : "")}");
@@ -258,6 +258,7 @@ public sealed partial class MainWindow : Window, IShell
         };
         _web.SubtitleSizeWanted += size => SetSubtitles(Settings.Subtitles with { Size = size });
         _web.TitleMenuWanted += OfferTitle;
+        _web.Asked += AskAbout;
         _web.MenuWanted += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) OpenEscape(); };
         _web.Failed += why => { GoHome(); _home.ShowMessage("Can't open this app", why); };
         _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
@@ -1541,9 +1542,17 @@ public sealed partial class MainWindow : Window, IShell
         ShowMenu(new Point(t.At.X * Root.ActualWidth, t.At.Y * Root.ActualHeight), () =>
         [
             new(t.Begun ? "Resume" : "Play", () => _web.Choose(false), Then.Leave) { Icon = MenuIcons.Play },
+            .. Together.ToQueue(t.What),
             new(t.Film ? "Go to film" : "Go to series", () => _web.Choose(true), Then.Leave) { Icon = t.Film ? MenuIcons.About : MenuIcons.Episodes },
             new("VibeCast menu", OpenMenu, Then.Open) { Icon = MenuIcons.Logo, Help = "Other apps, settings and exit." },
         ], t.Title);
+    }
+
+    /// <summary>Somebody in a party chose something in a streaming app. Its page waits for the answer.</summary>
+    private void AskAbout(WebHost.Film film, Point at, int turn)
+    {
+        var free = _web.Active && !_home.Covering && !_escape.IsOpen && !_keyboard.IsOpen;
+        if (!free || !Together.Offer(Together.Of(film), new(at.X * Root.ActualWidth, at.Y * Root.ActualHeight), () => { _web.Answer(turn, true); _web.FocusPage(); }, () => _web.Answer(turn, false))) _web.Answer(turn, free);
     }
 
     private void OpenContext(Point at)
@@ -2037,7 +2046,22 @@ public sealed partial class MainWindow : Window, IShell
     internal bool Has(Screen page) => !_atHome && _stack.Contains(page);
     internal Screen? Page => _atHome || _stack.Count == 0 ? null : _stack.Peek();
 
-    public void Watch(WebPlace place)
+    public void Watch(WebPlace place) => Choose(Together.Of(place), () => OpenFilm(place));
+
+    /// <summary>Opens something of a streaming app that was chosen here, or first asks a party about it.</summary>
+    private void Choose(PartyItem? item, Action open) { if (!Together.Offer(item, Chosen, open)) open(); }
+
+    /// <summary>Where a small menu about what has the focus comes up: on the button, or on the picture of the card. Null without either.</summary>
+    private Point? Chosen
+    {
+        get
+        {
+            if (!_atHome && Page?.Pressed is { IsVisible: true } button && TitleMenus.InWindow(button, new Rect(button.RenderSize)) is { } b) return new(b.X + b.Width * 0.3, b.Bottom + 8 * UiScale);
+            return PictureInFocus is { Area: { IsEmpty: false } a } && a.Width < Root.ActualWidth * 0.6 ? new(a.X + a.Width * 0.12, a.Y + a.Height * 0.62) : null;
+        }
+    }
+
+    private void OpenFilm(WebPlace place)
     {
         var fromPage = !_atHome && _stack.Count > 0 && !_playback.Active;
         SwitchTo(WebApp.All.First(a => a.Id == place.App), place);
@@ -2067,13 +2091,13 @@ public sealed partial class MainWindow : Window, IShell
         if (host == "watch.amazon.com" && u.AbsolutePath == "/detail" && System.Web.HttpUtility.ParseQueryString(u.Query)["gti"] is { Length: < 100 } gti
             && gti.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-') && WebApp.All.FirstOrDefault(a => a.Id == "prime") is { } prime)
         {
-            SwitchTo(prime, null, "https://www.primevideo.com/detail?gti=" + gti);
+            SwitchTo(prime, null, "https://www.primevideo.com/detail?gti=" + gti); // A party has no name for it before its page is there.
             return null;
         }
         // YouTube TV is a service of its own, not YouTube.
         if (host != "tv.youtube.com" && WebApp.All.FirstOrDefault(a => Domain(new Uri(a.Home).Host) == Domain(host)) is { } app)
         {
-            SwitchTo(app, null, u.AbsoluteUri);
+            Choose(Together.Of(app.Id, u.AbsoluteUri, title), () => SwitchTo(app, null, u.AbsoluteUri));
             return null;
         }
         // A service VibeCast has no page for yet.
@@ -2107,6 +2131,20 @@ public sealed partial class MainWindow : Window, IShell
     // ---- Playback ----
 
     public async void Play(PlexItem item, bool fromStart = false)
+    {
+        if (_playback.Active || _starting || _naming) return;
+        if (!Together.Asks) { PlayNow(item, fromStart); return; }
+        var at = Chosen;
+        _naming = true;
+        PartyItem? named;
+        try { named = await Together.Named(item); }
+        finally { _naming = false; }
+        if (_closing || _playback.Active || _starting) return;
+        if (!Together.Offer(named, at, () => PlayNow(item, fromStart))) PlayNow(item, fromStart);
+    }
+    private bool _naming;
+
+    public async void PlayNow(PlexItem item, bool fromStart = false)
     {
         if (!Together.MayLeave()) return;
         if (_playback.Active || _starting) return;
@@ -2166,7 +2204,7 @@ public sealed partial class MainWindow : Window, IShell
         for (var i = 0; i < 100 && (_home.Moving || _home.Covering || _playback.Ending || _playback.Active) && !_closing; i++) await Task.Delay(50);
         if (!still()) return;
         _escape.Close();
-        Play(item, fromStart);
+        PlayNow(item, fromStart);
     }
 
     /// <summary>What is on now, for the one that starts after this one can't go on. It asks nothing that may take a while.</summary>

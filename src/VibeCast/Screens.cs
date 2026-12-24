@@ -79,6 +79,8 @@ public interface IShell
     WebShelf Shelf { get; }
     /// <summary>Closes the page in front, as Back does.</summary>
     void CloseScreen();
+    /// <summary>Plays it without asking whether it goes into the queue of the party, where the person here had that choice already.</summary>
+    void PlayNow(PlexItem item, bool fromStart = false);
     /// <summary>Plays a video of YouTube or a title of Netflix in that service.</summary>
     void Watch(WebPlace place);
     /// <summary>Opens a title on a service, from an address of the catalogue: in its page in VibeCast, or else in the web browser. Says what happened when that is not obvious.</summary>

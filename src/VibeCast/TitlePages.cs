@@ -110,6 +110,7 @@ public abstract class TitleScreen : BoardScreen
     // From a button, a film comes out of the artwork behind the page. When it is closed it goes to where previews play, and the page comes down over it.
     public override (Rect Area, ImageSource? Image)? Picture => Board.Active ? base.Picture : Showcase.Art;
     internal override bool PictureBehind => !Board.Active;
+    internal override FrameworkElement? Pressed => !Board.Active && _at is { } row && row.Index < row.Children.Count ? row.Children[row.Index] as FrameworkElement : null;
     internal override (Rect Area, Func<int, int, ImageSource?> Print)? Landing => !PictureBehind ? base.Landing : TitleMenus.InWindow(this, Corner) is { } r ? (r, PrintCorner) : null;
     protected Rect Corner => new(ActualWidth - 70 - 640, 84, 640, 360);
 

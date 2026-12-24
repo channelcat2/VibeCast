@@ -490,7 +490,7 @@ public sealed class PartyPanel
 
     private List<List<Spot>> Queue(Party party)
     {
-        if (party.Queue.Count == 0) { _next.Children.Add(Ui.Label("Anyone can add a video: play or highlight it, open Party, and choose Add to queue.", 19, Ui.Dim, maxWidth: Inner).Margin(2, 0, 0, 0)); return []; }
+        if (party.Queue.Count == 0) { _next.Children.Add(Ui.Label("Choose something to play, then Add to queue. Anyone in the party can.", 19, Ui.Dim, maxWidth: Inner).Margin(2, 0, 0, 0)); return []; }
         var rows = new List<List<Spot>>();
         foreach (var (n, item) in party.Queue.Take(MostQueued).Index())
         {

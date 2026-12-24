@@ -3,7 +3,7 @@
 (() => {
   const tv = window.__vibecastTv;
   if (!tv || window.__vibecastWatch) return;
-  const { el, set, text, find, read, post, icon, go, seenOf, marksOf, startOf, signedIn, signIn } = tv.kit;
+  const { el, set, text, find, read, post, icon, go, seenOf, marksOf, startOf, signedIn, signIn, askFor } = tv.kit;
 
   const side = 580, accent = '#E5A00D'; // Page pixels. The app scales every page to 900 high.
   const player = () => document.querySelector('#movie_player'), film = () => player()?.querySelector('video');
@@ -11,6 +11,11 @@
   function active() {
     const p = !tv.open && location.pathname === '/watch' && player();
     return !!p?.getProgressState && !p.classList.contains('ad-showing') && p.matches('.ytp-fullscreen, :popover-open');
+  }
+  /** Somebody chose this video over the one that plays, by its picture. */
+  function choose(n, pic) {
+    const b = pic.getBoundingClientRect(), go2 = () => { hide(); go(n.id, startOf(n), n.list); };
+    if (!askFor(n, { x: b.left + b.width * .12, y: b.top + b.height * .62 }, go2)) go2();
   }
   const clock = s => {
     s = Math.max(0, Math.floor(s || 0));
@@ -352,7 +357,7 @@
       if (marksOf(n).done) pic.classList.add('done'); else if (seenOf(n)) { const u = el('u'); u.style.width = seenOf(n) + '%'; pic.append(u); }
       const e = el('div', 'pick', pic, el('b', '', n.title));
       e.style.left = k * pickStep + 'px';
-      e.onclick = () => { hide(); go(n.id, startOf(n), n.list); };
+      e.onclick = () => choose(n, pic);
       e.onpointermove = m => { if (m.movementX || m.movementY) { deep = true; pickNext = k; show('bar', 15000); morePicks(); } };
       picks.push({ n, e });
       strip.append(e);
@@ -734,7 +739,7 @@
     const pic = el('div', 'thumb', Object.assign(el('img'), { src: n.image || `https://i.ytimg.com/vi/${n.id}/mqdefault.jpg` }));
     if (n.length) pic.append(el('i', '', n.length));
     if (marksOf(n).done) pic.classList.add('done'); else if (seenOf(n)) { const u = el('u'); u.style.width = seenOf(n) + '%'; pic.append(u); }
-    return entry('row next', () => { hide(); go(n.id, startOf(n)); }, pic, el('span', '', el('b', '', n.title), el('small', '', n.about)));
+    return entry('row next', () => choose({ ...n, list: null }, pic), pic, el('span', '', el('b', '', n.title), el('small', '', n.about)));
   }
 
   // ---- Comments ----
@@ -956,7 +961,7 @@
     if (page) { if (!repeat) chapter(-page); return; } // Channel up goes forward.
     if (mode === 'bar' && deep) {
       // The row of recommended videos: Left and Right move along it, OK plays one, Up goes back to the buttons.
-      if (k === 'Enter') { const p = picks[pickNext]; if (!repeat && p) { hide(); go(p.n.id, startOf(p.n), p.n.list); } return; }
+      if (k === 'Enter') { const p = picks[pickNext]; if (!repeat && p) choose(p.n, p.e.firstChild); return; }
       if (along < 0) { deep = false; if (pick < 0) pick = 0; }
       pickNext = clamp(pickNext + across, 0, Math.max(0, picks.length - 1));
       morePicks();

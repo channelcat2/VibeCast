@@ -25,6 +25,26 @@ const vibecastWideLooks = `
     .banner-on .shade { background: linear-gradient(90deg, #0b0d10e6 var(--beside), #0b0d1080 calc(var(--beside) + 57vh), transparent calc(var(--beside) + 110vh)), linear-gradient(0deg, #0b0d10 4%, #0b0d10cc 20%, transparent 48%), linear-gradient(180deg, #0b0d1099, transparent 16%) }
   }`;
 
+/**
+ * In a party, VibeCast asks whether something plays now or goes into the queue, before the page does anything.
+ * @returns ask(film, at, go): false when there is nobody to ask, and otherwise go runs once it shall play. At is the place of the small menu, in page pixels.
+ */
+function vibecastAsker(send) {
+  let turn = 0, waits = null;
+  window.__vibecastAnswer = (n, play) => {
+    if (n !== turn || !waits) return;
+    const go = waits;
+    waits = null;
+    if (play) go();
+  };
+  return (film, at, go) => {
+    if (!window.__vibecastInParty || !window.chrome?.webview) return false;
+    waits = go;
+    send('ask', { ...film, seek: true, turn: ++turn, x: at.x / innerWidth, y: at.y / innerHeight });
+    return true;
+  };
+}
+
 /** The length of a film and how much of it was watched, over the preview that covers its card. They go while it grows into the film. */
 const vibecastMarkLooks = (width, height) => `
   .marks { position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px; border-radius: 16px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .2s }

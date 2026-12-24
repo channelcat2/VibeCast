@@ -31,6 +31,8 @@ public abstract class Screen : Grid
     public virtual (Rect Area, ImageSource? Image)? Picture => null;
     /// <summary>That picture lies behind the page, so a film that ends fades into it instead of covering the words.</summary>
     internal virtual bool PictureBehind => false;
+    /// <summary>The button in focus, in its own window. A small menu about it comes up there. Null when the picture is the place for that.</summary>
+    internal virtual FrameworkElement? Pressed => null;
     /// <summary>Keys of a real keyboard, before they become a <see cref="Nav"/>. True when the page used it. For games.</summary>
     public virtual bool OnKey(Key key, bool down, bool repeat) => false;
     /// <summary>Esc was pressed, or the button that opens VibeCast's menu. True when the page did something of its own with it, such as a game that shows its menu. Otherwise Esc goes back.</summary>

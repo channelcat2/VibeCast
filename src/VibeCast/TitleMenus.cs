@@ -25,8 +25,8 @@ public static class TitleMenus
         {
             if (item.IsPlayable)
             {
-                yield return new(item.ViewOffset > 0 ? $"Resume from {Ui.Time(item.ViewOffset)}" : "Play", () => shell.Play(item), Then.Leave) { Icon = MenuIcons.Play };
-                if (item.ViewOffset > 0) yield return new("Start over", () => shell.Play(item, true), Then.Leave) { Icon = MenuIcons.Restart };
+                yield return new(item.ViewOffset > 0 ? $"Resume from {Ui.Time(item.ViewOffset)}" : "Play", () => shell.PlayNow(item), Then.Leave) { Icon = MenuIcons.Play };
+                if (item.ViewOffset > 0) yield return new("Start over", () => shell.PlayNow(item, true), Then.Leave) { Icon = MenuIcons.Restart };
                 if (MediaChoice.Best(full) is { } c)
                 {
                     const string kept = "Plex remembers the choice for this title.";

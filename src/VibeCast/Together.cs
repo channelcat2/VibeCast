@@ -93,7 +93,7 @@ public sealed partial class Together
     private void OnChanged()
     {
         var (old, now) = (_before, There ? _link.State : null);
-        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
+        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
         TakeHeres(now.Party);
         if (now.Party is null) _unread.Remove("");
@@ -112,13 +112,14 @@ public sealed partial class Together
             if (b.Host != a.Host) Tell(b.Host, b.Host == Me ? "You're now the host" : $"{Name(b.Host)} is now the host", b.Host == Me ? "You control what plays." : "They control what plays.");
             foreach (var i in b.Queue.Where(i => i.By != Me && a.Queue.All(o => o.Id != i.Id)))
             {
-                if (i.App != PartyItem.Game) Tell(i.By, $"{Name(i.By)} added to the queue", i.Title);
+                if (i.App != PartyItem.Game) Tell(i.By, $"{Name(i.By)} added to the queue", i.Title, b is { Now: null } && b.Host == Me ? PlayIt(i.Id) : null);
                 else Tell(i.By, $"{Name(i.By)} wants to play {i.Title}", "", b.Host == Me ? new("Start game", () => Start(i), () => Party?.Queue.Any(q => q.Id == i.Id) == true) : null);
             }
             var alone = b.Members.Count < 2;
             if (b.Now?.Item.Id != a.Now?.Item.Id) _newAt = Environment.TickCount64;
             if (b.Now is { } next && a.Now?.Item.Id != next.Item.Id && !alone)
                 Card.Changed(b.Host == Me ? "Now playing for everyone" : a.Queue.Any(i => i.Id == next.Item.Id) ? "Next in the queue" : $"{Name(b.Host)} changed what's playing", next.Item);
+            if (b.Now is null && a.Now?.Item is { App: PartyItem.Game } mine && mine.By == Me) AfterGame();
             if (b.Now is null && a.Now is { Item.App: not PartyItem.Game } && !alone) Tell(b.Host, "Shared playback ended", "You can keep watching on your own.");
             if (b.Now is { } n2 && a.Now is { } o3 && n2.Item.Id == o3.Item.Id && n2.Paused == o3.Paused && With && !_told && Environment.TickCount64 - _newAt > 20_000 && Math.Abs(n2.At - o3.Where(n2.Since)) > 8000)
                 Tell(b.Open ? null : b.Host, $"Skipped to {Ui.Time(n2.At)}", "For everyone in the party.");
@@ -153,6 +154,8 @@ public sealed partial class Together
         _ = See();
         Talk.Refresh();
         Corner.Refresh();
+        _window.Web.InParty = now.Party is not null;
+        _window.Escape.Refresh(); // Such as the place of something in the queue.
         Changed?.Invoke();
     }
 
@@ -532,6 +535,7 @@ public sealed partial class Together
             if (_window.Settings.PartyStays && CanReact && !_window.Shows && !Faces.IsOpen && !_across.IsOpen) ShowFaces();
             if (Party is not { Now: null or { Item.App: not PartyItem.Game } } party) return;
             _here = here;
+            if (AsksLate(here)) return;
             var clock = _clock.At(Environment.TickCount64);
             var step = _watch.Step(party, Me, here, clock);
             if (step.Do == PartyMove.Put)
@@ -571,7 +575,7 @@ public sealed partial class Together
                     Put(step.Do == PartyMove.Pause, step.At);
                     break;
                 case PartyMove.Tell: _told = true; await Try(new(PartyDo.Sync, now.Item.Id, At: step.At, On: step.Paused)); break;
-                case PartyMove.Next: await Try(new(PartyDo.Next, now.Item.Id, On: true)); break;
+                case PartyMove.Next: await Next(now); break;
             }
             _steady = now;
             Mirror();
@@ -654,7 +658,7 @@ public sealed partial class Together
         _length = seen.Length;
         var step = _small.Step(party with { Host = "", Open = false }, Me, seen, clock);
         if (step.Do is PartyMove.Pause or PartyMove.Play) Corner.Put(step.Do == PartyMove.Pause, step.At);
-        else if (step.Do == PartyMove.Next) await Try(new(PartyDo.Next, now.Item.Id, On: true));
+        else if (step.Do == PartyMove.Next) await Next(now);
     }
 
     /// <summary>One press leads to what the others watch or play.</summary>
@@ -762,7 +766,7 @@ public sealed partial class Together
 
     /// <summary>What is on here, as the party would call it. Null when it can't be watched together.</summary>
     private PartyItem? Item() => _window.Playback is { Active: true, Item: { } i } ? Of(i) : Of(_film);
-    private static PartyItem? Of(WebHost.Film? f) => f is { Key: { } key } ? new("", f.App, key, f.Title, f.Picture, "") : null;
+    internal static PartyItem? Of(WebHost.Film? f) => f is { Key: { } key } ? new("", f.App, key, f.Title, f.Picture, "") : null;
     private string? Key(PlexItem i) => PartyPlaces.PlexKey(i, _window.PlexId);
     /// <summary>Its picture stays out, for its address leads to somebody's own server.</summary>
     internal PartyItem? Of(PlexItem i) => Key(i) is not { } key ? null
@@ -1147,6 +1151,9 @@ public sealed partial class Together
     /// <summary>Brings up what was written, with keys to write on.</summary>
     internal void Write(string? with) { Panel.Close(); _unread.Remove(with ?? ""); Changed?.Invoke(); _note.Close(); Talk.Open(with); }
 
+    /// <summary>The line for a title in the menu of a streaming app, in a party and unless it is in the queue.</summary>
+    internal IEnumerable<MenuItem> ToQueue(WebHost.Film? film) => Party is not null && Of(film) is { } item && Queued(item) is null ? [Queue(item)] : [];
+
     private MenuItem Queue(PartyItem item) => new("Add to queue", () => Add(item)) { Icon = MenuIcons.Plus, Value = () => TitleMenus.Short(item.Title), Help = $"Adds {item.Title} to the end of the queue." };
 
     private MenuItem WriteLine(string label, string? with, string help) => new(label, () => Write(with))
@@ -1196,6 +1203,7 @@ public sealed partial class Together
         {
             yield return new("Play now", () => Start(i)) { Icon = MenuIcons.Play, Help = "Opens it for everyone in the party." };
             yield return new("Play next", () => Ask(new(PartyDo.First, i.Id))) { Icon = MenuIcons.Next, Help = "Moves it to the top of the queue." };
+            if (Party is { Sorts: true, Queue.Count: > 1 }) { yield return Shift(i, -1); yield return Shift(i, 1); }
         }
         if (Host || i.By == Me) yield return new("Remove from queue", () => Ask(new(PartyDo.Drop, i.Id))) { Icon = MenuIcons.Minus };
         else yield return new("Only the host can change this", () => { }) { Icon = MenuIcons.About };
@@ -1209,7 +1217,14 @@ public sealed partial class Together
         await Try(new(PartyDo.Play, Item: item, At: at));
     }
 
-    private async void Add(PartyItem item) { if (await Try(new(PartyDo.Add, Item: item))) Tell(null, "Added to queue", item.Title); }
+    private async void Add(PartyItem item)
+    {
+        if (!await Try(new(PartyDo.Add, Item: item))) return;
+        Tell(null, "Added to queue", item.Title, Host && Party is { Now: null } && Queued(item) is { } mine ? PlayIt(mine.Id) : null);
+    }
+
+    /// <summary>While nothing is on, what was just added can start with one press.</summary>
+    private NoteAct PlayIt(string id) => new("Play now", () => { if (Party?.Queue.Find(i => i.Id == id) is { } it) Start(it); }, () => Host && Party is { Now: null } p && p.Queue.Any(i => i.Id == id));
 
     /// <summary>The lines for a title in Plex, before it plays.</summary>
     internal IEnumerable<MenuItem> For(PlexItem title)

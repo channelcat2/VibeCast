@@ -60,7 +60,9 @@ public sealed class WebHost : Grid
     public event Action? MenuWanted;
     /// <summary>The menu of the highlighted title: its name, whether it was begun, what "Go to" leads to, and where the menu belongs, in parts of the window.</summary>
     internal event Action<TitleAsked>? TitleMenuWanted;
-    internal sealed record TitleAsked(string Title, bool Begun, bool Film, Point At);
+    internal sealed record TitleAsked(string Title, bool Begun, bool Film, Point At) { public Film? What { get; init; } }
+    /// <summary>Somebody in a party chose a film, and its page waits for <see cref="Answer"/>. Carries where it is, in parts of the window, and the number of the question.</summary>
+    internal event Action<Film, Point, int>? Asked;
     /// <summary>Another size of subtitles was chosen beside a video. Carries the name of it.</summary>
     public event Action<string>? SubtitleSizeWanted;
     /// <summary>The person chose a film, which is only about to open.</summary>
@@ -759,11 +761,18 @@ public sealed class WebHost : Grid
     /// <summary>How the page of a series or film looks, now and on later pages. See looks.js.</summary>
     public string TitleTheme { get => _titleTheme; set { if (_titleTheme != value) { _titleTheme = value; Retheme(); } } }
 
-    private string ThemeScript => $"window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastTv?.rethemed?.();";
+    private bool _inParty;
+    /// <summary>The person here is in a party, so the pages ask before they open a film.</summary>
+    internal bool InParty { get => _inParty; set { if (_inParty != value) { _inParty = value; Retheme(); } } }
+
+    /// <summary>What was chosen for the film that a page asked about. It opens as after a press on the page, for only then may it fill the screen.</summary>
+    internal void Answer(int turn, bool play) => _ = Call("Runtime.evaluate", new { expression = $"window.__vibecastAnswer?.({turn}, {(play ? "true" : "false")})", userGesture = true });
+
+    private string ThemeScript => $"window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastTv?.rethemed?.();";
 
     private async void Retheme()
     {
-        var theme = _titleTheme;
+        var (theme, party) = (_titleTheme, _inParty);
         foreach (var (id, view) in _views.ToList())
             try
             {
@@ -773,7 +782,7 @@ public sealed class WebHost : Grid
                 await core.ExecuteScriptAsync(ThemeScript);
             }
             catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
-        if (_titleTheme != theme) Retheme(); // Changed again meanwhile.
+        if (_titleTheme != theme || _inParty != party) Retheme(); // Changed again meanwhile.
     }
 
     private void Listen(WebView2 view, CoreWebView2Frame frame)
@@ -1020,8 +1029,13 @@ public sealed class WebHost : Grid
                 var m2 = doc.RootElement;
                 if (m2.TryGetProperty("title", out var called) && called.ValueKind == JsonValueKind.String && Part("x") is { } tx && Part("y") is { } ty)
                     TitleMenuWanted?.Invoke(new(called.GetString() is { Length: > 80 } much ? much[..79].TrimEnd() + "…" : called.GetString()!, m2.TryGetProperty("begun", out var b) && b.ValueKind == JsonValueKind.True,
-                        m2.TryGetProperty("page", out var pg) && pg.ValueKind == JsonValueKind.String && pg.GetString() == "film", new(tx, ty)));
+                        m2.TryGetProperty("page", out var pg) && pg.ValueKind == JsonValueKind.String && pg.GetString() == "film", new(tx, ty)) { What = app is null ? null : Read(app, m2) });
                 double? Part(string name) => m2.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? Math.Clamp(d, 0, 1) : null;
+                break;
+            case "ask":
+                if (app is not null && doc.RootElement is var q2 && q2.TryGetProperty("turn", out var tn) && tn.ValueKind == JsonValueKind.Number && tn.TryGetInt32(out var turn))
+                    Asked?.Invoke(Read(app, q2), new(In("x"), In("y")), turn);
+                double In(string name) => doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? Math.Clamp(d, 0, 1) : 0.4;
                 break;
             case "subtitles":
                 if (doc.RootElement.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.String && SubtitleStyle.Sizes.Any(c => c.Id == size.GetString())) SubtitleSizeWanted?.Invoke(size.GetString()!);

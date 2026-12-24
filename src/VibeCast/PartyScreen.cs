@@ -138,7 +138,7 @@ public sealed class PartyScreen : Screen
         _nextTitle.Visibility = party is null ? Visibility.Collapsed : Visibility.Visible;
         _nextTitle.Text = party?.Now is null ? "Queue" : party.Queue.Count > 0 ? "Now playing and queue" : "Now playing";
         _empty.Visibility = party is not null && all.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        _empty.Text = party?.Host == _shell.Link.Me?.Id ? "Nothing playing. Play a film, video or game, and it opens for everyone." : "The queue is empty. Highlight or play a video, then choose Party in the menu to add it.";
+        _empty.Text = party?.Host == _shell.Link.Me?.Id ? "Nothing playing. Choose a film, video or game to play it for everyone or add it to the queue." : "The queue is empty. Choose a film or video, then Add to queue.";
     }
 
     private void Now() => _shell.ShowMenu(null, () => _together.Rules(), "Now playing");

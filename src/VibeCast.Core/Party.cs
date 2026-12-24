@@ -53,8 +53,10 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
         var shown = must.Concat(all.Except(must)).Take(most).ToHashSet();
         return [.. all.OrderBy(m => shown.Contains(m) ? 0 : 1)];
     }
-    /// <summary>What comes on by itself when something is over. A game waits until the host opens it.</summary>
-    public PartyItem? Next() => Queue.Find(i => i.App != PartyItem.Game);
+    /// <summary>What comes on by itself when something is over. A game runs at the host, whose VibeCast starts it.</summary>
+    public PartyItem? Next() => Queue.FirstOrDefault();
+    /// <summary>The server can move something to any place of the queue. An older one can't.</summary>
+    public bool Sorts { get; init; }
 }
 
 /// <summary>Which player somebody in a party is.</summary>
@@ -77,7 +79,10 @@ public sealed record PartyAsk(string Do, string? Id = null, PartyItem? Item = nu
 public static class PartyDo
 {
     public const string Invite = "invite", Join = "join", Decline = "decline", Leave = "leave", End = "end", Remove = "remove", Host = "host", Open = "open",
-        Add = "add", Drop = "drop", First = "first", Play = "play", Sync = "sync", Next = "next", Stop = "stop",
+        Add = "add", Drop = "drop", First = "first",
+        /// <summary>The host moves something in the queue to the place At, from 0.</summary>
+        Move = "move",
+        Play = "play", Sync = "sync", Next = "next", Stop = "stop",
         Lock = "lock", Follow = "follow",
         /// <summary>The host gives somebody another place in the order of the players, or lets them only watch with At -1.</summary>
         Seat = "seat",

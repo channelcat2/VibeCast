@@ -30,7 +30,7 @@ internal sealed class Parties
         public HashSet<string> Follows { get; init; } = [];
         /// <summary>What each looks at.</summary>
         public Dictionary<string, Browsing> Looks { get; } = [];
-        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members) };
+        public Party Show() => new(Id, Host, [.. Members], [.. Invited.Keys], [.. Queue], Now, Open) { Shelf = Shelf?.Id, Here = [.. Here.Values], Locked = Locked, Follows = [.. Follows], Looks = [.. Looks.Values], Players = Seats.Show(Members), Sorts = true };
     }
 
     private readonly Lock _gate = new();
@@ -177,6 +177,12 @@ internal sealed class Parties
                 case PartyDo.First:
                     if (!host) return (403, only);
                     if (room.Queue.Find(i => i.Id == ask.Id) is { } up) { room.Queue.Remove(up); room.Queue.Insert(0, up); }
+                    return null;
+                case PartyDo.Move:
+                    if (!host) return (403, only);
+                    if (room.Queue.Find(i => i.Id == ask.Id) is not { } moved) return null;
+                    room.Queue.Remove(moved);
+                    room.Queue.Insert((int)Math.Clamp(ask.At, 0, room.Queue.Count), moved);
                     return null;
                 case PartyDo.Play:
                     if (!host) return (403, only);

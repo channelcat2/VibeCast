@@ -898,11 +898,23 @@
   for (const what of ['fullscreenchange', 'resize']) addEventListener(what, above);
 
   let began = 0, opened = null, impatient = false, swap = null; // How the last film took over from its preview, for describe.
-  function play() {
+  const ask = vibecastAsker(send);
+  /** The same for a video anywhere on YouTube, also over a playing film. False when nobody is asked. */
+  const askFor = (v, spot, then) => v.id?.length === 11 && ask({ url: new URL(watchUrl(v.id), location.href).href, title: v.title || '', image: `https://i.ytimg.com/vi/${v.id}/hq720.jpg` }, spot, then);
+  /** @param sure Nobody needs to be asked any more whether it plays now. */
+  function play(sure) {
     if (zone === 'rows' && !busy && row()?.again) { row().again(); return; }
     const v = zone === 'rows' && item();
     if (!v || busy) return;
     if (tiny && document.querySelector('#movie_player')?.getVideoData?.()?.video_id === v.id) { send('small', { back: true }); return; }
+    const r = row();
+    if (sure !== true && askFor(v, { x: left + r.offset + r.index * step + big * .12 + vibecastBeside(), y: r.y + head + high(big) * .62 }, () => {
+      // The pointer may have gone over other cards on its way to the answer.
+      const line = rows.indexOf(r), i = r.items.findIndex(o => o === v || o?.id === v.id);
+      if (!open || busy || line < 0 || i < 0) return;
+      if (zone !== 'rows' || at !== line || r.index !== i) { zone = 'rows'; at = line; r.index = i; paint(true); }
+      play(true);
+    })) return;
     dropSmall();
     clearTimeout(timer);
     if (!playing || wanted !== v.id) { stopPreview(); poster.src = v.image || ''; stageAt(false); }
@@ -1398,7 +1410,7 @@
     },
     /** What is highlighted, here or in the row under a playing film, to put it into a queue. */
     chosen() { const v = open ? !busy && item() : window.__vibecastWatch?.chosen?.(); return v?.id?.length === 11 ? { url: new URL(watchUrl(v.id), location.href).href, title: v.title || '', image: `https://i.ytimg.com/vi/${v.id}/hq720.jpg` } : null; },
-    kit: { el, set, text, find, read, post, icon, go, seenOf, marksOf, startOf, signedIn, signIn }, // For watch.js, the screen over a playing film.
+    kit: { el, set, text, find, read, post, icon, go, seenOf, marksOf, startOf, signedIn, signIn, askFor }, // For watch.js, the screen over a playing film.
     describe: () => JSON.stringify({ swap, open, site, screen, zone, at, top, index: row()?.index, rows: rows.map(r => `${r.name}:${r.items.length}`), title: item()?.title, wanted, playing, seconds, previewAt: previewAt(), sound, busy, state, covering, late: late.classList.contains('in') ? late.innerText : '' }),
   }) });
   function begin() {
