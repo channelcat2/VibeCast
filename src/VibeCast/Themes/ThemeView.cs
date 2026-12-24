@@ -22,7 +22,7 @@ internal sealed class ThemeView : FrameworkElement
     private const double Slow = 7;
 
     private readonly D3DImage _image = new();
-    private readonly OutsideView _outside;
+    private readonly IOutside _outside;
     private readonly Vector4[] _things = new Vector4[ThemePainter.MostThings * ThemePainter.Each];
     private Worker? _worker;
     private HomeTheme _theme = HomeTheme.Classic;
@@ -41,7 +41,7 @@ internal sealed class ThemeView : FrameworkElement
     /// <summary>How much of the page is out of the way, from 0 to 1. Themes may show more then.</summary>
     public double Free { get; set; }
 
-    public ThemeView(OutsideView outside)
+    public ThemeView(IOutside outside)
     {
         _outside = outside;
         ThemePainter.Kept = Path.Combine(Settings.Folder, "themes");
@@ -145,7 +145,7 @@ internal sealed class ThemeView : FrameworkElement
         var (h, w) = ((int)Math.Ceiling(high / 8) * 8, (int)Math.Ceiling(high * ActualWidth / ActualHeight / 8) * 8);
         var moment = Moment(gone * _speed);
         moment.Holiday.Z = worker.Step >= 2 ? 1 : 0;
-        var count = _theme.Things ? _outside.Fill(_things, _seconds, gone, _free) : 0;
+        var count = _theme.Things ? _outside.Fill(_things, _seconds, _free) : 0;
         worker.Ask(_theme, _turn, moment, w, h, _things.AsSpan(0, count * ThemePainter.Each), count);
         // It has come to rest: this is the last one until somebody comes back.
         if (!_moves && _speed == 0 && _free == Free && !_fresh) Hear(false);
@@ -158,7 +158,7 @@ internal sealed class ThemeView : FrameworkElement
         m.Time.W = (float)_free;
         (m.Bright, m.Second, m.Deep) = (_bright, _second, _deep);
         m.Holiday = new((float)Almanac.Celebrated(Now.LocalDateTime, RegionInfo.CurrentRegion.TwoLetterISORegionName == "US"), 0, 0, 0);
-        if (_theme.Outside) _outside.Fill(ref m, gone);
+        if (_theme.Outside) _outside.Fill(ref m, gone, _free);
         else { m.Weather = new(0.35f, 0, 0, 0); m.Wind = new(0.2f, 0, 0, 0.2f); }
         return m;
     }

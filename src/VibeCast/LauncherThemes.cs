@@ -13,6 +13,8 @@ public sealed partial class Launcher
 
     private ThemeView _theme = null!;
     private OutsideView _outside = null!;
+    /// <summary>The weather and the flights. The page Airplanes shows the same ones.</summary>
+    internal Airspace Air { get; private set; } = null!;
     private readonly Grid _outsideBox = new() { IsHitTestVisible = false };
     private bool _themed, _themeRuns;
     private DateTime _themeDrawn;
@@ -22,7 +24,8 @@ public sealed partial class Launcher
     /// <summary>Goes in between the artwork and the page.</summary>
     private void AddTheme(LinearGradientBrush shade)
     {
-        _outside = new OutsideView(_shell.Settings);
+        Air = new Airspace(_shell.Settings);
+        _outside = new OutsideView(Air);
         _theme = new ThemeView(_outside);
         _theme.Showing += on => { _themed = on; Uncover(); if (!on) { _artShown = null; Paint(0); } };
         _theme.IsVisibleChanged += (_, _) => { if (_theme.IsVisible) { _theme.Wake(); RunTheme(); } else { _theme.Leave(); _outside.Look(HomeTheme.Of(Kept.Theme), false, false); } };
