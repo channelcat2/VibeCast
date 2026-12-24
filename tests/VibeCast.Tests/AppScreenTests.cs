@@ -1015,7 +1015,6 @@ public abstract class CrunchyrollScreenTestsShared(HeadlessEdge edge)
         await page.AddScript(AppScreenTests.Read("remote.js"));
         await page.Go("https://www.crunchyroll.com" + path);
         await page.Until(d => Shows(d, "home", "Sample One"), "the screen");
-        await page.Wait("performance.getEntriesByType('paint').length > 0"); // The browser drops keys that come before a page is drawn for the first time.
         return page;
     }
     protected const string AtFilm = "location.pathname === '/watch/E23EN' && document.readyState === 'complete' && told().covering";
@@ -1666,6 +1665,7 @@ public sealed class SamplePage(ClientWebSocket socket, string id, CancellationTo
     public Task Go(string url) => Call("Page.navigate", new { url });
     public async Task Press(string key, int code)
     {
+        await Wait("performance.getEntriesByType('paint').length > 0"); // The browser drops keys that come before a page is drawn for the first time.
         foreach (var type in new[] { "rawKeyDown", "keyUp" }) await Call("Input.dispatchKeyEvent", new { type, key, code = key, windowsVirtualKeyCode = code });
     }
 
