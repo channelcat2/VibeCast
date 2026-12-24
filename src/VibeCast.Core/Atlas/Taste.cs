@@ -6,6 +6,7 @@ namespace VibeCast.Core;
 public sealed class Taste(Atlas atlas)
 {
     private readonly Dictionary<int, float> _known = [];
+    private readonly Dictionary<int, DateTime> _when = [];
     private readonly float[] _likely = new float[atlas.Titles.Length];
     /// <summary>What was watched, the latest first.</summary>
     public IReadOnlyList<int> Watched { get; private set; } = [];
@@ -14,12 +15,33 @@ public sealed class Taste(Atlas atlas)
     /// <summary>From 0 to 1, how well a title fits what was watched.</summary>
     public float Likely(int title) => title < _likely.Length ? _likely[title] : 0;
 
+    /// <summary>How many days ago it was watched, when that is known.</summary>
+    public int? Days(int title) => _when.TryGetValue(title, out var at) ? Math.Max(0, (int)(DateTime.Now - at).TotalDays) : null;
+
+    /// <summary>Such as "Watched 3 weeks ago".</summary>
+    public string Ago(int title) => Days(title) switch
+    {
+        null => "Watched",
+        0 => "Watched today",
+        1 => "Watched yesterday",
+        < 14 and var d => $"Watched {d} days ago",
+        < 60 and var d => $"Watched {d / 7} weeks ago",
+        < 730 and var d => $"Watched {d / 30} months ago",
+        { } d => $"Watched {d / 365} years ago",
+    };
+
     /// <param name="titles">The latest first.</param>
-    public void Take(IEnumerable<int> titles)
+    public void Take(IEnumerable<int> titles) => Take(titles.Select(t => (t, (DateTime?)null)));
+
+    /// <param name="titles">The latest first, with when each was watched.</param>
+    public void Take(IEnumerable<(int Title, DateTime? When)> titles)
     {
         _known.Clear();
+        _when.Clear();
         Array.Clear(_likely);
-        Watched = titles.Where(i => i >= 0 && i < atlas.Titles.Length).Distinct().ToList();
+        var all = titles.ToList();
+        foreach (var (t, when) in all) if (when is { } at) _when.TryAdd(t, at);
+        Watched = all.Select(t => t.Title).Where(i => i >= 0 && i < atlas.Titles.Length).Distinct().ToList();
         for (var k = 0; k < Watched.Count; k++) _known[Watched[k]] = MathF.Pow(0.985f, k);
         foreach (var (i, weight) in _known)
         {

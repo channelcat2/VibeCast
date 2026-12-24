@@ -92,6 +92,9 @@ public sealed class WebHost : Grid
     /// <summary>Stops what plays on a page that was left, and says whether that was a film. The app then opens again where the person was before it, not at an old film.</summary>
     private const string Stop = "(() => { const film = window.__vibecastTv?.atFilm === true; window.__vibecast?.pause(); return film; })()";
 
+    /// <summary>Takes in what the services' pages say was watched there.</summary>
+    internal WatchHistory? History { get; init; }
+
     public WebHost(WebShelf shelf)
     {
         _shelf = shelf;
@@ -1249,17 +1252,21 @@ public sealed class WebHost : Grid
         using var doc = JsonDocument.Parse(json);
         // Any page could send a message, so accept only these words.
         if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("vibecast", out var kind) || kind.ValueKind != JsonValueKind.String) return;
+        // What was watched there, for suggestions. Only from the service's own page, for its own history.
+        if (kind.GetString() is "place" or "places" or "seen" && WebApp.All.FirstOrDefault(a => a.Id == app) is { } service && source?.StartsWith(new Uri(service.Home).GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal) == true)
+            History?.Take(service.Id, doc.RootElement, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        if (kind.GetString() is "seen") return;
         if (kind.GetString() is "place" or "places")
         {
             // Also from a page that was just left: pausing its film is what makes it say where that was.
             if (app is not null && source?.StartsWith($"https://www.{app}.com/", StringComparison.Ordinal) == true) _shelf.Take(app, doc.RootElement, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             return;
         }
-        if (kind.GetString() == "trouble")
+        if (kind.GetString() is "trouble" or "note")
         {
             if (WebApp.All.FirstOrDefault(a => a.Id == app) is { } from && source?.StartsWith(new Uri(from.Home).GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal) == true
                 && doc.RootElement.TryGetProperty("what", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() is { Length: > 0 and <= 300 } trouble)
-                WebLog.Say(from.Name, "trouble: " + string.Concat(trouble.Select(c => char.IsControl(c) ? ' ' : c)));
+                WebLog.Say(from.Name, (kind.GetString() == "trouble" ? "trouble: " : "") + string.Concat(trouble.Select(c => char.IsControl(c) ? ' ' : c)));
             return;
         }
         if (kind.GetString() == "quality")

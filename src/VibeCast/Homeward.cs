@@ -87,7 +87,7 @@ public sealed partial class MainWindow
     private TaskCompletionSource? _filmEnds; // Until then the player keeps its last picture.
     private TaskCompletionSource? _hurry; // Somebody pressed a button, so the page itself has to show.
     /// <summary>Closing it can wait. A game or a page of a plugin may still make sound, or save something.</summary>
-    private static bool Waits(Screen page) => page is CableScreen or StoreScreen or DiscoverScreen;
+    private static bool Waits(Screen page) => page is CableScreen or StoreScreen or DiscoverScreen or AnimeScreen or AnimeTitleScreen;
     private readonly List<Screen> _toClose = []; // Pages of the app that were left, once the movement is over.
     private const int HomeMs = 400, LiftMs = 160, HurryMs = 70, ThemeWaits = 1500;
 

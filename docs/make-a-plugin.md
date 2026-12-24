@@ -85,7 +85,7 @@ A remote's buttons come to a page as `OnNav`, again and again while a direction 
 
 ## Work in the background
 
-For something that takes long, such as a copy: `host.AddMenu` puts lines near the top of VibeCast's menu, over films and apps too, `host.Tell` says for a moment that it is over, and `host.Playing` tells when to go slowly. They are there since version 9.
+For something that takes long, such as a copy: `host.AddMenu` puts lines near the top of VibeCast's menu, over films and apps too, `host.Tell` says for a moment that it is over, and `host.Playing` tells when to go slowly. They are there since version 9. For something large that nobody waits for, `host.Quiet` says that nothing runs which it could disturb, and `host.Idle` how long nobody has pressed anything. They are there since version 28.
 
 A page that shows the people of a [party](server.md#watch-together) itself says where with `host.PlacePeople`: the middle of each face on a page of 1920 by 1080, by the id of the person. Emojis and messages then come out of those faces, and VibeCast shows none of its own. Null when the page no longer shows them. It is there since `api` 11.
 

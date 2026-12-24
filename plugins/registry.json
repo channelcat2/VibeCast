@@ -161,21 +161,21 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.86.0",
-          "api": 27,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.86.0/retro-1.86.0.zip",
-          "sha256": "75e895604131ae8ce24cfc9eeb7dd9e9f20f0c24f696e50f845ed276e841a40d",
-          "size": 163803327,
+          "version": "1.87.0",
+          "api": 28,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.87.0/retro-1.87.0.zip",
+          "sha256": "1c4af3727da92957faaac48b27cd451b7a5144421233b78de8478ded6cbbf993",
+          "size": 163804538,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Pokemon Snap: pictures can be shown to Professor Oak again. Load a save from before the camera check."
+            "Manuals for your server load only while nothing else is running"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.86.0/retro-1.86.0-update.zip",
-            "sha256": "76e9df252f9f8bfb06b6fc3880761c15e6218322a42909255799445ba95e2fb1",
-            "size": 19631177,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.87.0/retro-1.87.0-update.zip",
+            "sha256": "cbd65682798382351e0ae536649ed8f9f9789be3aed59ff2b465c9593f186df1",
+            "size": 19632388,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -312,6 +312,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.86.0",
+          "api": 27,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.86.0/retro-1.86.0.zip",
+          "sha256": "75e895604131ae8ce24cfc9eeb7dd9e9f20f0c24f696e50f845ed276e841a40d",
+          "size": 163803327,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Pokemon Snap: pictures can be shown to Professor Oak again. Load a save from before the camera check."
+          ]
         },
         {
           "version": "1.85.0",

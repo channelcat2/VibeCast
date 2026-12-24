@@ -1418,6 +1418,104 @@ public class CrunchyrollLoadingTests(HeadlessEdge edge) : CrunchyrollScreenTests
     }
 }
 
+/// <summary>What Crunchyroll's pages tell the home page of VibeCast for its row Continue watching.</summary>
+public class CrunchyrollGoingOnTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    private const string Told = "(window.chrome ??= {}).webview = { postMessage: m => /^places?$/.test(m.vibecast) && (window.kept ??= []).push(m), addEventListener() {} };";
+    private async Task<SamplePage> OpenAt(string path, CancellationToken end)
+    {
+        var page = await edge.Open("crunchyroll-film", end);
+        await page.AddScript(SlowPlayer + Told);
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com" + path);
+        await page.Wait("document.readyState === 'complete' && !!window.__vibecastTv");
+        return page;
+    }
+
+    [Fact]
+    public async Task ItsOwnListComesWithTheScreen()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenAt("/", end.Token);
+        await page.Wait("window.kept?.length === 1");
+        Assert.Equal("\"places: E23EN 300 Sample Series S2 - E3 - Sample One true, F1 0 Sample Film  false\"", await page.Evaluate("kept[0].vibecast + ': ' + kept[0].list.map(p => [p.id, p.at, p.title, p.detail.replaceAll('·', '-'), p.series].join(' ')).join(', ')"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>An episode opened from VibeCast's home page never passes the screen with the list.</summary>
+    [Fact]
+    public async Task AnEpisodeTellsWhereItIsAndThenTheNextOne()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenAt("/watch/E22", end.Token);
+        await page.Evaluate("deliver()");
+        await page.Wait("window.kept?.some(m => m.vibecast === 'places')");
+        await page.Evaluate("document.querySelector('video').pause()");
+        await page.Wait("kept.at(-1).id === 'E22' && kept.at(-1).at >= 300 && kept.at(-1).at < 330");
+        // At its closing song the next one is what goes on, in the list too, although Crunchyroll still names the old one there.
+        await page.Evaluate("document.querySelector('video').currentTime = 1390, document.querySelector('video').play(), 0");
+        await page.Wait("document.querySelector('video').currentTime > 1390 && !document.querySelector('video').seeking");
+        await page.Evaluate("document.querySelector('video').pause()");
+        await page.Wait("/^E23/.test(kept.at(-1).id) && kept.at(-1).at === 0 && kept.at(-1).of === 'S1' && kept.at(-1).title === 'Sample Series'");
+        await page.Go("https://www.crunchyroll.com/");
+        await page.Wait("window.kept?.[0].vibecast === 'places' && kept[0].list[0].at === 0 && /^E23/.test(kept[0].list[0].id) && kept[0].list.length === 2");
+        Assert.Empty(page.Errors);
+    }
+}
+
+/// <summary>The lines that VibeCast draws over Crunchyroll's films, with one for every second that says which second and film it belongs to.</summary>
+public class CrunchyrollLineTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    [Fact]
+    public async Task TheLinesKeepToTheFilmAfterItResumesAndJumps()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("crunchyroll-film", end.Token);
+        await page.AddScript(SlowPlayer + """
+            const before = window.fetch, two = n => String(n).padStart(2, '0'), time = s => `${two(s / 3600 | 0)}:${two((s / 60 | 0) % 60)}:${two(s % 60)}.000`;
+            const lines = id => 'WEBVTT\n\n' + Array.from({ length: 1400 }, (_, i) => `${time(i)} --> ${time(i + 1)}\n${id} ${i}`).join('\n\n');
+            window.fetch = (what, o) => {
+              const id = String(what?.url || what).match(/\/playback\/v3\/(\w+)\/web\/chrome\/play/)?.[1];
+              if (!id) return before(what, o);
+              const url = URL.createObjectURL(new Blob([lines(id)]));
+              return Promise.resolve(new Response(JSON.stringify({ token: 'x', url: 'https://www.crunchyroll.com/none.mpd', audioLocale: 'ja-JP', hardSubs: {}, captions: {}, subtitles: { 'en-US': { url, format: 'vtt', language: 'en-US' } } }), { headers: { 'content-type': 'application/json' } }));
+            };
+            window.askFor = id => fetch(`https://www.crunchyroll.com/playback/v3/${id}/web/chrome/play`).then(r => r.json());
+            // At every picture: how far the line shown is from the film, in seconds.
+            window.worst = 0; window.seen = new Set(); window.others = 0;
+            window.watchLines = () => {
+              const v = document.querySelector('video'), said = document.querySelector('.vibecast-caption')?.textContent.split(' ');
+              if (said && v && !v.seeking && !v.paused) {
+                const s = +said[1], t = v.currentTime;
+                if (said[0] !== 'E23EN') others++;
+                seen.add(s);
+                worst = Math.max(worst, s - t, t - s - 1);
+              }
+              requestAnimationFrame(watchLines);
+            };
+            """ + "(window.chrome ??= {}).webview = { postMessage: m => localStorage.setItem('told', (localStorage.getItem('told') || '') + JSON.stringify(m)), addEventListener() {} };");
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com/watch/E23EN");
+        await page.Wait("document.readyState === 'complete' && !!window.__vibecastTv");
+        await page.Evaluate("askFor('E23EN').then(deliver), 0");
+        await page.Wait("document.querySelector('.vibecast-caption')?.textContent.startsWith('E23EN 30')");
+        await page.Evaluate("watchLines()");
+        await page.Wait("seen.size > 3");
+        await page.Evaluate("document.querySelector('video').currentTime = 974");
+        await page.Wait("seen.has(976)");
+        // The page asks about the next episode while this one plays.
+        await page.Evaluate("askFor('E24EN').then(() => window.asked = true), 0");
+        await page.Wait("window.asked && seen.has(980)");
+        Assert.Equal("0", await page.Evaluate("others"));
+        Assert.InRange(double.Parse(await page.Evaluate("worst"), System.Globalization.CultureInfo.InvariantCulture), 0, 0.5);
+        // The log says how it went, without what is watched.
+        await page.Wait("/subtitles: words, heard ja-JP, 1400 lines 0-1400; film 9/.test(localStorage.told)");
+        Assert.Empty(page.Errors);
+    }
+}
+
 /// <summary>The same for Crunchyroll, where every film has a page of its own.</summary>
 public class CrunchyrollHeldTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
 {
@@ -1580,6 +1678,28 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
         Assert.Equal("Season Two:3", there.GetProperty("rows")[there.GetProperty("at").GetInt32()].GetString());
         await page.Press("Backspace", 8);
         await page.Until(d => Shows(d, "home", "Sample One"), "the first page after Back");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>On the way from an episode to its series nothing empty covers the film: the series comes in once it is drawn, still on the page of the episode. The film has stopped before that is over.</summary>
+    [Fact]
+    public async Task TheFilmStaysInSightUntilItsSeriesIsDrawn()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/watch/E23EN", end.Token);
+        await page.Wait("document.querySelector('video')?.currentTime > 0 && !__vibecastTv.covering");
+        await page.Evaluate("""
+            window.look = () => {
+              const d = JSON.parse(__vibecastTv.describe()), host = [...document.querySelectorAll(':popover-open')].find(e => e.shadowRoot?.querySelector('.stage'));
+              if (d.open && d.leaving && host && getComputedStyle(host).opacity > 0) localStorage.ways = (localStorage.ways || '') + (d.title !== 'Third' ? 'empty ' : document.querySelector('video').paused ? 'silent ' : 'drawn ');
+              if (d.covering) localStorage.ways = (localStorage.ways || '') + 'covered ';
+              requestAnimationFrame(look);
+            }, look()
+            """);
+        await NetflixScreenTestsShared.Choose(page, "Go to series");
+        await page.Until(d => Shows(d, "series", "Third") && !d.GetProperty("leaving").GetBoolean(), "the series on its own page");
+        Assert.Matches("^\"(drawn )*(silent )+\"$", await page.Evaluate("localStorage.ways"));
+        Assert.Equal("\"/\"", await page.Evaluate("location.pathname"));
         Assert.Empty(page.Errors);
     }
 
@@ -1753,6 +1873,43 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
         Assert.Equal("Continue watching:2", after.GetProperty("rows")[0].GetString());
         await page.Press("ArrowRight", 39);
         await page.Until(d => Shows(d, "home", "Sample Film"), "the next title");
+        Assert.Empty(page.Errors);
+    }
+}
+
+/// <summary>What was watched on Crunchyroll, for VibeCast's suggestions.</summary>
+public class CrunchyrollSeenTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    [Fact]
+    public async Task EachSeriesComesOnceWithItsLatestTime()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("crunchyroll-film", end.Token);
+        await page.AddScript("""
+            (window.chrome ??= {}).webview = { postMessage: m => m.vibecast === 'seen' && (window.seenTold ??= []).push(m), addEventListener() {} };
+            const before = window.fetch, json = data => Promise.resolve(new Response(JSON.stringify({ data }), { headers: { 'content-type': 'application/json' } }));
+            const one = (id, series, title, episode, at) => ({ date_played: at, panel: { id, type: 'episode', title: episode ? 'E' + episode : title, episode_metadata: { series_id: series, series_title: title, episode, duration_ms: 1400000 } } });
+            window.pages = 0;
+            window.fetch = (what, o) => {
+              const url = String(what?.url || what), page = +url.match(/watch-history.*[?&]page=(\d+)/)?.[1];
+              if (page) pages++;
+              if (page === 1) return json([one('A2', 'S1', 'Sample Series', '2', '2026-12-20T10:00:00Z'), ...Array.from({ length: 99 }, () => one('A1', 'S1', 'Sample Series', '1', '2026-12-19T10:00:00Z'))]);
+              if (page === 2) return json([one('F1', 'S9', 'Sample Film', '', '2026-11-01T10:00:00Z')]);
+              if (/objects\/S1,S9/.test(url)) return json([{ id: 'S1', series_metadata: { series_launch_year: 2024 } }]);
+              return before(what, o);
+            };
+            """);
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com/");
+        await page.Wait("window.seenTold?.length === 1");
+        Assert.Equal("\"S1 Sample Series true 1797760800 2024, S9 Sample Film false 1793527200 undefined\"", await page.Evaluate("seenTold[0].list.map(s => [s.id, s.title, s.series, s.when, String(s.year)].join(' ')).join(', ')"));
+        // Not again with every visit.
+        await page.Wait("!!localStorage.getItem('vibecast-seen')");
+        await page.Go("https://www.crunchyroll.com/?again");
+        await page.Wait("location.search === '?again' && document.readyState === 'complete' && !!window.__vibecastTv");
+        await Task.Delay(6500, end.Token);
+        Assert.Equal("0", await page.Evaluate("pages"));
         Assert.Empty(page.Errors);
     }
 }

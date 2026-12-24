@@ -89,6 +89,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   // The page of a film asks for its stream half a second after it starts loading, and only then for the list of the stream's pieces.
   // Here both are asked for as soon as the page starts, with the sign-in of the page before it, and handed over when the page asks.
   const early = new Map(), lists = new Map(); // Addresses, with the answer to each.
+  const plays = new Map(); // The same for every film that this page asked about.
   let played = null, listed = null; // What the page itself was told about its stream, and which list of pieces it then chose.
   /** The kinds of subtitles that come as files of their own, by language. */
   const filesOf = a => ({ signs: a?.subtitles || {}, words: a?.captions || {} });
@@ -240,7 +241,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       const u = new URL(what?.url || what, location.href), film = u.pathname.match(/^\/playback\/v\d+\/(\w+)\/web\/\w+\/play$/)?.[1];
       if (film) {
         try { localStorage.setItem('vibecast-play', u.origin + u.pathname.replace(`/${film}/`, '/{id}/') + u.search); } catch { /* As above. */ }
-        answer.then(r => { if (!r.ok) refuse(film, r); return r.ok ? r.clone().json() : null; }).then(t => { if (t?.token) { if (film === watched()) accept(); stream = { film, token: t.token }; played = { ...t, film }; learn(); showSubtitles(); } }).catch(() => {});
+        answer.then(r => { if (!r.ok) refuse(film, r); return r.ok ? r.clone().json() : null; }).then(t => { if (t?.token) { if (film === watched()) accept(); stream = { film, token: t.token }; const now = watched(), other = film !== now && plays.has(now) && !held && !changing; plays.set(film, { ...t, film }); if (!other) { played = plays.get(film); learn(); showSubtitles(); } } }).catch(() => {});
         return answer.then(bare);
       }
     } catch { /* Not an address. The page finds out by itself. */ }
@@ -388,18 +389,23 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     c.style.opacity = '0';
     setTimeout(() => { if (!held) c.remove(); }, 300);
   }
+  /** The page's own player, or null. */
+  function ownPlayer() {
+    try {
+      const root = document.querySelector('[data-testid="player-controls-root"]');
+      let part = root?.[Object.keys(root).find(k => k.startsWith('__reactFiber'))];
+      for (let i = 0; part && i < 30; part = part.return, i++)
+        for (let c = part.dependencies?.firstContext; c; c = c.next) {
+          const own = Object.values(c.memoizedValue?.viewModelContainer ?? {}).find(m => typeof m?._player?.seek === 'function')?._player;
+          if (own) return own;
+        }
+    } catch { /* The page is built differently now. */ }
+    return null;
+  }
   /** Goes to a place in the film. A far jump goes through the page's own player: it loads that part at once, where the video alone has it load all that lies between. */
   function go(v, s) {
     if (Math.abs(s - v.currentTime) > 15) {
-      try {
-        const root = document.querySelector('[data-testid="player-controls-root"]');
-        let part = root?.[Object.keys(root).find(k => k.startsWith('__reactFiber'))];
-        for (let i = 0; part && i < 30; part = part.return, i++)
-          for (let c = part.dependencies?.firstContext; c; c = c.next) {
-            const own = Object.values(c.memoizedValue?.viewModelContainer ?? {}).find(m => typeof m?._player?.seek === 'function')?._player;
-            if (own) { own.seek(s); return; }
-          }
-      } catch { /* The page is built differently now. */ }
+      try { const own = ownPlayer(); if (own) { own.seek(s); return; } } catch { /* The video itself, then. */ }
     }
     v.currentTime = s;
   }
@@ -490,6 +496,32 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     captions.prepare([...has.words || [], ...has.signs || []]); // So that a change shows at once.
     await captions.show(has[kindNow(a)] || []).catch(e => console.warn('VibeCast', e));
   }
+  // The page can ask about another film than the one it plays, such as the next one. The lines always belong to the one that plays, also
+  // when it was asked about before the page changed to it.
+  document.addEventListener('playing', e => {
+    const id = watched(), mine = id && plays.get(id);
+    if (e.target.tagName !== 'VIDEO' || !mine || held || changing || played?.film === id) return;
+    played = mine;
+    learn();
+    showSubtitles();
+  }, true);
+  /** A line for web.log about the timing of the lines, without what is watched. */
+  const note = (what, about = 'subtitles: ') => window.chrome?.webview?.postMessage({ vibecast: 'note', what: (about + what).slice(0, 300) });
+  let toNote = 0;
+  /** Some seconds after the film starts or jumps: whether its clock, that of the page's player and the lines agree. */
+  function noteSoon() {
+    clearTimeout(toNote);
+    toNote = setTimeout(async () => {
+      const v = film(), a = played;
+      if (!v || held || v.paused || !ownSubtitles(a)) return;
+      const from = v.currentTime, began = performance.now();
+      await new Promise(r => setTimeout(r, 5000));
+      if (film() !== v || held || v.paused || v.seeking) return;
+      const now = v.currentTime, ran = (performance.now() - began) / 1000, own = await Promise.resolve(ownPlayer()?.getCurrentTime?.()).catch(() => null), t = captions.timing();
+      note(`${kindNow(a)}, heard ${a.audioLocale}, ${t.files.join(' and ') || 'none'}; film ${now.toFixed(2)} of ${v.duration.toFixed(2)}, player ${Number.isFinite(own) ? own.toFixed(2) : '?'}, ${(now - from).toFixed(2)} s in ${ran.toFixed(2)} s at ${v.playbackRate}x, latest line ${t.late.toFixed(2)} s late${document.hidden ? ', page hidden' : ''}`);
+    }, 5000);
+  }
+  for (const what of ['playing', 'seeked']) document.addEventListener(what, e => { if (e.target.tagName === 'VIDEO' && watched()) noteSoon(); }, true);
   async function nextKind({ say }) {
     const has = kindsOf(played), all = ['words', 'signs', 'none'].filter(k => k === 'none' || has[k]);
     if (all.length < 2) { say('This episode has no subtitles'); return; }
@@ -564,15 +596,111 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     return { items: await markedList((a.data || []).filter(once)), more: a.data?.length === n ? () => list(query, start + n) : null };
   }
   /** Lists that hold where the person stopped, beside the episode itself. */
-  const mine = async (path, query) => ({
-    items: ((await ask(path, query)).data || []).map(d => {
-      if (d.panel) places.set(d.panel.id, startOf(d));
-      return any(d.panel, markOf(d.playhead, d.panel?.episode_metadata?.duration_ms / 1000, d.fully_watched));
-    }),
-  });
-  const going = () => mine('discover/{account}/history', { n: 20 }), watchlist = () => mine('discover/{account}/watchlist', { n: 100, order: 'desc' });
+  const mine = async (path, query, also) => {
+    const all = (await ask(path, query)).data || [];
+    also?.(all);
+    return {
+      items: all.map(d => {
+        if (d.panel) places.set(d.panel.id, startOf(d));
+        return any(d.panel, markOf(d.playhead, d.panel?.episode_metadata?.duration_ms / 1000, d.fully_watched));
+      }),
+    };
+  };
+  const going = () => mine('discover/{account}/history', { n: 20 }, tellAll), watchlist = () => mine('discover/{account}/watchlist', { n: 100, order: 'desc' });
+
+  // ---- What was watched, for VibeCast's suggestions on this PC ----
+
+  const seenKey = 'vibecast-seen', dayMs = 86400000;
+  let toldSeen = false;
+  /** Crunchyroll's list of all that was watched, episode by episode, as one entry for each series. Read now and then, and as a whole once a week. */
+  async function tellSeen() {
+    if (toldSeen) return;
+    toldSeen = true;
+    try {
+      await ready();
+      const whose = pass.profile || pass.account;
+      if (!pass.account || !whose) return;
+      let before = {};
+      try { before = JSON.parse(localStorage.getItem(seenKey)) || {}; } catch { /* Read as a whole. */ }
+      const was = before[whose] || { whole: 0, last: 0 }, start = Date.now(), whole = start - was.whole > 7 * dayMs;
+      if (start - was.last < dayMs / 4) return;
+      const found = new Map(); // By series, the latest first.
+      let read = 0;
+      for (let page = 1; page <= 20; page++) {
+        const all = (await ask('{account}/watch-history', { page_size: 100, page })).data || [];
+        read += all.length;
+        for (const h of all) {
+          const o = h.panel, m = o?.episode_metadata, id = m?.series_id, when = Date.parse(h.date_played) / 1000;
+          if (id && m.series_title && !found.has(id)) found.set(id, { id, title: m.series_title, series: !isFilm(o), ...(when > 0 ? { when: Math.floor(when) } : {}) });
+        }
+        const oldest = Date.parse(all.at(-1)?.date_played);
+        if (all.length < 100 || (!whole && oldest < was.last)) break;
+      }
+      const list = [...found.values()].slice(0, 500);
+      // The year only helps to tell titles apart, so it is left out when it does not come.
+      for (let i = 0; i < list.length; i += 50) {
+        const some = (await ask('cms/objects/' + list.slice(i, i + 50).map(s => s.id).join(',')).catch(() => null))?.data || [];
+        for (const o of some) { const y = o.series_metadata?.series_launch_year, s = found.get(o.id); if (s && y > 0) s.year = y; }
+      }
+      if (list.length) window.chrome?.webview?.postMessage({ vibecast: 'seen', list });
+      note(`watched: ${read} read, ${list.length} titles`, '');
+      try { localStorage.setItem(seenKey, JSON.stringify({ ...before, [whose]: { whole: whole ? start : was.whole, last: start } })); } catch { /* Read again next time. */ }
+    } catch (e) { console.warn('VibeCast', e); note(`watched: ${String(e?.message || e).slice(0, 80)}`, ''); }
+  }
 
   const genres = [['Action', 'action'], ['Fantasy', 'fantasy'], ['Comedy', 'comedy'], ['Romance', 'romance'], ['Adventure', 'adventure'], ['Drama', 'drama'], ['Sci-fi', 'sci-fi'], ['Slice of life', 'slice of life'], ['Sports', 'sports'], ['Supernatural', 'supernatural'], ['Thriller', 'thriller']];
+  // ---- What goes on, for the home page of VibeCast ----
+
+  const post = (vibecast, more) => window.chrome?.webview?.postMessage({ vibecast, ...more }), lastTold = 'vibecast-told';
+  /** An episode or film as that page keeps it. Begun, it is the very version that was begun, because each dub has a place of its own. */
+  const kept = (o, at) => {
+    const m = o.episode_metadata || o, e = episode(o, false);
+    return { id: at > 0 ? o.id : e.url.split('/').pop(), of: m.series_id, title: m.series_title || o.title, detail: isFilm(o) ? '' : [m.season_number && m.episode ? `S${m.season_number} · E${m.episode}` : e.about, o.title].filter(Boolean).join(' · '), image: e.wide || e.image, at: at || 0, length: m.duration_ms / 1000 || 0, series: !isFilm(o) };
+  };
+  /** The same, or the next episode when this one is over. Null when nothing comes after it. */
+  async function goingOn(o, at, whole) {
+    const m = o.episode_metadata;
+    if (!markOf(at, m.duration_ms / 1000, whole).done) return kept(o, at);
+    if (isFilm(o)) return null;
+    const next = await after(o.id, m);
+    return next && kept({ ...next, episode_metadata: { series_title: m.series_title, ...(next.episode_metadata || next) } }, 0);
+  }
+  /** Crunchyroll's own list, which also knows what was watched elsewhere. */
+  async function tellAll(all) {
+    try {
+      const found = await Promise.all(all.filter(d => d.panel?.episode_metadata).slice(0, 12).map(d => goingOn(d.panel, d.playhead || 0, d.fully_watched).catch(() => null)));
+      // It learns late of what was on just now, so that comes from here.
+      let last = null;
+      try { last = JSON.parse(sessionStorage.getItem(lastTold)); } catch { /* Nothing was on. */ }
+      const fresh = last?.of && last.account === pass?.profile && Date.now() - last.when < 120000 ? last : null, seen = new Set();
+      const list = [fresh?.place, ...found.filter(p => p?.of !== fresh?.of)].filter(p => p && !seen.has(p.of || p.id) && seen.add(p.of || p.id)).slice(0, 12);
+      post('places', { list });
+      post('note', { what: `continue watching: ${all.length} from Crunchyroll, ${list.length} for the home page` });
+    } catch (e) { console.warn('VibeCast', e); }
+  }
+  /** Where the film on this page is. */
+  async function tell() {
+    const v = film(), id = watched(), at = v?.currentTime, long = v?.duration;
+    if (!v || !id || held || changing || !(at > 20) || !(long > 0)) return;
+    const o = await now().catch(() => null), m = o?.episode_metadata;
+    if (!m || o.id !== id || watched() !== id) return;
+    const over = !!markOf(at, m.duration_ms / 1000 || long, v.ended).done, next = over ? await goingOn(o, at, true).catch(() => null) : null;
+    const place = over ? next : kept(o, at);
+    try { sessionStorage.setItem(lastTold, JSON.stringify({ of: m.series_id, account: pass?.profile, when: Date.now(), place })); } catch { /* The list tells it later. */ }
+    post('place', place || { ...kept(o, at), done: true });
+  }
+  setInterval(() => { if (film()?.paused === false) tell(); }, 15000);
+  for (const what of ['pause', 'ended']) document.addEventListener(what, e => { if (e.target.tagName === 'VIDEO') tell(); }, true);
+  // Whoever opens a film from the home page never comes by the list, so it is asked for here once the film plays.
+  let askedList = false;
+  document.addEventListener('playing', async e => {
+    if (askedList || e.target.tagName !== 'VIDEO' || !watched()) return;
+    askedList = true;
+    now().catch(() => {}); // So that a pause can be told at once.
+    await new Promise(r => setTimeout(r, 3000));
+    try { await ready(); if (pass.account) await going(); } catch (x) { console.warn('VibeCast', x); }
+  }, true);
+
   const film = () => { const all = [...document.querySelectorAll('video')]; return all.find(v => v.readyState > 0) || (held && all[0]) || null; };
   const watched = () => location.pathname.match(/\/watch\/(\w+)/)?.[1];
   let known = null; // The episode on screen.
@@ -765,6 +893,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       warmUp();
       if (subtitles === undefined) ready().then(readSubtitles).catch(() => {});
       if (screen === 'home') {
+        setTimeout(tellSeen, 5000); // After the rows, which matter more.
         add('Continue watching', async () => { await ask('discover/categories'); return pass.account ? going() : { items: [] }; });
         add('Suggested for you', async () => { await ready(); return pass.account ? { items: ((await ask('discover/{account}/recommendations', { n: 50 })).data || []).map(o => any(o)) } : { items: [] }; });
         add('My watchlist', async () => { await ready(); return pass.account ? watchlist() : { items: [] }; });

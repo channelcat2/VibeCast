@@ -25,6 +25,8 @@ The episodes before and after are partly in sight at the edges, and the season b
 
 Disney+, Max, Hulu, Prime Video and Apple TV show a series on their own page. There, a small arrow at the top or bottom shows that the page goes on, and Left and Right follow a list past the edge.
 
+The home page's **Continue watching** has what you started on YouTube, Netflix and Crunchyroll, beside Plex. When you finish an episode on Crunchyroll, the next one takes its place. VibeCast updates each service's titles while that service is open.
+
 This comes from your account in each service, so it includes what you watched on other devices. YouTube also remembers what you watched in VibeCast without an account. Disney+, Hulu, HBO Max, Prime Video and Apple TV show it where their own home page does. Twitch has it for past broadcasts.
 
 ## YouTube

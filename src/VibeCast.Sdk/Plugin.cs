@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 27;
+    public const int Version = 28;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -91,6 +91,13 @@ public interface IPluginHost
     void AddMenu(Func<IEnumerable<MenuItem>> items);
     /// <summary>A film, a streaming app or a game is on, which something in the background should not disturb. Since version 9.</summary>
     bool Playing { get; }
+    /// <summary>
+    /// Nothing runs that work in the background, such as large downloads, could disturb: the home page or a page of this plugin is on, or the screensaver. False
+    /// beside a video, a game, a streaming app, the pages of others and the full view of Airplanes. On any thread. Since version 28.
+    /// </summary>
+    bool Quiet { get; }
+    /// <summary>How long nobody has pressed anything. With Quiet it tells when to begin something large. On any thread. Since version 28.</summary>
+    TimeSpan Idle { get; }
     /// <summary>Whether a menu lies over the page.</summary>
     bool MenuOpen { get; }
     /// <summary>
