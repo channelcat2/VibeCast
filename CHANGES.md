@@ -4,6 +4,10 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Switching to a video in another app no longer shows the home page. The last picture stays until the next video fades in
+- Parties: hold Home anywhere, or press it on the home page, to go back to what the party watches or plays
+- Fixed: Return to party right after leaving the party's video opened its page instead of the video
+- Fixed: a host who went back to the party's video could land in the small picture again when it loaded slowly
+- Fixed: going home right while an app was starting could close VibeCast
 
 ## 0.1.169
 - Parties: the small picture and its border now grow and shrink as one when you go back to the party's video or leave it

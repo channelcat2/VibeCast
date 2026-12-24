@@ -1389,9 +1389,52 @@ public sealed partial class MainWindow : Window, IShell
         InFront && !_closing && _devSize is null;
 
     /// <summary>A button that means the home page. On the home page itself it leaves the settings and goes to the apps.</summary>
+    /// <summary>
+    /// The Home button of whatever is in somebody's hand. In a party it leads back to that when it is held, and from the home page with a press already.
+    /// </summary>
+    /// <param name="key">The key of Windows, when it is one, or <paramref name="isDown"/> says whether it is down.</param>
+    /// <param name="told">Whoever calls this says when it was let go, with <see cref="MenuHold.Up"/>.</param>
+    /// <param name="there">VibeCast was in sight. Otherwise the press only brings it back.</param>
+    internal void PressHome(int key = 0, Func<bool>? isDown = null, bool told = false, bool there = true)
+    {
+        if (key != 0 && MenuHold.Holds(key)) return;
+        // Not with the second of two quick presses, which some make to be sure.
+        if (Together.Party is not null && there && HomeInFront && !Together.Aim.IsOn && Environment.TickCount64 - Math.Max(_homeSince, _homePressed) > 700 && BackToParty()) return;
+        if (Together.Party is null || key == 0 && isDown is null && !told) { HomeButton(); return; }
+        MenuHold.Down(HomeButton, key, isDown: isDown, held: BackToParty);
+    }
+    private long _homeSince, _homePressed;
+
+    private bool BackToParty()
+    {
+        if (Together.Party is null) return false;
+        if (_opening.Arriving) return true;
+        if (_home.Covering)
+        {
+            if (Together.With || Together.Opening) return true; // It is what opens.
+            HomeButton(); // The app that opens is left first.
+            RejoinFromHome();
+            return true;
+        }
+        if (!MakeWay()) return false;
+        Together.Rejoin();
+        return true;
+    }
+
+    private async void RejoinFromHome()
+    {
+        var pressed = _homePressed;
+        for (var until = Environment.TickCount64 + 3000; !HomeInFront && Environment.TickCount64 < until;) await Task.Delay(30);
+        if (HomeInFront && pressed == _homePressed) Together.Rejoin(); // Not when they went on somewhere else.
+    }
+
+    /// <summary>VibeCast is in front, and not another program.</summary>
+    internal bool Leads => !Aside && (_devSize is not null || InFront);
+
     internal void HomeButton()
     {
         Together.Aim.Stop();
+        _homePressed = Environment.TickCount64;
         _lastInput = Environment.TickCount64;
         if (_closing) return;
         Voice.Cancel();
@@ -1425,7 +1468,7 @@ public sealed partial class MainWindow : Window, IShell
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var way = _early ?? LeaveBehind();
         _early = null;
-        _atHome = true;
+        (_atHome, _homeSince) = (true, Environment.TickCount64);
         LeavePlugin(screen: false);
         _homeDepth = 0;
         Sounds.Play(Cue.Home);
@@ -2893,9 +2936,17 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (RemoteActions.Wake() || _opening.Arriving) { _opening.Skip(); return; }
         if (RemoteActions.Trying) { Dispatch(Nav.Back); return; }
+        var aimed = Together.Aim.IsOn; // Then the button only puts that away.
         Together.Aim.Stop();
         if (OverGame.Press()) return;
-        if (!InGame) { (_padBy, _padAt) = (this, Environment.TickCount64); HomeButton(); return; }
+        if (!InGame) { (_padBy, _padAt) = (this, Environment.TickCount64); PressHome(isDown: () => _pads.LogoHeld, there: !aimed); return; }
+        await GameMenu();
+        // It is there already, and goes again when the button is held.
+        if (Together.Party is not null && InGame) MenuHold.Down(() => { }, ms: 400, isDown: () => _pads.LogoHeld, held: BackToParty);
+    }
+
+    private async Task GameMenu()
+    {
         if (_escape.OpenedAgo < 300 || _padBy is RunningPlugin && Environment.TickCount64 - _padAt < 150) return;
         if (!_escape.IsOpen)
         {
@@ -2991,6 +3042,14 @@ public sealed partial class MainWindow : Window, IShell
     /// </summary>
     private bool HoldMenu()
     {
+        if (!MakeWay()) return false;
+        Together.Summon();
+        return true;
+    }
+
+    /// <summary>Whatever lies over the page or the film goes, for the party. False while something does that has to stay.</summary>
+    private bool MakeWay()
+    {
         if (_closing || Aside || RemoteActions.Trying || OverGame.Open || OverGame.HasScreen || OverGame.Moving || _escape is { IsOpen: true, Asks: true } || _keyboard.IsOpen
             || Trying.IsOpen || Carded || _home.Covering || _opening.Arriving || _playback.Ending || Voice.IsOpen) return false;
         _lastInput = Environment.TickCount64;
@@ -2999,7 +3058,6 @@ public sealed partial class MainWindow : Window, IShell
         _home.PutDown();
         Together.Aim.Stop();
         if (_escape.IsOpen) _escape.Close();
-        Together.Summon();
         return true;
     }
 
@@ -3223,7 +3281,7 @@ public sealed partial class MainWindow : Window, IShell
         var mods = Keyboard.Modifiers;
         if (key == Key.F10 && mods == ModifierKeys.None) { if (!repeat) HoldKey(key, Nav.Escape); return true; }
         if (mods == ModifierKeys.Alt && key == Key.Left) { if (!repeat) Dispatch(Nav.Back); return true; }
-        if (mods == ModifierKeys.Alt && key == Key.Home) { if (!repeat) HomeButton(); return true; }
+        if (mods == ModifierKeys.Alt && key == Key.Home) { if (!repeat) PressHome(KeyInterop.VirtualKeyFromKey(key)); return true; }
         if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing)
         {
             if (key != Key.F5 || mods != ModifierKeys.None) return false; // The rest is the page's own.
@@ -3326,7 +3384,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             e.Handled = true;
             if (e.IsRepeat) return;
-            if (e.Key == Key.D0) GoHome();
+            if (e.Key == Key.D0) PressHome(KeyInterop.VirtualKeyFromKey(e.Key));
             else SwitchTo(e.Key == Key.D1 ? null : WebApp.All[e.Key - Key.D2]);
             return;
         }
@@ -3441,7 +3499,7 @@ public sealed partial class MainWindow : Window, IShell
         // Media and TV remote buttons, whatever device they come from.
         if (RemoteActions.Trying) { handled = true; return 1; }
         if (((int)(l >> 16) & 0xFFF) == 5 && _remotes.All.Count > 0) { handled = true; return 1; } // The microphone button. Windows would open a search of its own.
-        if (((int)(l >> 16) & 0xFFF) == 7) { handled = true; HomeButton(); return 1; }
+        if (((int)(l >> 16) & 0xFFF) == 7) { handled = true; PressHome(0xAC); return 1; } // The key of a remote or keyboard behind it, which says how long.
         Nav? nav = ((int)(l >> 16) & 0xFFF) switch
         {
             1 => Nav.Back, 11 => Nav.Next, 12 => Nav.Previous, 13 => Nav.Stop, 14 => Nav.PlayPause,
