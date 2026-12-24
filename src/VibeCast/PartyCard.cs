@@ -215,7 +215,7 @@ internal sealed class PartyTab
         _shown = now;
         _all.Children.Clear();
         if (InHand.With == Hand.Mouse) _all.Children.Add(_react);
-        foreach (var p in crowd.Take(crowd.Count > Most ? Most - 1 : Most)) _all.Children.Add(PartyLook.Member(p, Face, _together.StateOf(p.Id)).Margin(0, 0, 0, 6));
+        foreach (var p in crowd.Take(crowd.Count > Most ? Most - 1 : Most)) _all.Children.Add(One(p));
         void Word(string text, System.Windows.Media.Brush ink) { var t = Ui.Label(text, 17, ink, true); (t.HorizontalAlignment, t.TextWrapping) = (HorizontalAlignment.Center, TextWrapping.NoWrap); _all.Children.Add(t); }
         if (crowd.Count > Most) Word($"+{crowd.Count - Most + 1}", Ui.Dim);
         if (unread > 0) Word($"{unread} new", Ui.Accent);
@@ -224,6 +224,14 @@ internal sealed class PartyTab
         _all.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         _high = _all.DesiredSize.Height + 28;
         if (IsOpen) Reposition();
+    }
+
+    /// <summary>A click on somebody opens the panel at that person.</summary>
+    private FrameworkElement One(Person p)
+    {
+        var one = new Border { Child = PartyLook.Member(p, Face, _together.StateOf(p.Id)), Background = System.Windows.Media.Brushes.Transparent, Margin = new Thickness(0, 0, 0, 6) };
+        one.MouseLeftButtonUp += (_, e) => { e.Handled = true; _together.OpenPerson(p.Id); };
+        return one;
     }
 
     public void Reposition()

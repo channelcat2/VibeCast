@@ -161,7 +161,7 @@ To react, hold **Back** on the remote, press the left stick of a controller in, 
 
 Messages of the last three minutes stand above the card, three at most. Older ones are under **Messages** in the party panel. It closes with Back, and by itself when you don't use it. Nothing is paused by it, and a game doesn't get the buttons you press there. If something can't be sent, VibeCast says so. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu of a film or app.
 
-**Click a character** to open the party panel with what you can do with that person, such as sending a message or making them the host. That also works beside a shared game. While you use the mouse over a film, the characters move up above its buttons.
+**Click a character** to open the party panel with what you can do with that person, such as sending a message or making them the host. That also works beside a shared game. While a film shows its buttons, the characters go down out of the way. Then click somebody at the right edge of the screen instead, which opens the same panel.
 
 ### What to know
 

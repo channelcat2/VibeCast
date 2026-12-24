@@ -9,6 +9,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Fixed: a host who went back to the party's video could land in the small picture again when it loaded slowly
 - Fixed: going home right while an app was starting could close VibeCast
 - Fixed: in a party, the host could stay on the old video while the others went on to the next one
+- Parties: the reactions are no longer cut off at the right on screens that aren't widescreen
+- Parties: the characters stay at the bottom, and only go out of the way while a video shows its buttons
+- Parties: click somebody at the right edge to open the party panel at that person
 
 ## 0.1.170
 - Parties: phones open the party page without a security warning. Set it up under Settings > VibeCast > Server
