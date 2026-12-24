@@ -96,7 +96,7 @@ public sealed partial class Together
     private void OnChanged()
     {
         var (old, now) = (_before, There ? _link.State : null);
-        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; _window.Web.Fixed = false; Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
+        if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
         TakeHeres(now.Party);
         if (now.Party is null) _unread.Remove("");
@@ -167,7 +167,7 @@ public sealed partial class Together
         Talk.Refresh();
         Corner.Refresh();
         _window.Web.InParty = now.Party is not null;
-        _window.Web.Fixed = Fixed;
+        (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);
         _window.Escape.Refresh(); // Such as the place of something in the queue.
         Changed?.Invoke();
     }
@@ -575,6 +575,12 @@ public sealed partial class Together
             _here = here;
             if (AsksLate(here)) return;
             var clock = _clock.At(Environment.TickCount64);
+            if (Draws)
+            {
+                _window.PartyLog("locked to the host, so the film comes back");
+                _noCorner = false;
+                _watch.Return();
+            }
             var step = _watch.Step(party, Me, here, clock);
             if (step.Do == PartyMove.Put)
             {
@@ -826,7 +832,7 @@ public sealed partial class Together
         _film = null;
         if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.Holds }, play.Time.Length, play.Over);
         if (_window.Playback.Ending || _window.Web.App is null) return default;
-        _window.Web.Fixed = Fixed;
+        (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);
         _film = await _window.Web.FilmNow(false, MayShrink ? Corner.Spot : System.Windows.Rect.Empty, With && !Host);
         if (_film is not { } f) return default;
         return new(f.App, f.Key, f.Player with { Ready = !f.Fixed, Busy = f.Player.Busy || _window.Voice.Holds }, f.Length, f.Ended);

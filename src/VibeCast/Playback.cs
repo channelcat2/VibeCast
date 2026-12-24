@@ -1030,7 +1030,7 @@ public sealed class Playback
         if (_about.Open)
         {
             if (key is Nav.PlayPause or Nav.Play or Nav.Pause) TogglePause();
-            else if (key == Nav.Stop) _ = Stop();
+            else if (key == Nav.Stop) GoOut();
             else if (!TitleMenus.Read(_aboutText, key)) SlideOut(_about);
             return true;
         }
@@ -1038,7 +1038,7 @@ public sealed class Playback
         if (_details.Open)
         {
             if (key is Nav.PlayPause or Nav.Play or Nav.Pause) TogglePause();
-            else if (key == Nav.Stop) _ = Stop();
+            else if (key == Nav.Stop) GoOut();
             else if (key is not (Nav.Up or Nav.Down)) SlideOut(_details);
             return true;
         }
@@ -1073,10 +1073,15 @@ public sealed class Playback
             // As on most players: Previous starts this one over, and a second press soon after goes to the one before.
             case Nav.Previous: if (Position > 10_000) StartAgain(); else Jump(-1); break;
             case Nav.Back when _bar.Open && _started && !_paused: HideBar(); break;
-            case Nav.Back or Nav.Stop: _ = Stop(); break;
+            case Nav.Back or Nav.Stop: GoOut(); break;
         }
         return true;
     }
+
+    /// <summary>True when the film can't be left now, because the host of the party has locked it. That is said to the person here.</summary>
+    public Func<bool>? Stays { get; set; }
+    /// <summary>The person here wants to leave the film.</summary>
+    internal void GoOut() { if (Stays?.Invoke() != true) _ = Stop(); }
 
     /// <summary>Somebody else in a party decides when the film pauses and where it goes.</summary>
     public Func<bool>? Fixed { get; set; }
@@ -1594,7 +1599,7 @@ public sealed class Playback
         switch (key)
         {
             case Nav.Back or Nav.Menu: SlideOut(_menu); break;
-            case Nav.Stop: _ = Stop(); break;
+            case Nav.Stop: GoOut(); break;
             case Nav.PlayPause: TogglePause(); break;
             default: _choices.OnNav(key); break;
         }

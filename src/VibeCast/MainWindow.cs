@@ -220,6 +220,8 @@ public sealed partial class MainWindow : Window, IShell
         _playback.MayGoOn = () => !Together.HasNext;
         (_playback.Fixed, _playback.Refused, _playback.Asks) = (() => Together.Fixed, Together.Refused, Together.OfferNext);
         _web.Barred += Together.Refused;
+        _playback.Stays = Together.Keeps;
+        _web.Stays += () => Together.Keeps();
         _playback.Follows = () => Together.HasNextFilm;
         _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen;
         Speech = new Speech(_http);
@@ -690,7 +692,7 @@ public sealed partial class MainWindow : Window, IShell
         }
         yield return new("Plex settings", () => { }) { Icon = MenuIcons.Settings, Help = "Autoplay, skip length and more. Playback stays open.", Sub = () => OptionsPage.Build(this).Where(o => o.Group == OptionsPage.PlayingBack).Select(OptionsPage.InMenu) };
         yield return ModeItem;
-        yield return new("Stop", () => _ = _playback.Stop(), Then.Leave) { Icon = MenuIcons.Stop, Help = "Plex saves your position." };
+        if (!Together.Kept) yield return new("Stop", _playback.GoOut, Then.Leave) { Icon = MenuIcons.Stop, Help = "Plex saves your position." };
         if (!playing) yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
 
         static MenuItem Tracks(string name, string icon, Func<List<Playback.TrackChoice>> all, string help) => new(name, () => { })
