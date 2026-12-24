@@ -65,7 +65,7 @@ public sealed class PartyFaces
 
     /// <summary>They don't leave while something is on, nor from the home page.</summary>
     private bool Stays => !_few && _window.Settings.PartyStays && (!_window.Shows || _window.HomeShows) && !_window.InGame;
-    private bool Wanted => _window.Settings.PartyFaces && _window.WindowState != WindowState.Minimized && PresentationSource.FromVisual(_window) is not null; // Something may still come while VibeCast closes.
+    private bool Wanted => _window.Settings.PartyFaces && _window.WindowState != WindowState.Minimized && !_window.Saver.On && PresentationSource.FromVisual(_window) is not null; // Something may still come while VibeCast closes.
 
     /// <summary>Shows who is there, for a moment.</summary>
     /// <param name="bye">Also when only one is left, for whoever just went still waves.</param>

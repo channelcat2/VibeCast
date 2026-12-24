@@ -84,6 +84,8 @@ public sealed class Settings
     public int AudioDelayMs { get; set; }
     /// <summary>Fetch new versions without being asked. See <see cref="Updates"/>.</summary>
     public bool AutoUpdate { get; set; } = true;
+    /// <summary>The screensaver starts after so many minutes. 0 is off. See <see cref="Saver"/>.</summary>
+    public int SaverMinutes { get; set; } = 30;
     /// <summary>The version that ran last, to show what is new after an update.</summary>
     public string? LastVersion { get; set; }
     /// <summary>The same for each plugin, by its id. Null before that was noted for the first time.</summary>

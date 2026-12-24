@@ -424,6 +424,7 @@ internal sealed class OptionsPage : Screen
 
     // ---- The settings themselves ----
 
+    private const string SaverIcon = "M20 14.5A8.5 8.5 0 1 1 9.5 4A6.8 6.8 0 0 0 20 14.5Z"; // A moon.
     internal const string Plex = "plex", PlayingBack = "Playback", Looks = "Subtitles";
 
     /// <summary>What Plex has to set: the ones of the settings that are about its films, and of what downloads for it.</summary>
@@ -525,6 +526,9 @@ internal sealed class OptionsPage : Screen
             new(general, SettingsScreen.ServerIcon, "Server", () => shell.Link.Joined ? "Manage your server, its people and invitations."
                     : "Connect to a VibeCast server to watch and play together and share games.")
                 { Page = "Server", Value = () => !shell.Link.Joined ? "Not connected" : shell.Link.Online ? shell.Link.Title : "Not responding" },
+            Pick(general, SaverIcon, "Screensaver", "Shows a dim clock on a black screen when nothing is playing and no button is pressed. VibeCast then uses little memory and processor time, and lets the PC go to sleep, also with a paused film. "
+                + "When the PC sleeps is set in Windows. Press any button to return.",
+                [(0, "Off"), .. new[] { 5, 10, 15, 30, 60, 120 }.Select(n => (n, n < 60 ? $"After {n} minutes" : n == 60 ? "After 1 hour" : $"After {n / 60} hours"))], () => s.SaverMinutes, v => s.SaverMinutes = v),
             Switch(general, MenuIcons.Update, "Automatic updates", "Downloads updates for VibeCast and your plugins when nothing is playing, and installs them when you exit.", () => s.AutoUpdate, v => s.AutoUpdate = v),
             new(general, MenuIcons.Logo, "Version", () => shell.Updates.Help)
                 { Value = () => shell.Updates.Status, Progress = () => shell.Updates.Share, Do = shell.LookForUpdate },

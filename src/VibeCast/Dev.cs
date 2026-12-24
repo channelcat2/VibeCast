@@ -110,6 +110,11 @@ internal static class Dev
                         Out($"bar after {arg}\n  " + string.Join("\n  ", places));
                         break;
                     case "underline": w.Playback.Press(arg); break; // underline:page presses the button of that name under the timeline.
+                    case "saver": // saver:3000 lets the screensaver start after so many milliseconds, saver:0 never. saver says how it is.
+                        if (arg != "") Saver.Pretend = long.Parse(arg);
+                        Out(w.Saver.Describe());
+                        break;
+                    case "resumed": w.Saver.Resumed(arg != "alone"); await Task.Delay(300); break; // As when the PC woke up.
                     case "memory": Out(Census.Take(arg == "tidy")); break; // What its own memory consists of. memory:tidy cleans up first.
                     case "state": Out(w.Playback.Describe() + "\n" + w.Preview.Describe()); break;
                     case "playing":
@@ -927,7 +932,7 @@ internal static class Dev
 
     private static RenderTargetBitmap Whole(MainWindow w)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Aim.Hint, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Aim.Hint, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).Concat(w.Saver.Window is { } saver ? [saver] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())
