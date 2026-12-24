@@ -109,6 +109,7 @@ function vibecastScreen(service) {
     .length { position: absolute; right: 12px; bottom: 14px; padding: 2px 9px; border-radius: 7px; background: #000c; font-size: 22px; font-weight: 600 }
     .live .length { background: #d8121f }
     ${vibecastSeenLooks(service.accent)}
+    ${service.rates ? vibecastRatedLooks : ''}
     .words { position: absolute; width: ${small}px; top: ${high(small) + 10}px; transition: transform .38s var(--ease); opacity: .75 }
     .title { font-size: 19px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
     .about { font-size: 16px; color: #aab1bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px }
@@ -223,6 +224,8 @@ function vibecastScreen(service) {
     if (left && !sessionStorage.getItem(store) && Date.now() - left.when < 7200000 && left.who === window.__vibecastWatcher?.id) saved = left.saved;
     if (left) localStorage.removeItem(store + '-left');
   } catch { /* Starts at home. */ }
+  // VibeCast's home page asked for the page of a title. Back leads there again.
+  if (service.opensAt) { saved = { trail: [{ out: true }], now: { ...service.opensAt, arrived: true } }; send('stay'); }
   let rows = [], at = 0, top = 0, zone = 'rows', screen = '', arg = null, railAt = 0, trail = [];
   let arrived = false; // From a film to a card in the middle of its page, and not moved since. Back then leaves that page at once.
   let open = false, busy = false, covering = false, mouse = false;
@@ -289,7 +292,9 @@ function vibecastScreen(service) {
       b.onclick = () => { if (!busy) { here(); play(); } };
       return b;
     });
-    r.track.replaceChildren(el('div', 'banner', r.name, el('div', 'facts', v.about || ''), el('div', 'story', v.words || ''), el('div', 'does', ...r.buttons)));
+    const facts = el('div', 'facts', v.about || '');
+    if (v.rate) r.rate = { id: v.id, ...v.rate, show: scores => rateLine(facts, scores) };
+    r.track.replaceChildren(el('div', 'banner', r.name, facts, el('div', 'story', v.words || ''), el('div', 'does', ...r.buttons)));
   }
 
   function fill(r, found) {
@@ -310,6 +315,7 @@ function vibecastScreen(service) {
       if (v.number) card.append(el('div', 'number', String(v.number)));
       if (v.length) card.querySelector('.about').dataset.length = v.length;
       vibecastShowSeen(card, v);
+      if (scores.has(v.id)) vibecastShowRated(card, scores.get(v.id));
       const place = () => r.items.indexOf(v), here = () => { zone = 'rows'; at = rows.indexOf(r); r.index = place(); paint(true); };
       card.onpointermove = e => { if (moved(e) && (row() !== r || r.index !== place() || zone !== 'rows')) here(); };
       card.onclick = () => { if (!busy && !holding.over()) { here(); play(); } };
@@ -451,6 +457,54 @@ function vibecastScreen(service) {
     for (let i = top; i < top + 4; i++) need(rows[i]);
     extend(row());
     focused();
+    rate();
+  }
+
+  // ---- Ratings, which VibeCast finds for services that say what tells a title apart ----
+
+  const scores = new Map(); // By the id of the title. An empty list is one that nobody has rated.
+  let rateTimer, about = null; // The title that this page is about: { arg, rate }.
+  const rateLine = (e, list) => { const words = list.filter(([who], i) => who !== 'TMDB' || !i).map(s => s.join(' ')).join('  ·  '); if (words) { e.dataset.rated = words; e.style.display = ''; } else delete e.dataset.rated; };
+  const rates = () => !!service.rates && !!window.__vibecastRatings;
+  function ratePage() {
+    const list = (screen === 'series' || screen === 'film') && scores.get(String(arg?.id)) || [];
+    for (const e of [heroName, ...themes ? [themes.facts] : []]) rateLine(e, list);
+  }
+  /** Asks for what is in sight, once nobody has moved for a moment. */
+  function rate() {
+    if (!service.rates) return;
+    all.classList.toggle('rateless', !rates());
+    ratePage();
+    clearTimeout(rateTimer);
+    if (rates()) rateTimer = setTimeout(rateNow, 300);
+  }
+  function rateNow() {
+    if (!open || busy || !rates()) return;
+    if ((screen === 'series' || screen === 'film') && arg?.id && about?.arg !== arg) {
+      const mine = about = { arg };
+      if (!scores.has(String(arg.id))) Promise.resolve(service.rates(arg)).then(r => { if (about === mine && r) { mine.rate = { id: String(arg.id), ...r }; rate(); } }).catch(e => console.warn('VibeCast', e));
+    }
+    const near = rows.slice(top, top + 3).flatMap(r => {
+      if (r.rate) return [r.rate];
+      const from = S.list || S.panels ? Math.max(0, r.index - 1) : Math.max(0, Math.floor(-r.offset / sizeOf(r).step));
+      return r.items.slice(from, from + 6).filter(v => v.rate).map(v => ({ id: v.id, ...v.rate }));
+    });
+    const chosen = item(), first = [...about?.arg === arg && about.rate ? [about.rate] : [], ...near.filter(t => t.id === chosen?.id), ...near];
+    const list = first.filter((t, i) => !scores.has(t.id) && first.findIndex(o => o.id === t.id) === i).slice(0, 24).map(({ show, ...t }) => t);
+    if (list.length) send('rate', { list });
+  }
+  /** VibeCast has found the ratings of a title. */
+  function rated(id, list) {
+    scores.set(id, list);
+    for (const r of rows) {
+      if (r.rate?.id === id) r.rate.show(list);
+      r.items.forEach((v, i) => {
+        if (v.id !== id || !v.rate) return;
+        const box = vibecastShowRated(r.cards[i].card, list);
+        if (box && r === row() && i === r.index && !busy && stage.classList.contains('on')) { marks.querySelector('.rated')?.remove(); marks.append(box.cloneNode(true)); }
+      });
+    }
+    ratePage();
   }
 
   /** On a page with a theme only the chosen season is there. The next ones follow below it, or beside its name. */
@@ -579,7 +633,16 @@ function vibecastScreen(service) {
         keep();
       });
     };
-    if (zone !== 'input') service.rows(name, what, { add, addRows, addBanner: addBannerRow, startAt });
+    // What was found out about the title since. It may belong on another page than this one, such as that of its series.
+    const learn = (to, found) => {
+      if (arg !== what || screen !== name || !open || busy) return;
+      if (to !== name || String(found.id) !== String(what.id)) { show(to, found, { arrived }); return; }
+      Object.assign(what, found);
+      heroName.textContent = what.title || '';
+      heroWords.textContent = what.words || '';
+      keep();
+    };
+    if (zone !== 'input') service.rows(name, what, { add, addRows, addBanner: addBannerRow, startAt, learn });
     const kept = back?.kept;
     if (kept?.screen === name && kept.id === (what?.id ?? what?.query)) putBack(kept);
     // Rows that turned out empty were gone by then, so the name counts before the number.
@@ -617,7 +680,7 @@ function vibecastScreen(service) {
     send('title', { title: v.title || '', page: page.name, begun: !!v.seen, url: new URL(v.url, location.href).href, image: v.wide || v.image, x: x / innerWidth, y: y / innerHeight });
     return true;
   }
-  /** What was chosen in it: "play", or "page" for the page of its series. */
+  /** What was chosen in it: "play", or "page" for the page of its series or film. */
   async function chose(what) {
     const { v, there } = asked || {};
     asked = null;
@@ -625,10 +688,10 @@ function vibecastScreen(service) {
     if (what === 'play') { play(true); return; }
     try {
       const slow = setTimeout(say, 400, 'Loading…');
-      const { arg, place: to } = await there.finally(() => clearTimeout(slow));
+      const { screen = 'series', arg, place: to } = await there.finally(() => clearTimeout(slow));
       if (!open || busy || item() !== v) return;
       trail.push(place());
-      show('series', arg, { ...to, arrived: true });
+      show(screen, arg, { ...to, arrived: true });
     } catch (e) { console.warn('VibeCast', e); say('Couldn\'t load this.'); }
   }
   // Holding OK or the mouse button brings the menu. A title that has one therefore opens as the button is let go.
@@ -916,13 +979,18 @@ function vibecastScreen(service) {
     load.given = true;
     if (moved || paused) service.begins({ at, paused: !!paused });
   }, true);
+  // The film that ran as the page was led on to another one. A site can change its address and let that one play on.
+  let former = null;
+  for (const what of ['emptied', 'loadstart']) addEventListener(what, e => { if (e.target === former?.v) former = null; }, true);
+  const lingers = () => !!former && service.film() === former.v;
+  function leads(path) { const v = service.film(); former = v && path !== location.pathname ? { v, url: lingers() ? former.url : location.href } : null; }
   /**
    * The party goes on to another film: its picture comes at once, and the service opens it as from its own rows. One that is still on its way is given up.
    * False when that is not possible now, and the film has to be opened with a page of its own.
    */
   function goOn({ url, image, title, start }) {
     const there = new URL(url), path = there.pathname + there.search, from = location.pathname;
-    if (tiny && tiny.is !== 'out') { if (!service.sameDocument || there.origin !== location.origin) return false; service.go(path); return true; } // It stays in the corner.
+    if (tiny && tiny.is !== 'out') { if (!service.sameDocument || there.origin !== location.origin) return false; leads(there.pathname); service.go(path); return true; } // It stays in the corner.
     if (returning || failed || !service.go || there.origin !== location.origin || service.mustSignIn?.() || service.blocked?.()) return false;
     clearInterval(waiting);
     clearTimeout(timer);
@@ -947,6 +1015,7 @@ function vibecastScreen(service) {
     stage.classList.add('on');
     stageAt(true);
     load = service.begins ? { title, ...start, way: true } : null;
+    leads(there.pathname);
     service.go(path);
     untilItPlays(0, from === there.pathname ? null : from);
     if (load) {
@@ -980,14 +1049,14 @@ function vibecastScreen(service) {
     failed = false;
     clearInterval(waiting);
     waiting = setInterval(() => {
-      const there = !service.isHome(location.pathname) && location.pathname !== before, film = there && service.film(), past = performance.now() - began;
+      const there = !service.isHome(location.pathname) && location.pathname !== before, film = there && !lingers() && service.film(), past = performance.now() - began;
       const rests = !!load?.given && !!film?.paused && !!isPaused(); // It was paused before it played.
       if (film?.paused && !rests && film.readyState > 2 && past > 1500) film.play().catch(() => {});
       const runs = film && film.readyState > 2 && !(load && service.holding?.()) && (rests ? !film.seeking : !film.paused && was !== undefined && film.currentTime > was);
       was = film ? film.currentTime : undefined;
       if (!busy || (runs && past > least)) hide(busy);
       else if (there && past > 1200 && service.blocked?.()) { hide(); if (service.stays) window.__vibecast?.lay(); }
-      else if (!service.stays) { if (past > 12000) { if (there) hide(); else settle(); } }
+      else if (!service.stays && !(lingers() && goal)) { if (past > 12000) { if (there) hide(); else settle(); } }
       else if (past > 12000 || (!there && past > 4000)) { if (goal.tries) fail('Couldn\'t start playback'); else again(); }
       else if (past > 3000) sayLate(mode ? '' : 'Loading…'); // The bar says so itself.
     }, 50);
@@ -1855,7 +1924,7 @@ function vibecastScreen(service) {
       if (!v || open || service.isHome(location.pathname) || service.refused?.()) return null;
       const length = timeline?.length();
       const about = service.about?.();
-      return { url: location.href, title: about?.title || '', image: about?.image, at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
+      return { url: lingers() ? former.url : service.filmUrl?.() || location.href, title: about?.title || '', image: about?.image, at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
         paused: !!isPaused(), busy: starting() || v.readyState < 3 || v.seeking || !!service.holding?.(), goes: v.seeking && !service.holding?.(), ended: v.ended, seek: canSeek() };
     },
     put(paused, ms) {
@@ -1868,6 +1937,8 @@ function vibecastScreen(service) {
     menu: () => titleMenu(),
     chose,
     rethemed,
+    rated,
+    ratings: rate,
     toCorner,
     grow,
     dropSmall,

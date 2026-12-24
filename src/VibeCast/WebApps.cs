@@ -864,6 +864,38 @@ public sealed class WebHost : Grid
     /// <summary>How the page of a series or film looks, now and on later pages. See looks.js.</summary>
     public string TitleTheme { get => _titleTheme; set { if (_titleTheme != value) { _titleTheme = value; Retheme(); } } }
 
+    private bool _ratings;
+    /// <summary>The apps that can show ratings do, which needs somebody who is signed in to Plex.</summary>
+    internal bool Ratings { get => _ratings; set { if (_ratings != value) { _ratings = value; Retheme(); } } }
+    /// <summary>Finds the ratings of a title. Null when that is not possible at the moment.</summary>
+    internal Func<RatedTitle, CancellationToken, Task<IReadOnlyList<Score>?>>? RatingsOf { get; init; }
+
+    private CancellationTokenSource _rating = new();
+    /// <summary>A page asks for the ratings of what is in sight, and gets each as soon as it is known. What it asked for before and has not begun yet no longer matters.</summary>
+    private void Rate(WebView2 view, JsonElement asked)
+    {
+        _rating.Cancel();
+        var ct = (_rating = new()).Token;
+        if (!_ratings || RatingsOf is not { } of || !asked.TryGetProperty("list", out var list) || list.ValueKind != JsonValueKind.Array) return;
+        foreach (var t in list.EnumerateArray().Take(24))
+        {
+            if (t.ValueKind != JsonValueKind.Object || Text("id") is not { Length: > 0 and < 40 } id || Text("title") is not { Length: > 0 and < 200 } title) continue;
+            One(id, new RatedTitle(title, t.TryGetProperty("series", out var s) && s.ValueKind == JsonValueKind.True, Number("year"), Number("minutes"), Number("seasons")));
+            string? Text(string name) => t.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            int Number(string name) => t.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) && n is > 0 and < 10000 ? n : 0;
+        }
+
+        async void One(string id, RatedTitle title)
+        {
+            try
+            {
+                if (await of(title, ct) is { } scores && view.CoreWebView2 is { } core)
+                    await core.ExecuteScriptAsync($"window.__vibecastTv?.rated?.({JsonSerializer.Serialize(id)}, {JsonSerializer.Serialize(scores.Select(s => new[] { s.Source, s.Value }))})");
+            }
+            catch (Exception e) when (e is OperationCanceledException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+        }
+    }
+
     private bool _inParty;
     /// <summary>The person here is in a party, so the pages ask before they open a film.</summary>
     internal bool InParty { get => _inParty; set { if (_inParty != value) { _inParty = value; Retheme(); } } }
@@ -871,11 +903,11 @@ public sealed class WebHost : Grid
     /// <summary>What was chosen for the film that a page asked about. It opens as after a press on the page, for only then may it fill the screen.</summary>
     internal void Answer(int turn, bool play) => _ = Call("Runtime.evaluate", new { expression = $"window.__vibecastAnswer?.({turn}, {(play ? "true" : "false")})", userGesture = true });
 
-    private string ThemeScript => $"window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastTv?.rethemed?.();";
+    private string ThemeScript => $"window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastRatings = {(_ratings ? "true" : "false")}; window.__vibecastTv?.rethemed?.(); window.__vibecastTv?.ratings?.();";
 
     private async void Retheme()
     {
-        var (theme, party) = (_titleTheme, _inParty);
+        var (theme, party, ratings) = (_titleTheme, _inParty, _ratings);
         foreach (var (id, view) in _views.ToList())
             try
             {
@@ -885,7 +917,7 @@ public sealed class WebHost : Grid
                 await core.ExecuteScriptAsync(ThemeScript);
             }
             catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
-        if (_titleTheme != theme || _inParty != party) Retheme(); // Changed again meanwhile.
+        if (_titleTheme != theme || _inParty != party || _ratings != ratings) Retheme(); // Changed again meanwhile.
     }
 
     private void Listen(WebView2 view, CoreWebView2Frame frame)
@@ -1206,6 +1238,9 @@ public sealed class WebHost : Grid
         }
         switch (kind.GetString())
         {
+            case "rate":
+                if (app == "netflix" && source?.StartsWith("https://www.netflix.com/", StringComparison.Ordinal) == true) Rate(view, doc.RootElement);
+                break;
             case "keyboard":
                 var label = doc.RootElement.TryGetProperty("label", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString()! : "";
                 var what = doc.RootElement.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString()! : "";
@@ -1223,7 +1258,7 @@ public sealed class WebHost : Grid
             case "title":
                 var m2 = doc.RootElement;
                 if (m2.TryGetProperty("title", out var called) && called.ValueKind == JsonValueKind.String && Part("x") is { } tx && Part("y") is { } ty)
-                    TitleMenuWanted?.Invoke(new(called.GetString() is { Length: > 80 } much ? much[..79].TrimEnd() + "…" : called.GetString()!, m2.TryGetProperty("begun", out var b) && b.ValueKind == JsonValueKind.True,
+                    TitleMenuWanted?.Invoke(new(TitleMenus.Called(called.GetString()!), m2.TryGetProperty("begun", out var b) && b.ValueKind == JsonValueKind.True,
                         m2.TryGetProperty("page", out var pg) && pg.ValueKind == JsonValueKind.String && pg.GetString() == "film", new(tx, ty)) { What = app is null ? null : Read(app, m2) });
                 double? Part(string name) => m2.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? Math.Clamp(d, 0, 1) : null;
                 break;

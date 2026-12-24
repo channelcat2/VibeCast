@@ -309,6 +309,29 @@ public class TwitchScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         return page;
     }
 
+    /// <summary>In a party the next channel opens within the page. What still plays from the one before does not count as the new one.</summary>
+    [Fact]
+    public async Task TheChannelBeforeIsNotTakenForTheNextOne()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("", end.Token);
+        await page.Wait("__vibecastTv.open");
+        await page.Evaluate("""
+            (() => {
+              const film = document.createElement('canvas'), pen = film.getContext('2d');
+              setInterval(() => { pen.fillStyle = '#123'; pen.fillRect(0, 0, 300, 150); }, 40);
+              document.querySelector('#root').innerHTML = '<div class="video-player"><video muted autoplay></video></div>';
+              (window.renew = () => document.querySelector('.video-player video').srcObject = film.captureStream(25))();
+            })(), __vibecastTv.goOn({ url: 'https://www.twitch.tv/sample1' })
+            """);
+        const string on = "__vibecastTv.now()?.url", runs = "!__vibecastTv.covering && document.querySelector('.video-player video').currentTime > 0";
+        await page.Wait($"location.pathname === '/sample1' && (window.renewed ??= !!renew()) && {runs} && {on} === 'https://www.twitch.tv/sample1'");
+        await page.Evaluate("__vibecastTv.goOn({ url: 'https://www.twitch.tv/sample2' })");
+        await page.Wait($"location.pathname === '/sample2' && {on} === 'https://www.twitch.tv/sample1' && __vibecastTv.covering");
+        await page.Evaluate("renew(), 0");
+        await page.Wait($"{on} === 'https://www.twitch.tv/sample2' && {runs}");
+    }
+
     /// <summary>A search stays on VibeCast's screen. Who is not live leads to its videos, and Back to what was found.</summary>
     [Fact]
     public async Task ASearchStaysOnTheScreen()
@@ -409,6 +432,44 @@ public abstract class AppProgressTestsShared(HeadlessEdge edge)
         """;
     protected static string? Theme(JsonElement d) => d.TryGetProperty("theme", out var t) ? t.GetString() : null;
     protected static bool Is(JsonElement d, string title) => d.TryGetProperty("title", out var t) && t.GetString() == title;
+}
+
+/// <summary>The round buttons over a YouTube film.</summary>
+public class YouTubeButtonTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    /// <summary>Start over and Up next are side by side, and so are Like and Dislike. Right goes through them as they stand on the screen, and Left back.</summary>
+    [Fact]
+    public async Task WhatBelongsTogetherIsSideBySide()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Open("youtube-film", "youtube", "https://www.youtube.com/watch?v=sample00001", "", end.Token);
+        const string say = "JSON.parse(window.__vibecastWatch.describe())";
+        // The chosen button as it is drawn: its name, and how many of the others are further left.
+        const string drawn = "(() => { const all = [...[...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.under')).shadowRoot.querySelectorAll('.under .button')].filter(e => e.offsetWidth), on = all.find(e => e.matches('.on')); return on ? all.filter(e => e.offsetLeft < on.offsetLeft).length : -1; })()";
+        await page.Wait($"window.__vibecastWatch && {say}.active");
+        await page.Evaluate("window.fronts = [], ((window.chrome ??= {}).webview ??= {}).postMessage = m => { if (m.vibecast === 'front') fronts.push(m); }, 0");
+        await page.Press("ArrowDown", 40);
+        string[] order = ["play", "comments", "subtitles", "settings", "restart", "next", "like", "dislike", "more", "details"];
+        for (var i = 0; i < order.Length; i++)
+        {
+            if (i > 0) await page.Press("ArrowRight", 39);
+            await page.Wait($"{say}.button === '{order[i]}' && {drawn} === {i}");
+        }
+        // The characters of a party let every one of them through, right where it is.
+        await page.Wait("""
+            (() => {
+                const all = [...[...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.under')).shadowRoot.querySelectorAll('.under .button')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
+                const told = fronts.at(-1)?.shapes || [], at = told.filter((_, i) => i % 5 === 0).map((x, i) => [x, told[i * 5 + 1]]);
+                return all.length === 10 && all.every(r => at.some(([x, y]) => Math.abs(x - r.left / innerWidth) < .001 && Math.abs(y - r.top / innerHeight) < .001));
+            })()
+            """);
+        for (var i = order.Length - 2; i >= 0; i--)
+        {
+            await page.Press("ArrowLeft", 37);
+            await page.Wait($"{say}.button === '{order[i]}' && {drawn} === {i}");
+        }
+        Assert.Empty(page.Errors);
+    }
 }
 
 /// <summary>The other half of <see cref="YouTubeJumpTests"/>, beside it.</summary>
@@ -659,6 +720,25 @@ public abstract class NetflixScreenTestsShared(HeadlessEdge edge)
         });
         """;
 
+    /// <summary>The second row is what was begun: a series, at the second episode of its second season.</summary>
+    protected const string Begun = """
+        const real = window.fetch;
+        window.fetch = async (what, o) => {
+            const r = await real(what, o);
+            if (!/MiniModal/.test(typeof o?.body === 'string' && JSON.parse(o.body).operationName)) return r;
+            const a = await r.json();
+            for (const v of a.data.unifiedEntities || []) if (v.videoId === 50) v.currentEpisode = { videoId: 522, number: 2, title: 'Third', runtimeSec: 2600, bookmark: { position: 1200 }, parentSeason: { videoId: 52 } };
+            return new Response(JSON.stringify(a));
+        };
+        let site;
+        Object.defineProperty(window, 'netflix', { get: () => site, set(v) {
+            site = v;
+            const line = v.reactContext.models.graphql.data['Page:1']['sections({"first":8})'].edges[1].node.entities;
+            line.edges = line.edges.filter(e => e.node.unifiedEntity.videoId === 50);
+            line.edges[0].node.__typename = 'PinotContinueWatchingEntityTreatment';
+        } });
+        """;
+
     protected async Task<SamplePage> OpenNetflixFilm(string path, CancellationToken end, string before = "")
     {
         var page = await edge.Open("netflix-film", end);
@@ -752,29 +832,35 @@ public class NetflixOwnControlsTests(HeadlessEdge edge) : NetflixScreenTestsShar
     public async Task ASeriesGoesOnAsTheEpisodeItIsAt()
     {
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var page = await OpenNetflixFilm("/browse", end.Token, Player + """
-            const real = window.fetch;
-            window.fetch = async (what, o) => {
-                const r = await real(what, o);
-                if (!/MiniModal/.test(typeof o?.body === 'string' && JSON.parse(o.body).operationName)) return r;
-                const a = await r.json();
-                for (const v of a.data.unifiedEntities || []) if (v.videoId === 50) v.currentEpisode = { videoId: 522, number: 2, title: 'Third', runtimeSec: 2600, bookmark: { position: 1200 }, parentSeason: { videoId: 52 } };
-                return new Response(JSON.stringify(a));
-            };
-            let site;
-            Object.defineProperty(window, 'netflix', { get: () => site, set(v) {
-                site = v;
-                const line = v.reactContext.models.graphql.data['Page:1']['sections({"first":8})'].edges[1].node.entities;
-                line.edges = line.edges.filter(e => e.node.unifiedEntity.videoId === 50);
-                line.edges[0].node.__typename = 'PinotContinueWatchingEntityTreatment';
-            } });
-            """);
+        await using var page = await OpenNetflixFilm("/browse", end.Token, Player + Begun);
         await page.Until(d => IsOpen(d, "home") && Filled(d) >= 2, "the screen");
         await page.Press("ArrowDown", 40);
         await page.Until(d => IsOpen(d, "home") && d.GetProperty("title").GetString() == "Sample Series", "the series");
         await page.Press("Enter", 13);
         await page.Wait("location.pathname === '/watch/522'");
         Assert.Contains("https://www.netflix.com/watch/522", await page.Evaluate("localStorage.told"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>
+    /// Led by its own router from one film to another, Netflix changes the address and its player keeps the first. So a party opens the next one
+    /// with a page of its own, and is told what really plays.
+    /// </summary>
+    [Fact]
+    public async Task APartyReallyGoesOnToTheNextFilm()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        const string keeps = "const born = +location.pathname.split('/')[2] || 0;";
+        await using var page = await OpenNetflixFilm("/watch/1", end.Token, keeps + Player.Replace("+location.pathname.split('/')[2]", "born"));
+        const string runs = "document.querySelector('.watch-video video')?.currentTime > 0 && !__vibecastTv.covering", on = "__vibecastTv.now()?.url";
+        await page.Wait($"{runs} && {on} === 'https://www.netflix.com/watch/1'");
+        await page.Evaluate("netflix.appContext.state.history.pushState('/watch/2'), 0");
+        await page.Wait($"location.pathname === '/watch/2' && {on} === 'https://www.netflix.com/watch/1'");
+        await page.Evaluate("window.before = true, __vibecastTv.goOn({ url: 'https://www.netflix.com/watch/3?t=40', title: 'Sample Three' })");
+        await page.Wait($"!window.before && {runs} && {on} === 'https://www.netflix.com/watch/3'");
+        // The next episode is made ready while this one still plays.
+        await page.Evaluate("(() => { const all = netflix.appContext.state.playerApp.getAPI().videoPlayer, one = all.getVideoPlayerBySessionId(); netflix.appContext.state.playerApp = { getAPI: () => ({ videoPlayer: { getAllPlayerSessionIds: () => ['watch-1', 'watch-2'], getVideoPlayerBySessionId: i => i === 'watch-1' ? one : { ...one, getMovieId: () => 9 } } }) }; })(), 0");
+        Assert.Equal("\"https://www.netflix.com/watch/3\"", await page.Evaluate(on));
         Assert.Empty(page.Errors);
     }
 
@@ -952,6 +1038,66 @@ public class NetflixScreenTests(HeadlessEdge edge) : NetflixScreenTestsShared(ed
         Assert.Equal("[true,false]", await page.Evaluate("['\"stay\"', '\"start\"'].map(w => localStorage.getItem('told').includes(w))"));
         await page.Press("Backspace", 8);
         await page.Wait("localStorage.getItem('told').includes('\"start\"')");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>OK held on a series that was begun asks VibeCast for its menu, as on Crunchyroll, which can lead to the series. A short press still plays it.</summary>
+    [Fact]
+    public async Task ASeriesThatIsHeldOffersItsPage()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/browse", end.Token, Begun);
+        await page.Until(d => IsOpen(d, "home") && Filled(d) >= 2, "the screen");
+        await page.Press("ArrowDown", 40);
+        await page.Until(d => IsOpen(d, "home") && d.GetProperty("title").GetString() == "Sample Series", "the series");
+        await Hold(page);
+        Assert.Equal("[\"\\\"page\\\":\\\"series\\\"\",true]", await page.Evaluate("[localStorage.told.match(/\"page\":\"\\w+\"/)[0], localStorage.told.includes('/watch/522')]"));
+        Assert.Equal("\"/browse\"", await page.Evaluate("location.pathname"));
+        await page.Evaluate("__vibecastTv.chose('page'), 0");
+        await page.Until(d => IsOpen(d, "series") && d.GetProperty("title").GetString() == "Third", "the series at that episode");
+        Assert.Equal("false", await page.Evaluate("__vibecastTv.menu()")); // It is there already.
+        await page.Press("Backspace", 8);
+        await page.Until(d => IsOpen(d, "home") && d.GetProperty("title").GetString() == "Sample Series", "the first page after Back");
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/522'");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>A film has no series, so its menu leads to its own page.</summary>
+    [Fact]
+    public async Task AFilmThatIsHeldOffersItsPage()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/browse", end.Token);
+        await page.Until(d => IsOpen(d, "home") && d.GetProperty("title").GetString() == "Sample One", "the screen");
+        await Hold(page);
+        Assert.Contains("film", await page.Evaluate("localStorage.told.match(/\"page\":\"\\w+\"/)[0]"));
+        await page.Evaluate("__vibecastTv.chose('page'), 0");
+        await page.Until(d => IsOpen(d, "film") && d.GetProperty("title").GetString() == "Continue", "the page of the film");
+        Assert.Empty(page.Errors);
+    }
+
+    private static async Task Hold(SamplePage page)
+    {
+        await page.Evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))");
+        await page.Wait("localStorage.getItem('told').includes('\"vibecast\":\"title\"')");
+        await page.Evaluate("document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))");
+    }
+
+    /// <summary>From VibeCast's own home page to the page about a title, whether the series or an episode of it was kept there, and back to VibeCast.</summary>
+    [Theory, InlineData("50", "S2 · E2 · Third", "series"), InlineData("522", "E2", "series"), InlineData("50", "", "series"), InlineData("1", "", "film")]
+    public async Task TheHomePageLeadsToThePageOfATitle(string id, string detail, string screen)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var kept = new WebPlace("netflix", id, "Kept & named", detail, null, 10, 100, 1);
+        await using var page = await OpenNetflixFilm(new Uri(kept.Page!).PathAndQuery + new Uri(kept.Page!).Fragment, end.Token, Begun);
+        await page.Until(d => IsOpen(d, screen), "the page of the title");
+        await page.Wait($"document.querySelector('vibecast-tv').shadowRoot.textContent.includes('A sample {screen}.')");
+        if (screen == "series") await page.Until(d => IsOpen(d, "series") && d.GetProperty("title").GetString() == "Third", "the episode that comes next");
+        Assert.Equal("[\"/browse\",\"\",\"\",true,false]", await page.Evaluate("[location.pathname, location.search, location.hash, localStorage.told.includes('\"stay\"'), localStorage.told.includes('\"start\"')]"));
+        await page.Press("Backspace", 8);
+        await page.Wait("localStorage.told.includes('\"start\"')");
+        await page.Until(d => IsOpen(d, "home"), "Netflix's first page, for the next time");
         Assert.Empty(page.Errors);
     }
 

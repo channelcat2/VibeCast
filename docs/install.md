@@ -24,6 +24,8 @@ Every version is on the [releases page]({{ site.repo }}/releases).
 
 VibeCast looks for a new version shortly after it starts and every 6 hours, and downloads it while nothing is playing. A card then lists what is new and offers **Update now** or **Later**. After **Later**, the update goes in when you exit.
 
+**Update VibeCast**, near the bottom of the menu on the home page, does it all with one press: it looks for a new version, shows the download in its line, and restarts into it. The line shows the number of a new version that is already known, and says **Up to date** when there is none. Close the menu before the download is done and VibeCast does not restart. The card offers the update then. In a party you come back to it after the restart, and a host stays the host. The others watch on meanwhile.
+
 Plugins are looked for every hour. They take over when VibeCast restarts, which a card and VibeCast's menu offer.
 
 When your plugins have an update that is not here yet, updating VibeCast asks about them too. Everything that is new since your versions stands beside the question, plugin by plugin. **Update all** fetches them first and restarts once for everything. **VibeCast only** leaves the plugins as they are. A plugin that needs the new VibeCast is fetched along with it, and takes over once that runs.

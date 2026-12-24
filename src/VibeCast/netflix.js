@@ -1,5 +1,9 @@
 // What the living-room screen shows for Netflix: its own rows for this profile, with descriptions, seasons, My List and search.
 if (window === window.top && location.hostname === 'www.netflix.com' && !window.__vibecastTv) {
+  // A title of VibeCast's home page whose own page is wanted, see WebPlace.Page. Netflix's own script never gets to see that.
+  const leads = location.pathname === '/browse' && new URLSearchParams(location.search).get('vibecast'), given = new URLSearchParams(location.hash.slice(1));
+  if (leads) history.replaceState(null, '', '/browse');
+  const opensAt = (leads === 'series' || leads === 'film') && +given.get('id') ? { screen: leads, arg: { id: +given.get('id'), title: given.get('title') || '', words: '', wide: given.get('image') || undefined, begun: true, unsure: true } } : null;
   vibecastWatcher?.detour(path => path.startsWith('/watch/'), '/browse');
   // Netflix names its questions by a number that changes with every version of the site. The page itself shows how it asks:
   // its requests are noted here, and the numbers of the questions it has not asked yet are read from its own script.
@@ -90,7 +94,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     const list = [];
     for (const e of s.entities?.edges || []) {
       const t = at(e.node), v = at(t?.unifiedEntity);
-      if (v?.videoId && /^(Movie|Show|Episode|Supplemental)$/.test(v.__typename)) list.push({ id: v.videoId, title: t.displayString });
+      if (v?.videoId && /^(Movie|Show|Episode|Supplemental)$/.test(v.__typename)) list.push({ id: v.videoId, title: t.displayString, kind: v.__typename });
     }
     return { id: s.id, name: s.displayString, going: /ContinueWatching/.test(at(s.entities?.edges?.[0]?.node)?.__typename), list, total: s.entities?.totalCount || 0 };
   }
@@ -115,7 +119,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     // What is half-watched goes to the home page of VibeCast too, whether or not this screen gets to that row.
     if (path === '/browse' && going) start.then(async () => {
       const s = p.rows.find(s => s.going);
-      if (s) send('places', { list: (await films(s.list.slice(0, 12), true)).map(v => place(v.id, v.title, v.now, v.wide || v.image, v.at, v.long)) });
+      if (s) send('places', { list: (await films(s.list.slice(0, 12), true)).map(v => ({ ...place(v.id, v.title, v.now, v.wide || v.image, v.at, v.long), series: v.from?.kind === 'Show' })) });
     }).catch(e => console.warn('VibeCast', e));
     return {
       async row(i) {
@@ -172,6 +176,10 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     const left = long - b?.position, credits = Math.min(later ? 270 : 150, long * .35);
     return vibecastProgress(b?.position, long, b?.position > 0 && (left <= credits || left <= long * .08));
   }
+  /** What tells a title apart from others of its name, to find its ratings. The year of a series is that of its newest season. */
+  const rating = (title, series, year, seconds, seasons = '') => ({
+    title, series, year: year || 0, minutes: Math.round((seconds || 0) / 60), seasons: +seasons.match(/^(\d+) (?:Season|Part|Volume|Collection|Chapter|Book)/)?.[1] || (/Limited|Episode/.test(seasons) ? 1 : 0),
+  });
   async function films(list, going = false) {
     const ids = [...new Set(list.map(v => v.id))];
     const soft = p => p.catch(e => { console.warn('VibeCast', e); return []; });
@@ -184,12 +192,13 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       const a = find(looks, id), b = find(words, id), show = (a.__typename || b.__typename) === 'Show', title = a.title || b.title || list.find(v => v.id === id).title;
       const text = b.contextualSynopsis?.text || '', now = a.currentEpisode || b.currentEpisode, long = a.runtimeSec || a.displayRuntimeSec || b.displayRuntimeSec;
       if (!title || a.isPlayable === false) return null;
-      const wide = a.storyArt?.url || a.boxartHighRes?.url || b.boxart?.url;
+      const wide = a.storyArt?.url || a.boxartHighRes?.url || b.boxart?.url, kind = a.__typename || b.__typename || list.find(v => v.id === id).kind;
       return {
-        id: String(id), title, words: text, image: a.boxartHighRes?.url || a.boxart?.url || b.boxart?.url, wide,
+        id: String(id), title, words: text, rate: rating(title, show, a.latestYear || b.latestYear, show ? now?.runtimeSec || now?.displayRuntimeSec : long, b.numSeasonsLabel || a.numSeasonsLabel), image: a.boxartHighRes?.url || a.boxart?.url || b.boxart?.url, wide,
         about: [a.latestYear || b.latestYear, show ? b.numSeasonsLabel : long && minutes(long), (a.contentAdvisory || b.contentAdvisory)?.certificationValue, ...(a.playbackBadges || b.playbackBadges || []).map(x => badge[x]).filter(Boolean)].filter(Boolean).join(' · '),
         at: (show ? now : a.bookmark ? a : b)?.bookmark?.position, long: show ? now?.runtimeSec || now?.displayRuntimeSec : long, now: show && now?.number ? which(now.parentSeason?.number, now.number, now.title) : '',
         ...show ? going ? progress(now?.bookmark, now?.runtimeSec || now?.displayRuntimeSec) : {} : progress(a.bookmark || b.bookmark, long), current: show && now ? { ...b.currentEpisode, ...a.currentEpisode, parentSeason: { ...b.currentEpisode?.parentSeason, ...a.currentEpisode?.parentSeason } } : null,
+        from: /^(Movie|Show|Episode)$/.test(kind) ? { kind, now: show && now?.videoId || id, arg: { id, title, words: text, wide, begun: true } } : null, // For the page about it.
         // What was begun goes on at once. Other series show their episodes first.
         ...(show && !going ? { enter: 'series', arg: { id, title, words: text, wide, begun: !!now?.bookmark?.position, now: now?.videoId } } : { url: '/watch/' + (show && now?.videoId || id) }), // The episode and not the series, so that a party has the same one everywhere.
       };
@@ -241,6 +250,18 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   // ---- Over a playing film ----
 
   const watched = () => +(location.pathname.match(/\/watch\/(\d+)/)?.[1] || 0);
+  /**
+   * The number of the film its player really has. The address can be ahead of it: led from one film to the next, the player keeps the first.
+   * One that gets the next episode ready has both, and then the address is right.
+   */
+  function playing() {
+    const here = watched();
+    try {
+      const all = window.netflix.appContext.state.playerApp.getAPI().videoPlayer;
+      const has = all.getAllPlayerSessionIds().filter(i => i.startsWith('watch')).map(i => +all.getVideoPlayerBySessionId(i)?.getMovieId?.()).filter(Boolean);
+      return !has.length || has.includes(here) ? here : has.at(-1);
+    } catch { return here; }
+  }
   function player() {
     try {
       const all = window.netflix.appContext.state.playerApp.getAPI().videoPlayer, id = all.getAllPlayerSessionIds().filter(i => i.startsWith('watch')).at(-1);
@@ -262,12 +283,30 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     }
     return { url, width: f.width * (f.pixelAspectWidth || 1) / (f.pixelAspectHeight || 1), height: f.height };
   }
+  /** Everything about a film, or about the series of an episode, with all its episodes. The number of the series itself works too. */
+  const metadata = id => realFetch(`/nq/website/memberapi/release/metadata?movieid=${id}`).then(r => { if (!r.ok) throw new Error(`Netflix answered ${r.status}`); return r.json(); });
+  /** The page of this screen for that, with the episode of this number in focus. */
+  function pageFor(v, id) {
+    const season = v.seasons?.find(s => s.episodes.some(e => e.episodeId === id || e.id === id)), key = season && `#${v.seasons.indexOf(season) + 1}`;
+    return {
+      screen: v.seasons?.length ? 'series' : 'film', arg: { id: v.id || id, title: v.title, words: v.synopsis || '', wide: (v.storyart || v.artwork || v.boxart)?.[0]?.url, begun: true },
+      place: season ? { key, places: { [key]: String(id) } } : {},
+    };
+  }
+  /** The page about a title of a row. A series is known already, so it is not waited for long where its episode is. */
+  async function pageOf({ kind, now, arg }) {
+    if (kind === 'Movie') return { screen: 'film', arg, place: {} };
+    const whole = metadata(now).then(a => pageFor(a.video, now));
+    if (kind === 'Episode') return whole;
+    const found = await Promise.race([whole, late(3000, 'Netflix took too long')]).catch(e => { console.warn('VibeCast', e); return null; });
+    return { screen: 'series', arg, place: found?.place || {} };
+  }
   let facts = null, loading = null;
   /** Title, description and episodes, as Netflix's player gets them. */
   async function now() {
     const id = player()?.getMovieId?.() || watched();
     if (facts?.id !== id) {
-      if (loading?.id !== id) loading = { id, answer: realFetch(`/nq/website/memberapi/release/metadata?movieid=${id}`).then(r => { if (!r.ok) throw new Error(`Netflix answered ${r.status}`); return r.json(); }) };
+      if (loading?.id !== id) loading = { id, answer: metadata(id) };
       facts = { id, video: (await loading.answer).video };
     }
     const v = facts.video, season = v?.seasons?.find(s => s.episodes.some(e => e.episodeId === id || e.id === id));
@@ -281,7 +320,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     const f = await now().catch(() => null);
     if (f?.id !== id || !f.video) return;
     const v = f.video, e = v.seasons?.flatMap(s => s.episodes).find(e => (e.episodeId || e.id) === id), art = (e?.stills || v.storyart || v.artwork || v.boxart)?.[0]?.url;
-    send('place', { ...place(v.id || id, v.title, e ? which(v.seasons.find(s => s.episodes.includes(e)).seq, e.seq, e.title) : '', art, at, long), done: !e && long - at < Math.min(300, long * .05) });
+    send('place', { ...place(v.id || id, v.title, e ? which(v.seasons.find(s => s.episodes.includes(e)).seq, e.seq, e.title) : '', art, at, long), series: !!v.seasons?.length, done: !e && long - at < Math.min(300, long * .05) });
   }
   setInterval(() => { if (document.querySelector('video')?.paused === false) tell(); }, 15000);
   document.addEventListener('pause', tell, true);
@@ -311,9 +350,8 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   /** Leaves the film for the page about it, or about its series with this episode in focus. */
   async function toPage({ leaveTo, say }) {
     try {
-      const { id, video: v, season } = await now(), key = season && `#${v.seasons.indexOf(season) + 1}`;
-      const wide = (v.storyart || v.artwork || v.boxart)?.[0]?.url;
-      leaveTo(v.seasons?.length ? 'series' : 'film', { id: v.id || id, title: v.title, words: v.synopsis || '', wide, begun: true }, season ? { key, places: { [key]: String(id) } } : {});
+      const { id, video } = await now(), { screen, arg, place } = pageFor(video, id);
+      leaveTo(screen, arg, place);
     } catch (x) { console.warn('VibeCast', x); say('Couldn\'t load this.'); }
   }
 
@@ -394,7 +432,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     const d = await table('/browse'), id = +(JSON.stringify(Object.values(d).filter(o => o?.__typename === 'PinotSingleItemSection')).match(/Billboard[^"]*?Video:(\d+)/)?.[1] || 0);
     const v = id && (await films([{ id }]))[0];
     if (!v) return { items: [] };
-    return { title: v.title, about: v.about, words: v.words, image: v.wide, items: [
+    return { id: v.id, rate: v.rate, title: v.title, about: v.about, words: v.words, image: v.wide, items: [
       { id: 'play', icon: 'play', title: 'Play', image: v.image, wide: v.wide, url: '/watch/' + (v.current?.videoId || id) }, ...v.enter ? [{ id: 'more', icon: 'episodes', title: 'Episodes', enter: v.enter, arg: v.arg }] : [],
     ] };
   }
@@ -402,6 +440,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   const router = () => window.netflix?.appContext?.state?.history;
   const tv = vibecastScreen({
     looks,
+    rates: async ({ id }) => (await films([{ id: +id }]))[0]?.rate,
     name: 'Netflix', accent: '#E50914', described: true,
     isHome: path => /^\/browse\/?$/.test(path) && !asksFirst(),
     menu: [['list', 'My List', 'M12 5v14M5 12h14'], ['shows', 'Series', 'M3 7h18v12H3zM8 3l4 4l4-4'], ['movies', 'Films', 'M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4']],
@@ -433,7 +472,11 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       ],
     },
     renews: true,
-    rows(screen, arg, { add, addBanner, startAt }) {
+    opensAt,
+    pageOf: (v, { screen, arg }) => v.from && !(/^(series|film)$/.test(screen) && arg?.id === v.from.arg.id) ? { name: v.from.kind === 'Movie' ? 'film' : 'series', there: () => pageOf(v.from) } : null,
+    rows(screen, arg, { add, addBanner, startAt, learn }) {
+      // VibeCast's home page knows little about it, and what it kept may be the number of an episode.
+      if (arg?.unsure) metadata(arg.id).then(({ video }) => { const { screen, arg: a } = pageFor(video, arg.id); learn(screen, { ...a, wide: arg.wide || a.wide, unsure: false }); }).catch(e => console.warn('VibeCast', e));
       if (screen === 'home') { addBanner(banner); browse('/browse', add); }
       if (screen === 'list') browse('/browse/my-list', add, false);
       if (screen === 'shows') browse('/browse/genre/83', add);
@@ -455,13 +498,15 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       }
     },
     // Netflix's own router opens the player in the same page, as its own tiles do. Back then returns to this screen as it was, at once.
-    get sameDocument() { return !!router()?.pushState; },
+    // From one film to another it only changes the address and the first one plays on, so that takes a page of its own.
+    get sameDocument() { return !watched() && !!router()?.pushState; },
     go(url) {
-      try { if (router()?.pushState) { router().pushState(url, {}); return; } } catch (e) { console.warn('VibeCast', e); }
+      try { if (this.sameDocument) { router().pushState(url, {}); return; } } catch (e) { console.warn('VibeCast', e); }
       location.assign(url);
     },
     film: () => watched() ? document.querySelector('[data-uia="player"] video, .watch-video video') : null,
     isFilm: path => /^\/watch\//.test(path),
+    filmUrl: () => `${location.origin}/watch/${playing()}`,
     blocked: () => !!document.querySelector('[data-uia*="error"], [data-uia*="maturity"], [data-uia*="interstitial"], [data-uia*="pin-"], [data-uia="interrupt-autoplay"]'),
     // Everything its player lays over the film to control it, also the sign after a key and what it says during a long pause. Skip buttons,
     // the next episode, adverts, age ratings, messages and questions are beside these, and stay.

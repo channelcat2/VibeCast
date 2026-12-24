@@ -69,6 +69,27 @@ function vibecastProgress(at, length, done) {
   const share = at > 0 && length > 0 ? at / length * 100 : 0;
   return done || (done === undefined && share >= 95) ? { done: true } : share > 1 ? { seen: Math.min(100, share), left: Math.max(0, length - at) } : {};
 }
+/** The ratings of a title in a corner of its picture: one on a small card, and more on the chosen one. Before the facts of a page they are text, in "data-rated". */
+const vibecastRatedLooks = `
+  .rated { position: absolute; left: 14px; top: 14px; display: flex; gap: 16px; padding: 3px 12px; border-radius: 8px; background: #000c; font-size: 24px; font-weight: 700; white-space: nowrap }
+  .rated small { margin-right: 7px; font-size: inherit; font-weight: 500; color: #c3c8d0 }
+  .card:not(.on) .rated span + span { display: none }
+  [data-rated]::before { content: attr(data-rated); margin-right: 18px; font-weight: 700 }
+  .hero b[data-rated]::before { content: none }
+  .hero b[data-rated]::after { content: attr(data-rated); margin-left: 22px; font-size: 19px; font-weight: 600; color: #dde0e5 }
+  .rateless .rated { display: none }
+  .rateless [data-rated]::before, .rateless [data-rated]::after { content: none !important }`;
+/** The audience of Rotten Tomatoes and TMDB only count on a card when the others have nothing. @param scores Pairs of who rates and how, such as ['IMDb', '8.4']. */
+function vibecastShowRated(card, scores) {
+  const pic = card.querySelector('.pic'), known = scores.filter(([who]) => who === 'IMDb' || who === 'Rotten Tomatoes'), some = known.length ? known : scores.slice(0, 1);
+  pic.querySelector(':scope > .rated')?.remove();
+  if (!some.length) return null;
+  const box = document.createElement('div');
+  box.className = 'rated';
+  box.append(...some.map(([who, how]) => { const s = document.createElement('span'), w = document.createElement('small'); w.textContent = who; s.append(w, how); return s; }));
+  pic.append(box);
+  return box;
+}
 /** Draws that on a card, also on one that had something else before. */
 function vibecastShowSeen(card, v) {
   const part = (box, cls, on) => {
@@ -89,7 +110,7 @@ function vibecastShowSeen(card, v) {
 }
 /** Puts the marks of a card where the preview is, or takes them away when there is no card. */
 function vibecastMarks(marks, card, x, y) {
-  marks.replaceChildren(...card ? [...card.querySelectorAll('.seen, .length, .tick, .next')].map(e => e.cloneNode(true)) : []);
+  marks.replaceChildren(...card ? [...card.querySelectorAll('.seen, .length, .tick, .next, .rated')].map(e => e.cloneNode(true)) : []);
   marks.classList.toggle('live', !!card && card.classList.contains('live'));
   if (card) marks.style.transform = `translate(${x}px, ${y}px)`;
 }

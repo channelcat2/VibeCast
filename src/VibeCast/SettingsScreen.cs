@@ -16,6 +16,7 @@ public sealed class SettingsScreen : Screen, ITakesSpeech
     private const double Sections = 270, Between = 46, WayHeight = 40;
 
     internal const string ServerIcon = "M4 4H20V10H4ZM4 14H20V20H4ZM7.5 7V7.01M7.5 17V17.01M12 7H16.5M12 17H16.5";
+    internal const string RatingsIcon = "M12 3.5L14.6 9L20.5 9.8L16.2 13.9L17.3 19.8L12 16.9L6.7 19.8L7.8 13.9L3.5 9.8L9.4 9Z";
 
     private const string Apps = "Apps", Devices = "Devices", General = "VibeCast", Playback = "Playback", Plugins = "Plugins", Subtitles = "Subtitles";
 
@@ -510,6 +511,9 @@ internal sealed class OptionsPage : Screen
             new(apps, HomeTheme.Icon, "Theme", () => "Choose the background of the home page.") { Value = () => HomeTheme.Of(s.Theme).Name, Do = shell.ChooseTheme },
             Pick(apps, HomeTheme.Icon, "Series, film and game pages", "The theme of series and film pages in Crunchyroll and Netflix, and of the pages of games in Twitch. Colors and artwork come from each title. "
                 + string.Join(" ", TitleTheme.All.Select(t => $"{t.Name}: {t.Help}")), TitleTheme.All.Select(t => (t.Id, t.Name)).ToList(), () => TitleTheme.Of(s.TitleTheme).Id, v => s.TitleTheme = v) with { Of = ["crunchyroll", "netflix", "twitch"] },
+            new(apps, SettingsScreen.RatingsIcon, "Ratings in Netflix", () => "Shows ratings from IMDb and Rotten Tomatoes on films and series. "
+                + (shell.PlexAccountName is null ? "Sign in to Plex to see them. Plex provides the ratings." : "Plex provides the ratings, so titles it can't identify have none."))
+                { On = () => s.Ratings, Do = Saved(() => s.Ratings = !s.Ratings), Of = ["netflix"] },
             new(apps, PlaceScreen.Icon, "Location", () => "Used by the Weather and Airplanes themes. Only the area, to about 10 km, is sent to Open-Meteo and adsb.lol.")
                 { Value = () => s.Place?.Name.Split(',')[0] ?? "Not set", Do = () => shell.Open(new PlaceScreen(shell)) },
             new(apps, MenuIcons.Person, "Accounts", () => "Manage sign-ins for all services.") { Page = "Accounts" },

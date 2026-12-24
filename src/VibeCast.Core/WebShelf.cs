@@ -5,11 +5,23 @@ using System.Text.RegularExpressions;
 namespace VibeCast.Core;
 
 /// <summary>A video or series of a streaming service that was begun and not finished. Times are in seconds, <paramref name="When"/> in Unix seconds.</summary>
-public sealed record WebPlace(string App, string Id, string Title, string Detail, string? Image, double At, double Length, long When)
+public sealed partial record WebPlace(string App, string Id, string Title, string Detail, string? Image, double At, double Length, long When)
 {
     [JsonIgnore] public string Key => $"{App}:{Id}";
     /// <summary>Where it goes on. Built here, so that a page can never choose the address.</summary>
     [JsonIgnore] public string Url => App == "youtube" ? $"https://www.youtube.com/watch?v={Id}{(At >= 1 ? $"&t={(long)At}s" : "")}" : $"https://www.netflix.com/watch/{Id}";
+    /// <summary>The service called it a series. Older versions did not keep that.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Series { get; init; }
+    /// <summary>Whether it is a series. Only their entries name an episode, also in what older versions kept.</summary>
+    [JsonIgnore] public bool IsSeries => Series || App == "netflix" && Episode().IsMatch(Detail);
+    /// <summary>
+    /// Where VibeCast's screen shows the page about it, or null for a service without one. Read by netflix.js. The question makes the browser load
+    /// the page anew even when it is there already, and what comes after the # is never sent to anybody.
+    /// </summary>
+    [JsonIgnore] public string? Page => App != "netflix" ? null
+        : $"https://www.netflix.com/browse?vibecast={(IsSeries ? "series" : "film")}#id={Id}&title={Uri.EscapeDataString(Title)}{(Image is null ? "" : "&image=" + Uri.EscapeDataString(Image))}";
+
+    [GeneratedRegex(@"(?:^| · )E[0-9]+(?: · |$)")] private static partial Regex Episode();
 }
 
 /// <summary>
@@ -99,7 +111,7 @@ public sealed partial class WebShelf
         if (e.ValueKind != JsonValueKind.Object) return null;
         var when = (long)Number(e, "when");
         var p = new WebPlace(app, Text(e, "id") ?? "", Cut(Text(e, "title"), 200), Cut(Text(e, "detail"), 200), Text(e, "image") is { } i && Picture(i) ? i : null,
-            Number(e, "at"), Number(e, "length"), when > 0 && when < now ? when : now);
+            Number(e, "at"), Number(e, "length"), when > 0 && when < now ? when : now) { Series = Flag(e, "series") };
         return Valid(p) ? p : null;
     }
 

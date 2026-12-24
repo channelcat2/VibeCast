@@ -291,6 +291,10 @@ internal static class Dev
                         w.InsteadOfRestart = what => Out($"would restart for {what}");
                         if (arg != "") w.Updates.Pretend(arg);
                         break;
+                    case "finds": // finds:9.0.0 is as if looking for an update found that version, finds:none and finds:failed as if it did not. Restarts are only noted.
+                        w.InsteadOfRestart = what => Out($"would restart for {what}");
+                        w.Updates.Finds(arg);
+                        break;
                     case "welcome": Out(w.Welcome); break; // Only with VIBECAST_WELCOME=1, and when it is due.
                     case "lookup": w.LookForUpdate(); break;
                     case "restart": w.RestartToUpdate(); if (w.InsteadOfRestart is null) return; break;
