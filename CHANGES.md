@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.187
 - Ratings have the same icons on Plex's pages, the home page, in menus and in Cable TV
 - Ratings and Rating source, under Settings > Apps, now apply to all of VibeCast
 - Fixed: an older Pioneer receiver could miss the first message after VibeCast connected to it
