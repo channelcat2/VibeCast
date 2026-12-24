@@ -3,6 +3,11 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Discover: Mood now asks a few quick questions, and the posters change with every answer. Stop at any time
+- Discover: Mood has a new slider from fun to thought-provoking, and Sliders sets everything by hand
+- Discover: in Mood, See more adds titles, and Randomize shows another mix
+- Discover: in Mood, choose titles that are new to you, that you saw recently, or that it's been a while since you saw
+- Discover: titles you have watched say how long ago that was
 
 ## 0.1.215
 - Airplanes: flights and the camera move evenly at 120 Hz, without the small stops and jumps from before

@@ -12,7 +12,7 @@ Left and Right choose how you want to find something, and the posters behind sho
 | **Map** | Every title has a place on it, and the more two have in common, the closer together they are. OK goes closer, until you walk from poster to poster. |
 | **New and popular** | Rings of what is trending, new, coming soon and most watchlisted, and of award winners, classics and hidden gems. Up and Down change the ring. |
 | **This or that** | Two titles, and you pick the one that appeals to you more. After eight rounds you get what fits your picks. Down skips a pair. |
-| **Mood** | Sliders from dark to light, calm to intense, well known to hidden gem, classic to new, short to long, and films to series. The posters change as you move them. |
+| **Mood** | A few quick questions with two answers each, such as Fun or Thought-provoking. The posters change with every answer. See [Browse by mood](#browse-by-mood). |
 | **Through the years** | Each year is a wall of its best known titles. Fly on to the next, or back to the first films. Up goes to the year, and once more to **Years**, **Decades** and **Eras**, such as Silent film, New Hollywood or the Streaming era. |
 | **More like this** | One title in the middle, and around it others with what they have in common. OK makes one of them the middle, and so on. Up, or typing on a keyboard, searches for a title to start with. |
 | **Surprise me** | One press, one title. Right gives another. |
@@ -26,6 +26,17 @@ With the mouse, click a poster to go to it, click it again for its page, and tur
 OK on a title here or in Search opens its page, in the colors of its own artwork. **Where to watch** is a row of services with what each one asks: included, free, rent or buy. Left and Right go along the row, and OK opens the title in that service. Further down are reviews and discussions.
 
 The theme under **Settings > Apps > Series, film and game pages** applies here too. **Classic** keeps VibeCast's own colors without movement, and **Color poster** shows the poster beside the text.
+
+## Browse by mood
+
+**Mood** asks one short question at a time, such as whether you want something fun or thought-provoking, light or dark, calm or intense. Left and Right show what each answer finds, OK picks it, and **Either** skips the question. Back returns to the question before. Down goes to the posters at any time, so you can stop after one answer or go through all of them.
+
+- **See more** adds titles that fit. Going past the right end of the posters does the same.
+- **Randomize** shows another mix for the same mood. So does Play/Pause, P, or X on a controller.
+- **Sliders** shows what your answers have set. Change anything by hand, and go back with **Step by step**.
+- **Start over** clears everything.
+
+If you watch in Plex, one question is about what is new to you and what you have seen before. For titles you have seen, choose **Recently**, which is the last three months, or **It's been a while**. This stays on your PC too.
 
 ## Search in More like this
 

@@ -34,7 +34,7 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
     private readonly TextBlock _title = Ui.Label("", 52, bold: true), _facts = Ui.Label("", 23), _people = Ui.Label("", 20, Ui.Dim), _why = Ui.Label("", 21, Ui.Accent, true);
     private readonly StackPanel _scores = new() { Orientation = Orientation.Horizontal, Height = 48, Margin = new(0, 12, 0, 0), Opacity = 0 };
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 26, 0, 0), IsHitTestVisible = false };
-    private readonly Border _hints = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, Side, 56), IsHitTestVisible = false };
+    private readonly Border _hints = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, Side - 20, 46), Padding = new(20, 10, 20, 10), CornerRadius = new(16), IsHitTestVisible = false };
     private readonly TextBlock _loading = Ui.Label("Loading…", 26, Ui.Dim);
     private readonly System.Windows.Threading.DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(500) }, _settle = new() { Interval = TimeSpan.FromMilliseconds(140) };
     private SpaceView? _view;
@@ -135,12 +135,12 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
         try
         {
 #if DEBUG
-            if (MadeUp.On && Environment.GetEnvironmentVariable("VIBECAST_WATCHED") is { } made) { Taste.Take(made.Split(';').Select(n => Finds.Atlas.OfName(n, null, null))); if (!_inside) Preview(); return; }
+            if (MadeUp.On && Environment.GetEnvironmentVariable("VIBECAST_WATCHED") is { } made) { Taste.Take(made.Split(';').Select(n => n.Split('@')).Select(n => (Finds.Atlas.OfName(n[0], null, null), n.Length > 1 ? DateTime.Now.AddDays(-int.Parse(n[1])) : (DateTime?)null))); if (!_inside) Preview(); return; }
 #endif
             if (_window.Server is not { } server) return;
-            var watched = await server.GetLatelyWatchedAsync(150);
+            var watched = await server.GetLatelyWatchedAsync(800);
             if (_closed) return;
-            Taste.Take(watched.Select(i => Finds.Atlas.OfPlex(PlexOnline.IdOf(i.GuidUri)) is var a and >= 0 ? a : i.TmdbId is { } id ? Finds.Atlas.OfTmdb(i.Type == "show", id) : Finds.Atlas.OfName(i.Title, i.Year, i.Type == "show")));
+            Taste.Take(watched.Select(i => (Finds.Atlas.OfPlex(PlexOnline.IdOf(i.GuidUri)) is var a and >= 0 ? a : i.TmdbId is { } id ? Finds.Atlas.OfTmdb(i.Type == "show", id) : Finds.Atlas.OfName(i.Title, i.Year, i.Type == "show"), (DateTime?)DateTimeOffset.FromUnixTimeSeconds(i.LastViewedAt).LocalDateTime)));
             if (!_inside && Taste.Any) Preview();
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
@@ -236,7 +236,7 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
     {
         _way?.Leave();
         Tell(-1);
-        _hints.Child = null;
+        (_hints.Child, _hints.Background) = (null, null);
         _stage.Children.Clear();
         Progress(0, 0);
         if (_before is { } b)
@@ -275,7 +275,7 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
             _facts.Text = string.Join("   ·   ", facts);
             var people = Finds.Atlas.People;
             _people.Text = f.Atlas is null ? "" : string.Join("   ·   ", new[] { f.Atlas.Makers.Length > 0 ? "By " + string.Join(" and ", f.Atlas.Makers.Select(p => people[p])) : "", f.Atlas.Cast.Length > 0 ? "With " + string.Join(", ", f.Atlas.Cast.Take(3).Select(p => people[p])) : "" }.Where(s => s.Length > 0));
-            _why.Text = Taste.Knows(title) ? "Watched" : _way?.Why(title) ?? "";
+            _why.Text = Taste.Knows(title) ? Taste.Ago(title) : _way?.Why(title) ?? "";
         }
         // An empty line keeps its place, so that the name stands at the same height for every title.
         foreach (var t in new[] { _facts, _people, _why }) t.Visibility = t.Text.Length > 0 ? Visibility.Visible : Visibility.Hidden;
@@ -346,6 +346,14 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
     }
 
     public void Hint()
+    {
+        Hints();
+        // Readable over posters too.
+        _hints.Background = _hints.Child is null ? null : HintBack;
+    }
+    private static readonly Brush HintBack = new SolidColorBrush(Color.FromArgb(185, 5, 5, 11));
+
+    private void Hints()
     {
         if (!_inside || _way is null) { _hints.Child = null; return; }
         if (InHand.With == Hand.Mouse) { _hints.Child = null; return; }
