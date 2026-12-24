@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.176
 - Netflix: films and series show their ratings from IMDb and Rotten Tomatoes, if you are signed in to Plex
 - Netflix: turn ratings off under Settings > Apps > Ratings in Netflix
 - YouTube: Start over and Up next are side by side in the player, and so are Like and Dislike
