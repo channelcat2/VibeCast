@@ -254,7 +254,7 @@ public sealed partial class MainWindow : Window, IShell
         OwnVolume.Moved += () => { HoldVolumeKeys(); _escape.Refresh(); };
         OwnVolume.Turned += (_, _) => { SaveSoon(); _escape.Refresh(); };
         Trying = new FilterTry(this);
-        _volumeKeys = new VolumeKeys(Receivers, OwnVolume, () => _closing || RemoteActions!.Trying);
+        _volumeKeys = new VolumeKeys(Receivers, OwnVolume, () => _closing || RemoteActions!.Trying || Saver!.Wake());
         Application.Current.Activated += (_, _) => HoldVolumeKeys();
         Application.Current.Deactivated += (_, _) => { HoldVolumeKeys(false); _steam!.Left(); };
         SourceInitialized += (_, _) => _steam!.Window = Handle;
