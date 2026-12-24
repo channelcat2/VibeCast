@@ -307,11 +307,13 @@ public class ReceiverSearchTests
     {
         using var it = new FakeSpeaker(Here, "Sonos, Inc.", "Sonos Beam", "Cinema", true);
         using var u = new FakeUpnp(Here, "", "", "", elsewhere: it.Page);
+        using var without = new FakeSpeaker(Here, "Sonos, Inc.", "Sonos Beam", "Cinema", true) { HasVolume = false };
+        using var u2 = new FakeUpnp(Here, "", "", "", elsewhere: without.Page);
+        var nothing = Find(u2.Port); // Beside the other, for it takes its whole time.
         var r = Assert.Single(await Find(u.Port));
         Assert.Equal(new ReceiverInfo("Sonos Beam", "Cinema", "127.0.0.1", it.Port, "Sonos", "upnp", it.Path), r);
         Assert.Equal("Sonos Beam", r.Title);
-        it.HasVolume = false;
-        Assert.Empty(await Find(u.Port));
+        Assert.Empty(await nothing);
     }
 
     [Fact]

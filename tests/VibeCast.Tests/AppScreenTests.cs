@@ -381,6 +381,31 @@ public abstract class AppProgressTestsShared(HeadlessEdge edge)
     protected static bool Is(JsonElement d, string title) => d.TryGetProperty("title", out var t) && t.GetString() == title;
 }
 
+/// <summary>The other half of <see cref="YouTubeJumpTests"/>, beside it.</summary>
+public class YouTubeJumpAwayTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    /// <summary>Back puts the offer away, and skipping back makes none. It stays in sight beside the bar, but OK pauses.</summary>
+    [Fact]
+    public async Task TheOfferToJumpAheadCanBePutAway()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Open("youtube-film", "youtube", "https://www.youtube.com/watch?v=sample00001", "", end.Token);
+        const string say = "JSON.parse(window.__vibecastWatch.describe())";
+        await page.Wait($"window.__vibecastWatch && {say}.active");
+        await page.Evaluate("sample.now = 60");
+        await page.Press("ArrowRight", 39);
+        await page.Wait($"{say}.jump === 'Jump ahead, chosen'");
+        await page.Evaluate("dispatchEvent(new CustomEvent('vibecast', { detail: 'back', cancelable: true }))");
+        await page.Wait($"{say}.jump === '' && {say}.mode === ''");
+        await page.Wait($"{say}.goal === null");
+        await page.Press("ArrowLeft", 37);
+        await page.Wait($"{say}.jump === 'Jump ahead'");
+        await page.Press("Enter", 13);
+        await page.Wait("sample.paused && sample.now < 100");
+        Assert.Empty(page.Errors);
+    }
+}
+
 /// <summary>What was watched, how far, and which episode comes next, as each service tells it.</summary>
 public class YouTubeJumpTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
 {
@@ -407,19 +432,6 @@ public class YouTubeJumpTests(HeadlessEdge edge) : AppProgressTestsShared(edge),
         await page.Press("Enter", 13);
         await page.Wait($"sample.now === 149 && {say}.jump === '' && {say}.toast === 'Jumping ahead'");
         Assert.Equal("false", await page.Evaluate("sample.paused"));
-
-        // Back puts the offer away, and skipping back makes none. It stays in sight beside the bar, but OK pauses.
-        await page.Wait($"{say}.goal === null");
-        await page.Evaluate("sample.now = 60");
-        await page.Press("ArrowRight", 39);
-        await page.Wait($"{say}.jump === 'Jump ahead, chosen'");
-        await page.Evaluate("dispatchEvent(new CustomEvent('vibecast', { detail: 'back', cancelable: true }))");
-        await page.Wait($"{say}.jump === '' && {say}.mode === ''");
-        await page.Wait($"{say}.goal === null");
-        await page.Press("ArrowLeft", 37);
-        await page.Wait($"{say}.jump === 'Jump ahead'");
-        await page.Press("Enter", 13);
-        await page.Wait("sample.paused && sample.now < 100");
         Assert.Empty(page.Errors);
     }
 }
@@ -1278,14 +1290,55 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
     }
 }
 
-/// <summary>Edge without a window and with an empty profile of its own. It is part of Windows, and the engine of WebView2.</summary>
+/// <summary>What a class of tests has of Edge. All classes share a few of them, because each takes seconds to start. Every page is as alone in it as in one of its own.</summary>
 public sealed class HeadlessEdge : IAsyncLifetime
 {
+    private static readonly SemaphoreSlim Door = new(1);
+    private static readonly (EdgeProcess? Edge, int Users)[] All = new (EdgeProcess?, int)[3];
+    private int _mine;
+
+    public async Task InitializeAsync()
+    {
+        await Door.WaitAsync();
+        try
+        {
+            _mine = Enumerable.Range(0, All.Length).MinBy(i => All[i].Users);
+            All[_mine].Users++;
+            if (All[_mine].Edge is not null) return;
+            All[_mine].Edge = new EdgeProcess();
+        }
+        finally { Door.Release(); }
+        await All[_mine].Edge!.Start();
+    }
+
+    public async Task<SamplePage> Open(string id, CancellationToken end) => await (await All[_mine].Edge!.Ready.WaitAsync(end)).Open(id, end);
+
+    public async Task DisposeAsync()
+    {
+        EdgeProcess? last = null;
+        await Door.WaitAsync();
+        try { if (--All[_mine].Users == 0) (last, All[_mine].Edge) = (All[_mine].Edge, null); }
+        finally { Door.Release(); }
+        if (last is not null) await last.Stop();
+    }
+}
+
+/// <summary>Edge without a window and with an empty profile of its own. It is part of Windows, and the engine of WebView2.</summary>
+internal sealed class EdgeProcess
+{
+    private readonly TaskCompletionSource<EdgeProcess> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>Itself, once it runs, for those who did not start it.</summary>
+    public Task<EdgeProcess> Ready => _ready.Task;
     private readonly string _profile = Path.Combine(Path.GetTempPath(), "vibecast-edge-" + Guid.NewGuid().ToString("N"));
     private Process? _edge;
     private string _address = "";
 
-    public async Task InitializeAsync()
+    public async Task Start()
+    {
+        try { await Run(); _ready.SetResult(this); } catch (Exception e) { _ready.SetException(e); throw; }
+    }
+
+    private async Task Run()
     {
         var exe = new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles }
             .Select(f => Path.Combine(Environment.GetFolderPath(f), "Microsoft", "Edge", "Application", "msedge.exe")).FirstOrDefault(File.Exists)
@@ -1317,7 +1370,7 @@ public sealed class HeadlessEdge : IAsyncLifetime
         return page;
     }
 
-    public async Task DisposeAsync()
+    public async Task Stop()
     {
         try { _edge?.Kill(true); if (_edge is not null) await _edge.WaitForExitAsync(); } catch (InvalidOperationException) { }
         _edge?.Dispose();
@@ -1354,7 +1407,7 @@ public sealed class SamplePage(ClientWebSocket socket, string id, CancellationTo
         await Call("Runtime.enable", new { });
         await Call("Fetch.enable", new { patterns = new[] { new { urlPattern = "*" } } });
         await Call("Emulation.setFocusEmulationEnabled", new { enabled = true });
-        await Call("Emulation.setDeviceMetricsOverride", new { width = 1600, height = 900, deviceScaleFactor = 1, mobile = false });
+        await Call("Emulation.setDeviceMetricsOverride", new { width = 1600, height = 900, deviceScaleFactor = 0.25, mobile = false }); // As large as ever for the page, but nobody looks, and painting costs the most.
     }
 
     /// <summary>The same for several apps at once, because they mostly wait. Says which ones it went wrong for.</summary>

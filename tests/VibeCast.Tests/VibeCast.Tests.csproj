@@ -10,6 +10,8 @@
     <Compile Include="..\..\tools\DemoReceivers\FakeReceivers.cs" LinkBase="Receivers" />
     <PackageReference Include="Acornima" Version="1.9.5" />
     <None Include="Pages\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- More classes at once than there are processor cores, because most of them wait. -->
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
