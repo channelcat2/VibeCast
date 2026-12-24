@@ -5,6 +5,7 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Netflix: films and series show their ratings from IMDb and Rotten Tomatoes, if you are signed in to Plex
 - Netflix: turn ratings off under Settings > Apps > Ratings in Netflix
+- YouTube: Start over and Up next are side by side in the player, and so are Like and Dislike
 
 ## 0.1.175
 - Fixed: the screen went black for seconds when you closed a Plex film in HDR. Now it shrinks back into its place at once

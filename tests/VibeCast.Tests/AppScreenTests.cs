@@ -411,6 +411,35 @@ public abstract class AppProgressTestsShared(HeadlessEdge edge)
     protected static bool Is(JsonElement d, string title) => d.TryGetProperty("title", out var t) && t.GetString() == title;
 }
 
+/// <summary>The round buttons over a YouTube film.</summary>
+public class YouTubeButtonTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    /// <summary>Start over and Up next are side by side, and so are Like and Dislike. Right goes through them as they stand on the screen, and Left back.</summary>
+    [Fact]
+    public async Task WhatBelongsTogetherIsSideBySide()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Open("youtube-film", "youtube", "https://www.youtube.com/watch?v=sample00001", "", end.Token);
+        const string say = "JSON.parse(window.__vibecastWatch.describe())";
+        // The chosen button as it is drawn: its name, and how many of the others are further left.
+        const string drawn = "(() => { const all = [...[...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.under')).shadowRoot.querySelectorAll('.under .button')].filter(e => e.offsetWidth), on = all.find(e => e.matches('.on')); return on ? all.filter(e => e.offsetLeft < on.offsetLeft).length : -1; })()";
+        await page.Wait($"window.__vibecastWatch && {say}.active");
+        await page.Press("ArrowDown", 40);
+        string[] order = ["play", "comments", "subtitles", "settings", "restart", "next", "like", "dislike", "more", "details"];
+        for (var i = 0; i < order.Length; i++)
+        {
+            if (i > 0) await page.Press("ArrowRight", 39);
+            await page.Wait($"{say}.button === '{order[i]}' && {drawn} === {i}");
+        }
+        for (var i = order.Length - 2; i >= 0; i--)
+        {
+            await page.Press("ArrowLeft", 37);
+            await page.Wait($"{say}.button === '{order[i]}' && {drawn} === {i}");
+        }
+        Assert.Empty(page.Errors);
+    }
+}
+
 /// <summary>The other half of <see cref="YouTubeJumpTests"/>, beside it.</summary>
 public class YouTubeJumpAwayTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
 {
