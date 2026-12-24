@@ -18,7 +18,10 @@ public sealed class QuickSay
     private const double Inner = 312, Pad = 12, Wide = Inner + 2 * Pad + 4, Cell = Inner / Across, Line = 46, Tail = 14;
     /// <summary>It overshoots a little when it comes, and needs room for that.</summary>
     private const double Room = 14;
-    private const int Across = 4, Down = 3, Page = Across * Down, StayMs = 6000, SentMs = 3000, ActMs = 700, AfterMs = 250, WriteMs = 60_000, MostText = 300;
+    private const int Across = 4, Down = 3, StayMs = 6000, SentMs = 3000, ActMs = 700, AfterMs = 250, WriteMs = 60_000, MostText = 300;
+    /// <summary>So many emojis are seen at once. The panel shows the same.</summary>
+    internal const int Page = Across * Down;
+    internal const string Target = "\U0001F3AF";
     private static readonly string[] Watching = ["Love this!", "Wait, what?", "Pause please", "Be right back", "I'm back", "Ready?"], Playing = ["Nice one!", "Oops!", "One sec", "Again?", "Good game", "Ready?"];
 
     private sealed record Spot(Border Ring, string Id, Action Do);
@@ -46,11 +49,10 @@ public sealed class QuickSay
     private WearOn? _dress;
     private bool _only; // It was opened for them, so there is nothing to go back to.
     private const int DressMs = 30_000; // Looking through them takes longer.
-    private int First => _dress is null ? 0 : 1; // The row in which the pages begin.
+    private const int First = 1; // The row in which the pages begin. Above it is the way to the party menu, or what to put on.
     private int Rest => _dress is null ? StayMs : DressMs;
     private readonly TextBlock _called = Ui.Label("", 19, bold: true, maxWidth: Inner);
-    /// <summary>The emojis sent last come first. They keep their places while this is open.</summary>
-    private IReadOnlyList<string> _emojis = Reaction.All;
+    private IReadOnlyList<string> _emojis => _together.Emojis;
     private Point? _mouse;
     private Point _head;
     private bool _beside, _takes;
@@ -84,7 +86,7 @@ public sealed class QuickSay
             Close();
         };
         _body.LayoutUpdated += (_, _) => { if (IsOpen) Show(); };
-        InHand.Changed += () => { if (IsOpen) Words(); };
+        InHand.Changed += () => { if (!IsOpen) return; if (_dress is null) { Fill(); Paint(); } else Words(); };
     }
 
     /// <param name="beside">At the right edge, beside the tab that was clicked, and not at one's own character.</param>
@@ -98,7 +100,6 @@ public sealed class QuickSay
         _head = _together.OwnHead ?? new(64, 1080 - 61);
         Toys.Ready();
         _halo.Hide();
-        _emojis = Reaction.For(_window.Settings.RecentEmojis);
         Begin();
         Last();
         Paint();
@@ -132,7 +133,7 @@ public sealed class QuickSay
         _page = Math.Max(0, _dress is { } at ? Clothes(at).FindIndex(g => "wear/" + g?.Id == chosen) : _emojis.ToList().IndexOf(_before ?? "")) / Page;
         Fill();
         var row = _rows.FindIndex(r => r.Any(s => s.Id == chosen));
-        _at = row < 0 ? (0, 0) : (row, _rows[row].FindIndex(s => s.Id == chosen));
+        _at = row < 0 ? (First, 0) : (row, _rows[row].FindIndex(s => s.Id == chosen));
     }
 
     /// <summary>Hats and outfits instead of the emojis.</summary>
@@ -190,6 +191,7 @@ public sealed class QuickSay
         _lines.Children.Clear();
         _rows = [];
         if (_dress is { } on) { Dresses(on); return; }
+        Row([Make("party", Tile(MenuIcons.Draw(MenuIcons.People, 26, Ui.Text, 2.2), "Party menu", Shortcut()), Inner, Line, _together.OpenPanel, 18)], 0);
         foreach (var some in _emojis.Skip(_page * Page).Take(Page).Chunk(Across))
             Row(some.Select(e =>
             {
@@ -204,7 +206,7 @@ public sealed class QuickSay
             (words.Orientation, words.HorizontalAlignment, words.VerticalAlignment) = (Orientation.Horizontal, HorizontalAlignment.Center, VerticalAlignment.Center);
             return new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = words };
         }
-        Row([Make(Reaction.Gun, Gun(Reaction.Gun, "Fire"), Inner / 2, Line + 4, () => React(Reaction.Gun), 18), Make("aim", Gun("\U0001F3AF", "Aim"), Inner / 2, Line + 4, _together.TakeAim, 18)], 2);
+        Row([Make(Reaction.Gun, Gun(Reaction.Gun, "Fire"), Inner / 2, Line + 4, () => React(Reaction.Gun), 18), Make("aim", Gun(Target, "Aim"), Inner / 2, Line + 4, _together.TakeAim, 18)], 2);
         foreach (var (i, some) in (_window.InGame ? Playing : Watching).Chunk(2).Index())
             Row(some.Select(t =>
             {
@@ -212,15 +214,27 @@ public sealed class QuickSay
                 (words.HorizontalAlignment, words.VerticalAlignment, words.TextWrapping) = (HorizontalAlignment.Center, VerticalAlignment.Center, TextWrapping.NoWrap);
                 return Make("say/" + t, new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = words }, Inner / 2, Line, () => Say(t), 18);
             }), 0);
-        var hat = MenuIcons.Draw(MenuIcons.Hat, 26, Ui.Text, 2.2);
-        var dress = Ui.Stack(hat.Margin(0, 0, 10, 0), Ui.Label("Hats and outfits", 19));
-        (dress.Orientation, dress.HorizontalAlignment, dress.VerticalAlignment) = (Orientation.Horizontal, HorizontalAlignment.Center, VerticalAlignment.Center);
-        Row([Make("clothes", new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = dress }, Inner, Line, () => Wardrobe(), 18)], 0);
+        Row([Make("clothes", Tile(MenuIcons.Draw(MenuIcons.Hat, 26, Ui.Text, 2.2), "Hats and outfits", null), Inner, Line, () => Wardrobe(), 18)], 0);
         if (_write.Parent is Border was) was.Child = null;
         _write.Margin = new Thickness(3);
         Row([Make("write", _write, Inner, double.NaN, Write, 18)], 0);
         Words();
     }
+
+    private static Border Tile(FrameworkElement icon, string text, FrameworkElement? key)
+    {
+        var line = Ui.Stack(icon.Margin(0, 0, 10, 0), Ui.Label(text, 19));
+        if (key is not null) line.Children.Add(key.Margin(12, 0, 0, 0));
+        foreach (FrameworkElement e in line.Children) e.VerticalAlignment = VerticalAlignment.Center;
+        (line.Orientation, line.HorizontalAlignment, line.VerticalAlignment) = (Orientation.Horizontal, HorizontalAlignment.Center, VerticalAlignment.Center);
+        return new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = line };
+    }
+
+    /// <summary>The button that leads to the party menu from anywhere in here.</summary>
+    private FrameworkElement? Shortcut() => InHand.With switch
+    {
+        Hand.Controller => PadGlyph.Draw(InHand.Pad, 28, PadButton.View), Hand.Keyboard => Ui.Label("F3", 17, Ui.Dim, true), Hand.Mouse => null, _ => Ui.Label(InHand.Name(Nav.Menu) ?? "", 17, Ui.Dim, true),
+    };
 
     private void Dots()
     {
@@ -418,7 +432,7 @@ public sealed class QuickSay
     public void Reposition()
     {
         if (!IsOpen) return;
-        const double high = 800;
+        const double high = 860;
         var (s, view) = (_window.UiScale, _window.Frame);
         double x, bottom;
         var wide = view.Width / s; // Less than 1920 where the screen is not as wide as 16:9.
@@ -427,7 +441,7 @@ public sealed class QuickSay
         {
             // Above one's own head, or beside it where there is no room above.
             (x, bottom) = (Math.Clamp(_head.X - 50, Room, Math.Max(Room, wide - Wide - Room)), _head.Y - 45);
-            if (bottom < 640) (x, bottom) = (_head.X > wide / 2 ? _head.X - Wide - 70 : _head.X + 70, Math.Max(640, _head.Y + 200));
+            if (bottom < 690) (x, bottom) = (_head.X > wide / 2 ? _head.X - Wide - 70 : _head.X + 70, Math.Max(690, _head.Y + 200));
         }
         var above = !_beside && bottom == _head.Y - 45;
         _tail.Visibility = above ? Visibility.Visible : Visibility.Collapsed;

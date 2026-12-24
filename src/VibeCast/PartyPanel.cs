@@ -106,7 +106,7 @@ public sealed class PartyPanel
     internal void Open()
     {
         if (IsOpen) return;
-        (IsOpen, _emojis) = (true, null);
+        IsOpen = true;
         Volatile.Write(ref _takes, true);
         Keyboard.Focus(_window); // Not a browser under it.
         _gone = new();
@@ -483,23 +483,23 @@ public sealed class PartyPanel
 
     // ---- Reactions ----
 
-    /// <summary>Those that somebody sent last, and that stay where they are while the panel is open.</summary>
-    private IEnumerable<string> Shown => (_emojis ??= Reaction.For(_window.Settings.RecentEmojis)).Take(Reaction.First.Count);
-    private IReadOnlyList<string>? _emojis;
+    /// <summary>The first page of the card with the emojis, in the same order.</summary>
+    private IEnumerable<string> Shown => _together.Emojis.Take(QuickSay.Page);
 
     private List<List<Spot>> Emojis()
     {
-        var one = Inner / (Reaction.First.Count + 2);
-        var line = new StackPanel { Orientation = Orientation.Horizontal };
-        var row = Shown.Append(Reaction.Gun).Select(e =>
-        {
-            var spot = Make($"emoji/{e}", new Grid { Width = one - 6, Height = one - 10, Children = { Centred(Emoji.Draw(e, 38)) } }, () => _together.Send(e), 18, 0);
-            return spot;
-        }).ToList();
-        row.Add(Make("emoji/more", new Grid { Width = one - 6, Height = one - 10, Children = { Centred(MenuIcons.Draw(MenuIcons.Plus, 26, Ui.Dim)) } }, () => _together.OpenQuick(), 18, 0));
-        foreach (var s in row) line.Children.Add(s.Ring);
-        _react.Children.Add(line);
-        return [row];
+        const int across = 8;
+        const double wide = Inner / across, high = 44;
+        Spot One(string id, FrameworkElement what, Action act) => Make("emoji/" + id, new Grid { Width = wide - 6, Height = high, Children = { Centred(what) } }, act, 18, 0);
+        List<Spot> all =
+        [
+            .. Shown.Append(Reaction.Gun).Select(e => One(e, Emoji.Draw(e, 38), () => _together.Send(e))),
+            One("aim", Emoji.Draw(QuickSay.Target, 38), _together.TakeAim),
+            One("more", MenuIcons.Draw(MenuIcons.Plus, 26, Ui.Dim), () => _together.OpenQuick()),
+        ];
+        var rows = Lines(all, across, _react);
+        foreach (StackPanel line in _react.Children) line.HorizontalAlignment = HorizontalAlignment.Left; // Under each other.
+        return rows;
     }
 
     private static FrameworkElement Centred(FrameworkElement e) { (e.HorizontalAlignment, e.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); return e; }

@@ -19,6 +19,7 @@ public sealed partial class Together
         ShowFaces(Me);
         Aim.Start(); // Before the reactions go, whose end would give the keyboard back to the page of a service.
         Quick.Close();
+        Panel.Close();
     }
 
     /// <summary>The window of the shots, where it belongs.</summary>
