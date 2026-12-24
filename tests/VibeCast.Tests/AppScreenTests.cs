@@ -478,6 +478,44 @@ public abstract class AppProgressTestsShared(HeadlessEdge edge)
     protected static bool Is(JsonElement d, string title) => d.TryGetProperty("title", out var t) && t.GetString() == title;
 }
 
+/// <summary>What was said until now, for questions about a film.</summary>
+public class SaidTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    [Fact]
+    public async Task LinesOnTheScreenAreRemembered()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Open("youtube-film", "youtube", "https://www.youtube.com/watch?v=sample00001",
+            $"{AppScreenTests.Read("subtitles.js")}\nwindow.__vibecastSubtitles('', null, {JsonSerializer.Serialize(SubtitleStyle.Words("youtube"))});\n{AppScreenTests.Read("captions.js")}\n", end.Token);
+        await page.Wait("!!window.__vibecastTv?.now && !!document.querySelector('#movie_player')");
+        await page.Evaluate("Object.assign(document.querySelector('#movie_player'), { getPlayerState: () => 1, getDuration: () => 600 }), 0");
+        await page.Wait("window.__vibecastTv?.now?.()?.title === 'Sample One' && window.__vibecastTv.now().by === 'Sample'");
+        const string said = "JSON.stringify(window.__vibecastSubtitles.said())";
+        Assert.Equal("""{"whole":false,"lines":[]}""", JsonSerializer.Deserialize<string>(await page.Evaluate(said)));
+        await page.Evaluate("window.line = t => { document.querySelector('#line')?.remove(); if (t) { const e = document.createElement('div'); e.id = 'line'; e.innerHTML = '<span class=\"ytp-caption-segment\"></span>'; e.firstChild.textContent = t; document.body.append(e); } }, line('Who is'), 0");
+        await page.Wait($"{said} === '{{\"whole\":false,\"lines\":[[20,\"Who is\"]]}}'");
+        await page.Evaluate("line('Who is there?'), 0"); // Written word by word.
+        await page.Wait($"{said} === '{{\"whole\":false,\"lines\":[[20,\"Who is there?\"]]}}'");
+        await page.Evaluate("sample.now = 300, line('Much later'), 0");
+        await page.Wait($"{said}.includes('Much later')");
+        await page.Evaluate("sample.now = 100, line('In between'), 0"); // Somebody went back, so what came later is not told.
+        await page.Wait($"{said} === '{{\"whole\":false,\"lines\":[[20,\"Who is there?\"],[100,\"In between\"]]}}'");
+
+        // Files that VibeCast draws itself have all of it.
+        await page.Evaluate("""
+            (async () => {
+                const files = { a: 'WEBVTT\n\n00:01.000 --> 00:02.000\nFirst\n\n00:50.000 --> 00:52.000\nLast', b: '[Script Info]\n[Events]\nFormat: Start, End, Style, Text\nDialogue: 0:00:03.00,0:00:04.00,D,{\\i1}Second,\\Nstill\nDialogue: 0:00:03.00,0:00:04.00,D,{\\p1}m 0 0' };
+                window.fetch = async u => new Response(files[u]);
+                const c = vibecastCaptions({ film: () => null });
+                await c.show([{ url: 'a', format: 'vtt' }, { url: 'b', format: 'ass' }]);
+                window.told = JSON.stringify(c.until(10));
+            })(), 0
+            """);
+        await page.Wait("window.told === '[[1,\"First\"],[3,\"Second, still\"]]'");
+        Assert.Empty(page.Errors);
+    }
+}
+
 /// <summary>The round buttons over a YouTube film.</summary>
 public class YouTubeButtonTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
 {

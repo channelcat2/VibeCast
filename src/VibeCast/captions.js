@@ -362,6 +362,9 @@ function vibecastCaptions({ film, clock = v => v.currentTime }) {
     refresh: follow,
     /** For the log: how many lines there are, from when to when in seconds, and how late the latest came. */
     timing: () => ({ files: files.map(f => `${f.cues.length} lines ${Math.round(f.cues.reduce((m, c) => Math.min(m, c.from), Infinity))}-${Math.round(f.cues.reduce((m, c) => Math.max(m, c.to), 0))}`), late }),
+    /** What was said until this moment, as [seconds, words], without what is drawn or only fades in. */
+    until: at => files.flatMap(f => f.cues).filter(c => c.from <= at && !/\\p[1-9]/.test(c.text)).sort((a, b) => a.from - b.from)
+      .map(c => [c.from, c.text.replace(/\{[^}]*\}/g, '').replace(/\\[Nnh]/g, ' ')]),
     describe: () => ({ files: files.map(f => f.cues.length), at: shownAt, lines: [...on.values()].filter(Boolean).map(d => d.line.textContent), lifted }),
   };
 }

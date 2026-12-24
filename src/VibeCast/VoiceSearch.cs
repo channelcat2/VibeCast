@@ -98,7 +98,7 @@ public sealed class VoiceSearch
     }
 
     /// <summary>Gives it to that plugin, if it is something for it, with what was paused to listen.</summary>
-    private bool Asks(string heard)
+    private bool Asks(string heard, short[]? sound)
     {
         if (Helper is not { } helper) return false;
         try
@@ -107,7 +107,8 @@ public sealed class VoiceSearch
             var resume = _resume;
             _resume = null;
             Close();
-            helper.Ask(heard, resume);
+            if (sound is { Length: > 0 } && helper is { Hear: { } hear, Listens: { } listens } && listens()) hear(heard, RemoteVoice.Wave(sound), resume);
+            else helper.Ask(heard, resume);
             return true;
         }
         catch (Exception e) when (_window.Plugins.Blame(e)) { return false; }
@@ -138,16 +139,18 @@ public sealed class VoiceSearch
         if (how == VoiceEnd.Cancelled) { Close(); return; }
         if (how == VoiceEnd.Refused || _sound.Count < RemoteVoice.Rate * 3 / 10) { Fail("Hold the button while you speak", "Release it when you're done"); return; }
         Say("Processing…", "");
-        var heard = await _speech.Read([.. _sound]);
+        short[] sound = [.. _sound];
         _sound.Clear();
+        var heard = await _speech.Read(sound);
         if (turn != _turn || !IsOpen) return;
         if (heard is null) { Fail("Voice search failed", "Try again. If the problem continues, restart VibeCast"); return; }
-        await Follow(heard);
+        await Follow(heard, sound);
     }
 
     // ---- Doing what was asked ----
 
-    internal async Task Follow(string heard)
+    /// <param name="sound">The recording, for a plugin that would rather hear it. Nothing else gets it.</param>
+    internal async Task Follow(string heard, short[]? sound = null)
     {
         var asked = SpokenRequest.Read(heard);
         if (asked.Kind == SpokenKind.Nothing) { Fail("Didn't hear anything", "Hold the button and speak into the top of the remote"); return; }
@@ -166,7 +169,7 @@ public sealed class VoiceSearch
             Close();
             return;
         }
-        if (asked is { Kind: SpokenKind.Search, App: null } && Asks(heard.Trim())) return;
+        if (asked is { Kind: SpokenKind.Search, App: null } && Asks(heard.Trim(), sound)) return;
         if (asked.Kind is SpokenKind.Search or SpokenKind.Open or SpokenKind.Home or SpokenKind.Settings) _window.Over.Close();
         Say(asked.Kind == SpokenKind.Search ? $"“{asked.Words}”" : heard.Trim(), asked.App is { } app ? AppLook.All.First(l => (l.App?.Id ?? "plex") == app).Name : "", 1800);
         var resume = _resume;

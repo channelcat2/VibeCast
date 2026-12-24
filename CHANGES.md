@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- The Assistant plugin can answer questions about what you're watching, such as "who is that?" or "what did they just say?". It needs Assistant 0.2.0
+- The Assistant plugin can send your voice as a recording to Gemini or ChatGPT, if you turn that on
 
 ## 0.1.225
 - Settings > Plugins: OK on a plugin opens its settings, with a switch at the top to turn it on or off
