@@ -108,11 +108,12 @@ public sealed class Moods
 
     /// <summary>What fits best. The same wish and number give the same titles, and a larger count only adds to them.</summary>
     /// <param name="shuffle">0 is what fits best, and every other number is another mix of what fits.</param>
-    public List<int> Find(MoodWish wish, int count, int shuffle = 0, IReadOnlySet<int>? without = null)
+    /// <param name="only">What else a title has to be.</param>
+    public List<int> Find(MoodWish wish, int count, int shuffle = 0, IReadOnlySet<int>? without = null, Predicate<AtlasTitle>? only = null)
     {
         // Not the same series of films again and again. What somebody saw is not so much that anything has to go.
         var names = new HashSet<string>();
-        return _atlas.Titles.Where(t => without?.Contains(t.Index) != true && Allowed(t, wish)).Select(t => (t, Fits: Fits(t, wish, shuffle))).OrderByDescending(x => x.Fits).Select(x => x.t)
+        return _atlas.Titles.Where(t => without?.Contains(t.Index) != true && only?.Invoke(t) != false && Allowed(t, wish)).Select(t => (t, Fits: Fits(t, wish, shuffle))).OrderByDescending(x => x.Fits).Select(x => x.t)
             .Where(t => wish.Seen is not (SeenWhen.Any or SeenWhen.New) || names.Add(t.Name.Split(':')[0].TrimEnd(' ', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'I', 'V'))).Take(count).Select(t => t.Index).ToList();
     }
 

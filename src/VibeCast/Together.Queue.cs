@@ -26,6 +26,7 @@ public sealed partial class Together
     }
 
     /// <summary>The same for the next or previous episode, from the one that the party watches. The host just goes on, and everybody with them.</summary>
+    internal void AddToQueue(PartyItem item) => Add(item);
     internal async Task<bool> OfferNext(PlexItem next, Action play) => !Host && With && Offer(await Named(next), null, play);
 
     /// <summary>The person here is in a party, and it isn't the party itself that opens something now.</summary>

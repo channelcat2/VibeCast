@@ -550,6 +550,7 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     public IDownloadSource? Downloads { get; private set; }
     public Func<IEnumerable<Option>>? Options { get; private set; }
     public Func<Screen>? Page { get; private set; }
+    public Assistant? Helper { get; private set; }
 
     public PluginManifest Manifest => manifest;
     public string Folder => context.Folder;
@@ -570,6 +571,15 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
     private bool Started => all.Running.Contains(this);
     public void AddApp(PluginApp app) { Apps.Add(app); if (Started) all.Say(); }
     public void AddSettings(Func<IEnumerable<Option>> options) => Options = options;
+    public void AddAssistant(Assistant assistant) => Helper = assistant;
+    public IGuide Guide => window.Guide;
+    public Action? Hold() => window.HoldAll();
+    private Screen? _over;
+    public void ShowOver(Screen? page, Action? closed = null)
+    {
+        if (page is not null) window.Over.Open(_over = page, closed);
+        else if (_over is not null && window.Over.Page == _over) window.Over.Close();
+    }
     public void AddSettingsPage(Func<Screen> page) => Page = page;
     public void AddFilters(IEnumerable<VideoFilter> filters) { Filters.AddRange(filters); if (Started) { all.Say(); all.SayFilters(); } }
     public void AddDownloads(IDownloadSource source)
@@ -596,7 +606,8 @@ internal sealed class RunningPlugin(PluginManifest manifest, PluginContext conte
         foreach (var d in _filtersChanged?.GetInvocationList() ?? []) all.FiltersChanged -= (Action)d;
         foreach (var d in _profileChanged?.GetInvocationList() ?? []) all.ProfileChanged -= (Action)d;
         _profileChanged = null;
-        (Downloads, Options, Page, Lines, _filtersChanged) = (null, null, null, null, null);
+        ShowOver(null);
+        (Downloads, Options, Page, Lines, Helper, _filtersChanged) = (null, null, null, null, null, null);
         Apps.Clear();
         Filters.Clear();
         _services.Clear();

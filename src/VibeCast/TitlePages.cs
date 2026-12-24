@@ -69,6 +69,7 @@ public abstract class TitleScreen : BoardScreen
     }
 
     protected abstract PlexItem? Title { get; }
+    internal PlexItem? Shown => Title;
     internal override PlexItem? Choice => Board.Active ? base.Choice : Title;
 
     /// <summary>The page of this film, or of the series this episode is from.</summary>

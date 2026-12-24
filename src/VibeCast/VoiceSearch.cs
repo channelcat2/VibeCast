@@ -76,6 +76,7 @@ public sealed class VoiceSearch
             Say("Voice search isn't ready yet", _speech.Status, 3500);
             return;
         }
+        Helper?.Hush?.Invoke();
         var box = Messages ? null : _window.TypingBox;
         if (box is { Field: SpokenField.Secret }) { _remotes.StopListening(false); Refuse(); return; } // Nobody should say a password aloud.
         _sound.Clear();
@@ -85,7 +86,31 @@ public sealed class VoiceSearch
         _speech.Warm();
         if (_message) Say("Listening…", _window.Together.Quick.IsOpen ? "Say your message. It's sent when you're done" : "Say your message. You can read it before it's sent");
         else if (box is not null) Say("Listening…", "Say what to type");
-        else Say("Listening…", "Say a title, or “open Netflix”, “pause”, “cats on YouTube”");
+        else Say("Listening…", Hint() is { Length: > 0 } hint ? $"Say a title, “pause”, or “{hint}”" : "Say a title, or “open Netflix”, “pause”, “cats on YouTube”");
+    }
+
+    /// <summary>The plugin that answers what is no search and no command.</summary>
+    private Assistant? Helper => _window.Plugins.Running.LastOrDefault(r => r.Helper is not null)?.Helper;
+    private string? Hint()
+    {
+        try { return Helper?.Hint?.Invoke(); }
+        catch (Exception e) when (_window.Plugins.Blame(e)) { return null; }
+    }
+
+    /// <summary>Gives it to that plugin, if it is something for it, with what was paused to listen.</summary>
+    private bool Asks(string heard)
+    {
+        if (Helper is not { } helper) return false;
+        try
+        {
+            if (!helper.Takes(heard)) return false;
+            var resume = _resume;
+            _resume = null;
+            Close();
+            helper.Ask(heard, resume);
+            return true;
+        }
+        catch (Exception e) when (_window.Plugins.Blame(e)) { return false; }
     }
 
     /// <summary>Somebody is about to write to the party.</summary>
@@ -141,6 +166,8 @@ public sealed class VoiceSearch
             Close();
             return;
         }
+        if (asked is { Kind: SpokenKind.Search, App: null } && Asks(heard.Trim())) return;
+        if (asked.Kind is SpokenKind.Search or SpokenKind.Open or SpokenKind.Home or SpokenKind.Settings) _window.Over.Close();
         Say(asked.Kind == SpokenKind.Search ? $"“{asked.Words}”" : heard.Trim(), asked.App is { } app ? AppLook.All.First(l => (l.App?.Id ?? "plex") == app).Name : "", 1800);
         var resume = _resume;
         _resume = null;

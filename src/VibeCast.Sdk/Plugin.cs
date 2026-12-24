@@ -9,7 +9,7 @@ namespace VibeCast;
 public static class PluginApi
 {
     /// <summary>Goes up when something is added.</summary>
-    public const int Version = 28;
+    public const int Version = 29;
     /// <summary>Goes up when something is changed or taken away, which leaves older plugins behind.</summary>
     public const int Oldest = 1;
 }
@@ -58,6 +58,8 @@ public interface IPluginHost
     void AddFilters(IEnumerable<VideoFilter> filters);
     /// <summary>Finds and downloads titles for Discover and the pages of films and series.</summary>
     void AddDownloads(IDownloadSource source);
+    /// <summary>Answers what is said into the remote when it is more than a title or a command. The last one added counts. Since version 29.</summary>
+    void AddAssistant(Assistant assistant);
     /// <summary>Offers something of its own to the plugins that need this one. Both sides must know the type, so it comes from an assembly of this plugin.</summary>
     void Provide<T>(T service) where T : class;
     /// <summary>What a plugin this one requires has provided, or null.</summary>
@@ -70,6 +72,16 @@ public interface IPluginHost
     /// <summary>Filters came or went.</summary>
     event Action? FiltersChanged;
 
+    /// <summary>Finds what there is to watch and play, says what is on, and opens it. Since version 29.</summary>
+    IGuide Guide { get; }
+    /// <summary>
+    /// Lays a page over whatever is on, also over a film or a streaming app, which stays as it is. It gets every button until it closes. It must be
+    /// transparent where the rest should be seen, and is laid out for 1080 lines. Over a video keep moving parts small, for Windows has to put
+    /// them together. Back closes it unless the page uses it. Null closes it. Since version 29.
+    /// </summary>
+    void ShowOver(Screen? page, Action? closed = null);
+    /// <summary>Pauses the video that is on, and gives back what makes it go on. Null when nothing plays. Since version 29.</summary>
+    Action? Hold();
     /// <summary>Opens a page over the one in front.</summary>
     void Open(Screen screen);
     /// <summary>Closes the page in front, as Back does.</summary>
@@ -245,6 +257,8 @@ public sealed record PluginApp(string Id, Look Look, Func<Screen> Open)
     /// item: then its title is shown over the page. It must do nothing when it shows that already. Since version 17.
     /// </summary>
     public Func<Screen, Browsing, bool>? Follow { get; init; }
+    /// <summary>The games it has, for those who look for something to play in the whole of VibeCast. Asked for on the interface thread. Since version 29.</summary>
+    public Func<IReadOnlyList<AppGame>>? Games { get; init; }
     /// <summary>What the host of a party chooses about this app, beside the other things about the party. Asked for each time. Since version 13.</summary>
     public Func<IEnumerable<MenuItem>>? Party { get; init; }
 }

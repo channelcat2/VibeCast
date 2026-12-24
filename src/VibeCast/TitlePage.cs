@@ -168,6 +168,8 @@ public sealed class FoundScreen : Screen
         Genres = c.Genres.Take(3).ToList(), Minutes = c.Type == "movie" ? c.Minutes : 0, Seasons = c.Seasons,
     };
 
+    /// <summary>What the page is about, for those who are asked about it.</summary>
+    internal (string Name, string? Text) Shown => (TitleName, _online?.Overview is { Length: > 0 } o ? o : _catalog?.Description ?? _from?.Summary);
     private string TitleName => _online?.Title ?? _catalog?.Title ?? _from?.Title ?? _painted?.Title.Title ?? "";
     private int? Year => int.TryParse(_online?.Year ?? _from?.Year?.ToString(), out var y) ? y : _catalog?.Year;
 

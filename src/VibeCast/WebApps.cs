@@ -1478,7 +1478,7 @@ public sealed class WebHost : Grid
     internal bool Asleep { get; private set; }
 
     /// <summary>The film on the page in front, also when it is paused. Unlike <see cref="FilmNow"/> it tells the page nothing.</summary>
-    private async Task<Film?> FilmHere() => App is { } app && View is { } view ? await Ask(view, app, "now?.()") : null;
+    internal async Task<Film?> FilmHere() => App is { } app && View is { } view ? await Ask(view, app, "now?.()") : null;
     internal async Task<bool> AtFilm() => await FilmHere() is not null;
 
     /// <summary>A film runs here, or something else that can be heard. The silent previews of a list are not that.</summary>

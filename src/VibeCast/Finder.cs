@@ -1,0 +1,279 @@
+using System.Windows.Media.Imaging;
+using VibeCast.Core;
+
+namespace VibeCast;
+
+/// <summary>
+/// What there is to watch and play, from everywhere at once, for plugins: see <see cref="IGuide"/>. Whatever it gives out it has found itself, and
+/// it opens nothing else. It asks the same sources as the search and Discover do.
+/// </summary>
+internal sealed class Finder(MainWindow window) : IGuide
+{
+    /// <summary>So many are remembered. The oldest go first.</summary>
+    private const int Most = 3000;
+    private static readonly TimeSpan LibraryFresh = TimeSpan.FromMinutes(15);
+
+    private sealed record Known(Pick Pick, Func<Task<string?>> Open, Func<Task<string?>>? Play, Func<Task<PartyItem?>>? Item);
+    private readonly Dictionary<string, Known> _known = [];
+    private readonly Queue<string> _order = [];
+    private readonly Dictionary<string, string> _ids = [];
+    private int _last;
+    private Task<Finds>? _finds;
+    private Finds? _postersOf;
+    private Posters? _posters;
+    private (PlexServer Of, DateTime Read, Task<List<PlexItem>> All)? _library;
+
+    private IShell Shell => window;
+
+    // ---- What it finds ----
+
+    public async Task<IReadOnlyList<Pick>> Find(string words, PickKind? kind, int most, CancellationToken ct = default)
+    {
+        words = words.Trim();
+        if (words.Length == 0 || most <= 0) return [];
+        bool Wants(params PickKind[] any) => kind is not { } k || any.Contains(k);
+        var titles = Wants(PickKind.Film, PickKind.Series, PickKind.Episode);
+        var plex = titles && window.Server is { } server ? Try(async () => (await server.SearchAsync(words, ct)).SelectMany(h => h.Metadata!).DistinctBy(i => i.RatingKey).ToList()) : null;
+        var catalog = Wants(PickKind.Film, PickKind.Series) ? Try(() => window.Catalog.SearchAsync(words, ct)) : null;
+        var videos = Wants(PickKind.Video) ? Try(() => VideoSearch.SearchAsync(words, ct)) : null;
+        var asked = new Task?[] { plex, catalog, videos }.OfType<Task>().ToList();
+        await Task.WhenAll(asked);
+        ct.ThrowIfCancellationRequested();
+
+        var (mine, others) = (plex?.Result ?? [], catalog?.Result ?? []);
+        if (asked.Count > 0 && plex?.Result is null && catalog?.Result is null && videos?.Result is null) throw new System.Net.Http.HttpRequestException("Nothing answered.");
+        var watch = new List<Pick>();
+        var owned = mine.Where(i => i.Type is "movie" or "show").ToList();
+        // What the catalogue knows about a title of Plex goes with it.
+        foreach (var i in owned) watch.Add(OfPlex(i, others.FirstOrDefault(t => Catalog.InPlex(t, [i]) is not null)));
+        foreach (var t in others.Where(t => Catalog.InPlex(t, owned) is null)) watch.Add(OfCatalog(t));
+        watch.AddRange(mine.Where(i => i.Type == "episode").Select(i => OfPlex(i, null)));
+        if (kind is { } only) watch.RemoveAll(p => p.Kind != only);
+        var clips = (videos?.Result ?? []).Select(OfWeb).ToList();
+        var games = Wants(PickKind.Game) ? Games(words, most) : [];
+        if (kind is not null) return [.. watch.Concat(clips).Concat(games).Take(most)];
+        // Of each something, for nobody has said what it should be.
+        var part = Math.Max(2, most / 3);
+        return [.. watch.Take(Math.Max(part, most - Math.Min(part, clips.Count) - Math.Min(part, games.Count))), .. games.Take(part), .. clips.Take(part)];
+
+        static async Task<List<T>?> Try<T>(Func<Task<List<T>>> ask)
+        {
+            try { return await ask(); }
+            catch (Exception e) when (Errors.IsNetwork(e) || e is InvalidOperationException) { return null; }
+        }
+    }
+
+    public IReadOnlyList<string> Genres => Atlas.Shipped.Genres;
+
+    public async Task<IReadOnlyList<Pick>> Suggest(PickWish wish, CancellationToken ct = default)
+    {
+        var finds = await (_finds ??= Task.Run(() => new Finds(Atlas.Shipped)));
+        var atlas = finds.Atlas;
+        var seen = await Watched(ct);
+        var library = await Library(ct);
+        var taste = new Taste(atlas);
+        taste.Take(seen.Select(s => (s.Title, s.When)));
+        var mine = new Dictionary<int, PlexItem>();
+        foreach (var i in library) if (AtlasOf(atlas, i) is >= 0 and var at) mine.TryAdd(at, i);
+
+        var genre = wish.Genre is { } g ? Array.FindIndex(atlas.Genres, n => string.Equals(n, g, StringComparison.OrdinalIgnoreCase)) : -1;
+        var mood = new MoodWish().With(MoodSlider.Light, (float)wish.Light).With(MoodSlider.Tense, (float)wish.Tense).With(MoodSlider.Think, (float)wish.Think).With(MoodSlider.Hidden, (float)wish.Hidden)
+            .With(MoodSlider.Series, wish.Kind switch { PickKind.Film => -1, PickKind.Series => 1, _ => 0 });
+        if (wish.New) mood = mood.With(SeenWhen.New);
+        bool Fits(AtlasTitle t) => (wish.Genre is null || genre >= 0 && (t.Genres >> genre & 1) != 0) && (wish.MostMinutes is not { } m || t.Minutes > 0 && t.Minutes <= m)
+            && (wish.FromYear is not { } from || t.Year >= from) && (wish.ToYear is not { } to || t.Year <= to) && (!wish.Mine || mine.ContainsKey(t.Index));
+        var found = await Task.Run(() => new Moods(atlas, taste).Find(mood, Math.Clamp(wish.Most, 1, 40), 0, null, Fits), ct);
+        ct.ThrowIfCancellationRequested();
+        return [.. found.Select(i => mine.TryGetValue(i, out var item) ? OfPlex(item, null, atlas.Titles[i]) : OfAtlas(finds, i, taste.Days(i)))];
+    }
+
+    public async Task<IReadOnlyList<Pick>> Seen(int most, CancellationToken ct = default)
+    {
+        var all = new List<(DateTime When, Pick Pick)>();
+        if (window.Server is { } server)
+            try { all.AddRange((await server.GetLatelyWatchedAsync(most, ct)).Select(i => (Local(i.LastViewedAt), OfPlex(i, null)))); }
+            catch (Exception e) when (Errors.IsNetwork(e)) { }
+        // The history of the apps knows names. What it means is found once somebody opens it.
+        all.AddRange(window.Seen.Titles.Where(h => !h.Estimated).OrderByDescending(h => h.When).Take(most).Select(h => (Local(h.When), OfHistory(h))));
+        all.AddRange(AllGames().Where(g => g.Game.Played is not null).Select(g => (g.Game.Played!.Value.ToLocalTime(), OfGame(g.App, g.Game))));
+        return [.. all.OrderByDescending(a => a.When).Select(a => a.Pick).DistinctBy(p => p.Id).Take(most)];
+    }
+
+    public async Task<IReadOnlyList<Pick>> Started(int most, CancellationToken ct = default)
+    {
+        List<PlexItem> plex = [];
+        if (window.Server is { } server)
+            try { plex = (await server.GetHomeAsync(ct)).FirstOrDefault(h => h.IsResume)?.Metadata ?? []; }
+            catch (Exception e) when (Errors.IsNetwork(e)) { }
+        return [.. WebShelf.Merge(plex, window.Shelf.Places).Take(most).Select(i => i.Web is { } web ? OfWeb(web) : OfPlex(i, null))];
+    }
+
+    public async Task<ScreenNow> Now()
+    {
+            var (at, length) = (TimeSpan.Zero, TimeSpan.Zero);
+            if (window.Playback is { Active: true, Item: { } film } play)
+            {
+                (at, length) = (TimeSpan.FromMilliseconds(play.Time.At), TimeSpan.FromMilliseconds(play.Time.Length));
+                return new("Plex", NameOf(film), film.Summary, true, at, length);
+            }
+            if (window.Web.App is { } app)
+            {
+                var on = await window.Web.FilmHere();
+                if (on is not null) (at, length) = (TimeSpan.FromMilliseconds(Math.Max(0, on.Player.At)), TimeSpan.FromMilliseconds(Math.Max(0, on.Length)));
+                return new(app.Name, on?.Title, null, on is not null, at, length);
+            }
+            var name = window.AtHome ? "Home" : window.AppOfPlugin?.Look.Name ?? "Plex";
+            if (window.Page is TitleScreen { Shown: { } item }) return new(name, NameOf(item), item.Summary, false, at, length);
+            if (window.Page is FoundScreen { Shown: ({ Length: > 0 } title, var text) }) return new(name, title, text, false, at, length);
+            // An app of a plugin says what it shows for those who follow along in a party.
+            var browses = window.AtHome || window.AppOfPlugin is null ? null : window.Link.Said;
+            return new(name, browses?.Title, null, window.InGame, at, length);
+    }
+
+    private static string NameOf(PlexItem i) => i.Type == "episode" ? $"{i.GrandparentTitle}: {i.Title} (season {i.ParentIndex}, episode {i.Index})" : i.Title;
+
+    // ---- What it does ----
+
+    public bool HasQueue => window.Together.MayAdd;
+    public Task<string?> Open(Pick pick) => _known.TryGetValue(pick.Id, out var k) ? k.Open() : Gone;
+    public Task<string?> Play(Pick pick) => _known.TryGetValue(pick.Id, out var k) ? (k.Play ?? k.Open)() : Gone;
+    private static Task<string?> Gone => Task.FromResult<string?>("It can't be found any more. Ask again.");
+    public Task<string?> Search(string words) => window.Search(words, null);
+
+    public async Task<string?> Queue(Pick pick)
+    {
+        if (!_known.TryGetValue(pick.Id, out var k)) return await Gone;
+        if (!HasQueue) return "You can't add to a queue right now.";
+        if (k.Item is null || await k.Item() is not { } item) return "This can't be added to the queue.";
+        window.Together.AddToQueue(item);
+        return null;
+    }
+
+    private async Task<string?> OnPage(Action open)
+    {
+        if (await window.ToPages() is { } wrong) return wrong;
+        open();
+        return null;
+    }
+
+    private static Task<string?> Do(Action open) { open(); return Task.FromResult<string?>(null); }
+
+    // ---- What becomes a pick ----
+
+    private Pick Keep(string key, Func<string, Pick> make, Func<Task<string?>> open, Func<Task<string?>>? play = null, Func<Task<PartyItem?>>? item = null)
+    {
+        if (!_ids.TryGetValue(key, out var id))
+        {
+            _ids[key] = id = $"v{++_last}";
+            _order.Enqueue(key);
+            if (_order.Count > Most && _ids.Remove(_order.Dequeue(), out var old)) _known.Remove(old);
+        }
+        var pick = make(id) with { Plays = play is not null };
+        _known[id] = new(pick, open, play, item);
+        return pick;
+    }
+
+    private static DateTime Local(long unix) => DateTimeOffset.FromUnixTimeSeconds(unix).LocalDateTime;
+    private static int? DaysSince(DateTime when) => Math.Max(0, (int)(DateTime.Now - when).TotalDays);
+    private static Func<int, CancellationToken, Task<BitmapSource?>>? Web(string? url) => url is null ? null : (w, ct) => ImageLoader.Web.LoadAsync(url, w, ct);
+
+    private Pick OfPlex(PlexItem i, CatalogTitle? also, AtlasTitle? atlas = null)
+    {
+        var (episode, images) = (i.Type == "episode", window.Images);
+        var picture = episode ? i.Thumb ?? i.Art : i.Thumb;
+        return Keep($"plex:{i.RatingKey}", id => new Pick(id, episode ? PickKind.Episode : i.Type == "show" ? PickKind.Series : PickKind.Film, episode ? i.GrandparentTitle ?? i.Title : i.Title)
+        {
+            Year = i.Year, Detail = episode ? $"S{i.ParentIndex} E{i.Index} · {i.Title}" : "", About = i.Summary ?? also?.Description ?? "", Mine = true, Where = "Your Plex", Wide = episode,
+            Genres = i.Genres.Any() ? [.. i.Genres] : also?.Genres ?? (atlas is null ? [] : GenresOf(atlas)), Minutes = i.Duration > 0 ? (int)(i.Duration / 60000) : also?.Minutes ?? atlas?.Minutes ?? 0,
+            Rating = i.AudienceRating ?? i.Rating ?? also?.Imdb, SeenDays = i.LastViewedAt > 0 ? DaysSince(Local(i.LastViewedAt)) : null,
+            Progress = i.Duration > 0 && i.ViewOffset > 0 ? Math.Clamp(i.ViewOffset / (double)i.Duration, 0, 1) : null,
+            Picture = picture is null || images is null ? null : (w, ct) => images.LoadAsync(PlexServer.ImagePath(picture, w, episode ? w * 9 / 16 : w * 3 / 2), w, ct),
+        },
+        () => OnPage(() => { if (episode) Shell.Play(i); else Details.Open(Shell, i); }),
+        i.Type is "movie" or "episode" ? () => OnPage(() => Shell.Play(i)) : null, () => window.Together.Named(i));
+    }
+
+    private Pick OfCatalog(CatalogTitle t) => Keep($"catalog:{t.Id}", id => new Pick(id, t.Type == "show" ? PickKind.Series : PickKind.Film, t.Title)
+    {
+        Year = t.Year, About = t.Description, Genres = t.Genres, Minutes = t.Minutes, Rating = t.Imdb, Where = string.Join(", ", t.Platforms.Take(3).Select(p => p.Service)), Picture = Web(t.Poster),
+    }, () => OnPage(() => Shell.Open(new FoundScreen(Shell, t.Type == "show" ? "tv" : "movie", t.TmdbId ?? 0, null, t.ToItem(), false, t))));
+
+    private Pick OfWeb(WebPlace p) => Keep(p.Key, id => new Pick(id, p.App == "youtube" ? PickKind.Video : p.IsSeries ? PickKind.Series : PickKind.Film, p.Title)
+    {
+        Detail = p.Detail, Minutes = (int)Math.Round(p.Length / 60), Where = WebApp.All.FirstOrDefault(a => a.Id == p.App)?.Name ?? "", Wide = true, Picture = Web(p.Image),
+        Progress = p is { At: > 0, Length: > 0 } ? Math.Clamp(p.At / p.Length, 0, 1) : null,
+    }, () => Do(() => Shell.Watch(p)), () => Do(() => Shell.Watch(p)), () => Task.FromResult(Together.Of(p)));
+
+    private Pick OfAtlas(Finds finds, int index, int? days)
+    {
+        var t = finds.Atlas.Titles[index];
+        if (_posters is null || _postersOf != finds) (_postersOf, _posters) = (finds, new Posters(finds, window.Online));
+        var posters = _posters;
+        return Keep($"atlas:{index}", id => new Pick(id, t.Series ? PickKind.Series : PickKind.Film, t.Name)
+        {
+            Year = t.Year > 0 ? t.Year : null, Genres = GenresOf(t), Minutes = t.Minutes, SeenDays = days, Picture = (w, ct) => posters.LoadAsync(index, w > 200, ct),
+        }, () => OnPage(() => Shell.Open(new FoundScreen(Shell, t.Series ? "tv" : "movie", t.Tmdb, t.PlexId.Length > 0 ? t.PlexId : null, new FoundTitle { Type = t.Series ? "tv" : "movie", Id = t.Tmdb, PlexId = t.PlexId.Length > 0 ? t.PlexId : null, Title = t.Name, Year = t.Year > 0 ? t.Year.ToString() : "" }.ToItem(), false))));
+    }
+
+    private Pick OfHistory(WatchedTitle h) => Keep($"seen:{h.App}:{h.Id}", id => new Pick(id, h.Series ? PickKind.Series : PickKind.Film, h.Title)
+    {
+        Year = h.Year, Where = WebApp.All.FirstOrDefault(a => a.Id == h.App)?.Name ?? "", SeenDays = DaysSince(Local(h.When)),
+    }, async () =>
+    {
+        try
+        {
+            var found = await window.Catalog.SearchAsync(h.Title);
+            if (Catalog.Same(found, h.Series ? "show" : "movie", h.Title, h.Year, null) is { } t) return await Open(OfCatalog(t));
+        }
+        catch (Exception e) when (Errors.IsNetwork(e)) { return "Can't look this up right now. Check the internet connection."; }
+        return await Search(h.Title);
+    });
+
+    private Pick OfGame(PluginApp app, AppGame g) => Keep($"game:{app.Id}:{g.Id}", id => new Pick(id, PickKind.Game, g.Title)
+    {
+        Detail = g.Detail, About = g.About, Genres = g.Genre.Length > 0 ? [g.Genre] : [], Year = g.Year, Where = app.Look.Name, Mine = true, Wide = g.Wide, Picture = g.Picture, SeenDays = g.Played is { } p ? DaysSince(p.ToLocalTime()) : null,
+    }, () => Do(() => window.OpenPlugin(app with { Open = g.Open })), () => Do(() => window.OpenPlugin(app with { Open = g.Open })));
+
+    private static IReadOnlyList<string> GenresOf(AtlasTitle t) => [.. Atlas.Shipped.Genres.Where((_, i) => (t.Genres >> i & 1) != 0)];
+
+    // ---- Where it looks ----
+
+    private List<(PluginApp App, AppGame Game)> AllGames()
+    {
+        var all = new List<(PluginApp, AppGame)>();
+        foreach (var app in window.Plugins.Apps)
+        {
+            if (app.Games is not { } games) continue;
+            try { all.AddRange(games().Select(g => (app, g))); }
+            catch (Exception e) when (window.Plugins.Blame(e)) { }
+        }
+        return all;
+    }
+
+    private List<Pick> Games(string words, int most) =>
+        [.. AllGames().Select(g => (g.App, g.Game, Fits: GameWords.Fits(words, g.Game.Title, $"{g.Game.Detail} {g.Game.Genre}", g.Game.About))).Where(g => g.Fits > 0).OrderByDescending(g => g.Fits).ThenBy(g => g.Game.Title).Take(most).Select(g => OfGame(g.App, g.Game))];
+
+    private async Task<List<PlexItem>> Library(CancellationToken ct)
+    {
+        if (window.Server is not { } server) return [];
+        if (_library is not { } l || l.Of != server || DateTime.UtcNow - l.Read > LibraryFresh || l.All.IsFaulted || l.All.IsCanceled)
+        {
+            async Task<List<PlexItem>> Read() { var (films, shows) = await server.GetWholeLibraryAsync(CancellationToken.None); return [.. films, .. shows]; }
+            _library = l = (server, DateTime.UtcNow, Read());
+        }
+        try { return await l.All.WaitAsync(ct); }
+        catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { return []; }
+    }
+
+    private static int AtlasOf(Atlas atlas, PlexItem i) =>
+        atlas.OfPlex(PlexOnline.IdOf(i.GuidUri)) is var a and >= 0 ? a : i.TmdbId is { } id ? atlas.OfTmdb(i.Type == "show", id) : atlas.OfName(i.Title, i.Year, i.Type == "show");
+
+    /// <summary>What was watched, as Discover knows it. It is only compared with here, and goes nowhere.</summary>
+    private async Task<List<(int Title, DateTime? When)>> Watched(CancellationToken ct)
+    {
+        var atlas = Atlas.Shipped;
+        var all = window.Seen.Titles.Select(h => (Title: atlas.OfName(h.Title, h.Year, h.Series), When: h.Estimated ? (DateTime?)null : Local(h.When))).ToList();
+        all.AddRange((await Library(ct)).Where(i => i.LastViewedAt > 0).Select(i => (AtlasOf(atlas, i), (DateTime?)Local(i.LastViewedAt))));
+        return [.. all.OrderByDescending(t => t.When ?? DateTime.MinValue)];
+    }
+}
