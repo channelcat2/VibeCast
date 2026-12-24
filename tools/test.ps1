@@ -13,6 +13,9 @@ param([Parameter(Mandatory, ValueFromRemainingArguments)][string[]]$Folders, [sw
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\turn.ps1"
 
+# When no test has ended for five minutes, one hangs. .NET then ends the run and names it.
+$Hang = '--blame-hang', '--blame-hang-timeout', '5m', '--blame-hang-dump-type', 'none'
+
 # Every test is in exactly one part: in the first line that names it, or in the last part, which has all that no line names.
 function Read-Parts([string]$File) {
     $before = @()
@@ -39,7 +42,7 @@ function Invoke-Parts([string]$Dir, [object[]]$Parts) {
         foreach ($p in $Parts) {
             $i++
             $p.log = "$out\$i.txt"; $p.trx = "$out\$i.trx"
-            $given = "test `"$Dir\tests`" -c Release --nologo --no-build --filter `"$($p.filter)`" --logger `"trx;LogFileName=$($p.trx)`""
+            $given = "test `"$Dir\tests`" -c Release --nologo --no-build --filter `"$($p.filter)`" --logger `"trx;LogFileName=$($p.trx)`" $Hang --results-directory `"$out\$i`""
             $p.run = Start-Process dotnet $given -NoNewWindow -PassThru -RedirectStandardOutput $p.log -RedirectStandardError "$out\$i.err.txt"
             [void]$p.run.Handle # Without it there is no exit code later.
             # Whoever uses the PC goes first. Then the parts that watch the clock, and last the one with the most to compute.
@@ -84,7 +87,7 @@ foreach ($folder in $Folders) {
         }
         if (Test-Path "$dir\tests\parts.txt") { Invoke-Parts $dir @(Read-Parts "$dir\tests\parts.txt") }
         else {
-            if ($Built) { dotnet test "$dir\tests" -c Release --nologo --no-build } else { dotnet test "$dir\tests" -c Release --nologo }
+            if ($Built) { dotnet test "$dir\tests" -c Release --nologo --no-build @Hang } else { dotnet test "$dir\tests" -c Release --nologo @Hang }
             if ($LASTEXITCODE -ne 0) { throw "A test of $name failed." }
         }
         # Building can change files, such as compiled shaders. Then what passed is not what is committed.
