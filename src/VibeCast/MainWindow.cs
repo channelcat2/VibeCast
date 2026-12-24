@@ -1409,10 +1409,10 @@ public sealed partial class MainWindow : Window, IShell
     private bool BackToParty()
     {
         if (Together.Party is null) return false;
-        if (_opening.Arriving) return true;
+        if (_opening.Arriving || !Together.With && _partys == _turn && (_crossing == _turn || _starting || _home.Covering)) return true;
         if (_home.Covering)
         {
-            if (Together.With || Together.Opening || _partys == _turn) return true; // It is what opens.
+            if (Together.With || Together.Opening) return true; // It is what opens.
             HomeButton(); // The app that opens is left first.
             RejoinFromHome();
             return true;
