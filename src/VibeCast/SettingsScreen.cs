@@ -9,8 +9,9 @@ namespace VibeCast;
 /// The settings. At the left is the list of sections, and beside it the one that is highlighted there. Right or OK goes into a section, and
 /// Left or Back returns to the list. Some sections lead to pages of their own, and Left or Back returns from those first. The page buttons go from section to section.
 /// </summary>
-public sealed class SettingsScreen : Screen
+public sealed class SettingsScreen : Screen, ITakesSpeech
 {
+    SpokenBox? ITakesSpeech.Box => _inside ? SpokenBox.On(_page) : null;
     public const double Side = 70;
     private const double Sections = 270, Between = 46, WayHeight = 40;
 
@@ -213,8 +214,9 @@ public sealed class SettingsScreen : Screen
 }
 
 /// <summary>The settings of one app alone, over its page. Back returns to the app.</summary>
-internal sealed class AppSettingsScreen : Screen
+internal sealed class AppSettingsScreen : Screen, ITakesSpeech
 {
+    public SpokenBox? Box => SpokenBox.On(_page);
     private readonly Screen _page;
 
     public AppSettingsScreen(string title, Screen page)

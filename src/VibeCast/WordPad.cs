@@ -36,6 +36,15 @@ public sealed class WordPad : StackPanel
         Set("");
     }
 
+    /// <summary>What it is for, when that is not words, so that spoken text is written the way it is meant.</summary>
+    internal SpokenField Field { get; init; }
+    internal SpokenBox Box => new(Field, text =>
+    {
+        (Real, _symbols, _row) = (false, false, _rows.Count - 1);
+        Set(text.Length > _most ? text[.._most].TrimEnd() : text);
+        ToEnter();
+    });
+
     public void Set(string text)
     {
         (Text, _shift, _offered) = (text, _names && text.Length == 0, false);
@@ -47,6 +56,11 @@ public sealed class WordPad : StackPanel
     {
         (Text, _shift, _symbols, _offered, _row) = (text, _names, false, text.Length > 0, _rows.Count - 1);
         Build();
+        ToEnter();
+    }
+
+    private void ToEnter()
+    {
         _column = _rows[_row].Children.Count - 1;
         Paint();
     }

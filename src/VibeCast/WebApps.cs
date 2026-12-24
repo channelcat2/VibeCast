@@ -1171,12 +1171,19 @@ public sealed class WebHost : Grid
         await Call("Input.dispatchKeyEvent", new { type = "keyUp", key, code = key, windowsVirtualKeyCode = code });
     }
 
+    /// <summary>Puts text in the field in place of what is there. False when the page is gone.</summary>
+    public async Task<bool> Replace(string text)
+    {
+        try { if (Core is { } c) await c.ExecuteScriptAsync("window.__vibecast?.replace()"); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { return false; }
+        await Call("Input.insertText", new { text });
+        return true;
+    }
+
     /// <summary>Puts text in the field in place of what is there, and sends it.</summary>
     public async void Fill(string text)
     {
-        try { if (Core is { } c) await c.ExecuteScriptAsync("window.__vibecast?.replace()"); }
-        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { return; }
-        await Call("Input.insertText", new { text });
+        if (!await Replace(text)) return;
         await Task.Delay(150); // The page enables its button once it has seen the text.
         Submit();
     }

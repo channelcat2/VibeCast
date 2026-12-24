@@ -2582,7 +2582,8 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>The kind of field the on-screen keyboard is open for, or null.</summary>
     public string? TypingInto => _keyboard.IsOpen ? _keyboard.Kind : null;
-    public void TypeSearch(string words) { _keyboard.Close(); _web.Fill(words); }
+    /// <summary>The box somebody can type in now, which takes what is spoken. Null when there is none, and what is spoken is a search or a command.</summary>
+    internal SpokenBox? TypingBox => _escape.IsOpen ? _escape.Box : _keyboard.IsOpen ? _keyboard.Box : _playback.Active ? null : SpokenBox.On(KeyPage ?? (_atHome ? _home.Sheet : null));
 
     /// <summary>Searches an app, or the one in use. From the home page that is Plex, or YouTube for somebody without Plex. Says what is wrong if it cannot.</summary>
     public async Task<string?> Search(string words, string? id)

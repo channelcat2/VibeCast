@@ -1,0 +1,13 @@
+using VibeCast.Core;
+
+namespace VibeCast;
+
+/// <summary>A box that somebody can type in now. What is spoken goes into it in place of what is there, to be read before it is used.</summary>
+internal sealed record SpokenBox(SpokenField Field, Action<string> Fill)
+{
+    /// <summary>The box that is open on a page, or null.</summary>
+    public static SpokenBox? On(Screen? page) => page switch { ITakesSpeech p => p.Box, PinScreen => new(SpokenField.Secret, _ => { }), _ => null };
+}
+
+/// <summary>A page with a box to type in.</summary>
+internal interface ITakesSpeech { SpokenBox? Box { get; } }

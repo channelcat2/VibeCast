@@ -68,6 +68,7 @@ public sealed class PopupMenu
     /// <summary>Somebody writes a line of text in it, and whether they do so on a real keyboard, where Space is a space.</summary>
     public bool Asks => IsOpen && _pad is not null;
     public bool Writing => Asks && _pad!.Real;
+    internal SpokenBox? Box => Asks ? _pad!.Box : null;
     public bool IsOpen { get; private set; }
     private long _openedAt = -10_000;
     /// <summary>How long ago it came up, in milliseconds.</summary>

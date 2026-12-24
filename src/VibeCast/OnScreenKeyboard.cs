@@ -106,6 +106,16 @@ public sealed class OnScreenKeyboard
 
     private static void Fit(Chip chip) => (chip.Width, chip.Padding) = (double.NaN, new Thickness(18, 10, 18, 12));
 
+    /// <summary>The field of the page. What was spoken waits there, with the focus on Enter.</summary>
+    internal SpokenBox Box => new(_kind switch { "password" => SpokenField.Secret, "email" => SpokenField.Address, "code" => SpokenField.Code, _ => SpokenField.Words }, text =>
+    {
+        _ = _web.Replace(text);
+        _real = false;
+        _row = Rows - 1;
+        _column = ((ChipRow)_rows.Children[_row]).Children.Count - 2;
+        Paint();
+    });
+
     /// <summary>What was typed last came from a real keyboard.</summary>
     public bool Real => _real;
 
