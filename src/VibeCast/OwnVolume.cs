@@ -53,8 +53,8 @@ public sealed class OwnVolume
     /// <summary>Websites may be heard in a check as well: only with a page that makes a sound nobody hears.</summary>
     internal static bool WithWeb => Environment.GetEnvironmentVariable("VIBECAST_VOLUME") == "web";
 #else
-    private const bool Pretended = false;
-    internal const bool WithWeb = false;
+    private static bool Pretended => false;
+    internal static bool WithWeb => false;
 #endif
 
     private Wanted Want() => new(_settings.AppVolume, _muted, _settings.ReceiverVolume && _settings.Receivers.Count > 0, _settings.ReceiverAlways);
