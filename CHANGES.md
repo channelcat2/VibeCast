@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.182
 - Airplanes: aircraft have the shape of their real type, with the right engines, wingtips and length, and much finer detail up close
 - Airplanes: sit in a real cockpit with working instruments, in every aircraft
 - Airplanes: Alaska's tail shows the portrait it should, and 48 more airlines have detailed tails
