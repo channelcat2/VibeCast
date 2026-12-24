@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.204
 - Start party: choose who is coming and what everyone should have, such as your Plex server, Netflix or Retro games
 - Party setup guides everyone through what they still need, with one button for each step
 - Party setup also shows everyone who is ready and who is missing something
