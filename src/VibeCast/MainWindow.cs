@@ -2901,11 +2901,14 @@ public sealed partial class MainWindow : Window, IShell
             return null;
         }
         if (!_connected) return "VibeCast is not connected to Plex";
-        if (await ToPages() is { } wrong) return wrong;
+        if (await ToPages() is { } wrong) return wrong == Overtaken ? null : wrong; // Whoever opened something else needs no message.
+        if (!_connected) return null;
         if (_atHome || _stack.Peek() is not SearchScreen) Open(new SearchScreen(this, false));
         ((SearchScreen)_stack.Peek()).Search(words);
         return null;
     }
+
+    private const string Overtaken = "Something else was opened meanwhile";
 
     /// <summary>Leaves a film or an app for VibeCast's own pages, so that one of them can open. Says why that isn't possible, or null.</summary>
     internal async Task<string?> ToPages()
@@ -2919,7 +2922,7 @@ public sealed partial class MainWindow : Window, IShell
         _keyboard.Close();
         var turn = ++_turn;
         if (_playback.Active) await _playback.Stop(!_atHome);
-        if (_closing || turn != _turn || _stack.Count == 0) return "Something else was opened meanwhile";
+        if (_closing || turn != _turn || _stack.Count == 0) return Overtaken;
         if (_web.App is not null) { _atHome = false; ShowPlex(); }
         return null;
     }
