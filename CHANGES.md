@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.206
 - Parties: ask everyone a poll while you watch, such as who gets voted off: Party > Polls
 - Polls show over the video with everyone's votes, and you can type or say the question and answers
 - Vote with the reactions button, a click or your phone, and mark the right answer later to see who called it
