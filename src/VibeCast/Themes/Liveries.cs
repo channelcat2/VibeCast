@@ -34,7 +34,7 @@ internal sealed record Livery(string Codes, string Title, uint Tail, Sign Sign =
     /// <summary>The name goes across the windows in large letters, and not along above them. Only for those without a <see cref="Place"/>.</summary>
     public bool Big { get; init; }
     /// <summary>Where the name is, measured on photos. All of it for half the height of the hull, so it fits each type.</summary>
-    public Lettering? Place { get; init; }
+    public NamePlace? Place { get; init; }
     /// <summary>The colour of the letters behind <see cref="Split"/>, which is how much of the name comes before it.</summary>
     public uint? Ink2 { get; init; }
     public float Split { get; init; } = 2;
@@ -45,7 +45,7 @@ internal sealed record Livery(string Codes, string Title, uint Tail, Sign Sign =
 }
 
 /// <summary>The name on the hull: how far it begins behind the first door, how high its middle is over that of the hull, how high its capitals are, and how long it is.</summary>
-internal sealed record Lettering(float Gap, float Middle, float Capitals, float Length = 0, Emblem Emblem = Emblem.None);
+internal sealed record NamePlace(float Gap, float Middle, float Capitals, float Length = 0, Emblem Emblem = Emblem.None);
 /// <summary>What stands beside the name: the red triangle of Delta, or the eagle of American, which always is on the side of the nose.</summary>
 internal enum Emblem { None, Triangle, Eagle }
 

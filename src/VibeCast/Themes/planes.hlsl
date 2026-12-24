@@ -780,7 +780,7 @@ float rule(float d, float w, float px) { return saturate((w + px * 0.5 - abs(d))
 void name(inout Paint1 k, Livery y, float s, float w, float3 p, float px, float half1, inout float word)
 {
     if (y.ink.w < 0 || abs(p.z) < F[0].y * 0.12) return;
-    // Behind the first door, in halves of the height of the hull, see Lettering.
+    // Behind the first door, in halves of the height of the hull, see NamePlace.
     float fat = F[0].z, aspect = y.engine.w, high = fat * y.word.z, len = high * aspect, door = abs(F[4].x) + (fat > 2.5 ? 0.53 : 0.43), most = F[0].x * 0.47;
     if (len > most) { high *= most / len; len = most; }
     float unit = high / y.word.z, left1 = p.z < 0 ? 1 : 0, gap = y.word.x, mid = fat * y.word.y;
