@@ -161,21 +161,21 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.77.2",
+          "version": "1.77.3",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.2/retro-1.77.2.zip",
-          "sha256": "b384a33450868e0d4e5a0d73ee7ff76c344f650d710c57102dab556147ee3427",
-          "size": 163763321,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.3/retro-1.77.3.zip",
+          "sha256": "d4cd447837b1de4e36107a1d318b22c8cff07b8a3d0299b2d1b02cb5599f6a83",
+          "size": 163764034,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "Fixed a rare crash in Super Nintendo games, mostly after loading a save or with run ahead on"
+            "The 7th Guest: videos no longer flicker or show parts of the next picture early"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.2/retro-1.77.2-update.zip",
-            "sha256": "3a7a915d7cb37f2c63e824088f58b79c57dd08524dc57f5cc018c87f726ca4c3",
-            "size": 19593052,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.3/retro-1.77.3-update.zip",
+            "sha256": "788000da53dc68945fe82815ed418124c4844bdefab08a41c77d91efba3d8281",
+            "size": 19593037,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -248,13 +248,6 @@
                 "packed": 14207438
               },
               {
-                "path": "dosbox_pure_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/dosbox_pure_libretro.dll.3dac4992af4c.gz",
-                "sha256": "3dac4992af4cd53f32cef84d39ac3016d57008e6c3a8bdfe4de918d8e0b61bdd",
-                "size": 3123712,
-                "packed": 1557214
-              },
-              {
                 "path": "pcsx2_libretro.dll",
                 "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.65.0/pcsx2_libretro.dll.fe9b453ad8aa.gz",
                 "sha256": "fe9b453ad8aa6f733d831e3ca5979b4bf0aaa8c911237f40523ecae3721a2eb4",
@@ -309,9 +302,29 @@
                 "sha256": "a4f8333c695c7c2939d56097435d2c06233fa7bc6daa5177afb06cb2c85ac74d",
                 "size": 5556224,
                 "packed": 1000474
+              },
+              {
+                "path": "dosbox_pure_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.3/dosbox_pure_libretro.dll.c3e34e303287.gz",
+                "sha256": "c3e34e30328760adbcb6419342a0ef3416634606f46b4ebcc98f8d4ce2830965",
+                "size": 3124736,
+                "packed": 1557942
               }
             ]
           }
+        },
+        {
+          "version": "1.77.2",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.2/retro-1.77.2.zip",
+          "sha256": "b384a33450868e0d4e5a0d73ee7ff76c344f650d710c57102dab556147ee3427",
+          "size": 163763321,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "Fixed a rare crash in Super Nintendo games, mostly after loading a save or with run ahead on"
+          ]
         },
         {
           "version": "1.77.1",
