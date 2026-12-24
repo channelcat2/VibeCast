@@ -94,15 +94,15 @@ Choose your icon at the top of the home page or **Party** in the menu, or press 
 
 ### The party panel
 
-![The party panel beside a film, with everybody in sync](pictures/party-panel.webp)
+![The party panel over the home page, with the queue right under what is playing](pictures/party-panel.webp)
 
 The button opens a panel at the right of the screen, over films, apps and games. Nothing is paused by it. It shows, from the top:
 
 - **Everybody in the party** as their character, with how it goes for them: **Loading**, **Ready** while it is paused, **In sync**, how many seconds they are behind or ahead, **Browsing**, **Picture-in-picture**, or **Can't open it**. Choose somebody for more, or the free seat to invite others.
 - **Reactions**: one press sends an emoji, and the panel stays open.
 - **What is on**, and how far it is. Whoever may pause does it with a press on it, for everybody. If you are elsewhere, **Watch with the party** or **Join game** leads there.
+- **Up next**, the whole queue right under it, with who added what. Press Down to get to it, and Left and Right to go through it. Choose something to play it now, move it or remove it.
 - **A few buttons**, only those that make sense right now: the next video, adding what you see to the queue, messages, more, and leaving. **Sync all** is there for the host when somebody is out of sync. **Full view**, under **More**, opens the page of the party.
-- **Up next**, the whole queue with who added what. Choose something for more.
 
 Press the button again to close it, or to return to what the party watches when you are somewhere else. In a game, press F3, or press both sticks in and then View. On a remote without a button for it, hold Back and then press Menu, or choose **Party** in the menu of a film or app. The menu of a retro game doesn't have it. While nobody else is in the party, or without one, hold Back, both sticks or F2 open the panel straight away in a game. When a party starts, a short hint shows the button. When you move the mouse or press a button, the people of the party also show at the right edge for a moment, and a click on them opens the panel.
 
@@ -119,7 +119,7 @@ How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 - **The host** is whoever started the party, and wears the crown. What they choose opens for everybody at the same time, in any app, and stays at the same place. Of several quick choices, the last one counts. When they pause, move or skip, so do all. They sort the queue, can take somebody out or make somebody else the host, and may let others pause too, with **Everyone can pause** under **More**.
 - **Starting one**: invite somebody, or play a film or video and choose **Party** and **Watch together** in the menu. In Plex, a title also offers **Watch together** before it plays.
 - **Play now or Add to queue**: choose something to play while you are in a party, and a small menu asks. For the host, **Play now** opens it for everybody. For the others, **Add to queue** comes first, and **Play only for me** leaves the party's film for something of their own. It asks in Plex, YouTube, Netflix, Crunchyroll, Twitch, Prime Video and Apple TV, for videos on the home page and for retro games. In Disney+, Hulu and HBO Max it asks once the video has started, and pauses it meanwhile.
-- **The queue**: everybody can add to it. When something ends, the next one starts for all, also when that is a game of the host. After a game the host is asked first. The host changes the order with **Move up** and **Move down**: open Party and choose something in the queue.
+- **The queue**: everybody can add to it. When something ends, the next one starts for all, also when that is a game of the host. After a game the host is asked first. The host changes the order with **Move up** and **Move down**: open Party and choose something in the queue. While something is in it, **Queue** in the menu of a film, an app or the home page leads straight there. So does the notification when something was added.
 - **Looking around**: go to the home page, another app or another video, and what the party watches shrinks into the corner without stopping and goes on there. It is silent while you play something yourself.
 - **Return to party**: click the small picture, press F3 or the View button of a controller twice, or press Back on the home page. **Return to party** is also the first line of the menu. **Picture-in-picture** under **Party** takes the picture away.
 - **Follow host**: choose it in the party panel to see what the host selects while they browse, before anything plays. Retro games, from version 1.63, goes to the same game in your own list or game room, and for other apps you see the title and its picture. Press Back, or go anywhere yourself, to stop. It continues after a film or game ends.

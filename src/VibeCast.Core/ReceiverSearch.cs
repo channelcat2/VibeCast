@@ -52,7 +52,7 @@ public static partial class ReceiverSearch
     {
         try
         {
-            using var s = UdpLink.Bind(Emotiva.AnswerPort);
+            using var s = UdpLink.Bind(Emotiva.AnswerPort, to);
             await Ask(s, Encoding.UTF8.GetBytes(Emotiva.Ping), [.. to.Select(a => new IPEndPoint(a, Emotiva.PingPort))], (bytes, from) =>
             {
                 if (Emotiva.ReadFound(Encoding.UTF8.GetString(bytes), from.ToString()) is { } r) found(r);
@@ -66,10 +66,10 @@ public static partial class ReceiverSearch
     {
         try
         {
-            using var s = UdpLink.Bind(0);
+            using var s = UdpLink.Bind(0, to);
             var targets = to.Select(a => new IPEndPoint(a, port)).ToList();
             void Heard(byte[] bytes, IPAddress from) { if (ReadOnkyo(Packets.Unpack(bytes), from.ToString()) is { } r) found(r); }
-            using var t = UdpLink.Bind(0); // Pioneer's answer to a question of their own, and then don't say who they are.
+            using var t = UdpLink.Bind(0, to); // Pioneer's answer to a question of their own, and then don't say who they are.
             var sent = await Task.WhenAll(Ask(s, Packets.Pack("!xECNQSTN\r"), targets, Heard, ct),
                 Ask(t, Packets.Pack("!pECNQSTN\r"), targets, (bytes, from) => { if (ReadOnkyo(Packets.Unpack(bytes), from.ToString()) is { } r) found(r with { Brand = "Pioneer" }); }, ct)).ConfigureAwait(false);
             return sent.Any(x => x);
@@ -105,11 +105,11 @@ public static partial class ReceiverSearch
         var sockets = new List<Socket>();
         try
         {
-            if (only is not null) sockets.Add(UdpLink.Bind(0));
+            if (only is not null) sockets.Add(UdpLink.Bind(0, only));
             else
                 foreach (var (address, _) in Networks()) // Otherwise Windows only asks on one of them.
                 {
-                    var s = UdpLink.Bind(0);
+                    var s = UdpLink.Bind(0, [Upnp]);
                     s.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, address.GetAddressBytes());
                     s.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 2);
                     sockets.Add(s);

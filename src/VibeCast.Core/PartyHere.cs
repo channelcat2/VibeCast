@@ -24,6 +24,15 @@ public sealed record PartyHere(string Who, string Is)
         catch (JsonException) { return null; }
     }
 
+    /// <summary>What the others read when a service refuses to play there.</summary>
+    public static string Refused(string why) => why switch
+    {
+        "streams" => "Their account has too many streams.",
+        "often" => "Their app has to wait a few minutes.",
+        "trouble" => "The app has a problem there.",
+        _ => "Their account can't play it.",
+    };
+
     /// <summary>As the others may get it, whatever was sent.</summary>
     public PartyHere Clean(string who) => new(who, ServerText.Clean(Is, 20) ?? "")
     {
