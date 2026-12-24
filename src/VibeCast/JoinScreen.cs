@@ -4,7 +4,7 @@ using VibeCast.Core;
 
 namespace VibeCast;
 
-/// <summary>Connects to a VibeCast server. It is found by itself, asks for a code unless this is the first VibeCast there, and then for who is using it.</summary>
+/// <summary>Connects to a VibeCast server. It is found by itself, or set up on this PC. It asks for a code, and then for who is using it.</summary>
 public sealed class JoinScreen : StepsScreen
 {
     private readonly IShell _shell;
@@ -12,10 +12,11 @@ public sealed class JoinScreen : StepsScreen
     private readonly CancellationTokenSource _stop = new();
     private readonly List<ServerClient> _found = [];
 
-    public JoinScreen(IShell shell)
+    /// <param name="here">To set one up on this PC.</param>
+    public JoinScreen(IShell shell, bool here = false)
     {
         (_shell, _link) = (shell, shell.Link);
-        if (_link.Joined) Who(); else Look();
+        if (_link.Joined) Who(); else if (here) SetUp(null); else Look();
     }
 
     // ---- Which server ----
@@ -32,8 +33,9 @@ public sealed class JoinScreen : StepsScreen
         if (_closed || _step != turn) return;
         var next = all.Count > 0
             ? new ChoicesScreen("Connect to a VibeCast server", "Everyone who connects has a profile and can see who else is online.")
-            : new ChoicesScreen("No VibeCast server found", "With an invitation you can connect to one in another house. How to set one up: channelcat2.github.io/VibeCast/server");
+            : new ChoicesScreen("No VibeCast server found", "Set one up on this PC, or on a NAS or another PC that is always on: channelcat2.github.io/VibeCast/server-install\n\nWith an invitation you can connect to one in another house.");
         foreach (var (client, hello) in all) next.Add(hello.Title, SettingsScreen.ServerIcon, () => Choose(client, hello));
+        if (!ServerHere.Installed || all.Any(f => f.Hello.Setup)) next.Add("Set up on this PC", MenuIcons.Screen, () => SetUp(Look));
         next.Add("Enter invitation code", MenuIcons.Mail, () => Invited(null));
         next.Add("Search again", MenuIcons.Reload, Look);
         next.Add("Enter address", MenuIcons.Wifi, Type);
@@ -53,7 +55,7 @@ public sealed class JoinScreen : StepsScreen
             var there = await ServerLink.Try(address, _stop.Token);
             busy = false;
             if (_closed) { there?.Client.Dispose(); return; }
-            if (there is not { } t) { status.Text = $"No VibeCast server found at {address}."; return; }
+            if (there is not { } t) { status.Text = $"No VibeCast server found at {address}. Check that it's on, and that the firewall there allows TCP port {address.Split(':')[^1]}."; return; }
             _found.Add(t.Client);
             Choose(t.Client, t.Hello);
         }
@@ -63,12 +65,13 @@ public sealed class JoinScreen : StepsScreen
     /// <summary>An invitation says by itself where the server is, unless one was chosen already.</summary>
     private void Invited((ServerClient Client, ServerHello Hello)? chosen)
     {
-        var status = Ui.Label("Anyone already connected can create one in Settings > VibeCast > Server > Invite people.", 24, Ui.Dim, maxWidth: 1100);
+        var setup = chosen?.Hello.Setup == true;
+        var status = Ui.Label(setup ? SetupHelp : "Anyone already connected can create one in Settings > VibeCast > Server > Invite people.", 24, Ui.Dim, maxWidth: 1100);
         var busy = false;
         async void Try(string typed)
         {
             if (busy) return;
-            if (ServerInvite.Read(typed) is not { } invite) { status.Text = $"That isn't a valid invitation code. It has {ServerInvite.Length} letters and digits. Check it and try again."; return; }
+            if (ServerInvite.Read(typed) is not { } invite) { status.Text = $"That isn't a valid {(setup ? "setup" : "invitation")} code. It has {ServerInvite.Length} letters and digits. Check it and try again."; return; }
             busy = true;
             status.Text = "Connecting…";
             var there = chosen;
@@ -83,7 +86,7 @@ public sealed class JoinScreen : StepsScreen
             busy = false;
             if (wrong is not null) status.Text = wrong;
         }
-        Show(new WriteScreen("Enter invitation code", status, new WordPad("XXXXX-XXXXX-XXXXX", "Connect", 24, false, Try) { Field = SpokenField.Code }), Look);
+        Show(new WriteScreen(setup ? $"Setup code for {chosen!.Value.Hello.Title}" : "Enter invitation code", status, new WordPad("XXXXX-XXXXX-XXXXX", "Connect", 24, false, Try) { Field = SpokenField.Code }), Look);
     }
 
     private void Choose(ServerClient client, ServerHello hello)
@@ -91,6 +94,7 @@ public sealed class JoinScreen : StepsScreen
         if (hello.Api > ServerClient.Api) { Show(new ChoicesScreen("Update required", "This server needs a newer version of VibeCast. Update in Settings > VibeCast, then connect again.").Add("Back", MenuIcons.Previous, Look), Look); return; }
         if (hello.Open) { Invited((client, hello)); return; }
         if (!hello.Claimed) { First(client, hello); return; }
+        if (hello.Setup) { Show(new PinScreen($"Setup code for {hello.Title}", async code => await Enter(client, hello, code), ServerCode.Length, SetupHelp), Look); return; }
         Show(new PinScreen($"Code for {hello.Title}", async code => await Enter(client, hello, code), ServerCode.Length, "To get a code, open Settings > VibeCast > Server > Invite people on a VibeCast that is already connected."), Look);
     }
 
@@ -111,6 +115,44 @@ public sealed class JoinScreen : StepsScreen
         }
         catch (ServerRefused e) { return e.Message; }
         catch (Exception e) when (ServerLink.IsNetwork(e)) { return "The server stopped responding."; }
+    }
+
+    private const string SetupHelp = "Whoever enters it becomes the owner. It's in the server's log, and in setup-code.txt in its data folder.";
+
+    // ---- A server on this PC ----
+
+    private void SetUp(Action? back)
+    {
+        var ask = new ChoicesScreen("Set up a server on this PC", "It runs in the background and starts with Windows, even when VibeCast is closed. Other devices can connect while this PC is on.\n\nThe download is about 50 MB. Windows asks for permission to install it.");
+        ask.Add("Install", MenuIcons.Screen, () => Install(back));
+        ask.Add("Cancel", MenuIcons.Previous, back ?? _shell.CloseScreen);
+        Show(ask, back);
+    }
+
+    private async void Install(Action? back)
+    {
+        var page = new ChoicesScreen("Setting up the server", "Downloading…");
+        Show(page);
+        string? wrong;
+        try
+        {
+            (var code, wrong) = await ServerHere.Install((what, share) => page.Dispatcher.Invoke(() => page.Say(share is { } s ? $"{what} {s:0%}" : what)), _stop.Token);
+            if (code is not null)
+            {
+                page.Say("Connecting…");
+                var there = await ServerLink.Here(_stop.Token);
+                if (there is not { } t) wrong = "The server was installed but isn't responding. Try again in a moment.";
+                else
+                {
+                    _found.Add(t.Client);
+                    // One that was here before keeps its owner, and then needs a code like any other.
+                    if (!t.Hello.Setup) { if (!_closed) Choose(t.Client, t.Hello); return; }
+                    wrong = await Enter(t.Client, t.Hello, code);
+                }
+            }
+        }
+        catch (OperationCanceledException) { return; }
+        if (wrong is not null) Show(new ChoicesScreen("Couldn't set up the server", wrong).Add("Try again", MenuIcons.Reload, () => Install(back)).Add("Cancel", MenuIcons.Previous, back ?? _shell.CloseScreen), back);
     }
 
     // ---- Who is using it ----
@@ -200,10 +242,13 @@ internal sealed class ChoicesScreen : Screen
 {
     private readonly ChipRow _all = new(true) { Active = true, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 34, 0, 0), HoverFocus = true };
 
+    private readonly TextBlock? _detail;
+    public void Say(string detail) { if (_detail is { } d) d.Text = detail; }
+
     public ChoicesScreen(string title, string? detail)
     {
         var s = Ui.Stack(Ui.Label(title, 46, bold: true, maxWidth: 1300));
-        if (detail is not null) s.Children.Add(Ui.Label(detail, 25, Ui.Dim, maxWidth: 1100).Margin(0, 14, 0, 0));
+        if (detail is not null) s.Children.Add(_detail = Ui.Label(detail, 25, Ui.Dim, maxWidth: 1100).Margin(0, 14, 0, 0));
         foreach (TextBlock t in s.Children) (t.HorizontalAlignment, t.TextAlignment) = (HorizontalAlignment.Center, TextAlignment.Center);
         s.Children.Add(_all);
         s.VerticalAlignment = VerticalAlignment.Center;

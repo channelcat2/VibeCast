@@ -121,6 +121,9 @@ public sealed class ServerLink : IServer
         return [.. all.OfType<(ServerClient Client, ServerHello Hello)>().GroupBy(f => f.Hello.Id).Select(g => g.First())];
     }
 
+    /// <summary>The one on this very PC.</summary>
+    public static Task<(ServerClient Client, ServerHello Hello)?> Here(CancellationToken ct) => Try(Only ?? $"{ServerHere.Address}:{ServerClient.Port}", ct);
+
     public static async Task<(ServerClient Client, ServerHello Hello)?> Try(string address, CancellationToken ct)
     {
         var c = new ServerClient(address);
