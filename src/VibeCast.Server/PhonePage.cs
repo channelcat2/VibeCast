@@ -144,6 +144,7 @@ internal static class PhonePage
             if (what.Text is not { } emoji || !Reaction.Is(emoji)) return No(400, "That reaction isn't there.");
             if (!phone.Reactions.Take(Environment.TickCount64)) return Results.Json(new { }); // Nobody misses one of very many.
             var me = Parties.Self(phone);
+            if (parties.Muted(me)) return No(403, Parties.MutedYou);
             hub.Party(me, new Live(Reaction.Kind) { Data = JsonSerializer.SerializeToElement(new Reaction(me, emoji), json) });
             parties.ToPhones(me, new { kind = Reaction.Kind, from = me, what = emoji });
             return Results.Json(new { });
@@ -153,6 +154,7 @@ internal static class PhonePage
             if (From(c) is not { } phone) return No(401, out_);
             if (!phone.Says.Take(Environment.TickCount64)) return No(429, "That was too quick. Try again in a moment.");
             var me = Parties.Self(phone);
+            if (parties.Muted(me)) return No(403, Parties.MutedYou);
             if (parties.Say(me, new(null, what.Text ?? ""), _ => false) is not { } said) return No(400, "That message can't be sent.");
             hub.Party(me, new Live("message") { Data = JsonSerializer.SerializeToElement(said.Message, json) });
             parties.ToPhones(me, new { kind = "message", message = said.Message });

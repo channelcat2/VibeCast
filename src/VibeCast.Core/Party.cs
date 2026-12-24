@@ -73,6 +73,8 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     public bool Shops { get; init; }
     /// <summary>The phones that are connected to it. Null from a server that knows none.</summary>
     public List<PartyPhone>? Phones { get; init; }
+    /// <summary>Those whom the host has muted for everyone: nothing they write, feel or fire gets to the others. Null from a server that can't do that.</summary>
+    public List<string>? Muted { get; init; }
 }
 
 /// <summary>Which player somebody in a party is.</summary>
@@ -111,7 +113,9 @@ public static class PartyDo
         /// <summary>A phone goes, by its id: one's own, or any that the host chooses.</summary>
         HangUp = "hangup",
         /// <summary>The host takes back the code for guests' phones. Those who came with it go too.</summary>
-        NoGuests = "noguests";
+        NoGuests = "noguests",
+        /// <summary>The host mutes somebody for everyone, or no longer.</summary>
+        Mute = "mute";
 }
 
 /// <summary>A phone in a party, which has the page of the server open. It belongs to a member and does what they may do, or it is a guest with a name of their own.</summary>

@@ -17,6 +17,8 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         public Patience Reactions { get; } = new(6, 350);
         /// <summary>Shots come quickly, so there may be a few more than VibeCast sends.</summary>
         public Patience Shots { get; } = new(Shot.Most + 4, Shot.EveryMs - 10);
+        public Patience Pokes { get; } = new(Poke.Most, Poke.EveryMs - 100);
+        public Patience Throws { get; } = new(Poke.MostThrown, Poke.ThrownMs - 50);
         public Patience Aims { get; } = new(8, Shot.AimMs - 30);
         /// <summary>A VibeCast says how it goes at most every second or so, and at once when something is on its way.</summary>
         public Patience Heres { get; } = new(12, 300);
@@ -104,18 +106,23 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         {
             case "ping": Say(from, new Live("pong") { Text = $"{message.Text}/{Parties.Clock}" }); break;
             case "doing" when ServerText.Clean(message.Text, 80) is var doing && doing != from.Doing: from.Doing = doing; Tell(); break;
-            case Reaction.Kind when message.Text is { } what && Reaction.Is(what) && store.Device(from.Device)?.Person is { } me && (what == Reaction.Gun ? from.Shots : from.Reactions).Take(Environment.TickCount64):
+            case Reaction.Kind when message.Text is { } what && Reaction.Is(what) && store.Device(from.Device)?.Person is { } me && !parties.Muted(me) && (what == Reaction.Gun ? from.Shots : from.Reactions).Take(Environment.TickCount64):
                 var told = new Live(Reaction.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(new Reaction(me, what), ServerClient.Json) };
                 foreach (var m in parties.For(me).Mine?.Members ?? []) To(m, told);
                 parties.ToPhones(me, new { kind = Reaction.Kind, from = me, what });
                 break;
-            case Shot.Kind when message.Data is { } aimed && Shot.Read(aimed) is { } shot && store.Device(from.Device)?.Person is { } shooter && from.Shots.Take(Environment.TickCount64):
+            case Shot.Kind when message.Data is { } aimed && Shot.Read(aimed) is { } shot && store.Device(from.Device)?.Person is { } shooter && !parties.Muted(shooter) && from.Shots.Take(Environment.TickCount64):
                 var hit = new Live(Shot.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(shot with { From = shooter }, ServerClient.Json) };
                 foreach (var m in parties.For(shooter).Mine?.Members ?? []) To(m, hit);
                 break;
-            case Shot.Aiming when message.Data is { } pointed && Shot.Read(pointed) is { } aim && store.Device(from.Device)?.Person is { } aimer && from.Aims.Take(Environment.TickCount64):
+            case Shot.Aiming when message.Data is { } pointed && Shot.Read(pointed) is { } aim && store.Device(from.Device)?.Person is { } aimer && !parties.Muted(aimer) && from.Aims.Take(Environment.TickCount64):
                 var points = new Live(Shot.Aiming) { Data = System.Text.Json.JsonSerializer.SerializeToElement(aim with { From = aimer }, ServerClient.Json) };
                 foreach (var m in parties.For(aimer).Mine?.Members ?? []) if (m != aimer) To(m, points);
+                break;
+            case Poke.Kind when message.Data is { } touch && Poke.Read(touch) is { } poke && store.Device(from.Device)?.Person is { } hand && parties.Reaches(hand, poke.To) && (Pokes.Of(poke.What)?.Thrown == true ? from.Throws : from.Pokes).Take(Environment.TickCount64):
+                poke = poke with { From = hand };
+                Party(hand, new Live(Poke.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(poke, ServerClient.Json) });
+                if (Pokes.Of(poke.What) is { } done) parties.ToPhones(hand, new { kind = Poke.Kind, poke.From, poke.To, done.Emoji, done.Did });
                 break;
             case PartyHere.Kind when message.Data is { } data && store.Device(from.Device)?.Person is { } who && from.Heres.Take(Environment.TickCount64):
                 if (PartyHere.Read(data) is not { } said || parties.Here(who, said) is not { } here) break;
