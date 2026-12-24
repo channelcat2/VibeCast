@@ -20,6 +20,9 @@ internal sealed class Aircraft
     public Vector3 P;
     public int Livery;
     public PlaneForm Form;
+    /// <summary>The shape of its type, and whether that is known. Otherwise it is that of others of its size.</summary>
+    public Airframe Frame = null!;
+    public bool Sure;
     /// <summary>Half of its length, when it is close by.</summary>
     public float Half;
     public FlightRoute? Route;
@@ -33,6 +36,7 @@ internal sealed class Aircraft
     {
         Livery = Liveries.Of(Plane);
         (Form, var length) = PlaneForms.Of(Plane);
+        (Frame, Sure) = Airframe.Of(Plane.Type, Form, Plane.Airline is null ? null : Plane.Callsign is { Length: > 3 } c ? c[..3] : null);
         // Small ones are shown a bit larger than they are beside a jumbo, or nobody would find them.
         Half = 0.05f * MathF.Pow((float)length / 40, 0.6f);
     }

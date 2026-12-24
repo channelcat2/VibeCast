@@ -178,13 +178,14 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 0, 1, &view);
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 10))(c, 0, 2, samplers);
         count = Math.Min(count, MostThings);
+        things = things[..Math.Min(things.Length, count * Each)];
         if (_thingPixel != 0 && count > 0)
         {
             var all = stackalloc Vector4[MostThings * Each];
-            things[..Math.Min(things.Length, count * Each)].CopyTo(new Span<Vector4>(all, MostThings * Each));
+            things.CopyTo(new Span<Vector4>(all, MostThings * Each));
             ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(c, 48))(c, _things, 0, 0, all, 0, 0);
         }
-        if (_steps is not null) DrawSteps(_steps, now, count);
+        if (_steps is not null) DrawSteps(_steps, now, things);
         else
         {
             ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _vertex, 0, 0);
@@ -251,7 +252,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     {
         _steps?.Free();
         _steps = null;
-        FreePortrait();
+        FreePlanes();
         foreach (var p in new[] { _stage, _lent, _target, _texture, _blend, _query, _clamp, _wrap, _noiseView, _noise, _things, _moment, _thingPixel, _thingVertex, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
         if (_timer != 0) CloseHandle(_timer);
         _stage = _lent = _target = _texture = _blend = _query = _clamp = _wrap = _noiseView = _noise = _things = _moment = _thingPixel = _thingVertex = _pixel = _vertex = _context = _device = 0;

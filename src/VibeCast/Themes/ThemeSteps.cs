@@ -52,13 +52,14 @@ internal sealed unsafe partial class ThemePainter
 
     /// <summary>The parts of the program of such a theme, besides Show, Place and Thing.</summary>
     private static readonly (string Entry, string Profile)[] StepParts =
-        [("MakeShape", "cs_5_0"), ("MakeLand", "cs_5_0"), ("MakeMap", "cs_5_0"), ("Sky", "ps_5_0"), ("Clouds", "ps_5_0"), ("Down", "ps_5_0"), ("Up", "ps_5_0"), ("Finish", "ps_5_0"), ("Portrait", "ps_5_0")];
+        [("MakeShape", "cs_5_0"), ("MakeLand", "cs_5_0"), ("MakeMap", "cs_5_0"), ("Sky", "ps_5_0"), ("Clouds", "ps_5_0"), ("Down", "ps_5_0"), ("Up", "ps_5_0"), ("Finish", "ps_5_0"),
+         ("Body", "vs_5_0"), ("Shade", "vs_5_0"), ("Skylight", "cs_5_0"), ("Paint", "ps_5_0"), ("Lamps", "vs_5_0"), ("Beams", "ps_5_0"), ("Gather", "ps_5_0"), ("Card", "ps_5_0")];
 
     private Steps TakeSteps(string file)
     {
         // All at once, as one after the other they take some seconds the first time.
         if (Kept is not null)
-            try { Parallel.ForEach(StepParts.SkipLast(1).Concat([("Show", "ps_5_0"), ("Place", "vs_5_0"), ("Thing", "ps_5_0")]), p => Code(file, p.Item1, p.Item2)); }
+            try { Parallel.ForEach(StepParts.Concat([("Show", "ps_5_0"), ("Place", "vs_5_0"), ("Thing", "ps_5_0")]), p => Code(file, p.Item1, p.Item2)); }
             catch (AggregateException e) when (e.InnerException is COMException or DllNotFoundException or FileNotFoundException) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerException); }
         var s = new Steps();
         try
@@ -194,7 +195,7 @@ internal sealed unsafe partial class ThemePainter
     }
 
     /// <summary>All steps but the last, which draws into the picture itself.</summary>
-    private void DrawSteps(Steps s, ThemeMoment now, int things)
+    private void DrawSteps(Steps s, ThemeMoment now, ReadOnlySpan<Vector4> things)
     {
         var moment = now;
         FitSteps(s);
@@ -259,13 +260,7 @@ internal sealed unsafe partial class ThemePainter
         Into(s.Scene!); Read(s.Air.View, s.Cloud[s.Turn].View, s.Far[s.Turn].View, none, none);
         Fill(_pixel);
         Mark("land");
-        if (_thingPixel != 0 && things > 0)
-        {
-            nint paints = s.Paints, names = s.Names.View;
-            ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(_context, 16))(_context, 3, 1, &paints);
-            ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(_context, 8))(_context, 9, 1, &names);
-            DrawThings(things);
-        }
+        if (_thingPixel != 0 && things.Length > 0) DrawPlanes(s.Scene!, s.Paints, s.Names, now, things);
         Mark("planes");
 
         for (var i = 0; i < Glows; i++)
@@ -301,59 +296,6 @@ internal sealed unsafe partial class ThemePainter
             return (paints, names);
         }
         catch { Marshal.Release(paints); names?.Free(); throw; }
-    }
-
-    // ---- One aircraft as a picture of its own ----
-
-    private nint _portrait, _portraitPaints, _portraitNumbers;
-    private Layer? _portraitNames;
-
-    /// <summary>An aircraft from its side or from anywhere, on nothing. The bytes are blue, green, red and how solid, already multiplied.</summary>
-    /// <param name="turn">Where one looks from: 0 is its nose, and a quarter of a turn (in radians) is its right side.</param>
-    /// <param name="wide">Half of what is to be seen, where 1 is half of its length.</param>
-    public byte[] Portrait(int form, int livery, int width, int height, float turn, float up, float wide, float middle)
-    {
-        var c = _context;
-        if (_portrait == 0)
-        {
-            nint p;
-            var made = Code("planes.hlsl", "Portrait", "ps_5_0");
-            (_portraitPaints, _portraitNames) = TakePaints();
-            _portraitNumbers = Buffer(80);
-            fixed (byte* code = made) Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 15))(_device, code, (nuint)made.Length, 0, &p));
-            _portrait = p;
-        }
-        Fit(width, height);
-        var now = new ThemeMoment { Size = new(width, height, 1f / width, 1f / height) };
-        ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(c, 48))(c, _moment, 0, 0, &now, 0, 0);
-        var one = stackalloc Vector4[MostThings * Each];
-        (one[1], one[2]) = (new(0, 0, 0, form), new(livery, 0, 0, 0));
-        ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(c, 48))(c, _things, 0, 0, one, 0, 0);
-        var n = stackalloc Vector4[] { default, new(width, height, 1f / width, 1f / height), new(turn, up, wide, middle), default, default };
-        ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(c, 48))(c, _portraitNumbers, 0, 0, n, 0, 0);
-        nint target = _target, names = _portraitNames!.View;
-        var numbers = stackalloc nint[] { _moment, _things, _portraitNumbers, _portraitPaints };
-        var samplers = stackalloc nint[] { _wrap, _clamp };
-        var port = stackalloc float[] { 0, 0, width, height, 0, 1 };
-        ((delegate* unmanaged<nint, uint, nint*, nint, void>)At(c, 33))(c, 1, &target, 0);
-        ((delegate* unmanaged<nint, uint, float*, void>)At(c, 44))(c, 1, port);
-        ((delegate* unmanaged<nint, uint, void>)At(c, 24))(c, 4);
-        ((delegate* unmanaged<nint, nint, float*, uint, void>)At(c, 35))(c, 0, null, uint.MaxValue);
-        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 16))(c, 0, 4, numbers);
-        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 9, 1, &names);
-        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 10))(c, 0, 2, samplers);
-        ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _vertex, 0, 0);
-        ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _portrait, 0, 0);
-        ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
-        return Read();
-    }
-
-    private void FreePortrait()
-    {
-        foreach (var p in new[] { _portrait, _portraitPaints, _portraitNumbers }) if (p != 0) Marshal.Release(p);
-        _portrait = _portraitPaints = _portraitNumbers = 0;
-        _portraitNames?.Free();
-        _portraitNames = null;
     }
 
     private struct SpaceDesc { public uint Width, Height, Depth, Mips, Format, Usage, Bind, Cpu, Misc; }

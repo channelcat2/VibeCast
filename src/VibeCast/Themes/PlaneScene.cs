@@ -159,7 +159,7 @@ internal static class PlaneScene
                 Add(new(tail, Math.Min(size * 0.16f, 0.030f)), new(tail - way * (float)(s.Plane.Knots / 430) * (0.6f + 2.4f * high), 0), new(0.9f, 0.95f, 1, 0.62f * high), new(0, seen, s.Plane.Hex.Sum(c => c) % 17 * 0.13f, 1));
             }
             if (how.Line) Add(new(s.P, 0.004f + far * 0.0006f), new(s.P.X, 0, s.P.Z, 0), new(0.55f, 0.85f, 1, 0.55f), new(0, s.Seen, 0, 2));
-            Add(new(s.P, size), new(s.Heading, climb, s.Bank, (int)s.Form), new(s.Livery, s == director.Target ? 1 : 0, 0, 0), new(0, seen, s.Plane.Hex.Sum(c => c) % 17 * 0.13f, 0));
+            Add(new(s.P, size), new(s.Heading, climb, s.Bank, s.Frame.Number), new(s.Livery, s == director.Target ? 1 : 0, 0, 0), new(0, seen, s.Plane.Hex.Sum(c => c) % 17 * 0.13f, 0));
         }
         return count;
     }

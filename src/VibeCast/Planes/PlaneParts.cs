@@ -306,7 +306,7 @@ internal sealed class FlightCard : Grid
     private readonly Border _rim, _stripe;
     private readonly TranslateTransform _move = new();
     private readonly ScaleTransform _size = new(1, 1);
-    private (PlaneForm, int)? _shown;
+    private (int, int)? _shown;
 
     /// <summary>None is the card for all flights.</summary>
     public Aircraft? Of { get; }
@@ -346,10 +346,10 @@ internal sealed class FlightCard : Grid
         var p = s.Plane;
         _name.Text = PlaneLook.Name(p);
         _under.Text = PlaneLook.Under(p);
-        if (_shown == (s.Form, s.Livery)) return;
-        _shown = (s.Form, s.Livery);
+        if (_shown == (s.Frame.Number, s.Livery)) return;
+        _shown = (s.Frame.Number, s.Livery);
         _stripe.Background = PlaneLook.Of(Liveries.Accent(s.Livery));
-        portraits.Get(s.Form, s.Livery, pixels, picture => { _picture.Source = picture; Ui.Animate(_picture, OpacityProperty, 1, 350); Ui.Animate(_waiting, OpacityProperty, 0, 250); });
+        portraits.Get(s.Frame.Number, s.Livery, pixels, picture => { _picture.Source = picture; Ui.Animate(_picture, OpacityProperty, 1, 350); Ui.Animate(_waiting, OpacityProperty, 0, 250); });
     }
 
     public void Put(double x, bool at)

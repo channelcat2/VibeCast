@@ -578,203 +578,6 @@ Spot Place(uint i : SV_VertexID, uint n : SV_InstanceID)
     return s;
 }
 
-float capsule(float3 p, float a, float b, float r) { p.x -= clamp(p.x, a, b); return length(p) - r; }
-
-/// A wing on both sides with the profile of a real one. Its front runs back as it goes out, it bends up under its load, and its tip can turn up.
-float wing(float3 p, float x, float y, float span, float wide, float mid, float narrow, float sweep, float rise, float thick, float tip)
-{
-    float z = abs(p.z), u = saturate(z / span);
-    float chord = u < 0.36 ? lerp(wide, mid, u / 0.36) : lerp(mid, narrow, (u - 0.36) / 0.64);
-    float lift = rise * z + 0.05 * u * u * span * step(0.02, rise) + tip * pow(saturate((u - 0.90) / 0.10), 1.7);
-    float front = x + wide - sweep * z - tip * 0.7 * saturate((u - 0.90) / 0.10);
-    float cx = (p.x - (front - chord)) / chord, q = saturate(1 - cx * cx);
-    float foil = thick * (1 - 0.62 * u) * sqrt(q) * (0.62 + 0.38 * cx) + 0.0012;
-    float3 a = float3(abs(p.x - (front - chord)) - chord, abs(p.y - y - lift) - foil, z - span);
-    return (length(max(a, 0)) + min(max(a.x, max(a.y, a.z)), 0)) * (tip > 0.01 && u > 0.84 ? 0.30 : 0.72);
-}
-float fin(float3 p, float x, float high, float wide, float sweep, float thick)
-{
-    float u = saturate(p.y / high), chord = lerp(wide, wide * 0.46, u) + wide * 0.50 * pow(saturate(1 - u * 4.5), 2);
-    float front = x + wide - sweep * p.y + wide * 1.0 * pow(saturate(1 - u * 4.5), 2);
-    float cx = (p.x - (front - chord)) / chord;
-    float3 a = float3(abs(p.x - (front - chord)) - chord, abs(p.y - high * 0.5) - high * 0.5, abs(p.z) - thick * sqrt(saturate(1 - cx * cx)) * (0.7 + 0.3 * cx) * (1 - 0.4 * u) - 0.0014);
-    return (length(max(a, 0)) + min(max(a.x, max(a.y, a.z)), 0)) * 0.75;
-}
-
-/// The measures of a kind of aircraft with a round hull, in halves of its length.
-struct Form
-{
-    float fat, half1;                                              // Its hull, and half its length in metres, for windows and doors.
-    float wx, wy, span, c0, c1, c2, sweep, rise, thick, tip;       // The wings: where, how far, how deep at the hull, at a third and at the tip.
-    float ty, tspan, tc, high, wide, lean;                         // The tailplane, and the fin.
-    int engines;                                                   // 2 or 4 under the wings, 1 for two at the tail. Negative ones have propellers.
-    float er, el, z1, z2;                                          // How thick and long they are, and how far out.
-    float deck;                                                    // 1 is a hump, 2 a second row of windows all along.
-};
-static const Form Forms[13] =
-{
-    // 0: such as a 737 or an A320.
-    { 0.104, 18.5, 0.150, -0.066, 0.93, 0.190, 0.108, 0.036, 0.50, 0.090, 0.025, 0.075, 0.055, 0.350, 0.090, 0.340, 0.125, 0.72, 2, 0.057, 0.205, 0.315, 0, 0 },
-    // 1: a 747.
-    { 0.094, 35, 0.165, -0.058, 0.93, 0.215, 0.120, 0.036, 0.72, 0.090, 0.026, 0.045, 0.050, 0.320, 0.092, 0.300, 0.130, 0.86, 4, 0.041, 0.165, 0.335, 0.600, 1 },
-    // 2, 3 and 4 are small ones with one propeller, helicopters and gliders, see craft().
-    { 0.092, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 0.160, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 0.055, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-    // 5: such as a 777, 787, A330 or A350.
-    { 0.088, 32, 0.150, -0.052, 0.96, 0.200, 0.112, 0.024, 0.62, 0.100, 0.024, 0.060, 0.048, 0.310, 0.086, 0.290, 0.120, 0.80, 2, 0.057, 0.190, 0.310, 0, 0 },
-    // 6: an A380.
-    { 0.112, 36, 0.170, -0.074, 1.08, 0.265, 0.140, 0.034, 0.66, 0.095, 0.032, 0.030, 0.056, 0.415, 0.115, 0.335, 0.150, 0.78, 4, 0.046, 0.165, 0.400, 0.700, 2 },
-    // 7: regional jets with their engines at the tail.
-    { 0.076, 16, -0.020, -0.050, 0.72, 0.170, 0.088, 0.030, 0.48, 0.055, 0.020, 0.055, 0.330, 0.245, 0.070, 0.275, 0.125, 0.70, 1, 0.045, 0.200, 0.130, 0, 0 },
-    // 8: an ATR or a Dash 8.
-    { 0.104, 14, 0.050, 0.100, 0.98, 0.092, 0.086, 0.050, 0.04, 0.012, 0.020, 0, 0.375, 0.270, 0.068, 0.345, 0.130, 0.56, -2, 0.038, 0.300, 0.300, 0, 0 },
-    // 9: business jets.
-    { 0.098, 9, -0.080, -0.062, 0.96, 0.185, 0.100, 0.034, 0.52, 0.060, 0.021, 0.070, 0.370, 0.330, 0.080, 0.310, 0.135, 0.74, 1, 0.054, 0.240, 0.165, 0, 0 },
-    // 10: large ones for freight, with the wings on top.
-    { 0.126, 26, 0.160, 0.112, 0.97, 0.205, 0.130, 0.050, 0.44, -0.050, 0.030, 0.060, 0.480, 0.370, 0.110, 0.370, 0.165, 0.62, 4, 0.044, 0.190, 0.310, 0.570, 0 },
-    // 11: a Hercules.
-    { 0.138, 15, 0.060, 0.126, 1.33, 0.150, 0.145, 0.074, 0.02, 0.010, 0.026, 0, 0.075, 0.520, 0.125, 0.420, 0.165, 0.42, -4, 0.046, 0.300, 0.335, 0.690, 0 },
-    // 12: an A340, or a tanker that began as a 707.
-    { 0.083, 32, 0.150, -0.050, 0.96, 0.200, 0.112, 0.024, 0.62, 0.100, 0.024, 0.060, 0.045, 0.310, 0.086, 0.290, 0.120, 0.80, 4, 0.040, 0.160, 0.300, 0.620, 0 },
-};
-static Form G;
-static int Kind;
-static bool Low; // A small one with its wings below, which is 13.
-void become(int kind) { Low = kind == 13; Kind = Low ? 2 : clamp(kind, 0, 12); G = Forms[Kind]; }
-
-/// The middle of the hull and how thick it is there.
-float2 hull(float x)
-{
-    float nose = saturate((x - 0.98 + G.fat * 3.3) / (G.fat * 3.3)), tail = saturate((-0.36 - x) / 0.62);
-    return float2(G.fat * (0.68 * pow(tail, 1.5) - 0.26 * nose * nose), G.fat * sqrt(saturate(1 - pow(nose, 2.05))) * (1 - 0.90 * pow(tail, 1.45)));
-}
-float engine(float3 q, float r, float len)
-{
-    float u = saturate(q.x / len), a = length(q.yz);
-    float outer = r * (0.70 + 0.30 * smoothstep(0, 0.55, u)) * (1 - 0.13 * pow(saturate((u - 0.80) / 0.2), 2));
-    float d = max(a - outer, abs(q.x - len * 0.5) - len * 0.5);
-    d = max(d, -max(a - r * 0.80, len * 0.90 - q.x));
-    float cone = max(a - r * 0.36 * saturate(1 + q.x / (len * 0.42)), abs(q.x + len * 0.15) - len * 0.27);
-    float spin = length((q - float3(len * 0.88, 0, 0)) / float3(1.5, 1, 1)) - r * 0.24;
-    return min(min(d, cone), spin) * 0.85;
-}
-/// The end of an engine at this distance from the hull: where its back is.
-float3 mount(float z)
-{
-    if (G.engines == 1) return float3(-0.50 - G.el * 0.5, G.fat * 0.42, z);
-    float front = G.wx + G.c0 - G.sweep * z + G.c0 * 0;
-    if (G.engines < 0) return float3(front + 0.12 - G.el, G.wy - G.er * 0.45, z);
-    return float3(front + 0.135 - G.el, G.wy + G.rise * z - G.er - 0.022, z);
-}
-float brick(float3 p, float3 b) { float3 a = abs(p) - b; return length(max(a, 0)) + min(max(a.x, max(a.y, a.z)), 0); }
-/// How far apart the measures of a mirrored pair are: which of the engines on this side is nearer.
-float side1(float z) { return G.z2 > 0 && z > (G.z1 + G.z2) * 0.5 ? G.z2 : G.z1; }
-
-/// x ahead, y up, z to the right. How far away it is, and what it is: 1 body, 2 wing, 3 tail, 4 engine, 5 a strut.
-float2 craft(float3 p)
-{
-    float2 r;
-    if (Kind == 3)
-    {
-        float cab = (length((p - float3(0.32, -0.06, 0)) / float3(0.40, 0.19, 0.165)) - 1) * 0.15;
-        float back1 = (length((p - float3(0.02, 0.04, 0)) / float3(0.34, 0.12, 0.11)) - 1) * 0.10;
-        float boom = capsule(p - float3(0, 0.05, 0), -0.90, 0.0, 0.026 + 0.030 * saturate(p.x + 0.9));
-        r = float2(smin(smin(cab, back1, 0.07), boom, 0.06), 1);
-        float f = fin(p - float3(0, 0.03, 0), -0.88, 0.25, 0.075, 0.55, 0.012); if (f < r.x) r = float2(f, 3);
-        f = wing(p, -0.66, 0.05, 0.20, 0.05, 0.05, 0.04, 0.05, 0, 0.010, 0); if (f < r.x) r = float2(f, 3);
-        float3 q = float3(p.x, p.y, abs(p.z));
-        float skid = capsule(q - float3(0, -0.315 + 0.10 * pow(saturate((p.x - 0.52) / 0.16), 2), 0.17), -0.02, 0.66, 0.012);
-        skid = min(skid, min(length(float2(q.x - 0.12, q.z - 0.17 - (q.y + 0.31) * -0.45)) + max(0, max(q.y + 0.17, -0.32 - q.y)), length(float2(q.x - 0.44, q.z - 0.17 - (q.y + 0.31) * -0.45)) + max(0, max(q.y + 0.17, -0.32 - q.y))) - 0.010);
-        if (skid < r.x) r = float2(skid, 5);
-        float mast = max(length(p.xz - float2(0.24, 0)) - 0.022, abs(p.y - 0.16) - 0.07); mast = min(mast, max(length(p.xz - float2(0.24, 0)) - 0.05, abs(p.y - 0.215) - 0.014)); if (mast < r.x) r = float2(mast, 5);
-        return r;
-    }
-    if (Kind == 2 || Kind == 4)
-    {
-        bool glider = Kind == 4;
-        float f = G.fat;
-        float shape = f * (glider ? 1 : lerp(0.72, 1, smoothstep(0.68, 0.36, p.x))) * lerp(0.24, 1, smoothstep(-0.95, 0.10, p.x));
-        float d = capsule(p - float3(0, 0.035 * smoothstep(0, -0.9, p.x), 0), -0.90, glider ? 0.80 : 0.60, shape) * 0.85;
-        if (!glider) d = smin(d, (length((p - float3(0.20, 0.085, 0)) / float3(0.34, 0.085, 0.082)) - 1) * 0.075, 0.04);
-        r = float2(d, 1);
-        float w = glider ? wing(p, 0.12, 0.03, 1.0, 0.065, 0.055, 0.022, 0.02, 0.03, 0.011, 0.03) : wing(p, 0.20, Low ? -0.055 : 0.155, 0.98, 0.135, 0.128, Low ? 0.070 : 0.095, 0.02, Low ? 0.085 : 0.02, 0.019, 0);
-        if (w < r.x) r = float2(w, 2);
-        float t = wing(p, -0.82, glider ? 0.22 : 0.04, 0.33, 0.085, 0.08, 0.055, 0.08, 0, 0.010, 0); if (t < r.x) r = float2(t, 2);
-        float v = fin(p - float3(0, 0.03, 0), -0.84, 0.25, 0.085, 0.45, 0.012); if (v < r.x) r = float2(v, 3);
-        if (!glider)
-        {
-            float3 q = float3(p.x, p.y, abs(p.z));
-            float s = seg(float2(q.y, q.z), float2(-0.07, 0.07), float2(0.155, 0.46)); s = length(float2(s, q.x - 0.24)) - 0.010; if (s < r.x && !Low) r = float2(s, 5);
-            s = seg(float2(q.y, q.z), float2(-0.06, 0.05), float2(-0.20, 0.17)); s = length(float2(s, q.x - 0.14)) - 0.010; if (s < r.x) r = float2(s, 5);
-            s = length(float2(max(abs(q.y + 0.13) - 0.07, 0), length(float2(q.x - 0.52, q.z)))) - 0.010; if (s < r.x) r = float2(s, 5);
-            s = length(float2(max(length(float2(q.x - 0.14, q.y + 0.21)) - 0.030, 0), max(abs(q.z - 0.18) - 0.012, 0))) - 0.010; s = min(s, length(float2(max(length(float2(q.x - 0.52, q.y + 0.20)) - 0.026, 0), max(q.z - 0.008, 0))) - 0.010); if (s < r.x) r = float2(s, 5);
-        }
-        return r;
-    }
-    float2 h = hull(p.x);
-    float body = max(length(float2((p.y - h.x) * (G.deck == 2 ? 0.86 : 1), p.z)) - h.y, abs(p.x) - 0.98);
-    if (G.deck == 1 && p.x > 0.1) body = smin(body, (length((p - float3(0.60, G.fat * 0.58, 0)) / float3(0.33, G.fat * 0.80, G.fat * 0.76)) - 1) * 0.07, 0.03);
-    if (G.wy < 0) body = smin(body, (length((p - float3(G.wx - 0.02, -G.fat * 0.72, 0)) / float3(0.34, G.fat * 0.50, G.fat * 0.95)) - 1) * 0.045, 0.03);
-    else
-    {
-        body = smin(body, (length((p - float3(G.wx, G.fat * 0.86, 0)) / float3(0.24, G.fat * 0.36, G.fat * 0.70)) - 1) * 0.034, 0.025);
-        body = smin(body, (length((float3(p.x, p.y, abs(p.z)) - float3(-0.02, -G.fat * 0.62, G.fat * 0.78)) / float3(0.22, G.fat * 0.34, G.fat * 0.38)) - 1) * 0.036, 0.020); // Where its wheels go.
-    }
-    r = float2(body * 0.8, 1);
-    float w = wing(p, G.wx, G.wy, G.span, G.c0, G.c1, G.c2, G.sweep, G.rise, G.thick, G.tip); if (w < r.x) r = float2(w, 2);
-    float3 q = float3(p.x, p.y, abs(p.z));
-    float g;
-    if (p.x < -0.30)
-    {
-        bool tee = G.ty > 0.2; float up = G.fat * 0.70 + G.high;
-        float t = wing(p, tee ? -0.985 : -0.80, tee ? up : G.ty, G.tspan, G.tc, G.tc * 0.80, G.tc * 0.42, tee && G.sweep < 0.1 ? 0.10 : G.sweep + 0.03, tee ? 0 : 0.085, 0.011, 0); if (t < r.x) r = float2(t, 6);
-        t = fin(p - float3(0, G.fat * 0.70, 0), tee ? -0.79 : -0.80, G.high, G.wide, G.lean, 0.013); if (t < r.x) r = float2(t, 3);
-    }
-    if (G.engines != 0)
-    {
-        float z = side1(q.z); float3 m = mount(z);
-        if (G.engines > 0)
-        {
-            g = engine(q - m, G.er, G.el); if (g < r.x) r = float2(g, 4);
-            if (G.engines == 1) g = brick(q - float3(m.x + G.el * 0.45, m.y, (z + G.fat * 0.5) * 0.5), float3(G.el * 0.30, 0.007, (z - G.fat * 0.5) * 0.5)) * 0.9;
-            else g = brick(q - float3(m.x + G.el * 0.30, m.y + G.er + 0.012, z), float3(G.el * 0.52, 0.022, 0.005)) * 0.9;
-            if (g < r.x) r = float2(g, 5);
-        }
-        else
-        {
-            float3 a = q - m; float u = saturate(a.x / G.el); // A long body that tapers at its back, and a round nose for the propeller.
-            float fat = G.er * (0.35 + 0.65 * smoothstep(0, 0.45, u)) * (1 - 0.45 * pow(saturate((u - 0.75) / 0.25), 2));
-            g = max(length(float2(a.y * 0.82, a.z)) - fat, abs(a.x - G.el * 0.5) - G.el * 0.5) * 0.8;
-            g = min(g, (length((a - float3(G.el, 0, 0)) / float3(2.2, 1, 1)) - G.er * 0.42) * 0.55);
-            if (g < r.x) r = float2(g, 4);
-        }
-    }
-    if (G.wy < 0 && G.engines > 1)
-    {
-        // What moves the flaps, under the wings.
-        float mid = G.span * 0.36, z = q.z, m = abs(abs(z - G.span * 0.43) - G.span * 0.105);
-        float back = G.wx + G.c0 - G.sweep * z - 2 * (z < mid ? lerp(G.c0, G.c1, z / mid) : lerp(G.c1, G.c2, (z - mid) / (G.span * 0.64)));
-        g = (length(float3((q.x - back - 0.01) / 6, q.y - G.wy + 0.014 - (G.rise + 0.02) * z, m)) - 0.0095) * 0.8; if (g < r.x) r = float2(g, 2);
-    }
-    return r;
-}
-
-float3 facing(float3 q, float e)
-{
-    // In a loop, for a program with craft() in it many times takes long to make.
-    float3 n = 1e-7;
-    [loop] for (int i = 0; i < 4; i++) { float3 k = float3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1) * 2 - 1; n += k * craft(q + k * e).x; }
-    return normalize(n);
-}
-/// How much light from all around comes to a place near other parts.
-float freed(float3 q, float3 n)
-{
-    float a = 0.35;
-    [loop] for (int i = 0; i < 2; i++) { float w = i ? 0.09 : 0.03; a += craft(q + n * w).x / w * (i ? 0.25 : 0.40); }
-    return saturate(a);
-}
-
 /// What an airline paints on its fin. u goes from its front, 0, to its back, 1, and v up from the hull.
 float3 sign1(Livery y, float u, float v, float px)
 {
@@ -803,313 +606,497 @@ float3 sign1(Livery y, float u, float v, float px)
     return a;
 }
 
-/// How its paint looks: colour, and how rough (w). metal is how much it is bare metal, and lit what shines from inside.
-float4 painted(float3 q, float what, Livery y, float px, out float metal, out float lit)
-{
-    metal = 0; lit = 0;
-    float4 c = float4(y.body.rgb, 0.26);
-    float3 white = float3(0.80, 0.82, 0.85), own = y.tail.rgb;
-    float detail = saturate(0.20 / G.half1 / max(px, 1e-4) * 0.9 - 0.35); // Small things go when there are too few pixels for them.
-    if (what == 3 && Kind != 3)
-    {
-        float foot = Kind == 2 || Kind == 4 ? 0.03 : G.fat * 0.70, high = Kind == 2 || Kind == 4 ? 0.25 : G.high, v = (q.y - foot) / high;
-        float wide = Kind == 2 || Kind == 4 ? 0.085 : G.wide, lean = Kind == 2 || Kind == 4 ? 0.45 : G.lean, back = Kind == 2 || Kind == 4 ? -0.84 : G.ty > 0.2 ? -0.79 : -0.80;
-        float chord = lerp(wide, wide * 0.46, saturate(v)), front = back + wide - lean * (q.y - foot), u = (front - q.x) / (2 * chord);
-        c = float4(sign1(y, u, v, px / high), 0.22);
-        c.rgb *= 1 - 0.35 * inside(abs(u - 0.70) * 2 * chord - 0.0010, px * 1.5) * step(0.05, v); // The rudder.
-        return c;
-    }
-    if (Kind == 2 || Kind == 3 || Kind == 4)
-    {
-        if (what == 5) return float4(0.16, 0.17, 0.18, 0.4);
-        if (what == 3) return float4(own, 0.25);
-        if (Kind == 3)
-        {
-            c.rgb = lerp(own, y.body.rgb, inside(q.y + 0.065 + 0.10 * (q.x - 0.2), px * 1.5) * step(-0.3, q.x));
-            c.rgb = lerp(c.rgb, y.tail2.rgb, inside(abs(q.y + 0.040 + 0.10 * (q.x - 0.2)) - 0.012, px * 1.5) * step(-0.3, q.x));
-            float glass = inside(max(0.355 - q.x - 0.5 * (q.y + 0.10), -0.115 - q.y), px * 1.5); glass = max(glass, inside(max(abs(q.x - 0.20) - 0.095, abs(q.y + 0.01) - 0.055) , px * 1.5) * step(0.09, abs(q.z)));
-            c = lerp(c, float4(0.012, 0.018, 0.026, 0.05), glass * (1 - 0.8 * inside(min(abs(q.z), abs(q.x - 0.40)) - 0.006, px * 1.5))); lit = glass * 0.10;
-            return c;
-        }
-        if (what == 1 && Kind == 2)
-        {
-            c.rgb = lerp(c.rgb, own, inside(abs(q.y + 0.005 + 0.03 * q.x) - 0.017, px * 1.5)); c.rgb = lerp(c.rgb, y.tail2.rgb, inside(abs(q.y + 0.033 + 0.03 * q.x) - 0.006, px * 1.5)); c.rgb = lerp(c.rgb, own, inside(q.x + 0.78, px));
-            float glass = inside(max(max(-0.06 - q.x, q.x - 0.40 + 1.0 * (q.y - 0.07)), max(0.052 - q.y, q.y - 0.128)), px * 1.5);
-            c = lerp(c, float4(0.012, 0.018, 0.026, 0.05), glass * (1 - 0.8 * inside(min(abs(q.x - 0.255), abs(q.x - 0.09)) - 0.007, px * 1.5))); lit = glass * 0.10;
-        }
-        else if (what == 1) c = lerp(c, float4(0.012, 0.018, 0.026, 0.04), inside(length((q - float3(0.52, 0.035, 0)) / float3(0.20, 0.05, 1)) - 1, px * 8));
-        if (what == 2) { c = float4(lerp(white, own, step(0.86, abs(q.z))), 0.30); c.rgb *= 1 - 0.3 * inside(abs(q.x - 0.03 + 0.02 * abs(q.z)) - 0.0012, px * 1.4) * step(-0.4, q.x); }
-        return c;
-    }
-    float M = G.half1;
-    if (what == 1)
-    {
-        float2 h = hull(q.x); float w = (q.y - h.x) / G.fat; // From -1 at the belly to 1 on the back.
-        int how = (int)(y.body.w + 0.5); float at1 = y.tail3.w, waist = y.belly.w > 5 ? y.belly.w - 10 : y.belly.w;
-        float e = px / G.fat;
-        c.rgb = lerp(c.rgb, y.belly.rgb, inside(w - waist, e * 1.4));
-        if (how == 1 || how == 4 || how == 7)
-        {
-            // The colour of the tail runs down over the hull in a curve, in one colour, in three, or far to the front underneath.
-            float edge = at1 + 0.30 * w - 0.10 * w * w - (how == 7 ? 0.55 * pow(saturate(0.55 - w * 0.75), 2) * -1 : 0), g = how == 4 ? 0.095 : 0.045;
-            c.rgb = lerp(c.rgb, y.tail3.rgb, inside(q.x - edge - g * (how == 4 ? 2 : 1), px * 1.5) * (how == 4 ? 1 : 0));
-            c.rgb = lerp(c.rgb, y.tail2.rgb, inside(q.x - edge - g, px * 1.5));
-            c.rgb = lerp(c.rgb, own, inside(q.x - edge, px * 1.5));
-        }
-        else if (how == 2) c.rgb = lerp(c.rgb, y.tail2.rgb, inside(abs(w - waist - 0.05) - 0.055, e * 1.4));   // A line where the belly begins.
-        else if (how == 3) { c.rgb = lerp(c.rgb, own, inside(abs(w + 0.08) - 0.10, e * 1.4)); c.rgb = lerp(c.rgb, y.tail2.rgb, inside(abs(w + 0.25) - 0.045, e * 1.4)); } // Lines along it.
-        else if (how == 5) c.rgb = lerp(c.rgb, own, inside(abs(frac(q.x * 5.5) - 0.5) - 0.25, px * 5.5));             // Rings, like a beach towel.
-        else if (how == 6) c.rgb = lerp(c.rgb, y.tail3.rgb, inside(0.70 + 0.08 * w * w - q.x, px * 1.5));             // Its nose has a colour of its own.
-        float word = 0;
-        // The name, which is to be read from both sides.
-        if (y.ink.w >= 0 && abs(q.z) > G.fat * 0.12)
-        {
-            float big = y.tip.w; // 0 is over the windows, and 1 across them.
-            float high = G.fat * lerp(0.46, 0.98, big), len = min(high * y.engine.w, big > 0.5 ? 0.72 : 0.66); high = len / y.engine.w;
-            float from = big > 0.5 ? 0.60 : 0.66, x = q.z < 0 ? (from - q.x) / len : (q.x - from + len) / len, v = 0.5 - (q.y - h.x - G.fat * lerp(G.deck == 2 ? 0.30 : 0.58, 0.30, big)) / high;
-            if (x > 0 && x < 1 && v > 0 && v < 1)
-            {
-                float lod = max(0, log2(px / high * 48));
-                float one = Names.SampleLevel(Clamp, float2(x * y.engine.w * 48 / 1024, (y.ink.w + clamp(v, 0.02, 0.98)) / 192), lod);
-                word = saturate((one - 0.5) * lerp(2.2, 1, saturate(lod)) + 0.5) * step(0.02, one);
-                c.rgb = lerp(c.rgb, y.ink.rgb, word);
-            }
-        }
-        // Windows, doors, and the seams of the hull.
-        float row = 0.17, n = M / 0.53, x2 = frac(q.x * n) - 0.5; float2 pane1 = float2(0.12, 0.19) / M;
-        float2 at2 = float2(x2 / n, (w - row) * G.fat);
-        float first = 0.98 - G.fat * 3.2, last = -0.64;
-        bool freight = Kind == 10 || Kind == 11 || y.belly.w > 5; // Freighters have none.
-        float pane = inside(box(at2, pane1 * 0.6) - pane1.x * 0.4, px * 1.3) * step(last, q.x) * step(q.x, first);
-        if (G.deck > 0) { at2.y = (w - (G.deck == 1 ? 0.96 : 0.62)) * G.fat; pane = max(pane, inside(box(at2, pane1 * 0.6) - pane1.x * 0.4, px * 1.3) * step(G.deck == 1 ? 0.42 : last, q.x) * step(q.x, G.deck == 1 ? 0.74 : first)); }
-        pane *= step(1.0 / M, abs(q.x - G.wx - 0.08));
-        if (freight) pane = 0;
-        pane *= 1 - word;
-        c = lerp(c, float4(0.012, 0.016, 0.022, 0.06), pane * saturate(detail * 1.6));
-        lit = pane * step(0.28, hash1(floor(q.x * n) + (q.z > 0 ? 40 : 0))) + (freight ? 0 : (1 - saturate(detail * 1.4)) * exp(-pow((w - row) * 9, 2)) * 0.22 * step(last, q.x) * step(q.x, first));
-        float door = 1; float2 half2 = float2(0.45, 0.95) / M;
-        float3 doors = float3(first + 0.055, -0.665, M > 25 ? 0.36 : 9);
-        [unroll] for (int i = 0; i < 3; i++) { float2 b = float2(q.x - doors[i], (w - row + 0.10) * G.fat); door = min(door, abs(box(b, half2 - 0.12 / M) - 0.12 / M)); }
-        if (y.belly.w > 5) door = min(door, q.z < 0 ? abs(box(float2(q.x - 0.42, (w - 0.12) * G.fat), float2(1.7, 1.25) / M)) : 1);
-        float seam = min(door, min(abs(q.x - first - 0.10), min(abs(q.x - 0.36), min(abs(q.x + 0.12), abs(q.x + 0.42)))) + 0.0004);
-        c.rgb *= 1 - 0.40 * inside(seam - 0.012 / M, px * 1.4) * saturate(0.45 / M / max(px, 1e-4) * 0.35 - 0.2);
-        // The windows of the pilots: four panes on each side that follow the nose down.
-        float wx = 0.98 - q.x, tall = G.fat * 0.20; float slope2 = 0.42 + 0.95 * (wx / G.fat - 1.5) * 0.55;
-        float up = w - (Kind == 1 ? 0.74 : 0.34) - 0.20 * (wx / G.fat - 1.15);
-        float cock = inside(max(abs(up) - 0.105, max(wx - G.fat * 1.62, G.fat * 0.66 - wx) / G.fat) * G.fat, px * 1.4);
-        float bars = min(abs(q.z), min(abs(wx - G.fat * 1.30), abs(wx - G.fat * 0.98)));
-        c = lerp(c, float4(0.010, 0.014, 0.020, 0.05), cock * (1 - 0.8 * inside(bars - 0.0014, px * 1.4)));
-        return c;
-    }
-    if (what == 2 || what == 6)
-    {
-        float z = abs(q.z);
-        c = float4(0.36, 0.385, 0.42, 0.34);
-        if (what == 6) { c.rgb = lerp(0.62, white, 0.4); return c; }
-        float front = G.wx + G.c0 - G.sweep * z, edge = inside(front - q.x - 0.012, px * 1.5), mid = G.span * 0.36;
-        c = lerp(c, float4(0.72, 0.74, 0.77, 0.16), edge); metal = edge * 0.8;
-        float chord = z < mid ? lerp(G.c0, G.c1, z / mid) : lerp(G.c1, G.c2, (z - mid) / (G.span * 0.64)), v = (front - q.x) / (2 * chord);
-        float s = min(abs(v - 0.74) * 2 * chord, min(abs(v - 0.16) * 2 * chord, min(abs(z - mid) + 9 * step(v, 0.74), abs(z - G.span * 0.74) + 9 * step(v, 0.74))));
-        c.rgb *= 1 - 0.38 * inside(s - 0.0008, px * 1.4);
-        if (z > 0.94 * G.span && G.tip > 0.01) { c = float4(y.tip.rgb, 0.24); metal = 0; }
-        return c;
-    }
-    if (what == 4)
-    {
-        float3 e = float3(q.x, q.y, abs(q.z)); e -= mount(side1(e.z));
-        float r = length(e.yz), u = e.x / G.el;
-        c = float4(y.engine.rgb, 0.22);
-        if (G.engines < 0) return u > 0.97 ? float4(0.72, 0.72, 0.74, 0.2) : c;
-        if (u > 0.945) { c = float4(0.80, 0.81, 0.83, 0.14); metal = 1; }
-        if (u < 0.02) { c = float4(0.24, 0.22, 0.21, 0.42); metal = 1; }
-        if (u > 0.60 && r < G.er * 0.81)
-        {
-            float a = atan2(e.z, e.y);
-            c = float4(lerp(float3(0.020, 0.022, 0.026), float3(0.09, 0.095, 0.105), 0.5 + 0.5 * sin(a * 22 + r * 60)), 0.35); metal = 0;
-            if (r < G.er * 0.27) c = float4(lerp(float3(0.05, 0.05, 0.055), 0.75, inside(abs(frac(a / 6.283 + r / G.er * 1.8 - Time.x * 1.7) - 0.5) - 0.05, 0.05)), 0.3);
-        }
-        return c;
-    }
-    return float4(lerp(0.52, y.engine.rgb, 0.35), 0.35);
-}
-
-/// What turns too fast to be seen, in front of everything at s. How much of it covers what is behind.
-float blades(float3 ro, float3 rd, float s, float px)
-{
-    float c = 0; int n = Kind == 3 || Kind == 2 ? 1 : G.engines < 0 ? -G.engines : 0;
-    for (int i = 0; i < n; i++)
-    {
-        float3 at = float3(0.70, 0, 0); float len = 0.24, many = 1;
-        if (Kind == 3) { at = float3(0.24, 0.235, 0); len = 0.82; many = 2; }
-        else if (Kind != 2) { at = mount((i & 2) ? G.z2 : G.z1) + float3(G.el + 0.012, 0, 0); if (i & 1) at.z = -at.z; len = Kind == 8 ? 0.142 : 0.138; many = 3; }
-        float u = Kind == 3 ? (at.y - ro.y) / rd.y : (at.x - ro.x) / rd.x;
-        float3 q = ro + rd * u - at;
-        float2 w = Kind == 3 ? q.xz : q.yz;
-        float a = atan2(w.y, w.x), out1 = length(w) / len;
-        float blade = 0.10 + 0.40 * pow(abs(cos(a * many - Time.x * 23)), 18) + 0.10 * smoothstep(0.93, 0.98, out1);
-        c = max(c, inside(length(w) - len, px * 1.5) * blade * step(0, u) * step(u, s));
-    }
-    return c;
-}
-
+/// A line behind a plane, one down to the land, or mist. All that is not made of triangles.
 float4 Thing(Spot v) : SV_Target
 {
     One o = Ones[v.id]; View e = camera(); Lamp l = lamp();
-    float t = Time.x;
-    float4 c = 0;
     // Behind a cloud it is not to be seen.
     float2 page = v.at.xy * Size.zw;
     float3 d = normalize(v.ray);
     float4 k0 = CloudAt.SampleLevel(Clamp, page, 0); float kf = CloudFar.SampleLevel(Clamp, page, 0);
     float3 high = air(normalize(float3(d.x * 0.5, 0.8, 0.5))), level = air(normalize(float3(d.x, 0.02, d.z)));
-    if (o.more.w > 0.5)
+    float y = v.uv.y, x = v.uv.x, s = lerp(length(o.where.xyz - e.o), length(o.way.xyz - e.o), x);
+    float a; float3 k;
+    float mu = dot(d, l.to);
+    float3 mist = l.light * (hg(mu, 0.72) * 0.9 + hg(mu, 0) * 1.2) * 1.6 * (1 - 0.8 * l.grey);
+    if (o.more.w < 1.5)
     {
-        float y = v.uv.y, x = v.uv.x, s = lerp(length(o.where.xyz - e.o), length(o.way.xyz - e.o), x);
-        float a; float3 k;
-        float mu = dot(d, l.to);
-        float3 mist = l.light * (hg(mu, 0.72) * 0.9 + hg(mu, 0) * 1.2) * 1.6 * (1 - 0.8 * l.grey);
-        if (o.more.w < 1.5)
-        {
-            // Two bands that swirl, run into each other and are blown apart.
-            float len = length(o.where.xyz - o.way.xyz), seed = o.more.z * 9, thin = o.where.w;
-            float2 q = float2(x * len / max(thin * 14, 0.02) + seed, y);
-            float swirl = (noise(q * float2(1.4, 1.5)) - 0.5) * smoothstep(0.05, 0.7, x) * 0.55;
-            float gap = lerp(0.20, 0.27, x), w = lerp(0.045, 0.36, pow(x, 0.62));
-            float left = exp(-pow((y - gap + swirl) / w, 2)), right = exp(-pow((y + gap + swirl) / w, 2));
-            a = max(left, right) * 0.75 + 0.25 * (left + right);
-            float puffs = 0.62 + 0.75 * (noise(float2(q.x * 3.4, y * 2.6 + seed)) * 0.6 + noise(float2(q.x * 8.5, y * 6)) * 0.4);
-            a *= lerp(1, puffs * puffs, smoothstep(0.0, 0.35, x)) * pow(1 - x, 1.15) * smoothstep(0, 0.012, x) * smoothstep(1, 0.72, abs(y));
-            k = mist * lerp(1.15, 0.75, smoothstep(-0.4, 0.4, y)) + high * 0.55 + level * 0.18;
-        }
-        else if (o.more.w < 2.5) { a = exp(-y * y * 9) * 0.5 * step(0.5, frac(x * 16)) * (1 - x * 0.5); k = float3(0.35, 0.62, 0.85) * (0.15 + 0.6 * l.day); }
-        else
-        {
-            // Mist that rushes past the camera, which shows how fast it goes.
-            float n = noise(float2(x * 3 + o.more.z * 40, y * 1.6 + 9)) * 0.65 + noise(float2(x * 9 + o.more.z * 40, y * 5)) * 0.35;
-            a = smoothstep(0.30, 0.85, n) * sin(PI * saturate(x)) * exp(-y * y * 5) * smoothstep(1, 0.6, abs(y)); k = mist + high * 0.7 + level * 0.3;
-        }
-        float3 fade = fading(s * 0.8);
-        k = lerp(k, level, fade);
-        a = saturate(a * o.look.w * o.more.y) * (1 - (1 - k0.a) * smoothstep(kf - 0.6, kf + 0.6, s));
-        return float4(k * o.look.rgb * a, a);
+        // Two bands that swirl, run into each other and are blown apart.
+        float len = length(o.where.xyz - o.way.xyz), seed = o.more.z * 9, thin = o.where.w;
+        float2 q = float2(x * len / max(thin * 14, 0.02) + seed, y);
+        float swirl = (noise(q * float2(1.4, 1.5)) - 0.5) * smoothstep(0.05, 0.7, x) * 0.55;
+        float gap = lerp(0.20, 0.27, x), w = lerp(0.045, 0.36, pow(x, 0.62));
+        float left = exp(-pow((y - gap + swirl) / w, 2)), right = exp(-pow((y + gap + swirl) / w, 2));
+        a = max(left, right) * 0.75 + 0.25 * (left + right);
+        float puffs = 0.62 + 0.75 * (noise(float2(q.x * 3.4, y * 2.6 + seed)) * 0.6 + noise(float2(q.x * 8.5, y * 6)) * 0.4);
+        a *= lerp(1, puffs * puffs, smoothstep(0.0, 0.35, x)) * pow(1 - x, 1.15) * smoothstep(0, 0.012, x) * smoothstep(1, 0.72, abs(y));
+        k = mist * lerp(1.15, 0.75, smoothstep(-0.4, 0.4, y)) + high * 0.55 + level * 0.18;
     }
-    become((int)(o.way.w + 0.5));
-    Livery paint1 = Liveries[(uint)(o.look.x + 0.5)];
-    float3 at = (e.o - o.where.xyz) / o.where.w;
-    // Into the directions of the plane.
-    float sh, ch, sp, cp, sr, cr; sincos(o.way.x, sh, ch); sincos(o.way.y, sp, cp); sincos(o.way.z, sr, cr);
-    float3 X = float3(sh * cp, sp, ch * cp), Z0 = normalize(float3(ch, 0, -sh)), Y0 = cross(X, Z0) * -1;
-    Y0 = Y0.y < 0 ? -Y0 : Y0;
-    float3 Z = Z0 * cr - Y0 * sr, Y = Y0 * cr + Z0 * sr;
-    float3 ro = float3(dot(at, X), dot(at, Y), dot(at, Z)), rd = float3(dot(d, X), dot(d, Y), dot(d, Z));
-    float b = dot(ro, rd), near = max(-b - 1.22, 0.004), s = near, best = 9;
-    float cone = Size.w / e.k * 0.64, px = cone * length(at); // What a pixel is here.
-    float2 r = 0; bool hit = false; float sat = near, what = 1;
-    if (dot(ro, ro) - b * b < 1.55) for (int i = 0; i < 80; i++)
+    else if (o.more.w < 2.5) { a = exp(-y * y * 9) * 0.5 * step(0.5, frac(x * 16)) * (1 - x * 0.5); k = float3(0.35, 0.62, 0.85) * (0.15 + 0.6 * l.day); }
+    else
     {
-        r = craft(ro + rd * s);
-        if (r.x < best) { best = r.x; sat = s; what = r.y; }
-        if (r.x < cone * s * 0.20 + 1e-5) { hit = true; break; }
-        s += max(r.x, 0.0015 + cone * s * 0.2);
-        if (s > -b + 1.3) break;
+        // Mist that rushes past the camera, which shows how fast it goes.
+        float n = noise(float2(x * 3 + o.more.z * 40, y * 1.6 + 9)) * 0.65 + noise(float2(x * 9 + o.more.z * 40, y * 5)) * 0.35;
+        a = smoothstep(0.30, 0.85, n) * sin(PI * saturate(x)) * exp(-y * y * 5) * smoothstep(1, 0.6, abs(y)); k = mist + high * 0.7 + level * 0.3;
     }
-    if (length(at) < 1.6) px = max(cone * (hit ? s : sat), 1e-4);
-    float cover = hit ? 1 : saturate(1 - best / px);
-    float3 fade = fading(length(o.where.xyz - e.o) * 0.9);
-    // The light comes from the side of the sun, but always a little from the front, or all of them would be shadows.
-    float3 key = normalize(l.to + float3(0, 0.38, 0) - e.f * 0.55);
-    if (cover > 0.004)
-    {
-        float3 q = ro + rd * (hit ? s : sat);
-        float3 n = facing(q, 0.0014 + px * 0.35), world = X * n.x + Y * n.y + Z * n.z;
-        float metal, lit; float4 paint = painted(q, what, paint1, px, metal, lit);
-        float3 kl = float3(dot(key, X), dot(key, Y), dot(key, Z));
-        float bright = saturate(dot(n, kl)), open = 1;
-        if (px < 0.007)
-        {
-            // Shadows of its own parts, and the dark where they meet.
-            float w = 0.02, dark = 1;
-            for (int i2 = 0; i2 < 16 && bright > 0; i2++) { float g = craft(q + n * 0.006 + kl * w).x; dark = min(dark, g * 26 / (0.35 + w)); w += clamp(g, 0.018, 0.12); if (dark < 0.02 || w > 1.1) break; }
-            bright *= what == 2 && abs(q.z) > 0.80 * G.span && G.tip > 0.01 ? 1 : saturate(dark); // Where a wing turns up, how far away it is is only known roughly.
-            open = freed(q, n);
-        }
-        float3 above = high * 1.9 + level * 0.5, below = lerp(level * 0.55, l.light * 0.045 + high * 0.3, 0.5);
-        float3 round = lerp(below, above, world.y * 0.5 + 0.5) * open;
-        float3 sun = l.light * 0.23 * (1 - 0.85 * l.grey);
-        float facing1 = saturate(dot(world, -d)), rough1 = paint.a, f0 = lerp(0.04, 0.75, metal), f = f0 + (1 - f0) * pow(1 - facing1, 5) * (1 - rough1 * 0.5) * saturate(1.5 - px * 170);
-        float3 k = paint.rgb * (1 - metal * 0.85) * (sun * bright + round * 0.66 + 0.0022 * l.night);
-        // What it mirrors: the sky, the clouds below, and the sun.
-        float3 m = reflect(d, world); float3 mirror = lerp(below * 1.4, air(normalize(float3(m.x, abs(m.y) + 0.02, m.z))) * 1.15, smoothstep(-0.10 - rough1, 0.06 + rough1, m.y));
-        k += mirror * f * open * lerp(1, paint.rgb, metal);
-        float3 hv = normalize(key - d); float nh = saturate(dot(world, hv)), a2 = max(rough1 * rough1, 0.004); a2 *= a2; float den = nh * nh * (a2 + px * px * 4 - 1) + 1;
-        k += sun * bright * min((a2 + px * px * 4) / (PI * den * den), 60) * f * 1.4;
-        // The edge against the sun shines.
-        k += l.light * 0.10 * pow(1 - facing1, 4) * saturate(dot(d, l.to)) * open * (1 - l.grey) * saturate(1.5 - px * 170);
-        k += float3(1.0, 0.74, 0.40) * lit * (0.55 * l.night + 0.20 * smoothstep(8, -2, Sun.w));
-        // At night the lamps on the tailplane shine on the sign of the airline, and the camera has a soft light of its own for one close by.
-        if (what == 3 && Kind != 3) k += paint.rgb * float3(1, 0.95, 0.85) * 0.20 * l.night * saturate(1.2 - (q.y - 0.05) * 2);
-        if (what == 1 && Kind != 3) k += paint.rgb * 0.018 * l.night;
-        k += paint.rgb * (0.25 + 0.75 * facing1) * 0.030 * l.night * o.look.y;
-        c = float4(lerp(k, level, fade * 0.9), cover);
-    }
-    float spin = blades(ro, rd, hit ? s : 99, px);
-    if (spin > 0) c = float4(lerp(c.rgb, (sunlight(4, Sun.w) + high) * 0.12, spin / max(spin + c.a * (1 - spin), 1e-3)), spin + c.a * (1 - spin));
-    c.rgb *= c.a;
-    float hidden = (1 - k0.a) * smoothstep(kf - 0.6, kf + 0.6, length(o.where.xyz - e.o)) * 0.92;
-    float shown1 = o.more.y * (1 - hidden);
-    // Lights: green at the right, red at the left, and white ones that flash.
-    float dark2 = 0.18 + 0.82 * saturate(l.night + smoothstep(8, -4, Sun.w) * 0.6);
-    bool round1 = Kind != 2 && Kind != 3 && Kind != 4;
-    float span = Kind == 3 ? 0.17 : round1 ? G.span * 0.985 : 0.955, out2 = round1 ? G.wx + G.c0 - G.sweep * G.span - G.tip * 0.4 : 0.22, lift = round1 ? G.wy + G.rise * G.span + 0.05 * G.span * step(0.02, G.rise) + G.tip : Kind == 3 ? 0 : Low ? 0.05 : 0.18;
-    float3 tips[4] = { float3(out2, lift, span), float3(out2, lift, -span), float3(-0.975, G.fat * 0.68, 0), float3(0, G.fat * 1.05 + (Kind == 2 ? 0.08 : 0), 0) };
-    float3 inks[4] = { float3(0.05, 1.0, 0.30), float3(1.0, 0.06, 0.04), float3(1, 1, 1), float3(1.0, 0.08, 0.05) };
-    float beat = frac(t / 1.3 + o.more.z);
-    float on[4] = { 1.1, 1.1, beat < 0.06 || (beat > 0.13 && beat < 0.19) ? 6 : 0.25, beat > 0.55 && beat < 0.68 ? 4 : 0 };
-    float3 glow = 0;
-    for (int j = 0; j < 4; j++)
-    {
-        float3 t1 = tips[j] - ro; float along1 = dot(t1, rd), gap = length(t1 - rd * along1);
-        if (hit && along1 > s + 0.05 || along1 < 0) continue; // On the other side.
-        float wide = max(0.009, px * 1.3);
-        glow += inks[j] * on[j] * exp(-gap * gap / (wide * wide)) * dark2;
-    }
-    c.rgb += glow * 1.6;
-    c *= shown1 * (length(at) < 1.7 ? 1 : smoothstep(1.0, 0.95, max(abs(v.uv.x), abs(v.uv.y))));
-    return float4(max(c.rgb, 0), saturate(c.a));
+    float3 fade = fading(s * 0.8);
+    k = lerp(k, level, fade);
+    a = saturate(a * o.look.w * o.more.y) * (1 - (1 - k0.a) * smoothstep(kf - 0.6, kf + 0.6, s));
+    return float4(k * o.look.rgb * a, a);
 }
 
-/// One of them alone, as a model on a white stage, for the cards of the interface. Past has where the camera is around it, and Part how much of it is to be seen.
-float4 Portrait(Point v) : SV_Target
+// ---- Planes ----
+// They are made of triangles, which PlaneMesh.cs makes from the measures of each type. All measures here are metres: x to the nose, y up and z to the right.
+
+cbuffer Craft : register(b4)
 {
-    One o = Ones[0]; become((int)(o.way.w + 0.5));
-    Livery paint1 = Liveries[(uint)(o.look.x + 0.5)];
-    float sa, ca, sb, cb; sincos(PastEye.x, sa, ca); sincos(PastEye.y, sb, cb);
-    float3 back = float3(ca * cb, sb, sa * cb), right = normalize(cross(back, float3(0, 1, 0))) * -1, up = cross(back, right); up = up.y < 0 ? -up : up;
-    float4 all = 0; float wide = PastEye.z; // Half of the width.
-    [loop] for (int k = 0; k < 4; k++)
+    float4 At;          // Where it is, and how long a metre is there.
+    float4 AX, AY, AZ;  // Its directions. Then how much of it is to be seen, which colours it has, and chance.
+    float4 Key;         // Where the light comes from, in its directions. 1 is a model in a studio.
+    float4 How;         // 1 when it has a skin of its own, 1 when Shadow is of it, and half of what Shadow shows.
+};
+cbuffer Frame : register(b5) { float4 F[48]; }; // See Say() in PlaneMesh.cs.
+struct Corner1 { float3 p, n; float2 t; float stuff, more; };
+StructuredBuffer<Corner1> Corners : register(t10);
+StructuredBuffer<float2> Open : register(t11);   // How much of the sky each corner sees.
+Texture2D<float> Shadow : register(t12);
+Texture2D<float4> Art : register(t13);           // What is on the fin of the one in focus, see PlaneSkins.cs.
+Texture2D<float4> Words : register(t14);         // And its name and number.
+
+struct Bit
+{
+    float4 at : SV_Position; centroid float3 p : TEXCOORD0; centroid float3 n : TEXCOORD1; centroid float3 t : TEXCOORD2; centroid float open : TEXCOORD3; nointerpolation float stuff : TEXCOORD4;
+};
+
+float4 seenat(View e, float3 w, float nearer)
+{
+    float3 v = w - e.o; float z = dot(v, e.f);
+    return float4(dot(v, e.r) * e.k * 2 / (Size.x * Size.w), dot(v, e.u) * e.k * 2, 0.0002 * (1 + nearer), z);
+}
+Bit Body(uint i : SV_VertexID)
+{
+    Corner1 c = Corners[i]; View e = camera(); Bit b;
+    float3 w = At.xyz + (AX.xyz * c.p.x + AY.xyz * c.p.y + AZ.xyz * c.p.z) * At.w;
+    // Thin parts far away would come and go between the pixels, so they are a bit thicker there.
+    float px = dot(w - e.o, e.f) * Size.w / e.k / At.w;
+    float3 p = c.p + c.n * clamp(px * 0.42 - 0.01, 0, 0.4) * step(c.stuff, 16.5);
+    w = At.xyz + (AX.xyz * p.x + AY.xyz * p.y + AZ.xyz * p.z) * At.w;
+    b.at = seenat(e, w, 0); b.p = c.p; b.n = c.n; b.t = float3(c.t, c.more); b.stuff = c.stuff;
+    float2 o = Open[i]; b.open = o.y > 0 ? saturate(o.x / o.y) : 1;
+    return b;
+}
+
+/// As the light sees it. All of it lies within half1 around the middle.
+float3 bylight(float3 p, float3 to, float half1)
+{
+    float3 a = normalize(cross(abs(to.y) > 0.9 ? float3(1, 0, 0) : float3(0, 1, 0), to)), b = cross(to, a);
+    return float3(dot(p, a), dot(p, b), dot(p, to)) / half1;
+}
+float4 Shade(uint i : SV_VertexID) : SV_Position { float3 q = bylight(Corners[i].p, Key.xyz, How.z); return float4(q.xy, q.z * 0.5 + 0.5, 1); }
+
+RWStructuredBuffer<float2> OutOpen : register(u0);
+/// Once for each of many directions: which corners see that part of the sky.
+[numthreads(64, 1, 1)] void Skylight(uint3 id : SV_DispatchThreadID)
+{
+    uint n, s; Corners.GetDimensions(n, s); if (id.x >= n) return;
+    Corner1 c = Corners[id.x]; float w = dot(c.n, Key.xyz); if (w <= 0.02) return;
+    float3 q = bylight(c.p + c.n * How.z * 0.006, Key.xyz, How.z);
+    uint sw, sh; Shadow.GetDimensions(sw, sh);
+    float d = Shadow.Load(int3((float2(q.x, -q.y) * 0.5 + 0.5) * sw, 0));
+    // What is far away takes less of the light, since that comes around it.
+    float gap = (d - (q.z * 0.5 + 0.5)) * 2 * How.z;
+    OutOpen[id.x] += float2(w * (gap < How.z * 0.004 ? 1 : saturate(gap / (How.z * 1.1)) * 0.75), w);
+}
+
+/// How far it is from an area with four corners, less than 0 within.
+float quad(float2 p, float2 a, float2 b, float2 c, float2 d)
+{
+    float2 v[4] = { a, b, c, d }; float s = 1, r = dot(p - a, p - a);
+    [unroll] for (int i = 0, j = 3; i < 4; j = i, i++)
     {
-        float2 off = float2((k & 1) - 0.5, (k >> 1) - 0.5) * 0.5, p = (v.at.xy + off) * Part.zw * 2 - 1; p.y *= -Part.y / Part.x;
-        float3 ro = right * p.x * wide + up * (p.y * wide + PastEye.w) + back * 2.5, rd = -back;
-        float px = wide * Part.z * 1.0, s = 1.1, best = 9, sat = 1.1, what = 1; float2 r = 0; bool hit = false;
-        [loop] for (int i = 0; i < 110; i++) { r = craft(ro + rd * s); if (r.x < best) { best = r.x; sat = s; what = r.y; } if (r.x < px * 0.2) { hit = true; break; } s += max(r.x, px * 0.3); if (s > 4) break; }
-        float cover = hit ? 1 : saturate(1 - best / px);
-        if (cover < 0.004) continue;
-        float3 q = ro + rd * (hit ? s : sat);
-        float3 n = facing(q, 0.0014 + px * 0.35);
-        float metal, lit; float4 paint = painted(q, what, paint1, px * 0.7, metal, lit);
-        float3 key = normalize(back * 0.5 + right * 0.35 + float3(0, 1.0, 0));
-        float bright = saturate(dot(n, key)), dark = 1, w = 0.02;
-        [loop] for (int j = 0; j < 14; j++) { float g = craft(q + n * 0.006 + key * w).x; dark = min(dark, g * 20 / (0.4 + w)); w += clamp(g, 0.02, 0.12); if (dark < 0.02) break; }
-        float open = freed(q, n);
-        float3 c = paint.rgb * (saturate(dark) * bright * 0.62 + (0.30 + 0.22 * n.y) * open);
-        float f = 0.04 + 0.5 * pow(1 - saturate(dot(n, back)), 4); float3 m = reflect(rd, n);
-        c += (f + metal * 0.4) * open * lerp(0.05, 0.55, smoothstep(-0.05, 0.5, m.y)) + pow(saturate(dot(n, normalize(key + back))), 90) * 0.35 * saturate(dark);
-        c = c / (1 + c * 0.18);
-        all += float4(max(c, 0), 1) * cover * 0.25;
+        float2 e = v[j] - v[i], w = p - v[i], q = w - e * saturate(dot(w, e) / max(dot(e, e), 1e-6)); r = min(r, dot(q, q));
+        bool3 k = bool3(p.y >= v[i].y, p.y < v[j].y, e.x * w.y > e.y * w.x); if (all(k) || !any(k)) s = -s;
     }
-    if (all.a <= 0) return 0;
-    float3 c2 = all.rgb / all.a; c2 = c2 < 0.0031308 ? c2 * 12.92 : 1.055 * pow(max(c2, 1e-6), 1 / 2.4) - 0.055;
-    return float4(saturate(c2) * all.a, all.a);
+    return s * sqrt(r);
+}
+struct Paint1 { float3 c; float rough, metal, lit, coat; float3 n; };
+void lay(inout Paint1 k, float3 c, float rough, float much) { k.c = lerp(k.c, c, much); k.rough = lerp(k.rough, rough, much); }
+/// A thin line that becomes fainter where it is thinner than a pixel.
+float rule(float d, float w, float px) { return saturate((w + px * 0.5 - abs(d)) / px) * min(1, 2 * w / px); }
+
+void name(inout Paint1 k, Livery y, float s, float w, float3 p, float px, float half1, inout float word)
+{
+    if (y.ink.w < 0 || abs(p.z) < F[0].y * 0.12) return;
+    float fat = F[0].z, big = y.tip.w, aspect = y.engine.w; // 0 is over the windows, and 1 across them.
+    float high = fat * lerp(0.46, 0.98, big), len = min(high * aspect, F[0].x * (big > 0.5 ? 0.36 : 0.33)); high = len / aspect;
+    float from = max(F[0].x * (big > 0.5 ? 0.185 : 0.165), F[3].z * 1.75 + 0.6), x = p.z < 0 ? (s - from) / len : (from + len - s) / len;
+    float v = 0.5 - (p.y - fat * lerp(F[2].w > 30 ? 0.30 : 0.60, 0.34, big)) / high;
+    if (x <= 0 || x >= 1 || v <= 0 || v >= 1) return;
+    if (How.x > 0.5) word = Words.SampleBias(Clamp, float2(x, v * 0.75), -0.5).x;
+    else
+    {
+        float lod = max(0, log2(px / high * 48));
+        float one = Names.SampleLevel(Clamp, float2(x * aspect * 48 / 1024, (y.ink.w + clamp(v, 0.02, 0.98)) / 192), lod);
+        word = saturate((one - 0.5) * lerp(2.2, 1, saturate(lod)) + 0.5) * step(0.02, one);
+    }
+    k.c = lerp(k.c, y.ink.rgb, word);
+}
+
+/// The windows of the pilots, or of the cabin of a small one. x is how much of it is glass, and y how much is the frame around it.
+float2 lookout(float3 p, float s, float px)
+{
+    float2 r = 0; int n = (int)(F[3].w + 0.5); float small = F[5].z;
+    float eye = F[3].z, turned = atan2(abs(p.z), eye - s), wide = max(length(float2(p.z, eye - s)), 0.3);
+    if (s > F[0].x * 0.62) return 0;
+    [loop] for (int i = 0; i < n; i++)
+    {
+        float4 a = F[16 + i * 2], b = F[17 + i * 2]; bool round1 = F[28 + i].x > 0.5;
+        if (!round1 && abs(p.z) < F[0].y * 0.45) continue;
+        float2 q = float2(round1 ? turned * wide : s, p.y), m = float2(round1 ? wide : 1, 1);
+        float soft1 = small > 0.5 ? 0.05 : 0.07, d = quad(q, a.xy * m, a.zw * m, b.xy * m, b.zw * m) + soft1 * 0.4;
+        d = max(d, -1) - soft1 * 0.4;
+        r = max(r, float2(inside(d, px * 1.3), inside(d - (small > 0.5 ? 0.025 : 0.055), px * 1.3)));
+    }
+    return r;
+}
+
+Paint1 hullpaint(Bit b, Livery y, float px)
+{
+    float doors[6] = { F[4].x, F[4].y, F[4].z, F[4].w, F[5].x, F[5].y };
+    Paint1 k; k.c = y.body.rgb; k.rough = 0.20; k.metal = 0; k.lit = 0; k.coat = 1; k.n = 0;
+    float3 p = b.p; float M = F[0].x * 0.5, s = M - p.x, fat = F[0].z; int form = (int)(F[5].w + 0.5);
+    float angle = b.t.y * 2 * PI, w = form == 1 ? clamp(p.y / fat, -1, 1) : cos(angle), q = p.x / M;
+    bool fairing = b.stuff > 0.5 && b.stuff < 1.5; if (fairing) w = min(p.y / fat, -0.5);
+    float3 own = y.tail.rgb; int how = (int)(y.body.w + 0.5); float at1 = y.tail3.w; bool freight = y.belly.w > 5; float waist = freight ? y.belly.w - 10 : y.belly.w;
+    float e = px / fat, ex = px / M; bool small = F[5].z > 0.5, copter = form == 3;
+    // ---- Colours ----
+    if (copter)
+    {
+        float rise = p.y / fat + 0.30 - 0.8 * q * 0.6;
+        k.c = lerp(own, y.body.rgb, inside(rise * fat, px)); k.c = lerp(k.c, y.tail2.rgb, inside(abs(rise * fat - 0.09) - 0.06, px));
+        k.c = lerp(k.c, own, inside(q + 0.66, ex));
+    }
+    else if (small && form != 4)
+    {
+        // Lines along it that rise to the tail, as nearly all of them have.
+        float line1 = p.y / fat + 0.12 + 0.30 * q; k.c = lerp(k.c, own, inside((abs(line1) - 0.13) * fat, px)); k.c = lerp(k.c, y.tail2.rgb, inside((abs(line1 + 0.21) - 0.045) * fat, px));
+        k.c = lerp(k.c, own, inside(q + 0.80, ex));
+    }
+    else
+    {
+        k.c = lerp(k.c, y.belly.rgb, inside(w - waist, e * 1.4));
+        if (how == 1 || how == 4 || how == 7)
+        {
+            float edge = at1 + 0.30 * w - 0.10 * w * w + (how == 7 ? 0.55 * pow(saturate(0.55 - w * 0.75), 2) : 0), g = how == 4 ? 0.095 : 0.045;
+            if (how == 4) k.c = lerp(k.c, y.tail3.rgb, inside(q - edge - g * 2, ex * 1.5));
+            k.c = lerp(k.c, y.tail2.rgb, inside(q - edge - g, ex * 1.5)); k.c = lerp(k.c, own, inside(q - edge, ex * 1.5));
+        }
+        else if (how == 2) k.c = lerp(k.c, y.tail2.rgb, inside(abs(w - waist - 0.05) - 0.055, e * 1.4));
+        else if (how == 3) { k.c = lerp(k.c, own, inside(abs(w + 0.08) - 0.10, e * 1.4)); k.c = lerp(k.c, y.tail2.rgb, inside(abs(w + 0.25) - 0.045, e * 1.4)); }
+        else if (how == 5) k.c = lerp(k.c, own, inside(abs(frac(q * 5.5) - 0.5) - 0.25, ex * 5.5));
+        else if (how == 6) k.c = lerp(k.c, y.tail3.rgb, inside(0.70 + 0.08 * w * w - q, ex * 1.5));
+    }
+    if (fairing) { k.c = lerp(k.c, lerp(0.55, k.c, 0.5), 0.5); k.rough = 0.32; }
+    float word = 0; if (!fairing && !small) name(k, y, s, w, p, px, M, word);
+    // ---- What it is built of ----
+    float ink = 0, lum = dot(k.c, 0.333); float3 dark = lum > 0.12 ? k.c * 0.42 : k.c * 2.2 + 0.02;
+    if (!small)
+    {
+        // The parts of its hull, joined every few metres, and sheets that overlap along it.
+        float each1 = fat > 2.5 ? 5.8 : 4.3, x = frac(s / each1 + 0.37) - 0.5; ink = max(ink, rule(x * each1, 0.006, px));
+        float turn1 = abs(b.t.y - 0.5) * 2; float around1 = abs(frac(turn1 * 7 + 0.5) - 0.5) / 7 * PI * fat; if (!fairing) ink = max(ink, rule(around1, 0.004, px) * 0.6 * step(F[2].x * 0.8, s));
+        // Rows of rivets beside them.
+        if (px < 0.011) { float2 g = float2(abs(x * each1) - 0.035, frac(b.t.y * 2 * PI * fat / 0.045) * 0.045 - 0.0225); ink = max(ink, inside(length(g) - 0.0045, px * 1.4) * 0.35 * saturate(1.4 - px * 120)); }
+    }
+    // ---- Windows ----
+    float2 eyes = fairing ? 0 : lookout(p, s, px);
+    bool rows = !freight && F[2].y > F[2].x && !fairing && !small && form != 10 && form != 11;
+    if (rows && abs(p.z) > F[0].y * 0.5)
+    {
+        float n = (s - F[2].x) / F[1].x, i = floor(n); float2 hw = F[1].yz; float r = min(hw.x, hw.y) * (hw.x > 0.3 ? 0.98 : 0.72);
+        float2 g = float2((frac(n) - 0.5) * F[1].x, p.y - F[1].w); float row = 0;
+        float on = step(F[2].x, s) * step(s, F[2].y);
+        if (F[2].z > 0 && p.y > F[1].w + 1.2) { g.y = p.y - F[3].x; on = step(F[2].z, s) * step(s, F[2].w - 1.5); row = 1; }
+        [unroll] for (int j = 0; j < 6; j++) { float at2 = doors[j]; if (at2 > 0) on *= step(fat > 2.5 ? 0.85 : 0.72, abs(s - at2)); }
+        float d = length(max(abs(g) - hw + r, 0)) - r, blur = saturate(px / (hw.x * 1.1) - 0.8);
+        float glass = lerp(inside(d, px * 1.2), 4 * hw.x * hw.y / F[1].x / (hw.y * 2 + px * 0.5) * inside(abs(g.y) - hw.y, px * 1.3), blur) * on * (1 - word * 0.75), frame = inside(d - 0.030, px * 1.2) * on * (1 - blur);
+        float n1 = hash(float2(i, row * 31 + (p.z > 0 ? 7 : 3)) + AZ.w * 19.7);
+        lay(k, lerp(k.c, 0.42, 0.55), 0.35, frame * 0.8);
+        // Some have their blinds down.
+        float shade1 = step(0.42, n1) * inside(hw.y * (1 - 2.1 * frac(n1 * 7.3)) - g.y, px * 1.3) * (1 - blur);
+        float3 within = lerp(float3(0.016, 0.019, 0.024), float3(0.30, 0.30, 0.29), shade1 * 0.8) * (0.55 + 0.45 * smoothstep(-hw.y, hw.y, -g.y));
+        lay(k, within, 0.04, glass); ink *= 1 - glass; k.lit = glass * lerp(step(0.35, n1) * (1 - 0.8 * shade1), 0.6, blur);
+    }
+    if (!fairing && !small && form != 4)
+    {
+        // ---- Doors ----
+        float door = 9, inside1 = 9, floor1 = F[1].w - 0.98; bool big = fat > 2.5; float2 size = big ? float2(0.53, 0.94) : float2(0.43, 0.90);
+        [unroll] for (int j = 0; j < 6; j++)
+        {
+            float at2 = doors[j]; if (at2 == 0) continue;
+            bool over = at2 < 0; float2 h = over ? float2(0.27, 0.48) : size, g = float2(s - abs(at2), p.y - (over ? F[1].w - 0.08 : floor1 + h.y)); float r = over ? 0.10 : 0.16;
+            door = min(door, abs(length(max(abs(g) - h + r, 0)) + min(max(abs(g.x) - h.x + r, abs(g.y) - h.y + r), 0) - r));
+            if (!over)
+            {
+                float2 z = g - float2(0, 0.42); lay(k, float3(0.016, 0.019, 0.024), 0.05, inside(length(max(abs(z) - float2(0.03, 0.06), 0)) - 0.06, px * 1.2) * step(F[0].y * 0.4, abs(p.z)));
+                ink = max(ink, inside(box(g - float2(0.05, -0.10), float2(0.13, 0.035)), px * 1.2) * 0.8 * step(F[0].y * 0.4, abs(p.z)));
+            }
+        }
+        // Where the bags go in, on its right side, and what is large on the left side of those that carry freight.
+        if (p.z > 0) { float2 h = big ? float2(1.35, 0.85) : float2(0.68, 0.55); float y1 = -fat * (big ? 0.50 : 0.52); door = min(door, min(abs(box(float2(s - F[0].x * 0.265, p.y - y1), h)), abs(box(float2(s - F[0].x * 0.665, p.y - y1), h)))); }
+        else if (freight && form != 10 && form != 11) door = min(door, abs(box(float2(s - F[0].x * 0.245, p.y - fat * 0.28), big ? float2(1.85, 1.50) : float2(1.7, 1.05))));
+        ink = max(ink, rule(door, 0.014, px) * step(F[0].y * 0.25, abs(p.z)) * 1.25);
+        // Its number, near the tail.
+        if (How.x > 0.5) { float2 h = float2(fat * 0.62, fat * 0.155), g = float2((s - F[7].z * 1.045) * (p.z < 0 ? 1 : -1) / h.x, -(p.y - fat * 0.60) / h.y) * 0.5 + 0.5; if (all(g > 0) && all(g < 1) && abs(p.z) > 0.2) { float n = Words.SampleBias(Clamp, float2(g.x * 0.5, 0.78 + g.y * 0.2), -0.5).x; k.c = lerp(k.c, lum > 0.2 ? float3(0.05, 0.055, 0.07) : 0.8, n); } }
+        // The round front with the radar in it ends in a seam, and small plates behind it measure the air.
+        ink = max(ink, rule(s - F[3].z * 0.42, 0.010, px));
+        // Oil and dust that the wind drew along underneath.
+        float streaks = noise(float2(s * 0.35, b.t.y * 160)) * noise(float2(s * 0.12 + 9, b.t.y * 60)); k.c *= 1 - 0.30 * streaks * smoothstep(-0.55, -1, w) * smoothstep(0.2, 0.6, s / F[0].x);
+    }
+    k.c = lerp(k.c, dark, saturate(ink) * 0.75); k.rough = lerp(k.rough, 0.5, saturate(ink) * 0.5);
+    if (eyes.y > 0)
+    {
+        float3 rim = small ? 0.30 : lum > 0.12 ? float3(0.055, 0.058, 0.062) : 0.05;
+        lay(k, rim, 0.45, eyes.y); lay(k, float3(0.010, 0.012, 0.015), 0.03, eyes.x); k.lit = max(k.lit * (1 - eyes.y), eyes.x * 0.10);
+    }
+    // Sheets of metal are never quite flat, which only shows in what they mirror.
+    if (px < 0.12) k.n = (float3(noise(float2(s * 1.9, b.t.y * 36)), noise(float2(s * 1.9 + 40, b.t.y * 36)), noise(float2(s * 1.9 + 80, b.t.y * 36))) - 0.5) * 0.014 * (1 - eyes.x);
+    return k;
+}
+
+void wingpaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
+{
+    int stuff = (int)(b.stuff + 0.5); float3 p = b.p; float u = abs(b.t.x), v = b.t.y, chord = max(b.t.z, 0.05); bool top = b.t.x >= 0;
+    int form = (int)(F[5].w + 0.5); bool small = F[5].z > 0.5;
+    // ---- A wing ----
+    k.c = small ? y.body.rgb : float3(0.50, 0.52, 0.54); float semi = F[8].y, z = abs(p.z), out1 = z / semi, d = u * chord; k.rough = 0.30;
+    if (form == 10 || form == 11) k.c = y.body.rgb * 0.95;
+    float front = small ? 0.05 : top ? 0.115 : 0.05; float edge = inside((u - front) * chord, px * 1.2) * (small ? 0 : 1);
+    if (!small)
+    {
+        // Bare metal in front, in parts, for the heat that keeps ice away and the slats.
+        k.c = lerp(k.c, 0.66, edge); k.metal = edge * 0.85; k.rough = lerp(k.rough, 0.22, edge); k.coat = 1 - edge * 0.5;
+        ink = max(ink, rule((u - front) * chord, 0.012, px)); float parts = abs(frac(out1 * 5.5) - 0.5) / 5.5 * semi; ink = max(ink, rule(parts, 0.010, px) * edge);
+        // Flaps and ailerons, and on top the plates that rise to brake.
+        float bend = F[8].z / semi, hinge = out1 < 0.74 ? (top ? 0.72 : 0.66) : 0.76, back1 = step(hinge, u);
+        ink = max(ink, rule((u - hinge) * chord, 0.014, px) * step(out1, 0.95));
+        float cut = min(abs(out1 - 0.74), min(abs(out1 - bend), abs(out1 - 0.95))) * semi; ink = max(ink, rule(cut, 0.012, px) * back1);
+        if (top)
+        {
+            float fold = 0.585; ink = max(ink, rule((u - fold) * chord, 0.009, px) * step(0.14, out1) * step(out1, 0.72));
+            float plates = abs(frac((out1 - 0.14) / 0.0725) - 0.5) * 0.0725 * semi; plates = 0.03625 * semi - plates; ink = max(ink, rule(plates, 0.010, px) * step(fold, u) * step(u, hinge) * step(0.14, out1) * step(out1, 0.72));
+            k.c *= 1 - 0.07 * step(fold, u) * step(u, hinge) * step(0.14, out1) * step(out1, 0.72);
+            // Where one may walk.
+            ink = max(ink, rule((u - 0.17) * chord, 0.012, px) * 0.6 * step(out1, 0.6)); 
+            ink = max(ink, rule(abs(frac(out1 * 11 + 0.3) - 0.5) / 11 * semi, 0.005, px) * 0.5 * step(front, u) * step(u, fold));
+        }
+        else
+        {
+            // Lids of the tanks along the underside.
+            float2 g = float2((frac(out1 * semi / 0.95) - 0.5) * 0.95, (u - 0.36) * chord); ink = max(ink, rule(length(g * float2(1, 1.5)) - 0.24, 0.007, px) * 0.8 * step(0.2, out1) * step(out1, 0.9) * step(0.9, chord));
+            k.c *= 1 - 0.10 * noise(float2(z * 5, u * 2)) * step(0.4, u);
+        }
+    }
+    else
+    {
+        k.c = lerp(k.c, y.tail.rgb, inside((0.88 - out1) * semi, px)); 
+        ink = max(ink, rule((u - 0.76) * chord, 0.006, px) * step(out1, 0.96)); ink = max(ink, rule((out1 - 0.55) * semi, 0.006, px) * step(0.76, u));
+        ink = max(ink, rule(abs(frac(z / 0.36) - 0.5) * 0.36, 0.0025, px) * 0.4);
+    }
+}
+void finpaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
+{
+    int stuff = (int)(b.stuff + 0.5); float3 p = b.p; float u = abs(b.t.x), v = b.t.y, chord = max(b.t.z, 0.05); bool top = b.t.x >= 0;
+    int form = (int)(F[5].w + 0.5); bool small = F[5].z > 0.5;
+    // ---- The fin ----
+    k.rough = 0.20; float M = F[0].x * 0.5, s = M - p.x;
+    float line1 = (s - F[6].x - F[7].x * (p.y - F[6].y)) , wide = lerp(F[6].w, F[7].y, saturate(v)), at1 = line1 / wide; // Without what runs forward at its foot.
+    k.c = sign1(y, saturate(at1), v, px / max(F[6].z, 0.5));
+    if (How.x > 0.5)
+    {
+        // Drawn for a fin that leans back by 40 degrees, in parts of its height.
+        float2 g = float2((s - F[6].x) / F[6].z + (0.8391 - F[7].x) * v, v); g.x = p.z > 0 ? g.x : g.x;
+        float4 a = Art.SampleBias(Clamp, float2((g.x + 0.12) / 1.75, 1 - (g.y + 0.12) / 1.22), -0.4); k.c = k.c * (1 - a.a) + a.rgb;
+    }
+    if (form == 3) k.c = y.tail.rgb;
+    float lum = dot(k.c, 0.333), rud = small ? 0.62 : 0.70;
+    ink = max(rule((at1 - rud) * wide, 0.012, px), rule((v - 0.52) * F[6].z, 0.010, px) * step(rud, at1) * (small ? 0 : 1)) * step(0.02, v); ink = max(ink, rule((v - 0.965) * F[6].z, 0.010, px) * 0.7);
+    if (!small) { float edge = inside((at1 - 0.045) * wide, px) * step(0.10, v); k.c = lerp(k.c, 0.62, edge * 0.9); k.metal = edge * 0.8; }
+    if (lum < 0.10) { k.c = lerp(k.c, k.c * 2 + 0.03, ink * 0.6); ink = 0; }
+}
+void stabpaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
+{
+    int stuff = (int)(b.stuff + 0.5); float3 p = b.p; float u = abs(b.t.x), v = b.t.y, chord = max(b.t.z, 0.05); bool top = b.t.x >= 0;
+    int form = (int)(F[5].w + 0.5); bool small = F[5].z > 0.5;
+    k.c = small ? y.body.rgb : float3(0.58, 0.60, 0.62); if (form == 10 || form == 11) k.c = y.body.rgb; ink = max(rule((u - 0.70) * chord, 0.010, px), rule((v - 0.5) * F[7].w, 0.006, px) * 0.3);
+    float edge = small ? 0 : inside((u - 0.055) * chord, px); k.c = lerp(k.c, 0.64, edge); k.metal = edge * 0.8;
+    if (form == 2 || form == 13) k.c = lerp(k.c, y.tail.rgb, inside((0.82 - v) * F[7].w, px));
+}
+void enginepaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
+{
+    int stuff = (int)(b.stuff + 0.5); float3 p = b.p; float u = abs(b.t.x), v = b.t.y, chord = max(b.t.z, 0.05); bool top = b.t.x >= 0;
+    int form = (int)(F[5].w + 0.5); bool small = F[5].z > 0.5;
+    // ---- An engine ----
+    k.c = y.engine.rgb; k.rough = 0.20; float x = b.t.x, reach1 = F[14].w, a = b.t.y; bool props = F[15].z == 2;
+    if (props) { ink = max(rule((x - 0.34) * reach1, 0.008, px), rule((x - 0.62) * reach1, 0.008, px)); float soot = smoothstep(0.35, 0.9, x) * noise(float2(x * 3, a * 40)); k.c *= 1 - 0.45 * soot; }
+    else
+    {
+        float lip = inside((x - 0.075) * reach1, px); k.c = lerp(k.c, 0.76, lip); k.metal = lip * 0.95; k.rough = lerp(k.rough, 0.16, lip); k.coat = 1 - lip;
+        ink = max(rule((x - 0.075) * reach1, 0.008, px), max(rule((x - 0.30) * reach1, 0.012, px), rule((x - 0.62) * reach1, 0.012, px)));
+        ink = max(ink, rule((abs(a - 0.5) - 0.02) * PI * F[14].z, 0.008, px) * step(0.30, x)); // It opens along its lowest line.
+        float2 g = float2((x - 0.46) * reach1, (abs(a - 0.5) - 0.24) * PI * F[14].z); ink = max(ink, rule(box(g, float2(0.20, 0.13)), 0.007, px));
+        float end = inside((0.965 - x) * reach1, px); k.c = lerp(k.c, 0.34, end * 0.7); k.metal = max(k.metal, end * 0.6);
+    }
+}
+
+Paint1 partpaint(Bit b, Livery y, float px)
+{
+    Paint1 k; k.c = 0.55; k.rough = 0.28; k.metal = 0; k.lit = 0; k.coat = 1; k.n = 0;
+    int stuff = (int)(b.stuff + 0.5); float3 p = b.p; float u = abs(b.t.x), v = b.t.y, chord = max(b.t.z, 0.05); bool top = b.t.x >= 0;
+    int form = (int)(F[5].w + 0.5); bool small = F[5].z > 0.5; float ink = 0;
+    if (stuff == 2) wingpaint(k, ink, b, y, px);
+    if (stuff == 3) finpaint(k, ink, b, y, px);
+    if (stuff == 4) stabpaint(k, ink, b, y, px);
+    if (stuff == 6) enginepaint(k, ink, b, y, px);
+    if (stuff == 5) { k.c = y.tip.rgb; k.rough = 0.20; k.metal = 0; ink = rule((u - 0.10) * chord, 0.008, px) * 0.6; }
+    if (stuff == 7) { float lip = 1 - smoothstep(0.05, 0.12, b.t.x); k.c = lerp(float3(0.20, 0.205, 0.21), 0.76, lip); k.metal = lip; k.rough = lerp(0.45, 0.16, lip); k.coat = 0; if (px < 0.02) k.c *= 1 - 0.25 * step(0.5, frac(b.t.x * 40)) * (1 - lip); }
+    if (stuff == 8)
+    {
+        // Blades that turn too fast to be seen one by one, except as a shimmer.
+        float r = b.t.z, a = b.t.y * 2 * PI; float blade = 0.5 + 0.5 * sin(a * 22 + r * 5.5 - Time.x * 3.1), glint = pow(blade, 3);
+        k.c = lerp(float3(0.035, 0.037, 0.042), float3(0.20, 0.205, 0.22), glint) * (0.6 + 0.5 * r); k.metal = 0.6; k.rough = 0.34; k.coat = 0; k.n = float3(0, cos(a + 1.2), sin(a + 1.2)) * 0.45 * (blade - 0.2);
+    }
+    if (stuff == 9) { float a = b.t.y, r = b.t.z; float swirl = inside(abs(frac(a + r * 0.9 - Time.x * 1.7) - 0.5) - 0.055, 0.03) * step(0.12, r); k.c = lerp(float3(0.05, 0.052, 0.058), 0.78, swirl); k.rough = 0.25; }
+    if (stuff == 10) { k.c = float3(0.06, 0.058, 0.056); k.rough = 0.6; k.coat = 0; }
+    if (stuff == 11) { k.c = lerp(float3(0.42, 0.36, 0.30), float3(0.30, 0.25, 0.22), noise(float2(b.t.x * 6, b.t.y * 20))); k.metal = 0.9; k.rough = 0.36; k.coat = 0; ink = rule((b.t.x - 0.5) * 0.8, 0.006, px); }
+    if (stuff == 12) { k.c = lerp(0.55, y.engine.rgb, 0.4); k.rough = 0.25; }
+    if (stuff == 13) { k.c = float3(0.028, 0.029, 0.031); k.rough = 0.4; }
+    if (stuff == 14) { k.c = 0.68; k.metal = 1; k.rough = 0.20; k.coat = 0; }
+    if (stuff == 15) { float hub = 1 - step(0.62, b.t.z); k.c = lerp(0.020, 0.55, hub); k.rough = 0.7; k.coat = 0; }
+    if (stuff == 16) { k.c = small || form == 7 || form == 9 ? y.body.rgb : float3(0.54, 0.56, 0.58); if (form == 3) k.c = y.tail.rgb; k.rough = 0.28; }
+    k.c *= 1 - 0.62 * saturate(ink); k.rough = lerp(k.rough, 0.5, saturate(ink) * 0.4);
+    return k;
+}
+
+/// What is around it: the sky, and below the land with what the clouds give back. In a studio, a large soft light over a grey floor.
+float3 around(float3 m, float rough, float3 below, bool studio)
+{
+    if (studio)
+    {
+        float box1 = smoothstep(0.45, 0.80, m.y) * 1.25 + 0.30 * smoothstep(-0.15, 0.5, m.y) + 0.10;
+        return lerp(0.13, box1, smoothstep(-0.12 - rough, 0.10 + rough, m.y)) * float3(0.97, 1, 1.05);
+    }
+    return lerp(below, air(normalize(float3(m.x, abs(m.y) + 0.02, m.z))) * 1.15, smoothstep(-0.05 - rough, 0.03 + rough, m.y));
+}
+float shadowed(float3 p, float3 n, float2 at)
+{
+    float3 q = bylight(p + n * How.z * 0.0035, Key.xyz, How.z); float2 uv = float2(q.x, -q.y) * 0.5 + 0.5; float z = q.z * 0.5 + 0.5, s = 0;
+    float a = frac(52.9829189 * frac(dot(at, float2(0.06711056, 0.00583715)))) * 6.283; float2x2 r = turn(a);
+    [unroll] for (int i = 0; i < 10; i++) { float t = i * 2.39996, w = sqrt((i + 0.5) / 10) * 1.9 / 2048; float4 g = Shadow.GatherRed(Clamp, uv + mul(r, float2(cos(t), sin(t))) * w); s += dot(step(g, z + 0.0006), 0.25); }
+    return s / 10;
+}
+
+float4 Paint(Bit b, uint samples : SV_Coverage) : SV_Target
+{
+    View e = camera(); bool studio = Key.w > 0.5; Livery y = Liveries[(uint)(AY.w + 0.5)];
+    float3 w = At.xyz + (AX.xyz * b.p.x + AY.xyz * b.p.y + AZ.xyz * b.p.z) * At.w, d = w - e.o; float far = length(d); d /= far;
+    float3 n1 = normalize(b.n), n = normalize(AX.xyz * n1.x + AY.xyz * n1.y + AZ.xyz * n1.z);
+    float px = far * Size.w / e.k / At.w; // Metres.
+    float facing1 = dot(n, -d), wide = px / sqrt(max(facing1, 0.10));
+    if (b.stuff > 16.5)
+    {
+        // A propeller.
+        float r = b.t.x, many = abs(b.t.z), a = b.t.y * 2 * PI; bool rotor = F[15].z == 4 && b.t.z > 0;
+        float blade = rotor ? 0.10 + 0.55 * pow(abs(cos((a * many - Time.x * 21) * 0.5)), 26) : 0.13 + 0.16 * pow(abs(cos((a * many - Time.x * 23) * 0.5)), 6);
+        blade *= smoothstep(1.0, 0.985, r) * smoothstep(0.05, 0.14, r); float tip1 = smoothstep(0.91, 0.925, r) * smoothstep(0.985, 0.97, r);
+        Lamp l1 = lamp(); float3 lit1 = studio ? 0.5 : l1.light * 0.05 + air(float3(0, 1, 0)) * 0.4;
+        float3 c1 = lerp(0.09, float3(0.62, 0.58, 0.50), tip1 * (rotor ? 0 : 1)) * lit1; blade = saturate(blade * (0.5 + tip1 * 0.6 + 0.5 * (1 - r)));
+        blade *= AX.w; return float4(c1 * blade, blade);
+    }
+    Paint1 k; if (b.stuff < 1.5) k = hullpaint(b, y, wide); else k = partpaint(b, y, wide);
+    n = normalize(n + (AX.xyz * k.n.x + AY.xyz * k.n.y + AZ.xyz * k.n.z)); facing1 = max(dot(n, -d), 0.02);
+    float3 key = AX.xyz * Key.x + AY.xyz * Key.y + AZ.xyz * Key.z;
+    float open = b.open; open = lerp(open * open, open, 0.5);
+    float bright = saturate(dot(n, key)); if (bright > 0 && How.y > 0.5) bright *= shadowed(b.p, n1, b.at.xy); else if (How.y < 0.5) bright *= saturate(open * 1.8 - 0.25);
+    float rough = max(k.rough, 0.03), curve = saturate(px * 1.5); rough = sqrt(rough * rough + curve * curve * 0.12);
+    Lamp l = lamp(); float3 sun, above, below, level;
+    if (studio) { sun = 0.72; above = 0.80; below = 0.17; level = 0.5; }
+    else
+    {
+        above = air(normalize(float3(d.x * 0.5, 0.8, 0.5))) * 1.5 + air(normalize(float3(0.8, 0.12, 0.1))) * 0.25 + air(normalize(float3(-0.8, 0.12, 0.1))) * 0.25; level = air(normalize(float3(d.x, 0.02, d.z)));
+        below = lerp(level * 0.42, l.light * 0.030 * (0.4 + max(l.to.y, 0)) * float3(0.85, 1, 1.05) + above * 0.16, 0.5);
+        sun = l.light * 0.26 * (1 - 0.85 * l.grey);
+    }
+    float3 round = lerp(below, above, smoothstep(-1, 1, n.y)) * open;
+    float f0 = lerp(0.045, 0.80, k.metal), f = f0 + (1 - f0) * pow(1 - facing1, 5) * (1 - rough) * (1 - rough);
+    float3 c = k.c * (1 - k.metal) * (sun * bright + round * 0.80 + 0.0022 * l.night * (1 - Key.w));
+    float3 tint = lerp(1, k.c * 1.15, k.metal), m = reflect(d, n);
+    c += around(m, rough * rough * 1.6 + 0.01, below * 1.6, studio) * tint * f * lerp(open, 1, 0.25) * lerp(1, 0.75, rough);
+    // The sun itself in it.
+    float3 hv = normalize(key - d); float nh = saturate(dot(n, hv)), a2 = max(rough * rough, 0.0035); a2 *= a2; float den = nh * nh * (a2 - 1) + 1;
+    c += sun * bright * min(a2 / (PI * den * den), 40) * (f0 + (1 - f0) * pow(1 - saturate(dot(key, hv)), 5)) * tint * 0.9;
+    if (!studio)
+    {
+        c += float3(1.0, 0.74, 0.40) * k.lit * (0.55 * l.night + 0.20 * smoothstep(8, -2, Sun.w));
+        // At night the lamps on the tailplane shine on the sign of the airline, and the camera has a soft light of its own for one close by.
+        if (abs(b.stuff - 3) < 0.5) c += k.c * float3(1, 0.95, 0.85) * 0.22 * l.night * saturate(1.15 - b.t.y * 0.9);
+        if (b.stuff < 0.5) c += k.c * 0.018 * l.night;
+        c += k.c * (0.25 + 0.75 * facing1) * 0.026 * l.night * saturate(How.x + How.y);
+        c = lerp(c, level, fading(far * 0.9) * 0.9);
+    }
+    else c = c / (1 + c * 0.18);
+    float shown1 = AX.w;
+    if (!studio)
+    {
+        float2 page = b.at.xy * Size.zw; float k0 = CloudAt.SampleLevel(Clamp, page, 0).a, kf = CloudFar.SampleLevel(Clamp, page, 0);
+        shown1 *= 1 - (1 - k0) * smoothstep(kf - 0.6, kf + 0.6, far) * 0.92;
+    }
+    return float4(min(max(c, 0), 9) * shown1, shown1);
+}
+
+// ---- Its lamps: green at the right, red at the left, and white and red ones that flash ----
+
+struct Beam { float4 at : SV_Position; float2 uv : TEXCOORD0; nointerpolation float3 ink : TEXCOORD1; nointerpolation float2 how : TEXCOORD2; };
+Beam Lamps(uint i : SV_VertexID, uint n : SV_InstanceID)
+{
+    View e = camera(); Lamp l = lamp(); Beam b;
+    float2 corners[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(-1, 1), float2(1, -1), float2(1, 1) };
+    float3 p; float3 inks[7] = { float3(0.05, 1.0, 0.30), float3(1.0, 0.06, 0.04), float3(1, 1, 1), float3(1.0, 0.08, 0.05), float3(1.0, 0.08, 0.05), float3(1, 1, 1), float3(1, 1, 1) };
+    if (n < 2) p = F[10 + n].xyz; else if (n == 2) p = F[12].xyz; else if (n == 3) p = float3(F[13].z, F[13].y, 0); else if (n == 4) p = float3(F[13].z, F[13].w, 0); else p = F[5 + n].xyz - float3(0.15, 0, 0);
+    // The one that flashes twice is quicker than the red one.
+    float beat = frac(Time.x / 1.25 + AZ.w), twice = beat < 0.05 || (beat > 0.12 && beat < 0.17) ? 1 : 0, slow = frac(Time.x / 1.1 + AZ.w * 3.1), red = exp(-pow((slow - 0.5) * 16, 2));
+    float on = n < 2 ? 1.0 : n == 2 ? 0.55 + 5 * twice : n < 5 ? red * 5 : twice * 9;
+    if (F[5].z > 0.5 && n >= 4) on = 0; 
+    float3 w = At.xyz + (AX.xyz * p.x + AY.xyz * p.y + AZ.xyz * p.z) * At.w; float z = max(dot(w - e.o, e.f), 1e-4);
+    float px = z * Size.w / e.k, r = max(0.30 * At.w * (on > 3 ? 1.7 : 1), px * (on > 3 ? 4.5 : 2.6));
+    w += (e.r * corners[i].x + e.u * corners[i].y) * r - normalize(w - e.o) * 0.30 * At.w;
+    float dark2 = 0.14 + 0.86 * saturate(l.night + smoothstep(8, -4, Sun.w) * 0.6);
+    b.at = seenat(e, w, 0); if (on < 0.01 || AX.w < 0.01) b.at = float4(-9, -9, 0, 1); b.uv = corners[i]; b.ink = inks[n] * on * dark2 * AX.w * 2.0; b.how = float2(length(w - e.o), 0);
+    return b;
+}
+float4 Beams(Beam b) : SV_Target
+{
+    float r = dot(b.uv, b.uv), a = exp(-r * 9) * 1.0 + exp(-r * 60) * 2; a *= saturate(1 - r);
+    float2 page = b.at.xy * Size.zw; float k0 = CloudAt.SampleLevel(Clamp, page, 0).a, kf = CloudFar.SampleLevel(Clamp, page, 0);
+    return float4(b.ink * a * (1 - (1 - k0) * smoothstep(kf - 0.6, kf + 0.6, b.how.x)), 0);
+}
+
+// ---- From many samples to one ----
+
+Texture2DMS<float4> Many : register(t15);
+float4 many(float2 at)
+{
+    uint w, h, n; Many.GetDimensions(w, h, n); float4 c = 0;
+    [loop] for (uint i = 0; i < n; i++) { float4 s = Many.Load(int2(at), i); c += s; }
+    return c / n;
+}
+float4 Gather(Point v) : SV_Target { float4 c = many(v.at.xy); if (all(c == 0)) discard; return c; }
+/// One of them alone, for the cards of the interface.
+float4 Card(Point v) : SV_Target
+{
+    float4 c = many(v.at.xy); if (c.a <= 0) return 0;
+    float3 k = c.rgb / c.a; k = k < 0.0031308 ? k * 12.92 : 1.055 * pow(max(k, 1e-6), 1 / 2.4) - 0.055;
+    return float4(saturate(k) * c.a, c.a);
 }
 
 // ---- As a camera sees it ----

@@ -586,7 +586,7 @@ internal sealed class PlanesScreen : Screen, IOutside
         _route.Visibility = _left.Visibility = s?.Route is null ? Visibility.Collapsed : Visibility.Visible;
         _credits.Visibility = s is null && _air.Place is not null ? Visibility.Visible : Visibility.Collapsed;
         _portrait.Source = null;
-        if (s is not null) _portraits.Get(s.Form, s.Livery, Math.Clamp((int)(480 * _host.Scale()), 320, 1100), p => { if (s == _filled) _portrait.Source = p; });
+        if (s is not null) _portraits.Get(s.Frame.Number, s.Livery, Math.Clamp((int)(480 * _host.Scale()), 320, 1100), p => { if (s == _filled) _portrait.Source = p; });
         Say();
     }
     private Aircraft? _filled;
