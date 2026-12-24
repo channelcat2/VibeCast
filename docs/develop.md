@@ -59,5 +59,7 @@ That runs the tests, builds the installer with [Velopack](https://velopack.io), 
 
 Debug builds read `VIBECAST_SERVER` (a stand-in server's address), `VIBECAST_WINDOW` (such as `1280x720`, which also keeps the windows on Desktop 1 and out of the front), `VIBECAST_DESKTOP` (`current` opens them on the desktop in use instead), `VIBECAST_HDR` (a stand-in HDR screen), `VIBECAST_MOTION` (`1` keeps the home page moving over remote desktop) and `VIBECAST_SCRIPT` (see `Dev.cs`). Every build reads `VIBECAST_DATA` (settings folder), `VIBECAST_UPDATES` (a folder or address with releases, in place of GitHub) and `VIBECAST_LOG` (VLC log file, with tokens removed).
 
+A Debug build of the server only answers this PC, so that Windows does not ask about the firewall. Set `VIBECAST_SERVER_LOCAL` to `0` to reach it from other devices, or to `1` to keep any other build on this PC too.
+
 If VibeCast stops unexpectedly, the reason is in `crash.txt` beside its settings. The installer and updater write their log to `%LOCALAPPDATA%\velopack`.
 

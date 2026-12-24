@@ -269,6 +269,16 @@ public class ReceiverTests
 /// <summary>Finding them, in a class of its own so that it runs beside the others.</summary>
 public class ReceiverSearchTests
 {
+    /// <summary>Windows asks the person about the firewall when a test listens on the network.</summary>
+    [Fact]
+    public void Only_this_PC_is_heard_when_all_are_pretended_on_it()
+    {
+        static IPAddress At(params IPAddress[] to) { using var s = UdpLink.Bind(0, to); return ((IPEndPoint)s.LocalEndPoint!).Address; }
+        Assert.Equal(Here, At(Here, IPAddress.Parse("127.0.0.21")));
+        Assert.Equal(Here, At());
+        Assert.Equal(IPAddress.Any, At(Here, IPAddress.Parse("10.0.0.9")));
+    }
+
     private static readonly IPAddress Here = IPAddress.Loopback;
     private static async Task<IReadOnlyList<ReceiverInfo>> Find(int upnp = 9, int onkyo = 9) => (await ReceiverSearch.Find(_ => { }, [Here], upnp, onkyo)).Found;
 
