@@ -12,6 +12,24 @@ public static class PartySeats
     /// <param name="film">A film is on. Without one the mouse brings up nothing at the bottom.</param>
     public static bool Covered(long now, long input, long since, bool film, bool mouse) => input > since && now - input < 4000 && (film || !mouse);
 
+    /// <summary>How wide the names under the characters may be. A long one takes the room that short ones beside it leave.</summary>
+    /// <param name="wants">How wide each would like to be, from left to right.</param>
+    /// <param name="step">From the middle of one to the middle of the next.</param>
+    /// <param name="first">From the edge of the screen to the middle of the first.</param>
+    public static double[] Names(IReadOnlyList<double> wants, double step, double first)
+    {
+        const double gap = 3, edge = 2;
+        var all = wants.Select(w => Math.Min(w, step - gap)).ToArray();
+        for (var i = 0; i < all.Length; i++)
+        {
+            if (wants[i] <= all[i]) continue;
+            var left = i == 0 ? first - edge : step - gap - all[i - 1] / 2;
+            var right = i == all.Length - 1 ? double.MaxValue : step - gap - all[i + 1] / 2;
+            all[i] = Math.Min(wants[i], Math.Max(all[i], 2 * Math.Min(left, right)));
+        }
+        return all;
+    }
+
     public const int Most = 32;
 
     /// <summary>What a page says about its buttons, which are parts of its window: x, y, width, height and the radius for each. Any page could say anything, so what makes no sense is left out.</summary>

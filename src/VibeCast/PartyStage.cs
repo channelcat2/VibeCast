@@ -54,7 +54,7 @@ internal sealed unsafe class PartyStage : IDisposable
         public bool Leaves, Placed;
         /// <summary>Its name as a picture, and what that was drawn from.</summary>
         public AvatarTag? Tag;
-        public (string Name, int Colour, double Scale) TagOf;
+        public (string Name, int Colour, double Scale, double Wide) TagOf;
         /// <summary>The end of its gun in the window, in pixels, once that is up.</summary>
         public Vector2? Muzzle;
         /// <summary>Which way it pointed when the shot left, as an angle of the screen.</summary>
@@ -164,8 +164,10 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>Draws the names that are not drawn yet at this size.</summary>
     private void Write()
     {
-        foreach (var a in _actors)
-            if ((a.Who.Name, a.Who.Colour, _scale) is var of && (a.Tag is null || a.TagOf != of)) (a.Tag, a.TagOf) = (PartyTag.Draw(a.Who.Name, a.Who.Colour, _scale), of);
+        var row = _actors.Where(a => !a.Leaves).OrderBy(a => a.Column).ToList();
+        var wide = PartySeats.Names([.. row.Select(a => PartyTag.Wants(a.Who.Name, _scale))], Step, Left(0) + Each / 2);
+        for (var i = 0; i < row.Count; i++)
+            if (row[i] is var a && (a.Who.Name, a.Who.Colour, _scale, wide[i]) is var of && (a.Tag is null || a.TagOf != of)) (a.Tag, a.TagOf) = (PartyTag.Draw(a.Who.Name, a.Who.Colour, _scale, wide[i]), of);
     }
 
     private static void Row(List<Actor> row)
