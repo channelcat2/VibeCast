@@ -94,10 +94,18 @@ public sealed partial class Launcher
     {
         Tell(null);
         if (_board is not { IsEmpty: false } board || _rowTitles.ElementAtOrDefault(board.Row) is not { } row) return;
-        _shell.ShowMenu(at ?? Below(board, board.FocusArea), Items, row);
+        // A title of a streaming app offers the same as in that app. What is for the whole row comes after that.
+        var web = board.Selected?.Web is { Page: not null } w ? w : null;
+        _shell.ShowMenu(at ?? Below(board, board.FocusArea), Items, web is null ? row : TitleMenus.Called(web.Title));
 
         IEnumerable<MenuItem> Items()
         {
+            if (web is not null)
+            {
+                yield return new(web.At > 0 ? "Resume" : "Play", () => _shell.PlayNow(web), Then.Leave) { Icon = MenuIcons.Play };
+                foreach (var queue in _shell.Together.ToQueue(Together.Of(web))) yield return queue;
+                yield return new(web.IsSeries ? "Go to series" : "Go to film", () => _shell.OpenPage(web), Then.Leave) { Icon = web.IsSeries ? MenuIcons.Episodes : MenuIcons.About };
+            }
             if (_rowTitles.Count > 1) yield return new("Move row", () => PickUp(row, pointer)) { Icon = Arrows };
             yield return new("Hide row", () => { ShowRow(row, false); Tell($"“{row}” is hidden. To show it again, choose Edit home page in the menu."); }) { Icon = Hidden };
             foreach (var item in MoreItems) yield return item;

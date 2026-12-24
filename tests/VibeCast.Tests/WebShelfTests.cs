@@ -78,4 +78,20 @@ public sealed class WebShelfTests : IDisposable
         Assert.Equal(0.1, all[0].Progress, 3);
         Assert.Equal(["netflix:1"], WebShelf.Merge([], [W("1", 1)]).Select(i => i.RatingKey));
     }
+
+    [Theory]
+    [InlineData("S1 · E3 · Pilot", true)]
+    [InlineData("E12", true)]
+    [InlineData("", false)]
+    public void A_title_of_Netflix_has_a_page_of_its_own(string detail, bool series)
+    {
+        var p = new WebPlace("netflix", "70143836", "Tom & Jerry #1", detail, "https://occ.nflxso.net/a.jpg?x=1&y=2", 10, 100, 1);
+        Assert.Equal(series, p.IsSeries);
+        Assert.Equal($"https://www.netflix.com/browse?vibecast={(series ? "series" : "film")}#id=70143836&title=Tom%20%26%20Jerry%20%231&image=https%3A%2F%2Focc.nflxso.net%2Fa.jpg%3Fx%3D1%26y%3D2", p.Page);
+        Assert.Null((p with { App = "youtube" }).Page);
+        // Netflix says so too, since it does not always name the episode.
+        var s = new WebShelf(_file);
+        Take(s, "netflix", $$"""{"vibecast":"place","id":"5","title":"T","at":30,"length":60,"series":{{(series ? "true" : "false")}}}""", 1);
+        Assert.Equal(series, Assert.Single(new WebShelf(_file).Places).IsSeries);
+    }
 }

@@ -1419,7 +1419,8 @@ public sealed partial class Together
     internal void Write(string? with) { Panel.Close(); if (with is null) _latest.ReadAll(); _unread.Remove(with ?? ""); Changed?.Invoke(); _note.Close(); Talk.Open(with); }
 
     /// <summary>The line for a title in the menu of a streaming app, in a party and unless it is in the queue.</summary>
-    internal IEnumerable<MenuItem> ToQueue(WebHost.Film? film) => MayAdd && Of(film) is { } item && Queued(item) is null ? [Queue(item)] : [];
+    internal IEnumerable<MenuItem> ToQueue(WebHost.Film? film) => ToQueue(Of(film));
+    internal IEnumerable<MenuItem> ToQueue(PartyItem? item) => MayAdd && item is not null && Queued(item) is null ? [Queue(item)] : [];
 
     private MenuItem Queue(PartyItem item) => new("Add to queue", () => Add(item)) { Icon = MenuIcons.Plus, Value = () => TitleMenus.Short(item.Title), Help = $"Adds {item.Title} to the end of the queue." };
 

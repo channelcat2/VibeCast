@@ -1258,7 +1258,7 @@ public sealed class WebHost : Grid
             case "title":
                 var m2 = doc.RootElement;
                 if (m2.TryGetProperty("title", out var called) && called.ValueKind == JsonValueKind.String && Part("x") is { } tx && Part("y") is { } ty)
-                    TitleMenuWanted?.Invoke(new(called.GetString() is { Length: > 80 } much ? much[..79].TrimEnd() + "…" : called.GetString()!, m2.TryGetProperty("begun", out var b) && b.ValueKind == JsonValueKind.True,
+                    TitleMenuWanted?.Invoke(new(TitleMenus.Called(called.GetString()!), m2.TryGetProperty("begun", out var b) && b.ValueKind == JsonValueKind.True,
                         m2.TryGetProperty("page", out var pg) && pg.ValueKind == JsonValueKind.String && pg.GetString() == "film", new(tx, ty)) { What = app is null ? null : Read(app, m2) });
                 double? Part(string name) => m2.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? Math.Clamp(d, 0, 1) : null;
                 break;
