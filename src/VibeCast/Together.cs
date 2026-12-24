@@ -1020,7 +1020,7 @@ public sealed partial class Together
         {
             yield return new("Everyone can pause", () => Ask(new(PartyDo.Open, On: Party?.Open != true)), Then.Stay) { Icon = MenuIcons.Pause, On = () => Party?.Open == true, Help = "Pause, resume and skip, for the whole party. When off, only you can." };
             if (party.Adds is not null) yield return new("Everyone can add to queue", () => Ask(new(PartyDo.Adds, On: Party?.Adds == false)), Then.Stay) { Icon = MenuIcons.Plus, On = () => Party?.Adds != false, Help = "When off, only you can add films, videos and games." };
-            if (party.Switches is not null) yield return new("Everyone can change what's playing", () => Ask(new(PartyDo.Switches, On: Party?.Switches != true)), Then.Stay) { Icon = MenuIcons.Next, On = () => Party?.Switches == true, Help = "Play another film or video, or skip to the next in the queue. When off, only you can. Games are always started by you." };
+            if (party.Switches is not null) yield return new("Everyone can switch videos", () => Ask(new(PartyDo.Switches, On: Party?.Switches != true)), Then.Stay) { Icon = MenuIcons.Next, On = () => Party?.Switches == true, Help = "Play another film or video, or skip to the next in the queue. When off, only you can. Games are always started by you." };
             if (!Shares) foreach (var item in OfApps()) yield return item; // Else they are under Game.
             if (party.Now is not null) yield return new("Stop for everyone", () => Ask(new(PartyDo.Stop))) { Icon = MenuIcons.Stop, Help = "Ends shared playback but keeps the party. Everyone can continue watching on their own." };
         }
