@@ -70,6 +70,7 @@ public sealed class RemoteActions
         Pointer.Hide();
         InHand.Take(Hand.Remote);
         if (action is ButtonAction.Menu or ButtonAction.Apps && (told || code != 0)) { _window.MenuHold.Down(() => _window.Dispatch(action == ButtonAction.Menu ? Nav.Menu : Nav.Escape), code); return; }
+        if (action == ButtonAction.Home) { _window.PressHome(code, told: told); return; }
         if (Button(action) is not { } b) Do(action);
         else if (Volume(b) is { } key) Turn(b, key);
         else if (b == RemoteButton.Ok) _window.Dispatch(Nav.Select);
@@ -103,16 +104,18 @@ public sealed class RemoteActions
         if (trying || windowsToo || b == RemoteButton.Voice) return;
         SetThreadExecutionState(3); // Windows does not count these as input, and would turn the screen off.
         if (Volume(b) is { } key) { Turn(b, key); Hold(b, RepeatAfterMs); return; }
+        var there = _window.Leads;
         if (Assigned(b) is { } action)
         {
             // Turning the screen off or the PC to sleep needs no window.
             if (action is not (ButtonAction.Nothing or ButtonAction.ScreenOff or ButtonAction.Sleep or ButtonAction.Exit)) _window.ComeForward(true);
+            if (action == ButtonAction.Home) { _menu = b; _window.PressHome(told: true, there: there); return; }
             if (action == ButtonAction.Apps) { _menu = b; _window.MenuHold.Down(() => Do(action)); return; }
             Do(action);
             return;
         }
         if (!_window.ComeForward(b == RemoteButton.Home)) return; // A game or another program has the screen. Only Home and the app buttons bring it back.
-        if (b == RemoteButton.Home) { _window.HomeButton(); return; }
+        if (b == RemoteButton.Home) { _menu = b; _window.PressHome(told: true, there: there); return; }
         if (b == RemoteButton.Ok || b == RemoteButton.Back && (_window.MayReact || _window.MayGather)) { Hold(b, HoldMs); return; }
         if (Map(b) is not { } nav) return;
         if (nav == Nav.Menu) { _menu = b; _window.MenuHold.Down(() => _window.Dispatch(nav)); return; }

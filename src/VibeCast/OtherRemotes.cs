@@ -137,7 +137,7 @@ public sealed class OtherRemotes
         {
             if (RemoteActions.Button(a) is { } same) _window.RemoteActions.Press(same, down);
             else if (down) _window.RemoteActions.Act(a, told: true);
-            else if (a == ButtonAction.Apps) _window.MenuHold.Up();
+            else if (a is ButtonAction.Apps or ButtonAction.Home) _window.MenuHold.Up();
         }
         else if (OtherButtons.Silent(page, usage) is { } b) _window.RemoteActions.Press(b, down);
     }

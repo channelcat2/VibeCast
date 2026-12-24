@@ -454,7 +454,7 @@
     });
   }
 
-  let held = null, asked = '';
+  let held = null, asked = '', lone = null;
   /** Lets a screen that lies over the page, such as the one for YouTube, answer first. */
   const taken = (what, more) => !dispatchEvent(Object.assign(new CustomEvent('vibecast', { cancelable: true, detail: what }), more));
   const api = {
@@ -545,6 +545,15 @@
     },
     /** Lays the film over its page at once, without the browser's own full screen. */
     lay() { if (!full()) fill(); },
+    /** For the small picture of a party, where the rest of the page is never drawn (see AppScripts.OnlyFilm): brings the film into sight. True while it is there to be seen. */
+    only() {
+      const v = watchPage() || (/netflix\.com$/.test(location.hostname) && /^\/watch\//.test(location.pathname)) ? mainVideo() : null;
+      if (v !== lone) { lone?.style.removeProperty('visibility'); lone = v; }
+      if (!v) return false;
+      v.style.setProperty('visibility', 'visible', 'important');
+      if (area(v) < innerWidth * innerHeight * 0.7) fill();
+      return v.readyState > 1 && v.videoWidth > 0 && area(v) > innerWidth * innerHeight * 0.5;
+    },
     fullscreen() {
       if (document.fullscreenElement) return; // A player that was laid over its page still goes there.
       // A page can hold a second, small player. Take the button that lies over the main video.

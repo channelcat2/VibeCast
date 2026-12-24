@@ -489,6 +489,40 @@ public sealed partial class Launcher : Grid
         });
         await Task.Delay(fromCard ? 470 : 60);
     }
+
+    /// <summary>
+    /// Comes after the video of another app: the picture and the name of the next one, until that one plays. The home page itself is never seen.
+    /// </summary>
+    /// <param name="picture">May take a while, or not come at all.</param>
+    public async void Next(WebApp? app, string name, Task<ImageSource?>? picture)
+    {
+        var look = _all.First(c => c.Plugin is null && ((AppLook)c.Look).App == app).Look;
+        PutDown();
+        _leaving = false;
+        CloseSheet();
+        EndSplash();
+        BeginAnimation(OpacityProperty, null);
+        Opacity = 1;
+        IsHitTestVisible = false;
+        Visibility = Visibility.Visible;
+        Drift(false);
+        var size = new ScaleTransform();
+        var art = new Rectangle { Opacity = 0, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = size };
+        var mark = look.Mark(SplashMark);
+        var title = Ui.Label(name, 38, bold: true, maxWidth: 1300);
+        (title.TextAlignment, title.HorizontalAlignment, title.VerticalAlignment, title.Margin) = (TextAlignment.Center, HorizontalAlignment.Center, VerticalAlignment.Center, new Thickness(0, SplashMark + 110, 0, 0));
+        _splash.Children.Add(new Grid { Background = Ui.Background, ClipToBounds = true, Children = { art, mark, title } });
+        _splash.Visibility = Visibility.Visible;
+        _growing = Task.CompletedTask;
+        _breathing = Endless(mark, OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(900))
+        {
+            AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = Swing, BeginTime = TimeSpan.FromMilliseconds(900),
+        });
+        if (picture is null || await picture is not { } image || !_splash.Children.Contains((UIElement)art.Parent)) return;
+        art.Fill = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+        Move(art, OpacityProperty, 0.4, 420, from: 0);
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Move(size, p, 1.06, 12_000, from: 1);
+    }
     private Task _growing = Task.CompletedTask;
 #if DEBUG
     private DateTime _covered;
