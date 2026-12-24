@@ -121,6 +121,23 @@ public sealed unsafe class AvatarPainter : IDisposable
     /// <summary>Which way its gun points in the picture, as an angle of the screen: more than 0 is down.</summary>
     internal static double Points(in AvatarShot s) { var way = Muzzle(s) - Seen(s, Vector3.Transform(Avatar.GunStart, s.Who.Bones[Bone.Pad])); return Math.Atan2(way.Y, way.X); }
 
+    /// <summary>
+    /// Where a cable leaves the controller in its hands, in pixels of the picture, and which way it goes from there, 1 long. Null while it holds none,
+    /// such as with something else in its hands. As it was drawn last. Since version 27.
+    /// </summary>
+    public static (Vector2 At, Vector2 Way)? Cord(in AvatarShot s)
+    {
+        if (!Made(s.Who)) return null;
+        lock (s.Who)
+        {
+            if (!s.Who.HoldsPad) return null;
+            var (tail, pad) = ((s.Who.Pad ?? AvatarPad.Plain).Tail, s.Who.Bones[Bone.Pad]);
+            var at = Seen(s, Vector3.Transform(new Vector3(tail, 0), pad));
+            var way = Seen(s, Vector3.Transform(new Vector3(tail + new Vector2(0, 0.1f), 0), pad)) - at;
+            return (at, way.LengthSquared() > 1e-6f ? Vector2.Normalize(way) : Vector2.UnitY);
+        }
+    }
+
     /// <summary>Where something beside it is in the picture, in pixels.</summary>
     internal static Vector2 Seen(in AvatarShot s, Vector3 at)
     {

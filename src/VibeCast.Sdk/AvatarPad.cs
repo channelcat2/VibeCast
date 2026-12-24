@@ -23,6 +23,8 @@ public sealed class AvatarPad
     /// <summary>Where the thumbs wait.</summary>
     internal Vector2 RestA { get; }
     internal Vector2 RestB { get; }
+    /// <summary>Where a cable leaves it: the middle of its upper edge.</summary>
+    internal Vector2 Tail { get; }
     private readonly Lazy<AvatarPart[]> _parts;
     /// <summary>Takes a moment the first time.</summary>
     internal AvatarPart[] Parts => _parts.Value;
@@ -47,6 +49,13 @@ public sealed class AvatarPad
         (RestA, RestB) = (Middle(true), Middle(false));
         // Geometry belongs to the thread that made it, so its numbers are read now, and the shapes are made later.
         var edge = Line(outline);
+        var back = 0f;
+        for (var i = 0; i < edge.Length; i++)
+        {
+            var (p, q) = (edge[i], edge[(i + 1) % edge.Length]);
+            if (p.X < 0 != q.X < 0) back = Math.Max(back, p.Y + (q.Y - p.Y) * p.X / (p.X - q.X));
+        }
+        Tail = new(0, back);
         var shapes = taken.Select(b => (Line: Line(b.Shape), b.Colour)).ToList();
         static uint Number(Color c) => (uint)(c.R << 16 | c.G << 8 | c.B);
         _parts = new(() =>

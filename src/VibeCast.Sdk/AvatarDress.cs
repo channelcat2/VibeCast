@@ -267,6 +267,9 @@ public sealed partial class Avatar
         }
     }
 
+    /// <summary>A controller is seen in its hands.</summary>
+    internal bool HoldsPad => HasPad && !HasGun && !Whirls && Thing is null;
+
     /// <summary>All that can be seen of it now, and how much of its own light each piece has.</summary>
     internal void Pieces(AvatarBody body, bool chair, Action<AvatarPart, float> add)
     {
