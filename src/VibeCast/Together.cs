@@ -1199,7 +1199,7 @@ public sealed partial class Together
             Sub = () =>
             [
                 new("On activity", () => Set(true, false)) { Radio = true, On = () => set.PartyFaces && !set.PartyStays, Help = "Characters appear briefly when someone reacts, sends a message, joins or leaves." },
-                new("Always", () => Set(true, true)) { Radio = true, On = () => set.PartyFaces && set.PartyStays, Help = "Characters watch along at the bottom left during playback." },
+                new("Always", () => Set(true, true)) { Radio = true, On = () => set.PartyFaces && set.PartyStays, Help = "Characters are at the bottom left during playback and on the home page." },
                 new("Never", () => Set(false, false)) { Radio = true, On = () => !set.PartyFaces, Help = "Messages still appear at the top right." },
             ],
         };

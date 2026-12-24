@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Parties: the characters stay in place when a film shows its buttons, with the buttons in front of them
+- Parties: everyone's characters are on the home page too, with their reactions and messages
 
 ## 0.1.175
 - Fixed: the screen went black for seconds when you closed a Plex film in HDR. Now it shrinks back into its place at once
