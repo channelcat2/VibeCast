@@ -9,9 +9,11 @@ public sealed partial record WebPlace(string App, string Id, string Title, strin
 {
     [JsonIgnore] public string Key => $"{App}:{Id}";
     /// <summary>Where it goes on. Built here, so that a page can never choose the address.</summary>
-    [JsonIgnore] public string Url => App == "youtube" ? $"https://www.youtube.com/watch?v={Id}{(At >= 1 ? $"&t={(long)At}s" : "")}" : $"https://www.netflix.com/watch/{Id}";
+    [JsonIgnore] public string Url => App == "youtube" ? $"https://www.youtube.com/watch?v={Id}{(At >= 1 ? $"&t={(long)At}s" : "")}" : App == "crunchyroll" ? $"https://www.crunchyroll.com/watch/{Id}" : $"https://www.netflix.com/watch/{Id}";
     /// <summary>The service called it a series. Older versions did not keep that.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Series { get; init; }
+    /// <summary>The series an episode belongs to, for a service whose episodes have ids of their own. Only the last one of each series is kept.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Of { get; init; }
     /// <summary>Whether it is a series. Only their entries name an episode, also in what older versions kept.</summary>
     [JsonIgnore] public bool IsSeries => Series || App == "netflix" && Episode().IsMatch(Detail);
     /// <summary>
@@ -25,13 +27,13 @@ public sealed partial record WebPlace(string App, string Id, string Title, strin
 }
 
 /// <summary>
-/// What was begun on YouTube and Netflix, kept on this PC, so that the home page can offer it without starting a browser.
+/// What was begun on YouTube, Netflix and Crunchyroll, kept on this PC, so that the home page can offer it without starting a browser.
 /// The services' pages report it while they are open.
 /// </summary>
 public sealed partial class WebShelf
 {
     public const int Most = 12;
-    private static readonly string[] PictureHosts = ["ytimg.com", "nflxso.net", "nflximg.net", "nflxext.com"];
+    private static readonly string[] PictureHosts = ["ytimg.com", "nflxso.net", "nflximg.net", "nflxext.com", "crunchyroll.com"];
 
     private string _file;
     private List<WebPlace> _places = [];
@@ -59,7 +61,7 @@ public sealed partial class WebShelf
     /// <summary>Takes in a message from a service's page. What it holds is checked, because any script on that page could have sent it.</summary>
     public void Take(string app, JsonElement message, long now)
     {
-        if (app is not ("youtube" or "netflix")) return;
+        if (app is not ("youtube" or "netflix" or "crunchyroll")) return;
         if (Text(message, "vibecast") == "place") { if (Read(app, message, now) is { } p) Put(p, Flag(message, "done"), Flag(message, "quiet")); }
         else if (message.TryGetProperty("list", out var list) && list.ValueKind == JsonValueKind.Array)
             Replace(app, list.EnumerateArray().Take(Most).Select(e => Read(app, e, 0)).OfType<WebPlace>().ToList(), now);
@@ -73,7 +75,7 @@ public sealed partial class WebShelf
     private void Put(WebPlace p, bool done, bool quiet)
     {
         if (quiet && _places.Any(o => o.Key == p.Key)) return;
-        var rest = _places.Where(o => o.Key != p.Key);
+        var rest = _places.Where(o => o.Key != p.Key && (p.Of is null || o.App != p.App || o.Of != p.Of));
         Set((done ? rest : rest.Append(p)).ToList());
     }
 
@@ -111,12 +113,12 @@ public sealed partial class WebShelf
         if (e.ValueKind != JsonValueKind.Object) return null;
         var when = (long)Number(e, "when");
         var p = new WebPlace(app, Text(e, "id") ?? "", Cut(Text(e, "title"), 200), Cut(Text(e, "detail"), 200), Text(e, "image") is { } i && Picture(i) ? i : null,
-            Number(e, "at"), Number(e, "length"), when > 0 && when < now ? when : now) { Series = Flag(e, "series") };
+            Number(e, "at"), Number(e, "length"), when > 0 && when < now ? when : now) { Series = Flag(e, "series"), Of = Text(e, "of") is { } of && CrunchyrollId().IsMatch(of) ? of : null };
         return Valid(p) ? p : null;
     }
 
     private static bool Valid(WebPlace p) => p is { Title.Length: > 0, Detail: not null, Id: not null } && p.At >= 0 && p.Length >= 0
-        && (p.App == "youtube" ? YouTubeId() : p.App == "netflix" ? NetflixId() : Nothing()).IsMatch(p.Id) && (p.Image is null || Picture(p.Image));
+        && (p.App == "youtube" ? YouTubeId() : p.App == "netflix" ? NetflixId() : p.App == "crunchyroll" ? CrunchyrollId() : Nothing()).IsMatch(p.Id) && (p.Image is null || Picture(p.Image));
 
     private static bool Picture(string url) => url.Length < 1000 && Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == "https" && u.IsDefaultPort && PictureHosts.Any(h => u.Host.EndsWith("." + h, StringComparison.OrdinalIgnoreCase));
     private static string Cut(string? s, int most) => s is null ? "" : (s.Length > most ? s[..most] : s).ReplaceLineEndings(" ").Trim();
@@ -126,9 +128,10 @@ public sealed partial class WebShelf
 
     [GeneratedRegex(@"\A[\w-]{11}\z", RegexOptions.ECMAScript)] private static partial Regex YouTubeId();
     [GeneratedRegex(@"\A[0-9]{1,12}\z")] private static partial Regex NetflixId();
+    [GeneratedRegex(@"\A[A-Z0-9]{6,16}\z")] private static partial Regex CrunchyrollId();
     [GeneratedRegex(@"(?!)")] private static partial Regex Nothing();
 
-    /// <summary>One row of both, newest first. Plex keeps its own order. A next episode has no time of its own, so it stays with the title before it.</summary>
+    /// <summary>One row of all, newest first. Plex keeps its own order. A next episode has no time of its own, so it stays with the title before it.</summary>
     public static List<PlexItem> Merge(IReadOnlyList<PlexItem> plex, IReadOnlyList<WebPlace> web)
     {
         var all = new List<PlexItem>();

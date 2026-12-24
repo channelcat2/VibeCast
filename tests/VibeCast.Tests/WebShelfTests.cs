@@ -69,6 +69,25 @@ public sealed class WebShelfTests : IDisposable
     }
 
     [Fact]
+    public void Crunchyroll_has_one_episode_of_each_series()
+    {
+        var s = new WebShelf(_file);
+        static string One(string id, string of, int at, string more = "") => $$"""{"vibecast":"place","id":"{{id}}","of":"{{of}}","title":"T","detail":"S1 · E1","image":"https://imgsrv.crunchyroll.com/a.png","at":{{at}},"length":1400,"series":true{{more}}}""";
+        Take(s, "crunchyroll", One("GAAAAAAA1", "GSERIES01", 974), 1000);
+        Take(s, "crunchyroll", One("GBBBBBBB1", "GSERIES02", 50), 2000);
+        var first = new WebShelf(_file).Places[1];
+        Assert.Equal(("https://www.crunchyroll.com/watch/GAAAAAAA1", 974, "https://imgsrv.crunchyroll.com/a.png", true), (first.Url, first.At, first.Image, first.IsSeries));
+        Assert.Equal("GAAAAAAA1", PartyPlaces.Key("crunchyroll", first.Url));
+        // The next episode takes the place of the one before it, and a finished series goes.
+        Take(s, "crunchyroll", One("GAAAAAAA2", "GSERIES01", 0), 3000);
+        Assert.Equal(["GAAAAAAA2", "GBBBBBBB1"], new WebShelf(_file).Places.Select(p => p.Id));
+        Take(s, "crunchyroll", One("GAAAAAAA2", "GSERIES01", 1399, ",\"done\":true"), 4000);
+        Assert.Equal(["GBBBBBBB1"], s.Places.Select(p => p.Id));
+        Take(s, "crunchyroll", One("../evil", "GSERIES03", 5), 5000);
+        Assert.Single(s.Places);
+    }
+
+    [Fact]
     public void The_row_goes_by_time_and_keeps_the_order_of_Plex()
     {
         PlexItem P(string key, long when) => new() { RatingKey = key, LastViewedAt = when };
