@@ -105,7 +105,7 @@ public sealed class FakePlex : IDisposable
                 return;
             // How a party finds the same film in each one's own library.
             case "/library/all" when q["guid"]?.StartsWith("plex://movie/") == true && int.TryParse(q["guid"]![13..], out var same):
-                Container(c, new { Metadata = new[] { Movie(same) } });
+                Container(c, new { Metadata = _films is null || same < Movies ? new[] { Movie(same) } : [] });
                 return;
             case "/library/sections/2/all": Container(c, new { totalSize = 1, Metadata = new[] { Show() } }); return;
             case "/library/sections/1/genre" or "/library/sections/2/genre":

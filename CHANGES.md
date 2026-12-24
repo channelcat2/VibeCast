@@ -8,6 +8,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Discover: suggestions follow what you watched in Plex. That is worked out on your PC, and nothing about it is sent anywhere
 - Video store: a new card on the home page. Walk along the shelves of a 3D video store stocked with your Plex library
 - Video store: take a box in your hand, turn it around to read the back, and play it
+- Video store: a party walks through the host's store together. You see everyone's character at the shelves, and which box they hold
 - Cable TV: a new card on the home page. Your Plex library as channels that run all day, with a guide of what's on now and later
 - Cable TV: change channels with Up and Down, or type a number. Films play in full quality, and Plex marks nothing as watched
 - Cable TV: in a party, everyone watches the host's channel in sync

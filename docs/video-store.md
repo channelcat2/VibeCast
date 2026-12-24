@@ -25,4 +25,16 @@ With the mouse, click a box to take it. The wheel walks along the shelf.
 
 OK takes a box off the shelf. Left and Right turn it around: the back has the story, the cast and what the file offers. OK again plays the film, or opens the episodes of a series. Back puts the box back. The Menu button offers to start over or to open the page of the film.
 
+## In a party
+
+![Someone of the party at the shelves](pictures/store-party.webp)
+
+Everybody walks through the store of the party's host, with the host's films on the shelves. That also works without access to the host's Plex library. What the host is in the middle of watching isn't shown.
+
+- You see the others' characters walk to a shelf and look at a box, with their name above them. When they take a box, its title is there too.
+- **Go to** in the menu takes you to somebody's box. When you follow the host, you go along by yourself.
+- OK on a box offers what you may do in the party, such as **Play now** or **Add to queue**. Each person plays a film from their own library, so a film that only the host has gets a note.
+
+The server has to be up to date for this. With an older one everybody has their own store.
+
 The store needs a Plex sign-in. It only draws while something moves, so it rests with you.

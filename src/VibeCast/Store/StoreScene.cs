@@ -24,6 +24,9 @@ internal sealed class StoreScene : IDisposable
     private readonly AutoResetEvent _wake = new(false);
     private readonly StorePictures _pictures;
     private readonly StoreCase[] _base;
+    private readonly StorePeople _people;
+    private double _lived;
+    private bool _crowd; // Somebody is in the picture.
     private StorePainter? _painter;
     private StoreBuilding _building = null!;
     private StoreLight _light = null!;
@@ -42,6 +45,7 @@ internal sealed class StoreScene : IDisposable
         _pictures = new(plan, load);
         _pictures.Came += () => _wake.Set();
         _base = [.. plan.Places.Select(Base)];
+        _people = new(plan);
         (_at, _yaw) = (plan.Door, MathF.PI);
         _thread = new Thread(Run) { IsBackground = true, Name = "Store", Priority = ThreadPriority.AboveNormal };
     }
@@ -71,6 +75,8 @@ internal sealed class StoreScene : IDisposable
         if (side is not null) _painter.Held(2, _painter.Sheet(side.Pixels, side.Width, side.Height, true));
         _fresh = true;
     });
+    /// <summary>These others are in the store now.</summary>
+    public void Invite(IReadOnlyList<StorePerson> all) => Order(() => _people.Invite(all, (of, words) => Order(() => _people.Name(of, words))));
     public void Say(StoreText where, StorePainting? words) => Order(() => { _words[(int)where] = words; _sheets[(int)where]?.Dispose(); _sheets[(int)where] = null; _fresh = true; });
 
     /// <summary>Which box is there on the picture. -1 for none, and -2 for the one in the hand.</summary>
@@ -305,6 +311,7 @@ internal sealed class StoreScene : IDisposable
         {
             _pictures.Dispose();
             foreach (var s in _sheets) s?.Dispose();
+            _people.Forget();
             try { _painter?.Dispose(); } catch (SharpGen.Runtime.SharpGenException) { }
         }
     }
@@ -360,6 +367,8 @@ internal sealed class StoreScene : IDisposable
             {
                 _wake.WaitOne(25);
                 last = Now();
+                // The others go on where they are not seen.
+                if (_people.Any) { Live(last); _crowd = Seen(); if (_crowd) { still = 0; continue; } }
                 if (_orders.IsEmpty && !_pictures.Waiting && Stick() == default) continue;
                 still = 0;
                 continue;
@@ -382,6 +391,8 @@ internal sealed class StoreScene : IDisposable
                 if (!opened) { opened = true; _in = 0; _way = []; _log($"the store is open after {clock.ElapsedMilliseconds} ms"); Opened?.Invoke(); }
                 moves = Step(t);
             }
+            if (_people.Any && opened) Live(now); else _lived = now;
+            painter.People(_people.Shown, _people.Feet);
             moves |= _pictures.Give(painter, t, opened ? 5 : 60);
             for (var i = 0; i < _words.Length; i++) if (_sheets[i] is null && _words[i] is { } w) _sheets[i] = painter.Sheet(w.Pixels, w.Width, w.Height);
 
@@ -402,18 +413,37 @@ internal sealed class StoreScene : IDisposable
                 (wanted, wantedAt) = (_at + ahead * 0.4f, now);
                 _order.Sort((a, b) => a.Far.CompareTo(b.Far));
                 _wanted.Clear();
+                _wanted.AddRange(_people.Boxes.Select(b => b.Place));
                 _wanted.AddRange(_order.Select(o => o.Place));
                 // Those where one is going come first, so that they are there on arrival.
                 if (opened && _long - _gone > 2) _wanted.InsertRange(0, Beside(_focus));
                 if (!opened && _focus >= 0) _wanted.InsertRange(0, Beside(_focus));
                 _pictures.Want(_wanted);
             }
+            foreach (var (place, at) in _people.Boxes)
+            {
+                if (many >= _cases.Length - 1) break;
+                ref var box = ref _cases[many++];
+                box = _base[place];
+                var (near, far, nearIn, farIn) = _pictures.Of(place);
+                box.Slots = new(near, far, nearIn, farIn);
+                box.More = new(box.More.X, 0, 0.25f, 0);
+                box.Put(at);
+            }
+            foreach (var at in _people.Steps)
+            {
+                if (many >= _cases.Length - 1) break;
+                ref var box = ref _cases[many++];
+                box = new() { Slots = new(-1, -1, 0, 0), Tint = new(0.80f, 0.36f, 0.04f, 0), More = new(1, 0, 0, 0) };
+                box.Put(at);
+            }
             var hand = Vector4.Zero;
             if (_held >= 0) { many = Hold(many, eye, ahead, right, up, out hand); }
             _shown = (view, eye, hand);
 
             var spot = _focus >= 0 ? _plan.Middle(_plan.Places[_focus]) : Vector3.Zero;
-            painter.Draw(view, eye, (float)now, new(_dark, 1.42f, Soft(_in), 0), new(spot, _lifts.GetValueOrDefault(_focus)), _cases.AsSpan(0, many), _building.Glows, Panels(wide, high));
+            painter.Draw(view, eye, (float)now, new(_dark, 1.42f, Soft(_in), 0), new(spot, _lifts.GetValueOrDefault(_focus)), _cases.AsSpan(0, many), _building.Glows, Panels(wide, high, view, eye));
+            moves |= _crowd;
             if (_shoot) { _shoot = false; _photo?.TrySetResult(painter.Photo()); }
             if (!painter.Present()) { Lost(); continue; }
             _fresh = false;
@@ -422,10 +452,17 @@ internal sealed class StoreScene : IDisposable
         }
         _log($"the store: {Drawn} pictures at {hz:0} Hz, {Late} late, the worst {Worst * 1000:0} ms, the last took {_painter?.Took:0.0} ms at {_scale:0.00} of the size");
     }
+    private void Live(double now) { _people.Step((float)Math.Clamp(now - _lived, 0, 0.1), _focus); _lived = now; }
+    /// <summary>One of the others is in the last picture, or has just come into it.</summary>
+    private bool Seen()
+    {
+        var (view, _, _) = _shown;
+        return _people.Shown.Any(p => Vector4.Transform(new Vector4(p.At.M41, 0.7f, p.At.M43, 1), view) is var c && c.W > 0.05f && Math.Abs(c.X) < c.W + 0.6f);
+    }
     public long Drawn { get; private set; }
     public long Late { get; private set; }
     public double Worst { get; private set; }
-    public string Describe() => $"store: at {_at.X:0.0},{_at.Z:0.0}, box {_focus}, hand {_hand:0.00}, {Drawn} pictures, {Late} late, worst {Worst * 1000:0} ms, {_painter?.Took:0.00} ms each at {_scale:0.00}, posters {_pictures.Ready}";
+    public string Describe() => $"store: at {_at.X:0.0},{_at.Z:0.0}, box {_focus}, hand {_hand:0.00}, {Drawn} pictures, {Late} late, worst {Worst * 1000:0} ms, {_painter?.Took:0.00} ms each at {_scale:0.00}, posters {_pictures.Ready}, others: {_people.Describe()}";
 
     private IEnumerable<int> Beside(int place)
     {
@@ -459,10 +496,11 @@ internal sealed class StoreScene : IDisposable
     }
 
     private readonly List<StorePanel> _panels = [];
-    private List<StorePanel> Panels(int wide, int high)
+    private List<StorePanel> Panels(int wide, int high, in Matrix4x4 view, Vector3 eye)
     {
         _panels.Clear();
         var unit = high / 1080f;
+        _crowd = _people.Any && _people.Names(_painter!, _panels, view, eye, wide, high, unit, Soft(_in) * (1 - Soft(_hand)));
         // On a very wide screen the words stay in the middle, as on the pages.
         var page = Math.Min(wide, high * 16f / 9);
         var left = (wide - page) / 2;
@@ -493,6 +531,7 @@ internal sealed class StoreScene : IDisposable
         Thread.Sleep(300);
         _painter = new(_window);
         _pictures.Forget();
+        _people.Forget();
         _front = false;
         Fill();
     }

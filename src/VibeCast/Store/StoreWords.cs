@@ -115,6 +115,25 @@ internal static class StoreWords
         d.DrawEllipse(B(Rgb(0x2A1440)), null, at, r * 0.12, r * 0.12);
     }
 
+    /// <summary>The name of somebody, for over their head, and the title of the box they hold. Twice as large as it is shown.</summary>
+    public static async Task<StorePainting> NameTag(string name, string? holds)
+    {
+        const int most = 620;
+        var high = holds is null ? 84 : 128;
+        var wide = 0;
+        FormattedText One() => Text(name, 44, Colors.White, bold: true, wide: most);
+        FormattedText Two() => Text(holds!, 34, Gold, wide: most);
+        await Paint(8, 8, _ => wide = (int)Math.Ceiling(Math.Max(One().WidthIncludingTrailingWhitespace, holds is null ? 0 : Two().WidthIncludingTrailingWhitespace)) + 60);
+        return await Paint(wide, high, d =>
+        {
+            d.DrawRoundedRectangle(B(Color.FromArgb(0xD0, 0x12, 0x0A, 0x1E)), null, new(0, 0, wide, high), 42, 42);
+            var (one, two) = (One(), holds is null ? null : Two());
+            var y = (high - one.Height - (two?.Height ?? 0)) / 2;
+            d.DrawText(one, new((wide - one.WidthIncludingTrailingWhitespace) / 2, y));
+            if (two is not null) d.DrawText(two, new((wide - two.WidthIncludingTrailingWhitespace) / 2, y + one.Height));
+        });
+    }
+
     // ---- Boxes ----
 
     /// <summary>The colour of a box, always the same for a title.</summary>
@@ -179,7 +198,7 @@ internal static class StoreWords
         const double table = HeldHigh - 236;
         // The cast is as good as a line or two, and the story gets what is left above it.
         var cast = full?.Role is { Count: > 0 } roles ? Text(string.Join("   ", roles.Take(6).Select(r => r.Tag)), 25, Cream, bold: true, wide: inside, lines: 2) : null;
-        if (full?.Summary is { Length: > 0 } about)
+        if ((full?.Summary ?? title.About) is { Length: > 0 } about)
         {
             var room = table - y - (cast is null ? 24 : cast.Height + 44);
             var t = Text(about, 28, Cream, wide: inside, lines: Math.Max(2, (int)(room / 37.5)));
@@ -226,7 +245,7 @@ internal static class StoreWords
     {
         d.PushTransform(new ScaleTransform(scale, scale));
         var lines = new List<(FormattedText Text, double Gap)> { (Text(section, 24, Gold, bold: true, wide: AsideWide), 4), (Text(t.Name, 64, Colors.White, bold: true, wide: AsideWide, lines: 3), 14), (Text(Facts(t), 27, Rgb(0xD8D3CB), wide: AsideWide), 26) };
-        if (full?.Summary is { Length: > 0 } about) lines.Add((Text(about, 29, Rgb(0xEFEAE2), wide: AsideWide, lines: 7), 24));
+        if ((full?.Summary ?? t.About) is { Length: > 0 } about) lines.Add((Text(about, 29, Rgb(0xEFEAE2), wide: AsideWide, lines: 7), 24));
         if (full?.Role is { Count: > 0 } cast) lines.Add((Text("With " + string.Join(", ", cast.Take(3).Select(r => r.Tag)), 25, Rgb(0xD8D3CB), wide: AsideWide, lines: 2), 0));
         var y = Math.Max(0, (AsideHigh - lines.Sum(l => l.Text.Height + l.Gap)) / 2);
         foreach (var (text, gap) in lines) { d.DrawText(text, new(0, y)); y += text.Height + gap; }

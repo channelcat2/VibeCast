@@ -24,7 +24,10 @@ internal sealed class StoreScreen : Screen
     private StoreScene? _scene;
     private StoreLibrary? _library;
     private StorePlan? _plan;
-    private int _at = -1;
+    private int _at = -1, _opening;
+    private string? _from; // The host whose store this is, or null.
+    private StoreShare? _share;
+    private ILookup<string, int>? _spots;
     private bool _taken, _closed, _over;
     private PlexItem? _full;
     private double _scale;
@@ -55,24 +58,46 @@ internal sealed class StoreScreen : Screen
 
     private async Task Open()
     {
-        if (!_window.HasPlex) { Say("Sign in to Plex to stock the store with your library."); return; }
+        var turn = ++_opening;
+        _from = _window.Shop.Host;
+        (_share, _library) = (null, null);
+        if (_from is { } host)
+        {
+            Say($"Opening {_window.Together.Name(host)}'s store…");
+            var share = await _window.Shop.Get(_end.Token);
+            if (_closed || turn != _opening) return;
+            if (share is not null) { _share = share; Build(share.Sections); return; }
+        }
+        // Without a party, and when the host has none or doesn't answer, one's own.
+        if (!_window.HasPlex) { Say(_from is null ? "Sign in to Plex to stock the store with your library." : $"{_window.Together.Name(_from)}'s store isn't available. Sign in to Plex to browse your own library."); return; }
         try
         {
+            Say("Opening the store…");
             var library = await StoreLibrary.Get(_window.Server, _window.PlexId + "|" + _window.PlexAccountName);
-            if (_closed) return;
+            if (_closed || turn != _opening) return;
             if (library.Sections.Count == 0) { Say("There are no films or series in your Plex library yet."); return; }
-            Build(library);
+            _library = library;
+            _window.Shop.Renew(library);
+            // In a party the shelves are the same for everybody, so what somebody is in the middle of has no place there.
+            Build(_window.Together.Party is null ? library.Sections : StoreShare.Of(_window.PlexId ?? "", library.Sections).Sections is { Count: > 0 } s ? s : library.Sections);
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { StoreLibrary.Forget(); Say("Plex isn't responding. Try again in a moment."); }
     }
 
     private void Say(string text) { _note.Text = text; _note.Foreground = Ui.Text; }
 
-    private async void Build(StoreLibrary library)
+    /// <summary>Whose Plex server the boxes are from. The numbers of the titles only count there.</summary>
+    private string Server => _share?.Server ?? _window.PlexId ?? "";
+    /// <summary>The boxes are from the server that is used here too.</summary>
+    private bool Ours => _share is null || _window.HasPlex && _share.Server == _window.PlexId;
+
+    private async void Build(IReadOnlyList<StoreSection> sections)
     {
-        _library = library;
-        _plan = await Task.Run(() => new StorePlan(library.Sections));
-        if (_closed) return;
+        var turn = _opening;
+        var plan = await Task.Run(() => new StorePlan(sections));
+        if (_closed || turn != _opening) return;
+        (_plan, _at) = (plan, -1);
+        _spots = plan.Places.Index().ToLookup(p => sections[p.Item.Section].Titles[p.Item.Title].Id, p => p.Index);
         _view = new StoreView();
         _view.Moved += OnMouse;
         _view.Clicked += OnClick;
@@ -80,8 +105,7 @@ internal sealed class StoreScreen : Screen
         _view.Wheel += d => { if (_taken) Turn(d > 0 ? -1 : 1); else Step(d > 0 ? -1 : 1, 0); };
         _wide.Children.Add(_view);
         _wide.UpdateLayout();
-        var images = _window.Images;
-        _scene = new StoreScene(_view.Handle, _plan, (poster, w, h, ct) => images.LoadAsync(PlexServer.ImagePath(poster, w, h), 0, ct, false), line => PluginManager.Log(AppId, line))
+        _scene = new StoreScene(_view.Handle, _plan, Loader(), line => PluginManager.Log(AppId, line))
         {
             Stick = () => _over ? default : Controllers.Right is var r ? (r.X, r.Y) : default,
         };
@@ -92,9 +116,64 @@ internal sealed class StoreScreen : Screen
         Watch();
     }
 
+    /// <summary>Posters come from one's own server, or from the shelves of the host.</summary>
+    private StorePosterLoad Loader()
+    {
+        if (Ours) { var images = _window.Images; return (poster, w, h, ct) => images.LoadAsync(PlexServer.ImagePath(poster, w, h), 0, ct, false); }
+        var titles = _share!.Sections.SelectMany(s => s.Titles).Where(t => t.Poster is not null).DistinctBy(t => t.Poster).ToDictionary(t => t.Poster!, t => t.Id);
+        return async (poster, w, _, ct) => titles.TryGetValue(poster, out var id) ? await _window.Shop.Poster(id, w, ct).ConfigureAwait(false) : null;
+    }
+
+    /// <summary>The party has another host, or the person here came to one or left it.</summary>
+    private void Again()
+    {
+        if (_taken) (_taken, _full) = (false, null);
+        _scene?.Dispose();
+        _wide.Children.Clear();
+        _view?.Dispose();
+        (_scene, _view, _plan, _others, _at) = (null, null, null, [], -1);
+        _ = Open();
+    }
+
+    // ---- The others ----
+
+    private List<StorePerson> _others = [];
+
+    /// <summary>Everybody of the party who is in the same store.</summary>
+    private void Meet()
+    {
+        if (_scene is null || _spots is null) return;
+        var all = _window.Shop.Others(Server).Select(o => new StorePerson(o.Who.Id, Avatar.LookOf(o.Who.Avatar, o.Who.Face), o.Who.Colour, o.Who.Name, PlaceOf(o.Section, o.Title), o.Held, o.Sees.Title ?? "")).Where(p => p.Place >= 0).ToList();
+        if (all.SequenceEqual(_others)) return;
+        _others = all;
+        _scene.Invite(all);
+    }
+
+    /// <summary>Where a title stands here: in that section, or else anywhere. -1 when it doesn't.</summary>
+    private int PlaceOf(int section, string title)
+    {
+        var name = section >= 0 && section < _plan!.Sections.Count ? section : -1;
+        var all = _spots![title];
+        return all.Any() ? all.OrderBy(i => _plan!.Places[i].Section == name ? 0 : 1).First() : -1;
+    }
+
+    /// <summary>For the others: where the person here is, and whether they have the box in their hand.</summary>
+    private void Report() { if (_scene is not null && _at >= 0) _window.Link.Browses(StoreParty.At(Server, _plan!.Places[_at].Section, Title(_at), Section(_at).Name, _taken)); }
+
+    /// <summary>Goes to the box that the host looks at. False when it isn't here.</summary>
+    internal bool Follow(Browsing sees)
+    {
+        if (_scene is null || _plan is null || _spots is null || StoreParty.Read(sees, Server) is not { } at || PlaceOf(at.Section, at.Title) is not (>= 0 and var place)) return false;
+        if (place != _at) Go(place);
+        if (at.Held != _taken) Take(at.Held);
+        return true;
+    }
+
     /// <summary>Whether somebody sees it, and how large it is.</summary>
     private void Watch()
     {
+        if (IsVisible && !_closed && _from != _window.Shop.Host && _window.PagesVisible && _window.Page == this) { Again(); return; }
+        Meet();
         if (_scene is null || _view is null) return;
         _over = !(_window.PagesVisible && _window.Page == this) || _window.Escape.IsOpen;
         _scene.Visible = IsVisible && !_closed && _window.PagesVisible && _window.Page == this;
@@ -112,6 +191,7 @@ internal sealed class StoreScreen : Screen
     {
         if (_closed) return;
         _closed = true;
+        if (_window.Link.Said?.App == AppId) _window.Link.Browses(null);
         _tick.Stop();
         _end.Cancel();
         // The one who draws has to be done before its window goes.
@@ -133,6 +213,7 @@ internal sealed class StoreScreen : Screen
         _at = place;
         _scene?.Go(place);
         Tell();
+        Report();
     }
 
     private bool Step(int right, int down)
@@ -158,6 +239,7 @@ internal sealed class StoreScreen : Screen
         _taken = on;
         _scene.Take(on);
         Hints();
+        Report();
         if (!on) return;
         _full = null;
         Beside();
@@ -172,7 +254,7 @@ internal sealed class StoreScreen : Screen
         try
         {
             _ = Side();
-            var front = title.Poster is { } poster ? await _window.Images.LoadAsync(PlexServer.ImagePath(poster, StoreWords.HeldWide, StoreWords.HeldHigh), 0, _end.Token, false) : null;
+            var front = title.Poster is { } poster ? await Loader()(poster, StoreWords.HeldWide, StoreWords.HeldHigh, _end.Token) : null;
             if (Gone()) return;
             if (front is not null)
             {
@@ -187,7 +269,7 @@ internal sealed class StoreScreen : Screen
         {
             _scene?.Dress(place, null, await StoreWords.Back(title, null, null), await StoreWords.Side(title));
             PlexItem? full = null;
-            try { full = await _window.Server.GetItemAsync(title.Id, _end.Token); }
+            try { full = await Mine(title); }
             catch (Exception e) when (Errors.IsNetwork(e) || e is OperationCanceledException) { }
             if (Gone() || full is null) return;
             _full = full;
@@ -200,11 +282,38 @@ internal sealed class StoreScreen : Screen
 
     private void Turn(int by) => _scene?.Turn(by);
 
-    private void Play(bool fromStart = false)
+    /// <summary>The title in one's own Plex library, or null.</summary>
+    private async Task<PlexItem?> Mine(StoreTitle title)
     {
-        if (_library is null || !_library.Items.TryGetValue(Title(_at).Id, out var item)) return;
-        StoreLibrary.Forget();
-        if (item.Type is "show" or "season") Details.Open(_window, _full ?? item); else _window.Play(_full ?? item, fromStart);
+        if (!_window.HasPlex) return null;
+        if (Ours) return await _window.Server.GetItemAsync(title.Id, _end.Token);
+        return title.Key is { } key && key.StartsWith("plex://", StringComparison.Ordinal) ? (await _window.Server.FindByGuidAsync(key)).FirstOrDefault() : null;
+    }
+
+    private bool _asking;
+    private async void Play(bool fromStart = false)
+    {
+        if (_asking || _at < 0) return;
+        var (at, title) = (_at, Title(_at));
+        var item = _full is not null && _taken ? _full : _library?.Items.GetValueOrDefault(title.Id);
+        if (item is null)
+        {
+            _asking = true;
+            try { item = await Mine(title); }
+            catch (Exception e) when (Errors.IsNetwork(e)) { }
+            finally { _asking = false; }
+            if (_closed || _at != at || _scene is null) return;
+        }
+        if (item is not null)
+        {
+            StoreLibrary.Forget();
+            if (item.Type is "show" or "season") Details.Open(_window, item); else _window.Play(item, fromStart);
+            return;
+        }
+        // It is only in the library of the host. A film can still be suggested to the party, for whoever can open it.
+        void Not() => _window.Together.Note.Show(null, title.Name, _from is null ? "This title isn't available." : $"This title is only in {_window.Together.Name(_from)}'s Plex library.");
+        var key = title.Key is { } k && PartyPlaces.IsPlex(k) ? k : $"server/{Server}/{title.Id}";
+        if (title.Series || !_window.Together.Offer(new("", PartyPlaces.Plex, key, title.Name, null, ""), null, Not)) Not();
     }
 
     // ---- Words ----
@@ -295,7 +404,7 @@ internal sealed class StoreScreen : Screen
 
     private IEnumerable<MenuItem> About()
     {
-        if (_library is null || !_library.Items.TryGetValue(Title(_at).Id, out var item)) yield break;
+        if ((_full ?? _library?.Items.GetValueOrDefault(Title(_at).Id)) is not { } item) { yield return new(Title(_at).Series ? "Episodes" : "Play", () => Play(), Then.Leave) { Icon = MenuIcons.Play }; yield break; }
         var film = item.Type is "movie" or "episode";
         yield return new(film ? item.ViewOffset > 0 ? "Resume" : "Play" : "Episodes", () => Play(), Then.Leave) { Icon = MenuIcons.Play };
         if (film && item.ViewOffset > 0) yield return new("Play from start", () => Play(true), Then.Leave) { Icon = MenuIcons.Play };
@@ -309,6 +418,8 @@ internal sealed class StoreScreen : Screen
     public IEnumerable<MenuItem> Items()
     {
         if (_plan is null || _scene is null) yield break;
+        if (_from is { } host) yield return MenuItem.Heading(_share is not null ? $"{_window.Together.Name(host)}'s store" : $"{_window.Together.Name(host)}'s store isn't available. This is your own.");
+        foreach (var p in _others) yield return new($"Go to {p.Name}", () => Go(p.Place)) { Icon = MenuIcons.People, Value = () => Title(p.Place).Name };
         yield return new("Sections", Directory) { Icon = MenuIcons.Film, Value = () => Section(_at).Name, Help = "Goes to another part of the store." };
     }
 
@@ -331,7 +442,7 @@ internal sealed class StoreScreen : Screen
     }
 
 #if DEBUG
-    internal string Describe() => $"{_scene?.Describe() ?? "store: not open, " + _note.Text}, taken {_taken}, title {(_at < 0 ? "none" : Title(_at).Name)}, section {(_at < 0 ? "none" : Section(_at).Name)}";
+    internal string Describe() => $"{_scene?.Describe() ?? "store: not open, " + _note.Text}, taken {_taken}, store of {_from ?? "oneself"}{(_share is null ? "" : " shared")}, title {(_at < 0 ? "none" : Title(_at).Name)}, section {(_at < 0 ? "none" : Section(_at).Name)}";
     internal Task<(byte[] Pixels, int Width, int Height)>? Photo() => _scene?.Photo();
     internal void GoTo(int place) => Go(place);
     internal void Click(float x, float y) => OnClick(x, y);

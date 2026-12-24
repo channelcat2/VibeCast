@@ -9,6 +9,7 @@ cbuffer Frame : register(b0)
     float4 Lamps;               // From one ceiling lamp to the next in x and z, and half the size of one.
     float4 Mood;                // How dark it is around the box in the hand, how bright all is, how much the picture fades in, and one that is free.
     float4 Spot;                // The box in focus, and how strongly a lamp shines on it.
+    float4 Feet[8];             // Who stands on the floor: x, z, how large, and how much of them is there.
 };
 struct Case { float4 X, Y, Z, Slots, Tint, More; };
 StructuredBuffer<Case> Cases : register(t0);
@@ -164,6 +165,7 @@ float4 ShowWall(W v) : SV_Target
     {
         case 1: // Carpet. It is darker beside what stands on it.
             s.colour = Carpet(v.At.xz, wide); s.rough = 1; s.coat = 0;
+            [unroll] for (int k = 0; k < 8; k++) { float2 d = (v.At.xz - Feet[k].xy) / max(Feet[k].z, 0.01); s.open *= 1 - 0.62 * Feet[k].w * exp(-dot(d, d) * 1.6); }
             break;
         case 2: // The ceiling with its lamps.
         {

@@ -63,6 +63,8 @@ public sealed partial class MainWindow : Window, IShell
     public PluginManager Plugins { get; }
     public ServerLink Link { get; }
     public Together Together { get; }
+    /// <summary>The video store of a party.</summary>
+    internal StoreParty Shop { get; }
     internal bool Ends => _closing;
     internal bool HasPlex => _connected;
     public IDownloadSource? Downloads => Plugins.Downloads is { Ready: true } d ? d : null;
@@ -221,6 +223,7 @@ public sealed partial class MainWindow : Window, IShell
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
         Together = new Together(this, Link, _shelf);
+        Shop = new StoreParty(this);
         Together.Changed += () => { TellParty(); _home.BuildChips(); _escape.Refresh(); };
         Together.Panel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
         Together.Aim.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
@@ -1317,7 +1320,7 @@ public sealed partial class MainWindow : Window, IShell
     private PluginApp? _planes;
 
     /// <summary>The apps that find something to watch. They have large cards in a row of the home page, under Continue watching, and need nothing else than a line here.</summary>
-    internal IReadOnlyList<PluginApp> DoorApps => _doorApps ??= [new(DiscoverScreen.AppId, DiscoverScreen.Card, () => new DiscoverScreen(this)), new(StoreScreen.AppId, StoreScreen.Card, () => new StoreScreen(this)), new(CableScreen.AppId, CableScreen.Card, () => new CableScreen(this))];
+    internal IReadOnlyList<PluginApp> DoorApps => _doorApps ??= [new(DiscoverScreen.AppId, DiscoverScreen.Card, () => new DiscoverScreen(this)), new(StoreScreen.AppId, StoreScreen.Card, () => new StoreScreen(this)) { Follow = (page, sees) => page is StoreScreen store && store.Follow(sees) }, new(CableScreen.AppId, CableScreen.Card, () => new CableScreen(this))];
     private IReadOnlyList<PluginApp>? _doorApps;
 
     /// <summary>Goes to the app of a plugin. Its card grows until its first page takes over.</summary>
@@ -2353,7 +2356,7 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>Plays what the party has on, whatever is here now.</summary>
     /// <summary>The id of the Plex server in use, the same for everybody who uses it.</summary>
-    internal string? PlexId => Settings.ServerId ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null ? null : "dev");
+    internal string? PlexId => Settings.ServerId ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null ? null : Environment.GetEnvironmentVariable("VIBECAST_SERVER_ID") ?? "dev"); // Two test copies in a party can have different ones.
     /// <summary>What a party has on, in this Plex library. Null when it is not there.</summary>
     internal async Task<PlexItem?> FindForParty(string key) => key.StartsWith("server/", StringComparison.Ordinal)
         ? PartyPlaces.OnServer(key, PlexId) is { } id ? await Server.GetItemAsync(id) : null : await Server.FindForPartyAsync(key);

@@ -93,4 +93,55 @@ public class StoreTests
         Assert.Contains(all.Single(s => s.Name == "Drama").Titles, t => t.Id == "99"); // One western needs no sign of its own.
         Assert.Equal("98", Assert.Single(all.Single(s => s.Name == "More films").Titles).Id);
     }
+
+    [Fact]
+    public void A_party_gets_the_same_store_without_what_the_host_is_watching()
+    {
+        var all = new List<StoreSection> { new("Continue watching", StoreKind.Going, [new("1", "One")]), new("Drama", StoreKind.Aisle, [new("2", "Two") { About = "Ünïcode", Year = 1999, Series = true }]) };
+        var share = StoreShare.Of("abc", all);
+        var got = StoreShare.Unpack(share.Pack())!;
+        Assert.Equal((share.Mark, "abc", "Drama"), (got.Mark, got.Server, Assert.Single(got.Sections).Name));
+        Assert.Equal(all[1].Titles[0], got.Sections[0].Titles[0]);
+        Assert.NotEqual(share.Mark, (share with { Server = "abd" }).Mark);
+        Assert.Null(StoreShare.Unpack([1, 2, 3]));
+        Assert.Null(StoreShare.Unpack(new StoreShare("abc", all).Pack())); // What somebody watches is never taken from others either.
+        Assert.Equal([("12", true), ("7", false), null, null, null], [StoreShare.Read("12-l"), StoreShare.Read("7-s"), StoreShare.Read("-s"), StoreShare.Read("1x-s"), StoreShare.Read("12-x")]);
+    }
+
+    [Theory, InlineData(30, 5), InlineData(400, 60), InlineData(2500, 300)]
+    public void The_others_stand_beside_their_boxes_and_never_walk_through_a_shelf(int films, int series)
+    {
+        var plan = Store(films, series);
+        var chance = new Random(films);
+        var at = Enumerable.Repeat(plan.Door, 6).ToArray();
+        for (var round = 0; round < 60; round++)
+        {
+            // All of them before boxes of one side, as when somebody shows the others something.
+            var together = plan.Places[chance.Next(plan.Places.Count)];
+            var here = plan.Places.Where(p => p.Face == together.Face).ToList();
+            var (mine, taken) = (plan.AlongOf(here[chance.Next(here.Count)]), new List<float>());
+            var room = plan.Faces[together.Face].Bays * StorePlan.BayWide;
+            for (var i = 0; i < at.Length; i++)
+            {
+                var spot = plan.SpotFor(here[chance.Next(here.Count)], plan.AlongOf(together.Face, at[i]), mine, taken);
+                Assert.InRange(spot, 0, room);
+                if (room > 7 && taken.Count < 3)
+                {
+                    Assert.True(Math.Abs(spot - mine) >= StorePlan.Clear - 0.001f, $"In the way at {spot}, before {mine}.");
+                    Assert.All(taken, t => Assert.True(Math.Abs(t - spot) >= StorePlan.Elbows - 0.001f, "Two in one place."));
+                }
+                taken.Add(spot);
+                var goal = plan.SpotAt(together.Face, spot);
+                var from = at[i];
+                foreach (var to in plan.Way(from, goal))
+                {
+                    Assert.False(plan.Hides(from, to), $"Through a shelf from {from} to {to}, on the way from {at[i]} to {goal}.");
+                    Assert.InRange(to.X, 0, plan.Wide);
+                    from = to;
+                }
+                at[i] = goal;
+            }
+        }
+        Assert.True(plan.Hides(new(0.6f, 0, plan.IslandsFrom + 1), new(plan.Wide - 0.6f, 0, plan.IslandsFrom + 1)));
+    }
 }
