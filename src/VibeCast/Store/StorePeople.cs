@@ -17,7 +17,7 @@ internal readonly record struct StoreShown(AvatarFigure Figure, Matrix4x4 At, fl
 internal sealed class StorePeople(StorePlan plan)
 {
     /// <summary>One of their own units in metres. They are small, so that they hide little of the shelves. Before a shelf they stand on a step, where their faces and what they hold can be seen.</summary>
-    public const float Size = 0.31f, StepHigh = 0.56f;
+    public const float Size = 0.25f, StepHigh = 0.70f;
 
     private sealed class Walker(StorePerson of)
     {

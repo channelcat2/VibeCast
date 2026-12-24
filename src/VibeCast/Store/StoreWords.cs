@@ -198,7 +198,7 @@ internal static class StoreWords
         const double table = HeldHigh - 236;
         // The cast is as good as a line or two, and the story gets what is left above it.
         var cast = full?.Role is { Count: > 0 } roles ? Text(string.Join("   ", roles.Take(6).Select(r => r.Tag)), 25, Cream, bold: true, wide: inside, lines: 2) : null;
-        if (full?.Summary is { Length: > 0 } about)
+        if ((full?.Summary ?? title.About) is { Length: > 0 } about)
         {
             var room = table - y - (cast is null ? 24 : cast.Height + 44);
             var t = Text(about, 28, Cream, wide: inside, lines: Math.Max(2, (int)(room / 37.5)));

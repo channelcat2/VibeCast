@@ -21,8 +21,10 @@ internal sealed class Shop
     {
         lock (_gate)
         {
+            // The same shelves again, as after a start of the host's VibeCast. The posters are still right.
+            if (name == StoreShare.Stock && _all.TryGetValue(name, out var had) && had.AsSpan().SequenceEqual(what)) { }
             // Other shelves may have other titles under the same numbers.
-            if (name == StoreShare.Stock) { foreach (var p in _order) _all.Remove(p); _order.Clear(); _used = 0; }
+            else if (name == StoreShare.Stock) { foreach (var p in _order) _all.Remove(p); _order.Clear(); _used = 0; }
             else if (!_all.ContainsKey(name))
             {
                 while (_used + what.Length > Room && _order.TryDequeue(out var old)) if (_all.Remove(old, out var was)) _used -= was.Length;

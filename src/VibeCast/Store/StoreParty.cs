@@ -65,10 +65,10 @@ internal sealed class StoreParty
 
     private void Know(StoreShare share) => _posters = share.Sections.SelectMany(s => s.Titles).DistinctBy(t => t.Id).ToDictionary(t => t.Id, t => t.Poster);
 
-    /// <summary>The host is in the store. When others got other shelves from here before, whoever comes from now on gets these.</summary>
+    /// <summary>The host is in the store. Whoever comes from now on gets these shelves, also when the server still has others from before VibeCast was started again.</summary>
     public async void Renew(StoreLibrary library)
     {
-        if (!Hosts || _brought is null || _window.Link.Client is not { } client) return;
+        if (!Hosts || _window.Link.Client is not { } client) return;
         try
         {
             if (await Task.Run(() => StoreShare.Of(_window.PlexId ?? "", library.Sections).Mark) == _brought) return;

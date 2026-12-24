@@ -521,7 +521,9 @@ public class ServerPartyTests : ServerTestsShared
         Assert.Equal(HttpStatusCode.NotFound, await Refused(Look(ben, "/..-s")));
         await Assert.ThrowsAnyAsync<Exception>(() => Bring(ann, "/12-s", new byte[StoreShare.MostPoster + 1]));
 
-        // With other shelves the posters go too, and another host has another store.
+        // The same shelves again change nothing. With other ones the posters go too, and another host has another store.
+        await Bring(ann, "", share.Pack());
+        Assert.Equal([1, 2], await Look(ben, "/12-s"));
         await Bring(ann, "", [9]);
         Assert.Equal([9], await Look(ben, ""));
         await ann.Party(new(PartyDo.Leave));
