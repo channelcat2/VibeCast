@@ -8,6 +8,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - A new server shows a setup code, and whoever enters it owns the server
 - The server's owner can turn on remote access in VibeCast, and check whether other houses can reach the server
 
+## 0.1.193
+- Airplanes: Boeing 737, Airbus A320 and Embraer 175 have their real lines, from the nose and cockpit windows to the tail
+
 ## 0.1.192
 - Holiday town: a new New Year in 3D, with fireworks that light up the town. Around midnight there are many more
 - Holiday town: a new winter in 3D, with deep snow, lit windows and the last sun on the mountains

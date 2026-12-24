@@ -1035,7 +1035,7 @@ void finpaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
     if (form == 3) k.c = y.tail.rgb;
     float lum = dot(k.c, 0.333), rud = small ? 0.62 : 0.70;
     ink = max(rule((at1 - rud) * wide, 0.012, px), rule((v - 0.52) * F[6].z, 0.010, px) * step(rud, at1) * (small ? 0 : 1)) * step(0.02, v); ink = max(ink, rule((v - 0.965) * F[6].z, 0.010, px) * 0.7);
-    if (!small) { float edge = inside((at1 - 0.045) * wide, px) * step(0.10, v); k.c = lerp(k.c, 0.62, edge * 0.9); k.metal = edge * 0.8; }
+    if (!small) { float edge = inside((at1 - 0.045) * wide, px) * step(max(0.10, F[44].w), v); k.c = lerp(k.c, 0.62, edge * 0.9); k.metal = edge * 0.8; }
     if (lum < 0.10) { k.c = lerp(k.c, k.c * 2 + 0.03, ink * 0.6); ink = 0; }
 }
 void stabpaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)

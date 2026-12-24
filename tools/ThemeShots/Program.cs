@@ -2,6 +2,7 @@
 // Keys: hour=21.5 season=3.0 holiday=9 cloud= rain= snow= fog= wind= thunder= turned= white=(snow on the ground) t=seconds sun=degrees(height) phase= free=1 (no page over it) low=1 (a slow graphics card) later=200 (after so many pictures) fly=0.05 (with later: the camera goes sideways so far for each picture and ends where it is said to be)
 // Airplanes: type=B738 airline=ASA (or the number of a livery) turn= shows one close by. ex= ey= ez= is where the camera is, look= up= lean= where it looks, in degrees, and lens= how near.
 // ThemeShots <folder> portraits[:turn=1.5708] draws one of each livery as the interface shows them, and portraits:of=B738,A320[:airline=ASA:big=2] these types.
+// ThemeShots <folder> outline:of=B738,A320 writes the lines of these from the side, from above and from the front, 100 units for a metre with the nose at 1000,2000, to lay them over a photo or a drawing.
 // ThemeShots <folder> tile draws the aircraft on the tile of Airplanes.
 // ThemeShots src/VibeCast/Themes/made made makes the programs of Airplanes anew, after each change of planes.hlsl or themes.hlsli.
 // PACE=1 draws no faster than the home page does, so the card stays as slow as it is there.
@@ -36,6 +37,7 @@ var number = 0;
 foreach (var shot in args.Skip(1))
 {
     var parts = shot.Split(':');
+    if (parts[0] == "outline") { Outline(parts[1].Split('=')[1]); continue; }
     if (parts[0] == "tails")
     {
         // The drawn tails, four beside each other. tails[:of=ASA] draws one of them large.
@@ -161,6 +163,35 @@ void Tile()
     using var f = File.Create(Path.Combine(folder, "tile.png"));
     var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(BitmapSource.Create(800, 536, 96, 96, PixelFormats.Pbgra32, null, bytes, 800 * 4)) } };
     png.Save(f);
+}
+
+void Outline(string of)
+{
+    foreach (var type in of.Split(','))
+    {
+        var a = Airframe.Known(type)!; var m = PlaneMesh.Of(a);
+        foreach (var (name, view) in new[] { ("side", Vector3.UnitZ), ("top", Vector3.UnitY), ("front", Vector3.UnitX) })
+        {
+            // An edge is seen where one side of it faces this way and the other does not.
+            var edges = new Dictionary<(Vector3, Vector3), int>();
+            Vector3 Near(uint i) { var q = m.Corners[i].P; return new(MathF.Round(q.X, 3), MathF.Round(q.Y, 3), MathF.Round(q.Z, 3)); }
+            for (var i = 0; i + 2 < m.Solid; i += 3)
+            {
+                var p = new[] { Near(m.Triangles[i]), Near(m.Triangles[i + 1]), Near(m.Triangles[i + 2]) };
+                var n = Vector3.Dot(Vector3.Cross(p[1] - p[0], p[2] - p[0]), view); if (n == 0) continue;
+                for (var j = 0; j < 3; j++)
+                {
+                    var (b, e) = (p[j], p[(j + 1) % 3]); if (b == e) continue;
+                    var turned = (b.X, b.Y, b.Z).CompareTo((e.X, e.Y, e.Z)) > 0; var key = turned ? (e, b) : (b, e);
+                    edges[key] = edges.GetValueOrDefault(key) + (turned ? -1 : 1) * Math.Sign(n);
+                }
+            }
+            var text = new System.Text.StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' width='10000' height='4000' viewBox='0 0 10000 4000'><path fill='none' stroke='#0c0' stroke-width='5' d='");
+            string At(Vector3 q) => name switch { "side" => $"{1000 + 100 * (a.Length / 2 - q.X):0} {2000 - 100 * q.Y:0}", "top" => $"{1000 + 100 * (a.Length / 2 - q.X):0} {2000 - 100 * q.Z:0}", _ => $"{1000 + 100 * q.Z:0} {2000 - 100 * q.Y:0}" };
+            foreach (var ((b, e), n) in edges) if (n != 0) text.Append($"M{At(b)}L{At(e)}");
+            File.WriteAllText(Path.Combine(folder, $"{type}-{name}.svg"), text.Append("'/></svg>").ToString());
+        }
+    }
 }
 
 void Portraits(string[] parts)
