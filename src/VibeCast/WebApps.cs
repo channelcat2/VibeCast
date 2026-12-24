@@ -44,7 +44,8 @@ public sealed class WebHost : Grid
 
     private readonly Dictionary<string, WebView2> _views = [];
     private readonly Dictionary<string, TaskCompletionSource> _drawn = [];
-    private Task<CoreWebView2Environment>? _environment;
+    /// <summary>One for all, with the small one of a party too, for they share the sign-ins.</summary>
+    private static Task<CoreWebView2Environment>? _environment;
     private int _nudge = 8;
 
     public WebApp? App { get; private set; }
@@ -71,6 +72,11 @@ public sealed class WebHost : Grid
     internal event Action<string, string, string>? Refused;
     /// <summary>Somebody tried to pause or move the film while <see cref="Fixed"/>.</summary>
     internal event Action? Barred;
+    /// <summary>The buttons over a film came, went or moved.</summary>
+    internal event Action? Fronts;
+    private (string App, bool On, bool All, double[] Shapes)? _front;
+    /// <summary>Whether the buttons over the film are there, whether those are all of them, and where they are as parts of the window. Null for an app that said nothing yet.</summary>
+    internal (bool On, bool All, double[] Shapes)? Front => _front is { } f && f.App == App?.Id ? (f.On, f.All, f.Shapes) : null;
     /// <summary>Somebody tried to leave the film while it is <see cref="Kept"/>.</summary>
     internal event Action? Stays;
 
@@ -104,7 +110,7 @@ public sealed class WebHost : Grid
         return new StreamReader(s).ReadToEnd();
     }
 
-    private Task<CoreWebView2Environment> Environment()
+    private static Task<CoreWebView2Environment> Environment()
     {
         if (_environment is { IsFaulted: false } e) return e;
         return _environment = CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.Folder, "Web"), new CoreWebView2EnvironmentOptions
@@ -120,10 +126,10 @@ public sealed class WebHost : Grid
         var all = await Environment();
         try
         {
-            if (login is null) { await view.EnsureCoreWebView2Async(all); return; }
-            var options = all.CreateCoreWebView2ControllerOptions();
-            options.ProfileName = login;
+            var options = login is null ? null : all.CreateCoreWebView2ControllerOptions();
+            if (options is not null) options.ProfileName = login;
             await view.EnsureCoreWebView2Async(all, options);
+            _ = KeptProfiles.Hold(all, login);
         }
         catch (NullReferenceException e) { throw new ObjectDisposedException("It was closed while it started, which WebView2 does not expect.", e); }
     }
@@ -163,7 +169,9 @@ public sealed class WebHost : Grid
         try
         {
             if (await AnyBrowser(login) is not { } core) return false;
+            await core.Profile.ClearBrowsingDataAsync(); // The browser removes the folder itself only when it ends.
             core.Profile.Delete();
+            KeptProfiles.Release(login);
             return true;
         }
         catch (Exception e) when (e is WebView2RuntimeNotFoundException or System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException or ArgumentException) { Debug.WriteLine(e); return false; }
@@ -300,12 +308,15 @@ public sealed class WebHost : Grid
     /// Waits until a title opened aside plays and fills its page, or the page clearly wants something else first, such as a sign-in or a profile.
     /// True when it plays.
     /// </summary>
-    public async Task<bool> Playing(WebApp app)
+    /// <param name="direct">Back leads out of the app and not to its list.</param>
+    public async Task<bool> Playing(WebApp app, bool direct = true)
     {
-        const string state = """
+        var state = (direct ? "window.__vibecastDirect = true;" : "") + """
             (() => {
-              window.__vibecastDirect = true;
+              if (window.__vibecastTv?.stuck) return 'asks';
               if (document.querySelector('[data-uia^="profile-gate"], .profiles-gate-container, .list-profiles, input[type=password], input[type=email], ytd-consent-bump-v2-lightbox')) return 'asks';
+              const f = window.__vibecastTv?.now?.(); // Finds a player also where the page hides it from others.
+              if (f && !f.paused && !f.busy && f.at > 0 && !window.__vibecastTv.covering) { window.__vibecast?.lay(); return 'plays'; }
               const v = [...document.querySelectorAll('video')].filter(v => v.currentSrc || v.srcObject).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
               if (!v || v.paused || v.readyState < 3 || !(v.currentTime > 0)) return 'waits';
               window.__vibecast?.lay();
@@ -445,8 +456,36 @@ public sealed class WebHost : Grid
         Cut(view, _spot);
         Trim(view);
         On(view, "window.__vibecastTv?.alone()");
+        if (view.CoreWebView2 is { } core) Bares(core);
         Shown = false;
     }
+
+    // The website of the page in the corner must not come into sight when that page loads anew, which it can do by itself.
+    private Task<string>? _hides;
+    private async void Bares(CoreWebView2 core)
+    {
+        try { await (_hides = core.AddScriptToExecuteOnDocumentCreatedAsync(AppScripts.OnlyFilm)); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { }
+    }
+    private async void Unbares(WebView2 view)
+    {
+        if (_hides is not { } hides) return;
+        _hides = null;
+        try { var id = await hides; view.CoreWebView2?.RemoveScriptToExecuteOnDocumentCreated(id); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { }
+    }
+
+    /// <summary>This one is only there for a film, and the rest of its pages is never drawn.</summary>
+    internal bool OnlyFilm { get; init; }
+    /// <summary>Whether that film can be seen now.</summary>
+    internal async Task<bool> HasFilm()
+    {
+        try { return Core is { } c && await c.ExecuteScriptAsync("window.__vibecast?.only?.() === true") == "true"; }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
+    }
+    /// <summary>Out of sight again, though it goes on.</summary>
+    internal void Conceal() => _aside = Away = true;
+    internal bool Concealed => _away;
 
     private bool _bordered; // The border that the page has drawn is seen too.
     /// <summary>Only the film is left of it once VibeCast's own border has faded in.</summary>
@@ -489,6 +528,7 @@ public sealed class WebHost : Grid
         {
             var other = View;
             _small = null;
+            Unbares(s.View);
             Cut(s.View, null);
             SetWindowPos(s.View.Handle, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200);
             if (App == s.App || App is null) { App = null; Remove(s.App.Id); }
@@ -538,6 +578,10 @@ public sealed class WebHost : Grid
         try { return Small?.CoreWebView2 is { } c && await c.ExecuteScriptAsync($"window.__vibecastTv?.goOn?.({JsonSerializer.Serialize(new { url })}) === true") == "true"; }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
     }
+
+#if DEBUG
+    internal void InSmall(string script) { if (Small is { } v) On(v, script); }
+#endif
 
     private static async void On(WebView2 view, string script)
     {
@@ -757,6 +801,7 @@ public sealed class WebHost : Grid
         // For checks: a script of one's own before all others, such as one that answers for the service.
         if (System.Environment.GetEnvironmentVariable("VIBECAST_EARLY") is { Length: > 0 } early) await core.AddScriptToExecuteOnDocumentCreatedAsync(File.ReadAllText(early));
 #endif
+        if (OnlyFilm) await core.AddScriptToExecuteOnDocumentCreatedAsync(AppScripts.OnlyFilm);
         await AddSubtitles(core, app.Id);
         _themed[app.Id] = await core.AddScriptToExecuteOnDocumentCreatedAsync(ThemeScript);
         // With one sign-in for several people, the service is told apart who of its own profiles each of them is. See vibecastWatcher in common.js.
@@ -819,6 +864,38 @@ public sealed class WebHost : Grid
     /// <summary>How the page of a series or film looks, now and on later pages. See looks.js.</summary>
     public string TitleTheme { get => _titleTheme; set { if (_titleTheme != value) { _titleTheme = value; Retheme(); } } }
 
+    private bool _ratings;
+    /// <summary>The apps that can show ratings do, which needs somebody who is signed in to Plex.</summary>
+    internal bool Ratings { get => _ratings; set { if (_ratings != value) { _ratings = value; Retheme(); } } }
+    /// <summary>Finds the ratings of a title. Null when that is not possible at the moment.</summary>
+    internal Func<RatedTitle, CancellationToken, Task<IReadOnlyList<Score>?>>? RatingsOf { get; init; }
+
+    private CancellationTokenSource _rating = new();
+    /// <summary>A page asks for the ratings of what is in sight, and gets each as soon as it is known. What it asked for before and has not begun yet no longer matters.</summary>
+    private void Rate(WebView2 view, JsonElement asked)
+    {
+        _rating.Cancel();
+        var ct = (_rating = new()).Token;
+        if (!_ratings || RatingsOf is not { } of || !asked.TryGetProperty("list", out var list) || list.ValueKind != JsonValueKind.Array) return;
+        foreach (var t in list.EnumerateArray().Take(24))
+        {
+            if (t.ValueKind != JsonValueKind.Object || Text("id") is not { Length: > 0 and < 40 } id || Text("title") is not { Length: > 0 and < 200 } title) continue;
+            One(id, new RatedTitle(title, t.TryGetProperty("series", out var s) && s.ValueKind == JsonValueKind.True, Number("year"), Number("minutes"), Number("seasons")));
+            string? Text(string name) => t.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            int Number(string name) => t.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) && n is > 0 and < 10000 ? n : 0;
+        }
+
+        async void One(string id, RatedTitle title)
+        {
+            try
+            {
+                if (await of(title, ct) is { } scores && view.CoreWebView2 is { } core)
+                    await core.ExecuteScriptAsync($"window.__vibecastTv?.rated?.({JsonSerializer.Serialize(id)}, {JsonSerializer.Serialize(scores.Select(s => new[] { s.Source, s.Value }))})");
+            }
+            catch (Exception e) when (e is OperationCanceledException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+        }
+    }
+
     private bool _inParty;
     /// <summary>The person here is in a party, so the pages ask before they open a film.</summary>
     internal bool InParty { get => _inParty; set { if (_inParty != value) { _inParty = value; Retheme(); } } }
@@ -826,11 +903,11 @@ public sealed class WebHost : Grid
     /// <summary>What was chosen for the film that a page asked about. It opens as after a press on the page, for only then may it fill the screen.</summary>
     internal void Answer(int turn, bool play) => _ = Call("Runtime.evaluate", new { expression = $"window.__vibecastAnswer?.({turn}, {(play ? "true" : "false")})", userGesture = true });
 
-    private string ThemeScript => $"window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastTv?.rethemed?.();";
+    private string ThemeScript => $"window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastRatings = {(_ratings ? "true" : "false")}; window.__vibecastTv?.rethemed?.(); window.__vibecastTv?.ratings?.();";
 
     private async void Retheme()
     {
-        var (theme, party) = (_titleTheme, _inParty);
+        var (theme, party, ratings) = (_titleTheme, _inParty, _ratings);
         foreach (var (id, view) in _views.ToList())
             try
             {
@@ -840,7 +917,7 @@ public sealed class WebHost : Grid
                 await core.ExecuteScriptAsync(ThemeScript);
             }
             catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
-        if (_titleTheme != theme || _inParty != party) Retheme(); // Changed again meanwhile.
+        if (_titleTheme != theme || _inParty != party || _ratings != ratings) Retheme(); // Changed again meanwhile.
     }
 
     private void Listen(WebView2 view, CoreWebView2Frame frame)
@@ -1140,6 +1217,14 @@ public sealed class WebHost : Grid
         }
         if (View != view) return;
         if (kind.GetString() == "small") { OnSmall(doc.RootElement); return; }
+        if (kind.GetString() == "front")
+        {
+            if (app is null || source is null || !doc.RootElement.TryGetProperty("shapes", out var shapes) || shapes.ValueKind != JsonValueKind.Array) return;
+            bool Is(string name) => doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+            _front = (app, Is("on"), Is("all"), [.. shapes.EnumerateArray().Take(5 * PartySeats.Most).Select(n => n.ValueKind == JsonValueKind.Number ? n.GetDouble() : double.NaN)]);
+            Fronts?.Invoke();
+            return;
+        }
         if (kind.GetString() == "refused")
         {
             if (app is not null && source is not null && Read(app, doc.RootElement).Key is { } film)
@@ -1153,6 +1238,9 @@ public sealed class WebHost : Grid
         }
         switch (kind.GetString())
         {
+            case "rate":
+                if (app == "netflix" && source?.StartsWith("https://www.netflix.com/", StringComparison.Ordinal) == true) Rate(view, doc.RootElement);
+                break;
             case "keyboard":
                 var label = doc.RootElement.TryGetProperty("label", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString()! : "";
                 var what = doc.RootElement.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString()! : "";
@@ -1170,7 +1258,7 @@ public sealed class WebHost : Grid
             case "title":
                 var m2 = doc.RootElement;
                 if (m2.TryGetProperty("title", out var called) && called.ValueKind == JsonValueKind.String && Part("x") is { } tx && Part("y") is { } ty)
-                    TitleMenuWanted?.Invoke(new(called.GetString() is { Length: > 80 } much ? much[..79].TrimEnd() + "…" : called.GetString()!, m2.TryGetProperty("begun", out var b) && b.ValueKind == JsonValueKind.True,
+                    TitleMenuWanted?.Invoke(new(TitleMenus.Called(called.GetString()!), m2.TryGetProperty("begun", out var b) && b.ValueKind == JsonValueKind.True,
                         m2.TryGetProperty("page", out var pg) && pg.ValueKind == JsonValueKind.String && pg.GetString() == "film", new(tx, ty)) { What = app is null ? null : Read(app, m2) });
                 double? Part(string name) => m2.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? Math.Clamp(d, 0, 1) : null;
                 break;

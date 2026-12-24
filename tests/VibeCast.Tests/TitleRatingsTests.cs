@@ -1,0 +1,170 @@
+using System.Net;
+using System.Text;
+using VibeCast.Core;
+using Xunit;
+
+namespace VibeCast.Tests;
+
+public class TitleRatingsTests
+{
+    private static TitleFound Film(string id, string title, int year, int minutes = 0) => new(id, title, false, year, minutes, 0);
+    private static TitleFound Show(string id, string title, int year, int seasons, int minutes = 0) => new(id, title, true, year, minutes, seasons);
+    private static string? Pick(RatedTitle asked, params TitleFound[] found) => TitleRatings.Pick(asked, found);
+
+    [Fact]
+    public void AFilmIsFoundByNameYearAndLength()
+    {
+        TitleFound[] killers = [Film("a", "The Killer", 1989, 111), Film("b", "The Killer", 2023, 118), Film("c", "The Killer", 2024, 126), Film("d", "Killer", 2023, 118)];
+        Assert.Equal("b", Pick(new("The Killer", false, 2023, 119, 0), killers));
+        Assert.Equal("b", Pick(new("The Killer", false, 2023, 0, 0), killers));
+        Assert.Equal("a", Pick(new("The Killer", false, 1990, 111, 0), killers)); // A year apart, but as long.
+        Assert.Null(Pick(new("The Killer", false, 1990, 0, 0), killers));
+        Assert.Null(Pick(new("The Killer", false, 1990, 95, 0), killers));
+        Assert.Null(Pick(new("The Killer", false, 0, 118, 0), killers));
+        Assert.Null(Pick(new("The Killer", true, 2023, 118, 1), killers));
+        Assert.Null(Pick(new("Dune", false, 2020, 155, 0), Film("short", "Dune", 2020, 4))); // Somebody's short film.
+        Assert.Equal("x", Pick(new("Twins", false, 2020, 90, 0), Film("x", "Twins", 2020, 91), Film("y", "Twins", 2020, 104)));
+        Assert.Null(Pick(new("Twins", false, 2020, 90, 0), Film("x", "Twins", 2020, 91), Film("y", "Twins", 2020, 92)));
+        Assert.Equal("z", Pick(new("Fast & Slow: Again!", false, 2020, 0, 0), Film("z", "Fast and Slow - Again", 2020)));
+        Assert.Null(Pick(new("!!!", false, 2020, 0, 0), Film("z", "???", 2020)));
+    }
+
+    [Fact]
+    public void ASeriesHasToFitItsNewestYearAndSeasons()
+    {
+        TitleFound[] pieces = [Show("anime", "One Piece", 1999, 23, 24), Show("live", "ONE PIECE (2023)", 2023, 3, 60), Show("other", "The One Piece", 2027, 1, 24)];
+        Assert.Equal("live", Pick(new("ONE PIECE", true, 2026, 62, 3), pieces));
+        Assert.Null(Pick(new("ONE PIECE", true, 2026, 24, 3), pieces)); // Three seasons of the animated one.
+        Assert.Null(Pick(new("ONE PIECE", true, 2026, 0, 3), pieces));
+        Assert.Equal("us", Pick(new("House of Cards", true, 2018, 52, 6), Show("us", "House of Cards (US)", 2013, 6, 50), Show("uk", "House of Cards", 1990, 3, 55)));
+        Assert.Equal("a", Pick(new("Sample", true, 2022, 0, 4), Show("a", "Sample", 2016, 4)));
+        Assert.Null(Pick(new("Sample", true, 2024, 0, 1), Show("a", "Sample", 1985, 1))); // A new series with an old name.
+        Assert.Null(Pick(new("Sample", true, 2024, 0, 6), Show("a", "Sample", 2022, 2)));
+        Assert.Null(Pick(new("Sample", true, 2020, 0, 1), Show("a", "Sample", 2023, 1)));
+    }
+
+    private sealed class Plex : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            lock (Asked) Asked.Add(path);
+            var json = path.StartsWith("/library/search")
+                ? """{"MediaContainer":{"SearchResults":[{"SearchResult":[{"Metadata":{"type":"movie","title":"Dune","year":2021,"duration":9324000,"guid":"plex://movie/aaa"}},{"Metadata":{"type":"clip"}}]}]}}"""
+                : """{"MediaContainer":{"Metadata":[{"Rating":[{"image":"imdb://image.rating","type":"audience","value":8},{"image":"rottentomatoes://image.rating.ripe","type":"critic","value":8.3}]}]}}""";
+            return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+        }
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 24, 0, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task RatingsAreKeptAndAskedForAgainLater()
+    {
+        var folder = Directory.CreateTempSubdirectory("vibecast-ratings");
+        try
+        {
+            var (plex, clock, file) = (new Plex(), new Clock(), Path.Combine(folder.FullName, "ratings.json"));
+            TitleRatings Make() => new(new PlexOnline(new HttpClient(plex), "test", () => "account-token", "https://catalog.test"), file, clock);
+            var (ratings, dune) = (Make(), new RatedTitle("Dune", false, 2021, 156, 0));
+
+            plex.Status = HttpStatusCode.TooManyRequests;
+            Assert.Null(await ratings.OfAsync(dune));
+            Assert.Null(await ratings.OfAsync(dune));
+            Assert.Single(plex.Asked); // It is left alone for a while.
+            plex.Status = HttpStatusCode.OK;
+            clock.Now += TimeSpan.FromMinutes(2);
+
+            var scores = await ratings.OfAsync(dune);
+            Assert.Equal(["IMDb", "Rotten Tomatoes"], scores!.Select(s => s.Source));
+            Assert.Equal("83%", scores![1].Value);
+            Assert.Equal(3, plex.Asked.Count);
+            Assert.Empty((await ratings.OfAsync(new("Dune", false, 1984, 137, 0)))!);
+            Assert.Equal(4, plex.Asked.Count);
+
+            // The next start knows them, and the file names no title.
+            ratings.Save();
+            Assert.DoesNotContain("dune", await File.ReadAllTextAsync(file), StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(2, (await Make().OfAsync(dune))!.Count);
+            Assert.Equal(4, plex.Asked.Count);
+
+            clock.Now += TimeSpan.FromDays(15);
+            await Make().OfAsync(dune);
+            Assert.True(plex.Asked.Count > 4);
+
+            await File.WriteAllTextAsync(file, "{\"x\":null, damaged");
+            Assert.Equal(2, (await Make().OfAsync(dune))!.Count);
+        }
+        finally { folder.Delete(true); }
+    }
+}
+
+/// <summary>How Netflix shows them. In a class and an Edge of its own, so that it runs beside the others.</summary>
+public class NetflixRatingsTests(HeadlessEdge edge) : NetflixScreenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    private const string Facts = """
+        const real = window.fetch;
+        window.fetch = async (what, o) => {
+            const r = await real(what, o);
+            if (typeof o?.body !== 'string' || JSON.parse(o.body).operationName !== 'MiniModalQuery') return r;
+            const a = await r.json();
+            for (const v of a.data.unifiedEntities) Object.assign(v, { latestYear: 2020 + v.videoId % 10, runtimeSec: 6000 }, v.videoId === 50 ? { numSeasonsLabel: '2 Seasons' } : {});
+            return new Response(JSON.stringify(a));
+        };
+        window.inside = s => [...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.stage'))?.shadowRoot.querySelector(s);
+        """;
+
+    [Fact]
+    public async Task RatingsAreShownWhenTheyAreWanted()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/browse", end.Token, "window.__vibecastRatings = true;" + Facts);
+        await page.Until(d => IsOpen(d, "home") && Filled(d) >= 2, "the screen with its rows");
+        await page.Wait("""localStorage.told?.includes('"rate"') && localStorage.told.includes('Sample Series')""");
+        var told = await page.Evaluate("localStorage.told");
+        Assert.Contains("""{\"id\":\"1\",\"title\":\"Sample One\",\"series\":false,\"year\":2021,\"minutes\":100,\"seasons\":0}""", told);
+        Assert.Contains("""{\"id\":\"50\",\"title\":\"Sample Series\",\"series\":true,\"year\":2020,\"minutes\":0,\"seasons\":2}""", told);
+
+        await page.Evaluate("__vibecastTv.rated('1', [['IMDb', '8.4'], ['Rotten Tomatoes', '93%'], ['Audience', '88%'], ['TMDB', '8.1']]); __vibecastTv.rated('2', []); __vibecastTv.rated('50', [['TMDB', '7.5']])");
+        await page.Wait("inside('.card.on .rated')?.textContent === 'IMDb8.4Rotten Tomatoes93%'");
+        Assert.Equal("2", await page.Evaluate("inside('.rows').querySelectorAll('.rated').length"));
+
+        // Turned off and on again in the settings, while the page is open.
+        await page.Evaluate("window.__vibecastRatings = false; __vibecastTv.ratings()");
+        await page.Wait("getComputedStyle(inside('.card.on .rated')).display === 'none'");
+        await page.Evaluate("window.__vibecastRatings = true; __vibecastTv.ratings()");
+        await page.Wait("getComputedStyle(inside('.card.on .rated')).display !== 'none'");
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task ThePageOfATitleSaysMore()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/browse", end.Token, "window.__vibecastRatings = true;" + Facts
+            + "sessionStorage.setItem('vibecast-tv', JSON.stringify({ trail: [], now: { screen: 'series', arg: { id: '50', title: 'Sample Series' } } }));");
+        await page.Until(d => IsOpen(d, "series"), "the series");
+        await page.Wait("localStorage.told?.includes('\"rate\"')");
+        await page.Evaluate("__vibecastTv.rated('50', [['IMDb', '8.4'], ['Rotten Tomatoes', '93%'], ['Audience', '88%'], ['TMDB', '8.1']])");
+        await page.Wait("inside('.plate .facts').dataset.rated === 'IMDb 8.4  ·  Rotten Tomatoes 93%  ·  Audience 88%'");
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task NothingIsAskedWithoutThem()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/browse", end.Token, Facts);
+        await page.Until(d => IsOpen(d, "home") && Filled(d) >= 2, "the screen with its rows");
+        await Task.Delay(800, end.Token); // Longer than it waits before it asks.
+        Assert.Equal("false", await page.Evaluate("(localStorage.told || '').includes('\"rate\"')"));
+        Assert.Empty(page.Errors);
+    }
+}

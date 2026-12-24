@@ -34,7 +34,18 @@ public sealed partial class Launcher
     internal bool Telling => _hintTimer.IsEnabled;
 
     /// <summary>All apps in their order, for the menu.</summary>
-    public IEnumerable<(Look Look, PluginApp? Plugin, bool Hidden)> Apps => Ordered.Select(c => (c.Look, c.Plugin, !_cards.Contains(c)));
+    public IEnumerable<(Look Look, PluginApp? Plugin, bool Hidden)> Apps => Ordered.Select(c => (c.Look, c.Plugin, !_cards.Contains(c)))
+        .Concat(_doors.Select(d => (d.Look, (PluginApp?)d, Kept.HiddenRows.Contains(DoorsRow))));
+
+    /// <summary>The row under Continue watching with the ways to find something to watch: apps of VibeCast's own, with a large card each.</summary>
+    internal const string DoorsRow = "Discover";
+    private IReadOnlyList<PluginApp> _doors = [];
+    private List<PlexItem> _doorTiles = [];
+    /// <summary>The apps of that row. The picture of a card is tiles/&lt;id&gt;-door.jpg, and what stands before it &lt;id&gt;-door.png, 1200 x 460.</summary>
+    internal IReadOnlyList<PluginApp> Doors
+    {
+        set => (_doors, _doorTiles) = (value, [.. value.Select(d => new PlexItem { RatingKey = "door:" + d.Id, Type = "door", Door = d.Id, Title = d.Look.Name, Tagline = d.Look.Tagline })]);
+    }
 
     private Settings Kept => _shell.Settings;
     private List<Card> Ordered => InLines(HomeOrder.Sort(_all, c => c.Id, Kept.AppOrder, true)) is var (apps, games) ? [.. apps, .. games] : [];
@@ -94,10 +105,18 @@ public sealed partial class Launcher
     {
         Tell(null);
         if (_board is not { IsEmpty: false } board || _rowTitles.ElementAtOrDefault(board.Row) is not { } row) return;
-        _shell.ShowMenu(at ?? Below(board, board.FocusArea), Items, row);
+        // A title of a streaming app offers the same as in that app. What is for the whole row comes after that.
+        var web = board.Selected?.Web is { Page: not null } w ? w : null;
+        _shell.ShowMenu(at ?? Below(board, board.FocusArea), Items, web is null ? row : TitleMenus.Called(web.Title));
 
         IEnumerable<MenuItem> Items()
         {
+            if (web is not null)
+            {
+                yield return new(web.At > 0 ? "Resume" : "Play", () => _shell.PlayNow(web), Then.Leave) { Icon = MenuIcons.Play };
+                foreach (var queue in _shell.Together.ToQueue(Together.Of(web))) yield return queue;
+                yield return new(web.IsSeries ? "Go to series" : "Go to film", () => _shell.OpenPage(web), Then.Leave) { Icon = web.IsSeries ? MenuIcons.Episodes : MenuIcons.About };
+            }
             if (_rowTitles.Count > 1) yield return new("Move row", () => PickUp(row, pointer)) { Icon = Arrows };
             yield return new("Hide row", () => { ShowRow(row, false); Tell($"“{row}” is hidden. To show it again, choose Edit home page in the menu."); }) { Icon = Hidden };
             foreach (var item in MoreItems) yield return item;

@@ -63,6 +63,8 @@ public sealed partial class MainWindow : Window, IShell
     public PluginManager Plugins { get; }
     public ServerLink Link { get; }
     public Together Together { get; }
+    /// <summary>The video store of a party.</summary>
+    internal StoreParty Shop { get; }
     internal bool Ends => _closing;
     internal bool HasPlex => _connected;
     public IDownloadSource? Downloads => Plugins.Downloads is { Ready: true } d ? d : null;
@@ -80,9 +82,18 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>The Plex pages are what the person sees.</summary>
     /// <summary>One of VibeCast's own pages is on, and no film, app or game.</summary>
     internal bool Shows => !_playback.Active && _web.App is null && !InGame;
+    /// <summary>The home page, with nothing over it.</summary>
+    internal bool HomeShows => _atHome && Shows && !Carded && !_home.Sheeted;
+    /// <summary>So much of its lower edge the party's characters take.</summary>
+    internal double HomeFloor { set => _home.Floor = value; }
     internal bool PagesVisible => !_atHome && _ui.IsVisible && !_playback.Active && !_playback.Ending && WindowState != WindowState.Minimized;
     public double UiScale => _scale.ScaleX;
     internal Playback Playback => _playback;
+    /// <summary>The channels of cable TV, which play in the same player.</summary>
+    internal CableTv Tv { get; }
+    /// <summary>The page in front couldn't do that.</summary>
+    internal void SayWrong(string why) { if (!_closing) Open(new MessageScreen("Can't play this", why, ("OK", Back))); }
+    internal void HidePointer() => _video.PointerVisible = false;
     internal PopupMenu Escape => _escape;
     internal WebHost Web => _web;
     internal Opening Opening => _opening;
@@ -137,7 +148,8 @@ public sealed partial class MainWindow : Window, IShell
 #if DEBUG
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
-        _web = new WebHost(_shelf) { Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme };
+        var ratings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
+        _web = new WebHost(_shelf) { Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = ratings.OfAsync };
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); });
         Atmos = new HdrSwitch(SpatialSound.Read, (o, on) => SpatialSound.Write(o, on, Settings), () => Settings.AtmosToRestore, o => { Settings.AtmosToRestore = o; Settings.Save(); }) { SettleMs = 200 };
@@ -195,6 +207,7 @@ public sealed partial class MainWindow : Window, IShell
         };
 
         _playback = new Playback(this, _video, Settings);
+        _playback.Tv = Tv = new CableTv(this);
         _playback.Finished += OnFinished;
         _playback.PictureReady += ShowFilm;
         _playback.Leaving = LeaveFilm;
@@ -212,9 +225,12 @@ public sealed partial class MainWindow : Window, IShell
         _noticeTimer.IsEnabled = Updates.Ready || _brought.Count > 0;
         _noticeTimer.Tick += (_, _) => OfferUpdate();
         _escape = new PopupMenu(this);
+        _escape.Gone += () => _updating = false; // It goes on arriving, and the card offers it.
+        Updates.Changed += () => { if (_atHome) _escape.Refresh(); };
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
         Together = new Together(this, Link, _shelf);
+        Shop = new StoreParty(this);
         Together.Changed += () => { TellParty(); _home.BuildChips(); _escape.Refresh(); };
         Together.Panel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
         Together.Aim.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
@@ -225,7 +241,7 @@ public sealed partial class MainWindow : Window, IShell
         _web.Barred += Together.Refused;
         _playback.Stays = Together.Keeps;
         _web.Stays += () => Together.Keeps();
-        _playback.Follows = () => Together.HasNextFilm;
+        _playback.Follows = () => Together.HasNext;
         _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn;
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside };
@@ -283,6 +299,7 @@ public sealed partial class MainWindow : Window, IShell
         Plugins.FiltersChanged += () => _playback?.UseFilter();
         // Not when only the settings could not be read, for then this is nobody new.
         if (!Settings.Existed && !Settings.AnyFile && Plugins.Installed.Count == 0) Settings.WelcomeDue = true;
+        _home.Doors = DoorApps;
         _home.PluginsChanged(CardApps);
         Plugins.Start();
         NotePlugins();
@@ -385,6 +402,7 @@ public sealed partial class MainWindow : Window, IShell
             if (!_restart || updated is not null) Hide(); // Without the update screen, this one stays up for as long as it can.
             await Together.Corner.Shutdown();
             await _web.Shutdown();
+            KeptProfiles.ReleaseAll();
             await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
             await Task.WhenAll(Hdr.Off(), Atmos.Off(), SurroundOut.End()); // Last, so nothing is still drawing in HDR.
             Updates.ApplyAfterExit(_restart, updated);
@@ -542,7 +560,8 @@ public sealed partial class MainWindow : Window, IShell
         Trying.Close();
         if (_playback.Active)
         {
-            var resume = !_playback.Paused && !Together.With; // Nor do the others wait for somebody who looks at a menu.
+            var resume = !_playback.Paused && !Together.With && !_playback.OnAir; // A channel goes on.
+            // Nor do the others wait for somebody who looks at a menu.
             if (resume) _playback.SetPaused(true);
             _video.PointerVisible = true;
             _escape.Open(null, () => { if (resume) _playback.SetPaused(false); }, () => FilmItems(false), card: FilmCard(), apps: MenuApps(), light: Look(null).Bright, party: () => Together.InMenu());
@@ -560,6 +579,8 @@ public sealed partial class MainWindow : Window, IShell
             _escape.Open(null, () => { if (alone) _web.SetPaused(false); if (!Typing) _web.FocusPage(); }, () => WebItems(app), card: new(title, title == app.Name ? look.Tagline : app.Name, Fill: look.Fill(), Mark: look.Mark), apps: MenuApps(), light: look.Bright, party: () => Together.InMenu());
             return;
         }
+        (_updating, _updateAsked) = (false, false);
+        if (_atHome && Settings.AutoUpdate && Updates.Possible) Updates.LookUp(); // So that the line about updates knows the newest version.
         _escape.Open(null, () => { }, PageItems, apps: MenuApps(), light: _atHome ? null : (_plugin?.Look ?? Look(null)).Bright, party: () => Together.InMenu());
     }
 
@@ -576,6 +597,7 @@ public sealed partial class MainWindow : Window, IShell
             {
                 Icon = MenuIcons.Sun, On = () => HdrWanted, Help = "Websites only offer HDR while the whole screen is in HDR.",
             };
+        foreach (var item in HomeItem) yield return item;
         yield return ModeItem;
         yield return new("VibeCast settings", () => { GoHome(); _home.OpenSettings(); }, Then.Leave) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Opens on the home page." };
         foreach (var item in EndItems) yield return item;
@@ -598,6 +620,9 @@ public sealed partial class MainWindow : Window, IShell
     {
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
         if (Page is PlanesScreen planes) foreach (var item in planes.Items()) yield return item;
+        if (Page is DiscoverScreen discover) foreach (var item in discover.Items()) yield return item;
+        if (Page is StoreScreen store) foreach (var item in store.Items()) yield return item;
+        if (Page is CableScreen cable) foreach (var item in cable.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in Together.Items(above: true).Concat(PluginLines)) yield return item;
         var plex = !_atHome && _plugin is null && _tabs.Count > 0 && _connected;
@@ -617,19 +642,28 @@ public sealed partial class MainWindow : Window, IShell
         if (_atHome) yield return new("Edit home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, show or hide apps and rows." };
         if (_atHome) yield return new("Theme", ChooseTheme, Then.Leave) { Icon = HomeTheme.Icon, Value = () => HomeTheme.Of(Settings.Theme).Name, Help = "Choose the background of the home page." };
         foreach (var item in ViewerItems()) yield return item;
+        if (!_atHome) foreach (var item in HomeItem) yield return item;
         yield return ModeItem;
         foreach (var item in EndItems) yield return item;
     }
 
+    /// <summary>The way home, for a party has the place of the line of apps in the menu.</summary>
+    private IEnumerable<MenuItem> HomeItem => Together is { There: true, Party: not null, Kept: false }
+        ? [new("VibeCast home", GoHome, Then.Leave) { Icon = MenuIcons.Home, Help = "The home page, with all apps." }] : [];
+
     /// <summary>What plugins do in the background.</summary>
     private IEnumerable<MenuItem> PluginLines => Plugins.Running.SelectMany(p => p.Lines?.Invoke() ?? []);
+
+    private bool HomeMenu => _atHome && !_playback.Active && _web.App is null;
 
     private IEnumerable<MenuItem> EndItems
     {
         get
         {
-            if (Updates.Ready) yield return new("Restart to update", RestartToUpdate, Then.Open) { Icon = MenuIcons.Update, Value = () => Updates.ReadyVersion ?? "", Help = "Takes about ten seconds. VibeCast reopens automatically." };
-            else if (Plugins.Waiting.Count > 0) yield return new("Restart to update plugins", Restart, Then.Leave) { Icon = MenuIcons.Update, Help = $"{string.Join(", ", Plugins.Waiting.Select(m => $"{m.Name} {m.Version}"))} will be installed. VibeCast reopens automatically." };
+            if (HomeMenu && Updates.Possible)
+                yield return new("Update VibeCast", UpdateFromMenu, Then.Stay) { Icon = MenuIcons.Update, Value = () => Updates.Brief(_updateAsked), Progress = () => Updates.Share, Help = UpdateHelp + (Together.Party is null ? "" : " You come back to the party.") };
+            else if (Updates.Ready) yield return new("Restart to update", RestartToUpdate, Then.Open) { Icon = MenuIcons.Update, Value = () => Updates.ReadyVersion ?? "", Help = "Takes about ten seconds. VibeCast reopens automatically." };
+            if (!Updates.Ready && Plugins.Waiting.Count > 0) yield return new("Restart to update plugins", Restart, Then.Leave) { Icon = MenuIcons.Update, Help = $"{string.Join(", ", Plugins.Waiting.Select(m => $"{m.Name} {m.Version}"))} will be installed. VibeCast reopens automatically." };
             yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
         }
     }
@@ -666,6 +700,14 @@ public sealed partial class MainWindow : Window, IShell
     {
         yield return !playing ? new("Resume", _playback.Resume) { Icon = MenuIcons.Play }
             : new(_playback.Paused ? "Play" : "Pause", _playback.TogglePause) { Icon = _playback.Paused ? MenuIcons.Play : MenuIcons.Pause };
+        var channel = _playback.Air is not null;
+        if (channel)
+        {
+            yield return new("Watch from the beginning", Tv.FromStart) { Icon = MenuIcons.Restart, Help = "Leaves the channel and plays this title from its start. Plex saves your position again." };
+            if (Tv.Behind.TotalSeconds > 15) yield return new("Return to live", Tv.ToLive) { Icon = MenuIcons.Next, Value = () => $"{Ui.Duration((long)Tv.Behind.TotalMilliseconds)} behind" };
+            if (Tv.HasLast) yield return new("Previous channel", Tv.Last) { Icon = MenuIcons.Previous };
+            yield return new("Guide", _playback.GoOut, Then.Leave) { Icon = MenuIcons.Rows, Help = "Every channel, and what is on now and later." };
+        }
         foreach (var item in Together.Items(above: !playing).Concat(PluginLines)) yield return item;
         foreach (var item in VolumeItem) yield return item;
         if (_playback.Started)
@@ -681,8 +723,8 @@ public sealed partial class MainWindow : Window, IShell
             yield return new("Audio and subtitle sync", _playback.OpenMenu) { Icon = MenuIcons.Clock, Help = "Adjust the audio or subtitle delay." };
             yield return new("Details", _playback.OpenDetails) { Icon = MenuIcons.Screen, Help = "Resolution, HDR format, audio, bit rate and dropped frames." };
             yield return new("Description", _playback.OpenAbout) { Icon = MenuIcons.About, Help = "Plot summary and cast." };
-            if (_playback.Item?.Chapter is { Count: > 1 }) yield return new("Chapters", _playback.OpenChapters) { Icon = MenuIcons.Episodes };
-            yield return new("Start over", _playback.StartAgain) { Icon = MenuIcons.Restart };
+            if (!_playback.OnAir && _playback.Item?.Chapter is { Count: > 1 }) yield return new("Chapters", _playback.OpenChapters) { Icon = MenuIcons.Episodes };
+            if (!_playback.OnAir) yield return new("Start over", _playback.StartAgain) { Icon = MenuIcons.Restart };
         }
         if (Plugins.Filters is { Count: > 0 } filters)
             yield return new("Filter", () => { })
@@ -691,14 +733,15 @@ public sealed partial class MainWindow : Window, IShell
                 Sub = () => FilterMenu.Build(filters, () => Settings.FilmFilter, SetFilter)
                     .Prepend(new("Live preview", TryFilters) { Icon = MenuIcons.Play, Help = "Try filters during playback. Up and Down change the filter, Left and Right the preset." }),
             };
-        if (_playback.IsEpisode)
+        if (_playback.IsEpisode && !_playback.OnAir)
         {
             yield return new("Next episode", () => _playback.Jump(1)) { Icon = MenuIcons.Next };
             yield return new("Previous episode", () => _playback.Jump(-1)) { Icon = MenuIcons.Previous };
         }
         yield return new("Plex settings", () => { }) { Icon = MenuIcons.Settings, Help = "Autoplay, skip length and more. Playback stays open.", Sub = () => OptionsPage.Build(this).Where(o => o.Group == OptionsPage.PlayingBack).Select(OptionsPage.InMenu) };
+        if (!playing) foreach (var item in HomeItem) yield return item;
         yield return ModeItem;
-        if (!Together.Kept) yield return new("Stop", _playback.GoOut, Then.Leave) { Icon = MenuIcons.Stop, Help = "Plex saves your position." };
+        if (!Together.Kept && !channel) yield return new("Stop", _playback.GoOut, Then.Leave) { Icon = MenuIcons.Stop, Help = _playback.OnAir ? "" : "Plex saves your position." };
         if (!playing) yield return new("Exit VibeCast", Close, Then.Leave) { Icon = MenuIcons.Exit };
 
         static MenuItem Tracks(string name, string icon, Func<List<Playback.TrackChoice>> all, string help) => new(name, () => { })
@@ -1015,6 +1058,36 @@ public sealed partial class MainWindow : Window, IShell
         _escape.Open(null, () => { }, PluginQuestion, "Update your plugins?", news: QuestionNews);
     }
 
+    // ---- The line of the home page's menu ----
+
+    private const string UpdateHelp = "Downloads the newest version, then restarts VibeCast automatically.";
+    /// <summary>It was pressed, and VibeCast restarts as soon as the update is here. Closing the menu before that calls the restart off.</summary>
+    private bool _updating;
+    /// <summary>It was pressed since the menu came up.</summary>
+    private bool _updateAsked;
+    private int _updateTurn;
+
+    private async void UpdateFromMenu()
+    {
+        if (_updating || _asking) return;
+        _updating = _updateAsked = true;
+        var turn = ++_updateTurn;
+        var plugins = Plugins.Refresh();
+        var looked = Updates.CheckToEnd();
+        // One that waits already may no longer be the newest. When GitHub doesn't answer, it goes in as it is.
+        if (Updates.Ready) await Task.WhenAny(looked, Task.Delay(5000));
+        if (!Updates.Ready || Updates.Share is not null) await looked;
+        await Task.WhenAny(plugins, Task.Delay(3000));
+        if (turn != _updateTurn || !_updating || _closing || !_escape.IsOpen) return;
+        _updating = false;
+        if (Updates.Ready) RestartToUpdate();
+        else if (NewPlugins.Count + Plugins.Waiting.Count > 0) // As in the settings.
+        {
+            _noticedPlugins = PluginsToTell ?? _noticedPlugins;
+            _escape.Open(null, () => { }, PluginQuestion, "Update your plugins?", news: QuestionNews);
+        }
+    }
+
 #if DEBUG
     /// <summary>For checks: gets what a restart would have been for, and nothing restarts.</summary>
     internal Action<string>? InsteadOfRestart;
@@ -1077,7 +1150,8 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>Goes to a service, or to Plex with null. Whatever is playing stops or pauses first.</summary>
     /// <param name="title">Something to go on watching there, chosen in the rows of the home page.</param>
     /// <param name="url">A page of that service to open, such as a film chosen in the search.</param>
-    internal async void SwitchTo(WebApp? app, WebPlace? title = null, string? url = null)
+    /// <param name="known">What the party calls it, when it is its film.</param>
+    internal async void SwitchTo(WebApp? app, WebPlace? title = null, string? url = null, PartyItem? known = null)
     {
         if (!Together.Opening)
         {
@@ -1106,12 +1180,14 @@ public sealed partial class MainWindow : Window, IShell
             return;
         }
         var turn = ++_turn;
+        if (Together.Opening) _partys = turn;
         if (app != _web.App || _playback.Active) await Together.Browse();
         if (_closing || turn != _turn) return;
-        await _playback.Stop(!_atHome);
-        if (_closing || turn != _turn) return;
-        EndHomeward();
-        var fromHome = _atHome;
+        var way = InApp ? Hold() : null;
+        var (crosses, fromHome) = (InApp, !InApp);
+        await StopFor(crosses, turn);
+        if (_closing || turn != _turn) { LetGo(way); return; }
+        if (!crosses) EndHomeward();
         _atHome = false;
         LeavePlugin();
         Sounds.Play(Cue.Open);
@@ -1125,17 +1201,22 @@ public sealed partial class MainWindow : Window, IShell
                 await FadeInPages();
             }
             if (turn == _turn) _home.Hide();
+            _ = Unveil(way);
             return;
         }
-        var cover = !_web.HasDrawn(app);
+        // From one video to another the old picture stays until that of the next one is there, and never the home page in between.
+        var film = crosses && (title is not null || url is not null && PartyPlaces.Key(app.Id, url) is not null);
+        var cover = film || fromHome && url is not null || !_web.HasDrawn(app); // Another page than the one that is there has to load first.
         var steps = new WebSteps(app.Name);
         var moved = Task.CompletedTask;
         if (fromHome || cover)
         {
             _web.Leave();
-            moved = _home.Cover(app, title is not null);
+            if (film) _home.Next(app, title?.Title ?? known?.Title ?? app.Name, (title?.Image ?? known?.Picture) is { } still ? Art(ImageLoader.Web, still) : null);
+            else moved = _home.Cover(app, title is not null);
             TakeKeys(); // Back must work while it loads.
         }
+        if (cover) _ = Unveil(way);
         // The screen and the sound switch over while the card grows.
         if (!app.HasHdr) ScreenBack();
         else if (Settings.StreamingHdr) TurnHdrOn();
@@ -1143,7 +1224,7 @@ public sealed partial class MainWindow : Window, IShell
         if (!app.HasAtmos || !Settings.StreamingAtmos) SoundBack();
         else if (SpatialSound.Output() is { } output) sound = Task.WhenAny(Atmos.On(output), Task.Delay(2500));
         // Starting a browser keeps this thread busy, which would make the movement stutter. One that is there, or was started ahead, only has to wake up.
-        if (cover && !_web.StartsQuickly(app)) await moved;
+        if (cover && !_web.StartsQuickly(app)) await (film ? Drawn() : moved);
         if (_closing || turn != _turn) return;
         Preview.Stop();
         _ui.Visibility = Visibility.Collapsed;
@@ -1153,12 +1234,24 @@ public sealed partial class MainWindow : Window, IShell
         steps.Next("Atmos");
         if (_closing || turn != _turn) return;
         _web.Open(app, fromHome || cover, title?.Url ?? url);
-        if (title is not null)
+        if (!cover && crosses) _ = Unveil(way, 80);
+        if (film)
+        {
+            await _web.Playing(app, title is not null);
+            if (_closing || turn != _turn) return;
+            // The picture of the next one stays over its page while that comes in front, and then melts into it. That also works for protected films.
+            var last = Hold();
+            _web.Reveal();
+            await Task.Delay(50);
+            if (_closing || turn != _turn) { LetGo(last); return; }
+            _ = Unveil(last, 40, 320);
+        }
+        else if (title is not null)
         {
             // The picture stays until the film moves. A picture of a protected film would be black, so only YouTube's fades in.
             var plays = await _web.Playing(app);
             if (_closing || turn != _turn) return;
-            if (plays && app.Id == "youtube" && await _web.Picture() is { } film && !_closing && turn == _turn) await _home.FadeIn(new ImageBrush(film) { Stretch = Stretch.Fill });
+            if (plays && app.Id == "youtube" && await _web.Picture() is { } shows && !_closing && turn == _turn) await _home.FadeIn(new ImageBrush(shows) { Stretch = Stretch.Fill });
             if (_closing || turn != _turn) return;
             _web.Reveal();
             await Task.Delay(50);
@@ -1269,6 +1362,10 @@ public sealed partial class MainWindow : Window, IShell
     internal IReadOnlyList<PluginApp> CardApps => [.. Plugins.Apps, _planes ??= new(PlanesScreen.AppId, PlanesScreen.Card, () => new PlanesScreen(new(_home.Air, () => PagesVisible && !_home.Covering, () => UiScale * Dpi, () => Open(new PlaceScreen(this)))))];
     private PluginApp? _planes;
 
+    /// <summary>The apps that find something to watch. They have large cards in a row of the home page, under Continue watching, and need nothing else than a line here.</summary>
+    internal IReadOnlyList<PluginApp> DoorApps => _doorApps ??= [new(DiscoverScreen.AppId, DiscoverScreen.Card, () => new DiscoverScreen(this)), new(StoreScreen.AppId, StoreScreen.Card, () => new StoreScreen(this)) { Follow = (page, sees) => page is StoreScreen store && store.Follow(sees) }, new(CableScreen.AppId, CableScreen.Card, () => new CableScreen(this))];
+    private IReadOnlyList<PluginApp>? _doorApps;
+
     /// <summary>Goes to the app of a plugin. Its card grows until its first page takes over.</summary>
     internal async void OpenPlugin(PluginApp app)
     {
@@ -1281,14 +1378,14 @@ public sealed partial class MainWindow : Window, IShell
         _keyboard.Close();
         if (_plugin == app && !_playback.Active) return;
         var turn = ++_turn;
-        await _playback.Stop(!_atHome);
-        if (_closing || turn != _turn) return;
-        EndHomeward();
+        var (crosses, way) = (InApp, InApp ? Hold() : null);
+        await StopFor(crosses, turn);
+        if (_closing || turn != _turn) { LetGo(way); return; }
+        if (!crosses) EndHomeward();
         LeavePlugin();
         Screen page;
         try { page = app.Open(); }
         catch (Exception e) when (Plugins.Blame(e)) { GoHome(); _home.ShowMessage($"Can't open {app.Look.Name}", e.Message); return; }
-        var fromHome = _atHome;
         (_atHome, _homeDepth, _plugin) = (false, _stack.Count, app);
         Sounds.Play(Cue.Open);
         Preview.Stop();
@@ -1298,7 +1395,12 @@ public sealed partial class MainWindow : Window, IShell
         _pages.Children.Add(page);
         FocusBar(false);
         ShowPlex();
-        if (!fromHome) { Appear(page, 0.97); return; }
+        if (crosses)
+        {
+            _home.Hide();
+            if (way is null) Appear(page, 0.97); else _ = Unveil(way, 0, 320);
+            return;
+        }
         _plex.UpdateLayout();
         _ = _home.Cover(app);
         await FadeInPages();
@@ -1384,7 +1486,7 @@ public sealed partial class MainWindow : Window, IShell
     private bool BackToParty()
     {
         if (Together.Party is null) return false;
-        if (_opening.Arriving) return true;
+        if (_opening.Arriving || !Together.With && _partys == _turn && (_crossing == _turn || _starting || _home.Covering)) return true;
         if (_home.Covering)
         {
             if (Together.With || Together.Opening) return true; // It is what opens.
@@ -1434,11 +1536,21 @@ public sealed partial class MainWindow : Window, IShell
         _keyboard.Close();
         if (_atHome && !_playback.Active || !Together.MayLeave()) return;
         var turn = ++_turn;
-        await Together.Browse();
+        var small = Together.KeepsFilm;
+        if (!small) await Together.Browse();
         if (_closing || turn != _turn) return;
-        // A film stands still until VLC has let go of it. In HDR the screen changes in between, and a party keeps the film in the corner.
-        if (_playback.Active && !_atHome && !Together.There && Settings.HdrToRestore is null) _early = LeaveBehind();
-        await _playback.Stop(!_atHome);
+        if (small && !_atHome)
+        {
+            // The party's film shrinks into its corner, and the home page is under it from the first moment.
+            (_atHome, _homeSince, _homeDepth) = (true, Environment.TickCount64, 0);
+            Sounds.Play(Cue.Home);
+            _ui.Visibility = Visibility.Collapsed;
+            _home.Await(null, null);
+        }
+        // A film stands still until VLC has let go of it, and until the movement is over the screen stays as the film needs it.
+        var leaves = _playback.Active && !_atHome;
+        if (leaves) _early = LeaveBehind();
+        await StopFor(leaves, turn, leaves);
         if (_closing || turn != _turn || _atHome) { DropEarly(); return; } // A film started from the home page has already gone back to it.
         var (app, plugin) = (_web.App, _plugin);
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -1463,7 +1575,8 @@ public sealed partial class MainWindow : Window, IShell
     // ---- From an app to the home page ----
 
     /// <summary>The app that was left, as a still picture on its way to its card. It lies over everything, so that whatever is under it can change unseen.</summary>
-    private sealed record Homeward(Still Still, Glide Glide, Glide.Look Full);
+    /// <param name="Shape">Of what is seen in it: a film has black bars, which are not to go along.</param>
+    private sealed record Homeward(Still Still, Glide Glide, Glide.Look Full, double Shape);
     private Homeward? _homeward, _early;
     private bool _owed; // The screen and the sound are still as the app wanted them.
     private const int HomeMs = 520;
@@ -1477,7 +1590,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Still.Take(Handle) is not { } still) return null;
         var all = new Rect(0, 0, still.Width, still.Height);
         var full = new Glide.Look(all, all, 0, 1);
-        if (Glide.Of(Handle, still, full) is { } glide) return _homeward = new(still, glide, full);
+        if (Glide.Of(Handle, still, full) is { } glide) return _homeward = new(still, glide, full, _playback.Active ? _playback.Shape : all.Width / all.Height);
         still.Dispose();
         return null;
     }
@@ -1496,10 +1609,7 @@ public sealed partial class MainWindow : Window, IShell
                 var all = way.Full.Window;
                 if (card is { } c && !way.Still.Black && _home.Sheet is null && InSight(c.Area))
                 {
-                    var to = c.Area;
-                    to.Scale(Dpi, Dpi);
-                    way.Glide.Move(way.Full, Glide.In(to, all.Size, all.Width / all.Height, c.Corner * UiScale * Dpi), HomeMs);
-                    way.Glide.Fade(1, 0, HomeMs * 6 / 10, HomeMs * 4 / 10);
+                    IntoCard(way.Glide, way.Full, c, way.Shape);
                 }
                 else
                 {
@@ -1514,6 +1624,15 @@ public sealed partial class MainWindow : Window, IShell
         }
         catch (System.Runtime.InteropServices.COMException e) { VlcEngine.Log("home: " + e.Message); }
         if (way is not null ? _homeward == way : _atHome && _homeward is null) EndHomeward();
+    }
+
+    /// <summary>Shrinks into a card of the home page and melts into it.</summary>
+    private void IntoCard(Glide glide, Glide.Look full, (Rect Area, double Corner) card, double shape)
+    {
+        var to = card.Area;
+        to.Scale(Dpi, Dpi);
+        glide.Move(full, Glide.In(to, full.Window.Size, shape, card.Corner * UiScale * Dpi), HomeMs);
+        glide.Fade(1, 0, HomeMs * 6 / 10, HomeMs * 4 / 10);
     }
 
     /// <summary>What the page looks like now has reached the screen, and a browser that was moved aside is gone from it.</summary>
@@ -1547,6 +1666,7 @@ public sealed partial class MainWindow : Window, IShell
         if (!_owed) return;
         _owed = false;
         if (_closing) return; // That takes care of both.
+        _playback.RateBack();
         ScreenBack();
         SoundBack();
     }
@@ -1659,6 +1779,7 @@ public sealed partial class MainWindow : Window, IShell
     private async void Connect()
     {
         _connected = false;
+        _web.Ratings = RatingsOn; // Somebody has signed in or out.
         _connecting.Cancel();
         var ct = (_connecting = new CancellationTokenSource()).Token;
 #if DEBUG
@@ -1889,6 +2010,9 @@ public sealed partial class MainWindow : Window, IShell
 #endif
         ;
 
+    /// <summary>Ratings come out of Plex's catalog, which only answers those who are signed in.</summary>
+    private bool RatingsOn => Settings.Ratings && Token is not null;
+
     private async void WhoIsIt(CancellationToken ct)
     {
         (_who, _people) = (null, []);
@@ -1947,7 +2071,7 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen; // Its picture goes on beside the page.
+        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen or DiscoverScreen or StoreScreen; // Its picture goes on beside the page.
         if (colour == _surrounded && whole == _whole) return;
         _whole = whole;
         _behind.Fill = _surrounded = colour;
@@ -2135,6 +2259,8 @@ public sealed partial class MainWindow : Window, IShell
     public void Watch(WebPlace place) => Choose(Together.Of(place), () => OpenFilm(place), (long)(place.At * 1000));
 
     /// <summary>Opens something of a streaming app that was chosen here, or first asks a party about it.</summary>
+    public void PlayNow(WebPlace place) => OpenFilm(place);
+    public void OpenPage(WebPlace place) => SwitchTo(WebApp.All.First(a => a.Id == place.App), null, place.Page);
     private void Choose(PartyItem? item, Action open, long from = 0) { if (!Together.Offer(item, Chosen, open, from: from)) open(); }
 
     /// <summary>Where a small menu about what has the focus comes up: on the button, or on the picture of the card. Null without either.</summary>
@@ -2202,7 +2328,7 @@ public sealed partial class MainWindow : Window, IShell
         SaveSoon();
     }
 
-    public void SettingsChanged() { _web.TitleTheme = Settings.TitleTheme; HoldVolumeKeys(); _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
+    public void SettingsChanged() { _web.TitleTheme = Settings.TitleTheme; _web.Ratings = RatingsOn; HoldVolumeKeys(); _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
 
     public List<(string Id, string Name)> AudioDevices()
     {
@@ -2230,14 +2356,17 @@ public sealed partial class MainWindow : Window, IShell
     }
     private bool _naming;
 
-    public async void PlayNow(PlexItem item, bool fromStart = false)
+    public void PlayNow(PlexItem item, bool fromStart = false) => PlayNow(item, null, fromStart);
+
+    /// <param name="air">It is on a channel, and begins where that is.</param>
+    internal async void PlayNow(PlexItem item, Airing? air, bool fromStart = false)
     {
         if (!Together.MayLeave()) return;
         if (_playback.Active || _starting) return;
         if (_smallFilm is not null && !fromStart && Together.Returns(item)) return;
         _starting = true;
         if (_smallFilm is not null) Together.Corner.Close(); // There is one player for whole films.
-        Together.Picked(Together.Of(item), fromStart ? 0 : item.ViewOffset);
+        if (air is null) Together.Picked(Together.Of(item), fromStart ? 0 : item.ViewOffset); // A channel says so itself, for it may have a break.
         _cut?.TrySetResult();
         while (_playback.Ending) await Task.Delay(15);
         if (_playback.Active || _closing) { _starting = false; return; }
@@ -2263,7 +2392,7 @@ public sealed partial class MainWindow : Window, IShell
         _grown = Drift(grown, _cover);
         if (!lifted) SharpenZoom(item);
         _leftAt = null;
-        var playing = _playback.Play(Server, item, fromStart);
+        var playing = _playback.Play(Server, item, fromStart, air);
         await grown;
         if (_playback.Active)
         {
@@ -2276,7 +2405,7 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>Plays what the party has on, whatever is here now.</summary>
     /// <summary>The id of the Plex server in use, the same for everybody who uses it.</summary>
-    internal string? PlexId => Settings.ServerId ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null ? null : "dev");
+    internal string? PlexId => Settings.ServerId ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null ? null : Environment.GetEnvironmentVariable("VIBECAST_SERVER_ID") ?? "dev"); // Two test copies in a party can have different ones.
     /// <summary>What a party has on, in this Plex library. Null when it is not there.</summary>
     internal async Task<PlexItem?> FindForParty(string key) => key.StartsWith("server/", StringComparison.Ordinal)
         ? PartyPlaces.OnServer(key, PlexId) is { } id ? await Server.GetItemAsync(id) : null : await Server.FindForPartyAsync(key);
@@ -2292,7 +2421,7 @@ public sealed partial class MainWindow : Window, IShell
             await _playback.GoOnWith(item, fromStart);
             return;
         }
-        if (_web.Active || _plugin is not null) GoHome();
+        if (_web.Active || _plugin is not null || _crossing != 0 || _home.Covering) { await CrossTo(item, fromStart, still); return; }
         for (var i = 0; i < 100 && (_home.Moving || _home.Covering || _playback.Ending || _playback.Active) && !_closing; i++) await Task.Delay(50);
         if (!still()) return;
         _escape.Close();
@@ -2341,7 +2470,7 @@ public sealed partial class MainWindow : Window, IShell
     private bool _starting;
     private TaskCompletionSource? _cut;
     private bool _left;
-    private double Dpi => VisualTreeHelper.GetDpi(this).DpiScaleX;
+    internal double Dpi => VisualTreeHelper.GetDpi(this).DpiScaleX;
     private (Rect Area, ImageSource? Image)? PictureInFocus => _atHome ? _home.Picture : _stack.Count == 0 ? null : _stack.Peek().Picture;
 
     private ArtCover? _cover;
@@ -2356,6 +2485,15 @@ public sealed partial class MainWindow : Window, IShell
     private async void ShowFilm()
     {
         const int fade = 380, part = 950, settle = 140; // VLC's window is empty for a few frames after it is shown.
+        if (_home.Covering) // It comes after the video of another app, see CrossTo.
+        {
+            var last = Hold();
+            _video.Visibility = Visibility.Visible;
+            await Task.Delay(settle);
+            if (_playback.Active) _home.Hide();
+            _ = Unveil(last, 0, fade);
+            return;
+        }
         _video.Visibility = Visibility.Visible;
         _zoom.Hide();
         if (Preview.Lifted)
@@ -2373,8 +2511,6 @@ public sealed partial class MainWindow : Window, IShell
     private Task _grown = Task.CompletedTask;
 
     private const int FlyMs = 460, RestMs = 70, PartMs = 650, MeltMs = 110;
-    private ImageSource? _still; // The last picture of a film in HDR, for when the screen is out of it.
-    private double _stillShape;
 
     /// <summary>The page goes a little further away while a film opens over it, and comes back while one closes.</summary>
     private void Recede(bool back, int ms)
@@ -2396,33 +2532,23 @@ public sealed partial class MainWindow : Window, IShell
         _root.UpdateLayout();
     }
 
-    /// <summary>The film flies back, standing still, to where it came from.</summary>
-    private async Task LeaveFilm()
+    /// <summary>The film flies back, standing still, to where it came from. The screen leaves HDR only after that. True when the home page is there.</summary>
+    private async Task<bool> LeaveFilm()
     {
         _left = false;
-        _still = null;
-        if (_closing || WindowState == WindowState.Minimized || !_video.IsVisible) return;
+        if (_closing || WindowState == WindowState.Minimized || !_video.IsVisible) return false;
         _escape.Close();
         Preview.Stop();
         Uncover();
         var all = new Rect(0, 0, ViewSize.Width * Dpi, ViewSize.Height * Dpi);
         var full = new Glide.Look(all, all, 0, 1);
-        var hdr = Settings.HdrToRestore is not null;
-        if (hdr) (_stillShape, _still) = (_playback.Shape, await WindowPicture.Take(_video.Handle)); // Before the film is taken: Windows gives no picture of it then.
         using var glide = Glide.Take(Handle, _video.Handle, full);
-        if (glide is null) return;
-        if (hdr)
-        {
-            // The pages wait until the screen is out of HDR. The film goes out softly, and a picture of it flies back afterwards.
-            glide.Move(full, full with { Opacity = 0 }, 260);
-            await Task.Delay(280);
-            HideVideo();
-            return;
-        }
+        if (glide is null) return false;
         _left = true;
         _zoom.Clear();
         await FlyBack(glide, full, _playback.Shape);
         HideVideo(); // Before it is given back, or it would flash.
+        return _atHome;
     }
 
     // A film the party watches goes into the corner with its player. Windows draws its window smaller there, and the film itself knows nothing of it.
@@ -2616,6 +2742,12 @@ public sealed partial class MainWindow : Window, IShell
                 }
             }
         }
+        else if (_atHome && _home.PlexCard is { } card && InSight(card.Area))
+        {
+            IntoCard(glide, full, card, shape); // It has no place of its own here, so it goes where its app is.
+            Recede(true, HomeMs);
+            await Task.WhenAny(Task.Delay(HomeMs + 20), cut.Task);
+        }
         else
         {
             var small = full.Window;
@@ -2637,28 +2769,6 @@ public sealed partial class MainWindow : Window, IShell
         return !seen.IsEmpty && seen.Width * seen.Height > 0.6 * area.Width * area.Height;
     }
 
-    /// <summary>The screen is out of HDR. The last picture of the film comes back, and goes to its place as any other film does.</summary>
-    private async void FlyStill(ImageSource still)
-    {
-        _cover = ArtCover.Whole(Handle, ViewSize, Dpi, still);
-        if (_cover is not { Moving: { } glide } cover)
-        {
-            if (_atHome) { _home.Enter(); return; }
-            _ui.Visibility = Visibility.Visible;
-            _stack.Peek().OnShown();
-            return;
-        }
-        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
-        if (_cover != cover) return; // Another film was chosen meanwhile.
-        glide.Fade(0, 1, 160);
-        await Task.Delay(170);
-        if (_cover != cover) return;
-        await FlyBack(glide, cover.Full, _stillShape);
-        if (_cover != cover) return;
-        Uncover();
-        if (_playback.Active || _closing) return;
-        if (_atHome) _home.Reload(); else if (_ui.IsVisible) _stack.Peek().OnShown();
-    }
     [DllImport("user32")] private static extern bool ShowWindow(nint hwnd, int how);
 
     /// <summary>The picture in the rows is small. Swaps in a larger one while the film loads.</summary>
@@ -2671,6 +2781,17 @@ public sealed partial class MainWindow : Window, IShell
     private void OnFinished(string? error)
     {
         if (_closing) return;
+        if (_crossing != 0 && _crossing == _turn)
+        {
+            // Another app comes, and a still picture lies over everything until then. So no page comes back.
+            _left = false;
+            Preview.Stop();
+            Uncover();
+            StandStill();
+            _zoom.Clear();
+            HideVideo();
+            return;
+        }
         var left = _left;
         _left = false;
         if (left)
@@ -2683,9 +2804,6 @@ public sealed partial class MainWindow : Window, IShell
         Uncover();
         StandStill();
         _video.Visibility = Visibility.Hidden;
-        var still = _still;
-        _still = null;
-        if (still is not null && error is null && WindowState != WindowState.Minimized) { _zoom.Clear(); FlyStill(still); return; }
         if (_atHome)
         {
             _zoom.Clear();
@@ -2834,7 +2952,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>What the buttons would be for now, for the line that says so.</summary>
     internal PadHints.Place PadPlace => _closing || _escape.IsOpen || Trying.IsOpen || Carded || Typing || _home.Covering || _home.Moving || _home.Telling || _opening.Arriving || _playback.Ending || Voice.IsOpen ? PadHints.Place.None
         : _playback.Active ? _playback.TracksOpen ? PadHints.Place.None : PadHints.Place.Film : _web.Active ? PadHints.Place.Web
-        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen or PlanesScreen ? PadHints.Place.None : PadHints.Place.Page;
+        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen or PlanesScreen or DiscoverScreen or StoreScreen ? PadHints.Place.None : PadHints.Place.Page;
 
     /// <summary>
     /// Runs a press, unless it is not this one's turn. The plugin and VibeCast see the same press at nearly the same time. When it opens or closes a
@@ -3063,7 +3181,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_escape.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && Together.Talk.IsOpen && Together.Talk.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && _keyboard.IsOpen && _keyboard.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
-        if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), StepsScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), WriteScreen t => t.OnPad(b), PlanesScreen a => a.OnPad(b), _ => false })) { _lastInput = Environment.TickCount64; return; }
+        if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), StepsScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), WriteScreen t => t.OnPad(b), PlanesScreen a => a.OnPad(b), DiscoverScreen d => d.OnPad(b), _ => false })) { _lastInput = Environment.TickCount64; return; }
         var film = !over && _playback.Active && !_playback.TracksOpen && !Typing;
         if (!over && _web.Active && !Typing && b is PadButton.LeftShoulder or PadButton.RightShoulder)
         {
@@ -3099,6 +3217,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_opening.Arriving) { _opening.Skip(); return; }
         if (Voice.OnNav(key)) return;
         if (Together.Aim.IsOn && Together.Aim.OnNav(key)) return;
+        if (key is Nav.Back or Nav.Escape) Together.Note.Close(); // Besides what it does otherwise.
         if (Together.Quick.IsOpen)
         {
             if (key == Nav.Menu) Together.OpenPanel(); // For a remote, which has no button for the party.
@@ -3184,6 +3303,7 @@ public sealed partial class MainWindow : Window, IShell
     internal void OnEscapeKey()
     {
         if (_closing) return;
+        Together.Note.Close();
         if (_opening.Arriving || _playback.Ending || Voice.IsOpen || RemoteActions.Trying) { Dispatch(Nav.Back); return; }
         if (Typing && !_escape.IsOpen && !Trying.IsOpen && !Carded) { Dispatch(Nav.Escape); return; } // Closes it.
         _escape.OnEscape();
@@ -3415,6 +3535,7 @@ public sealed partial class MainWindow : Window, IShell
         if (e.Text.Length == 0 || char.IsControl(e.Text[0])) return;
         if (_escape.Asks) { e.Handled = true; _escape.OnText(e.Text); return; }
         if (Together.Quick.IsOpen && !_escape.IsOpen) { e.Handled = true; Together.Quick.OnText(e.Text); return; }
+        if (_playback.Active && !_escape.IsOpen && !Together.Talk.IsOpen && !Typing && Tv.OnText(e.Text)) { e.Handled = true; return; }
         if (!_escape.IsOpen && !Together.Talk.IsOpen && !_playback.Active && (_atHome ? _home.Sheet : PagesVisible && _stack.Count > 0 ? _stack.Peek() : null)?.OnText(e.Text) == true) { e.Handled = true; return; }
         if (HomeInFront && char.IsLetterOrDigit(e.Text[0])) { e.Handled = true; Pointer.Hide(); TypeToSearch(e.Text); return; }
         if (Together.Talk.IsOpen && !_escape.IsOpen) { e.Handled = true; Together.Talk.OnText(e.Text); return; }

@@ -337,6 +337,34 @@ app.MapPut("/v1/party/shelf", async Task<IResult> (HttpContext c) =>
     return Results.Json(new { });
 });
 app.MapGet("/v1/party/shelf", (HttpContext c) => store.Device(Me(c))?.Person is { } me && parties.Shelf(me) is { } games ? Results.Bytes(games) : No(404, "The host of the party shows no games."));
+
+// The video store of the host. Their VibeCast is asked for what is not here yet.
+app.MapGet("/v1/party/store", (Delegate)((HttpContext c) => FromStore(c, StoreShare.Stock)));
+app.MapGet("/v1/party/store/{poster}", (HttpContext c, string poster) => StoreShare.Read(poster) is null ? Task.FromResult(No(404, "There is no such poster.")) : FromStore(c, poster));
+app.MapPut("/v1/party/store", (Delegate)((HttpContext c) => IntoStore(c, StoreShare.Stock, StoreShare.Most)));
+app.MapPut("/v1/party/store/{poster}", (HttpContext c, string poster) => StoreShare.Read(poster) is null ? Task.FromResult(No(400, "There is no such poster.")) : IntoStore(c, poster, StoreShare.MostPoster));
+async Task<IResult> FromStore(HttpContext c, string name)
+{
+    if (store.Device(Me(c))?.Person is not { } me || parties.ShopOf(me) is not { } of) return No(403, "You're not in a party.");
+    // Shorter than a VibeCast waits for an answer.
+    var got = await of.Shop.Get(name, () => hub.To(of.Host, new Live(StoreShare.Kind) { Text = name }), TimeSpan.FromSeconds(15), c.RequestAborted);
+    return got is { Length: > 0 } ? Results.Bytes(got) : No(got is null ? 504 : 404, got is null ? "The host didn't answer." : "The host doesn't have it.");
+}
+async Task<IResult> IntoStore(HttpContext c, string name, int most)
+{
+    if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
+    if (parties.ShopOf(me) is not { } of || of.Host != me) return No(403, "Only the host of the party can do that.");
+    if (c.Request.ContentLength is not (>= 0 and var length) || length > most)
+    {
+        c.Response.Headers.Connection = "close"; // What is still on its way is not read.
+        return No(413, "That is too much for the video store.");
+    }
+    var what = new byte[length];
+    await c.Request.Body.ReadExactlyAsync(what, c.RequestAborted);
+    of.Shop.Put(name, what);
+    return Results.Json(new { });
+}
+
 app.MapGet("/v1/messages", (HttpContext c, string? with) => store.Device(Me(c))?.Person is not { } me ? No(403, nobody) : Results.Json(parties.Read(me, with)));
 app.MapPost("/v1/messages", (HttpContext c, MessageAsk ask) =>
 {

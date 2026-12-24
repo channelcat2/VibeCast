@@ -247,6 +247,7 @@ public sealed partial class Launcher : Grid
     // ---- What the title in focus is, over the rows ----
 
     private readonly TextBlock _infoTitle = Ui.Label("", 44, bold: true), _infoMeta = Ui.Label("", 22, Ui.Dim).Margin(0, 8, 0, 0), _infoAbout = Ui.Label("", 22).Margin(0, 12, 0, 0);
+    private readonly Grid _infoPage = new() { Width = PageWidth, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Grid _info = new() { VerticalAlignment = VerticalAlignment.Top, Height = 330, Opacity = 0, IsHitTestVisible = false };
     private string? _infoShown;
     private int _infoTurn;
@@ -262,9 +263,9 @@ public sealed partial class Launcher : Grid
         (_infoTitle.TextWrapping, _infoTitle.TextTrimming, _infoMeta.TextWrapping, _infoMeta.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         (_infoAbout.MaxHeight, _infoAbout.TextTrimming) = (62, TextTrimming.WordEllipsis);
         var words = Ui.Stack(_infoTitle, _infoMeta, _infoAbout);
-        (words.Width, words.HorizontalAlignment, words.Margin) = (PageWidth - 2 * Side, HorizontalAlignment.Center, new Thickness(0, 46, 0, 0));
-        words.MaxWidth = 1500;
-        _info.Children.Add(new Grid { Width = PageWidth, HorizontalAlignment = HorizontalAlignment.Center, Children = { words } });
+        (words.MaxWidth, words.Margin) = (1500, new Thickness(Side, 46, Side, 0));
+        _infoPage.Children.Add(words);
+        _info.Children.Add(_infoPage);
         return _info;
     }
 
@@ -275,9 +276,9 @@ public sealed partial class Launcher : Grid
         var turn = ++_infoTurn;
         _infoShown = item.RatingKey;
         _infoTitle.Text = item.Type == "episode" ? item.GrandparentTitle ?? item.Title : item.DisplayTitle;
-        _infoMeta.Text = item.Web is not null ? item.DisplaySubtitle : Showcase.Meta(item);
+        _infoMeta.Text = item.Web is not null || item.Door is not null ? item.DisplaySubtitle : Showcase.Meta(item);
         _infoAbout.Text = item.Found?.Overview ?? item.Summary ?? "";
-        if (item.Web is not null || item.Found is not null || item.Catalog is not null || !string.IsNullOrEmpty(item.Summary) || _shell.Server is null) return;
+        if (item.Web is not null || item.Door is not null || item.Found is not null || item.Catalog is not null || !string.IsNullOrEmpty(item.Summary) || _shell.Server is null) return;
         await Task.Delay(150); // Running along a row asks Plex nothing.
         if (turn != _infoTurn) return;
         try
@@ -335,12 +336,17 @@ public sealed partial class Launcher : Grid
     {
         var place = Ready(web, plugin);
         if (_sheet is not null) return null;
+        _coming = true;
         // As it looks when the movement begins, for it may be seen a moment before that.
         AsOne(true);
         (_depth.ScaleX, _depth.ScaleY, _sheetShade.Opacity) = (Far, Far, Dusk);
         return place;
     }
     private const double Dusk = 0.5;
+    private bool _coming; // The page is still on its way, and its rows keep still.
+
+    /// <summary>Where a film of Plex goes that has no place of its own on the page.</summary>
+    public (Rect Area, double Corner)? PlexCard => Ready(null, null);
 
     private (Rect Area, double Corner)? Ready(WebApp? web, PluginApp? plugin)
     {
@@ -353,6 +359,8 @@ public sealed partial class Launcher : Grid
         Reload();
         UpdateLayout();
         if (_sheet is not null || Window.GetWindow(this) is not { } window) return null;
+        if (_area == Area.Rows && plugin is not null && _doors.Contains(plugin))
+            return _board is { Selected: { } way } rows && way.Door == plugin.Id && TitleMenus.InWindow(rows, rows.FocusArea) is { } door ? (door, 10) : null;
         if (_area == Area.Rows)
             return plugin is null && _board is { Selected: { } item } board && (item.Web is { } place ? place.App == web?.Id : web is null) && TitleMenus.InWindow(board, board.FocusArea) is { } tile ? (tile, 10) : null;
         if (_area != Area.Apps || at < 0) return null;
@@ -416,16 +424,20 @@ public sealed partial class Launcher : Grid
     /// </summary>
     /// <param name="fromTile">Grows the picture in focus in the rows instead, for opening that title.</param>
     public Task Cover(WebApp? app, bool fromTile = false) => _growing = Grow(_all.First(c => c.Plugin is null && ((AppLook)c.Look).App == app), fromTile);
-    public Task Cover(PluginApp app) => _growing = _all.FirstOrDefault(c => c.Plugin == app) is { } card ? Grow(card, false) : Task.CompletedTask;
+    public Task Cover(PluginApp app) => _growing = _all.FirstOrDefault(c => c.Plugin == app) is { } card ? Grow(card, false)
+        : _doors.Contains(app) ? Grow(null, _area == Area.Rows && _board?.Selected?.Door == app.Id, app.Look) : Task.CompletedTask;
 
-    private async Task Grow(Card card, bool fromTile)
+    /// <param name="card">Null for an app whose card is in a row, see <see cref="Doors"/>.</param>
+    private async Task Grow(Card? card, bool fromTile, Look? door = null)
     {
 #if DEBUG
         (_covered, Timing) = (DateTime.UtcNow, "no picture");
 #endif
         PutDown();
-        var fromCard = IsVisible && !Covering && ActualWidth > 0 && (fromTile || _cards.Contains(card));
+        var look = card?.Look ?? door!;
+        var fromCard = IsVisible && !Covering && ActualWidth > 0 && (fromTile || card is not null && _cards.Contains(card));
         var tile = fromTile && fromCard && _board is { FocusArea: { IsEmpty: false } area } b && b.FocusImage is { } shown ? (Area: b.TransformToAncestor(this).TransformBounds(area), Image: shown) : ((Rect Area, ImageSource Image)?)null;
+        fromCard &= card is not null || tile is not null;
         _leaving = false;
         CloseSheet();
         EndSplash();
@@ -434,10 +446,10 @@ public sealed partial class Launcher : Grid
         IsHitTestVisible = false;
         Visibility = Visibility.Visible;
 
-        var fill = new Grid { Background = card.Look.Fill() };
-        if (tile is null) card.Paint(fill);
+        var fill = new Grid { Background = look.Fill() };
+        if (tile is null) card?.Paint(fill);
         var dark = new Rectangle { Fill = Ui.Background, Opacity = 0 };
-        var mark = card.Look.Mark(SplashMark);
+        var mark = look.Mark(SplashMark);
         Border Pane(Brush? picture) => new() { Background = Ui.Background, Child = new Rectangle { Fill = picture }, Opacity = picture is null ? 0 : 1, RenderTransformOrigin = new Point(0.5, 0.5) };
         _app = Pane(null);
         var window = new Grid();
@@ -449,8 +461,8 @@ public sealed partial class Launcher : Grid
         _splash.Visibility = Visibility.Visible;
         if (fromCard)
         {
-            var r = tile?.Area ?? card.TransformToAncestor(this).TransformBounds(new Rect(0, 0, CardWidth, CardHeight));
-            var m = tile is null ? card.MarkCentre(this) : new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+            var r = tile?.Area ?? card!.TransformToAncestor(this).TransformBounds(new Rect(0, 0, CardWidth, CardHeight));
+            var m = tile is null ? card!.MarkCentre(this) : new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
             // The app keeps its proportions, so the growing card is a window onto the middle of it.
             var (near, aside, edge) = (new ScaleTransform(), new TranslateTransform(), new RectangleGeometry());
             var least = Math.Max(r.Width / ActualWidth, r.Height / ActualHeight);
@@ -467,11 +479,11 @@ public sealed partial class Launcher : Grid
             Move(size, ScaleTransform.ScaleYProperty, 1, 380, from: r.Height / ActualHeight);
             Move(slide, TranslateTransform.XProperty, 0, 380, from: r.X);
             Move(slide, TranslateTransform.YProperty, 0, 380, from: r.Y);
-            var (grow, go) = (new ScaleTransform(), new TranslateTransform());
+            var (grow, go, near0) = (new ScaleTransform(), new TranslateTransform(), (card?.MarkSize ?? 60) / SplashMark);
             mark.RenderTransformOrigin = new Point(0.5, 0.5);
             mark.RenderTransform = new TransformGroup { Children = { grow, go } };
-            Move(grow, ScaleTransform.ScaleXProperty, 1, 460, from: card.MarkSize / SplashMark);
-            Move(grow, ScaleTransform.ScaleYProperty, 1, 460, from: card.MarkSize / SplashMark);
+            Move(grow, ScaleTransform.ScaleXProperty, 1, 460, from: near0);
+            Move(grow, ScaleTransform.ScaleYProperty, 1, 460, from: near0);
             Move(go, TranslateTransform.XProperty, 0, 460, from: m.X - ActualWidth / 2);
             Move(go, TranslateTransform.YProperty, 0, 460, from: m.Y - ActualHeight / 2);
         }
@@ -482,6 +494,40 @@ public sealed partial class Launcher : Grid
             AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = Swing, BeginTime = TimeSpan.FromMilliseconds(900),
         });
         await Task.Delay(fromCard ? 470 : 60);
+    }
+
+    /// <summary>
+    /// Comes after the video of another app: the picture and the name of the next one, until that one plays. The home page itself is never seen.
+    /// </summary>
+    /// <param name="picture">May take a while, or not come at all.</param>
+    public async void Next(WebApp? app, string name, Task<ImageSource?>? picture)
+    {
+        var look = _all.First(c => c.Plugin is null && ((AppLook)c.Look).App == app).Look;
+        PutDown();
+        _leaving = false;
+        CloseSheet();
+        EndSplash();
+        BeginAnimation(OpacityProperty, null);
+        Opacity = 1;
+        IsHitTestVisible = false;
+        Visibility = Visibility.Visible;
+        Drift(false);
+        var size = new ScaleTransform();
+        var art = new Rectangle { Opacity = 0, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = size };
+        var mark = look.Mark(SplashMark);
+        var title = Ui.Label(name, 38, bold: true, maxWidth: 1300);
+        (title.TextAlignment, title.HorizontalAlignment, title.VerticalAlignment, title.Margin) = (TextAlignment.Center, HorizontalAlignment.Center, VerticalAlignment.Center, new Thickness(0, SplashMark + 110, 0, 0));
+        _splash.Children.Add(new Grid { Background = Ui.Background, ClipToBounds = true, Children = { art, mark, title } });
+        _splash.Visibility = Visibility.Visible;
+        _growing = Task.CompletedTask;
+        _breathing = Endless(mark, OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(900))
+        {
+            AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = Swing, BeginTime = TimeSpan.FromMilliseconds(900),
+        });
+        if (picture is null || await picture is not { } image || !_splash.Children.Contains((UIElement)art.Parent)) return;
+        art.Fill = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+        Move(art, OpacityProperty, 0.4, 420, from: 0);
+        foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Move(size, p, 1.06, 12_000, from: 1);
     }
     private Task _growing = Task.CompletedTask;
 #if DEBUG
@@ -531,7 +577,8 @@ public sealed partial class Launcher : Grid
         _board.Clicked += () => Focus(Area.Rows, 0);
         _board.Activated += item =>
         {
-            if (item.Web is { } web) _openWeb(web);
+            if (item.Door is { } door) _openPlugin(_doors.First(d => d.Id == door));
+            else if (item.Web is { } web) _openWeb(web);
             else if (_resume.Contains(item)) _shell.Play(item);
             else if (item.Found is not null) Discover.Open(_shell, item, _discover.SamePlex);
             else Details.Open(_shell, item);
@@ -574,6 +621,7 @@ public sealed partial class Launcher : Grid
         try
         {
             var hubs = await _shell.Server.GetHomeAsync();
+            for (var i = 0; i < 40 && _coming; i++) await Task.Delay(30);
             if (turn != _loadTurn || _board != board) return;
             _plexResume = hubs.Where(h => h.IsResume).SelectMany(h => h.Metadata!).Where(i => i.IsPlayable).DistinctBy(i => i.RatingKey).ToList();
         }
@@ -600,6 +648,7 @@ public sealed partial class Launcher : Grid
         var (selected, row, column) = (board.Selected, board.Row, board.Column);
         var lists = new List<(string Title, TileShape Shape, List<PlexItem> Items)>();
         if (resume.Count > 0) lists.Add(("Continue watching", TileShape.Wide, resume));
+        if (_doors.Count > 0) lists.Add((DoorsRow, TileShape.Door, _doorTiles));
         // Plex's own picks from the library are one more row of Discover, after what is like what was watched.
         var discover = _discover.Rows.Select(r => (r.Title, Shape: TileShape.Poster, r.Items)).ToList();
         if (recommended.Count > 0)
@@ -644,12 +693,16 @@ public sealed partial class Launcher : Grid
         Canvas.SetTop(_board, RowsAt);
     }
 
+    /// <summary>The page is narrower than usual in a window that is less wide than 16:9.</summary>
+    private double Room => ActualWidth > 2 * Side ? Math.Min(PageWidth, ActualWidth) : PageWidth;
     private double RowWidth => Middle.Beside(ActualWidth) > 0 ? PageWidth : ActualWidth;
 
     /// <summary>On a wide screen everything but the lights and the artwork stays 16:9, in the middle.</summary>
     private void PlaceColumn()
     {
         var wide = Middle.Beside(ActualWidth) > 0;
+        _middle.Width = _infoPage.Width = Room;
+        foreach (var l in _lines) l.Cards.Width = l.Halos.Width = Room - 2 * Side;
         _outsideBox.MaxWidth = _top.MaxWidth = wide ? PageWidth - 2 * Side : double.PositiveInfinity;
         _heroShade.Margin = new Thickness(Middle.Beside(ActualWidth) - 420, -260, 0, 0);
         _sheetPage.MaxWidth = wide ? PageWidth : double.PositiveInfinity;
@@ -667,6 +720,12 @@ public sealed partial class Launcher : Grid
         Paint(Math.Sign(_index - from));
     }
 
+    /// <summary>Settings lie over it.</summary>
+    internal bool Sheeted => _sheet is not null;
+    private double _floor;
+    /// <summary>The row that is chosen stays above this much of the lower edge.</summary>
+    internal double Floor { set { if (_floor == value) return; _floor = value; if (IsVisible && !Moving && _area == Area.Rows) Paint(0); } }
+
     private void Paint(int direction)
     {
         var lit = _cards.FindIndex(c => c.On);
@@ -677,7 +736,7 @@ public sealed partial class Launcher : Grid
         _topChips.Active = _area == Area.Top;
         if (_board is not null) _board.Active = _area == Area.Rows;
         // Scrolls far enough to show all of the highlighted row. The words at the top make room for it.
-        var down = _area == Area.Rows && _board is { } rows && ActualHeight > 0 ? Math.Max(Lower, RowsAt + rows.BottomOfRow + 8 - ActualHeight) : 0;
+        var down = _area == Area.Rows && _board is { } rows && ActualHeight > 0 ? Math.Max(Lower, RowsAt + rows.BottomOfRow + 8 + _floor - ActualHeight) : 0;
         Move(_pageMove, TranslateTransform.YProperty, -down, 420);
         // Only the rows on the screen, and those it passes on the way, are drawn.
         if (_board is { } board && ActualHeight > 0) board.See(Math.Min(_seen, down) - RowsAt, Math.Max(_seen, down) + ActualHeight - RowsAt);
@@ -694,7 +753,7 @@ public sealed partial class Launcher : Grid
 
         var item = _area == Area.Rows ? _board?.Selected : null;
         ShowInfo(item, down > 0);
-        var look = _area != Area.Rows ? _cards[_index].Look : AppLook.All.First(l => l.App?.Id == item?.Web?.App);
+        var look = _area != Area.Rows ? _cards[_index].Look : item?.Door is { } door ? _doors.First(d => d.Id == door).Look : AppLook.All.First(l => l.App?.Id == item?.Web?.App);
         var plex = look is AppLook { App: null };
         var (title, subtitle) = item is null ? (look.Name, plex && _plexNote is { } note ? note : look.Tagline)
             : (item.DisplayTitle, string.Join("   ·   ", new[] { item.DisplaySubtitle, TimeLeft(item) }.Where(t => t.Length > 0)));
@@ -715,7 +774,8 @@ public sealed partial class Launcher : Grid
     /// <summary>Keeps the highlighted app in view, with a piece of the next one showing that there is more.</summary>
     private void SlideApps()
     {
-        const double step = CardWidth + CardGap, room = PageWidth - 2 * Side;
+        const double step = CardWidth + CardGap;
+        var room = Room - 2 * Side;
         foreach (var line in _lines)
         {
             var (start, count) = Span(line.Number);
@@ -924,6 +984,7 @@ public sealed partial class Launcher : Grid
     private void Settled()
     {
         _sheetTurn++;
+        _coming = false;
         AsOne(false);
         var open = _sheet is not null;
         foreach (var d in new[] { _depth, _sheetDepth })
@@ -1051,10 +1112,11 @@ public sealed partial class Launcher : Grid
 
     /// <summary>What is in focus here, for those who follow along.</summary>
     internal Browsing Looks(Func<PlexItem?, string, Browsing?> title) =>
-        _area == Area.Rows && title(_board?.Selected, Browsing.Home) is { } t ? t : new(Browsing.Home) { Name = "VibeCast", Item = _cards[_index].Id, Title = _cards[_index].Look.Name, Detail = _cards[_index].Look.Tagline };
+        _area == Area.Rows && _board?.Selected is { Door: { } door } way ? new(Browsing.Home) { Name = "VibeCast", Item = $"vibecast/{door}", Title = way.Title, Detail = way.Tagline }
+        : _area == Area.Rows && title(_board?.Selected, Browsing.Home) is { } t ? t : new(Browsing.Home) { Name = "VibeCast", Item = _cards[_index].Id, Title = _cards[_index].Look.Name, Detail = _cards[_index].Look.Tagline };
 
 #if DEBUG
-    internal string Where => $"area={_area} app={_index} top={(_topChips.Children[_topChips.Index] as Chip)?.Label} row={_board?.Row},{_board?.Column} held={_held?.Look.Name ?? _heldRow} apps={string.Join(",", _cards.Take(_split).Select(c => c.Look.Name))} games={string.Join(",", _cards.Skip(_split).Select(c => c.Look.Name))} rows={string.Join(",", _rowTitles)}";
+    internal string Where => $"area={_area} floor={_floor} down={_seen:0} at={_pageMove.Y:0} app={_index} top={(_topChips.Children[_topChips.Index] as Chip)?.Label} row={_board?.Row},{_board?.Column} held={_held?.Look.Name ?? _heldRow} apps={string.Join(",", _cards.Take(_split).Select(c => c.Look.Name))} games={string.Join(",", _cards.Skip(_split).Select(c => c.Look.Name))} rows={string.Join(",", _rowTitles)}";
 #endif
 
     /// <summary>Home and End: to the first or last of the line in focus.</summary>

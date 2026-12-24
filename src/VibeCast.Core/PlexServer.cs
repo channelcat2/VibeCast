@@ -109,10 +109,10 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
         }
     }
 
-    /// <summary>What was watched last, newest first, with the numbers of TMDB and the like.</summary>
+    /// <summary>What was watched last, newest first, with the numbers of TMDB and the like. Without home movies.</summary>
     public async Task<List<PlexItem>> GetLatelyWatchedAsync(int count, CancellationToken ct = default)
     {
-        var libraries = await GetLibrariesAsync(ct).ConfigureAwait(false);
+        var libraries = (await GetLibrariesAsync(ct).ConfigureAwait(false)).Where(KnownTitles.Has).ToList();
         var found = await Task.WhenAll(libraries.Select(async l =>
         {
             try
@@ -122,7 +122,7 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
             }
             catch (HttpRequestException e) when (e.StatusCode is not null) { return []; }
         })).ConfigureAwait(false);
-        return found.SelectMany(x => x).Where(i => i.LastViewedAt > 0).OrderByDescending(i => i.LastViewedAt).Take(count).ToList();
+        return found.SelectMany(x => x).Where(i => i.LastViewedAt > 0 && KnownTitles.Is(i)).OrderByDescending(i => i.LastViewedAt).Take(count).ToList();
     }
 
     /// <summary>How many titles start with each letter, in library order. Used to jump by letter.</summary>
@@ -176,6 +176,37 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
 
     public async Task<List<PlexItem>> GetEpisodesAsync(string showKey, CancellationToken ct = default) =>
         (await Get($"/library/metadata/{E(showKey)}/allLeaves", ct).ConfigureAwait(false)).Metadata ?? [];
+
+    /// <summary>Every film and series of the libraries, with only what cable TV needs of them. Home movies are not among them, see <see cref="KnownTitles"/>. A library that can't be read is left out.</summary>
+    public async Task<(List<PlexItem> Films, List<PlexItem> Shows)> GetWholeLibraryAsync(CancellationToken ct = default)
+    {
+        var libraries = (await GetLibrariesAsync(ct).ConfigureAwait(false)).Where(KnownTitles.Has).ToList();
+        var all = await Task.WhenAll(libraries.Select(Whole)).ConfigureAwait(false);
+        List<PlexItem> Of(string type) => [.. all.Where((_, i) => libraries[i].Type == type).SelectMany(x => x).Where(KnownTitles.Is).DistinctBy(i => i.GuidUri)];
+        return (Of("movie"), Of("show"));
+
+        async Task<List<PlexItem>> Whole(PlexDirectory l)
+        {
+            const int page = 1000;
+            var items = new List<PlexItem>();
+            try
+            {
+                while (true)
+                {
+                    var c = await Get($"/library/sections/{E(l.Key)}/all?type={(l.Type == "show" ? 2 : 1)}&sort=titleSort&excludeFields=summary&{Slim}&X-Plex-Container-Start={items.Count}&X-Plex-Container-Size={page}", ct).ConfigureAwait(false);
+                    items.AddRange(c.Metadata ?? []);
+                    if (c.Metadata is not { Count: > 0 } || items.Count >= (c.TotalSize ?? 0)) return items;
+                }
+            }
+            catch (HttpRequestException e) when (e.StatusCode is not null) { return items; }
+        }
+    }
+
+    private const string Slim = "excludeElements=Media,Role,Director,Writer,Country,Collection,Producer";
+
+    /// <summary>The episodes of a series in their order, with only what cable TV needs of them.</summary>
+    public async Task<IReadOnlyList<PlexItem>> GetEpisodesForCableAsync(string showKey, CancellationToken ct = default) =>
+        (await Get($"/library/metadata/{E(showKey)}/allLeaves?excludeFields=summary&{Slim}", ct).ConfigureAwait(false)).Metadata?.Where(KnownTitles.Is).ToList() ?? [];
 
     /// <summary>Cache key for artwork: contains no token.</summary>
     public static string ImagePath(string thumb, int width, int height) =>

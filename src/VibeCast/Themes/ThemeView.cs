@@ -336,28 +336,29 @@ internal sealed class ThemeView : FrameworkElement
             }
         }
 
-        /// <summary>The picture once more as a surface of Direct3D 9, which is what WPF can show. Both are the same memory.</summary>
-        private nint Lend(ThemePainter painter)
-        {
-            nint p;
-            if (_device == 0)
-            {
-                ThemePainter.Check(Direct3DCreate9Ex(32, &p)); _nine = p;
-                var how = new Present { Width = 1, Height = 1, Effect = 1, Windowed = 1, Window = GetDesktopWindow(), Interval = 0x80000000 };
-                // On the same thread or not, without changing how numbers are rounded, and with the card doing the work.
-                ThemePainter.Check(((delegate* unmanaged<nint, uint, int, nint, uint, Present*, nint, nint*, int>)ThemePainter.At(_nine, 20))(_nine, 0, 1, how.Window, 0x40 | 0x4 | 0x2, &how, 0, &p)); _device = p;
-            }
-            var shared = painter.Shared;
-            nint texture;
-            ThemePainter.Check(((delegate* unmanaged<nint, uint, uint, uint, uint, uint, uint, nint*, nint*, int>)ThemePainter.At(_device, 23))(_device, (uint)painter.Size.Width, (uint)painter.Size.Height, 1, 1, 21, 0, &texture, &shared));
-            try { ThemePainter.Check(((delegate* unmanaged<nint, uint, nint*, int>)ThemePainter.At(texture, 18))(texture, 0, &p)); return p; }
-            finally { Marshal.Release(texture); }
-        }
+        private nint Lend(ThemePainter painter) => ThemeView.Lend(ref _nine, ref _device, painter.Shared, painter.Size.Width, painter.Size.Height);
 
         public void Dispose() { _stop = true; try { _wanted.Set(); } catch (ObjectDisposedException) { } }
-
-        private struct Present { public uint Width, Height, Format, Buffers, Samples, Quality, Effect; public nint Window; public int Windowed, Depth; public uint DepthFormat, Flags, Rate, Interval; }
-        [DllImport("d3d9")] private static extern int Direct3DCreate9Ex(uint sdk, nint* nine);
-        [DllImport("user32")] private static extern nint GetDesktopWindow();
     }
+
+    /// <summary>A picture of Direct3D 11 once more as a surface of Direct3D 9, which is what WPF can show. Both are the same memory. The first time makes the device for it.</summary>
+    internal static unsafe nint Lend(ref nint nine, ref nint device, nint shared, int width, int height)
+    {
+        nint p;
+        if (device == 0)
+        {
+            ThemePainter.Check(Direct3DCreate9Ex(32, &p)); nine = p;
+            var how = new Present { Width = 1, Height = 1, Effect = 1, Windowed = 1, Window = GetDesktopWindow(), Interval = 0x80000000 };
+            // On the same thread or not, without changing how numbers are rounded, and with the card doing the work.
+            ThemePainter.Check(((delegate* unmanaged<nint, uint, int, nint, uint, Present*, nint, nint*, int>)ThemePainter.At(nine, 20))(nine, 0, 1, how.Window, 0x40 | 0x4 | 0x2, &how, 0, &p)); device = p;
+        }
+        nint texture;
+        ThemePainter.Check(((delegate* unmanaged<nint, uint, uint, uint, uint, uint, uint, nint*, nint*, int>)ThemePainter.At(device, 23))(device, (uint)width, (uint)height, 1, 1, 21, 0, &texture, &shared));
+        try { ThemePainter.Check(((delegate* unmanaged<nint, uint, nint*, int>)ThemePainter.At(texture, 18))(texture, 0, &p)); return p; }
+        finally { Marshal.Release(texture); }
+    }
+
+    private struct Present { public uint Width, Height, Format, Buffers, Samples, Quality, Effect; public nint Window; public int Windowed, Depth; public uint DepthFormat, Flags, Rate, Interval; }
+    [DllImport("d3d9")] private static extern unsafe int Direct3DCreate9Ex(uint sdk, nint* nine);
+    [DllImport("user32")] private static extern nint GetDesktopWindow();
 }

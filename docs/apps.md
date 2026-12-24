@@ -3,7 +3,9 @@ title: YouTube, Netflix and more
 description: Nine streaming services as rows of large pictures, all worked with the same few buttons.
 ---
 
-Open a service from the home page, from the line of apps in the menu (F10), or with Ctrl+2 to Ctrl+9.
+Open a service from the home page, from the line of apps in the menu (F10, not during a party), or with Ctrl+2 to Ctrl+9.
+
+Going from a video in one service or Plex to a video in another doesn't lead through the home page. The last picture stays until the artwork of the next video fades in, and the video follows as soon as it plays. If it can't play, you see why, and Back leads to the home page.
 
 Each one is the service's own website and player inside VibeCast. Your account, quality, adverts and watch history are the same as on the website.
 
@@ -19,6 +21,10 @@ If more people use your VibeCast, each can share these sign-ins or have their ow
 
 A video you finished is darker and has a check mark. One you started has a bar and says how much time is left. On Crunchyroll and Netflix, a series opens at the episode to go on with, marked **Continue** or **Up next**, and each season says how many episodes you've watched.
 
+Arrows at both ends of the episodes say how many come before and after, such as *7 earlier* and *12 more*. The season before and the one after are named too. Right on the last episode goes on to the next season. With a mouse, click an arrow or the name of a season.
+
+Disney+, Max, Hulu, Prime Video and Apple TV show a series on their own page. There, arrows appear wherever a list or the page goes on.
+
 This comes from your account in each service, so it includes what you watched on other devices. YouTube also remembers what you watched in VibeCast without an account. Disney+, Hulu, HBO Max, Prime Video and Apple TV show it where their own home page does. Twitch has it for past broadcasts.
 
 ## YouTube
@@ -31,7 +37,7 @@ While a video plays:
 | --- | --- |
 | Left, Right | Skip 10 seconds. Hold to go faster |
 | OK | Pause |
-| Down | The buttons: comments, subtitles, settings, like, up next and more. Down again shows recommended videos |
+| Down | The buttons: comments, subtitles, settings, start over and up next, like and dislike, and more. Down again shows recommended videos |
 | Up | The timeline, from the buttons |
 | Channel up/down | Next or previous chapter |
 | Back | Closes what is open, then the video |
@@ -58,7 +64,11 @@ Each [profile](profiles.md) has its own choice. The effects stop while a video p
 
 Netflix asks who is watching, then shows that profile's rows, My List, series, films and search. A title says whether it has Dolby Vision or Atmos. While it plays, **Details** shows the resolution and format Netflix really uses.
 
+Films and series show their ratings from IMDb and Rotten Tomatoes. They come from Plex, so you need to be signed in to Plex. A title without a rating has none there, or VibeCast can't be sure which title it is. Turn ratings off in **Settings > Apps > Ratings in Netflix**.
+
 Up or Down while it plays opens the timeline or the buttons. A mouse opens the same bar. **Go to series**, or **Go to film**, leaves the video for its page. A series opens at the episode you were watching, with the other episodes and seasons around it. Back goes to where you started it.
+
+Hold OK, A or the mouse button on something you were watching for a menu with **Resume** and **Go to series**, or **Go to film**. The Menu button and a right-click open it too. On the home page, titles from Netflix under **Continue watching** have the same menu: hold OK, or right-click.
 
 For 4K, Netflix wants a plan with Ultra HD and a 4K, 60 Hz screen with HDCP 2.2. See [picture and sound](picture-and-sound.md#netflix-and-the-others) for Atmos.
 

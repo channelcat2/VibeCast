@@ -51,6 +51,7 @@ public sealed partial class Together
         window.Web.SmallChosen += Return;
         window.Web.Chosen += film => Picked(Of(film), film.Player.At);
         window.Web.Refused += OnRefused;
+        window.Web.Fronts += () => Faces.Fronts();
         link.Changed += OnChanged;
         link.Heard += OnHeard;
         Panel.Closed += () => { _note.Reposition(); Welcome(); };
@@ -76,8 +77,6 @@ public sealed partial class Together
     public bool With => Party?.Now is not null && _watch.With;
     /// <summary>The next one comes from the queue, not from the app.</summary>
     public bool HasNext => With && Party!.Next() is not null;
-    /// <summary>It is one of Plex, for which the player can stay.</summary>
-    internal bool HasNextFilm => With && Party!.Next()?.App == PartyPlaces.Plex;
 
     public string Name(string id) => id == Me ? "You" : Who(id)?.Name ?? "Someone";
     internal Person? Who(string id) => _link.People.FirstOrDefault(p => p.Id == id) ?? Guests(Party).FirstOrDefault(p => p.Id == id);
@@ -104,6 +103,7 @@ public sealed partial class Together
         var (old, now) = (_before, There ? _link.State : null);
         if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
+        if (old is null && now.Party?.Now is not null) _watch.Back();
         // First of all, so that they change their clothes where they are instead of being there anew in others.
         foreach (var one in now.People) if ((one.Id != Me || !_dressing) && Avatar.Dress(one.Id, one.Avatar)) Faces.Wear(one.Id, one.Avatar);
         var others = now.Party is { } with && old is not null && now.People.Any(n => with.Members.Contains(n.Id) && old.People.Find(o => o.Id == n.Id) is { } o && (o.Avatar, o.Face, o.Colour) != (n.Avatar, n.Face, n.Colour));
@@ -115,6 +115,7 @@ public sealed partial class Together
             if (old?.Calls?.Contains(call) != true)
                 Tell(call.From, $"{Name(call.From)} invites you to watch together", "", new("Join", () => Join(call), () => Calls.Contains(call)));
         if (old?.Party is { } ended && now.Party is null && !_leaves) Tell(ended.Host, "Party ended", $"{Name(ended.Host)} ended the party or removed you.");
+        else if (old?.Party is not null && now.Party is null) _note.Close(); // What it said was about the party that was left.
         _leaves = false;
         if (now.Party is null) { _new = false; Card.Close(); }
         else if (old is not null && old.Party?.Id != now.Party.Id) _new = true;
@@ -209,6 +210,15 @@ public sealed partial class Together
         Tell(p.Host, $"Only {Name(p.Host)} can pause and skip", "The host can allow it for everyone.");
     }
 
+    /// <summary>They tried to change the channel of the host.</summary>
+    internal void RefusedChannel()
+    {
+        var time = Environment.TickCount64;
+        if (Party is not { } p || time - _refusedAt < 2500) return;
+        _refusedAt = time;
+        Tell(p.Host, $"Only {Name(p.Host)} can change the channel", "The party watches the host's channels.");
+    }
+
     /// <summary>The last change came from here, so it needs no words.</summary>
     private bool _told;
     /// <summary>When the party's film became another.</summary>
@@ -249,6 +259,11 @@ public sealed partial class Together
     internal void Restarted() => Tell(null, "VibeCast restarted", "Windows stopped drawing it, so it started again where you were.");
 
     internal bool IsHost => Host;
+    /// <summary>There is somebody else in the party.</summary>
+    internal bool InOne => Party is { Members.Count: > 1 };
+    internal bool HasQueue => Party?.Next() is not null;
+    /// <summary>What the party has on of Plex. Null for anything else, or nothing.</summary>
+    internal string? NowKey => Party?.Now?.Item is { } i ? i.App == PartyPlaces.Plex ? i.Key : "" : null;
 
     /// <summary>Whose connection was lost, and when. Most are back in a moment, so nobody is told before that is over.</summary>
     private readonly Dictionary<string, long> _lost = [];
@@ -346,6 +361,7 @@ public sealed partial class Together
         if (live.Kind == "pong" && live.Text?.Split('/') is [var sent, var far] && long.TryParse(sent, out var s) && long.TryParse(far, out var f)) _clock.Take(s, f, Environment.TickCount64);
         if (live.Kind == Reaction.Kind) { React(live); return; }
         if (live.Kind == Shot.Kind) { Hears(live); return; }
+        if (live.Kind == Shot.Aiming) { Watches(live); return; }
         if (live.Kind == PartyHere.Kind) { if (live.Data is { } how && PartyHere.Read(how) is { } h) OnHere(h); return; }
         if (live.Kind != "message" || live.Data is not { } data) return;
         Message? m;
@@ -538,7 +554,7 @@ public sealed partial class Together
         if (!mouse || !_window.MayTouch) { Touch.Hide(); return; }
         var spots = Faces.Spots;
         if (_window.InGame && _places is { } places) spots = spots.Concat(places.Where(p => Who(p.Key) is not null).Select(p => (p.Key, new System.Windows.Rect(p.Value.X - 62, p.Value.Y - 70, 124, 150))));
-        Touch.Show([.. spots]);
+        Touch.Show([.. spots], Faces.Stage is { IsOpen: true, Behind: true } stage ? stage.Front : []);
     }
 
     /// <summary>The panel, with what there is to do with somebody beside it.</summary>
@@ -607,7 +623,8 @@ public sealed partial class Together
     /// Somebody chose a film here. When it is the host, the others open it at the same time, and not only once it runs here. Of several
     /// chosen quickly after each other only the last one goes out while the one before is still on its way.
     /// </summary>
-    internal async void Picked(PartyItem? item, long at)
+    /// <param name="aside">It does not open here: the host looks around, and sees it small.</param>
+    internal async void Picked(PartyItem? item, long at, bool aside = false)
     {
         if (item is null || !Host || !_clock.Known || _window.InGame || Party is not { Members.Count: > 1 } party) return;
         if (party.Now?.Item is { } on && on.App == item.App && on.Key == item.Key && _pick is null) return;
@@ -615,7 +632,7 @@ public sealed partial class Together
 #if DEBUG
         Dev.Mark($"picked {item.Key}");
 #endif
-        _watch.Chose(item.App, item.Key, _clock.At(time));
+        if (!aside) _watch.Chose(item.App, item.Key, _clock.At(time));
         _pick = (item, at, time);
         if (_picking) return;
         _picking = true;
@@ -642,7 +659,7 @@ public sealed partial class Together
             var left = _left;
             var here = await Here();
             if (left != _left) { _again = true; return; } // It was still on when this look began.
-            if (_window.Settings.PartyStays && CanReact && !_window.Shows && !Faces.IsOpen && !_across.IsOpen) ShowFaces();
+            if (_window.Settings.PartyStays && CanReact && (!_window.Shows || _window.HomeShows) && !Faces.IsOpen && !_across.IsOpen) ShowFaces();
             if (Party is not { Now: null or { Item.App: not PartyItem.Game } } party) return;
             _here = here;
             if (AsksLate(here)) return;
@@ -682,6 +699,10 @@ public sealed partial class Together
                     _failed = null;
                     Mirror(); // Opening it can take a while.
                     _ = Opens(() => Open(now.Item, step.At)); // The host may choose another one meanwhile.
+                    break;
+                case PartyMove.Reopen:
+                    _window.PartyLog($"{now.Item.App} still plays {here.Key} and not {now.Item.Key}, so its page is loaded again");
+                    _ = Opens(() => Open(now.Item, step.At, true));
                     break;
                 case PartyMove.Pause or PartyMove.Play:
                     if (!Host && !party.Open && here.Player.Paused != now.Paused && now == _steady && Environment.TickCount64 - _toldHost > 30_000)
@@ -758,6 +779,9 @@ public sealed partial class Together
         await _window.Web.TellBorder(() => Corner.Print(on.Title));
     }
 
+    /// <summary>The film of Plex that is on here goes into the corner by itself when it is left, with its player.</summary>
+    internal bool KeepsFilm => _window.Playback is { Active: true, Pictured: true, Item: { } film } && Lends(film);
+
     /// <summary>It is on its way there, with its player.</summary>
     internal void TakeFilm(LibVLCSharp.Shared.MediaPlayer player, long length, int ms)
     {
@@ -816,10 +840,22 @@ public sealed partial class Together
         }
         // It follows like a guest's and never decides anything, whoever looks at it.
         var seen = await Corner.Now();
+        if (Corner.Lost && Corner.Item?.Id == now.Item.Id)
+        {
+            _small = new();
+            _ = Corner.Open(now.Item, now.Where(clock));
+            return;
+        }
         _length = seen.Length;
         var step = _small.Step(party with { Host = "", Open = false }, Me, seen, clock);
         if (step.Do is PartyMove.Pause or PartyMove.Play) Corner.Put(step.Do == PartyMove.Pause, step.At);
-        else if (step.Do == PartyMove.Next) await Next(now);
+        else if (step.Do == PartyMove.Next && !_window.Tv.GoesOnBeside) await Next(now);
+        else if (step.Do == PartyMove.Reopen)
+        {
+            _window.PartyLog($"{now.Item.App} still plays {seen.Key} in the corner and not {now.Item.Key}, so its page is loaded again");
+            await _window.Web.Forget(now.Item.App);
+            _ = Corner.Open(now.Item, now.Where(clock));
+        }
     }
 
     /// <summary>One press leads to what the others watch or play.</summary>
@@ -942,6 +978,9 @@ public sealed partial class Together
     private async Task<Seen> Here()
     {
         _film = null;
+        // Between two programmes of a channel the party stays with the last one, unless it has something of its own to go on with.
+        if (_window.Playback is { Active: true, OnAir: true, Started: false } rest && !(rest.Over && HasNext) && (rest.Air is not null || rest.Over))
+            return rest.Air is null && rest.Item is { } was ? new(PartyPlaces.Plex, Key(was), default) : Party?.Now?.Item is { App: PartyPlaces.Plex, Key: var last } ? new(PartyPlaces.Plex, last, default) : default;
         if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.Holds }, play.Time.Length, play.Over);
         if (_window.Playback.Ending || _window.Web.App is null) return default;
         (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);
@@ -958,7 +997,8 @@ public sealed partial class Together
     internal PartyItem? Of(PlexItem i) => Key(i) is not { } key ? null
         : new("", PartyPlaces.Plex, key, i.Type == "episode" ? $"{i.DisplayTitle} S{i.ParentIndex} E{i.Index}" : i.Title, null, "");
 
-    private async Task Open(PartyItem item, long at)
+    /// <param name="afresh">With a new page, also where the app could go on to it by itself.</param>
+    private async Task Open(PartyItem item, long at, bool afresh = false)
     {
 #if DEBUG
         Dev.Mark($"opens {item.Key}");
@@ -967,7 +1007,7 @@ public sealed partial class Together
         if (Corner.LentPage == item.App)
         {
             // The app is still there, only small. It goes on to this one and comes back, instead of being closed and loaded again.
-            if (await Corner.GoOn(item, at) && Party?.Now?.Item.Id == item.Id && await _window.GrowSmall()) { Corner.Release(); return; }
+            if (!afresh && await Corner.GoOn(item, at) && Party?.Now?.Item.Id == item.Id && await _window.GrowSmall()) { Corner.Release(); return; }
             Corner.Close();
             if (Party?.Now?.Item.Id != item.Id) return;
         }
@@ -992,10 +1032,10 @@ public sealed partial class Together
             Tell(null, $"Can't open {item.Title}", "This VibeCast may need an update for it.");
             return;
         }
-        if (await _window.GoesOnTo(app, item, Address(item, at) ?? url)) return;
+        if (!afresh && await _window.GoesOnTo(app, item, Address(item, at) ?? url)) return;
         if (Party?.Now?.Item.Id != item.Id) return;
         if (item.App is "youtube" or "netflix") _window.SwitchTo(app, new WebPlace(item.App, item.Key, item.Title, "", item.Picture, at > 10_000 ? at / 1000.0 : 0, 0, 0));
-        else _window.SwitchTo(app, null, url);
+        else _window.SwitchTo(app, null, url, item);
     }
 
     // ---- Lists ----
@@ -1190,7 +1230,7 @@ public sealed partial class Together
             Sub = () =>
             [
                 new("On activity", () => Set(true, false)) { Radio = true, On = () => set.PartyFaces && !set.PartyStays, Help = "Characters appear briefly when someone reacts, sends a message, joins or leaves." },
-                new("Always", () => Set(true, true)) { Radio = true, On = () => set.PartyFaces && set.PartyStays, Help = "Characters watch along at the bottom left during playback." },
+                new("Always", () => Set(true, true)) { Radio = true, On = () => set.PartyFaces && set.PartyStays, Help = "Characters are at the bottom left during playback and on the home page." },
                 new("Never", () => Set(false, false)) { Radio = true, On = () => !set.PartyFaces, Help = "Messages still appear at the top right." },
             ],
         };
@@ -1398,7 +1438,8 @@ public sealed partial class Together
     internal void Write(string? with) { Panel.Close(); if (with is null) _latest.ReadAll(); _unread.Remove(with ?? ""); Changed?.Invoke(); _note.Close(); Talk.Open(with); }
 
     /// <summary>The line for a title in the menu of a streaming app, in a party and unless it is in the queue.</summary>
-    internal IEnumerable<MenuItem> ToQueue(WebHost.Film? film) => MayAdd && Of(film) is { } item && Queued(item) is null ? [Queue(item)] : [];
+    internal IEnumerable<MenuItem> ToQueue(WebHost.Film? film) => ToQueue(Of(film));
+    internal IEnumerable<MenuItem> ToQueue(PartyItem? item) => MayAdd && item is not null && Queued(item) is null ? [Queue(item)] : [];
 
     private MenuItem Queue(PartyItem item) => new("Add to queue", () => Add(item)) { Icon = MenuIcons.Plus, Value = () => TitleMenus.Short(item.Title), Help = $"Adds {item.Title} to the end of the queue." };
 

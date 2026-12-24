@@ -9,7 +9,7 @@ description: Find your way around the home page, search everything, and switch b
 
 Left and Right choose an app, and OK opens it. Steam, Xbox games and Retro games, once you add them, have a row of their own below the other apps. Down leads there, and then to what you were watching in Plex, where OK continues from where you stopped. Up leads to Search and the menu, which has the settings. With a [VibeCast server](server.md), your own icon beside them opens the party, with a bell on it while an invitation is waiting.
 
-Further down are the **Discover** rows: films and series that are trending, new, coming soon or most watchlisted, and those recommended for you, based on what you watched lately. They need only your Plex sign-in. **From your Plex** suggests titles from your own library.
+Below that is **[Discover](discover.md)**, an app for finding something new to watch. Further down are rows of films and series that are trending, new, coming soon or most watchlisted, and those recommended for you, based on what you watched lately. They need only your Plex sign-in. **From your Plex** suggests titles from your own library.
 
 ### Arrange it
 
@@ -67,7 +67,7 @@ Only the area, to about 10 km, is sent, and only while one of these themes is on
 
 Each profile has a theme of its own. Themes rest while a film, an app or a game is open, and after ten minutes without a button. If the graphics card is busy, they are drawn with fewer pixels.
 
-To come home from anywhere, choose the VibeCast mark at the top of the menu, press Home on a Chromecast remote or Ctrl+0 on a keyboard, or keep pressing Back or Esc.
+To come home from anywhere, choose the VibeCast mark at the top of the menu, or **VibeCast home** in it during a party, press Home on a Chromecast remote or Ctrl+0 on a keyboard, or keep pressing Back or Esc.
 
 ## Search
 

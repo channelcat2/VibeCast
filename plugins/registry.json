@@ -161,22 +161,21 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.77.1",
+          "version": "1.77.2",
           "api": 22,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.1/retro-1.77.1.zip",
-          "sha256": "c040e30d2570f9e0d55b3d84669a89a4decb74f01980de325c549742748b42db",
-          "size": 163763296,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.2/retro-1.77.2.zip",
+          "sha256": "b384a33450868e0d4e5a0d73ee7ff76c344f650d710c57102dab556147ee3427",
+          "size": 163763321,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "BattleTanx and BattleTanx: Global Assault run at a smooth 30 pictures a second, also when a lot is going on",
-            "Both BattleTanx games start every time. Before, they sometimes hung at the start"
+            "Fixed a rare crash in Super Nintendo games, mostly after loading a save or with run ahead on"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.1/retro-1.77.1-update.zip",
-            "sha256": "c53d053ed3b2b76004859e9c4904382087ced01ad5071f117fd2b99183a96beb",
-            "size": 19593069,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.2/retro-1.77.2-update.zip",
+            "sha256": "3a7a915d7cb37f2c63e824088f58b79c57dd08524dc57f5cc018c87f726ca4c3",
+            "size": 19593052,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -184,13 +183,6 @@
                 "sha256": "5c759992721d0b228e633b2e17a3caefb8d1e2543767df2d12171d648630e697",
                 "size": 9506816,
                 "packed": 941583
-              },
-              {
-                "path": "bsnes_libretro.dll",
-                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.63.0/bsnes_libretro.dll.bdf7561fba7f.gz",
-                "sha256": "bdf7561fba7f0ae74954351eb1809db8962ac61b82395a763b9072a41eb3ce72",
-                "size": 5555200,
-                "packed": 1000432
               },
               {
                 "path": "flycast_libretro.dll",
@@ -310,9 +302,30 @@
                 "sha256": "e6bb81ccdebeaa1e9b4829c533a611c100d51cbc46035fbb62f996677c320a87",
                 "size": 4868096,
                 "packed": 1805664
+              },
+              {
+                "path": "bsnes_libretro.dll",
+                "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.2/bsnes_libretro.dll.a4f8333c695c.gz",
+                "sha256": "a4f8333c695c7c2939d56097435d2c06233fa7bc6daa5177afb06cb2c85ac74d",
+                "size": 5556224,
+                "packed": 1000474
               }
             ]
           }
+        },
+        {
+          "version": "1.77.1",
+          "api": 22,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.77.1/retro-1.77.1.zip",
+          "sha256": "c040e30d2570f9e0d55b3d84669a89a4decb74f01980de325c549742748b42db",
+          "size": 163763296,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "BattleTanx and BattleTanx: Global Assault run at a smooth 30 pictures a second, also when a lot is going on",
+            "Both BattleTanx games start every time. Before, they sometimes hung at the start"
+          ]
         },
         {
           "version": "1.77.0",

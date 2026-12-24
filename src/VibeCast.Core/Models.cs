@@ -73,6 +73,8 @@ public sealed class PlexDirectory
     public string Key { get; set; } = "";
     public string Type { get; set; } = "";
     public string Title { get; set; } = "";
+    /// <summary>Where a library gets its descriptions from, such as "tv.plex.agents.movie". See <see cref="KnownTitles"/>.</summary>
+    public string? Agent { get; set; }
     public int Size { get; set; }
 }
 
@@ -116,12 +118,16 @@ public sealed class PlexItem
     public int ViewCount { get; set; }
     /// <summary>In Unix seconds.</summary>
     public long LastViewedAt { get; set; }
+    /// <summary>When it came into the library, in Unix seconds.</summary>
+    public long AddedAt { get; set; }
     /// <summary>Set for a title of a streaming service, which only looks like one of Plex in a row.</summary>
     [JsonIgnore] public WebPlace? Web { get; set; }
     /// <summary>Set for a title of Discover, from Reelhound or Plex's catalog online, which is not in Plex, or not as Plex sees it.</summary>
     [JsonIgnore] public FoundTitle? Found { get; set; }
     /// <summary>Set for a film or series of the catalogue of every service, which is not in Plex.</summary>
     [JsonIgnore] public CatalogTitle? Catalog { get; set; }
+    /// <summary>Set for the way into an app of VibeCast that has its card in a row of the home page, such as Discover. It is that app's id.</summary>
+    [JsonIgnore] public string? Door { get; set; }
     /// <summary>Such as "tmdb://603". Only there when asked for with includeGuids.</summary>
     [JsonPropertyName("Guid")] public List<PlexGuid>? Guids { get; set; }
     /// <summary>Plex's own name for the title, such as "plex://movie/5d77…", which is the same on every server and on plex.tv.</summary>
@@ -186,7 +192,7 @@ public sealed class PlexItem
         _ when Catalog is { } c => c.Note,
         "episode" => $"S{ParentIndex} · E{Index} · {Title}",
         "season" => Title,
-        "web" or "person" => Tagline ?? "",
+        "web" or "person" or "door" => Tagline ?? "",
         "clip" => Subtype switch { "trailer" => "Trailer", "behindTheScenes" => "Behind the scenes", "deletedScene" => "Deleted scene", "interview" => "Interview", "featurette" => "Featurette", _ => "Extra" },
         "show" when LeafCount is > 0 => $"{LeafCount} episodes",
         _ => Year?.ToString() ?? "",

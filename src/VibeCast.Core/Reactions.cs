@@ -37,6 +37,10 @@ public sealed record Shot(string From, double X, double Y)
 {
     /// <summary>The kind of the message that carries it, in both directions. Whoever doesn't know it leaves it alone.</summary>
     public const string Kind = "shot";
+    /// <summary>The kind that says where somebody aims, without firing, so that their character points there for everybody. Servers before 0.1.173 leave it alone.</summary>
+    public const string Aiming = "aim";
+    /// <summary>It goes out this often while the crosshair moves, and this often while it stands still.</summary>
+    public const int AimMs = 160, StillMs = 400;
     /// <summary>So many shots go out at once, and then one after so many milliseconds. A finger is hardly faster.</summary>
     public const int Most = 10, EveryMs = 110;
 

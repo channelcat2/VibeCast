@@ -27,6 +27,7 @@ public sealed class NoteView
     private readonly StackPanel _offer;
     private readonly TranslateTransform _come = new();
     private readonly DispatcherTimer _leave = new();
+    private readonly NoteStay _stay = new();
     private NoteAct? _act;
     private long _until;
 
@@ -54,11 +55,16 @@ public sealed class NoteView
             Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(30), Padding = new Thickness(24, 12, 24, 14), RenderTransform = _come,
             Child = new DockPanel { Children = { _face, _offer, words.Margin(22, 0, 0, 0) } },
         };
-        _box.MouseEnter += (_, _) => { if (_act is null && !Leads) return; _box.BorderBrush = Ui.Accent; _leave.Stop(); };
-        _box.MouseLeave += (_, _) => { _box.BorderBrush = Ui.PanelHigh; if (IsOpen) _leave.Start(); };
+        _box.MouseEnter += (_, _) => { if (_act is null && !Leads) return; _box.BorderBrush = Ui.Accent; };
+        _box.MouseLeave += (_, _) => { _box.BorderBrush = Ui.PanelHigh; };
         _box.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (Use() || !Leads) return; Close(); _window.Together.OpenPanel(); };
         _overlay = new OverlayWindow(window, _box);
-        _leave.Tick += (_, _) => Close();
+        _leave.Tick += (_, _) =>
+        {
+            // Never held by a pointer that only lies there, which may be hidden.
+            if (!_stay.More(_box.IsMouseOver && !Pointer.Hidden && (_act is not null || Leads), Pointer.Place)) { Close(); return; }
+            _leave.Interval = TimeSpan.FromMilliseconds(NoteStay.MoreMs);
+        };
         InHand.Changed += () => { if (IsOpen) Offer(); };
     }
 
@@ -89,6 +95,7 @@ public sealed class NoteView
         Reposition();
         _leave.Stop();
         _leave.Interval = TimeSpan.FromSeconds((act is null ? 4 : 7) + Math.Min(6, text.Length / 20.0)); // Long enough to read it, and to reach for the button.
+        _stay.Begin(Pointer.Place);
         _until = Environment.TickCount64 + (long)_leave.Interval.TotalMilliseconds + LateMs;
         _leave.Start();
     }

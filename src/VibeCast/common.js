@@ -16,6 +16,7 @@ function vibecastFilmBeside(v, side) {
 const vibecastWideLooks = `
   @media (min-aspect-ratio: 1801/1000) {
     :host { --beside: round(down, 50vw - 88.8889vh, 1px) }
+    .ways { left: var(--beside); right: var(--beside) }
     .rows { left: var(--beside); right: var(--beside); -webkit-mask: linear-gradient(270deg, transparent, #000 90px) }
     .stage { left: var(--beside); width: calc(100vw - 2 * var(--beside)) }
     .marks { left: var(--beside) }
@@ -69,6 +70,27 @@ function vibecastProgress(at, length, done) {
   const share = at > 0 && length > 0 ? at / length * 100 : 0;
   return done || (done === undefined && share >= 95) ? { done: true } : share > 1 ? { seen: Math.min(100, share), left: Math.max(0, length - at) } : {};
 }
+/** The ratings of a title in a corner of its picture: one on a small card, and more on the chosen one. Before the facts of a page they are text, in "data-rated". */
+const vibecastRatedLooks = `
+  .rated { position: absolute; left: 14px; top: 14px; display: flex; gap: 16px; padding: 3px 12px; border-radius: 8px; background: #000c; font-size: 24px; font-weight: 700; white-space: nowrap }
+  .rated small { margin-right: 7px; font-size: inherit; font-weight: 500; color: #c3c8d0 }
+  .card:not(.on) .rated span + span { display: none }
+  [data-rated]::before { content: attr(data-rated); margin-right: 18px; font-weight: 700 }
+  .hero b[data-rated]::before { content: none }
+  .hero b[data-rated]::after { content: attr(data-rated); margin-left: 22px; font-size: 19px; font-weight: 600; color: #dde0e5 }
+  .rateless .rated { display: none }
+  .rateless [data-rated]::before, .rateless [data-rated]::after { content: none !important }`;
+/** The audience of Rotten Tomatoes and TMDB only count on a card when the others have nothing. @param scores Pairs of who rates and how, such as ['IMDb', '8.4']. */
+function vibecastShowRated(card, scores) {
+  const pic = card.querySelector('.pic'), known = scores.filter(([who]) => who === 'IMDb' || who === 'Rotten Tomatoes'), some = known.length ? known : scores.slice(0, 1);
+  pic.querySelector(':scope > .rated')?.remove();
+  if (!some.length) return null;
+  const box = document.createElement('div');
+  box.className = 'rated';
+  box.append(...some.map(([who, how]) => { const s = document.createElement('span'), w = document.createElement('small'); w.textContent = who; s.append(w, how); return s; }));
+  pic.append(box);
+  return box;
+}
 /** Draws that on a card, also on one that had something else before. */
 function vibecastShowSeen(card, v) {
   const part = (box, cls, on) => {
@@ -89,7 +111,7 @@ function vibecastShowSeen(card, v) {
 }
 /** Puts the marks of a card where the preview is, or takes them away when there is no card. */
 function vibecastMarks(marks, card, x, y) {
-  marks.replaceChildren(...card ? [...card.querySelectorAll('.seen, .length, .tick, .next')].map(e => e.cloneNode(true)) : []);
+  marks.replaceChildren(...card ? [...card.querySelectorAll('.seen, .length, .tick, .next, .rated')].map(e => e.cloneNode(true)) : []);
   marks.classList.toggle('live', !!card && card.classList.contains('live'));
   if (card) marks.style.transform = `translate(${x}px, ${y}px)`;
 }
@@ -101,6 +123,32 @@ const vibecastWideWatch = side => `
     .panel:not(.in) { opacity: 0; pointer-events: none }
     .shelf { -webkit-mask: linear-gradient(270deg, transparent, #000 64px) }
   }`;
+
+/**
+ * Tells the app where the buttons over a film are, so that the characters of a party, which sit in front of the page, let them through.
+ * @param bar What holds them, with the class "in" while it is there.
+ * @param parts A selector for what is seen before the characters.
+ * @param all Whether these are all the buttons there are. A site's own can't be found.
+ * @returns To be called whenever something of it changes.
+ */
+function vibecastFront(bar, parts, all) {
+  let last = '', timer = 0, until = 0;
+  const share = n => Math.round(n * 1e4) / 1e4;
+  function look() {
+    timer = 0;
+    const on = bar.classList.contains('in'), shapes = [];
+    if (on) for (const e of bar.querySelectorAll(parts)) {
+      const r = e.getBoundingClientRect(), look = getComputedStyle(e), round = look.borderTopLeftRadius;
+      if (!r.width || !r.height || r.left > innerWidth * .6 || r.bottom < innerHeight * .7 || look.opacity < .5 || !e.checkVisibility({ opacityProperty: true })) continue;
+      shapes.push(share(r.left / innerWidth), share(r.top / innerHeight), share(r.width / innerWidth), share(r.height / innerHeight), share((round.endsWith('%') ? r.height / 2 : parseFloat(round) || 0) / innerHeight));
+      if (shapes.length >= 160) break;
+    }
+    const said = JSON.stringify([on, all(), shapes]);
+    if (said !== last) { last = said; window.chrome?.webview?.postMessage({ vibecast: 'front', on, all: all(), shapes }); }
+    if (performance.now() < until) timer = setTimeout(look, 40); // They still move.
+  }
+  return () => { until = performance.now() + 450; if (!timer) look(); };
+}
 
 /**
  * What moves along a timeline: the knob, the coloured line and the picture above them. A new place while they still move bends the movement

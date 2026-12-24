@@ -760,7 +760,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     ] },
     signInUrl: 'https://www.crunchyroll.com/login',
     mustSignIn: () => !!pass && !pass.account, // Nothing plays without an account.
-    rows(screen, arg, { add, addRows, startAt }) {
+    rows(screen, arg, { add, addRows, addSeasons, startAt }) {
       const popular = more => list({ type: 'series', sort_by: 'popularity', ...more });
       warmUp();
       if (subtitles === undefined) ready().then(readSubtitles).catch(() => {});
@@ -786,9 +786,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
         const seasons = seasonsOf(arg.id);
         seasons.catch(() => {});
         startAt(() => nextOf(arg.id));
-        for (let i = 0; i < 40; i++) add(`Season ${i + 1}`, async () => {
-          const s = (await seasons)[i];
-          if (!s) return { items: [] };
+        addSeasons(seasons, i => `Season ${i + 1}`, async s => {
           const all = await episodesOf(s.id), marks = await marksOf(all);
           return { name: s.title, counted: true, items: all.map(o => episode(o, false, marks(o), true)) };
         });
@@ -833,7 +831,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     isFilm: path => /\/watch\//.test(path),
     refused: isRefused,
     blocked: () => isRefused() || /\/(login|register|premium)/.test(location.pathname) || !!document.querySelector('[data-testid="error-overlay"]') || (document.readyState === 'complete' && !document.querySelector('video') && !!document.querySelector('[data-t="upsell-btn"], [data-t="player-upsell"], [class*="upsell-overlay"]')),
-    about: () => { const e = known && known.id === watched() && episode(known); now().catch(() => {}); return { title: e ? e.title : document.title.replace(/ - Watch on Crunchyroll$/, ''), by: e ? e.about : '' }; },
+    about: () => { const e = known && known.id === watched() && episode(known); now().catch(() => {}); return { title: e ? e.title : document.title.replace(/ - Watch on Crunchyroll$/, ''), by: e ? e.about : '', image: e ? e.wide || e.image : undefined }; },
     buttons: tools => [...kindOf(tools) === 'film' ? [] : [['next', 'Next episode', () => toNext(tools)]], ['subtitles', subtitleWords, () => changeSubtitles(tools)], ['audio', audioWords, () => changeAudio(tools)], ['page', () => ({ show: 'Go to series', film: 'Go to film' })[kindOf(tools)] || 'Go to title', () => toPage(tools)], ['about', 'Description', () => about(tools)]],
   });
   if (watched()) facts().catch(e => console.warn('VibeCast', e));

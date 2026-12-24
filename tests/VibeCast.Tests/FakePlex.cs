@@ -21,6 +21,13 @@ public sealed class FakePlex : IDisposable
     public ConcurrentQueue<string> Requests { get; } = new();
     public int PinPollsBeforeToken { get; set; } = 2;
     public string MachineId { get; set; } = "machine-1";
+    /// <summary>It also has a library of home movies, one among the films, and one that somebody is in the middle of. FAKE_HOME=1 does that too.</summary>
+    public bool HomeMovies { get; set; } = Environment.GetEnvironmentVariable("FAKE_HOME") == "1";
+    private static object HomeMovie(int i, string guid) => new
+    {
+        ratingKey = $"{80_000 + i}", key = $"/library/metadata/{80_000 + i}", type = "movie", title = $"Home movie {i}", year = 2026, originallyAvailableAt = $"2026-12-{20 + i:00}", summary = "At the beach.",
+        thumb = $"/library/metadata/{80_000 + i}/thumb/1", duration = 60_000, audienceRating = 10.0, guid, Media = Media(),
+    };
 
     public FakePlex(int port = 0, int movies = 2500, string? media = null, Func<string, byte[]?>? image = null, Film[]? films = null)
     {
@@ -78,12 +85,14 @@ public sealed class FakePlex : IDisposable
                 return;
             case "/identity": Container(c, new { size = 0, machineIdentifier = MachineId }); return;
             case "/library/sections":
-                Container(c, new { size = 3, Directory = new object[] {
-                    new { key = "1", type = "movie", title = "Films" }, new { key = "2", type = "show", title = "TV Shows" }, new { key = "3", type = "artist", title = "Music" } } });
+                Container(c, new { size = 3, Directory = (object[])[
+                    new { key = "1", type = "movie", title = "Films", agent = "tv.plex.agents.movie" }, new { key = "2", type = "show", title = "TV Shows", agent = "tv.plex.agents.series" }, new { key = "3", type = "artist", title = "Music" },
+                    .. HomeMovies ? new object[] { new { key = "4", type = "movie", title = "Family videos", agent = "com.plexapp.agents.none" } } : []] });
                 return;
+            case "/library/sections/4/all" when HomeMovies: Container(c, new { totalSize = 2, Metadata = new[] { HomeMovie(1, "com.plexapp.agents.none://a1?lang=xn"), HomeMovie(2, "local://80002") } }); return;
             case "/hubs":
                 Container(c, new { size = 4, Hub = new object[] {
-                    new { title = "Continue Watching", hubIdentifier = "home.continue", Metadata = _going.Select(g => g.Key >= 6000 ? Episode((g.Key - 6000) / 100, (g.Key - 6000) % 100, g.At) : Movie(g.Key, g.At)).ToArray() },
+                    new { title = "Continue Watching", hubIdentifier = "home.continue", Metadata = _going.Select(g => g.Key >= 6000 ? Episode((g.Key - 6000) / 100, (g.Key - 6000) % 100, g.At) : Movie(g.Key, g.At)).Concat(HomeMovies ? [HomeMovie(4, "local://80004")] : []).ToArray() },
                     new { title = "Recently Added Films", hubIdentifier = "home.movies.recent", Metadata = Enumerable.Range(10, _films is null ? 24 : Movies).Select(i => Movie(i)).ToArray() },
                     new { title = "Recently Added TV", hubIdentifier = "home.television.recent", Metadata = new object[] { Show(), Season(2) } },
                     new { title = "Playlists", hubIdentifier = "home.playlists", Metadata = new object[] { new { ratingKey = "900", type = "playlist", title = "Mix" } } } } });
@@ -101,11 +110,11 @@ public sealed class FakePlex : IDisposable
                 var all = Enumerable.Range(0, Movies).Where(i => (q["unwatched"] is null || i % 2 == 0) && (q["genre"] is null || i % 3 == 0)).ToList();
                 if (_films is not null) all = [.. all.OrderBy(i => _films[i].Title.Replace("The ", ""))];
                 if (q["sort"] is { } sort && sort != "titleSort") all.Reverse();
-                Container(c, new { totalSize = all.Count, Metadata = all.Skip(start).Take(size).Select(i => Movie(i)).ToArray() });
+                Container(c, new { totalSize = all.Count, Metadata = all.Skip(start).Take(size).Select(i => Movie(i)).Concat(HomeMovies && start == 0 ? [HomeMovie(3, "local://80003")] : []).ToArray() });
                 return;
             // How a party finds the same film in each one's own library.
             case "/library/all" when q["guid"]?.StartsWith("plex://movie/") == true && int.TryParse(q["guid"]![13..], out var same):
-                Container(c, new { Metadata = new[] { Movie(same) } });
+                Container(c, new { Metadata = _films is null || same < Movies ? new[] { Movie(same) } : [] });
                 return;
             case "/library/sections/2/all": Container(c, new { totalSize = 1, Metadata = new[] { Show() } }); return;
             case "/library/sections/1/genre" or "/library/sections/2/genre":
@@ -122,7 +131,7 @@ public sealed class FakePlex : IDisposable
                 return;
             case "/library/metadata/5000": Container(c, new { Metadata = new[] { Show() } }); return;
             case "/library/metadata/5000/allLeaves":
-                Container(c, new { Metadata = (from s in Enumerable.Range(1, 3) from e in Enumerable.Range(1, s == 3 ? LastSeason : 10) select Episode(s, e, Left(6000 + s * 100 + e))).ToArray() });
+                Container(c, new { Metadata = (from s in Enumerable.Range(1, Seasons) from e in Enumerable.Range(1, s == Seasons ? LastSeason : 10) select Episode(s, e, Left(6000 + s * 100 + e))).ToArray() });
                 return;
             case "/photo/:/transcode":
                 if (_image?.Invoke(q["url"] + "|" + q["width"] + "|" + q["height"]) is { } img) Bytes(c, img, "image/jpeg");
@@ -189,6 +198,8 @@ public sealed class FakePlex : IDisposable
     private readonly Dictionary<int, bool> _seen = []; // What was marked while it runs.
     /// <summary>FAKE_LAST=99 gives the last season so many episodes.</summary>
     private static readonly int LastSeason = int.TryParse(Environment.GetEnvironmentVariable("FAKE_LAST"), out var n) ? Math.Min(n, 99) : 10;
+    /// <summary>FAKE_SEASONS=14 gives the series so many seasons.</summary>
+    private static readonly int Seasons = int.TryParse(Environment.GetEnvironmentVariable("FAKE_SEASONS"), out var n) ? Math.Clamp(n, 1, 30) : 3;
     private long Left(int key) => _going.FirstOrDefault(g => g.Key == key).At;
     private List<(int Key, long At)> _going = [(3, 1_500_000), (6102, 600_000), (7, 3_000_000)];
 
@@ -197,7 +208,7 @@ public sealed class FakePlex : IDisposable
     private object Named(int i, long offset) => new
     {
         ratingKey = i.ToString(), key = $"/library/metadata/{i}", type = "movie", title = _films![i].Title, year = _films[i].Year, summary = _films[i].Summary, tagline = _films[i].Tagline,
-        thumb = $"/library/metadata/{i}/thumb/1", art = $"/library/metadata/{i}/art/1", duration = 6_480_000 + i * 263_000, viewOffset = offset, contentRating = _films[i].Rated,
+        thumb = $"/library/metadata/{i}/thumb/1", originallyAvailableAt = $"{_films[i].Year}-{i % 12 + 1:00}-{i % 28 + 1:00}", art = $"/library/metadata/{i}/art/1", duration = 6_480_000 + i * 263_000 % 3_900_000, viewOffset = offset, contentRating = _films[i].Rated,
         Image = Lettering(i), Chapter = Chapters(60_000), Extras = Trailer(i),
         audienceRating = _films[i].Imdb, audienceRatingImage = "imdb://image.rating", rating = _films[i].Tomatoes, ratingImage = "rottentomatoes://image.rating.ripe",
         Genre = _films[i].Genres.Select(g => new { tag = g }).ToArray(), Media = Media(true), guid = $"plex://movie/{i}",
@@ -256,7 +267,7 @@ public sealed class FakePlex : IDisposable
     private static object Show() => new
     {
         Image = Lettering(5000), Role = Cast(), Extras = Trailer(5000), Genre = new[] { new { tag = "Mystery" }, new { tag = "Drama" } },
-        ratingKey = "5000", key = "/library/metadata/5000/children", type = "show", title = "The Long Signal", Guid = new[] { new { id = "tmdb://1399" } }, leafCount = 30, viewedLeafCount = 11, audienceRating = "8.4", audienceRatingImage = "themoviedb://image.rating",
+        ratingKey = "5000", key = "/library/metadata/5000/children", type = "show", title = "The Long Signal", guid = "plex://show/5000", Guid = new[] { new { id = "tmdb://1399" } }, leafCount = 30, viewedLeafCount = 11, audienceRating = "8.4", audienceRatingImage = "themoviedb://image.rating",
         thumb = "/library/metadata/5000/thumb/1", art = "/library/metadata/5000/art/1", summary = "A radio crew follows a message that has been repeating since 1962.",
     };
 
@@ -268,13 +279,13 @@ public sealed class FakePlex : IDisposable
 
     private object Episode(int s, int e, long offset = 0) => new
     {
-        ratingKey = $"{6000 + s * 100 + e}", key = $"/library/metadata/{6000 + s * 100 + e}", type = "episode", title = $"Part {e}", index = e, parentIndex = s,
+        ratingKey = $"{6000 + s * 100 + e}", key = $"/library/metadata/{6000 + s * 100 + e}", type = "episode", title = $"Part {e}", guid = $"plex://episode/{6000 + s * 100 + e}", index = e, parentIndex = s,
         parentTitle = $"Season {s}", grandparentTitle = "The Long Signal", grandparentRatingKey = "5000", parentRatingKey = $"{5000 + s}",
         thumb = $"/library/metadata/{6000 + s * 100 + e}/thumb/1", grandparentThumb = "/library/metadata/5000/thumb/1",
         art = "/library/metadata/5000/art/1", summary = "The crew follows the signal inland, and finds a station that was never on any map.",
         Image = Lettering(5000), Chapter = Chapters(60_000),
         Marker = new[] { new { type = "intro", startTimeOffset = 4_000, endTimeOffset = 20_000 }, new { type = "credits", startTimeOffset = 50_000, endTimeOffset = 60_000 } },
-        duration = 60_000, viewOffset = offset / 100, viewCount = _seen.TryGetValue(6000 + s * 100 + e, out var seen) ? seen ? 1 : 0 : s * 10 + e <= 21 ? 1 : 0, Media = Media(),
+        duration = _films is null ? 60_000 : 2_820_000, viewOffset = offset / 100, viewCount = _seen.TryGetValue(6000 + s * 100 + e, out var seen) ? seen ? 1 : 0 : s * 10 + e <= 21 ? 1 : 0, Media = Media(),
     };
 
     private static void Container(HttpListenerContext c, object o) => Json(c, new { MediaContainer = o });

@@ -23,7 +23,7 @@ internal sealed class Aim
     private readonly MainWindow _window;
     private readonly Together _together;
     private readonly OverlayWindow _hint;
-    private readonly Border _says = new() { Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(24), Padding = new Thickness(24, 12, 26, 12) };
+    private readonly Border _says = new() { Background = Ui.Background, BorderBrush = Ui.PanelHigh, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(24), Padding = new Thickness(24, 12, 26, 12), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(80) };
     private readonly Lock _lock = new();
     private readonly HashSet<Key> _keys = [];
@@ -178,12 +178,14 @@ internal sealed class Aim
 
     private void Tell()
     {
+        if (Environment.TickCount64 - _opened > HintMs) return; // It is on its way out, and stays as it is.
         _says.Child = InHand.With == Hand.Controller ? PadGlyph.Row(InHand.Pad, 34, [([PadButton.South], "Fire"), ([PadButton.East], "Stop")])
             : Ui.Label(InHand.With == Hand.Mouse ? "Click to fire. Right-click to stop" : $"{InHand.Name(Nav.Select)} to fire. {InHand.Name(Nav.Back)} to stop", 22);
         _says.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var (s, view, size) = (_window.UiScale, _window.Frame, _says.DesiredSize);
-        if (Environment.TickCount64 - _opened > HintMs) return;
-        _hint.ShowAt(_window.PointAt(view.Left + (view.Width - size.Width * s) / 2, view.Top + 40 * s), size.Width * s, size.Height * s, s);
+        // A window is whole pixels wide, and text that lacks a part of one would lose its last words.
+        var (w, h) = (size.Width * s + 4, size.Height * s + 4);
+        _hint.ShowAt(_window.PointAt(view.Left + (view.Width - w) / 2, view.Top + 40 * s), w, h, s);
         _hint.Raise();
     }
 

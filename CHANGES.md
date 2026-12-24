@@ -10,8 +10,71 @@ The app shows this list when a new version is ready, after an update, and under 
 - Airplanes: the sea looks and moves like water
 - Airplanes: low planes can be seen from every side, not only from above
 - Weather and Airplanes find your location by themselves. Choose a city or turn it off under Settings > Apps > Location
+
+## 0.1.181
+- Fixed: in a party, Play now could do nothing when the rows had changed while the question was open
+
+## 0.1.180
+- Discover: home videos in your Plex library no longer count for the suggestions
+- Cable TV: home movies and videos Plex does not recognise no longer appear on the channels
+- Fixed: in Cable TV, a file with a wrong length could fill a channel for most of the day
+- Fixed: the video store no longer shows home movies, to you or to your party. Only films and series that Plex knows are there
+- Fixed: the hint about how to fire and stop could be cut off while aiming
+
+## 0.1.179
+- Parties: everyone's characters are on the home page too, with their reactions and messages
+- Fixed: the home page's title and first app were cut off at the left on 16:10 and 4:3 screens
+- Series on Netflix, Crunchyroll and Plex: arrows say how many episodes come before and after, and lead to the next season
+- Netflix and Crunchyroll: the seasons before and after are always in sight, with the number of the episode you are on
+- Netflix and Crunchyroll: Right on the last episode of a season goes on to the next season
+- Disney+, Max, Hulu, Prime Video and Apple TV: arrows show when a list or a page goes on, and Left and Right follow it
+
+## 0.1.178
+- Discover: a new card on the home page. 16,000 films and series fly through a space of posters, with seven ways to find one
+- Discover: a map where similar titles are neighbours, new and popular, this or that, mood, years, more like this, and surprise me
+- Discover: suggestions follow what you watched in Plex. That is worked out on your PC, and nothing about it is sent anywhere
+- Video store: a new card on the home page. Walk along the shelves of a 3D video store stocked with your Plex library
+- Video store: take a box in your hand, turn it around to read the back, and play it
+- Video store: a party walks through the host's store together. You see everyone's character at the shelves, and which box they hold
+- Cable TV: a new card on the home page. Your Plex library as channels that run all day, with a guide of what's on now and later
+- Cable TV: change channels with Up and Down, or type a number. Films play in full quality, and Plex marks nothing as watched
+- Cable TV: in a party, everyone watches the host's channel in sync
+
+## 0.1.177
+- New in the home page's menu: Update VibeCast. One press looks for a new version, downloads it and restarts
+- Parties: when the host updates or restarts VibeCast, the video no longer jumps back for the others
+- Fixed: a party notification such as Shared playback ended could stay on the screen for good
+- Netflix: hold OK on something you were watching for a menu with Resume and Go to series. It works on the home page too
+
+## 0.1.176
+- Netflix: films and series show their ratings from IMDb and Rotten Tomatoes, if you are signed in to Plex
+- Netflix: turn ratings off under Settings > Apps > Ratings in Netflix
+- YouTube: Start over and Up next are side by side in the player, and so are Like and Dislike
+- Parties: the characters stay in place when a film shows its buttons, with the buttons in front of them
+- Fixed: in a party, Netflix could keep playing the old title after the party went on to another one
+
+## 0.1.175
+- Fixed: the screen went black for seconds when you closed a Plex film in HDR. Now it shrinks back into its place at once
+- Fixed: Home during a Plex film showed black before the home page came
+
+## 0.1.174
+- Parties: the arm and the toy gun point where the shot goes, and follow your crosshair for everyone in the party
+- Parties: your character stays on the screen while you aim
+
+## 0.1.173
+- Fixed: streaming apps could all look signed out after a party's video went small
+- Parties: the menu begins with the party and its queue. The playing video and the app buttons above them are gone during a party
+
+## 0.1.172
+- Parties: the small video never shows a streaming app's website. Until the video is there, you see the title's picture
+- Switching to a video in another app no longer shows the home page. The last picture stays until the next video fades in
+- Fixed: in a party, the host could stay on the old video while the others went on to the next one
+- Parties: the reactions are no longer cut off at the right on screens that aren't widescreen
+- Parties: the characters stay at the bottom, and only go out of the way while a video shows its buttons
+- Parties: click somebody at the right edge to open the party panel at that person
 - Airplanes: up to 120 pictures a second, evenly, and as sharp as 4K when the graphics card has time for it
 - Fixed: Airplanes and the moving themes could become blurry and jerky while the graphics card was hardly busy
+- Parties: characters no longer yell while they fire the toy gun
 
 ## 0.1.171
 - Dress up your character with 27 hats, 23 outfits and 10 things for the face, from a tuxedo to a hot dog. Open Edit profile

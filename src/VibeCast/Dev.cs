@@ -263,6 +263,7 @@ internal static class Dev
                                 await w.Web.Call("Input.dispatchMouseEvent", new { type, x = px, y = py, button = "left", clickCount = 1 });
                         await Task.Delay(60);
                         break;
+                    case "cornershot": if (w.Together.Corner.Web is { } small1) await small1.Shot(Path.Combine(Settings.Folder, arg)); break; // The page of the small picture, as far as it draws anything.
                     case "webshot": await w.Web.Shot(Path.Combine(Settings.Folder, arg)); break;
                     case "version": Out($"version {Updates.Version}, {w.Updates.Status}"); break;
                     case "update":
@@ -274,6 +275,23 @@ internal static class Dev
                         if (arg == "") while (w.Updates.Busy) await Task.Delay(50);
                         w.Updates.Changed -= Say;
                         break;
+                    case "discover" when arg == "bare": (w.Page as DiscoverScreen)?.Bare(); break; // Only the posters, for the picture of its card.
+                    case "discover": Out((w.Page as DiscoverScreen)?.Describe() ?? "discover: not open"); break;
+                    case "store":
+                        // store tells about the video store, store:shop.png keeps what its window shows, store:to,120 goes to a box, and store:click,0.1,-0.2 clicks there.
+                        var shop = w.Page as StoreScreen;
+                        if (arg.EndsWith(".png") && shop?.Photo() is { } photo)
+                        {
+                            var (dots, wide0, high0) = await photo;
+                            using var file0 = File.Create(Path.Combine(Settings.Folder, arg));
+                            new PngBitmapEncoder { Frames = { BitmapFrame.Create(BitmapSource.Create(wide0, high0, 96, 96, PixelFormats.Bgr32, null, dots, wide0 * 4)) } }.Save(file0);
+                        }
+                        else if (arg.StartsWith("to,")) shop?.GoTo(int.Parse(arg[3..]));
+                        else if (arg.StartsWith("click,")) shop?.Click(float.Parse(arg.Split(',')[1]), float.Parse(arg.Split(',')[2]));
+                        else Out(shop?.Describe() ?? "store: not open");
+                        break;
+                    case "fromstart": w.Tv.FromStart(); break;
+                    case "cable": Out($"{w.Tv.Describe()} | {(w.Page as CableScreen)?.Describe()}"); break;
                     case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
                     case "theme": if (arg == "") Out(w.Home.ThemeSays); else w.ChooseTheme(); await Task.Delay(100); break; // theme says how it is drawn, theme:choose opens the strip.
                     case "settings": if (arg == "") w.ShowSettings(); else w.ShowSettings(arg); await Task.Delay(600); break;
@@ -289,6 +307,10 @@ internal static class Dev
                     case "ready": // ready:9.0.0 is as if that version waited for the restart. Without a version there is none. Restarts are only noted from here on.
                         w.InsteadOfRestart = what => Out($"would restart for {what}");
                         if (arg != "") w.Updates.Pretend(arg);
+                        break;
+                    case "finds": // finds:9.0.0 is as if looking for an update found that version, finds:none and finds:failed as if it did not. Restarts are only noted.
+                        w.InsteadOfRestart = what => Out($"would restart for {what}");
+                        w.Updates.Finds(arg);
                         break;
                     case "welcome": Out(w.Welcome); break; // Only with VIBECAST_WELCOME=1, and when it is due.
                     case "lookup": w.LookForUpdate(); break;
@@ -439,6 +461,8 @@ internal static class Dev
                     case "quick": w.Together.Press(); await Task.Delay(300); break; // The button of the party.
                     case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue. A third word is another app.
                         Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: new("", arg.Split(',').ElementAtOrDefault(2) ?? "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;
+                    case "offer": Out($"offer: {w.OpenOffer(arg, "A title") ?? "opens"}"); await Task.Delay(100); break; // offer:https://... opens that page as from the page of a title.
+                    case "put": w.Playback.Put(false, long.Parse(arg) * 1000); break; // put:50 goes to that second of the film.
                     case "partyfilm": // partyfilm:3986 puts that title of the Plex server into the queue, and partynext starts the first of the queue.
                         Out(await w.Link.Ask(async c => await c.Party(new(VibeCast.Core.PartyDo.Add, Item: w.Together.Of((await w.Server.GetItemAsync(arg))!)))) ?? "added"); break;
                     case "phones": // phones:mine or phones:guests shows that code in the party's panel, and phones:guests,file.txt keeps its link too.
@@ -447,6 +471,8 @@ internal static class Dev
                         for (var i = 0; i < 50 && w.Together.Panel.Phones.Link is null; i++) await Task.Delay(100);
                         if (arg.Contains(',')) File.WriteAllText(Path.Combine(Settings.Folder, arg.Split(',')[1]), w.Together.Panel.Phones.Link ?? "");
                         Out($"phones: {(w.Together.Panel.Phones.Link is null ? w.Together.Panel.Phones.Wrong ?? "no code" : "a code")}"); break;
+                    case "partyplay": Out($"partyplay: {await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Play, w.Together.Party!.Queue[0].Id))) ?? "done"}"); break; // The first of the queue, as if somebody else had put it on.
+                    case "smalljs": w.Web.InSmall(arg); break; // In the page whose film went into the corner.
                     case "partynext": w.Together.StartNext(); break;
                     case "partysay": await w.Link.Client!.Say(new(null, arg)); break; // Something for the party.
                     case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;
@@ -573,7 +599,7 @@ internal static class Dev
                         CompositionTarget.Rendering += Beat;
                         await Task.Delay(300);
                         var chosen0 = pacing.Elapsed.TotalMilliseconds;
-                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else w.OpenPlugin(w.CardApps.First(p => p.Id == act));
+                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else w.OpenPlugin(w.CardApps.Concat(w.DoorApps).First(p => p.Id == act));
                         Out($"pace {act}: the press took {pacing.Elapsed.TotalMilliseconds - chosen0:0} ms");
                         await Task.Delay(during);
                         CompositionTarget.Rendering -= Beat;
@@ -595,6 +621,10 @@ internal static class Dev
                         if (when == "go") w.Together.Go(); // Back to the party.
                         else if (when != "ready") w.Dispatch(Enum.Parse<Nav>(when));
                         await filming;
+                        break;
+                    case "reel": // reel:12000 photographs the main window some ten times a second for so long, small, while the next steps go on. Without still pictures that lie over it.
+                        Mark("reel");
+                        Reel(w, int.Parse(arg));
                         break;
                     case "opening":
                     case "closing":
@@ -662,7 +692,7 @@ internal static class Dev
                         var (order, id) = (arg.Split(',')[0], arg.Split(',')[1]);
                         if (order == "add") Out($"add {id}: {await w.Plugins.Add(id) ?? "done"}");
                         else if (order == "remove") w.Plugins.Remove(id, false);
-                        else if (order == "open") w.OpenPlugin(w.CardApps.First(p => p.Id == id));
+                        else if (order == "open") w.OpenPlugin(w.CardApps.Concat(w.DoorApps).First(p => p.Id == id));
                         else w.Plugins.Turn(id, order == "on");
                         await Task.Delay(300);
                         break;
@@ -681,10 +711,11 @@ internal static class Dev
                         var look = arg.Split(',');
                         w.SetSubtitles(new() { Size = look[0], Font = look[1], Colour = look[2], Edge = look[3], Back = look[4], Apps = look.Length < 6 });
                         break;
+                    case "ways": Out((w.Page as ShowScreen)?.Ways ?? "ways: no series"); break; // The arrows of the page of a series.
                     case "titles": w.Settings.TitleTheme = arg; w.SettingsChanged(); await Task.Delay(100); break; // titles:manga is the theme of the pages of series and films.
                     case "trying": Out(w.Trying.Describe()); break;
                     case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
-                    case "digits": foreach (var c in arg.Replace("+", "")) { w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
+                    case "digits": foreach (var c in arg.Replace("+", "")) { if (!w.Tv.OnText(c.ToString())) w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
                     case "quit": _other?.Close(); w.Close(); return;
                     default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;
                 }
@@ -844,14 +875,20 @@ internal static class Dev
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())
         {
-            foreach (var win in all.OrderByDescending(Depth))
+            var stage = w.Together.Faces.Stage;
+            var order = all.OrderByDescending(Depth).ToList();
+            // Behind the characters are all windows that lie deeper than theirs.
+            var under = 0;
+            for (var h = stage?.Handle ?? 0; h != 0 && (h = GetWindow(h, 3)) != 0;) under++;
+            var below = order.LastOrDefault(o => Depth(o) > under) ?? w;
+            foreach (var win in order)
             {
                 // The window that darkens the page is not one of WPF's, so it is drawn here by hand.
                 if (win == w.Escape.Window) dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(w.Escape.Dim * 255), 0, 0, 0)), null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
                 dc.DrawImage(Capture(win), new Rect(win.Left - w.Left, win.Top - w.Top, win.ActualWidth, win.ActualHeight));
-                // Not one of WPF's either, and right above the main window.
-                if (win == w && w.Together.Faces.Stage?.Photo() is { } p)
-                    dc.DrawImage(BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Pbgra32, null, p.Bytes, p.Width * 4), new Rect(0, w.ActualHeight - p.Height / dpi - (w.Together.Faces.Stage.Above ? PartyStage.Room * w.UiScale : 0), p.Width / dpi, p.Height / dpi));
+                // Not one of WPF's either.
+                if (win == below && stage?.Photo() is { } p)
+                    dc.DrawImage(BitmapSource.Create(p.Width, p.Height, 96, 96, PixelFormats.Pbgra32, null, p.Bytes, p.Width * 4), new Rect(w.Frame.Left, w.ActualHeight - p.Height / dpi, p.Width / dpi, p.Height / dpi));
                 if (win == w && !(w.Together.Aim.IsOn || w.Together.Quick.IsOpen)) w.Together.Shots.Paint(dc, 1 / dpi);
             }
             if (w.Together.Aim.IsOn || w.Together.Quick.IsOpen) w.Together.Shots.Paint(dc, 1 / dpi);
@@ -888,6 +925,17 @@ internal static class Dev
         Out($"{name}: {shots.Count} pictures in {shots[^1].At} ms");
     });
 
+    private static async void Reel(MainWindow w, int span)
+    {
+        for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < span; await Task.Delay(70))
+        {
+            var at = clock.ElapsedMilliseconds;
+            var jpg = new JpegBitmapEncoder { Frames = { BitmapFrame.Create(new TransformedBitmap(Capture(w), new ScaleTransform(0.4, 0.4))) } };
+            using var f = File.Create(Path.Combine(Settings.Folder, $"reel{at:00000}.jpg"));
+            jpg.Save(f);
+        }
+    }
+
     // Asks the window to draw itself, video included, so nothing else on the desktop is captured.
     private static BitmapSource Capture(Window win)
     {
@@ -913,6 +961,7 @@ internal static class Dev
             for (var child = GetWindow(handle, 5); child != 0; child = GetWindow(child, 2))
                 if (IsWindowVisible(child) && GetWindowRect(child, out var at))
                 {
+                    if (GetWindowRgnBox(child, out Box cut) > 1) (at.R, at.B, at.L, at.T) = (at.L + cut.R, at.T + cut.B, at.L + cut.L, at.T + cut.T); // Only this part of it shows, as of a film that is small.
                     var (l, t, right, b) = (Math.Max(0, at.L - corner.X), Math.Max(0, at.T - corner.Y), Math.Min(cx, at.R - corner.X), Math.Min(cy, at.B - corner.Y));
                     if (right - l > 1 && b - t > 1) parts.Add(new(l, t, right - l, b - t));
                 }
@@ -923,6 +972,7 @@ internal static class Dev
         return made;
     }
 
+    [DllImport("user32")] private static extern int GetWindowRgnBox(nint h, out Box box);
     private static BitmapSource Print(Window win, int cx, int cy)
     {
         var screen = GetDC(0);

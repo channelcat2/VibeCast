@@ -62,9 +62,9 @@ public sealed class PartyFaces
         Canvas.SetLeft(_said, 0);
     }
 
-    /// <summary>They don't leave while something is on.</summary>
-    private bool Stays => !_few && _window.Settings.PartyStays && !_window.Shows && !_window.InGame;
-    private bool Wanted => _window.Settings.PartyFaces && _window.WindowState != WindowState.Minimized;
+    /// <summary>They don't leave while something is on, nor from the home page.</summary>
+    private bool Stays => !_few && _window.Settings.PartyStays && (!_window.Shows || _window.HomeShows) && !_window.InGame;
+    private bool Wanted => _window.Settings.PartyFaces && _window.WindowState != WindowState.Minimized && PresentationSource.FromVisual(_window) is not null; // Something may still come while VibeCast closes.
 
     /// <summary>Shows who is there, for a moment.</summary>
     /// <param name="bye">Also when only one is left, for whoever just went still waves.</param>
@@ -252,28 +252,56 @@ public sealed class PartyFaces
 
     /// <summary>The buttons of a film lie where they sit, and those of the apps too, which come with any button.</summary>
     private bool Covered => _window.Playback.Active ? _window.Playback.Controls
-        : _window.Web.Active && PartySeats.Covered(Environment.TickCount64, Math.Max(_window.Together.Tab.Moved, _window.LastInput - Written <= 50 ? 0 : _window.LastInput), _since, _on.Runs, InHand.With == Hand.Mouse);
+        : _window.Web.Active && PartySeats.Covered(Environment.TickCount64, _input, _since, _on.Runs, InHand.With == Hand.Mouse);
     /// <summary>When this app came on, or this film in it began to run. While a film loads it has no buttons yet.</summary>
     private long _since;
     private (string? App, string? Film, bool Runs) _on;
-    /// <summary>When somebody last wrote to the party. Presses for that bring up no buttons of an app.</summary>
-    private long Written => Math.Max(_window.Together.Quick.Used, _window.Together.Talk.Used);
+    /// <summary>When somebody last moved the mouse or pressed something for the app itself. What is for the party's own menus in front of it brings up no buttons there.</summary>
+    private long _input;
+    /// <summary>When the party's panel was last open, or somebody last aimed.</summary>
+    private long _menu;
+
+    /// <summary>Those that draw their own buttons over a film say where they are. Others only are asked whether there may be some.</summary>
+    private void Behind(PartyStage stage)
+    {
+        var (film, front) = (_window.Playback.Active, _window.Web.Front);
+        stage.Front = film ? _window.Playback.InFront : front is { On: true } f ? PartySeats.Read(f.Shapes, _window.ViewSize.Width, _window.ViewSize.Height, _window.Frame.Left, _window.UiScale) : stage.Front; // They go with those buttons where they were.
+        stage.Behind = film ? _window.Playback.Controls : _window.Web.Active && front?.On == true;
+        stage.Faint = !film && !(_on.Runs && front?.All == true) && Covered;
+        var fast = stage.Behind && film; // The buttons of a film move while they come and when one is chosen.
+        if (_tick.Interval.TotalMilliseconds is var ms && ms != (fast ? 40 : 150)) _tick.Interval = TimeSpan.FromMilliseconds(fast ? 40 : 150);
+    }
+
+    /// <summary>The buttons came, went or moved.</summary>
+    internal void Fronts()
+    {
+        if (_stage is not { IsOpen: true } stage || _leaving) return;
+        var was = stage.Behind;
+        Behind(stage);
+        if (stage.Behind == was) return;
+        Canvas.SetBottom(_said, stage.Top + 4);
+        if (stage.Behind) Reposition(); // In front of their shade.
+    }
 
     private void Look()
     {
         var (app, seen) = (_window.Web.App?.Id, _window.Together.Seen);
         var on = (app, seen.Key, seen.App is not null && (_on.Runs && _on.App == app && _on.Film == seen.Key || !seen.Player.Busy && Math.Max(seen.Length, seen.Player.At) > 0));
         if (on != _on) (_on, _since) = (on, Environment.TickCount64);
+        var (all, quick) = (_window.Together, _window.Together.Quick);
+        if (all.Panel.IsOpen || all.Aim.IsOn) _menu = Environment.TickCount64;
+        var input = Math.Max(all.Tab.Moved, _window.LastInput);
+        if (input - Math.Max(_menu, Math.Max(quick.Used, all.Talk.Used)) > 50) _input = input;
+        else if (quick is { IsOpen: true, Beside: false }) _input = 0; // It stands at one's own character, so that has to be there.
         if (_stage is { IsOpen: true } stage && !_leaving)
         {
-            // With the mouse in hand they come up again over the buttons, to be clicked. Otherwise they are only in the way there.
-            var (covered, was) = (Covered, stage.Top);
-            var above = covered && InHand.With == Hand.Mouse || stage.Above && _window.Together.Touch.Over is not null;
-            var moves = stage.Above != above;
-            stage.Down = covered && !above || moves;
-            if (moves && stage.Sunk) { stage.Above = above; Reposition(); stage.Down = covered && !above; }
+            // They always stay at the bottom, with the buttons in front of them.
+            var was = stage.Top;
+            Behind(stage);
             if (stage.Top != was) Canvas.SetBottom(_said, stage.Top + 4);
         }
+        if (_shows != _window.Shows) { _shows = _window.Shows; Acts(); } // They watch a film, and on a page they look at whoever is there.
+        Stand();
         // They move up when somebody has gone.
         foreach (var s in _seats.Where(s => s.Staged)) if (_stage?.HeadOf(s.Who.Id) is { } head) (s.X, s.Y) = (head.X - Origin.X - Face / 2, High - head.Y - Face / 2);
         var now = Environment.TickCount64;
@@ -286,12 +314,17 @@ public sealed class PartyFaces
                 b.BeginAnimation(UIElement.OpacityProperty, fade);
             }
         Cover();
+        if (all.Aim.IsOn) _until = Math.Max(_until, now + 1200);
         if (now < _until || Stays) return;
         if (_leaving) { if (now > _until + 700) Close(); return; }
         _leaving = true;
         _stage?.Leave();
         Ui.Animate(_all, UIElement.OpacityProperty, 0, 500);
     }
+
+    private bool _shows;
+    /// <summary>The home page leaves room for them, so that they never stand in front of what is chosen there.</summary>
+    private void Stand() { if (!_right) _window.HomeFloor = IsOpen && !_leaving && Stays && _seats.Any(s => s.Staged) ? _stage!.Top : 0; }
 
     public void Reposition()
     {
@@ -300,8 +333,8 @@ public sealed class PartyFaces
         if (_seats.Any(x => x.Staged))
         {
             var dots = VisualTreeHelper.GetDpi(_window).DpiScaleX;
-            var at = _window.PointAt(view.Left, view.Bottom - (PartyStage.High + (_stage!.Above ? PartyStage.Room : 0)) * s);
-            _stage!.ShowAt(new System.Windows.Interop.WindowInteropHelper(_window).Handle, (int)Math.Round(at.X * dots), (int)Math.Round(at.Y * dots), s * dots, Displays.CurrentHz(_window.Display.Device));
+            var at = _window.PointAt(view.Left, view.Bottom - PartyStage.High * s);
+            _stage!.ShowAt(new System.Windows.Interop.WindowInteropHelper(_window).Handle, (int)Math.Round(at.X * dots), (int)Math.Round(at.Y * dots), s * dots, Displays.CurrentHz(_window.Display.Device), _window.Playback.ControlsWindow);
         }
         Cover(true);
     }
@@ -322,6 +355,7 @@ public sealed class PartyFaces
     {
         if (!IsOpen) return;
         (IsOpen, _leaving, _until) = (false, false, 0);
+        Stand();
         _tick.Stop();
         foreach (var s in _seats) Drop(s);
         _seats.Clear();
@@ -331,10 +365,10 @@ public sealed class PartyFaces
         _said.Children.Clear();
         _overlay.Hide();
         _stage?.Close();
-        if (_stage is not null) (_stage.Above, _stage.Down) = (false, false); // They always come back at the bottom.
+        if (_stage is not null) (_stage.Behind, _stage.Faint, _stage.Front) = (false, false, []);
         _on = default;
     }
 
-    internal string Describe() => $"faces{(_right ? " right" : "")} open={IsOpen} {string.Join(", ", _seats.Select(s => s.Who.Name + (s.Bubble is null ? "" : " says")))} flying={_flying.Children.Count} cover={_overlay.IsVisible}{(_stage is { IsOpen: true } g ? $" stage {g.Pictures} pictures, {(_stage.Down ? "down" : _stage.Above ? "above" : "seated")}, {g.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, g.Pictures):0.00} ms each" : "")}{(PartyStage.Broken ? " stage broken" : "")}";
+    internal string Describe() => $"faces{(_right ? " right" : "")} open={IsOpen} {string.Join(", ", _seats.Select(s => s.Who.Name + (s.Bubble is null ? "" : " says")))} flying={_flying.Children.Count} cover={_overlay.IsVisible}{(_stage is { IsOpen: true } g ? $" stage {g.Pictures} pictures, {(_stage.Faint ? "faint" : _stage.Behind ? $"behind {_stage.Front.Count}" : "seated")}, {g.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, g.Pictures):0.00} ms each" : "")}{(PartyStage.Broken ? " stage broken" : "")}";
     internal PartyStage? Stage => _stage;
 }

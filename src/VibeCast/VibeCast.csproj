@@ -26,6 +26,7 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="ppy.SDL3-CS" Version="2026.1217.0" />
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
     <PackageReference Include="Whisper.net" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
@@ -50,6 +51,8 @@
     <!-- The pictures of the app tiles. tools/tiles/tiles.py draws them. -->
     <EmbeddedResource Include="Themes\made\*.cso" LogicalName="made/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Themes\*.hlsl;Themes\*.hlsli;Themes\*.jpg" LogicalName="themes/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Store\store.hlsl" LogicalName="store.hlsl" />
+    <EmbeddedResource Include="Store\store-figure.hlsl" LogicalName="store-figure.hlsl" />
     <EmbeddedResource Include="tiles\*" LogicalName="tiles/%(Filename)%(Extension)" />
     <EmbeddedResource Include="preview.html" LogicalName="preview.html" />
     <ProjectReference Include="..\VibeCast.Core\VibeCast.Core.csproj" />

@@ -69,6 +69,8 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     public bool MayPut(string person, PartyItem item) => person == Host || MaySwitch(person) && item.App != PartyItem.Game;
     /// <summary>The server can move something to any place of the queue. An older one can't.</summary>
     public bool Sorts { get; init; }
+    /// <summary>The server passes on the video store of the host. An older one can't.</summary>
+    public bool Shops { get; init; }
     /// <summary>The phones that are connected to it. Null from a server that knows none.</summary>
     public List<PartyPhone>? Phones { get; init; }
 }

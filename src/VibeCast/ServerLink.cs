@@ -232,6 +232,13 @@ public sealed class ServerLink : IServer
 
     private void Take(ServerState state, bool chosen)
     {
+        if (_told is { } last && ServerState.IsOld(state.Clock, last.Clock))
+        {
+#if DEBUG
+            Dev.Note($"an old state, by {last.Clock - state.Clock} ms");
+#endif
+            return;
+        }
         _told = state;
         State = state = Belongs(state, chosen);
         if (_settings.Link is { } l && (l.Title, l.Outside) != (state.Title, state.Outside)) { (l.Title, l.Outside) = (state.Title, state.Outside); _settings.Save(); }

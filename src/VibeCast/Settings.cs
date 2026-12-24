@@ -54,6 +54,8 @@ public sealed class Settings
     public bool StreamingHdr { get; set; }
     /// <summary>Switch Windows to Atmos while Netflix is open. See <see cref="SpatialSound"/>.</summary>
     public bool StreamingAtmos { get; set; } = true;
+    /// <summary>The channel of cable TV that was on last, by its id.</summary>
+    [Personal] public string? CableChannel { get; set; }
     /// <summary>Play a little of the highlighted Plex title, without sound.</summary>
     [Personal] public bool Previews { get; set; } = true;
     public bool MatchRefreshRate { get; set; }
@@ -126,6 +128,8 @@ public sealed class Settings
     [Personal] public string Theme { get; set; } = "classic";
     /// <summary>How the page of a series or film looks in Crunchyroll and Netflix, by the id of its <see cref="Core.TitleTheme"/>.</summary>
     [Personal] public string TitleTheme { get; set; } = Core.TitleTheme.Default;
+    /// <summary>Netflix shows how films and series are rated on IMDb and Rotten Tomatoes. See <see cref="Core.TitleRatings"/>.</summary>
+    [Personal] public bool Ratings { get; set; } = true;
     /// <summary>Where the themes look at the weather and the flights, when somebody chose a city. Otherwise see <see cref="Whereabouts"/>.</summary>
     [Personal] public Core.RoughPlace? Place { get; set; }
     /// <summary>The themes know no place at all, and show weather and flights that are made up.</summary>

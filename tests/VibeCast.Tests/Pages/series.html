@@ -1,0 +1,20 @@
+<!doctype html><title>Sample series</title>
+<style>
+  body { margin: 0; background: #101319; color: #eee; font: 20px sans-serif } header { height: 420px } h2 { margin: 26px 80px 12px; font-size: 26px; line-height: 34px }
+  a { flex: 0 0 330px; height: 220px; color: #eee; background: #345 } .track { display: flex; gap: 18px } #native { overflow-x: auto; scrollbar-width: none; padding: 0 80px }
+  .box { overflow: hidden; margin: 0 80px; position: relative } .box button { position: absolute; top: 60px; width: 44px; height: 70px; opacity: 0 } .next { right: 0 } .prev { left: 0 }
+</style>
+<header><button>Play</button></header>
+<h2>Season 1</h2><div class="track" id="native"></div>
+<h2>Season 2</h2><div class="box"><div class="track" id="moved"></div><button class="prev" aria-label="Previous">&lt;</button><button class="next" aria-label="Next">&gt;</button></div>
+<h2>Season 3</h2><div class="track" id="third"></div><div style="height: 300px"></div>
+<script>
+  const line = (id, season, n) => document.getElementById(id).innerHTML = Array.from({ length: n }, (_, i) => `<a href="/play/${season}-${i + 1}" id="e${season}_${i + 1}">${i + 1}</a>`).join('');
+  line('native', 1, 12); line('moved', 2, 12); line('third', 3, 3);
+  document.getElementById('native').scrollLeft = 348 * 4;
+  // Moves its line in a way of its own, as some services do.
+  let at = 0;
+  const go = by => { at = Math.max(0, Math.min(8, at + by * 4)); document.getElementById('moved').style.transform = `translateX(${-at * 348}px)`; };
+  document.querySelector('.next').onclick = () => go(1);
+  document.querySelector('.prev').onclick = () => go(-1);
+</script>
