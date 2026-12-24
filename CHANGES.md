@@ -3,6 +3,20 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Dress up your character with 27 hats, 23 outfits and 10 things for the face, from a tuxedo to a hot dog. Open Edit profile
+- Parties: change clothes without leaving the film. Open the reactions, then Hats and outfits
+- Parties: everybody sees it when someone changes clothes
+
+## 0.1.169
+- Parties: the small picture and its border now grow and shrink as one when you go back to the party's video or leave it
+
+## 0.1.168
+- Parties: scan a code with your phone to react, write messages and add YouTube videos. Open Party, then Phones
+- Parties: from the phone, you can also sort the queue and change what plays, if the host allows it
+- Parties: guests without VibeCast can join with their phone. The host can disconnect them at any time
+- Airplanes: a new card on the home page. Fly along with flights around you, seen from six sides or the cockpit, or take a tour
+- Airplanes: aircraft wear the colors of more than 100 airlines, are smaller and finer, and come in many more types
+- Airplanes theme: the camera follows flights and goes on from one to the next
 - Parties: the toy gun has silly sounds, and your character screams while firing. Turn off under Party > More > Reaction sounds
 - Parties: nothing falls from the sky any more when you press Fire, and the gun has a new icon
 - Parties: the crosshair glides smoothly with the stick and held arrows, and Home puts the gun away

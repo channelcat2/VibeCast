@@ -9,6 +9,9 @@ cbuffer Moment : register(b0)
     float4 Weather; // Clouds, rain, snow, fog.
     float4 Wind;    // To the right, thunder, how far windmills have turned, how hard it blows.
     float4 Holiday;
+    float4 Eye;     // Where a camera that moves is, and how near its lens brings everything.
+    float4 Ahead;   // Where it looks, and how it leans.
+    float4 Drift;   // How far clouds have gone besides the wind.
 };
 Texture2D<float2> Chance : register(t0);
 SamplerState Wrap : register(s0);

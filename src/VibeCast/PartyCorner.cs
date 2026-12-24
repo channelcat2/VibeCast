@@ -14,7 +14,7 @@ namespace VibeCast;
 /// </summary>
 public sealed class PartyCorner
 {
-    private const double Wide = 512, High = 288, Edge = 40;
+    internal const double Wide = 512, High = 288, Edge = 40;
 
     private readonly MainWindow _window;
     private readonly WebShelf _shelf;
@@ -76,6 +76,13 @@ public sealed class PartyCorner
             return new((view.Right - (Wide + Edge) * s) / all.Width, (view.Bottom - (Tall + Edge) * s) / all.Height, Wide * s / all.Width, High * s / all.Height);
         }
     }
+
+    /// <summary>Its border as a picture, which goes along while the film moves.</summary>
+    internal (string Key, System.Windows.Media.Imaging.BitmapSource Picture) Print(string title) => _frame.Print(title, _window.UiScale * System.Windows.Media.VisualTreeHelper.GetDpi(_window).DpiScaleX);
+    /// <summary>How high the border is in parts of the film's height, and how thick in parts of its width.</summary>
+    internal const double Taller = Tall / High, Line = PartyFrame.Line / Wide;
+    /// <summary>The film leaves the corner, with the picture of the border around it. The border itself goes at once.</summary>
+    internal void Lift() { _arrives = true; _frame.Hide(); }
 
     /// <summary>Takes over the film that has just gone into the corner by itself.</summary>
     /// <param name="player">For a film of Plex, which is on its way for so many milliseconds.</param>

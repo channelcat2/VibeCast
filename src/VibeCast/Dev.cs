@@ -274,6 +274,7 @@ internal static class Dev
                         if (arg == "") while (w.Updates.Busy) await Task.Delay(50);
                         w.Updates.Changed -= Say;
                         break;
+                    case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
                     case "theme": if (arg == "") Out(w.Home.ThemeSays); else w.ChooseTheme(); await Task.Delay(100); break; // theme says how it is drawn, theme:choose opens the strip.
                     case "settings": w.ShowSettings(); await Task.Delay(600); break;
                     case "native": // native:2000 opens a page that draws in a window of its own, as a game does, after so long.
@@ -424,10 +425,16 @@ internal static class Dev
                         await Task.Delay(8000); Out("still there"); break;
                     case "go": w.Together.Go(); await Task.Delay(300); break; // To what the party has on.
                     case "quick": w.Together.Press(); await Task.Delay(300); break; // The button of the party.
-                    case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue.
-                        Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: new("", "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;
+                    case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue. A third word is another app.
+                        Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: new("", arg.Split(',').ElementAtOrDefault(2) ?? "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;
                     case "partyfilm": // partyfilm:3986 puts that title of the Plex server into the queue, and partynext starts the first of the queue.
                         Out(await w.Link.Ask(async c => await c.Party(new(VibeCast.Core.PartyDo.Add, Item: w.Together.Of((await w.Server.GetItemAsync(arg))!)))) ?? "added"); break;
+                    case "phones": // phones:mine or phones:guests shows that code in the party's panel, and phones:guests,file.txt keeps its link too.
+                        if (!w.Together.Panel.Phones.On) w.Together.OpenPhones();
+                        w.Together.Panel.Phones.Show(arg.StartsWith("guests"));
+                        for (var i = 0; i < 50 && w.Together.Panel.Phones.Link is null; i++) await Task.Delay(100);
+                        if (arg.Contains(',')) File.WriteAllText(Path.Combine(Settings.Folder, arg.Split(',')[1]), w.Together.Panel.Phones.Link ?? "");
+                        Out($"phones: {(w.Together.Panel.Phones.Link is null ? w.Together.Panel.Phones.Wrong ?? "no code" : "a code")}"); break;
                     case "partynext": w.Together.StartNext(); break;
                     case "partysay": await w.Link.Client!.Say(new(null, arg)); break; // Something for the party.
                     case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;
@@ -554,7 +561,7 @@ internal static class Dev
                         CompositionTarget.Rendering += Beat;
                         await Task.Delay(300);
                         var chosen0 = pacing.Elapsed.TotalMilliseconds;
-                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else w.OpenPlugin(w.Plugins.Apps.First(p => p.Id == act));
+                        if (Enum.TryParse<Nav>(act, out var nav)) w.Dispatch(nav); else w.OpenPlugin(w.CardApps.First(p => p.Id == act));
                         Out($"pace {act}: the press took {pacing.Elapsed.TotalMilliseconds - chosen0:0} ms");
                         await Task.Delay(during);
                         CompositionTarget.Rendering -= Beat;
@@ -573,7 +580,8 @@ internal static class Dev
                             await ready.Task;
                         }
                         var filming = Film(new WindowInteropHelper(w).Handle, (int)(w.ViewSize.Width * VisualTreeHelper.GetDpi(w).DpiScaleX), (int)(w.ViewSize.Height * VisualTreeHelper.GetDpi(w).DpiScaleX), $"{arg.Split(',').ElementAtOrDefault(2)}{when}", span);
-                        if (when != "ready") w.Dispatch(Enum.Parse<Nav>(when));
+                        if (when == "go") w.Together.Go(); // Back to the party.
+                        else if (when != "ready") w.Dispatch(Enum.Parse<Nav>(when));
                         await filming;
                         break;
                     case "opening":
@@ -642,7 +650,7 @@ internal static class Dev
                         var (order, id) = (arg.Split(',')[0], arg.Split(',')[1]);
                         if (order == "add") Out($"add {id}: {await w.Plugins.Add(id) ?? "done"}");
                         else if (order == "remove") w.Plugins.Remove(id, false);
-                        else if (order == "open") w.OpenPlugin(w.Plugins.Apps.First(p => p.Id == id));
+                        else if (order == "open") w.OpenPlugin(w.CardApps.First(p => p.Id == id));
                         else w.Plugins.Turn(id, order == "on");
                         await Task.Delay(300);
                         break;

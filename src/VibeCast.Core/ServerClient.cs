@@ -124,6 +124,8 @@ public sealed class ServerClient : IDisposable
     /// <summary>Lets another VibeCast in no more.</summary>
     public Task<ServerState> Disconnect(string device, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Delete, $"v1/devices/{Uri.EscapeDataString(device)}", null, ct);
     public Task<ServerState> Party(PartyAsk ask, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Post, "v1/party", ask, ct);
+    /// <summary>The code with which a phone joins the party. Without a party, one starts.</summary>
+    public Task<PhonePass> Phone(bool guest, CancellationToken ct = default) => Send<PhonePass>(HttpMethod.Post, "v1/party/phone", new PhoneAsk(guest), ct);
     public Task<Message> Say(MessageAsk ask, CancellationToken ct = default) => Send<Message>(HttpMethod.Post, "v1/messages", ask, ct);
     /// <summary>What was written with somebody, or in the party with null.</summary>
     public Task<List<Message>> Messages(string? with, CancellationToken ct = default) => Send<List<Message>>(HttpMethod.Get, "v1/messages" + (with is null ? "" : "?with=" + Uri.EscapeDataString(with)), null, ct);

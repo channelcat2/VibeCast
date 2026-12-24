@@ -17,8 +17,10 @@ using VibeCast.Core;
 //   fit <clothes> [size]   the same clothes on everybody
 //   wear <id:clothes,...> [size]   these
 //   change <id:clothes> <id:clothes> [size] [from] [step]   changing from one to the other, picture after picture
-//   clip <seconds> <size> <look>look>look,...>   writes out.png as raw pictures of 30 a second beside each other, each with all of its looks one after the other
+//   clip <seconds> <size> <look>look>look,...>   writes <out.png> as raw pictures of 30 a second beside each other, each with all of its looks one after the other
+//   check                   whether everything can be put on and is worn after the change. Draws nothing
 //   pace [people] [size] [dressed]   how long the drawing takes
+//   each [size]             one file for each of them in the folder <out.png>, with nothing behind it, for the page of phones
 var (file, what) = (args[0], args.Length > 1 ? args[1] : "all");
 var (device, context) = AvatarPainter.OwnDevice()!.Value;
 using var painter = new AvatarPainter(device, context);
@@ -170,6 +172,36 @@ switch (what)
         Save(all, 5, w, w * 5 / 4);
         break;
     }
+    case "check":
+    {
+        Parallel.ForEach(Wardrobe.All, g => AvatarCloset.Make(g.Id));
+        _ = AvatarCloset.Cloud.Value;
+        var wrong = 0;
+        void Wrong(bool ok, string text) { if (!ok) { wrong++; Console.WriteLine(text); } }
+        foreach (var g in Wardrobe.All)
+        {
+            var a = new Avatar("fox", 1);
+            var look = $"{a.Id}:{g.Id}";
+            a.Step(1);
+            a.Wear(look);
+            a.Step(1.1);
+            Wrong(a.Changing, $"{look} doesn't change");
+            for (var t = 1.1; t < 6; t += 0.05) a.Step(t);
+            Wrong(!a.Changing && a.Whole == look, $"{look} ends as {a.Whole}, changing {a.Changing}");
+        }
+        // Whoever changes again before the change is over ends in what was chosen last.
+        var last = new Avatar("frog:king.bee", 1);
+        last.Step(1);
+        last.Wear("frog:cake.robe");
+        for (var t = 1.0; t < 1.5; t += 0.05) last.Step(t);
+        last.Wear("frog:shark");
+        for (var t = 1.5; t < 12; t += 0.05) last.Step(t);
+        Wrong(!last.Changing && last.Whole == "frog:shark", $"the last choice ends as {last.Whole}");
+        string Longest(WearOn on) => Wardrobe.For(on).MaxBy(g => g.Id.Length)!.Id;
+        foreach (var (id, _) in Avatar.All) Wrong($"{id}:{Longest(WearOn.Head)}.{Longest(WearOn.Body)}.{Longest(WearOn.Face)}".Length <= 40, $"{id} is too long for the server");
+        Console.WriteLine($"{wrong} wrong of {Wardrobe.All.Count}");
+        break;
+    }
     case "clip":
     {
         var (seconds, w) = (double.Parse(args[2]), int.Parse(args[3]));
@@ -189,6 +221,24 @@ switch (what)
             raw.Write(one);
         }
         Console.WriteLine($"{wide}x{h}");
+        break;
+    }
+    case "each":
+    {
+        var w = Size(2, 192);
+        Directory.CreateDirectory(file);
+        Task.WaitAll([.. Avatar.All.Select(a => AvatarPainter.Warm(a.Id))]);
+        var one = new byte[w * w * 4];
+        foreach (var (i, a) in Avatar.All.Index())
+        {
+            var who = new Avatar(a.Id, i) { Act = AvatarAct.Idle };
+            for (var t = 0.0; t < 0.7; t += 0.1) who.Step(i * 2 + t);
+            painter.Draw([new(who, 0, 0, w, w, AvatarFrame.Head, 0, 0)], w, w, i * 2 + 0.7);
+            painter.Read(one);
+            var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(BitmapSource.Create(w, w, 96, 96, PixelFormats.Pbgra32, null, one, w * 4)) } };
+            using var s = File.Create(Path.Combine(file, a.Id + ".png"));
+            png.Save(s);
+        }
         break;
     }
     case "pace":

@@ -9,7 +9,7 @@ A VibeCast server is a small program for a NAS or another PC that is always on. 
 
 1. Open **Settings > VibeCast > Server** and choose **Connect to a server**. VibeCast looks for it on your home network by itself.
 2. Enter the code, if it asks for one. The very first VibeCast at home needs none, and whoever uses it owns the server.
-3. Say who you are: choose yourself, or **New profile** with a name, a character and a colour. There are 24 characters, from a fox and an axolotl to a robot and a bucket of popcorn, and the large one shows how it waves, watches, plays and laughs.
+3. Say who you are: choose yourself, or **New profile** with a name, a character and a colour. There are 24 characters, from a fox and an axolotl to a robot and a bucket of popcorn, and the large one shows how it waves, watches, plays and laughs. **Hats**, **Outfits** and **Face** beside **Character** [dress it up](#hats-and-outfits).
 
 ![Choosing one of the characters](pictures/characters.webp)
 
@@ -130,6 +130,21 @@ How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 
 A button of a Bluetooth remote can lead to the party too: under **Settings > Devices > Remotes**, give it **The party**.
 
+### Take part with a phone
+
+Open the party panel, choose **Phones** and scan the code with the camera of a phone. A page opens in its browser, and nothing has to be installed. It works on your Wi-Fi and with mobile data, as long as the phone can reach your server.
+
+- **My phone** is for your own phone. It acts as you, with everything you may do in the party. That code works once, so nobody else can use it afterwards.
+- **Guests** is for people without VibeCast. They choose a name and a character, and show up in the party like everybody else. They see the messages from after they joined. The code works until the party ends.
+
+On the phone, you can send reactions and messages, search YouTube or paste a link to add a video, see what plays and what is next, and remove what you added. Pausing, skipping, playing something now and adding follow the same three switches of the host as everybody else. The host's own phone also sorts the queue by dragging, and has the three switches.
+
+A phone gets into that one party and to nothing else on the server. Everybody can disconnect their own phone under **Phones**. The host can also disconnect a guest there, or choose **Disconnect all and create a new code**. When the party ends, so does the connection of every phone.
+
+The browser of the phone shows a security warning the first time, because the server has made its certificate itself. Choose to continue to the site.
+
+This needs version 0.1.168 of the server and of the VibeCast that shows the code. In an older VibeCast, a guest is shown as **Someone**.
+
 ### Reactions
 
 The characters of everybody in the party sit small in the lower left corner and watch the film with you, with popcorn. They are low enough for the black bar below a wide film, and beside its subtitles. An emoji that somebody sends flies out of their character, who feels it too: it laughs, cries, claps or falls in love. What somebody writes to the party stands above them while they talk. They fidget while it loads for somebody, and go away while the buttons of the film are there, unless you use the mouse. Whoever joins jumps up and waves, and whoever leaves waves before they go. When somebody loses the connection for more than a few seconds, their character yawns and dozes off, and their place in the party is kept for two minutes. It wakes with a stretch and a wave when they are back. Films play as smoothly as without them. **Show people on screen**, under **Party** and **More**, lets them come only when something happens, or turns them off for you.
@@ -147,6 +162,14 @@ To react, hold **Back** on the remote, press the left stick of a controller in, 
 Messages of the last three minutes stand above the card, three at most. Older ones are under **Messages** in the party panel. It closes with Back, and by itself when you don't use it. Nothing is paused by it, and a game doesn't get the buttons you press there. If something can't be sent, VibeCast says so. A remote that Windows itself is connected to can't hold Back, so there it is **React** under **Party** in the menu of a film or app.
 
 **Click a character** to open the party panel with what you can do with that person, such as sending a message or making them the host. That also works beside a shared game. While you use the mouse over a film, the characters move up above its buttons.
+
+### Hats and outfits
+
+![Eight characters in costumes](pictures/outfits.webp)
+
+Every character can wear a hat, an outfit and something on its face: a wizard's robe and beard, a tuxedo, a hungry shark, a birthday cake, a hot dog, a cardboard robot, or just a barrel. Choose them in your profile, or in a party without leaving the film: open the reactions and choose **Hats and outfits**, or open the party panel and choose **Outfits**. Each one you press is put on at once, and everybody in the party sees your character change in a cloud of flying clothes. **Surprise me** puts together something at random, and **Remove all** brings back the hoodie.
+
+They are saved with your profile on the server. People with an older version of VibeCast see your character without them.
 
 ### What to know
 

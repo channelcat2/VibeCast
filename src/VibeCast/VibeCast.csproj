@@ -19,6 +19,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Over remote desktop WPF otherwise draws with the processor, which takes a whole core and halves the frame rate. -->
+    <PackageReference Include="QRCoder" Version="1.10.0" />
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Media.EnableHardwareAccelerationInRdp" Value="true" />
     <PackageReference Include="LibCecSharp" Version="8.1.7" />
     <PackageReference Include="LibVLCSharp" Version="3.10.2" />
@@ -47,17 +48,16 @@
     <EmbeddedResource Include="prime.js" LogicalName="prime.js" />
     <EmbeddedResource Include="appletv.js" LogicalName="appletv.js" />
     <!-- The pictures of the app tiles. tools/tiles/tiles.py draws them. -->
+    <EmbeddedResource Include="Themes\made\*.cso" LogicalName="made/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Themes\*.hlsl;Themes\*.hlsli;Themes\*.jpg" LogicalName="themes/%(Filename)%(Extension)" />
     <EmbeddedResource Include="tiles\*" LogicalName="tiles/%(Filename)%(Extension)" />
     <EmbeddedResource Include="preview.html" LogicalName="preview.html" />
     <ProjectReference Include="..\VibeCast.Core\VibeCast.Core.csproj" />
     <ProjectReference Include="..\VibeCast.Sdk\VibeCast.Sdk.csproj" />
     <!-- Not a library: the program that fills the screen during an update. Goes beside VibeCast.exe. -->
-    <ProjectReference Include="..\VibeCast.Updating\VibeCast.Updating.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
-                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\VibeCast.Updating\VibeCast.Updating.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
     <!-- The same for the service that reads the buttons of some remotes. It is only set up when somebody turns it on. -->
-    <ProjectReference Include="..\VibeCast.RemoteHelper\VibeCast.RemoteHelper.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
-                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\VibeCast.RemoteHelper\VibeCast.RemoteHelper.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
     <!-- The part of the sound modes that VLC loads. vlc/build.ps1 makes it. -->
     <Content Include="vlc\libvibecast_plugin.dll" Link="libvlc\win-x64\plugins\audio_filter\libvibecast_plugin.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

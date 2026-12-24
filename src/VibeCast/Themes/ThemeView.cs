@@ -22,7 +22,7 @@ internal sealed class ThemeView : FrameworkElement
     private const double Slow = 7;
 
     private readonly D3DImage _image = new();
-    private readonly OutsideView _outside;
+    private readonly IOutside _outside;
     private readonly Vector4[] _things = new Vector4[ThemePainter.MostThings * ThemePainter.Each];
     private Worker? _worker;
     private HomeTheme _theme = HomeTheme.Classic;
@@ -40,8 +40,10 @@ internal sealed class ThemeView : FrameworkElement
     public event Action<bool>? Showing;
     /// <summary>How much of the page is out of the way, from 0 to 1. Themes may show more then.</summary>
     public double Free { get; set; }
+    /// <summary>How many dots of the screen a unit of the page has. By itself it asks the page around it.</summary>
+    public Func<double>? Scale { get; init; }
 
-    public ThemeView(OutsideView outside)
+    public ThemeView(IOutside outside)
     {
         _outside = outside;
         ThemePainter.Kept = Path.Combine(Settings.Folder, "themes");
@@ -132,6 +134,7 @@ internal sealed class ThemeView : FrameworkElement
         // Pictures come at most sixty times a second, also on a faster screen.
         if (gone < 0.0145 && !_fresh) return;
         _before = now;
+        if (_fresh) _free = Free;
         _speed = Math.Clamp(_speed + (_moves ? gone / 0.8 : -gone / 2.5), 0, 1);
         _seconds = (_seconds + gone * _speed) % 36000;
         _free += Math.Clamp(Free - _free, -gone / 0.35, gone / 0.35);
@@ -140,12 +143,12 @@ internal sealed class ThemeView : FrameworkElement
         _locked = true;
         var near = (float)(1 - Math.Exp(-gone * 3.2));
         _bright = Vector4.Lerp(_bright, _toBright, near); _second = Vector4.Lerp(_second, _toSecond, near); _deep = Vector4.Lerp(_deep, _toDeep, near);
-        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleY * ((Parent as FrameworkElement)?.LayoutTransform is ScaleTransform s ? s.ScaleY : 1);
+        var dpi = Scale?.Invoke() ?? VisualTreeHelper.GetDpi(this).DpiScaleY * ((Parent as FrameworkElement)?.LayoutTransform is ScaleTransform s ? s.ScaleY : 1);
         var high = Math.Min(MostHigh, ActualHeight * dpi) * Sizes[worker.Step];
         var (h, w) = ((int)Math.Ceiling(high / 8) * 8, (int)Math.Ceiling(high * ActualWidth / ActualHeight / 8) * 8);
         var moment = Moment(gone * _speed);
         moment.Holiday.Z = worker.Step >= 2 ? 1 : 0;
-        var count = _theme.Things ? _outside.Fill(_things, _seconds, gone, _free) : 0;
+        var count = _theme.Things ? _outside.Fill(_things, _seconds, _free) : 0;
         worker.Ask(_theme, _turn, moment, w, h, _things.AsSpan(0, count * ThemePainter.Each), count);
         // It has come to rest: this is the last one until somebody comes back.
         if (!_moves && _speed == 0 && _free == Free && !_fresh) Hear(false);
@@ -158,7 +161,7 @@ internal sealed class ThemeView : FrameworkElement
         m.Time.W = (float)_free;
         (m.Bright, m.Second, m.Deep) = (_bright, _second, _deep);
         m.Holiday = new((float)Almanac.Celebrated(Now.LocalDateTime, RegionInfo.CurrentRegion.TwoLetterISORegionName == "US"), 0, 0, 0);
-        if (_theme.Outside) _outside.Fill(ref m, gone);
+        if (_theme.Outside) _outside.Fill(ref m, gone, _free);
         else { m.Weather = new(0.35f, 0, 0, 0); m.Wind = new(0.2f, 0, 0, 0.2f); }
         return m;
     }
