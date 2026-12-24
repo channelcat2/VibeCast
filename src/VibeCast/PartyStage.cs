@@ -43,6 +43,10 @@ internal sealed unsafe class PartyStage : IDisposable
         public bool Leaves, Placed;
         /// <summary>The end of its gun in the window, in pixels, once that is up.</summary>
         public Vector2? Muzzle;
+        /// <summary>Which way it pointed when the shot left, as an angle of the screen.</summary>
+        public double Way;
+        /// <summary>What it aims at, on the page.</summary>
+        public Point? Target;
         /// <summary>It waves before it goes, once it is up. How much of that is left, in seconds.</summary>
         public bool Bye;
         public double Goes;
@@ -85,11 +89,14 @@ internal sealed unsafe class PartyStage : IDisposable
         lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves && !a.Bye) is { } a ? new(Left(a.Column) + Each / 2, Tall * 0.62 - Below + Raised) : null;
     }
 
-    /// <summary>The end of somebody's gun on a page of 1920 by 1080, once it is up. From any thread.</summary>
-    public Point? MuzzleOf(string id)
+    /// <summary>Where a shot leaves somebody's gun on a page of 1920 by 1080, and which way, once the gun points there. From any thread.</summary>
+    public (Point At, double Way)? MuzzleOf(string id)
     {
-        lock (_lock) return IsOpen && _actors.Find(a => a.Who.Id == id)?.Muzzle is { } m ? OnPage(m) : null;
+        lock (_lock) return IsOpen && _actors.Find(a => a.Who.Id == id) is { Muzzle: { } m } a ? (OnPage(m), a.Way) : null;
     }
+
+    /// <summary>Somebody points at that place of the page, or fires at it. Arm and gun follow it from wherever they are.</summary>
+    public void Aim(string id, Point at, Vector2 way, bool fire) => Tell(id, a => { if (fire) a.Shoot(way); else a.Point(way); }, at);
 
     /// <summary>What a character acts out has come to one of its cues: who, what, and where the thing and the mouth are on a page of 1920 by 1080. On its own thread.</summary>
     public Action<string, string, Point, Point>? Happens { get; set; }
@@ -154,7 +161,25 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>All go down, and the window goes when nobody is seen any more.</summary>
     public void Leave() { lock (_lock) foreach (var a in _actors) a.Leaves = true; }
 
-    public void Tell(string id, Action<Avatar> what) { lock (_lock) if (_actors.Find(a => a.Who.Id == id) is { } a) what(a.Is); }
+    public void Tell(string id, Action<Avatar> what, Point? target = null)
+    {
+        lock (_lock)
+        {
+            if (_actors.Find(a => a.Who.Id == id) is not { } a) return;
+            what(a.Is);
+            if (target is not null || !a.Is.AimsAt) a.Target = target;
+            if (a.Is.Loaded) a.Muzzle = null; // The one from before is not for this shot.
+        }
+    }
+
+    /// <summary>Turns the gun to what is aimed at, from where its barrel is now.</summary>
+    private void Follow(Actor a, in AvatarShot shot)
+    {
+        if (a.Target is not { } t || !a.Is.AimsAt) return;
+        var from = AvatarPainter.Seen(shot, a.Is.HasGun ? Vector3.Transform(Avatar.GunStart, a.Is.Bones[Bone.Pad]) : a.Is.GunArm);
+        var way = new Vector2((float)(t.X * _scale) - from.X, from.Y - (float)((t.Y - 1080 + High + (Above ? Room : 0)) * _scale));
+        if (way.Length() > 60 * _scale) a.Is.Toward(way);
+    }
     public void Tell(Func<string, AvatarAct> act) { lock (_lock) foreach (var a in _actors) if (!a.Bye) a.Is.Act = act(a.Who.Id); }
 
     // ---- Its window ----
@@ -262,9 +287,16 @@ internal sealed unsafe class PartyStage : IDisposable
                         var by = 1 + (Larger - 1) * a.Near;
                         shots.Add(new(a.Is, (int)Math.Round(Math.Max(Math.Min(a.X, 6), a.X - Each * (by - 1) / 2) * _scale), (int)Math.Round((High + (Below - Tall + (1 - a.Up) * Tall) * by) * _scale), (int)(Each * by * _scale), (int)(Tall * by * _scale), AvatarFrame.Whole, Turn * (float)(1 - a.Faces), 0.45f) { Behind = a.Near < 0.01 ? 3 : Math.Min(shots.Count, 2) });
                     }
+                    for (var i = 0; i < front.Count; i++) if (front[i].Target is not null && AvatarPainter.Made(front[i].Is)) Follow(front[i], shots[i]);
                     if (!painter.Draw(shots, _width, _height, now / (double)Stopwatch.Frequency))
                         foreach (var a in _actors) if (!AvatarPainter.Made(a.Is)) a.Up = a.Speed = 0; // It comes up when it is made.
-                    for (var i = 0; i < front.Count; i++) front[i].Muzzle = front[i].Is.Aims && front[i].Up > 0.7 ? AvatarPainter.Muzzle(shots[i]) : null;
+                    for (var i = 0; i < front.Count; i++) 
+                    {
+                        // Taken as the shot leaves, for the kick after it moves the gun.
+                        var a = front[i];
+                        if (!a.Is.Aims || a.Is.Loaded || a.Up <= 0.7) a.Muzzle = null;
+                        else if (a.Muzzle is null) (a.Muzzle, a.Way) = (AvatarPainter.Muzzle(shots[i]), AvatarPainter.Points(shots[i]));
+                    }
                     for (var i = 0; i < front.Count; i++)
                         if (front[i].Is.Happened() is { Count: > 0 } what) (did ??= []).Add((front[i].Who.Id, what, OnPage(AvatarPainter.Seen(shots[i], front[i].Is.ThingEnd)), OnPage(AvatarPainter.Seen(shots[i], front[i].Is.MouthEnd))));
                 }

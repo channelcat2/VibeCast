@@ -77,17 +77,13 @@ internal sealed unsafe partial class ShotStage
 
     /// <summary>Fired into the air: it flies off somewhere.</summary>
     /// <param name="from">Where the end of the gun is, or null while it is not up yet.</param>
-    public void Air(Func<Point?> from, int colour)
+    public void Air(Func<(Point At, double Way)?> from, int colour)
     {
-        Later(from, at =>
-        {
-            var angle = -Math.PI / 2 + (_random.NextDouble() + _random.NextDouble() - 1) * 1.15;
-            Bang(at, angle, colour, 0.5, 2300);
-        });
+        Later(from, gun => Bang(gun.At, gun.Way, colour, 0.5, 2300));
     }
 
     /// <summary>Fired at the screen, where it leaves a hole.</summary>
-    public void Hit(Func<Point?> from, Point at, int colour)
+    public void Hit(Func<(Point At, double Way)?> from, Point at, int colour)
     {
         lock (_lock)
         {
@@ -101,14 +97,14 @@ internal sealed unsafe partial class ShotStage
                 Add(new() { Art = $"shard{_random.Next(ShotArt.Shards)}", Layer = 1, X = at.X + Math.Cos(angle) * 20, Y = at.Y + Math.Sin(angle) * 20, Vx = Math.Cos(angle) * speed, Vy = Math.Sin(angle) * speed - 160, Weight = 2100, Angle = _random.Next(360), Spin = _random.Next(-900, 900), Life = 0.75, Look = t => (1.1 - t * 0.5, Math.Min(1, (0.75 - t) * 4)) });
             }
         }
-        Later(from, muzzle =>
+        Later(from, gun =>
         {
-            var way = at - muzzle;
-            Bang(muzzle, Math.Atan2(way.Y, way.X), colour, Math.Min(0.12, way.Length / 9000), 9000);
+            var way = at - gun.At;
+            Bang(gun.At, Math.Atan2(way.Y, way.X), colour, Math.Min(0.12, way.Length / 9000), 9000);
         });
     }
 
-    private void Later(Func<Point?> from, Action<Point> go)
+    private void Later(Func<(Point At, double Way)?> from, Action<(Point At, double Way)> go)
     {
         lock (_lock) if (_volleys.Count < 40) _volleys.Add(new(Environment.TickCount64 + 700, from, go));
         _go.Set();
