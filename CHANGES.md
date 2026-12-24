@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.214
 - Parties: a new emoji menu with recent emojis, faces, reactions, props and actions in one place, the same everywhere it opens
 - Parties: send any emoji to one person. It flies from your character to theirs, and they react
 - Parties: nicer emoji pictures everywhere, also on phones
