@@ -30,7 +30,7 @@ Turn it on under **Settings > Devices > Remotes**. Then hold the microphone butt
 
 While a box to type in is open, what you say is typed into it instead, so you can check it before you press Enter. That works for searches, names, addresses and codes, but not for passwords.
 
-Your PC turns the words into text by itself, with OpenAI's Whisper, so nothing you say is sent anywhere. It understands English and downloads 190 MB once.
+Your PC turns the words into text by itself, with OpenAI's Whisper, so nothing you say is sent anywhere. It understands English and downloads 190 MB once. With the [Assistant](assistant.md) plugin, wishes and questions go as text to the service you chose for it. Titles and commands still stay on your PC.
 
 ### Make every button work
 

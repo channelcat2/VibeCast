@@ -73,7 +73,7 @@ public sealed partial class MainWindow : Window, IShell
     public TitleTalk Talk { get; } = new(new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(6) }) { Timeout = TimeSpan.FromSeconds(20), DefaultRequestHeaders = { { "User-Agent", "VibeCast/1.0" } } });
     public PlexOnline Online { get; private set; } = null!;
     public WebShelf Shelf => _shelf;
-    /// <summary>What was watched in the streaming apps. It never leaves this PC.</summary>
+    /// <summary>What was watched in the streaming apps. It stays on this PC, unless the person allows the assistant plugin to send it.</summary>
     internal WatchHistory Seen => _history;
     /// <summary>What is new and liked among anime, the same for everybody.</summary>
     internal AniList Anime { get; } = new(new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(8), AutomaticDecompression = System.Net.DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(25), DefaultRequestHeaders = { { "User-Agent", "VibeCast/1.0" } } }, System.IO.Path.Combine(Settings.Folder, "anime.json"));

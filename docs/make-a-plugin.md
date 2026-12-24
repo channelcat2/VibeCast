@@ -99,6 +99,16 @@ Since `api` 18 a page with a 3D room of its own can have the characters walk aro
 
 Since `api` 20 the party knows who is which player. `host.Server.Party.PlayerOf(person.Id)` gives the number from 0, below 0 for somebody who only watches, and null with an older server. Use it in a game for several, so that everybody stays the same player from one app to the next.
 
+## Finding titles, and an assistant
+
+Since `api` 29, `host.Guide` finds what there is to watch and play, wherever it is. `Find` looks for words in the library, the streaming services, YouTube and the games of other plugins. `Suggest` finds films and series for a mood. `Seen`, `Started` and `Now` tell what was watched, what can be continued and what is on the screen. Each gives a `Pick` with a title and a picture, and `Open`, `Play` and `Queue` do something with it. They return what is wrong, in words for the screen, or null.
+
+What somebody watched is private. Don't send it, or what is on the screen, to a service before the person has turned that on in your settings.
+
+- `host.AddAssistant` hears what is said to the microphone button before it becomes a search. `Takes` says at once whether the words are for you, and `Ask` gets them. Titles and commands such as "pause" should stay with VibeCast.
+- `host.ShowOver` shows a page over whatever is on: VibeCast's own pages, a film, a website or a game. Back closes it.
+- An app with games gives them to the guide with `Games` of its `PluginApp`.
+
 ## Trying one
 
 `VIBECAST_PLUGIN_DEV` names folders with built plugins, with `;` between them. They run instead of the ones that were added. `VIBECAST_PLUGINS` names another list, an address or a file. What goes wrong is in `plugins.log`, in VibeCast's data folder. When VibeCast stops while a plugin starts, that plugin is off the next time.

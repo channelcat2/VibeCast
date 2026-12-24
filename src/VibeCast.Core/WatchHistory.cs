@@ -10,7 +10,7 @@ public sealed record WatchedTitle(string App, string Id, string Title, int? Year
 
 /// <summary>
 /// What was watched in the streaming apps, for suggestions: one entry for each film or series, and those that were finished stay. It is kept on this PC, for
-/// each profile by itself, and nothing in it is ever sent anywhere. What was watched in Plex is not in it, for its server is asked for that.
+/// each profile by itself, and nothing in it is sent anywhere, unless the person allows the assistant plugin to. What was watched in Plex is not in it, for its server is asked for that.
 /// </summary>
 public sealed partial class WatchHistory
 {

@@ -24,6 +24,7 @@
 - title: Plugins
   pages:
     - { title: Adding plugins, url: /plugins.html }
+    - { title: Assistant, url: /assistant.html }
     - { title: Video filters, url: /filters.html }
     - { title: Retro games, url: /retro-games.html }
     - { title: Xbox games, url: /xbox-games.html }

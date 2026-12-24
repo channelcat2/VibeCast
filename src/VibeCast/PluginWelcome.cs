@@ -112,6 +112,7 @@ internal sealed class PluginWelcome : Grid
         ["xbox"] = new("Your PC games from the Xbox app, and all of Game Pass.", "Added to your home page.", 0x0B3D0B, 0x2E9E2E, 0x9BE09B, 2, HasXboxGames, "Xbox games are on this PC"),
         ["filters"] = new("Visual effects for films, such as a CRT television or cinema colours.", "Choose Filter in the menu while a film plays.", 0x3A0F3F, 0xC23A78, 0xF2A03D, 3, () => true, "Good with every film"),
         ["retro"] = new("Your own classic games, in a game room with the real consoles.", "Open it on the home page and choose the folder with your games.", 0x2B1B5A, 0x7E62C9, 0xB9A7EE, 4),
+        ["assistant"] = new("Say what you're in the mood for, and Claude, ChatGPT, Gemini or Grok helps you choose.", "Choose who answers in Settings > Plugins.", 0x1B1030, 0x6C5CE7, 0xF2A65C, 5),
         ["reelhound"] = new("Downloads into Plex, for those who run the Reelhound bot.", "Connect it in Settings > Plugins.", 0x052C3A, 0x12A596, 0x2C6BE0, 100),
     };
 
