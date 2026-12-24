@@ -508,8 +508,8 @@ internal sealed class OptionsPage : Screen
 
             new(apps, MenuIcons.Home, "Edit home page", () => "Move, show or hide apps and rows.") { Do = shell.ArrangeHome },
             new(apps, HomeTheme.Icon, "Theme", () => "Choose the background of the home page.") { Value = () => HomeTheme.Of(s.Theme).Name, Do = shell.ChooseTheme },
-            Pick(apps, HomeTheme.Icon, "Series and film pages", "The theme of series and film pages in Crunchyroll and Netflix. Colors and artwork come from each title. "
-                + string.Join(" ", TitleTheme.All.Select(t => $"{t.Name}: {t.Help}")), TitleTheme.All.Select(t => (t.Id, t.Name)).ToList(), () => TitleTheme.Of(s.TitleTheme).Id, v => s.TitleTheme = v) with { Of = ["crunchyroll", "netflix"] },
+            Pick(apps, HomeTheme.Icon, "Series, film and game pages", "The theme of series and film pages in Crunchyroll and Netflix, and of the pages of games in Twitch. Colors and artwork come from each title. "
+                + string.Join(" ", TitleTheme.All.Select(t => $"{t.Name}: {t.Help}")), TitleTheme.All.Select(t => (t.Id, t.Name)).ToList(), () => TitleTheme.Of(s.TitleTheme).Id, v => s.TitleTheme = v) with { Of = ["crunchyroll", "netflix", "twitch"] },
             new(apps, PlaceScreen.Icon, "Location", () => "Used by the Weather and Airplanes themes. Only the area, to about 10 km, is sent to Open-Meteo and adsb.lol.")
                 { Value = () => s.Place?.Name.Split(',')[0] ?? "Not set", Do = () => shell.Open(new PlaceScreen(shell)) },
             new(apps, MenuIcons.Person, "Accounts", () => "Manage sign-ins for all services.") { Page = "Accounts" },

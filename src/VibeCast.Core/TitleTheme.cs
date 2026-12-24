@@ -1,6 +1,6 @@
 namespace VibeCast.Core;
 
-/// <summary>A look for the page of a series or film in the streaming apps. The scripts draw it, see looks.js. "classic" is the plain page with rows.</summary>
+/// <summary>A look for the page of a series, film or game in the streaming apps. The scripts draw it, see looks.js. "classic" is the plain page with rows.</summary>
 public sealed record TitleTheme(string Id, string Name, string Help)
 {
     public const string Default = "scene";
