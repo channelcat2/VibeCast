@@ -5,7 +5,7 @@ using System.Windows.Media.Imaging;
 namespace VibeCast;
 
 /// <summary>The pictures of shots: holes, splinters and smoke. Drawn once for the size of the screen. For the interface thread.</summary>
-internal static class ShotArt
+internal static partial class ShotArt
 {
     public const int Holes = 3, Shards = 3;
 
@@ -95,7 +95,7 @@ internal static class ShotArt
                 }
                 return (100, 100);
             }
-            default: throw new ArgumentException(name);
+            default: return Thing(dc, name);
         }
     }
 

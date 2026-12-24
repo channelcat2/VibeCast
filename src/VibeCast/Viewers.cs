@@ -11,7 +11,7 @@ internal static class ViewerLooks
 
     /// <summary>What the server is told of them.</summary>
     public static Profile Profile(this Viewer v) => new(v.Name, Faces.Near(v.Avatar), v.Colour) { Avatar = v.Avatar };
-    public static void Look(this Viewer v, Profile p) => (v.Name, v.Avatar, v.Colour) = (p.Name, Avatar.IdOf(p.Avatar, p.Face), p.Colour);
+    public static void Look(this Viewer v, Profile p) => (v.Name, v.Avatar, v.Colour) = (p.Name, Avatar.LookOf(p.Avatar, p.Face), p.Colour);
     public static AvatarView Face(this Viewer v, double size) => new(v.Avatar, v.Colour, size, size) { Frame = AvatarFrame.Head, Rate = 30 };
     /// <summary>An app has a sign-in of its own for them, and not the one of the first profile.</summary>
     public static bool Shares(this Viewer v, string app) => !v.IsFirst && !v.Own.Contains(app);

@@ -91,7 +91,7 @@ internal sealed class OverGame(MainWindow window, Func<bool> may)
         if (may()) _veil.TakeKeys();
         _veil.Fade(Shade, 320);
         window.Escape.Open(null, Back, () => Items(game), card: new MenuCard(game.Title, game.Detail ?? "", game.Picture), apps: [.. window.Apps().Select(a => a.Current ? a with { Do = Back } : a with { Do = () => Forth(a.Do) })],
-            light: window.LightHere, over: true);
+            light: window.LightHere, over: true, party: () => window.Together.InMenu(Wrap));
         Sounds.Play(Cue.Back);
     }
 

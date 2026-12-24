@@ -92,7 +92,7 @@ public sealed class ServerScreen : Screen
         yield return MenuItem.Heading(_link.Title + (_link.Online ? "" : " (not responding)"));
         if (_link.Me is { } me)
         {
-            var you = new MenuItem(me.Name, Edit, Then.Open) { Icon = MenuIcons.Person, Value = () => me.Level == Level.None ? "You" : $"You, {Show(me.Level).ToLowerInvariant()}", Help = "Change your name, icon and colour. Everyone on the server sees the change." };
+            var you = new MenuItem(me.Name, Edit, Then.Open) { Icon = MenuIcons.Person, Value = () => me.Level == Level.None ? "You" : $"You, {Show(me.Level).ToLowerInvariant()}", Help = "Change your name, character, clothes and colour. Everyone on the server sees the change." };
             _ofItem[you] = me;
             yield return you;
         }
@@ -149,7 +149,7 @@ public sealed class ServerScreen : Screen
 
     private void Edit() => Edit(_shell);
 
-    internal static void Edit(IShell shell)
+    internal static void Edit(IShell shell, WearOn? at = null)
     {
         if (shell.Link.Me is not { } me) return;
         shell.Open(new ProfileScreen("Your profile", new(me.Name, me.Face, me.Colour) { Avatar = me.Avatar }, "Save", async p =>
@@ -157,7 +157,7 @@ public sealed class ServerScreen : Screen
             var wrong = await shell.Link.Ask(c => c.Change(me.Id, p));
             if (wrong is null) shell.CloseScreen();
             return wrong;
-        }));
+        }, at: at));
     }
 
     /// <summary>Whom an invitation is for.</summary>

@@ -14,9 +14,11 @@ namespace VibeCast;
 internal sealed unsafe class PartyStage : IDisposable
 {
     /// <summary>On a page of 1920 by 1080: the whole of it, from the lower left corner.</summary>
-    public const double Wide = 700, High = 210;
+    public const double Wide = 700, High = 270;
     // One low row in the corner: lower than the black below a wide film, and beside the subtitles.
     private const double Each = 100, Tall = 118, Step = 82, Aside = 14, Below = 12;
+    /// <summary>So much larger is whoever acts something out, or from the sofa nobody saw what they drink.</summary>
+    private const double Larger = 1.75;
     /// <summary>So high are the buttons of a film.</summary>
     public const double Room = 330;
     private const float Turn = -0.36f;
@@ -47,6 +49,8 @@ internal sealed unsafe class PartyStage : IDisposable
         public double Sunk;
         /// <summary>From 0 to 1, how far it is turned to whoever sits in front of the screen.</summary>
         public double Faces;
+        /// <summary>From 0 to 1, how far it has come forward to act something out.</summary>
+        public double Near;
     }
 
     private readonly object _lock = new();
@@ -81,8 +85,15 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>The end of somebody's gun on a page of 1920 by 1080, once it is up. From any thread.</summary>
     public Point? MuzzleOf(string id)
     {
-        lock (_lock) return IsOpen && _actors.Find(a => a.Who.Id == id)?.Muzzle is { } m ? new(m.X / _scale, 1080 - High + m.Y / _scale) : null;
+        lock (_lock) return IsOpen && _actors.Find(a => a.Who.Id == id)?.Muzzle is { } m ? OnPage(m) : null;
     }
+
+    /// <summary>What a character acts out has come to one of its cues: who, what, and where the thing and the mouth are on a page of 1920 by 1080. On its own thread.</summary>
+    public Action<string, string, Point, Point>? Happens { get; set; }
+    private Point OnPage(Vector2 m) => new(m.X / _scale, 1080 - High + m.Y / _scale);
+
+    /// <summary>Somebody acts out an emoji. False when they don't sit here.</summary>
+    public bool Plays(string id, string emoji) { lock (_lock) { if (!IsOpen || Broken || _actors.Find(a => a.Who.Id == id && !a.Leaves) is not { } a) return false; a.Is.Tells = true; a.Is.Feel(emoji); return true; } }
 
     /// <summary>Where they sit now, for the mouse, on a page of 1920 by 1080.</summary>
     public List<(string Id, Rect At)> Places()
@@ -113,9 +124,10 @@ internal sealed unsafe class PartyStage : IDisposable
                 {
                     var before = _actors.Find(a => a.Who.Id == p.Id);
                     if (before is not null) _actors.Remove(before);
-                    _actors.Add(a = new() { Who = p, Is = new(id, p.Colour) { Screen = new(0.75f, 0.5f) }, Up = before?.Up ?? 0 });
+                    _actors.Add(a = new() { Who = p, Is = new(Avatar.LookOf(p), p.Colour) { Screen = new(0.75f, 0.5f) }, Up = before?.Up ?? 0 });
                 }
                 (a.Who, a.Leaves, a.Bye, a.Is.Act) = (p, false, false, act(p.Id));
+                a.Is.Wear(Avatar.LookOf(p)); // Everybody sees it change.
             }
             // Whoever still waves keeps their place among the others, who only then close the gap.
             var row = people.Select(p => _actors.Find(a => a.Who.Id == p.Id)!).ToList();
@@ -225,24 +237,35 @@ internal sealed unsafe class PartyStage : IDisposable
             Check(((delegate* unmanaged<nint, int>)At(device, 3))(device));
 
             var before = Stopwatch.GetTimestamp();
-            var shots = new List<AvatarShot>();
+            var (shots, front) = (new List<AvatarShot>(), new List<Actor>());
             while (!_stop)
             {
                 var now = Stopwatch.GetTimestamp();
                 var gone = Math.Min(0.1, (now - before) / (double)Stopwatch.Frequency);
                 before = now;
                 bool lively, any;
+                List<(string, List<string>, Point, Point)>? did = null;
                 lock (_lock)
                 {
+                    // Nobody begins with a thing in their hands before they can be seen.
+                    foreach (var a in _actors) a.Is.Holds = a.Up < 0.75 && !Down && !a.Leaves;
                     lively = Move(gone);
                     any = _actors.Count > 0;
                     shots.Clear();
-                    foreach (var a in _actors)
-                        shots.Add(new(a.Is, (int)Math.Round(a.X * _scale), (int)Math.Round((High - Tall + Below + (1 - a.Up) * Tall) * _scale), (int)(Each * _scale), (int)(Tall * _scale), AvatarFrame.Whole, Turn * (float)(1 - a.Faces), 0.45f));
+                    front.Clear();
+                    front.AddRange(_actors.OrderByDescending(a => a.Near));
+                    foreach (var a in front)
+                    {
+                        var by = 1 + (Larger - 1) * a.Near;
+                        shots.Add(new(a.Is, (int)Math.Round(Math.Max(Math.Min(a.X, 6), a.X - Each * (by - 1) / 2) * _scale), (int)Math.Round((High + (Below - Tall + (1 - a.Up) * Tall) * by) * _scale), (int)(Each * by * _scale), (int)(Tall * by * _scale), AvatarFrame.Whole, Turn * (float)(1 - a.Faces), 0.45f) { Behind = a.Near < 0.01 ? 3 : Math.Min(shots.Count, 2) });
+                    }
                     if (!painter.Draw(shots, _width, _height, now / (double)Stopwatch.Frequency))
                         foreach (var a in _actors) if (!AvatarPainter.Made(a.Is)) a.Up = a.Speed = 0; // It comes up when it is made.
-                    for (var i = 0; i < _actors.Count; i++) _actors[i].Muzzle = _actors[i].Is.Aims && _actors[i].Up > 0.7 ? AvatarPainter.Muzzle(shots[i]) : null;
+                    for (var i = 0; i < front.Count; i++) front[i].Muzzle = front[i].Is.Aims && front[i].Up > 0.7 ? AvatarPainter.Muzzle(shots[i]) : null;
+                    for (var i = 0; i < front.Count; i++)
+                        if (front[i].Is.Happened() is { Count: > 0 } what) (did ??= []).Add((front[i].Who.Id, what, OnPage(AvatarPainter.Seen(shots[i], front[i].Is.ThingEnd)), OnPage(AvatarPainter.Seen(shots[i], front[i].Is.MouthEnd))));
                 }
+                if (did is not null) foreach (var (who, what, thing, mouth) in did) foreach (var one in what) Happens?.Invoke(who, one, thing, mouth);
                 var context = own.Context;
                 ((delegate* unmanaged<nint, nint, nint, void>)At(context, 47))(context, back, painter.Flat);
                 (Pictures, Ticks) = (Pictures + 1, Ticks + Stopwatch.GetTimestamp() - now);
@@ -288,6 +311,8 @@ internal sealed unsafe class PartyStage : IDisposable
             var sunk = !a.Leaves && a.Is.Act == AvatarAct.Away ? 1 : 0;
             a.Sunk = sunk + (a.Sunk - sunk) * Math.Exp(-(sunk == 1 ? 1.1 : 6) * gone);
             a.Faces = (a.Is.Waves ? 1 : 0) + (a.Faces - (a.Is.Waves ? 1 : 0)) * Math.Exp(-9 * gone);
+            var near = a.Is.Thing is not null ? 1 : 0;
+            a.Near = near + (a.Near - near) * Math.Exp(-7 * gone);
             for (var left = gone; left > 0; left -= 0.008)
             {
                 var dt = Math.Min(left, 0.008);

@@ -1,7 +1,7 @@
 namespace VibeCast.Core;
 
-/// <summary>What the toy gun of a party sounds like. All of it is worked out here, as one channel of 48000 samples a second from -1 to 1, so there are no sound files.</summary>
-public static class ToySounds
+/// <summary>What the toy gun of a party sounds like, and the things that characters act out an emoji with. All of it is worked out here, as one channel of 48000 samples a second from -1 to 1, so there are no sound files.</summary>
+public static partial class ToySounds
 {
     public const int Rate = 48000;
 
@@ -163,7 +163,7 @@ public static class ToySounds
             for (var k = 1; k * now < 7000; k++)
                 v += Math.Sin(k * turn + k * k * 0.4) * (Near(k * now, 950 * wide, 260) + 0.8 * Near(k * now, 1500 * wide, 300) + 0.45 * Near(k * now, 3000, 450));
             v *= 1 + 0.55 * rough * Math.Sin(turn / 2); // Breaks at every other beat.
-            return l * Math.Tanh(1.3 * v + 0.25 * rough * noise());
+            return l * Math.Tanh(0.42 * v + 0.10 * rough * noise());
         }, 0.02, 0.12)));
     }
 

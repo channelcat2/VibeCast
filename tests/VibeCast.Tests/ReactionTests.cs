@@ -98,6 +98,49 @@ public sealed class ReactionTests
     }
 
     [Fact]
+    public void What_characters_act_out_can_be_sent_and_every_cue_is_known()
+    {
+        Assert.All(EmojiAct.All, a => Assert.Contains(a.Key, Reaction.All));
+        foreach (var act in EmojiAct.All.Values)
+        {
+            Assert.InRange(act.Seconds, 2, 6);
+            Assert.All(act.Cues, c => Assert.InRange(c.At, 0, act.Seconds));
+            Assert.Equal(act.Cues.OrderBy(c => c.At), act.Cues);
+            Assert.Contains(act.Cues, c => ToySounds.Acts.ContainsKey(c.What));
+        }
+        var cues = EmojiAct.All.Values.SelectMany(a => a.Cues).Select(c => c.What).ToHashSet();
+        Assert.All(ToySounds.Acts.Keys, s => Assert.Contains(s, cues));
+    }
+
+    [Fact]
+    public void Their_things_can_be_heard()
+    {
+        foreach (var (name, (loud, make)) in ToySounds.Acts)
+        {
+            var s = make();
+            Assert.InRange(loud, 0.1f, 1);
+            Assert.True(s.All(v => float.IsFinite(v) && Math.Abs(v) <= 1), name);
+            Assert.InRange(s.Length / (double)ToySounds.Rate, 0.05, 3.2);
+            Assert.True(s.Max(Math.Abs) > 0.8 && Math.Sqrt(s.Average(v => v * v)) > 0.02, name);
+            Assert.True(Math.Abs(s[0]) < 0.05 && Math.Abs(s[^1]) < 0.05, name + " clicks");
+        }
+    }
+
+    [Fact]
+    public void The_emojis_sent_last_come_first()
+    {
+        Assert.Equal(Reaction.All, Reaction.For([]));
+        var recent = Reaction.Remember(Reaction.Remember(Reaction.Remember([], EmojiAct.Beer), EmojiAct.Cash), EmojiAct.Beer);
+        Assert.Equal([EmojiAct.Beer, EmojiAct.Cash], recent);
+        Assert.Equal(recent, Reaction.Remember(recent, Reaction.Gun)); // It has a button of its own.
+        var shown = Reaction.For([.. recent, "x", EmojiAct.Beer]);
+        Assert.Equal([EmojiAct.Beer, EmojiAct.Cash, .. Reaction.First], shown.Take(10));
+        Assert.Equal(Reaction.All.Order(), shown.Order());
+        foreach (var e in Reaction.All) recent = Reaction.Remember(recent, e);
+        Assert.Equal(Reaction.All.Reverse().Take(Reaction.Recent), recent);
+    }
+
+    [Fact]
     public void A_stick_moves_it_finely_near_its_middle_and_not_when_it_only_rests()
     {
         double Far(float tilt) => Go(new(1920, 1080), 30, stick: new(tilt, 0)) - 960;

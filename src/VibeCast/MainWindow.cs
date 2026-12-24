@@ -215,7 +215,7 @@ public sealed partial class MainWindow : Window, IShell
         _keyboard = new OnScreenKeyboard(this, _web);
         _keyboard.Closed += _web.FocusPage;
         Together = new Together(this, Link, _shelf);
-        Together.Changed += () => { TellParty(); _home.BuildChips(); };
+        Together.Changed += () => { TellParty(); _home.BuildChips(); _escape.Refresh(); };
         Together.Panel.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
         Together.Aim.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen && !Typing) _web.FocusPage(); };
         Together.Quick.Closed += () => { if (!Together.Aim.IsOn && _web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
@@ -514,7 +514,7 @@ public sealed partial class MainWindow : Window, IShell
     internal OverGame OverGame { get; }
     internal void UnderGame(GameUnder? game) { OverGame.Set(game); HoldVolumeKeys(); }
     /// <summary>What the menu over such a game has besides what is about the game.</summary>
-    internal IEnumerable<MenuItem> ItemsOverGame() => Together.Items().Concat(PluginLines).Concat(VolumeItem);
+    internal IEnumerable<MenuItem> ItemsOverGame() => Together.Items(above: true).Concat(PluginLines).Concat(VolumeItem);
     internal List<MenuApp> Apps() => MenuApps();
     internal Color? LightHere => (_plugin?.Look ?? Look(null)).Bright;
     internal void OnVeilKey(KeyEventArgs e) { TakeKey(e); e.Handled = true; }
@@ -545,7 +545,7 @@ public sealed partial class MainWindow : Window, IShell
             var resume = !_playback.Paused && !Together.With; // Nor do the others wait for somebody who looks at a menu.
             if (resume) _playback.SetPaused(true);
             _video.PointerVisible = true;
-            _escape.Open(null, () => { if (resume) _playback.SetPaused(false); }, () => FilmItems(false), card: FilmCard(), apps: MenuApps(), light: Look(null).Bright);
+            _escape.Open(null, () => { if (resume) _playback.SetPaused(false); }, () => FilmItems(false), card: FilmCard(), apps: MenuApps(), light: Look(null).Bright, party: () => Together.InMenu());
             return;
         }
         if (_web.App is { } app)
@@ -557,10 +557,10 @@ public sealed partial class MainWindow : Window, IShell
             Keyboard.Focus(this);
             var look = Look(app);
             var title = _web.PageTitle is { Length: > 0 } page && !page.StartsWith(app.Name) ? page : app.Name; // The first page names the service and then praises it.
-            _escape.Open(null, () => { if (alone) _web.SetPaused(false); if (!Typing) _web.FocusPage(); }, () => WebItems(app), card: new(title, title == app.Name ? look.Tagline : app.Name, Fill: look.Fill(), Mark: look.Mark), apps: MenuApps(), light: look.Bright);
+            _escape.Open(null, () => { if (alone) _web.SetPaused(false); if (!Typing) _web.FocusPage(); }, () => WebItems(app), card: new(title, title == app.Name ? look.Tagline : app.Name, Fill: look.Fill(), Mark: look.Mark), apps: MenuApps(), light: look.Bright, party: () => Together.InMenu());
             return;
         }
-        _escape.Open(null, () => { }, PageItems, apps: MenuApps(), light: _atHome ? null : (_plugin?.Look ?? Look(null)).Bright);
+        _escape.Open(null, () => { }, PageItems, apps: MenuApps(), light: _atHome ? null : (_plugin?.Look ?? Look(null)).Bright, party: () => Together.InMenu());
     }
 
     private static AppLook Look(WebApp? app) => AppLook.All.First(l => l.App == app);
@@ -568,7 +568,7 @@ public sealed partial class MainWindow : Window, IShell
     private IEnumerable<MenuItem> WebItems(WebApp app)
     {
         yield return new("Resume", () => { }) { Icon = MenuIcons.Play, Help = $"Return to {app.Name}." };
-        foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
+        foreach (var item in Together.Items(above: true).Concat(PluginLines)) yield return item;
         foreach (var item in VolumeItem) yield return item;
         yield return new($"{app.Name} settings", () => { }) { Icon = MenuIcons.Settings, Help = $"Settings for {app.Name}. The page stays open.", Sub = () => WebSettings(app) };
         if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })
@@ -599,7 +599,7 @@ public sealed partial class MainWindow : Window, IShell
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
         if (Page is PlanesScreen planes) foreach (var item in planes.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
-        foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
+        foreach (var item in Together.Items(above: true).Concat(PluginLines)) yield return item;
         var plex = !_atHome && _plugin is null && _tabs.Count > 0 && _connected;
         if ((plex || _atHome) && Link.Joined && !Together.There) yield return new(Link.Online && Link.Me is null ? "Choose profile" : "Party (offline)", OpenParty, Then.Leave) { Icon = MenuIcons.People, Help = "Watch together with others on your server." };
         if (plex && _people.Count > 1) yield return new(Settings.Viewers.Count > 1 ? "Switch Plex user" : "Switch profile", () => { }) { Icon = MenuIcons.Person, Value = () => _who?.Name ?? "", Help = "Choose who is watching on Plex.", Sub = () => PlexPeople(null) };
@@ -666,7 +666,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         yield return !playing ? new("Resume", _playback.Resume) { Icon = MenuIcons.Play }
             : new(_playback.Paused ? "Play" : "Pause", _playback.TogglePause) { Icon = _playback.Paused ? MenuIcons.Play : MenuIcons.Pause };
-        foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
+        foreach (var item in Together.Items(above: !playing).Concat(PluginLines)) yield return item;
         foreach (var item in VolumeItem) yield return item;
         if (_playback.Started)
         {
