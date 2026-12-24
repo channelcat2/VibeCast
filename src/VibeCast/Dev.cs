@@ -114,6 +114,10 @@ internal static class Dev
                         if (arg != "") Saver.Pretend = long.Parse(arg);
                         Out(w.Saver.Describe());
                         break;
+                    case "quiet": // What plugins are hosts, asked on another thread as they do.
+                        var hosts = w.Plugins.Running.Select(r => (r.Manifest.Id, r)).ToArray();
+                        Out("quiet: " + await Task.Run(() => string.Join(", ", hosts.Select(t => $"{t.Id} {((IPluginHost)t.r).Quiet}, nobody pressed anything for {((IPluginHost)t.r).Idle.TotalSeconds:0} s"))));
+                        break;
                     case "resumed": w.Saver.Resumed(arg != "alone"); await Task.Delay(300); break; // As when the PC woke up.
                     case "memory": if (arg is "rest" or "wake") { if (arg == "rest") Lean.Rest(); else Lean.Wake(); await Task.Delay(5000); } Out(Census.Take(arg == "tidy")); break; // What its own memory consists of. memory:tidy cleans up first.
                     case "state": Out(w.Playback.Describe() + "\n" + w.Preview.Describe()); break;

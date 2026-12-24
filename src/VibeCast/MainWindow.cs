@@ -1568,6 +1568,19 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>Something runs that must not be disturbed.</summary>
     internal bool Undisturbed => _playback.Active || _playback.Ending || _web.Active || Page is { Busy: true };
+    /// <summary>For work in the background, see <see cref="IPluginHost.Quiet"/>. Asked on any thread, so it reads nothing that belongs to the interface thread.</summary>
+    /// <param name="own">Their pages are fine too, as long as nothing runs there.</param>
+    internal bool QuietFor(IReadOnlyCollection<PluginApp> own)
+    {
+        try
+        {
+            if (_closing || _playback.Active || _playback.Ending || _web.App is not null && !(Saver.On && _web.Asleep) || _web.HasSmall || _smallFilm is not null || InGame) return false;
+            return Saver.On || (_atHome ? _home.Sheet is null : _plugin is { } p && own.Contains(p));
+        }
+        catch (InvalidOperationException) { return false; } // A page came or went at this moment.
+    }
+    internal TimeSpan Idle => TimeSpan.FromMilliseconds(Environment.TickCount64 - Math.Max(_lastInput, _made));
+    private readonly long _made = Environment.TickCount64; // Starting counts like a press.
     /// <summary>The window is in front, so a game controller is meant for VibeCast. A scripted check never takes anybody's.</summary>
     internal bool TakesDevices => !_closing &&
 #if DEBUG
