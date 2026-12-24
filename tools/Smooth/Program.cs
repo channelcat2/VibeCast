@@ -11,7 +11,8 @@ using System.Windows.Threading;
 using VibeCast;
 
 if (Environment.GetEnvironmentVariable("VIBECAST_DATA") is not { Length: > 0 }) { Console.WriteLine("Set VIBECAST_DATA to a scratch folder first."); return 2; }
-var seconds = double.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture);
+var tabs = args[0] == "plex" ? args[1] : null; // See PlexTabs.cs.
+var seconds = tabs is not null ? 0 : double.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture);
 string Of(string key, string or) => args.FirstOrDefault(a => a.StartsWith(key + "=", StringComparison.Ordinal))?[(key.Length + 1)..] ?? or;
 var full = !args.Contains("home");
 var size = Of("size", "3840x2160").Split('x').Select(int.Parse).ToArray();
@@ -21,7 +22,7 @@ var lazy = new HashSet<int>();
 if (int.Parse(Of("cores", "0")) is > 0 and var cores) Process.GetCurrentProcess().ProcessorAffinity = (nint)((1L << cores) - 1) << 8;
 for (var i = 0; i < int.Parse(Of("busy", "0")); i++) new Thread(() => { lock (lazy) lazy.Add(GetCurrentThreadId()); while (!Volatile.Read(ref stop)) Thread.SpinWait(200); }) { IsBackground = true }.Start();
 ThemePainter.Heavy = int.Parse(Of("heavy", "0")); // The land so many times more for each picture, as on a slower card.
-var page = new Thread(Run);
+var page = new Thread(tabs is null ? Run : () => PlexTabs.Run(tabs, size, w => { var on = 1; return DwmSetWindowAttribute(w.Handle, 13, ref on, 4) == 0 && Cloaked(w.Handle); }, w => { SetWindowPos(w.Handle, 1, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40); if (!Cloaked(w.Handle)) ShowWindow(w.Handle, 0); }));
 page.SetApartmentState(ApartmentState.STA);
 page.Start();
 page.Join();

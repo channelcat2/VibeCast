@@ -86,7 +86,7 @@ internal sealed class WayHome
     }
 
     /// <summary>What it was, as far as WPF tells: a method, or the one that went on after something it had waited for.</summary>
-    private static string Name(DispatcherOperation o)
+    internal static string Name(DispatcherOperation o)
     {
         try
         {
