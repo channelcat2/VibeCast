@@ -5,6 +5,7 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Ratings have the same icons on Plex's pages, the home page, in menus and in Cable TV
 - Ratings and Rating source, under Settings > Apps, now apply to all of VibeCast
+- Fixed: an older Pioneer receiver could miss the first message after VibeCast connected to it
 
 ## 0.1.186
 - Pages of films and series from Search and Discover have a new look, with the colors of their artwork and movement to fit the genre
