@@ -39,7 +39,7 @@ Hold OK on an app or a title of a row. That is Menu or F1 on a keyboard, Y or â–
 
 ![Airplanes](pictures/flights.webp)
 
-**Weather** and **Airplanes** ask for a city the first time, and Settings > Apps > Location changes or removes it. Airplanes shows each aircraft where it really flies, with the names of some of them. Aircraft of well-known airlines wear their colors. The camera flies along with one for a while, then goes on to another, and a card says what it is, how high and fast it flies and, when that is known, where it comes from and goes to. Where few aircraft fly, it looks further away.
+**Weather** and **Airplanes** find your location by themselves: from Windows when its location services are on for desktop apps, and otherwise roughly, from the city of your time zone. Settings > Apps > Location chooses a city instead, or turns it off. Airplanes shows each aircraft where it really flies, with the names of some of them. Aircraft of well-known airlines wear their colors. The camera flies along with one for a while, then goes on to another, and a card says what it is, how high and fast it flies and, when that is known, where it comes from and goes to. Where few aircraft fly, it looks further away.
 
 ## Airplanes
 
@@ -58,8 +58,12 @@ The **Airplanes** card on the home page opens the same sky to explore, whatever 
 
 Back returns to all flights, and from there to the home page. After a while without a button the controls fade away. Without a location, Airplanes shows invented flights and offers to set one.
 
+Each aircraft has the shape of its type, with the right engines, wingtips and length. When a flight doesn't report its type, or it is a rare one, a similar aircraft is shown and the details say so. The cockpit view has working instruments, for eight kinds of cockpits.
 
-Only the area of the city, to about 10 km, is sent, and only while one of these themes is on the screen. The weather and the city search come from [Open-Meteo](https://open-meteo.com) (CC BY 4.0) with places from [GeoNames](https://www.geonames.org), the aircraft from [adsb.lol](https://www.adsb.lol) (ODbL), and the routes from the public domain data of [Virtual Radar Server](https://github.com/vradarserver/standing-data). None of them needs an account.
+Follow a flight and you see the weather, the time of day, the sun and the moon as they are where it flies. The top of the page tells the weather and the local time there. The land below is invented.
+
+
+Only the area, to about 10 km, is sent, and only while one of these themes is on the screen. For the weather below a flight it is the area of the flight, to about 50 km. A location that was found automatically is not saved. The weather and the city search come from [Open-Meteo](https://open-meteo.com) (CC BY 4.0) with places from [GeoNames](https://www.geonames.org), the aircraft from [adsb.lol](https://www.adsb.lol) (ODbL), and the routes from the public domain data of [Virtual Radar Server](https://github.com/vradarserver/standing-data). None of them needs an account.
 
 Each profile has a theme of its own. Themes rest while a film, an app or a game is open, and after ten minutes without a button. If the graphics card is busy, they are drawn with fewer pixels.
 

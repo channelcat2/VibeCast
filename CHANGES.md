@@ -3,6 +3,13 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Airplanes: aircraft have the shape of their real type, with the right engines, wingtips and length, and much finer detail up close
+- Airplanes: sit in a real cockpit with working instruments, in every aircraft
+- Airplanes: Alaska's tail shows the portrait it should, and 48 more airlines have detailed tails
+- Airplanes: the weather, the sun, the moon and the local time are those where the plane flies, with rain and snow
+- Airplanes: the sea looks and moves like water
+- Airplanes: low planes can be seen from every side, not only from above
+- Weather and Airplanes find your location by themselves. Choose a city or turn it off under Settings > Apps > Location
 - Airplanes: up to 120 pictures a second, evenly, and as sharp as 4K when the graphics card has time for it
 - Fixed: Airplanes and the moving themes could become blurry and jerky while the graphics card was hardly busy
 
