@@ -61,7 +61,7 @@ function vibecastScreen(service) {
     about: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 11v5.5M12 7.5v.01', chat: 'M4 4h16v12H11l-5 4.5V16H4zM8 8.5h8M8 11.8h5', episodes: 'M4 6h.01M8.5 6H20M4 12h.01M8.5 12H20M4 18h.01M8.5 18H20',
     play: 'M7 4l13 8l-13 8z', restart: 'M6 5v14M19 5.5l-9.5 6.5l9.5 6.5z', next: 'M5 5l9 7l-9 7zM18.5 5v14', resume: 'M8 4.5v15l12-7.5z', pause: 'M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z',
     page: 'M14 4H5v16h9M10 12h11M17 8l4 4l-4 4', quality: 'M4 20v-6M10 20V9M16 20v-9M21 20V4',
-    audio: 'M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11',
+    audio: 'M4 10v4M8 6.5v11M12 9v6M16 4.5v15M20 10v4', volume: 'M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11', silent: 'M4 9v6h4l5 4V5L8 9zM16.5 9.5l4.5 5M21 9.5l-4.5 5',
     settings: 'M4 7h9M18 7h2M15.5 4.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6M4 17h2M11 17h9M8.5 14.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6',
   };
 
@@ -1638,6 +1638,8 @@ function vibecastScreen(service) {
     .button.main { width: 72px; height: 72px }
     .button.main svg { width: 32px; height: 32px }
     .button.solid svg { fill: currentColor; stroke: none }
+    .button.level { width: auto; padding: 0 20px 0 17px; border-radius: 30px; gap: 9px; font-size: 19px; font-weight: 600 }
+    .button.level .value { min-width: 48px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums }
     .tip { position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%) scale(.87); transform-origin: 50% 0; font-size: 18px; font-weight: 600; white-space: nowrap; color: #f3f4f6; opacity: 0; transition: opacity .15s; pointer-events: none; text-shadow: 0 1px 6px #000 }
     .button.on .tip { opacity: 1 }
     .button.on { background: #f3f4f6; color: #111; transform: scale(1.15); box-shadow: 0 6px 24px #000a }
@@ -1756,17 +1758,31 @@ function vibecastScreen(service) {
   function build() {
     const own = service.buttons(tools), late = b => b[0] === 'page' || b[0] === 'about', about = own.filter(late);
     const all = [['resume', () => isPaused() ? 'Play' : 'Pause', togglePlay, 'main solid'], ...own.filter(b => !late(b))];
+    if (window.__vibecastVolume) all.push(['volume', 'Volume', () => openVolume(buttons.find(b => b.id === 'volume').e), 'level']);
     if (canSeek() || service.restart || starting()) all.push(['restart', 'Start over', startOver]);
     all.push(...about, ['quality', 'Details', () => details()]);
     buttons = all.map(([id, label, run, cls = '']) => {
       // A label can be a function, for a button that says what is on now, such as the language.
       const tip = el('div', 'tip', typeof label === 'function' ? label() : label), b = { id, label, run, tip, e: el('div', 'button ' + cls, icon(icons[id]), tip) };
       b.e.onclick = () => { pick = buttons.indexOf(b); showWatch('bar'); press(b); };
+      if (id === 'volume') { tip.before(el('div', 'value')); b.e.onwheel = w => { w.preventDefault(); w.stopPropagation(); showWatch('bar'); send('volume', { way: w.deltaY < 0 ? 1 : -1 }); }; paintVolume(b); }
       b.e.onpointermove = m => { if (ours && (m.movementX || m.movementY)) { pick = buttons.indexOf(b); showWatch('bar', 4000); } };
       return b;
     });
     underBar.replaceChildren(...buttons.map(b => b.e), time);
   }
+  /** VibeCast's own volume, which it tells itself. Turning it is VibeCast's work too, in a menu of its own. */
+  function paintVolume(b) {
+    const v = window.__vibecastVolume || '';
+    b.e.querySelector('.value').textContent = v;
+    b.e.querySelector('path').setAttribute('d', icons[v === 'Muted' ? 'silent' : 'volume']);
+  }
+  const openVolume = e => { const r = e.getBoundingClientRect(); send('volume', { x: r.left / innerWidth, y: r.top / innerHeight }); };
+  addEventListener('vibecastvolume', () => {
+    const b = buttons.find(b => b.id === 'volume');
+    if (b && window.__vibecastVolume) { paintVolume(b); if (mode === 'bar') showWatch('bar'); }
+    else if (mode && !!b !== !!window.__vibecastVolume) { const on = buttons[pick]?.id; build(); pick = on ? Math.max(0, buttons.findIndex(b => b.id === on)) : -1; paintWatch(); }
+  });
   /** What is on now: the title, the labels that change, and the place in the film. */
   function tell() {
     const a = starting() && (load.title || load.way) ? load : service.about();

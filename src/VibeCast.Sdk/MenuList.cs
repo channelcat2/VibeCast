@@ -34,6 +34,9 @@ public sealed record MenuItem(string Label, Action Do, Then Then = Then.Close, b
     public Func<IEnumerable<MenuItem>>? Sub { get; init; }
     /// <summary>Left and Right change the value, with -1 and 1.</summary>
     public Action<int>? Adjust { get; init; }
+    /// <summary>Draws a slider from 0 to 1, which a mouse can move with <see cref="Slide"/>. The wheel over it does the same as Left and Right.</summary>
+    internal Func<double>? Level { get; init; }
+    internal Action<double>? Slide { get; init; }
     /// <summary>Left and Right move the line itself up and down its list, with -1 and 1. So does dragging it. False when it can't go there.</summary>
     internal Func<int, bool>? Shift { get; init; }
     /// <summary>A sentence about it, shown while it is highlighted.</summary>
@@ -69,7 +72,8 @@ public static class MenuIcons
         Hat = "M7 16.5V5.5H17V16.5M7 12.500H17M2.500 16.500C5 18.500 19 18.500 21.500 16.500", People = "M9 5A3.5 3.5 0 1 0 9 12A3.5 3.5 0 1 0 9 5M2.5 20C2.5 16.5 5.5 15 9 15S15.5 16.5 15.5 20M16 5.3A3.4 3.4 0 0 1 16 11.7M18 15.3C20.3 16 21.5 17.500 21.5 20",
         Person = "M12 4A4 4 0 1 0 12 12A4 4 0 1 0 12 4M4 21C4 17 8 15 12 15S20 17 20 21",
         Play = "M7 4.5L19 12 7 19.5Z", Pause = "M8 5V19M16 5V19", Stop = "M6 6H18V18H6Z", Restart = "M4 5V10H9M4.5 10A8 8 0 1 1 4.1 14",
-        Subtitles = "M3 5H21V19H3ZM7 12H11M14 12H17M7 15.5H14M17 15.5H17.01", Sound = "M4 9.5V14.5H8L13 19V5L8 9.5ZM16.5 9A4.2 4.2 0 0 1 16.5 15M19 6.5A8 8 0 0 1 19 17.5",
+        Subtitles = "M3 5H21V19H3ZM7 12H11M14 12H17M7 15.5H14M17 15.5H17.01", Tracks = "M4 10V14M8 6.5V17.5M12 9V15M16 4.5V19.5M20 10V14",
+        Muted = "M4 9.5V14.5H8L13 19V5L8 9.5ZM16.5 9.5L21 14.5M21 9.5L16.5 14.5", Sound = "M4 9.5V14.5H8L13 19V5L8 9.5ZM16.5 9A4.2 4.2 0 0 1 16.5 15M19 6.5A8 8 0 0 1 19 17.5",
         About = "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3M12 11V16.5M12 7.5V7.51", Next = "M5 5L14 12 5 19ZM18.5 5V19", Previous = "M19 5L10 12 19 19ZM5.5 5V19",
         Full = "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15", Exit = "M12 3V11M7 6A8 8 0 1 0 17 6", Home = "M4 11L12 4 20 11V20H15V14H9V20H4Z",
         Settings = "M4 7H13M18 7H20M15.5 4.7A2.3 2.3 0 1 0 15.5 9.3A2.3 2.3 0 1 0 15.5 4.7M4 17H6M11 17H20M8.5 14.7A2.3 2.3 0 1 0 8.5 19.3A2.3 2.3 0 1 0 8.5 14.7",
@@ -222,6 +226,7 @@ public sealed class MenuList : Canvas
                     Pointed?.Invoke();
                     if (_rows.IndexOf(row) is var i && i >= 0 && i != Index) Focus(i, scroll: false);
                 };
+                if (item.Level is not null) Slides(row);
                 if (item.Shift is not null) row.Box.MouseLeftButtonDown += (_, _) => _grabbed = row;
                 row.Box.MouseLeftButtonUp += (_, e) =>
                 {
@@ -242,6 +247,39 @@ public sealed class MenuList : Canvas
         if (_rows.Count == 0) return;
         var start = index ?? Math.Max(0, _rows.FindIndex(r => r.Current && !r.Item.IsHeading));
         Focus(Math.Clamp(start, 0, _rows.Count - 1), moving: false);
+    }
+
+    /// <summary>The mouse moves the slider of a line. A click beside it chooses the line as usual.</summary>
+    private void Slides(Row row)
+    {
+        var held = false;
+        void To(MouseEventArgs e)
+        {
+            row.Item.Slide?.Invoke(row.SliderAt(e));
+            Refresh();
+        }
+        row.Box.MouseLeftButtonDown += (_, e) =>
+        {
+            if (!row.OnSlider(e)) return;
+            (held, e.Handled) = (true, true);
+            row.Box.CaptureMouse();
+            if (_rows.IndexOf(row) is var i && i >= 0) Focus(i, scroll: false);
+            To(e);
+        };
+        row.Box.MouseMove += (_, e) => { if (held) To(e); };
+        row.Box.LostMouseCapture += (_, _) => held = false;
+        row.Box.MouseLeftButtonUp += (_, e) =>
+        {
+            if (!held) return;
+            e.Handled = true;
+            row.Box.ReleaseMouseCapture();
+        };
+        row.Box.MouseWheel += (_, e) =>
+        {
+            e.Handled = true;
+            row.Item.Adjust?.Invoke(Math.Sign(e.Delta));
+            Refresh();
+        };
     }
 
     internal int IndexOf(string label) => _rows.FindIndex(r => !r.Item.IsHeading && r.Item.Label == label);
@@ -381,6 +419,20 @@ public sealed class MenuList : Canvas
         private readonly Rectangle? _barBack, _barFill;
         private readonly ScaleTransform _barSize = new(0, 1);
         private double _share;
+        private readonly Grid? _slider;
+        private readonly Border? _sliderBack, _sliderFill;
+        private readonly Ellipse? _sliderKnob;
+        private double SliderWidth => Math.Max(1, _slider!.ActualWidth - _sliderKnob!.Width);
+
+        /// <summary>A little beyond its ends too, so that they are easy to reach.</summary>
+        public bool OnSlider(MouseEventArgs e) => _slider is not null && e.GetPosition(_slider).X is var x && x > -10 && x < _slider.ActualWidth + 10;
+        public double SliderAt(MouseEventArgs e) => Math.Clamp((e.GetPosition(_slider).X - _sliderKnob!.Width / 2) / SliderWidth, 0, 1);
+        private void PlaceSlider()
+        {
+            var x = Math.Clamp(Item.Level!(), 0, 1) * SliderWidth;
+            _sliderKnob!.Margin = new Thickness(x, 0, 0, 0);
+            _sliderFill!.Width = x + _sliderKnob.Width / 2;
+        }
 
         public Row(MenuItem item, double height, double size)
         {
@@ -411,6 +463,18 @@ public sealed class MenuList : Canvas
                 _value.RenderTransform = _valueMove;
                 Put(_value.Margin(0, 0, 18, 3), 2);
             }
+            if (item.Level is not null)
+            {
+                var knob = size * 0.8;
+                _sliderBack = new Border { Height = 6, CornerRadius = new CornerRadius(3), Opacity = 0.3 };
+                _sliderFill = new Border { Height = 6, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left };
+                _sliderKnob = new Ellipse { Width = knob, Height = knob, HorizontalAlignment = HorizontalAlignment.Left };
+                _slider = new Grid { Children = { _sliderBack, _sliderFill, _sliderKnob } };
+                _slider.SizeChanged += (_, _) => PlaceSlider();
+                _label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); // With its margins.
+                Put(_slider.Margin(_label.DesiredSize.Width + 6, 0, 14, 0), 1);
+                if (_value is not null) (_value.MinWidth, _value.TextAlignment) = (size * 3.1, TextAlignment.Right); // So that the slider keeps its length.
+            }
             if (item.On is not null)
             {
                 var h = size * 1.12;
@@ -440,13 +504,19 @@ public sealed class MenuList : Canvas
             if (_value is not null)
             {
                 var v = Item.Value!();
-                _value.Text = focused && (Item.Adjust is not null || Item.Shift is not null) ? $"‹  {v}  ›" : v;
+                _value.Text = focused && Item.Level is null && (Item.Adjust is not null || Item.Shift is not null) ? $"‹  {v}  ›" : v;
                 _value.Foreground = focused ? Ui.OnAccent : Ui.Dim;
             }
             if (_mark is not null)
             {
                 _mark.Visibility = Item.Sub is not null || Current ? Visibility.Visible : Visibility.Collapsed;
                 _mark.Stroke = focused ? Ui.OnAccent : Current ? Ui.Accent : Ui.Dim;
+            }
+            if (_slider is not null)
+            {
+                _sliderBack!.Background = focused ? Ui.OnAccent : Ui.Text;
+                _sliderFill!.Background = _sliderKnob!.Fill = focused ? Ui.OnAccent : Ui.Accent;
+                PlaceSlider();
             }
             PaintBar(focused);
             if (_track is null || _knob is null) return;

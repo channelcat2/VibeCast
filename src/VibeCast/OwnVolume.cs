@@ -67,19 +67,34 @@ public sealed class OwnVolume
             || VolumeSteps.LeadsToReceiver(form, all.Forms.Values.Any(VolumeSteps.IsDigital)));
 
     private int Percent => _settings.AppVolume ?? 100;
-    public string Status => _muted ? "Muted" : $"{Percent}%";
+    private int _last = 100; // What Mute brings back when the slider was moved all the way down.
+    public bool Muted => _muted || Percent == 0;
+    public string Status => Muted ? "Muted" : $"{Percent}%";
+    /// <summary>For a slider, from 0 for muted to 1.</summary>
+    public double Level => Muted ? 0 : Percent / 100.0;
+
+    public void SetLevel(double level) => Turn((int)Math.Round(Math.Clamp(level, 0, 1) * 100), false, 0);
+    public void Slide(int by) => Turn(VolumeSteps.Slide(Muted ? 0 : Percent, _muted ? Percent : _last, by), false, by);
 
     /// <summary>One press up (1), down (-1) or of Mute (0).</summary>
     public void Press(int way)
     {
+        if (way == 0 && Percent == 0) { Turn(_last, false, 0); return; }
+        var (to, silent) = VolumeSteps.After(Percent, _muted, way);
+        Turn(to, silent, way);
+    }
+
+    private void Turn(int to, bool silent, int way)
+    {
         var (percent, muted) = (Percent, _muted);
-        (var to, _muted) = VolumeSteps.After(percent, muted, way);
-        _settings.AppVolume = to;
+        if (way == 0 && (to, silent) == (percent, muted)) return; // The mouse has not moved far enough.
+        if (percent > 0) _last = percent;
+        (_settings.AppVolume, _muted) = (to, silent);
         Refresh();
         Turned?.Invoke(Look(percent, muted), Look(to, _muted, way > 0 && !muted && percent == 100));
     }
 
-    private static VolumeLook Look(int percent, bool muted, bool atEnd = false) => new(percent / 100.0, muted, $"{percent}", atEnd);
+    private static VolumeLook Look(int percent, bool muted, bool atEnd = false) => new(percent / 100.0, muted || percent == 0, $"{percent}", atEnd);
 
     /// <summary>Something that it goes by may be different.</summary>
     public void Refresh()

@@ -10,7 +10,9 @@ namespace VibeCast;
 /// <summary>A button over a film. Its name says what is on now, such as the language, so it is asked for each time.</summary>
 /// <param name="Lit">Whether what it stands for is on.</param>
 /// <param name="Apart">A little space before it.</param>
-internal sealed record PlayerButton(string Id, string Icon, Func<string> Name, Action Run, Func<bool>? Lit = null, bool Main = false, bool Apart = false);
+/// <param name="Value">Always written beside its picture, which makes it wider, such as the volume.</param>
+/// <param name="Wheel">What the wheel of a mouse does over it: up (1) or down (-1).</param>
+internal sealed record PlayerButton(string Id, string Icon, Func<string> Name, Action Run, Func<bool>? Lit = null, bool Main = false, bool Apart = false, Func<string>? Value = null, Action<int>? Wheel = null);
 
 /// <summary>
 /// The round buttons under the timeline of a film, as over the streaming services: the one in focus grows, turns white and says its name beneath it.
@@ -18,7 +20,7 @@ internal sealed record PlayerButton(string Id, string Icon, Func<string> Name, A
 /// </summary>
 internal sealed class PlayerButtons : Canvas
 {
-    private const double Size = 66, MainSize = 82, Gap = 20, Space = 26, NameHeight = 44;
+    private const double Size = 66, MainSize = 82, Wide = 138, Gap = 20, Space = 26, NameHeight = 44;
     private static readonly IEasingFunction Spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.6 };
     private static readonly Color Ink = ((SolidColorBrush)Ui.Text).Color, Dark = Color.FromRgb(0x11, 0x13, 0x17), Gold = ((SolidColorBrush)Ui.Accent).Color, DeepGold = Color.FromRgb(0xA8, 0x70, 0x00);
     private readonly List<Round> _all = [];
@@ -55,6 +57,7 @@ internal sealed class PlayerButtons : Canvas
                 var made = round;
                 made.MouseMove += (_, e) => { if (Moved(e)) Point(made); };
                 made.MouseLeftButtonUp += (_, e) => { e.Handled = true; Point(made); made.Press(); };
+                if (b.Wheel is not null) made.MouseWheel += (_, e) => { e.Handled = true; Point(made); made.Button.Wheel?.Invoke(Math.Sign(e.Delta)); };
                 Children.Add(made);
                 if (IsVisible) made.Arrive(0);
             }
@@ -66,6 +69,9 @@ internal sealed class PlayerButtons : Canvas
         Index = Math.Max(0, _all.FindIndex(r => r.Button.Id == focus));
         Paint();
     }
+
+    /// <summary>Where the top of a button is on the screen, for a menu that belongs to it.</summary>
+    public Point? PlaceOf(string id) => _all.Find(r => r.Button.Id == id) is { IsVisible: true } r ? r.PointToScreen(new Point(0, 0)) : null;
 
     private void Point(Round at)
     {
@@ -129,7 +135,8 @@ internal sealed class PlayerButtons : Canvas
 
         private readonly ScaleTransform _size = new(), _press = new();
         private readonly TranslateTransform _aside = new(), _rise = new(), _drop = new();
-        private readonly Ellipse _white = new() { Fill = Ui.Text, Opacity = 0 };
+        private readonly Rectangle _white = new() { Fill = Ui.Text, Opacity = 0 };
+        private readonly TextBlock? _value;
         private readonly SolidColorBrush _ink = new(Ink);
         private readonly Path _icon;
         private readonly TextBlock _name = Ui.Label("", 21, bold: true, maxWidth: 620);
@@ -143,14 +150,23 @@ internal sealed class PlayerButtons : Canvas
         public Round(PlayerButton button, double size)
         {
             (_button, _drawn) = (button, button.Icon);
-            (Width, Height, Cursor) = (size, size, Cursors.Hand);
+            (Width, Height, Cursor) = (button.Value is null ? size : Wide, size, Cursors.Hand);
+            _white.RadiusX = _white.RadiusY = size / 2;
             SetTop(this, (MainSize - size) / 2);
             RenderTransform = new TransformGroup { Children = { _aside, _rise } };
             _icon = MenuIcons.Draw(button.Icon, size * 0.43, _ink, 2.1);
             if (button.Main) _icon.Fill = _ink; // Solid, as it is the one that is used most.
             _icon.HorizontalAlignment = HorizontalAlignment.Center;
             (_icon.RenderTransformOrigin, _icon.RenderTransform) = (new Point(0.5, 0.5), _press);
-            Children.Add(new Grid { RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = _size, Children = { new Ellipse { Fill = Showcase.Glassy }, _white, _icon } });
+            Children.Add(new Grid { RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = _size, Children = { new Rectangle { Fill = Showcase.Glassy, RadiusX = size / 2, RadiusY = size / 2 }, _white, _icon } });
+            if (button.Value is not null)
+            {
+                _icon.HorizontalAlignment = HorizontalAlignment.Left;
+                _icon.Margin = new Thickness(20, 0, 0, 0);
+                _value = Ui.Label("", 20, bold: true);
+                (_value.Foreground, _value.HorizontalAlignment, _value.VerticalAlignment, _value.Margin) = (_ink, HorizontalAlignment.Center, VerticalAlignment.Center, new Thickness(44, 0, 6, 0));
+                ((Grid)Children[0]).Children.Add(_value);
+            }
             (_name.TextWrapping, _name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
             _name.RenderTransform = _drop;
             _below.Children.Add(_name);
@@ -190,6 +206,7 @@ internal sealed class PlayerButtons : Canvas
                 _icon.Data = Geometry.Parse(_drawn = _button.Icon);
                 Pop(0.55);
             }
+            if (_value is not null && _button.Value?.Invoke() is { } value && _value.Text != value) _value.Text = value;
             var name = _button.Name();
             if (_name.Text != name)
             {

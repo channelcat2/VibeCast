@@ -1577,9 +1577,11 @@ public sealed class Playback
         // In the same order as over the streaming services: play, subtitles, the rest of what is used most, and what is only looked up now and then.
         List<PlayerButton> all = [new("play", _paused ? MenuIcons.Play : WidePause, () => _paused ? "Play" : "Pause", TogglePause, Main: true)];
         if (_subtitled) all.Add(new("subtitles", MenuIcons.Subtitles, () => SubtitleLabel, ToggleSubtitles, () => SubtitlesOn));
-        if (_pictured) all.Add(new("sound", MenuIcons.Sound, () => _subtitled ? "Audio and subtitles" : "Audio", OpenMenu));
+        if (_pictured) all.Add(new("sound", MenuIcons.Tracks, () => _subtitled ? "Audio and subtitles" : "Audio", OpenMenu));
         if (_next is { } next) all.Add(new("next", MenuIcons.Next, () => $"Next: {next.Title}", () => Jump(1)));
         if (chapters is not null) all.Add(new("chapters", MenuIcons.Episodes, () => "Chapters: " + chapters[ChapterAt(chapters, Position)].Name, OpenChapters));
+        if (_window.OwnVolume is { IsReceivers: false } own)
+            all.Add(new("volume", own.Muted ? MenuIcons.Muted : MenuIcons.Sound, () => "Volume", () => _window.OpenVolume(_buttons.PlaceOf("volume")), Value: () => own.Status, Wheel: own.Press));
         all.Add(new("restart", MenuIcons.Restart, () => "Start over", StartAgain, Apart: true));
         if (HasPage) all.Add(new("page", MenuIcons.Leave, () => IsEpisode ? "Go to series" : "Go to film", () => _ = _window.LeaveToPage(_item!)));
         all.Add(new("about", MenuIcons.About, () => "Description", OpenAbout));
@@ -1588,6 +1590,15 @@ public sealed class Playback
     }
     private const string WidePause = "M7 5.5H9.5V18.5H7ZM14.5 5.5H17V18.5H14.5Z";
     private bool _pauseDrawn, _subtitled;
+
+    /// <summary>The volume, or what it belongs to, is different.</summary>
+    internal void VolumeChanged()
+    {
+        if (!Active) return;
+        BuildButtons();
+        if (_menu.Open) _choices.Refresh();
+        if (_bar.Open) _hideAt = Math.Max(_hideAt, Environment.TickCount64 + HideAfterMs);
+    }
 
     private void FocusButtons(bool on)
     {
@@ -1667,7 +1678,8 @@ public sealed class Playback
         ClosePanels();
         _menuHead.Text = "Audio and subtitles";
         var tracks = Group("Audio", AudioChoices()).Concat(Group("Subtitles", SubtitleChoices())).ToList();
-        _choices.Fill(tracks.Concat(
+        var volume = _window.OwnVolumeItem.ToList();
+        _choices.Fill(volume.Concat(tracks).Concat(
         [
             .. _choice.Subtitles.Count > 0 ? SubtitleLooks.Menu(() => _settings.Subtitles, _window.SetSubtitles, NextLine).Prepend(MenuItem.Heading("Subtitle appearance")) : [],
             MenuItem.Heading("Sound mode"),
@@ -1676,7 +1688,7 @@ public sealed class Playback
             MenuItem.Heading("Audio and subtitle sync"),
             new("Audio delay", () => { }) { Value = () => $"{_settings.AudioDelayMs} ms", Adjust = by => DelayAudio(by * 25) },
             new("Subtitle delay", () => { }) { Value = () => $"{(Player?.SpuDelay ?? 0) / 1000} ms", Adjust = by => Player?.SetSpuDelay(Player.SpuDelay + by * 25_000L) },
-        ]), sound ? tracks.Count + 1 : null);
+        ]), sound ? volume.Count + tracks.Count + 1 : null);
         HideBar();
         SlideIn(_menu, 640);
         _choices.Arrive(60, 80);

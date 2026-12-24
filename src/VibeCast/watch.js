@@ -79,6 +79,8 @@
     .button.main { width: 72px; height: 72px }
     .button.main svg { width: 32px; height: 32px }
     .button.solid svg { fill: currentColor; stroke: none }
+    .button.level { width: auto; padding: 0 20px 0 17px; border-radius: 30px; gap: 9px; font-size: 19px; font-weight: 600 }
+    .button.level .value { min-width: 48px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums }
     .button.gap { margin-left: 22px }
     .button.dots svg { stroke-width: 3.6 }
     .tip { position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%) scale(.87); transform-origin: 50% 0; font-size: 18px; font-weight: 600; white-space: nowrap; color: #f3f4f6; opacity: 0; transition: opacity .15s; pointer-events: none; text-shadow: 0 1px 6px #000 }
@@ -185,6 +187,7 @@
 
   const icons = {
     subtitles: 'M3 5h18v14H3zM7 12h4M14 12h3M7 15.5h7M17 15.5h.01',
+    volume: 'M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11', silent: 'M4 9v6h4l5 4V5L8 9zM16.5 9.5l4.5 5M21 9.5l-4.5 5',
     about: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 11v5.5M12 7.5v.01',
     comments: 'M4 4h16v12H11l-5 4.5V16H4zM8 8.5h8M8 11.8h5',
     chapters: 'M4 6h.01M8.5 6H20M4 12h.01M8.5 12H20M4 18h.01M8.5 18H20',
@@ -393,6 +396,11 @@
   addButton('comments', 'Comments', () => openPanel('comments'));
   addButton('subtitles', 'Subtitles', toggleSubtitles);
   addButton('settings', 'Quality, speed and subtitles', () => openPanel('settings'));
+  const volumeValue = el('div', 'value'), tellVolume = more => window.chrome?.webview?.postMessage({ vibecast: 'volume', ...more });
+  // VibeCast's own volume, which it tells itself. Turning it is VibeCast's work too, in a menu of its own.
+  const volumeButton = addButton('volume', 'Volume', () => { const r = volumeButton.e.getBoundingClientRect(); tellVolume({ x: r.left / innerWidth, y: r.top / innerHeight }); }, 'level', volumeValue);
+  volumeButton.e.onwheel = w => { w.preventDefault(); w.stopPropagation(); tellVolume({ way: w.deltaY < 0 ? 1 : -1 }); };
+  addEventListener('vibecastvolume', () => { if (mode === 'bar') show('bar'); else if (mode) paint(); });
   addButton('restart', 'Start over', () => restart(), 'gap');
   addButton('next', 'Up next', () => openPanel('next'));
   addButton('like', 'Like', () => rate('like'), 'rate gap');
@@ -400,7 +408,7 @@
   addButton('more', 'Description and chapters', () => openPanel('about'), 'dots gap');
   addButton('details', 'Details', () => openPanel('details'));
   under.append(time);
-  const has = id => id === 'restart' ? !isLive() : id !== 'chapters' || !!current?.info?.chapters.length;
+  const has = id => id === 'volume' ? !!window.__vibecastVolume : id === 'restart' ? !isLive() : id !== 'chapters' || !!current?.info?.chapters.length;
   const shown = () => buttons.filter(b => has(b.id));
 
   /** Over the film only while there is something to show, so a playing film keeps the screen to itself. */
@@ -489,6 +497,8 @@
     const paused = !!film()?.paused, p = button('play'), d = icons[paused ? 'play' : 'pause'];
     if (p.e.firstChild.firstChild.getAttribute('d') !== d) p.e.firstChild.firstChild.setAttribute('d', d);
     p.label.textContent = paused ? 'Play' : 'Pause';
+    volumeValue.textContent = window.__vibecastVolume || '';
+    volumeButton.e.querySelector('path').setAttribute('d', icons[window.__vibecastVolume === 'Muted' ? 'silent' : 'volume']);
     const s = button('subtitles');
     s.label.textContent = !any ? 'No subtitles' : on ? 'Subtitles on' : 'Subtitles off';
     s.e.classList.toggle('lit', on);
