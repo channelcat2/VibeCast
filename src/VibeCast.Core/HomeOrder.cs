@@ -9,13 +9,11 @@ public static class HomeOrder
     /// <summary>The apps that are for games, by their ids. A new plugin for games needs a line here.</summary>
     private static readonly HashSet<string> Games = ["retro/retro", "steam/steam", "xbox/xbox"];
     public static bool IsGames(string id) => Games.Contains(id);
-    /// <summary>What comes with VibeCast and stands beside the games when there are any.</summary>
-    private const string Beside = "vibecast/planes";
 
     /// <summary>The apps and, when games have a row of their own, those for games. That row is empty when there would be nothing above it.</summary>
     public static (List<T> Apps, List<T> Games) Lines<T>(IReadOnlyList<T> items, Func<T, string> id, bool apart)
     {
-        var games = items.Any(i => IsGames(id(i))) ? items.Where(i => apart && (IsGames(id(i)) || id(i) == Beside)).ToList() : [];
+        var games = items.Any(i => IsGames(id(i))) ? items.Where(i => apart && IsGames(id(i))).ToList() : [];
         return games.Count == items.Count ? ([.. items], []) : ([.. items.Except(games)], games);
     }
 

@@ -27,7 +27,7 @@ internal sealed record HomeTheme(string Id, string Name, string About, string Ki
         new("holidays", "Holiday town", "A small town in the mountains that decorates for each holiday, and for the seasons in between.", "3D") { Follows = "Holidays and seasons" },
         new("sea", "Lighthouse", "Open sea with a lighthouse, under the sky of this hour.", "3D") { Follows = "Time of day and moon" },
         new("weather", "Mountain lake", "A lake among hills, windmills and mountains, with the live weather and time of day of your location.", "3D") { Follows = "Weather, time of day, seasons and moon", Outside = true },
-        new("planes", "Airplanes", "The aircraft around you right now, above clouds, mountains and sea.", "3D") { Follows = "Flights, weather and time of day", Outside = true, Things = true, Steps = true },
+        new("planes", "Airplanes", "The aircraft around you right now, above clouds, mountains and sea. A button at the top of the home page opens them to explore.", "3D") { Follows = "Flights, weather and time of day", Outside = true, Things = true, Steps = true },
         new("planet", "Ringed planet", "A giant planet with its rings and moons, among the stars.", "3D"),
     ];
 

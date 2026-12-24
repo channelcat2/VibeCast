@@ -54,16 +54,70 @@ internal sealed class PlaneDirector
         _wantZoom = Math.Clamp(_wantZoom * zoom, 0.35f, 3.2f);
     }
 
+    private float _rush, _rushLasts = 1, _rushes;
+    /// <summary>Swings around and sees more to the sides for a moment, as if it took off.</summary>
+    /// <param name="turn">How far it goes around, in radians.</param>
+    public void Rush(float seconds, float turn) => (_rush, _rushLasts, _rushes) = (1, seconds, turn);
+
+    /// <summary>What somebody did with the mouse or the stick wears off.</summary>
+    public void Rest() => (_wantTurn, _wantUp, _wantZoom) = (0, 0, 1);
+
     public PlaneCamera Step(double t, double gone, float free)
+    {
+        var c = Next(t, gone, free);
+        Watch(c, gone);
+        return c;
+    }
+
+    // ---- For the log: whether the way of the camera is as even as that of the aircraft ----
+
+    private Vector3 _eye;
+    private double _pace, _held, _min = 9, _max;
+    private int _steps, _leaps;
+    private Vector2 _spotWas;
+    private float _bigWas;
+    private void Watch(PlaneCamera c, double gone)
+    {
+        var v = gone > 0 ? Vector3.Distance(c.Eye, _eye) / gone : 0;
+        _eye = c.Eye;
+        // Only while it flies along with one and nobody turns it.
+        _held = Target is { Seen: 1 } && _u >= 1 && _rush == 0 && _turn == _wantTurn && _up == _wantUp && _zoom == _wantZoom && Spot == _spotWas && Big == _bigWas ? _held + gone : 0;
+        (_spotWas, _bigWas) = (Spot, Big);
+        if (_held < 1 || v <= 0) { _pace = v; return; }
+        _steps++;
+        if (Math.Abs(v / _pace - 1) > 0.08) _leaps++;
+        var real = Target!.Plane.Knots * VibeCast.Core.Plane.KmPerNauticalMile / 3600 / Unit;
+        if (real > 0.004) (_min, _max) = (Math.Min(_min, v / real), Math.Max(_max, v / real));
+        _pace += (v - _pace) * Math.Min(1, gone * 6);
+    }
+    /// <summary>Kilometres in one measure of the picture.</summary>
+    public float Unit = 1;
+    public string? Said()
+    {
+        var said = _steps < 60 ? null : FormattableString.Invariant($"; the camera flew at {_min * 100:0} to {_max * 100:0} % of the reported speed, {_leaps} of {_steps} steps uneven");
+        (_steps, _leaps, _min, _max) = (0, 0, 9, 0);
+        return said;
+    }
+
+    private PlaneCamera Next(double t, double gone, float free)
     {
         var g = (float)gone;
         if (Target is { Gone: true, Seen: < 0.05f }) Go(null, View);
         var soft = 1 - MathF.Exp(-g * 7);
         _turn += (_wantTurn - _turn) * soft; _up += (_wantUp - _up) * soft; _zoom += (_wantZoom - _zoom) * soft;
         _u = Math.Min(1, _u + g / _lasts);
+        var wide = 1f;
+        if (_rush > 0)
+        {
+            var was = Smooth(_rush);
+            _rush = Math.Max(0, _rush - g / _rushLasts);
+            _around += (was - Smooth(_rush)) * _rushes;
+            wide = 1 - 0.30f * MathF.Pow(MathF.Sin(MathF.PI * _rush), 2);
+        }
         _around += g * Orbits;
         Near = Math.Clamp(Near + (Target is null ? -g : g) / 2.2f, 0, 1);
         var to = Target is { } s ? Along(s) : Pushed(Far(t, free));
+        if (wide != 1) to = new(to.Eye, to.Ahead, to.Lean, to.Lens * wide);
         if (_u >= 1) return Now = to;
         // It turns to where it goes first, and then gets there. What it leaves behind flies on meanwhile.
         var go = Smooth(_u);
@@ -130,7 +184,7 @@ internal sealed class PlaneDirector
 internal static class PlaneScene
 {
     /// <summary>How far its nose points up, in radians.</summary>
-    public static float Climb(Aircraft s) => Math.Clamp((float)s.Plane.Climb / 9000, -0.25f, 0.25f);
+    public static float Climb(Aircraft s) => Math.Clamp((float)s.Course.Climb / 9000, -0.25f, 0.25f);
 
     /// <summary>What is particular about one of them.</summary>
     /// <param name="Seen">How much of it is to be seen.</param>

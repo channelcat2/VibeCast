@@ -23,7 +23,8 @@ internal sealed class ThemePace
     private readonly int[] _failed = new int[9]; // How often it was too much, for each level.
     private int _from = -1; // Where it was before pictures came too unevenly there.
     private bool _pageLate; // The page itself came late since the last picture.
-    private double _real; // What there really was between two pictures lately, in seconds.
+    private int _row, _heavy; // So many in a row came late, and so many took far longer than there is time.
+    private double _real, _debt; // What there really is between two pictures while many in a row are late, and how far everything is behind, in seconds.
 
     // For the log.
     private int _shown, _slow, _changes, _byPage, _byDrawing;
@@ -49,7 +50,7 @@ internal sealed class ThemePace
     /// <summary>Somebody looks again.</summary>
     public void Begin()
     {
-        (_late, _good, _since, _took, _uneven, _real) = (0, 0, 0, 0, 0, 0);
+        (_late, _good, _since, _took, _uneven, _real, _debt, _row, _heavy) = (0, 0, 0, 0, 0, 0, 0, 0, 0);
         (_moved, _stuck, Strained) = (0, 0, false); // The page may move better by now.
         _pausesBefore = GC.GetTotalPauseDuration(); // What was before that is not its own.
     }
@@ -92,7 +93,16 @@ internal sealed class ThemePace
     /// no measure: after one that came late, what moves would leap ahead once and hang back once more. That way it only waits for a moment. When they
     /// keep coming slower than they are meant to, it follows that, or everything would be in slow motion.
     /// </summary>
-    public double Step => Math.Max(Every * _beat, _real / 1.08);
+    public double Step
+    {
+        get
+        {
+            var plan = Every * _beat;
+            if (_real > plan) return _real;
+            // What it is behind it makes up for unseen, and faster only when that gets more and more.
+            return plan + Math.Clamp(_debt * 0.1, -plan * 0.02, plan * Math.Max(0.02, Math.Pow(_debt / plan / 6, 2)));
+        }
+    }
 
     /// <summary>How many lines it draws on a page that has so many.</summary>
     /// <param name="fine">Whether more than 1440 are worth it.</param>
@@ -115,7 +125,21 @@ internal sealed class ThemePace
         if (Now.All) _whole += pause;
         if (late) { _slow++; if (page) _byPage++; else if (took / 1000 > room * 0.8) _byDrawing++; }
         _since += pause;
-        _real = _since < Settles ? Every * _beat : _real + (Math.Min(pause, Every * _beat * 3) - _real) * Math.Min(1, Every * _beat / 1.5); // One long pause is no slower pace.
+        // One long pause is no slower pace, but several in a row are, also right after a change. Then everything goes on at its real speed and not in slow motion.
+        _row = pause > Every * _beat * 1.5 ? _row + 1 : 0;
+        // As soon as they come in time again it goes on as planned, or it would race.
+        var plan = Every * _beat;
+        if (_row >= 4) (_real, _debt) = (Math.Max(_real, plan) + (pause - Math.Max(_real, plan)) * 0.35, 0);
+        else (_real, _debt) = (0, _since < Settles ? 0 : Math.Max(-plan, _debt + Math.Min(pause, plan * 3) - Step));
+        // Far too much for this card: at once to the size that fits, instead of step by step.
+        _heavy = took / 1000 > room * 1.8 ? _heavy + 1 : 0;
+        if (_heavy >= 6 && _at < _levels.Length - 1)
+        {
+            var to = _at;
+            do _failed[to++]++; while (to < _levels.Length - 1 && Needs(to) > 0.85);
+            Go(to);
+            return;
+        }
         if (_since < Settles) return; // The first ones after a change say nothing.
         // It is the card only when drawing takes that long, and not when the page itself was busy.
         _late = late && took / 1000 > room * 0.8 ? _late + pause : Math.Max(0, _late - pause * 0.25);
@@ -138,7 +162,34 @@ internal sealed class ThemePace
     /// <summary>How much of its time a picture would take there, going by what one takes now.</summary>
     private double Needs(int level) => _took * Math.Pow(_levels[level].Size / Now.Size, 2) / (_levels[level].All ? _beat : Math.Max(_beat, 1 / 60.0));
 
-    private void Go(int to) { _from = -1; (_at, _late, _good, _since, _took, _uneven, _real) = (to, 0, 0, 0, 0, 0, 0); _changes++; }
+    private void Go(int to) { _from = -1; (_at, _late, _good, _since, _took, _uneven, _real, _debt, _row, _heavy) = (to, 0, 0, 0, 0, 0, 0, 0, 0, 0); _changes++; }
+
+    // ---- Each second that was not good, for the log ----
+
+    /// <summary>What a beat of the page without a new picture waited for.</summary>
+    public enum Wait { Drawing, Reading, Asking }
+    private readonly int[] _waits = new int[3];
+    private double _second, _content;
+    private int _inSecond, _beats, _told;
+    public void Waited(Wait on) => _waits[(int)on]++;
+    /// <summary>So much further is what the next picture shows.</summary>
+    public void Goes(double seconds) => _content += seconds;
+
+    /// <summary>One more beat of the page, and maybe a new picture with it. Gives a line when a second is over that was not good.</summary>
+    public string? Second(double gone, bool picture)
+    {
+        if (gone is <= 0 or > 1) { Fresh(); return null; }
+        (_second, _beats, _inSecond) = (_second + gone, _beats + 1, _inSecond + (picture ? 1 : 0));
+        if (_second < 1) return null;
+        var (planned, speed) = (_second / (Every * _beat), _content / _second);
+        // The first hundred of them, then one of twenty.
+        var bad = (_inSecond < planned * 0.85 || speed is < 0.85 or > 1.15) && (++_told < 100 || _told % 20 == 0);
+        var said = !bad ? null : FormattableString.Invariant(
+            $"slow second: {_inSecond} pictures of {planned:0}, the page came {_beats} times, everything moved at {speed * 100:0} % of its speed, {_high:0} lines, {_took * 1000:0.0} ms each; waited for the drawing {_waits[0]}, for Windows to read the last one {_waits[1]}, to ask {_waits[2]} times");
+        Fresh();
+        return said;
+        void Fresh() { (_second, _content, _inSecond, _beats) = (0, 0, 0, 0); Array.Clear(_waits); }
+    }
 
     /// <summary>There is enough for a line in the log: once a minute.</summary>
     public bool Full => _all > 60;

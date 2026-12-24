@@ -3,7 +3,6 @@
 // Airplanes: type=B738 airline=ASA (or the number of a livery) turn= shows one close by. ex= ey= ez= is where the camera is, look= up= lean= where it looks, in degrees, and lens= how near.
 // ThemeShots <folder> portraits[:turn=1.5708] draws one of each livery as the interface shows them, and portraits:of=B738,A320[:airline=ASA:big=2] these types.
 // ThemeShots <folder> outline:of=B738,A320 writes the lines of these from the side, from above and from the front, 100 units for a metre with the nose at 1000,2000, to lay them over a photo or a drawing.
-// ThemeShots <folder> tile draws the aircraft on the tile of Airplanes.
 // ThemeShots src/VibeCast/Themes/made made makes the programs of Airplanes anew, after each change of planes.hlsl or themes.hlsli.
 // PACE=1 draws no faster than the home page does, so the card stays as slow as it is there.
 // QUICK=1 only draws, and measures nothing.
@@ -58,7 +57,6 @@ foreach (var shot in args.Skip(1))
     }
     if (parts[0] == "portraits") { Portraits(parts); continue; }
     if (parts[0] == "made") { Made(); continue; }
-    if (parts[0] == "tile") { Tile(); continue; }
     var words = parts.Skip(1).Select(p => p.Split('=')).ToDictionary(p => p[0], p => p[1]);
     var (type, airline) = (words.GetValueOrDefault("type"), words.GetValueOrDefault("airline", ""));
     var keys = words.Where(p => p.Key is not ("type" or "airline")).ToDictionary(p => p.Key, p => float.Parse(p.Value));
@@ -153,16 +151,6 @@ void Made()
 {
     foreach (var old in Directory.GetFiles(folder, "*.cso")) File.Delete(old);
     Parallel.ForEach(ThemePainter.PlaneParts, p => File.WriteAllBytes(Path.Combine(folder, ThemePainter.Name("planes.hlsl", p.Entry)), ThemePainter.Code("planes.hlsl", p.Entry, p.Profile)));
-}
-
-// The aircraft on the tile of Airplanes. It has the colours of nobody. tile.png becomes tiles/planes-front.png, and the sky behind it is a shot of the theme.
-void Tile()
-{
-    using var one = new ThemePainter();
-    var bytes = one.Portrait(Airframe.Known("B789")!.Number, Array.FindIndex(Liveries.All, l => l.Tail == 0x2E4A7A && l.Codes == ""), 800, 536, 1.02f, 0.17f, 0.98f, 0.10f);
-    using var f = File.Create(Path.Combine(folder, "tile.png"));
-    var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(BitmapSource.Create(800, 536, 96, 96, PixelFormats.Pbgra32, null, bytes, 800 * 4)) } };
-    png.Save(f);
 }
 
 void Outline(string of)

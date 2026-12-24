@@ -15,17 +15,19 @@ namespace VibeCast;
 /// <param name="Shows">Nothing covers the page, and the window is not minimized.</param>
 /// <param name="Scale">How many dots of the screen a unit of the page has.</param>
 /// <param name="Place">Opens the page to choose a location.</param>
-internal sealed record PlanesHost(Airspace Air, Func<bool> Shows, Func<double> Scale, Action Place);
+/// <param name="View">The picture behind the home page, which this page shows its own aircraft in while it is open.</param>
+/// <param name="Lend">Gives the camera of that picture, and <paramref name="Return"/> takes it back.</param>
+internal sealed record PlanesHost(Airspace Air, Func<bool> Shows, Func<double> Scale, Action Place, ThemeView View, Func<PlaneDirector> Lend, Action Return);
 
 /// <summary>
-/// The app Airplanes: the same picture as the theme, on the whole screen. One goes from flight to flight, chooses from where to look, and turns around the
+/// Airplanes: the theme of the home page without the page. It lies over the same picture, so nothing begins anew when it opens. One goes from flight to flight, chooses from where to look, and turns around the
 /// aircraft with the mouse or the right stick. Without a location it shows made up aircraft and offers to choose one.
 /// </summary>
 internal sealed class PlanesScreen : Screen, IOutside
 {
-    /// <summary>What stands in the lists of apps. The card on the home page is "vibecast/planes".</summary>
-    public const string AppId = "planes", CardId = "vibecast/planes";
-    public static readonly Look Card = new("Airplanes", "The flights around you, live in 3D", Look.Rgb(0x0B2A55), Look.Rgb(0x2E8FE0), Look.Rgb(0xE08A4A), [(PlaneLook.Shape, 1)]);
+    /// <summary>What a party calls it.</summary>
+    public const string AppId = "planes", Title = "Airplanes";
+    public static readonly Look Card = new(Title, "The flights around you, live in 3D", Look.Rgb(0x0B2A55), Look.Rgb(0x2E8FE0), Look.Rgb(0xE08A4A), [(PlaneLook.Shape, 1)]);
 
     private static readonly (PlaneView View, string Name)[] Views = [(PlaneView.Chase, "Chase"), (PlaneView.Side, "Side"), (PlaneView.Front, "Front"), (PlaneView.Top, "Above"), (PlaneView.Below, "Below"), (PlaneView.Cockpit, "Cockpit")];
     private static readonly PlaneView[] Tour = [PlaneView.Chase, PlaneView.Side, PlaneView.Front, PlaneView.Top, PlaneView.Chase, PlaneView.Cockpit, PlaneView.Side, PlaneView.Below];
@@ -36,7 +38,7 @@ internal sealed class PlanesScreen : Screen, IOutside
     private readonly PlanesHost _host;
     private readonly Airspace _air;
     private readonly ThemeView _view;
-    private readonly PlaneDirector _director = new() { Far = PlaneCamera.Over, Spot = new(0.13f, 0.41f), Big = 0.30f };
+    private readonly PlaneDirector _director;
     private readonly PlanePortraits _portraits = new();
     private readonly System.Windows.Threading.DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) }, _go = new() { Interval = TimeSpan.FromMilliseconds(230) };
     private readonly Canvas _labels = new() { IsHitTestVisible = false }, _strip = new() { Height = FlightCard.High, VerticalAlignment = VerticalAlignment.Bottom };
@@ -57,14 +59,14 @@ internal sealed class PlanesScreen : Screen, IOutside
 
     public PlanesScreen(PlanesHost host)
     {
-        (_host, _air) = (host, host.Air);
-        Background = PlaneLook.Of(Color.FromRgb(0x0B, 0x12, 0x1C));
-        _view = new ThemeView(this) { Scale = host.Scale, Free = 1, Fluent = true };
-        _view.Showing += on => { _pictured = on; Ui.Animate(_loading, OpacityProperty, on ? 0 : 1, 400); };
-        _view.IsVisibleChanged += (_, _) => { if (_view.IsVisible) _view.Wake(); else _view.Leave(); Run(); };
-        _view.Take(HomeTheme.Of("planes"));
+        (_host, _air, _view, _director) = (host, host.Air, host.View, host.Lend());
+        Background = Brushes.Transparent; // For the mouse.
+        _pictured = !_view.Fresh;
+        _loading.Opacity = _pictured ? 0 : 1;
+        _view.Outside = this;
+        _view.Showing += Pictured;
+        IsVisibleChanged += (_, _) => Run();
 
-        _wide.Children.Add(_view);
         var shade = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1), GradientStops = { new(Color.FromArgb(0x8C, 6, 10, 16), 0), new(Color.FromArgb(0, 6, 10, 16), 0.20), new(Color.FromArgb(0, 6, 10, 16), 0.60), new(Color.FromArgb(0xB4, 6, 10, 16), 1) } };
         _chrome.Children.Add(new Rectangle { Fill = PlaneLook.Made(shade) });
         _wide.Children.Add(_chrome);
@@ -84,6 +86,7 @@ internal sealed class PlanesScreen : Screen, IOutside
         (_hints.HorizontalAlignment, _hints.VerticalAlignment, _hints.IsHitTestVisible) = (HorizontalAlignment.Center, VerticalAlignment.Bottom, false);
         Children.Add(_hints.Margin(0, 0, 0, 22));
         Children.Add(_loading);
+        foreach (var (e, _, _, _) in Parts) e.Opacity = 0; // See Enter.
 
         _tick.Tick += (_, _) => Tick();
         _go.Tick += (_, _) => { _go.Stop(); Follow(false); };
@@ -91,10 +94,59 @@ internal sealed class PlanesScreen : Screen, IOutside
         _air.Moved += OnMoved;
         InHand.While(this, Hint);
         OnAir();
-        Focus(0, false);
-        Fill(null);
-        ShowViews();
+        // On with the one that the camera was with, or else to one that is worth seeing. Without a place it shows all of them, and offers to set one.
+        var with = _director.Target ?? (_air.Place is null ? null : _air.All.Where(s => !s.Gone && s.Seen > 0.8f && s.P.Y > 2.0f && s.P.X * s.P.X + s.P.Z * s.P.Z < 130)
+            .OrderBy(s => _air.Away(s).Km * (s.Plane.Airline is null ? 1.8 : 1)).FirstOrDefault());
+        if (with is not null && _cards.All(c => c.Of != with)) AddCard(with);
+        if (_director.Target is not null) _chosen = _director.View;
+        Focus(Math.Max(0, _cards.FindIndex(c => c.Of == with)), false);
+        Follow(false);
+        foreach (var c in _cards) Tell(c);
     }
+
+    private void Pictured(bool on) { _pictured = on; Ui.Animate(_loading, OpacityProperty, on ? 0 : 1, 400); }
+
+    // ---- The way in and out ----
+
+    /// <summary>What comes in from the edges, from where, and after how many milliseconds.</summary>
+    private (UIElement Part, double X, double Y, int After)[] Parts =>
+        [(_chrome, 0, 0, 200), (_top, -70, 0, 520), (_radar, 90, 0, 600), (_panel, -150, 0, 560), (_bottom, 0, 170, 680), (_viewsBox, 110, 0, 800), (_hints, 0, 40, 920), (_labels, 0, 0, 900)];
+
+    /// <summary>The page of before flies past the camera meanwhile, so these wait for that.</summary>
+    public void Enter()
+    {
+        foreach (var (e, x, y, after) in Parts)
+        {
+            Ui.Move(e, OpacityProperty, 1, 420, after, 0);
+            if (x != 0) Ui.Move(Slides(e), TranslateTransform.XProperty, 0, 620, after, x);
+            if (y != 0) Ui.Move(Slides(e), TranslateTransform.YProperty, 0, 620, after, y);
+        }
+        _director.Rush(1.7f, 0.55f);
+    }
+
+    /// <summary>Everything goes back to the edges, and the picture belongs to the home page again.</summary>
+    public void Exit()
+    {
+        IsHitTestVisible = false;
+        foreach (var (e, x, y, _) in Parts)
+        {
+            Ui.Animate(e, OpacityProperty, 0, 240);
+            if (x != 0) Ui.Animate(Slides(e), TranslateTransform.XProperty, x, 300);
+            if (y != 0) Ui.Animate(Slides(e), TranslateTransform.YProperty, y, 300);
+        }
+        _director.Rush(1.2f, -0.35f);
+        Close();
+    }
+
+    private static TranslateTransform Slides(UIElement e)
+    {
+        if (e.RenderTransform is TranslateTransform { IsFrozen: false } t) return t;
+        e.RenderTransform = t = new();
+        return t;
+    }
+
+    /// <summary>Where the camera has the aircraft, or the middle of the sky, in parts of the page.</summary>
+    public Point Towards => new(Math.Clamp(0.5 + _director.Spot.X * 9 / 16, 0.2, 0.8), Math.Clamp(_director.Spot.Y, 0.1, 0.6));
 
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
@@ -107,7 +159,8 @@ internal sealed class PlanesScreen : Screen, IOutside
 
     public override void OnShown() => Wake();
 
-    public override void OnLeaving() { _view.Moves = false; _air.Look(this, false, true); }
+    /// <summary>It moves on for longer than the home page does.</summary>
+    public bool Runs => !_closed && IsVisible && _host.Shows() && Now - _touched < RestAfter;
 
     public override void Close()
     {
@@ -118,7 +171,8 @@ internal sealed class PlanesScreen : Screen, IOutside
         _air.Changed -= OnAir;
         _air.Moved -= OnMoved;
         _air.Look(this, false, true);
-        _view.Close();
+        _view.Showing -= Pictured;
+        _host.Return();
         _portraits.Dispose();
     }
 
@@ -126,10 +180,10 @@ internal sealed class PlanesScreen : Screen, IOutside
     private void Run()
     {
         if (_closed) return;
-        var runs = _view.IsVisible && _host.Shows() && Now - _touched < RestAfter;
+        var runs = Runs;
         _view.Moves = runs;
         _air.Look(this, runs, true);
-        _tick.IsEnabled = _view.IsVisible;
+        _tick.IsEnabled = IsVisible;
     }
 
     private void Tick()
@@ -138,7 +192,7 @@ internal sealed class PlanesScreen : Screen, IOutside
         var quiet = Now - _touched;
         if (!_idle && quiet > IdleAfter && !_more && _pictured) Idle(true);
         if (_tour ? Now - _toured > TourStays && _director.Arrived >= 1 : Chosen is null && quiet > TourAfter && _pictured && _cards.Count > 1) { SetTour(true); Next(); }
-        if (!_idle) TellSome();
+        if (!_idle) { AddSome(); TellSome(); }
         // What can be read changes once a second at most.
         if (++_ticks % 4 == 0) Say();
     }
@@ -183,7 +237,6 @@ internal sealed class PlanesScreen : Screen, IOutside
                 if (_tour) SetTour(false); else { SetTour(true); Next(); }
                 return true;
             case Nav.Back when _more: More(false); return true;
-            case Nav.Back when _tour || Chosen is not null: StopTour(); Focus(0, true); Follow(false); return true;
         }
         return slept && key != Nav.Back && key != Nav.Menu;
     }
@@ -276,14 +329,27 @@ internal sealed class PlanesScreen : Screen, IOutside
         if (changed) AddCard(null);
         foreach (var c in _cards.Where(c => c.Of is { } s && !there.Contains(s) && s != was).ToList()) { _cards.Remove(c); _strip.Children.Remove(c); changed = true; }
         var known = _cards.Select(c => c.Of).ToHashSet();
-        // The nearest first. Airliners go before others, as there is more to tell about them.
-        foreach (var s in there.Where(s => !known.Contains(s)).OrderBy(s => _air.Away(s).Km * (s.Plane.Airline is null ? 1.8 : 1))) { AddCard(s); changed = true; }
+        // The nearest first. Airliners go before others, as there is more to tell about them. Some at once and the others in the next moments, for each takes time to make.
+        _toAdd.Clear();
+        foreach (var s in there.Where(s => !known.Contains(s)).OrderBy(s => _air.Away(s).Km * (s.Plane.Airline is null ? 1.8 : 1)))
+            if (_cards.Count < 6) { AddCard(s); changed = true; } else _toAdd.Enqueue(s);
         // All at once only when there are new ones. Otherwise a few with each tick, or this would hold up a picture every second.
         if (changed) foreach (var c in _cards) Tell(c);
         if (changed) { _index = Math.Max(0, _cards.FindIndex(c => c.Of == was)); Focus(_index, false); Say(); }
     }
 
     private void Tell(FlightCard c) => c.Tell(_portraits, Math.Clamp((int)(FlightCard.Wide * _host.Scale()), 160, 520), _air.All.Count);
+    private readonly Queue<Aircraft> _toAdd = [];
+    private void AddSome()
+    {
+        for (var i = 0; i < 2 && _toAdd.TryDequeue(out var s); i++)
+        {
+            if (s.Gone || _cards.Any(c => c.Of == s)) continue;
+            AddCard(s);
+            Tell(_cards[^1]);
+            Focus(_index, false, true);
+        }
+    }
     private int _told;
     private void TellSome() { for (var i = 0; i < 4 && _cards.Count > 0; i++) Tell(_cards[_told = (_told + 1) % _cards.Count]); }
 
@@ -291,6 +357,7 @@ internal sealed class PlanesScreen : Screen, IOutside
     {
         StopTour();
         More(false);
+        _toAdd.Clear();
         foreach (var c in _cards.Skip(1).ToList()) { _cards.Remove(c); _strip.Children.Remove(c); }
         Focus(0, false);
         Follow(false);
@@ -314,12 +381,13 @@ internal sealed class PlanesScreen : Screen, IOutside
         _go.Start();
     }
 
-    private void Focus(int index, bool glide)
+    /// <param name="last">Only the last card is new, so the others stay as they are, also those that still glide.</param>
+    private void Focus(int index, bool glide, bool last = false)
     {
         if (index >= _cards.Count) return;
         _index = index;
         var middle = (_strip.ActualWidth > 0 ? _strip.ActualWidth : Middle.Width) / 2;
-        for (var i = 0; i < _cards.Count; i++)
+        for (var i = last ? _cards.Count - 1 : 0; i < _cards.Count; i++)
         {
             var x = middle + (i - index) * (FlightCard.Wide + FlightCard.Gap) - FlightCard.Wide / 2 + Math.Sign(i - index) * 12;
             _cards[i].Put(x, !glide);
@@ -333,7 +401,8 @@ internal sealed class PlanesScreen : Screen, IOutside
 
     private void Choose(Aircraft s)
     {
-        if (_cards.FindIndex(c => c.Of == s) is not (>= 0 and var at)) return;
+        if (_cards.All(c => c.Of != s)) { AddCard(s); Tell(_cards[^1]); Focus(_index, false, true); }
+        var at = _cards.FindIndex(c => c.Of == s);
         Focus(at, true);
         Follow(false);
     }
@@ -408,11 +477,13 @@ internal sealed class PlanesScreen : Screen, IOutside
         var near = (float)(1 - Math.Exp(-gone * 1.6));
         _director.Spot = Vector2.Lerp(_director.Spot, spot, near);
         _director.Big += (big - _director.Big) * near;
+        _director.Unit = _air.Unit;
         _director.Step(m.Time.X, gone, (float)free).Into(ref m);
         _air.Fill(ref m, gone, _director.Target, -OutsideView.Drift(_director, gone), _director.Near);
     }
 
     Aircraft? IOutside.Focus => _director.Target;
+    string? IOutside.Said() => _director.Said();
 
     int IOutside.Fill(Vector4[] things, double t, double free)
     {
@@ -730,7 +801,6 @@ internal sealed class PlanesScreen : Screen, IOutside
         More(more);
     }
 #if DEBUG
-    internal ThemeView View => _view;
     internal System.Windows.Media.Imaging.BitmapSource Drawn() => _view.Drawn();
     internal string Describe() => $"airplanes: {_cards.Count - 1} flights, {(Chosen?.Plane.Callsign ?? "all")} {_chosen}, tour {_tour}, idle {_idle}, more {_more}, at {_drawnAt:0}, {_view.Describe()}";
 #endif

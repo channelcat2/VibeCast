@@ -309,13 +309,13 @@ public sealed partial class MainWindow : Window, IShell
         _playback.RightClicked += OpenContext;
         Deactivated += (_, _) => { if (_escape.AtPointer) _escape.Close(); };
 
-        Plugins.Added += () => { _home.PluginsChanged(CardApps); _escape.Refresh(); };
+        Plugins.Added += () => { _home.PluginsChanged(Plugins.Apps); _escape.Refresh(); };
         Plugins.Changed += () => { if (PluginsToTell is not null) _noticeTimer.Start(); };
         Plugins.FiltersChanged += () => _playback?.UseFilter();
         // Not when only the settings could not be read, for then this is nobody new.
         if (!Settings.Existed && !Settings.AnyFile && Plugins.Installed.Count == 0) Settings.WelcomeDue = true;
         _home.Doors = DoorApps;
-        _home.PluginsChanged(CardApps);
+        _home.PluginsChanged(Plugins.Apps);
         Plugins.Start();
         NotePlugins();
         if (Settings.WelcomeDue && Welcomes)
@@ -690,7 +690,7 @@ public sealed partial class MainWindow : Window, IShell
     private IEnumerable<MenuItem> PageItems()
     {
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
-        if (Page is PlanesScreen planes) foreach (var item in planes.Items()) yield return item;
+        if (Flight is { } planes) foreach (var item in planes.Items()) yield return item;
         if (Page is DiscoverScreen discover) foreach (var item in discover.Items()) yield return item;
         if (Page is StoreScreen store) foreach (var item in store.Items()) yield return item;
         if (Page is CableScreen cable) foreach (var item in cable.Items()) yield return item;
@@ -711,7 +711,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Page is FollowScreen) yield return new("VibeCast settings", () => OwnSettings()) { Icon = MenuIcons.Logo, Help = "Picture, sound, playback and the remote. Then you're back with the host." };
         if (_atHome) yield return new("Settings", _home.OpenSettings) { Icon = MenuIcons.Settings, Help = "Picture, sound, playback and the remote." };
         foreach (var item in VolumeItem) yield return item;
-        if (_atHome) yield return new("Edit home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, show or hide apps and rows." };
+        if (_atHome && Flight is null) yield return new("Edit home page", ArrangeHome, Then.Open) { Icon = MenuIcons.Rows, Help = "Move, show or hide apps and rows." };
         if (_atHome) yield return new("Theme", ChooseTheme, Then.Leave) { Icon = HomeTheme.Icon, Value = () => HomeTheme.Of(Settings.Theme).Name, Help = "Choose the background of the home page." };
         foreach (var item in ViewerItems()) yield return item;
         if (!_atHome) foreach (var item in HomeItem) yield return item;
@@ -1228,7 +1228,7 @@ public sealed partial class MainWindow : Window, IShell
     }
 
     /// <summary>The app in front, by the id that a party knows it by. Null on the home page.</summary>
-    internal string? AppInFront => _web.App?.Id ?? (_atHome && !_playback.Active ? null : !_playback.Active && _plugin is { } p ? p.Id : _playback.Active || Page is BoardScreen ? PartyPlaces.Plex : null);
+    internal string? AppInFront => _web.App?.Id ?? (_atHome && !_playback.Active ? Flight is null ? null : PlanesScreen.AppId : !_playback.Active && _plugin is { } p ? p.Id : _playback.Active || Page is BoardScreen ? PartyPlaces.Plex : null);
 
     /// <param name="title">Something to go on watching there, chosen in the rows of the home page.</param>
     /// <param name="url">A page of that service to open, such as a film chosen in the search.</param>
@@ -1441,9 +1441,34 @@ public sealed partial class MainWindow : Window, IShell
         finally { _under.Opacity = 1; }
     }
 
-    /// <summary>What has a card besides Plex and the streaming services: the apps of plugins, and Airplanes, which comes with VibeCast.</summary>
-    internal IReadOnlyList<PluginApp> CardApps => [.. Plugins.Apps, _planes ??= new(PlanesScreen.AppId, PlanesScreen.Card, () => new PlanesScreen(new(_home.Air, () => PagesVisible && !_home.Covering, () => UiScale * Dpi, () => Open(new PlaceScreen(this)))))];
-    private PluginApp? _planes;
+    /// <summary>
+    /// Airplanes, chosen by the person here. It is not a page of its own: the home page with its theme gives way to it. In a party that shares apps it is
+    /// asked who it is for.
+    /// </summary>
+    internal void ChoosePlanes() { if (!Together.OffersApp(PlanesScreen.AppId, PlanesScreen.Title, OpenPlanes)) OpenPlanes(); }
+
+    /// <summary>From anywhere: goes home first.</summary>
+    internal async void OpenPlanes()
+    {
+        if (!Together.MayLeave()) return;
+        _escape.Close();
+        _notice.Close();
+        _changes.Close();
+        _keyboard.Close();
+        if (Flight is not null) return;
+        if (!HomeInFront)
+        {
+            HomeButton();
+            // Until the app has shrunk into its card. Whoever goes on to something else meanwhile stays there.
+            for (var i = 0; i < 60 && !HomeInFront; i++) await Task.Delay(50);
+            if (!HomeInFront) return;
+        }
+        Preview.Stop();
+        _home.OpenPlanes();
+    }
+
+    /// <summary>Airplanes, while that is what the person sees.</summary>
+    internal PlanesScreen? Flight => _atHome && !_playback.Active && !_web.Active && !_home.Covering ? _home.Sheet as PlanesScreen : null;
 
     /// <summary>The apps that find something to watch. They have large cards in a row of the home page, under Continue watching, and need nothing else than a line here.</summary>
     internal IReadOnlyList<PluginApp> DoorApps => _doorApps ??= [new(DiscoverScreen.AppId, DiscoverScreen.Card, () => new DiscoverScreen(this)), new(StoreScreen.AppId, StoreScreen.Card, () => new StoreScreen(this)) { Follow = (page, sees) => page is StoreScreen store && store.Follow(sees) }, new(CableScreen.AppId, CableScreen.Card, () => new CableScreen(this))];
@@ -2012,7 +2037,7 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen or DiscoverScreen or StoreScreen or FoundScreen; // Its picture goes on beside the page.
+        var whole = _stack.Count > 0 && _stack.Peek() is DiscoverScreen or StoreScreen or FoundScreen; // Its picture goes on beside the page.
         if (colour == _surrounded && whole == _whole) return;
         _whole = whole;
         _behind.Fill = _surrounded = colour;
@@ -2888,7 +2913,7 @@ public sealed partial class MainWindow : Window, IShell
         or SignInScreen or PinScreen or MessageScreen or PluginsScreen or ControllersScreen or ReceiversScreen or RemotesScreen or ServerScreen or ThemePicker;
 
     /// <summary>The person here has something of their own open, such as the settings, a menu or the panel of the party. What comes from the party waits until it is closed.</summary>
-    internal bool Occupied => _escape.IsOpen || Typing || Voice.IsOpen || !_playback.Active && !_web.Active && (_atHome ? _home.Sheet is not null : IsOwn(Page));
+    internal bool Occupied => _escape.IsOpen || Typing || Voice.IsOpen || !_playback.Active && !_web.Active && (_atHome ? _home.Sheet is not (null or PlanesScreen) : IsOwn(Page));
 
     /// <summary>The microphone button was pressed for the first time.</summary>
     public void OfferVoiceSearch()
@@ -2920,7 +2945,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>What the buttons would be for now, for the line that says so.</summary>
     internal PadHints.Place PadPlace => _closing || _escape.IsOpen || Trying.IsOpen || Carded || Typing || _home.Covering || _home.Moving || _home.Telling || _opening.Arriving || _playback.Ending || Voice.IsOpen ? PadHints.Place.None
         : _playback.Active ? _playback.TracksOpen ? PadHints.Place.None : PadHints.Place.Film : _web.Active ? PadHints.Place.Web
-        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen or PlanesScreen or DiscoverScreen or StoreScreen ? PadHints.Place.None : PadHints.Place.Page;
+        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen or DiscoverScreen or StoreScreen || Flight is not null ? PadHints.Place.None : PadHints.Place.Page;
 
     /// <summary>
     /// Runs a press, unless it is not this one's turn. The plugin and VibeCast see the same press at nearly the same time. When it opens or closes a
@@ -3149,7 +3174,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_escape.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && Together.Talk.IsOpen && Together.Talk.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
         if (!over && _keyboard.IsOpen && _keyboard.OnPad(b)) { _lastInput = Environment.TickCount64; return; }
-        if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), StepsScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), WriteScreen t => t.OnPad(b), PlanesScreen a => a.OnPad(b), DiscoverScreen d => d.OnPad(b), _ => false })) { _lastInput = Environment.TickCount64; return; }
+        if (!over && (KeyPage switch { SearchScreen s => s.OnPad(b), StepsScreen j => j.OnPad(b), ProfileScreen p => p.OnPad(b), WriteScreen t => t.OnPad(b), DiscoverScreen d => d.OnPad(b), _ => !Typing && Flight?.OnPad(b) == true })) { _lastInput = Environment.TickCount64; return; }
         var film = !over && _playback.Active && !_playback.TracksOpen && !Typing;
         if (!over && _web.Active && !Typing && b is PadButton.LeftShoulder or PadButton.RightShoulder)
         {

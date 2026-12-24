@@ -45,7 +45,7 @@ Hold OK on an app or a title of a row. That is Menu or F1 on a keyboard, Y or â–
 
 ![Following a flight](pictures/airplanes.webp)
 
-The **Airplanes** card on the home page opens the same sky to explore, whatever theme is behind the home page. It is in the games row, or with the other apps when there are no games. **Arrange** in the menu hides it.
+While the **Airplanes** theme is on, a button with an airplane is at the top of the home page. It opens the sky behind the page to explore: the page flies away and the camera goes to a flight nearby, or stays with the one it follows already.
 
 | To | Remote or keyboard | Controller | Mouse |
 | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ The **Airplanes** card on the home page opens the same sky to explore, whatever 
 | Zoom | + and - | LT and RT | Wheel |
 | Start a tour that goes from flight to flight | Play/Pause or T | X | |
 
-Back returns to all flights, and from there to the home page. After a while without a button the controls fade away. Without a location, Airplanes shows invented flights and offers to set one.
+Back returns to the home page, and the camera stays with the same flight. **All flights**, the first in the row, shows them all again. After a while without a button the controls fade away. Without a location, Airplanes shows invented flights and offers to set one.
 
 Each aircraft has the shape of its type, with the right engines, wingtips and length. Helicopters have the lines, the rotors, the tail and the skids or wheels of their type, you can see the pilot through the glass of the cockpit, and like small planes they show their registration. When a flight doesn't report its type, or it is a rare one, a similar aircraft is shown and the details say so. The cockpit view has working instruments, for eight kinds of cockpits.
 
