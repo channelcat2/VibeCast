@@ -172,6 +172,10 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     const left = long - b?.position, credits = Math.min(later ? 270 : 150, long * .35);
     return vibecastProgress(b?.position, long, b?.position > 0 && (left <= credits || left <= long * .08));
   }
+  /** What tells a title apart from others of its name, to find its ratings. The year of a series is that of its newest season. */
+  const rating = (title, series, year, seconds, seasons = '') => ({
+    title, series, year: year || 0, minutes: Math.round((seconds || 0) / 60), seasons: +seasons.match(/^(\d+) (?:Season|Part|Volume|Collection|Chapter|Book)/)?.[1] || (/Limited|Episode/.test(seasons) ? 1 : 0),
+  });
   async function films(list, going = false) {
     const ids = [...new Set(list.map(v => v.id))];
     const soft = p => p.catch(e => { console.warn('VibeCast', e); return []; });
@@ -186,7 +190,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       if (!title || a.isPlayable === false) return null;
       const wide = a.storyArt?.url || a.boxartHighRes?.url || b.boxart?.url;
       return {
-        id: String(id), title, words: text, image: a.boxartHighRes?.url || a.boxart?.url || b.boxart?.url, wide,
+        id: String(id), title, words: text, rate: rating(title, show, a.latestYear || b.latestYear, show ? now?.runtimeSec || now?.displayRuntimeSec : long, b.numSeasonsLabel || a.numSeasonsLabel), image: a.boxartHighRes?.url || a.boxart?.url || b.boxart?.url, wide,
         about: [a.latestYear || b.latestYear, show ? b.numSeasonsLabel : long && minutes(long), (a.contentAdvisory || b.contentAdvisory)?.certificationValue, ...(a.playbackBadges || b.playbackBadges || []).map(x => badge[x]).filter(Boolean)].filter(Boolean).join(' · '),
         at: (show ? now : a.bookmark ? a : b)?.bookmark?.position, long: show ? now?.runtimeSec || now?.displayRuntimeSec : long, now: show && now?.number ? which(now.parentSeason?.number, now.number, now.title) : '',
         ...show ? going ? progress(now?.bookmark, now?.runtimeSec || now?.displayRuntimeSec) : {} : progress(a.bookmark || b.bookmark, long), current: show && now ? { ...b.currentEpisode, ...a.currentEpisode, parentSeason: { ...b.currentEpisode?.parentSeason, ...a.currentEpisode?.parentSeason } } : null,
@@ -241,6 +245,18 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   // ---- Over a playing film ----
 
   const watched = () => +(location.pathname.match(/\/watch\/(\d+)/)?.[1] || 0);
+  /**
+   * The number of the film its player really has. The address can be ahead of it: led from one film to the next, the player keeps the first.
+   * One that gets the next episode ready has both, and then the address is right.
+   */
+  function playing() {
+    const here = watched();
+    try {
+      const all = window.netflix.appContext.state.playerApp.getAPI().videoPlayer;
+      const has = all.getAllPlayerSessionIds().filter(i => i.startsWith('watch')).map(i => +all.getVideoPlayerBySessionId(i)?.getMovieId?.()).filter(Boolean);
+      return !has.length || has.includes(here) ? here : has.at(-1);
+    } catch { return here; }
+  }
   function player() {
     try {
       const all = window.netflix.appContext.state.playerApp.getAPI().videoPlayer, id = all.getAllPlayerSessionIds().filter(i => i.startsWith('watch')).at(-1);
@@ -394,7 +410,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
     const d = await table('/browse'), id = +(JSON.stringify(Object.values(d).filter(o => o?.__typename === 'PinotSingleItemSection')).match(/Billboard[^"]*?Video:(\d+)/)?.[1] || 0);
     const v = id && (await films([{ id }]))[0];
     if (!v) return { items: [] };
-    return { title: v.title, about: v.about, words: v.words, image: v.wide, items: [
+    return { id: v.id, rate: v.rate, title: v.title, about: v.about, words: v.words, image: v.wide, items: [
       { id: 'play', icon: 'play', title: 'Play', image: v.image, wide: v.wide, url: '/watch/' + (v.current?.videoId || id) }, ...v.enter ? [{ id: 'more', icon: 'episodes', title: 'Episodes', enter: v.enter, arg: v.arg }] : [],
     ] };
   }
@@ -402,6 +418,7 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
   const router = () => window.netflix?.appContext?.state?.history;
   const tv = vibecastScreen({
     looks,
+    rates: async ({ id }) => (await films([{ id: +id }]))[0]?.rate,
     name: 'Netflix', accent: '#E50914', described: true,
     isHome: path => /^\/browse\/?$/.test(path) && !asksFirst(),
     menu: [['list', 'My List', 'M12 5v14M5 12h14'], ['shows', 'Series', 'M3 7h18v12H3zM8 3l4 4l4-4'], ['movies', 'Films', 'M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4']],
@@ -455,13 +472,15 @@ if (window === window.top && location.hostname === 'www.netflix.com' && !window.
       }
     },
     // Netflix's own router opens the player in the same page, as its own tiles do. Back then returns to this screen as it was, at once.
-    get sameDocument() { return !!router()?.pushState; },
+    // From one film to another it only changes the address and the first one plays on, so that takes a page of its own.
+    get sameDocument() { return !watched() && !!router()?.pushState; },
     go(url) {
-      try { if (router()?.pushState) { router().pushState(url, {}); return; } } catch (e) { console.warn('VibeCast', e); }
+      try { if (this.sameDocument) { router().pushState(url, {}); return; } } catch (e) { console.warn('VibeCast', e); }
       location.assign(url);
     },
     film: () => watched() ? document.querySelector('[data-uia="player"] video, .watch-video video') : null,
     isFilm: path => /^\/watch\//.test(path),
+    filmUrl: () => `${location.origin}/watch/${playing()}`,
     blocked: () => !!document.querySelector('[data-uia*="error"], [data-uia*="maturity"], [data-uia*="interstitial"], [data-uia*="pin-"], [data-uia="interrupt-autoplay"]'),
     // Everything its player lays over the film to control it, also the sign after a key and what it says during a long pause. Skip buttons,
     // the next episode, adverts, age ratings, messages and questions are beside these, and stay.

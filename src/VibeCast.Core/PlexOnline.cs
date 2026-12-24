@@ -171,6 +171,37 @@ public sealed class PlexOnline(HttpClient http, string clientId, Func<string?> t
         return null;
     }
 
+    /// <summary>What the catalog finds for the name of a film or series, to choose from. See <see cref="TitleRatings"/>.</summary>
+    public async Task<List<TitleFound>> SearchAsync(string title, bool series, CancellationToken ct = default)
+    {
+        using var req = PlexAccount.Request(HttpMethod.Get,
+            $"{discover}/library/search?query={E(title)}&searchTypes={(series ? "tv" : "movies")}&searchProviders=discover&limit=20", clientId, token());
+        using var res = await http.SendAsync(req, ct).ConfigureAwait(false);
+        res.EnsureSuccessStatusCode();
+        using var doc = await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
+        return Found(doc.RootElement);
+    }
+
+    /// <summary>Reads the answer to a search.</summary>
+    public static List<TitleFound> Found(JsonElement root)
+    {
+        var list = new List<TitleFound>();
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("MediaContainer", out var mc) || !mc.TryGetProperty("SearchResults", out var groups) || groups.ValueKind != JsonValueKind.Array) return list;
+        foreach (var g in groups.EnumerateArray())
+        {
+            if (!g.TryGetProperty("SearchResult", out var results) || results.ValueKind != JsonValueKind.Array) continue;
+            foreach (var r in results.EnumerateArray())
+            {
+                if (!r.TryGetProperty("Metadata", out var m) || m.ValueKind != JsonValueKind.Object) continue;
+                string? Text(string name) => m.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                double Number(string name) => m.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+                if (Text("type") is not ("movie" or "show") || IdOf(Text("guid")) is not { } id || Text("title") is not { Length: > 0 } title) continue;
+                list.Add(new(id, title, Text("type") == "show", (int)Number("year"), (int)Math.Round(Number("duration") / 60_000), (int)Number("childCount")));
+            }
+        }
+        return list;
+    }
+
     /// <summary>Whether the title is on the Plex watchlist of whoever is signed in.</summary>
     public async Task<bool> OnWatchlistAsync(string plexId, CancellationToken ct = default)
     {
