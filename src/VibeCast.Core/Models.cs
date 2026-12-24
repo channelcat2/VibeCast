@@ -73,6 +73,8 @@ public sealed class PlexDirectory
     public string Key { get; set; } = "";
     public string Type { get; set; } = "";
     public string Title { get; set; } = "";
+    /// <summary>Where a library gets its descriptions from, such as "tv.plex.agents.movie". See <see cref="KnownTitles"/>.</summary>
+    public string? Agent { get; set; }
     public int Size { get; set; }
 }
 
