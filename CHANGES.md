@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Airplanes: up to 120 pictures a second, evenly, and as sharp as 4K when the graphics card has time for it
+- Fixed: Airplanes and the moving themes could become blurry and jerky while the graphics card was hardly busy
 
 ## 0.1.171
 - Dress up your character with 27 hats, 23 outfits and 10 things for the face, from a tuxedo to a hot dog. Open Edit profile

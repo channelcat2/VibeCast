@@ -11,24 +11,23 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// Shows a theme behind the home page. A thread of its own draws each picture, so the page never waits for it. It draws fewer pixels when the graphics
-/// card needs too long, stands still when nobody has touched anything for a while, and keeps nothing on the graphics card once the page has been away.
+/// Shows a theme behind the home page. A thread of its own draws each picture while the one before is shown, so neither waits for the other. How many
+/// pixels it draws is <see cref="ThemePace"/>'s. It stands still when nobody has touched anything for a while, and keeps nothing on the graphics card once
+/// the page has been away.
 /// </summary>
 internal sealed class ThemeView : FrameworkElement
 {
-    private const int MostHigh = 1440, KeepFor = 8000;
-    private static readonly double[] Sizes = [1, 0.8, 0.64, 0.5, 0.4];
-    /// <summary>In milliseconds. Slower than that, and it draws fewer pixels.</summary>
-    private const double Slow = 7;
+    private const int KeepFor = 8000;
 
     private readonly D3DImage _image = new();
     private readonly IOutside _outside;
     private readonly Vector4[] _things = new Vector4[ThemePainter.MostThings * ThemePainter.Each];
     private Worker? _worker;
     private HomeTheme _theme = HomeTheme.Classic;
-    private bool _moves, _hears, _locked, _fresh, _front = true;
+    private readonly ThemePace _pace = new();
+    private bool _moves, _hears, _fresh, _front = true;
     private double _seconds = 40, _speed, _free;
-    private long _before;
+    private TimeSpan _before, _shown;
     private int _turn;
     private readonly System.Windows.Threading.DispatcherTimer _away = new() { Interval = TimeSpan.FromMilliseconds(KeepFor) };
     private Vector4 _bright, _second, _deep, _toBright, _toSecond, _toDeep;
@@ -40,6 +39,8 @@ internal sealed class ThemeView : FrameworkElement
     public event Action<bool>? Showing;
     /// <summary>How much of the page is out of the way, from 0 to 1. Themes may show more then.</summary>
     public double Free { get; set; }
+    /// <summary>As many pictures as the screen can show. A home page is calm with sixty of them, but a flight one steers is not.</summary>
+    public bool Fluent { get; init; }
     /// <summary>How many dots of the screen a unit of the page has. By itself it asks the page around it.</summary>
     public Func<double>? Scale { get; init; }
 
@@ -102,7 +103,7 @@ internal sealed class ThemeView : FrameworkElement
     {
         _away.Stop();
         if (_theme == HomeTheme.Classic || Broken) return;
-        if (_worker is null) { _worker = new(Done); _fresh = true; }
+        if (_worker is null) { _worker = new(Trouble); _fresh = true; }
         Hear(true);
     }
 
@@ -120,39 +121,65 @@ internal sealed class ThemeView : FrameworkElement
     {
         if (_hears == on) return;
         _hears = on;
-        _before = Stopwatch.GetTimestamp();
+        _before = _shown = TimeSpan.Zero;
+        if (on) _pace.Begin(); else if (_pace.Said() is { } said) VlcEngine.Log($"theme {_theme.Id}: {said}");
         if (on) CompositionTarget.Rendering += Beat; else CompositionTarget.Rendering -= Beat;
     }
 
     private TimeSpan _last;
     private void Beat(object? sender, EventArgs e)
     {
-        if (e is RenderingEventArgs r) { if (r.RenderingTime == _last) return; _last = r.RenderingTime; }
-        if (_worker is not { } worker || worker.Busy || _locked || !_front || ActualWidth < 1 || ActualHeight < 1) return;
-        var now = Stopwatch.GetTimestamp();
-        var gone = Math.Min(0.1, (now - _before) / (double)Stopwatch.Frequency);
-        // Pictures come at most sixty times a second, also on a faster screen.
-        if (gone < 0.0145 && !_fresh) return;
+        // When this picture of the page will be on the screen. That goes on evenly, and the moment somebody gets to ask does not.
+        if (e is not RenderingEventArgs { RenderingTime: var now } || now == _last) return;
+        _pace.Beat((now - _last).TotalSeconds);
+        _last = now;
+        if (_worker is not { } worker || !_front || ActualWidth < 1 || ActualHeight < 1) return;
+        var pause = _shown == TimeSpan.Zero ? 1 : (now - _shown).TotalSeconds;
+        if (!_fresh && !_pace.Due(pause, Fluent)) return;
+        if (worker.Ready)
+        {
+            // Windows may still read the last one, mostly for less than a millisecond. A lock that failed has to be given back all the same, or none ever works again.
+            if (!_image.TryLock(new Duration(TimeSpan.FromMilliseconds(4)))) { _image.Unlock(); return; }
+            try
+            {
+                var surface = worker.Give();
+                if (surface != 0) _image.SetBackBuffer(D3DResourceType.IDirect3DSurface9, surface, true);
+                if (_image.PixelWidth > 0) _image.AddDirtyRect(new Int32Rect(0, 0, _image.PixelWidth, _image.PixelHeight));
+            }
+            catch (COMException x) { _image.Unlock(); Trouble(worker, x.Message); return; }
+            _image.Unlock();
+            worker.LetGo();
+            if (_shown != TimeSpan.Zero) _pace.Shown(pause, worker.Took);
+            _shown = now;
+            if (_fresh && worker.Turn == _turn)
+            {
+                (_fresh, _failed) = (false, 0);
+                Showing?.Invoke(true);
+                Ui.Animate(this, OpacityProperty, 1, 700, 0);
+            }
+            if (_pace.Full && _pace.Said() is { } said) VlcEngine.Log($"theme {_theme.Id}: {said}");
+        }
+        if (worker.Busy) return;
+        // It has come to rest, and the last one is there: nothing until somebody comes back.
+        if (!_moves && _speed == 0 && _free == Free && !_fresh && _still) { _still = false; Hear(false); return; }
+        var gone = _before == TimeSpan.Zero ? 1 / 60.0 : Math.Min(0.1, (now - _before).TotalSeconds);
         _before = now;
         if (_fresh) _free = Free;
         _speed = Math.Clamp(_speed + (_moves ? gone / 0.8 : -gone / 2.5), 0, 1);
         _seconds = (_seconds + gone * _speed) % 36000;
         _free += Math.Clamp(Free - _free, -gone / 0.35, gone / 0.35);
-        // Windows may still read the last one, mostly for less than a millisecond. A lock that failed has to be given back all the same, or none ever works again.
-        if (!_image.TryLock(new Duration(TimeSpan.FromMilliseconds(4)))) { _image.Unlock(); return; }
-        _locked = true;
+        _still = !_moves && _speed == 0 && _free == Free;
         var near = (float)(1 - Math.Exp(-gone * 3.2));
         _bright = Vector4.Lerp(_bright, _toBright, near); _second = Vector4.Lerp(_second, _toSecond, near); _deep = Vector4.Lerp(_deep, _toDeep, near);
         var dpi = Scale?.Invoke() ?? VisualTreeHelper.GetDpi(this).DpiScaleY * ((Parent as FrameworkElement)?.LayoutTransform is ScaleTransform s ? s.ScaleY : 1);
-        var high = Math.Min(MostHigh, ActualHeight * dpi) * Sizes[worker.Step];
+        var high = _pace.High(ActualHeight * dpi, Fluent && _theme.Steps);
         var (h, w) = ((int)Math.Ceiling(high / 8) * 8, (int)Math.Ceiling(high * ActualWidth / ActualHeight / 8) * 8);
         var moment = Moment(gone * _speed);
-        moment.Holiday.Z = worker.Step >= 2 ? 1 : 0;
+        moment.Holiday.Z = _pace.Low ? 1 : 0;
         var count = _theme.Things ? _outside.Fill(_things, _seconds, _free) : 0;
         worker.Ask(_theme, _turn, moment, w, h, _things.AsSpan(0, count * ThemePainter.Each), count);
-        // It has come to rest: this is the last one until somebody comes back.
-        if (!_moves && _speed == 0 && _free == Free && !_fresh) Hear(false);
     }
+    private bool _still;
 
     private ThemeMoment Moment(double gone)
     {
@@ -179,42 +206,23 @@ internal sealed class ThemeView : FrameworkElement
     }
 #if DEBUG
     internal static DateTimeOffset? Pretended = DateTimeOffset.TryParse(Environment.GetEnvironmentVariable("VIBECAST_NOW"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var then) ? then : null;
-    internal string Describe() => $"theme {_theme.Id}, opacity {Opacity:0.00}, hears {_hears}, speed {_speed:0.00}, {(_worker is { } w ? w.Describe() : "nothing on the graphics card")}{(Broken ? ", BROKEN" : "")}";
+    internal string Describe() => $"theme {_theme.Id}, opacity {Opacity:0.00}, hears {_hears}, speed {_speed:0.00}, {(_worker is null ? "nothing on the graphics card" : _pace.Describe())}{(Broken ? ", BROKEN" : "")}";
 #endif
 
     /// <summary>South of the equator the seasons are the other way round. Only the settings of Windows are asked.</summary>
     private static bool South => RegionInfo.CurrentRegion.TwoLetterISORegionName is "AU" or "NZ" or "ZA" or "AR" or "CL" or "UY" or "PY" or "BR" or "PE" or "BO" or "NA" or "BW" or "ZW" or "MZ" or "MG";
 
-    /// <summary>A picture is finished, or it could not be drawn. Comes on the thread of the page.</summary>
-    private void Done(Worker from, nint surface, int width, int height, int turn, string? trouble)
+    /// <summary>It could not be drawn. Comes on the thread of the page.</summary>
+    private void Trouble(Worker from, string trouble)
     {
         if (from != _worker) return; // It clears up after itself.
-        if (trouble is not null)
-        {
-            VlcEngine.Log("theme: " + trouble);
-            if (++_failed > 2) Broken = true; // Once can be a new driver.
-            _theme = Broken ? HomeTheme.Classic : _theme;
-            Forget();
-            if (!Broken && IsVisible) Wake();
-            return;
-        }
-        if (surface != 0) _image.SetBackBuffer(D3DResourceType.IDirect3DSurface9, surface, true);
-        from.LetGo();
-        if (_image.PixelWidth > 0) _image.AddDirtyRect(new Int32Rect(0, 0, _image.PixelWidth, _image.PixelHeight));
-        Unlock();
-        if (!_fresh || turn != _turn) return;
-        (_fresh, _failed) = (false, 0);
-        Showing?.Invoke(true);
-        Ui.Animate(this, OpacityProperty, 1, 700, 0);
+        VlcEngine.Log("theme: " + trouble);
+        if (++_failed > 2) Broken = true; // Once can be a new driver.
+        _theme = Broken ? HomeTheme.Classic : _theme;
+        Forget();
+        if (!Broken && IsVisible) Wake();
     }
     private static int _failed;
-
-    private void Unlock()
-    {
-        if (!_locked) return;
-        _locked = false;
-        _image.Unlock();
-    }
 
     private void Forget()
     {
@@ -224,9 +232,9 @@ internal sealed class ThemeView : FrameworkElement
         Showing?.Invoke(false);
         BeginAnimation(OpacityProperty, null);
         Opacity = 0;
-        if (!_locked) { _image.Lock(); _locked = true; }
+        _image.Lock();
         _image.SetBackBuffer(D3DResourceType.IDirect3DSurface9, 0, true);
-        Unlock();
+        _image.Unlock();
         worker.Dispose();
     }
 
@@ -235,25 +243,34 @@ internal sealed class ThemeView : FrameworkElement
     /// <summary>The thread that draws, with what it has on the graphics card.</summary>
     private sealed unsafe class Worker : IDisposable
     {
-        private readonly Action<Worker, nint, int, int, int, string?> _done;
+        private readonly Action<Worker, string> _trouble;
         private readonly System.Windows.Threading.Dispatcher _page = System.Windows.Threading.Dispatcher.CurrentDispatcher;
         private readonly AutoResetEvent _wanted = new(false);
-        private volatile bool _busy, _stop;
+        private volatile bool _busy, _ready, _stop;
+        private volatile ThemePainter? _painter;
         private (HomeTheme Theme, int Turn, ThemeMoment Moment, int Width, int Height, int Things) _ask;
         private readonly Vector4[] _things = new Vector4[ThemePainter.MostThings * ThemePainter.Each];
-        private nint _nine, _device, _surface, _old;
-        private double _took;
-        private int _slow, _count;
-        private long _began;
+        private nint _nine, _device, _surface, _old, _new;
 
+        /// <summary>It draws, or has a picture that nobody has taken yet.</summary>
         public bool Busy => _busy;
-        /// <summary>How far down it went in <see cref="Sizes"/>.</summary>
-        public int Step { get; private set; }
+        /// <summary>A picture is finished. Until <see cref="LetGo"/> it draws no other.</summary>
+        public bool Ready => _ready;
+        /// <summary>What the last one took, in milliseconds.</summary>
+        public double Took { get; private set; }
+        public int Turn => _ask.Turn;
 
-        public Worker(Action<Worker, nint, int, int, int, string?> done)
+        public Worker(Action<Worker, string> trouble)
         {
-            _done = done;
-            new Thread(Work) { IsBackground = true, Name = "Theme", Priority = ThreadPriority.BelowNormal }.Start();
+            _trouble = trouble;
+            new Thread(Work) { IsBackground = true, Name = "Theme" }.Start();
+        }
+
+        /// <summary>Puts the finished picture where WPF reads it, within the lock. Says the surface when it is another one than before.</summary>
+        public nint Give()
+        {
+            _painter!.Give();
+            return _new;
         }
 
         public void Ask(HomeTheme theme, int turn, ThemeMoment moment, int width, int height, ReadOnlySpan<Vector4> things, int count)
@@ -268,16 +285,15 @@ internal sealed class ThemeView : FrameworkElement
         public void LetGo()
         {
             if (_old != 0) Marshal.Release(_old);
-            _old = 0;
+            (_old, _new) = (0, 0);
+            _ready = false;
             _busy = false;
         }
-
-        public string Describe() => $"{_ask.Width}x{_ask.Height}, {_took:0.0} ms each, {_count / Math.Max(0.1, Stopwatch.GetElapsedTime(_began).TotalSeconds):0} a second, step {Step}";
 
         private void Work()
         {
             ThemePainter? painter = null;
-            var (shown, turn) = ((HomeTheme?)null, -1);
+            HomeTheme? shown = null;
             try
             {
                 while (true)
@@ -285,29 +301,23 @@ internal sealed class ThemeView : FrameworkElement
                     _wanted.WaitOne();
                     if (_stop) break;
                     var ask = _ask;
-                    nint fresh = 0;
-                    painter ??= new();
-                    if (ask.Theme != shown) { painter.Take(ask.Theme.Id, ask.Theme.Things, ask.Theme.Steps); shown = ask.Theme; (Step, _slow) = (0, 0); }
-                    if (ask.Turn != turn) (turn, _count, _began) = (ask.Turn, 0, Stopwatch.GetTimestamp());
+                    _painter = painter ??= new();
+                    if (ask.Theme != shown) { painter.Take(ask.Theme.Id, ask.Theme.Things, ask.Theme.Steps); shown = ask.Theme; }
                     if (painter.Size != (ask.Width, ask.Height))
                     {
                         painter.Fit(ask.Width, ask.Height);
                         _old = _surface;
-                        _surface = fresh = Lend(painter);
+                        _surface = _new = Lend(painter);
                     }
                     var began = Stopwatch.GetTimestamp();
                     painter.Draw(ask.Moment, _things.AsSpan(0, ask.Things * ThemePainter.Each), ask.Things);
-                    var took = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
-                    _took += (took - _took) * (_count++ == 0 ? 1 : 0.06);
-                    // Not for one slow picture, but when they stay slow.
-                    _slow = took > Slow ? _slow + 2 : Math.Max(0, _slow - 1);
-                    if (_slow > 60 && Step < Sizes.Length - 1) { Step++; _slow = 0; _took = 0; }
-                    _page.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () => _done(this, fresh, ask.Width, ask.Height, ask.Turn, null));
+                    Took = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+                    _ready = true;
                 }
             }
             catch (Exception e) when (e is COMException or DllNotFoundException or EntryPointNotFoundException or FileNotFoundException)
             {
-                _page.BeginInvoke(() => _done(this, 0, 0, 0, 0, e.Message));
+                _page.BeginInvoke(() => _trouble(this, e.Message));
                 while (!_stop) _wanted.WaitOne();
             }
             finally
