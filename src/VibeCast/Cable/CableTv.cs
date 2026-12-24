@@ -228,7 +228,7 @@ internal sealed class CableTv
     // The party watches on while the host looks around with the channel in the corner. So the channel goes on from here, without the player.
     private Airing? _beside;
     private bool _due;
-    private readonly DispatcherTimer _besideTick = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _besideTick = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
 
     /// <summary>What is on in the corner is followed by the next one of its channel, unless the party has a queue.</summary>
     public bool GoesOnBeside => _beside is not null && !Party.HasQueue;
