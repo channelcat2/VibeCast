@@ -387,16 +387,16 @@
     under.append(e);
     return b;
   }
-  // Most used first: play, the comments one press away, subtitles, settings, then the rest. Left and Right on the film already step back and ahead.
+  // Most used first: play, the comments one press away, subtitles, settings. Then what belongs together stays side by side: back and on, like and dislike.
   addButton('play', 'Pause', togglePlay, 'main solid');
   addButton('comments', 'Comments', () => openPanel('comments'));
   addButton('subtitles', 'Subtitles', toggleSubtitles);
   addButton('settings', 'Quality, speed and subtitles', () => openPanel('settings'));
-  addButton('like', 'Like', () => rate('like'), 'rate');
+  addButton('restart', 'Start over', () => restart(), 'gap');
   addButton('next', 'Up next', () => openPanel('next'));
-  addButton('dislike', 'Dislike', () => rate('dislike'), 'rate gap');
-  addButton('restart', 'Start over', () => restart());
-  addButton('more', 'Description and chapters', () => openPanel('about'), 'dots');
+  addButton('like', 'Like', () => rate('like'), 'rate gap');
+  addButton('dislike', 'Dislike', () => rate('dislike'), 'rate');
+  addButton('more', 'Description and chapters', () => openPanel('about'), 'dots gap');
   addButton('details', 'Details', () => openPanel('details'));
   under.append(time);
   const has = id => id === 'restart' ? !isLive() : id !== 'chapters' || !!current?.info?.chapters.length;

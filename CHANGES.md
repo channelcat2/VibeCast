@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- YouTube: Start over and Up next are side by side in the player, and so are Like and Dislike
 
 ## 0.1.175
 - Fixed: the screen went black for seconds when you closed a Plex film in HDR. Now it shrinks back into its place at once

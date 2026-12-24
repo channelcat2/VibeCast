@@ -33,7 +33,7 @@ While a video plays:
 | --- | --- |
 | Left, Right | Skip 10 seconds. Hold to go faster |
 | OK | Pause |
-| Down | The buttons: comments, subtitles, settings, like, up next and more. Down again shows recommended videos |
+| Down | The buttons: comments, subtitles, settings, start over and up next, like and dislike, and more. Down again shows recommended videos |
 | Up | The timeline, from the buttons |
 | Channel up/down | Next or previous chapter |
 | Back | Closes what is open, then the video |
