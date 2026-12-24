@@ -7,7 +7,7 @@ namespace VibeCast;
 internal static class Bone
 {
     public const int Hips = 0, Chest = 1, Head = 2, EarA = 3, EarB = 4, Tail = 5, UpperA = 6, LowerA = 7, HandA = 8, ThumbA = 9, UpperB = 10, LowerB = 11, HandB = 12, ThumbB = 13, LegA = 14, LegB = 15,
-        Jaw = 16, Dangle = 17, Pad = 18, Cup = 19, Chair = 20, Morsel = 21, Snore = 22, FirstButton = 25, Count = 48;
+        Jaw = 16, Dangle = 17, Pad = 18, Cup = 19, Chair = 20, Morsel = 21, Snore = 22, FirstButton = 25, Hat = 43, Twirl = 44, Front = 45, BackA = 46, BackB = 47, Count = 48; // Plugins draw this many, so it stays.
 }
 
 /// <summary>One piece of a character that has one kind of surface.</summary>
@@ -16,7 +16,13 @@ internal static class Bone
 /// <param name="Glow">How much of its own light it has.</param>
 internal sealed record AvatarPart(AvatarMesh Mesh, uint[] Coats, float Gloss = 0, bool Face = false, float Glow = 0)
 {
-    public const uint Tone = 0xFF000001, ToneDark = 0xFF000002, ToneLight = 0xFF000003;
+    /// <summary>Skin is the fur of whoever wears it, which <see cref="AvatarBody.Own"/> puts in.</summary>
+    public const uint Tone = 0xFF000001, ToneDark = 0xFF000002, ToneLight = 0xFF000003, Skin = 0xFF000004;
+    /// <summary>Not there under a hat, such as a cap of its own.</summary>
+    public bool Cap { get; init; }
+    /// <summary>Lights up on and off, so often each second.</summary>
+    public float Blinks { get; init; }
+    public float Later { get; init; }
 }
 
 /// <summary>Where the face of a character is drawn on its head, and in which manner.</summary>
@@ -27,9 +33,26 @@ internal enum AvatarMouth { Line, Cat, None, Lights }
 /// <summary>What one character is made of. Its shape is made when it is first shown, which takes a moment, and then kept.</summary>
 internal sealed record AvatarBody(AvatarPart[] Parts, AvatarFace Face, Vector3 EarA, float Top)
 {
+    /// <summary>What it has on without an outfit, and what an outfit can leave out: the hoodie with its strings and sleeves, the hands, and the legs of those who have some.</summary>
+    public required AvatarPart[] Hoodie { get; init; }
+    public required AvatarPart Hands { get; init; }
+    public AvatarPart? Legs { get; init; }
+    public uint Skin { get; init; }
+    /// <summary>Where a hat sits on its head: up and to the front, how large, and how far it is tipped back and to the side.</summary>
+    public AvatarFit Fit { get; init; }
+    /// <summary>Where glasses, a nose, and what hangs under that sit on its head.</summary>
+    public Vector3 EyesAt { get; init; }
+    public Vector3 NoseAt { get; init; }
+    public Vector3 LipAt { get; init; }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<AvatarPart, AvatarPart> _own = new(ReferenceEqualityComparer.Instance);
+    /// <summary>A piece of clothing for this character. Always the same one, for it is brought to the graphics card only once.</summary>
+    public AvatarPart Own(AvatarPart p) => !p.Coats.Contains(AvatarPart.Skin) ? p : _own.GetOrAdd(p, q => q with { Coats = [.. q.Coats.Select(c => c == AvatarPart.Skin ? Skin : c)] });
     /// <summary>It has a beak that opens, instead of a mouth that is drawn.</summary>
     public bool Beak { get; init; }
 }
+
+internal readonly record struct AvatarFit(float Up, float Front, float Size, float Back = 0, float Side = 0);
 
 /// <summary>Everybody there is to choose from.</summary>
 internal static class AvatarCast
@@ -56,7 +79,7 @@ internal static class AvatarCast
 
     // ---- What they have in common ----
 
-    private static float Step(float a, float b, float x) { var t = Math.Clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+    internal static float Step(float a, float b, float x) { var t = Math.Clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
     private static Vector3 V(float x, float y, float z) => new(x, y, z);
     private static readonly Func<Vector3, (int, int, float)> OnHead = _ => (Bone.Head, Bone.Head, 0);
     private static Func<Vector3, (int, int, float)> On(int bone) => _ => (bone, bone, 0);
@@ -72,35 +95,41 @@ internal static class AvatarCast
     };
     private static float Min(params ReadOnlySpan<float> all) { var m = float.MaxValue; foreach (var a in all) m = Math.Min(m, a); return m; }
 
+    // Clothes are made around these too.
+    internal static readonly Form Torso = Join(0.25f, Ball(0, 0.36f, -0.02f, 0.50f, 0.42f, 0.42f), Ball(0, 0.72f, 0, 0.42f, 0.36f, 0.34f));
+    internal static readonly Form LegForm = Twice(Join(0.08f, Bar(Leg, V(0.29f, 0.15f, 0.60f), 0.19f, 0.165f), Ball(0.31f, 0.21f, 0.72f, 0.185f, 0.235f, 0.16f)));
+    /// <summary>Where an arm begins, its elbow and its wrist. The arms lie straight out to the sides, and are bent where they are drawn.</summary>
+    internal static readonly float Elbow = Shoulder.X + Upper, Wrist = Shoulder.X + Upper + Lower;
+    internal static readonly Form Sleeve = Twice(Join(0.04f, Bar(Shoulder - V(0.06f, 0, 0), V(Elbow, Shoulder.Y, Shoulder.Z), 0.165f, 0.145f), Bar(V(Elbow, Shoulder.Y, Shoulder.Z), V(Wrist - 0.03f, Shoulder.Y, Shoulder.Z), 0.145f, 0.14f), Ball(Wrist - 0.02f, Shoulder.Y, Shoulder.Z, 0.055f, 0.155f, 0.155f)));
+    /// <summary>Its palm looks down and its thumb to the front, before the arm is turned.</summary>
+    internal static readonly Form HandForm = Twice(Join(0.05f, Ball(Wrist + 0.09f, Shoulder.Y, Shoulder.Z, 0.165f, 0.115f, 0.145f), Bar(V(Wrist + 0.06f, Shoulder.Y, Shoulder.Z + 0.08f), V(Wrist + 0.13f, Shoulder.Y, Shoulder.Z + 0.22f), 0.062f, 0.056f)));
+    internal static (int, int, float) Spine(Vector3 p) => (Bone.Hips, Bone.Chest, Step(0.15f, 0.65f, p.Y));
+    internal static (int, int, float) LegBones(Vector3 p) => (Bone.Hips, p.X > 0 ? Bone.LegA : Bone.LegB, Step(0.1f, 0.25f, p.Z));
+    internal static (int, int, float) ArmBones(Vector3 p)
+    {
+        var (x, a) = (Math.Abs(p.X), p.X > 0);
+        return x < Elbow - 0.16f ? (a ? Bone.UpperA : Bone.UpperB, 0, 0) : (a ? Bone.UpperA : Bone.UpperB, a ? Bone.LowerA : Bone.LowerB, Step(Elbow - 0.14f, Elbow + 0.14f, x));
+    }
+    internal static (int, int, float) HandBones(Vector3 p) => (p.X > 0 ? Bone.HandA : Bone.HandB, p.X > 0 ? Bone.ThumbA : Bone.ThumbB, Step(0.09f, 0.16f, p.Z - Shoulder.Z));
+
     private static readonly Lazy<(AvatarMesh Hoodie, AvatarMesh Legs, AvatarMesh Sleeves, AvatarMesh Hands, AvatarMesh Strings)> Common = new(() =>
     {
-        var torso = Join(0.25f, Ball(0, 0.36f, -0.02f, 0.50f, 0.42f, 0.42f), Ball(0, 0.72f, 0, 0.42f, 0.36f, 0.34f));
+        var torso = Torso;
         var hood = Join(0.1f, torso, Ball(0, 1.0f, -0.22f, 0.50f, 0.20f, 0.30f), Ball(0, 0.98f, 0.10f, 0.40f, 0.12f, 0.30f));
-        (int, int, float) Spine(Vector3 p) => (Bone.Hips, Bone.Chest, Step(0.15f, 0.65f, p.Y));
         var pocket = Block(V(0, 0.30f, 0.3f), V(0.52f, 0.26f, 0.6f), 0.08f);
         Form play = p => { var q = new Vector2(p.X + 0.03f, p.Y - 0.70f); return p.Z < 0 ? 1 : Math.Max(-q.X - 0.055f, q.X * 0.5f + Math.Abs(q.Y) * 0.866f - 0.055f) - 0.018f; };
         var hoodie = Cast(hood, V(-0.75f, -0.1f, -0.65f), V(0.75f, 1.3f, 0.6f), 0.045f, Spine, p => new(Math.Abs(pocket(p)) - 0.012f, play(p), p.Y - 0.05f, 1));
 
-        var leg = Twice(Join(0.08f, Bar(Leg, V(0.29f, 0.15f, 0.60f), 0.19f, 0.165f), Ball(0.31f, 0.21f, 0.72f, 0.185f, 0.235f, 0.16f)));
-        var legs = Cast(leg, V(-0.6f, -0.1f, -0.1f), V(0.6f, 0.5f, 0.95f), 0.04f, p => (Bone.Hips, p.X > 0 ? Bone.LegA : Bone.LegB, Step(0.1f, 0.25f, p.Z)), p =>
+        var leg = LegForm;
+        var legs = Cast(leg, V(-0.6f, -0.1f, -0.1f), V(0.6f, 0.5f, 0.95f), 0.04f, LegBones, p =>
         {
             var x = Math.Abs(p.X) - 0.31f;
             float Dot(float dx, float y, float w, float h) => p.Z < 0.7f ? 1 : (new Vector2((x - dx) / w, (p.Y - y) / h).Length() - 1) * Math.Min(w, h);
             return new(0.60f - p.Z, Min(Dot(0, 0.15f, 0.085f, 0.07f), Dot(-0.095f, 0.29f, 0.036f, 0.045f), Dot(0, 0.33f, 0.036f, 0.045f), Dot(0.095f, 0.29f, 0.036f, 0.045f)), 1, 1);
         }, p => Math.Min(leg(p), torso(p)));
 
-        // The arms lie straight out to the sides, and are bent where they are drawn.
-        var (s, e, w) = (Shoulder.X, Shoulder.X + Upper, Shoulder.X + Upper + Lower);
-        var sleeve = Twice(Join(0.04f, Bar(Shoulder - V(0.06f, 0, 0), V(e, Shoulder.Y, Shoulder.Z), 0.165f, 0.145f), Bar(V(e, Shoulder.Y, Shoulder.Z), V(w - 0.03f, Shoulder.Y, Shoulder.Z), 0.145f, 0.14f), Ball(w - 0.02f, Shoulder.Y, Shoulder.Z, 0.055f, 0.155f, 0.155f)));
-        (int, int, float) Arm(Vector3 p)
-        {
-            var (x, a) = (Math.Abs(p.X), p.X > 0);
-            return x < e - 0.16f ? (a ? Bone.UpperA : Bone.UpperB, 0, 0) : (a ? Bone.UpperA : Bone.UpperB, a ? Bone.LowerA : Bone.LowerB, Step(e - 0.14f, e + 0.14f, x));
-        }
-        var sleeves = Cast(sleeve, V(-1.35f, 0.5f, -0.3f), V(1.35f, 1.1f, 0.3f), 0.04f, Arm, p => new(w - 0.075f - Math.Abs(p.X), 1, 1, 1));
-        // Its palm looks down and its thumb to the front, before the arm is turned.
-        var hand = Twice(Join(0.05f, Ball(w + 0.09f, Shoulder.Y, Shoulder.Z, 0.165f, 0.115f, 0.145f), Bar(V(w + 0.06f, Shoulder.Y, Shoulder.Z + 0.08f), V(w + 0.13f, Shoulder.Y, Shoulder.Z + 0.22f), 0.062f, 0.056f)));
-        var hands = Cast(hand, V(-1.45f, 0.55f, -0.25f), V(1.45f, 1.05f, 0.4f), 0.03f, p => (p.X > 0 ? Bone.HandA : Bone.HandB, p.X > 0 ? Bone.ThumbA : Bone.ThumbB, Step(0.09f, 0.16f, p.Z - Shoulder.Z)));
+        var sleeves = Cast(Sleeve, V(-1.35f, 0.5f, -0.3f), V(1.35f, 1.1f, 0.3f), 0.04f, ArmBones, p => new(Wrist - 0.075f - Math.Abs(p.X), 1, 1, 1));
+        var hands = Cast(HandForm, V(-1.45f, 0.55f, -0.25f), V(1.45f, 1.05f, 0.4f), 0.03f, HandBones);
 
         var strings = Cast(Twice(Join(0.01f, Bar(V(0.13f, 0.90f, 0.385f), V(0.14f, 0.68f, 0.40f), 0.018f, 0.018f), Ball(0.14f, 0.66f, 0.40f, 0.03f, 0.045f, 0.03f))), V(-0.2f, 0.55f, 0.3f), V(0.2f, 0.95f, 0.5f), 0.02f, Spine);
         return (hoodie, legs, sleeves, hands, strings);
@@ -151,6 +180,16 @@ internal static class AvatarCast
 
     // ---- Each of them ----
 
+    /// <summary>Looked at with every hat: ears, horns and points stay in sight, and the hat sits between them.</summary>
+    private static AvatarFit FitOf(string id) => id switch
+    {
+        "fox" => new(0.56f, 0.02f, 0.86f), "cat" => new(0.55f, 0.02f, 0.88f), "dog" => new(0.55f, 0.02f, 1.02f), "bear" or "panda" => new(0.56f, 0.04f, 0.92f), "koala" => new(0.56f, 0.02f, 1.0f),
+        "raccoon" => new(0.55f, 0.03f, 0.88f), "rabbit" => new(0.58f, 0.16f, 0.74f), "owl" => new(0.56f, 0.02f, 0.94f), "penguin" => new(0.56f, 0.02f, 1.02f), "frog" => new(0.50f, -0.06f, 0.82f),
+        "octopus" => new(0.84f, -0.02f, 0.96f), "axolotl" => new(0.50f, 0.02f, 0.98f), "dragon" => new(0.56f, 0.10f, 0.80f), "unicorn" => new(0.62f, -0.06f, 0.92f), "alien" => new(0.72f, 0.0f, 0.98f),
+        "robot" => new(0.64f, 0.0f, 1.05f), "ghost" => new(0.72f, 0.0f, 0.92f), "moon" => new(0.58f, 0.0f, 1.0f), "star" => new(0.62f, 0.0f, 0.70f, 0, 0.10f), "rocket" => new(0.86f, 0.0f, 0.86f),
+        "popcorn" => new(0.82f, 0.0f, 0.90f), "pad" => new(0.50f, 0.0f, 0.86f), "crown" => new(0.58f, 0.0f, 1.0f), _ => new(0.56f, 0.02f, 0.95f),
+    };
+
     private static readonly Vector3 Low = new(-1.5f, -1.0f, -1.2f), High = new(1.5f, 1.9f, 1.3f);
 
     private static AvatarBody Make(string id)
@@ -169,10 +208,10 @@ internal static class AvatarCast
                 if (new Vector3(x, y, z) is var p && f(p) < step) (low, high) = (Vector3.Min(low, p), Vector3.Max(high, p));
             return (low - new Vector3(step), high + new Vector3(step));
         }
-        void Add(Form f, uint[] coats, Func<Vector3, Vector4>? paint = null, float gloss = 0, Func<Vector3, (int, int, float)>? bones = null, float grid = 0.045f, bool front = false, float glow = 0, Form? shade = null)
+        void Add(Form f, uint[] coats, Func<Vector3, Vector4>? paint = null, float gloss = 0, Func<Vector3, (int, int, float)>? bones = null, float grid = 0.045f, bool front = false, float glow = 0, Form? shade = null, bool cap = false)
         {
             var (low, high) = Around(f);
-            parts.Add(new(Cast(f, low, high, grid, bones ?? OnHead, paint, shade), coats, gloss, front, glow));
+            parts.Add(new(Cast(f, low, high, grid, bones ?? OnHead, paint, shade), coats, gloss, front, glow) { Cap = cap });
         }
         // The head, whose ears move from their roots up.
         void Head(Form f, uint[] coats, Func<Vector3, Vector4>? paint, Vector3 root, Vector3 way, float gloss = 0, float soft = 0.3f, float grid = 0.04f)
@@ -373,7 +412,7 @@ internal static class AvatarCast
                 face = face with { EyeX = 0.27f, EyeY = 0.08f, EyeW = 0.105f, EyeH = 0.15f, Eyes = AvatarEyes.Lights, MouthY = -0.24f, MouthW = 0.15f, Mouth = AvatarMouth.Lights, CheekX = 0.47f, CheekY = -0.16f, Ink = 0x62F0FF };
                 Form box = Block(V(0, 0, 0), V(1.64f, 1.36f, 1.30f), 0.34f);
                 Head(Join(0.03f, box, Twice(Bar(V(0.80f, 0, 0), V(0.95f, 0, 0), 0.20f, 0.17f))), [0xD5DCE6, 0x1A2130, AvatarPart.Tone], p => new(p.Z < 0.3f ? 1 : Block(V(0, -0.02f, 0.6f), V(1.26f, 0.92f, 1), 0.24f)(p), 0.86f - Math.Abs(p.X), 1, 1), V(1.2f, 0, 0), V(1, 0, 0), 0.75f);
-                Add(Join(0.02f, Bar(V(0, 0.66f, 0), V(0, 0.95f, 0), 0.04f, 0.035f), Ball(0, 1.02f, 0, 0.115f, 0.115f, 0.115f)), [0x8E99AB, AvatarPart.Tone], p => new(0.93f - p.Y, 1, 1, 1), 0.7f, On(Bone.Dangle), 0.028f);
+                Add(Join(0.02f, Bar(V(0, 0.66f, 0), V(0, 0.95f, 0), 0.04f, 0.035f), Ball(0, 1.02f, 0, 0.115f, 0.115f, 0.115f)), [0x8E99AB, AvatarPart.Tone], p => new(0.93f - p.Y, 1, 1, 1), 0.7f, On(Bone.Dangle), 0.028f, cap: true);
                 break;
             }
             case "ghost":
@@ -392,9 +431,9 @@ internal static class AvatarCast
                 var round = Ball(0, 0, 0, 0.84f, 0.80f, 0.76f);
                 Head(Cut(0.05f, round, [.. craters.Select(c => Ball(V(c.X, c.Y, c.Z) * 1.13f, new(c.R)))]), [0xFBE6A6, 0xE9C877], p => new(craters.Min(c => (V(c.X, c.Y, c.Z) * 1.09f - p).Length() - c.R), 1, 1, 1), V(0.9f, 0.9f, 0), V(1, 1, 0));
                 var cap = Join(0.12f, Cut(0.02f, Ball(0, 0.06f, -0.02f, 0.88f, 0.86f, 0.80f), Block(V(0, -0.60f, 0), V(3, 2, 3), 0.02f)), Bar(V(0.1f, 0.72f, -0.05f), V(0.62f, 0.98f, -0.05f), 0.38f, 0.17f), Bar(V(0.62f, 0.98f, -0.05f), V(1.02f, 0.62f, 0.02f), 0.17f, 0.08f));
-                Add(cap, [AvatarPart.Tone, AvatarPart.ToneLight], p => new(MathF.Sin((p.Y + p.X * 0.5f) * 15) * 0.04f, 1, 1, 1), bones: p => (Bone.Head, Bone.Dangle, Step(0.45f, 0.9f, p.X)));
-                Add(Join(0.05f, Ball(1.06f, 0.52f, 0.03f, 0.14f, 0.14f, 0.14f)), [White], bones: On(Bone.Dangle), grid: 0.03f);
-                Add(p => { var r = new Vector2(p.X / 0.86f, p.Z / 0.78f).Length(); return new Vector2((r - 0.98f) * 0.8f, p.Y - 0.40f).Length() - 0.095f; }, [White]);
+                Add(cap, [AvatarPart.Tone, AvatarPart.ToneLight], p => new(MathF.Sin((p.Y + p.X * 0.5f) * 15) * 0.04f, 1, 1, 1), bones: p => (Bone.Head, Bone.Dangle, Step(0.45f, 0.9f, p.X)), cap: true);
+                Add(Join(0.05f, Ball(1.06f, 0.52f, 0.03f, 0.14f, 0.14f, 0.14f)), [White], bones: On(Bone.Dangle), grid: 0.03f, cap: true);
+                Add(p => { var r = new Vector2(p.X / 0.86f, p.Z / 0.78f).Length(); return new Vector2((r - 0.98f) * 0.8f, p.Y - 0.40f).Length() - 0.095f; }, [White], cap: true);
                 break;
             }
             case "star":
@@ -458,12 +497,18 @@ internal static class AvatarCast
             }
         }
         var common = Common.Value;
-        parts.Add(new(common.Hoodie, [AvatarPart.Tone, AvatarPart.ToneDark, White, AvatarPart.ToneDark]));
-        parts.Add(new(common.Strings, [White]));
-        parts.Add(new(common.Sleeves, [AvatarPart.Tone, AvatarPart.ToneDark]));
-        parts.Add(new(common.Hands, [hand], id == "robot" ? 0.6f : 0));
-        if (feet) parts.Add(new(common.Legs, [legs, toes ?? legs, sole], id == "robot" ? 0.6f : 0));
         // Pieces of the head were made around its middle.
-        return new([.. parts], face, ear, top) { Beak = beak };
+        var front = parts.First(p => p.Face).Mesh.Points.Concat(parts.Where(p => !p.Face && !p.Cap && !p.Mesh.Points.Any(q => q.One is Bone.Tail or Bone.Hips)).SelectMany(p => p.Mesh.Points)).Where(p => p.At.Z > 0).Select(p => p.At).ToArray();
+        float Out(float x, float y, float w, float h) => front.Where(p => Math.Abs(p.X - x) < w && Math.Abs(p.Y - y) < h).Select(p => p.Z).DefaultIfEmpty(0.7f).Max();
+        var tip = front.Where(p => Math.Abs(p.X) < 0.09f && p.Y < face.EyeY + 0.04f && p.Y > Math.Min(face.MouthY + 0.04f, face.EyeY - 0.14f)).DefaultIfEmpty(V(0, face.EyeY - 0.1f, 0.75f)).MaxBy(p => p.Z);
+        var lip = face.Mouth == AvatarMouth.None ? tip.Y - 0.11f : face.MouthY + 0.055f;
+        return new([.. parts], face, ear, top)
+        {
+            Beak = beak,
+            Hoodie = [new(common.Hoodie, [AvatarPart.Tone, AvatarPart.ToneDark, White, AvatarPart.ToneDark]), new(common.Strings, [White]), new(common.Sleeves, [AvatarPart.Tone, AvatarPart.ToneDark])],
+            Hands = new(common.Hands, [hand], id == "robot" ? 0.6f : 0), Legs = feet ? new(common.Legs, [legs, toes ?? legs, sole], id == "robot" ? 0.6f : 0) : null,
+            Skin = id switch { "penguin" => 0x37466E, "owl" => 0x9A6845, "ghost" => hand, _ => legs }, Fit = FitOf(id),
+            EyesAt = V(0, face.EyeY, Out(face.EyeX, face.EyeY, 0.17f, 0.10f)), NoseAt = V(0, tip.Y, tip.Z), LipAt = V(0, lip, Out(0, lip, 0.12f, 0.05f)),
+        };
     }
 }
