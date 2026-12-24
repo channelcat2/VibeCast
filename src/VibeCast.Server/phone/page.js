@@ -401,9 +401,9 @@
     if (shown === is && bar.querySelector('.emojis')) return;
     shown = is;
     for (const old of bar.querySelectorAll('.emojis')) old.remove();
-    bar.prepend(...some.length ? [line(some, 'Recent reactions', '.last')] : [], line(now.reactions, 'Reactions', ''));
+    bar.prepend(...some.length ? [strip(some, 'Recent reactions', '.last')] : [], strip(now.reactions, 'Reactions', ''));
   }
-  function line(all, name, kind) {
+  function strip(all, name, kind) {
     return el('div.emojis' + kind, { 'aria-label': name }, all.map(e => el('button', { 'aria-label': `React with ${e}`, onclick: b => {
       flew = Date.now();
       const r = b.currentTarget.getBoundingClientRect();
