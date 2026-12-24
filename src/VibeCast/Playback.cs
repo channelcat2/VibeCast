@@ -693,18 +693,26 @@ public sealed class Playback
         var wantHdr = choice.Hdr is HdrKind.Hdr10 or HdrKind.Hlg or HdrKind.DolbyVision;
         var run = _run;
         // VLC asks the display what it can show when it opens, so wait until the switch is real.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var before = Displays.CurrentHz(device);
         await _window.Atmos.Off(); // It would be in the way of Dolby and DTS that go to the receiver untouched.
         if (run != _run) return;
+        var sound = clock.ElapsedMilliseconds;
         await _window.SurroundOut.Use(Film, NeedsSurround, _settings.AudioDevice); // VLC looks at the speakers when it opens.
+        var speakers = clock.ElapsedMilliseconds;
         if (!wantHdr) await _window.Hdr.Off();
         else if (_settings.AutoHdr) await _window.Hdr.On(device);
         if (run != _run) return; // Stopped meanwhile, which has put the display back.
+        var hdr = clock.ElapsedMilliseconds;
         // In a window the rest of the desktop is in use too, so its refresh rate is left alone.
-        if (_settings.MatchRefreshRate && _window.Fullscreen && choice.Video is { FrameRate: > 0 } v && Displays.MatchRefreshRate(device, v.FrameRate))
+        await _rate;
+        if (run != _run) return;
+        if (_settings.MatchRefreshRate && _window.Fullscreen && choice.Video is { FrameRate: > 0 } v && await Task.Run(() => Displays.MatchRefreshRate(device, v.FrameRate)))
         {
             _refreshChanged = true;
             await Task.Delay(800);
         }
+        InputLog.Note(FormattableString.Invariant($"A film begins: {choice.Hdr}, {choice.Video?.FrameRate:0.###} pictures a second, the screen went from {before} to {Displays.CurrentHz(device)} Hz. In ms: Atmos {sound}, speakers {speakers - sound}, HDR {hdr - speakers}, refresh rate {clock.ElapsedMilliseconds - hdr}"));
     }
 
     private void OnPlaying(VlcEngine e)
@@ -859,15 +867,17 @@ public sealed class Playback
     /// <param name="plain">Without showing the page the film came from.</param>
     /// <param name="hands">Whatever comes next takes care of HDR. Turning it off and on again would only take time.</param>
     /// <param name="rate">Whoever calls this gives the refresh rate back too, with <see cref="RateBack"/>.</param>
-    public Task Stop(bool plain = false, bool hands = false, bool rate = false)
+    /// <param name="until">The player stands still and silent until then, because its last picture is still on the screen.</param>
+    public Task Stop(bool plain = false, bool hands = false, bool rate = false, Task? until = null)
     {
         if (!Active) return _ending;
-        (_hands, _keepsRate) = (hands, rate);
+        (_hands, _keepsRate, _until) = (hands, rate, until);
         if (_started) Report("stopped");
         return Finish(null, plain);
     }
 
     private bool _hands, _keepsRate;
+    private Task? _until;
     private Task _ending = Task.CompletedTask;
     /// <summary>The film is over, but VLC and the display are not ready for anything else yet.</summary>
     public bool Ending { get; private set; }
@@ -922,18 +932,29 @@ public sealed class Playback
         }
     }
 
+    private Task _rate = Task.CompletedTask;
     /// <summary>The screen has the refresh rate again that it had before the film.</summary>
     internal void RateBack()
     {
-        if (_refreshChanged && _displayDevice is not null) Displays.RestoreRefreshRate(_displayDevice);
+        if (!_refreshChanged || _displayDevice is not { } device) return;
         _refreshChanged = false;
+        // Windows only answers once the screen has switched, which can take seconds. The page goes on meanwhile.
+        _rate = Task.Run(() =>
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Displays.RestoreRefreshRate(device);
+            InputLog.Note($"The screen has its own refresh rate back, after {clock.ElapsedMilliseconds} ms");
+        });
     }
 
     private Task Finish(string? error, bool plain = true) => Active ? _ending = End(error, plain) : _ending;
 
     private async Task End(string? error, bool plain)
     {
-        var live = !plain && _pictured && Player?.State is VLCState.Playing or VLCState.Paused;
+        var until = _until;
+        _until = null;
+        if (until is not null && _started) Player?.SetPause(true);
+        var live = !plain && _pictured && Player?.State is VLCState.Playing or VLCState.Paused or VLCState.Buffering;
         var stays = error is null && _pictured && Player?.State is VLCState.Playing or VLCState.Paused && _item is { } film && Lends?.Invoke(film) == true;
         Ending = true;
         if (live)
@@ -964,12 +985,15 @@ public sealed class Playback
             if (live) Player!.SetPause(true);
         }
         var back = false; // The home page is there already.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         // Stopping waits for VLC's own window thread, so it must not hold up this one.
         try
         {
             if (Player is { } p)
             {
                 if (live && Leaving is { } leave) back = await leave();
+                if (until is not null) await until;
+                clock.Restart();
                 await Task.Run(p.Stop);
                 _filter?.Rest();
             }
@@ -978,6 +1002,7 @@ public sealed class Playback
             if (!_hands && _window.Hdr.Off() is var off && !back) await off;
             Displays.KeepAwake(false);
             _ = _window.SurroundOut.Use(Film, false); // Not waited for: it stays a moment, for the next episode.
+            InputLog.Note($"The film is over, and the player let go after {clock.ElapsedMilliseconds} ms");
         }
         finally { Ending = _hands = _keepsRate = false; }
 #if DEBUG

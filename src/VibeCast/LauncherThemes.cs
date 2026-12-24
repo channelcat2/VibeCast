@@ -64,7 +64,7 @@ public sealed partial class Launcher
     {
         var choosing = _sheet is ThemePicker;
         ShadeTheme();
-        Move(_themeShade, OpacityProperty, _themed && !choosing ? 1 : 0, 500);
+        Move(_themeShade, OpacityProperty, _themed && !choosing ? 1 : 0, _theme.Covered ? 1 : 500);
         if (_themed)
         {
             await Task.Delay(750); // It fades in over them.
@@ -82,7 +82,7 @@ public sealed partial class Launcher
     /// <summary>Down in the rows there are more small words, and less of the theme to see.</summary>
     private void ShadeTheme()
     {
-        Move(_shade, OpacityProperty, !_themed ? 1 : _topHidden && _sheet is not ThemePicker ? 0.7 : 0, 500);
+        Move(_shade, OpacityProperty, !_themed ? 1 : _topHidden && _sheet is not ThemePicker ? 0.7 : 0, _theme.Covered ? 1 : 500);
         RunTheme();
     }
 

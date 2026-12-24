@@ -17,6 +17,9 @@ public sealed class HdrSwitch(Func<string, (bool Supported, bool On)> read, Func
     /// <summary>The screen goes on adjusting for a moment after Windows reports the change.</summary>
     public int SettleMs { get; init; } = 600;
 
+    /// <summary>Hears of each change that was made, with how long the screen took.</summary>
+    public Action<bool, long>? Changed { get; init; }
+
     private readonly SemaphoreSlim _one = new(1, 1);
     private int _wish;
 
@@ -24,10 +27,13 @@ public sealed class HdrSwitch(Func<string, (bool Supported, bool On)> read, Func
     public Task On(string device) => Change(async () =>
     {
         if (owed() is { } other && other != device && await Set(other, false)) owe(null);
-        if (read(device) is not { Supported: true, On: false }) return;
+        if (await Read(device) is not { Supported: true, On: false }) return;
         owe(device); // First, so a crash does not leave it on for good.
-        if (!await Set(device, true) && !read(device).On) owe(null);
+        if (!await Set(device, true) && !(await Read(device)).On) owe(null);
     });
+
+    /// <summary>While a screen changes over, even asking about it can take Windows a second or more. Nobody's page is to stand still for that.</summary>
+    private Task<(bool Supported, bool On)> Read(string device) => Task.Run(() => read(device));
 
     /// <summary>Turns HDR off if it was turned on here. Stays owed until it really is off, so the next call tries again.</summary>
     public Task Off() => Change(async () =>
@@ -52,14 +58,16 @@ public sealed class HdrSwitch(Func<string, (bool Supported, bool On)> read, Func
 
     private async Task<bool> Set(string device, bool on)
     {
-        var now = read(device);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var now = await Read(device);
         if (!now.Supported) return false; // Not connected at the moment.
         if (now.On == on) return true;
         for (var waited = 0; waited < GiveUpMs; waited += PollMs)
         {
             if (waited % AskAgainMs == 0) await Task.Run(() => write(device, on)); // Windows can take a while to answer.
-            if (read(device).On == on)
+            if ((await Read(device)).On == on)
             {
+                Changed?.Invoke(on, clock.ElapsedMilliseconds);
                 await Task.Delay(SettleMs);
                 return true;
             }

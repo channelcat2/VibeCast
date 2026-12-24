@@ -30,6 +30,7 @@ public sealed unsafe class Glide : IDisposable
     private nint _over; // See Lay.
     private nint _root, _ring, _ringScale, _ringEffect; // See Surround.
     private Still? _ringPicture;
+    private nint _page, _pageScale, _pageEffect, _dark, _darkScale, _darkEffect; // See Under.
 
     private Glide(nint hwnd, Size size) => (_hwnd, _size) = (hwnd, size);
 
@@ -161,6 +162,62 @@ public sealed unsafe class Glide : IDisposable
         if (before != _ringPicture) before?.Dispose();
     }
 
+    /// <summary>
+    /// Puts a picture of a whole page behind everything here, over the window itself. It covers the window and settles into its place while what is in
+    /// front moves, so nothing that the window draws meanwhile is seen or waited for. Both pictures have to stay until this is disposed.
+    /// </summary>
+    /// <param name="near">How much larger it is at first.</param>
+    /// <param name="dark">One dot of black, which lies over the page at first with this much of its strength.</param>
+    /// <returns>False when Windows cannot do it. Then the window shows as before.</returns>
+    internal bool Under(Still page, Size window, double near, Still dark, double strength, int ms)
+    {
+        if (Gone || _root != 0) return false;
+        try
+        {
+            nint Visual() { nint v; Check(((delegate* unmanaged<nint, nint*, int>)At(_device, 7))(_device, &v)); return v; }
+            nint Made(int slot) { nint v; Check(((delegate* unmanaged<nint, nint*, int>)At(_device, slot))(_device, &v)); return v; }
+            _root = Visual();
+            (_page, _pageScale, _pageEffect) = (Visual(), Made(13), Made(23));
+            (_dark, _darkScale, _darkEffect) = (Visual(), Made(13), Made(23));
+            foreach (var (v, scale, effect, picture) in new[] { (_page, _pageScale, _pageEffect, page), (_dark, _darkScale, _darkEffect, dark) })
+            {
+                Set(v, 15, picture.Content);
+                Set(v, 7, scale);
+                Set(v, 10, effect);
+                Set(v, 11, 1);
+            }
+            var (x, y) = (window.Width / page.Width, window.Height / page.Height);
+            Value(_pageScale, 4, x * near, x, ms, 0);
+            Value(_pageScale, 6, y * near, y, ms, 0);
+            Value(_page, 4, window.Width * (1 - near) / 2, 0, ms, 0);
+            Value(_page, 6, window.Height * (1 - near) / 2, 0, ms, 0);
+            Value(_darkScale, 4, 0, window.Width / dark.Width, 0, 0);
+            Value(_darkScale, 6, 0, window.Height / dark.Height, 0, 0);
+            Value(_darkEffect, 4, strength, 0, ms, 0);
+            Set(_target, 3, _root); // First, because a picture can hang in one place only.
+            nint below = 0;
+            foreach (var v in new[] { _page, _dark, _frame })
+            {
+                Check(((delegate* unmanaged<nint, nint, int, nint, int>)At(_root, 16))(_root, v, 1, below));
+                below = v;
+            }
+            return true; // Seen with the next movement, in the same picture of the screen.
+        }
+        catch (COMException e)
+        {
+            VlcEngine.Log("glide: " + e.Message);
+            return false;
+        }
+    }
+
+    /// <summary>The page behind melts into what the window itself shows by now.</summary>
+    internal void Lift(int ms)
+    {
+        if (Gone || _pageEffect == 0) return;
+        Value(_pageEffect, 4, 1, 0, ms, 0);
+        Check(((delegate* unmanaged<nint, int>)At(_device, 3))(_device));
+    }
+
     /// <summary>Moves that picture with the next <see cref="Move"/>, which has to follow at once.</summary>
     internal void Around(Rect from, Rect to, double shown, double then, int ms, int fade)
     {
@@ -240,8 +297,8 @@ public sealed unsafe class Glide : IDisposable
             ((delegate* unmanaged<nint, nint, int>)At(_target, 3))(_target, 0);
             ((delegate* unmanaged<nint, int>)At(_device, 3))(_device);
         }
-        foreach (var p in new[] { _target, _frame, _picture, _surface, _effect, _clip, _scale, _over, _ring, _ringScale, _ringEffect, _root }) if (p != 0) Marshal.Release(p);
-        _root = _ring = _ringScale = _ringEffect = 0;
+        foreach (var p in new[] { _target, _frame, _picture, _surface, _effect, _clip, _scale, _over, _ring, _ringScale, _ringEffect, _page, _pageScale, _pageEffect, _dark, _darkScale, _darkEffect, _root }) if (p != 0) Marshal.Release(p);
+        _root = _ring = _ringScale = _ringEffect = _page = _pageScale = _pageEffect = _dark = _darkScale = _darkEffect = 0;
         _ringPicture?.Dispose();
         _ringPicture = null;
         _target = _frame = _picture = _surface = _effect = _clip = _scale = _over = 0;

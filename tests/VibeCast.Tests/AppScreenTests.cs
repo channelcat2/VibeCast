@@ -857,6 +857,40 @@ public class NetflixControlsTests(HeadlessEdge edge) : NetflixScreenTestsShared(
     }
 }
 
+/// <summary>The way out of a film: the film itself shrinks into its card, and its picture takes over there.</summary>
+public class LeavingAFilmTests(HeadlessEdge edge) : NetflixScreenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    [Fact]
+    public async Task TheFilmItselfShrinksIntoItsCard()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/browse", end.Token, Player);
+        await page.Until(d => IsOpen(d, "home") && d.GetProperty("title").GetString() == "Sample One" && Filled(d) >= 2, "the screen");
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/1' && document.querySelector('.watch-video video')?.currentTime > 0 && !__vibecastTv.covering && !document.querySelector('vibecast-tv:popover-open')");
+        await page.Evaluate("""
+            window.film = document.querySelector('.watch-video video'), window.way = [], window.was = film.getAttribute('style'),
+            setInterval(() => { if (film.matches(':popover-open')) { const r = film.getBoundingClientRect(), s = getComputedStyle(film); way.push([r.x, r.width, +s.opacity, film.paused, new DOMMatrix(s.transform).a, s.clipPath, location.pathname]); } }, 10), 0
+            """);
+        await page.Evaluate("__vibecast.back()");
+        await page.Until(d => IsOpen(d, "home") && d.GetProperty("title").GetString() == "Sample One" && !d.GetProperty("leaving").GetBoolean(), "the screen again");
+        await page.Wait("location.pathname === '/browse' && !film.matches(':popover-open')");
+        Assert.True(await page.Evaluate("way.some(w => w[1] > 500 && w[1] < 1500 && w[2] === 1 && !w[3])") == "true", "it runs and is whole on the way: " + await page.Evaluate("way"));
+        Assert.Equal("true", await page.Evaluate("way.every(w => w[6] === '/watch/1')")); // Its page stays until it is there.
+        Assert.True(await page.Evaluate("way.at(-1)[1] < 700 && way.some(w => w[3] && w[2] > 0 && w[2] < 1)") == "true", await page.Evaluate("way.filter((w, i) => i % 6 === 0 || i > way.length - 3)")); // Its card's own picture comes in for the still one.
+        // It ends exactly over its card.
+        Assert.Equal("true", await page.Evaluate("""
+            (() => {
+              const c = [...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.stage')).shadowRoot.querySelector('.card.on .pic').getBoundingClientRect(), [x, w, , , s, clip] = way.at(-1);
+              const [cy, cx] = clip.match(/[\d.]+px/g).map(parseFloat);
+              return Math.abs(x + cx * s - c.x) < 4 && Math.abs(w - 2 * cx * s - c.width) < 8 || JSON.stringify([c.x, c.width, way.at(-1)]);
+            })()
+            """));
+        Assert.Equal("true", await page.Evaluate("film.getAttribute('style') === was && film.getAttribute('popover') === null"));
+        Assert.Empty(page.Errors);
+    }
+}
+
 /// <summary>The same for what only Netflix does. In a class and an Edge of its own, so that it runs beside the others.</summary>
 public class NetflixOwnControlsTests(HeadlessEdge edge) : NetflixScreenTestsShared(edge), IClassFixture<HeadlessEdge>
 {
@@ -1642,10 +1676,11 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
         await page.Until(d => Shows(d, "home", "Sample One") && AppScreenTests.Filled(d) >= 3, "the screen");
         await page.Press("Enter", 13);
         await page.Wait("location.pathname === '/watch/E23EN' && document.querySelector('video')?.currentTime > 0 && !__vibecastTv.covering");
-        await page.Evaluate("window.first = null, setInterval(() => { const d = JSON.parse(__vibecastTv.describe()); if (d.leaving && !d.busy) localStorage.shrinks = d.title + ' ' + d.rows.filter(r => !r.endsWith(':0')).length; }, 20), __vibecast.back()");
+        await page.Evaluate("window.first = null, setInterval(() => { const d = JSON.parse(__vibecastTv.describe()); if (d.leaving && !d.busy) localStorage.shrinks = d.title + ' ' + d.rows.filter(r => !r.endsWith(':0')).length; const v = document.querySelector('video:popover-open'); if (v) localStorage.itself = Math.round(v.getBoundingClientRect().width); }, 20), __vibecast.back()");
         await page.Wait("location.pathname === '/'");
         await page.Until(d => Shows(d, "home", "Sample One") && !d.GetProperty("leaving").GetBoolean(), "the screen on its own page");
         Assert.Matches("Sample One [3-9]", await page.Evaluate("localStorage.shrinks"));
+        Assert.True(await page.Evaluate("localStorage.itself < innerWidth / 2") == "true", "its last width: " + await page.Evaluate("localStorage.itself")); // The film itself, not only its picture.
         // It is asked for anew, and still the same.
         await Task.Delay(500, end.Token);
         var after = await page.Until(d => Shows(d, "home", "Sample One"), "the screen afterwards");
