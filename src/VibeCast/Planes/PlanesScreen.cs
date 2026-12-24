@@ -724,5 +724,7 @@ internal sealed class PlanesScreen : Screen, IOutside
         Follow(true);
         More(more);
     }
+#if DEBUG
     internal string Describe() => $"airplanes: {_cards.Count - 1} flights, {(Chosen?.Plane.Callsign ?? "all")} {_chosen}, tour {_tour}, idle {_idle}, more {_more}, at {_drawnAt:0}, {_view.Describe()}";
+#endif
 }
