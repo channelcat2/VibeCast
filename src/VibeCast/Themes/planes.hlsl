@@ -868,7 +868,18 @@ Paint1 hullpaint(Bit b, Livery y, float px)
         else if (how == 2) k.c = lerp(k.c, y.tail2.rgb, inside(abs(w - waist - 0.05) - 0.055, e * 1.4));
         else if (how == 3) { k.c = lerp(k.c, own, inside(abs(w + 0.08) - 0.10, e * 1.4)); k.c = lerp(k.c, y.tail2.rgb, inside(abs(w + 0.25) - 0.045, e * 1.4)); }
         else if (how == 5) k.c = lerp(k.c, own, inside(abs(frac(q * 5.5) - 0.5) - 0.25, ex * 5.5));
-        else if (how == 6) k.c = lerp(k.c, y.tail3.rgb, inside(0.70 + 0.08 * w * w - q, ex * 1.5));
+        else if (how == 6) k.c = lerp(k.c, y.tail3.rgb, inside(at1 + 0.08 * w * w - q, ex * 1.5));
+    }
+    if (y.tail.w > 99 && !copter && !small)
+    {
+        // What was drawn for this airline below its fin, from the side and in parts of the height of that fin. See PlaneArt.cs.
+        float2 g = float2(((s - F[6].x) / F[6].z * 1000 + 1670) / 3300, (1 - p.y / fat) * 0.5);
+        if (g.x > 0 && g.x < 1)
+        {
+            float2 at2 = float2(clamp(g.x, 0.002, 0.998) * 0.5 + (p.z > 0 ? 0.5 : 0), lerp(0.797, 0.996, saturate(g.y)));
+            float wide = px / F[6].z * 0.1515; float4 art = How.w > 0.5 ? Art.SampleLevel(Clamp, at2, log2(max(wide * 3072, 1))) : Tails.SampleLevel(Clamp, float3(at2, y.tail.w - 100), log2(max(wide * 512, 1)));
+            k.c = lerp(k.c, 0.88 * art.rgb, art.a);
+        }
     }
     if (fairing && !copter) { k.c = lerp(k.c, lerp(0.55, k.c, 0.5), 0.5); k.rough = 0.32; }
     float word = 0; if (!fairing && !small) name(k, y, s, w, p, px, M, word);
@@ -1018,7 +1029,7 @@ void finpaint(inout Paint1 k, inout float ink, Bit b, Livery y, float px)
     if (y.tail.w > 99)
     {
         // Drawn for a fin that leans back by 40 degrees, in parts of its height. The right side is seen in a mirror.
-        float2 g = float2((s - F[6].x) / F[6].z + (0.8391 - F[7].x) * v, v), at2 = float2(clamp((g.x + 0.12) / 1.75, 0.004, 0.996) * 0.5 + (p.z > 0 ? 0.5 : 0), 1 - (g.y + 0.12) / 1.22);
+        float2 g = float2((s - F[6].x) / F[6].z + (0.8391 - F[7].x) * v, v), at2 = float2(clamp((g.x + 0.12) / 1.75, 0.004, 0.996) * 0.5 + (p.z > 0 ? 0.5 : 0), (1 - (g.y + 0.12) / 1.22) * 0.7929); at2.y = min(at2.y, 0.788);
         k.c = 0.88 * (How.w > 0.5 ? Art.SampleBias(Clamp, at2, -0.5).rgb : Tails.SampleBias(Clamp, float3(at2, y.tail.w - 100), -0.5).rgb);
     }
     if (form == 3) k.c = y.tail.rgb;
