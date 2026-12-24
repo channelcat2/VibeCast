@@ -116,6 +116,8 @@ public sealed class PlexItem
     public int ViewCount { get; set; }
     /// <summary>In Unix seconds.</summary>
     public long LastViewedAt { get; set; }
+    /// <summary>When it came into the library, in Unix seconds.</summary>
+    public long AddedAt { get; set; }
     /// <summary>Set for a title of a streaming service, which only looks like one of Plex in a row.</summary>
     [JsonIgnore] public WebPlace? Web { get; set; }
     /// <summary>Set for a title of Discover, from Reelhound or Plex's catalog online, which is not in Plex, or not as Plex sees it.</summary>
