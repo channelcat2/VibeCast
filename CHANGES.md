@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.171
 - Dress up your character with 27 hats, 23 outfits and 10 things for the face, from a tuxedo to a hot dog. Open Edit profile
 - Parties: change clothes without leaving the film. Open the reactions, then Hats and outfits
 - Parties: everybody sees it when someone changes clothes
