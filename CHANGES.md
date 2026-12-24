@@ -3,7 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Crunchyroll: subtitles are in time again in episodes that start with a promo of Crunchyroll, and your place and the length no longer count it
+- Crunchyroll: subtitles, your place and the length are right again when a promo plays before the episode
 
 ## 0.1.221
 - Crunchyroll: OK right after leaving a video always counts, also on a slow PC or connection
