@@ -27,6 +27,9 @@ internal sealed class Finder(MainWindow window) : IGuide
 
     // ---- What it finds ----
 
+    /// <summary>For so long somebody who asked waits for one place, before what the others found is shown without it.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(6);
+
     public async Task<IReadOnlyList<Pick>> Find(string words, PickKind? kind, int most, CancellationToken ct = default)
     {
         words = words.Trim();
@@ -56,10 +59,11 @@ internal sealed class Finder(MainWindow window) : IGuide
         var part = Math.Max(2, most / 3);
         return [.. watch.Take(Math.Max(part, most - Math.Min(part, clips.Count) - Math.Min(part, games.Count))), .. games.Take(part), .. clips.Take(part)];
 
-        static async Task<List<T>?> Try<T>(Func<Task<List<T>>> ask)
+        // One of them that is slow doesn't hold up what the others found.
+        async Task<List<T>?> Try<T>(Func<Task<List<T>>> ask)
         {
-            try { return await ask(); }
-            catch (Exception e) when (Errors.IsNetwork(e) || e is InvalidOperationException) { return null; }
+            try { return await ask().WaitAsync(Patience, ct); }
+            catch (Exception e) when (!ct.IsCancellationRequested && (Errors.IsNetwork(e) || e is InvalidOperationException or TimeoutException)) { return null; }
         }
     }
 
@@ -261,8 +265,9 @@ internal sealed class Finder(MainWindow window) : IGuide
             async Task<List<PlexItem>> Read() { var (films, shows) = await server.GetWholeLibraryAsync(CancellationToken.None); return [.. films, .. shows]; }
             _library = l = (server, DateTime.UtcNow, Read());
         }
-        try { return await l.All.WaitAsync(ct); }
-        catch (Exception e) when (Errors.IsNetwork(e) && !ct.IsCancellationRequested) { return []; }
+        // A large library may take longer the first time. It goes on being read, and is there for the next question.
+        try { return await l.All.WaitAsync(Patience, ct); }
+        catch (Exception e) when ((Errors.IsNetwork(e) || e is TimeoutException) && !ct.IsCancellationRequested) { return []; }
     }
 
     private static int AtlasOf(Atlas atlas, PlexItem i) =>

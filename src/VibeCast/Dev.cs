@@ -98,6 +98,13 @@ internal static class Dev
                 {
                     case "wait": await Task.Delay(int.Parse(arg)); break;
                     case "shot": Shot(w, arg); break;
+                    case "draw":
+                        // draw:x.png lets WPF paint its own page once more, with everything where it is now. On the unseen desktop shot: shows moved things in old places.
+                        // Without films and web pages.
+                        var paint = new RenderTargetBitmap((int)(w.ActualWidth * VisualTreeHelper.GetDpi(w).DpiScaleX), (int)(w.ActualHeight * VisualTreeHelper.GetDpi(w).DpiScaleX), 96 * VisualTreeHelper.GetDpi(w).DpiScaleX, 96 * VisualTreeHelper.GetDpi(w).DpiScaleX, PixelFormats.Pbgra32);
+                        paint.Render((Visual)w.Content);
+                        using (var painted = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(paint) } }.Save(painted);
+                        break;
                     case "bar":
                         // bar:Select,4000 presses a key and tells each place that the timeline of the film shows until then.
                         var (pressed, shown, places) = (Stopwatch.StartNew(), "", new List<string>());
