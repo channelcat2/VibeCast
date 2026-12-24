@@ -73,6 +73,8 @@ public sealed partial class Together
     public bool With => Party?.Now is not null && _watch.With;
     /// <summary>The next one comes from the queue, not from the app.</summary>
     public bool HasNext => With && Party!.Next() is not null;
+    /// <summary>It is one of Plex, for which the player can stay.</summary>
+    internal bool HasNextFilm => With && Party!.Next()?.App == PartyPlaces.Plex;
 
     public string Name(string id) => id == Me ? "You" : _link.People.FirstOrDefault(p => p.Id == id)?.Name ?? "Someone";
     internal Person? Who(string id) => _link.People.FirstOrDefault(p => p.Id == id);
@@ -653,7 +655,13 @@ public sealed partial class Together
     private async Task Small(Party party, PartyPlay now, Seen here, long clock, bool opens)
     {
         if (_watch.With) _noCorner = false;
-        if (!_watch.Browsing || _noCorner || _window.InGame) { if (!opens || !Corner.Lent || Corner.Item?.Id != now.Item.Id) Corner.Close(); return; }
+        if (!_watch.Browsing || _noCorner || _window.InGame)
+        {
+            var returns = opens && Corner.Lent && Corner.Item?.Id == now.Item.Id;
+            var follows = (opens || _opens) && (Corner.LentFilm ? now.Item.App == PartyPlaces.Plex : Corner.LentPage == now.Item.App); // The next one takes its player or its page, see Open.
+            if (!returns && !follows) Corner.Close();
+            return;
+        }
         Corner.Silent = here.App is not null && !here.Player.Paused; // Two films at once can't be listened to.
         if (Corner.Item?.Id != now.Item.Id)
         {
@@ -776,7 +784,7 @@ public sealed partial class Together
     private async Task<Seen> Here()
     {
         _film = null;
-        if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.Holds }, play.Time.Length);
+        if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.Holds }, play.Time.Length, play.Over);
         if (_window.Playback.Ending || _window.Web.App is null) return default;
         _film = await _window.Web.FilmNow(false, MayShrink ? Corner.Spot : System.Windows.Rect.Empty, With && !Host);
         if (_film is not { } f) return default;
@@ -797,6 +805,13 @@ public sealed partial class Together
         Dev.Mark($"opens {item.Key}");
 #endif
         if (Corner.Lent && Corner.Item?.Id == item.Id) { if (await _window.GrowSmall()) Corner.Release(); return; }
+        if (Corner.LentPage == item.App)
+        {
+            // The app is still there, only small. It goes on to this one and comes back, instead of being closed and loaded again.
+            if (await Corner.GoOn(item, at) && Party?.Now?.Item.Id == item.Id && await _window.GrowSmall()) { Corner.Release(); return; }
+            Corner.Close();
+            if (Party?.Now?.Item.Id != item.Id) return;
+        }
         if (item.App == PartyPlaces.Plex)
         {
             PlexItem? found = null;
@@ -1262,6 +1277,7 @@ public sealed partial class Together
     internal void Close() { _tick.Stop(); _note.Close(); Talk.Close(); Gone(); Quick.Close(); Touch.Close(); Corner.Close(); _gameTick.Stop(); Tab.On = false; Card.Close(); Panel.Close(); _see.Stop(); Bar.Close(); }
 
 #if DEBUG
+    internal void StartNext() { if (Party is { Queue: [var first, ..] }) Start(first); }
     internal string Describe() => $"together there={There} party={(Party is { } p ? $"{p.Members.Count} host={Name(p.Host)} queue={p.Queue.Count} now={p.Now?.Item.Title} paused={p.Now?.Paused}" : "none")} calls={Calls.Count} with={With} aside={_watch.Aside} "
         + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} talk={Talk.IsOpen} note={_note.Said} {Quick.Describe()} touch={Touch.IsOpen} over={Touch.Over} {Faces.Describe()} {_across.Describe()} {Page?.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} {Panel.Describe()} {Card.Describe()} {Tab.Describe()} {FollowState}";
 #endif

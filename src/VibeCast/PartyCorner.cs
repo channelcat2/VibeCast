@@ -63,6 +63,10 @@ public sealed class PartyCorner
 
     /// <summary>The film that was on here is the one in the corner, with the same player.</summary>
     internal bool Lent => _lent;
+    /// <summary>It is one of Plex, with the player for whole films.</summary>
+    internal bool LentFilm => _lent && _player is not null;
+    /// <summary>The app whose page plays it, away from everything else. Null when it is in the page in front, which goes on by itself.</summary>
+    internal string? LentPage => _lent && _player is null && !_window.Web.SmallInPage ? _window.Web.SmallApp?.Id : null;
     /// <summary>Where the film goes, in parts of the window.</summary>
     internal Rect Spot
     {

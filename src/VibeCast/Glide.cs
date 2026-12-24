@@ -97,6 +97,7 @@ public sealed unsafe class Glide : IDisposable
     /// <param name="instead">The picture itself goes at the same moment, so what is under it shows through the dissolve.</param>
     internal bool Lay(Dissolve dissolve, Point at, bool instead)
     {
+        if (Gone) return false;
         try
         {
             nint p;
@@ -129,6 +130,7 @@ public sealed unsafe class Glide : IDisposable
     /// <param name="both">Sets off gently too.</param>
     public void Move(Look from, Look to, int ms, int delay = 0, bool both = false)
     {
+        if (Gone) return;
         Value(_scale, 4, from.Window.Width / _size.Width, to.Window.Width / _size.Width, ms, delay, both);
         Value(_scale, 6, from.Window.Height / _size.Height, to.Window.Height / _size.Height, ms, delay, both);
         Value(_picture, 4, from.Window.X, to.Window.X, ms, delay, both);
@@ -143,6 +145,7 @@ public sealed unsafe class Glide : IDisposable
 
     public void Fade(double from, double to, int ms, int delay = 0)
     {
+        if (Gone) return;
         Value(_effect, 4, from, to, ms, delay);
         Check(((delegate* unmanaged<nint, int>)At(_device, 3))(_device));
     }
@@ -175,6 +178,9 @@ public sealed unsafe class Glide : IDisposable
         }
         finally { Marshal.Release(a); }
     }
+
+    /// <summary>It was given back, because something else came in front while whoever moves it was waiting. Nothing moves any more then.</summary>
+    private bool Gone => _frame == 0;
 
     /// <summary>Gives the window back. It shows itself again unless it has been hidden in the meantime.</summary>
     public void Dispose()

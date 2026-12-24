@@ -218,6 +218,7 @@ public sealed partial class MainWindow : Window, IShell
         Together.Quick.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
         Together.Talk.Closed += () => { if (_web.Active && !_home.Covering) _web.FocusPage(); };
         _playback.MayGoOn = () => !Together.HasNext;
+        _playback.Follows = () => Together.HasNextFilm;
         _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen;
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside };
@@ -1174,7 +1175,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         var (screen, sound) = (_screenWaits, _soundWaits);
         (_screenWaits, _soundWaits) = (false, false);
-        if (_closing || _playback.Active || _web.App is not null) return; // What is in front has set them for itself.
+        if (_closing || _starting || _playback.Active || _web.App is not null) return; // What is in front, or a film that starts now, has set them for itself.
         if (screen) _ = Hdr.Off();
         if (sound) _ = Atmos.Off();
     }
@@ -2148,12 +2149,9 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (!Together.MayLeave()) return;
         if (_playback.Active || _starting) return;
-        if (_smallFilm is not null)
-        {
-            if (!fromStart && Together.Returns(item)) return;
-            Together.Corner.Close(); // There is one player for whole films.
-        }
+        if (_smallFilm is not null && !fromStart && Together.Returns(item)) return;
         _starting = true;
+        if (_smallFilm is not null) Together.Corner.Close(); // There is one player for whole films.
         Together.Picked(Together.Of(item), fromStart ? 0 : item.ViewOffset);
         _cut?.TrySetResult();
         while (_playback.Ending) await Task.Delay(15);
@@ -2199,7 +2197,14 @@ public sealed partial class MainWindow : Window, IShell
     /// <param name="still">Whether that is still so, for the host may have chosen another one by now.</param>
     internal async Task PlayFor(PlexItem item, bool fromStart, Func<bool> still)
     {
-        if (_playback.Active) await _playback.Stop(false);
+        if (_playback.Active)
+        {
+            // Plex is open with a film already, so it goes straight on to this one.
+            if (!still()) return;
+            _escape.Close();
+            await _playback.GoOnWith(item, fromStart);
+            return;
+        }
         if (_web.Active || _plugin is not null) GoHome();
         for (var i = 0; i < 100 && (_home.Moving || _home.Covering || _playback.Ending || _playback.Active) && !_closing; i++) await Task.Delay(50);
         if (!still()) return;
@@ -2524,6 +2529,7 @@ public sealed partial class MainWindow : Window, IShell
             return;
         }
         await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        if (_cover != cover) return; // Another film was chosen meanwhile.
         glide.Fade(0, 1, 160);
         await Task.Delay(170);
         if (_cover != cover) return;
