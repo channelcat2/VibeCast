@@ -20,7 +20,7 @@ public sealed class ServerScreen : Screen
     private List<Invite> _invites = [];
     private ServerAdmin? _admin;
     private Invite? _made; // Shown beside "Invite people" until its time is over.
-    private string? _problem;
+    private string? _problem, _face; // The second is whose character is beside the list.
     private DateTime _asked;
     private int _turn;
     private bool _closed;
@@ -342,8 +342,11 @@ public sealed class ServerScreen : Screen
         var who = _ofItem.GetValueOrDefault(item);
         var invite = _openItem.GetValueOrDefault(item) ?? (item.Icon == MenuIcons.Plus ? _made : null);
         var code = invite is null ? null : Code(invite);
-        _picture.Child = who is not null ? Faces.Of(who, 120)
+        // This comes again with all that anybody on the server does, and each second while an invitation is open. The character goes on meanwhile.
+        var face = who is null ? null : $"{who.Id} {who.Avatar} {who.Face} {who.Colour}";
+        if (face is null || face != _face) _picture.Child = who is not null ? Faces.Of(who, 120)
             : new Border { Width = 76, Height = 76, CornerRadius = new CornerRadius(22), Background = OptionsPage.Tint, Child = Centred(MenuIcons.Draw(item.Icon ?? SettingsScreen.ServerIcon, 38, Ui.Accent)) };
+        _face = face;
         _title.Text = invite is null ? item.Label : For(invite);
         _code.Text = code ?? "";
         _code.FontSize = code?.Length > 10 ? 46 : 84;

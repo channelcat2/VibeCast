@@ -723,6 +723,7 @@ internal sealed class PlanesScreen : Screen, IOutside
         More(more);
     }
 #if DEBUG
+    internal System.Windows.Media.Imaging.BitmapSource Drawn() => _view.Drawn();
     internal string Describe() => $"airplanes: {_cards.Count - 1} flights, {(Chosen?.Plane.Callsign ?? "all")} {_chosen}, tour {_tour}, idle {_idle}, more {_more}, at {_drawnAt:0}, {_view.Describe()}";
 #endif
 }

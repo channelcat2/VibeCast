@@ -516,6 +516,33 @@ public class YouTubeButtonTests(HeadlessEdge edge) : AppProgressTestsShared(edge
     }
 }
 
+/// <summary>The bar over a video goes out of sight while the emojis of a party are up, and nothing of it can be clicked then.</summary>
+public class QuietBarTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    [Fact]
+    public Task TheBarIsAwayWhileTheEmojisAreUp() => SamplePage.Each([("youtube-film", "https://www.youtube.com/watch?v=sample00001"), ("crunchyroll-film", "https://www.crunchyroll.com/")], async (id, at) =>
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Open(id, id.Split('-')[0], at, "window.roots = []; const plainly = Element.prototype.attachShadow; Element.prototype.attachShadow = function (o) { const r = plainly.call(this, o); roots.push(r); return r; };", end.Token);
+        // What WebHost.Quiet runs.
+        var set = System.Text.RegularExpressions.Regex.Matches(AppScreenTests.Read("WebApps.cs"), "[?:] \"(for \\(const [^\"]*--vibecast-bar-seen[^\"]*)\"").Select(m => m.Groups[1].Value).ToArray();
+        Assert.Equal(2, set.Length);
+        await page.Evaluate("""
+            // It is only put on the page once there is something to show.
+            window.bar = () => { const r = roots.find(r => r.host.localName === 'vibecast-watch'); if (r && !r.host.isConnected) document.documentElement.append(r.host); return r?.querySelector('.bar'); };
+            window.seen = () => { const s = getComputedStyle(bar()); return s.opacity + ' ' + s.visibility; };
+            0
+            """);
+        await page.Wait("bar()");
+        await page.Wait("bar().classList.add('in'), seen() === '1 visible'");
+        await page.Evaluate(set[0]);
+        await page.Wait("bar().classList.add('in'), seen() === '0 hidden'");
+        await page.Evaluate(set[1]);
+        await page.Wait("bar().classList.add('in'), seen() === '1 visible'");
+        Assert.Empty(page.Errors);
+    });
+}
+
 /// <summary>The other half of <see cref="YouTubeJumpTests"/>, beside it.</summary>
 public class YouTubeJumpAwayTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
 {

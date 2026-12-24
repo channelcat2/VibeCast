@@ -1497,6 +1497,19 @@ public sealed class Playback
         }
     }
 
+    /// <summary>No controls while the emojis are up. A film that stands still gets them back afterwards.</summary>
+    internal bool Quiet
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            if (value) HideBar();
+            else if (_paused) ShowBar();
+        }
+    }
+
     /// <summary>The mouse is in use over the film, or over something in front of it.</summary>
     internal void Stir() { if (Active) { _host.PointerVisible = true; ShowBar(); } }
 
@@ -1504,7 +1517,7 @@ public sealed class Playback
     {
         _hideAt = Environment.TickCount64 + HideAfterMs;
         UpdateBar();
-        if (Bare || TracksOpen || !Active || _leaving) return;
+        if (Bare || Quiet || TracksOpen || !Active || _leaving) return;
         if (OnAir) { if (_bar.Open) HideBar(); Tv!.ShowBanner(); return; }
         var (open, there) = (_bar.Open, _bar.IsVisible);
         PlaceBar();

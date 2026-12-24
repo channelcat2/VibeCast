@@ -66,7 +66,7 @@ public sealed class PartyFaces
 
     /// <summary>They don't leave while something is on, nor from the home page.</summary>
     private bool Stays => !_few && _window.Settings.PartyStays && (!_window.Shows || _window.HomeShows) && !_window.InGame;
-    private bool Wanted => _window.Settings.PartyFaces && _window.WindowState != WindowState.Minimized && PresentationSource.FromVisual(_window) is not null; // Something may still come while VibeCast closes.
+    private bool Wanted => _window.Settings.PartyFaces && _window.WindowState != WindowState.Minimized && !_window.Saver.On && PresentationSource.FromVisual(_window) is not null; // Something may still come while VibeCast closes.
 
     /// <summary>Shows who is there, for a moment.</summary>
     /// <param name="bye">Also when only one is left, for whoever just went still waves.</param>
@@ -313,6 +313,7 @@ public sealed class PartyFaces
 
     private void Look()
     {
+        if (_window.Saver.On) { Close(); return; } // Together.FacesStay brings them back.
         var (app, seen) = (_window.Web.App?.Id, _window.Together.Seen);
         var on = (app, seen.Key, seen.App is not null && (_on.Runs && _on.App == app && _on.Film == seen.Key || !seen.Player.Busy && Math.Max(seen.Length, seen.Player.At) > 0));
         if (on != _on) (_on, _since) = (on, Environment.TickCount64);

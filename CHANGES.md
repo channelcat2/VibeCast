@@ -3,9 +3,35 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: slap, tickle, hug or high-five someone, or throw popcorn, a pie or a snowball at them: choose their character, then Interact or Throw something
+- Your last ones are among your recent emojis, so one press does it again
+- Mute someone in the party, just for yourself. As the host, you can also mute them for everyone
+- Start party: choose who is coming and what everyone should have, such as your Plex server, Netflix or Retro games
+- Party setup guides everyone through what they still need, with one button for each step
+- Party setup also shows everyone who is ready and who is missing something
+- Hosts can add someone to their Plex server from the party and choose which libraries to share
+- With an invitation to the host's Plex server, one press accepts it and the party's film opens
+- Parties: the player controls are hidden while the emojis are open
+- Parties: the cash emoji throws fewer, smaller bills near your character, and other emojis cover less of the picture
+
+## 0.1.203
+- Screensaver: after 30 minutes without a button press or anything playing, VibeCast shows a dim clock on black
+- It then uses little memory and processor time, and lets the PC go to sleep, also with a film paused
+- Change the time or turn it off under Settings > VibeCast > Screensaver
+
+## 0.1.202
+- Your character no longer flickers beside your profile in the server settings, or in the party panel
+- Parties: everyone's name is under their character. To turn it off: Party > Party settings > Name tags
 - Parties: clicking your own character opens the emojis, and Party menu at the top of them opens the party menu
 - Parties: the party menu shows the same 12 emojis as the reactions, in the same order, and Aim
-- Parties: everyone's name is under their character. To turn it off: Party > Party settings > Name tags
+- Airplanes: moves evenly again, with no jerk when the camera goes to another plane, and it no longer switches to fewer pictures
+- Mountain lake: keeps moving while you browse, and needs only half as much of the graphics card
+- Airplanes and Mountain lake: snow begins at different heights on each mountain, lower in gullies and on the shaded side
+
+## 0.1.201
+- Without a receiver, the volume buttons now change only VibeCast, so Discord and other apps stay as loud as they are
+- Volume is also in the menu, for remotes without volume buttons
+- With a receiver, the buttons switch to VibeCast's own volume while the sound goes to headphones
 
 ## 0.1.200
 - Airplanes: Sikorsky S-92, Airbus H155 and Bo 105 have their real lines, windows, engines and tails

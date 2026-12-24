@@ -99,6 +99,26 @@ If you used **Everybody's** saves before, they are now shared saves too.
 
 Choose your icon at the top of the home page or **Party** in the menu, press F3 or the View button of a controller, or hold the Menu button of a remote. On a Chromecast remote, that is Input. Without a party, it shows the people on your server: choose a face to invite them, and the party starts.
 
+### Everyone has what they need
+
+Choose **Start party** on the page of the party. Pick who is coming, and under **What should everyone have?** the things you want to use together: your Plex server, Netflix, Crunchyroll, Disney+, Hulu, HBO Max, Prime Video, Apple TV or Retro games. It shows which of them you have yourself. VibeCast remembers your choice for the next party.
+
+![Choosing who is coming and what everyone should have](pictures/party-start.webp)
+
+Whoever joins and is missing something sees **Party setup**, with one button for each step: **Sign in**, **Accept invitation**, **Install** or **Turn on**. Everybody can do that later too, and can join with something missing. **Party setup** is on the page of the party, and as **Setup** in the party panel, also during a film.
+
+![Party setup, with what each person has and a button to add someone to Plex](pictures/party-setup.webp)
+
+Below the steps, everybody sees who has what. As the host, choose **Change what's needed** to ask for something else.
+
+**Adding someone to Plex**: if your Plex server isn't shared with someone, **Add to Plex** is beside their name. Choose the libraries they may watch, then **Send invitation**. Nothing is shared before that, and libraries with personal videos are off until you turn them on. They accept with one press in Party setup, and what the party is watching opens for them. Only the owner of a Plex server can share it. They keep their access after the party; to remove it, open **Manage Library Access** at app.plex.tv.
+
+- Everybody uses their own accounts. VibeCast only tells the party whether somebody is signed in, never with what. The one exception is the Plex username of somebody who needs access, which only the host sees.
+- Someone with a Plex server of their own uses the host's during the party, and is back on their own afterwards.
+- Disney+ and Apple TV don't always show whether you are signed in. Open them to check, then choose **I'm signed in**.
+- For Retro games, everybody needs the plugin, and only the host needs the game.
+- YouTube and Twitch aren't in the list, because they work without an account.
+
 ### The party panel
 
 ![The party panel over the home page, with the queue right under what is playing](pictures/party-panel.webp)
@@ -134,7 +154,7 @@ During a party, the menu of a film, an app or the home page begins with it, in p
 - **The host** is whoever started the party, and wears the crown. What they choose opens for everybody at the same time, in any app, and stays at the same place. Of several quick choices, the last one counts. When they pause, move or skip, so do all. They sort the queue, and can take somebody out or make somebody else the host.
 - **What the others may do** is up to the host, with three switches under **More** in the party panel. **Everyone can pause** includes resuming and skipping, and is off at first. **Everyone can add to queue** is on at first. **Everyone can switch videos** lets them play something else for all, and is off at first. Starting a game stays with the host. A change counts at once, in every app, and the others are told. The last two need version 0.1.164 of the server and of everybody's VibeCast.
 - **Who paused**: a notification shows everybody who paused, resumed or skipped. While only the host may do that, the buttons of the others leave the video alone, and a note says why.
-- **Starting one**: invite somebody, or play a film or video and choose **Party** and **Watch together** in the menu. In Plex, a title also offers **Watch together** before it plays.
+- **Starting one**: choose **Start party** on the page of the party, invite somebody, or play a film or video and choose **Party** and **Watch together** in the menu. In Plex, a title also offers **Watch together** before it plays.
 - **Play now or Add to queue**: choose something to play while you are in a party, and a small menu asks. For the host, **Play now** opens it for everybody. For the others, **Add to queue** comes first, and **Play only for me** leaves the party's film for something of their own. It asks in Plex, YouTube, Netflix, Crunchyroll, Twitch, Prime Video and Apple TV, for videos on the home page and for retro games. In Disney+, Hulu and HBO Max it asks once the video has started, and pauses it meanwhile.
 - **The queue**: everybody can add to it, unless the host turned that off. When something ends, the next one starts for all, also when that is a game of the host. When the next video is in the same app, the app stays open and goes straight to it. When it is in another app, the last picture melts into the artwork of the next one and then into the video, without the home page in between. After a game the host is asked first. The host changes the order with **Move up** and **Move down**: open Party and choose something in the queue. The menu of a film, an app or the home page shows the queue too, see below. So does the notification when something was added.
 - **Looking around**: go to the home page, another app or another video, and what the party watches shrinks into the corner without stopping and goes on there. It is silent while you play something yourself. Opening the app it runs in brings it back to the whole screen, and Back from there leads to the pages of that app.
@@ -162,11 +182,11 @@ This needs version 0.1.168 of the server and of the VibeCast that shows the code
 
 ### Reactions
 
-The characters of everybody in the party sit small in the lower left corner and watch the film with you, with popcorn. They are low enough for the black bar below a wide film, and beside its subtitles. On the home page they are there too and look at you, and the selected row stays clear of them. An emoji that somebody sends flies out of their character, who feels it too: it laughs, cries, claps or falls in love. Some emojis are acted out with the real thing, for which the character comes a little closer: see [below](#emojis-with-props). What somebody writes to the party stands above them while they talk. They fidget while it loads for somebody, and go away while the buttons of the film are there, unless you use the mouse. Whoever joins jumps up and waves, and whoever leaves waves before they go. When somebody loses the connection for more than a few seconds, their character yawns and dozes off, and their place in the party is kept for two minutes. It wakes with a stretch and a wave when they are back. Films play as smoothly as without them. **Show people on screen**, under **Party** and **More**, lets them come only when something happens, or turns them off for you.
+The characters of everybody in the party sit small in the lower left corner and watch the film with you, with popcorn. They are low enough for the black bar below a wide film, and beside its subtitles. Everyone's name is under their character, which **Name tags** under **Party settings** turns off. On the home page they are there too and look at you, and the selected row stays clear of them. An emoji that somebody sends flies out of their character, who feels it too: it laughs, cries, claps or falls in love. Some emojis are acted out with the real thing, for which the character comes a little closer: see [below](#emojis-with-props). What somebody writes to the party stands above them while they talk. They fidget while it loads for somebody, and go away while the buttons of the film are there, unless you use the mouse. Whoever joins jumps up and waves, and whoever leaves waves before they go. When somebody loses the connection for more than a few seconds, their character yawns and dozes off, and their place in the party is kept for two minutes. It wakes with a stretch and a wave when they are back. Films play as smoothly as without them. **Show people on screen**, under **Party** and **More**, lets them come only when something happens, or turns them off for you.
 
 ![Four characters watch a film, and one of them laughs](pictures/party-film.webp)
 
-To react, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. With the mouse, click your own character or the emoji at the right edge. A small card opens at your own character, with the emoji you sent last already chosen:
+To react, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. With the mouse, click your own character or the emoji at the right edge. A small card opens at your own character, with the emoji you sent last already chosen. The player controls are hidden while it is open:
 
 - **An emoji**: move to one and press OK. The card stays for a moment, so you can send more. The ones you sent last come first. The party menu shows the same 12 in the same order, and its **+** opens all of them. There are five pages of them: press Right past the last one, turn the mouse wheel over the card, or click a dot. On a keyboard, 1 to 8 send the first eight on the first page.
 - **Fire**: your character pulls out a toy gun and fires wildly into the air with its mouth wide open. The shot goes where the gun points. Press again to keep going. On a keyboard, press 9.
@@ -177,7 +197,7 @@ To react, hold **Back** on the remote, press the left stick of a controller in, 
 
 #### Emojis with props
 
-Your character does these for real, with sounds, and some of it flies over the picture for a few seconds:
+Your character does these for real, with sounds, and some of it flies through the air beside it for a moment:
 
 | Emoji | What happens |
 | --- | --- |
@@ -185,8 +205,8 @@ Your character does these for real, with sounds, and some of it flies over the p
 | 🥫 Can | Opens a can of beer, drinks it, crushes it and throws it away |
 | 🫗 Pour one out | Pours out a bottle with a hand on the heart |
 | 🍾 Champagne | Shakes the bottle until the cork flies |
-| ☕ Coffee | Takes a sip and spits it over the screen |
-| 💸 Cash | Throws dollar bills off a stack, all over the screen |
+| ☕ Coffee | Takes a sip and spits it out |
+| 💸 Cash | Throws dollar bills off a stack |
 | 🍅 Tomato | Throws a tomato at the screen |
 | 🥧 Pie | Pushes a cream pie into its own face |
 | 🌹 Rose | Throws roses |
@@ -199,7 +219,7 @@ Your character does these for real, with sounds, and some of it flies over the p
 | 🍕 Pizza | Eats a slice in three bites |
 | 👑 Crown | Gets a crown and waves to the people |
 | 🧨 Firecracker | Holds it for too long |
-| 🧯 Fire extinguisher | Covers the screen in foam |
+| 🧯 Fire extinguisher | Sprays a cloud of foam |
 
 The new ones among them need version 0.1.171 of the server and of VibeCast.
 

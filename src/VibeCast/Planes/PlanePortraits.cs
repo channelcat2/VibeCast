@@ -44,7 +44,7 @@ internal sealed class PlanePortraits : IDisposable
             foreach (var key in _wanted.GetConsumingEnumerable())
             {
                 if (_closed) break;
-                painter ??= new();
+                painter ??= new(behind: true);
                 var high = (int)(key.Width / Shape / 8) * 8;
                 var bytes = painter.Portrait(key.Frame, key.Livery, key.Width, high, MathF.PI / 2, 0.06f, 1.08f, 0.09f);
                 var picture = BitmapSource.Create(key.Width, high, 96, 96, PixelFormats.Pbgra32, null, bytes, key.Width * 4);

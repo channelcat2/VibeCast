@@ -102,6 +102,7 @@ public sealed class RemoteActions
         _menu = null;
         Pointer.Hide();
         InHand.Take(Hand.Remote, holds: true);
+        if (_window.Saver.Wake()) { Light(); return; }
         if (_dark) { WakeScreen(); return; }
         if (_window.ScreenOff && !Scripted)
         {
@@ -221,6 +222,13 @@ public sealed class RemoteActions
         PostMessageW(new WindowInteropHelper(_window).Handle, 0x112, 0xF170, 2);
     }
 
+    /// <summary>The screensaver is over, and Windows may have turned the screen off meanwhile.</summary>
+    private void Light()
+    {
+        _dark = false;
+        if (!Scripted) Program.LightScreen();
+    }
+
     private void WakeScreen()
     {
         _dark = false;
@@ -230,6 +238,7 @@ public sealed class RemoteActions
     /// <summary>For a button of something else, such as a controller. True when it only lit the screen.</summary>
     public bool Wake()
     {
+        if (_window.Saver.Wake()) { Light(); return true; }
         if (_dark) { WakeScreen(); return true; }
         if (_window.ScreenOff && !Scripted) { Program.LightScreen(); return true; }
         SetThreadExecutionState(3); // Windows does not count these as input either.
@@ -238,10 +247,10 @@ public sealed class RemoteActions
 
     private bool ForReceiver(RemoteButton b) => Volume(b) is not null && _window.Receivers.TakesVolume;
 
-    /// <summary>The volume of the receiver, or else of Windows.</summary>
+    /// <summary>The volume of the receiver, or else of VibeCast itself, or of Windows over the game of another program.</summary>
     private void Turn(RemoteButton b, byte key)
     {
-        if (!ForReceiver(b) && _window.TurnsPc) _window.PcVolume.Press(b == RemoteButton.Mute ? 0 : b == RemoteButton.VolumeUp ? 1 : -1);
+        if (!ForReceiver(b) && _window.TurnsOwn) _window.OwnVolume.Press(b == RemoteButton.Mute ? 0 : b == RemoteButton.VolumeUp ? 1 : -1);
         else if (!ForReceiver(b)) Tap(key);
         else if (b == RemoteButton.Mute) _window.Receivers.ToggleMute();
         else _window.Receivers.Turn(b == RemoteButton.VolumeUp ? 1 : -1);

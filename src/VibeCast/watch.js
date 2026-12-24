@@ -34,8 +34,8 @@
     * { box-sizing: border-box }
     :host-context([vibecast-still]), :host-context([vibecast-still]) * { cursor: none !important }
     svg { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
-    .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 170px 64px 56px; background: linear-gradient(0deg, #000000f2, #000d 45%, #0008 68%, #0002 86%, transparent); opacity: 0; transform: translateY(24px); transition: opacity .2s, transform .25s var(--ease) }
-    .bar.in { opacity: 1; transform: none }
+    .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 170px 64px 56px; background: linear-gradient(0deg, #000000f2, #000d 45%, #0008 68%, #0002 86%, transparent); opacity: 0; visibility: var(--vibecast-bar-seen, inherit); transform: translateY(24px); transition: opacity .2s, visibility .2s, transform .25s var(--ease) }
+    .bar.in { opacity: var(--vibecast-bar, 1); transform: none } /* Not while the emojis are up. */
     .bar.in .line, .bar.in .button, .bar.deep .pick { pointer-events: auto }
     /* Below the buttons, a row of recommended videos. Down brings it up, as on Google TV; the rest of the bar rises with it. */
     .shelf { height: 0; opacity: 0; overflow: hidden; margin: 0 -64px; padding: 0 64px; transition: height .35s var(--ease), opacity .25s }

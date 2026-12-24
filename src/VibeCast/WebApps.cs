@@ -792,7 +792,7 @@ public sealed class WebHost : Grid
         s.AreDevToolsEnabled = false;
 #endif
 #if DEBUG
-        core.IsMuted = Dev.Size is not null; // Scripted checks stay silent.
+        core.IsMuted = Dev.Size is not null && !OwnVolume.WithWeb; // Scripted checks stay silent.
 #endif
         Zoom(view);
         // Text from the on-screen keyboard must arrive while that keyboard, not the page, has the focus.
@@ -1116,6 +1116,12 @@ public sealed class WebHost : Grid
 #endif
         if (View is { } v) Mute(v, on);
     }
+    /// <summary>For the end, before the browser gets the volume back that it had before VibeCast. See <see cref="OwnVolume.Stop"/>.</summary>
+    internal void SilenceAll()
+    {
+        foreach (var v in _views.Values) Mute(v, true);
+        if (_small is { } s) Mute(s.View, true);
+    }
     private static void Mute(WebView2 view, bool on)
     {
 #if DEBUG
@@ -1311,6 +1317,11 @@ public sealed class WebHost : Grid
     /// <summary>Presses the player's own full screen button. Browsers only allow that for something a person did, as opening a video is.</summary>
     private void FillScreen() => _ = Call("Runtime.evaluate", new { expression = "window.__vibecast?.fullscreen()", userGesture = true });
 
+    /// <summary>VibeCast's bar over a video is not seen meanwhile, and nothing of it can be clicked. What it does goes on.</summary>
+    internal void Quiet(bool on) => Run(on
+        ? "for (const [k, v] of [['--vibecast-bar', '0'], ['--vibecast-bar-seen', 'hidden']]) document.documentElement.style.setProperty(k, v)"
+        : "for (const k of ['--vibecast-bar', '--vibecast-bar-seen']) document.documentElement.style.removeProperty(k)");
+
     /// <summary>The browser sets the pointer over its pages itself, so they have to hide it.</summary>
     private void TellPointer() => Run($"window.__vibecast?.still({(Pointer.Hidden ? "true" : "false")})");
 
@@ -1389,6 +1400,52 @@ public sealed class WebHost : Grid
     {
         try { return Core is { } c && await c.ExecuteScriptAsync($"window.__vibecastTv?.goOn?.({JsonSerializer.Serialize(new { url, title, image })}) === true") == "true"; }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
+    }
+
+    // ---- The screensaver ----
+
+    /// <summary>The page in front sleeps under the screensaver.</summary>
+    internal bool Asleep { get; private set; }
+
+    /// <summary>The film on the page in front, also when it is paused. Unlike <see cref="FilmNow"/> it tells the page nothing.</summary>
+    private async Task<Film?> FilmHere() => App is { } app && View is { } view ? await Ask(view, app, "now?.()") : null;
+    internal async Task<bool> AtFilm() => await FilmHere() is not null;
+
+    /// <summary>A film runs here, or something else that can be heard. The silent previews of a list are not that.</summary>
+    internal async Task<bool> Plays()
+    {
+        if (Asleep || Core is not { } core) return false;
+        if (await FilmHere() is { } film) return !film.Player.Paused && !film.Ended;
+        try { return await core.ExecuteScriptAsync("[...document.querySelectorAll('video,audio')].some(v => !v.paused && !v.ended && !v.muted && v.volume > 0 && v.readyState > 2)") == "true"; }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
+    }
+
+    /// <summary>The page in front stands still where it is, once it is out of sight. It is not left: nothing of it closes or goes back.</summary>
+    internal async void Sleep()
+    {
+        if (Asleep || _aside || Core is not { } core) return;
+        Asleep = true;
+        try
+        {
+            core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
+            await core.TrySuspendAsync();
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); } // It was shown again first.
+    }
+
+    /// <summary>It goes on from there. A page that does not answer any more is opened anew.</summary>
+    internal async void Wakes()
+    {
+        if (!Asleep) return;
+        Asleep = false;
+        if (App is not { } app || View is not { CoreWebView2: { } core } view) return;
+        try
+        {
+            core.Resume();
+            core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Debug.WriteLine(e); }
+        if (!await Answers(view)) Anew(view, app);
     }
 
     /// <summary>Brings the film to this place, running or paused.</summary>

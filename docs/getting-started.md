@@ -92,5 +92,14 @@ Below it are the settings, [profiles](profiles.md), full screen and exit. While 
 | **Devices > Remotes** | Pairs a remote and sets its buttons |
 | **Playback > Previews** | Plays a little of the title you rest on |
 | **Sound > Menu sounds** | The quiet sounds of the menus |
+| **VibeCast > Screensaver** | How long until the screensaver starts, or off |
+
+## Screensaver
+
+After 30 minutes without a button press, VibeCast shows a dim clock on a black screen. The clock is somewhere else each minute, so nothing burns in. The pages behind it stand still and use little memory and processor time. Any button brings back what was there, and does nothing else.
+
+It doesn't start while something plays or during a game. A paused film or game counts as idle.
+
+From then on VibeCast no longer keeps the PC awake, so the PC goes to sleep when its own time is up. That time is set in Windows, under **Settings > System > Power**.
 
 Next: [set up picture and sound](picture-and-sound.md), or [pair a remote](remotes.md).

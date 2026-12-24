@@ -27,6 +27,8 @@ VibeCast only looks for receivers while that page is open, and only sends comman
 
 The volume and mute buttons of a Chromecast remote now control the receiver. Those of a keyboard, or of a remote that Windows sees as one, do too while VibeCast is in front. The volume shows small at the top of the screen for a moment, also when somebody changes it on the receiver itself. The bar is full at the volume limit.
 
+While the sound goes to headphones, or to PC speakers when the PC also has a digital output such as HDMI, the buttons change only VibeCast's own volume instead. **Volume buttons control** on the same page sets it to always be the receiver, or always VibeCast.
+
 Choose the receiver on the same page to turn it on or off, or to change its input or sound mode. The lists have the usual ones, and your model may not have them all.
 
 ## Soundbars, speakers and TVs

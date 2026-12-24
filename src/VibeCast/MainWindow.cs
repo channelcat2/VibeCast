@@ -105,9 +105,9 @@ public sealed partial class MainWindow : Window, IShell
     public Receivers Receivers { get; }
     internal VolumeView VolumeView => _volume;
     internal VolumeKeys VolumeKeys => _volumeKeys;
-    internal PcVolume PcVolume { get; }
-    /// <summary>VibeCast turns the volume of the PC, and shows it. Over the game of another program that is left to Windows, whose display can lie over it.</summary>
-    internal bool TurnsPc => (_devSize is not null || InFront) && OverGame.Game is null;
+    internal OwnVolume OwnVolume { get; }
+    /// <summary>VibeCast turns its own volume, and shows it. Over the game of another program that would change nothing, so there it is left to Windows.</summary>
+    internal bool TurnsOwn => (_devSize is not null || InFront) && OverGame.Game is null;
     /// <summary>What else can be at the top of the screen, in the middle.</summary>
     internal IEnumerable<Window> AtTop => [Together.Card.Window, _padHints.Window, Trying.Window];
     public RemoteActions RemoteActions { get; }
@@ -244,13 +244,17 @@ public sealed partial class MainWindow : Window, IShell
         _playback.Stays = Together.Keeps;
         _web.Stays += () => Together.Keeps();
         _playback.Follows = () => Together.HasNext;
-        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn;
+        _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen && !Together.Aim.IsOn && Saver is not { On: true };
         Speech = new Speech(_http);
-        Receivers = new Receivers(Settings) { Resting = () => Aside };
+        Receivers = new Receivers(Settings) { Resting = () => Aside || Saver!.On };
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
-        _volume = new VolumeView(this, Receivers, PcVolume = new PcVolume(Dispatcher));
+        _volume = new VolumeView(this, Receivers, OwnVolume = new OwnVolume(Dispatcher, Settings, () => _playback.Active ? Settings.AudioDevice : null));
+        Receivers.SoundIsHere = () => OwnVolume.IsReceivers;
+        Receivers.Changed += OwnVolume.Refresh;
+        OwnVolume.Moved += () => { HoldVolumeKeys(); _escape.Refresh(); };
+        OwnVolume.Turned += (_, _) => { SaveSoon(); _escape.Refresh(); };
         Trying = new FilterTry(this);
-        _volumeKeys = new VolumeKeys(Receivers, PcVolume, () => _closing || RemoteActions!.Trying);
+        _volumeKeys = new VolumeKeys(Receivers, OwnVolume, () => _closing || RemoteActions!.Trying || Saver!.Wake());
         Application.Current.Activated += (_, _) => HoldVolumeKeys();
         Application.Current.Deactivated += (_, _) => { HoldVolumeKeys(false); _steam!.Left(); };
         SourceInitialized += (_, _) => _steam!.Window = Handle;
@@ -274,6 +278,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Settings.RemoteLast || Program.FromRemote) InHand.Take(Hand.Remote, holds: Settings.RemoteHolds || Program.FromRemote);
         InHand.Changed += () => { if (InHand.With is Hand.Remote or Hand.Keyboard) (Settings.RemoteLast, Settings.RemoteHolds) = (InHand.With == Hand.Remote, InHand.Holds); }; // Saved when VibeCast ends.
         _padHints = new PadHints(this);
+        Saver = new Saver(this, _root);
         _cec = new Cec(key => { if (!_closing && !Aside) { InHand.Take(Hand.Remote); Dispatch(key); } }, MenuHold);
         _web.FocusTaken += TakeKeys;
         _web.OthersPlay = () => Together.Corner.Protected;
@@ -383,6 +388,8 @@ public sealed partial class MainWindow : Window, IShell
             e.Cancel = true;
             _closing = true;
             _steam.Stop();
+            Saver.Leave();
+            Saver.Close();
             Voice.Cancel();
             HoldVolumeKeys(false);
             _volume.Close();
@@ -404,6 +411,8 @@ public sealed partial class MainWindow : Window, IShell
             Plugins.Stop();
             if (!_restart || updated is not null) Hide(); // Without the update screen, this one stays up for as long as it can.
             await Together.Corner.Shutdown();
+            _web.SilenceAll();
+            await OwnVolume.Stop();
             await _web.Shutdown();
             KeptProfiles.ReleaseAll();
             await Task.WhenAll(_playback.Shutdown(), _cec.Shutdown());
@@ -506,6 +515,38 @@ public sealed partial class MainWindow : Window, IShell
         Trying.Reposition();
         _volume.Reposition();
         _padHints.Reposition();
+        Saver.Reposition();
+    }
+
+    // ---- The screensaver ----
+
+    internal Saver Saver { get; }
+
+    /// <summary>Something runs that somebody may be watching or playing without pressing anything.</summary>
+    internal async Task<bool> InUse()
+    {
+        if (_playback.Active) return _playback.Over || !_playback.Paused;
+        if (OverGame.HasScreen || Page is { Behind: true } && !InFront) return true; // The game of another program, whose buttons nobody tells of.
+        if (InGame) return !_escape.IsOpen; // Its menu pauses it.
+        if (Together.Corner.IsOpen && await Together.Corner.Now() is { Ended: false, Player.Paused: false }) return true;
+        return await _web.Plays();
+    }
+
+    /// <summary>Nothing is on its way that the screensaver would come in between of.</summary>
+    internal bool MayRest => !_closing && !_opening.Arriving && !_playback.Ending && !_starting && !_home.Covering && !_home.Moving && !Voice.IsOpen && !OverGame.Open && !OverGame.Moving && !_webLeaves;
+
+    /// <summary>All keys arrive in this window, and none in a page of a browser.</summary>
+    internal void TakesKeysForSaver()
+    {
+        if (!IsActive) return; // Another program has them.
+        Keyboard.Focus(this);
+        TakeKeys();
+    }
+
+    internal void GivesKeysBack()
+    {
+        _lastInput = Environment.TickCount64;
+        if (_web.MayFocus()) _web.FocusPage(); else Keyboard.Focus(this);
     }
 
     // ---- The volume ----
@@ -535,7 +576,7 @@ public sealed partial class MainWindow : Window, IShell
     internal OverGame OverGame { get; }
     internal void UnderGame(GameUnder? game) { OverGame.Set(game); HoldVolumeKeys(); }
     /// <summary>What the menu over such a game has besides what is about the game.</summary>
-    internal IEnumerable<MenuItem> ItemsOverGame() => Together.Items(above: true).Concat(PluginLines).Concat(VolumeItem);
+    internal IEnumerable<MenuItem> ItemsOverGame() => Together.Items(above: true).Concat(PluginLines).Concat(Receivers.TakesVolume ? VolumeItem : []);
     internal List<MenuApp> Apps() => MenuApps();
     internal Color? LightHere => (_plugin?.Look ?? Look(null)).Bright;
     internal void OnVeilKey(KeyEventArgs e) { TakeKey(e); e.Handled = true; }
@@ -545,7 +586,8 @@ public sealed partial class MainWindow : Window, IShell
     [DllImport("user32")] private static extern uint GetWindowThreadProcessId(nint window, out int process);
 
     /// <summary>For remotes without volume buttons, and to see where it is.</summary>
-    private IEnumerable<MenuItem> VolumeItem => Receivers.Current is null ? [] :
+    private IEnumerable<MenuItem> VolumeItem => !Receivers.TakesVolume ?
+        [new("Volume", () => OwnVolume.Press(0), Then.Stay) { Icon = MenuIcons.Sound, Value = () => OwnVolume.Status, Adjust = OwnVolume.Press, Help = "Left and Right change the volume of VibeCast only. Other apps stay as they are. OK mutes it." }] :
         [new("Volume", Receivers.ToggleMute, Then.Stay) { Icon = MenuIcons.Sound, Value = () => Receivers.Status, Adjust = Receivers.Turn, Help = "Left and Right change the volume of the receiver. OK mutes it." }];
 
     /// <summary>A point in the window as a place for another window.</summary>
@@ -815,7 +857,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_updated.Count > 0) BringPlugins();
         if (version is null && _brought.Count == 0 && plugins is null) return;
         if (DrawsItself(false)) return; // Neither over a game room, nor while it is still being built.
-        if (Carded || _closing || _opening.Arriving || _playback.Active || _playback.Ending || _web.Active || _home.Covering || _escape.IsOpen || Typing || Page is { Busy: true }
+        if (Saver.On || Carded || _closing || _opening.Arriving || _playback.Active || _playback.Ending || _web.Active || _home.Covering || _escape.IsOpen || Typing || Page is { Busy: true }
             || WindowState == WindowState.Minimized || Environment.TickCount64 - _lastInput < 3000) return;
         Preview.Stop(); // A video window would lie over the card.
         Sounds.Play(Cue.Home);
@@ -1480,7 +1522,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <param name="there">VibeCast was in sight. Otherwise the press only brings it back.</param>
     internal void PressHome(int key = 0, Func<bool>? isDown = null, bool told = false, bool there = true)
     {
-        if (key != 0 && MenuHold.Holds(key)) return;
+        if (key != 0 && MenuHold.Holds(key) || Saver.Wake()) return;
         // Not with the second of two quick presses, which some make to be sure.
         if (Together.Party is not null && there && HomeInFront && !Together.Aim.IsOn && Environment.TickCount64 - Math.Max(_homeSince, _homePressed) > 700 && BackToParty()) return;
         if (Together.Party is null || key == 0 && isDown is null && !told) { HomeButton(); return; }
@@ -1633,7 +1675,7 @@ public sealed partial class MainWindow : Window, IShell
         _connecting.Cancel();
         var ct = (_connecting = new CancellationTokenSource()).Token;
 #if DEBUG
-        if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev)
+        if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev && !SignsIn)
         {
             Use(dev, "dev", "dev");
             return;
@@ -1856,7 +1898,7 @@ public sealed partial class MainWindow : Window, IShell
     private List<PlexUser> _people = [];
     private string? Token => Settings.Unprotect(Settings.ProtectedToken)
 #if DEBUG
-        ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null ? null : "dev")
+        ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null || SignsIn ? null : "dev")
 #endif
         ;
 
@@ -1967,7 +2009,7 @@ public sealed partial class MainWindow : Window, IShell
 
     public void Open(Screen s)
     {
-        if (_plugin is null && s is not (FollowScreen or PartyScreen) && !Together.MayLeave()) return;
+        if (_plugin is null && s is not (FollowScreen or PartyScreen or PartySetupScreen) && !Together.MayLeave()) return;
         if (_atHome)
         {
             _turn++;
@@ -2183,7 +2225,7 @@ public sealed partial class MainWindow : Window, IShell
         SaveSoon();
     }
 
-    public void SettingsChanged() { _web.TitleTheme = Settings.TitleTheme; _web.Ratings = RatingsOn; HoldVolumeKeys(); _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
+    public void SettingsChanged() { _web.TitleTheme = Settings.TitleTheme; _web.Ratings = RatingsOn; OwnVolume.Refresh(); HoldVolumeKeys(); _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
 
     public List<(string Id, string Name)> AudioDevices()
     {
@@ -2261,7 +2303,7 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>Plays what the party has on, whatever is here now.</summary>
     /// <summary>The id of the Plex server in use, the same for everybody who uses it.</summary>
-    internal string? PlexId => Settings.ServerId ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null ? null : Environment.GetEnvironmentVariable("VIBECAST_SERVER_ID") ?? "dev"); // Two test copies in a party can have different ones.
+    internal string? PlexId => Settings.ServerId ?? (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is null || SignsIn ? null : Environment.GetEnvironmentVariable("VIBECAST_SERVER_ID") ?? "dev"); // Two test copies in a party can have different ones.
     /// <summary>What a party has on, in this Plex library. Null when it is not there.</summary>
     internal async Task<PlexItem?> FindForParty(string key) => key.StartsWith("server/", StringComparison.Ordinal)
         ? PartyPlaces.OnServer(key, PlexId) is { } id ? await Server.GetItemAsync(id) : null : await Server.FindForPartyAsync(key);
@@ -2851,7 +2893,7 @@ public sealed partial class MainWindow : Window, IShell
 
     internal void OnPad(PadInfo pad, PadButton b)
     {
-        if (_closing || _pads.Trying) return;
+        if (_closing || _pads.Trying || Saver.On && RemoteActions.Wake()) return;
         if (!Settings.PadsMove) return; // Only shown in the settings.
         if (b == PadButton.South && !InGame) _steam.Chosen();
         if (b == PadButton.Guide && !(pad.Unsure && PadPlace == PadHints.Place.Page))
@@ -3080,6 +3122,7 @@ public sealed partial class MainWindow : Window, IShell
 
     internal void Dispatch(Nav key)
     {
+        if (Saver.Wake()) return;
         if (!_fromPad && InHand.With == Hand.Controller) InHand.Take(Settings.RemoteLast ? Hand.Remote : Hand.Keyboard); // From somewhere that doesn't say what it is.
         _lastInput = Environment.TickCount64;
         MenuHold.Up(); // Pressed just before this one.
@@ -3326,7 +3369,7 @@ public sealed partial class MainWindow : Window, IShell
 
     private void TakeKey(KeyEventArgs e)
     {
-        if (OtherRemotes.Learn(e)) { e.Handled = true; return; }
+        if (Saver.Wake() || OtherRemotes.Learn(e)) { e.Handled = true; return; }
         if (!Everywhere(e.Key == Key.System ? e.SystemKey : e.Key)) InHand.Take(Hand.Keyboard);
         Uncard();
         if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.None && Together.There)
@@ -3471,6 +3514,7 @@ public sealed partial class MainWindow : Window, IShell
         if (msg == 0xFF) { _remotes.OnInput(l); return 0; }
         if (msg == 0x219) _remotes.DevicesChanged();
         if (msg == 0x219 || (msg == 0x218 && w == 0x12)) { if (_devSize is null && !_closing) _cec.Refresh(Settings.CecInput, 2000); }
+        if (msg == 0x218 && w is 7 or 0x12) Saver.Resumed(w == 7);
         if (msg == 0x218 && w == 0x8013 && Marshal.ReadInt32(l, 16) == 4) ScreenOff = Marshal.ReadInt32(l, 20) == 0;
         if (msg == 0x312 && OtherRemotes.Learning && w is 0x5601 or 0x5602 or 0x5603) { OtherRemotes.Refuse(); handled = true; return 1; }
         if (msg == 0x319 && !RemoteActions.Trying && OtherRemotes.OnApp((int)(l >> 16) & 0xFFF)) { handled = true; return 1; }

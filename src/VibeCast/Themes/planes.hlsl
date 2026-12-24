@@ -445,8 +445,12 @@ float3 ground(View e, Lamp l, float3 d, float s, float3 p)
         float steep = length(g.yz);
         float3 rock = lerp(float3(0.120, 0.108, 0.096), float3(0.230, 0.205, 0.180), noise(float2(p.x * 3, g.x * 46)) * 0.7 + 0.3 * mottled);
         c = lerp(c, rock, smoothstep(0.55, 0.95, steep + max(0, g.x - 0.28) * 1.4 + (mottled - 0.5) * 0.3));
-        float line1 = lerp(0.62, 0.30, winter) + 0.10 * (g.w - 0.5) * 2;
-        float white = smoothstep(line1, line1 + 0.09, g.x + (mottled - 0.5) * 0.09 - steep * 0.10);
+        // Where snow begins: every range has its own height, it reaches further down where the sun hardly comes and in the gullies, and ridges and cliffs stay bare.
+        float gully = Land.SampleLevel(Clamp, at, max(lod, 2.0) + 2.2).x - g.x, range = rough(p.xz * 0.21 + 90, 2) / 0.75 - 0.5, cold = -g.z / (0.6 + steep);
+        float line1 = lerp(0.76, 0.46, winter) + 0.95 * range + 0.16 * (g.w - 0.5) - 0.15 * cold + 0.12 * (noise(p.xz * 2.6 + 33) - 0.5);
+        float lies = g.x - line1 + clamp(gully * 2.6, -0.16, 0.24) - 0.16 * smoothstep(0.7, 1.7, steep), patchy = noise(p.xz * 24 + 9) * 0.6 + mottled * 0.4 - 0.5;
+        float white = smoothstep(-0.03, 0.10, lies + patchy * 0.16) * lerp(1, 0.25, smoothstep(1.5, 2.6, steep) * smoothstep(0.55, 0.15, lies));
+        white = max(white, 0.55 * smoothstep(0.10, 0.45, patchy + lies * 2.2) * step(-0.2, lies)); // Below it only what is left in patches.
         white = max(white, Holiday.y * (0.90 - 0.45 * wood) * smoothstep(1.6, 0.9, steep));
         c = lerp(c, float3(0.74, 0.79, 0.86), white);
         c = lerp(c, float3(0.30, 0.26, 0.19), smoothstep(0.0045, 0.0010, g.x) * 0.8); // Sand.

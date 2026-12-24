@@ -14,7 +14,6 @@ internal sealed unsafe partial class ShotStage
         ["bill"] = ["bill"], ["confetti"] = [.. Paper, "flash"], ["crumbs"] = ["crumb"], ["note"] = ["note0/1", "note1/3", "note0/6"], ["ding"] = ["glint"], ["fanfare"] = ["glint"],
         ["spark"] = ["spark"], ["blast"] = ["flash", "puff", "scrap", "spark"], ["cloud"] = ["puff"],
     };
-    private int _bills;
 
     /// <summary>Has the pictures for this ready. False when there is nothing to see.</summary>
     public bool Ready(string cue, double scale)
@@ -30,6 +29,7 @@ internal sealed unsafe partial class ShotStage
     private static Func<double, (double, double)> Grows(double from, double to, double over, double life, double fade = 0.3, double solid = 1) =>
         t => { var x = Math.Min(1, t / over); return (from + (to - from) * x * (2 - x), solid * Math.Min(1, (life - t) / fade)); };
 
+    /// <summary>All of it stays near whoever does it, and is soon gone: the others are watching something.</summary>
     /// <param name="thing">The end of what it holds.</param>
     /// <param name="page">How wide and high the page is.</param>
     public void Act(string cue, Point thing, Point mouth, Size page)
@@ -69,15 +69,15 @@ internal sealed unsafe partial class ShotStage
                     break;
                 case "spit":
                     // Some of it hits the glass.
-                    for (var i = 0; i < 9; i++) Stick($"stain{i % 2}", new(mouth.X + Some(180, 900), mouth.Y - Some(60, 560)), Some(0.5, 1.2), Some(1.4, 2.1), 0.16 + i * 0.045, 40);
+                    for (var i = 0; i < 6; i++) Stick($"stain{i % 2}", new(mouth.X + Some(160, 560), mouth.Y - Some(60, 360)), Some(0.4, 0.8), Some(1.0, 1.5), 0.16 + i * 0.045, 40);
                     break;
                 case "tomato":
                 {
                     const double takes = 0.42;
-                    var to = new Point(page.Width * Some(0.34, 0.72), Some(270, 620));
+                    var to = new Point(page.Width * Some(0.22, 0.42), Some(460, 760));
                     var up = -900.0;
                     Add(new() { Art = "tomato", Layer = 1, X = thing.X, Y = thing.Y, Vx = (to.X - thing.X) / takes, Vy = (to.Y - thing.Y) / takes + up, Weight = -up * 2 / takes, Spin = 640, Life = takes, Look = t => (0.22 + 1.3 * t / takes, 1) });
-                    Stick($"splat{_random.Next(2)}", to, 1.25, 2.4, takes, 55);
+                    Stick($"splat{_random.Next(2)}", to, 0.9, 1.6, takes, 45);
                     for (var i = 0; i < 16; i++) { var (a, v) = (Some(0, Math.Tau), Some(200, 760)); Fly("pulp", to, Math.Cos(a) * v, Math.Sin(a) * v - 200, 1700, 0.9, Grows(1.2, 0.8, 0.5, 0.9), after: takes); }
                     break;
                 }
@@ -101,19 +101,15 @@ internal sealed unsafe partial class ShotStage
                     Add(new() { Art = "wave", Layer = 1, X = thing.X + 8, Y = thing.Y - 2, Vx = 720, Vy = -190, Angle = -15, Life = 1.1, Look = t => (0.18 + 1.9 * t, 0.95 * (1 - t / 1.1)) });
                     break;
                 case "bill":
-                {
-                    // Off the stack and into the room, where paper goes its own ways. Now and then one ends up on the glass.
-                    if (++_bills % 11 == 5) { var to = new Point(page.Width * Some(0.25, 0.8), Some(180, 700)); Add(new() { Art = "bill", Layer = 1, X = thing.X, Y = thing.Y, Vx = (to.X - thing.X) / 0.5, Vy = (to.Y - thing.Y) / 0.5, Spin = 500, Life = 0.5, Look = t => (0.25 + 4.4 * t, 1) }); Stick("bill", to, 2.6, 1.7, 0.5, 90); break; }
-                    for (var i = 0; i < 2; i++)
-                        Add(new() { Art = "bill", Layer = 1, X = thing.X, Y = thing.Y, Vx = Some(250, 3500), Vy = Some(-3000, -1500), Weight = Some(620, 900), Drag = Some(1.9, 2.5), Sway = Some(120, 330), Turns = Some(4, 9), Phase = Some(0, 6), Angle = _random.Next(360), Spin = Some(-190, 190), Life = 4.6, Small = true, Age = -i * 0.03, Look = Grows(0.25, Some(0.8, 1.35), 0.5, 4.6, 0.5) });
+                    // Off the stack and down again beside whoever throws it, so that the film can still be seen.
+                    Add(new() { Art = "bill", Layer = 1, X = thing.X, Y = thing.Y, Vx = Some(120, 1050), Vy = Some(-1250, -650), Weight = Some(520, 700), Drag = Some(1.9, 2.5), Sway = Some(60, 150), Turns = Some(4, 8), Phase = Some(0, 6), Angle = _random.Next(360), Spin = Some(-190, 190), Life = 1.9, Small = true, Look = Grows(0.25, Some(0.5, 0.8), 0.4, 1.9, 0.5) });
                     break;
-                }
                 case "confetti":
                     Fly("flash", thing, 0, 0, 0, 0.1, t => (0.7, 1), small: false);
-                    for (var i = 0; i < 80; i++)
+                    for (var i = 0; i < 40; i++)
                     {
-                        var life = Some(2.6, 4.2);
-                        Add(new() { Art = Paper[_random.Next(Paper.Length)], Layer = 1, X = thing.X, Y = thing.Y, Vx = Some(100, 2600), Vy = Some(-3200, -1100), Weight = Some(500, 800), Drag = Some(1.9, 2.9), Sway = Some(40, 180), Turns = Some(6, 15), Phase = Some(0, 6), Angle = _random.Next(360), Spin = Some(-360, 360), Life = life, Small = true, Look = Grows(0.6, Some(1.2, 2.3), 0.3, life, 0.5) });
+                        var life = Some(1.5, 2.4);
+                        Add(new() { Art = Paper[_random.Next(Paper.Length)], Layer = 1, X = thing.X, Y = thing.Y, Vx = Some(80, 1400), Vy = Some(-2000, -800), Weight = Some(500, 800), Drag = Some(1.9, 2.9), Sway = Some(40, 180), Turns = Some(6, 15), Phase = Some(0, 6), Angle = _random.Next(360), Spin = Some(-360, 360), Life = life, Small = true, Look = Grows(0.6, Some(0.9, 1.6), 0.3, life, 0.5) });
                     }
                     break;
                 case "crumbs":
@@ -129,12 +125,12 @@ internal sealed unsafe partial class ShotStage
                     for (var i = 0; i < 3; i++) Fly("spark", thing, Some(-130, 130), Some(-230, -30), 700, 0.35, Grows(0.8, 0.4, 0.3, 0.35, 0.1));
                     break;
                 case "blast":
-                    Fly("flash", thing, 0, 0, 0, 0.2, t => (1.2 + 14 * t, 1 - t / 0.2), small: false);
-                    for (var i = 0; i < 16; i++) { var (a, v) = (Some(0, Math.Tau), Some(60, 420)); Fly("puff", thing, Math.Cos(a) * v, Math.Sin(a) * v - 160, -60, 1.5, Grows(0.8, Some(2.4, 4.2), 1.0, 1.5, 1.1, 0.8), drag: 2.4); }
+                    Fly("flash", thing, 0, 0, 0, 0.2, t => (1 + 8 * t, 1 - t / 0.2), small: false);
+                    for (var i = 0; i < 16; i++) { var (a, v) = (Some(0, Math.Tau), Some(60, 420)); Fly("puff", thing, Math.Cos(a) * v, Math.Sin(a) * v - 160, -60, 1.5, Grows(0.8, Some(1.5, 2.6), 1.0, 1.5, 1.1, 0.7), drag: 2.4); }
                     for (var i = 0; i < 26; i++) { var (a, v) = (Some(-Math.PI, 0), Some(400, 1900)); Fly(i % 3 == 0 ? "spark" : "scrap", thing, Math.Cos(a) * v + 200, Math.Sin(a) * v, 1500, 1.5, Grows(0.8, Some(0.9, 1.6), 0.2, 1.5), Some(-900, 900), 0.8); }
                     break;
                 case "cloud":
-                    for (var i = 0; i < 2; i++) { var a = Some(-0.62, 0.06); var v = Some(700, 1700); Fly("puff", thing, Math.Cos(a) * v, Math.Sin(a) * v, -70, 1.7, Grows(0.25, Some(2.6, 5.2), 1.3, 1.7, 1.0, 0.85), drag: 1.7); }
+                    { var a = Some(-0.62, 0.06); var v = Some(400, 1000); Fly("puff", thing, Math.Cos(a) * v, Math.Sin(a) * v, -70, 1.2, Grows(0.25, Some(1.4, 2.6), 0.9, 1.2, 0.8, 0.6), drag: 1.7); }
                     break;
             }
         }

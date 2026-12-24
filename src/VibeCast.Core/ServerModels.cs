@@ -131,6 +131,8 @@ public sealed record ServerState(string Title, string Device, string? Me, List<P
     /// <summary>The party of this person, and those they are invited to.</summary>
     public Party? Party { get; init; }
     public List<PartyCall>? Calls { get; init; }
+    /// <summary>The server keeps what everybody in a party needs. An older one can't.</summary>
+    public bool Prepares { get; init; }
     /// <summary>The server's clock when it said this, in milliseconds. 0 from one that knows no parties.</summary>
     public long Clock { get; init; }
     /// <summary>

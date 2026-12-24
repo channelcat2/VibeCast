@@ -17,6 +17,8 @@ public sealed class Settings
     [Personal] public string? ProtectedEmail { get; set; }
     [Personal] public string? ServerId { get; set; }
     [Personal] public string? ServerUri { get; set; }
+    /// <summary>The Plex server from before this one uses that of a party's host. It is back when the party is over.</summary>
+    [Personal] public string? PlexBefore { get; set; }
     /// <summary>The VibeCast server this one belongs to. See <see cref="ServerLink"/>.</summary>
     public LinkInfo? Link { get; set; }
     /// <summary>What a plugin does to the picture of films.</summary>
@@ -49,6 +51,8 @@ public sealed class Settings
     [Personal] public bool PartyNames { get; set; } = true;
     /// <summary>The toy gun of a party can be heard, and what characters act out.</summary>
     [Personal] public bool PartySounds { get; set; } = true;
+    /// <summary>What everybody in a party should have, by app, as it was chosen last. Null before the first time.</summary>
+    [Personal] public List<string>? PartyNeeds { get; set; }
     /// <summary>The emojis sent to a party, the last one first. They come first where one is chosen.</summary>
     [Personal] public List<string> RecentEmojis { get; set; } = [];
     /// <summary>People whose messages and reactions are not shown here, by their ids at the server.</summary>
@@ -86,6 +90,8 @@ public sealed class Settings
     public int AudioDelayMs { get; set; }
     /// <summary>Fetch new versions without being asked. See <see cref="Updates"/>.</summary>
     public bool AutoUpdate { get; set; } = true;
+    /// <summary>The screensaver starts after so many minutes. 0 is off. See <see cref="Saver"/>.</summary>
+    public int SaverMinutes { get; set; } = 30;
     /// <summary>The version that ran last, to show what is new after an update.</summary>
     public string? LastVersion { get; set; }
     /// <summary>The same for each plugin, by its id. Null before that was noted for the first time.</summary>
@@ -114,8 +120,11 @@ public sealed class Settings
     public List<Core.ReceiverInfo> Receivers { get; set; } = [];
     /// <summary>The address of the one in use.</summary>
     public string? Receiver { get; set; }
-    /// <summary>The volume buttons turn the receiver, and not Windows.</summary>
+    /// <summary>The volume buttons turn the receiver while the sound goes to it, and otherwise VibeCast's own volume. Always turns the receiver wherever the sound goes. See <see cref="VibeCast.OwnVolume"/>.</summary>
     public bool ReceiverVolume { get; set; } = true;
+    public bool ReceiverAlways { get; set; }
+    /// <summary>VibeCast's own volume in percent. Null until somebody turns it.</summary>
+    public int? AppVolume { get; set; }
     /// <summary>In decibels, as is the limit, which VibeCast never goes past.</summary>
     public double VolumeStep { get; set; } = 1;
     public double VolumeLimit { get; set; }

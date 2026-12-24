@@ -42,8 +42,9 @@ public sealed class Receivers
 
     public IReadOnlyList<ReceiverInfo> All => _settings.Receivers;
     public ReceiverInfo? Current => All.FirstOrDefault(r => r.Address == _settings.Receiver) ?? All.FirstOrDefault();
-    /// <summary>The volume buttons are for the receiver and not for Windows.</summary>
-    public bool TakesVolume => _settings.ReceiverVolume && Current is not null;
+    /// <summary>The volume buttons are for the receiver and not for VibeCast's own volume: the sound goes to it, see <see cref="OwnVolume"/>.</summary>
+    public bool TakesVolume => Current is not null && SoundIsHere();
+    public Func<bool> SoundIsHere { get; set; } = () => true;
 
     /// <summary>Connects to the one in use, or lets go when there is none.</summary>
     public void Start()
@@ -215,9 +216,9 @@ public sealed class Receivers
 
 /// <summary>
 /// The volume keys of keyboards, and of remotes that Windows sees as one. They work wherever the focus is, also inside a website, and Windows
-/// then shows nothing of its own. Only held while VibeCast is in front. Without a receiver they turn the volume of the PC, as they always do.
+/// then shows nothing of its own. Only held while VibeCast is in front. Without a receiver they turn the volume of VibeCast alone.
 /// </summary>
-public sealed class VolumeKeys(Receivers receivers, PcVolume pc, Func<bool> ignore)
+public sealed class VolumeKeys(Receivers receivers, OwnVolume own, Func<bool> ignore)
 {
     private static readonly (int Id, uint Key)[] Keys = [(0x5601, 0xAF), (0x5602, 0xAE), (0x5603, 0xAD)];
     private nint _window;
@@ -245,7 +246,7 @@ public sealed class VolumeKeys(Receivers receivers, PcVolume pc, Func<bool> igno
         };
         if (way is not { } to || !_held && !receivers.TakesVolume && !Pretend) return false;
         if (ignore()) return true;
-        if (!receivers.TakesVolume) pc.Press(to);
+        if (!receivers.TakesVolume) own.Press(to);
         else if (to == 0) receivers.ToggleMute();
         else receivers.Turn(to);
         return true;

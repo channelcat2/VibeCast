@@ -110,6 +110,11 @@ internal static class Dev
                         Out($"bar after {arg}\n  " + string.Join("\n  ", places));
                         break;
                     case "underline": w.Playback.Press(arg); break; // underline:page presses the button of that name under the timeline.
+                    case "saver": // saver:3000 lets the screensaver start after so many milliseconds, saver:0 never. saver says how it is.
+                        if (arg != "") Saver.Pretend = long.Parse(arg);
+                        Out(w.Saver.Describe());
+                        break;
+                    case "resumed": w.Saver.Resumed(arg != "alone"); await Task.Delay(300); break; // As when the PC woke up.
                     case "memory": Out(Census.Take(arg == "tidy")); break; // What its own memory consists of. memory:tidy cleans up first.
                     case "state": Out(w.Playback.Describe() + "\n" + w.Preview.Describe()); break;
                     case "playing":
@@ -292,6 +297,9 @@ internal static class Dev
                         break;
                     case "fromstart": w.Tv.FromStart(); break;
                     case "cable": Out($"{w.Tv.Describe()} | {(w.Page as CableScreen)?.Describe()}"); break;
+                    case "planes" when arg.EndsWith(".png"): // The same of Airplanes.
+                        using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(((PlanesScreen)w.Page!).Drawn()) } }.Save(f);
+                        break;
                     case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
                     case "theme" when arg.EndsWith(".png"): // theme:a.png is the picture that the graphics card made last, which a shot does not always have.
                         using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(w.Home.ThemeDrawn()) } }.Save(f);
@@ -394,6 +402,7 @@ internal static class Dev
                     case "nearby": w.Remotes.PretendNearby(arg); break;
                     case "section": w.ShowSettings(arg); await Task.Delay(500); break;
                     case "volume": Out($"{w.VolumeView.Describe()}, status {w.Receivers.Status}, level {w.Receivers.Volume.Level}, input {w.Receivers.Volume.Input}, sound {w.Receivers.Volume.Sound}"); break;
+                    case "ownvolume": Out(await w.OwnVolume.Describe()); break; // With VIBECAST_VOLUME=real it is the real sound of this PC.
                     case "volkey": w.VolumeKeys.OnMessage(0x312, Convert.ToInt32(arg, 16), 0); await Task.Delay(100); break; // volkey:5601 is up, 5602 down, 5603 mute.
                     case "volfilm":
                         // volfilm:name,3000,5601@300,5603@900 presses those keys after so many milliseconds, keeps every picture of the volume and tells how evenly they came.
@@ -462,6 +471,8 @@ internal static class Dev
                     case "undrawn": // As when Windows can't draw any more. The one that starts then goes on with VIBECAST_SCRIPT_AGAIN.
                         _ = w.Dispatcher.BeginInvoke((Action)(() => throw new System.Runtime.InteropServices.COMException("UCEERR_RENDERTHREADFAILURE", unchecked((int)0x88980406))));
                         await Task.Delay(8000); Out("still there"); break;
+                    case "needs": Out(w.Page switch { PartyStartScreen p => p.Describe(), PartySetupScreen p => p.Describe(), var p => $"no page about it, but {p?.GetType().Name}" } + $" note={w.Together.Note.Said}"); break; // What the pages about the needs of a party show.
+                    case "setup": if (arg == "start") w.Open(new PartyStartScreen(w)); else if (arg == "party") w.OpenParty(); else w.Together.OpenSetup(); await Task.Delay(300); break;
                     case "go": w.Together.Go(); await Task.Delay(300); break; // To what the party has on.
                     case "rejoin": w.Together.Rejoin(); await Task.Delay(50); break; // Home held.
                     case "quick": w.Together.Press(); await Task.Delay(300); break; // The button of the party.
@@ -926,7 +937,7 @@ internal static class Dev
 
     private static RenderTargetBitmap Whole(MainWindow w)
     {
-        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Aim.Hint, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).ToList();
+        var all = new Window[] { w }.Concat(w.Playback.Overlays).Concat(w.Escape.Window.IsVisible ? [w.Escape.Window] : []).Concat(w.WebKeyboard.IsOpen ? [w.WebKeyboard.Window] : []).Concat(w.Voice.IsOpen ? [w.Voice.Window] : []).Concat(w.VolumeView.IsOpen ? [w.VolumeView.Window] : []).Concat(new[] { w.Together.Corner.Window, w.Together.Corner.Frame, w.Together.Faces.Window, w.Together.Across.Window, w.Together.Quick.Window, w.Together.Aim.Hint, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Panel.Window }.Where(o => o.IsVisible)).Concat(w.Together.Talk.IsOpen ? [w.Together.Talk.Window] : []).Concat(w.Together.Note.IsOpen ? [w.Together.Note.Window] : []).Concat(w.Trying.IsOpen ? [w.Trying.Window] : []).Concat(w.PadHints.Window.IsVisible ? [w.PadHints.Window] : []).Concat(w.Saver.Window is { } saver ? [saver] : []).ToList();
         var dv = new DrawingVisual();
         var dpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
         using (var dc = dv.RenderOpen())
