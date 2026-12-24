@@ -170,9 +170,13 @@ internal static class Dev
                         }
                         else Out(Hears(w));
                         break;
-                    case "hit": // hit:27 is the key Right, given to whatever window hears the keyboard, as Windows does.
-                        PostMessageW(GetFocus(), 0x100, Convert.ToInt32(arg, 16), 1 | (1 << 24));
-                        PostMessageW(GetFocus(), 0x101, Convert.ToInt32(arg, 16), unchecked((nint)0xC1000001));
+                    case "hit": // hit:27 is the key Right, given to whatever window hears the keyboard, as Windows does. hit:5D,800 holds it for so long.
+                        var (hitKey, hitFor) = (Convert.ToInt32(arg.Split(',')[0], 16), arg.Contains(',') ? int.Parse(arg.Split(',')[1]) : 0);
+                        MenuHold.Pretend = hitFor > 0 ? hitKey : 0;
+                        PostMessageW(GetFocus(), 0x100, hitKey, 1 | (1 << 24));
+                        await Task.Delay(hitFor);
+                        MenuHold.Pretend = 0;
+                        PostMessageW(GetFocus(), 0x101, hitKey, unchecked((nint)0xC1000001));
                         await Task.Delay(150);
                         break;
                     case "write": // write:du goes in as the text that a real keyboard gives. "_" is a space.

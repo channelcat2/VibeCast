@@ -20,7 +20,9 @@ public class HeldKeyTests
     {
         var k = new HeldKey();
         Assert.True(k.Press(1, 1000));
+        Assert.False(k.Repeats);
         Assert.False(k.Press(1, 1300));
+        Assert.True(k.Repeats);
         Assert.False(k.IsHeld(1300));
         Assert.False(k.Press(1, 1600));
         Assert.True(k.IsHeld(1700));

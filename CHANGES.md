@@ -6,6 +6,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: Lock to host now holds during a video too. Back doesn't leave it, and whoever was somewhere else is brought to it
 - Fixed: in a party on Netflix, a series could show Return to party again and again, and nobody was kept in sync
 - Parties: a slow connection no longer leaves someone several seconds behind
+- Parties: hold the Menu button of the remote to open Party anywhere, also in a game. On a Chromecast remote, hold Input
 
 ## 0.1.166
 - Parties: messages older than three minutes no longer show above the reactions. They are under Messages in the party panel
