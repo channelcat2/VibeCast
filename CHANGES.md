@@ -5,6 +5,8 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Holiday town: spring, summer, autumn and all nine holidays are now in 3D, each with its own light and decorations
 - Holiday town: petals and leaves fall, fireflies glow, sky lanterns rise, and there is a rainbow, fog and bats on their days
+- Fixed: when choosing a theme, the previews of Airplanes and Mountain lake could stay empty or almost black
+- Choosing a theme gives back the memory that the previews took
 
 ## 0.1.195
 - Fixed: moving themes such as Airplanes and Mountain lake jerked on 120 Hz screens while the page was at rest

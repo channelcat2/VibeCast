@@ -1069,6 +1069,7 @@ public sealed partial class Launcher : Grid
     private async void LeaveSheet()
     {
         if (_sheet is null) return;
+        if (_sheet is ThemePicker) _ = TidyThemes();
         _sheet.Close();
         _sheet = null;
         var turn = ++_sheetTurn;
