@@ -4,7 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Fixed: when choosing a theme, the previews of Airplanes and Mountain lake could stay empty or almost black
-- Choosing a theme gives back the memory that the previews took
+- Looking through the themes leaves much less memory in use afterwards
 
 ## 0.1.195
 - Fixed: moving themes such as Airplanes and Mountain lake jerked on 120 Hz screens while the page was at rest
