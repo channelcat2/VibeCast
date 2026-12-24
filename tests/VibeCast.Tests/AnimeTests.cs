@@ -182,8 +182,8 @@ public sealed class AnimeTests : IDisposable
     [Fact]
     public void Racy_titles_are_only_offered_as_new_seasons_of_what_was_watched()
     {
-        var l = Lists((AnimeList.Trending, [Of(1, "A"), Of(2, "B"), Of(3, "C"), Of(4, "D"), Of(5, "E", genres: ["Ecchi"])]), (AnimeList.Season, [Of(6, "E Season 2", 2026, status: "RELEASING", after: [5], genres: ["Ecchi"])]));
+        var l = Lists((AnimeList.Trending, [Of(1, "A"), Of(2, "B"), Of(3, "C"), Of(4, "D"), Of(5, "Ember Falls", genres: ["Ecchi"])]), (AnimeList.Season, [Of(6, "Ember Falls Season 2", 2026, status: "RELEASING", after: [5], genres: ["Ecchi"])]));
         Assert.DoesNotContain(new AnimeTaste(l, []).Rows(DateTimeOffset.UtcNow).SelectMany(r => r.Titles), t => t.Racy);
-        Assert.Equal([6], new AnimeTaste(l, [Saw("E")]).Rows(DateTimeOffset.UtcNow).Where(r => r.Titles.Any(t => t.Racy)).SelectMany(r => r.Titles).Select(t => t.Id));
+        Assert.Equal([6], new AnimeTaste(l, [Saw("Ember Falls")]).Rows(DateTimeOffset.UtcNow).Where(r => r.Titles.Any(t => t.Racy)).SelectMany(r => r.Titles).Select(t => t.Id));
     }
 }
