@@ -7,6 +7,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Airplanes: the names on the fuselages have the place, size and spacing of the real ones, and Delta and American their signs
 - Smoother: the picture no longer stands still for a moment when the menu opens a page, such as Theme
 - VibeCast gives back memory it no longer needs after you leave a page such as Retro games
+- Holiday town uses about 100 MB less memory
 
 ## 0.1.196
 - Holiday town: spring, summer, autumn and all nine holidays are now in 3D, each with its own light and decorations

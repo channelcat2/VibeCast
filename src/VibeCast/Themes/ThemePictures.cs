@@ -1,5 +1,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -56,39 +57,50 @@ internal sealed unsafe partial class ThemePainter
     {
         // Reading them takes longest, and each can be read by itself.
         var names = new[] { "sky", "warm", "bulbs", "about", "marks", "glow", "shine" };
-        var all = new (byte[] Dots, int Width, int Height)[names.Length];
-        Parallel.For(0, names.Length, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => all[i] = Dots($"town-{t.Day}-{names[i]}.jpg"));
-        // About goes into the fourth numbers of the first three: 2 is where no sky is, 1 how near, 0 the fourth group. Blue comes first in a picture.
-        var about = all[3].Dots;
-        for (var i = 0; i < 3; i++)
+        var all = new (nint Dots, int Width, int Height)[names.Length];
+        try
         {
-            var (dots, from) = (all[i].Dots, i switch { 0 => 0, 1 => 1, _ => 2 });
-            for (int p = 3, n = Math.Min(dots.Length, about.Length); p < n; p += 4) dots[p] = about[p - 3 + from];
-        }
-        var part = 0;
-        foreach (var i in new[] { 0, 1, 2, 4, 5, 6 })
-        {
-            var (dots, w, h) = all[i];
-            var l = t.Parts[part++] = new Layer { Width = w, Height = h };
-            nint p;
-            fixed (byte* bytes = dots)
+            Parallel.For(0, names.Length, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => all[i] = Dots($"town-{t.Day}-{names[i]}.jpg"));
+            // About goes into the fourth numbers of the first three: 2 is where no sky is, 1 how near, 0 the fourth group. Blue comes first in a picture.
+            var about = (byte*)all[3].Dots;
+            for (var i = 0; i < 3; i++)
             {
-                var f = new Filling { Data = (nint)bytes, Line = (uint)w * 4 };
+                var dots = (byte*)all[i].Dots;
+                var from = i switch { 0 => 0, 1 => 1, _ => 2 };
+                for (long p = 3, n = Math.Min(Bytes(all[i]), Bytes(all[3])); p < n; p += 4) dots[p] = about[p - 3 + from];
+            }
+            var part = 0;
+            foreach (var i in new[] { 0, 1, 2, 4, 5, 6 })
+            {
+                var (dots, w, h) = all[i];
+                var l = t.Parts[part++] = new Layer { Width = w, Height = h };
+                nint p;
+                var f = new Filling { Data = dots, Line = (uint)w * 4 };
                 var d = new TextureDesc { Width = (uint)w, Height = (uint)h, Mips = 1, Array = 1, Format = Bgra, Samples = 1, Usage = 1, Bind = 8 };
                 Check(((delegate* unmanaged<nint, TextureDesc*, Filling*, nint*, int>)At(_device, 5))(_device, &d, &f, &p)); l.Texture = p;
+                Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 7))(_device, l.Texture, 0, &p)); l.View = p;
             }
-            Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 7))(_device, l.Texture, 0, &p)); l.View = p;
         }
+        finally
+        {
+            foreach (var (dots, _, _) in all) NativeMemory.Free((void*)dots);
+        }
+
+        static long Bytes((nint, int Width, int Height) one) => one.Width * 4L * one.Height;
     }
 
-    private static (byte[] Dots, int Width, int Height) Dots(string name)
+    /// <summary>The dots of a picture, in memory that whoever asks frees. In memory of .NET, a day would keep some 100 MB long after the graphics card has them.</summary>
+    private static (nint Dots, int Width, int Height) Dots(string name)
     {
         using var s = Picture(name);
-        var frame = BitmapDecoder.Create(s, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
+        // Decoded only while it is copied, so that nothing else keeps the dots.
+        var frame = BitmapDecoder.Create(s, BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
         var plain = new FormatConvertedBitmap(frame, PixelFormats.Bgr32, null, 0);
-        var dots = new byte[plain.PixelWidth * plain.PixelHeight * 4];
-        plain.CopyPixels(dots, plain.PixelWidth * 4, 0);
-        return (dots, plain.PixelWidth, plain.PixelHeight);
+        int w = plain.PixelWidth, h = plain.PixelHeight, line = w * 4;
+        var dots = (nint)NativeMemory.Alloc((nuint)line * (nuint)h);
+        try { plain.CopyPixels(new Int32Rect(0, 0, w, h), dots, line * h, line); }
+        catch { NativeMemory.Free((void*)dots); throw; }
+        return (dots, w, h);
     }
 
     /// <summary>A picture among the files of the themes.</summary>
