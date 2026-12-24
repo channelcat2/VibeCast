@@ -124,23 +124,23 @@ switch (what)
     }
     case "act":
     {
-        // One after the other: every act of one character, each at some of its moments.
-        var (id, w) = (args[2], Size(3, 200));
-        var which = args.Length > 4 ? args[4].Split(',') : [.. VibeCast.Core.EmojiAct.All.Values.Select(a => a.Name)];
+        // One after the other: every act of one character, each at some of its moments. With "left" at the end as at the right edge of the screen.
+        var (id, w, left) = (args[2], Size(3, 200), args[^1] == "left");
+        var which = args.Length > 4 && args[4] != "left" ? args[4].Split(',') : [.. VibeCast.Core.EmojiAct.All.Values.Select(a => a.Name)];
         var all = new List<(Avatar, double, float, float, AvatarFrame)>();
         foreach (var act in VibeCast.Core.EmojiAct.All.Values.Where(a => which.Contains(a.Name)))
         {
             var began = Stopwatch.GetTimestamp();
-            AvatarThings.Wait(act.Emoji);
+            AvatarThings.Wait(act.Emoji, left);
             Console.WriteLine($"{act.Name}: made in {Stopwatch.GetElapsedTime(began).TotalMilliseconds:0} ms");
             for (var i = 0; i < 8; i++)
             {
-                var a = new Avatar(id, 6) { Act = AvatarAct.Watch };
+                var a = new Avatar(id, 6) { Act = AvatarAct.Watch, Leftward = left };
                 var now = 100.0 * i;
                 a.Step(now);
                 a.Feel(act.Emoji);
                 for (var t = 0.0; t < act.Seconds * (i + 0.6) / 8.2; t += 1 / 60.0) a.Step(now + t);
-                all.Add((a, 0, -0.36f, 0, AvatarFrame.Whole));
+                all.Add((a, 0, left ? 0.36f : -0.36f, 0, AvatarFrame.Whole));
             }
         }
         Save(all, 8, w, w * 5 / 4);
