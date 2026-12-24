@@ -11,6 +11,10 @@ The app shows this list when a new version is ready, after an update, and under 
 - Cable TV: change channels with Up and Down, or type a number. Films play in full quality, and Plex marks nothing as watched
 - Cable TV: in a party, everyone watches the host's channel in sync
 
+## 0.1.173
+- Fixed: streaming apps could all look signed out after a party's video went small
+- Parties: the menu begins with the party and its queue. The playing video and the app buttons above them are gone during a party
+
 ## 0.1.172
 - Parties: the small video never shows a streaming app's website. Until the video is there, you see the title's picture
 - Switching to a video in another app no longer shows the home page. The last picture stays until the next video fades in
