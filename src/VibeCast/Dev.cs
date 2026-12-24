@@ -480,7 +480,7 @@ internal static class Dev
                     {
                         var who = arg.Split(',');
                         var (joins, hello) = (await w.Link.Find(default)).First();
-                        await w.Link.Join(joins, File.ReadAllText(who[0]).Trim() is { Length: > 0 } sign ? sign : null, hello.Title, default);
+                        await w.Link.Join(joins, File.ReadAllText(who[0]).Trim().Replace(" ", "") is { Length: > 0 } sign ? sign : null, hello.Title, default);
                         w.Link.Take(await joins.Add(new(who[1], who[2], int.Parse(who[3]))));
                         break;
                     }

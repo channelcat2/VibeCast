@@ -257,7 +257,7 @@ public class ServerWebNameTests : IDisposable
             Assert.Equal("VibeCast server", await Shown("localhost"));
 
             using var ann = new ServerClient(server.Address);
-            await ann.Join("Living room", null);
+            await ann.Join("Living room", await server.Setup());
             await ann.Add(new("Ann", "fox", 3));
             var admin = await ann.Admin();
             Assert.False(admin.MayWebName); // Not open to the internet, so phones couldn't come by it.
