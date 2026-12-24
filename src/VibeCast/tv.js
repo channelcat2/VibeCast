@@ -54,7 +54,7 @@ function vibecastScreen(service) {
     return s;
   };
   const icons = {
-    menu: 'M4 6h16M4 12h16M4 18h16',
+    menu: 'M4 6h16M4 12h16M4 18h16', queue: 'M4 6h11M4 12h7M4 18h7M17 11v8M13 15h8',
     search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l5 5', home: 'M4 11l8-7l8 7v9h-5v-6h-6v6H4z', list: 'M6 4h12v16l-6-4.5L6 20z',
     signin: 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6', heart: 'M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z',
     grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', subtitles: 'M3 5h18v14H3zM7 12h4M14 12h3M7 15.5h7M17 15.5h.01',
@@ -2039,6 +2039,13 @@ function vibecastScreen(service) {
       return true;
     }
     if (!filmOn() || barred()) { leaveFilm(); return false; }
+    // Where a film follows the next, as with reels, Up and Down go through them, and Left and Right are for the buttons.
+    if (service.flip) {
+      const way = along || (e.key === 'PageUp' ? -1 : e.key === 'PageDown' ? 1 : 0);
+      if (way) { leaveFilm(); service.flip(way, tools); return true; }
+      if (across && mode !== 'bar') { if (!e.repeat) { pick = 0; showWatch('bar'); } return true; }
+      if (e.key === 'Enter' && !(mode === 'bar' && pick >= 0) && !e.repeat && service.chose?.(tools)) return true;
+    }
     if (ours && (e.key === ' ' || (e.key === 'Enter' && !(mode === 'bar' && pick >= 0)))) { // OK is for a skip button that is offered, unless one of the bar's own is chosen.
       if (!e.repeat && !(e.key === 'Enter' && !starting() && window.__vibecast?.skip())) togglePlay();
       return true;
@@ -2123,18 +2130,19 @@ function vibecastScreen(service) {
       return 'home';
     },
     /** For watching together: the film that is on and where it is, in milliseconds, or null without one. */
-    /** @param inCorner The one in the corner is meant. @param to Where the corner is, or null when the film should not go there. @param guest Somebody else is the host of the party that watches it. */
-    now(inCorner = false, to, guest) {
+    /** @param inCorner The one in the corner is meant. @param to Where the corner is, or null when the film should not go there. @param guest Somebody else is the host of the party that watches it. @param more Its queue goes on with another one. */
+    now(inCorner = false, to, guest, more) {
       if (guest !== undefined) beGuest(guest);
+      service.heard?.({ guest, more });
       if (to !== undefined) { corner = to && { ...to, when: Date.now() }; if (corner && tiny && tiny.is !== 'out') toPlace(); }
       if ((!!tiny && tiny.is !== 'out') !== inCorner) return null;
       const v = service.film();
       if (inCorner && v && v !== tiny.v) { tiny.v.removeAttribute('vibecast-small'); (tiny.v = v).setAttribute('vibecast-small', ''); } // The next film can come with a player of its own.
-      if (!v || open || service.isHome(location.pathname) || service.refused?.()) return null;
+      if (!v || open || service.isHome(location.pathname) || service.refused?.() || service.apart?.()) return null;
       const length = timeline?.length();
       const about = service.about?.();
       return { url: lingers() ? former.url : service.filmUrl?.() || location.href, title: about?.title || '', image: about?.image, at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
-        paused: !!isPaused(), busy: starting() || v.readyState < 3 || v.seeking || !!service.holding?.(), goes: v.seeking && !service.holding?.(), ended: v.ended, seek: canSeek() };
+        paused: !!isPaused(), busy: starting() || v.readyState < 3 || v.seeking || !!service.holding?.(), goes: v.seeking && !service.holding?.(), ended: service.over ? service.over(v) : v.ended, seek: canSeek() };
     },
     put(paused, ms) {
       if (canSeek() && Math.abs(seeker.at() * 1000 - ms) > 250) seeker.to(ms / 1000);
@@ -2155,7 +2163,7 @@ function vibecastScreen(service) {
     framed: vibecastBorder.set,
     shrink: toCorner,
     /** What is highlighted on this screen, to put it into a queue. */
-    chosen() { const o = open && !busy && screen !== 'search' ? item() : null; return o?.url ? { url: new URL(o.url, location.href).href, title: o.title || '', image: o.image } : null; },
+    chosen() { if (service.offered) return tiny ? null : service.offered(); const o = open && !busy && screen !== 'search' ? item() : null; return o?.url ? { url: new URL(o.url, location.href).href, title: o.title || '', image: o.image } : null; },
     describe: () => JSON.stringify({ open, leaving, covering, busy, site, late: late.classList.contains('in') ? late.innerText : '', screen, theme: themes?.theme, zone, at, top, index: row()?.index, trail: trail.length, rows: rows.map(r => `${r.title.textContent}:${r.items.length}`), title: item()?.title, playing, banner: bannerOn && { seen: host.classList.contains('clear'), at: service.banner.film()?.currentTime, paused: service.banner.film()?.paused },
       account: account.inside && account.shown().map(m => (m.person?.on ? '*' : '') + m.name),
       load: starting() ? { ...load, waits: buttons.filter(b => waits(b.id)).map(b => b.id) } : null, buttons: buttons.map(b => b.id), clock: time.textContent, name: name.textContent, mode, button: buttons[pick]?.e.textContent, chosen, entries: entries.length, panel: mode === 'panel' ? list.innerText.slice(0, 200) : '' }),
@@ -2171,5 +2179,5 @@ function vibecastScreen(service) {
   window.navigation?.addEventListener('currententrychange', check);
   setInterval(() => { if (open && !busy && vibecastAsksPerson()) hide(); else if (!isOver()) check(); }, 1000); // Whatever led here, the website is not left in sight.
   for (const what of ['popstate', 'pageshow']) addEventListener(what, e => { if (e.persisted) { leaving = false; hide(); } check(); });
-  return { check, learned, forget: () => keep({ trail: [], now: null }), /** The rows are read anew when it shows itself again. */ afresh() { screen = ''; } };
+  return { check, learned, /** One question at a time, also for what the service offers itself. */ ask, forget: () => keep({ trail: [], now: null }), /** The rows are read anew when it shows itself again. */ afresh() { screen = ''; } };
 }

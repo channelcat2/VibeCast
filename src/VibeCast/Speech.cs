@@ -121,7 +121,7 @@ public sealed class Speech(HttpClient http)
         {
             await using var reader = factory.CreateBuilder().WithLanguage("en").WithThreads(Math.Clamp(Environment.ProcessorCount / 2, 1, 8)).WithNoContext().WithSingleSegment()
                 .WithAudioContextSize(Math.Clamp(sound.Length / 320 + 200, 500, 1500)) // It would listen to 30 seconds otherwise, however short the sound is.
-                .WithPrompt("YouTube, Netflix, Crunchyroll, Twitch, Disney+, Hulu, HBO Max, Prime Video, Apple TV, Plex.").Build();
+                .WithPrompt("YouTube, Netflix, Crunchyroll, Twitch, Disney+, Hulu, HBO Max, Prime Video, Apple TV, Instagram, Plex.").Build();
             var text = new StringBuilder();
             await foreach (var part in reader.ProcessAsync(Prepare(sound))) text.Append(part.Text);
             return text.ToString();

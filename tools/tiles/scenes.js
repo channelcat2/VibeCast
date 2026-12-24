@@ -125,6 +125,19 @@ SCENES.appletv = () => { // Dawn on another world.
 // Two plugins without an app of their own. Their pictures are only on the page that suggests plugins at the first start, beside copies of
 // retro, steam and xbox, which are drawn in the repositories of those plugins.
 
+SCENES.instagram = () => { // Reels, one above the other, on their way up.
+  const reel = (x, y, w, turn, art, o = 1) => `<g transform="translate(${x} ${y}) rotate(${turn})" opacity="${o}"><rect x="${-w / 2 + 2}" y="${-w * .86 + 7}" width="${w}" height="${w * 1.76}" rx="${w * .13}" fill="#2a0030" opacity=".55" filter="${blur(6)}"/><svg x="${-w / 2}" y="${-w * .88}" width="${w}" height="${w * 1.76}" viewBox="0 0 90 158"><defs><clipPath id="r${x}"><rect width="90" height="158" rx="12"/></clipPath></defs><g clip-path="url(#r${x})">${art}</g><rect x=".75" y=".75" width="88.500" height="156.500" rx="11.300" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="1.500"/></svg></g>`;
+  const heart = (x, y, s, c, o = 1) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 7C-9 1 -8 -7 -3.500 -7 -1.500 -7 0 -5.500 0 -4 0 -5.500 1.500 -7 3.500 -7 8 -7 9 1 0 7Z" fill="${c}" opacity="${o}"/>`;
+  const side = `${heart(78, 96, .85, "#fff")}<circle cx="78" cy="114" r="4.500" fill="none" stroke="#fff" stroke-width="2"/><path d="M74 128L82 125 79 133Z" fill="#fff"/><circle cx="14" cy="137" r="5" fill="#fff" opacity=".9"/><rect x="23" y="134.500" width="34" height="5" rx="2.500" fill="#fff" opacity=".8"/>`;
+  const wave = `<rect width="90" height="158" fill="${lin(["#ffd9a0", "#ff8f8a", "#4b7bd8"])}"/><circle cx="45" cy="50" r="17" fill="#fff4d2"/><path d="M0 92C20 78 32 104 52 90S80 84 90 92V158H0Z" fill="#2f6fd0"/><path d="M0 112C18 100 34 122 54 110S82 104 90 112V158H0Z" fill="#17428f"/><path d="M34 98L56 92 60 96 38 103Z" fill="#fff"/><path d="M47 94L45 78 51 78 52 92Z" fill="#17203f"/><circle cx="48" cy="74" r="4" fill="#17203f"/><path d="M46 81L34 86M50 81L62 84" stroke="#17203f" stroke-width="2.600" stroke-linecap="round"/>`;
+  const dance = `<rect width="90" height="158" fill="${lin(["#5b2bd6", "#d42a9a"])}"/><circle cx="45" cy="70" r="40" fill="#ff9be0" opacity=".3"/><path d="M45 60V92M45 92L32 122M45 92L62 116L56 132M45 68L24 52M45 68L66 48" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="45" cy="46" r="9" fill="#fff"/>`;
+  const cake = `<rect width="90" height="158" fill="${lin(["#ffe3a6", "#ff9a4d"])}"/><path d="M20 84H70V118Q45 126 20 118Z" fill="#fff6ea"/><path d="M20 84Q45 74 70 84Q70 96 64 92 60 102 54 93 48 104 42 94 36 102 31 92 24 98 20 84Z" fill="#e0457b"/><rect x="43" y="58" width="4.500" height="21" rx="2" fill="#7a4fe0"/><path d="M45 44Q51 53 45 57 39 53 45 44Z" fill="#fff3b0"/>`;
+  return {
+    back: all(lin(["#7a2be0", "#e1306c", "#f9a03f"], 1, 0, .1, 1)) + glow(250, 110, 170, "#ffd0a0", .55) + `<g opacity=".16" fill="none" stroke="#fff" stroke-width="1.500"><rect x="150" y="-46" width="180" height="310" rx="40"/><rect x="122" y="-80" width="236" height="380" rx="56"/></g>`,
+    front: reel(180, 132, 62, -9, dance) + reel(300, 134, 62, 9, cake) + reel(240, 108, 92, 0, wave + side) + heart(196, 36, 1.300, "#fff", .95) + heart(306, 46, 1.700, "#fff") + heart(322, 22, .9, "#ffd0e2"),
+  };
+};
+
 SCENES.filters = () => { // An evening in the mountains, on an old television.
   const bars = ["#ffd166", "#ff9f5a", "#ff6b81", "#c74bc9", "#6a4be0", "#3aa0f0"].map((c, i) => `<path d="M${L} ${40 + i * 15}C90 ${40 + i * 15} 120 ${150 + i * 15} 360 ${128 + i * 15}" fill="none" stroke="${c}" stroke-width="15" opacity=".5"/>`).join("");
   let lines = ""; for (let y = 58; y < 146; y += 3.2) lines += `<rect x="170" y="${y}" width="112" height="1.300" fill="#1a0526" opacity=".34"/>`;

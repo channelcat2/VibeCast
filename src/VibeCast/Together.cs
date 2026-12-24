@@ -1029,7 +1029,7 @@ public sealed partial class Together
         if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.Holds }, play.Time.Length, play.Over);
         if (_window.Playback.Ending || _window.Web.App is null) return default;
         (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);
-        _film = await _window.Web.FilmNow(false, MayShrink ? Corner.Spot : System.Windows.Rect.Empty, With && !Host);
+        _film = await _window.Web.FilmNow(false, MayShrink ? Corner.Spot : System.Windows.Rect.Empty, With && !Host, HasNext);
         if (_film is not { } f) return default;
         return new(f.App, f.Key, f.Player with { Ready = !f.Fixed, Busy = f.Player.Busy || _window.Voice.Holds }, f.Length, f.Ended);
     }

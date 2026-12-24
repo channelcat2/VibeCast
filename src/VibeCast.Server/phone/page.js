@@ -13,7 +13,7 @@
   };
   const tones = ['E5A00D', 'F2643D', 'E0405E', 'E255A1', '9B5DE5', '5B6CF0', '2F9BE8', '17A9A5', '2FA866', '86A82B', '8A6A52', '66707F'];
   const faces = ['fox', 'cat', 'dog', 'bear', 'panda', 'rabbit', 'koala', 'raccoon', 'penguin', 'owl', 'frog', 'axolotl', 'octopus', 'dragon', 'unicorn', 'ghost', 'robot', 'alien', 'popcorn', 'pad', 'rocket', 'star', 'moon', 'crown'];
-  const apps = { youtube: 'YouTube', plex: 'Plex', netflix: 'Netflix', crunchyroll: 'Crunchyroll', twitch: 'Twitch', disney: 'Disney+', hulu: 'Hulu', max: 'HBO Max', prime: 'Prime Video', appletv: 'Apple TV', retro: 'Retro games' };
+  const apps = { youtube: 'YouTube', plex: 'Plex', netflix: 'Netflix', crunchyroll: 'Crunchyroll', twitch: 'Twitch', disney: 'Disney+', hulu: 'Hulu', max: 'HBO Max', prime: 'Prime Video', appletv: 'Apple TV', instagram: 'Instagram', retro: 'Retro games' };
   const kept = 'vibecast-phone';
   const app = document.getElementById('app');
 

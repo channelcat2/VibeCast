@@ -6,7 +6,7 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>What a button of a Bluetooth remote can be set to do. The numbers are saved.</summary>
-public enum ButtonAction { Nothing = 0, Home = 1, Plex = 2, YouTube = 3, Netflix = 4, Crunchyroll = 5, Twitch = 6, Apps = 7, PlayPause = 8, ScreenOff = 9, Sleep = 10, Exit = 11, Disney = 12, Hulu = 13, Max = 14, Prime = 15, AppleTv = 16, Party = 17,
+public enum ButtonAction { Nothing = 0, Home = 1, Plex = 2, YouTube = 3, Netflix = 4, Crunchyroll = 5, Twitch = 6, Apps = 7, PlayPause = 8, ScreenOff = 9, Sleep = 10, Exit = 11, Disney = 12, Hulu = 13, Max = 14, Prime = 15, AppleTv = 16, Party = 17, Instagram = 37,
     Up = 18, Down = 19, Left = 20, Right = 21, Ok = 22, Back = 23, Menu = 24, Play = 25, Pause = 26, Stop = 27, Next = 28, Previous = 29, Forward = 30, Rewind = 31, ChannelUp = 32, ChannelDown = 33, VolumeUp = 34, VolumeDown = 35, Mute = 36 }
 
 /// <summary>Turns the buttons of a Bluetooth remote into what VibeCast does: moves, apps, volume and the screen.</summary>
@@ -15,7 +15,7 @@ public sealed class RemoteActions
     public static readonly List<(ButtonAction Do, string Name)> Choices =
     [
         (ButtonAction.YouTube, "Open YouTube"), (ButtonAction.Netflix, "Open Netflix"), (ButtonAction.Plex, "Open Plex"), (ButtonAction.Crunchyroll, "Open Crunchyroll"), (ButtonAction.Twitch, "Open Twitch"),
-        (ButtonAction.Disney, "Open Disney+"), (ButtonAction.Hulu, "Open Hulu"), (ButtonAction.Max, "Open HBO Max"), (ButtonAction.Prime, "Open Prime Video"), (ButtonAction.AppleTv, "Open Apple TV"),
+        (ButtonAction.Disney, "Open Disney+"), (ButtonAction.Hulu, "Open Hulu"), (ButtonAction.Max, "Open HBO Max"), (ButtonAction.Prime, "Open Prime Video"), (ButtonAction.AppleTv, "Open Apple TV"), (ButtonAction.Instagram, "Open Instagram"),
         (ButtonAction.Home, "VibeCast home"), (ButtonAction.Apps, "Open menu"), (ButtonAction.PlayPause, "Play or pause"), (ButtonAction.Party, "Party"),
         (ButtonAction.ScreenOff, "Turn off screen"), (ButtonAction.Sleep, "Put PC to sleep"), (ButtonAction.Exit, "Exit VibeCast"), (ButtonAction.Nothing, "Do nothing"),
     ];
@@ -199,7 +199,7 @@ public sealed class RemoteActions
         {
             case ButtonAction.Home: _window.HomeButton(); break;
             case ButtonAction.Plex: _window.OpenApp(null, null); break;
-            case ButtonAction.YouTube or ButtonAction.Netflix or ButtonAction.Crunchyroll or ButtonAction.Twitch or ButtonAction.Disney or ButtonAction.Hulu or ButtonAction.Max or ButtonAction.Prime or ButtonAction.AppleTv:
+            case ButtonAction.YouTube or ButtonAction.Netflix or ButtonAction.Crunchyroll or ButtonAction.Twitch or ButtonAction.Disney or ButtonAction.Hulu or ButtonAction.Max or ButtonAction.Prime or ButtonAction.AppleTv or ButtonAction.Instagram:
                 _window.OpenApp(WebApp.All.First(a => a.Id == action.ToString().ToLowerInvariant()), null); break;
             case ButtonAction.Apps: _window.Dispatch(Nav.Escape); break;
             case ButtonAction.Party: _window.Together.Press(); break;

@@ -52,7 +52,7 @@ public sealed class SignInTests
         Assert.All(WebAppIds, id => Assert.NotNull(SignInSites.Of(id)));
     }
 
-    private static readonly string[] WebAppIds = ["youtube", "netflix", "crunchyroll", "twitch", "disney", "hulu", "max", "prime", "appletv"];
+    private static readonly string[] WebAppIds = ["youtube", "netflix", "crunchyroll", "twitch", "disney", "hulu", "max", "prime", "appletv", "instagram"];
 
     [Fact]
     public void Forgets_what_was_begun_on_a_service_signed_out_of()

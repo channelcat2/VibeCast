@@ -27,6 +27,7 @@ public sealed record WebApp(string Id, string Name, string Home, string Search, 
         new("max", "HBO Max", "https://play.hbomax.com/", "https://play.hbomax.com/search?q=", true),
         new("prime", "Prime Video", "https://www.primevideo.com/storefront", "https://www.primevideo.com/search?phrase=", true),
         new("appletv", "Apple TV", "https://tv.apple.com/us/channel/apple-tv/tvs.sbd.4000", "https://tv.apple.com/us/search?term=", true),
+        new("instagram", "Instagram", "https://www.instagram.com/reels/", "https://www.instagram.com/explore/search/keyword/?q="),
     ];
 }
 
@@ -573,7 +574,7 @@ public sealed class WebHost : Grid
     }
     internal void SilenceSmall(bool on) { if (_small is { } s) Mute(s.View, on); }
     internal void PutSmall(bool paused, long at) { if (Small is { } v) On(v, FormattableString.Invariant($"window.__vibecastTv?.put?.({(paused ? "true" : "false")}, {at})")); }
-    internal async Task<Film?> SmallNow() => Small is { } v && SmallApp is { } app ? await Ask(v, app, "now?.(true)") : null;
+    internal async Task<Film?> SmallNow(bool guest, bool more) => Small is { } v && SmallApp is { } app ? await Ask(v, app, $"now?.(true, undefined, {(guest ? "true" : "false")}, {(more ? "true" : "false")})") : null;
     /// <summary>Goes on to another film in the corner. False when the page can't.</summary>
     internal async Task<bool> SmallGoOn(string url)
     {
@@ -1427,11 +1428,12 @@ public sealed class WebHost : Grid
 
     /// <param name="corner">Where the film may go when it is left, in parts of the window.</param>
     /// <param name="guest">It is the film of a party with somebody else as the host, who alone goes on to another one.</param>
+    /// <param name="more">The queue of the party goes on with another one after it.</param>
     /// <summary>The film that is on, or with <paramref name="chosen"/> the one that is highlighted. Null without one.</summary>
-    internal async Task<Film?> FilmNow(bool chosen = false, Rect? corner = null, bool guest = false)
+    internal async Task<Film?> FilmNow(bool chosen = false, Rect? corner = null, bool guest = false, bool more = false)
     {
         if (App is not { } app || View is not { } view) return null;
-        return await Ask(view, app, chosen ? "chosen?.()" : $"now?.(false, {Spot(corner)}, {(guest ? "true" : "false")})") is { } film && App == app ? film : null;
+        return await Ask(view, app, chosen ? "chosen?.()" : $"now?.(false, {Spot(corner)}, {(guest ? "true" : "false")}, {(more ? "true" : "false")})") is { } film && App == app ? film : null;
     }
 
     private static async Task<Film?> Ask(WebView2 view, WebApp app, string what)

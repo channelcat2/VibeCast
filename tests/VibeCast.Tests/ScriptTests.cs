@@ -25,6 +25,7 @@ public class ScriptTests
     [InlineData("max", "common", "tv", "shelves", "max")]
     [InlineData("prime", "common", "tv", "shelves", "prime")]
     [InlineData("appletv", "common", "tv", "shelves", "appletv")]
+    [InlineData("instagram", "common", "tv", "shelves", "instagram")]
     public void EveryServiceGetsAWholeScript(string service, params string[] files) =>
         new Parser().ParseScript("(() => {\n" + string.Join("\n", files.Select(f => File.ReadAllText(Path.Combine(Here(), f + ".js")))) + "\n})();", service);
 }
