@@ -124,6 +124,32 @@ const vibecastWideWatch = side => `
   }`;
 
 /**
+ * Tells the app where the buttons over a film are, so that the characters of a party, which sit in front of the page, let them through.
+ * @param bar What holds them, with the class "in" while it is there.
+ * @param parts A selector for what is seen before the characters.
+ * @param all Whether these are all the buttons there are. A site's own can't be found.
+ * @returns To be called whenever something of it changes.
+ */
+function vibecastFront(bar, parts, all) {
+  let last = '', timer = 0, until = 0;
+  const share = n => Math.round(n * 1e4) / 1e4;
+  function look() {
+    timer = 0;
+    const on = bar.classList.contains('in'), shapes = [];
+    if (on) for (const e of bar.querySelectorAll(parts)) {
+      const r = e.getBoundingClientRect(), look = getComputedStyle(e), round = look.borderTopLeftRadius;
+      if (!r.width || !r.height || r.left > innerWidth * .6 || r.bottom < innerHeight * .7 || look.opacity < .5 || !e.checkVisibility({ opacityProperty: true })) continue;
+      shapes.push(share(r.left / innerWidth), share(r.top / innerHeight), share(r.width / innerWidth), share(r.height / innerHeight), share((round.endsWith('%') ? r.height / 2 : parseFloat(round) || 0) / innerHeight));
+      if (shapes.length >= 160) break;
+    }
+    const said = JSON.stringify([on, all(), shapes]);
+    if (said !== last) { last = said; window.chrome?.webview?.postMessage({ vibecast: 'front', on, all: all(), shapes }); }
+    if (performance.now() < until) timer = setTimeout(look, 40); // They still move.
+  }
+  return () => { until = performance.now() + 450; if (!timer) look(); };
+}
+
+/**
  * What moves along a timeline: the knob, the coloured line and the picture above them. A new place while they still move bends the movement
  * they are in, so held and repeated buttons make one even glide, however uneven the presses come. The browser plays each movement away
  * from the page, so it goes on while the page is busy fetching the film.

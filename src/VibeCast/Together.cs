@@ -51,6 +51,7 @@ public sealed partial class Together
         window.Web.SmallChosen += Return;
         window.Web.Chosen += film => Picked(Of(film), film.Player.At);
         window.Web.Refused += OnRefused;
+        window.Web.Fronts += () => Faces.Fronts();
         link.Changed += OnChanged;
         link.Heard += OnHeard;
         Panel.Closed += () => { _note.Reposition(); Welcome(); };
@@ -537,7 +538,7 @@ public sealed partial class Together
         if (!mouse || !_window.MayTouch) { Touch.Hide(); return; }
         var spots = Faces.Spots;
         if (_window.InGame && _places is { } places) spots = spots.Concat(places.Where(p => Who(p.Key) is not null).Select(p => (p.Key, new System.Windows.Rect(p.Value.X - 62, p.Value.Y - 70, 124, 150))));
-        Touch.Show([.. spots]);
+        Touch.Show([.. spots], Faces.Stage is { IsOpen: true, Behind: true } stage ? stage.Front : []);
     }
 
     /// <summary>The panel, with what there is to do with somebody beside it.</summary>

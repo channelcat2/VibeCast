@@ -197,6 +197,7 @@
     dislike: 'M7 13V4H4v9zM7 13l4 8c2 0 2.500-1.500 2-3l-.5-3H19l1.500-2l-2-8l-1.500-1H7',
   };
   jumpButton.append(icon(icons.ahead), jumpName);
+  const front = vibecastFront(bar, '.button, .button.on .tip, .rest, .pick .thumb, .pick b, .heading', () => true);
   const names = { about: 'Description', comments: 'Comments', chapters: 'Chapters', next: 'Up next', settings: 'Settings', details: 'Details' };
 
   // ---- What YouTube knows about the film ----
@@ -475,6 +476,7 @@
       set(strip, 'transform', `translateX(${-Math.max(0, pickNext - 1) * pickStep}px)`);
     }
     panel.classList.toggle('in', mode === 'panel');
+    front();
     paintJump();
     if (!mode) return;
     const data = player()?.getVideoData?.() || {}, i = current?.info, here = shown(), on = subtitled(), any = tracks().length > 0, button = id => buttons.find(b => b.id === id);

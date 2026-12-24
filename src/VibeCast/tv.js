@@ -1467,6 +1467,7 @@ function vibecastScreen(service) {
   const unseen = new CSSStyleSheet();
   if (ours) unseen.replaceSync(`:is(${service.ownBar}) { opacity: 0 !important; pointer-events: none !important }`);
   bar.classList.toggle('own', ours);
+  const front = vibecastFront(bar, '.button, .button.on .tip, .rest', () => ours);
   function takeOver(on) {
     if (ours === on) return;
     if (!on) { console.warn('VibeCast', `${service.name}'s own controls are needed`); leaveFilm(); }
@@ -1607,6 +1608,7 @@ function vibecastScreen(service) {
     panel.classList.toggle('in', mode === 'panel');
     service.bar?.(barOn ? 310 : 0);
     buttons.forEach((b, i) => b.e.classList.toggle('on', mode === 'bar' && i === pick));
+    front();
     if (barOn) tell();
     const v = service.film();
     if (mode === 'panel' && v) {

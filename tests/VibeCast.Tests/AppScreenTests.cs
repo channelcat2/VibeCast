@@ -1525,6 +1525,21 @@ public class YouTubeGuestTests(HeadlessEdge edge) : AppProgressTestsShared(edge)
 /// <summary>The same in Crunchyroll.</summary>
 public class CrunchyrollGuestTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
 {
+    /// <summary>The characters of a party let the buttons through, so those say where they are, and that they have gone again.</summary>
+    [Fact]
+    public async Task TheButtonsSayWhereTheyAre()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/watch/E22", end.Token);
+        await page.Wait("window.film = document.querySelector('video')?.currentTime > 0 && !document.querySelector('video').paused && document.querySelector('video')");
+        await page.Evaluate("Object.defineProperties(film, { duration: { get: () => 1200 }, currentTime: { get: () => 300, set() {} } }), window.fronts = [], chrome.webview.postMessage = m => { if (m.vibecast === 'front') fronts.push(m); }, 0");
+        await page.Press("ArrowDown", 40);
+        await page.Wait("fronts.at(-1)?.on && fronts.at(-1).shapes.length >= 15");
+        Assert.Equal("true", await page.Evaluate("fronts.at(-1).shapes.length % 5 === 0 && fronts.at(-1).shapes.every(n => n >= 0 && n <= 1) && fronts.at(-1).shapes[1] > 0.7"));
+        await page.Wait("fronts.at(-1).on === false && fronts.at(-1).shapes.length === 0");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>While only the host may pause, nothing that a guest presses stops or moves the film, not even for a moment. The party itself still does.</summary>
     [Fact]
     public async Task AGuestWhoMayNotPauseCannot()
