@@ -103,13 +103,13 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
         _view.Pictured += () => Ui.Animate(_loading, OpacityProperty, 0, 300);
         _view.Drawn += Follow;
         _wide.Children.Insert(0, _view);
-        _ways = [new MapWay(this), new NewWay(this), new DuelWay(this), new MoodWay(this), new YearsWay(this), new LikeWay(this), new SurpriseWay(this)];
+        _ways = [new MapWay(this), new NewWay(this), new DuelWay(this), new MoodWay(this), new YearsWay(this), new LikeWay(this), new AnimeWay(this), new SurpriseWay(this)];
         foreach (var w in _ways)
         {
             var mark = new Path { Data = Geometry.Parse(w.Mark), Fill = Ui.Text, Stretch = Stretch.Uniform, Width = 38, Height = 38 };
             var name = Ui.Label(w.Name, 21, bold: true);
             name.HorizontalAlignment = HorizontalAlignment.Center;
-            var box = new Border { Width = 232, Height = 124, Margin = new(7, 0, 7, 0), CornerRadius = new(20), BorderThickness = new(3), Child = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { mark, name.Margin(0, 12, 0, 0) } } };
+            var box = new Border { Width = 214, Height = 124, Margin = new(6, 0, 6, 0), CornerRadius = new(20), BorderThickness = new(3), Child = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { mark, name.Margin(0, 12, 0, 0) } } };
             var at = _cards.Count;
             box.MouseLeftButtonDown += (_, e) => e.Handled = true;
             box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Touch(); if (_choice != at) Choose(at); Go(); };
@@ -128,22 +128,56 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
         _ = News();
     }
 
-    /// <summary>What was watched, from the Plex server. It stays on this PC.</summary>
+    /// <summary>All that was watched, by name, for the anime pages.</summary>
+    private readonly TaskCompletionSource<List<SeenTitle>> _seen = new();
+
+    /// <summary>What was watched, from the Plex server and from the history of the streaming apps. It stays on this PC.</summary>
     private async Task Learn()
     {
+        List<(int Title, DateTime? When, SeenTitle Seen)> all = [];
         try
         {
 #if DEBUG
-            if (MadeUp.On && Environment.GetEnvironmentVariable("VIBECAST_WATCHED") is { } made) { Taste.Take(made.Split(';').Select(n => n.Split('@')).Select(n => (Finds.Atlas.OfName(n[0], null, null), n.Length > 1 ? DateTime.Now.AddDays(-int.Parse(n[1])) : (DateTime?)null))); if (!_inside) Preview(); return; }
+            if (MadeUp.On && Environment.GetEnvironmentVariable("VIBECAST_WATCHED") is { } made)
+            {
+                Taste.Take(made.Split(';').Select(n => n.Split('@')).Select(n => (Finds.Atlas.OfName(n[0], null, null), n.Length > 1 ? DateTime.Now.AddDays(-int.Parse(n[1])) : (DateTime?)null)));
+                _seen.TrySetResult([.. made.Split(';').Select(n => new SeenTitle([n.Split('@')[0]], null, Finds.Atlas.OfName(n.Split('@')[0], null, false) < 0, "netflix", null))]);
+                if (!_inside) Preview();
+                return;
+            }
 #endif
+            // Without a year a name can be that of something else. No match says nothing: it may have been watched all the same.
+            foreach (var h in _window.Seen.Titles)
+            {
+                var title = Finds.Atlas.OfName(h.Title, h.Year, h.Series);
+                DateTime? when = h.Estimated ? null : DateTimeOffset.FromUnixTimeSeconds(h.When).LocalDateTime;
+                all.Add((title, when, new([h.Title], h.Year, h.Series, h.App, when, h.App != "crunchyroll" && title >= 0 && !IsAnime(title))));
+            }
+            if (all.Count > 0) Know();
             if (_window.Server is not { } server) return;
             var watched = await server.GetLatelyWatchedAsync(800);
             if (_closed) return;
-            Taste.Take(watched.Select(i => (Finds.Atlas.OfPlex(PlexOnline.IdOf(i.GuidUri)) is var a and >= 0 ? a : i.TmdbId is { } id ? Finds.Atlas.OfTmdb(i.Type == "show", id) : Finds.Atlas.OfName(i.Title, i.Year, i.Type == "show"), (DateTime?)DateTimeOffset.FromUnixTimeSeconds(i.LastViewedAt).LocalDateTime)));
-            if (!_inside && Taste.Any) Preview();
+            foreach (var i in watched)
+            {
+                var title = Finds.Atlas.OfPlex(PlexOnline.IdOf(i.GuidUri)) is var a and >= 0 ? a : i.TmdbId is { } id ? Finds.Atlas.OfTmdb(i.Type == "show", id) : Finds.Atlas.OfName(i.Title, i.Year, i.Type == "show");
+                var when = DateTimeOffset.FromUnixTimeSeconds(i.LastViewedAt).LocalDateTime;
+                all.Add((title, when, new([i.Title], i.Year, i.Type == "show", "plex", when)));
+            }
+            Know();
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
+        finally { _seen.TrySetResult([.. Latest(all).Select(t => t.Seen)]); }
+
+        void Know()
+        {
+            Taste.Take(Latest(all).Select(t => (t.Title, t.When)));
+            if (!_inside && Taste.Any) Preview();
+        }
+        // Those with a time first. Of the others only the order is known.
+        static IEnumerable<(int Title, DateTime? When, SeenTitle Seen)> Latest(List<(int Title, DateTime? When, SeenTitle Seen)> all) => all.OrderByDescending(t => t.When ?? DateTime.MinValue);
     }
+
+    private bool IsAnime(int title) => Finds.Atlas.Genre("Anime") is >= 0 and var g && (Finds.Atlas.Titles[title].Genres >> g & 1) != 0;
 
     private async Task News()
     {
@@ -217,6 +251,7 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
     {
         _settle.Stop();
         if (_way != _ways[_choice]) Preview();
+        if (_way is AnimeWay) { _window.Open(new AnimeScreen(_window, _seen.Task)); return; } // A page of its own, and Back returns to the question.
         _inside = true;
         Ui.Animate(_hub, OpacityProperty, 0, 220);
         _hub.IsHitTestVisible = false;

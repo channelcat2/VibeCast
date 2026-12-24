@@ -41,7 +41,7 @@ public partial class MainWindow
             if (_atHome) return _home.Sheet is null or PlanesScreen;
             return Page switch
             {
-                BoardScreen or FoundScreen or AboutScreen or DiscoverScreen or CableScreen or StoreScreen => true,
+                BoardScreen or FoundScreen or AboutScreen or DiscoverScreen or AnimeScreen or AnimeTitleScreen or CableScreen or StoreScreen => true,
                 { } page when _plugin is not null => OpenPages.Contains(page.GetType().FullName ?? ""),
                 _ => false,
             };

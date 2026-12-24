@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window, IShell
     private readonly WebHost _web;
     private readonly Launcher _home;
     private readonly WebShelf _shelf = new(System.IO.Path.Combine(Settings.Folder, "continue.json"));
+    private readonly WatchHistory _history = new(System.IO.Path.Combine(Settings.Folder, "history.json"));
     private readonly Opening _opening;
     private bool _atHome = true;
     private readonly Controllers _pads;
@@ -72,6 +73,10 @@ public sealed partial class MainWindow : Window, IShell
     public TitleTalk Talk { get; } = new(new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(6) }) { Timeout = TimeSpan.FromSeconds(20), DefaultRequestHeaders = { { "User-Agent", "VibeCast/1.0" } } });
     public PlexOnline Online { get; private set; } = null!;
     public WebShelf Shelf => _shelf;
+    /// <summary>What was watched in the streaming apps. It never leaves this PC.</summary>
+    internal WatchHistory Seen => _history;
+    /// <summary>What is new and liked among anime, the same for everybody.</summary>
+    internal AniList Anime { get; } = new(new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(8), AutomaticDecompression = System.Net.DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(25), DefaultRequestHeaders = { { "User-Agent", "VibeCast/1.0" } } }, System.IO.Path.Combine(Settings.Folder, "anime.json"));
     public PlexServer Server { get; private set; } = null!;
     public ImageLoader Images { get; private set; } = null!;
     public Titles Titles { get; private set; } = null!;
@@ -150,7 +155,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
         TitleRatings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
-        _web = new WebHost(_shelf) { Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
+        _web = new WebHost(_shelf) { History = _history, Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
         TellRatings();
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); }) { Changed = (on, ms) => InputLog.Note($"The screen went {(on ? "into" : "out of")} HDR in {ms} ms") };
@@ -692,6 +697,7 @@ public sealed partial class MainWindow : Window, IShell
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
         if (Flight is { } planes) foreach (var item in planes.Items()) yield return item;
         if (Page is DiscoverScreen discover) foreach (var item in discover.Items()) yield return item;
+        if (Page is AnimeScreen anime) foreach (var item in anime.Items()) yield return item;
         if (Page is StoreScreen store) foreach (var item in store.Items()) yield return item;
         if (Page is CableScreen cable) foreach (var item in cable.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
@@ -1823,7 +1829,7 @@ public sealed partial class MainWindow : Window, IShell
     public async Task<bool> SignOut(WebApp app)
     {
         var done = await _web.SignOut(app);
-        if (done) _shelf.Forget(app.Id);
+        if (done) { _shelf.Forget(app.Id); _history.Forget(app.Id); }
         return done;
     }
 
@@ -2055,7 +2061,7 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        var whole = _stack.Count > 0 && _stack.Peek() is DiscoverScreen or StoreScreen or FoundScreen; // Its picture goes on beside the page.
+        var whole = _stack.Count > 0 && _stack.Peek() is DiscoverScreen or StoreScreen or FoundScreen or AnimeScreen or AnimeTitleScreen; // Its picture goes on beside the page.
         if (colour == _surrounded && whole == _whole) return;
         _whole = whole;
         _behind.Fill = _surrounded = colour;

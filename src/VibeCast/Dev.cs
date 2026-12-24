@@ -289,6 +289,7 @@ internal static class Dev
                         break;
                     case "discover" when arg == "bare": (w.Page as DiscoverScreen)?.Bare(); break; // Only the posters, for the picture of its card.
                     case "discover": Out((w.Page as DiscoverScreen)?.Describe() ?? "discover: not open"); break;
+                    case "anime": Out(w.Page switch { AnimeScreen all => all.Describe(), AnimeTitleScreen one => one.Describe(), _ => "anime: not open" }); break;
                     case "store":
                         // store tells about the video store, store:shop.png keeps what its window shows, store:to,120 goes to a box, and store:click,0.1,-0.2 clicks there.
                         var shop = w.Page as StoreScreen;

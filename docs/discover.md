@@ -1,6 +1,6 @@
 ---
 title: Discover
-description: Seven ways to find your next film or series, in a space of 16,000 posters.
+description: Eight ways to find your next film or series, in a space of 16,000 posters.
 ---
 
 Discover is a card on the home page, below what you were watching. It knows some 16,000 films and series, and shows them as posters in one large space. However you look for something, they fly to where they belong.
@@ -15,6 +15,7 @@ Left and Right choose how you want to find something, and the posters behind sho
 | **Mood** | A few quick questions with two answers each, such as Fun or Thought-provoking. The posters change with every answer. See [Browse by mood](#browse-by-mood). |
 | **Through the years** | Each year is a wall of its best known titles. Fly on to the next, or back to the first films. Up goes to the year, and once more to **Years**, **Decades** and **Eras**, such as Silent film, New Hollywood or the Streaming era. |
 | **More like this** | One title in the middle, and around it others with what they have in common. OK makes one of them the middle, and so on. Up, or typing on a keyboard, searches for a title to start with. |
+| **Anime** | New episodes and seasons, picks that go with what you watched, and what fans say and recommend. See [Anime](#anime). |
 | **Surprise me** | One press, one title. Right gives another. |
 
 OK on a title opens its page, which says where you can watch it. Play/Pause, P or X on a controller shows more like the title in focus in most of the ways, and **More like this** in the menu does so in all of them. The line at the bottom says what the buttons do.
@@ -38,6 +39,21 @@ The theme under **Settings > Apps > Series, film and game pages** applies here t
 
 If you watch in Plex, one question is about what is new to you and what you have seen before. For titles you have seen, choose **Recently**, which is the last three months, or **It's been a while**. This stays on your PC too.
 
+## Anime
+
+**Anime** opens pages of its own. The title in focus fills the upper half with its artwork, and a speech bubble shows what somebody wrote about it. Left and Right go along a row, Up and Down change the row, and OK opens the title.
+
+- **New seasons of what you watched** and **For you** come first, each with its reason, such as "Because you watched Solo Leveling". They are there once you have watched anime in Plex or in a streaming app of VibeCast.
+- **New episodes this week** says which episode is next and on which day. Those are the times of the broadcast in Japan, shown in your time zone. A streaming service can have it later.
+- **Fans of … also like** shows what other fans recommend, and how many of them.
+- Further rows show what everyone is watching, what is new this season, what is coming, and movies.
+
+The page of a title has **Where to watch**. It opens your own Plex or the service itself. When JustWatch doesn't know the title, it shows the services on AniList's list and says so, because not all of them have it in every country. Below are the trailer and what its fans also like.
+
+In a party, **Let the party vote** in the menu asks everyone to choose between the title in focus and the next ones, and **Ask the party** on a title's page asks about that one.
+
+Scores, reviews and recommendations come from [AniList](https://anilist.co). Adult titles are left out.
+
 ## Search in More like this
 
 Go up to **Search for a title** and press OK. Type with the arrows, a keyboard or a controller, or say the title with the voice button of your remote. The posters above change with each letter. Up goes to them, and OK puts the one in focus in the middle. The beginning of a name is enough, a year helps to tell two apart, such as "dune 1984", and small typing mistakes are fine.
@@ -48,6 +64,8 @@ The title in focus shows one rating beside its name, and its page shows those of
 
 ## What it knows about you
 
-If you watch films and series in Plex, Discover looks at what you watched lately and prefers titles that go with it. This is worked out on your PC, and nothing about it is sent anywhere. Posters come from Plex's catalog, so your Plex sign-in is needed for them.
+If you watch films and series in Plex, or in the streaming apps of VibeCast, Discover looks at what you watched lately and prefers titles that go with it. This is worked out on your PC, and nothing about it is sent anywhere. Signing out of a streaming app also deletes what VibeCast remembered from it.
+
+For **Anime**, every VibeCast asks AniList for the same general lists, so AniList doesn't learn what you watched. JustWatch is asked only about a title whose page you open. Posters come from Plex's catalog, so your Plex sign-in is needed for them.
 
 The titles and what is known about them come from [Wikidata](https://www.wikidata.org), and are part of VibeCast.
