@@ -170,9 +170,10 @@ public sealed class PartyFaces
     /// <summary>An emoji flies out of somebody's icon.</summary>
     internal void Fly(string from, string what)
     {
-        if (!IsOpen || _seats.Find(s => s.Who.Id == from) is not { } seat || _flying.Children.Count >= MostFlying) return;
+        if (!IsOpen || _seats.Find(s => s.Who.Id == from) is not { } seat || what != Reaction.Gun && _flying.Children.Count >= MostFlying) return;
         _stage?.Tell(from, a => a.Feel(what));
         Spring(seat.Hop, 1.25, 1, 420);
+        if (what == Reaction.Gun) return; // What comes out of that is on a stage of its own.
         const double size = 52;
         var (over, up) = (30 + _random.NextDouble() * 110, Math.Min(seat.Y - 10, 120 + _random.NextDouble() * 90));
         Launch(_flying, what, size, new(seat.X + Face / 2, seat.Y + Face / 2), new(_right ? -over : over, -Math.Max(40, up)), _random, Rate);

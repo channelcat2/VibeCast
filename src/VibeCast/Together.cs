@@ -43,6 +43,7 @@ public sealed partial class Together
         (Faces, _across) = (new(window), new(window, true));
         Corner = new(window, shelf);
         (Quick, Touch) = (new(window, this), new(window, this));
+        Aim = new(window, this);
         (Panel, Card, Tab) = (new(window, this), new(window, this), new(window, this));
         _gameTick.Tick += (_, _) => ReportGame();
         window.Web.Shrunk += OnShrunk;
@@ -67,7 +68,7 @@ public sealed partial class Together
     public bool There => _link.Online && _link.State is { Clock: > 0, Me: not null };
     public Party? Party => There ? _link.State?.Party : null;
     internal List<PartyCall> Calls => There ? _link.State?.Calls ?? [] : [];
-    private string Me => _link.State?.Me ?? "";
+    internal string Me => _link.State?.Me ?? "";
     private bool Host => Party is { } p && p.Host == Me;
     /// <summary>The party's film is on here, so nothing may pause it without meaning to.</summary>
     public bool With => Party?.Now is not null && _watch.With;
@@ -332,6 +333,7 @@ public sealed partial class Together
     {
         if (live.Kind == "pong" && live.Text?.Split('/') is [var sent, var far] && long.TryParse(sent, out var s) && long.TryParse(far, out var f)) _clock.Take(s, f, Environment.TickCount64);
         if (live.Kind == Reaction.Kind) { React(live); return; }
+        if (live.Kind == Shot.Kind) { Hears(live); return; }
         if (live.Kind == PartyHere.Kind) { if (live.Data is { } how && PartyHere.Read(how) is { } h) OnHere(h); return; }
         if (live.Kind != "message" || live.Data is not { } data) return;
         Message? m;
@@ -414,7 +416,7 @@ public sealed partial class Together
     /// <summary>One's own character does it at once, and not only when the server says so.</summary>
     internal async void Send(string emoji)
     {
-        if (!CanReact || !_patience.Take(Environment.TickCount64)) return;
+        if (!CanReact || !(emoji == Reaction.Gun ? _shots : _patience).Take(Environment.TickCount64)) return;
         _mine.Enqueue(Environment.TickCount64);
         Show(new(Me, emoji));
         if (await _link.Send(new Live(Reaction.Kind) { Text = emoji })) { _window.PartyLog("a reaction was sent"); return; }
@@ -510,7 +512,7 @@ public sealed partial class Together
         Reaction? r;
         try { r = live.Data is { } d ? System.Text.Json.JsonSerializer.Deserialize<Reaction>(d, ServerClient.Json) : null; }
         catch (System.Text.Json.JsonException) { return; }
-        if (r is null || !CanReact || !Reaction.All.Contains(r.What) || !Party!.Members.Contains(r.From)) return;
+        if (r is null || !CanReact || !Reaction.Is(r.What) || !Party!.Members.Contains(r.From)) return;
         while (_mine.TryPeek(out var at) && Environment.TickCount64 - at > 5000) _mine.Dequeue();
         if (r.From == Me && _mine.TryDequeue(out _)) return; // It was shown when it was chosen.
         Show(r);
@@ -518,6 +520,7 @@ public sealed partial class Together
 
     private void Show(Reaction r)
     {
+        if (r.What == Reaction.Gun) { if (r.From == Me || _window.Settings.PartyFaces) Wild(r.From); return; }
         AvatarView.TellAll(r.From, a => a.Feel(r.What));
         Panel.Fly(r.From, r.What);
         if (PageShown) { Page!.Fly(r.From, r.What); return; }
@@ -1316,12 +1319,12 @@ public sealed partial class Together
         if (MayAdd) yield return Queue(item);
     }
 
-    internal void Reposition() { _note.Reposition(); Talk.Reposition(); Faces.Reposition(); _across.Reposition(); Quick.Reposition(); Touch.Hide(); Corner.Reposition(); Tab.Reposition(); Card.Reposition(); Panel.Reposition(); Bar.Reposition(); }
-    internal void Close() { _tick.Stop(); _note.Close(); Talk.Close(); Gone(); Quick.Close(); Touch.Close(); Corner.Close(); _gameTick.Stop(); Tab.On = false; Card.Close(); Panel.Close(); _see.Stop(); Bar.Close(); }
+    internal void Reposition() { _note.Reposition(); Talk.Reposition(); Faces.Reposition(); _across.Reposition(); Quick.Reposition(); Touch.Hide(); if (Aim.IsOn) { Aim.Place(); Show(Shots, 0, true); } else Shots.Close(); Corner.Reposition(); Tab.Reposition(); Card.Reposition(); Panel.Reposition(); Bar.Reposition(); }
+    internal void Close() { _tick.Stop(); Aim.Stop(); Shots.Close(); _note.Close(); Talk.Close(); Gone(); Quick.Close(); Touch.Close(); Corner.Close(); _gameTick.Stop(); Tab.On = false; Card.Close(); Panel.Close(); _see.Stop(); Bar.Close(); }
 
 #if DEBUG
     internal void StartNext() { if (Party is { Queue: [var first, ..] }) Start(first); }
     internal string Describe() => $"together there={There} party={(Party is { } p ? $"{p.Members.Count} host={Name(p.Host)} queue={p.Queue.Count} now={p.Now?.Item.Title} paused={p.Now?.Paused}" : "none")} calls={Calls.Count} with={With} aside={_watch.Aside} "
-        + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} talk={Talk.IsOpen} note={_note.Said} {Quick.Describe()} touch={Touch.IsOpen} over={Touch.Over} {Faces.Describe()} {_across.Describe()} {Page?.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} {Panel.Describe()} {Card.Describe()} {Tab.Describe()} {FollowState}";
+        + $"here={_here.App}:{_here.Key} at={_here.Player.At} goal={(_clock.Known ? Party?.Now?.Where(_clock.At(Environment.TickCount64)) : null)} {Aim.Describe()} {Shots.Describe()} talk={Talk.IsOpen} note={_note.Said} {Quick.Describe()} touch={Touch.IsOpen} over={Touch.Over} {Faces.Describe()} {_across.Describe()} {Page?.Describe()} {Corner.Describe()} browsing={_watch.Browsing} states={string.Join(",", Party?.Members.Select(m => $"{Name(m)}={StateOf(m)}/{SayOf(m)}") ?? [])} {Panel.Describe()} {Card.Describe()} {Tab.Describe()} {FollowState}";
 #endif
 }

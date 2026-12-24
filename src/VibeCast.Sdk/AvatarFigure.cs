@@ -89,7 +89,8 @@ public sealed class AvatarFigure
             if (who.HasCup) { Add(props[1]); Add(props[2]); }
             if (who.HasMorsel) Add(props[3]);
             if (who.Snores) for (var i = 4; i < 7; i++) Add(props[i]);
-            if (who.HasPad)
+            if (who.HasGun) foreach (var p in AvatarCast.Gun.Value) Add(p);
+            else if (who.HasPad)
             {
                 var pad = (who.Pad ?? AvatarPad.Plain).Parts;
                 for (var i = 0; i < pad.Length; i++) Add(pad[i], i > 0 ? who.Held(i - 1) : 0);

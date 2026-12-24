@@ -8,6 +8,8 @@ using VibeCast;
 // AvatarShots <out.png> <what>
 //   all [size]              everybody as they sit there
 //   moods <id> [size]       one of them with every reaction, and in everything it does
+//   feels <id> [size]     one of them with everything that somebody in a party can send
+//   gun <id> [size]        firing into the air, and then aiming
 //   film <id> <mood|act> [size]   one movement, picture after picture
 //   steps <id> [size]      standing, walking, looking along a shelf, and sitting down
 //   pace [people] [size]    how long the drawing takes
@@ -68,6 +70,32 @@ switch (what)
         foreach (var act in Enum.GetValues<AvatarAct>()) all.Add((new Avatar(id, 6) { Act = act, Screen = act is AvatarAct.Watch or AvatarAct.Play ? new(0.7f, 0.4f) : default }, act == AvatarAct.Away ? 3.2 : 1.2, 0, act == AvatarAct.Watch ? 0.8f : 0, AvatarFrame.Whole));
         foreach (var m in moods) { var a = new Avatar(id, 6) { Act = AvatarAct.Watch }; a.Feel(m); all.Add((a, 0.9, 0, 0, AvatarFrame.Whole)); }
         Save(all, 5, w, w * 5 / 4);
+        break;
+    }
+    case "feels":
+    {
+        var (id, w) = (args[2], Size(3, 200));
+        Save([.. VibeCast.Core.Reaction.All.Select(m => { var a = new Avatar(id, 6) { Act = AvatarAct.Watch }; a.Feel(m); return (a, 1.3, 0f, 0f, AvatarFrame.Whole); })], 12, w, w * 5 / 4);
+        break;
+    }
+    case "gun":
+    {
+        var (id, w) = (args[2], Size(3, 240));
+        AvatarPainter.Warm(id).Wait();
+        var all = new List<(Avatar, double, float, float, AvatarFrame)>();
+        for (var i = 0; i < 24; i++)
+        {
+            var a = new Avatar(id, 6) { Act = i % 2 == 0 ? AvatarAct.Watch : AvatarAct.Play };
+            var end = i < 16 ? 0.05 + i * 0.12 : 0.5;
+            for (var (t, next) = (0.0, 0.0); t < end; t += 1 / 60.0)
+            {
+                if (i >= 16) { if (t == 0) a.Point(new(MathF.Cos(i * 0.4f - 6.4f), MathF.Sin(i * 0.4f - 6.4f))); }
+                else if (t >= next) { a.Shoot(null); next += 0.3; }
+                a.Step(100 * i + t);
+            }
+            all.Add((a, 0, -0.36f, 0, AvatarFrame.Whole));
+        }
+        Save(all, 8, w, w * 5 / 4);
         break;
     }
     case "film":

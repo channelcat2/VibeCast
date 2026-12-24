@@ -42,10 +42,10 @@ public sealed unsafe class AvatarPainter : IDisposable
     }
 
     /// <summary>Makes a character ready away from the interface, which takes a moment the first time in each run.</summary>
-    public static Task Warm(string id, AvatarPad? pad = null) => Task.Run(() => { if (AvatarCast.Knows(id)) AvatarCast.Of(id); _ = AvatarCast.Props.Value; _ = (pad ?? AvatarPad.Plain).Parts; });
+    public static Task Warm(string id, AvatarPad? pad = null) => Task.Run(() => { if (AvatarCast.Knows(id)) AvatarCast.Of(id); _ = AvatarCast.Props.Value; _ = AvatarCast.Gun.Value; _ = (pad ?? AvatarPad.Plain).Parts; });
 
     /// <summary>It can be drawn right away.</summary>
-    public static bool Made(Avatar a) => AvatarCast.Ready(a.Id) && AvatarCast.Props.IsValueCreated && (a.Pad ?? AvatarPad.Plain).Ready;
+    public static bool Made(Avatar a) => AvatarCast.Ready(a.Id) && AvatarCast.Props.IsValueCreated && AvatarCast.Gun.IsValueCreated && (a.Pad ?? AvatarPad.Plain).Ready;
 
     private readonly HashSet<string> _asked = [];
     private bool Ready(Avatar a)
@@ -88,14 +88,10 @@ public sealed unsafe class AvatarPainter : IDisposable
         return all;
     }
 
-    private void One(in AvatarShot s)
+    /// <summary>From where somebody is looked at.</summary>
+    private static (Matrix4x4 View, Vector3 Eye) Camera(in AvatarShot s)
     {
-        var (who, c) = (s.Who, _context);
-        var body = AvatarCast.Of(who.Id);
-        var face = body.Face;
-        var head = who.Bones[Bone.Head];
-
-        // The camera.
+        var body = AvatarCast.Of(s.Who.Id);
         var aspect = (float)s.W / s.H;
         var top = AvatarCast.NeckY + AvatarCast.HeadY + Math.Max(1.25f, body.Top);
         var (low, high, wide) = s.Frame switch { AvatarFrame.Whole => (-0.62f, top + 0.10f, 2.6f), AvatarFrame.Bust => (-0.24f, top + 0.04f, 2.2f), _ => (0.62f, top + 0.05f, 2.1f) };
@@ -105,7 +101,24 @@ public sealed unsafe class AvatarPainter : IDisposable
         var far = tall / 2 / MathF.Tan(angle / 2) + 0.4f;
         var eye = middle + new Vector3(MathF.Sin(s.Turn) * MathF.Cos(down), MathF.Sin(down), MathF.Cos(s.Turn) * MathF.Cos(down)) * far;
         var view = Matrix4x4.CreateLookAt(eye, middle, Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(angle, aspect, far - 3.5f, far + 3.5f);
+        return (view, eye);
+    }
 
+    /// <summary>Where the end of its gun is in the picture, in pixels. For whoever has the lock on it.</summary>
+    internal static Vector2 Muzzle(in AvatarShot s)
+    {
+        var p = Vector4.Transform(new Vector4(Vector3.Transform(AvatarCast.GunEnd, s.Who.Bones[Bone.Pad]), 1), Camera(s).View);
+        return new(s.X + (p.X / p.W + 1) / 2 * s.W, s.Y + (1 - p.Y / p.W) / 2 * s.H);
+    }
+
+    private void One(in AvatarShot s)
+    {
+        var (who, c) = (s.Who, _context);
+        var body = AvatarCast.Of(who.Id);
+        var face = body.Face;
+        var head = who.Bones[Bone.Head];
+
+        var (view, eye) = Camera(s);
         var n = new Scene { View = view, Eye = new(eye, (float)(Environment.TickCount64 % 100_000 / 1000.0)) };
         var at = new Vector3(who.Screen.X * 0.9f, 0.25f + who.Screen.Y * 0.5f, 1);
         // The light of a film is never still.
@@ -137,7 +150,8 @@ public sealed unsafe class AvatarPainter : IDisposable
         if (who.HasCup) { Part(props[1], own); Part(props[2], own); }
         if (who.HasMorsel) Part(props[3], own);
         if (who.Snores) for (var i = 4; i < 7; i++) Part(props[i], own);
-        if (who.HasPad)
+        if (who.HasGun) foreach (var p in AvatarCast.Gun.Value) Part(p, own);
+        else if (who.HasPad)
         {
             // The body comes first. A button lights up while it is held, or from afar nobody saw it.
             var pad = (who.Pad ?? AvatarPad.Plain).Parts;
