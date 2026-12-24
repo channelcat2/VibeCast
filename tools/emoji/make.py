@@ -66,7 +66,6 @@ FLUENT = {
     '🍾': 'Bottle with popping cork',
     '☕': 'Hot beverage',
     '🍅': 'Tomato',
-    '🥧': 'Pie',
     '🌹': 'Rose',
     '🎤': 'Microphone',
     '🎺': 'Trumpet',
@@ -135,6 +134,6 @@ if __name__ == '__main__':
     own['slap'] = lay((bang, 0.72, 0, 84, 92, False), (hand, 0.80, 38, 148, 146, False))
     own['highfive'] = lay((bang, 0.62, 0, 128, 66, False), (hand, 0.66, 18, 176, 156, False), (hand, 0.66, -18, 80, 156, True))
     # These stand for an emoji. The others are only for what one does to somebody.
-    signs = dict(blaster='1f52b', can='1f96b')
+    signs = dict(blaster='1f52b', can='1f96b', pie='1f967')
     for name, image in own.items(): save(signs.get(name, name), image)
     print(len(found) + len(own), 'pictures')

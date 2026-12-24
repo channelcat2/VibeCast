@@ -220,7 +220,7 @@ internal static class Dev
                         var over = w.PointAt(spot[0] * w.ViewSize.Width, spot[1] * w.ViewSize.Height);
                         var dpiHere = VisualTreeHelper.GetDpi(w).DpiScaleX;
                         var small = w.Together.Corner.Frame;
-                        var mine = new Window[] { w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Polls.Window, w.Together.Note.Window, w.Together.Panel.Window };
+                        var mine = new Window[] { w.Together.Quick.Window, w.Together.Tab.Window, w.Together.Bar.Window, w.Together.Card.Window, w.Together.Polls.Window, w.Together.Note.Window, w.Together.Panel.Window };
                         var root = (UIElement)(mine.FirstOrDefault(o => o.IsVisible && !w.Escape.Window.IsVisible && new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? (w.Escape.Window.IsVisible ? w.Escape.Window.Content : small.IsVisible && new Rect(small.Left, small.Top, small.Width, small.Height).Contains(over) ? small.Content : w.Playback.Overlays.FirstOrDefault(o => new Rect(o.Left, o.Top, o.Width, o.Height).Contains(over))?.Content ?? w.Content));
                         var on = root.InputHitTest(root.PointFromScreen(new Point(over.X * dpiHere, over.Y * dpiHere)));
                         Out($"capture {arg} -> {on?.GetType().Name} {on?.CaptureMouse()}");
@@ -477,6 +477,7 @@ internal static class Dev
                         w.Together.Poke(VibeCast.Core.Pokes.Of(arg.Split(',')[0])!, w.Link.People.First(p => p.Name == arg.Split(',')[1]).Id); break;
                     case "person": w.Together.OpenPerson(w.Link.People.First(p => p.Name == arg).Id); await Task.Delay(500); break;
                     case "aim": w.Together.TakeAim(); break; // The crosshair. Then mouse:move,0.4,0.3 and mouse:click,0.4,0.3, or keys.
+                    case "laser": w.Together.TakeLaser(); break; // Then mouse:down,0.4,0.3, mouse:drag,0.6,0.4 and mouse:up,0.6,0.4, or aimkey:Enter and aimkey:-Enter.
                     case "fire": w.Together.Aim.Fire(); break;
                     case "shots": Out($"shots at {w.Together.Shots.Handle}, characters at {w.Together.Faces.Stage?.Handle}"); break; // Their windows, for a program that takes a picture of them.
                     case "volley": // volley:3000 fires all over the screen for so long, as fast as it goes.

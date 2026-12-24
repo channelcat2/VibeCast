@@ -26,6 +26,14 @@ public sealed partial class Avatar
     internal void Gets(PokeKind kind, int side) =>
         (_poke, _pokeSide, _mood, _moodStart, _moodEnd) = (kind.Id, side < 0 ? -1 : 1, Mood.Gets, _now, _now + (kind.Id switch { Pokes.HighFive => 1.2, Pokes.Tickle or Pokes.Hug or Pokes.Bonk => 2.4, _ => 2.0 }));
 
+    /// <summary>Somebody beside it shoots wildly about, so it takes cover for a moment. Unless it is busy.</summary>
+    internal void Cower()
+    {
+        if (_now < _moodEnd || HasGun) return;
+        (_poke, _pokeSide, _mood, _moodStart, _moodEnd) = (Cowers, 1, Mood.Gets, _now, _now + 1.1 + 0.5 * _random.NextDouble());
+    }
+    private const string Cowers = "cowers";
+
     private void Among(Mood mood, float s, ref Hand a, ref Hand b, ref (Eye, Eye) eyes, ref Vector4 mouth, ref Vector4 brows, ref float size, ref float jaw, ref float hop, ref float lean, ref float tilt, ref float roll, ref float pitch, ref float yaw, ref Vector2 gaze, ref float ears, ref float blush)
     {
         float side = _pokeSide;
@@ -181,6 +189,17 @@ public sealed partial class Avatar
                 near = new() { At = V(side * (0.55f + 0.08f * w), 0.72f, 0.45f), Fingers = V(-side * 0.6f, 0.3f, 0.7f), Palm = V(-side, 0, 0) };
                 far = new() { At = V(-side * (0.72f + 0.08f * w), 1.10f + 0.20f * w, 0.35f), Fingers = V(-side * 0.3f, 1, 0.2f), Palm = V(0, 0, 1) };
                 ears = w;
+                break;
+            }
+            case Cowers:
+            {
+                var peeks = Over(s, 0.75f, 0.95f);
+                var shakes = MathF.Sin(s * 48) * (1 - peeks);
+                (hop, tilt, pitch, yaw) = (-0.26f + 0.12f * peeks, 0.16f, 0.30f - 0.25f * peeks, 0);
+                (eyes, size, mouth, jaw, brows, ears) = (peeks < 0.5f ? (Eye.Tight, Eye.Tight) : (Eye.Open, Eye.Tight), 1.2f, new(-0.5f, 0.12f, 1, 0), 0.1f, new(0.9f, -0.8f, 1, 0), -1);
+                roll = 0.03f * shakes;
+                near = new() { At = HeadPlace(V(0.44f, 0.52f, 0.48f)), Fingers = V(-0.8f, 0.5f, 0), Palm = V(-0.2f, -1, -0.3f) };
+                far = new() { At = HeadPlace(V(-0.44f, 0.52f, 0.48f)), Fingers = V(0.8f, 0.5f, 0), Palm = V(0.2f, -1, -0.3f) };
                 break;
             }
             case Pokes.HighFive:

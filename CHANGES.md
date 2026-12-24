@@ -3,6 +3,13 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: a new emoji menu with recent emojis, faces, reactions, props and actions in one place, the same everywhere it opens
+- Parties: send any emoji to one person. It flies from your character to theirs, and they react
+- Parties: nicer emoji pictures everywhere, also on phones
+- Phones in a party: tap someone's face to slap them, throw something or send emojis only to them
+- Parties: firing the toy gun without aiming is out of control, and something else goes wrong with every shot
+- Parties: the toy gun has new gunshot sounds, a little different each time
+- Parties: a laser pointer that shines while you hold the button, at the same place for everybody
 
 ## 0.1.211
 - Parties: your character starts an emoji like the mic drop right away, without growing first

@@ -28,7 +28,7 @@ public sealed partial class Together
             var wait = at * 1000 - System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
             if (wait > 1) await Task.Delay((int)wait);
             if (!_acts.TryGetValue(who, out var now) || now.Mark != mark || !CanReact) return;
-            if (Head(who) is { } head) Happens(who, what, new(head.X + (AtRight(head) ? -36 : 36), head.Y - 6), new(head.X, head.Y + 8));
+            if (Head(who) is { } head) Happens(who, what, new(head.X + (Leftward(who, head) ? -36 : 36), head.Y - 6), new(head.X, head.Y + 8));
             else Toys.Cue(what, 0.5, who == Me);
         }
     }
@@ -46,11 +46,22 @@ public sealed partial class Together
         var above = Quick.IsOpen || Aim.IsOn;
         if (Shots.Hidden || above != _shotsAbove || Environment.TickCount64 - _shotsAt > 400) Show(Shots, Who(who)?.Colour ?? 0, above);
         var s = _window.UiScale;
-        Shots.Act(cue, thing, mouth, new(_window.ViewSize.Width / s, _window.ViewSize.Height / s), AtRight(mouth));
+        Shots.Act(cue, thing, mouth, new(_window.ViewSize.Width / s, _window.ViewSize.Height / s), Leftward(who, mouth));
     }
 
     /// <summary>Whoever is in the right half does everything to the left, into the picture.</summary>
     private bool AtRight(Point p) => p.X * _window.UiScale > _window.ViewSize.Width / 2;
+
+    /// <summary>Who does it for one person now, and whether that one is to the left of them.</summary>
+    private readonly Dictionary<string, bool> _toLeft = [];
+    private bool Leftward(string who, Point at) => _toLeft.TryGetValue(who, out var left) ? left : AtRight(at);
+
+    /// <summary>Somebody feels an emoji and looks that way, wherever they are seen.</summary>
+    private void Feels(string who, string emoji, bool leftward)
+    {
+        TellEach(who, (a, _) => { a.Leftward = leftward; a.Feel(emoji); });
+        Faces.Stage?.Tell(who, a => { a.Leftward = leftward; if (!EmojiAct.All.ContainsKey(emoji)) a.Feel(emoji); }); // What it acts out begins with Plays.
+    }
 
     /// <summary>Says it to all that can be seen of somebody, each with whether it is in the right half.</summary>
     private void TellEach(string who, Action<Avatar, bool> what)

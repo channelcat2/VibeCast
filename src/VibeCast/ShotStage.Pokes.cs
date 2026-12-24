@@ -26,7 +26,7 @@ internal sealed unsafe partial class ShotStage
     /// <summary>Has the pictures for this ready, from its throw to its end. False when there is nothing to see.</summary>
     public bool ReadyFor(string what, double scale)
     {
-        if (!Lands.TryGetValue(what, out var lands)) return false;
+        var lands = Lands.GetValueOrDefault(what) ?? ["star"]; // An emoji bursts into small ones.
         if (_at.Scale != scale) { Close(); _art.Clear(); _at.Scale = scale; }
         Ready([Fly(what).Art, .. lands], scale);
         return true;
@@ -76,6 +76,11 @@ internal sealed unsafe partial class ShotStage
 
             switch (what)
             {
+                default:
+                    var one = Fly(what).Art;
+                    Add(new() { Art = one, Layer = 1, X = at.X, Y = at.Y, Life = 0.34, Look = t => (0.7 + 1.6 * t, 1 - t / 0.34) });
+                    Bits(one, 6, 120, 360, 700, 0.8, 0.22, 0.36, 300);
+                    break;
                 case Pokes.Slap:
                     Add(new() { Art = "flash", Layer = 1, X = at.X + side * 26, Y = at.Y + 6, Angle = _random.Next(360), Life = 0.14, Look = t => (0.55 + 3 * t, 1 - t / 0.14) });
                     Bits("star", 6, 160, 420, 700, 0.8, 0.35, 0.65, 400);

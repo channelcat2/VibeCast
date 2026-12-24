@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -6,12 +7,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace VibeCast;
 
 /// <summary>
-/// Emojis in colour. WPF only draws them in one, but the font of Windows holds each as a pile of plain shapes with a colour for every one, which
-/// are read from it here.
+/// Emojis in colour. Those of the reactions come with VibeCast as pictures. For all others, which WPF only draws in one colour, the font of Windows
+/// holds each as a pile of plain shapes with a colour for every one, which are read from it here.
 /// </summary>
 public static class Emoji
 {
@@ -42,55 +44,57 @@ public static class Emoji
     private static int U16(byte[] b, int at) => BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(at));
     private static uint U32(byte[] b, int at) => BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan(at));
 
-    /// <summary>The picture in a square of 1 by 1, or null when the font has none in colour.</summary>
+    /// <summary>What the font has for it in a square of 1 by 1, or null when that has none in colour.</summary>
     private static Drawing? Of(int rune)
     {
         if (rune < 0x2190) return null; // Digits and the like are in there too, as parts of others.
-        if (!Drawn.TryGetValue(rune, out var d)) Drawn[rune] = d = rune switch { 0x1F52B => Toy(), 0x1F96B => Can(), _ => Pile(rune) };
+        if (!Drawn.TryGetValue(rune, out var d)) Drawn[rune] = d = Pile(rune);
         return d;
     }
 
-    private static SolidColorBrush Solid(byte r, byte g, byte b) { var s = new SolidColorBrush(Color.FromRgb(r, g, b)); s.Freeze(); return s; }
+    // ---- The pictures that come with VibeCast ----
 
-    /// <summary>The toy gun, as the characters hold it. Windows has a green water pistol for it, which is hard to make out when it is small.</summary>
-    private static DrawingGroup Toy()
-    {
-        // Few large pieces, to be told apart at the size of a letter.
-        var all = new DrawingGroup();
-        var dark = Solid(0x3A, 0x2C, 0x45);
-        void Add(Brush? fill, string path, double line = 0) => all.Children.Add(new GeometryDrawing(fill, line > 0 ? new Pen(dark, line) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round } : null, Geometry.Parse(path)));
-        // The shot.
-        Add(Solid(0xFF, 0x9A, 0x1E), "M0.25,0.33 L0.16,0.41 0.15,0.56 0.09,0.43 -0.02,0.42 0.05,0.32 -0.02,0.20 0.10,0.22 0.16,0.09 0.18,0.23 Z");
-        Add(Solid(0xFF, 0xE8, 0x5A), "M0.20,0.325 L0.13,0.41 0.06,0.325 0.13,0.24 Z");
-        // The grip, the guard with the trigger, and the hammer.
-        Add(null, "M0.49,0.52 C0.48,0.76 0.66,0.76 0.70,0.60 M0.60,0.52 L0.58,0.63", 0.05);
-        Add(Solid(0xFF, 0x7A, 0x2F), "M0.64,0.48 L0.90,0.42 C0.90,0.58 0.98,0.74 1.00,0.86 C0.99,0.95 0.80,0.97 0.76,0.90 C0.74,0.76 0.70,0.62 0.64,0.56 Z");
-        Add(Solid(0x8E, 0x9B, 0xB4), "M0.80,0.24 L0.90,0.10 0.99,0.15 0.94,0.34 Z");
-        // The barrel with its orange tip, the frame and the drum.
-        Add(Solid(0xDC, 0xE4, 0xF0), "M0.34,0.21 L0.88,0.21 C0.96,0.30 0.95,0.44 0.90,0.50 L0.66,0.54 0.46,0.54 0.46,0.44 0.34,0.44 Z");
-        Add(Solid(0xFF, 0x7A, 0x2F), "M0.25,0.17 L0.37,0.17 0.37,0.48 0.25,0.48 Z");
-        Add(Solid(0x93, 0xA2, 0xBE), "M0.53,0.17 L0.74,0.17 C0.79,0.27 0.79,0.48 0.74,0.58 L0.53,0.58 C0.48,0.48 0.48,0.27 0.53,0.17 Z");
-        Add(null, "M0.55,0.31 L0.71,0.31 M0.55,0.44 L0.71,0.44", 0.035);
-        all.Freeze();
-        return all;
-    }
+    /// <summary>One of the pictures in the folder emoji, which tools/emoji makes, and the colour that stands out in it.</summary>
+    private sealed record Art(BitmapSource Image, Color Tone);
+    private static readonly ConcurrentDictionary<string, Art?> Pictures = new();
 
-    /// <summary>A can of beer. Windows has only one with food in it.</summary>
-    private static DrawingGroup Can()
+    /// <summary>What an emoji or something that is done to somebody is called there.</summary>
+    private static string Name(string emoji) =>
+        Core.Pokes.Of(emoji) is { } kind ? Assembly.GetManifestResourceInfo($"emoji/{kind.Id}.png") is null ? Name(kind.Emoji) : kind.Id
+        : emoji.Length > 0 && Rune.TryGetRuneAt(emoji, 0, out var r) && r.Value >= 0x2190 ? r.Value.ToString("x") : emoji;
+    private static readonly System.Reflection.Assembly Assembly = typeof(Emoji).Assembly;
+
+    private static Art? Of(string emoji) => Pictures.GetOrAdd(Name(emoji), static name =>
     {
-        var all = new DrawingGroup();
-        void Add(Brush fill, string path) => all.Children.Add(new GeometryDrawing(fill, null, Geometry.Parse(path)));
-        Add(Solid(0xA9, 0xB3, 0xC2), "M0.24,0.20 L0.32,0.12 0.68,0.12 0.76,0.20 0.76,0.90 0.69,0.98 0.31,0.98 0.24,0.90 Z");
-        Add(Solid(0xE0, 0x36, 0x3B), "M0.22,0.23 L0.78,0.23 0.78,0.88 0.22,0.88 Z");
-        Add(Solid(0xB9, 0x23, 0x2A), "M0.66,0.23 L0.78,0.23 0.78,0.88 0.66,0.88 Z");
-        Add(Solid(0xFF, 0xF4, 0xDC), "M0.22,0.46 L0.78,0.36 0.78,0.64 0.22,0.74 Z");
-        Add(Solid(0xF5, 0xB0, 0x2E), "M0.50,0.42 L0.545,0.51 0.64,0.52 0.57,0.585 0.59,0.68 0.50,0.63 0.41,0.68 0.43,0.585 0.36,0.52 0.455,0.51 Z");
-        // Open, with foam.
-        Add(Solid(0xE6, 0xEB, 0xF2), "M0.30,0.12 C0.30,0.07 0.70,0.07 0.70,0.12 C0.70,0.17 0.30,0.17 0.30,0.12 Z");
-        Add(Solid(0xFF, 0xFB, 0xEE), "M0.50,0.13 C0.42,0.12 0.44,0.03 0.52,0.05 C0.53,-0.02 0.64,-0.01 0.64,0.05 C0.72,0.05 0.72,0.14 0.64,0.14 Z");
-        all.Freeze();
-        return all;
-    }
+        using var s = Assembly.GetManifestResourceStream($"emoji/{name}.png");
+        if (s is null) return null;
+        var image = BitmapFrame.Create(s, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        var all = new FormatConvertedBitmap(image, PixelFormats.Pbgra32, null, 0);
+        var (w, h) = (all.PixelWidth, all.PixelHeight);
+        var dots = new byte[w * h * 4];
+        all.CopyPixels(dots, w * 4, 0);
+        // Its strong colours count, and not black, white and grey.
+        double r = 0, g = 0, b = 0, sum = 0;
+        for (var i = 0; i < dots.Length; i += 64)
+        {
+            double weight = Math.Max(dots[i], Math.Max(dots[i + 1], dots[i + 2])) - Math.Min(dots[i], Math.Min(dots[i + 1], dots[i + 2])) + 1;
+            weight *= weight;
+            (b, g, r, sum) = (b + dots[i] * weight, g + dots[i + 1] * weight, r + dots[i + 2] * weight, sum + weight);
+        }
+        var bright = 255 / Math.Max(1, Math.Max(r, Math.Max(g, b)) / sum);
+        var plain = BitmapSource.Create(w, h, 96, 96, PixelFormats.Pbgra32, null, dots, w * 4); // So that nothing of the file is kept.
+        plain.Freeze();
+        return new(plain, Color.FromRgb((byte)Math.Min(255, r / sum * bright), (byte)Math.Min(255, g / sum * bright), (byte)Math.Min(255, b / sum * bright)));
+    });
+
+    /// <summary>Has these ready before they are needed. From any thread.</summary>
+    internal static void Warm(IEnumerable<string> all) { foreach (var e in all) _ = Of(e); }
+    /// <summary>Gives back the memory of all of them. They come back by themselves.</summary>
+    internal static void Forget() => Pictures.Clear();
+    /// <summary>The colour that stands out in it.</summary>
+    internal static Color Tone(string emoji) => Of(emoji)?.Tone ?? Colors.White;
+    /// <summary>It is one of the pictures that come with VibeCast.</summary>
+    internal static bool Has(string emoji) => Of(emoji) is not null;
 
     private static DrawingGroup? Pile(int rune)
     {
@@ -131,12 +135,29 @@ public static class Emoji
         return null;
     }
 
-    /// <summary>Its shapes in a square of 1 by 1, for a picture of one's own. Null without a font that has it in colour.</summary>
-    internal static Drawing? Picture(string emoji) => emoji.Length > 0 && Rune.TryGetRuneAt(emoji, 0, out var r) ? Of(r.Value) : null;
-
-    /// <summary>One emoji. Without a font that has it in colour it is drawn as text.</summary>
-    public static FrameworkElement Draw(string emoji, double size)
+    /// <summary>It in a square of 1 by 1, for a picture of one's own. Null without one in colour.</summary>
+    internal static Drawing? Picture(string emoji)
     {
+        if (Of(emoji) is { } art)
+        {
+            var all = new DrawingGroup { Children = { new ImageDrawing(art.Image, new Rect(0, 0, 1, 1)) } };
+            RenderOptions.SetBitmapScalingMode(all, BitmapScalingMode.HighQuality);
+            all.Freeze();
+            return all;
+        }
+        return emoji.Length > 0 && Rune.TryGetRuneAt(emoji, 0, out var r) ? Of(r.Value) : null;
+    }
+
+    /// <summary>One emoji, or the sign of something that is done to somebody. One that is only in a font without colours is drawn as text.</summary>
+    /// <param name="sharp">So many times larger it can get without becoming soft.</param>
+    public static FrameworkElement Draw(string emoji, double size, double sharp = 2)
+    {
+        if (Of(emoji) is { } art)
+        {
+            var picture = new Image { Width = size, Height = size, Source = art.Image, CacheMode = new BitmapCache(sharp) };
+            RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+            return picture;
+        }
         if (emoji.Length > 0 && Rune.TryGetRuneAt(emoji, 0, out var r) && Of(r.Value) is { } d)
         {
             // A picture of a fixed size, so that all the shapes are only drawn once while it flies about.
@@ -144,7 +165,7 @@ public static class Emoji
             all.Freeze();
             var image = new DrawingImage(all);
             image.Freeze();
-            return new Image { Width = size, Height = size, Source = image, CacheMode = new BitmapCache(2) };
+            return new Image { Width = size, Height = size, Source = image, CacheMode = new BitmapCache(sharp) };
         }
         return new Viewbox { Width = size, Height = size, Child = new TextBlock { Text = emoji, FontFamily = new("Segoe UI Emoji"), Foreground = Brushes.White } };
     }
@@ -158,7 +179,7 @@ public static class Emoji
         for (var all = StringInfo.GetTextElementEnumerator(text); all.MoveNext();)
         {
             var one = all.GetTextElement();
-            if (!Rune.TryGetRuneAt(one, 0, out var r) || Of(r.Value) is null) { plain.Append(one); continue; }
+            if (!Rune.TryGetRuneAt(one, 0, out var r) || r.Value < 0x2190 || Of(one) is null && Of(r.Value) is null) { plain.Append(one); continue; }
             Flush();
             label.Inlines.Add(new InlineUIContainer(Draw(one, size * 1.2).Margin(1, 0, 1, 0)) { BaselineAlignment = BaselineAlignment.Center });
         }

@@ -5,24 +5,15 @@ public static partial class ToySounds
 {
     public const int Rate = 48000;
 
-    /// <summary>What comes out of the gun: never quite what one expects.</summary>
-    public static IReadOnlyList<(string Name, Func<float[]> Make)> Shots { get; } =
-    [
-        ("pew", () => Join(0.42, (0, Bang(0.5)), (0, Slide(0.30, 2600, 210, 0.75, 0.10, wobble: 0.05)))),
-        ("boing", () => Join(0.85, (0, Bang(0.55)), (0.02, Boing(0.80)))),
-        ("honk", () => Join(0.50, (0, Bang(0.45)), (0.03, Horn(0.16, 330)), (0.21, Horn(0.24, 262)))),
-        ("quack", () => Join(0.42, (0, Bang(0.5)), (0.03, Quack(0.24)))),
-        ("raspberry", () => Join(0.60, (0, Bang(0.4)), (0.02, Raspberry(0.52)))),
-        ("cork", () => Join(0.55, (0, Cork()), (0.07, Slide(0.40, 520, 2100, 0.42, 0.40, wobble: 0.02)))),
-        ("cannon", () => Join(0.80, (0, Boom(0.55)), (0.34, Squeak(0.13, 1500)), (0.52, Squeak(0.16, 1900)))),
-    ];
+    /// <summary>What comes out of the gun: a pistol, never twice quite the same.</summary>
+    public static IReadOnlyList<(string Name, Func<float[]> Make)> Shots { get; } = [.. Enumerable.Range(0, 9).Select(i => ($"pistol{i}", (Func<float[]>)(() => Pistol(i))))];
 
     /// <summary>When it hits the picture.</summary>
     public static IReadOnlyList<(string Name, Func<float[]> Make)> Hits { get; } =
     [
-        ("glass", () => Join(0.75, (0, Bang(0.6)), (0.02, Glass(0.70, 1)))),
-        ("glass2", () => Join(0.75, (0, Bang(0.55)), (0.015, Glass(0.70, 7)))),
-        ("ricochet", () => Join(0.85, (0, Bang(0.6)), (0.03, Slide(0.60, 3300, 900, 0.40, 0.28, wobble: 0.035)), (0.02, Mul(Glass(0.6, 3), 0.6f)))),
+        ("glass", () => Join(0.75, (0, Bang(0.3)), (0.02, Glass(0.70, 1)))),
+        ("glass2", () => Join(0.75, (0, Bang(0.3)), (0.015, Glass(0.70, 7)))),
+        ("ricochet", () => Join(0.85, (0, Bang(0.3)), (0.03, Slide(0.60, 3300, 900, 0.40, 0.28, wobble: 0.035)), (0.02, Mul(Glass(0.6, 3), 0.6f)))),
     ];
 
     // ---- What they are made of ----
@@ -54,7 +45,39 @@ public static partial class ToySounds
 
     private static Func<double> Noise(int seed) { var r = new Random(seed); return () => r.NextDouble() * 2 - 1; }
 
-    /// <summary>The start of each shot, so that it is still a gun.</summary>
+    /// <summary>A shot as one hears it from beside: the crack, the pressure of it, the slide that goes back and forth, and what the walls send back.</summary>
+    private static float[] Pistol(int seed)
+    {
+        var r = new Random(seed * 7919 + 5);
+        double Some(double from, double to) => from + (to - from) * r.NextDouble();
+        var (deep, sharp, hard, rings, back, forth) = (Some(58, 76), Some(0.0025, 0.0045), Some(0.020, 0.032), Some(0.15, 0.24), Some(0.058, 0.075), Some(0.100, 0.130));
+        var walls = new[] { (At: Some(0.028, 0.045), Loud: 0.20), (At: Some(0.075, 0.105), Loud: 0.16), (At: Some(0.150, 0.200), Loud: 0.12) };
+        double Low(ref double state, double value, double pitch) => state += (value - state) * (1 - Math.Exp(-2 * Math.PI * pitch / Rate));
+        var (noise, last, blast, blast2, tail, tail2, turn) = (Noise(seed + 31), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        var shot = Make(0.95, t =>
+        {
+            var n = noise();
+            var crack = (n - last) * Math.Exp(-t / sharp);
+            last = n;
+            var open = 2400 + 11000 * Math.Exp(-t / 0.018);
+            Low(ref blast2, Low(ref blast, n, open), open);
+            turn += 2 * Math.PI * (deep + 190 * Math.Exp(-t / 0.011)) / Rate;
+            Low(ref tail2, Low(ref tail, n, 900 + 3200 * Math.Exp(-t / 0.10)), 4200);
+            return Math.Tanh(3.0 * (1.3 * crack + 3.4 * blast2 * Math.Exp(-t / hard) + 0.55 * Math.Sin(turn) * Math.Exp(-t / 0.038))) + 1.1 * tail2 * Math.Exp(-t / rings) * Math.Min(1, t / 0.012);
+        }, 0.0004, 0.08);
+        var dull = 0.0;
+        var echo = shot.Select(v => (float)Low(ref dull, v, 2600)).ToArray();
+        return Join(1.0, [(0, shot), .. walls.Select(w => (w.At, Mul(echo, (float)w.Loud))), (back, Mul(Clack(seed, 2500), 0.11f)), (forth, Mul(Clack(seed + 50, 1900), 0.15f))]);
+    }
+
+    /// <summary>Metal on metal.</summary>
+    private static float[] Clack(int seed, double pitch)
+    {
+        var noise = Noise(seed);
+        return Make(0.05, t => 0.6 * noise() * Math.Exp(-t / 0.004) + Math.Exp(-t / 0.010) * (0.5 * Math.Sin(2 * Math.PI * pitch * t) + 0.35 * Math.Sin(2 * Math.PI * pitch * 1.73 * t) + 0.2 * Math.Sin(2 * Math.PI * pitch * 2.61 * t)), 0.0005);
+    }
+
+    /// <summary>A dull blow.</summary>
     private static float[] Bang(double loud)
     {
         var (noise, low, turn) = (Noise(3), 0.0, 0.0);
@@ -89,32 +112,6 @@ public static partial class ToySounds
         }, 0.006, 0.03);
     }
 
-    /// <summary>A door spring that was let go.</summary>
-    private static float[] Boing(double seconds)
-    {
-        var turn = 0.0;
-        return Make(seconds, t =>
-        {
-            var shake = Math.Exp(-t / 0.28);
-            var pitch = 165 * (1 + 0.55 * shake * Math.Sin(2 * Math.PI * (13 + 9 * t) * t)) * (1 + 0.5 * t);
-            turn += 2 * Math.PI * pitch / Rate;
-            return 0.75 * Math.Exp(-t / 0.30) * (Math.Sin(turn) + 0.7 * Math.Sin(2 * turn) + 0.55 * Math.Sin(3 * turn) + 0.4 * Math.Sin(5 * turn));
-        }, 0.003, 0.05);
-    }
-
-    /// <summary>The horn of a clown.</summary>
-    private static float[] Horn(double seconds, double pitch)
-    {
-        var turn = 0.0;
-        return Make(seconds, t =>
-        {
-            turn += 2 * Math.PI * pitch * (1 + 0.10 * Math.Exp(-t / 0.02) - 0.10 * t / seconds) / Rate;
-            var v = 0.0;
-            for (var k = 1; k <= 12; k++) v += Math.Sin(k * turn) * Near(k * pitch, 950, 420) + 0.5 * Math.Sin(k * turn) * Near(k * pitch, 2300, 500);
-            return 0.42 * v;
-        }, 0.008, 0.03);
-    }
-
     private static double Near(double pitch, double middle, double wide) => Math.Exp(-(pitch - middle) * (pitch - middle) / (2 * wide * wide)) + 0.06;
 
     /// <summary>A buzzing voice through a mouth that opens and closes.</summary>
@@ -131,8 +128,6 @@ public static partial class ToySounds
             return loud * v;
         }, 0.006, 0.03);
     }
-
-    private static float[] Quack(double seconds) => Voice(seconds, x => 300 - 95 * x, x => 800 + 900 * Math.Sin(Math.PI * Math.Min(1, x * 1.3)), 0.30, 2.5);
 
     private static float[] Raspberry(double seconds)
     {
@@ -156,18 +151,6 @@ public static partial class ToySounds
             turn += 2 * Math.PI * (380 + 900 * t / 0.09) / Rate;
             return 1.1 * Math.Sin(turn) * Math.Exp(-t / 0.022);
         }, 0.001);
-    }
-
-    /// <summary>A rubber toy.</summary>
-    private static float[] Squeak(double seconds, double pitch)
-    {
-        var turn = 0.0;
-        return Make(seconds, t =>
-        {
-            var x = t / seconds;
-            turn += 2 * Math.PI * pitch * (0.75 + 0.45 * Math.Sin(Math.PI * Math.Min(1, x * 1.15))) / Rate;
-            return 0.40 * (Math.Sin(turn) + 0.5 * Math.Sin(2 * turn) + 0.3 * Math.Sin(3 * turn));
-        }, 0.008, 0.03);
     }
 
     private static float[] Glass(double seconds, int seed)

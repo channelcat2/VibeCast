@@ -3250,6 +3250,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <returns>What to do once it is let go. Null when the button goes its usual way.</returns>
     internal Action? GiveHeld(Nav key)
     {
+        if (Together.Aim.Hold(key) is { } shines) { _lastInput = Environment.TickCount64; return shines; }
         if (RemoteActions.Trying || KeyPage is not { } page || Taker != page.GetType().Name || _playback.Ending || OverGame.Moving) return null;
         var plugin = page is StoreScreen store ? store.OnHeld : Plugins.Running.FirstOrDefault(r => r.Held is not null && r.Made(page))?.Held;
         if (plugin is not { } takes || !takes(key, true)) return null;

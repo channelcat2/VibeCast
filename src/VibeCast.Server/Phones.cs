@@ -16,6 +16,11 @@ internal sealed record Phone(string Id, string Token, string? Of, string Name, s
     [JsonIgnore] public Channel<object>? Line { get; set; }
     /// <summary>What it may send, find and do.</summary>
     [JsonIgnore] public Patience Reactions { get; } = new(6, 350);
+    [JsonIgnore] public Patience Pokes { get; } = new(Poke.Most, Poke.EveryMs);
+    [JsonIgnore] public Patience Throws { get; } = new(Poke.MostThrown, Poke.ThrownMs);
+    [JsonIgnore] public Patience Lasers { get; } = new(12, Laser.MoveMs - 10);
+    /// <summary>Its laser pointer shines for the others, so they have to hear when it goes out.</summary>
+    [JsonIgnore] public bool Shines { get; set; }
     [JsonIgnore] public Patience Finds { get; } = new(6, 1500);
     [JsonIgnore] public Patience Does { get; } = new(20, 300);
     [JsonIgnore] public Patience Says { get; } = new(5, 1500);
@@ -31,7 +36,13 @@ internal sealed partial class Parties
     private const int MostPhones = 30, MostOwn = 4;
     private const long MostAt = 24 * 3600_000;
     /// <summary>The toy gun is one of them here, right after those that are used most.</summary>
-    private static readonly string[] Reactions = [.. Reaction.First, Reaction.Gun, .. Reaction.All.Skip(Reaction.First.Count)];
+    private static readonly object[] Reactions = [.. EmojiGroup.All.SelectMany(g => g.Emojis).Prepend(Reaction.Gun).Select(e => new { Text = e, Name = EmojiGroup.NameOf(e), Art = Art(e) })];
+    /// <summary>For a page that was opened before the server was updated.</summary>
+    private static readonly string[] Plain = [.. EmojiGroup.All.SelectMany(g => g.Emojis).Prepend(Reaction.Gun)];
+    /// <summary>What can be done to somebody.</summary>
+    private static readonly object[] Touches = [.. Pokes.All.Select(k => new { Text = k.Id, k.Name, Art = PhonePage.Has($"emoji/{k.Id}.webp") ? k.Id : Art(k.Emoji) })];
+    /// <summary>The name of its picture.</summary>
+    private static string Art(string emoji) => char.ConvertToUtf32(emoji, 0).ToString("x");
     private const string Ended = "The party has ended.";
     /// <summary>The code for somebody's own phone does all that they may do, so it is good once and not for long.</summary>
     private static readonly TimeSpan OwnLasts = TimeSpan.FromMinutes(10);
@@ -173,7 +184,7 @@ internal sealed partial class Parties
         object Item(PartyItem i) => new { i.Id, i.App, i.Key, i.Title, i.Picture, By = Named(i.By), Mine = i.By == me, Up = party.Thumbs(i.Id, true).Select(Named), Down = party.Thumbs(i.Id, false).Select(Named), Thumb = party.ThumbOf(i.Id, me) };
         return new
         {
-            kind = "state", clock = Clock, me, guest = phone.Of is null, muted = party.Muted!, party.Host, people = all, reactions = Reactions,
+            kind = "state", clock = Clock, me, guest = phone.Of is null, muted = party.Muted!, party.Host, people = all, reactions = Plain, emojis = Reactions, touches = Touches,
             may = new { pause = party.MayPause(me) && party.Now?.Item.App is not (null or PartyItem.Game), add = party.MayAdd(me), put = party.MaySwitch(me), sort = party.Host == me, rules = party.Host == me },
             rules = new { party.Open, Adds = party.Adds == true, Switches = party.Switches == true },
             now = party.Now is { } n ? new { item = Item(n.Item), n.Paused, n.At, n.Since, by = Named(n.By) } : null,
