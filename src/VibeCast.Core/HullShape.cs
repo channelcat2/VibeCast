@@ -5,6 +5,13 @@ namespace VibeCast.Core;
 /// Otherwise by how far they are from the nose. The second number is how high, both in metres.</param>
 public readonly record struct Pane(bool Around, double A0, double Y0, double A1, double Y1, double A2, double Y2, double A3, double Y3);
 
+/// <summary>The lines of a hull as measured in photos from the side and in drawings, in metres from the middle of the round part.</summary>
+/// <param name="Up">Its upper line at the nose, as pairs of how far from the nose and how high. Then the lower one, and how wide half of it is.</param>
+/// <param name="TailUp">The same for its end, from there on forward.</param>
+/// <param name="Eye">Where the middle of the pilots' windows is, from the nose.</param>
+/// <param name="Panes">Those windows on one side, each by four corners: the lower one in front, the lower one behind, and the upper ones back again. In degrees from straight ahead, seen from that middle, and how high.</param>
+public sealed record HullLines(string Up, string Down, string Side, string TailUp, string TailDown, string TailSide, double Eye, string Panes);
+
 /// <summary>The hull of an aircraft: how high, how low and how wide it is at each distance from the nose.</summary>
 public sealed class HullShape
 {
@@ -65,8 +72,9 @@ public sealed class HullShape
     private readonly Curve _up, _down;
     private readonly Curve? _side;
     private readonly double _scale, _h, _w;
+    private readonly Curve? _tailUp, _tailDown, _tailSide;
     /// <summary>Small ones are made of one curve from front to back.</summary>
-    public bool Whole => _side is not null;
+    public bool Whole => _side is not null && _tailUp is null;
     /// <summary>Where their hull begins, behind the propeller.</summary>
     public double From { get; }
     /// <summary>Where the pilots' eyes are, from the nose, for <see cref="Pane"/>.</summary>
@@ -92,6 +100,13 @@ public sealed class HullShape
             (_up, _down, _side) = (new(rows.Select(r => (r[0], r[1])).ToList()), new(rows.Select(r => (r[0], r[2])).ToList()), new(rows.Select(r => (r[0], r[3])).ToList()));
             (_scale, From, Eye) = (1 / a.Length, rows[0][0] * a.Length, hull.Eye * a.Length);
         }
+        else if (a.Lines is { } l)
+        {
+            (_up, _down, _side, _tailUp, _tailDown, _tailSide) = (new(Read(l.Up)), new(Read(l.Down)), new(Read(l.Side)), new(Read(l.TailUp)), new(Read(l.TailDown)), new(Read(l.TailSide)));
+            (_scale, Eye) = (1, l.Eye);
+            Panes = [.. l.Panes.Split(',').Select(p => p.Split(' ').Select(Of).ToArray()).Select(p => new Pane(true, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]))];
+            return;
+        }
         else
         {
             var n = Noses[a.Nose];
@@ -104,6 +119,7 @@ public sealed class HullShape
 
     public double Top(double s)
     {
+        if (_tailUp is not null) return Math.Min(_up.At(s), _tailUp.At(_a.Length - s));
         if (Whole) return _up.At(s * _scale) * _h;
         var y = _up.At(s * _scale);
         if (_a.Nose == NoseShape.Jumbo) { var u = Math.Clamp((s - _a.Upper) / 6, 0, 1); y -= 0.33 * u * u * (3 - 2 * u) * Math.Clamp((s - 8) / 4, 0, 1); }
@@ -113,6 +129,7 @@ public sealed class HullShape
     }
     public double Bottom(double s)
     {
+        if (_tailDown is not null) return Math.Max(_down.At(s), _tailDown.At(_a.Length - s));
         if (Whole) return _down.At(s * _scale) * _h;
         var t = Tail(s);
         var f = (Math.Sqrt(t * t + 0.05) - 0.2236) / 0.8011;
@@ -123,6 +140,7 @@ public sealed class HullShape
     private double Ends => _a.Nose == NoseShape.Fighter ? 0.75 : 0.11;
     public double Half(double s)
     {
+        if (_tailSide is not null) return Math.Min(_side!.At(s), _tailSide.At(_a.Length - s));
         if (Whole) return _side!.At(s * _scale) * _w;
         var u = Math.Clamp(s / _a.NoseLong, 0, 1);
         var nose = _a.Nose == NoseShape.Fighter ? Math.Pow(u, 0.7) : Math.Pow(1 - Math.Pow(1 - u, 2.3), _a.Nose is NoseShape.Boeing or NoseShape.Slim or NoseShape.Douglas or NoseShape.King ? 0.66 : 0.58);
