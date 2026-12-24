@@ -124,14 +124,16 @@ internal static class PartyLook
 internal sealed class PartyFrame
 {
     public const double Bar = 72;
-    private const double Line = 3;
+    public const double Line = 3, Round = 12;
 
     private readonly MainWindow _window;
     private readonly OverlayWindow _overlay;
-    private readonly Border _ring = new() { BorderThickness = new Thickness(Line), CornerRadius = new CornerRadius(12), Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)), Cursor = Cursors.Hand }; // Clear enough to look through, and still there for a click.
+    private readonly Border _ring = new() { BorderThickness = new Thickness(Line), CornerRadius = new CornerRadius(Round), Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)), Cursor = Cursors.Hand }; // Clear enough to look through, and still there for a click.
     private readonly Border _who = new(), _key = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _title = Ui.Label("", 17, Ui.Dim);
     private string _shown = "";
+    private readonly Grid _all;
+    private (string Key, BitmapSource Picture)? _print;
 
     internal Window Window => _overlay;
 
@@ -152,7 +154,8 @@ internal sealed class PartyFrame
         _ring.MouseEnter += (_, _) => Paint();
         _ring.MouseLeave += (_, _) => Paint();
         _ring.MouseLeftButtonUp += (_, e) => { e.Handled = true; _window.Together.Go(); };
-        _overlay = new OverlayWindow(window, new Grid { Width = wide, Height = high + Bar, Children = { _ring } });
+        _all = new Grid { Width = wide, Height = high + Bar, Children = { _ring } };
+        _overlay = new OverlayWindow(window, _all);
         Paint();
         InHand.Changed += () => { if (_overlay.IsVisible) Fill(_title.Text); };
     }
@@ -176,6 +179,24 @@ internal sealed class PartyFrame
             Hand.Mouse => MenuIcons.Draw(MenuIcons.Full, 26, Ui.Accent),
             _ => Ui.Badge("F3", 19).Margin(0, 0, 0, 0),
         };
+    }
+
+    /// <summary>What it looks like now, for moving it together with the film. Twice as fine as it is in the corner, because it grows.</summary>
+    /// <returns>The key is another one whenever the picture is.</returns>
+    public (string Key, BitmapSource Picture) Print(string title, double scale)
+    {
+        Fill(title);
+        var k = Math.Min(scale * 2, 2048 / _all.Width);
+        var key = FormattableString.Invariant($"{_shown} {title} {_ring.IsMouseOver} {k:0.###}");
+        if (_print is { } p && p.Key == key) return p;
+        _all.Measure(new Size(_all.Width, _all.Height)); // It may never have been on the screen.
+        if (!_all.IsArrangeValid || !_overlay.IsVisible) _all.Arrange(new Rect(0, 0, _all.Width, _all.Height));
+        _all.UpdateLayout();
+        var picture = new RenderTargetBitmap((int)Math.Round(_all.Width * k), (int)Math.Round(_all.Height * k), 96 * k, 96 * k, PixelFormats.Pbgra32);
+        picture.Render(_ring);
+        picture.Freeze();
+        _print = (key, picture);
+        return (key, picture);
     }
 
     public void ShowAt(Point at, double width, double height, double scale) { _overlay.ShowAt(at, width, height, scale); _overlay.Raise(); }

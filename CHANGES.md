@@ -7,6 +7,12 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: the characters stay at the bottom, and only go out of the way while a video shows its buttons
 - Parties: click somebody at the right edge to open the party panel at that person
 
+## 0.1.170
+- Parties: phones open the party page without a security warning. Set it up under Settings > VibeCast > Server
+
+## 0.1.169
+- Parties: the small picture and its border now grow and shrink as one when you go back to the party's video or leave it
+
 ## 0.1.168
 - Parties: scan a code with your phone to react, write messages and add YouTube videos. Open Party, then Phones
 - Parties: from the phone, you can also sort the queue and change what plays, if the host allows it

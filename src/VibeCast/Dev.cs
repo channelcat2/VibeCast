@@ -276,7 +276,7 @@ internal static class Dev
                         break;
                     case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
                     case "theme": if (arg == "") Out(w.Home.ThemeSays); else w.ChooseTheme(); await Task.Delay(100); break; // theme says how it is drawn, theme:choose opens the strip.
-                    case "settings": w.ShowSettings(); await Task.Delay(600); break;
+                    case "settings": if (arg == "") w.ShowSettings(); else w.ShowSettings(arg); await Task.Delay(600); break;
                     case "native": // native:2000 opens a page that draws in a window of its own, as a game does, after so long.
                         w.OpenPlugin(new PluginApp("native", new Look("Native", "", Look.Rgb(0x2B1B5A), Look.Rgb(0x7E62C9), Look.Rgb(0xB9A7EE), []), () => new NativePage(int.Parse(arg))));
                         break;
@@ -425,8 +425,8 @@ internal static class Dev
                         await Task.Delay(8000); Out("still there"); break;
                     case "go": w.Together.Go(); await Task.Delay(300); break; // To what the party has on.
                     case "quick": w.Together.Press(); await Task.Delay(300); break; // The button of the party.
-                    case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue.
-                        Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: new("", "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;
+                    case "partyadd": // partyadd:aqz-KE-bpKQ,A name puts that video of YouTube into the queue. A third word is another app.
+                        Out(await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Add, Item: new("", arg.Split(',').ElementAtOrDefault(2) ?? "youtube", arg.Split(',')[0], arg.Split(',')[1], $"https://i.ytimg.com/vi/{arg.Split(',')[0]}/hq720.jpg", "")))) ?? "added"); break;
                     case "partyfilm": // partyfilm:3986 puts that title of the Plex server into the queue, and partynext starts the first of the queue.
                         Out(await w.Link.Ask(async c => await c.Party(new(VibeCast.Core.PartyDo.Add, Item: w.Together.Of((await w.Server.GetItemAsync(arg))!)))) ?? "added"); break;
                     case "phones": // phones:mine or phones:guests shows that code in the party's panel, and phones:guests,file.txt keeps its link too.
@@ -580,7 +580,8 @@ internal static class Dev
                             await ready.Task;
                         }
                         var filming = Film(new WindowInteropHelper(w).Handle, (int)(w.ViewSize.Width * VisualTreeHelper.GetDpi(w).DpiScaleX), (int)(w.ViewSize.Height * VisualTreeHelper.GetDpi(w).DpiScaleX), $"{arg.Split(',').ElementAtOrDefault(2)}{when}", span);
-                        if (when != "ready") w.Dispatch(Enum.Parse<Nav>(when));
+                        if (when == "go") w.Together.Go(); // Back to the party.
+                        else if (when != "ready") w.Dispatch(Enum.Parse<Nav>(when));
                         await filming;
                         break;
                     case "opening":
