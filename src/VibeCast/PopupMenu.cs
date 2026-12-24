@@ -438,6 +438,9 @@ public sealed class PopupMenu
         var title = Ui.Label(card.Title, 27, bold: true);
         var detail = Ui.Label(card.Detail, 19);
         title.TextWrapping = detail.TextWrapping = TextWrapping.NoWrap;
+#pragma warning disable CS0618 // For plugins from before.
+        card.Write?.Invoke(detail, width - 40);
+#pragma warning restore CS0618
         detail.Opacity = 0.8;
         var words = Ui.Stack(card.Beside is { } beside ? RatingMarks.Beside(title, beside(title.FontSize)) : title, detail);
         words.VerticalAlignment = VerticalAlignment.Bottom;
