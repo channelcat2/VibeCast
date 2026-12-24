@@ -188,19 +188,25 @@ public sealed record Airframe
         Add("B732", classic with { Length = 30.5, Span = 28.4, WingAt = 11.3, PaneTo = 22.3, Doors = [4.72, -12.8, 23.8], EngineWide = 1.25, EngineLong = 6.6, EngineAhead = 0.42, Mixed = true, Flat = false });
         var b757 = new Airframe
         {
-            Id = "", Form = PlaneForm.Narrow, Nose = NoseShape.Droop, Deck = Deck.Classic, Length = 47.3, Wide = 3.76, High = 4.0, NoseLong = 6.4, TailLong = 15.5, TailTip = 0.35, Span = 41.1, WingAt = 16.2, Root = 8.6, Mid = 5.2, Tip = 1.75, Bend = 0.31, Sweep = 28, Rise = 5,
-            End = WingEnd.Blended, EndHigh = 2.5, FinHigh = 7.6, FinRoot = 6.7, FinTip = 2.4, FinSweep = 43, FinBack = 1.9, StabSpan = 15.2, StabRoot = 4.5, StabTip = 1.5, StabSweep = 32, EngineAt = 6.5, EngineWide = 2.7, EngineLong = 5.6, EngineAhead = 0.80,
-            PaneFrom = 7.2, PaneTo = 38.5, Doors = [5.8, 13.2, 39.9], PaneY = 0.5, Mixed = true,
+            Id = "", Form = PlaneForm.Narrow, Nose = NoseShape.Droop, Deck = Deck.Classic, Length = 47.2, Wide = 3.76, High = 4.0, NoseLong = 9, TailLong = 15.5, TailTip = 0.35, Span = 41.1, WingAt = 18.5, Root = 8.35, Mid = 5.3, Tip = 1.75, Bend = 0.375, Sweep = 27.3, Rise = 5,
+            Lines = new("0 -.8,.06 -.62,.15 -.48,.3 -.34,.6 -.12,1.03 .2,1.47 .67,1.84 .96,2.35 1.3,3.1 1.58,4.1 1.8,5.15 1.93,6.5 2.0", "0 -.8,.06 -1.0,.15 -1.12,.3 -1.24,.6 -1.38,1 -1.48,1.5 -1.56,2.5 -1.68,4 -1.8,6 -1.92,9 -2.0",
+                "0 0,.05 .2,.12 .33,.3 .5,.6 .7,1 .9,1.5 1.1,2 1.25,3 1.52,4 1.71,5 1.82,6 1.87,7 1.88", "0 .55,1 .75,2.6 1.18,6 1.6,8.9 1.82,10.8 1.95,14 2.0", "0 -.08,.7 -.26,2.6 -.68,4.8 -1.05,6.8 -1.4,8.9 -1.75,12.4 -1.96,15.5 -2.0", "0 .12,2.6 .5,5 .9,7.5 1.3,10 1.62,12.5 1.82,15.5 1.88",
+                2.6, "2 0.27 38 0.2 23 0.82 2 0.7,40 0.2 54 0.15 54 0.82 27 0.82,56 0.15 79 0.25 76 0.82 57 0.84"),
+            End = WingEnd.Blended, EndHigh = 2.5, FinHigh = 8.0, FinRoot = 6.95, FinTip = 2.3, FinSweep = 45, FinBack = 2.6, StabSpan = 15.2, StabRoot = 5.0, StabTip = 1.65, StabSweep = 33.5, EngineAt = 6.45, EngineWide = 2.5, EngineLong = 5.8, EngineAhead = 0.72,
+            PaneFrom = 4.8, PaneTo = 36.0, Doors = [3.75, 12.2, 28.4, 37.5], PaneY = 0.6, Mixed = true, Glove = 0.6, Ridge = 1.2, RidgeHigh = 0.9, StabAt = 7.1, StabY = 0.6, StabRise = 7,
         };
-        Add("B752", b757); Add("B753", b757 with { Length = 54.4, WingAt = 20.2, PaneTo = 45.6, Doors = [5.8, 14.4, -22.4, -23.6, 47] });
+        Add("B752", b757); Add("B753", b757 with { Length = 54.4, WingAt = 22.6, PaneTo = 43.1, Doors = [3.75, 12.2, -24.6, -25.6, 44.6] });
         var b767 = new Airframe
         {
-            Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Wide, Deck = Deck.Classic, Length = 54.9, Wide = 5.03, High = 5.41, NoseLong = 8.2, TailLong = 19.5, TailTip = 0.45, Span = 50.9, WingAt = 18.0, Root = 11.0, Mid = 6.6, Tip = 2.3, Bend = 0.33, Sweep = 34, Rise = 6,
-            End = WingEnd.Blended, EndHigh = 3.4, FinHigh = 8.9, FinRoot = 8.4, FinTip = 2.7, FinSweep = 44, FinBack = 2.4, StabSpan = 18.6, StabRoot = 6.0, StabTip = 1.7, StabSweep = 36, EngineAt = 7.9, EngineWide = 2.75, EngineLong = 5.9, EngineAhead = 0.82,
-            PaneFrom = 8.2, PaneTo = 44, Doors = [6.6, -22.6, 45.6], PaneY = 0.62,
+            Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Wide, Deck = Deck.Classic, Length = 54.9, Wide = 5.03, High = 5.41, NoseLong = 13, TailLong = 19.5, TailTip = 0.45, Span = 50.9, WingAt = 19.5, Root = 10.0, Mid = 6.9, Tip = 2.4, Bend = 0.315, Sweep = 33.4, Rise = 6,
+            Lines = new("0 -.2,.05 .0,.12 .14,.3 .37,.63 .66,1.07 .88,1.37 1.07,1.8 1.44,2.25 1.76,2.84 2.06,3.4 2.28,4 2.45,5 2.6,6 2.67,8 2.705", "0 -.2,.05 -.36,.12 -.45,.3 -.6,.63 -.84,1.2 -1.18,1.96 -1.5,2.7 -1.75,3.4 -1.96,4.9 -2.2,7 -2.42,10 -2.6,13 -2.705",
+                "0 0,.05 .25,.12 .4,.3 .65,.63 .95,1.1 1.25,1.8 1.6,2.7 1.92,4 2.2,5.5 2.4,7 2.49,8.2 2.515", "0 .75,.4 1.05,1 1.26,4.6 1.9,6.9 2.3,8.8 2.55,10.7 2.65,14 2.705", "0 .15,.5 -.05,1.5 -.37,3.5 -.95,5.7 -1.44,8.2 -1.93,11.5 -2.4,14.4 -2.66,17 -2.705", "0 .2,1.5 .55,4 1.0,7 1.5,10 1.95,13 2.3,16 2.48,19 2.515",
+                2.9, "2 1.05 38 1.04 18 1.52 2 1.44,41 1.04 60 1.02 56 1.58 24 1.53,63 1 79 1.1 77 1.58 60 1.59"),
+            End = WingEnd.Blended, EndHigh = 3.4, FinHigh = 8.9, FinRoot = 7.3, FinTip = 2.25, FinSweep = 45.5, FinBack = 2.9, StabSpan = 18.6, StabRoot = 5.95, StabTip = 1.75, StabSweep = 38, EngineAt = 7.9, EngineWide = 2.75, EngineLong = 6.8, EngineAhead = 0.7,
+            PaneFrom = 8.3, PaneTo = 39.7, Doors = [5.05, -19.6, 41.6], PaneY = 0.9, Glove = 0.4, Ridge = 1.0, RidgeHigh = 0.8, StabAt = 8.4, StabY = 0.4, StabRise = 7,
         };
-        Add("B763", b767); Add("B762", b767 with { Length = 48.5, Span = 47.6, WingAt = 15.0, PaneTo = 38, Doors = [6.6, -19.4, 39.4], End = WingEnd.Plain });
-        Add("B764", b767 with { Length = 61.4, Span = 51.9, WingAt = 21.4, PaneTo = 50.4, Doors = [6.6, 19.5, 52], End = WingEnd.Raked });
+        Add("B763", b767); Add("B762", b767 with { Length = 48.5, Span = 47.6, WingAt = 16.4, PaneTo = 33.3, Doors = [5.05, -17.2, 35.2], End = WingEnd.Plain });
+        Add("B764", b767 with { Length = 61.4, Span = 51.9, WingAt = 22.9, PaneTo = 46.1, Doors = [5.05, 18.6, 48.0], End = WingEnd.Raked });
         var b777 = new Airframe
         {
             Id = "", Form = PlaneForm.Wide, Nose = NoseShape.Wide, Deck = Deck.Boeing, Length = 63.7, Wide = 6.2, High = 6.2, NoseLong = 11.5, TailLong = 21, TailTip = 0.42, Span = 60.9, WingAt = 22.3, Root = 13.1, Mid = 8.1, Tip = 2.2, Bend = 0.351, Sweep = 33.2, Rise = 6.5,
