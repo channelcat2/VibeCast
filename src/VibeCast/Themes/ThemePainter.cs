@@ -24,14 +24,16 @@ internal struct ThemeMoment
     public Vector4 Weather;
     /// <summary>Wind to the right, how near a thunderstorm is, how far windmills have turned, and how hard it blows.</summary>
     public Vector4 Wind;
-    /// <summary>Which holiday it is, see <see cref="Core.Holiday"/>. Then whether there is snow outside, whether the graphics card is slow, and one that is free.</summary>
+    /// <summary>Which holiday it is, see <see cref="Core.Holiday"/>. Then whether there is snow outside, whether the graphics card is slow, and how much ice there is high in the sky, for Airplanes.</summary>
     public Vector4 Holiday;
     /// <summary>For themes with a camera that moves: where it is, and how near its lens brings everything. See <see cref="PlaneCamera"/>.</summary>
     public Vector4 Eye;
     /// <summary>Where that camera looks, as a direction of length one, and how far it leans, in radians.</summary>
     public Vector4 Ahead;
-    /// <summary>How far clouds have gone besides what the wind does, to the east and to the north.</summary>
+    /// <summary>For Airplanes: how far clouds have gone, to the east and to the north, and where waves run to.</summary>
     public Vector4 Drift;
+    /// <summary>Where rain and snow go as seen from the camera, as far as the next drop in metres, and how many of those have come past.</summary>
+    public Vector4 Rush;
 }
 
 /// <summary>

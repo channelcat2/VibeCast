@@ -53,8 +53,9 @@ Lamp lamp()
 {
     Lamp l; float h = Sun.w;
     l.day = smoothstep(-6, 12, h); l.night = smoothstep(0, -12, h);
-    l.grey = smoothstep(0.6, 1.0, Weather.x) * 0.75;
-    float full = 0.35 + 0.65 * (0.5 - 0.5 * cos(Moon.w * 2 * PI));
+    // Over the clouds the sky is as blue as on a fine day.
+    l.grey = smoothstep(0.6, 1.0, Weather.x) * 0.75 * smoothstep(3.6, 2.3, Eye.y);
+    float full = 0.35 + 0.65 * (0.5 - 0.5 * cos(Moon.w * 2 * PI)) * smoothstep(-0.05, 0.10, Moon.y);
     if (h > -8) { l.to = normalize(Sun.xyz + float3(0, 0.03, 0)); l.light = sunlight(4, h) * 15; }
     else { l.to = normalize(float3(Moon.x, max(Moon.y, 0.12), Moon.z)); l.light = float3(0.55, 0.72, 1.0) * 0.16 * full * smoothstep(-8, -12, h); }
     return l;
@@ -207,29 +208,28 @@ float raised(float2 p)
 
 // ---- Clouds ----
 
-float2 blown(float t, float2 more) { return more + float2(t * 0.012 * (0.35 + Wind.w) * (Wind.x < 0 ? -1 : 1), t * 0.0015); }
-
-float2 blown(float t) { return blown(t, Drift.xy); }
+/// How far the wind has carried them.
+float2 blown() { return Drift.xy; }
 
 /// Where clouds stand: how much of them, and how high they reach.
 static const float Calm = 15; // Within this no cloud towers up, for there the planes and the camera are.
 float2 field(float2 p)
 {
-    float4 m = Map.SampleLevel(Wrap, (p - blown(Time.x)) / 21, 0);
-    float2 tall = Map.SampleLevel(Wrap, (p - blown(Time.x)) / 21, 3.2).yz; // Without its small bumps, which would become spires.
+    float4 m = Map.SampleLevel(Wrap, (p - blown()) / 21, 0);
+    float2 tall = Map.SampleLevel(Wrap, (p - blown()) / 21, 3.2).yz; // Without its small bumps, which would become spires.
     float r = length(p);
-    float much = m.x + lerp(-0.13, 0.30, pow(saturate(Weather.x), 1.2)) + 0.05 * smoothstep(12, 40, r);
+    float much = m.x + (lerp(-0.34, 0.30, pow(saturate(Weather.x), 0.62)) + 0.12 * smoothstep(0.7, 1, Weather.x)) + 0.05 * smoothstep(12, 40, r);
     much = saturate((much - 0.50) * 3.4);
     // Far away some tower up, over the horizon. Not on a fine day, when they would be thin as needles.
-    float tower = lerp(0.12, 1, smoothstep(0.42, 0.72, Weather.x)) * smoothstep(0.52, 0.70, tall.x + 0.10 * Weather.x) * smoothstep(Calm, Calm + 9, r);
-    return float2(much, Base + 0.24 + 0.80 * (1 - (1 - much) * (1 - much)) * (0.55 + 0.6 * tall.y) + 2.7 * tower * (0.25 + 0.95 * saturate((tall.y - 0.25) * 1.8)) * smoothstep(0.12, 0.75, much) * smoothstep(0.44, 0.56, Map.SampleLevel(Wrap, (p - blown(Time.x)) / 21, 2.6).x + 0.12 * Weather.x));
+    float tower = lerp(0.10, 1, saturate(Wind.y * 1.6)) * smoothstep(0.2, 0.6, Weather.x) * smoothstep(0.52, 0.70, tall.x + 0.10 * Weather.x) * smoothstep(Calm, Calm + 9, r);
+    return float2(much, Base + 0.24 + 0.80 * (1 - (1 - much) * (1 - much)) * (0.55 + 0.6 * tall.y) + 1.5 * tower * (0.25 + 0.95 * saturate((tall.y - 0.25) * 1.8)) * smoothstep(0.12, 0.75, much) * smoothstep(0.44, 0.56, Map.SampleLevel(Wrap, (p - blown()) / 21, 2.6).x + 0.12 * Weather.x));
 }
 float thickness(float3 p, float2 at, bool fine, float lod)
 {
     float h = (p.y - Base) / (at.y - Base);
     if (h <= 0 || h >= 1 || at.x <= 0) return 0;
     float form = saturate(h * 9) * saturate((1 - h * h * h) * 1.25);
-    float3 q = p - float3(blown(Time.x).x, 0, blown(Time.x).y);
+    float3 q = p - float3(blown().x, 0, blown().y);
     float much = at.x * form;
     float3 b = Shape.SampleLevel(Wrap, q * float3(0.46, 0.60, 0.46), lod).xyz;
     float n = b.x * 0.80 + b.y * 0.20;
@@ -303,7 +303,7 @@ Two Clouds(Point v)
         for (int k = 0; k < (Holiday.z > 0 ? 3 : 5); k++) { w += g; float3 q = p + l.to * w; sum += thickness(q, field(q.xz), k < 2, lod + 0.5) * g; g *= 2.0; }
         float deep = sum * thick;
         float h = saturate((p.y - Base) / max(at.y - Base, 0.1));
-        float3 bright = l.light * (phase.x * exp(-deep) + phase.y * exp(-deep * 0.28) + phase.z * exp(-deep * 0.06)) * 5.6;
+        float3 bright = l.light * (phase.x * exp(-deep) + phase.y * exp(-deep * 0.34) + phase.z * exp(-deep * 0.08)) * lerp(4.3, 5.6, smoothstep(-0.7, 0.3, mu));
         bright *= lerp(1, 1 - exp(-a * 7), 0.45 * saturate(0.6 - 0.6 * mu)); // Dark edges with the sun behind whoever looks.
         float3 round = lerp(lower, upper, smoothstep(0, 0.9, h)) * lerp(0.34, 0.95, h);
         bright = lerp(bright, dot(bright, 0.333), l.grey) * (1 - 0.72 * l.grey);
@@ -329,7 +329,7 @@ Two Clouds(Point v)
     o.c = float4(c, through);
     // Together with the ones before, seen from where they were drawn.
     View b = camera(PastEye, PastAhead);
-    float2 went = blown(Time.x) - blown(Past.x, PastDrift.xy);
+    float2 went = Drift.xy - PastDrift.xy;
     float3 q = e.o + along(e, v.uv) * min(o.far, 40) - float3(went.x, 0, went.y) - b.o;
     float z = dot(q, b.f); float2 was = float2(dot(q, b.r) / z * b.k / (Size.x * Size.w) + 0.5, 0.5 - dot(q, b.u) / z * b.k);
     float share = all(abs(was - 0.5) < 0.5) && z > 0 ? Past.w : 1;
@@ -350,7 +350,7 @@ float shaded(float3 p, Lamp l)
 {
     float2 q = p.xz + l.to.xz * (Base + 0.22 - p.y) / max(l.to.y, 0.14);
     float2 at = field(q);
-    float n = Shape.SampleLevel(Wrap, (float3(q.x, Base + 0.2, q.y) - float3(blown(Time.x).x, 0, blown(Time.x).y)) * float3(0.46, 0.60, 0.46), 1).x;
+    float n = Shape.SampleLevel(Wrap, (float3(q.x, Base + 0.2, q.y) - float3(blown().x, 0, blown().y)) * float3(0.46, 0.60, 0.46), 1).x;
     return 1 - 0.78 * smoothstep(0, 0.35, n - (1 - at.x) * 0.86);
 }
 
@@ -374,14 +374,14 @@ float3 plots(float2 p)
 /// <param name="deep">How high the ground under it is, less than 0.</param>
 float3 water(float2 p, float3 d, Lamp l, float deep, float light, float3 under, float wideness)
 {
-    float t = Time.x, wind = saturate(Wind.w * 1.2 + 0.12), much = Map.SampleLevel(Wrap, p / 7.3 + float2(t * 0.00022, 0), 0).z, streak = Map.SampleLevel(Wrap, float2(p.x * 0.32 + p.y * 0.11, p.y * 1.9 - p.x * 0.65) / 6 + float2(t * 0.0004, 0), 0).w;
+    float t = Time.x, wind = saturate(Wind.w * 1.2 + 0.12), much = Map.SampleLevel(Wrap, p / 7.3 + float2(t * 0.00022, 0), 0).z, way = atan2(Drift.w, Drift.z), streak = Map.SampleLevel(Wrap, float2(dot(p, Drift.zw) * 0.34, dot(p, float2(-Drift.w, Drift.z)) * 2.0) / 6 - float2(t * 0.0004, 0), 0).w;
     // Gusts darken it in patches, and draw lines along the wind.
     float gust = saturate(0.30 + 1.5 * (much - 0.35) + 0.7 * (streak - 0.5)), spread = 0.004 + 0.050 * wind * (0.35 + 0.9 * gust);
     float2 slope = 0; float2 bent = (float2(noise(p * 3.1 + 5), noise(p * 3.1 + 25)) - 0.5) * 0.10 + (float2(noise(p * 13 + 5), noise(p * 13 + 25)) - 0.5) * 0.022;
     float shore = saturate(1 + deep * 26), calm = 1 - 0.55 * shore * shore, reach1 = 0.052, lost = 0;
     [unroll] for (int i = 0; i < 9; i++)
     {
-        float a = 0.35 + 2.1 * (frac(i * 0.618 + 0.21) - 0.5) * (0.7 + i * 0.05), k = 2 * PI / reach1; float2 w = float2(cos(a), sin(a));
+        float a = way + 2.1 * (frac(i * 0.618 + 0.21) - 0.5) * (0.7 + i * 0.05), k = 2 * PI / reach1; float2 w = float2(cos(a), sin(a));
         float seen = saturate(1.35 - wideness * k * 0.55), group = 0.10 + 1.6 * noise((p - w * t * 0.0011) / (reach1 * 3.3) + i * 7.1), steep = (0.020 + 0.045 * wind) * (0.55 + 0.06 * i) * group * calm;
         // Its crests are sharper than its valleys.
         float h = dot(w, p + bent) * k - sqrt(k) * 0.105 * t + i * 1.7, s1 = sin(h), c1 = cos(h); slope += w * c1 * (1 + 0.55 * s1) * steep * seen; lost += steep * steep * 0.5 * (1 - seen * seen); reach1 *= 0.70;
@@ -484,11 +484,33 @@ float3 ground(View e, Lamp l, float3 d, float s, float3 p)
     return c;
 }
 
+/// Rain and snow around the camera. The drops are on four pipes around it, which lie as the drops go: straight down where nobody moves, and towards who flies.
+float3 falling(View e, Lamp l, float3 d, float3 c)
+{
+    float rain = Weather.y, snow = Weather.z, much = max(rain, snow) * smoothstep(Base + 0.55, Base + 0.05, e.o.y);
+    if (much < 0.01) return c;
+    float each = length(Rush.xyz), white = snow > rain ? 1 : 0; float3 w = Rush.xyz / max(each, 1e-3);
+    float3 s = normalize(cross(abs(w.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0), w)), b = cross(w, s);
+    float on = dot(d, w), off = sqrt(max(1 - on * on, 1e-4)), round1 = atan2(dot(d, b), dot(d, s)) / (2 * PI) + 0.5, px = Size.w / e.k, all = 0;
+    [unroll] for (int i = 0; i < 4; i++)
+    {
+        float r = 1.6 * pow(1.9, i), n = floor(70 * pow(1.55, i));
+        float2 q = float2(round1 * n, r * on / off / each - Rush.w), cell = floor(q), f = q - cell; cell.y = cell.y - 512 * floor(cell.y / 512);
+        float2 h = hash2(cell + i * 37.3);
+        float thin = max(lerp(0.0016, 0.0060, white) / r, px * 0.8), wide = abs(f.x - 0.2 - 0.6 * h.x) * 2 * PI / n * off;
+        float tall = lerp(0.20, 0.05, white) * (0.6 + 0.8 * h.y), up = abs(f.y - 0.3 - 0.4 * h.y);
+        all += smoothstep(thin, thin * 0.35, wide) * smoothstep(tall, tall * 0.3, up) * step(frac(h.x * 57.3 + h.y * 11.7), much * 0.55) * saturate(lerp(0.0016, 0.0060, white) / r / px * 1.6 + 0.15);
+    }
+    all *= smoothstep(0.03, 0.22, off);
+    float3 light = air(normalize(float3(d.x, 0.30, d.z))) * 1.15 + l.light * 0.012;
+    return lerp(c, light, saturate(all * lerp(0.34, 0.80, white)));
+}
+
 float4 Show(Point v) : SV_Target
 {
     View e = camera(); Lamp l = lamp();
     float4 k3 = CloudAt.SampleLevel(Clamp, v.uv, 0);
-    if (k3.a < 0.004) return float4(k3.rgb, 0); // Nothing of the rest is to be seen.
+    if (k3.a < 0.004) return float4(falling(e, l, along(e, v.uv), k3.rgb), 0); // Nothing of the rest is to be seen.
     float3 d = along(e, v.uv), c = lerp(air(normalize(float3(d.x, 0.010, d.z))), air(d), smoothstep(0, 0.07, d.y));
     float t = Time.x;
     if (d.y > -0.004)
@@ -509,11 +531,11 @@ float4 Show(Point v) : SV_Target
         float gap = acos(clamp(dot(d, Sun.xyz), -1, 1));
         c += glare(l, d) + sunlight(5, Sun.w) * inside(gap - 0.0075, 0.003) * 170 * smoothstep(-3, 0, Sun.w) * (1 - 0.93 * l.grey);
         // Ice high up, drawn out by the wind.
-        float2 z = d.xz / (up + 0.10); z -= blown(t) * 0.8;
+        float2 z = d.xz / (up + 0.10); z -= blown() * 0.8;
         float2 bend = float2(noise(z * 0.5 + 5), noise(z * 0.5 + 25)) - 0.5;
         float2 k = mul(turn(0.35), z) + bend * 0.8;
         float sheet = clouds(k * float2(0.55, 1.6), 5), thread = clouds(k * float2(1.3, 5.0) + 11, 6), patch1 = noise(z * 0.36 + 13);
-        float ice = smoothstep(0.46, 0.92, sheet * 0.50 + thread * 0.50 + (patch1 - 0.5) * 0.75 + Weather.x * 0.12) * smoothstep(0.0, 0.10, up);
+        float ice = smoothstep(0.46, 0.92, sheet * 0.50 + thread * 0.50 + (patch1 - 0.5) * 0.75 + (Holiday.w - 0.30) * 0.42) * smoothstep(0.0, 0.10, up);
         float mu2 = dot(d, l.to);
         float3 lit = l.light * (hg(mu2, 0.70) * 0.85 + hg(mu2, 0.0) * 0.9) * 1.5 * (1 - 0.8 * l.grey) + air(normalize(float3(d.x, 0.35, d.z))) * 0.5;
         c = lerp(c, lit, ice * 0.55);
@@ -544,7 +566,7 @@ float4 Show(Point v) : SV_Target
             c = lerp(c, veil(l, d), fade);
         }
     }
-    return float4(max(c * k3.a + k3.rgb, 0), 0);
+    return float4(falling(e, l, d, max(c * k3.a + k3.rgb, 0)), 0);
 }
 
 // ---- Things ----
@@ -1122,7 +1144,6 @@ float4 Beams(Beam b) : SV_Target
     return float4(b.ink * a * (1 - (1 - k0) * smoothstep(kf - 0.6, kf + 0.6, b.how.x)), 0);
 }
 
-//CABIN<
 // ---- In a cockpit ----
 // CabinMesh.cs makes its shape. What lies on it is drawn here: linings, switches, gauges and what the screens show, which is what the aircraft really does.
 
@@ -1477,7 +1498,6 @@ float4 Cabin(Bit b) : SV_Target
     a *= AX.w; return float4(min(max(c, 0), 9) * a, a);
 }
 
-//CABIN>
 // ---- From many samples to one ----
 
 Texture2DMS<float4> Many : register(t15);
@@ -1533,7 +1553,7 @@ float4 Finish(Point v) : SV_Target
     float2 p = v.uv - 0.5;
     c *= 1 - 0.55 * dot(p, p);
     // A camera opens further when it is dark.
-    c *= lerp(lerp(0.46, 1.0, smoothstep(16, -4, Sun.w)), 3.2, l.night);
+    c *= lerp(lerp(0.46, 1.0, smoothstep(16, -4, Sun.w)) * lerp(1, 0.80, smoothstep(12, 40, Sun.w)), 3.2, l.night);
     // While the page lies over it the picture is darker, so that white words stay readable on it.
     float clear = max(Time.w, pow(saturate(s.a), 5) * 0.75);
     c = film(c * lerp(0.56, 1, clear));

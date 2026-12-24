@@ -14,6 +14,13 @@ public sealed record WeatherNow(double Celsius, int Code, double Clouds, double 
     /// <summary>For whoever has not chosen a place: a friendly day.</summary>
     public static readonly WeatherNow Friendly = new(18, 2, 0.4, 0, 0, 0, 0, 0.25, 260, 0);
 
+    /// <summary>The clouds that planes fly over, and those of ice above them. Where only all of them together are known, they are taken to be low.</summary>
+    public double Low { get => _low ?? Clouds; init => _low = value; }
+    public double High { get; init; } = 0.3;
+    private readonly double? _low;
+    /// <summary>How far the clocks there are ahead of universal time, when that is known.</summary>
+    public TimeSpan? Clocks { get; init; }
+
     public string Words => Code switch
     {
         0 => "Clear", 1 => "Mostly clear", 2 => "Partly cloudy", 3 => "Cloudy", 45 or 48 => "Fog",
@@ -47,8 +54,14 @@ public sealed record WeatherNow(double Celsius, int Code, double Clouds, double 
         var fog = code switch { 45 => 0.75, 48 => 0.85, _ => rain + snow > 0 ? 0 : Part((4000 - seen) / 4000) * 0.6 };
         var clouds = Part(Of("cloud_cover") / 100);
         if (rain + snow > 0) clouds = Math.Max(clouds, 0.82);
+        double? low = now.TryGetProperty("cloud_cover_low", out var under) && under.ValueKind == JsonValueKind.Number ? 1 - (1 - Part(under.GetDouble() / 100)) * (1 - 0.8 * Part(Of("cloud_cover_mid") / 100)) : null;
+        if (rain + snow > 0 && low < 0.82) low = 0.82;
         return new(Of("temperature_2m"), code, clouds, rain, snow, fog, code switch { 95 => 0.6, 96 => 0.8, 99 => 1, _ => 0 },
-            Part((Of("wind_speed_10m") * 0.7 + Of("wind_gusts_10m") * 0.3) / 60), Of("wind_direction_10m"), Math.Max(Part(Of("snow_depth") / 0.06), snow > 0 ? 0.3 : 0));
+            Part((Of("wind_speed_10m") * 0.7 + Of("wind_gusts_10m") * 0.3) / 60), Of("wind_direction_10m"), Math.Max(Part(Of("snow_depth") / 0.06), snow > 0 ? 0.3 : 0))
+        {
+            Low = low ?? clouds, High = low is null ? 0.3 : Part(Of("cloud_cover_high") / 100),
+            Clocks = answer.TryGetProperty("utc_offset_seconds", out var ahead) && ahead.ValueKind == JsonValueKind.Number ? TimeSpan.FromSeconds(ahead.GetDouble()) : null,
+        };
     }
 }
 
@@ -68,7 +81,7 @@ public static class OpenMeteo
     private static string Number(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
 
     public static string WeatherAddress(RoughPlace at) => $"https://api.open-meteo.com/v1/forecast?latitude={Number(at.Latitude)}&longitude={Number(at.Longitude)}" +
-        "&current=temperature_2m,rain,showers,snowfall,snow_depth,weather_code,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m";
+        "&current=temperature_2m,rain,showers,snowfall,snow_depth,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=auto";
 
     public static async Task<WeatherNow> Weather(RoughPlace at, CancellationToken ct = default)
     {
@@ -84,6 +97,21 @@ public static class OpenMeteo
         if (parts.Length == 0 || parts[0].Length < 2) return [];
         using var doc = JsonDocument.Parse(await Http.GetStringAsync($"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(parts[0])}&count={(parts.Length > 1 ? 50 : 6)}&language=en", ct).ConfigureAwait(false));
         return Places(doc.RootElement, parts.Length > 1 ? parts[1] : null);
+    }
+
+    /// <summary>The city that a time zone is named after. There are many of the same name, so it is the one with that very zone.</summary>
+    public static async Task<RoughPlace?> CityOf(string name, string zone, CancellationToken ct = default)
+    {
+        using var doc = JsonDocument.Parse(await Http.GetStringAsync($"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(name)}&count=20&language=en", ct).ConfigureAwait(false));
+        return Within(doc.RootElement, zone);
+    }
+
+    public static RoughPlace? Within(JsonElement answer, string zone)
+    {
+        if (!answer.TryGetProperty("results", out var all)) return null;
+        foreach (var r in all.EnumerateArray())
+            if (r.TryGetProperty("timezone", out var z) && z.GetString() == zone) return RoughPlace.Of(r.GetProperty("name").GetString()!, r.GetProperty("latitude").GetDouble(), r.GetProperty("longitude").GetDouble());
+        return null;
     }
 
     public static List<RoughPlace> Places(JsonElement answer, string? within = null)

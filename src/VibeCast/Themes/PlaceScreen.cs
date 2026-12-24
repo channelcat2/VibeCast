@@ -4,7 +4,7 @@ using VibeCast.Core;
 
 namespace VibeCast;
 
-/// <summary>Asks for a city, for the themes that show what is outside. Nothing is sent before somebody has typed one.</summary>
+/// <summary>Where the themes that show what is outside look: found automatically, in a city that somebody types, or nowhere.</summary>
 internal sealed class PlaceScreen : StepsScreen
 {
     internal const string Icon = "M12 21.5C12 21.5 5 15.2 5 10A7 7 0 0 1 19 10C19 15.2 12 21.5 12 21.5M12 7.4A2.6 2.6 0 1 0 12 12.6A2.6 2.6 0 1 0 12 7.4";
@@ -16,12 +16,32 @@ internal sealed class PlaceScreen : StepsScreen
     public PlaceScreen(IShell shell)
     {
         _shell = shell;
-        if (shell.Settings.Place is null) Write(null); else Now();
+        Now();
     }
 
-    private void Now() => Show(new ChoicesScreen(_shell.Settings.Place!.Name, Why + "\n\n" + Credits)
-        .Add("Change location", Icon, () => Write(Now))
-        .Add("Remove location", MenuIcons.Trash, () => Take(null)));
+    /// <summary>What the settings call it.</summary>
+    internal static string Says(Settings s) => s.PlaceOff ? "Off" : s.Place?.Name.Split(',')[0] ?? "Automatic";
+
+    private void Now()
+    {
+        var s = _shell.Settings;
+        var how = s.PlaceOff ? "Location is off. The themes show made-up weather and flights."
+            : s.Place is { } p ? $"Location: {p.Name}."
+            : Whereabouts.Place is not { } found ? "Your location is found automatically."
+            : Whereabouts.Exact ? "Your location comes from Windows."
+            : $"Your location is approximate: {found.Name}, the city of your time zone. For a closer one, choose a city, or turn on location services in Windows under Privacy & security.";
+        Show(new ChoicesScreen("Location", how + "\n\n" + Why + "\n\n" + Credits)
+            .Add("Automatic", Icon, Find)
+            .Add("Choose a city", Launcher.Magnifier, () => Write(Now))
+            .Add("Turn off", MenuIcons.Stop, () => Take(null, true)));
+    }
+
+    /// <summary>Somebody has asked for it, so Windows may ask back.</summary>
+    private void Find()
+    {
+        Take(null);
+        _ = Whereabouts.Look(ask: true);
+    }
 
     private void Write(Action? back)
     {
@@ -45,9 +65,9 @@ internal sealed class PlaceScreen : StepsScreen
         Show(new WriteScreen("Location", status, new WordPad("City", "Search", 60, true, Look)), back);
     }
 
-    private void Take(RoughPlace? place)
+    private void Take(RoughPlace? place, bool off = false)
     {
-        _shell.Settings.Place = place;
+        (_shell.Settings.Place, _shell.Settings.PlaceOff) = (place, off);
         _shell.Settings.Save();
         Sounds.Play(Cue.Select);
         _shell.CloseScreen();

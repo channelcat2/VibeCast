@@ -43,15 +43,12 @@ internal sealed class PlanesScreen : Screen, IOutside
     private readonly Grid _wide = new(), _chrome = new() { IsHitTestVisible = false }, _bottom = new();
     private readonly RadarView _radar = new();
     private readonly Reticle _reticle = new();
-    private readonly HeadUp _glass = new();
-    private bool _inside;
     private readonly List<FlightCard> _cards = [];
     private readonly long _began = Stopwatch.GetTimestamp();
     private double _touched, _toured, _drawnAt;
     private int _index, _turnOf;
     private PlaneView _chosen = PlaneView.Chase;
     private bool _idle, _tour, _more, _closed, _pictured;
-    private Vector2 _drift;
     /// <summary>Names beside the other aircraft.</summary>
     public static bool Names { get; set; } = true;
 
@@ -71,7 +68,6 @@ internal sealed class PlanesScreen : Screen, IOutside
         var shade = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1), GradientStops = { new(Color.FromArgb(0x8C, 6, 10, 16), 0), new(Color.FromArgb(0, 6, 10, 16), 0.20), new(Color.FromArgb(0, 6, 10, 16), 0.60), new(Color.FromArgb(0xB4, 6, 10, 16), 1) } };
         _chrome.Children.Add(new Rectangle { Fill = PlaneLook.Made(shade) });
         _wide.Children.Add(_chrome);
-        _wide.Children.Add(_glass);
         _wide.Children.Add(_labels);
         _labels.Children.Add(_reticle);
         for (var i = 0; i < _tags.Length; i++) _labels.Children.Add((_tags[i] = new()).Box);
@@ -398,7 +394,6 @@ internal sealed class PlanesScreen : Screen, IOutside
 
     void IOutside.Fill(ref ThemeMoment m, double gone, double free)
     {
-        _air.Fill(ref m, gone);
         _air.Move(gone);
         Steer(gone);
         // The aircraft moves to the middle once nothing is beside it any more.
@@ -407,8 +402,7 @@ internal sealed class PlanesScreen : Screen, IOutside
         _director.Spot = Vector2.Lerp(_director.Spot, spot, near);
         _director.Big += (big - _director.Big) * near;
         _director.Step(m.Time.X, gone, (float)free).Into(ref m);
-        _drift -= OutsideView.Drift(_director, gone);
-        m.Drift = new(_drift, 0, 0);
+        _air.Fill(ref m, gone, _director.Target, -OutsideView.Drift(_director, gone), _director.Near);
     }
 
     Aircraft? IOutside.Focus => _director.Target;
@@ -420,10 +414,6 @@ internal sealed class PlanesScreen : Screen, IOutside
         var count = PlaneScene.Fill(things, _air, _director, t, (s, _) => new(1, _director.Target is null && named.Contains(s)));
         PlaceTags(cam, named);
         if (_director.Target is { } at && cam.Spot(at.P) is { } q) _reticle.Put(On(q));
-        // The glass comes once the camera sits in the cockpit.
-        var inside = _director.Target is not null && _director.View == PlaneView.Cockpit && _director.Arrived > 0.93f;
-        if (inside != _inside) { _inside = inside; Ui.Animate(_glass, OpacityProperty, inside ? 0.9 : 0, inside ? 500 : 200); }
-        if (_inside) _glass.Step(cam, _director.Target!);
         if (!_idle) _radar.Step(t, _air, _director.Target, cam);
         _drawnAt = t;
         return count;
@@ -609,11 +599,16 @@ internal sealed class PlanesScreen : Screen, IOutside
     private void Say()
     {
         if (_closed) return;
-        _city.Text = _air.Place is null ? "Airplanes" : _air.City;
-        var weather = _air.Weather is { } w ? $"{w.Degrees(RegionInfo.CurrentRegion.IsMetric)}  ·  {w.Words}" : "";
-        _sky.Text = _air.Place is null ? "Demo flights. Set your location to see the real ones." : weather;
+        // The weather and the time are those below the aircraft, as the picture shows them.
+        var with = _air.Place is null ? null : Chosen;
+        var there = with is null ? _air.Weather : _air.WeatherAt(with);
+        var home = _air.City;
+        _city.Text = _air.Place is null ? "Airplanes" : with is not null && there is not null ? "Below the aircraft" : home.Length > 0 ? char.ToUpper(home[0], CultureInfo.CurrentCulture) + home[1..] : home;
+        _sky.Text = _air.Searching ? "Finding your location…" : _air.Place is null ? "Demo flights. Set your location to see the real ones." : Weather(there ?? _air.Weather);
         if (Chosen is { } s) About(s); else All();
     }
+
+    private static string Weather(WeatherNow? w) => w is null ? "" : $"{w.Degrees(RegionInfo.CurrentRegion.IsMetric)}  ·  {w.Words}" + (w.Clocks is { } c ? $"  ·  {ThemeView.Now.ToOffset(c):t}" : "");
 
     private void About(Aircraft s)
     {
@@ -628,8 +623,9 @@ internal sealed class PlanesScreen : Screen, IOutside
         Fact(1, "Ground speed", OutsideView.Fast(p.Knots));
         Fact(2, "Heading", $"{PlaneLook.Heading(p.Track)} {OutsideView.Winds[(int)Math.Round(((p.Track % 360) + 360) % 360 / 45) % 8]}");
         Fact(3, "Vertical speed", Math.Abs(p.Climb) < 200 ? "Level" : PlaneLook.Rate(p.Climb));
-        Fact(4, "Type", PlaneLook.Kind(s.Form));
-        Fact(5, "Length", RegionInfo.CurrentRegion.IsMetric ? $"{PlaneForms.Of(p).Length:0} m" : $"{PlaneForms.Of(p).Length * 3.28084:0} ft");
+        // Not every aircraft says what it is, and not every type has a shape of its own here.
+        Fact(4, s.Sure ? "Type" : "Shown as", s.Sure ? PlaneLook.Kind(s.Form) : p.Type is null ? "Type not reported" : "Similar type");
+        Fact(5, s.Sure ? "Length" : "Length, estimated", RegionInfo.CurrentRegion.IsMetric ? $"{PlaneForms.Of(p).Length:0} m" : $"{PlaneForms.Of(p).Length * 3.28084:0} ft");
         Fact(6, "Registration", p.Registration ?? "Unknown");
         if (s.Route is not { } r) { Fact(7, "Callsign", p.Callsign ?? "Unknown"); return; }
         (_fromCode.Text, _toCode.Text, _fromCity.Text, _toCity.Text) = (r.From.Code, r.To.Code, r.From.City, r.To.City);
@@ -644,7 +640,7 @@ internal sealed class PlanesScreen : Screen, IOutside
     {
         _over.Text = _air.Place is null ? "Demo" : "Live";
         var many = _air.All.Where(s => !s.Gone).ToList();
-        if (_air.Place is null) (_head.Text, _under.Text) = ("Airplanes", "Press OK to set your location.");
+        if (_air.Place is null) (_head.Text, _under.Text) = ("Airplanes", _air.Searching ? "Finding your location…" : "Press OK to set your location.");
         else if (_air.Answered) (_head.Text, _under.Text) = (_air.Count == 1 ? "1 aircraft" : $"{_air.Count} aircraft", $"In the air within {OutsideView.Far(_air.Range)}");
         else (_head.Text, _under.Text) = ("Airplanes", _air.FlightsUnavailable ? "Flight data unavailable" : "Looking for flights…");
         if (_air.Place is null) _under.Text = InHand.Say(_under.Text);
@@ -715,7 +711,7 @@ internal sealed class PlanesScreen : Screen, IOutside
     {
         yield return new(_tour ? "Stop tour" : "Start tour", () => { Wake(); if (_tour) SetTour(false); else { SetTour(true); Next(); } }) { Icon = _tour ? MenuIcons.Stop : MenuIcons.Play, Help = "Flies from one aircraft to the next by itself." };
         yield return new("Labels", () => Names = !Names, Then.Stay) { Icon = MenuIcons.About, On = () => Names, Help = "Names beside the aircraft in the sky." };
-        yield return new("Location", _host.Place) { Icon = PlaceScreen.Icon, Value = () => _air.Place?.Name ?? "Not set", Help = "Shows the flights and the weather there. Only the area, to about 10 km, is sent." };
+        yield return new("Location", _host.Place) { Icon = PlaceScreen.Icon, Value = () => _air.Says, Help = "Shows the flights and the weather there. Only the area, to about 10 km, is sent." };
     }
 
     /// <summary>For checks, and for pictures without a window: goes to this one at once.</summary>

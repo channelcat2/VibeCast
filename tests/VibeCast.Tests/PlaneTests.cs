@@ -18,7 +18,7 @@ public class PlaneTests
     [InlineData("C172", PlaneForm.Small, 8)]
     [InlineData("AT76", PlaneForm.Turboprop, 27)]
     [InlineData("C17", PlaneForm.Airlifter, 53)]
-    public void A_type_is_drawn_as_what_it_is(string type, PlaneForm form, double length) => Assert.Equal((form, length), PlaneForms.Of(Of(type)));
+    public void A_type_is_drawn_as_what_it_is(string type, PlaneForm form, double length) => Assert.Equal((form, length), PlaneForms.Of(Of(type)) is var (f, l) ? (f, Math.Round(l)) : default);
 
     [Fact]
     public void Types_that_nobody_listed_are_guessed()
@@ -62,7 +62,7 @@ public class PlaneTests
         var text = (File.ReadAllText(Source("themes.hlsli")) + "\n" + File.ReadAllText(Source("planes.hlsl"))).Replace("\r", "");
         var name = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16];
         var made = Directory.GetFiles(Source("made"), "*.cso").Select(f => Path.GetFileNameWithoutExtension(f).Split('-')).ToList();
-        Assert.Equal(12, made.Count);
+        Assert.Equal(21, made.Count);
         Assert.All(made, m => Assert.Equal(name, m[2]));
     }
 }

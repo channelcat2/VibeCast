@@ -30,7 +30,7 @@ public static class PlaneForms
     public static (PlaneForm Form, double Length) Of(Plane p)
     {
         // What it says of itself goes first when it is a helicopter or a glider: their types are countless.
-        if (Airframe.Known(p.Type) is { } a && (p.Kind != PlaneKind.Helicopter || a.Form == PlaneForm.Helicopter)) return (a.Form, a.Length);
+        if (Airframe.Known(p.Type) is { } a && (p.Kind != PlaneKind.Helicopter || a.Form == PlaneForm.Helicopter)) return (a.Form, a.Overall);
         if (p.Kind == PlaneKind.Helicopter) return (PlaneForm.Helicopter, 12);
         if (p.Kind == PlaneKind.Glider) return (PlaneForm.Glider, 8);
         if (p.Type is { } t && Types.TryGetValue(t, out var known)) return known;

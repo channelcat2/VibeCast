@@ -72,7 +72,12 @@ foreach (var shot in args.Skip(1))
         (m.Bright, m.Second, m.Deep) = (new(0.898f, 0.627f, 0.051f, 1), new(0.541f, 0.184f, 0.420f, 1), new(0.353f, 0.196f, 0, 1));
         m.Weather = new(Key("cloud", 0.35f), Key("rain", 0), Key("snow", 0), Key("fog", 0));
         m.Wind = new(Key("wind", 0.2f), Key("thunder", 0), Key("turned", 0.4f), Math.Abs(Key("wind", 0.2f)));
-        m.Holiday = new(Key("holiday", 0), Key("white", 0), Key("low", 0), 0);
+        m.Holiday = new(Key("holiday", 0), Key("white", 0), Key("low", 0), Key("ice", 0.3f));
+        // Airplanes has them where they truly are. The day of the year comes from the season.
+        if (parts[0] == "planes") ThemeSky.True(ref m, new DateTimeOffset(2026, 3, 20, 0, 0, 0, TimeSpan.Zero).AddDays(MathF.Round(Key("season", 1.6f) * 91.3f)).AddHours(hour), Key("lat", 45), 0);
+        var windy = Key("from", 260) * MathF.PI / 180;
+        m.Drift = new(0, 0, -MathF.Sin(windy), -MathF.Cos(windy));
+        m.Rush = new(Key("rx", 0.4f), Key("ry", -1.5f), Key("rz", 0), 3.3f);
         var things = new List<Vector4>();
         var cam = keys.ContainsKey("ey") ? new PlaneCamera(new(Key("ex", 0), Key("ey", 5), Key("ez", -13)), PlaneCamera.Way(Key("look", 0) * MathF.PI / 180, Key("up", -10) * MathF.PI / 180), Key("lean", 0) * MathF.PI / 180, Key("lens", 1.25f)) : PlaneCamera.Over(m.Time.X, m.Time.W);
         // From the seat in its cockpit.

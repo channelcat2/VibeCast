@@ -23,6 +23,8 @@ public sealed record Airframe
     public Deck Deck { get; init; }
 
     public double Length { get; init; }
+    /// <summary>From the nose to whatever reaches furthest back, which is what is published. Length is that of the hull alone once a type is made.</summary>
+    public double Overall { get; private init; }
     public double Wide { get; init; }
     public double High { get; init; }
     /// <summary>How long the parts are in which the hull becomes thinner.</summary>
@@ -119,6 +121,20 @@ public sealed record Airframe
         if (type is "B738" or "B739" && airline is "UAL" or "ASA" or "GLO" or "AMX" && a.End == WingEnd.Blended) a = Types[type + "+"];
         if (type is "A320" or "A321" && airline is "JBU" or "EZY" or "EJU" or "AXM" or "WZZ" or "AAL" or "FFT" or "NKS" or "VOI" or "VLG" or "IBS" or "FIN" or "THY") a = Types[type + "+"];
         return (a, true);
+    }
+
+    /// <summary>How far the tail reaches beyond the hull, as <see cref="PlaneMesh"/> builds it.</summary>
+    private double Beyond
+    {
+        get
+        {
+            if (FinHigh <= 0 || Nose == NoseShape.Bubble) return 0;
+            double Tan(double degrees) => Math.Tan(degrees * Math.PI / 180);
+            var fin = -FinBack - FinRoot + Tan(FinSweep) * FinHigh;
+            var stab = StabUp > 0.05 ? -FinBack - FinRoot + Tan(FinSweep) * FinHigh * StabUp + (FinRoot + (FinTip - FinRoot) * StabUp) * (StabUp > 0.8 ? 0.12 : 0.30) : -FinBack - StabRoot * 0.86;
+            var spinner = Engines == 1 && Nose == NoseShape.King ? 0.37 : 0; // It is before the hull.
+            return spinner + Math.Max(0, Math.Max(fin + FinTip * 0.99, Math.Max(stab + Tan(StabSweep) * StabSpan / 2 + StabTip * 0.92, StabUp > 0.8 ? stab + StabRoot * 1.2 : 0)));
+        }
     }
 
     private static Dictionary<string, Airframe> All()
@@ -398,6 +414,8 @@ public sealed record Airframe
         Add("GLID", new() { Id = "", Form = PlaneForm.Glider, Nose = NoseShape.Sail, Deck = Deck.Glider, Length = 6.8, Wide = 0.66, High = 0.86, Span = 18, WingAt = 2.05, Root = 0.9, Mid = 0.8, Tip = 0.32, Bend = 0.55, Sweep = 1, Rise = 3, WingY = 0.75, End = WingEnd.Sharklet, EndHigh = 0.45, FinHigh = 1.3, FinRoot = 1.0, FinTip = 0.65, FinSweep = 16, FinBack = 0.02, StabSpan = 2.5, StabRoot = 0.48, StabTip = 0.3, StabSweep = 6, StabUp = 1, Power = Power.None, Engines = 0 });
         var fighter = new Airframe { Id = "", Form = PlaneForm.Business, Nose = NoseShape.Fighter, Deck = Deck.Light, Length = 15.0, Wide = 1.7, High = 1.7, NoseLong = 4.6, TailLong = 3.4, TailTip = 0.0, Span = 9.6, WingAt = 6.2, Root = 5.0, Mid = 3.2, Tip = 1.1, Bend = 0.45, Sweep = 40, Rise = 0, WingY = 0.0, End = WingEnd.Plain, FinHigh = 2.8, FinRoot = 3.2, FinTip = 1.3, FinSweep = 47, FinBack = 1.0, StabSpan = 5.6, StabRoot = 2.2, StabTip = 0.8, StabSweep = 40, Power = Power.Jet, Engines = 1 };
         Add("F16,F15,F18,F18S,F35,F22,T38,HAWK,TYPH,EUFI,L39,F5,A10,GR9", fighter);
-        return all;
+        // Fins and the wings at the tail reach beyond the hull, so that ends before them.
+        for (var i = 0; i < Made.Count; i++) Made[i] = Made[i] with { Overall = Made[i].Length, Length = Made[i].Length - Made[i].Beyond, EngineAhead = Made[i].EngineAhead - (Made[i].Power == Power.TailFans ? Made[i].Beyond * 0.6 : 0) };
+        return all.ToDictionary(t => t.Key, t => Made[t.Value.Number]);
     }
 }

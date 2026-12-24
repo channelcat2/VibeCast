@@ -21,6 +21,23 @@ internal static class ThemeSky
         return Moment((float)now.LocalDateTime.TimeOfDay.TotalHours, (float)Almanac.Season(now.LocalDateTime, south), (float)Almanac.MoonPhase(now), (float)height, (float)across);
     }
 
+    /// <summary>
+    /// Sun and moon where they truly stand over this place, for a picture where x goes to the east and z to the north, as in Airplanes. The other themes
+    /// look at the sun all day, whatever its direction is.
+    /// </summary>
+    public static void True(ref ThemeMoment m, DateTimeOffset now, double latitude, double longitude)
+    {
+        static Vector3 To((double Height, double Direction) s)
+        {
+            var (h, d) = (s.Height * Math.PI / 180, s.Direction * Math.PI / 180);
+            return new((float)(Math.Sin(d) * Math.Cos(h)), (float)Math.Sin(h), (float)(Math.Cos(d) * Math.Cos(h)));
+        }
+        var sun = Almanac.Sun(now, latitude, longitude);
+        m.Sun = new(To(sun), (float)sun.Height);
+        m.Moon = new(To(Almanac.Moon(now, latitude, longitude)), (float)Almanac.MoonPhase(now));
+        m.Time.Z = (float)Almanac.Season(now.UtcDateTime.AddHours(longitude / 15), latitude < 0);
+    }
+
     /// <param name="height">Of the sun, in degrees. Null takes what is usual at this hour.</param>
     /// <param name="across">Where it is from left, -1, to right.</param>
     public static ThemeMoment Moment(float hour, float season, float phase, float? height = null, float? across = null)

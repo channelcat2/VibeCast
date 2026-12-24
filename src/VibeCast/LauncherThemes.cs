@@ -98,7 +98,6 @@ public sealed partial class Launcher
             Kept.Save();
             _theme.Take(theme);
             LeaveSheet();
-            if (theme.Outside && Kept.Place is null) _shell.Open(new PlaceScreen(_shell));
         });
         _sheet = picker;
         var turn = ++_sheetTurn;
