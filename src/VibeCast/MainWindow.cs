@@ -1467,11 +1467,21 @@ public sealed partial class MainWindow : Window, IShell
         _keyboard.Close();
         if (_atHome && !_playback.Active || !Together.MayLeave()) return;
         var turn = ++_turn;
-        await Together.Browse();
+        var small = Together.KeepsFilm;
+        if (!small) await Together.Browse();
         if (_closing || turn != _turn) return;
-        // A film stands still until VLC has let go of it. In HDR the screen changes in between, and a party keeps the film in the corner.
-        if (_playback.Active && !_atHome && !Together.There && Settings.HdrToRestore is null) _early = LeaveBehind();
-        await _playback.Stop(!_atHome);
+        if (small && !_atHome)
+        {
+            // The party's film shrinks into its corner, and the home page is under it from the first moment.
+            (_atHome, _homeSince, _homeDepth) = (true, Environment.TickCount64, 0);
+            Sounds.Play(Cue.Home);
+            _ui.Visibility = Visibility.Collapsed;
+            _home.Await(null, null);
+        }
+        // A film stands still until VLC has let go of it, and until the movement is over the screen stays as the film needs it.
+        var leaves = _playback.Active && !_atHome;
+        if (leaves) _early = LeaveBehind();
+        await StopFor(leaves, turn, leaves);
         if (_closing || turn != _turn || _atHome) { DropEarly(); return; } // A film started from the home page has already gone back to it.
         var (app, plugin) = (_web.App, _plugin);
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -1496,7 +1506,8 @@ public sealed partial class MainWindow : Window, IShell
     // ---- From an app to the home page ----
 
     /// <summary>The app that was left, as a still picture on its way to its card. It lies over everything, so that whatever is under it can change unseen.</summary>
-    private sealed record Homeward(Still Still, Glide Glide, Glide.Look Full);
+    /// <param name="Shape">Of what is seen in it: a film has black bars, which are not to go along.</param>
+    private sealed record Homeward(Still Still, Glide Glide, Glide.Look Full, double Shape);
     private Homeward? _homeward, _early;
     private bool _owed; // The screen and the sound are still as the app wanted them.
     private const int HomeMs = 520;
@@ -1510,7 +1521,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Still.Take(Handle) is not { } still) return null;
         var all = new Rect(0, 0, still.Width, still.Height);
         var full = new Glide.Look(all, all, 0, 1);
-        if (Glide.Of(Handle, still, full) is { } glide) return _homeward = new(still, glide, full);
+        if (Glide.Of(Handle, still, full) is { } glide) return _homeward = new(still, glide, full, _playback.Active ? _playback.Shape : all.Width / all.Height);
         still.Dispose();
         return null;
     }
@@ -1529,10 +1540,7 @@ public sealed partial class MainWindow : Window, IShell
                 var all = way.Full.Window;
                 if (card is { } c && !way.Still.Black && _home.Sheet is null && InSight(c.Area))
                 {
-                    var to = c.Area;
-                    to.Scale(Dpi, Dpi);
-                    way.Glide.Move(way.Full, Glide.In(to, all.Size, all.Width / all.Height, c.Corner * UiScale * Dpi), HomeMs);
-                    way.Glide.Fade(1, 0, HomeMs * 6 / 10, HomeMs * 4 / 10);
+                    IntoCard(way.Glide, way.Full, c, way.Shape);
                 }
                 else
                 {
@@ -1547,6 +1555,15 @@ public sealed partial class MainWindow : Window, IShell
         }
         catch (System.Runtime.InteropServices.COMException e) { VlcEngine.Log("home: " + e.Message); }
         if (way is not null ? _homeward == way : _atHome && _homeward is null) EndHomeward();
+    }
+
+    /// <summary>Shrinks into a card of the home page and melts into it.</summary>
+    private void IntoCard(Glide glide, Glide.Look full, (Rect Area, double Corner) card, double shape)
+    {
+        var to = card.Area;
+        to.Scale(Dpi, Dpi);
+        glide.Move(full, Glide.In(to, full.Window.Size, shape, card.Corner * UiScale * Dpi), HomeMs);
+        glide.Fade(1, 0, HomeMs * 6 / 10, HomeMs * 4 / 10);
     }
 
     /// <summary>What the page looks like now has reached the screen, and a browser that was moved aside is gone from it.</summary>
@@ -1580,6 +1597,7 @@ public sealed partial class MainWindow : Window, IShell
         if (!_owed) return;
         _owed = false;
         if (_closing) return; // That takes care of both.
+        _playback.RateBack();
         ScreenBack();
         SoundBack();
     }
@@ -2415,8 +2433,6 @@ public sealed partial class MainWindow : Window, IShell
     private Task _grown = Task.CompletedTask;
 
     private const int FlyMs = 460, RestMs = 70, PartMs = 650, MeltMs = 110;
-    private ImageSource? _still; // The last picture of a film in HDR, for when the screen is out of it.
-    private double _stillShape;
 
     /// <summary>The page goes a little further away while a film opens over it, and comes back while one closes.</summary>
     private void Recede(bool back, int ms)
@@ -2438,33 +2454,23 @@ public sealed partial class MainWindow : Window, IShell
         _root.UpdateLayout();
     }
 
-    /// <summary>The film flies back, standing still, to where it came from.</summary>
-    private async Task LeaveFilm()
+    /// <summary>The film flies back, standing still, to where it came from. The screen leaves HDR only after that. True when the home page is there.</summary>
+    private async Task<bool> LeaveFilm()
     {
         _left = false;
-        _still = null;
-        if (_closing || WindowState == WindowState.Minimized || !_video.IsVisible) return;
+        if (_closing || WindowState == WindowState.Minimized || !_video.IsVisible) return false;
         _escape.Close();
         Preview.Stop();
         Uncover();
         var all = new Rect(0, 0, ViewSize.Width * Dpi, ViewSize.Height * Dpi);
         var full = new Glide.Look(all, all, 0, 1);
-        var hdr = Settings.HdrToRestore is not null;
-        if (hdr) (_stillShape, _still) = (_playback.Shape, await WindowPicture.Take(_video.Handle)); // Before the film is taken: Windows gives no picture of it then.
         using var glide = Glide.Take(Handle, _video.Handle, full);
-        if (glide is null) return;
-        if (hdr)
-        {
-            // The pages wait until the screen is out of HDR. The film goes out softly, and a picture of it flies back afterwards.
-            glide.Move(full, full with { Opacity = 0 }, 260);
-            await Task.Delay(280);
-            HideVideo();
-            return;
-        }
+        if (glide is null) return false;
         _left = true;
         _zoom.Clear();
         await FlyBack(glide, full, _playback.Shape);
         HideVideo(); // Before it is given back, or it would flash.
+        return _atHome;
     }
 
     // A film the party watches goes into the corner with its player. Windows draws its window smaller there, and the film itself knows nothing of it.
@@ -2658,6 +2664,12 @@ public sealed partial class MainWindow : Window, IShell
                 }
             }
         }
+        else if (_atHome && _home.PlexCard is { } card && InSight(card.Area))
+        {
+            IntoCard(glide, full, card, shape); // It has no place of its own here, so it goes where its app is.
+            Recede(true, HomeMs);
+            await Task.WhenAny(Task.Delay(HomeMs + 20), cut.Task);
+        }
         else
         {
             var small = full.Window;
@@ -2679,28 +2691,6 @@ public sealed partial class MainWindow : Window, IShell
         return !seen.IsEmpty && seen.Width * seen.Height > 0.6 * area.Width * area.Height;
     }
 
-    /// <summary>The screen is out of HDR. The last picture of the film comes back, and goes to its place as any other film does.</summary>
-    private async void FlyStill(ImageSource still)
-    {
-        _cover = ArtCover.Whole(Handle, ViewSize, Dpi, still);
-        if (_cover is not { Moving: { } glide } cover)
-        {
-            if (_atHome) { _home.Enter(); return; }
-            _ui.Visibility = Visibility.Visible;
-            _stack.Peek().OnShown();
-            return;
-        }
-        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
-        if (_cover != cover) return; // Another film was chosen meanwhile.
-        glide.Fade(0, 1, 160);
-        await Task.Delay(170);
-        if (_cover != cover) return;
-        await FlyBack(glide, cover.Full, _stillShape);
-        if (_cover != cover) return;
-        Uncover();
-        if (_playback.Active || _closing) return;
-        if (_atHome) _home.Reload(); else if (_ui.IsVisible) _stack.Peek().OnShown();
-    }
     [DllImport("user32")] private static extern bool ShowWindow(nint hwnd, int how);
 
     /// <summary>The picture in the rows is small. Swaps in a larger one while the film loads.</summary>
@@ -2716,7 +2706,7 @@ public sealed partial class MainWindow : Window, IShell
         if (_crossing != 0 && _crossing == _turn)
         {
             // Another app comes, and a still picture lies over everything until then. So no page comes back.
-            (_left, _still) = (false, null);
+            _left = false;
             Preview.Stop();
             Uncover();
             StandStill();
@@ -2736,9 +2726,6 @@ public sealed partial class MainWindow : Window, IShell
         Uncover();
         StandStill();
         _video.Visibility = Visibility.Hidden;
-        var still = _still;
-        _still = null;
-        if (still is not null && error is null && WindowState != WindowState.Minimized) { _zoom.Clear(); FlyStill(still); return; }
         if (_atHome)
         {
             _zoom.Clear();
