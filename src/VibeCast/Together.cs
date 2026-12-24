@@ -205,6 +205,15 @@ public sealed partial class Together
         Tell(p.Host, $"Only {Name(p.Host)} can pause and skip", "The host can allow it for everyone.");
     }
 
+    /// <summary>They tried to change the channel of the host.</summary>
+    internal void RefusedChannel()
+    {
+        var time = Environment.TickCount64;
+        if (Party is not { } p || time - _refusedAt < 2500) return;
+        _refusedAt = time;
+        Tell(p.Host, $"Only {Name(p.Host)} can change the channel", "The party watches the host's channels.");
+    }
+
     /// <summary>The last change came from here, so it needs no words.</summary>
     private bool _told;
     /// <summary>When the party's film became another.</summary>
@@ -245,6 +254,8 @@ public sealed partial class Together
     internal void Restarted() => Tell(null, "VibeCast restarted", "Windows stopped drawing it, so it started again where you were.");
 
     internal bool IsHost => Host;
+    /// <summary>There is somebody else in the party.</summary>
+    internal bool InOne => Party is { Members.Count: > 1 };
 
     /// <summary>Whose connection was lost, and when. Most are back in a moment, so nobody is told before that is over.</summary>
     private readonly Dictionary<string, long> _lost = [];
@@ -866,6 +877,9 @@ public sealed partial class Together
     private async Task<Seen> Here()
     {
         _film = null;
+        // Between two programmes of a channel the party stays with the last one, unless it has something of its own to go on with.
+        if (_window.Playback is { Active: true, OnAir: true, Started: false } rest && !(rest.Over && HasNext) && (rest.Air is not null || rest.Over))
+            return new(PartyPlaces.Plex, Party?.Now?.Item is { App: PartyPlaces.Plex, Key: var last } ? last : null, default);
         if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.Holds }, play.Time.Length, play.Over);
         if (_window.Playback.Ending || _window.Web.App is null) return default;
         (_window.Web.Fixed, _window.Web.Kept) = (Fixed, Kept);

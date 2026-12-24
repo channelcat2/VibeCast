@@ -17,6 +17,8 @@ public sealed record Airing(PlexItem Item, DateTime Start, DateTime Next)
 {
     public DateTime End => Start.AddMilliseconds(Item.Duration);
     public bool IsOn(DateTime now) => now >= Start && now < Next;
+    /// <summary>How far in it is at that moment, in milliseconds. 0 before it begins.</summary>
+    public long At(DateTime now) => Math.Clamp((long)(now - Start).TotalMilliseconds, 0, Item.Duration);
 }
 
 /// <summary>

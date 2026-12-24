@@ -274,6 +274,7 @@ internal static class Dev
                         if (arg == "") while (w.Updates.Busy) await Task.Delay(50);
                         w.Updates.Changed -= Say;
                         break;
+                    case "cable": Out($"{w.Tv.Describe()} | {(w.Page as CableScreen)?.Describe()}"); break;
                     case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
                     case "theme": if (arg == "") Out(w.Home.ThemeSays); else w.ChooseTheme(); await Task.Delay(100); break; // theme says how it is drawn, theme:choose opens the strip.
                     case "settings": w.ShowSettings(); await Task.Delay(600); break;
@@ -672,7 +673,7 @@ internal static class Dev
                     case "titles": w.Settings.TitleTheme = arg; w.SettingsChanged(); await Task.Delay(100); break; // titles:manga is the theme of the pages of series and films.
                     case "trying": Out(w.Trying.Describe()); break;
                     case "connect": if (w.Plugins.Downloads is { } source) w.Open(source.Connect()); await Task.Delay(300); break;
-                    case "digits": foreach (var c in arg.Replace("+", "")) { w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
+                    case "digits": foreach (var c in arg.Replace("+", "")) { if (!w.Tv.OnText(c.ToString())) w.Page?.OnText(c.ToString()); await Task.Delay(40); } break;
                     case "quit": _other?.Close(); w.Close(); return;
                     default: w.Dispatch(Enum.Parse<Nav>(name)); await Task.Delay(60); break;
                 }
