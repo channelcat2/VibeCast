@@ -1638,7 +1638,7 @@ public sealed class Playback
         if (_item is not { } item) return;
         HideBar();
         ClosePanels();
-        _aboutText.Content = TitleMenus.About(item, 770);
+        _aboutText.Content = TitleMenus.About(_window, item, 770);
         _aboutText.ScrollToTop();
         SlideIn(_about, 860);
     }

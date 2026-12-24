@@ -248,6 +248,7 @@ public sealed partial class Launcher : Grid
 
     // ---- What the title in focus is, over the rows ----
 
+    private readonly OneRating _infoRating = new(27, 44);
     private readonly TextBlock _infoTitle = Ui.Label("", 44, bold: true), _infoMeta = Ui.Label("", 22, Ui.Dim).Margin(0, 8, 0, 0), _infoAbout = Ui.Label("", 22).Margin(0, 12, 0, 0);
     private readonly Grid _infoPage = new() { Width = PageWidth, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Grid _info = new() { VerticalAlignment = VerticalAlignment.Top, Height = 330, Opacity = 0, IsHitTestVisible = false };
@@ -264,7 +265,7 @@ public sealed partial class Launcher : Grid
         _info.Children.Add(new Rectangle { Fill = fade });
         (_infoTitle.TextWrapping, _infoTitle.TextTrimming, _infoMeta.TextWrapping, _infoMeta.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         (_infoAbout.MaxHeight, _infoAbout.TextTrimming) = (62, TextTrimming.WordEllipsis);
-        var words = Ui.Stack(_infoTitle, _infoMeta, _infoAbout);
+        var words = Ui.Stack(RatingMarks.Beside(_infoTitle, _infoRating), _infoMeta, _infoAbout);
         (words.MaxWidth, words.Margin) = (1500, new Thickness(Side, 46, Side, 0));
         _infoPage.Children.Add(words);
         _info.Children.Add(_infoPage);
@@ -278,14 +279,15 @@ public sealed partial class Launcher : Grid
         var turn = ++_infoTurn;
         _infoShown = item.RatingKey;
         _infoTitle.Text = item.Type == "episode" ? item.GrandparentTitle ?? item.Title : item.DisplayTitle;
-        if (item.Web is not null || item.Door is not null) _infoMeta.Text = item.DisplaySubtitle; else Showcase.Say(_infoMeta, item, 1500);
+        if (item.Web is not null || item.Door is not null) _infoMeta.Text = item.DisplaySubtitle; else _infoMeta.Text = Showcase.Meta(item);
+        _infoRating.Of(item);
         _infoAbout.Text = item.Found?.Overview ?? item.Summary ?? "";
         if (item.Web is not null || item.Door is not null || item.Found is not null || item.Catalog is not null || !string.IsNullOrEmpty(item.Summary) || _shell.Server is null) return;
         await Task.Delay(150); // Running along a row asks Plex nothing.
         if (turn != _infoTurn) return;
         try
         {
-            if (await _shell.Titles.Get(item.RatingKey) is { } full && turn == _infoTurn) { Showcase.Say(_infoMeta, full, 1500); _infoAbout.Text = full.Summary ?? ""; }
+            if (await _shell.Titles.Get(item.RatingKey) is { } full && turn == _infoTurn) { _infoMeta.Text = Showcase.Meta(full); _infoAbout.Text = full.Summary ?? ""; }
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
     }

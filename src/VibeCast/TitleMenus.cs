@@ -19,7 +19,7 @@ public static class TitleMenus
         try { full = item.IsPlayable ? await shell.Titles.Get(item.RatingKey) ?? item : item; }
         catch (Exception e) when (Errors.IsNetwork(e)) { full = item; }
         shell.ShowMenu(at, Items, item.Type == "episode" ? "Episode" : item.Type == "movie" ? "Film" : "Series",
-            shell.Card(item, item.Type == "episode" ? item.DisplaySubtitle : "", item.Progress) with { Write = item.Type == "episode" ? null : (line, most) => Showcase.Say(line, full, most) });
+            shell.Card(item, item.Type == "episode" ? item.DisplaySubtitle : Showcase.Meta(full), item.Progress) with { Beside = high => { var one = new OneRating(20, high); one.Of(item); return one; } });
 
         IEnumerable<MenuItem> Items()
         {
@@ -90,10 +90,10 @@ public static class TitleMenus
     }
 
     /// <summary>Everything there is to read about a title.</summary>
-    public static StackPanel About(PlexItem i, double width)
+    public static StackPanel About(IShell shell, PlexItem i, double width)
     {
         var meta = Ui.Label("", 21, Ui.Dim, maxWidth: width).Margin(0, 8, 0, 0);
-        Showcase.Say(meta, i);
+        Showcase.Say(meta, i, shell);
         var s = Ui.Stack(Ui.Label(i.Type == "episode" ? i.Title : i.DisplayTitle, 40, bold: true, maxWidth: width), meta);
         if (!string.IsNullOrEmpty(i.Tagline)) s.Children.Add(Ui.Label(i.Tagline, 23, Ui.Accent, maxWidth: width).Margin(0, 20, 0, 0));
         s.Children.Add(Ui.Label(i.Summary is { Length: > 0 } t ? t : "Plex has no description for this title.", 24, maxWidth: width).Margin(0, 20, 0, 0));
@@ -135,7 +135,7 @@ public sealed class AboutScreen : Screen
         Children.Add(back);
         Children.Add(_text = new ScrollViewer
         {
-            Content = TitleMenus.About(item, 1100).Margin(70, 70, 70, 70), VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false,
+            Content = TitleMenus.About(shell, item, 1100).Margin(70, 70, 70, 70), VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false,
         });
         Loaded += (_, _) => back.Show(item, null);
     }

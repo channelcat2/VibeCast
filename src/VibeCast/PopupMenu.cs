@@ -438,9 +438,8 @@ public sealed class PopupMenu
         var title = Ui.Label(card.Title, 27, bold: true);
         var detail = Ui.Label(card.Detail, 19);
         title.TextWrapping = detail.TextWrapping = TextWrapping.NoWrap;
-        card.Write?.Invoke(detail, width - 40);
         detail.Opacity = 0.8;
-        var words = Ui.Stack(title, detail);
+        var words = Ui.Stack(card.Beside is { } beside ? RatingMarks.Beside(title, beside(title.FontSize)) : title, detail);
         words.VerticalAlignment = VerticalAlignment.Bottom;
         var body = new Grid { Width = width, Height = CardHigh, Clip = round, Children = { new Rectangle { Fill = card.Fill ?? Ui.PanelHigh }, picture, new Rectangle { Fill = dark } } };
         if (card.Mark is not null && card.Picture is null)

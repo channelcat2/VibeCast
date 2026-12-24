@@ -80,8 +80,8 @@ function vibecastProgress(at, length, done) {
   return done || (done === undefined && share >= 95) ? { done: true } : share > 1 ? { seen: Math.min(100, share), left: Math.max(0, length - at) } : {};
 }
 /**
- * The ratings of a title, each a small picture of who gave it and the number: on a dark plate in a corner of its picture, one on a small card and more on
- * the chosen one, and in the line of facts on a page. The pictures come from RatingIcon.cs.
+ * The ratings of a title, each a small picture of who gave it and the number: a single one at the end of the line with the name on a card, from whom the
+ * settings say, and all of them in the line of facts on a page. Never over a picture. The pictures come from RatingIcon.cs.
  */
 const vibecastRatedLooks = `
   .rates { display: inline-flex; align-items: center; gap: .85em; font-weight: 700; line-height: 1; white-space: nowrap; color: #fff; font-variant-numeric: tabular-nums }
@@ -89,10 +89,12 @@ const vibecastRatedLooks = `
   .rates svg { width: 1.3em; height: 1.3em; overflow: visible; stroke: none }
   .rates em { font-style: normal }
   .rates small { margin-left: .06em; font-size: .72em; font-weight: 600; opacity: .8 }
-  .rated { position: absolute; left: 14px; top: 14px; height: 48px; padding: 0 16px 0 12px; border-radius: 24px; background: #0b0d10e0; box-shadow: 0 0 0 1.5px #ffffff2e, 0 4px 16px #0008; font-size: 27px;
-    transform-origin: 0 0; transition: transform .38s cubic-bezier(.2, .8, .2, 1) }
-  .card:not(.on) .rated { transform: scale(1.3) }
-  .card:not(.on) .rated i + i { display: none }
+  .rated { position: absolute; right: 2px; top: 0; height: 26px; font-size: 17px }
+  .card.on .rated { height: 32px; font-size: 21px }
+  .rateable .title { padding-right: 4.2em } /* Also before the rating is known, so that nothing moves when it comes. */
+  .rateless .rateable .title { padding-right: 0 }
+  .look-manga .rateable .title { padding-right: 0 }
+  .look-manga .rated, .look-manga .card.on .rated { position: static; flex: none; height: auto; align-self: center; font-size: 15px; color: #111 }
   .facts .rates { margin-right: 1.1em; font-size: 1.35em; vertical-align: -.3em }
   :is(.look-poster, .look-manga) .facts .rates { height: 1.75em; padding: 0 .7em 0 .5em; border-radius: 1em; background: #0b0d10 } /* The line of facts is bright there. */
   .facts .rates:has(+ :empty) { margin-right: 0 }
@@ -100,7 +102,7 @@ const vibecastRatedLooks = `
   .hero .top b { min-width: 0 }
   .hero .top .rates { order: 1; flex: none; font-size: 25px }
   .rateless .rates { display: none }`;
-/** @param scores Who rates, how, and the name of the picture, such as ['IMDb', '8.4', 'star']. */
+/** @param scores Who rates, how, and the name of the picture, such as ['IMDb', '8.4', 'star', 'imdb']. The last is the source as the settings call it. */
 function vibecastRates(scores, cls = 'rates') {
   const box = document.createElement('div');
   box.className = cls;
@@ -124,15 +126,12 @@ function vibecastRates(scores, cls = 'rates') {
   }));
   return box;
 }
-/** TMDB only counts when nobody else has rated the title. */
-const vibecastRatesShown = scores => scores.filter(([who], i) => who !== 'TMDB' || !i);
+/** The one that was chosen in the settings, and never that of somebody else instead. */
+const vibecastRateChosen = scores => scores.filter(s => s[3] === window.__vibecastRatings).slice(0, 1);
 function vibecastShowRated(card, scores) {
-  const pic = card.querySelector('.pic'), some = vibecastRatesShown(scores);
-  pic.querySelector(':scope > .rated')?.remove();
-  if (!some.length) return null;
-  const box = vibecastRates(some, 'rates rated');
-  pic.append(box);
-  return box;
+  const some = vibecastRateChosen(scores);
+  card.querySelector('.rated')?.remove();
+  if (some.length) card.querySelector('.words > .title').after(vibecastRates(some, 'rates rated'));
 }
 /** Draws that on a card, also on one that had something else before. */
 function vibecastShowSeen(card, v) {
@@ -154,7 +153,7 @@ function vibecastShowSeen(card, v) {
 }
 /** Puts the marks of a card where the preview is, or takes them away when there is no card. */
 function vibecastMarks(marks, card, x, y) {
-  marks.replaceChildren(...card ? [...card.querySelectorAll('.seen, .length, .tick, .next, .rated')].map(e => e.cloneNode(true)) : []);
+  marks.replaceChildren(...card ? [...card.querySelectorAll('.seen, .length, .tick, .next')].map(e => e.cloneNode(true)) : []);
   marks.classList.toggle('live', !!card && card.classList.contains('live'));
   if (card) marks.style.transform = `translate(${x}px, ${y}px)`;
 }

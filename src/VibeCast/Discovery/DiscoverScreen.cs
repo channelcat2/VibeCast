@@ -32,7 +32,7 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
     private readonly TextBlock _about = Ui.Label("", 24, Ui.Dim);
     private readonly StackPanel _info = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(Side, 0, 0, 50), MaxWidth = 1150, IsHitTestVisible = false, Opacity = 0 };
     private readonly TextBlock _title = Ui.Label("", 52, bold: true), _facts = Ui.Label("", 23), _people = Ui.Label("", 20, Ui.Dim), _why = Ui.Label("", 21, Ui.Accent, true);
-    private readonly StackPanel _scores = new() { Orientation = Orientation.Horizontal, Height = 48, Margin = new(0, 12, 0, 0), Opacity = 0 };
+    private readonly OneRating _rating = new(30, 50);
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 26, 0, 0), IsHitTestVisible = false };
     private readonly Border _hints = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, Side, 56), IsHitTestVisible = false };
     private readonly TextBlock _loading = Ui.Label("Loading…", 26, Ui.Dim);
@@ -67,10 +67,9 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
         _hub.Children.Add(CentredLabel(_about).Margin(0, 22, 0, 0));
         _hub.Opacity = 0;
         _info.Children.Add(_why.Margin(2, 0, 0, 6));
-        _info.Children.Add(_title);
+        _info.Children.Add(RatingMarks.Beside(_title, _rating));
         _info.Children.Add(_facts.Margin(2, 6, 0, 0));
         _info.Children.Add(_people.Margin(2, 6, 0, 0));
-        _info.Children.Add(_scores);
         (_title.TextWrapping, _title.MaxWidth) = (TextWrapping.NoWrap, 1150);
         // As high for letters of every language, which come from other fonts.
         foreach (var (t, high) in new[] { (_title, 68d), (_facts, 31), (_people, 27), (_why, 28) }) (t.LineHeight, t.LineStackingStrategy, t.MinHeight) = (high, LineStackingStrategy.BlockLineHeight, high);
@@ -287,8 +286,7 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
     private async void Rate(int title)
     {
         var turn = ++_rated;
-        _scores.Visibility = _window.ShowsRatings ? Visibility.Visible : Visibility.Collapsed;
-        if (title < 0 || !_window.ShowsRatings || Finds[title] is not { PlexId.Length: > 0 } f) { Ui.Animate(_scores, OpacityProperty, 0, 100); return; }
+        if (title < 0 || !_window.ShowsRatings || Finds[title] is not { PlexId.Length: > 0 } f) { _rating.Show(null); return; }
         var ratings = _window.TitleRatings;
 #if DEBUG
         IReadOnlyList<Score>? scores = MadeUp.On ? MadeUp.Scores(title) : ratings.AtHand(f.PlexId);
@@ -297,17 +295,13 @@ internal sealed class DiscoverScreen : Screen, ITakesSpeech
 #endif
         if (scores is null)
         {
-            Ui.Animate(_scores, OpacityProperty, 0, 100);
+            _rating.Show(null);
             await Task.Delay(260);
             if (turn != _rated || _closed) return;
             scores = await ratings.OfAsync(f.PlexId, f.Year);
             if (turn != _rated || _closed) return;
         }
-        var shown = _window.Settings.Shown(scores ?? []);
-        if (shown.Count == 0) { Ui.Animate(_scores, OpacityProperty, 0, 100); return; }
-        _scores.Children.Clear();
-        foreach (var s in shown) _scores.Children.Add(RatingMarks.Plate(s, 25).Margin(0, 0, 10, 0));
-        Ui.Animate(_scores, OpacityProperty, 1, 180);
+        _rating.Show(RatingSource.One(scores ?? [], _window.Settings.RatingSource));
     }
 
     public void Progress(int done, int of)

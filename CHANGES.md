@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Ratings no longer cover thumbnails. One rating stands on the line of the title instead
+- Choose which rating that is under Settings > Apps > Rating source: IMDb, Rotten Tomatoes critics or audience, or TMDB
 
 ## 0.1.216
 - Instagram is a new app: reels fill the height of the screen, and Up and Down go to the previous and next one

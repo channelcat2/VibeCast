@@ -337,7 +337,7 @@ function vibecastScreen(service) {
       return b;
     });
     const facts = el('div', 'facts', v.about || '');
-    if (v.rate) r.rate = { id: v.id, ...v.rate, show: scores => rateLine(facts, scores) };
+    if (v.rate) r.rate = { id: v.id, ...v.rate, show: scores => rateLine(facts, vibecastRateChosen(scores)) };
     r.track.replaceChildren(el('div', 'banner', r.name, facts, el('div', 'story', v.words || ''), el('div', 'does', ...r.buttons)));
   }
 
@@ -354,7 +354,7 @@ function vibecastScreen(service) {
       for (const m of imgs) { m.decoding = 'async'; m.onload = () => m.classList.add('in'); }
       pic.append(...imgs);
       if (v.length) pic.append(el('div', 'length', v.length));
-      const card = el('div', 'card' + (v.live ? ' live' : ''), pic, el('div', 'words', el('div', 'title', v.title), el('div', 'about', v.about || ''), el('div', 'more', v.words || '')));
+      const card = el('div', 'card' + (v.live ? ' live' : '') + (v.rate && service.rates ? ' rateable' : ''), pic, el('div', 'words', el('div', 'title', v.title), el('div', 'about', v.about || ''), el('div', 'more', v.words || '')));
       if (v.face) { const f = el('img', 'face'), w = card.querySelector('.words'); f.decoding = 'async'; f.src = v.face; w.classList.add('faced'); w.prepend(f); }
       if (v.number) card.append(el('div', 'number', String(v.number)));
       if (v.length) card.querySelector('.about').dataset.length = v.length;
@@ -517,17 +517,17 @@ function vibecastScreen(service) {
   const scores = new Map(); // By the id of the title. An empty list is one that nobody has rated.
   let rateTimer, about = null; // The title that this page is about: { arg, rate }.
   const rateLine = (e, list) => {
-    const old = e.querySelector(':scope > .rates'), some = vibecastRatesShown(list), key = JSON.stringify(some);
+    const old = e.querySelector(':scope > .rates'), key = JSON.stringify(list);
     if (old && old.key === key) return;
     old?.remove();
-    if (some.length) { const box = vibecastRates(some); box.key = key; e.prepend(box); e.style.display = ''; }
+    if (list.length) { const box = vibecastRates(list); box.key = key; e.prepend(box); e.style.display = ''; }
   };
   const rates = () => !!service.rates && !!window.__vibecastRatings;
   let rater = window.__vibecastRatings;
-  /** The setting may have changed. With another source everything is asked for again. */
+  /** The setting may have changed. All ratings of a title come together, so another source needs no asking. */
   function reRate() {
     const now = window.__vibecastRatings;
-    if (now && now !== rater) { if (rater) for (const id of [...scores.keys()]) rated(id, []); scores.clear(); rater = now; }
+    if (now && now !== rater) { rater = now; for (const [id, list] of [...scores]) rated(id, list); }
     rate();
   }
   function ratePage() {
@@ -564,8 +564,7 @@ function vibecastScreen(service) {
       if (r.rate?.id === id) r.rate.show(list);
       r.items.forEach((v, i) => {
         if (v.id !== id || !v.rate) return;
-        const box = vibecastShowRated(r.cards[i].card, list);
-        if (box && r === row() && i === r.index && !busy && stage.classList.contains('on')) { marks.querySelector('.rated')?.remove(); marks.append(box.cloneNode(true)); }
+        vibecastShowRated(r.cards[i].card, list);
       });
     }
     ratePage();
