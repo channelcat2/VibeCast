@@ -481,6 +481,30 @@ public abstract class AppProgressTestsShared(HeadlessEdge edge)
 /// <summary>The round buttons over a YouTube film.</summary>
 public class YouTubeButtonTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
 {
+    /// <summary>VibeCast's own volume has a button with its level, which asks VibeCast for the slider. While a receiver has the volume there is none.</summary>
+    [Fact]
+    public async Task TheVolumeIsAmongTheButtons()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Open("youtube-film", "youtube", "https://www.youtube.com/watch?v=sample00001", "", end.Token);
+        const string say = "JSON.parse(window.__vibecastWatch.describe())", level = "[...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.under')).shadowRoot.querySelector('.level')";
+        await page.Wait($"window.__vibecastWatch && {say}.active");
+        await page.Evaluate("window.asked = [], ((window.chrome ??= {}).webview ??= {}).postMessage = m => { if (m.vibecast === 'volume') asked.push(m); }, 0");
+        await page.Evaluate("window.__vibecastVolume = '80%', dispatchEvent(new Event('vibecastvolume')), 0");
+        await page.Press("ArrowDown", 40);
+        for (var i = 0; i < 4; i++) await page.Press("ArrowRight", 39);
+        await page.Wait($"{say}.button === 'volume' && {level}.querySelector('.value').textContent === '80%'");
+        await page.Press("Enter", 13);
+        await page.Wait("asked.length === 1 && asked[0].x > 0 && asked[0].y > .5");
+        await page.Evaluate("window.__vibecastVolume = 'Muted', dispatchEvent(new Event('vibecastvolume')), 0");
+        await page.Wait($"{level}.querySelector('.value').textContent === 'Muted'");
+        await page.Evaluate($"{level}.dispatchEvent(new WheelEvent('wheel', {{ deltaY: 100, cancelable: true }})), 0");
+        await page.Wait("asked.length === 2 && asked[1].way === -1");
+        await page.Evaluate("window.__vibecastVolume = null, dispatchEvent(new Event('vibecastvolume')), 0");
+        await page.Wait($"!{level}.offsetWidth");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>Start over and Up next are side by side, and so are Like and Dislike. Right goes through them as they stand on the screen, and Left back.</summary>
     [Fact]
     public async Task WhatBelongsTogetherIsSideBySide()
@@ -847,6 +871,21 @@ public abstract class NetflixScreenTestsShared(HeadlessEdge edge)
 /// <summary>The same for what only Netflix does. In a class and an Edge of its own, so that it runs beside the others.</summary>
 public class NetflixControlsTests(HeadlessEdge edge) : NetflixScreenTestsShared(edge), IClassFixture<HeadlessEdge>
 {
+    /// <summary>The same volume button over the services that share their buttons.</summary>
+    [Fact]
+    public async Task TheVolumeIsAmongTheButtons()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenNetflixFilm("/watch/1", end.Token, Controls + Player);
+        await page.Wait("!!window.__vibecastTv");
+        await page.Evaluate("window.asked = [], ((window.chrome ??= {}).webview ??= {}).postMessage = m => { if (m.vibecast === 'volume') asked.push(m); }, window.__vibecastVolume = '80%', dispatchEvent(new Event('vibecastvolume')), 0");
+        await Choose(page, "80%Volume");
+        await page.Wait("asked.length === 1 && asked[0].x > 0 && asked[0].y > .5");
+        await page.Evaluate("window.__vibecastVolume = null, dispatchEvent(new Event('vibecastvolume')), 0");
+        await page.Until(d => !d.GetProperty("buttons").EnumerateArray().Any(b => b.GetString() == "volume"), "no volume");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>Netflix's own controls are never seen: not as a film starts, nor when it is paused, moved or followed by the next one.</summary>
     [Fact]
     public async Task NetflixControlsAreNeverSeen()
