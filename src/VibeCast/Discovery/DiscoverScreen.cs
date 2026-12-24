@@ -26,7 +26,7 @@ internal sealed class DiscoverScreen : Screen
     private readonly MainWindow _window;
     private readonly Grid _wide = new(), _stage = new();
     private readonly Canvas _labels = new() { IsHitTestVisible = false };
-    private readonly List<TextBlock> _words = [];
+    private readonly Dictionary<(string Way, string Text, int Under), Moving> _words = [];
     private readonly StackPanel _hub = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(0, 0, 0, 56) };
     private readonly StackPanel _choices = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly TextBlock _about = Ui.Label("", 24, Ui.Dim);
@@ -44,7 +44,6 @@ internal sealed class DiscoverScreen : Screen
     private int _choice;
     private bool _inside, _closed;
     private long _touched = Stopwatch.GetTimestamp();
-    private Matrix4x4 _see = Matrix4x4.Identity;
     private (Way Way, bool Inside)? _before;
 
     public Space Space { get; private set; } = null!;
@@ -72,6 +71,8 @@ internal sealed class DiscoverScreen : Screen
         _info.Children.Add(_facts.Margin(2, 6, 0, 0));
         _info.Children.Add(_people.Margin(2, 6, 0, 0));
         (_title.TextWrapping, _title.MaxWidth) = (TextWrapping.NoWrap, 1150);
+        // As high for letters of every language, which come from other fonts.
+        foreach (var (t, high) in new[] { (_title, 68d), (_facts, 31), (_people, 27), (_why, 28) }) (t.LineHeight, t.LineStackingStrategy, t.MinHeight) = (high, LineStackingStrategy.BlockLineHeight, high);
         foreach (var e in new UIElement[] { _stage, _big, _dots, _info, _hints, _hub, _loading }) Children.Add(e);
         (_loading.HorizontalAlignment, _loading.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
         _tick.Tick += (_, _) => Run();
@@ -274,7 +275,8 @@ internal sealed class DiscoverScreen : Screen
             _people.Text = f.Atlas is null ? "" : string.Join("   ·   ", new[] { f.Atlas.Makers.Length > 0 ? "By " + string.Join(" and ", f.Atlas.Makers.Select(p => people[p])) : "", f.Atlas.Cast.Length > 0 ? "With " + string.Join(", ", f.Atlas.Cast.Take(3).Select(p => people[p])) : "" }.Where(s => s.Length > 0));
             _why.Text = Taste.Knows(title) ? "Watched" : _way?.Why(title) ?? "";
         }
-        foreach (var t in new[] { _facts, _people, _why }) t.Visibility = t.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // An empty line keeps its place, so that the name stands at the same height for every title.
+        foreach (var t in new[] { _facts, _people, _why }) t.Visibility = t.Text.Length > 0 ? Visibility.Visible : Visibility.Hidden;
         Ui.Animate(_info, OpacityProperty, 1, 260);
     }
 
@@ -343,33 +345,61 @@ internal sealed class DiscoverScreen : Screen
         _hints.Child = line;
     }
 
-    /// <summary>Words stay with what they belong to.</summary>
+    /// <summary>A word on its way: where it is in the space, how large and how clearly it shows, and how fast that changes.</summary>
+    private sealed class Moving(TextBlock block)
+    {
+        public readonly TextBlock Block = block;
+        public readonly ScaleTransform Scale = new();
+        public readonly TranslateTransform Move = new();
+        public Vector3 At, AtSpeed, Look, LookSpeed; // Look is the size and how much it shows.
+        public bool Wanted;
+    }
+
+    /// <summary>Words stay with what they belong to, and glide when that goes somewhere else.</summary>
     private void Follow(Matrix4x4 see)
     {
-        _see = see;
-        var k = 0;
+        var gone = (float)Math.Min(0.1, Stopwatch.GetElapsedTime(_followed).TotalSeconds);
+        _followed = Stopwatch.GetTimestamp();
         var (w, h) = (_wide.ActualWidth, _wide.ActualHeight);
+        foreach (var t in _words.Values) t.Wanted = false;
         if (_way is not null)
             foreach (var word in _way.Words)
             {
                 var at = word.At;
                 if (word.Under >= 0) { Vector4? shown = null; Do(s => shown = s.Shown(word.Under)); if (shown is not { } c) continue; at = new(c.X, c.Y - c.W / 2 - 0.09f, c.Z); }
-                if (Space.On(see, at) is not { } p || p.X is < -0.1f or > 1.1f || p.Y is < -0.05f or > 1.05f || !_inside && p.Y > 0.68f) continue; // The question stands there.
-                if (_words.Count == k)
+                var key = (_way.Id, word.Text, word.Under);
+                if (!_words.TryGetValue(key, out var t))
                 {
-                    var fresh = new TextBlock { FontFamily = Ui.Font, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, RenderTransform = new TranslateTransform(), Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 0, Opacity = 0.95 } };
-                    _words.Add(fresh);
+                    var fresh = new TextBlock { Text = word.Text, FontSize = LargestWord, FontFamily = Ui.Font, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 0, Opacity = 0.95 } };
+                    TextOptions.SetTextHintingMode(fresh, TextHintingMode.Animated); // Else each line of text jumps from one row of pixels to the next.
+                    _words[key] = t = new(fresh) { At = at, Look = new((float)word.Size, 0, 0) };
+                    fresh.RenderTransform = new TransformGroup { Children = { t.Scale, t.Move } };
+                    fresh.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
                     _labels.Children.Add(fresh);
                 }
-                var t = _words[k++];
-                if (t.Text != word.Text || t.FontSize != word.Size) { (t.Text, t.FontSize) = (word.Text, word.Size); t.Measure(new(double.PositiveInfinity, double.PositiveInfinity)); }
-                (t.Opacity, t.Visibility) = (word.Shows, Visibility.Visible);
-                var m = (TranslateTransform)t.RenderTransform;
-                (m.X, m.Y) = (p.X * w - t.DesiredSize.Width / 2, p.Y * h - t.DesiredSize.Height / 2);
+                t.Wanted = true;
+                t.At = word.Under >= 0 ? at : Space.Glide(t.At, at, ref t.AtSpeed, 0.27f, gone);
+                t.Look = Space.Glide(t.Look, new((float)word.Size, (float)word.Shows, 0), ref t.LookSpeed, 0.2f, gone);
             }
-        for (; k < _words.Count; k++) _words[k].Visibility = Visibility.Collapsed;
+        foreach (var (key, t) in _words)
+        {
+            if (!t.Wanted)
+            {
+                t.Look = Space.Glide(t.Look, t.Look with { Y = 0 }, ref t.LookSpeed, 0.12f, gone);
+                if (t.Look.Y < 0.01f || key.Way != _way?.Id) { _labels.Children.Remove(t.Block); _words.Remove(key); continue; }
+            }
+            var p = Space.On(see, t.At) ?? new(-9, -9);
+            var hidden = p.X is < -0.1f or > 1.1f || p.Y is < -0.05f or > 1.05f || !_inside && p.Y > 0.68f; // The question stands there.
+            t.Block.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+            if (hidden) continue;
+            t.Block.Opacity = Math.Clamp(t.Look.Y, 0, 1);
+            var scale = t.Scale.ScaleX = t.Scale.ScaleY = t.Look.X / LargestWord;
+            (t.Move.X, t.Move.Y) = (p.X * w - t.Block.DesiredSize.Width * scale / 2, p.Y * h - t.Block.DesiredSize.Height * scale / 2);
+        }
         Steer();
     }
+    private const double LargestWord = 38;
+    private long _followed;
 
     // ---- Keys, controller and mouse ----
 

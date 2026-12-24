@@ -24,7 +24,6 @@ internal sealed class SpaceView : FrameworkElement
     private readonly Func<int, bool, CancellationToken, Task<BitmapSource?>> _load;
     private Worker? _worker;
     private bool _hears, _locked, _front = true, _pictured, _runs;
-    private long _before;
     private TimeSpan _last;
     private static int _failed;
 
@@ -58,21 +57,22 @@ internal sealed class SpaceView : FrameworkElement
             if (on && _worker is null) _worker = new(this);
             if (_hears == on) return;
             _hears = on;
-            _before = Stopwatch.GetTimestamp();
+            _last = default;
             if (on) CompositionTarget.Rendering += Beat; else CompositionTarget.Rendering -= Beat;
         }
     }
 
     private void Beat(object? sender, EventArgs e)
     {
-        if (e is RenderingEventArgs r) { if (r.RenderingTime == _last) return; _last = r.RenderingTime; }
         if (_worker is not { } worker || worker.Busy || _locked || !_front || ActualWidth < 1 || ActualHeight < 1) return;
-        var now = Stopwatch.GetTimestamp();
-        var gone = Math.Min(0.25, (now - _before) / (double)Stopwatch.Frequency);
+        // The time at which this picture is meant to show. That goes evenly, while the calls come now a little sooner and now a little later.
+        var now = e is RenderingEventArgs r ? r.RenderingTime : TimeSpan.FromSeconds(Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
+        if (_last == default) _last = now - TimeSpan.FromMilliseconds(8);
+        var gone = Math.Min(0.25, (now - _last).TotalSeconds);
         // As fast as the screen, up to 240 pictures a second.
         if (gone < 0.0036) return;
         if (!_image.TryLock(new Duration(TimeSpan.FromMilliseconds(4)))) { _image.Unlock(); return; }
-        _before = now;
+        _last = now;
         _locked = true;
         var high = Math.Min(MostHigh, ActualHeight * (Scale?.Invoke() ?? 1)) * Sizes[worker.Down];
         worker.Ask((float)gone, (int)Math.Ceiling(high * ActualWidth / ActualHeight / 8) * 8, (int)Math.Ceiling(high / 8) * 8);
