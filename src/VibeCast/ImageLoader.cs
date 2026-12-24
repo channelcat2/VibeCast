@@ -47,7 +47,8 @@ public sealed class ImageLoader(PlexServer? server, string serverId)
     }
 
     /// <summary>Returns null when there is no such artwork or the server cannot be reached.</summary>
-    public async Task<BitmapSource?> LoadAsync(string key, int decodeWidth, CancellationToken ct)
+    /// <param name="keep">False for one that is put somewhere else at once, so that it takes no room in memory from others.</param>
+    public async Task<BitmapSource?> LoadAsync(string key, int decodeWidth, CancellationToken ct, bool keep = true)
     {
         if (TryGet(key) is { } hit) return hit;
         await _gate.WaitAsync(ct).ConfigureAwait(false);
@@ -71,7 +72,7 @@ public sealed class ImageLoader(PlexServer? server, string serverId)
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the cache is optional */ }
                 }
-                try { return Store(key, Decode(data, decodeWidth)); }
+                try { var image = Decode(data, decodeWidth); return keep ? Store(key, image) : image; }
                 catch (Exception e) when (e is NotSupportedException or FileFormatException or ArgumentException)
                 {
                     try { File.Delete(file); } catch (IOException) { }

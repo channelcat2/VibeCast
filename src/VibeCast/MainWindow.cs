@@ -602,6 +602,7 @@ public sealed partial class MainWindow : Window, IShell
         yield return new("Continue", () => { }) { Icon = MenuIcons.Play, Help = "Closes this menu." };
         if (Page is PlanesScreen planes) foreach (var item in planes.Items()) yield return item;
         if (Page is DiscoverScreen discover) foreach (var item in discover.Items()) yield return item;
+        if (Page is StoreScreen store) foreach (var item in store.Items()) yield return item;
         foreach (var item in OverGame.Lines) yield return item;
         foreach (var item in Together.Items(above: true).Concat(PluginLines)) yield return item;
         var plex = !_atHome && _plugin is null && _tabs.Count > 0 && _connected;
@@ -1300,7 +1301,7 @@ public sealed partial class MainWindow : Window, IShell
     private PluginApp? _planes;
 
     /// <summary>The apps that find something to watch. They have large cards in a row of the home page, under Continue watching, and need nothing else than a line here.</summary>
-    internal IReadOnlyList<PluginApp> DoorApps => _doorApps ??= [new(DiscoverScreen.AppId, DiscoverScreen.Card, () => new DiscoverScreen(this))];
+    internal IReadOnlyList<PluginApp> DoorApps => _doorApps ??= [new(DiscoverScreen.AppId, DiscoverScreen.Card, () => new DiscoverScreen(this)), new(StoreScreen.AppId, StoreScreen.Card, () => new StoreScreen(this))];
     private IReadOnlyList<PluginApp>? _doorApps;
 
     /// <summary>Goes to the app of a plugin. Its card grows until its first page takes over.</summary>
@@ -2004,7 +2005,7 @@ public sealed partial class MainWindow : Window, IShell
     private void Surround()
     {
         var colour = (_stack.Count > 0 ? _stack.Peek().Background : null) ?? Ui.Background;
-        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen or DiscoverScreen; // Its picture goes on beside the page.
+        var whole = _stack.Count > 0 && _stack.Peek() is PlanesScreen or DiscoverScreen or StoreScreen; // Its picture goes on beside the page.
         if (colour == _surrounded && whole == _whole) return;
         _whole = whole;
         _behind.Fill = _surrounded = colour;
@@ -2880,7 +2881,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>What the buttons would be for now, for the line that says so.</summary>
     internal PadHints.Place PadPlace => _closing || _escape.IsOpen || Trying.IsOpen || Carded || Typing || _home.Covering || _home.Moving || _home.Telling || _opening.Arriving || _playback.Ending || Voice.IsOpen ? PadHints.Place.None
         : _playback.Active ? _playback.TracksOpen ? PadHints.Place.None : PadHints.Place.Film : _web.Active ? PadHints.Place.Web
-        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen or PlanesScreen or DiscoverScreen ? PadHints.Place.None : PadHints.Place.Page;
+        : PadPlugin is not null || Page is { Busy: true } or PinScreen or SearchScreen or PlanesScreen or DiscoverScreen or StoreScreen ? PadHints.Place.None : PadHints.Place.Page;
 
     /// <summary>
     /// Runs a press, unless it is not this one's turn. The plugin and VibeCast see the same press at nearly the same time. When it opens or closes a

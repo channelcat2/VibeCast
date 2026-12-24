@@ -277,6 +277,19 @@ internal static class Dev
                         break;
                     case "discover" when arg == "bare": (w.Page as DiscoverScreen)?.Bare(); break; // Only the posters, for the picture of its card.
                     case "discover": Out((w.Page as DiscoverScreen)?.Describe() ?? "discover: not open"); break;
+                    case "store":
+                        // store tells about the video store, store:shop.png keeps what its window shows, store:to,120 goes to a box, and store:click,0.1,-0.2 clicks there.
+                        var shop = w.Page as StoreScreen;
+                        if (arg.EndsWith(".png") && shop?.Photo() is { } photo)
+                        {
+                            var (dots, wide0, high0) = await photo;
+                            using var file0 = File.Create(Path.Combine(Settings.Folder, arg));
+                            new PngBitmapEncoder { Frames = { BitmapFrame.Create(BitmapSource.Create(wide0, high0, 96, 96, PixelFormats.Bgr32, null, dots, wide0 * 4)) } }.Save(file0);
+                        }
+                        else if (arg.StartsWith("to,")) shop?.GoTo(int.Parse(arg[3..]));
+                        else if (arg.StartsWith("click,")) shop?.Click(float.Parse(arg.Split(',')[1]), float.Parse(arg.Split(',')[2]));
+                        else Out(shop?.Describe() ?? "store: not open");
+                        break;
                     case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
                     case "theme": if (arg == "") Out(w.Home.ThemeSays); else w.ChooseTheme(); await Task.Delay(100); break; // theme says how it is drawn, theme:choose opens the strip.
                     case "settings": if (arg == "") w.ShowSettings(); else w.ShowSettings(arg); await Task.Delay(600); break;
