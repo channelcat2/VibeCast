@@ -1027,7 +1027,7 @@ internal static class Dev
     }
 
     // Asks the window to draw itself, video included, so nothing else on the desktop is captured.
-    private static BitmapSource Capture(Window win)
+    internal static BitmapSource Capture(Window win)
     {
         var dpi = VisualTreeHelper.GetDpi(win).DpiScaleX;
         var (cx, cy) = ((int)(win.ActualWidth * dpi), (int)(win.ActualHeight * dpi));

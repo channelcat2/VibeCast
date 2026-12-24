@@ -148,28 +148,26 @@ internal sealed class WindowEye : IDisposable
     }
 
 #if DEBUG
-    /// <summary>Windows looks at no window on a desktop that is never shown, so there it draws itself, slower.</summary>
+    /// <summary>Windows looks at no window on a desktop that is never shown, so there it is drawn as for "shot:", slower.</summary>
     private void Print(Seen s)
     {
-        if (!Place(s.Window, out var r) || r.W <= 0 || r.H <= 0) return;
-        using var picture = new System.Drawing.Bitmap(r.W, r.H, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using (var g = System.Drawing.Graphics.FromImage(picture))
+        System.Windows.Application.Current?.Dispatcher.Invoke(() =>
         {
-            var dc = g.GetHdc();
-            try { PrintWindow(s.Window, dc, 2); } finally { g.ReleaseHdc(dc); }
-        }
-        if (s.Last is null || s.Last.Description.Width != r.W || s.Last.Description.Height != r.H)
-        {
-            s.View?.Dispose();
-            s.Last?.Dispose();
-            s.Last = _device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)r.W, (uint)r.H, 1, 1, BindFlags.ShaderResource));
-            s.View = _device.CreateShaderResourceView(s.Last);
-        }
-        var bits = picture.LockBits(new(0, 0, r.W, r.H), System.Drawing.Imaging.ImageLockMode.ReadOnly, picture.PixelFormat);
-        try { unsafe { _context.UpdateSubresource(new ReadOnlySpan<byte>((void*)bits.Scan0, bits.Stride * r.H), s.Last, 0, (uint)bits.Stride); } }
-        finally { picture.UnlockBits(bits); }
+            if (System.Windows.Interop.HwndSource.FromHwnd(s.Window)?.RootVisual is not System.Windows.Window { ActualWidth: > 0 } w) return;
+            var all = Dev.Capture(w);
+            var (wide, high) = (all.PixelWidth, all.PixelHeight);
+            var bytes = new byte[wide * high * 4];
+            all.CopyPixels(bytes, wide * 4, 0);
+            if (s.Last is null || s.Last.Description.Width != wide || s.Last.Description.Height != high)
+            {
+                s.View?.Dispose();
+                s.Last?.Dispose();
+                s.Last = _device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)wide, (uint)high, 1, 1, BindFlags.ShaderResource));
+                s.View = _device.CreateShaderResourceView(s.Last);
+            }
+            _context.UpdateSubresource(new ReadOnlySpan<byte>(bytes), s.Last, 0, (uint)wide * 4);
+        });
     }
-    [DllImport("user32")] private static extern bool PrintWindow(nint window, nint dc, uint flags);
 #endif
 
     /// <summary>
