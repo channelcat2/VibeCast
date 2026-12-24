@@ -22,6 +22,8 @@ VibeCast makes the channels from what you have. Nothing needs to be set up, and 
 
 A channel needs enough titles: 5 films in a small library, 12 in a larger one. Its number stays the same when your library grows.
 
+Home movies stay out: libraries for personal videos are left out, and so is every video that Plex has not matched to a film or series. Films longer than 5 hours are left out too, because that is nearly always a file with a wrong length.
+
 The schedule is the same on every PC that uses the same library, also after a restart. New films join it the next day.
 
 ## The guide

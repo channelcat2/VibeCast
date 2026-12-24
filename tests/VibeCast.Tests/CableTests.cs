@@ -141,4 +141,59 @@ public class CableTests
         }
         Assert.DoesNotContain(plex.Requests, r => r.Contains("timeline") || r.Contains("scrobble"));
     }
+
+    [Fact]
+    public void A_title_with_an_impossible_length_is_left_out()
+    {
+        var (damaged, epic) = (Film(1), Film(2));
+        (damaged.Duration, epic.Duration) = (887 * 60_000L, 263 * 60_000L);
+        List<PlexItem> films = [damaged, epic, .. Enumerable.Range(3, 20).Select(i => Film(i))];
+        foreach (var channel in Cable.Channels(films, [], Today))
+        {
+            Assert.DoesNotContain(damaged, channel.Titles);
+            for (var day = Today; day < Today + 5; day++) Assert.DoesNotContain(Cable.Day(channel, day), a => a.Item == damaged);
+        }
+        Assert.Contains(epic, Cable.Channels(films, [], Today)[0].Titles);
+
+        var show = Show(1, 12);
+        var episodes = Episodes(show);
+        episodes[3].Duration = 887 * 60_000L;
+        var marathon = Cable.Channels([], [show], Today).Single(c => c.Group == CableGroup.Marathons);
+        for (var day = Today; day < Today + 5; day++) Assert.DoesNotContain(Cable.Day(marathon, day, _ => episodes), a => a.Item == episodes[3]);
+    }
+
+    /// <summary>A server with a library of films, where one video has no match, and one of home movies.</summary>
+    private sealed class Mixed : HttpMessageHandler
+    {
+        public readonly List<string> Asked = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            lock (Asked) Asked.Add(path);
+            var json = path switch
+            {
+                "/library/sections" => """{"Directory":[{"key":"1","type":"movie","title":"Films","agent":"tv.plex.agents.movie"},{"key":"2","type":"movie","title":"Home movies","agent":"tv.plex.agents.none"},{"key":"3","type":"show","title":"TV","agent":"tv.plex.agents.series"},{"key":"4","type":"movie","title":"Unknown"}]}""",
+                "/library/sections/1/all" => """{"totalSize":2,"Metadata":[{"ratingKey":"1","type":"movie","title":"A film","guid":"plex://movie/1","duration":6000000},{"ratingKey":"2","type":"movie","title":"Birthday","guid":"local://2","duration":600000}]}""",
+                "/library/sections/3/all" => """{"totalSize":2,"Metadata":[{"ratingKey":"5","type":"show","title":"A series","guid":"plex://show/5","leafCount":9},{"ratingKey":"6","type":"show","title":"Holidays","guid":"local://6","leafCount":9}]}""",
+                "/library/metadata/5/allLeaves" => """{"Metadata":[{"ratingKey":"51","type":"episode","title":"One","guid":"plex://episode/51"},{"ratingKey":"52","type":"episode","title":"Our garden","guid":"local://52"}]}""",
+                _ => """{"totalSize":1,"Metadata":[{"ratingKey":"9","type":"movie","title":"Beach","guid":"plex://movie/9","duration":600000}]}""",
+            };
+            return Task.FromResult(new HttpResponseMessage { Content = new StringContent($$"""{"MediaContainer":{{json}}}""", System.Text.Encoding.UTF8, "application/json") });
+        }
+    }
+
+    [Fact]
+    public async Task Home_movies_are_never_on_a_channel()
+    {
+        var net = new Mixed();
+        using var http = new HttpClient(net);
+        var server = new PlexServer(http, "client", new("http://127.0.0.1:1"), "token");
+        var (films, shows) = await server.GetWholeLibraryAsync();
+        Assert.Equal(["A film"], films.Select(f => f.Title));
+        Assert.Equal(["A series"], shows.Select(s => s.Title));
+        Assert.Equal(["One"], (await server.GetEpisodesForCableAsync("5")).Select(e => e.Title));
+        Assert.DoesNotContain("/library/sections/2/all", net.Asked);
+        Assert.DoesNotContain("/library/sections/4/all", net.Asked);
+    }
 }

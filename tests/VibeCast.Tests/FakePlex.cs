@@ -79,7 +79,7 @@ public sealed class FakePlex : IDisposable
             case "/identity": Container(c, new { size = 0, machineIdentifier = MachineId }); return;
             case "/library/sections":
                 Container(c, new { size = 3, Directory = new object[] {
-                    new { key = "1", type = "movie", title = "Films" }, new { key = "2", type = "show", title = "TV Shows" }, new { key = "3", type = "artist", title = "Music" } } });
+                    new { key = "1", type = "movie", title = "Films", agent = "tv.plex.agents.movie" }, new { key = "2", type = "show", title = "TV Shows", agent = "tv.plex.agents.series" }, new { key = "3", type = "artist", title = "Music" } } });
                 return;
             case "/hubs":
                 Container(c, new { size = 4, Hub = new object[] {
@@ -258,7 +258,7 @@ public sealed class FakePlex : IDisposable
     private static object Show() => new
     {
         Image = Lettering(5000), Role = Cast(), Extras = Trailer(5000), Genre = new[] { new { tag = "Mystery" }, new { tag = "Drama" } },
-        ratingKey = "5000", key = "/library/metadata/5000/children", type = "show", title = "The Long Signal", Guid = new[] { new { id = "tmdb://1399" } }, leafCount = 30, viewedLeafCount = 11, audienceRating = "8.4", audienceRatingImage = "themoviedb://image.rating",
+        ratingKey = "5000", key = "/library/metadata/5000/children", type = "show", title = "The Long Signal", guid = "plex://show/5000", Guid = new[] { new { id = "tmdb://1399" } }, leafCount = 30, viewedLeafCount = 11, audienceRating = "8.4", audienceRatingImage = "themoviedb://image.rating",
         thumb = "/library/metadata/5000/thumb/1", art = "/library/metadata/5000/art/1", summary = "A radio crew follows a message that has been repeating since 1962.",
     };
 
@@ -270,7 +270,7 @@ public sealed class FakePlex : IDisposable
 
     private object Episode(int s, int e, long offset = 0) => new
     {
-        ratingKey = $"{6000 + s * 100 + e}", key = $"/library/metadata/{6000 + s * 100 + e}", type = "episode", title = $"Part {e}", index = e, parentIndex = s,
+        ratingKey = $"{6000 + s * 100 + e}", key = $"/library/metadata/{6000 + s * 100 + e}", type = "episode", title = $"Part {e}", guid = $"plex://episode/{6000 + s * 100 + e}", index = e, parentIndex = s,
         parentTitle = $"Season {s}", grandparentTitle = "The Long Signal", grandparentRatingKey = "5000", parentRatingKey = $"{5000 + s}",
         thumb = $"/library/metadata/{6000 + s * 100 + e}/thumb/1", grandparentThumb = "/library/metadata/5000/thumb/1",
         art = "/library/metadata/5000/art/1", summary = "The crew follows the signal inland, and finds a station that was never on any map.",

@@ -63,7 +63,7 @@ public static class Cable
     /// <summary>The channels of a day, by their numbers. Films and shows are whole libraries, without episodes.</summary>
     public static IReadOnlyList<CableChannel> Channels(IReadOnlyList<PlexItem> films, IReadOnlyList<PlexItem> shows, int day)
     {
-        films = Known([.. films.Where(f => f.Duration > 0)], day);
+        films = Known([.. films.Where(Fits)], day);
         shows = Known([.. shows.Where(s => s.LeafCount is > 0)], day);
         var made = new List<CableChannel>();
         if (films.Count > 0) made.Add(new("films/all", 101, "Movies", CableGroup.Films, films));
@@ -215,7 +215,9 @@ public static class Cable
             }
     }
 
-    private static bool Fits(PlexItem i) => i.Duration > 0 && Minutes(i) <= DayMinutes;
+    /// <summary>A file that is damaged can say that it is 15 hours long, and would fill a channel for most of the day. Hardly any film is longer than this.</summary>
+    private const int LongestMinutes = 5 * 60;
+    private static bool Fits(PlexItem i) => i.Duration > 0 && Minutes(i) <= LongestMinutes;
     private static int Minutes(PlexItem i) => (int)((i.Duration + 59_999) / 60_000);
     private static string Id(PlexItem i) => i.GuidUri ?? i.RatingKey;
 

@@ -177,12 +177,12 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
     public async Task<List<PlexItem>> GetEpisodesAsync(string showKey, CancellationToken ct = default) =>
         (await Get($"/library/metadata/{E(showKey)}/allLeaves", ct).ConfigureAwait(false)).Metadata ?? [];
 
-    /// <summary>Every film and series of the libraries, with only what cable TV needs of them. A library that can't be read is left out.</summary>
+    /// <summary>Every film and series of the libraries, with only what cable TV needs of them. Home movies are not among them, see <see cref="KnownTitles"/>. A library that can't be read is left out.</summary>
     public async Task<(List<PlexItem> Films, List<PlexItem> Shows)> GetWholeLibraryAsync(CancellationToken ct = default)
     {
-        var libraries = await GetLibrariesAsync(ct).ConfigureAwait(false);
+        var libraries = (await GetLibrariesAsync(ct).ConfigureAwait(false)).Where(KnownTitles.Has).ToList();
         var all = await Task.WhenAll(libraries.Select(Whole)).ConfigureAwait(false);
-        List<PlexItem> Of(string type) => [.. all.Where((_, i) => libraries[i].Type == type).SelectMany(x => x).DistinctBy(i => i.GuidUri ?? i.RatingKey)];
+        List<PlexItem> Of(string type) => [.. all.Where((_, i) => libraries[i].Type == type).SelectMany(x => x).Where(KnownTitles.Is).DistinctBy(i => i.GuidUri)];
         return (Of("movie"), Of("show"));
 
         async Task<List<PlexItem>> Whole(PlexDirectory l)
@@ -206,7 +206,7 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
 
     /// <summary>The episodes of a series in their order, with only what cable TV needs of them.</summary>
     public async Task<IReadOnlyList<PlexItem>> GetEpisodesForCableAsync(string showKey, CancellationToken ct = default) =>
-        (await Get($"/library/metadata/{E(showKey)}/allLeaves?excludeFields=summary&{Slim}", ct).ConfigureAwait(false)).Metadata ?? [];
+        (await Get($"/library/metadata/{E(showKey)}/allLeaves?excludeFields=summary&{Slim}", ct).ConfigureAwait(false)).Metadata?.Where(KnownTitles.Is).ToList() ?? [];
 
     /// <summary>Cache key for artwork: contains no token.</summary>
     public static string ImagePath(string thumb, int width, int height) =>
