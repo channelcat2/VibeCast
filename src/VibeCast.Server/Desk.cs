@@ -35,6 +35,7 @@ internal static class Desk
             var pin = Certificate.Load(data).GetCertHashString(HashAlgorithmName.SHA256);
             using var server = new ServerClient($"127.0.0.1:{port}", pin, await File.ReadAllTextAsync(Path.Combine(data, File_)));
             var made = await server.Invite(new InviteAsk(l, mine));
+            if (made is { Level: Level.Owner, Seconds: 0 }) { Console.WriteLine($"{Door.Show(made.Code)}\nThis is the setup code. Whoever enters it owns the server. In VibeCast: Settings > VibeCast > Server > Connect to a server."); return 0; }
             Console.WriteLine($"{(made.Code.Length == ServerInvite.Length ? ServerInvite.Show(made.Code) : made.Code)}\nIt lets in one VibeCast, {(mine ? "of the owner" : $"with a new {level.ToLowerInvariant()}")}, until {DateTime.Now.AddSeconds(made.Seconds):yyyy-MM-dd HH:mm}. There: Settings > VibeCast > Server > Connect to a server.");
             return 0;
         }

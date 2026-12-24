@@ -31,7 +31,8 @@ public sealed class RunningServer : IAsyncLifetime
         var info = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "VibeCast.Server.dll")]) { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
         (info.Environment["VIBECAST_SERVER_DATA"], info.Environment["VIBECAST_SERVER_PORT"], info.Environment["VIBECAST_SERVER_NAME"]) = (Data, Address.Split(':')[1], "Test home");
         info.Environment["VIBECAST_SERVER_LOCAL"] = "1";
-        if (Open) (info.Environment["VIBECAST_SERVER_ANYWHERE"], info.Environment["VIBECAST_SERVER_ADDRESS"]) = ("1", "127.0.0.1");
+        info.Environment["VIBECAST_SERVER_ADDRESS"] = "127.0.0.1"; // So that it asks nobody on the internet for it.
+        if (Open) info.Environment["VIBECAST_SERVER_ANYWHERE"] = "1";
         _process = Process.Start(info)!;
         var line = await _process.StandardOutput.ReadLineAsync();
         if (line?.Contains("is ready") == true) return;
@@ -45,10 +46,19 @@ public sealed class RunningServer : IAsyncLifetime
     {
         var info = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "VibeCast.Server.dll"), .. what]) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         (info.Environment["VIBECAST_SERVER_DATA"], info.Environment["VIBECAST_SERVER_PORT"]) = (Data, Address.Split(':')[1]);
+        info.Environment["VIBECAST_SERVER_LOCAL"] = "1";
         using var p = Process.Start(info)!;
         var (said, wrong) = (p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
         await p.WaitForExitAsync();
         return (p.ExitCode, await said + await wrong);
+    }
+
+    /// <summary>The setup code, which makes its user the owner.</summary>
+    public async Task<string> Setup()
+    {
+        var file = Path.Combine(Data, "setup-code.txt");
+        for (var began = Environment.TickCount64; !File.Exists(file) && Environment.TickCount64 - began < 60_000;) await Task.Delay(20);
+        return (await File.ReadAllTextAsync(file)).Trim().Replace(" ", "");
     }
 
     public async Task Stop()
@@ -102,18 +112,18 @@ public abstract class ServerTestsShared : IAsyncLifetime
 public class ServerTests : ServerTestsShared
 {
     [Fact]
-    public async Task The_first_needs_no_code_and_the_next_do()
+    public async Task The_first_needs_the_setup_code_and_the_next_one_of_their_own()
     {
         using var first = new ServerClient(_server.Address);
-        Assert.False((await first.Hello()).Claimed);
+        Assert.True((await first.Hello()).Setup);
         Assert.Equal(HttpStatusCode.Unauthorized, await Refused(first.State()));
-        await first.Join("Living room", null);
+        await first.Join("Living room", await _server.Setup());
         var state = await first.Add(new("  Ann\n Lee ", "fox", 3));
         var ann = Assert.Single(state.People);
         Assert.Equal(("Ann Lee", true, state.Me), (ann.Name, ann.Owner, ann.Id));
 
         using var second = new ServerClient(_server.Address);
-        Assert.True((await second.Hello()).Claimed);
+        Assert.False((await second.Hello()).Setup);
         Assert.Equal(HttpStatusCode.Forbidden, await Refused(second.Join("Bedroom", null)));
         var code = (await first.Invite()).Code;
         Assert.Equal(HttpStatusCode.Forbidden, await Refused(second.Join("Bedroom", code == "123456" ? "123457" : "123456")));
@@ -136,9 +146,9 @@ public class ServerTests : ServerTestsShared
     [Fact]
     public async Task Whoever_runs_the_server_invites_without_a_VibeCast()
     {
-        Assert.Contains("Nobody owns", (await _server.Ask("invite")).Said);
+        Assert.StartsWith(await _server.Setup(), (await _server.Ask("invite")).Said.Replace(" ", ""));
         using var first = new ServerClient(_server.Address);
-        await first.Join("Living room", null);
+        await first.Join("Living room", await _server.Setup());
         await first.Add(new("Ann", "fox", 3));
 
         var (code, said) = await _server.Ask("invite");
@@ -161,7 +171,7 @@ public class ServerTests : ServerTestsShared
     public async Task Everybody_sees_who_is_there()
     {
         using var a = new ServerClient(_server.Address);
-        await a.Join("One", null);
+        await a.Join("One", await _server.Setup());
         await a.Add(new("Ann", "fox", 0));
         using var b = new ServerClient(_server.Address);
         await b.Join("Two", (await a.Invite()).Code);
@@ -182,7 +192,7 @@ public class ServerTests : ServerTestsShared
     public async Task A_restart_keeps_people_and_the_certificate()
     {
         using var a = new ServerClient(_server.Address);
-        var token = await a.Join("One", null);
+        var token = await a.Join("One", await _server.Setup());
         await a.Add(new("Ann", "fox", 0));
         await _server.Stop();
         await _server.Start();
@@ -204,7 +214,7 @@ public class ServerTests : ServerTestsShared
     public async Task Everybody_may_do_what_their_level_allows()
     {
         using var owner = new ServerClient(_server.Address);
-        await owner.Join("One", null);
+        await owner.Join("One", await _server.Setup());
         var first = await owner.Add(new("Ann", "fox", 0));
         Assert.Equal((Level.Owner, true), (first.People.Single().Level, first.May!.Manage));
         var (admin, adminId) = await Come(owner, "Abe", Level.Admin);
@@ -293,7 +303,7 @@ public class ServerTests : ServerTestsShared
     public async Task Open_invitations_are_seen_and_taken_back()
     {
         using var owner = new ServerClient(_server.Address);
-        await owner.Join("One", null);
+        await owner.Join("One", await _server.Setup());
         await owner.Add(new("Ann", "fox", 0));
         var (admin, _) = await Come(owner, "Abe", Level.Admin);
         var guest = await admin.Invite(new InviteAsk(Level.Guest));
@@ -330,7 +340,7 @@ public class ServerTests : ServerTestsShared
     public async Task People_from_before_there_were_levels_keep_working()
     {
         using var a = new ServerClient(_server.Address);
-        var token = await a.Join("One", null);
+        var token = await a.Join("One", await _server.Setup());
         await a.Add(new("Ann", "fox", 0));
         var (b, id) = await Come(a, "Ben", Level.Guest);
         await _server.Stop();
@@ -353,7 +363,7 @@ public class ServerTests : ServerTestsShared
     public async Task Games_are_added_in_pieces_and_looked_after()
     {
         using var owner = new ServerClient(_server.Address);
-        await owner.Join("One", null);
+        await owner.Join("One", await _server.Setup());
         await owner.Add(new("Ann", "fox", 0));
         var (member, _) = await Come(owner, "Mia", Level.Member);
         var (guest, _) = await Come(owner, "Gus", Level.Guest);
@@ -430,7 +440,7 @@ public class ServerPartyTests : ServerTestsShared
     public async Task A_game_is_shared_with_the_party_only()
     {
         using var ann = new ServerClient(_server.Address);
-        await ann.Join("One", null);
+        await ann.Join("One", await _server.Setup());
         var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
         using var ben = new ServerClient(_server.Address);
         await ben.Join("Two", (await ann.Invite()).Code);
@@ -484,7 +494,7 @@ public class ServerPartyTests : ServerTestsShared
     public async Task The_party_walks_through_the_video_store_of_its_host()
     {
         using var ann = new ServerClient(_server.Address);
-        await ann.Join("One", null);
+        await ann.Join("One", await _server.Setup());
         await ann.Add(new("Ann", "fox", 0));
         using var ben = new ServerClient(_server.Address);
         await ben.Join("Two", (await ann.Invite()).Code);
@@ -536,7 +546,7 @@ public class ServerPartyTests : ServerTestsShared
     public async Task The_party_sees_the_games_of_its_host_and_suggests_them()
     {
         using var ann = new ServerClient(_server.Address);
-        await ann.Join("One", null);
+        await ann.Join("One", await _server.Setup());
         var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
         using var ben = new ServerClient(_server.Address);
         await ben.Join("Two", (await ann.Invite()).Code);
@@ -581,7 +591,7 @@ public class ServerPartyTests : ServerTestsShared
     public async Task Shots_reach_everybody_in_the_party_and_nobody_else()
     {
         using var ann = new ServerClient(_server.Address);
-        await ann.Join("One", null);
+        await ann.Join("One", await _server.Setup());
         var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
         using var ben = new ServerClient(_server.Address);
         await ben.Join("Two", (await ann.Invite()).Code);
@@ -629,7 +639,7 @@ public class ServerPartyTests : ServerTestsShared
     public async Task People_watch_together()
     {
         using var ann = new ServerClient(_server.Address);
-        await ann.Join("One", null);
+        await ann.Join("One", await _server.Setup());
         var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
         using var ben = new ServerClient(_server.Address);
         await ben.Join("Two", (await ann.Invite()).Code);
@@ -727,7 +737,7 @@ public class ServerPartyTests : ServerTestsShared
     public async Task The_host_says_what_others_may_do()
     {
         using var ann = new ServerClient(_server.Address);
-        await ann.Join("One", null);
+        await ann.Join("One", await _server.Setup());
         var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
         using var ben = new ServerClient(_server.Address);
         await ben.Join("Two", (await ann.Invite()).Code);
@@ -777,7 +787,7 @@ public class ServerPartyTests : ServerTestsShared
     public async Task Others_follow_what_the_host_looks_at()
     {
         using var ann = new ServerClient(_server.Address);
-        await ann.Join("One", null);
+        await ann.Join("One", await _server.Setup());
         var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
         using var ben = new ServerClient(_server.Address);
         await ben.Join("Two", (await ann.Invite()).Code);
@@ -827,7 +837,7 @@ public class ServerPartyTests : ServerTestsShared
     public async Task Saves_are_for_everybody_or_for_one()
     {
         using var ann = new ServerClient(_server.Address);
-        await ann.Join("One", null);
+        await ann.Join("One", await _server.Setup());
         Assert.Equal(HttpStatusCode.Forbidden, await Refused(ann.Send<List<SharedSave>>(HttpMethod.Get, "v1/saves/mine/1a2b")));
         await ann.Add(new("Ann", "fox", 0));
         using var ben = new ServerClient(_server.Address);
@@ -874,7 +884,7 @@ public class ServerSavesTests : ServerTestsShared
     public async Task Shared_saves_have_names_and_know_who_played_them()
     {
         using var ann = new ServerClient(_server.Address);
-        await ann.Join("One", null);
+        await ann.Join("One", await _server.Setup());
         var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
         async Task<(ServerClient, string)> Other(string name, Level level = Level.Member)
         {
@@ -956,7 +966,7 @@ public class ServerSavesTests : ServerTestsShared
     public async Task The_saves_of_everybody_become_shared_saves()
     {
         using var ann = new ServerClient(_server.Address);
-        await ann.Join("One", null);
+        await ann.Join("One", await _server.Setup());
         var a = (await ann.Add(new("Ann", "fox", 0))).Me;
         Task Old(string name, string rev, string had, byte mark) => ann.Write($"v1/saves/all/1a2b/{name}?rev={rev}&had={had}&time=5&note=2", new MemoryStream([mark]));
         Task<List<NamedSave>> List() => ann.Send<List<NamedSave>>(HttpMethod.Get, "v1/shared-saves/1a2b");
@@ -989,7 +999,7 @@ public class ServerSavesTests : ServerTestsShared
     public async Task Pictures_of_games_are_kept_for_everybody()
     {
         using var a = new ServerClient(_server.Address);
-        await a.Join("One", null);
+        await a.Join("One", await _server.Setup());
         await a.Add(new("Ann", "fox", 0));
         byte[] picture = [0x89, (byte)'P', (byte)'N', (byte)'G', .. new byte[2 << 20]]; // More than anything else may be.
         var key = new string('a', 32);
@@ -1033,7 +1043,7 @@ public class ServerSavesTests : ServerTestsShared
     public async Task Games_are_listed_fetched_in_parts_and_taken()
     {
         using var a = new ServerClient(_server.Address);
-        await a.Join("One", null);
+        await a.Join("One", await _server.Setup());
         await a.Add(new("Ann", "fox", 0));
         var folder = Path.Combine(_server.Data, "games");
         var rom = new byte[0x8000];
@@ -1123,10 +1133,10 @@ public class OpenServerTests : IAsyncLifetime
         async Task<string> Why(Task asked) => (await Assert.ThrowsAsync<ServerRefused>(() => asked)).Message;
         using var stranger = new ServerClient(_server.Address);
         var hello = await stranger.Hello();
-        Assert.True(hello.Open && hello.Claimed); // An older VibeCast would else try without a code.
+        Assert.True(hello.Open && hello.Claimed && hello.Setup); // An older VibeCast would else try without a code.
         Assert.InRange(hello.Now, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 60_000, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-        Assert.Contains("needs a code", await Why(stranger.Join("Stranger", null)));
-        var file = Path.Combine(_server.Data, "owner-invite.txt");
+        Assert.Contains("needs its setup code", await Why(stranger.Join("Stranger", null)));
+        var file = Path.Combine(_server.Data, "setup-code.txt");
         while (!File.Exists(file)) await Task.Delay(50);
         var first = ServerInvite.Read(await File.ReadAllTextAsync(file))!;
         Assert.Equal(IPAddress.Loopback, ServerInvite.Address(first));

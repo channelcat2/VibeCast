@@ -25,6 +25,8 @@ internal sealed class Store
         /// <summary>Null until an admin gives it another name than it was started with.</summary>
         public string? Title { get; set; }
         public bool MembersInvite { get; set; }
+        /// <summary>Null until the owner decides, then it counts more than what the server was started with.</summary>
+        public bool? Remote { get; set; }
         public bool MembersAddGames { get; set; } = true;
     }
 
@@ -66,7 +68,10 @@ internal sealed class Store
     private Level Highest(DeviceRow d) => _all.People.Where(p => d.Mine.Contains(p.Id)).Select(p => p.Level).DefaultIfEmpty(Level.None).Max();
 
     public string Id => _all.Id;
-    public bool Claimed { get { lock (Gate) return _all.Devices.Count > 0 || _all.People.Count > 0; } }
+    /// <summary>The first person owns it, and can't be removed.</summary>
+    public bool Owned { get { lock (Gate) return _all.People.Count > 0; } }
+    /// <summary>Whether it answers other houses, once the owner has said so.</summary>
+    public bool? Remote { get { lock (Gate) return _all.Remote; } set { lock (Gate) { _all.Remote = value; Save(); } } }
     public List<PersonRow> People { get { lock (Gate) return [.. _all.People]; } }
 
     public static string NewId() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
@@ -75,14 +80,13 @@ internal sealed class Store
     public DeviceRow? Of(string token) { var h = Hash(token); lock (Gate) return _all.Devices.FirstOrDefault(d => ServerCode.Same(d.Token, h)); }
     public DeviceRow? Device(string id) { lock (Gate) return _all.Devices.FirstOrDefault(d => d.Id == id); }
 
-    /// <summary>Lets a VibeCast in, and gives its token. Null when it is meant to be the first and is not.</summary>
+    /// <summary>Lets a VibeCast in, and gives its token. Null when there is no room, or the person is gone.</summary>
     /// <param name="person">Whose VibeCast it is, or null for somebody new, who gets the level.</param>
-    public string? Admit(string name, bool first, Level level = Level.Member, string? person = null)
+    public string? Admit(string name, Level level = Level.Member, string? person = null)
     {
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         lock (Gate)
         {
-            if (first && (_all.Devices.Count > 0 || _all.People.Count > 0)) return null;
             if (person is not null && _all.People.All(p => p.Id != person)) return null;
             if (_all.Devices.Count >= MostDevices && !_all.Devices.Remove(_all.Devices.Find(d => Highest(d) < Level.Admin)!)) return null;
             _all.Devices.Add(new(NewId(), name, Hash(token), person) { Level = level });

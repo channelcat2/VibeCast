@@ -6,14 +6,23 @@ using VibeCast.Server;
 // VIBECAST_SERVER_DATA is where everything is kept, VIBECAST_SERVER_PORT the port, and VIBECAST_SERVER_NAME what people see.
 // VIBECAST_SERVER_GAMES is the folder with the games, "games" beside the rest without it.
 // VIBECAST_SERVER_UPDATE is the folder new versions are put in, see Updater. Only the home network is answered.
-// VIBECAST_SERVER_ANYWHERE=1 lifts that, for a server that people in other houses reach, and VIBECAST_SERVER_ADDRESS is its name on the internet, if it has one.
+// VIBECAST_SERVER_ANYWHERE=1 lifts that from the first start on, for a server that people in other houses reach. Later the owner decides it in VibeCast.
+// VIBECAST_SERVER_ADDRESS is its name on the internet, if it has one.
 // VIBECAST_SERVER_LOCAL=1 answers this computer alone, as Debug builds do without it: else Windows asks about the firewall for each copy. 0 answers others.
 string? Env(string name) => Environment.GetEnvironmentVariable("VIBECAST_SERVER_" + name) is { Length: > 0 } v ? v : null;
+int Stop(string why) { Console.WriteLine($"The VibeCast server can't start. {why}"); return 1; }
+if (OperatingSystem.IsWindows() && Setup.Asked(args) is { } asked) return asked;
+var service = OperatingSystem.IsWindows() && args is ["service"];
+if (service && OperatingSystem.IsWindows()) Setup.Settle();
 var data = Path.GetFullPath(Env("DATA") ?? "data");
-Directory.CreateDirectory(data);
-var port = int.Parse(Env("PORT") ?? ServerClient.Port.ToString());
+if (!int.TryParse(Env("PORT") ?? ServerClient.Port.ToString(), out var port) || port is < 1 or > 65535) return Stop($"VIBECAST_SERVER_PORT has to be a number from 1 to 65535, and not \"{Env("PORT")}\".");
+try
+{
+    Directory.CreateDirectory(data);
+    using var probe = new FileStream(Path.Combine(data, ".probe"), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+}
+catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Stop($"It has to be able to write into its data folder, {data}. {e.Message}"); }
 var named = ServerText.Clean(Env("NAME"), 40) ?? "VibeCast server";
-var anywhere = Env("ANYWHERE") == "1";
 #if DEBUG
 var local = Env("LOCAL") != "0";
 #else
@@ -24,6 +33,9 @@ if (args is ["invite", ..]) return await Desk.Invite(data, port, args.ElementAtO
 // Else it watches the folder it was started in, with all below, for settings that it has none of. A file renamed there ended the program.
 var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory, Args = ["--hostBuilder:reloadConfigOnChange=false"] });
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
+// Why it couldn't start is said below, in fewer words.
+builder.Logging.AddFilter((of, level) => level >= LogLevel.Warning && !(level >= LogLevel.Error && of is "Microsoft.AspNetCore.Server.Kestrel" or "Microsoft.Extensions.Hosting.Internal.Host"));
+if (service && OperatingSystem.IsWindows()) Setup.Host(builder.Services);
 var certificate = Certificate.Load(data);
 WebName? web = null;
 builder.WebHost.UseKestrelHttpsConfiguration().ConfigureKestrel(k =>
@@ -44,13 +56,15 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnore
 var app = builder.Build();
 
 var store = new Store(data);
+var anywhere = store.Remote ?? Env("ANYWHERE") == "1";
 string Title() => store.Options.Title ?? named;
 Hub? hub = null;
 var outside = new Outside(Env("ADDRESS"), port, () => hub?.Tell());
 // The port as the internet sees it.
 int Outer() => outside.Text?.Split(':') is [_, var p] && int.TryParse(p, out var n) ? n : port;
 web = new WebName(data, () => outside.Now, (host, print, stop) => WebName.Meets(host, Outer(), print, stop));
-var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)), data, anywhere, outside.Look);
+var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)), data, () => anywhere, outside.Look);
+var reach = new Reach(outside.Look, () => outside.Text, Outer, (host, at, stop) => WebName.Meets(host, at, certificate.Thumbprint, stop));
 var parties = new Parties(data);
 var relay = new Relay(parties.Plays);
 hub = new Hub(store, parties, Title, () => anywhere ? outside.Text : null);
@@ -58,7 +72,7 @@ var games = new Games(Env("GAMES") ?? Path.Combine(data, "games"), data, () => h
 var saves = new Saves(data);
 var shares = new NamedStore(data);
 var pictures = new Pictures(data);
-var console = Desk.Key(data);
+var console = "";
 
 app.UseWebSockets(new() { KeepAliveInterval = TimeSpan.FromSeconds(15), KeepAliveTimeout = TimeSpan.FromSeconds(15) });
 app.Use(async (c, next) =>
@@ -66,10 +80,11 @@ app.Use(async (c, next) =>
     if (!anywhere && (c.Connection.RemoteIpAddress is not { } from || !HomeNetwork.IsHome(from))) { c.Abort(); return; }
     // What anybody may send is small. It is read before the addresses below look at it, so the limit is set here.
     if ((c.Request.Path.Value == "/v1/join" || c.Request.Path.StartsWithSegments(PhonePass.Path)) && c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = PhonePage.MostBody;
+    if (HttpMethods.IsGet(c.Request.Method) && c.Request.Path.Value == "/") { await next(); return; }
     // Phones have codes of their own, which are good for nothing else here.
     if (c.Request.Path.Value is "/v1/hello" or "/v1/join" || c.Request.Path.StartsWithSegments(PhonePass.Path)) { await next(); return; }
     var token = c.Request.Headers.Authorization.ToString() is ['B', 'e', 'a', 'r', 'e', 'r', ' ', .. var t] ? t : null;
-    if (token is not null && c.Request.Path.Value == "/v1/invite" && Desk.Is(c, token, console)) { await next(); return; }
+    if (token is not null && c.Request.Path.Value == "/v1/invite" && console.Length > 0 && Desk.Is(c, token, console)) { await next(); return; }
     if (token is null || store.Of(token) is not { } device)
     {
         c.Response.StatusCode = 401;
@@ -87,14 +102,17 @@ IResult Done(HttpContext c) { relay.Check(); hub.Tell(); return Results.Json(hub
 static Profile? Check(Profile who) =>
     ServerText.Clean(who.Name, ServerText.NameLength) is { } name && who.Face is { Length: > 0 and <= 20 } && who.Face.All(char.IsAsciiLetterLower) && who.Colour is >= 0 and < 32 && Profile.Fits(who.Avatar) ? who with { Name = name } : null;
 
-app.MapGet("/v1/hello", () => new ServerHello(ServerClient.Name, ServerClient.Api, store.Id, Title(), store.Claimed || anywhere) { Open = anywhere, Now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+app.MapGet("/v1/hello", () => new ServerHello(ServerClient.Name, ServerClient.Api, store.Id, Title(), true) { Open = anywhere, Setup = !store.Owned, Now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+app.MapGet("/", (HttpContext c) => FrontPage.Show(c, store.Owned));
 app.MapPost("/v1/join", async (HttpContext c, JoinAsk ask) => await door.Join(ask, c.Connection.RemoteIpAddress ?? System.Net.IPAddress.None) is var (answer, why) && answer is not null ? Results.Json(answer) : No(403, why!));
 app.MapGet("/v1/state", (HttpContext c) => hub.State(Me(c)));
 app.MapPost("/v1/invite", async (HttpContext c) =>
 {
     var ask = c.Request.HasJsonContentType() ? await c.Request.ReadFromJsonAsync<InviteAsk>(c.RequestAborted) : null;
     ask ??= new(Level.Member);
-    if (store.Owner is not { } owner) return No(409, "Nobody owns this server yet. The owner has to connect first.");
+    if (store.Owner is not { } owner)
+        // Only at the computer of the server.
+        return !c.Items.ContainsKey("device") && await door.First() is { } setup ? Results.Json(new Invite(setup, 0) { Level = Level.Owner }) : No(409, "Nobody owns this server yet. The owner has to connect first.");
     var (by, whose) = (default(string), default(string));
     // Whoever is at the computer of the server may do as its owner does, and lets the owner back in.
     if (!c.Items.ContainsKey("device"))
@@ -125,7 +143,9 @@ app.MapPost("/v1/people", (HttpContext c, Profile who) =>
 {
     if (Check(who) is not { } good) return No(400, "That name can't be used.");
     if (!store.May(Me(c)).AddPerson) return No(403, "A guest's device can only have one profile.");
-    return store.Add(Me(c), good) is null ? No(409, "The server is full.") : Done(c);
+    if (store.Add(Me(c), good) is null) return No(409, "The server is full.");
+    if (store.Owned) _ = door.First(); // The setup code has done its work.
+    return Done(c);
 });
 app.MapPut("/v1/people/{id}", (HttpContext c, string id, Profile who) =>
 {
@@ -178,13 +198,49 @@ app.MapDelete("/v1/devices/{id}", (HttpContext c, string id) =>
     return Done(c);
 });
 ServerAdmin Admin() => new(new(Title(), store.Options.MembersInvite, store.Options.MembersAddGames),
-    [.. store.Devices.Select(d => new ServerDevice(d.Id, d.Name, d.Mine, hub.Here(d.Id)))], Updater.Now.ToString(3), games.Index.Files.Count, games.Index.Files.Sum(f => f.Size)) { MayWebName = anywhere, WebName = web.State };
+    [.. store.Devices.Select(d => new ServerDevice(d.Id, d.Name, d.Mine, hub.Here(d.Id)))], Updater.Now.ToString(3), games.Index.Files.Count, games.Index.Files.Sum(f => f.Size)) { MayWebName = anywhere, WebName = web.State, Remote = anywhere };
 app.MapGet("/v1/admin", (HttpContext c) => store.May(Me(c)).Manage ? Results.Json(Admin()) : No(403, "Only admins can see this."));
 app.MapPut("/v1/web-name", async (HttpContext c, WebNameAsk ask) =>
 {
     if (!store.May(Me(c)).Manage) return No(403, "Only admins can change the server settings.");
     if (!anywhere) return No(409, "This needs a server that can be reached from the internet.");
     return await web.Set(ask.Name, ask.Token, c.RequestAborted) is { } wrong ? No(400, wrong) : Results.Json(Admin());
+});
+CancellationTokenSource? remote = null;
+// What a server that answers other houses keeps up to date. One that doesn't asks nobody on the internet for its address.
+void Remote(bool on)
+{
+    remote?.Cancel();
+    anywhere = on;
+    if (!on) { hub.DropAll(); return; }
+    remote = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
+    _ = outside.Run(remote.Token);
+    _ = web.Run(remote.Token);
+    hub.Tell();
+}
+var changing = new Lock();
+app.MapPut("/v1/remote", (HttpContext c, RemoteAsk ask) =>
+{
+    if (store.User(Me(c)) is not { Owner: true }) return No(403, "Only the server owner can change remote access.");
+    // Where it comes from doesn't tell, see WebName.Inside.
+    if (!ask.On && !(WebName.Inside(c.Request.Host.Host) && c.Connection.RemoteIpAddress is { } from && HomeNetwork.IsHome(from))) return No(409, "This device is connected from outside the server's home, so it would be disconnected. Turn remote access off on a device at home.");
+    lock (changing)
+        if (ask.On != anywhere)
+        {
+            store.Remote = ask.On;
+            var after = Results.Json(Admin() with { MayWebName = ask.On, Remote = ask.On });
+            reach.Forget();
+            Remote(ask.On);
+            return after;
+        }
+    return Results.Json(Admin());
+});
+app.MapGet("/v1/remote", async (HttpContext c) =>
+{
+    if (!store.May(Me(c)).Manage) return No(403, "Only admins can see this.");
+    if (!anywhere) return No(409, "Remote access is off.");
+    var home = WebName.Inside(c.Request.Host.Host) && c.Request.Host.Host is var host && !(System.Net.IPAddress.TryParse(host, out var ip) && System.Net.IPAddress.IsLoopback(ip)) ? host : null;
+    return Results.Json(local ? new ServerReach(ServerReach.Unknown, outside.Text, home, Outer()) : await reach.Look(home, c.RequestAborted));
 });
 app.MapDelete("/v1/web-name", (HttpContext c) =>
 {
@@ -408,14 +464,27 @@ app.Map("/v1/live", async (HttpContext c) =>
     await hub.Serve(Me(c), socket, app.Lifetime.ApplicationStopping);
 });
 
-await app.StartAsync();
-Console.WriteLine($"{Title()} {Updater.Now.ToString(3)} is ready on port {port}{(store.Claimed || anywhere ? "" : ". The first VibeCast that connects needs no code")}.");
-if (anywhere)
+try { await app.StartAsync(); }
+catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException) { return Stop($"Port {port} is in use: address already in use by another program, such as a second VibeCast server."); }
+console = Desk.Key(data); // Now, so that a second one, which stops here for want of the port, leaves the key of the first alone.
+if (!anywhere) await door.First();
+Console.WriteLine($"{Title()} {Updater.Now.ToString(3)} is ready on port {port}.");
+if (anywhere) Remote(true);
+string? shown = null;
+async Task First()
 {
-    _ = outside.Run(app.Lifetime.ApplicationStopping);
-    _ = web.Run(app.Lifetime.ApplicationStopping);
+    if (store.Owned || await door.First() is not { } code || code == shown) return;
+    shown = code;
+    Console.WriteLine($"""
+
+        Nobody owns this server yet. To become its owner, open Settings > VibeCast > Server > Connect to a server in VibeCast, and enter this setup code:
+
+            {Door.Show(code)}
+
+        It is also in {Path.Combine(data, Door.SetupFile)}
+        """);
 }
-if (await door.First() is { } first) Console.WriteLine($"Nobody owns this server yet. The invitation of its owner, also in owner-invite.txt: {ServerInvite.Show(first)}");
+await First();
 _ = games.Run(app.Lifetime.ApplicationStopping);
 _ = Task.Run(async () =>
 {
@@ -426,6 +495,7 @@ _ = Task.Run(async () =>
         {
             if (parties.Look(hub.Online, Known, DateTime.UtcNow)) { relay.Check(); hub.Tell(); }
             parties.Save();
+            await First(); // Another one, when the last was tried too often.
         }
     }
     catch (OperationCanceledException) { }
@@ -433,8 +503,9 @@ _ = Task.Run(async () =>
 // Games from before the server started again, whose host doesn't show them any more.
 if (parties.Games is { Count: > 0 } before)
     _ = Task.Run(async () => { await Task.Delay(45_000); foreach (var key in before) if (!relay.Has(key) && parties.Over(key)) hub.Tell(); });
-if (Env("UPDATE") is { } folder)
-    _ = new Updater(folder, "https://api.github.com/repos/channelcat2/VibeCast/releases/latest", () => hub.Quiet, app.Lifetime.StopApplication).Run(app.Lifetime.ApplicationStopping);
+// Windows starts a service again that ended with an error, which is how the new version takes over there.
+void Again() { if (service && OperatingSystem.IsWindows()) Setup.Again(app.Services); app.Lifetime.StopApplication(); }
+if (Env("UPDATE") is { } folder) _ = new Updater(folder, Updater.Releases, () => hub.Quiet, Again) { Program = service ? Environment.ProcessPath : null }.Run(app.Lifetime.ApplicationStopping);
 await app.WaitForShutdownAsync();
 parties.Save();
 return 0;
