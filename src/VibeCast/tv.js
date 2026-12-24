@@ -109,6 +109,7 @@ function vibecastScreen(service) {
     .length { position: absolute; right: 12px; bottom: 14px; padding: 2px 9px; border-radius: 7px; background: #000c; font-size: 22px; font-weight: 600 }
     .live .length { background: #d8121f }
     ${vibecastSeenLooks(service.accent)}
+    ${service.rates ? vibecastRatedLooks : ''}
     .words { position: absolute; width: ${small}px; top: ${high(small) + 10}px; transition: transform .38s var(--ease); opacity: .75 }
     .title { font-size: 19px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
     .about { font-size: 16px; color: #aab1bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px }
@@ -289,7 +290,9 @@ function vibecastScreen(service) {
       b.onclick = () => { if (!busy) { here(); play(); } };
       return b;
     });
-    r.track.replaceChildren(el('div', 'banner', r.name, el('div', 'facts', v.about || ''), el('div', 'story', v.words || ''), el('div', 'does', ...r.buttons)));
+    const facts = el('div', 'facts', v.about || '');
+    if (v.rate) r.rate = { id: v.id, ...v.rate, show: scores => rateLine(facts, scores) };
+    r.track.replaceChildren(el('div', 'banner', r.name, facts, el('div', 'story', v.words || ''), el('div', 'does', ...r.buttons)));
   }
 
   function fill(r, found) {
@@ -310,6 +313,7 @@ function vibecastScreen(service) {
       if (v.number) card.append(el('div', 'number', String(v.number)));
       if (v.length) card.querySelector('.about').dataset.length = v.length;
       vibecastShowSeen(card, v);
+      if (scores.has(v.id)) vibecastShowRated(card, scores.get(v.id));
       const place = () => r.items.indexOf(v), here = () => { zone = 'rows'; at = rows.indexOf(r); r.index = place(); paint(true); };
       card.onpointermove = e => { if (moved(e) && (row() !== r || r.index !== place() || zone !== 'rows')) here(); };
       card.onclick = () => { if (!busy && !holding.over()) { here(); play(); } };
@@ -451,6 +455,54 @@ function vibecastScreen(service) {
     for (let i = top; i < top + 4; i++) need(rows[i]);
     extend(row());
     focused();
+    rate();
+  }
+
+  // ---- Ratings, which VibeCast finds for services that say what tells a title apart ----
+
+  const scores = new Map(); // By the id of the title. An empty list is one that nobody has rated.
+  let rateTimer, about = null; // The title that this page is about: { arg, rate }.
+  const rateLine = (e, list) => { const words = list.filter(([who], i) => who !== 'TMDB' || !i).map(s => s.join(' ')).join('  ·  '); if (words) { e.dataset.rated = words; e.style.display = ''; } else delete e.dataset.rated; };
+  const rates = () => !!service.rates && !!window.__vibecastRatings;
+  function ratePage() {
+    const list = (screen === 'series' || screen === 'film') && scores.get(String(arg?.id)) || [];
+    for (const e of [heroName, ...themes ? [themes.facts] : []]) rateLine(e, list);
+  }
+  /** Asks for what is in sight, once nobody has moved for a moment. */
+  function rate() {
+    if (!service.rates) return;
+    all.classList.toggle('rateless', !rates());
+    ratePage();
+    clearTimeout(rateTimer);
+    if (rates()) rateTimer = setTimeout(rateNow, 300);
+  }
+  function rateNow() {
+    if (!open || busy || !rates()) return;
+    if ((screen === 'series' || screen === 'film') && arg?.id && about?.arg !== arg) {
+      const mine = about = { arg };
+      if (!scores.has(String(arg.id))) Promise.resolve(service.rates(arg)).then(r => { if (about === mine && r) { mine.rate = { id: String(arg.id), ...r }; rate(); } }).catch(e => console.warn('VibeCast', e));
+    }
+    const near = rows.slice(top, top + 3).flatMap(r => {
+      if (r.rate) return [r.rate];
+      const from = S.list || S.panels ? Math.max(0, r.index - 1) : Math.max(0, Math.floor(-r.offset / sizeOf(r).step));
+      return r.items.slice(from, from + 6).filter(v => v.rate).map(v => ({ id: v.id, ...v.rate }));
+    });
+    const chosen = item(), first = [...about?.arg === arg && about.rate ? [about.rate] : [], ...near.filter(t => t.id === chosen?.id), ...near];
+    const list = first.filter((t, i) => !scores.has(t.id) && first.findIndex(o => o.id === t.id) === i).slice(0, 24).map(({ show, ...t }) => t);
+    if (list.length) send('rate', { list });
+  }
+  /** VibeCast has found the ratings of a title. */
+  function rated(id, list) {
+    scores.set(id, list);
+    for (const r of rows) {
+      if (r.rate?.id === id) r.rate.show(list);
+      r.items.forEach((v, i) => {
+        if (v.id !== id || !v.rate) return;
+        const box = vibecastShowRated(r.cards[i].card, list);
+        if (box && r === row() && i === r.index && !busy && stage.classList.contains('on')) { marks.querySelector('.rated')?.remove(); marks.append(box.cloneNode(true)); }
+      });
+    }
+    ratePage();
   }
 
   /** On a page with a theme only the chosen season is there. The next ones follow below it, or beside its name. */
@@ -1866,6 +1918,8 @@ function vibecastScreen(service) {
     menu: () => titleMenu(),
     chose,
     rethemed,
+    rated,
+    ratings: rate,
     toCorner,
     grow,
     dropSmall,
