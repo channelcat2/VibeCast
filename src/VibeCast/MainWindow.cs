@@ -80,6 +80,10 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>The Plex pages are what the person sees.</summary>
     /// <summary>One of VibeCast's own pages is on, and no film, app or game.</summary>
     internal bool Shows => !_playback.Active && _web.App is null && !InGame;
+    /// <summary>The home page, with nothing over it.</summary>
+    internal bool HomeShows => _atHome && Shows && !Carded && !_home.Sheeted;
+    /// <summary>So much of its lower edge the party's characters take.</summary>
+    internal double HomeFloor { set => _home.Floor = value; }
     internal bool PagesVisible => !_atHome && _ui.IsVisible && !_playback.Active && !_playback.Ending && WindowState != WindowState.Minimized;
     public double UiScale => _scale.ScaleX;
     internal Playback Playback => _playback;

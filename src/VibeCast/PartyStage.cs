@@ -310,7 +310,8 @@ internal sealed unsafe class PartyStage : IDisposable
             }
             var sunk = !a.Leaves && a.Is.Act == AvatarAct.Away ? 1 : 0;
             a.Sunk = sunk + (a.Sunk - sunk) * Math.Exp(-(sunk == 1 ? 1.1 : 6) * gone);
-            a.Faces = (a.Is.Waves ? 1 : 0) + (a.Faces - (a.Is.Waves ? 1 : 0)) * Math.Exp(-9 * gone);
+            var faces = a.Is.Waves || a.Is.Act == AvatarAct.Idle ? 1 : 0; // There is no film to look at.
+            a.Faces = faces + (a.Faces - faces) * Math.Exp(-9 * gone);
             var near = a.Is.Thing is not null ? 1 : 0;
             a.Near = near + (a.Near - near) * Math.Exp(-7 * gone);
             for (var left = gone; left > 0; left -= 0.008)

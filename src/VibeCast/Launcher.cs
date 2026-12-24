@@ -701,6 +701,12 @@ public sealed partial class Launcher : Grid
         Paint(Math.Sign(_index - from));
     }
 
+    /// <summary>Settings lie over it.</summary>
+    internal bool Sheeted => _sheet is not null;
+    private double _floor;
+    /// <summary>The row that is chosen stays above this much of the lower edge.</summary>
+    internal double Floor { set { if (_floor == value) return; _floor = value; if (IsVisible && !Moving && _area == Area.Rows) Paint(0); } }
+
     private void Paint(int direction)
     {
         var lit = _cards.FindIndex(c => c.On);
@@ -711,7 +717,7 @@ public sealed partial class Launcher : Grid
         _topChips.Active = _area == Area.Top;
         if (_board is not null) _board.Active = _area == Area.Rows;
         // Scrolls far enough to show all of the highlighted row. The words at the top make room for it.
-        var down = _area == Area.Rows && _board is { } rows && ActualHeight > 0 ? Math.Max(Lower, RowsAt + rows.BottomOfRow + 8 - ActualHeight) : 0;
+        var down = _area == Area.Rows && _board is { } rows && ActualHeight > 0 ? Math.Max(Lower, RowsAt + rows.BottomOfRow + 8 + _floor - ActualHeight) : 0;
         Move(_pageMove, TranslateTransform.YProperty, -down, 420);
         // Only the rows on the screen, and those it passes on the way, are drawn.
         if (_board is { } board && ActualHeight > 0) board.See(Math.Min(_seen, down) - RowsAt, Math.Max(_seen, down) + ActualHeight - RowsAt);
@@ -1088,7 +1094,7 @@ public sealed partial class Launcher : Grid
         _area == Area.Rows && title(_board?.Selected, Browsing.Home) is { } t ? t : new(Browsing.Home) { Name = "VibeCast", Item = _cards[_index].Id, Title = _cards[_index].Look.Name, Detail = _cards[_index].Look.Tagline };
 
 #if DEBUG
-    internal string Where => $"area={_area} app={_index} top={(_topChips.Children[_topChips.Index] as Chip)?.Label} row={_board?.Row},{_board?.Column} held={_held?.Look.Name ?? _heldRow} apps={string.Join(",", _cards.Take(_split).Select(c => c.Look.Name))} games={string.Join(",", _cards.Skip(_split).Select(c => c.Look.Name))} rows={string.Join(",", _rowTitles)}";
+    internal string Where => $"area={_area} floor={_floor} down={_seen:0} at={_pageMove.Y:0} app={_index} top={(_topChips.Children[_topChips.Index] as Chip)?.Label} row={_board?.Row},{_board?.Column} held={_held?.Look.Name ?? _heldRow} apps={string.Join(",", _cards.Take(_split).Select(c => c.Look.Name))} games={string.Join(",", _cards.Skip(_split).Select(c => c.Look.Name))} rows={string.Join(",", _rowTitles)}";
 #endif
 
     /// <summary>Home and End: to the first or last of the line in focus.</summary>

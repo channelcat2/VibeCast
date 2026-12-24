@@ -640,7 +640,7 @@ public sealed partial class Together
             var left = _left;
             var here = await Here();
             if (left != _left) { _again = true; return; } // It was still on when this look began.
-            if (_window.Settings.PartyStays && CanReact && !_window.Shows && !Faces.IsOpen && !_across.IsOpen) ShowFaces();
+            if (_window.Settings.PartyStays && CanReact && (!_window.Shows || _window.HomeShows) && !Faces.IsOpen && !_across.IsOpen) ShowFaces();
             if (Party is not { Now: null or { Item.App: not PartyItem.Game } } party) return;
             _here = here;
             if (AsksLate(here)) return;

@@ -62,8 +62,8 @@ public sealed class PartyFaces
         Canvas.SetLeft(_said, 0);
     }
 
-    /// <summary>They don't leave while something is on.</summary>
-    private bool Stays => !_few && _window.Settings.PartyStays && !_window.Shows && !_window.InGame;
+    /// <summary>They don't leave while something is on, nor from the home page.</summary>
+    private bool Stays => !_few && _window.Settings.PartyStays && (!_window.Shows || _window.HomeShows) && !_window.InGame;
     private bool Wanted => _window.Settings.PartyFaces && _window.WindowState != WindowState.Minimized && PresentationSource.FromVisual(_window) is not null; // Something may still come while VibeCast closes.
 
     /// <summary>Shows who is there, for a moment.</summary>
@@ -278,6 +278,8 @@ public sealed class PartyFaces
             stage.Down = Covered;
             if (stage.Top != was) Canvas.SetBottom(_said, stage.Top + 4);
         }
+        if (_shows != _window.Shows) { _shows = _window.Shows; Acts(); } // They watch a film, and on a page they look at whoever is there.
+        Stand();
         // They move up when somebody has gone.
         foreach (var s in _seats.Where(s => s.Staged)) if (_stage?.HeadOf(s.Who.Id) is { } head) (s.X, s.Y) = (head.X - Origin.X - Face / 2, High - head.Y - Face / 2);
         var now = Environment.TickCount64;
@@ -296,6 +298,10 @@ public sealed class PartyFaces
         _stage?.Leave();
         Ui.Animate(_all, UIElement.OpacityProperty, 0, 500);
     }
+
+    private bool _shows;
+    /// <summary>The home page leaves room for them, so that they never stand in front of what is chosen there.</summary>
+    private void Stand() { if (!_right) _window.HomeFloor = IsOpen && !_leaving && Stays && _seats.Any(s => s.Staged) ? _stage!.Top : 0; }
 
     public void Reposition()
     {
@@ -326,6 +332,7 @@ public sealed class PartyFaces
     {
         if (!IsOpen) return;
         (IsOpen, _leaving, _until) = (false, false, 0);
+        Stand();
         _tick.Stop();
         foreach (var s in _seats) Drop(s);
         _seats.Clear();
