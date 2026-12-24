@@ -21,6 +21,8 @@ internal sealed class Posters(Finds finds, PlexOnline online)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return all;
     });
+    /// <summary>Where the poster of a title is, when that is known already.</summary>
+    public static string? Address(string id) => Known.Value.TryGetValue(id, out var a) && a.Length > 0 ? a : null;
     private readonly Lock _gate = new();
     private readonly List<(string Id, TaskCompletionSource<string?> Answer)> _asked = [];
     private bool _asking;

@@ -90,10 +90,10 @@ public sealed partial class Together
             var on = await _window.Web.FilmNow(true);
             return _saw = new(web.Id) { Name = web.Name, Title = on is { } f && f.Title != web.Name ? f.Title : null, Picture = on?.Picture, Item = on?.Key };
         }
+        if (all && _window.Page is DiscoverScreen discover) return _saw = discover.Looks(); // It opens like the app of a plugin, but says more.
         if (_window.AppOfPlugin is { } app) return _saw = _link.Said is { } said && said.App == app.Id ? said with { Name = app.Look.Name } : all ? new(app.Id) { Name = app.Look.Name } : null;
         if (!all) return _saw = null;
         if (_window.AtHome) return _saw = _window.Home.Sheet is not null ? new(Browsing.Home) { Name = "VibeCast", Place = "settings", Title = "Settings" } : _window.Home.Looks(Of);
-        if (_window.Page is DiscoverScreen discover) return _saw = discover.Looks();
         // The page of the party, or of the settings, is nothing to follow to.
         return _window.Page is BoardScreen { } board ? _saw = Of(board.Choice, PartyPlaces.Plex) ?? new(PartyPlaces.Plex) { Name = "Plex" } : _saw;
     }

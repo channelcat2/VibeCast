@@ -471,8 +471,8 @@ internal sealed class DiscoverScreen : Screen
 
     /// <summary>What is in focus, for those who follow the host of a party.</summary>
     internal Browsing Looks() => _inside && Space is { Selected: >= 0 and var i }
-        ? new(Browsing.Home) { Name = "Discover", Title = Finds[i].Found?.Title ?? Finds[i].Name, Detail = Finds[i].Year > 0 ? Finds[i].Year.ToString() : null, Picture = Finds[i].Found?.BackdropUrl ?? Finds[i].Found?.PosterUrl }
-        : new(Browsing.Home) { Name = "VibeCast", Item = AppId, Title = "Discover", Detail = _way?.Name };
+        ? new(AppId) { Name = "Discover", Title = Finds[i].Found?.Title ?? Finds[i].Name, Detail = Finds[i].Year > 0 ? Finds[i].Year.ToString() : null, Picture = Finds[i].Found?.BackdropUrl ?? Finds[i].Found?.PosterUrl ?? Posters.Address(Finds[i].PlexId) }
+        : new(AppId) { Name = "Discover", Title = "Discover", Detail = _way?.Name };
 
 #if DEBUG
     public void Bare() { foreach (UIElement e in Children) if (e != _wide) e.Visibility = Visibility.Hidden; foreach (UIElement e in _wide.Children) if (e != _view) e.Visibility = Visibility.Hidden; }
