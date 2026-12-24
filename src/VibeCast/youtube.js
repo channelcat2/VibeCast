@@ -1012,7 +1012,7 @@
   let corner = null;
   /** The film that is small: 'in' on its way there, 'on', and 'out' on its way back. "alone" when nothing of this page is shown around it. */
   let tiny = null;
-  const toward = ms => `transform ${ms}ms cubic-bezier(.3, .7, .1, 1), clip-path ${ms}ms cubic-bezier(.3, .7, .1, 1)`, glideMs = 450;
+  const glideMs = 450, glides = `${glideMs}ms cubic-bezier(.3, .7, .1, 1)`, toward = `transform ${glides}, clip-path ${glides}`;
   const around = new CSSStyleSheet();
   around.replaceSync(`html[vibecast-small] #movie_player > :not(.html5-video-container, .ytp-caption-window-container) { display: none !important }
     #movie_player::backdrop { background: transparent } html[vibecast-small=alone] #movie_player::backdrop { background: #0b0d10 }`);
@@ -1020,6 +1020,11 @@
   function atCorner() {
     const w = innerWidth, h = innerHeight, fw = Math.min(w, h * 16 / 9), fh = fw * 9 / 16, x = (w - fw) / 2, y = (h - fh) / 2, s = corner.w * w / fw;
     return { transform: `translate(${corner.x * w - s * x}px, ${corner.y * h - s * y}px) scale(${s})`, 'clip-path': `inset(${y}px ${x}px)` };
+  }
+  /** The border goes along with it. */
+  function border(moves) {
+    const w = innerWidth, h = innerHeight, fw = Math.min(w, h * 16 / 9), fh = fw * 9 / 16;
+    vibecastBorder.toCorner(corner, { x: (w - fw) / 2, y: (h - fh) / 2, width: fw, height: fh }, moves && glides, glideMs);
   }
   /** VibeCast shows only the corner of this page from now on, with something else around it. */
   function alone() {
@@ -1057,7 +1062,8 @@
       'transform-origin': '0 0', transform: 'none', 'clip-path': 'inset(0px 0px)', transition: 'none', 'will-change': 'transform' });
     p.showPopover();
     p.getBoundingClientRect();
-    dress({ transition: toward(glideMs), ...atCorner() });
+    border(true);
+    dress({ transition: toward, ...atCorner() });
     const mine = tiny;
     setTimeout(() => { if (tiny !== mine || mine.is !== 'in') return; mine.is = 'on'; send('small', { alone: mine.alone }); }, glideMs + 20);
     return true;
@@ -1066,6 +1072,7 @@
   function unSmall() {
     const { p, film, style, popover } = tiny;
     tiny = null;
+    vibecastBorder.drop();
     film.muted = false;
     if (p.matches(':popover-open')) p.hidePopover();
     if (popover === null) p.removeAttribute('popover'); else p.setAttribute('popover', popover);
@@ -1087,7 +1094,8 @@
     stopPreview();
     all.classList.add('still');
     tiny.p.getBoundingClientRect();
-    dress({ transition: toward(glideMs), transform: 'none', 'clip-path': 'inset(0px 0px)' });
+    vibecastBorder.toWhole(glides, glideMs);
+    dress({ transition: toward, transform: 'none', 'clip-path': 'inset(0px 0px)' });
     const mine = tiny;
     setTimeout(() => {
       if (tiny !== mine) return;
@@ -1386,6 +1394,7 @@
     grow,
     dropSmall,
     alone,
+    framed: vibecastBorder.set,
     /** For words that were spoken. Says whether it is done, or will be once the first page is open. */
     search(words) {
       if (open && !busy) { query = input.value = words; show('search'); return 'done'; }
@@ -1395,7 +1404,7 @@
     /** For watching together: the film that is on and where it is, in milliseconds, or null without one. */
     /** @param inCorner The one in the corner is meant. @param to Where the corner is, or null when the film should not go there. */
     now(inCorner = false, to) {
-      if (to !== undefined) { corner = to && { ...to, when: Date.now() }; if (corner && tiny && tiny.is !== 'out') { dress({ transition: tiny.is === 'on' ? 'none' : toward(glideMs), ...atCorner() }); } }
+      if (to !== undefined) { corner = to && { ...to, when: Date.now() }; if (corner && tiny && tiny.is !== 'out') { border(tiny.is !== 'on'); dress({ transition: tiny.is === 'on' ? 'none' : toward, ...atCorner() }); } }
       const there = !!tiny && tiny.is !== 'out';
       if (there !== inCorner) return null;
       const p = document.querySelector('#movie_player'), v = p?.querySelector('video'), about = p?.getVideoData?.();

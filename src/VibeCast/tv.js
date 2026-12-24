@@ -1150,12 +1150,13 @@ function vibecastScreen(service) {
 
   // Where the small picture of the party belongs, in parts of the window, as VibeCast says it again and again while the film may go there.
   let corner = null, tiny = null;
-  const smallMs = 450, lone = new CSSStyleSheet();
+  const smallMs = 450, glides = `${smallMs}ms cubic-bezier(.3, .7, .1, 1)`, lone = new CSSStyleSheet();
   lone.replaceSync(`html[vibecast-small], html[vibecast-small] body { background: #0b0d10 !important } html[vibecast-small] body * { visibility: hidden !important }
     html[vibecast-small] ::backdrop { background: #0b0d10 !important }
-    html[vibecast-small] video[vibecast-small] { visibility: visible !important; transform-origin: 0 0 !important; will-change: transform; transition: transform ${smallMs}ms cubic-bezier(.3, .7, .1, 1) !important; transform: var(--vibecast-small) !important }`);
+    html[vibecast-small] video[vibecast-small] { visibility: visible !important; transform-origin: 0 0 !important; will-change: transform; transition: transform ${glides} !important; transform: var(--vibecast-small) !important }`);
   /** Moves the film into the corner, from wherever its player has it. */
   function toPlace() {
+    vibecastBorder.toCorner(corner, tiny.r, glides, smallMs);
     const { r, shift } = tiny, w = innerWidth, h = innerHeight, cw = corner.w * w, ch = corner.h * h, s = Math.min(cw / r.width, ch / r.height);
     document.documentElement.style.setProperty('--vibecast-small', `translate(${corner.x * w + (cw - r.width * s) / 2 - r.x + shift.x}px, ${corner.y * h + (ch - r.height * s) / 2 - r.y + shift.y}px) scale(${s * shift.s})`);
   }
@@ -1188,6 +1189,7 @@ function vibecastScreen(service) {
   function unSmall() {
     tiny.v.removeAttribute('vibecast-small');
     tiny = null;
+    vibecastBorder.drop();
     document.documentElement.removeAttribute('vibecast-small');
   }
   /** Back from the corner to the whole window. */
@@ -1195,6 +1197,7 @@ function vibecastScreen(service) {
     if (!tiny) return false;
     tiny.is = 'out';
     const { shift } = tiny, mine = tiny;
+    vibecastBorder.toWhole(glides, smallMs);
     document.documentElement.style.setProperty('--vibecast-small', `translate(${shift.x}px, ${shift.y}px) scale(${shift.s})`);
     setTimeout(() => { if (tiny === mine) unSmall(); }, smallMs + 20);
     return true;
@@ -1864,6 +1867,7 @@ function vibecastScreen(service) {
     grow,
     dropSmall,
     alone() { },
+    framed: vibecastBorder.set,
     shrink: toCorner,
     /** What is highlighted on this screen, to put it into a queue. */
     chosen() { const o = open && !busy && screen !== 'search' ? item() : null; return o?.url ? { url: new URL(o.url, location.href).href, title: o.title || '', image: o.image } : null; },

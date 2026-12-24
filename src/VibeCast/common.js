@@ -425,6 +425,60 @@ function vibecastDissolve(image, box, away, ms) {
   return { layer, last };
 }
 
+/**
+ * The border of the small picture that a party watches, with who is there below it. VibeCast draws it, and this page moves its picture together with the film,
+ * so both are one. In the corner VibeCast's own border lies over it.
+ */
+const vibecastBorder = (() => {
+  let key = '', picture = null, tall = 1, line = 0, box = null, at = null;
+  const looks = new CSSStyleSheet();
+  looks.replaceSync('#vibecast-border::backdrop { display: none !important }');
+  const dress = styles => { for (const k in styles) box.style.setProperty(k, styles[k], 'important'); };
+  const draw = () => { if (box && picture) { [box.width, box.height] = [picture.width, picture.height]; box.getContext('2d').drawImage(picture, 0, 0); } };
+  /** Around the film in the corner, or around the whole film, just out of sight. */
+  const where = whole => {
+    const { c, r } = at, s = Math.min(c.w / r.width, c.h / r.height), [w, h] = whole ? [c.w / s, c.h / s] : [c.w, c.h], k = w / (c.w * (1 - 2 * line)), out = whole ? line * c.w * k : 0;
+    return whole ? `translate(${r.x + (r.width - w) / 2 - out}px, ${r.y + (r.height - h) / 2 - out}px) scale(${k})` : `translate(${c.x}px, ${c.y}px) scale(1)`;
+  };
+  const drop = () => { box?.remove(); box = null; };
+  return {
+    /** Without a picture it only says whether it has this one. @param high Its height and @param edge its line, in parts of the width and of the film's height. */
+    set(name, data, high, edge) {
+      if (!data) return key === name;
+      [key, tall, line] = [name, high, edge];
+      createImageBitmap(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))])).then(p => { if (key === name) { picture = p; draw(); } }, () => {});
+      return true;
+    },
+    /** @param corner The film's place there, and @param r the one it has now, both in page pixels. @param move How a transform goes, or nothing when it is there at once. */
+    toCorner(corner, r, move, ms) {
+      const c = { x: corner.x * innerWidth, y: corner.y * innerHeight, w: corner.w * innerWidth, h: corner.h * innerHeight }, comes = !box;
+      at = { c, r };
+      if (comes) {
+        if (!document.adoptedStyleSheets.includes(looks)) document.adoptedStyleSheets.push(looks);
+        box = document.createElement('canvas');
+        box.id = 'vibecast-border';
+        box.setAttribute('popover', 'manual');
+        dress({ position: 'fixed', inset: 'auto', left: '0', top: '0', margin: '0', padding: '0', border: '0', 'max-width': 'none', 'max-height': 'none', background: 'none', visibility: 'visible', display: 'block',
+          'pointer-events': 'none', 'transform-origin': '0 0', 'will-change': 'transform, opacity', opacity: '0', transition: 'none' });
+        draw();
+        document.documentElement.append(box);
+        box.showPopover();
+      }
+      dress({ width: `${c.w}px`, height: `${c.h * tall}px` });
+      if (comes) { dress({ transform: where(true) }); box.getBoundingClientRect(); }
+      dress({ transition: move ? `transform ${move}, opacity ${ms / 3}ms linear` : 'none', transform: where(false), opacity: '1' });
+    },
+    toWhole(move, ms) {
+      if (!box) return;
+      if (box.matches(':popover-open')) box.hidePopover(); // In front of everything again.
+      box.showPopover();
+      box.getBoundingClientRect();
+      dress({ transition: `transform ${move}, opacity ${ms}ms linear`, transform: where(true), opacity: '0' });
+    },
+    drop,
+  };
+})();
+
 /** The film runs under a still picture that fills the screen, which dissolves from the middle out. Gives back what ends that early. */
 function vibecastPart(host, all, stage, done) {
   let over = false;
