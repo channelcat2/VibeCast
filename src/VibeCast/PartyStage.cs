@@ -39,6 +39,8 @@ internal sealed unsafe class PartyStage : IDisposable
         public int Column;
         public double X, Up, Speed; // Up is 1 when it sits in its place, and 0 below the edge.
         public bool Leaves, Placed;
+        /// <summary>The end of its gun in the window, in pixels, once that is up.</summary>
+        public Vector2? Muzzle;
         /// <summary>It waves before it goes, once it is up. How much of that is left, in seconds.</summary>
         public bool Bye;
         public double Goes;
@@ -63,6 +65,7 @@ internal sealed unsafe class PartyStage : IDisposable
 
     /// <summary>The graphics card can't do it, so icons have to do.</summary>
     public static bool Broken { get; private set; }
+    internal nint Handle => _window;
     public bool IsOpen => _window != 0;
     /// <summary>Nobody is seen any more.</summary>
     public bool Empty => _empty;
@@ -76,6 +79,12 @@ internal sealed unsafe class PartyStage : IDisposable
     public Point? HeadOf(string id)
     {
         lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves && !a.Bye) is { } a ? new(Left(a.Column) + Each / 2, Tall * 0.62 - Below + Raised) : null;
+    }
+
+    /// <summary>The end of somebody's gun on a page of 1920 by 1080, once it is up. From any thread.</summary>
+    public Point? MuzzleOf(string id)
+    {
+        lock (_lock) return IsOpen && _actors.Find(a => a.Who.Id == id)?.Muzzle is { } m ? new(m.X / _scale, 1080 - High - (Above ? Room : 0) + m.Y / _scale) : null;
     }
 
     /// <summary>Where they sit now, for the mouse, on a page of 1920 by 1080.</summary>
@@ -235,6 +244,7 @@ internal sealed unsafe class PartyStage : IDisposable
                         shots.Add(new(a.Is, (int)Math.Round(a.X * _scale), (int)Math.Round((High - Tall + Below + (1 - a.Up) * Tall) * _scale), (int)(Each * _scale), (int)(Tall * _scale), AvatarFrame.Whole, Turn * (float)(1 - a.Faces), 0.45f));
                     if (!painter.Draw(shots, _width, _height, now / (double)Stopwatch.Frequency))
                         foreach (var a in _actors) if (!AvatarPainter.Made(a.Is)) a.Up = a.Speed = 0; // It comes up when it is made.
+                    for (var i = 0; i < _actors.Count; i++) _actors[i].Muzzle = _actors[i].Is.Aims && _actors[i].Up > 0.7 ? AvatarPainter.Muzzle(shots[i]) : null;
                 }
                 var context = own.Context;
                 ((delegate* unmanaged<nint, nint, nint, void>)At(context, 47))(context, back, painter.Flat);

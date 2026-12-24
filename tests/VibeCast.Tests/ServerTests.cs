@@ -526,6 +526,49 @@ public class ServerPartyTests : ServerTestsShared
     }
 
     [Fact]
+    public async Task Shots_reach_everybody_in_the_party_and_nobody_else()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", null);
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
+        using var cat = new ServerClient(_server.Address);
+        await cat.Join("Three", (await ann.Invite()).Code);
+        await cat.Add(new("Cat", "cat", 2));
+        using var wait = new CancellationTokenSource(60_000);
+        using var one = new LiveSocket(await ann.Open(wait.Token));
+        using var two = new LiveSocket(await ben.Open(wait.Token));
+        using var three = new LiveSocket(await cat.Open(wait.Token));
+        var party = (await ann.Party(new(PartyDo.Invite, b))).Party!;
+        await ben.Party(new(PartyDo.Join, party.Id));
+
+        static Live At(string from, double x, double y) => new(Shot.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(new Shot(from, x, y), ServerClient.Json) };
+        await three.Send(At(a, 0.1, 0.1), wait.Token); // Not in the party, and says that it was Ann.
+        await one.Send(At(a, 7, 0.5), wait.Token); // Nowhere.
+        await one.Send(new(Shot.Kind), wait.Token);
+        await one.Send(At(b, 0.25, 0.75), wait.Token); // It was Ann, whatever she says.
+        await one.Send(new(Reaction.Kind) { Text = Reaction.Gun }, wait.Token);
+        await one.Send(new(Reaction.Kind) { Text = "x" }, wait.Token);
+        await one.Send(new(Reaction.Kind) { Text = Reaction.All[^1] }, wait.Token);
+        foreach (var hears in new[] { one, two })
+        {
+            async Task<Live> Next() { while (await hears.Receive(wait.Token) is { } m) if (m.Kind is Shot.Kind or Reaction.Kind) return m; throw new IOException("It ended."); }
+            Assert.Equal(new Shot(a, 0.25, 0.75), Shot.Read((await Next()).Data!.Value));
+            Assert.Equal(Reaction.Gun, (await Next()).Data!.Value.GetProperty("what").GetString());
+            Assert.Equal(Reaction.All[^1], (await Next()).Data!.Value.GetProperty("what").GetString());
+        }
+
+        // As many as somebody can press, but no flood.
+        for (var i = 0; i < 200; i++) await two.Send(At(b, 0.5, 0.5), wait.Token);
+        await two.Send(new(Reaction.Kind) { Text = Reaction.First[0] }, wait.Token);
+        var shots = 0;
+        while (await one.Receive(wait.Token) is { } m && m.Kind != Reaction.Kind) if (m.Kind == Shot.Kind) shots++;
+        Assert.InRange(shots, Shot.Most, 150);
+    }
+
+    [Fact]
     public async Task People_watch_together()
     {
         using var ann = new ServerClient(_server.Address);

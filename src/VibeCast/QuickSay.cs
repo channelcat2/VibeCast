@@ -18,7 +18,7 @@ public sealed class QuickSay
     private const double Inner = 312, Pad = 12, Wide = Inner + 2 * Pad + 4, Cell = Inner / Across, Line = 46, Tail = 14;
     /// <summary>It overshoots a little when it comes, and needs room for that.</summary>
     private const double Room = 14;
-    private const int Across = 4, StayMs = 6000, SentMs = 3000, AfterMs = 250, WriteMs = 60_000, MostLast = 3, MostText = 300;
+    private const int Across = 4, Down = 3, Page = Across * Down, StayMs = 6000, SentMs = 3000, AfterMs = 250, WriteMs = 60_000, MostText = 300;
     private static readonly string[] Watching = ["Love this!", "Wait, what?", "Pause please", "Be right back", "I'm back", "Ready?"], Playing = ["Nice one!", "Oops!", "One sec", "Again?", "Good game", "Ready?"];
 
     private sealed record Spot(Border Ring, string Id, Action Do);
@@ -39,6 +39,9 @@ public sealed class QuickSay
     private (int Row, int At) _at;
     private string _text = "";
     private static string? _before;
+    private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Height = 18, Background = Brushes.Transparent };
+    private int _page;
+    private static int Pages => (Reaction.All.Count + Page - 1) / Page;
     private Point? _mouse;
     private Point _head;
     private bool _beside, _takes;
@@ -63,6 +66,7 @@ public sealed class QuickSay
         _all = Ui.Stack(_last, _card, _tail.Margin(0, -2, 0, 0));
         (_all.VerticalAlignment, _all.HorizontalAlignment, _all.RenderTransform) = (VerticalAlignment.Bottom, HorizontalAlignment.Left, _grow);
         _overlay = new OverlayWindow(window, new Grid { Children = { _all }, Margin = new Thickness(Room) });
+        _card.MouseWheel += (_, e) => { e.Handled = true; Stay(StayMs); Turn(_page + (e.Delta < 0 ? 1 : -1)); };
         _leave.Tick += (_, _) =>
         {
             if (_text.Length > 0 && Environment.TickCount64 - _wrote < WriteMs || _window.Voice.IsOpen || _card.IsMouseOver) { Stay(StayMs); return; } // Somebody is at it.
@@ -82,6 +86,7 @@ public sealed class QuickSay
         // It keeps its place while it is open, also when the buttons of a film come up.
         _head = _together.OwnHead ?? new(64, 1080 - 61);
         _halo.Hide();
+        _page = Math.Max(0, Reaction.All.ToList().IndexOf(_before ?? "")) / Page;
         Fill();
         Last();
         var row = _rows.FindIndex(r => r.Any(s => s.Id == _before));
@@ -99,7 +104,7 @@ public sealed class QuickSay
         _all.RenderTransformOrigin = _beside ? new Point(1, 0.5) : new Point(_tail.Margin.Left / Wide, 1);
         foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
             _grow.BeginAnimation(p, new DoubleAnimation(0.7, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = new BackEase { Amplitude = 0.45, EasingMode = EasingMode.EaseOut } });
-        foreach (var (i, s) in _rows.Take(2).SelectMany(r => r).Index()) Hop(s.Ring.Child, 0.2, 300, 30 + i * 22);
+        foreach (var (i, s) in _rows.Take(Down).SelectMany(r => r).Index()) Hop(s.Ring.Child, 0.2, 300, 30 + i * 22);
     }
 
     private static void Hop(UIElement e, double from, int ms, int after = 0)
@@ -116,20 +121,36 @@ public sealed class QuickSay
     {
         _lines.Children.Clear();
         _rows = [];
-        foreach (var some in Reaction.All.Chunk(Across))
+        foreach (var some in Reaction.All.Skip(_page * Page).Take(Page).Chunk(Across))
             Row(some.Select(e =>
             {
                 var face = Emoji.Draw(e, Cell - 26);
                 (face.HorizontalAlignment, face.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
                 return Make(e, face, Cell, Cell - 6, () => React(e), 22);
             }), 0);
+        _dots.Children.Clear();
+        for (var i = 0; i < Pages; i++)
+        {
+            var page = i;
+            var dot = new Border { Background = Brushes.Transparent, Padding = new Thickness(5, 5, 5, 5), Cursor = Cursors.Hand, Child = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = i == _page ? Ui.Text : Ui.PanelHigh } };
+            dot.MouseLeftButtonUp += (_, e) => { e.Handled = true; Stay(StayMs); Turn(page); };
+            _dots.Children.Add(dot);
+        }
+        _lines.Children.Add(_dots);
+        FrameworkElement Gun(string emoji, string text)
+        {
+            var words = Ui.Stack(Emoji.Draw(emoji, 26).Margin(0, 0, 8, 0), Ui.Label(text, 19));
+            (words.Orientation, words.HorizontalAlignment, words.VerticalAlignment) = (Orientation.Horizontal, HorizontalAlignment.Center, VerticalAlignment.Center);
+            return new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = words };
+        }
+        Row([Make(Reaction.Gun, Gun(Reaction.Gun, "Fire"), Inner / 2, Line + 4, () => React(Reaction.Gun), 18), Make("aim", Gun("\U0001F3AF", "Aim"), Inner / 2, Line + 4, _together.TakeAim, 18)], 2);
         foreach (var (i, some) in (_window.InGame ? Playing : Watching).Chunk(2).Index())
             Row(some.Select(t =>
             {
                 var words = Ui.Label(t, 19);
                 (words.HorizontalAlignment, words.VerticalAlignment, words.TextWrapping) = (HorizontalAlignment.Center, VerticalAlignment.Center, TextWrapping.NoWrap);
                 return Make("say/" + t, new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Margin = new Thickness(3), Child = words }, Inner / 2, Line, () => Say(t), 18);
-            }), i == 0 ? 6 : 0);
+            }), 0);
         if (_write.Parent is Border was) was.Child = null;
         _write.Margin = new Thickness(3);
         Row([Make("write", _write, Inner, double.NaN, Write, 18)], 0);
@@ -161,12 +182,12 @@ public sealed class QuickSay
         return spot;
     }
 
-    /// <summary>What the party wrote last, for whoever has missed it.</summary>
+    /// <summary>What the party wrote in the last minutes, for whoever has missed it. Nothing older.</summary>
     internal void Last()
     {
         if (!IsOpen) return;
         _last.Children.Clear();
-        foreach (var m in _together.Recent.TakeLast(MostLast))
+        foreach (var m in _together.Recent)
         {
             var words = Emoji.Words(m.Text, 20, maxWidth: Wide - 40);
             (words.MaxHeight, words.TextTrimming) = (56, TextTrimming.CharacterEllipsis);
@@ -217,7 +238,8 @@ public sealed class QuickSay
     /// <summary>A real keyboard. The numbers are the emojis until something is written.</summary>
     internal void OnText(string text)
     {
-        if (_text.Length == 0 && text is [>= '1' and <= '8']) { var e = Reaction.All[text[0] - '1']; To(_rows.SelectMany(r => r).First(s => s.Id == e)); React(e); return; }
+        if (_text.Length == 0 && text is [>= '1' and <= '8']) { var e = Reaction.First[text[0] - '1']; Turn(0); To(_rows.SelectMany(r => r).First(s => s.Id == e)); React(e); return; }
+        if (_text.Length == 0 && text is "9" or "0") { var s = _rows.SelectMany(r => r).First(s => s.Id == (text == "9" ? Reaction.Gun : "aim")); To(s); Press(s); return; }
         if (_text.Length + text.Length > MostText || text == " " && (_text.Length == 0 || _text.EndsWith(' '))) return;
         _text += text;
         Wrote();
@@ -248,12 +270,37 @@ public sealed class QuickSay
                 break;
             case Nav.Left or Nav.Right:
                 var at = _at.At + (key == Nav.Left ? -1 : 1);
-                if (at < 0 || at >= _rows[_at.Row].Count) return;
+                if (at < 0 || at >= _rows[_at.Row].Count)
+                {
+                    // Beside the emojis are more of them.
+                    var page = _page + (at < 0 ? -1 : 1);
+                    if (_at.Row >= Down || page < 0 || page >= Pages) return;
+                    Turn(page, at < 0 ? Across - 1 : 0);
+                    Sounds.Play(Cue.Move);
+                    return;
+                }
                 _at.At = at;
                 break;
             default: return;
         }
         Sounds.Play(Cue.Move);
+        Paint();
+    }
+
+    /// <summary>Other emojis, which come in from their side.</summary>
+    private void Turn(int page, int at = -1)
+    {
+        if (page == _page || page < 0 || page >= Pages) return;
+        var from = page > _page ? 26 : -26;
+        _page = page;
+        Fill();
+        if (at >= 0) _at = (Math.Min(_at.Row, Down - 1), at);
+        foreach (var (i, s) in _rows.Take(Down).SelectMany(r => r).Index())
+        {
+            var by = new TranslateTransform(from, 0);
+            s.Ring.RenderTransform = by;
+            by.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(190)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        }
         Paint();
     }
 
@@ -269,7 +316,7 @@ public sealed class QuickSay
     {
         var on = _rows[_at.Row][_at.At];
         foreach (var s in _rows.SelectMany(r => r)) s.Ring.Background = s == on ? Lit : Brushes.Transparent;
-        if (Reaction.All.Contains(on.Id) && _halo.On != Rect.Empty) Hop(on.Ring.Child, 0.85, 220);
+        if ((Reaction.All.Contains(on.Id) || on.Id is Reaction.Gun or "aim") && _halo.On != Rect.Empty) Hop(on.Ring.Child, 0.85, 220);
         Show();
     }
     private static readonly Brush Lit = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
@@ -289,10 +336,10 @@ public sealed class QuickSay
     public void Reposition()
     {
         if (!IsOpen) return;
-        const double high = 760;
+        const double high = 800;
         var (s, view) = (_window.UiScale, _window.Frame);
         double x, bottom;
-        if (_beside) (x, bottom) = (1920 - Wide - 90, 800);
+        if (_beside) (x, bottom) = (1920 - Wide - 90, 830);
         else
         {
             // Above one's own head, or beside it where there is no room above.

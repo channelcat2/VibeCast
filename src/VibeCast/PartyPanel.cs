@@ -367,13 +367,14 @@ public sealed class PartyPanel
 
     private List<List<Spot>> Emojis()
     {
-        var one = Inner / Reaction.All.Count;
+        var one = Inner / (Reaction.First.Count + 2);
         var line = new StackPanel { Orientation = Orientation.Horizontal };
-        var row = Reaction.All.Select(e =>
+        var row = Reaction.First.Append(Reaction.Gun).Select(e =>
         {
-            var spot = Make($"emoji/{e}", new Grid { Width = one - 6, Height = one - 10, Children = { Centred(Emoji.Draw(e, 42)) } }, () => _together.Send(e), 18, 0);
+            var spot = Make($"emoji/{e}", new Grid { Width = one - 6, Height = one - 10, Children = { Centred(Emoji.Draw(e, 38)) } }, () => _together.Send(e), 18, 0);
             return spot;
         }).ToList();
+        row.Add(Make("emoji/more", new Grid { Width = one - 6, Height = one - 10, Children = { Centred(MenuIcons.Draw(MenuIcons.Plus, 26, Ui.Dim)) } }, () => _together.OpenQuick(), 18, 0));
         foreach (var s in row) line.Children.Add(s.Ring);
         _react.Children.Add(line);
         return [row];

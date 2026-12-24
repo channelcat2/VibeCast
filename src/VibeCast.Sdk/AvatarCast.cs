@@ -127,6 +127,28 @@ internal static class AvatarCast
         ];
     });
 
+    /// <summary>The end of the barrel, as the gun lies in the hand: the barrel points along X, and Y is up.</summary>
+    public static readonly Vector3 GunEnd = new(1.02f, 0.24f, 0);
+
+    /// <summary>A toy gun, much too large for whoever holds it. It takes the place of the controller.</summary>
+    public static readonly Lazy<AvatarPart[]> Gun = new(() =>
+    {
+        var barrel = Cut(0.02f, Join(0.03f, Bar(V(0.20f, 0.24f, 0), V(0.86f, 0.24f, 0), 0.105f, 0.120f), Block(V(0.10f, 0.20f, 0), V(0.42f, 0.30f, 0.20f), 0.08f), Block(V(-0.14f, 0.36f, 0), V(0.10f, 0.20f, 0.09f), 0.04f)), Bar(V(0.80f, 0.24f, 0), V(1.2f, 0.24f, 0), 0.085f, 0.085f));
+        var ring = Cut(0.02f, Bar(V(0.87f, 0.24f, 0), V(0.93f, 0.24f, 0), 0.165f, 0.165f), Bar(V(0.60f, 0.24f, 0), V(1.2f, 0.24f, 0), 0.090f, 0.090f));
+        var sight = Ball(0.80f, 0.40f, 0, 0.045f, 0.06f, 0.03f);
+        var drum = Bar(V(0.12f, 0.20f, 0), V(0.28f, 0.20f, 0), 0.165f, 0.165f);
+        var grip = Join(0.05f, Bar(V(-0.06f, 0.10f, 0), V(-0.17f, -0.24f, 0), 0.105f, 0.125f));
+        Form guard = p => { var q = new Vector2(p.X - 0.12f, p.Y + 0.02f); return new Vector2(q.Length() - 0.11f, p.Z).Length() - 0.028f; };
+        var (low, high) = (V(-0.4f, -0.45f, -0.25f), V(1.15f, 0.55f, 0.25f));
+        return
+        [
+            new(Cast(barrel, low, high, 0.028f, On(Bone.Pad)), [0x7C8CA8], 0.85f),
+            new(Cast(Join(0.01f, ring, sight), low, high, 0.026f, On(Bone.Pad)), [0xFF7A2E], 0.45f),
+            new(Cast(drum, low, high, 0.030f, On(Bone.Pad), p => new(MathF.Cos(MathF.Atan2(p.Z, p.Y - 0.20f) * 6) * 0.05f - 0.03f, 1, 1, 1)), [0x4C5870, 0x9FB0CC], 0.85f),
+            new(Cast(Join(0.01f, grip, guard), low, high, 0.028f, On(Bone.Pad)), [0xC4552E], 0.30f),
+        ];
+    });
+
     // ---- Each of them ----
 
     private static readonly Vector3 Low = new(-1.5f, -1.0f, -1.2f), High = new(1.5f, 1.9f, 1.3f);
