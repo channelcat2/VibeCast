@@ -320,6 +320,7 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
   const mark = el('img', 'mark'), named = el('span'), called = el('div', 'called', named), factWords = el('span'), facts = el('div', 'facts', factWords), story = el('div', 'story'), art = el('img', 'art'), plate = el('div', 'plate');
   before.before(...scenery, plate);
   let featured = null, soon = 0, cycle = 0, asks = null;
+  let dressed = true; // Everything of the theme is there, or never will be.
   let layout = null, theme = '', key = '', turn = 0, words = '', large = null, draw = null, frame = 0, woken = 0, time = 0, last = 0, lit = 0;
   const chosen = () => { const t = window.__vibecastTitleTheme || 'scene'; return vibecastThemes[t] ? t : null; };
   const base = (() => { const n = parseInt(accent.slice(1), 16), [h, s] = vibecastHsl(n >> 16, n >> 8 & 255, n & 255); return { h, s, h2: (h + 180) % 360 }; })();
@@ -442,12 +443,14 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
     old.classList.remove('in');
     setTimeout(() => { if (scenery[lit] === box) old.replaceChildren(); }, 500);
     wake();
+    await logo;
   }
 
   return {
     /** The layout of the theme that is on, or null while the page has none. */
     get layout() { return layout; },
     get theme() { return theme; },
+    get dressed() { return dressed; },
     /** Its line of facts, before which the ratings stand. */
     facts,
     /** Which theme is wanted now, so that a page can see that it has another. */
@@ -464,6 +467,7 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
       clearTimeout(soon);
       clearInterval(cycle);
       asks = ask;
+      dressed = !to || !!what.browse;
       if (theme) all.classList.remove('themed', 'look-' + theme);
       [key, theme, layout, draw, large] = [now, to || '', to ? vibecastThemes[to] || vibecastBrowse : null, null, null];
       rest();
@@ -485,7 +489,7 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
       if (what.live) called.classList.add('in'); // Games come without a logo.
       // Its name only when the logo is late, so that it does not flash up before it.
       const late = setTimeout(() => { if (mine === turn && !mark.classList.contains('in')) called.classList.add('in'); }, 900);
-      about(String(what.id), ask, what.live).then(it => { if (mine === turn) return dress(it, mine); }).catch(e => { console.warn('VibeCast', e); if (mine === turn) { clearTimeout(late); called.classList.add('in'); } });
+      about(String(what.id), ask, what.live).then(it => { if (mine === turn) return dress(it, mine); }).catch(e => { console.warn('VibeCast', e); if (mine === turn) { clearTimeout(late); called.classList.add('in'); } }).finally(() => { if (mine === turn) dressed = true; });
     },
     /** Which episode is highlighted. @param told Somebody has moved, so a page without room for it on the card says what it is about. */
     at(v, told) {

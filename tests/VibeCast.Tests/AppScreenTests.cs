@@ -1635,6 +1635,28 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>On the way from an episode to its series nothing empty covers the film: the series comes in once it is drawn, still on the page of the episode. The film has stopped before that is over.</summary>
+    [Fact]
+    public async Task TheFilmStaysInSightUntilItsSeriesIsDrawn()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/watch/E23EN", end.Token);
+        await page.Wait("document.querySelector('video')?.currentTime > 0 && !__vibecastTv.covering");
+        await page.Evaluate("""
+            window.look = () => {
+              const d = JSON.parse(__vibecastTv.describe()), host = [...document.querySelectorAll(':popover-open')].find(e => e.shadowRoot?.querySelector('.stage'));
+              if (d.open && d.leaving && host && getComputedStyle(host).opacity > 0) localStorage.ways = (localStorage.ways || '') + (d.title !== 'Third' ? 'empty ' : document.querySelector('video').paused ? 'silent ' : 'drawn ');
+              if (d.covering) localStorage.ways = (localStorage.ways || '') + 'covered ';
+              requestAnimationFrame(look);
+            }, look()
+            """);
+        await NetflixScreenTestsShared.Choose(page, "Go to series");
+        await page.Until(d => Shows(d, "series", "Third") && !d.GetProperty("leaving").GetBoolean(), "the series on its own page");
+        Assert.Matches("^\"(drawn )*(silent )+\"$", await page.Evaluate("localStorage.ways"));
+        Assert.Equal("\"/\"", await page.Evaluate("location.pathname"));
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>An episode that was started on VibeCast's own home page: Back from the series leads to VibeCast.</summary>
     [Fact]
     public async Task TheSeriesLeadsBackToVibeCast()

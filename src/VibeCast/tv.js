@@ -979,8 +979,44 @@ function vibecastScreen(service) {
     if (direct) { send('stay'); window.__vibecastDirect = false; }
     saved = { trail: direct ? [{ out: true }] : [...saved.trail || [], ...same(from) ? [] : [from]], now: { screen: name, arg: what, ...back } };
     try { sessionStorage.setItem(store, JSON.stringify(saved)); } catch { /* It leads to the first page. */ }
-    goHome(true);
+    if (service.closes) crossTo(name, what, back); else goHome(true);
   }
+  /**
+   * From a film with a page of its own to a screen about it. The film's last picture stays until that screen is drawn, still on the page of the film, and then
+   * blends into it. The page that belongs to the screen loads after that, and begins with the same picture.
+   */
+  async function crossTo(name, what, back) {
+    clearInterval(waiting);
+    load = null;
+    const films = [...document.querySelectorAll('video')], lets = films.map(f => vibecastFadeOut(f, 150));
+    setTimeout(() => films.forEach((f, i) => { f.pause(); lets[i](); }), 170);
+    host.style.opacity = '0';
+    raise();
+    leaving = open = busy = true;
+    all.classList.remove('away', 'cover');
+    host.classList.remove('cover');
+    all.classList.add('still', 'same');
+    trail = saved.trail || [];
+    show(name, what, back);
+    const slow = setTimeout(say, 500, 'Loading…');
+    const end = performance.now() + 3000; // Slower than that, it fills up in sight.
+    while (!isDrawn() && performance.now() < end) await new Promise(r => setTimeout(r, 30));
+    await Promise.race([Promise.all(pictures().map(i => i.decode().catch(() => {}))), new Promise(r => setTimeout(r, 400))]);
+    clearTimeout(slow);
+    document.documentElement.setAttribute('vibecast-over', '');
+    const blend = host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: 'ease-in-out' });
+    host.style.opacity = '';
+    busy = false;
+    last = undefined;
+    focused();
+    await Promise.race([blend.finished.catch(() => {}), new Promise(r => setTimeout(r, 600))]);
+    all.classList.remove('same');
+    if (leaving) location.assign('/'); // Unless another film was opened meanwhile.
+  }
+  /** The pictures of the chosen row, as far as they are asked for. */
+  const pictures = () => (row()?.cards || []).flatMap(c => c.imgs).filter(i => i.src);
+  /** Whether all that is in sight has come, or never will. */
+  const isDrawn = () => !['new', 'loading'].includes(row()?.state) && pictures().every(i => i.complete) && themes?.dressed !== false;
   /** Back on the page of this screen, however that came about. */
   function settle() {
     clearInterval(waiting);
@@ -1114,8 +1150,9 @@ function vibecastScreen(service) {
     all.classList.remove('away');
     all.classList.add('cover');
     poster.src = image || '';
-    stage.classList.add('on');
     stageAt(true);
+    const mine = goal;
+    Promise.race([poster.decode().catch(() => {}), new Promise(r => setTimeout(r, 1000))]).then(() => { if (busy && goal === mine) stage.classList.add('on'); }); // Until then the last picture of the film stays, not black.
     load = service.begins ? { title, ...start, way: true } : null;
     leads(there.pathname);
     service.go(path);
@@ -2118,6 +2155,7 @@ function vibecastScreen(service) {
       if (closeFilm() || comeBack()) return true;
       const before = window.navigation?.entries()[navigation.currentEntry.index - 1]?.url;
       if (!service.stays && !(before && isFilm(new URL(before).pathname))) return false;
+      if (service.closes && !window.__vibecastDirect && !screen) { leaveFilm(); const now = saved.now?.screen ? saved.now : { screen: 'home' }; crossTo(now.screen, now.arg, now); return true; }
       goHome();
       return true;
     },
