@@ -13,12 +13,16 @@ public sealed partial class Together
     internal Aim Aim { get; }
 
     /// <summary>The crosshair, from the reactions.</summary>
-    internal void TakeAim()
+    internal void TakeAim() => Take(laser: false);
+    /// <summary>The same with a laser pointer, which shines for as long as the button is held.</summary>
+    internal void TakeLaser() => Take(laser: true);
+
+    private void Take(bool laser)
     {
         if (!CanReact || Hushed()) return;
         Panel.Close(); // While it is open every press is its own.
         ShowFaces(Me);
-        Aim.Start(); // Before the reactions go, whose end would give the keyboard back to the page of a service.
+        Aim.Start(laser); // Before the reactions go, whose end would give the keyboard back to the page of a service.
         Quick.Close();
     }
 

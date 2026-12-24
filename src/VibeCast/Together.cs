@@ -371,6 +371,7 @@ public sealed partial class Together
         if (live.Kind == Shot.Kind) { Hears(live); return; }
         if (live.Kind == Core.Poke.Kind) { Poked(live); return; }
         if (live.Kind == Shot.Aiming) { Watches(live); return; }
+        if (live.Kind == Laser.Kind) { Lights(live); return; }
         if (live.Kind == PartyHere.Kind) { if (live.Data is { } how && PartyHere.Read(how) is { } h) OnHere(h); return; }
         if (live.Kind != "message" || live.Data is not { } data) return;
         Message? m;

@@ -5,6 +5,7 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Parties: firing the toy gun without aiming is out of control, and something else goes wrong with every shot
 - Parties: the toy gun has new gunshot sounds, a little different each time
+- Parties: a laser pointer that shines while you hold the button, at the same place for everybody
 
 ## 0.1.211
 - Parties: your character starts an emoji like the mic drop right away, without growing first

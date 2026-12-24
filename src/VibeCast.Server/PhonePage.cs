@@ -149,6 +149,18 @@ internal static class PhonePage
             parties.ToPhones(me, new { kind = Reaction.Kind, from = me, what = emoji });
             return Results.Json(new { });
         });
+        // Where it shines: { x, y, on }, from 0 to 1 across the picture. Again and again while a finger holds it, and once with "on": false.
+        page.MapPost("/api/laser", (HttpContext c, Laser laser) =>
+        {
+            if (From(c) is not { } phone) return No(401, out_);
+            if (laser is not { X: >= -0.5 and <= 1.5, Y: >= -0.5 and <= 1.5 }) return No(400, "That is beside the picture.");
+            var me = Parties.Self(phone);
+            if (laser.On && parties.Muted(me)) return No(403, Parties.MutedYou);
+            if (laser.On ? !phone.Lasers.Take(Environment.TickCount64) : !phone.Shines) return Results.Json(new { });
+            phone.Shines = laser.On;
+            hub.Party(me, new Live(Laser.Kind) { Data = JsonSerializer.SerializeToElement(laser with { From = me }, json) });
+            return Results.Json(new { });
+        });
         page.MapPost("/api/say", (HttpContext c, Said what) =>
         {
             if (From(c) is not { } phone) return No(401, out_);

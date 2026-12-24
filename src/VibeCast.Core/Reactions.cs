@@ -57,6 +57,28 @@ public sealed record Shot(string From, double X, double Y)
     }
 }
 
+/// <summary>Where somebody's laser pointer shines, for as long as they hold the button. Kept nowhere.</summary>
+/// <param name="X">As in <see cref="Shot"/>, so everybody sees it at the same place of the film.</param>
+/// <param name="On">False once it goes out.</param>
+public sealed record Laser(string From, double X, double Y, bool On)
+{
+    /// <summary>The kind of the message that carries it, in both directions. Whoever doesn't know it leaves it alone.</summary>
+    public const string Kind = "laser";
+    /// <summary>It goes out this often while it moves, and this often while it stands still.</summary>
+    public const int MoveMs = 50, StillMs = 300;
+    /// <summary>Nothing was heard for so long, so whoever held it is gone and it goes out.</summary>
+    public const int LostMs = 1200;
+
+    /// <summary>What somebody sent, or null when it is none.</summary>
+    public static Laser? Read(System.Text.Json.JsonElement data)
+    {
+        Laser? l;
+        try { l = System.Text.Json.JsonSerializer.Deserialize<Laser>(data, ServerClient.Json); }
+        catch (System.Text.Json.JsonException) { return null; }
+        return l is not null && l.X is >= -0.5 and <= 1.5 && l.Y is >= -0.5 and <= 1.5 ? l with { From = l.From ?? "" } : null;
+    }
+}
+
 /// <summary>Lets a few through at once, and then only as many as are fun for the others.</summary>
 public sealed class Patience(int most, int everyMs)
 {

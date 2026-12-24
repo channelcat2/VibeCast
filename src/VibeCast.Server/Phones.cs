@@ -16,6 +16,9 @@ internal sealed record Phone(string Id, string Token, string? Of, string Name, s
     [JsonIgnore] public Channel<object>? Line { get; set; }
     /// <summary>What it may send, find and do.</summary>
     [JsonIgnore] public Patience Reactions { get; } = new(6, 350);
+    [JsonIgnore] public Patience Lasers { get; } = new(12, Laser.MoveMs - 10);
+    /// <summary>Its laser pointer shines for the others, so they have to hear when it goes out.</summary>
+    [JsonIgnore] public bool Shines { get; set; }
     [JsonIgnore] public Patience Finds { get; } = new(6, 1500);
     [JsonIgnore] public Patience Does { get; } = new(20, 300);
     [JsonIgnore] public Patience Says { get; } = new(5, 1500);

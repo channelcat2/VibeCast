@@ -636,6 +636,52 @@ public class ServerPartyTests : ServerTestsShared
     }
 
     [Fact]
+    public async Task A_laser_pointer_shines_for_the_others_and_goes_out_when_its_owner_does()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", await _server.Setup());
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
+        using var cat = new ServerClient(_server.Address);
+        await cat.Join("Three", (await ann.Invite()).Code);
+        await cat.Add(new("Cat", "cat", 2));
+        using var wait = new CancellationTokenSource(60_000);
+        using var one = new LiveSocket(await ann.Open(wait.Token));
+        using var two = new LiveSocket(await ben.Open(wait.Token));
+        using var three = new LiveSocket(await cat.Open(wait.Token));
+        var party = (await ann.Party(new(PartyDo.Invite, b))).Party!;
+        await ben.Party(new(PartyDo.Join, party.Id));
+
+        static Live At(string from, double x, double y, bool on) => new(Laser.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(new Laser(from, x, y, on), ServerClient.Json) };
+        async Task<Laser> Next(LiveSocket at) { while (await at.Receive(wait.Token) is { } m) if (m.Kind == Laser.Kind) return Laser.Read(m.Data!.Value)!; throw new IOException("It ended."); }
+        await three.Send(At(a, 0.1, 0.1, true), wait.Token); // Not in the party, and says that it was Ann.
+        await one.Send(At(a, 0.2, 0.2, false), wait.Token); // It never shone.
+        await one.Send(At(b, 0.25, 0.75, true), wait.Token); // It was Ann, whatever she says.
+        Assert.Equal(new Laser(a, 0.25, 0.75, true), await Next(two));
+
+        // However many there are, that it goes out is never left out.
+        for (var i = 0; i < 300; i++) await one.Send(At(a, 0.5, 0.5, true), wait.Token);
+        await one.Send(At(a, 0.6, 0.5, false), wait.Token);
+        var shone = 0;
+        Laser last;
+        while ((last = await Next(two)).On) shone++;
+        Assert.InRange(shone, 1, 250);
+        Assert.Equal(new Laser(a, 0.6, 0.5, false), last);
+
+        // Ann drops out while she holds the button. She never hears of her own.
+        await Task.Delay(Laser.MoveMs * 4, wait.Token); // After so many, the server takes one again only now.
+        await one.Send(At(a, 0.3, 0.4, true), wait.Token);
+        Assert.Equal(new Laser(a, 0.3, 0.4, true), await Next(two));
+        await two.Send(At(b, 0.7, 0.7, true), wait.Token);
+        Assert.Equal(b, (await Next(one)).From);
+        one.Dispose();
+        while ((last = await Next(two)).On) { }
+        Assert.Equal((a, false), (last.From, last.On));
+    }
+
+    [Fact]
     public async Task People_watch_together()
     {
         using var ann = new ServerClient(_server.Address);

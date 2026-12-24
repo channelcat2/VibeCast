@@ -50,10 +50,10 @@ public sealed unsafe class AvatarPainter : IDisposable
     }
 
     /// <summary>Makes a character ready away from the interface, which takes a moment the first time in each run.</summary>
-    public static Task Warm(string id, AvatarPad? pad = null) => Task.Run(() => { if (id.Split(':')[0] is var who && AvatarCast.Knows(who)) AvatarCast.Of(who); AvatarCloset.Make(VibeCast.Core.Wardrobe.Clothes(id)); _ = AvatarCast.Props.Value; _ = AvatarCast.Gun.Value; _ = (pad ?? AvatarPad.Plain).Parts; });
+    public static Task Warm(string id, AvatarPad? pad = null) => Task.Run(() => { if (id.Split(':')[0] is var who && AvatarCast.Knows(who)) AvatarCast.Of(who); AvatarCloset.Make(VibeCast.Core.Wardrobe.Clothes(id)); _ = AvatarCast.Props.Value; _ = AvatarCast.Gun.Value; _ = AvatarCast.Laser.Value; _ = (pad ?? AvatarPad.Plain).Parts; });
 
     /// <summary>It can be drawn right away.</summary>
-    public static bool Made(Avatar a) => AvatarCast.Ready(a.Id) && a.DressReady && AvatarCast.Props.IsValueCreated && AvatarCast.Gun.IsValueCreated && (a.Pad ?? AvatarPad.Plain).Ready;
+    public static bool Made(Avatar a) => AvatarCast.Ready(a.Id) && a.DressReady && AvatarCast.Props.IsValueCreated && AvatarCast.Gun.IsValueCreated && AvatarCast.Laser.IsValueCreated && (a.Pad ?? AvatarPad.Plain).Ready;
 
     private readonly HashSet<string> _asked = [];
     private bool Ready(Avatar a)
@@ -115,11 +115,11 @@ public sealed unsafe class AvatarPainter : IDisposable
         return (view, eye);
     }
 
-    /// <summary>Where the end of its gun is in the picture, in pixels. For whoever has the lock on it.</summary>
-    internal static Vector2 Muzzle(in AvatarShot s) => Seen(s, Vector3.Transform(AvatarCast.GunEnd, s.Who.Bones[Bone.Pad]));
+    /// <summary>Where the end of its gun or laser pointer is in the picture, in pixels. For whoever has the lock on it.</summary>
+    internal static Vector2 Muzzle(in AvatarShot s) => Seen(s, Vector3.Transform(s.Who.BarrelEnd, s.Who.Bones[Bone.Pad]));
 
     /// <summary>Which way its gun points in the picture, as an angle of the screen: more than 0 is down.</summary>
-    internal static double Points(in AvatarShot s) { var way = Muzzle(s) - Seen(s, Vector3.Transform(Avatar.GunStart, s.Who.Bones[Bone.Pad])); return Math.Atan2(way.Y, way.X); }
+    internal static double Points(in AvatarShot s) { var way = Muzzle(s) - Seen(s, Vector3.Transform(s.Who.BarrelStart, s.Who.Bones[Bone.Pad])); return Math.Atan2(way.Y, way.X); }
 
     /// <summary>
     /// Where a cable leaves the controller in its hands, in pixels of the picture, and which way it goes from there, 1 long. Null while it holds none,

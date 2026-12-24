@@ -134,6 +134,8 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>Somebody points at that place of the page, or fires at it. Arm and gun follow it from wherever they are.</summary>
     public void Aim(string id, Point at, Vector2 way, bool fire) => Tell(id, a => { if (fire) a.Shoot(way); else a.Point(way); }, at);
 
+    public void Shine(string id, Point at, Vector2 way, bool lit) => Tell(id, a => a.Shine(way, lit), at);
+
     /// <summary>What a character acts out has come to one of its cues: who, what, and where the thing and the mouth are on a page of 1920 by 1080. On its own thread.</summary>
     public Action<string, string, Point, Point>? Happens { get; set; }
     private Point OnPage(Vector2 m) => new(m.X / _scale, 1080 - High + m.Y / _scale);
@@ -222,7 +224,7 @@ internal sealed unsafe class PartyStage : IDisposable
     private void Follow(Actor a, in AvatarShot shot)
     {
         if (a.Target is not { } t || !a.Is.AimsAt) return;
-        var from = AvatarPainter.Seen(shot, a.Is.HasGun ? Vector3.Transform(Avatar.GunStart, a.Is.Bones[Bone.Pad]) : a.Is.GunArm);
+        var from = AvatarPainter.Seen(shot, a.Is.HasGun ? Vector3.Transform(a.Is.BarrelStart, a.Is.Bones[Bone.Pad]) : a.Is.GunArm);
         var way = new Vector2((float)(t.X * _scale) - from.X, from.Y - (float)((t.Y - 1080 + High) * _scale));
         if (way.Length() > 60 * _scale) a.Is.Toward(way);
     }
@@ -351,7 +353,7 @@ internal sealed unsafe class PartyStage : IDisposable
                         // Taken as the shot leaves, for the kick after it moves the gun.
                         var a = front[i];
                         if (!a.Is.Aims || a.Is.Loaded || a.Up <= 0.7) a.Muzzle = null;
-                        else if (a.Muzzle is null) (a.Muzzle, a.Way) = (AvatarPainter.Muzzle(shots[i]), AvatarPainter.Points(shots[i]));
+                        else if (a.Muzzle is null || a.Is.HasLaser) (a.Muzzle, a.Way) = (AvatarPainter.Muzzle(shots[i]), AvatarPainter.Points(shots[i]));
                     }
                     for (var i = 0; i < front.Count; i++)
                         if (front[i].Is.Happened() is { Count: > 0 } what) (did ??= []).Add((front[i].Who.Id, what, OnPage(AvatarPainter.Seen(shots[i], front[i].Is.ThingEnd)), OnPage(AvatarPainter.Seen(shots[i], front[i].Is.MouthEnd))));

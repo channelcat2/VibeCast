@@ -36,6 +36,19 @@ public sealed class ReactionTests
         if (good) Assert.NotNull(shot!.From);
     }
 
+    [Theory]
+    [InlineData("""{"from":"a","x":0.25,"y":0.75,"on":true}""", true)]
+    [InlineData("""{"x":1.4,"y":-0.4,"on":false}""", true)]
+    [InlineData("""{"from":"a","x":1.6,"y":0.5,"on":true}""", false)]
+    [InlineData("""{"from":"a","x":0.5,"y":0.5,"on":"yes"}""", false)]
+    [InlineData("""null""", false)]
+    public void A_laser_shines_somewhere_on_the_screen(string json, bool good)
+    {
+        var laser = Laser.Read(JsonDocument.Parse(json).RootElement);
+        Assert.Equal(good, laser is not null);
+        if (good) Assert.NotNull(laser!.From);
+    }
+
     private static double Go(AimPoint p, int steps, Vector2 held = default, Vector2 stick = default, long from = 0)
     {
         for (var i = 0; i < steps; i++) p.Step(1 / 60.0, from + i * 1000 / 60, held, stick);

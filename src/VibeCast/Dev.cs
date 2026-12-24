@@ -477,6 +477,7 @@ internal static class Dev
                         w.Together.Poke(VibeCast.Core.Pokes.Of(arg.Split(',')[0])!, w.Link.People.First(p => p.Name == arg.Split(',')[1]).Id); break;
                     case "person": w.Together.OpenPerson(w.Link.People.First(p => p.Name == arg).Id); await Task.Delay(500); break;
                     case "aim": w.Together.TakeAim(); break; // The crosshair. Then mouse:move,0.4,0.3 and mouse:click,0.4,0.3, or keys.
+                    case "laser": w.Together.TakeLaser(); break; // Then mouse:down,0.4,0.3, mouse:drag,0.6,0.4 and mouse:up,0.6,0.4, or aimkey:Enter and aimkey:-Enter.
                     case "fire": w.Together.Aim.Fire(); break;
                     case "shots": Out($"shots at {w.Together.Shots.Handle}, characters at {w.Together.Faces.Stage?.Handle}"); break; // Their windows, for a program that takes a picture of them.
                     case "volley": // volley:3000 fires all over the screen for so long, as fast as it goes.

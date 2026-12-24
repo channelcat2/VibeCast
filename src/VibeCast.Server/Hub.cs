@@ -19,6 +19,9 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         public Patience Shots { get; } = new(Shot.Most + 4, Shot.EveryMs - 10);
         public Patience Pokes { get; } = new(Poke.Most, Poke.EveryMs - 100);
         public Patience Throws { get; } = new(Poke.MostThrown, Poke.ThrownMs - 50);
+        public Patience Lasers { get; } = new(12, Laser.MoveMs - 10);
+        /// <summary>Their laser pointer shines for the others, so they have to hear when it goes out.</summary>
+        public Laser? Shines { get; set; }
         public Patience Aims { get; } = new(8, Shot.AimMs - 30);
         /// <summary>A VibeCast says how it goes at most every second or so, and at once when something is on its way.</summary>
         public Patience Heres { get; } = new(12, 300);
@@ -94,10 +97,18 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
         {
             _lines.TryRemove(new(device, line));
             stop.Cancel();
+            if (line.Shines is { } left) Shine(left with { On = false }); // Whoever held it is gone.
             await sending;
             await live.Close();
             Tell();
         }
+    }
+
+    /// <summary>To the others in the party. Whoever holds it sees it already.</summary>
+    private void Shine(Laser laser)
+    {
+        var told = new Live(Laser.Kind) { Data = System.Text.Json.JsonSerializer.SerializeToElement(laser, ServerClient.Json) };
+        foreach (var m in parties.For(laser.From).Mine?.Members ?? []) if (m != laser.From) To(m, told);
     }
 
     private void Heard(Line from, Live message)
@@ -118,6 +129,13 @@ internal sealed class Hub(Store store, Parties parties, Func<string> title, Func
             case Shot.Aiming when message.Data is { } pointed && Shot.Read(pointed) is { } aim && store.Device(from.Device)?.Person is { } aimer && !parties.Muted(aimer) && from.Aims.Take(Environment.TickCount64):
                 var points = new Live(Shot.Aiming) { Data = System.Text.Json.JsonSerializer.SerializeToElement(aim with { From = aimer }, ServerClient.Json) };
                 foreach (var m in parties.For(aimer).Mine?.Members ?? []) if (m != aimer) To(m, points);
+                break;
+            case Laser.Kind when message.Data is { } light && Laser.Read(light) is { } laser && store.Device(from.Device)?.Person is { } holder:
+                // That it goes out is always passed on, or it would shine on for the others.
+                if (laser.On ? parties.Muted(holder) || !from.Lasers.Take(Environment.TickCount64) : from.Shines is null) break;
+                laser = laser with { From = holder };
+                from.Shines = laser.On ? laser : null;
+                Shine(laser);
                 break;
             case Poke.Kind when message.Data is { } touch && Poke.Read(touch) is { } poke && store.Device(from.Device)?.Person is { } hand && parties.Reaches(hand, poke.To) && (Pokes.Of(poke.What)?.Thrown == true ? from.Throws : from.Pokes).Take(Environment.TickCount64):
                 poke = poke with { From = hand };

@@ -161,6 +161,20 @@ public partial class ServerPhoneTests : ServerTestsShared
         await cy.Hear(live, m => Is(m, Reaction.Kind) && m.GetProperty("what").GetString() == Reaction.Gun);
         Assert.Equal(HttpStatusCode.BadRequest, await cy.Status("react", new { Text = "<b>" }));
 
+        // Its laser pointer shines on the screens, as that of whoever holds the phone, until it goes out.
+        using (var wait = new CancellationTokenSource(60_000))
+        using (var screen = new LiveSocket(await ann.Open(wait.Token)))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, await cy.Status("laser", new { x = 7, y = 0.5, on = true }));
+            foreach (var on in new[] { true, false })
+            {
+                Assert.Equal(HttpStatusCode.OK, await cy.Status("laser", new { x = 0.25, y = 0.5, on }));
+                Live? m;
+                do m = await screen.Receive(wait.Token); while (m is not null && m.Kind != Laser.Kind);
+                Assert.Equal(new Laser(item.By!, 0.25, 0.5, on), Laser.Read(m!.Data!.Value));
+            }
+        }
+
         // Neither many messages nor coming in again and again get far.
         var many = new List<HttpStatusCode>();
         for (var i = 0; i < 12; i++) many.Add(await second.Status("say", new { Text = $"Hey {i}" }));
@@ -213,6 +227,7 @@ public partial class ServerPhoneTests : ServerTestsShared
         {
             Assert.Equal(HttpStatusCode.Forbidden, await phone.Status("say", new { Text = "Hello" }));
             Assert.Equal(HttpStatusCode.Forbidden, await phone.Status("react", new { Text = Reaction.All[0] }));
+            Assert.Equal(HttpStatusCode.Forbidden, await phone.Status("laser", new { x = 0.5, y = 0.5, on = true }));
             Assert.Equal(HttpStatusCode.BadRequest, await phone.Do(PartyDo.Mute, id, true));
         }
         Assert.Empty(await ann.Messages(null));
@@ -235,7 +250,7 @@ public partial class ServerPhoneTests : ServerTestsShared
         }
         foreach (var path in new[] { "/phone/file/../server.json", "/phone/file/%2e%2e/server.json", "/phone/file/nothing.js" }) using (var r = await phone.Get(path)) Assert.NotEqual(HttpStatusCode.OK, r.StatusCode);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await phone.Status("look", new { Code = new string('a', 100_000) }));
-        foreach (var what in new[] { "do", "react", "say", "find" }) Assert.Equal(HttpStatusCode.Unauthorized, await phone.Status(what, new { Do = PartyDo.Add, Text = "x" }));
+        foreach (var what in new[] { "do", "react", "laser", "say", "find" }) Assert.Equal(HttpStatusCode.Unauthorized, await phone.Status(what, new { Do = PartyDo.Add, Text = "x" }));
 
         var guests = (await ann.Phone(true)).Code;
         await phone.Join(guests, "Cy");
