@@ -448,8 +448,36 @@ public sealed class WebHost : Grid
         Cut(view, _spot);
         Trim(view);
         On(view, "window.__vibecastTv?.alone()");
+        if (view.CoreWebView2 is { } core) Bares(core);
         Shown = false;
     }
+
+    // The website of the page in the corner must not come into sight when that page loads anew, which it can do by itself.
+    private Task<string>? _hides;
+    private async void Bares(CoreWebView2 core)
+    {
+        try { await (_hides = core.AddScriptToExecuteOnDocumentCreatedAsync(AppScripts.OnlyFilm)); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { }
+    }
+    private async void Unbares(WebView2 view)
+    {
+        if (_hides is not { } hides) return;
+        _hides = null;
+        try { var id = await hides; view.CoreWebView2?.RemoveScriptToExecuteOnDocumentCreated(id); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { }
+    }
+
+    /// <summary>This one is only there for a film, and the rest of its pages is never drawn.</summary>
+    internal bool OnlyFilm { get; init; }
+    /// <summary>Whether that film can be seen now.</summary>
+    internal async Task<bool> HasFilm()
+    {
+        try { return Core is { } c && await c.ExecuteScriptAsync("window.__vibecast?.only?.() === true") == "true"; }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
+    }
+    /// <summary>Out of sight again, though it goes on.</summary>
+    internal void Conceal() => _aside = Away = true;
+    internal bool Concealed => _away;
 
     private bool _bordered; // The border that the page has drawn is seen too.
     /// <summary>Only the film is left of it once VibeCast's own border has faded in.</summary>
@@ -492,6 +520,7 @@ public sealed class WebHost : Grid
         {
             var other = View;
             _small = null;
+            Unbares(s.View);
             Cut(s.View, null);
             SetWindowPos(s.View.Handle, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200);
             if (App == s.App || App is null) { App = null; Remove(s.App.Id); }
@@ -541,6 +570,10 @@ public sealed class WebHost : Grid
         try { return Small?.CoreWebView2 is { } c && await c.ExecuteScriptAsync($"window.__vibecastTv?.goOn?.({JsonSerializer.Serialize(new { url })}) === true") == "true"; }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
     }
+
+#if DEBUG
+    internal void InSmall(string script) { if (Small is { } v) On(v, script); }
+#endif
 
     private static async void On(WebView2 view, string script)
     {
@@ -760,6 +793,7 @@ public sealed class WebHost : Grid
         // For checks: a script of one's own before all others, such as one that answers for the service.
         if (System.Environment.GetEnvironmentVariable("VIBECAST_EARLY") is { Length: > 0 } early) await core.AddScriptToExecuteOnDocumentCreatedAsync(File.ReadAllText(early));
 #endif
+        if (OnlyFilm) await core.AddScriptToExecuteOnDocumentCreatedAsync(AppScripts.OnlyFilm);
         await AddSubtitles(core, app.Id);
         _themed[app.Id] = await core.AddScriptToExecuteOnDocumentCreatedAsync(ThemeScript);
         // With one sign-in for several people, the service is told apart who of its own profiles each of them is. See vibecastWatcher in common.js.

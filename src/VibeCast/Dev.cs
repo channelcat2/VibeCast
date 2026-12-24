@@ -263,6 +263,7 @@ internal static class Dev
                                 await w.Web.Call("Input.dispatchMouseEvent", new { type, x = px, y = py, button = "left", clickCount = 1 });
                         await Task.Delay(60);
                         break;
+                    case "cornershot": if (w.Together.Corner.Web is { } small1) await small1.Shot(Path.Combine(Settings.Folder, arg)); break; // The page of the small picture, as far as it draws anything.
                     case "webshot": await w.Web.Shot(Path.Combine(Settings.Folder, arg)); break;
                     case "version": Out($"version {Updates.Version}, {w.Updates.Status}"); break;
                     case "update":
@@ -449,6 +450,8 @@ internal static class Dev
                         for (var i = 0; i < 50 && w.Together.Panel.Phones.Link is null; i++) await Task.Delay(100);
                         if (arg.Contains(',')) File.WriteAllText(Path.Combine(Settings.Folder, arg.Split(',')[1]), w.Together.Panel.Phones.Link ?? "");
                         Out($"phones: {(w.Together.Panel.Phones.Link is null ? w.Together.Panel.Phones.Wrong ?? "no code" : "a code")}"); break;
+                    case "partyplay": Out($"partyplay: {await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Play, w.Together.Party!.Queue[0].Id))) ?? "done"}"); break; // The first of the queue, as if somebody else had put it on.
+                    case "smalljs": w.Web.InSmall(arg); break; // In the page whose film went into the corner.
                     case "partynext": w.Together.StartNext(); break;
                     case "partysay": await w.Link.Client!.Say(new(null, arg)); break; // Something for the party.
                     case "together": Out(w.Together.Describe() + "\n" + w.Together.Talk.Describe()); break;
