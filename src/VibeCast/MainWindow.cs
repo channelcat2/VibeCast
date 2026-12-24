@@ -1223,7 +1223,8 @@ public sealed partial class MainWindow : Window, IShell
         _whoPage.Close(true);
         _keyboard.Close();
         if (_smallFilm is { } film) return await GrowFilm(film);
-        if (_web.SmallInPage) { _web.Grow(); return true; }
+        await Together.TellBorder(); // As it looks now, with the mouse on it.
+        if (_web.SmallInPage) { Together.Corner.Lift(); _web.Grow(); return true; }
         var turn = ++_turn;
         await _playback.Stop(!_atHome);
         if (_closing || turn != _turn || !_web.HasSmall) return false;
@@ -1232,6 +1233,7 @@ public sealed partial class MainWindow : Window, IShell
         LeavePlugin();
         (_screenWaits, _soundWaits) = (false, false);
         Preview.Stop();
+        Together.Corner.Lift();
         _web.Grow();
         await Task.Delay(50); // It is in front now. What is behind it can go.
         if (_closing || turn != _turn) return true;
@@ -2408,6 +2410,22 @@ public sealed partial class MainWindow : Window, IShell
         return new(new Rect(at.X + (at.Width - w) / 2, at.Y + (at.Height - h) / 2, w, h), at, 0, 1);
     }
 
+    /// <summary>Where the border of the corner is, there or around the whole film. Its line is then just outside of what is seen.</summary>
+    private Rect Border(Rect part, bool whole)
+    {
+        var (all, at) = (WholeLook.Window, SpotLook(part).Seen);
+        if (whole)
+        {
+            var film = FilmIn(all);
+            var k = Math.Min(at.Width / film.Width, at.Height / film.Height);
+            var (w, h) = (at.Width / k, at.Height / k);
+            at = new((all.Width - w) / 2, (all.Height - h) / 2, w, h);
+            var line = w * PartyCorner.Line / (1 - 2 * PartyCorner.Line);
+            at = new(at.X - line, at.Y - line, w + 2 * line, h * (w + 2 * line) / w);
+        }
+        return new(at.X, at.Y, at.Width, at.Height * PartyCorner.Taller);
+    }
+
     private async Task<bool> ShrinkFilm(bool plain)
     {
         _escape.Close();
@@ -2428,15 +2446,21 @@ public sealed partial class MainWindow : Window, IShell
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); // The page is drawn before it comes into view.
         }
         if (_smallFilm != glide) return true;
+        var (whole, there) = (Border(_filmSpot, true), Border(_filmSpot, false));
+        if (Together.Corner.Item is { } on && Still.Of(Together.Corner.Print(on.Title).Picture) is { } border) glide.Surround(border, whole);
+        glide.Around(whole, there, 0, 1, SmallMs, SmallMs / 3);
         glide.Move(MovingLook, SpotLook(_filmSpot), SmallMs);
-        if (!plain) { Recede(true, SmallMs); Settle(glide); }
+        if (!plain) Recede(true, SmallMs);
+        Settle(glide, plain);
         return true;
     }
 
-    private async void Settle(Glide glide)
+    private async void Settle(Glide glide, bool plain)
     {
         await Task.Delay(SmallMs + 30);
-        if (_smallFilm == glide && !_growing) StandStill();
+        if (_smallFilm == glide && !_growing && !plain) StandStill();
+        await Task.Delay(500); // The border itself has faded in over its picture.
+        if (_smallFilm == glide && !_growing) glide.Surround(null, default);
     }
 
     /// <summary>The window or its corner has another size.</summary>
@@ -2459,6 +2483,16 @@ public sealed partial class MainWindow : Window, IShell
         {
             Preview.Stop();
             glide.Refit();
+            // A picture of the border takes its place and grows with the film.
+            var (whole, there) = (Border(_filmSpot, true), Border(_filmSpot, false));
+            if (Together.Corner.Item is { } on && Still.Of(Together.Corner.Print(on.Title).Picture) is { } border)
+            {
+                glide.Surround(border, there);
+                await Task.Delay(20);
+                if (_smallFilm != glide || _closing) return false;
+            }
+            Together.Corner.Lift();
+            glide.Around(there, whole, 1, 0, SmallMs, SmallMs);
             glide.Move(SpotLook(_filmSpot), MovingLook, SmallMs);
             var flying = Task.Delay(SmallMs + 30);
             Recede(false, SmallMs);

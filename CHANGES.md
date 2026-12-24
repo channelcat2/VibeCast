@@ -6,6 +6,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: the menu shows the queue with pictures, right above its first line. Choose a title to play, move or remove it
 - Parties: the menu shows who is in the party, with React and Messages beside it
 
+## 0.1.169
+- Parties: the small picture and its border now grow and shrink as one when you go back to the party's video or leave it
+
 ## 0.1.168
 - Parties: scan a code with your phone to react, write messages and add YouTube videos. Open Party, then Phones
 - Parties: from the phone, you can also sort the queue and change what plays, if the host allows it
