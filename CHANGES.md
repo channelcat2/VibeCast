@@ -6,6 +6,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - Holiday town: spring, summer, autumn and all nine holidays are now in 3D, each with its own light and decorations
 - Holiday town: petals and leaves fall, fireflies glow, sky lanterns rise, and there is a rainbow, fog and bats on their days
 
+## 0.1.195
+- Fixed: moving themes such as Airplanes and Mountain lake jerked on 120 Hz screens while the page was at rest
+
 ## 0.1.194
 - Set up a VibeCast server on this PC with one press, under Settings > VibeCast > Server. It starts with Windows
 - The VibeCast server is easier to install: an installer for Windows, one file for a NAS or Docker, and one command for Linux
