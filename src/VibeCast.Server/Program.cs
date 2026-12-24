@@ -428,6 +428,7 @@ app.MapGet("/v1/messages", (HttpContext c, string? with) => store.Device(Me(c))?
 app.MapPost("/v1/messages", (HttpContext c, MessageAsk ask) =>
 {
     if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
+    if (ask.To is null && parties.Muted(me)) return No(403, Parties.MutedYou);
     if (parties.Say(me, ask, Known) is not { } said) return No(400, "That message can't be sent.");
     var told = new Live("message") { Data = System.Text.Json.JsonSerializer.SerializeToElement(said.Message, ServerClient.Json) };
     foreach (var person in said.For) hub.To(person, told);

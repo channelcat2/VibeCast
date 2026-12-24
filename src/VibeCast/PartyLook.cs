@@ -45,7 +45,7 @@ internal static class PartyLook
 
     /// <summary>Somebody in the party, with a sign of how it goes for them. Every place that shows who is in it draws them with this.</summary>
     /// <param name="how">One of <see cref="PartyIs"/>.</param>
-    public static FrameworkElement Member(Person who, double size, string how, bool host = false)
+    public static FrameworkElement Member(Person who, double size, string how, bool host = false, bool muted = false)
     {
         var whole = size >= 80;
         var all = new Grid { Width = whole ? size * 1.24 : size + 6, Height = whole ? size * 1.34 : size + 6, Children = { whole ? Whole(who, size, how) : Faces.Of(who, size, Act(how)) } };
@@ -63,6 +63,7 @@ internal static class PartyLook
             Child = Centred(MenuIcons.Draw(drawing, badge * 0.58, Ui.OnAccent, 3.2)),
         });
         if (host) Badge(Crown, Ui.Accent, HorizontalAlignment.Left, VerticalAlignment.Top);
+        if (muted) Badge(MenuIcons.Muted, Ui.Dim, HorizontalAlignment.Right, VerticalAlignment.Top);
         if (Sign(how) is { Sign: { } sign } s) Badge(sign, s.Tone, HorizontalAlignment.Right, VerticalAlignment.Bottom);
         return all;
     }

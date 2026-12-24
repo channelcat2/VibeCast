@@ -172,7 +172,7 @@ internal sealed partial class Parties
         object Item(PartyItem i) => new { i.Id, i.App, i.Key, i.Title, i.Picture, By = Named(i.By), Mine = i.By == me };
         return new
         {
-            kind = "state", clock = Clock, me, guest = phone.Of is null, party.Host, people = all, reactions = Reactions,
+            kind = "state", clock = Clock, me, guest = phone.Of is null, muted = party.Muted!, party.Host, people = all, reactions = Reactions,
             may = new { pause = party.MayPause(me) && party.Now?.Item.App is not (null or PartyItem.Game), add = party.MayAdd(me), put = party.MaySwitch(me), sort = party.Host == me, rules = party.Host == me },
             rules = new { party.Open, Adds = party.Adds == true, Switches = party.Switches == true },
             now = party.Now is { } n ? new { item = Item(n.Item), n.Paused, n.At, n.Since, by = Named(n.By) } : null,

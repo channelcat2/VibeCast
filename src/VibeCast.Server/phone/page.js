@@ -6,6 +6,7 @@
     leave: 'M14 4H5V20H14M10 12H21M17 8L21 12 17 16', settings: 'M4 7H13M18 7H20M15.5 4.7A2.3 2.3 0 1 0 15.5 9.3A2.3 2.3 0 1 0 15.5 4.7M4 17H6M11 17H20M8.5 14.7A2.3 2.3 0 1 0 8.5 19.3A2.3 2.3 0 1 0 8.5 14.7',
     crown: 'M4 8L8.5 12 12 6 15.5 12 20 8 18.5 18H5.5Z', phone: 'M7 3H17V21H7ZM11 18H13', screen: 'M3 5H21V16H3ZM9 20H15', mail: 'M3 5.5H21V18.5H3ZM3.5 6.5L12 13 20.5 6.5', search: 'M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4M15.5 15.5L20.5 20.5',
     send: 'M4 12L20 4 15 20 11.5 13ZM11.5 13L20 4', up: 'M12 20V4.5M5.5 11L12 4.5 18.5 11', grip: 'M5 9H19M5 15H19', pad: 'M7.5 7H16.5A5.5 5.5 0 0 1 21.6 14.4L21 16.6A2.4 2.4 0 0 1 17 17.6L15 15H9L7 17.6A2.4 2.4 0 0 1 3 16.6L2.4 14.4A5.5 5.5 0 0 1 7.5 7',
+    mute: 'M4 9.5V14.5H8L13 19V5L8 9.5ZM17 9.500L21 14.500M21 9.500L17 14.500',
     back: 'M4 5V10H9M4.5 10A8 8 0 1 1 4.1 14', forth: 'M20 5V10H15M19.5 10A8 8 0 1 0 19.9 14', person: 'M12 4A4 4 0 1 0 12 12A4 4 0 1 0 12 4M4 21C4 17 8 15 12 15S20 17 20 21',
   };
   const tones = ['E5A00D', 'F2643D', 'E0405E', 'E255A1', '9B5DE5', '5B6CF0', '2F9BE8', '17A9A5', '2FA866', '86A82B', '8A6A52', '66707F'];
@@ -104,6 +105,12 @@
       return;
     }
     if (m.kind === 'react') { if (!(m.from === now?.me && Date.now() - flew < 1500)) fly(m.what, head(m.from)); jump(m.from); return; }
+    if (m.kind === 'poke') {
+      fly(m.emoji, head(m.to));
+      jump(m.to);
+      if (m.to === now?.me) note(`${name(m.from)} ${m.did} you`);
+      return;
+    }
     if (m.kind !== 'state') return;
     tries = 0;
     shift = m.clock - Date.now();
@@ -111,6 +118,7 @@
     now = m;
     if (!was) { shell(); return; }
     if (!was.may.put && now.may.put && !now.may.sort) note("You can change what's playing now.");
+    if (hushed(was) !== hushed(now)) note(hushed(now) ? `${name(now.host)} muted you` : `${name(now.host)} unmuted you`);
     if (dragging) return; // What is under the finger stays there.
     draw();
   }
@@ -118,6 +126,7 @@
   // ---- The page ----
 
   const who = id => now?.people.find(p => p.id === id);
+  const hushed = s => !!s.muted?.includes(s.me);
   const name = id => id === now?.me ? 'You' : who(id)?.name || 'Someone';
   let top, main, bar, nav;
 
@@ -147,7 +156,7 @@
   function people() {
     const along = top.querySelector('.people')?.scrollLeft || 0;
     const list = el('div.people', {}, now.people.map(p => {
-      const w = el('div.who', { 'data-id': p.id }, face(p, p.id === now.host ? 'crown' : p.phone ? 'phone' : null), el('b', {}, p.id === now.me ? 'You' : p.name));
+      const w = el('div.who', { 'data-id': p.id }, face(p, p.id === now.host ? 'crown' : now.muted?.includes(p.id) ? 'mute' : p.phone ? 'phone' : null), el('b', {}, p.id === now.me ? 'You' : p.name));
       w.classList.toggle('me', p.id === now.me);
       w.classList.toggle('off', !p.online);
       return w;

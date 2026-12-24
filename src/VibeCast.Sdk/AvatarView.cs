@@ -94,7 +94,7 @@ public sealed class AvatarView : Grid
         // In steps, so that something that grows does not ask for another size at each picture.
         static int Round(double v) => Math.Clamp((int)Math.Ceiling(v / 8) * 8, 16, 2048);
         (PixelsWide, PixelsHigh) = (Round(box.Width * m.M11), Round(box.Height * m.M22));
-        Around = Frame == AvatarFrame.Whole && (_who.HasGun || _who.Thing is not null) ? Math.Max(PixelsWide, PixelsHigh) / 2 : 0;
+        Around = Frame == AvatarFrame.Whole && (_who.HasGun || _who.Thing is not null || _who.Poking) ? Math.Max(PixelsWide, PixelsHigh) / 2 : 0;
         Shot = new(_who, Around, Around, PixelsWide, PixelsHigh, Frame, (float)Turn, 0) { Around = Around };
         (PixelsWide, PixelsHigh) = (PixelsWide + 2 * Around, PixelsHigh + 2 * Around);
         return true;

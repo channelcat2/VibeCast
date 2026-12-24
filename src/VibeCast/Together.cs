@@ -129,6 +129,7 @@ public sealed partial class Together
                 else if (phone.Of == Me && !Panel.IsOpen) Tell(Me, "Phone connected", "It acts as you in the party.");
             if (b.Host != a.Host) Tell(b.Host, b.Host == Me ? "You're now the host" : $"{Name(b.Host)} is now the host", b.Host == Me ? "You control what plays." : "They control what plays.");
             else if (b.Host != Me) SayRules(a, b);
+            SayMuted(a, b);
             foreach (var i in b.Queue.Where(i => i.By != Me && a.Queue.All(o => o.Id != i.Id)))
             {
                 if (i.App != PartyItem.Game) Tell(i.By, $"{Name(i.By)} added to the queue", i.Title, b is { Now: null } && MayPut(i) ? PlayIt(i.Id) : SeeQueue);
@@ -166,7 +167,7 @@ public sealed partial class Together
         }
         else if (!CanReact) { Quick.Close(); Gone(); }
         else if (back || others && !Talk.IsOpen) ShowFaces(); // Whoever has other clothes or another colour wants to be seen.
-        else if (!Talk.IsOpen && old?.Party is var was && (was?.Id != now.Party!.Id || !was.Members.SequenceEqual(now.Party.Members) || !Guests(was).Select(g => g.Id).SequenceEqual(Guests(now.Party).Select(g => g.Id)) || was.Now?.Item.Id != now.Party.Now?.Item.Id)) ShowFaces();
+        else if (!Talk.IsOpen && old?.Party is var was && (was?.Id != now.Party!.Id || !was.Members.SequenceEqual(now.Party.Members) || !Guests(was).Select(g => g.Id).SequenceEqual(Guests(now.Party).Select(g => g.Id)) || was.Now?.Item.Id != now.Party.Now?.Item.Id || !(was.Muted ?? []).SequenceEqual(now.Party.Muted ?? []))) ShowFaces();
         foreach (var m in came2) Faces.Greet(m);
         var game = now.Party?.Now?.Item is { App: PartyItem.Game } g ? g : null;
         if (game?.Id != _game?.Id) Game(game);
@@ -301,6 +302,8 @@ public sealed partial class Together
     /// <summary>The same in words, or what they do while nothing is on.</summary>
     internal string SayOf(string person)
     {
+        if (HostMuted(person)) return "Muted by host";
+        if (Silenced(person)) return "Muted";
         if (IsGuest(person)) return Who(person)!.Online ? "On phone" : "Phone is asleep";
         var how = StateOf(person);
         return how != PartyIs.Nothing ? PartyIs.Say(how, _heres.GetValueOrDefault(person), Party?.Now) : !Here(person) ? "Offline" : LackingOf(person).Count > 0 ? Standing(person) : Who(person)?.Doing ?? "Online";
@@ -363,6 +366,7 @@ public sealed partial class Together
         if (live.Kind == "pong" && live.Text?.Split('/') is [var sent, var far] && long.TryParse(sent, out var s) && long.TryParse(far, out var f)) _clock.Take(s, f, Environment.TickCount64);
         if (live.Kind == Reaction.Kind) { React(live); return; }
         if (live.Kind == Shot.Kind) { Hears(live); return; }
+        if (live.Kind == Core.Poke.Kind) { Poked(live); return; }
         if (live.Kind == Shot.Aiming) { Watches(live); return; }
         if (live.Kind == PartyHere.Kind) { if (live.Data is { } how && PartyHere.Read(how) is { } h) OnHere(h); return; }
         if (live.Kind != "message" || live.Data is not { } data) return;
@@ -377,6 +381,7 @@ public sealed partial class Together
     {
         if (m.Id == _heard) return; // One's own comes twice: as the answer, and as what everybody hears.
         _heard = m.Id;
+        if (Silenced(m.From)) return;
         _window.PartyLog($"a message arrived{(m.From == Me ? ", one's own" : "")}");
         if (m.To is null) Keep(m);
         var with = m.To is null ? null : m.From == Me ? m.To : m.From;
@@ -463,12 +468,9 @@ public sealed partial class Together
     /// What else than an emoji can be in that list, such as something that is done to one person. It is a word of its own, which is kept in the settings
     /// and also names that person. These three are all that the card and the panel ask about it: whether it can be used now, how it looks, and to do it.
     /// </summary>
-    private bool Shows(string entry) => false;
-    internal System.Windows.FrameworkElement Picture(string entry, double size) => Emoji.Draw(entry, size);
-    internal void Use(string entry) => Send(entry);
     private void Keep(string entry)
     {
-        var recent = Reaction.Remember(_window.Settings.RecentEmojis, entry, Shows);
+        var recent = Reaction.Remember(_window.Settings.RecentEmojis, entry, e => Done(e) is not null); // Also for somebody who left and may come back.
         if (!recent.SequenceEqual(_window.Settings.RecentEmojis)) { _window.Settings.RecentEmojis = recent; _window.Settings.Save(); }
     }
 
@@ -509,7 +511,7 @@ public sealed partial class Together
     /// <summary>One's own character does it at once, and not only when the server says so.</summary>
     internal async void Send(string emoji)
     {
-        if (!CanReact || !(emoji == Reaction.Gun ? _shots : _patience).Take(Environment.TickCount64)) return;
+        if (Hushed() || !CanReact || !(emoji == Reaction.Gun ? _shots : _patience).Take(Environment.TickCount64)) return;
         _mine.Enqueue(Environment.TickCount64);
         Keep(emoji);
         Show(new(Me, emoji));
@@ -534,7 +536,7 @@ public sealed partial class Together
 
     private readonly LatestMessages _latest = new();
     private string? _askedOf;
-    internal IReadOnlyList<Message> Recent => _latest.Shown(Environment.TickCount64);
+    internal IReadOnlyList<Message> Recent => [.. _latest.Shown(Environment.TickCount64).Where(m => !Silenced(m.From))];
 
     private void CountUnread() { if (_latest.Unread > 0) _unread[""] = _latest.Unread; else _unread.Remove(""); }
     private void Missed(Message m, string? with)
@@ -561,7 +563,7 @@ public sealed partial class Together
             var all = await c.Messages(null);
             if (id != Party?.Id) return;
             var now = Environment.TickCount64;
-            _latest.Load(all, _clock.Known ? _clock.At(now) : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), now);
+            _latest.Load(all.Where(m => !Silenced(m.From)), _clock.Known ? _clock.At(now) : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), now);
             Quick.Last();
         }
         catch (Exception e) when (ServerLink.IsNetwork(e) || e is ServerRefused) { _askedOf = null; }
@@ -618,7 +620,7 @@ public sealed partial class Together
         Reaction? r;
         try { r = live.Data is { } d ? System.Text.Json.JsonSerializer.Deserialize<Reaction>(d, ServerClient.Json) : null; }
         catch (System.Text.Json.JsonException) { return; }
-        if (r is null || !CanReact || !Reaction.Is(r.What) || !Party!.Members.Contains(r.From) && !IsGuest(r.From)) return;
+        if (r is null || !CanReact || Silenced(r.From) || !Reaction.Is(r.What) || !Party!.Members.Contains(r.From) && !IsGuest(r.From)) return;
         while (_mine.TryPeek(out var at) && Environment.TickCount64 - at > 5000) _mine.Dequeue();
         if (r.From == Me && _mine.TryDequeue(out _)) return; // It was shown when it was chosen.
         Show(r);
@@ -1482,7 +1484,7 @@ public sealed partial class Together
     private MenuItem Of(string id, Party? party) => new(Name(id), () => { })
     {
         Icon = MenuIcons.Person, Sub = () => ForPerson(id),
-        Value = () => _unread.GetValueOrDefault(id) is > 0 and var n ? $"{n} new" : party?.Host == id ? "Host" : party?.Invited.Contains(id) == true ? "Invited" : Who(id) is { Online: true } ? "Online" : "Offline",
+        Value = () => _unread.GetValueOrDefault(id) is > 0 and var n ? $"{n} new" : Muted(id) && party?.Members.Contains(id) == true ? SayOf(id) : party?.Host == id ? "Host" : party?.Invited.Contains(id) == true ? "Invited" : Who(id) is { Online: true } ? "Online" : "Offline",
     };
 
     /// <summary>What there is to do with somebody.</summary>
@@ -1490,6 +1492,7 @@ public sealed partial class Together
     {
         if (!There) yield break;
         var party = Party;
+        foreach (var line in WithPerson(id)) yield return line;
         if (IsGuest(id))
         {
             yield return new(Host ? "Disconnect phone" : "Only the host can disconnect this phone", () => { if (Host) HangUp(id); }) { Icon = PartyPhones.Icon, Help = Host ? $"Removes {Name(id)} from the party. With the guest code, they can join again." : "" };

@@ -73,6 +73,8 @@ public sealed record Party(string Id, string Host, List<string> Members, List<st
     public bool Shops { get; init; }
     /// <summary>The phones that are connected to it. Null from a server that knows none.</summary>
     public List<PartyPhone>? Phones { get; init; }
+    /// <summary>Those whom the host has muted for everyone: nothing they write, feel or fire gets to the others. Null from a server that can't do that.</summary>
+    public List<string>? Muted { get; init; }
     /// <summary>What everybody should have, as the host chose it. Null from a server that doesn't keep that.</summary>
     public List<PartyNeed>? Needs { get; init; }
     /// <summary>What they have of it, as far as they have said.</summary>
@@ -124,6 +126,8 @@ public static class PartyDo
         HangUp = "hangup",
         /// <summary>The host takes back the code for guests' phones. Those who came with it go too.</summary>
         NoGuests = "noguests",
+        /// <summary>The host mutes somebody for everyone, or no longer.</summary>
+        Mute = "mute",
         /// <summary>The host says what everybody should have.</summary>
         Needs = "needs",
         /// <summary>Somebody's VibeCast says what is there of it.</summary>

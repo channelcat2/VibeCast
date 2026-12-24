@@ -120,7 +120,7 @@ public sealed class TalkView
     {
         string? last = null;
         var day = DateTime.Now.Date;
-        foreach (var m in all)
+        foreach (var m in all.Where(m => m.To is not null || !together.Silenced(m.From)))
         {
             var mine = m.From == me;
             if (m.From != last)

@@ -102,7 +102,7 @@ public sealed class PartyScreen : Screen
 
     private FrameworkElement Of(Place s, Party? party)
     {
-        var face = PartyLook.Member(s.Who, FaceSize, s.In && party is not null ? _together.StateOf(s.Who.Id) : s.Who.Online ? PartyIs.Nothing : PartyIs.Offline, party?.Host == s.Who.Id);
+        var face = PartyLook.Member(s.Who, FaceSize, s.In && party is not null ? _together.StateOf(s.Who.Id) : s.Who.Online ? PartyIs.Nothing : PartyIs.Offline, party?.Host == s.Who.Id, s.In && party is not null && _together.Muted(s.Who.Id));
         var hop = new ScaleTransform(1, 1);
         (face.RenderTransformOrigin, face.RenderTransform, face.HorizontalAlignment) = (new Point(0.5, 0.5), hop, HorizontalAlignment.Center);
         if (!s.In) face.Opacity = s.Who.Online ? 0.6 : 0.4;
@@ -210,6 +210,8 @@ public sealed class PartyScreen : Screen
         foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
             f.Hop.BeginAnimation(p, new DoubleAnimation(1.2, 1, TimeSpan.FromMilliseconds(420)) { EasingFunction = new BackEase { Amplitude = 0.7, EasingMode = EasingMode.EaseOut } });
     }
+
+    internal FrameworkElement? FaceOf(string who) => _faces.TryGetValue(who, out var f) && f.Face.IsVisible ? f.Face : null;
 
     internal void Fly(string who, string what)
     {

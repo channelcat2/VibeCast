@@ -197,6 +197,32 @@ public class ServerPhoneTests : ServerTestsShared
     }
 
     [Fact]
+    public async Task The_host_mutes_a_guest_and_somebody_with_their_phone()
+    {
+        var (ann, id, ben, benId) = await Party();
+        using var a = ann; using var b = ben;
+        using Browser guest = new(_server.Address), bens = new(_server.Address);
+        Assert.Equal(HttpStatusCode.OK, await guest.Join((await ann.Phone(true)).Code, "Cleo"));
+        Assert.Equal(HttpStatusCode.OK, await bens.Join((await ben.Phone(false)).Code));
+        using var live = await (await guest.Get("/phone/api/live")).Content.ReadAsStreamAsync();
+        var cleo = (await guest.Hear(live, s => Is(s, "state"))).GetProperty("me").GetString()!;
+
+        foreach (var who in new[] { cleo, benId }) await ann.Party(new(PartyDo.Mute, who, On: true));
+        Assert.Equal([cleo, benId], (await guest.Hear(live, s => Is(s, "state") && s.GetProperty("muted").GetArrayLength() == 2)).GetProperty("muted").EnumerateArray().Select(m => m.GetString()));
+        foreach (var phone in new[] { guest, bens })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, await phone.Status("say", new { Text = "Hello" }));
+            Assert.Equal(HttpStatusCode.Forbidden, await phone.Status("react", new { Text = Reaction.All[0] }));
+            Assert.Equal(HttpStatusCode.BadRequest, await phone.Do(PartyDo.Mute, id, true));
+        }
+        Assert.Empty(await ann.Messages(null));
+
+        foreach (var who in new[] { cleo, benId }) await ann.Party(new(PartyDo.Mute, who));
+        foreach (var phone in new[] { guest, bens }) Assert.Equal(HttpStatusCode.OK, await phone.Status("say", new { Text = "Hello" }));
+        Assert.Equal([cleo, benId], (await ann.Messages(null)).Select(m => m.From));
+    }
+
+    [Fact]
     public async Task A_phone_gets_into_nothing_but_its_party()
     {
         var (ann, id, ben, _) = await Party();

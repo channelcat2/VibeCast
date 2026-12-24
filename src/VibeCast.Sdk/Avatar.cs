@@ -100,7 +100,7 @@ public sealed partial class Avatar
     public bool Moved => _changing || _now < _moodEnd + 0.4 || HasGun || _now < _talkEnd || _now - _biteStart < 2 || Act == AvatarAct.Play;
 
     /// <summary>It waves at whoever sits in front of the screen, so it should be turned to them.</summary>
-    internal bool Waves => _changing || _now < _moodEnd && _mood is (Mood.Wave or Mood.Wake or Mood.Hey);
+    internal bool Waves => _changing || _now < _moodEnd && _mood is (Mood.Wave or Mood.Wake or Mood.Hey or Mood.Does or Mood.Gets);
 
     /// <summary>The mouse came to it: it looks up at whoever has it, with a small hop. Not while it feels something.</summary>
     public void Notice()
@@ -121,7 +121,7 @@ public sealed partial class Avatar
 
     // ---- How it looks now ----
 
-    private enum Mood { None, Love, Laugh, Good, Wow, Fire, Clap, Sad, Party, Wave, Yawn, Wake, Hey, Roll, Sob, Blown, Dead, Scream, Think, Doze, Cool, Angry, Sick, Roller, Salute, Munch, Peek, Hide, Boo, Haunt, Palm, Rock, Beg, Flap, Leap, Melt, Dance, Acts }
+    private enum Mood { None, Love, Laugh, Good, Wow, Fire, Clap, Sad, Party, Wave, Yawn, Wake, Hey, Roll, Sob, Blown, Dead, Scream, Think, Doze, Cool, Angry, Sick, Roller, Salute, Munch, Peek, Hide, Boo, Haunt, Palm, Rock, Beg, Flap, Leap, Melt, Dance, Acts, Does, Gets }
     internal enum Eye { Open, Happy, Heart, Star, Asleep, Tight }
 
     /// <summary>Everything about the face, for the graphics card.</summary>
@@ -554,6 +554,7 @@ public sealed partial class Avatar
         }
         Thing = null;
         if (mood == Mood.Acts) Acts(dt, since, t, ref a, ref b, ref eyes, ref mouth, ref brows, ref size, ref jaw, ref hop, ref lean, ref tilt, ref roll, ref pitch, ref yaw, ref gaze, ref earTo, ref tears, ref blush);
+        if (mood is Mood.Does or Mood.Gets) { _pokeStep = dt; Among(mood, since, ref a, ref b, ref eyes, ref mouth, ref brows, ref size, ref jaw, ref hop, ref lean, ref tilt, ref roll, ref pitch, ref yaw, ref gaze, ref earTo, ref blush); }
         Armed(dt, ref a, ref b, ref eyes, ref mouth, ref brows, ref size, ref jaw, ref hop, ref lean, ref tilt, ref roll, ref pitch, ref yaw, ref gaze, ref earTo);
         Dressing(dt, ref a, ref b, ref eyes, ref mouth, ref brows, ref size, ref jaw, ref hop, ref lean, ref tilt, ref roll, ref pitch, ref yaw, ref gaze, ref earTo, ref blush);
         if (talking)
@@ -576,7 +577,7 @@ public sealed partial class Avatar
         _brows = To(_brows, brows with { W = 0 }, 12, dt); _mouth = To(_mouth, mouth, 17, dt);
         _tears = To(_tears, tears, 5, dt); _blush = To(_blush, blush, 5, dt); _jaw = To(_jaw, jaw, 20, dt); _size = To(_size, size, 13, dt);
         _ear = To(_ear, earTo + 0.05f * MathF.Sin(t * 1.9f), 9, dt); _thumbDown = To(_thumbDown, thumb, 12, dt);
-        var quick = HasGun || Whirls || mood is Mood.Clap or Mood.Party or Mood.Wave or Mood.Fire or Mood.Angry or Mood.Flap or Mood.Rock or Mood.Dance or Mood.Blown or Mood.Acts || mood == Mood.Wake && since > 0.95f ? 26f : _padUp > 0.5f ? 20 : 9;
+        var quick = HasGun || Whirls || mood is Mood.Clap or Mood.Party or Mood.Wave or Mood.Fire or Mood.Angry or Mood.Flap or Mood.Rock or Mood.Dance or Mood.Blown or Mood.Acts or Mood.Does or Mood.Gets || mood == Mood.Wake && since > 0.95f ? 26f : _padUp > 0.5f ? 20 : 9;
         for (var i = 0; i < 2; i++)
         {
             var to = i == 0 ? a : b;

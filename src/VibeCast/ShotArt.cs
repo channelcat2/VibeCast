@@ -56,6 +56,12 @@ internal static partial class ShotArt
 
     private static (double, double) Draw(DrawingContext dc, string name)
     {
+        if (name.StartsWith("poke."))
+        {
+            // What is done, as an emoji.
+            if (Emoji.Picture(Core.Pokes.Of(name[5..])?.Emoji ?? "") is { } sign) { dc.PushTransform(new ScaleTransform(80, 80)); dc.DrawDrawing(sign); dc.Pop(); }
+            return (80, 80);
+        }
         var kind = name.Split('/')[0];
         var tone = name.Contains('/') ? Faces.Tone(int.Parse(name.Split('/')[1])) : Colors.White;
         if (kind.StartsWith("hole")) return Hole(dc, kind[^1] - '0');

@@ -15,7 +15,7 @@ public sealed partial class Together
     /// <summary>The crosshair, from the reactions.</summary>
     internal void TakeAim()
     {
-        if (!CanReact) return;
+        if (!CanReact || Hushed()) return;
         Panel.Close(); // While it is open every press is its own.
         ShowFaces(Me);
         Aim.Start(); // Before the reactions go, whose end would give the keyboard back to the page of a service.
@@ -108,7 +108,7 @@ public sealed partial class Together
     /// <summary>Somebody else aims somewhere.</summary>
     private void Watches(Live live)
     {
-        if (live.Data is not { } data || Shot.Read(data) is not { } aim || aim.From == Me || !CanReact || !Party!.Members.Contains(aim.From) || !_window.Settings.PartyFaces || _window.WindowState == WindowState.Minimized) return;
+        if (live.Data is not { } data || Shot.Read(data) is not { } aim || aim.From == Me || Silenced(aim.From) || !CanReact || !Party!.Members.Contains(aim.From) || !_window.Settings.PartyFaces || _window.WindowState == WindowState.Minimized) return;
         if (!PageShown) ShowFaces(aim.From);
         Points(aim.From, At(aim), fire: false);
     }
@@ -136,7 +136,7 @@ public sealed partial class Together
         return (head, way);
     }
 
-    private Point? Middle(AvatarView v)
+    private Point? Middle(FrameworkElement v)
     {
         try { var p = v.TransformToAncestor(_window).Transform(new(v.ActualWidth / 2, v.ActualHeight * 0.45)); return new(p.X / _window.UiScale, p.Y / _window.UiScale); }
         catch (InvalidOperationException) { return null; } // In a window of its own.
@@ -145,7 +145,7 @@ public sealed partial class Together
     /// <summary>Fires at a place of the page. False when that was too soon after the ones before.</summary>
     internal bool Fire(Point at)
     {
-        if (!CanReact || Me is not { } me || !_shots.Take(Environment.TickCount64)) return false;
+        if (!CanReact || Me is not { } me || Hushed() || !_shots.Take(Environment.TickCount64)) return false;
         var field = Field;
         var shot = new Shot(me, Math.Round((at.X - field.X) / field.Width, 4), Math.Round((at.Y - field.Y) / field.Height, 4));
         _fired.Enqueue(Environment.TickCount64);
@@ -156,7 +156,7 @@ public sealed partial class Together
 
     private void Hears(Live live)
     {
-        if (live.Data is not { } data || Shot.Read(data) is not { } shot || !CanReact || !Party!.Members.Contains(shot.From)) return;
+        if (live.Data is not { } data || Shot.Read(data) is not { } shot || Silenced(shot.From) || !CanReact || !Party!.Members.Contains(shot.From)) return;
         while (_fired.TryPeek(out var at) && Environment.TickCount64 - at > 5000) _fired.Dequeue();
         if (shot.From == Me && _fired.TryDequeue(out _)) return; // It was shown when it was fired.
         if (_window.Settings.PartyFaces && _window.WindowState != WindowState.Minimized) Hole(shot);

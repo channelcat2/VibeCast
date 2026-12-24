@@ -6,6 +6,10 @@ The app shows this list when a new version is ready, after an update, and under 
 - The video controls show the volume when no receiver is used, in films and in every streaming app that has VibeCast's controls
 - Choose it to change or mute the volume, or turn the mouse wheel over it
 - Volume in the menu is a slider from muted to 100%, for the mouse, remote and controller, and also in a film's Audio and subtitles
+- Parties: slap, tickle, hug or high-five someone: choose their character, then Interact
+- Parties: throw popcorn, a pie, a snowball and more at someone: choose their character, then Throw something
+- Parties: what you did last is among your recent emojis, so one press does it again
+- Parties: mute someone just for yourself, or as the host for everyone
 
 ## 0.1.204
 - Start party: choose who is coming and what everyone should have, such as your Plex server, Netflix or Retro games

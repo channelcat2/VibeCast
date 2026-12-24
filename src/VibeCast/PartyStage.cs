@@ -27,6 +27,8 @@ internal sealed unsafe class PartyStage : IDisposable
     private const double Clear = 0.88;
     /// <summary>So much higher they sit with their names under them. A name lies over what the edge of the screen would hide without it.</summary>
     private const double Lift = 26;
+    /// <summary>So near somebody comes who does something to somebody else.</summary>
+    private const double Beside = 72;
     private const float Turn = -0.36f;
     private const string Wave = "\U0001F44B";
     private const double ByeFor = 1.5;
@@ -54,7 +56,11 @@ internal sealed unsafe class PartyStage : IDisposable
         public bool Leaves, Placed;
         /// <summary>Its name as a picture, and what that was drawn from.</summary>
         public AvatarTag? Tag;
-        public (string Name, int Colour, double Scale, double Wide) TagOf;
+        public (string Name, int Colour, double Scale, double Wide, bool Muted) TagOf;
+        /// <summary>Whom it went over to, from which side, and for how many seconds more.</summary>
+        public (string To, int Side, double Left)? Visit;
+        /// <summary>The middle of its head as it was drawn last, on the page.</summary>
+        public Point? Head;
         /// <summary>The end of its gun in the window, in pixels, once that is up.</summary>
         public Vector2? Muzzle;
         /// <summary>Which way it pointed when the shot left, as an angle of the screen.</summary>
@@ -101,6 +107,24 @@ internal sealed unsafe class PartyStage : IDisposable
     public Point? HeadOf(string id)
     {
         lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves && !a.Bye) is { } a ? new(Left(a.Column) + Each / 2, Tall * 0.62 - Below + Raised) : null;
+    }
+
+    /// <summary>Who is muted, which stands at their name.</summary>
+    public Func<string, bool> Silent { get; set; } = _ => false;
+
+    /// <summary>The middle of somebody's head where it is right now, on a page of 1920 by 1080.</summary>
+    public Point? FaceOf(string id) { lock (_lock) return IsOpen && !Broken && _actors.Find(a => a.Who.Id == id && !a.Leaves) is { Up: > 0.5 } a ? a.Head : null; }
+
+    /// <summary>Somebody does something to somebody else, and goes over there when that needs it. False when one of the two doesn't sit here.</summary>
+    public bool Does(string from, string to, PokeKind kind, int side)
+    {
+        lock (_lock)
+        {
+            if (!IsOpen || Broken || _actors.Find(a => a.Who.Id == from && !a.Leaves) is not { } a || _actors.Find(o => o.Who.Id == to && !o.Leaves) is not { } b) return false;
+            a.Is.Does(kind, side);
+            a.Visit = kind.How == PokeWay.Near ? (to, side, kind.Seconds) : null;
+            return true;
+        }
     }
 
     /// <summary>Where a shot leaves somebody's gun on a page of 1920 by 1080, and which way, once the gun points there. From any thread.</summary>
@@ -165,9 +189,9 @@ internal sealed unsafe class PartyStage : IDisposable
     private void Write()
     {
         var row = _actors.Where(a => !a.Leaves).OrderBy(a => a.Column).ToList();
-        var wide = PartySeats.Names([.. row.Select(a => PartyTag.Wants(a.Who.Name, _scale))], Step, Left(0) + Each / 2);
+        var wide = PartySeats.Names([.. row.Select(a => PartyTag.Wants(a.Who.Name, _scale, Silent(a.Who.Id)))], Step, Left(0) + Each / 2);
         for (var i = 0; i < row.Count; i++)
-            if (row[i] is var a && (a.Who.Name, a.Who.Colour, _scale, wide[i]) is var of && (a.Tag is null || a.TagOf != of)) (a.Tag, a.TagOf) = (PartyTag.Draw(a.Who.Name, a.Who.Colour, _scale, wide[i]), of);
+            if (row[i] is var a && (a.Who.Name, a.Who.Colour, _scale, wide[i], Silent(a.Who.Id)) is var of && (a.Tag is null || a.TagOf != of)) (a.Tag, a.TagOf) = (PartyTag.Draw(a.Who.Name, a.Who.Colour, _scale, wide[i], of.Item5), of);
     }
 
     private static void Row(List<Actor> row)
@@ -307,7 +331,7 @@ internal sealed unsafe class PartyStage : IDisposable
                     any = _actors.Count > 0;
                     shots.Clear();
                     front.Clear();
-                    front.AddRange(_actors.OrderByDescending(a => a.Near));
+                    front.AddRange(_actors.OrderByDescending(a => a.Visit is not null).ThenByDescending(a => a.Near));
                     foreach (var a in front)
                     {
                         var by = 1 + (Larger - 1) * a.Near;
@@ -324,6 +348,7 @@ internal sealed unsafe class PartyStage : IDisposable
                             }
                     if (!painter.Draw(shots, _width, _height, now / (double)Stopwatch.Frequency))
                         foreach (var a in _actors) if (!AvatarPainter.Made(a.Is)) a.Up = a.Speed = 0; // It comes up when it is made.
+                    for (var i = 0; i < front.Count; i++) front[i].Head = OnPage(AvatarPainter.Seen(shots[i], Vector3.Transform(Vector3.Zero, front[i].Is.Bones[Bone.Head])));
                     for (var i = 0; i < front.Count; i++) 
                     {
                         // Taken as the shot leaves, for the kick after it moves the gun.
@@ -387,7 +412,7 @@ internal sealed unsafe class PartyStage : IDisposable
             a.Sunk = sunk + (a.Sunk - sunk) * Math.Exp(-(sunk == 1 ? 1.1 : 6) * gone);
             var faces = a.Is.Waves || a.Is.Act == AvatarAct.Idle ? 1 : 0; // There is no film to look at.
             a.Faces = faces + (a.Faces - faces) * Math.Exp(-9 * gone);
-            var near = a.Is.Thing is not null ? 1 : 0;
+            var near = a.Is.Poking ? 0.4 : a.Is.Thing is not null ? 1 : 0;
             a.Near = near + (a.Near - near) * Math.Exp(-7 * gone);
             for (var left = gone; left > 0; left -= 0.008)
             {
@@ -396,6 +421,12 @@ internal sealed unsafe class PartyStage : IDisposable
                 a.Up += a.Speed * dt;
             }
             var to = Left(a.Column);
+            if (a.Visit is { } visit)
+            {
+                var host = _actors.Find(o => o.Who.Id == visit.To);
+                a.Visit = host is null || visit.Left <= gone ? null : visit with { Left = visit.Left - gone };
+                if (host is not null && visit.Left > 0.5) to = host.X - visit.Side * Beside;
+            }
             a.X = to + (a.X - to) * Math.Exp(-9 * gone);
             lively |= a.Leaves || Math.Abs(a.Speed) > 0.01 || Math.Abs(a.X - to) > 0.5 || a.Is.Moved;
             if (a.Leaves && a.Up < 0) _actors.RemoveAt(i);
