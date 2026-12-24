@@ -165,7 +165,7 @@ public sealed partial class VlcEngine : IDisposable
         var o = new List<string>
         {
             "--no-video-title-show", "--no-osd", "--no-snapshot-preview", "--no-sub-autodetect-file",
-            "--vout=direct3d11", FilmSubtitles.Option,
+            "--vout=direct3d11", FilmSubtitles.Option, FilmSubtitles.PlaceOption,
             s.HardwareDecoding ? "--avcodec-hw=d3d11va" : "--avcodec-hw=none",
             $"--network-caching={s.BufferMs}", "--http-reconnect",
             "--aout=mmdevice",
@@ -173,6 +173,9 @@ public sealed partial class VlcEngine : IDisposable
             // 2 also allows Dolby Digital Plus, TrueHD and DTS-HD, which is where Atmos lives.
             $"--mmdevice-passthrough={(s.Passthrough ? 2 : 0)}",
         };
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("VIBECAST_SILENT") == "1") o.Add("--aout=adummy"); // For checks with films that have sound, while somebody is here.
+#endif
         if (s.AudioDevice is not null) o.Add($"--mmdevice-audio-device={s.AudioDevice}");
         return [.. o];
     }

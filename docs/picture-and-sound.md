@@ -56,3 +56,7 @@ Dolby and DTS that go to a receiver stay untouched, unless you turn on **Apply t
 ## Ultrawide screens
 
 Films use the whole screen. The pages, menus and controls stay 16:9 in the middle.
+
+Many widescreen films are stored as 16:9 video with black bars above and below the picture. On a screen wider than 16:9, VibeCast crops those bars, so the film is as large as its shape allows. The picture itself is never cut off or stretched, and subtitles that were in the bars move into the picture. VibeCast looks for the bars while a film is selected or its page is open. If you play it before that's done, the film starts right away and the picture grows a few seconds later.
+
+Films that change shape, such as those with IMAX scenes, are cropped only as far as their tallest scene allows. **Details** in the player shows the size after cropping. To see the bars, turn off **Settings > Picture > Crop black bars**. Trailers and streaming apps aren't cropped.

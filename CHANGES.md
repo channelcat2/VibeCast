@@ -5,6 +5,10 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - VibeCast server: shared saves for retro games have names and remember who played them and when
 
+## 0.1.158
+- Ultrawide screens: widescreen Plex films now fill the screen, even when the file has black bars above and below the picture
+- To see those bars again, turn off Settings > Picture > Crop black bars
+
 ## 0.1.157
 - Home page: your own icon at the top opens the party
 
