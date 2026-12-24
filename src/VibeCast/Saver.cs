@@ -52,7 +52,7 @@ internal sealed class Saver
     /// <summary>For checks: starts after so many milliseconds. By itself it never does in one.</summary>
     internal static long? Pretend { get; set; } = Dev.Size is null ? null : 0;
 #else
-    private const long? Pretend = null;
+    private static long? Pretend => null;
 #endif
     private static int Every => Pretend is null ? LookMs : 300;
 
