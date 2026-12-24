@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.163
 - Parties: when the next video is in the same app, the app stays open and goes straight to it, in Plex and in the streaming apps
 - Apps open where you last browsed instead of at an old video. If the party's video is still running in the app, it opens that
 - Fixed: switching from one HDR film to another could close VibeCast
