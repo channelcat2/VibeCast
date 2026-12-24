@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.179
 - Parties: everyone's characters are on the home page too, with their reactions and messages
 - Fixed: the home page's title and first app were cut off at the left on 16:10 and 4:3 screens
 - Series on Netflix, Crunchyroll and Plex: arrows say how many episodes come before and after, and lead to the next season
