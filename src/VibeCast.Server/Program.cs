@@ -5,7 +5,7 @@ using VibeCast.Server;
 
 // VIBECAST_SERVER_DATA is where everything is kept, VIBECAST_SERVER_PORT the port, and VIBECAST_SERVER_NAME what people see.
 // VIBECAST_SERVER_GAMES is the folder with the games, "games" beside the rest without it.
-// VIBECAST_SERVER_UPDATE is the folder new versions are put in, see Updater. Only the home network is answered.
+// VIBECAST_SERVER_UPDATE is the folder new versions are put in, and VIBECAST_SERVER_RELEASES where to look for them instead of GitHub, see Updater. Only the home network is answered.
 // VIBECAST_SERVER_ANYWHERE=1 lifts that from the first start on, for a server that people in other houses reach. Later the owner decides it in VibeCast.
 // VIBECAST_SERVER_ADDRESS is its name on the internet, if it has one.
 // VIBECAST_SERVER_LOCAL=1 answers this computer alone, as Debug builds do without it: else Windows asks about the firewall for each copy. 0 answers others.
@@ -505,7 +505,7 @@ if (parties.Games is { Count: > 0 } before)
     _ = Task.Run(async () => { await Task.Delay(45_000); foreach (var key in before) if (!relay.Has(key) && parties.Over(key)) hub.Tell(); });
 // Windows starts a service again that ended with an error, which is how the new version takes over there.
 void Again() { if (service && OperatingSystem.IsWindows()) Setup.Again(app.Services); app.Lifetime.StopApplication(); }
-if (Env("UPDATE") is { } folder) _ = new Updater(folder, Updater.Releases, () => hub.Quiet, Again) { Program = service ? Environment.ProcessPath : null }.Run(app.Lifetime.ApplicationStopping);
+if (Env("UPDATE") is { } folder) _ = new Updater(folder, Env("RELEASES") ?? Updater.Releases, () => hub.Quiet, Again) { Program = service ? Environment.ProcessPath : null }.Run(app.Lifetime.ApplicationStopping);
 await app.WaitForShutdownAsync();
 parties.Save();
 return 0;

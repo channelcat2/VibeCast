@@ -6,10 +6,10 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
-    <ApplicationIcon>..\VibeCast\VibeCast.ico</ApplicationIcon>
   </PropertyGroup>
   <!-- The installer for Windows: one file with .NET inside, which is also the program itself. See Setup.cs. -->
   <PropertyGroup Condition="'$(ServerSetup)' == 'true'">
+    <ApplicationIcon>..\VibeCast\VibeCast.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
@@ -20,7 +20,7 @@
     <Product>VibeCast server</Product>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="start.sh;compose.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="start.sh;compose.yaml;install.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- The page for phones is inside the program, so nothing of it is looked for on the disk. -->
     <EmbeddedResource Include="phone\**" LogicalName="phone/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="VibeCast.Tests" />

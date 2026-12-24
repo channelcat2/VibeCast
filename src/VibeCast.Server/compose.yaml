@@ -1,15 +1,35 @@
-# The VibeCast server in a container. See https://channelcat2.github.io/VibeCast/server.html
+# The VibeCast server in a container, for a NAS or any PC with Docker. This file is all it needs:
+#   docker compose up -d
+#   docker compose logs     shows the setup code, which makes you the owner
+# It fetches the server at the first start, and new versions by itself. https://channelcat2.github.io/VibeCast/server-install.html
 services:
   vibecast-server:
-    image: mcr.microsoft.com/dotnet/aspnet:10.0
+    image: mcr.microsoft.com/dotnet/aspnet:10.0-alpine
     container_name: vibecast-server
-    command: ["sh", "/server/app/start.sh"]
+    command:
+      - sh
+      - -ec
+      - |
+        if [ ! -f /server/app/start.sh ]; then
+          echo "Downloading the VibeCast server..."
+          rm -rf /server/new /server/app
+          mkdir -p /server/new
+          wget -q -O /tmp/server.zip "${VIBECAST_DOWNLOAD:-https://github.com/channelcat2/VibeCast/releases/latest/download/VibeCast.Server.zip}"
+          unzip -q /tmp/server.zip -d /server/new
+          rm /tmp/server.zip
+          mv /server/new /server/app
+        fi
+        exec sh /server/app/start.sh
     environment:
       VIBECAST_SERVER_NAME: VibeCast server
       VIBECAST_SERVER_DATA: /data
-      # VIBECAST_SERVER_ANYWHERE: "1" # For other houses, together with port 30053 forwarded in the router.
     ports: ["30053:30053"]
     volumes:
-      - ./server:/server
-      - ./data:/data
+      - ./server:/server # The program.
+      - ./data:/data # Everything it keeps. Back this one up. Games go into data/games.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --no-check-certificate -O /dev/null https://127.0.0.1:30053/v1/hello"]
+      interval: 1m
+      timeout: 10s
+      start_period: 2m
     restart: unless-stopped
