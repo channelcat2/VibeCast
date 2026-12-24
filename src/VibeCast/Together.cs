@@ -757,6 +757,9 @@ public sealed partial class Together
         await _window.Web.TellBorder(() => Corner.Print(on.Title));
     }
 
+    /// <summary>The film of Plex that is on here goes into the corner by itself when it is left, with its player.</summary>
+    internal bool KeepsFilm => _window.Playback is { Active: true, Pictured: true, Item: { } film } && Lends(film);
+
     /// <summary>It is on its way there, with its player.</summary>
     internal void TakeFilm(LibVLCSharp.Shared.MediaPlayer player, long length, int ms)
     {
