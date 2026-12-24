@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window, IShell
     private readonly WebHost _web;
     private readonly Launcher _home;
     private readonly WebShelf _shelf = new(System.IO.Path.Combine(Settings.Folder, "continue.json"));
+    private readonly WatchHistory _history = new(System.IO.Path.Combine(Settings.Folder, "history.json"));
     private readonly Opening _opening;
     private bool _atHome = true;
     private readonly Controllers _pads;
@@ -72,6 +73,8 @@ public sealed partial class MainWindow : Window, IShell
     public TitleTalk Talk { get; } = new(new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(6) }) { Timeout = TimeSpan.FromSeconds(20), DefaultRequestHeaders = { { "User-Agent", "VibeCast/1.0" } } });
     public PlexOnline Online { get; private set; } = null!;
     public WebShelf Shelf => _shelf;
+    /// <summary>What was watched in the streaming apps. It never leaves this PC.</summary>
+    internal WatchHistory History => _history;
     public PlexServer Server { get; private set; } = null!;
     public ImageLoader Images { get; private set; } = null!;
     public Titles Titles { get; private set; } = null!;
@@ -150,7 +153,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Environment.GetEnvironmentVariable("VIBECAST_SERVER") is { } dev) _account = new PlexAccount(_http, Settings.ClientId, dev);
 #endif
         TitleRatings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
-        _web = new WebHost(_shelf) { Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
+        _web = new WebHost(_shelf) { History = _history, Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = (t, ct) => TitleRatings.OfAsync(t, ct) };
         TellRatings();
         Pointer.Watch();
         Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); }) { Changed = (on, ms) => InputLog.Note($"The screen went {(on ? "into" : "out of")} HDR in {ms} ms") };
@@ -1810,7 +1813,7 @@ public sealed partial class MainWindow : Window, IShell
     public async Task<bool> SignOut(WebApp app)
     {
         var done = await _web.SignOut(app);
-        if (done) _shelf.Forget(app.Id);
+        if (done) { _shelf.Forget(app.Id); _history.Forget(app.Id); }
         return done;
     }
 

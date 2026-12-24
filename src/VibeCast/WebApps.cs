@@ -92,6 +92,9 @@ public sealed class WebHost : Grid
     /// <summary>Stops what plays on a page that was left, and says whether that was a film. The app then opens again where the person was before it, not at an old film.</summary>
     private const string Stop = "(() => { const film = window.__vibecastTv?.atFilm === true; window.__vibecast?.pause(); return film; })()";
 
+    /// <summary>Takes in what the services' pages say was watched there.</summary>
+    internal WatchHistory? History { get; init; }
+
     public WebHost(WebShelf shelf)
     {
         _shelf = shelf;
@@ -1249,6 +1252,10 @@ public sealed class WebHost : Grid
         using var doc = JsonDocument.Parse(json);
         // Any page could send a message, so accept only these words.
         if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("vibecast", out var kind) || kind.ValueKind != JsonValueKind.String) return;
+        // What was watched there, for suggestions. Only from the service's own page, for its own history.
+        if (kind.GetString() is "place" or "places" or "seen" && WebApp.All.FirstOrDefault(a => a.Id == app) is { } service && source?.StartsWith(new Uri(service.Home).GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal) == true)
+            History?.Take(service.Id, doc.RootElement, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        if (kind.GetString() is "seen") return;
         if (kind.GetString() is "place" or "places")
         {
             // Also from a page that was just left: pausing its film is what makes it say where that was.

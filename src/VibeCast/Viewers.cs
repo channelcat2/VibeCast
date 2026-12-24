@@ -87,6 +87,7 @@ public sealed partial class MainWindow
             var folder = Settings.FolderOf(to);
             Directory.CreateDirectory(folder);
             _shelf.Open(Path.Combine(folder, "continue.json"));
+            _history.Open(Path.Combine(folder, "history.json"));
             (_who, _people, _plexAddresses, Server) = (null, [], [], null!);
             _web.Subtitles = Settings.Subtitles;
             _playback.UseSubtitles();
