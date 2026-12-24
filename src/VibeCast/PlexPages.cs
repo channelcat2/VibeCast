@@ -22,6 +22,8 @@ public abstract class BoardScreen : Screen
         Children.Add(Status);
         Board.Clicked += shell.FocusContent;
         Board.Moved += Follow;
+        // A wall has no names under its posters. What is under the mouse is described beside it.
+        if (wall is not null) Board.Pointed += i => { if (i is null || i == Board.Selected) Follow(); else Showcase.Show(i, null); };
         Board.MenuWanted += (item, at) => { if (item.Type is not ("person" or "clip")) TitleMenus.Open(shell, item, Board.TranslatePoint(at, ((MainWindow)Window.GetWindow(this)).Root), Changed); };
     }
 

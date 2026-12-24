@@ -72,6 +72,8 @@ public sealed class TileBoard : FrameworkElement
     public event Action? Clicked;
     /// <summary>The wheel was turned up at the first row.</summary>
     public event Action? WheeledOut;
+    /// <summary>The title that is under the mouse now, or null when none is any more.</summary>
+    public event Action<PlexItem?>? Pointed;
 
     /// <param name="stage">Keeps the row in focus at the top and its title at the left, where the rows slide by, and opens a poster into a wide picture.</param>
     public TileBoard(ImageLoader images, bool grid, bool stage = false)
@@ -469,6 +471,7 @@ public sealed class TileBoard : FrameworkElement
         _under?.SetUnder(false);
         _under = tile;
         tile?.SetUnder(true);
+        Pointed?.Invoke(tile?.Item);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
