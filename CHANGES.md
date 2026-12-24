@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Holiday town uses about 100 MB less memory
 
 ## 0.1.196
 - Holiday town: spring, summer, autumn and all nine holidays are now in 3D, each with its own light and decorations
