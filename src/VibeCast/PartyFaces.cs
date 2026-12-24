@@ -241,7 +241,9 @@ public sealed class PartyFaces
     }
 
     /// <summary>The buttons of a film lie where they sit, and those of the apps too, which come with any button.</summary>
-    private bool Covered => _window.Playback.Active ? _window.Playback.Controls : _window.Web.Active && Environment.TickCount64 - Math.Max(_window.Together.Tab.Moved, _window.LastInput - _window.Together.Quick.Used <= 50 ? 0 : _window.LastInput) < 4000;
+    private bool Covered => _window.Playback.Active ? _window.Playback.Controls : _window.Web.Active && Environment.TickCount64 - Math.Max(_window.Together.Tab.Moved, _window.LastInput - Written <= 50 ? 0 : _window.LastInput) < 4000;
+    /// <summary>When somebody last wrote to the party. Presses for that bring up no buttons of an app.</summary>
+    private long Written => Math.Max(_window.Together.Quick.Used, _window.Together.Talk.Used);
 
     private void Look()
     {

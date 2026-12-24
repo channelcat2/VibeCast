@@ -207,11 +207,11 @@ public sealed class QuickSay
         Close(); // Only now, so that the keyboard doesn't go to a page in between.
     }
 
-    /// <summary>What somebody spoke is there to read before it is sent.</summary>
+    /// <summary>What somebody spoke is sent at once, after what was already written here.</summary>
     internal void Dictate(string text)
     {
-        _text = text.Length > MostText ? text[..MostText] : text;
-        Wrote();
+        text = $"{_text.Trim()} {text}".Trim();
+        Say(text.Length > MostText ? text[..MostText] : text);
     }
 
     /// <summary>A real keyboard. The numbers are the emojis until something is written.</summary>

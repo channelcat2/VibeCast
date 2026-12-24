@@ -23,11 +23,13 @@ public sealed class VoiceSearch
     private readonly DispatcherTimer _leave = new();
     private readonly List<short> _sound = [];
     private Action? _resume;
-    private bool _listening, _following;
+    private bool _listening, _following, _message;
     private int _turn;
 
     /// <summary>It is listening, thinking or saying something.</summary>
     public bool IsOpen { get; private set; }
+    /// <summary>What plays waits for it. Not for a message to the party, which everybody would have to wait for.</summary>
+    public bool Holds => IsOpen && !_message;
     internal Window Window => _overlay;
     /// <summary>How loud it is, from 0 to 1, for the page that tries the buttons.</summary>
     public event Action<double>? Level;
@@ -78,9 +80,10 @@ public sealed class VoiceSearch
         if (box is { Field: SpokenField.Secret }) { _remotes.StopListening(false); Refuse(); return; } // Nobody should say a password aloud.
         _sound.Clear();
         _listening = true;
-        _resume ??= _window.HoldAll();
+        _message = Messages;
+        if (!_message) _resume ??= _window.HoldAll();
         _speech.Warm();
-        if (Messages) Say("Listening…", "Say your message. You can read it before it's sent");
+        if (_message) Say("Listening…", _window.Together.Quick.IsOpen ? "Say your message. It's sent when you're done" : "Say your message. You can read it before it's sent");
         else if (box is not null) Say("Listening…", "Say what to type");
         else Say("Listening…", "Say a title, or “open Netflix”, “pause”, “cats on YouTube”");
     }
@@ -130,6 +133,7 @@ public sealed class VoiceSearch
             Close();
             return;
         }
+        if (_message) { Close(); return; } // What it was for has gone, and a message is no search.
         if (_window.TypingBox is { } box)
         {
             if (box.Field == SpokenField.Secret) { Refuse(); return; }
@@ -210,7 +214,7 @@ public sealed class VoiceSearch
     {
         _leave.Stop();
         if (!IsOpen) return;
-        IsOpen = false;
+        (IsOpen, _message) = (false, false);
         _overlay.Hide();
         var resume = _resume;
         _resume = null;

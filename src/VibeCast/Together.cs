@@ -757,11 +757,11 @@ public sealed partial class Together
     private async Task<Seen> Here()
     {
         _film = null;
-        if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.IsOpen }, play.Time.Length);
+        if (_window.Playback is { Active: true, Item: { } item } play) return new(PartyPlaces.Plex, Key(item), play.Now with { Busy = play.Now.Busy || _window.Voice.Holds }, play.Time.Length);
         if (_window.Playback.Ending || _window.Web.App is null) return default;
         _film = await _window.Web.FilmNow(false, MayShrink ? Corner.Spot : System.Windows.Rect.Empty, With && !Host);
         if (_film is not { } f) return default;
-        return new(f.App, f.Key, f.Player with { Ready = !f.Fixed, Busy = f.Player.Busy || _window.Voice.IsOpen }, f.Length, f.Ended);
+        return new(f.App, f.Key, f.Player with { Ready = !f.Fixed, Busy = f.Player.Busy || _window.Voice.Holds }, f.Length, f.Ended);
     }
 
     /// <summary>What is on here, as the party would call it. Null when it can't be watched together.</summary>

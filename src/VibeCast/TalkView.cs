@@ -26,6 +26,8 @@ public sealed class TalkView
     internal bool Takes => Volatile.Read(ref _takes) || Environment.TickCount64 - Volatile.Read(ref _closed) < 250;
     private bool _takes;
     private long _closed = -1000;
+    /// <summary>When it was last open.</summary>
+    internal long Used => IsOpen ? Environment.TickCount64 : _closed;
     internal Window Window => _overlay;
     /// <summary>Somebody writes on a real keyboard, so Space is a space.</summary>
     internal bool Writing => IsOpen && _pad.Real;
@@ -146,7 +148,7 @@ public sealed class TalkView
     public bool OnPad(PadButton b) => _pad.OnPad(b);
     public void OnText(string text) => _pad.OnText(text);
     /// <summary>What somebody spoke, to read before it is sent.</summary>
-    internal void Dictate(string text) => _pad.Set(text);
+    internal void Dictate(string text) => _pad.Box.Fill(text);
     public void Paste() => _pad.Paste();
 
     public void Reposition()
