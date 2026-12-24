@@ -209,7 +209,7 @@ public sealed partial class Launcher : Grid
         {
             Id = plugin is null ? ((AppLook)look).App?.Id ?? "plex" : $"{_shell.Plugins.Running.FirstOrDefault(r => r.Apps.Contains(plugin))?.Manifest.Id ?? "vibecast"}/{plugin.Id}",
         };
-        card.MouseMove += (_, _) => { if (_moved && !Moving && _cards.IndexOf(card) is var at && at >= 0 && (_area != Area.Apps || _index != at)) Focus(Area.Apps, at); };
+        card.MouseMove += (_, _) => { if (_moved && !_wheeled && !Moving && _cards.IndexOf(card) is var at && at >= 0 && (_area != Area.Apps || _index != at)) Focus(Area.Apps, at); };
         card.MouseLeftButtonDown += (_, e) => _press = (card, e.GetPosition(LineOf(card).Cards));
         card.MouseRightButtonUp += (_, e) => { e.Handled = true; OfferCard(card, e.GetPosition(Window.GetWindow(this) is MainWindow w ? w.Root : this)); };
         card.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (_cards.IndexOf(card) is var at and >= 0) { Focus(Area.Apps, at); Open(); } };
@@ -1164,7 +1164,28 @@ public sealed partial class Launcher : Grid
         var p = e.GetPosition(this);
         _moved = _mouse.X >= 0 && (p - _mouse).Length > 1;
         _mouse = p;
+        if (_wheeled && (p - _wheeledAt).Length > 40) _wheeled = false;
         if (_moved) { Touch(); Drag(e); }
+    }
+
+    private readonly WheelSteps _wheel = new(), _sideWheel = new();
+    /// <summary>The wheel moved the page, and since then the pointer only shook. The apps that slid under it don't take the highlight back.</summary>
+    private bool _wheeled;
+    private Point _wheeledAt;
+
+    /// <summary>The wheel goes up and down through the rows, and with Shift or tilted along the one in focus.</summary>
+    /// <param name="delta">As Windows tells it: more than 0 is up, and to the right when it goes sideways.</param>
+    internal void Wheel(int delta, bool sideways)
+    {
+        if (_sheet is not null || Covering || Moving) return;
+        var steps = (sideways ? _sideWheel : _wheel).Turn(delta, Environment.TickCount64);
+        (_wheeled, _wheeledAt) = (true, _mouse);
+        for (; steps != 0; steps -= Math.Sign(steps))
+        {
+            // The buttons at the top are for clicking. The wheel ends at the apps.
+            if (!sideways && steps > 0 && (_area == Area.Top || (_area == Area.Apps && LineNow == 0))) break;
+            OnNav(sideways ? steps > 0 ? Nav.Right : Nav.Left : steps > 0 ? Nav.Up : Nav.Down);
+        }
     }
 
     private void Touch()

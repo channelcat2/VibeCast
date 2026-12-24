@@ -8,6 +8,7 @@ The app shows this list when a new version is ready, after an update, and under 
 - Vote with the reactions button, a click or your phone, and mark the right answer later to see who called it
 - Parties: give anything in the queue a thumbs up or down, and what more people like plays sooner
 - Phones in a party can ask polls and vote too, also those of guests
+- Home page: the mouse wheel moves through the rows, and with Shift, or a wheel that tilts, along a row
 
 ## 0.1.205
 - The video controls show the volume when no receiver is used, in films and in every streaming app that has VibeCast's controls

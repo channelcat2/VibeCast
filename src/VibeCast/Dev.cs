@@ -212,6 +212,7 @@ internal static class Dev
                         Out($"wheel {arg} -> {below?.GetType().Name}");
                         break;
                     }
+                    case "sidewheel": PostMessageW(new WindowInteropHelper(w).Handle, 0x20E, int.Parse(arg) << 16, 0); await Task.Delay(100); break; // sidewheel:120 tilts the wheel to the right.
                     case "mouse": MouseAt(w, arg); await Task.Delay(120); break;
                     case "capture":
                         // capture:0.3,0.4 gives what is there the mouse, so that the steps of mouse: reach it even while another program's window lies over VibeCast.
