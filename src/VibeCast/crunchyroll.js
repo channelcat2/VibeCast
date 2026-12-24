@@ -221,11 +221,16 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   let renewing = null;
   /** Asks for a new sign-in the way the page did, once at a time. */
   function renew() {
-    return renewing ||= realFetch(...again).then(r => r.json()).then(keepPass).finally(() => { renewing = null; });
+    const [url, how] = again; // With an end of its own: the page may have given up its own request since.
+    return renewing ||= realFetch(url, { ...how, signal: AbortSignal.timeout(10000) }).then(r => r.json()).then(keepPass).finally(() => { renewing = null; });
   }
   async function ask(path, query = {}) {
-    const headers = await ready();
-    const r = await realFetch(`/content/v2/${path.replace('{account}', pass.account)}?${new URLSearchParams({ locale: navigator.language || 'en-US', ...query })}`, { headers });
+    const get = async () => {
+      const headers = await ready();
+      return realFetch(`/content/v2/${path.replace('{account}', pass.account)}?${new URLSearchParams({ locale: navigator.language || 'en-US', ...query })}`, { headers, signal: AbortSignal.timeout(15000) });
+    };
+    // A connection that was lost while a film played only shows with the next request, so that one gets a second try.
+    const r = await get().catch(async e => { if (!(e instanceof TypeError)) throw e; await new Promise(r => setTimeout(r, 300)); return get(); });
     if (!r.ok) throw new Error(`Crunchyroll answered ${r.status}`);
     return r.json();
   }
@@ -460,7 +465,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   function episode(o, named = true, more = {}, exact = false) {
     const m = o.episode_metadata || o, n = m.episode || m.episode_number, minutes = Math.round(m.duration_ms / 60000);
     const line = named => [named && m.series_title, named && m.season_number && n ? `S${m.season_number} E${n}` : n && `Episode ${n}`].filter(Boolean).join(' · '), about = line(named), opens = version(o, exact);
-    return { start: { title: o.title, by: line(true), length: m.duration_ms / 1000 || 0, at: places.get(opens) }, id: o.id, title: o.title, words: o.description || '', about, number: n || '', image: picture(o, 600, 'thumbnail'), wide: picture(o, 1600, 'thumbnail'), length: minutes ? `${minutes} min` : '', url: '/watch/' + opens, ...(m.series_id ? { from: { id: o.id, series_id: m.series_id, series_title: m.series_title, season_id: m.season_id, film: isFilm(o) } } : {}), ...more };
+    return { start: { title: o.title, by: line(true), length: m.duration_ms / 1000 || 0, film: isFilm(o), at: places.get(opens) }, id: o.id, title: o.title, words: o.description || '', about, number: n || '', image: picture(o, 600, 'thumbnail'), wide: picture(o, 1600, 'thumbnail'), length: minutes ? `${minutes} min` : '', url: '/watch/' + opens, ...(m.series_id ? { from: { id: o.id, series_id: m.series_id, series_title: m.series_title, season_id: m.season_id, film: isFilm(o) } } : {}), ...more };
   }
   const any = (o, more) => !o ? null : o.type === 'episode' || o.episode_metadata ? episode(o, true, more) : o.type === 'series' || o.type === 'movie_listing' ? { ...series(o), ...more } : null;
 
@@ -520,8 +525,8 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     const id = watched();
     const [o, a] = await Promise.all([now(), ready().then(() => ask('{account}/playheads', { content_ids: id }))]);
     if (!o?.episode_metadata || watched() !== id) return;
-    const { title, by, length } = episode(o).start;
-    tv.learned({ title, by, length, at: startOf(a.data?.find(h => h.content_id === id)) });
+    const { title, by, length, film } = episode(o).start;
+    tv.learned({ title, by, length, film, at: startOf(a.data?.find(h => h.content_id === id)) });
   }
 
   // Each new episode on this page: a version changed to goes on where the other one was, and one that the site opened by itself, such as
@@ -591,14 +596,38 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
   /** Crunchyroll lists a film as a series of its own name, with a single episode that has no number. */
   function isFilm(o) { const m = o.episode_metadata; return !!m && !m.episode && !!o.title?.startsWith(m.series_title); }
   const kind = () => !known || known.id !== watched() || !known.episode_metadata ? '' : isFilm(known) ? 'film' : 'show';
+  /** The same before its page is there, from what the screen knew of it. */
+  const kindOf = ({ facts }) => kind() || (facts() && 'film' in facts() ? facts().film ? 'film' : 'show' : '');
+  const within = (ms, what) => Promise.race([what, new Promise((_, no) => setTimeout(no, ms, new Error('Crunchyroll took too long')))]);
+  let pressed = false;
+  /** What a button does that has to ask Crunchyroll first. It says so when that takes a moment, and a second press does not start it twice. */
+  async function asking(say, does) {
+    if (pressed) return;
+    pressed = true;
+    const slow = setTimeout(say, 400, 'Loading…');
+    try { await does(); } catch (e) { console.warn('VibeCast', e); clearTimeout(slow); say('Couldn\'t reach Crunchyroll. Try again.'); } finally { clearTimeout(slow); pressed = false; }
+  }
   /** Leaves the film for the page of its series, at this episode. */
-  async function toPage({ leaveTo, say }) {
-    try {
-      const o = await now(), m = o?.episode_metadata, id = watched();
-      if (!m) throw new Error('Crunchyroll names no series for this');
-      const { arg, place } = await seriesOf(id, m);
-      if (watched() === id) leaveTo('series', arg, place); // Else it went on to the next episode meanwhile.
-    } catch (e) { console.warn('VibeCast', e); say('Couldn\'t load this.'); }
+  const toPage = ({ leaveTo, say }) => asking(say, async () => {
+    const id = watched(), m = (await within(6000, now()))?.episode_metadata;
+    if (!m) throw new Error('Crunchyroll names no series for this');
+    // The series is known already. Where the episode is on its page is only nice to have, so that is not waited for long.
+    const { arg, place } = await seriesSoon(id, m);
+    if (watched()) leaveTo('series', arg, watched() === id ? place : {}); // It may have gone on to the next episode meanwhile.
+  });
+  const seriesSoon = (id, m) => within(3000, seriesOf(id, m)).catch(e => { console.warn('VibeCast', e); return { arg: { id: m.series_id, title: m.series_title, words: '' }, place: {} }; });
+  /** Goes on to the next episode, also from the last one of a season to the first of the next. */
+  const toNext = ({ say, goTo }) => asking(say, async () => {
+    const id = watched(), m = (await within(6000, now()))?.episode_metadata;
+    if (!m) throw new Error('Crunchyroll names no series for this');
+    const next = await within(8000, after(id, m));
+    if (watched() !== id) return; // It went on by itself.
+    if (next) goTo(episode(next)); else say('This is the last episode');
+  });
+  async function after(id, m) {
+    const { seasons, i, all, e } = await findIn(id, m) || {};
+    if (!e) throw new Error('Crunchyroll does not list this episode');
+    return all[all.indexOf(e) + 1] || (seasons[i + 1] && (await episodesOf(seasons[i + 1].id))[0]) || null;
   }
   /** The page of the series that an episode belongs to, and where the episode is on it. */
   async function seriesOf(id, m) {
@@ -614,13 +643,18 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     return key ? { key, places: listed ? { [key]: listed } : {} } : {};
   }
   async function spotOf(id, m) {
+    const found = await findIn(id, m);
+    return found && { key: `Season ${found.i + 1}`, id: found.e?.id };
+  }
+  /** The season and the listed episode that belong to this one, among all of them. Null for a season that is not listed. */
+  async function findIn(id, m) {
     const listed = (o, id) => o.id === id || o.versions?.some(v => v.guid === id);
     const seasons = await seasonsOf(m.series_id);
     let i = seasons.findIndex(s => s.id === m.season_id);
     if (i < 0) i = seasons.findIndex(s => listed(s, m.season_id));
     if (i < 0) return null;
-    const all = await episodesOf(seasons[i].id), e = all.find(o => o.id === id) || all.find(o => listed(o, id)), key = `Season ${i + 1}`;
-    return { key, id: e?.id };
+    const all = await episodesOf(seasons[i].id), e = all.find(o => o.id === id) || all.find(o => listed(o, id));
+    return { seasons, i, all, e };
   }
   // Asked for by the rows and by what looks for a place in them, so each answer serves both.
   const lately = new Map();
@@ -704,7 +738,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
       }
     },
     /** Where a title leads besides its film. An episode on the page of its own series leads nowhere else. */
-    pageOf: (v, { screen, arg }) => v.from && !(screen === 'series' && arg?.id === v.from.series_id) ? { name: v.from.film ? 'film' : 'series', there: () => seriesOf(v.from.id, v.from) } : null,
+    pageOf: (v, { screen, arg }) => v.from && !(screen === 'series' && arg?.id === v.from.series_id) ? { name: v.from.film ? 'film' : 'series', there: () => seriesSoon(v.from.id, v.from) } : null,
     closes: true, // Every film has a page of its own, so closing one loads the first page anew.
     leadIn: 0, // go() waits for the zoom itself, while it asks for the stream. The picture stays while the player starts.
     async go(url) {
@@ -729,7 +763,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     },
     begins, gaveUp,
     /** Subtitles need the answer about the stream, and those that only the player can change need the player. The rest needs the episode's facts. */
-    waits: id => !watched() || (id === 'subtitles' ? !ownSubtitles(played) : /^(audio|page|about)$/.test(id) && known?.id !== watched()),
+    waits: id => !watched() || (id === 'subtitles' ? !ownSubtitles(played) : /^(next|audio|page|about)$/.test(id) && known?.id !== watched()),
     holding: () => !!held,
     paused: () => held ? held.paused : !!film()?.paused,
     toggle() { if (held) held.paused = !held.paused; else window.__vibecast?.toggle(); },
@@ -737,7 +771,7 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     isFilm: path => /\/watch\//.test(path),
     blocked: () => /\/(login|register|premium)/.test(location.pathname) || !!document.querySelector('[data-testid="error-overlay"]') || (document.readyState === 'complete' && !document.querySelector('video') && !!document.querySelector('[data-t="upsell-btn"], [data-t="player-upsell"], [class*="upsell-overlay"]')),
     about: () => { const e = known && known.id === watched() && episode(known); now().catch(() => {}); return { title: e ? e.title : document.title.replace(/ - Watch on Crunchyroll$/, ''), by: e ? e.about : '' }; },
-    buttons: tools => [['subtitles', subtitleWords, () => changeSubtitles(tools)], ['audio', audioWords, () => changeAudio(tools)], ['page', () => ({ show: 'Go to series', film: 'Go to film' })[kind()] || 'Go to title', () => toPage(tools)], ['about', 'Description', () => about(tools)]],
+    buttons: tools => [...kindOf(tools) === 'film' ? [] : [['next', 'Next episode', () => toNext(tools)]], ['subtitles', subtitleWords, () => changeSubtitles(tools)], ['audio', audioWords, () => changeAudio(tools)], ['page', () => ({ show: 'Go to series', film: 'Go to film' })[kindOf(tools)] || 'Go to title', () => toPage(tools)], ['about', 'Description', () => about(tools)]],
   });
   if (watched()) facts().catch(e => console.warn('VibeCast', e));
 }

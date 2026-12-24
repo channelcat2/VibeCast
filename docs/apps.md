@@ -64,7 +64,7 @@ For 4K, Netflix wants a plan with Ultra HD and a 4K, 60 Hz screen with HDCP 2.2.
 
 ## Crunchyroll
 
-It shows what you were watching, suggestions, your watchlist, new episodes and genres. Up or Down during an episode opens the timeline or the buttons. A mouse opens the same bar. **Go to series**, or **Go to film**, leaves the video for its page, as in Netflix, with the episode you were watching highlighted.
+It shows what you were watching, suggestions, your watchlist, new episodes and genres. Up or Down during an episode opens the timeline or the buttons. A mouse opens the same bar. **Go to series**, or **Go to film**, leaves the video for its page, as in Netflix, with the episode you were watching highlighted. **Next episode** goes straight on, also into the next season.
 
 Hold OK, A or the mouse button on an episode for a menu with **Resume** or **Play**, and **Go to series**. The Menu button and a right-click open it too.
 

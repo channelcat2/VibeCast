@@ -865,6 +865,32 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessE
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>Crunchyroll never says where the episode is on the page of its series. The page comes all the same.</summary>
+    [Fact]
+    public async Task TheSeriesComesWithoutItsSeasons()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("crunchyroll-film", end.Token);
+        await page.AddScript("if (/watch/.test(location.pathname)) { const real = window.fetch; window.fetch = (what, o) => /\\/seasons/.test(what?.url || what) ? new Promise(() => {}) : real(what, o); }");
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com/watch/E23EN");
+        await NetflixScreenTests.Choose(page, "Go to series");
+        await page.Until(d => NetflixScreenTests.IsOpen(d, "series"), "the series");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>On to the next episode, also into the next season.</summary>
+    [Theory, InlineData("E22", "E23"), InlineData("E11", "E21")]
+    public async Task TheNextEpisodeIsOnePressAway(string from, string to)
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/watch/" + from, end.Token);
+        await NetflixScreenTests.Choose(page, "Next episode");
+        await page.Wait($"location.pathname === '/watch/{to}' && document.querySelector('video')?.currentTime > 0");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>Closing a film brings the screen back as it was, first on the page of the film and then on the site's first page.</summary>
     [Fact]
     public async Task AFilmShrinksIntoItsCard()
@@ -1025,6 +1051,56 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessE
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>The next episode can be chosen before this one plays, again and again. The way back is still where the first was started.</summary>
+    [Fact]
+    public async Task TheNextEpisodeCanBeChosenWhileOneLoads()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenSlow(end.Token);
+        await page.Evaluate("sessionStorage.setItem('vibecast-pass', JSON.stringify({ token: 'sample', account: 'sample', profile: 'sample', until: Date.now() + 200000 })), localStorage.setItem('vibecast-crunchyroll-language', JSON.stringify({ audio: 'ja-JP' }))");
+        await page.Evaluate("sessionStorage.setItem('vibecast-tv', JSON.stringify({ ...JSON.parse(sessionStorage['vibecast-tv'] || '{}'), trail: [], now: { screen: 'series', arg: { id: 'S1', title: 'Sample Series', words: '' }, arrived: true, key: 'Season 1', places: {} } })), location.reload()");
+        await page.Until(d => Shows(d, "series", "Early"), "the series");
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/E11' && document.readyState === 'complete' && told().covering && told().mode === 'line'");
+        foreach (var next in new[] { "E21", "E22" })
+        {
+            await page.Press("ArrowDown", 40);
+            await page.Wait("told().mode === 'bar' && !told().load.way && !told().load.waits.includes('next')");
+            for (var i = 0; i < 9 && await page.Evaluate("told().button") != "\"Next episode\""; i++) { await page.Press("ArrowRight", 39); await Task.Delay(50, end.Token); }
+            // On the way the title is the new one already, and nothing of the one before is heard.
+            await page.Evaluate("window.look = setInterval(() => { const d = told(); if (d.load?.way) { localStorage.way = JSON.stringify([d.name, d.load.waits]); clearInterval(look); } }, 5)");
+            await page.Press("Enter", 13);
+            await page.Wait($"location.pathname === '/watch/{next}' && document.readyState === 'complete' && told().covering && told().mode === 'bar' && told().button === 'Next episode'");
+            Assert.Contains(next == "E21" ? "First" : "Second", await page.Evaluate("localStorage.way"));
+            await page.Press("ArrowUp", 38);
+            await page.Wait("told().mode === 'line'");
+        }
+        await page.Evaluate("deliver()");
+        await page.Wait("!told().covering && document.querySelector('video').currentTime > 0");
+        await page.Evaluate("__vibecast.back()");
+        await page.Wait("told().mode === ''");
+        await page.Evaluate("__vibecast.back()");
+        await page.Wait("location.pathname === '/'");
+        await page.Until(d => NetflixScreenTests.IsOpen(d, "series"), "the series after Back");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>A film has no next episode, also while it loads.</summary>
+    [Fact]
+    public async Task AFilmHasNoNextEpisode()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await OpenSlow(end.Token);
+        await page.Press("ArrowRight", 39);
+        await page.Until(d => Shows(d, "home", "Sample Film"), "the film");
+        await page.Press("Enter", 13);
+        await page.Wait("location.pathname === '/watch/F1' && document.readyState === 'complete' && told().covering && told().mode === 'line'");
+        var words = await page.Evaluate("document.querySelector('vibecast-watch') && told().buttons.join()");
+        Assert.DoesNotContain("next", words);
+        Assert.Contains("page", words);
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>Another language takes the place of the one that loads, at the same spot, though it has a place of its own in the account.</summary>
     [Fact]
     public async Task TheLanguageCanBeChangedWhileAnEpisodeLoads()
@@ -1061,6 +1137,25 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessE
         Assert.Equal("false", await page.Evaluate("__vibecastTv.menu()")); // It is there already.
         await page.Press("Backspace", 8);
         await page.Until(d => Shows(d, "home", "Sample One"), "the first page after Back");
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>The same when Crunchyroll never says where the episode is on that page.</summary>
+    [Fact]
+    public async Task AnEpisodeThatIsHeldLeadsToItsSeriesWithoutItsSeasons()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("crunchyroll-film", end.Token);
+        await page.AddScript("const real = window.fetch; window.fetch = (what, o) => /\\/seasons/.test(what?.url || what) ? new Promise(() => {}) : real(what, o); (window.chrome ??= {}).webview = { postMessage: m => localStorage.setItem('told', (localStorage.getItem('told') || '') + JSON.stringify(m)), addEventListener() {} };");
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com/");
+        await page.Until(d => Shows(d, "home", "Sample One"), "the screen");
+        await page.Evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))");
+        await page.Wait("localStorage.getItem('told')?.includes('\"vibecast\":\"title\"')");
+        await page.Evaluate("document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))");
+        await page.Evaluate("__vibecastTv.chose('page'), 0");
+        await page.Until(d => d.GetProperty("open").GetBoolean() && d.GetProperty("screen").GetString() == "series", "the series");
         Assert.Empty(page.Errors);
     }
 
