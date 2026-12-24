@@ -130,6 +130,8 @@ public sealed class PlexItem
     [JsonPropertyName("Guid")] public List<PlexGuid>? Guids { get; set; }
     /// <summary>Plex's own name for the title, such as "plex://movie/5d77…", which is the same on every server and on plex.tv.</summary>
     [JsonPropertyName("guid")] public string? GuidUri { get; set; }
+    /// <summary>A file that Plex knows no title for, such as a video somebody filmed. Its name and year say nothing about a film of the same name.</summary>
+    [JsonIgnore] public bool IsUnidentified => GuidUri is { } g && (g.StartsWith("local://", StringComparison.Ordinal) || g.Contains(".agents.none://", StringComparison.Ordinal));
     /// <summary>Such as "2026-12-23".</summary>
     public string? OriginallyAvailableAt { get; set; }
     [JsonIgnore] public int? TmdbId => Guids?.Select(g => g.Id).FirstOrDefault(g => g.StartsWith("tmdb://")) is { } t && int.TryParse(t[7..], out var n) ? n : null;

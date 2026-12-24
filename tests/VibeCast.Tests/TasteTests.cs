@@ -6,6 +6,11 @@ namespace VibeCast.Tests;
 /// <summary>What Discover suggests because of what was watched.</summary>
 public class TasteTests
 {
+    /// <summary>A home video called like a film must not count as that film.</summary>
+    [Theory, InlineData("local://123", true), InlineData("com.plexapp.agents.none://abc?lang=xn", true), InlineData("tv.plex.agents.none://abc", true)]
+    [InlineData("plex://movie/5d776cac594b2b001e6fa3c8", false), InlineData("com.plexapp.agents.imdb://tt0133093?lang=en", false), InlineData(null, false)]
+    public void HomeVideosAreKnownByTheirId(string? guid, bool home) => Assert.Equal(home, new PlexItem { GuidUri = guid }.IsUnidentified);
+
     private static readonly Atlas Map = Atlas.Shipped;
     private static int Of(string name, int year, bool series = false) => Map.OfName(name, year, series);
 

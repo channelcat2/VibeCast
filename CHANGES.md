@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Discover: home videos in your Plex library no longer count for the suggestions
 
 ## 0.1.179
 - Parties: everyone's characters are on the home page too, with their reactions and messages

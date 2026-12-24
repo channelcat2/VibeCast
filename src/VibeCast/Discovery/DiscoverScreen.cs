@@ -138,7 +138,7 @@ internal sealed class DiscoverScreen : Screen
             if (_window.Server is not { } server) return;
             var watched = await server.GetLatelyWatchedAsync(150);
             if (_closed) return;
-            Taste.Take(watched.Select(i => Finds.Atlas.OfPlex(PlexOnline.IdOf(i.GuidUri)) is var a and >= 0 ? a : i.TmdbId is { } id ? Finds.Atlas.OfTmdb(i.Type == "show", id) : Finds.Atlas.OfName(i.Title, i.Year, i.Type == "show")));
+            Taste.Take(watched.Where(i => !i.IsUnidentified).Select(i => Finds.Atlas.OfPlex(PlexOnline.IdOf(i.GuidUri)) is var a and >= 0 ? a : i.TmdbId is { } id ? Finds.Atlas.OfTmdb(i.Type == "show", id) : Finds.Atlas.OfName(i.Title, i.Year, i.Type == "show")));
             if (!_inside && Taste.Any) Preview();
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
