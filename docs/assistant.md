@@ -28,14 +28,23 @@ To add a key, copy it on the PC and choose **Paste the key**. It is encrypted fo
 - **Stop**, or Back, ends an answer at any time. A film that was paused to listen goes on.
 - **Read answers aloud** uses a voice of Windows. Turn it off, or choose another voice and speed, in its settings.
 
+### About what you're watching
+
+Ask while something plays: "who is that?", "what did they just say?", "what happened so far?" or "where do I know this actor from?". The film waits, and the answer appears below the picture. It tells nothing that comes later in the story, unless you ask for it.
+
+- It needs **What's on the screen**. If that is off, the first question offers to turn it on.
+- It gets words and never a picture, so "who is that?" is worked out from who speaks and who plays in it.
+- What was said comes from the subtitles. In Plex, a subtitle file beside the film has all of it, even with subtitles off. In Crunchyroll it is all there while subtitles are on. Elsewhere it knows the lines that were on the screen while subtitles were on, so turn them on first.
+
 If it answers too often, set **When it answers** to **When called by name**. Then it only listens to "Claude, ..." or "ask Gemini for ...".
 
 ## What is sent
 
-Your words, the time, and the titles that VibeCast finds for them, with their descriptions and whether they are in your library. They go only to the service you chose. The rest is up to you, for each profile:
+Your words as text, the time, and the titles that VibeCast finds for them, with their descriptions and whether they are in your library. They go only to the service you chose. The rest is up to you, for each profile:
 
 - **What I watched and played** is off. When it is on, titles from your history go along when a question needs them.
-- **What's on the screen** is off. When it is on, the name of the app goes along with each question, and the title when you ask about it. Never a picture.
+- **What's on the screen** is off. When it is on, the name of the app goes along with each question, and when you ask about what is on, its title, description, cast and what was said so far. Never a picture or its sound.
+- **Send my voice as a recording** is off. When it is on, the service hears what you said to the assistant instead of reading it, which helps with names and accents. Commands and searches stay on your PC. Gemini takes recordings, and so does ChatGPT with a key and the model GPT-6.3 Astra. ChatGPT with your plan, Claude and Grok don't. With a free Gemini key, Google may use the recording to improve its products.
 - **Search the internet** is on. The service then looks up what is new.
 
 Suggestions are sorted for your taste on your PC, without sending your history. The assistant can look things up, show them, open them and add them to the queue of a party. It can't buy or delete anything, change settings or write to anybody.

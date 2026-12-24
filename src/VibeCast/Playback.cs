@@ -1520,11 +1520,18 @@ public sealed class Playback
     /// <summary>The mouse is in use over the film, or over something in front of it.</summary>
     internal void Stir() { if (Active) { _host.PointerVisible = true; ShowBar(); } }
 
+    /// <summary>A page of a plugin lies over the film. The controls would shine through it, so they come back with the paused film.</summary>
+    internal void Covered(bool on)
+    {
+        if (!Active) return;
+        if (on) HideBar(); else if (_paused) ShowBar();
+    }
+
     private void ShowBar()
     {
         _hideAt = Environment.TickCount64 + HideAfterMs;
         UpdateBar();
-        if (Bare || Quiet || TracksOpen || !Active || _leaving) return;
+        if (Bare || Quiet || TracksOpen || !Active || _leaving || _window.Over?.IsOpen == true) return;
         if (OnAir) { if (_bar.Open) HideBar(); Tv!.ShowBanner(); return; }
         var (open, there) = (_bar.Open, _bar.IsVisible);
         PlaceBar();
