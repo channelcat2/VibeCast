@@ -24,7 +24,7 @@ internal struct ThemeMoment
     public Vector4 Weather;
     /// <summary>Wind to the right, how near a thunderstorm is, how far windmills have turned, and how hard it blows.</summary>
     public Vector4 Wind;
-    /// <summary>Which holiday it is, see <see cref="Core.Holiday"/>. Then whether there is snow outside, and two that are free.</summary>
+    /// <summary>Which holiday it is, see <see cref="Core.Holiday"/>. Then whether there is snow outside, whether the graphics card is slow, and one that is free.</summary>
     public Vector4 Holiday;
 }
 
@@ -32,7 +32,7 @@ internal struct ThemeMoment
 /// Draws a theme with Direct3D 11 into a picture that belongs to it. A theme is a pixel shader that fills the picture, and some also draw a number of small
 /// things over it. One thread uses it.
 /// </summary>
-internal sealed unsafe class ThemePainter : IDisposable
+internal sealed unsafe partial class ThemePainter : IDisposable
 {
     private const uint Bgra = 87;
     private nint _device, _context, _vertex, _pixel, _thingVertex, _thingPixel, _moment, _things, _noise, _noiseView, _wrap, _clamp, _query, _blend;
@@ -110,8 +110,12 @@ internal sealed unsafe class ThemePainter : IDisposable
 
     /// <summary>Takes another theme. The first time on a PC that takes a moment, because its program is made then.</summary>
     /// <param name="name">Its file, without the ending. A theme that draws things has a Place and a Thing in it too.</param>
-    public void Take(string name, bool things)
+    /// <param name="steps">It is drawn in several steps, see ThemeSteps.cs.</param>
+    public void Take(string name, bool things, bool steps = false)
     {
+        var many = steps ? TakeSteps(name + ".hlsl") : null;
+        _steps?.Free();
+        _steps = many;
         nint pixel, vertex = 0, thing = 0;
         { var made = Code(name + ".hlsl", "Show", "ps_5_0"); fixed (byte* code = made) Check(((delegate* unmanaged<nint, byte*, nuint, nint, nint*, int>)At(_device, 15))(_device, code, (nuint)made.Length, 0, &pixel)); }
         if (things)
@@ -157,19 +161,20 @@ internal sealed unsafe class ThemePainter : IDisposable
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 16))(c, 0, 2, numbers);
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 8))(c, 0, 1, &view);
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(c, 10))(c, 0, 2, samplers);
-        ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _vertex, 0, 0);
-        ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _pixel, 0, 0);
-        ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
         count = Math.Min(count, MostThings);
         if (_thingPixel != 0 && count > 0)
         {
             var all = stackalloc Vector4[MostThings * Each];
             things[..Math.Min(things.Length, count * Each)].CopyTo(new Span<Vector4>(all, MostThings * Each));
             ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(c, 48))(c, _things, 0, 0, all, 0, 0);
-            ((delegate* unmanaged<nint, nint, float*, uint, void>)At(c, 35))(c, _blend, null, uint.MaxValue);
-            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _thingVertex, 0, 0);
-            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _thingPixel, 0, 0);
-            ((delegate* unmanaged<nint, uint, uint, uint, uint, void>)At(c, 21))(c, 6, (uint)count, 0, 0);
+        }
+        if (_steps is not null) DrawSteps(_steps, now, count);
+        else
+        {
+            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _vertex, 0, 0);
+            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _pixel, 0, 0);
+            ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
+            if (_thingPixel != 0 && count > 0) DrawThings(count);
         }
         ((delegate* unmanaged<nint, nint, void>)At(c, 28))(c, _query);
         ((delegate* unmanaged<nint, void>)At(c, 111))(c);
@@ -182,6 +187,15 @@ internal sealed unsafe class ThemePainter : IDisposable
             if (hr == 0) return;
             if (i < 4) Thread.Yield(); else Rest(0.3);
         }
+    }
+
+    private void DrawThings(int count)
+    {
+        var c = _context;
+        ((delegate* unmanaged<nint, nint, float*, uint, void>)At(c, 35))(c, _blend, null, uint.MaxValue);
+        ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _thingVertex, 0, 0);
+        ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _thingPixel, 0, 0);
+        ((delegate* unmanaged<nint, uint, uint, uint, uint, void>)At(c, 21))(c, 6, (uint)count, 0, 0);
     }
 
     private readonly nint _timer = CreateWaitableTimerExW(0, null, 2, 0x1F0003);
@@ -213,6 +227,8 @@ internal sealed unsafe class ThemePainter : IDisposable
 
     public void Dispose()
     {
+        _steps?.Free();
+        _steps = null;
         foreach (var p in new[] { _stage, _target, _texture, _blend, _query, _clamp, _wrap, _noiseView, _noise, _things, _moment, _thingPixel, _thingVertex, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
         if (_timer != 0) CloseHandle(_timer);
         _stage = _target = _texture = _blend = _query = _clamp = _wrap = _noiseView = _noise = _things = _moment = _thingPixel = _thingVertex = _pixel = _vertex = _context = _device = 0;
@@ -240,6 +256,7 @@ internal sealed unsafe class ThemePainter : IDisposable
                 foreach (var t in themes)
                 {
                     Code(t.Id + ".hlsl", "Show", "ps_5_0");
+                    if (t.Steps) foreach (var (entry, profile) in StepParts) Code(t.Id + ".hlsl", entry, profile);
                     if (!t.Things) continue;
                     Code(t.Id + ".hlsl", "Place", "vs_5_0");
                     Code(t.Id + ".hlsl", "Thing", "ps_5_0");

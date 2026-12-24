@@ -11,7 +11,7 @@ namespace VibeCast;
 /// every service, videos from YouTube. Each source fills its rows as soon as it answers, so a slow one holds up nothing.
 /// Typing is with an on-screen keyboard that the arrows reach, or a real keyboard.
 /// </summary>
-public sealed class SearchScreen : BoardScreen
+public sealed class SearchScreen : BoardScreen, ITakesSpeech
 {
     private static readonly string[] Letters = ["abcdefghijklm", "nopqrstuvwxyz", "1234567890'&-"];
     private const double KeyboardTop = 40;
@@ -102,6 +102,14 @@ public sealed class SearchScreen : BoardScreen
         _words += text;
         Typed();
     }
+
+    /// <summary>While the keys are there, what is spoken is typed. On the results it is a new search.</summary>
+    SpokenBox? ITakesSpeech.Box => !_typing ? null : new(SpokenField.Words, text =>
+    {
+        _real = _wrote = false;
+        _words = text.Length > 60 ? text[..60].TrimEnd() : text;
+        Typed();
+    });
 
     private void Erase()
     {

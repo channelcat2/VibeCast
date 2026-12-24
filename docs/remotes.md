@@ -28,6 +28,8 @@ The same page sets the YouTube, Netflix, Input and Power buttons to something el
 
 Turn it on under **Settings > Devices > Remotes**. Then hold the microphone button and say a title, "cats on YouTube", "open Netflix", "pause" or "go home".
 
+While a box to type in is open, what you say is typed into it instead, so you can check it before you press Enter. That works for searches, names, addresses and codes, but not for passwords.
+
 Your PC turns the words into text by itself, with OpenAI's Whisper, so nothing you say is sent anywhere. It understands English and downloads 190 MB once.
 
 ### Make every button work

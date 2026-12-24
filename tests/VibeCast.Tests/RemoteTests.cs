@@ -225,3 +225,23 @@ public class SpokenRequestTests
     [InlineData("Dune, please.", "Dune", null)] [InlineData("Mad Max", "Mad Max", null)] [InlineData("The Mandalorian on Disney Plus", "The Mandalorian", "disney")]
     public void Everything_else_is_a_search(string heard, string words, string? app) => Assert.Equal(new(SpokenKind.Search, words, app), SpokenRequest.Read(heard));
 }
+
+public class SpokenTextTests
+{
+    [Theory]
+    [InlineData("The Matrix.", "The Matrix")] [InlineData("Pause.", "Pause")] [InlineData("Cats on YouTube.", "Cats on YouTube")] [InlineData("Who's that?", "Who's that?")]
+    [InlineData(" [BLANK_AUDIO] ", "")] [InlineData("...", "")] [InlineData(null, "")]
+    public void Words_are_typed_as_they_were_said(string? heard, string typed) => Assert.Equal(typed, SpokenText.Type(heard, SpokenField.Words));
+
+    [Theory]
+    [InlineData("Jane dot Doe at example dot com.", "jane.doe@example.com")] [InlineData("jane.doe@example.com", "jane.doe@example.com")] [InlineData("192 dot 168 dot 1 dot 20", "192.168.1.20")]
+    [InlineData("192.168.1.20.", "192.168.1.20")] [InlineData("Living dash room", "living-room")] [InlineData("Matt at example.com", "matt@example.com")]
+    public void Addresses_have_no_spaces(string heard, string typed) => Assert.Equal(typed, SpokenText.Type(heard, SpokenField.Address));
+
+    [Theory]
+    [InlineData("1, 2, 3, 4, 5, 6.", "123456")] [InlineData("One two three four", "1234")] [InlineData("a b c d e - 1 2 3 4 5", "ABCDE12345")]
+    public void Codes_are_letters_and_digits(string heard, string typed) => Assert.Equal(typed, SpokenText.Type(heard, SpokenField.Code));
+
+    [Fact]
+    public void Nothing_is_spoken_into_a_password() => Assert.Equal("", SpokenText.Type("open sesame", SpokenField.Secret));
+}

@@ -9,8 +9,9 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>The audio receivers that were added, a way to add one, and what the volume buttons do.</summary>
-public sealed class ReceiversScreen : Screen
+public sealed class ReceiversScreen : Screen, ITakesSpeech
 {
+    SpokenBox? ITakesSpeech.Box => Padding ? _pad.Box : null;
     private readonly IShell _shell;
     private readonly MenuList _list = new(62, 24) { Active = false, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly TextBlock _title = Ui.Label("", 30, bold: true), _level = Ui.Label("", 64, Ui.Accent, true), _help = Ui.Label("", 22, Ui.Dim);
@@ -302,6 +303,16 @@ public sealed class AddressPad : StackPanel
         Row(false);
         Paint();
     }
+
+    internal SpokenBox Box => new(SpokenField.Address, text =>
+    {
+        if (_asking) return;
+        var address = string.Concat(text.Where(c => char.IsAsciiDigit(c) || c == '.'));
+        (_address, _status.Text) = (address[..Math.Min(address.Length, 15)], "");
+        _ends.Focus(0);
+        Row(true);
+        Paint();
+    });
 
     private void Paint() => _typed.Text = _address.Length > 0 ? _address : "…";
 

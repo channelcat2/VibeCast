@@ -7,7 +7,8 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>
-/// The microphone button: listens, shows that it does, and then does what was asked. Searches in the app that is in use, unless another one is named.
+/// The microphone button: listens, shows that it does, and then does what was asked. While a box to type in is open, what was said goes into it.
+/// Otherwise it searches in the app that is in use, unless another one is named.
 /// </summary>
 public sealed class VoiceSearch
 {
@@ -73,13 +74,20 @@ public sealed class VoiceSearch
             Say("Voice search isn't ready yet", _speech.Status, 3500);
             return;
         }
+        var box = Messages ? null : _window.TypingBox;
+        if (box is { Field: SpokenField.Secret }) { _remotes.StopListening(false); Refuse(); return; } // Nobody should say a password aloud.
         _sound.Clear();
         _listening = true;
         _resume ??= _window.HoldAll();
         _speech.Warm();
-        if (_window.Together is { Talk.IsOpen: true } or { Quick.IsOpen: true }) Say("Listening…", "Say your message. You can read it before it's sent");
+        if (Messages) Say("Listening…", "Say your message. You can read it before it's sent");
+        else if (box is not null) Say("Listening…", "Say what to type");
         else Say("Listening…", "Say a title, or “open Netflix”, “pause”, “cats on YouTube”");
     }
+
+    /// <summary>Somebody is about to write to the party.</summary>
+    private bool Messages => _window.Together is { Talk.IsOpen: true } or { Quick.IsOpen: true };
+    private void Refuse() => Fail("Voice input isn't available here", "Use the on-screen keyboard");
 
     private void Hear(short[] part)
     {
@@ -116,22 +124,24 @@ public sealed class VoiceSearch
         var asked = SpokenRequest.Read(heard);
         if (asked.Kind == SpokenKind.Nothing) { Fail("Didn't hear anything", "Hold the button and speak into the top of the remote"); return; }
         // While somebody is about to write to the party, it is a message.
-        if (_window.Together is { Talk.IsOpen: true } or { Quick.IsOpen: true })
+        if (Messages)
         {
             if (_window.Together.Quick.IsOpen) _window.Together.Quick.Dictate(heard.Trim()); else _window.Together.Talk.Dictate(heard.Trim());
-            _resume?.Invoke();
-            _resume = null;
             Close();
             return;
         }
-        var kind = _window.TypingInto;
-        if (kind is "email" or "password" or "code") { Fail("Voice input isn't available here", "Use the on-screen keyboard"); return; }
+        if (_window.TypingBox is { } box)
+        {
+            if (box.Field == SpokenField.Secret) { Refuse(); return; }
+            box.Fill(SpokenText.Type(heard, box.Field));
+            Close();
+            return;
+        }
         Say(asked.Kind == SpokenKind.Search ? $"“{asked.Words}”" : heard.Trim(), asked.App is { } app ? AppLook.All.First(l => (l.App?.Id ?? "plex") == app).Name : "", 1800);
         var resume = _resume;
         _resume = null;
         if (asked.Kind == SpokenKind.Search)
         {
-            if (kind is not null && asked.App is null) { resume?.Invoke(); _window.TypeSearch(asked.Words); return; }
             if (await _window.Search(asked.Words, asked.App) is { } wrong) { _resume = resume; Fail("Search isn't available right now", wrong); }
             return;
         }

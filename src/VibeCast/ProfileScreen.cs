@@ -8,8 +8,9 @@ using VibeCast.Core;
 namespace VibeCast;
 
 /// <summary>Who somebody is on the server: a name, a character and a colour. For new people and for changing it later.</summary>
-public sealed class ProfileScreen : Screen
+public sealed class ProfileScreen : Screen, ITakesSpeech
 {
+    SpokenBox? ITakesSpeech.Box => Writing_ ? _pad.Box : null;
     private const int Across = 8;
     private readonly Func<Profile, Task<string?>> _save;
     private readonly Border _large = new() { Width = 440, Height = 500, HorizontalAlignment = HorizontalAlignment.Center };

@@ -55,7 +55,7 @@ public sealed partial record SpokenRequest(SpokenKind Kind, string Words = "", s
         return text.Length == 0 ? new(SpokenKind.Nothing) : new(SpokenKind.Search, text, app);
     }
 
-    [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪")] private static partial Regex Noise();
+    [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪")] internal static partial Regex Noise();
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
     [GeneratedRegex(@"^(?:search for|search|look for|look up|find me|find|show me) ", RegexOptions.IgnoreCase)] private static partial Regex Lead();
 }

@@ -57,7 +57,7 @@ public sealed class JoinScreen : StepsScreen
             _found.Add(t.Client);
             Choose(t.Client, t.Hello);
         }
-        Show(new WriteScreen("Server address", status, new WordPad("Address", "Connect", 100, false, Try)), Look);
+        Show(new WriteScreen("Server address", status, new WordPad("Address", "Connect", 100, false, Try) { Field = SpokenField.Address }), Look);
     }
 
     /// <summary>An invitation says by itself where the server is, unless one was chosen already.</summary>
@@ -83,7 +83,7 @@ public sealed class JoinScreen : StepsScreen
             busy = false;
             if (wrong is not null) status.Text = wrong;
         }
-        Show(new WriteScreen("Enter invitation code", status, new WordPad("XXXXX-XXXXX-XXXXX", "Connect", 24, false, Try)), Look);
+        Show(new WriteScreen("Enter invitation code", status, new WordPad("XXXXX-XXXXX-XXXXX", "Connect", 24, false, Try) { Field = SpokenField.Code }), Look);
     }
 
     private void Choose(ServerClient client, ServerHello hello)
@@ -155,8 +155,9 @@ public sealed class JoinScreen : StepsScreen
 }
 
 /// <summary>A page that asks one thing after the other, each with a page of its own in its place. Back goes one question back.</summary>
-public abstract class StepsScreen : Screen
+public abstract class StepsScreen : Screen, ITakesSpeech
 {
+    SpokenBox? ITakesSpeech.Box => SpokenBox.On(_step);
     private protected Screen? _step;
     private Action? _back;
     private protected bool _closed;
@@ -217,8 +218,9 @@ internal sealed class ChoicesScreen : Screen
 }
 
 /// <summary>Asks for a line of text.</summary>
-internal sealed class WriteScreen : Screen
+internal sealed class WriteScreen : Screen, ITakesSpeech
 {
+    public SpokenBox? Box => _pad.Box;
     private readonly WordPad _pad;
     public WriteScreen(string title, TextBlock status, WordPad pad)
     {
