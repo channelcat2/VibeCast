@@ -479,6 +479,7 @@ internal static class Dev
                         await Task.Delay(8000); Out("still there"); break;
                     case "needs": Out(w.Page switch { PartyStartScreen p => p.Describe(), PartySetupScreen p => p.Describe(), var p => $"no page about it, but {p?.GetType().Name}" } + $" note={w.Together.Note.Said}"); break; // What the pages about the needs of a party show.
                     case "setup": if (arg == "start") w.Open(new PartyStartScreen(w)); else if (arg == "party") w.OpenParty(); else w.Together.OpenSetup(); await Task.Delay(300); break;
+                    case "signed": w.Pretends = [.. (arg ?? "").Split(',')]; break; // signed:netflix is as if somebody were signed in to Netflix and to nothing else.
                     case "go": w.Together.Go(); await Task.Delay(300); break; // To what the party has on.
                     case "rejoin": w.Together.Rejoin(); await Task.Delay(50); break; // Home held.
                     case "quick": w.Together.Press(); await Task.Delay(300); break; // The button of the party.
@@ -488,6 +489,8 @@ internal static class Dev
                     case "put": w.Playback.Put(false, long.Parse(arg) * 1000); break; // put:50 goes to that second of the film.
                     case "partyfilm": // partyfilm:3986 puts that title of the Plex server into the queue, and partynext starts the first of the queue.
                         Out(await w.Link.Ask(async c => await c.Party(new(VibeCast.Core.PartyDo.Add, Item: w.Together.Of((await w.Server.GetItemAsync(arg))!)))) ?? "added"); break;
+                    case "partyon": // partyon:retro,key,Title puts that on for the party as its host, also a game that isn't running.
+                        Out($"partyon: {(arg.Split(',', 3) is [var ofApp, var ofKey, var called] ? await w.Link.Ask(c => c.Party(new(VibeCast.Core.PartyDo.Play, Item: new("", ofApp, ofKey, called, null, "")))) : "?") ?? "done"}"); break;
                     case "phones": // phones:mine or phones:guests shows that code in the party's panel, and phones:guests,file.txt keeps its link too.
                         if (!w.Together.Panel.Phones.On) w.Together.OpenPhones();
                         w.Together.Panel.Phones.Show(arg.StartsWith("guests"));

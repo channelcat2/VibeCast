@@ -117,6 +117,7 @@ Below the steps, everybody sees who has what. As the host, choose **Change what'
 - Someone with a Plex server of their own uses the host's during the party, and is back on their own afterwards.
 - Disney+ and Apple TV don't always show whether you are signed in. Open them to check, then choose **I'm signed in**.
 - For Retro games, everybody needs the plugin, and only the host needs the game.
+- Whoever couldn't open what the party has on is brought back to it by themselves once they have installed the plugin, signed in or accepted the invitation, wherever they did that.
 - YouTube and Twitch aren't in the list, because they work without an account.
 
 ### The party panel

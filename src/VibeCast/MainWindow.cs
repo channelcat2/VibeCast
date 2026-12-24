@@ -1762,7 +1762,13 @@ public sealed partial class MainWindow : Window, IShell
     }
 
     public string? PlexAccountName => Token is null ? null : _who?.Name ?? "";
+#if DEBUG
+    /// <summary>As if somebody were signed in to these, for tests without any account.</summary>
+    internal HashSet<string>? Pretends;
+    public async Task<Dictionary<string, SignInStatus>?> WebSignIns() => Pretends is { } on ? SignInSites.All.ToDictionary(s => s.App, s => new SignInStatus(on.Contains(s.App) ? SignInState.SignedIn : SignInState.SignedOut)) : await _web.SignIns();
+#else
     public Task<Dictionary<string, SignInStatus>?> WebSignIns() => _web.SignIns();
+#endif
 
     public async Task<bool> SignOut(WebApp app)
     {

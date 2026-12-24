@@ -61,6 +61,7 @@ public sealed partial class Together
         if (Faces.Stage is { } stage) stage.Happens = (who, cue, thing, mouth) => _window.Dispatcher.BeginInvoke(() => Happens(who, cue, OnPage(thing), OnPage(mouth)));
         StartFollow();
         StartNeeds();
+        StartBack();
     }
 
     internal NoteView Note => _note;
@@ -692,6 +693,7 @@ public sealed partial class Together
             FacesStay();
             if (Party is not { Now: null or { Item.App: not PartyItem.Game } } party) return;
             _here = here;
+            if (party.Now?.Item is { } on) _ = Regain(on);
             if (AsksLate(here)) return;
             var clock = _clock.At(Environment.TickCount64);
             if (Draws)
@@ -988,6 +990,7 @@ public sealed partial class Together
         Panel.Close();
         if (_window.Plugins.Apps.FirstOrDefault(a => a.Id == game.App) is not { Join: { } join } app)
         {
+            _noGame = game.Id;
             Tell(null, $"Can't join {game.Title}", _window.Plugins.Installed.Any(m => m.Id == game.App) ? "The Retro games plugin is outdated or turned off." : "This requires the Retro games plugin. You don't need the game itself.", Locked && !Host ? null : new("Open Plugins", () => _window.ShowSettings("Plugins")));
             return;
         }
@@ -1052,7 +1055,7 @@ public sealed partial class Together
                 try { found = await _window.FindForParty(item.Key); }
                 catch (Exception e) when (Errors.IsNetwork(e)) { (why, short_) = ("Plex isn't responding.", "Their Plex server isn't responding."); }
             if (Party?.Now?.Item.Id != item.Id) return; // Something else is on by now.
-            if (found is null) { _failed = (item.Id, short_); _watch.Skip(); Tell(null, $"Can't open {item.Title}", why); return; }
+            if (found is null) { (_failed, _notFound) = ((item.Id, short_), (item.Id, _window.HasPlex ? _window.PlexId : null)); _watch.Skip(); Tell(null, $"Can't open {item.Title}", why); return; }
             await _window.PlayFor(found, at < 60_000, () => Party?.Now?.Item.Id == item.Id);
             return;
         }

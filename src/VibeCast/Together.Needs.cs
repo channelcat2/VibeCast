@@ -136,10 +136,9 @@ public sealed partial class Together
             foreach (var h in now)
                 if (!SetupShown && h.Is == HasIs.Ready && before?.Find(b => b.App == h.App) is { } b && HasIs.Lacks(b.Is))
                     Tell(null, $"{NameOf(h.App)} is ready", LackingOf(Me) is { Count: > 0 } more ? $"Next: {HasIs.List([.. more.Select(HasIs.Short)])}." : "You have everything for this party.", LackingOf(Me).Count > 0 ? SetUp : null);
-            // What the party has on couldn't open here before, and now it may.
-            if (_failed is not null && Party?.Now?.Item is { } on && before is not null && now.Find(h => h.App == on.App)?.Is == HasIs.Ready && before.Find(b => b.App == on.App)?.Is != HasIs.Ready) Return();
             Changed?.Invoke();
         }
+        Signed(now);
         if (_saidHas is null || !_saidHas.SequenceEqual(now)) { _saidHas = now; Say(now); }
         if (_greeted) return;
         _greeted = true;
@@ -230,7 +229,7 @@ public sealed partial class Together
             (PartyItem.Game, HasIs.Off) => ("Turn on", "The plugin is installed but turned off.", () => { _window.Plugins.Turn(need.App, true); Check(); }),
             (PartyItem.Game or PartyPlaces.Plex, _) => ("Check again", "Couldn't check this. Check the internet connection.", CheckNow),
             (_, HasIs.Unsure) => ("Open", $"{need.Name} doesn't show whether you're signed in. Open it to check.", () => Over(() => Unsure(need), need.Name)),
-            (_, HasIs.SignIn) => ("Sign in", $"Sign in with your own {need.Name} account, then return to the party.", () => OpenApp(need.App)),
+            (_, HasIs.SignIn) => ("Sign in", $"Sign in with your own {need.Name} account, then return to the party.", () => { _signing = need.App; OpenApp(need.App); }),
             _ => ("Check again", "Couldn't check this.", CheckNow),
         };
     }
@@ -256,7 +255,7 @@ public sealed partial class Together
         var wrong = await _window.Plugins.Add(app);
         _busy = null;
         if (wrong is not null) Tell(null, "Couldn't install Retro games", wrong);
-        else if (Games() == HasIs.Update) Tell(null, "Restart VibeCast to finish", "The new version of Retro games starts with it.");
+        else if (Games() == HasIs.Update) Tell(null, "Restart VibeCast to finish", "The new version of Retro games starts with it.", new("Restart", _window.Restart));
         Check();
         Changed?.Invoke();
     }
