@@ -53,7 +53,7 @@ internal sealed class StoreScene : IDisposable
 
     public bool Visible { set { _visible = value; _wake.Set(); } }
     /// <summary>Goes to this box.</summary>
-    public void Go(int place) => Order(() => { _focus = place; Walk(); });
+    public void Go(int place) => Order(() => { _focus = place; if (_in >= 0.75f) Walk(); });
     /// <summary>Takes the chosen box in the hand, or puts it back.</summary>
     public void Take(bool on) => Order(() =>
     {
@@ -198,8 +198,15 @@ internal sealed class StoreScene : IDisposable
         moves += Spring(ref _hand, ref _handSpeed, _taken ? 1 : 0, 8.5f, t) + Spring(ref _turned, ref _turnSpeed, _taken ? _turn : MathF.Tau * MathF.Round(_turned / MathF.Tau), 9, t);
         if (!_taken && _hand < 0.002f && _held >= 0) { (_hand, _handSpeed, _held, _front, _turned, _turnSpeed) = (0, 0, -1, false, 0, 0); for (var i = 0; i < 3; i++) _painter?.Held(i, null); }
         if (_front && _back < 1) { _back = Math.Min(1, _back + t / 0.25f); moves++; }
-        _dark = Soft(_hand) * 0.72f;
-        if (_in < 1) { _in = Math.Min(1, _in + t / 0.7f); moves++; }
+        _dark = Soft(_hand) * 0.80f;
+        if (_in < 1)
+        {
+            // One stands in the door for a moment before one goes in.
+            var was = _in;
+            _in = Math.Min(1, _in + t / 0.8f);
+            if (was < 0.75f && _in >= 0.75f && _way.Count < 2) Walk();
+            moves++;
+        }
 
         if (_focus >= 0) _lifts.TryAdd(_focus, 0);
         foreach (var (place, lift) in _lifts.ToArray())
@@ -372,7 +379,7 @@ internal sealed class StoreScene : IDisposable
             var moves = false;
             if (ready)
             {
-                if (!opened) { opened = true; _in = 0; Walk(); _log($"the store is open after {clock.ElapsedMilliseconds} ms"); Opened?.Invoke(); }
+                if (!opened) { opened = true; _in = 0; _way = []; _log($"the store is open after {clock.ElapsedMilliseconds} ms"); Opened?.Invoke(); }
                 moves = Step(t);
             }
             moves |= _pictures.Give(painter, t, opened ? 5 : 60);
