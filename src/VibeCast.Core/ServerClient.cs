@@ -119,6 +119,8 @@ public sealed class ServerClient : IDisposable
     public Task<List<Invite>> TakeBack(string invite, CancellationToken ct = default) => Send<List<Invite>>(HttpMethod.Delete, $"v1/invites/{Uri.EscapeDataString(invite)}", null, ct);
     /// <summary>What admins see.</summary>
     public Task<ServerAdmin> Admin(CancellationToken ct = default) => Send<ServerAdmin>(HttpMethod.Get, "v1/admin", null, ct);
+    /// <summary>Gives the server its name for phones, or takes it away with null.</summary>
+    public Task<ServerAdmin> WebName(WebNameAsk? ask, CancellationToken ct = default) => Send<ServerAdmin>(ask is null ? HttpMethod.Delete : HttpMethod.Put, "v1/web-name", ask, ct);
     public Task<ServerState> Set(ServerOptions options, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, "v1/admin", options, ct);
     public Task<ServerState> SetLevel(string person, Level level, CancellationToken ct = default) => Send<ServerState>(HttpMethod.Put, $"v1/people/{Uri.EscapeDataString(person)}/level", new LevelAsk(level), ct);
     /// <summary>Lets another VibeCast in no more.</summary>
