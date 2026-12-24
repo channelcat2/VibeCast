@@ -959,7 +959,7 @@ Paint1 hullpaint(Bit b, Livery y, float px)
         else if (freight && form != 10 && form != 11) door = min(door, abs(box(float2(s - F[0].x * 0.245, p.y - fat * 0.28), big ? float2(1.85, 1.50) : float2(1.7, 1.05))));
         ink = max(ink, rule(door, 0.014, px) * step(F[0].y * 0.25, abs(p.z)) * 1.25);
         // Its number, near the tail.
-        if (How.x > 0.5) { float2 h = float2(fat * 0.62, fat * 0.155), g = float2((s - F[7].z * 1.045) * (p.z < 0 ? 1 : -1) / h.x, -(p.y - fat * 0.60) / h.y) * 0.5 + 0.5; if (all(g > 0) && all(g < 1) && abs(p.z) > 0.2) { float n = Words.SampleBias(Clamp, float2(g.x * 0.5, 0.78 + g.y * 0.2), -0.5).x; k.c = lerp(k.c, lum > 0.2 ? float3(0.05, 0.055, 0.07) : 0.8, n); } }
+        if (How.x > 0.5) { float2 h = float2(fat * 0.62, fat * 0.155), g = float2((s - F[7].z * 1.045) * (p.z < 0 ? 1 : -1) / h.x, -(p.y - fat * (F[2].z > 0 && F[2].w > F[7].z ? 0.36 : 0.60)) / h.y) * 0.5 + 0.5; if (all(g > 0) && all(g < 1) && abs(p.z) > 0.2) { float n = Words.SampleBias(Clamp, float2(g.x * 0.5, 0.78 + g.y * 0.2), -0.5).x; k.c = lerp(k.c, lum > 0.2 ? float3(0.05, 0.055, 0.07) : 0.8, n); } }
         // The round front with the radar in it ends in a seam, and small plates behind it measure the air.
         ink = max(ink, rule(s - F[3].z * 0.42, 0.010, px));
         // Oil and dust that the wind drew along underneath.

@@ -622,10 +622,10 @@ public sealed class PlaneMesh
             n[0] = F(a.Length, a.Wide / 2, a.High / 2, crown);
             n[1] = F(a.Pitch, a.PaneWide / 2, a.PaneHigh / 2, a.PaneY);
             // The second row is far up in a jumbo, and in the other one all along.
-            n[2] = F(a.PaneFrom, a.PaneTo, a.Upper > 0 ? a.Nose == NoseShape.Jumbo ? 8.2 : 9.6 : 0, a.Upper);
+            n[2] = F(a.PaneFrom, a.PaneTo, a.Upper > 0 ? a.Nose == NoseShape.Jumbo ? 9.2 : 12.6 : 0, a.Upper);
             // In a helicopter the first of them is where the pilots sit: behind the window of their door.
             var door = Copter.Read(a.Own?.Panes ?? "").FirstOrDefault(p => p.Kind == "S").Of;
-            n[3] = F(a.Own is not null ? door is null ? _hull.Eye : (door[0] + door[2] + door[4] + door[6]) / 4 + 0.05 : a.Nose == NoseShape.Jumbo ? 3.05 : 2.15, a.Id is "A359" or "A35K" or "A339" or "A338" ? 1 : 0, _hull.Eye, panes.Length);
+            n[3] = F(a.Own is not null ? door is null ? _hull.Eye : (door[0] + door[2] + door[4] + door[6]) / 4 + 0.05 : a.Nose == NoseShape.Jumbo ? 2.45 : 2.7, a.Id is "A359" or "A35K" or "A339" or "A338" ? 1 : 0, _hull.Eye, panes.Length);
             for (var i = 0; i < 6; i++) { var d = i < a.Doors.Length ? a.Doors[i] : 0; if (i < 4) n[4][i] = (float)d; else n[5][i - 4] = (float)d; }
             if (_hull.Whole) { var at = a.Length * (a.Own is null ? 0.70 : 0.645); var (up, low) = (_hull.Top(at), _hull.Bottom(at)); n[44] = F(at, (up + low) / 2, Math.Min((up - low) * 0.32, a.Own is null ? 0.15 : 0.24)); } // Its registration.
             if (a.Ridge > 0) n[44].W = (float)(a.RidgeHigh / a.FinHigh); // Only above it the front edge of the fin is metal.
