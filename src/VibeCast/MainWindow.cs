@@ -557,8 +557,6 @@ public sealed partial class MainWindow : Window, IShell
     {
         yield return new("Resume", () => { }) { Icon = MenuIcons.Play, Help = $"Return to {app.Name}." };
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
-        yield return new($"{app.Name} home", _web.GoHome) { Icon = MenuIcons.Home, Help = $"Go to the start page of {app.Name}." };
-        yield return new("Reload page", _web.Reload) { Icon = MenuIcons.Reload, Help = "Use this if the page is stuck or looks wrong." };
         foreach (var item in VolumeItem) yield return item;
         yield return new($"{app.Name} settings", () => { }) { Icon = MenuIcons.Settings, Help = $"Settings for {app.Name}. The page stays open.", Sub = () => WebSettings(app) };
         if (Settings.HdrToRestore is not null || Displays.GetHdr(Display.Device) is { Supported: true, On: false })

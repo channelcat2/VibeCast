@@ -954,13 +954,6 @@ public sealed class WebHost : Grid
         if (View is { CoreWebView2: not null } v && Window.GetWindow(this) is { IsActive: true }) v.Focus();
     }
 
-    public void GoHome()
-    {
-        if (App is { } a) Core?.Navigate(a.Home);
-    }
-
-    public void Reload() => Core?.Reload();
-
     public void SetPaused(bool paused) => Run(paused ? "window.__vibecast?.hold()" : "window.__vibecast?.release()");
 
     /// <param name="source">The address of the page itself. Null for a frame in it.</param>
