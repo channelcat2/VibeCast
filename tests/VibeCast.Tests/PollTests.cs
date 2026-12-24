@@ -107,7 +107,8 @@ public sealed class PollTests : IDisposable
         Thumb("ann", "d", 0);
         Thumb("cat", "d", -1);
         Assert.Equal("c b e d a", Queue); // As little liked as a, so not behind it.
-        Assert.Equal((["cat"], []), (Party.Thumbs(Of("d"), false), Party.Thumbs(Of("d"), true)));
+        Assert.Equal(["cat"], Party.Thumbs(Of("d"), false));
+        Assert.Empty(Party.Thumbs(Of("d"), true));
         Assert.Equal((false, null), (Party.ThumbOf(Of("d"), "cat"), Party.ThumbOf(Of("d"), "ann")));
         Do("ann", new(PartyDo.Drop, Of("c")));
         Thumb("ben", "b", 1);
