@@ -424,6 +424,7 @@ public class YouTubeButtonTests(HeadlessEdge edge) : AppProgressTestsShared(edge
         // The chosen button as it is drawn: its name, and how many of the others are further left.
         const string drawn = "(() => { const all = [...[...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.under')).shadowRoot.querySelectorAll('.under .button')].filter(e => e.offsetWidth), on = all.find(e => e.matches('.on')); return on ? all.filter(e => e.offsetLeft < on.offsetLeft).length : -1; })()";
         await page.Wait($"window.__vibecastWatch && {say}.active");
+        await page.Evaluate("window.fronts = [], ((window.chrome ??= {}).webview ??= {}).postMessage = m => { if (m.vibecast === 'front') fronts.push(m); }, 0");
         await page.Press("ArrowDown", 40);
         string[] order = ["play", "comments", "subtitles", "settings", "restart", "next", "like", "dislike", "more", "details"];
         for (var i = 0; i < order.Length; i++)
@@ -431,6 +432,14 @@ public class YouTubeButtonTests(HeadlessEdge edge) : AppProgressTestsShared(edge
             if (i > 0) await page.Press("ArrowRight", 39);
             await page.Wait($"{say}.button === '{order[i]}' && {drawn} === {i}");
         }
+        // The characters of a party let every one of them through, right where it is.
+        await page.Wait("""
+            (() => {
+                const all = [...[...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.under')).shadowRoot.querySelectorAll('.under .button')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
+                const told = fronts.at(-1)?.shapes || [], at = told.filter((_, i) => i % 5 === 0).map((x, i) => [x, told[i * 5 + 1]]);
+                return all.length === 10 && all.every(r => at.some(([x, y]) => Math.abs(x - r.left / innerWidth) < .001 && Math.abs(y - r.top / innerHeight) < .001));
+            })()
+            """);
         for (var i = order.Length - 2; i >= 0; i--)
         {
             await page.Press("ArrowLeft", 37);
