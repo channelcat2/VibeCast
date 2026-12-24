@@ -1,5 +1,8 @@
 namespace VibeCast;
 
+/// <summary>What the page does while a theme is behind it: nothing, or it scrolls, or a menu is over it.</summary>
+internal enum ThemeUse { Rest, Moving, Menu }
+
 /// <summary>
 /// How many pictures a theme draws and how large, so that they come evenly. A graphics card with little to do runs slowly to save power, and the same picture
 /// takes it several times as long then. So how long one takes says nothing by itself: only when pictures keep coming too late, there are fewer pixels, and
@@ -23,6 +26,14 @@ internal sealed class ThemePace
     private int _shown, _slow, _changes;
     private double _all, _longest, _worst, _high;
 
+    /// <summary>How evenly the page itself came to the screen.</summary>
+    private struct Tally { public int Pages, Late; public double All, Worst; }
+    private readonly Tally[] _pages = new Tally[3];
+    private double _moved, _stuck, _cost, _most;
+    private int _costs;
+    /// <summary>The page came late too often while it moved. From then on the theme holds its picture meanwhile.</summary>
+    public bool Strained { get; private set; }
+
     private Level Now => _levels[_at];
     /// <summary>Few pixels were not enough, so shaders leave out what costs much.</summary>
     public bool Low => Now.Size < 0.7;
@@ -33,8 +44,21 @@ internal sealed class ThemePace
     public void Begin() => (_late, _good, _since, _took) = (0, 0, 0, 0);
 
     /// <summary>The page comes to the screen, so long after the time before.</summary>
-    public void Beat(double gone)
+    public void Beat(double gone, ThemeUse use = ThemeUse.Rest)
     {
+        if (gone is > 0 and < 1)
+        {
+            ref var t = ref _pages[(int)use];
+            var late = gone > _beat * 1.6 && gone > 0.012;
+            t.Pages++; t.All += gone; t.Worst = Math.Max(t.Worst, gone);
+            if (late) t.Late++;
+            if (use == ThemeUse.Moving && !Strained)
+            {
+                // What was long ago counts less and less.
+                (_moved, _stuck) = (_moved * 0.995 + 1, _stuck * 0.995 + (late ? 1 : 0));
+                Strained = _moved > 60 && _stuck > _moved * 0.06;
+            }
+        }
         // Some are left out now and then, and none comes early.
         if (gone is > 0.0035 and < 0.05) _beat += (gone - _beat) * (gone < _beat ? 0.2 : 0.01);
     }
@@ -82,14 +106,28 @@ internal sealed class ThemePace
     /// <summary>There is enough for a line in the log: once a minute.</summary>
     public bool Full => _all > 60;
 
+    /// <summary>What a picture took of the time of the page itself, in milliseconds.</summary>
+    public void Cost(double ms) { _costs++; _cost += ms; _most = Math.Max(_most, ms); }
+
     /// <summary>What it was like since the last time, when there was enough of it.</summary>
     public string? Said()
     {
-        var said = _all > 3 ? Describe() : null;
+        var said = _all > 3 || _pages.Sum(p => p.All) > 3 ? Describe() + Pages() : null;
+        Array.Clear(_pages);
+        (_costs, _cost, _most) = (0, 0, 0);
         (_shown, _slow, _changes, _all, _longest, _worst) = (0, 0, 0, 0, 0, 0);
         return said;
     }
 
+    private string Pages()
+    {
+        var all = "";
+        for (var i = 0; i < 3; i++)
+            if (_pages[i] is { Pages: > 0 } p)
+                all += FormattableString.Invariant($"; {(ThemeUse)i switch { ThemeUse.Rest => "page at rest", ThemeUse.Moving => "page moving", _ => "menu open" }}: {p.Pages} pictures, {p.Late} late, the worst {p.Worst * 1000:0} ms");
+        return all + (Strained ? "; the theme holds still while the page moves" : "");
+    }
+
     public string Describe() => FormattableString.Invariant(
-        $"{_high:0} lines, {_shown / Math.Max(0.001, _all):0.0} pictures a second on a screen with {1 / _beat:0}, {_took * 1000:0.0} ms each, at most {_worst:0.0}, {_slow} of {_shown} late, longest {_longest * 1000:0} ms, {_changes} changes of size");
+        $"{_high:0} lines, {_shown / Math.Max(0.001, _all):0.0} pictures a second on a screen with {1 / _beat:0}, {_took * 1000:0.0} ms each, at most {_worst:0.0}, {_slow} of {_shown} late, longest {_longest * 1000:0} ms, {_changes} changes of size, {_cost / Math.Max(1, _costs):0.00} ms of the page, at most {_most:0.0}");
 }

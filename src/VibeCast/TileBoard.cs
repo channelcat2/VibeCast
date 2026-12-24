@@ -851,7 +851,7 @@ public sealed class TileBoard : FrameworkElement
                     y += t.Height + gap;
                 }
                 Line(item.DisplayTitle, 25, Bold, Ui.Text, 1, 3);
-                Line(item.Ratings.Count > 0 ? "★  " + string.Join("   ·   ", item.Ratings) : "", 20, Bold, Ui.Accent, 1, 3);
+                if (RatingMarks.Shown(item.Scores) is { Count: > 0 } rated) y += RatingMarks.Draw(dc, rated, new Point(left, y), 20, width, t => _board.Format(t, 20, Bold, Ui.Text, width)) + 3;
                 Line(string.Join("  ·  ", new[]
                 {
                     item.Year?.ToString() ?? "", item.Type == "show" && item.LeafCount > 0 ? $"{item.LeafCount} episodes" : item.Duration > 0 ? Ui.Duration(item.Duration) : "",

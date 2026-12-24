@@ -154,22 +154,24 @@ public sealed class PlexItem
     [JsonIgnore] public IReadOnlyList<PlexItem> Clips => Extras?.Metadata?.Where(e => e.Type == "clip" && MediaChoice.Best(e) is not null).ToList() ?? [];
 
     [JsonIgnore] public IEnumerable<string> Genres => Genre?.Select(g => g.Tag) ?? [];
-    /// <summary>Such as "IMDb 7.9" or "Critics 93%". Empty when nobody has rated it.</summary>
-    [JsonIgnore] public IReadOnlyList<string> Ratings => new[] { Rated(Rating, RatingImage, "Critics"), Rated(AudienceRating, AudienceRatingImage, "Audience") }
-        .OfType<string>().Distinct().ToList();
+    /// <summary>Who rated it, and how. Empty when nobody has. One without a source has an empty name.</summary>
+    [JsonIgnore] public IReadOnlyList<Score> Scores => new[] { Rated(Rating, RatingImage, "Rotten Tomatoes"), Rated(AudienceRating, AudienceRatingImage, "Audience") }
+        .OfType<Score>().Distinct().ToList();
+    /// <summary>The same in words, such as "IMDb 7.9" or "Critics 93%".</summary>
+    [JsonIgnore] public IReadOnlyList<string> Ratings => Scores.Select(s => s.Words).ToList();
 
-    private static string? Rated(double? value, string? image, string tomatoes)
+    private static Score? Rated(double? value, string? image, string tomatoes)
     {
         if (value is not > 0) return null;
         var number = value.Value.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture);
         // The image names who gave the rating. Rotten Tomatoes counts in percent.
         return image?.Split(':')[0] switch
         {
-            "rottentomatoes" => $"{tomatoes} {value.Value * 10:0}%",
-            "imdb" => "IMDb " + number,
-            "themoviedb" => "TMDB " + number,
-            "thetvdb" => "TVDB " + number,
-            _ => number + " / 10",
+            "rottentomatoes" => new(tomatoes, $"{value.Value * 10:0}%"),
+            "imdb" => new("IMDb", number),
+            "themoviedb" => new("TMDB", number),
+            "thetvdb" => new("TVDB", number),
+            _ => new("", number + " / 10"),
         };
     }
 

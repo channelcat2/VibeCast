@@ -25,7 +25,11 @@ public sealed record Option(string Group, string Icon, string Name, Func<string>
 }
 
 /// <summary>What a menu is about, at its top: a film with its picture and how far it is, or the page that is open.</summary>
-public sealed record MenuCard(string Title, string Detail, Task<BitmapSource?>? Picture = null, double Progress = 0, Brush? Fill = null, Func<double, FrameworkElement>? Mark = null);
+public sealed record MenuCard(string Title, string Detail, Task<BitmapSource?>? Picture = null, double Progress = 0, Brush? Fill = null, Func<double, FrameworkElement>? Mark = null)
+{
+    /// <summary>Writes the line with the details itself, when there is more in it than words. It is told how wide the line may be.</summary>
+    public Action<TextBlock, double>? Write { get; init; }
+}
 
 public sealed class MessageScreen : Screen
 {

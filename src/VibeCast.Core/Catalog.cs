@@ -11,7 +11,13 @@ public sealed record CatalogOffer(string Service, string ServiceId, string Kind,
 /// <summary>A service a title is on, with what it costs there, the way the title page lists it.</summary>
 /// <param name="Detail">Such as "Included with subscription" or "Rent $3.99 · Buy $14.99".</param>
 /// <param name="Costs">Only to rent or buy there.</param>
-public sealed record Platform(string Service, string ServiceId, string Detail, string Url, bool Costs);
+public sealed record Platform(string Service, string ServiceId, string Detail, string Url, bool Costs)
+{
+    /// <summary>The ways to watch it there, the cheapest price of each: Kind is "subscription", "free", "ads", "rent" or "buy".</summary>
+    public IReadOnlyList<(string Kind, string? Price)> Ways { get; init; } = [];
+    /// <summary>"4K", "HD" or nothing.</summary>
+    public string Quality { get; init; } = "";
+}
 
 /// <summary>A film or series as JustWatch knows it: what it is, and where it can be watched. Type is "movie" or "show".</summary>
 public sealed class CatalogTitle
@@ -240,13 +246,19 @@ public sealed class Catalog
             if (rent is not null) parts.Add("Rent " + rent.Price);
             if (buy is not null) parts.Add("Buy " + buy.Price);
             if (parts.Count == 0) continue;
+            var ways = new List<(string, string?)>();
+            if (all.Any(o => o.Kind == "subscription")) ways.Add(("subscription", null));
+            if (all.Any(o => o.Kind == "free")) ways.Add(("free", null));
+            else if (all.Any(o => o.Kind == "ads")) ways.Add(("ads", null));
+            if (rent is not null) ways.Add(("rent", rent.Price));
+            if (buy is not null) ways.Add(("buy", buy.Price));
             var best = all.Any(o => o.Quality == "4K") ? "4K" : all.Any(o => o.Quality == "HD") ? "HD" : "";
             if (best.Length > 0) parts.Add(best);
             var costs = !all.Any(o => o.Kind is "subscription" or "free" or "ads");
             var first = all.FirstOrDefault(o => o.Kind is "subscription" or "free" or "ads") ?? rent ?? buy ?? all[0];
             // The big services come first, then free ones and the stores. Cable channels and channels inside other services go last.
             var rank = all.Any(o => o.Kind == "subscription") && Majors.Contains(Plain(first.Service)) ? 0 : !costs && all.Any(o => o.Kind is "free" or "ads") ? 1 : costs ? 2 : 3;
-            list.Add((new Platform(first.Service, g.Key, string.Join(" · ", parts), first.Url, costs), rank, Math.Min(rent?.PriceValue ?? double.MaxValue, buy?.PriceValue ?? double.MaxValue)));
+            list.Add((new Platform(first.Service, g.Key, string.Join(" · ", parts), first.Url, costs) { Ways = ways, Quality = best }, rank, Math.Min(rent?.PriceValue ?? double.MaxValue, buy?.PriceValue ?? double.MaxValue)));
         }
         return list.OrderBy(x => x.Rank).ThenBy(x => x.Price).Select(x => x.P).ToList();
     }

@@ -30,6 +30,19 @@ public class TitleRatingsTests
     }
 
     [Fact]
+    public void OnlyTheChosenSourceIsShown()
+    {
+        Score[] all = [new("IMDb", "8.4"), new("Rotten Tomatoes", "93%"), new("Audience", "88%"), new("TMDB", "8.1")];
+        Assert.Equal(all, RatingSource.Shown(all, "all"));
+        Assert.Equal(all, RatingSource.Shown(all, "somebody new"));
+        Assert.Equal(["8.4"], RatingSource.Shown(all, "imdb").Select(s => s.Value));
+        Assert.Equal(["93%"], RatingSource.Shown(all, "critics").Select(s => s.Value));
+        Assert.Equal(["88%"], RatingSource.Shown(all, "audience").Select(s => s.Value));
+        Assert.Equal(["8.1"], RatingSource.Shown(all, "tmdb").Select(s => s.Value));
+        Assert.Empty(RatingSource.Shown(all[..1], "tmdb"));
+    }
+
+    [Fact]
     public void ASeriesHasToFitItsNewestYearAndSeasons()
     {
         TitleFound[] pieces = [Show("anime", "One Piece", 1999, 23, 24), Show("live", "ONE PIECE (2023)", 2023, 3, 60), Show("other", "The One Piece", 2027, 1, 24)];
@@ -95,15 +108,36 @@ public class TitleRatingsTests
             Assert.Equal(2, (await Make().OfAsync(dune))!.Count);
             Assert.Equal(4, plex.Asked.Count);
 
+            // A title whose number is known needs no search.
+            Assert.Null(ratings.AtHand("5d776d1847dd6e001f6f002f"));
+            Assert.Equal(2, (await ratings.OfAsync("5d776d1847dd6e001f6f002f", 2021))!.Count);
+            Assert.Equal(2, ratings.AtHand("5d776d1847dd6e001f6f002f")!.Count);
+            var asked = plex.Asked.Count;
+            await ratings.OfAsync("5d776d1847dd6e001f6f002f", 2021);
+            Assert.Equal(asked, plex.Asked.Count);
+
             clock.Now += TimeSpan.FromDays(15);
             await Make().OfAsync(dune);
-            Assert.True(plex.Asked.Count > 4);
+            Assert.True(plex.Asked.Count > asked);
 
             await File.WriteAllTextAsync(file, "{\"x\":null, damaged");
             Assert.Equal(2, (await Make().OfAsync(dune))!.Count);
         }
         finally { folder.Delete(true); }
     }
+}
+
+/// <summary>Which picture stands for whom.</summary>
+public class RatingIconTests
+{
+    [Theory]
+    [InlineData("IMDb", "8.4", "star")]
+    [InlineData("Rotten Tomatoes", "60%", "fresh")]
+    [InlineData("Rotten Tomatoes", "59%", "rotten")]
+    [InlineData("Audience", "100%", "popcorn")]
+    [InlineData("Audience", "7%", "spilled")]
+    [InlineData("TMDB", "7.8", "clapper")]
+    public void TheVerdictPicksThePicture(string source, string value, string icon) => Assert.Equal(icon, RatingIcon.Of(new(source, value)).Id);
 }
 
 /// <summary>How Netflix shows them. In a class and an Edge of its own, so that it runs beside the others.</summary>
@@ -132,8 +166,10 @@ public class NetflixRatingsTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
         Assert.Contains("""{\"id\":\"1\",\"title\":\"Sample One\",\"series\":false,\"year\":2021,\"minutes\":100,\"seasons\":0}""", told);
         Assert.Contains("""{\"id\":\"50\",\"title\":\"Sample Series\",\"series\":true,\"year\":2020,\"minutes\":0,\"seasons\":2}""", told);
 
-        await page.Evaluate("__vibecastTv.rated('1', [['IMDb', '8.4'], ['Rotten Tomatoes', '93%'], ['Audience', '88%'], ['TMDB', '8.1']]); __vibecastTv.rated('2', []); __vibecastTv.rated('50', [['TMDB', '7.5']])");
-        await page.Wait("inside('.card.on .rated')?.textContent === 'IMDb8.4Rotten Tomatoes93%'");
+        await page.Evaluate("__vibecastTv.rated('1', [['IMDb', '8.4', 'star'], ['Critics', '93%', 'fresh'], ['Audience', '58%', 'spilled'], ['TMDB', '8.1', 'clapper']]); __vibecastTv.rated('2', []); __vibecastTv.rated('50', [['TMDB', '7.5', 'clapper']])");
+        await page.Wait("inside('.card.on .rated')?.textContent === '8.493%58%'");
+        Assert.Equal("\"IMDb 8.4,Critics 93%,Audience 58%\"", await page.Evaluate("[...inside('.card.on .rated').children].map(e => e.getAttribute('aria-label')).join()"));
+        Assert.Equal("true", await page.Evaluate("[...inside('.card.on .rated').querySelectorAll('svg')].every(s => s.getBBox().width > 15 && s.children.length)"));
         Assert.Equal("2", await page.Evaluate("inside('.rows').querySelectorAll('.rated').length"));
 
         // Turned off and on again in the settings, while the page is open.
@@ -141,6 +177,12 @@ public class NetflixRatingsTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
         await page.Wait("getComputedStyle(inside('.card.on .rated')).display === 'none'");
         await page.Evaluate("window.__vibecastRatings = true; __vibecastTv.ratings()");
         await page.Wait("getComputedStyle(inside('.card.on .rated')).display !== 'none'");
+
+        // From another source everything is asked for again.
+        await page.Evaluate("localStorage.told = ''; window.__vibecastRatings = 'audience'; __vibecastTv.ratings()");
+        await page.Wait("""!inside('.rows').querySelector('.rated') && localStorage.told.includes('"rate"')""");
+        await page.Evaluate("__vibecastTv.rated('1', [['Audience', '88%', 'popcorn']])");
+        await page.Wait("inside('.card.on .rated')?.textContent === '88%'");
         Assert.Empty(page.Errors);
     }
 
@@ -152,8 +194,8 @@ public class NetflixRatingsTests(HeadlessEdge edge) : NetflixScreenTestsShared(e
             + "sessionStorage.setItem('vibecast-tv', JSON.stringify({ trail: [], now: { screen: 'series', arg: { id: '50', title: 'Sample Series' } } }));");
         await page.Until(d => IsOpen(d, "series"), "the series");
         await page.Wait("localStorage.told?.includes('\"rate\"')");
-        await page.Evaluate("__vibecastTv.rated('50', [['IMDb', '8.4'], ['Rotten Tomatoes', '93%'], ['Audience', '88%'], ['TMDB', '8.1']])");
-        await page.Wait("inside('.plate .facts').dataset.rated === 'IMDb 8.4  ·  Rotten Tomatoes 93%  ·  Audience 88%'");
+        await page.Evaluate("__vibecastTv.rated('50', [['IMDb', '8.4', 'star'], ['Critics', '93%', 'fresh'], ['Audience', '88%', 'popcorn'], ['TMDB', '8.1', 'clapper']])");
+        await page.Wait("inside('.plate .facts .rates')?.textContent === '8.493%88%'");
         Assert.Empty(page.Errors);
     }
 

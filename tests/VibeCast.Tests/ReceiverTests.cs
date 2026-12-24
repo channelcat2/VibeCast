@@ -147,6 +147,20 @@ public class ReceiverTests
         await t.Until(() => t.Volume.Input == "25");
     }
 
+    /// <summary>Somebody asks in the very moment in which it connects. The message that only wakes it up still goes first.</summary>
+    [Fact]
+    public async Task Wakes_an_older_Pioneer_before_any_question()
+    {
+        for (var i = 0; i < 40; i++)
+        {
+            using var it = new FakePioneer(Here);
+            using var t = new Talk("pioneer", it.Port);
+            for (var end = Environment.TickCount64 + 60000; it.Texts.Length == 0; t.Ask()) Assert.True(Environment.TickCount64 < end, "It never came.");
+            Assert.Equal("", it.Texts[0]);
+            await Task.Yield();
+        }
+    }
+
     [Theory]
     [InlineData("1.17", true)]
     [InlineData("2.05", true)]

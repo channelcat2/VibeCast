@@ -122,6 +122,7 @@ public sealed class PopupMenu
     {
         var arriving = !IsOpen || _at != at;
         if (!IsOpen) _openedAt = Environment.TickCount64;
+        ThemeView.Menu(true);
         (_at, _closed) = (at, closed);
         _turn++;
         IsOpen = true;
@@ -429,6 +430,7 @@ public sealed class PopupMenu
         var title = Ui.Label(card.Title, 27, bold: true);
         var detail = Ui.Label(card.Detail, 19);
         title.TextWrapping = detail.TextWrapping = TextWrapping.NoWrap;
+        card.Write?.Invoke(detail, width - 40);
         detail.Opacity = 0.8;
         var words = Ui.Stack(title, detail);
         words.VerticalAlignment = VerticalAlignment.Bottom;
@@ -555,6 +557,7 @@ public sealed class PopupMenu
     {
         if (!IsOpen) return;
         IsOpen = false;
+        ThemeView.Menu(false);
         Clear(false);
         Leave();
         var closed = _closed;
@@ -632,6 +635,7 @@ public sealed class PopupMenu
 
     public void OnNav(Nav key)
     {
+        ThemeView.MenuMoves();
         if (_pad is { } pad)
         {
             if (!pad.OnNav(key) && key is Nav.Back or Nav.Menu) Back();

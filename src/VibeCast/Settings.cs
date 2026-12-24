@@ -128,8 +128,12 @@ public sealed class Settings
     [Personal] public string Theme { get; set; } = "classic";
     /// <summary>How the page of a series or film looks in Crunchyroll and Netflix, by the id of its <see cref="Core.TitleTheme"/>.</summary>
     [Personal] public string TitleTheme { get; set; } = Core.TitleTheme.Default;
-    /// <summary>Netflix shows how films and series are rated on IMDb and Rotten Tomatoes. See <see cref="Core.TitleRatings"/>.</summary>
+    /// <summary>VibeCast shows how films and series are rated, on its own pages and in Netflix. See <see cref="Core.TitleRatings"/>.</summary>
     [Personal] public bool Ratings { get; set; } = true;
+    /// <summary>Whose ratings those are, by the id of a <see cref="Core.RatingSource"/>.</summary>
+    [Personal] public string RatingSource { get; set; } = Core.RatingSource.All;
+    /// <summary>Those of the scores of a title that somebody wants to see, none when ratings are off. Whatever shows ratings asks here.</summary>
+    public IReadOnlyList<Core.Score> Shown(IEnumerable<Core.Score> scores) => Ratings ? Core.RatingSource.Shown(scores, RatingSource) : [];
     /// <summary>Where the themes look at the weather and the flights, when somebody chose a city. Otherwise see <see cref="Whereabouts"/>.</summary>
     [Personal] public Core.RoughPlace? Place { get; set; }
     /// <summary>The themes know no place at all, and show weather and flights that are made up.</summary>

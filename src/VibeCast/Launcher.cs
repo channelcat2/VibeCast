@@ -276,14 +276,14 @@ public sealed partial class Launcher : Grid
         var turn = ++_infoTurn;
         _infoShown = item.RatingKey;
         _infoTitle.Text = item.Type == "episode" ? item.GrandparentTitle ?? item.Title : item.DisplayTitle;
-        _infoMeta.Text = item.Web is not null || item.Door is not null ? item.DisplaySubtitle : Showcase.Meta(item);
+        if (item.Web is not null || item.Door is not null) _infoMeta.Text = item.DisplaySubtitle; else Showcase.Say(_infoMeta, item, 1500);
         _infoAbout.Text = item.Found?.Overview ?? item.Summary ?? "";
         if (item.Web is not null || item.Door is not null || item.Found is not null || item.Catalog is not null || !string.IsNullOrEmpty(item.Summary) || _shell.Server is null) return;
         await Task.Delay(150); // Running along a row asks Plex nothing.
         if (turn != _infoTurn) return;
         try
         {
-            if (await _shell.Titles.Get(item.RatingKey) is { } full && turn == _infoTurn) (_infoMeta.Text, _infoAbout.Text) = (Showcase.Meta(full), full.Summary ?? "");
+            if (await _shell.Titles.Get(item.RatingKey) is { } full && turn == _infoTurn) { Showcase.Say(_infoMeta, full, 1500); _infoAbout.Text = full.Summary ?? ""; }
         }
         catch (Exception e) when (Errors.IsNetwork(e)) { }
     }
@@ -401,6 +401,7 @@ public sealed partial class Launcher : Grid
     {
         if (_sheet is not null) return; // Settings that were opened with it have a movement of their own.
         var turn = _sheetTurn;
+        _theme.PageMoves(ms + 100);
         Step(_depth, 1, ms, from: Far);
         Move(_sheetShade, OpacityProperty, 0, ms, from: Dusk);
         await Task.Delay(ms + 60);
@@ -761,6 +762,7 @@ public sealed partial class Launcher : Grid
         if (_board is not null) _board.Active = _area == Area.Rows;
         // Scrolls far enough to show all of the highlighted row. The words at the top make room for it.
         var down = _area == Area.Rows && _board is { } rows && ActualHeight > 0 ? Math.Max(Lower, RowsAt + rows.BottomOfRow + 8 + _floor - ActualHeight) : 0;
+        _theme.PageMoves(500);
         Move(_pageMove, TranslateTransform.YProperty, -down, 420);
         // Only the rows on the screen, and those it passes on the way, are drawn.
         if (_board is { } board && ActualHeight > 0) board.See(Math.Min(_seen, down) - RowsAt, Math.Max(_seen, down) + ActualHeight - RowsAt);

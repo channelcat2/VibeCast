@@ -69,4 +69,34 @@ public class ThemePaceTests
         var (many, _) = Run(new(), 60, 1080, 30, _ => 2);
         Assert.InRange(many, 59, 61);
     }
+
+    /// <summary>Beats of the page, every so many of them twice as long.</summary>
+    private static ThemePace Page(ThemeUse use, int beats, int lateEach)
+    {
+        var pace = new ThemePace();
+        for (var i = 1; i <= beats; i++) pace.Beat(lateEach > 0 && i % lateEach == 0 ? 2 / 60.0 : 1 / 60.0, use);
+        return pace;
+    }
+
+    [Fact]
+    public void AThemeGivesWayWhenThePageMovesUnevenly()
+    {
+        Assert.True(Page(ThemeUse.Moving, 300, 5).Strained);
+        Assert.False(Page(ThemeUse.Moving, 300, 0).Strained);
+        Assert.False(Page(ThemeUse.Moving, 300, 60).Strained); // One now and then is nothing.
+        Assert.False(Page(ThemeUse.Rest, 300, 5).Strained); // Nothing moves that somebody would see jerk.
+    }
+
+    [Fact]
+    public void LatePicturesAreCountedForWhatThePageDid()
+    {
+        var pace = Page(ThemeUse.Rest, 240, 0);
+        for (var i = 0; i < 30; i++) pace.Beat(1 / 60.0, ThemeUse.Moving);
+        pace.Beat(0.1, ThemeUse.Menu);
+        var said = pace.Said();
+        Assert.Contains("page at rest: 240 pictures, 0 late", said);
+        Assert.Contains("page moving: 30 pictures, 0 late", said);
+        Assert.Contains("menu open: 1 pictures, 1 late, the worst 100 ms", said);
+        Assert.Null(pace.Said()); // Each is counted once.
+    }
 }

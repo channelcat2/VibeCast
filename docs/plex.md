@@ -11,7 +11,7 @@ The tabs at the top are Home and your libraries. Move along them and their pages
 
 The ☰ button beside them opens the menu, with the party, your Plex profile and the settings. The Menu button of a remote opens it from the tabs.
 
-The title in focus shows its artwork behind the page, with its ratings, quality and description. Rest on it and a little of it plays without sound. Plex is not told about that, so nothing counts as watched. **Settings > Playback > Previews** turns it off.
+The title in focus shows its artwork behind the page, with its ratings, quality and description. The ratings have the same icons as in [Discover](discover.md#ratings), and **Ratings** and **Rating source** in **Settings > Apps** apply here too. Rest on it and a little of it plays without sound. Plex is not told about that, so nothing counts as watched. **Settings > Playback > Previews** turns it off.
 
 - **Continue Watching** shows how much is left of each title. OK plays on from there.
 - The Menu button, or a right-click, offers more: start over, subtitles, audio, marking it watched, and removing it from Continue Watching.
@@ -37,7 +37,7 @@ A film has its own page. It says when the film would end, and lets you choose su
 
 A series opens on the next episode you have not seen. All episodes are in one line, and the seasons above it jump along. A ✓ marks a season you have seen.
 
-Arrows at both ends of the episodes say how many come before and after in the season, or that another season follows. With many seasons, the line of seasons has arrows too. You can click them all.
+With many seasons, small arrows show that the line of seasons goes on. You can click them.
 
 The bar above the episodes is the season, with a piece for each episode. What you have watched is filled in, the episode you are on has an outline, and the line below the bar marks the highlighted episode. The words above it say the same, such as *Episode 5 of 12, 7 left after this*, and how much of the whole series you have watched. With a mouse, click a piece to go to that episode.
 

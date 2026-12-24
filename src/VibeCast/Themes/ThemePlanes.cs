@@ -496,6 +496,8 @@ internal sealed unsafe partial class ThemePainter
         return Read();
     }
 
+    private void SlimPlanes() { _many?.Free(); _manyDepth?.Free(); (_many, _manyDepth) = (null, null); }
+
     private void FreePlanes()
     {
         foreach (var m in _models.Values) m.Free();

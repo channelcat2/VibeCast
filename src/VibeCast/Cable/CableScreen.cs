@@ -124,7 +124,7 @@ internal sealed class CableScreen : Screen
         if (_grid.Now is not { } on) { (_title.Text, _meta.Text, _times.Text, _summary.Text) = ("", "", "", ""); return; }
         var item = on.Item;
         _title.Text = item.DisplayTitle;
-        _meta.Text = item.Type == "episode" ? item.DisplaySubtitle : Showcase.Meta(item);
+        if (item.Type == "episode") _meta.Text = item.DisplaySubtitle; else Showcase.Say(_meta, item);
         SayTimes(on);
         if (_shownItem != item.RatingKey) _summary.Text = item.Summary ?? "";
         ShowArt(item.Art ?? item.Thumb);
@@ -135,7 +135,7 @@ internal sealed class CableScreen : Screen
         catch (Exception e) when (Errors.IsNetwork(e)) { return; }
         if (turn != _turn || _closed || full is null) return;
         (_shownItem, _summary.Text) = (item.RatingKey, full.Summary ?? "");
-        if (item.Type != "episode") _meta.Text = Showcase.Meta(full);
+        if (item.Type != "episode") Showcase.Say(_meta, full);
         if (on.IsOn(DateTime.UtcNow)) _window.Preview.Start(full, Math.Max(1, on.At(DateTime.UtcNow.AddSeconds(1.5))), Place, null);
     }
 
