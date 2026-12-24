@@ -5,9 +5,8 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Parties: the host chooses a party mode for everyone: Separate, Shared or Lock to host
 - Separate: everyone does what they want, and only the queue is shared. Join what it plays with one press
-- Lock to host: you see the host's VibeCast as the host does, also a box they turn or a manual they open
+- Party mode shows at once which one is on, for the host and for everyone else
 - Lock to host: your own menu, settings and party panel open at any time and stay open
-- The host's sign-in pages, passwords, settings and messages are never shown to others
 - Shared: opening an app asks first when something is on or in the queue: for everyone, add to queue or only for you
 
 ## 0.1.211

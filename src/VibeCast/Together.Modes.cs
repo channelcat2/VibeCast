@@ -36,7 +36,7 @@ public sealed partial class Together
         if (!Host) yield return MenuItem.Heading($"Only {Name(party.Host)} can change this");
         yield return One(PartyMode.Apart, MenuIcons.Person, "Everyone does what they want. Only the queue is shared, and what it plays can be joined with one press.");
         yield return One(PartyMode.Shared, MenuIcons.People, "Everyone is brought into the same apps, films and games as the host, and looks around on their own.");
-        yield return One(PartyMode.Lock, LockIcon, "Everyone sees the host's VibeCast as the host does. Sign-ins, settings and messages stay hidden.");
+        yield return One(PartyMode.Lock, LockIcon, Pictured ? "Everyone sees the host's VibeCast as the host does. Sign-ins, settings and messages stay hidden." : "Everyone stays with the host: what the host selects and plays is what everyone sees.");
         MenuItem One(string mode, string icon, string help) => new(ModeName(mode), () => SetMode(mode), Then.Stay) { Icon = icon, Radio = true, On = () => ModeOn == mode, Help = help };
     }
 
@@ -49,7 +49,7 @@ public sealed partial class Together
         if (_mode != before && (before is not null || _mode != PartyMode.Shared))
         {
             var (host, name) = (Host, Name(p.Host));
-            if (_mode == PartyMode.Lock) Tell(p.Host, host ? "Locked to host" : $"{name} locked the party", host ? "Everyone sees your VibeCast as you do. Sign-ins, settings and messages stay hidden." : "You see what they see. Open the menu for your own settings at any time.");
+            if (_mode == PartyMode.Lock) Tell(p.Host, host ? "Locked to host" : $"{name} locked the party", host ? Pictured ? "Everyone sees your VibeCast as you do. Sign-ins, settings and messages stay hidden." : "Everyone stays with what you select and play." : Pictured ? "You see what they see. Open the menu for your own settings at any time." : "You stay with what they select and play. Open the menu for your own settings at any time.");
             else if (_mode == PartyMode.Apart) Tell(p.Host, "Party mode: Separate", "Everyone does what they want. Only the queue is shared.");
             else Tell(p.Host, "Party mode: Shared", host ? "The apps, films and games you open are for everyone." : Following ? $"You still follow {name}. Press Back to stop." : $"You're brought into the apps, films and games that {name} opens.");
         }

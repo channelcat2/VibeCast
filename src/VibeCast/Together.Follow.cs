@@ -71,8 +71,8 @@ public sealed partial class Together
     private IEnumerable<MenuItem> FollowItems()
     {
         if (Party is { Screens: true })
-            yield return new("Party mode", () => { }) { Icon = ModeIcon, Value = () => ModeName(ModeOn), Sub = ModeItems, Help = "How much everyone does together: only the queue, the same apps, or everything the host sees." };
-        else if (CanLock) yield return new("Lock to host", () => Lock(!LockOn), Then.Stay) { Icon = LockIcon, On = () => LockOn, Help = "Everyone sees your VibeCast as you do, and stays with what you play. Sign-ins, settings and messages stay hidden." };
+            yield return new("Party mode", () => { }) { Icon = ModeIcon, Value = () => ModeName(ModeOn), Sub = ModeItems, Help = "How much everyone does together: only the queue, the same apps, or everything the host does." };
+        else if (CanLock) yield return new("Lock to host", () => Lock(!LockOn), Then.Stay) { Icon = LockIcon, On = () => LockOn, Help = "Everyone stays with what you select and play." };
         if (CanFollow) yield return new("Follow host", () => Follow(!Following)) { Icon = FollowIcon, On = () => Following, Help = $"Shows what {Name(Party!.Host)} selects while they browse. Press Back to stop." };
     }
 
@@ -258,6 +258,16 @@ public sealed partial class Together
 
     // ---- The host's screen ----
 
+    /// <summary>
+    /// Whether the host's screen is sent as a picture. Off until the capture of Windows has been tried on a real screen: until then the others see what the
+    /// host selects in the old way. VIBECAST_MIRROR=1 turns it on in a Debug build.
+    /// </summary>
+#if DEBUG
+    internal static bool Pictured { get; } = Environment.GetEnvironmentVariable("VIBECAST_MIRROR") == "1";
+#else
+    internal static bool Pictured => false;
+#endif
+
     private Mirror.ScreenShare? _screen;
     private string? _screenOf;
     private long _dark;
@@ -266,7 +276,7 @@ public sealed partial class Together
     /// <summary>As the host of a locked party, shows the others what is on the screen here while nothing is on for everybody.</summary>
     private void ShareScreen()
     {
-        var of = There && !_window.Ends && Host && Party is { Locked: true, Screens: true, Now: null, Members.Count: > 1 } p && Mirror.WindowEye.Can ? p.Id : null;
+        var of = Pictured && There && !_window.Ends && Host && Party is { Locked: true, Screens: true, Now: null, Members.Count: > 1 } p && Mirror.WindowEye.Can ? p.Id : null;
         if (of == _screenOf) return;
         _screenOf = of;
         _screen?.Dispose();
@@ -278,7 +288,7 @@ public sealed partial class Together
     {
         get
         {
-            if (!(Following && Party is { Locked: true, Screens: true, Now: null })) { (_dark, _noPicture) = (0, false); return false; }
+            if (!(Pictured && Following && Party is { Locked: true, Screens: true, Now: null })) { (_dark, _noPicture) = (0, false); return false; }
             var time = Environment.TickCount64;
             if (_view is { Heard: true }) (_dark, _noPicture) = (time, false);
             else if (_dark == 0) _dark = time;
