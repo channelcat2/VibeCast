@@ -8,10 +8,17 @@ The app shows this list when a new version is ready, after an update, and under 
 - Vote with the reactions button, a click or your phone, and mark the right answer later to see who called it
 - Parties: give anything in the queue a thumbs up or down, and what more people like plays sooner
 - Phones in a party can ask polls and vote too, also those of guests
+
+## 0.1.205
+- The video controls show the volume when no receiver is used, in films and in every streaming app that has VibeCast's controls
+- Choose it to change or mute the volume, or turn the mouse wheel over it
+- Volume in the menu is a slider from muted to 100%, for the mouse, remote and controller, and also in a film's Audio and subtitles
 - Parties: slap, tickle, hug or high-five someone: choose their character, then Interact
 - Parties: throw popcorn, a pie, a snowball and more at someone: choose their character, then Throw something
 - Parties: what you did last is among your recent emojis, so one press does it again
 - Parties: mute someone just for yourself, or as the host for everyone
+
+## 0.1.204
 - Start party: choose who is coming and what everyone should have, such as your Plex server, Netflix or Retro games
 - Party setup guides everyone through what they still need, with one button for each step
 - Party setup also shows everyone who is ready and who is missing something

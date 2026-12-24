@@ -16,6 +16,9 @@ public static class VolumeSteps
         _ => (Math.Max(0, (percent + Step - 1) / Step * Step - Step), false),
     };
 
+    /// <summary>Left (-1) and Right (1) on the slider in the menu, which shows nothing while muted: larger steps, and from there Right brings back what was before.</summary>
+    public static int Slide(int percent, int last, int by) => percent == 0 && by > 0 ? last : Math.Clamp((by > 0 ? percent / 5 + 1 : (percent + 4) / 5 - 1) * 5, 0, 100);
+
     /// <summary>What Windows multiplies the sound with. Squared, so that each step sounds about as large as the others.</summary>
     public static float Gain(int percent) => Math.Clamp(percent, 0, 100) / 100f * (Math.Clamp(percent, 0, 100) / 100f);
 

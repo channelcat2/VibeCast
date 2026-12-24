@@ -542,6 +542,7 @@ public sealed class WebHost : Grid
             Shown = true;
             Mute(s.View, false);
             TellPointer();
+            TellVolume();
         }
         else return;
         if (View is { } v) On(v, "window.__vibecastTv?.grow()");
@@ -698,6 +699,7 @@ public sealed class WebHost : Grid
                 core.Resume();
                 Run("dispatchEvent(new CustomEvent('vibecast', { cancelable: true, detail: 'wake' }))");
                 TellPointer();
+                TellVolume();
                 core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
                 if (url is not null)
                 {
@@ -903,7 +905,7 @@ public sealed class WebHost : Grid
     /// <summary>What was chosen for the film that a page asked about. It opens as after a press on the page, for only then may it fill the screen.</summary>
     internal void Answer(int turn, bool play) => _ = Call("Runtime.evaluate", new { expression = $"window.__vibecastAnswer?.({turn}, {(play ? "true" : "false")})", userGesture = true });
 
-    private string ThemeScript => $"window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastRatings = {JsonSerializer.Serialize(_ratings)}; window.__vibecastTv?.rethemed?.(); window.__vibecastTv?.ratings?.();";
+    private string ThemeScript => $"window.__vibecastVolume = {JsonSerializer.Serialize(_volume)}; window.__vibecastInParty = {(_inParty ? "true" : "false")}; window.__vibecastTitleTheme = {JsonSerializer.Serialize(VibeCast.Core.TitleTheme.Of(_titleTheme).Id)}; window.__vibecastRatings = {JsonSerializer.Serialize(_ratings)}; window.__vibecastTv?.rethemed?.(); window.__vibecastTv?.ratings?.();";
 
     private async void Retheme()
     {
@@ -1287,13 +1289,18 @@ public sealed class WebHost : Grid
                 if (doc.RootElement.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.String && SubtitleStyle.Sizes.Any(c => c.Id == size.GetString())) SubtitleSizeWanted?.Invoke(size.GetString()!);
                 break;
             case "fullscreen": FillScreen(); break;
+            case "volume":
+                var turned = doc.RootElement.TryGetProperty("way", out var wy) && wy.ValueKind == JsonValueKind.Number && wy.TryGetInt32(out var by) ? Math.Sign(by) : 0;
+                VolumeWanted?.Invoke(new(Side("x"), Side("y")), turned);
+                double Side(string name) => doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? Math.Clamp(d, 0, 1) : 0.4;
+                break;
             case "pointer":
                 // A page says what it noticed: a key, a click, or that the mouse seems to have moved. A new page asks.
                 var noticed = doc.RootElement.TryGetProperty("what", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "";
                 if (noticed == "key") Pointer.Hide();
                 else if (noticed == "click") Pointer.Show();
                 else if (noticed == "move") Pointer.Moved();
-                else TellPointer();
+                else { TellPointer(); TellVolume(); }
                 break;
             case "wake":
                 var zoom = view.ZoomFactor;
@@ -1324,6 +1331,13 @@ public sealed class WebHost : Grid
 
     /// <summary>The browser sets the pointer over its pages itself, so they have to hide it.</summary>
     private void TellPointer() => Run($"window.__vibecast?.still({(Pointer.Hidden ? "true" : "false")})");
+
+    private string? _volume = "100%";
+    /// <summary>What the volume among the buttons over a video says. Null for no such button, as the receiver has the volume.</summary>
+    internal string? Volume { get => _volume; set { _volume = value; TellVolume(); } }
+    /// <summary>Somebody chose it, at that place in the page, or turned the wheel of the mouse over it (1 or -1).</summary>
+    internal event Action<Point, int>? VolumeWanted;
+    private void TellVolume() => Run($"window.__vibecastVolume = {JsonSerializer.Serialize(_volume)}; window.dispatchEvent(new Event('vibecastvolume'))");
 
     private async void Run(string script)
     {

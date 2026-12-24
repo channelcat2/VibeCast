@@ -16,6 +16,16 @@ public class OwnVolumeTests
     [InlineData(40, true, 1, 42, false)]
     public void APressLeadsThere(int from, bool muted, int way, int to, bool silent) => Assert.Equal((to, silent), VolumeSteps.After(from, muted, way));
 
+    [Theory]
+    [InlineData(100, 100, -1, 95)]
+    [InlineData(94, 100, 1, 95)]
+    [InlineData(97, 100, 1, 100)]
+    [InlineData(4, 100, -1, 0)]
+    [InlineData(0, 60, -1, 0)]
+    [InlineData(0, 60, 1, 60)] // Out of the silence, to where it was.
+    [InlineData(100, 100, 1, 100)]
+    public void TheSliderReachesBothEnds(int from, int last, int by, int to) => Assert.Equal(to, VolumeSteps.Slide(from, last, by));
+
     [Fact]
     public void FullIsUntouchedAndNoneIsSilence()
     {

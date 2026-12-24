@@ -250,9 +250,10 @@ public sealed partial class MainWindow : Window, IShell
         Receivers.Changed += () => { HoldVolumeKeys(); _escape.Refresh(); };
         _volume = new VolumeView(this, Receivers, OwnVolume = new OwnVolume(Dispatcher, Settings, () => _playback.Active ? Settings.AudioDevice : null));
         Receivers.SoundIsHere = () => OwnVolume.IsReceivers;
-        Receivers.Changed += OwnVolume.Refresh;
-        OwnVolume.Moved += () => { HoldVolumeKeys(); _escape.Refresh(); };
-        OwnVolume.Turned += (_, _) => { SaveSoon(); _escape.Refresh(); };
+        Receivers.Changed += () => { OwnVolume.Refresh(); TellVolume(); };
+        OwnVolume.Moved += () => { HoldVolumeKeys(); _escape.Refresh(); TellVolume(); };
+        OwnVolume.Turned += (_, _) => { SaveSoon(); _escape.Refresh(); TellVolume(); };
+        TellVolume();
         Trying = new FilterTry(this);
         _volumeKeys = new VolumeKeys(Receivers, OwnVolume, () => _closing || RemoteActions!.Trying || Saver!.Wake());
         Application.Current.Activated += (_, _) => HoldVolumeKeys();
@@ -293,6 +294,13 @@ public sealed partial class MainWindow : Window, IShell
         _web.SubtitleSizeWanted += size => SetSubtitles(Settings.Subtitles with { Size = size });
         _web.TitleMenuWanted += OfferTitle;
         _web.Asked += AskAbout;
+        _web.VolumeWanted += (at, way) =>
+        {
+            if (!_web.Active || _home.Covering || _escape.IsOpen || OwnVolume.IsReceivers) return;
+            if (way != 0) { OwnVolume.Press(way); return; }
+            Keyboard.Focus(this); // The key that is still held must not reach the page any more.
+            OpenVolumeAt(new Point(at.X * Root.ActualWidth, at.Y * Root.ActualHeight));
+        };
         _web.MenuWanted += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) OpenEscape(); };
         _web.Failed += why => { GoHome(); _home.ShowMessage("Can't open this app", why); };
         _video.Clicked += () => { if (_escape.IsOpen) _escape.Close(); else _playback.OnClick(); };
@@ -586,9 +594,26 @@ public sealed partial class MainWindow : Window, IShell
     [DllImport("user32")] private static extern uint GetWindowThreadProcessId(nint window, out int process);
 
     /// <summary>For remotes without volume buttons, and to see where it is.</summary>
-    private IEnumerable<MenuItem> VolumeItem => !Receivers.TakesVolume ?
-        [new("Volume", () => OwnVolume.Press(0), Then.Stay) { Icon = MenuIcons.Sound, Value = () => OwnVolume.Status, Adjust = OwnVolume.Press, Help = "Left and Right change the volume of VibeCast only. Other apps stay as they are. OK mutes it." }] :
+    private IEnumerable<MenuItem> VolumeItem => !Receivers.TakesVolume ? OwnVolumeItem :
         [new("Volume", Receivers.ToggleMute, Then.Stay) { Icon = MenuIcons.Sound, Value = () => Receivers.Status, Adjust = Receivers.Turn, Help = "Left and Right change the volume of the receiver. OK mutes it." }];
+    /// <summary>None while the volume is the receiver's.</summary>
+    internal IEnumerable<MenuItem> OwnVolumeItem => OwnVolume.IsReceivers ? [] :
+        [new("Volume", () => OwnVolume.Press(0), Then.Stay) { Icon = MenuIcons.Sound, Value = () => OwnVolume.Status, Level = () => OwnVolume.Level, Slide = OwnVolume.SetLevel, Adjust = OwnVolume.Slide, Help = "Left and Right change the volume of VibeCast only. Other apps stay as they are. OK mutes it." }];
+
+    /// <summary>The slider, just above the volume among the buttons over a film.</summary>
+    /// <param name="onScreen">The top of that button.</param>
+    internal void OpenVolume(Point? onScreen) => OpenVolumeAt(onScreen is { } p ? Root.PointFromScreen(p) : null);
+    private void OpenVolumeAt(Point? at) => ShowMenu(at is { } p ? new(p.X, Math.Max(0, p.Y - 84 * UiScale)) : null, () => OwnVolumeItem, "Volume");
+
+    private string? _volumeTold = "";
+    /// <summary>The buttons over films show the volume, unless it is the receiver's.</summary>
+    private void TellVolume()
+    {
+        var now = OwnVolume.IsReceivers ? null : OwnVolume.Status;
+        if (now == _volumeTold) return;
+        _web.Volume = _volumeTold = now;
+        _playback.VolumeChanged();
+    }
 
     /// <summary>A point in the window as a place for another window.</summary>
     public Point PointAt(double x, double y)
@@ -2225,7 +2250,7 @@ public sealed partial class MainWindow : Window, IShell
         SaveSoon();
     }
 
-    public void SettingsChanged() { _web.TitleTheme = Settings.TitleTheme; _web.Ratings = RatingsOn; OwnVolume.Refresh(); HoldVolumeKeys(); _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
+    public void SettingsChanged() { _web.TitleTheme = Settings.TitleTheme; _web.Ratings = RatingsOn; OwnVolume.Refresh(); TellVolume(); HoldVolumeKeys(); _remotes.Helper.Set(Settings.HomeStarts, Settings.RemoteWakes); if (_devSize is null) _cec.Refresh(Settings.CecInput, 2000); } // After the last step through the list.
 
     public List<(string Id, string Name)> AudioDevices()
     {

@@ -24,7 +24,7 @@ With headphones or PC speakers, leave it on **Decode on this PC**.
 
 ## VibeCast's own volume
 
-Without a receiver, the volume buttons change only VibeCast. Windows' volume and other apps, such as Discord, stay as they are. It covers films, streaming apps and retro games, and VibeCast remembers it. **Volume** in the menu does the same for remotes without volume buttons. Over a Steam or Xbox game, the buttons change Windows' volume.
+Without a receiver, the volume buttons change only VibeCast. Windows' volume and other apps, such as Discord, stay as they are. It covers films, streaming apps and retro games, and VibeCast remembers it. The controls of a video show the volume too: choose it to change or mute it, or turn the mouse wheel over it. **Volume** in the menu is a slider from muted to 100%: drag it, or press Left and Right. OK mutes and unmutes. Over a Steam or Xbox game, the buttons change Windows' volume.
 
 Dolby and DTS sound that goes out untouched can't be made quieter on the PC. Use the volume of the TV or receiver, or choose **Decode on this PC**.
 
