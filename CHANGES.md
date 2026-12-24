@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.193
 - Airplanes: Boeing 737, Airbus A320 and Embraer 175 have their real lines, from the nose and cockpit windows to the tail
 
 ## 0.1.192
