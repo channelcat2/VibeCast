@@ -4,6 +4,10 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Airplanes: Boeing 757, 767, 777, 787 and Airbus A330, A340, A350 have their real lines, cockpit windows, wings and engines
+- Smoother: the picture no longer stands still for a moment when the menu opens a page, such as Theme
+- VibeCast gives back memory it no longer needs after you leave a page such as Retro games
+
+## 0.1.196
 - Holiday town: spring, summer, autumn and all nine holidays are now in 3D, each with its own light and decorations
 - Holiday town: petals and leaves fall, fireflies glow, sky lanterns rise, and there is a rainbow, fog and bats on their days
 - Fixed: when choosing a theme, the previews of Airplanes and Mountain lake could stay empty or almost black

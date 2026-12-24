@@ -314,6 +314,22 @@ public sealed partial class MainWindow
         EndHomeward();
     }
 
+    private static int _givesBack;
+    /// <summary>
+    /// What a page had is not in use any more, but .NET would keep it until it runs short itself, and other programs may be long before. It is cleaned up in
+    /// the background, twice: the pictures of WPF only go once the first round has found out that nobody has them. Nothing stands still for it.
+    /// </summary>
+    private static async void GiveBack()
+    {
+        var turn = Interlocked.Increment(ref _givesBack);
+        foreach (var ms in new[] { 2500, 4000 })
+        {
+            await Task.Delay(ms).ConfigureAwait(false);
+            if (turn != Volatile.Read(ref _givesBack)) return; // The page after that takes care of both.
+            GC.Collect(2, GCCollectionMode.Forced, blocking: false, compacting: false);
+        }
+    }
+
     /// <summary>At once, because it is there or something else comes in front.</summary>
     private void EndHomeward()
     {
@@ -335,6 +351,7 @@ public sealed partial class MainWindow
             try { page.Close(); } catch (Exception e) { VlcEngine.Log("home: a page did not close well: " + e); }
             if (clock.ElapsedMilliseconds > 50) InputLog.Note($"{page.GetType().Name} took {clock.ElapsedMilliseconds} ms to close");
         }
+        if (_toClose.Count > 0) GiveBack();
         _toClose.Clear();
         var film = _filmEnds;
         _filmEnds = null;
