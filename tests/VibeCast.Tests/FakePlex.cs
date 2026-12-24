@@ -17,6 +17,8 @@ public sealed class FakePlex : IDisposable
     private readonly Func<string, byte[]?>? _image;
     private readonly Film[]? _films;
     public int Movies { get; }
+    /// <summary>FAKE_SERIES=800 makes the second library a large one.</summary>
+    private static readonly int Series = int.TryParse(Environment.GetEnvironmentVariable("FAKE_SERIES"), out var n) ? n : 0;
     public string Url { get; }
     public ConcurrentQueue<string> Requests { get; } = new();
     public int PinPollsBeforeToken { get; set; } = 2;
@@ -130,6 +132,10 @@ public sealed class FakePlex : IDisposable
             // How a party finds the same film in each one's own library.
             case "/library/all" when q["guid"]?.StartsWith("plex://movie/") == true && int.TryParse(q["guid"]![13..], out var same):
                 Container(c, new { Metadata = _films is null || same < Movies ? new[] { Movie(same) } : [] });
+                return;
+            case "/library/sections/2/all" when Series > 0:
+                int first = int.Parse(q["X-Plex-Container-Start"] ?? "0"), many = int.Parse(q["X-Plex-Container-Size"] ?? "50");
+                Container(c, new { totalSize = Series, Metadata = Enumerable.Range(3000, Series).Skip(first).Take(many).Select(i => Numbered(i, 0)).ToArray() });
                 return;
             case "/library/sections/2/all": Container(c, new { totalSize = 1, Metadata = new[] { Show() } }); return;
             case "/library/sections/1/genre" or "/library/sections/2/genre":

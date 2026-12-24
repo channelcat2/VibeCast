@@ -103,6 +103,8 @@ Since `api` 20 the party knows who is which player. `host.Server.Party.PlayerOf(
 
 Since `api` 29, `host.Guide` finds what there is to watch and play, wherever it is. `Find` looks for words in the library, the streaming services, YouTube and the games of other plugins. `Suggest` finds films and series for a mood. `Seen`, `Started` and `Now` tell what was watched, what can be continued and what is on the screen. Each gives a `Pick` with a title and a picture, and `Open`, `Play` and `Queue` do something with it. They return what is wrong, in words for the screen, or null.
 
+Since `api` 30, `Story` tells more about what is on: the episode, the cast, and what was said until now, as far as subtitles tell. It never tells what comes later. An assistant that sets `Listens` and `Hear` gets the recording of a voice instead of only the words. Ask the person first, because it leaves their PC with you.
+
 What somebody watched is private. Don't send it, or what is on the screen, to a service before the person has turned that on in your settings.
 
 - `host.AddAssistant` hears what is said to the microphone button before it becomes a search. `Takes` says at once whether the words are for you, and `Ask` gets them. Titles and commands such as "pause" should stay with VibeCast.

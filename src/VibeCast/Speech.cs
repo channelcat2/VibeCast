@@ -9,7 +9,7 @@ using Whisper.net;
 namespace VibeCast;
 
 /// <summary>
-/// Turns speech into text on this PC, with OpenAI's Whisper. Nothing that is said leaves the computer.
+/// Turns speech into text on this PC, with OpenAI's Whisper. It sends nothing anywhere.
 /// Its model is fetched once, when somebody turns voice search on. All calls come from the thread that made this.
 /// </summary>
 public sealed class Speech(HttpClient http)

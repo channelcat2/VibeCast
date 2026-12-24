@@ -39,6 +39,7 @@ internal sealed class OverPage
         Reposition();
         System.Windows.Input.Keyboard.Focus(_window); // A website would keep what is typed.
         _tick.Start();
+        _window.Playback.Covered(true);
         page.SetActive(true);
         page.OnShown();
         if (!home.IsCompleted) _ = Late(home);
@@ -81,6 +82,7 @@ internal sealed class OverPage
         _layer.Children.Remove(page);
         _above.Children.Remove(page);
         _overlay.Hide();
+        _window.Playback.Covered(false);
         try { page.Close(); closed?.Invoke(); }
         catch (Exception e) { PluginManager.Log("over", $"a page did not close well: {e}"); }
         Closed?.Invoke();

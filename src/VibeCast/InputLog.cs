@@ -13,13 +13,14 @@ namespace VibeCast;
 /// </summary>
 internal sealed class InputLog
 {
-    private const int Every = 2000, Stood = 1500;
+    private const int Every = 2000, Stood = 1500, Late = 100;
     private readonly Func<string> _state;
     private readonly Func<nint> _window;
     private readonly DispatcherTimer _timer;
     private readonly Dictionary<string, int> _taken = [];
     private string _lastState = "", _lastBy = "";
-    private int _keys;
+    private int _keys, _untold;
+    private long _waited;
     private uint _heard;
     private bool _missed;
     private long _tick = Environment.TickCount64;
@@ -34,6 +35,7 @@ internal sealed class InputLog
         ComponentDispatcher.ThreadFilterMessage += (ref MSG m, ref bool _) =>
         {
             if (m.message is 0x100 or 0x104) _keys++;
+            if (m.message is 0x100 or 0x104 or 0xFF or 0x319) Waited(unchecked(Environment.TickCount - m.time));
             if (m.message is >= 0x100 and <= 0x109 or >= 0x200 and <= 0x20E or 0xFF or 0x312 or 0x319) (_heard, _missed) = ((uint)Environment.TickCount, false);
         };
         _timer = new(TimeSpan.FromMilliseconds(Every), DispatcherPriority.Input, (_, _) => Look(), Dispatcher.CurrentDispatcher);
@@ -49,6 +51,9 @@ internal sealed class InputLog
         _taken[by] = _taken.GetValueOrDefault(by) + 1;
         _heard = (uint)Environment.TickCount;
     }
+
+    /// <summary>A press reached VibeCast, and it only got to it so many milliseconds later.</summary>
+    public void Waited(long ms) => _waited = Math.Max(_waited, ms);
 
     /// <summary>Something that matters for the keyboard happened, such as another page coming to the front.</summary>
     public void Say(string what) => Write(what + ". " + State());
@@ -79,14 +84,18 @@ internal sealed class InputLog
         }
         var by = string.Join(", ", _taken.Keys.Order());
         var any = _keys > 0 || _taken.Count > 0;
-        if (state == _lastState && (!any || by == _lastBy)) { Clear(); return; }
+        var held = _waited >= Late;
+        // The same again is not worth a line of its own. How many those were stands in the next one.
+        if (state == _lastState && (!any || by == _lastBy) && !held) { _untold += _taken.Values.Sum(); Clear(); return; }
         _lastState = state;
         if (any) _lastBy = by;
-        Write((any ? $"{_keys} keys arrived, taken by: {(by == "" ? "NOTHING" : string.Join(", ", _taken.Select(t => $"{t.Key} {t.Value}")))}. " : "") + state);
+        Write((any ? $"{_keys} keys arrived, taken by: {(by == "" ? "NOTHING" : string.Join(", ", _taken.Select(t => $"{t.Key} {t.Value}")))}. " : "")
+            + (_untold > 0 ? $"{_untold} more since the line before. " : "") + (held ? $"A PRESS WAITED {_waited} ms. " : "") + state);
+        _untold = 0;
         Clear();
     }
 
-    private void Clear() { _keys = 0; _taken.Clear(); }
+    private void Clear() { (_keys, _waited) = (0, 0); _taken.Clear(); }
 
     private static readonly Lock Writing = new();
     /// <summary>A line that has nothing to do with keys. From any thread.</summary>

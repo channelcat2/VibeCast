@@ -75,6 +75,10 @@ internal sealed class WayHome
     private const int Slow = 100, MostAMinute = 12;
     private static long _began, _minute;
     private static int _said;
+    /// <summary>How long the page has been busy since the start, in milliseconds.</summary>
+    internal static double Spent { get; private set; }
+    /// <summary>What kept it busy for longest since somebody set this back.</summary>
+    internal static (double Ms, string? What) Longest { get; set; }
     private static readonly BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
 
     /// <summary>Notes everything that keeps the thread of the page busy for so long that one can see it.</summary>
@@ -86,6 +90,8 @@ internal sealed class WayHome
             if (_began == 0) return;
             var ms = Stopwatch.GetElapsedTime(_began).TotalMilliseconds;
             _began = 0; // One that ran inside of another is counted for itself.
+            Spent += ms;
+            if (ms > Longest.Ms) Longest = (ms, ms < 5 ? null : Name(e.Operation));
             if (ms < Slow) return;
             var minute = Environment.TickCount64 / 60_000;
             if (minute != _minute) (_minute, _said) = (minute, 0);
@@ -94,7 +100,7 @@ internal sealed class WayHome
     }
 
     /// <summary>What it was, as far as WPF tells: a method, or the one that went on after something it had waited for.</summary>
-    private static string Name(DispatcherOperation o)
+    internal static string Name(DispatcherOperation o)
     {
         try
         {

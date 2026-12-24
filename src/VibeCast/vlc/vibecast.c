@@ -171,6 +171,23 @@ __declspec(dllexport) void vibecast_subtitles(void *player, const char *font, in
 
 typedef struct { filter_t *inner; LONG looks; } text_sys_t;
 
+/* Is told each line of text when it is drawn, on a thread of VLC. */
+typedef void (*line_fn)(const char *text);
+static volatile line_fn drawn;
+__declspec(dllexport) void vibecast_lines(line_fn fn) { drawn = fn; }
+
+static void Tell(const subpicture_region_t *in)
+{
+    const line_fn fn = drawn;
+    char text[1024];
+    size_t n = 0;
+    if (fn == NULL || in == NULL) return;
+    for (const text_segment_t *s = in->p_text; s != NULL; s = s->p_next)
+        for (const char *c = s->psz_text; c != NULL && *c != 0 && n < sizeof(text) - 1; c++) text[n++] = *c;
+    text[n] = 0;
+    if (n > 0) fn(text);
+}
+
 static void EndText(filter_t *t)
 {
     if (t == NULL) return;
@@ -199,6 +216,7 @@ static int RenderText(filter_t *f, subpicture_region_t *out, subpicture_region_t
 {
     text_sys_t *sys = (text_sys_t *)f->p_sys;
     const LONG now = looks;
+    Tell(in);
     if (now != sys->looks)
     {
         sys->looks = now;

@@ -2441,19 +2441,19 @@
       "id": "assistant",
       "versions": [
         {
-          "version": "0.1.0",
-          "api": 29,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.1.0/assistant-0.1.0.zip",
-          "sha256": "f4c9a5c613f6256f68a530ea3fded13975a56c20e4825acb9ed20457163f7128",
-          "size": 11455326,
+          "version": "0.2.1",
+          "api": 30,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.2.1/assistant-0.2.1.zip",
+          "sha256": "f4d604f5eab0c5b1793cec281f6ab4f85c54f45afdcc39b0913b1f5b1e6e46b3",
+          "size": 11466458,
           "requires": {},
           "changes": [
-            "The first version: ask for a film, a mood or a game, and Claude, ChatGPT, Gemini or Grok finds it"
+            "Claude's words now appear together with its suggestions instead of after them"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.1.0/assistant-0.1.0-update.zip",
-            "sha256": "ae3e71ab320690748aadbb44e305e7bdf3a5d852906f985bc99cbc8b2c71ed4e",
-            "size": 707310,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.2.1/assistant-0.2.1-update.zip",
+            "sha256": "577361da25d8b7e895b893393ae825f5a37aa87733390dcc0b52d07bea0745db",
+            "size": 718442,
             "parts": [
               {
                 "path": "Anthropic.dll",
@@ -2471,6 +2471,31 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.2.0",
+          "api": 30,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.2.0/assistant-0.2.0.zip",
+          "sha256": "38307d2877e1327542042eccb83ad200bdcbb77d787a8d858e40434393cd597a",
+          "size": 11464015,
+          "requires": {},
+          "changes": [
+            "Ask about what you're watching: who is that, what did they just say, what happened so far",
+            "Can send your voice as a recording to Gemini or ChatGPT, if you turn that on",
+            "Get a key: opens the right page and takes the key as soon as you copy it",
+            "A question no longer makes the picture pause for a moment"
+          ]
+        },
+        {
+          "version": "0.1.0",
+          "api": 29,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-assistant/releases/download/v0.1.0/assistant-0.1.0.zip",
+          "sha256": "f4c9a5c613f6256f68a530ea3fded13975a56c20e4825acb9ed20457163f7128",
+          "size": 11455326,
+          "requires": {},
+          "changes": [
+            "The first version: ask for a film, a mood or a game, and Claude, ChatGPT, Gemini or Grok finds it"
+          ]
         }
       ],
       "name": "Assistant",

@@ -849,7 +849,7 @@ public sealed class WebHost : Grid
     /// <summary>How subtitles look, now and on later pages.</summary>
     public SubtitleStyle Subtitles { get => _subtitles; set { if (_subtitles != value) { _subtitles = value; Restyle(); } } }
 
-    private string Look(string id) => $"window.__vibecastSubtitles?.({JsonSerializer.Serialize(_subtitles.Css(id))}, {JsonSerializer.Serialize(_subtitles.Apps ? _subtitles.Size : null)});";
+    private string Look(string id) => $"window.__vibecastSubtitles?.({JsonSerializer.Serialize(_subtitles.Css(id))}, {JsonSerializer.Serialize(_subtitles.Apps ? _subtitles.Size : null)}, {JsonSerializer.Serialize(SubtitleStyle.Words(id))});";
 
     private async Task AddSubtitles(CoreWebView2 core, string id) => _subtitled[id] = await core.AddScriptToExecuteOnDocumentCreatedAsync($"{SubtitleScript}\n{Look(id)}");
 
@@ -1431,7 +1431,32 @@ public sealed class WebHost : Grid
 
     /// <summary>A film of a service, as its page tells it. What it says is only a claim, because any script on that page could have said it.</summary>
     /// <param name="Fixed">It can't be moved from here, such as something live.</param>
-    internal sealed record Film(string App, string? Key, string Title, string? Picture, PlayerNow Player, long Length, bool Ended, bool Fixed);
+    internal sealed record Film(string App, string? Key, string Title, string? Picture, PlayerNow Player, long Length, bool Ended, bool Fixed)
+    {
+        /// <summary>What the page says beside the title, such as the episode or the channel.</summary>
+        public string Detail { get; init; } = "";
+    }
+
+    /// <summary>
+    /// What was said in the film in front until now, from its subtitles. Whole is true when it is all of it from the beginning, which only services
+    /// whose subtitle files VibeCast draws itself can tell. Others know what was on the screen. It is as much a claim of the page as its title.
+    /// </summary>
+    internal async Task<(bool Whole, List<SubtitleLine> Lines)> Said()
+    {
+        try
+        {
+            if (Core is not { } core) return (false, []);
+            var o = JsonSerializer.Deserialize<JsonElement>(await core.ExecuteScriptAsync("window.__vibecastSubtitles?.said?.() ?? null"));
+            if (o.ValueKind != JsonValueKind.Object || !o.TryGetProperty("lines", out var all) || all.ValueKind != JsonValueKind.Array) return (false, []);
+            var lines = new List<SubtitleLine>();
+            foreach (var l in all.EnumerateArray().Take(6000))
+                if (l.ValueKind == JsonValueKind.Array && l.GetArrayLength() == 2 && l[0].ValueKind == JsonValueKind.Number && l[1].ValueKind == JsonValueKind.String
+                    && l[0].GetDouble() is >= 0 and < 360000 and var at && SubtitleLines.Plain(l[1].GetString()!) is { Length: > 0 } text)
+                    lines.Add(new(TimeSpan.FromSeconds(at), text[..Math.Min(text.Length, 400)]));
+            return (o.TryGetProperty("whole", out var w) && w.ValueKind == JsonValueKind.True, lines);
+        }
+        catch (Exception e) when (e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { return (false, []); }
+    }
 
     /// <param name="corner">Where the film may go when it is left, in parts of the window.</param>
     /// <param name="guest">It is the film of a party with somebody else as the host, who alone goes on to another one.</param>
@@ -1458,7 +1483,7 @@ public sealed class WebHost : Grid
     private static Film Read(string app, JsonElement o)
     {
         return new(app, PartyPlaces.Key(app, Text("url")), Text("title") is { Length: > 0 } t ? t[..Math.Min(t.Length, 200)] : WebApp.All.First(a => a.Id == app).Name, Text("image") is { } i && i.StartsWith("https://", StringComparison.Ordinal) ? i : null,
-            new(true, Flag("paused"), Number("at"), Flag("busy"), Flag("goes")), Number("length"), Flag("ended"), !Flag("seek"));
+            new(true, Flag("paused"), Number("at"), Flag("busy"), Flag("goes")), Number("length"), Flag("ended"), !Flag("seek")) { Detail = Text("by") is { } by ? by[..Math.Min(by.Length, 200)] : "" };
 
         string? Text(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         bool Flag(string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;

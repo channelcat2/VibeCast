@@ -697,6 +697,28 @@ internal static class Dev
                         apart.Sort();
                         Out($"even: {string.Join(", ", ways.Select(p => $"{p.Key} {p.Value}"))}; apart {apart.ElementAtOrDefault(apart.Count / 10):0.0}, {apart.ElementAtOrDefault(apart.Count / 2):0.0} and {apart.ElementAtOrDefault(apart.Count * 9 / 10):0.0} ms at 10, 50 and 90 %");
                         break;
+                    case "busy": // busy:Right,2500 presses a key and tells what kept the thread of the page busy for 8 ms or more in that time, and how long .NET stood still.
+                    {
+                        var (press, whole) = (Enum.Parse<Nav>(arg.Split(',')[0]), int.Parse(arg.Split(',')[1]));
+                        var (watch, busyFor, sum, start) = (Stopwatch.StartNew(), new List<string>(), 0.0, 0.0);
+                        void Starts(object? s, System.Windows.Threading.DispatcherHookEventArgs e) => start = watch.Elapsed.TotalMilliseconds;
+                        void Ends(object? s, System.Windows.Threading.DispatcherHookEventArgs e)
+                        {
+                            var took = watch.Elapsed.TotalMilliseconds - start;
+                            sum += took;
+                            if (took >= 8) busyFor.Add($"{took:0} ms at {start:0}: {WayHome.Name(e.Operation)}");
+                        }
+                        w.Dispatcher.Hooks.OperationStarted += Starts;
+                        w.Dispatcher.Hooks.OperationCompleted += Ends;
+                        var stood = GC.GetTotalPauseDuration();
+                        w.Dispatch(press);
+                        var byPress = watch.Elapsed.TotalMilliseconds;
+                        await Task.Delay(whole);
+                        w.Dispatcher.Hooks.OperationStarted -= Starts;
+                        w.Dispatcher.Hooks.OperationCompleted -= Ends;
+                        Out($"busy {arg}: the press {byPress:0} ms, all {sum:0} ms, .NET stood still {(GC.GetTotalPauseDuration() - stood).TotalMilliseconds:0} ms\n  " + string.Join("\n  ", busyFor));
+                        break;
+                    }
                     case "pace":
                         // pace:retro,4000 opens the app of a plugin from the home page and tells how evenly pictures came until it had been there for so long. pace:Select,4000 presses a key instead.
                         var (act, during) = (arg.Split(',')[0], int.Parse(arg.Split(',')[1]));

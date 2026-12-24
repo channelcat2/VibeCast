@@ -19,6 +19,16 @@ internal static unsafe class FilmSubtitles
     private static delegate* unmanaged[Cdecl]<nint, byte*, int, int, int, int, int, float, int, void> s_use;
     private static bool s_tried;
 
+    /// <summary>A line of text subtitles is drawn. It comes from a thread of VLC, and more than once for the same line.</summary>
+    public static event Action<string>? Drawn;
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    private static void OnDrawn(byte* text)
+    {
+        // Nothing may get out of here into VLC.
+        try { if (Marshal.PtrToStringUTF8((nint)text) is { } line) Drawn?.Invoke(line); }
+        catch (Exception e) { System.Diagnostics.Debug.WriteLine(e); }
+    }
+
     /// <param name="player">VLC's own, from LibVLCSharp.</param>
     public static void Use(nint player, SubtitleStyle style)
     {
@@ -42,6 +52,7 @@ internal static unsafe class FilmSubtitles
         {
             var dll = NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64", "plugins", "audio_filter", "libvibecast_plugin.dll"));
             s_use = (delegate* unmanaged[Cdecl]<nint, byte*, int, int, int, int, int, float, int, void>)NativeLibrary.GetExport(dll, "vibecast_subtitles");
+            ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<byte*, void>, void>)NativeLibrary.GetExport(dll, "vibecast_lines"))(&OnDrawn);
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { VlcEngine.Log($"no subtitle styles: {e.Message}"); }
         return s_use is not null;

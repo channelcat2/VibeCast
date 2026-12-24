@@ -6,6 +6,10 @@ The app shows this list when a new version is ready, after an update, and under 
 - The moving picture behind the home page no longer flickers or stands still after you leave a video or an app
 - Going home from something you opened by voice or from a plugin's page shows the home page behind it all the way
 
+## 0.1.226
+- The Assistant plugin (0.2.0) answers questions about what you're watching, such as "who is that?" or "what did they just say?"
+- The Assistant plugin can send your voice as a recording to Gemini or ChatGPT, if you turn that on
+
 ## 0.1.225
 - Settings > Plugins: OK on a plugin opens its settings, with a switch at the top to turn it on or off
 

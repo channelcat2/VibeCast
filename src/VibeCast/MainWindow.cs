@@ -150,6 +150,11 @@ public sealed partial class MainWindow : Window, IShell
     {
         _devSize = devSize;
         WayHome.WatchStalls(Dispatcher);
+        PlexServer.Answered = (what, ms) =>
+        {
+            TabPace.Answered(ms);
+            if (ms >= 1500) InputLog.Note(FormattableString.Invariant($"Plex took {ms:0} ms to answer {what}"));
+        };
         Title = "VibeCast";
         Background = Ui.Background;
         (MinWidth, MinHeight) = (640, 360);
@@ -195,6 +200,7 @@ public sealed partial class MainWindow : Window, IShell
         OwnPresets.Start(Settings.FilterPresets, all => { Settings.FilterPresets = all; Settings.Save(); });
         Plugins = new PluginManager(this);
         _keyLog = new InputLog(() => Handle, () => $"on the screen: {Taker}{(_web.App is null ? "" : ", web=yes")}{(WindowState == WindowState.Minimized ? ", minimised" : "")}");
+        _remotes.Helper.Waited += _keyLog.Waited;
         _notice = new UpdateNotice(RestartNow, ShowNews) { LayoutTransform = _scale };
         _changes = new ChangesPage { LayoutTransform = _scale };
         _whoPage = new WhoPage(this) { LayoutTransform = _scale };
@@ -1916,6 +1922,7 @@ public sealed partial class MainWindow : Window, IShell
     // A short rest on a tab opens its page. Whoever runs along the tabs passes the others without loading them.
     private readonly System.Windows.Threading.DispatcherTimer _tabTimer = new(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(170) };
     private int _wheel;
+    private long _tabPressed;
     private bool TabsShown => !_atHome && _plugin is null && _stack.Count == 1 && _tabs.Count > 0 && _barBox.IsVisible;
 
     private void AddTab(string name, Func<Screen> make)
@@ -1931,7 +1938,7 @@ public sealed partial class MainWindow : Window, IShell
     private void FollowTab()
     {
         _tabTimer.Stop();
-        if (TabInFocus is { } t && t != _tab) _tabTimer.Start();
+        if (TabInFocus is { } t && t != _tab) { _tabTimer.Start(); _tabPressed = Environment.TickCount64; }
     }
 
     private void SettleTab()
@@ -1969,6 +1976,8 @@ public sealed partial class MainWindow : Window, IShell
         if (tab == _tab && _stack.Count == 1 && _stack.Peek() == tab.Page) { FocusBar(stay); return; }
         var way = Math.Sign(_tabs.IndexOf(tab) - (_tab is null ? 0 : _tabs.IndexOf(_tab)));
         var old = _stack.Count == 1 ? _stack.Peek() as BoardScreen : null;
+        if (old is not null && _tab is not null && _plugin is null)
+            TabPace.Begin($"Plex, tab {_tabs.IndexOf(_tab) + 1} to {_tabs.IndexOf(tab) + 1}{(tab.Page is null ? ", first time" : "")}{(stay ? $", {Environment.TickCount64 - _tabPressed} ms after the press" : "")}{(Preview.Playing ? ", a preview was playing" : "")}");
         var page = tab.Open();
         if (old is not null && old != page && _plugin is null) (page as BoardScreen)?.Follows(old);
         _tab = tab;
