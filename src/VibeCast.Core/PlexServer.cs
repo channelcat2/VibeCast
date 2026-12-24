@@ -109,10 +109,10 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
         }
     }
 
-    /// <summary>What was watched last, newest first, with the numbers of TMDB and the like.</summary>
+    /// <summary>What was watched last, newest first, with the numbers of TMDB and the like. Without home movies.</summary>
     public async Task<List<PlexItem>> GetLatelyWatchedAsync(int count, CancellationToken ct = default)
     {
-        var libraries = await GetLibrariesAsync(ct).ConfigureAwait(false);
+        var libraries = (await GetLibrariesAsync(ct).ConfigureAwait(false)).Where(KnownTitles.Has).ToList();
         var found = await Task.WhenAll(libraries.Select(async l =>
         {
             try
@@ -122,7 +122,7 @@ public sealed class PlexServer(HttpClient http, string clientId, string baseUri,
             }
             catch (HttpRequestException e) when (e.StatusCode is not null) { return []; }
         })).ConfigureAwait(false);
-        return found.SelectMany(x => x).Where(i => i.LastViewedAt > 0).OrderByDescending(i => i.LastViewedAt).Take(count).ToList();
+        return found.SelectMany(x => x).Where(i => i.LastViewedAt > 0 && KnownTitles.Is(i)).OrderByDescending(i => i.LastViewedAt).Take(count).ToList();
     }
 
     /// <summary>How many titles start with each letter, in library order. Used to jump by letter.</summary>

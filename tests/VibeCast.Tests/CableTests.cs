@@ -174,10 +174,10 @@ public class CableTests
             var json = path switch
             {
                 "/library/sections" => """{"Directory":[{"key":"1","type":"movie","title":"Films","agent":"tv.plex.agents.movie"},{"key":"2","type":"movie","title":"Home movies","agent":"tv.plex.agents.none"},{"key":"3","type":"show","title":"TV","agent":"tv.plex.agents.series"},{"key":"4","type":"movie","title":"Unknown"}]}""",
-                "/library/sections/1/all" => """{"totalSize":2,"Metadata":[{"ratingKey":"1","type":"movie","title":"A film","guid":"plex://movie/1","duration":6000000},{"ratingKey":"2","type":"movie","title":"Birthday","guid":"local://2","duration":600000}]}""",
-                "/library/sections/3/all" => """{"totalSize":2,"Metadata":[{"ratingKey":"5","type":"show","title":"A series","guid":"plex://show/5","leafCount":9},{"ratingKey":"6","type":"show","title":"Holidays","guid":"local://6","leafCount":9}]}""",
+                "/library/sections/1/all" => """{"totalSize":2,"Metadata":[{"ratingKey":"1","type":"movie","title":"A film","lastViewedAt":5,"guid":"plex://movie/1","duration":6000000},{"ratingKey":"2","type":"movie","title":"Birthday","lastViewedAt":9,"guid":"local://2","duration":600000}]}""",
+                "/library/sections/3/all" => """{"totalSize":2,"Metadata":[{"ratingKey":"5","type":"show","title":"A series","lastViewedAt":4,"guid":"plex://show/5","leafCount":9},{"ratingKey":"6","type":"show","title":"Holidays","lastViewedAt":8,"guid":"local://6","leafCount":9}]}""",
                 "/library/metadata/5/allLeaves" => """{"Metadata":[{"ratingKey":"51","type":"episode","title":"One","guid":"plex://episode/51"},{"ratingKey":"52","type":"episode","title":"Our garden","guid":"local://52"}]}""",
-                _ => """{"totalSize":1,"Metadata":[{"ratingKey":"9","type":"movie","title":"Beach","guid":"plex://movie/9","duration":600000}]}""",
+                _ => """{"totalSize":1,"Metadata":[{"ratingKey":"9","type":"movie","title":"Beach","lastViewedAt":7,"guid":"plex://movie/9","duration":600000}]}""",
             };
             return Task.FromResult(new HttpResponseMessage { Content = new StringContent($$"""{"MediaContainer":{{json}}}""", System.Text.Encoding.UTF8, "application/json") });
         }
@@ -193,6 +193,7 @@ public class CableTests
         Assert.Equal(["A film"], films.Select(f => f.Title));
         Assert.Equal(["A series"], shows.Select(s => s.Title));
         Assert.Equal(["One"], (await server.GetEpisodesForCableAsync("5")).Select(e => e.Title));
+        Assert.Equal(["A film", "A series"], (await server.GetLatelyWatchedAsync(9)).Select(i => i.Title).Order()); // What Discover suggests from.
         Assert.DoesNotContain("/library/sections/2/all", net.Asked);
         Assert.DoesNotContain("/library/sections/4/all", net.Asked);
     }

@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Discover: home videos in your Plex library no longer count for the suggestions
 - Cable TV: home movies and videos Plex does not recognise no longer appear on the channels
 - Fixed: in Cable TV, a file with a wrong length could fill a channel for most of the day
 
