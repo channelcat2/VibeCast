@@ -63,13 +63,27 @@ internal sealed class ThemeView : FrameworkElement
             var all = _away.Interval.TotalMilliseconds > KeepFor;
             _away.Stop();
             if (_worker is null) return;
-            Lock(4); // So that WPF is done with the last picture.
-            _worker.Slim(all);
+            Slim(all);
             if (all || Lean.Now.Roomy) return;
             _away.Interval = TimeSpan.FromMilliseconds(KeepMore);
             _away.Start();
         };
+        Lean.Rests += Rest;
         _image.IsFrontBufferAvailableChanged += (_, _) => { _front = _image.IsFrontBufferAvailable; if (_front) { Forget(); if (IsVisible) Wake(); } };
+    }
+
+    private void Slim(bool all)
+    {
+        Lock(4); // So that WPF is done with the last picture.
+        _worker?.Slim(all);
+    }
+
+    /// <summary>Nobody comes back for long, so it does not wait with that.</summary>
+    private void Rest()
+    {
+        if (_worker is null || IsVisible) return;
+        _away.Stop();
+        Slim(true);
     }
 
     private sealed class Shown : D3DImage
@@ -379,7 +393,7 @@ internal sealed class ThemeView : FrameworkElement
         worker.Dispose();
     }
 
-    public void Close() => Forget();
+    public void Close() { Lean.Rests -= Rest; Forget(); }
 
     /// <summary>The thread that draws, with what it has on the graphics card.</summary>
     private sealed unsafe class Worker : IDisposable

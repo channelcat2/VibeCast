@@ -29,7 +29,7 @@ internal sealed class Saver
     private Canvas _room = null!;
     private (bool, bool, object?, object?, bool) _scene;
     private (int X, int Y) _mouse;
-    private bool _looking, _hides;
+    private bool _looking, _hides, _rests;
     private int _turn;
     private long _began, _woke = -1000;
     private string _shown = "";
@@ -112,7 +112,9 @@ internal sealed class Saver
         _pages.Visibility = Visibility.Hidden; // Not collapsed: everything keeps its size.
         _window.Web.Sleep();
         await Task.Delay(1500); // What rests now has let go of its pictures by then.
-        if (turn == _turn) Rest();
+        if (turn != _turn) return;
+        _rests = true;
+        Lean.Rest();
     }
 
     /// <summary>For a button of any kind. True when the screensaver was on, and the press is used up by ending it.</summary>
@@ -152,12 +154,12 @@ internal sealed class Saver
         await Task.Delay(50);
         if (turn != _turn) return;
         _cover?.Hide();
+        if (!_rests) return;
+        _rests = false;
+        Lean.Wake(); // After the page is there, so that nothing is in its way.
     }
 
     public void Close() { _timer.Stop(); _turn++; _cover?.Close(); }
-
-    /// <summary>What VibeCast has only to be quick goes. Becomes Lean.Rest() once that is there.</summary>
-    private static void Rest() => Task.Run(() => GC.Collect(2, GCCollectionMode.Aggressive, true, true));
 
     // ---- What there is to see ----
 
