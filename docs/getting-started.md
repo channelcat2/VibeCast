@@ -58,7 +58,7 @@ The **Airplanes** card on the home page opens the same sky to explore, whatever 
 
 Back returns to all flights, and from there to the home page. After a while without a button the controls fade away. Without a location, Airplanes shows invented flights and offers to set one.
 
-Each aircraft has the shape of its type, with the right engines, wingtips and length. Helicopters have the rotors, the tail and the skids or wheels of their type, and like small planes they show their registration. When a flight doesn't report its type, or it is a rare one, a similar aircraft is shown and the details say so. The cockpit view has working instruments, for eight kinds of cockpits.
+Each aircraft has the shape of its type, with the right engines, wingtips and length. Helicopters have the lines, the rotors, the tail and the skids or wheels of their type, you can see the pilot through the glass of the cockpit, and like small planes they show their registration. When a flight doesn't report its type, or it is a rare one, a similar aircraft is shown and the details say so. The cockpit view has working instruments, for eight kinds of cockpits.
 
 Follow a flight and you see the weather, the time of day, the sun and the moon as they are where it flies. The top of the page tells the weather and the local time there. The land below is invented.
 

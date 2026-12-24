@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Airplanes: 15 helicopters have their real lines, windows, fins and engines, from the Black Hawk and Chinook to the Robinson R44
+- Airplanes: you can look into the cockpits of helicopters, with a pilot, the seats and the panel behind clear glass
 
 ## 0.1.197
 - Airplanes: Boeing 757, 767, 777, 787 and Airbus A330, A340, A350 have their real lines, cockpit windows, wings and engines
