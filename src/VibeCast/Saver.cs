@@ -22,7 +22,7 @@ internal sealed class Saver
     private readonly MainWindow _window;
     private readonly FrameworkElement _pages;
     private readonly IdleTime _idle = new(Environment.TickCount64);
-    private readonly DispatcherTimer _timer = new(DispatcherPriority.Background);
+    private readonly DispatcherTimer _timer = new(DispatcherPriority.Normal); // A theme that moves would keep a lower one waiting for long.
     private readonly Random _random = new();
     private Window? _cover;
     private TextBlock _clock = null!;
@@ -31,6 +31,7 @@ internal sealed class Saver
     private (int X, int Y) _mouse;
     private bool _looking, _hides;
     private int _turn;
+    private long _began, _woke = -1000;
     private string _shown = "";
 
     /// <summary>It is on, or on its way.</summary>
@@ -43,7 +44,7 @@ internal sealed class Saver
         _timer.Tick += (_, _) => Look();
         _timer.Interval = TimeSpan.FromMilliseconds(Every);
         _timer.Start();
-        window.Activated += (_, _) => Leave(); // Somebody came back to it from another program.
+        window.Activated += (_, _) => { if (_window.IsLoaded && Environment.TickCount64 - _began > 1000) Leave(); }; // Somebody came back to it from another program.
     }
 
     private long After => Pretend ?? _window.Settings.SaverMinutes * 60_000L;
@@ -88,6 +89,7 @@ internal sealed class Saver
     private async void Start()
     {
         On = true;
+        _began = Environment.TickCount64;
         var turn = ++_turn;
         _scene = _window.Scene;
         _timer.Interval = TimeSpan.FromMilliseconds(WatchMs);
@@ -116,9 +118,10 @@ internal sealed class Saver
     /// <summary>For a button of any kind. True when the screensaver was on, and the press is used up by ending it.</summary>
     public bool Wake()
     {
-        if (!On) return false;
+        if (!On) return Environment.TickCount64 - _woke < 350; // A button that is held is told of again and again.
         var seen = _window.Leads; // Behind another program nobody knows that it is on, and the press does what it always does.
         Leave();
+        if (seen) _woke = Environment.TickCount64;
         return seen;
     }
 
@@ -143,7 +146,9 @@ internal sealed class Saver
         _window.Web.Wakes();
         _window.GivesKeysBack();
         InputLog.Note("The screensaver ends");
-        await _window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle); // The page is drawn before it can be seen.
+        // The page is drawn before it can be seen.
+        await _window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        await Task.Delay(50);
         if (turn != _turn) return;
         _cover?.Hide();
     }
@@ -215,7 +220,7 @@ internal sealed class Saver
 
 #if DEBUG
     internal Window? Window => _cover is { IsVisible: true } c ? c : null;
-    internal string Describe() => $"saver on={On} covers={Window is not null} hides={_hides && On} pages={_pages.Visibility} opacity={_pages.Opacity:0.##} clock={_shown} web asleep={_window.Web.Asleep} awake={Awake()}";
+    internal string Describe() => $"saver on={On} covers={Window is not null} hides={_hides && On} pages={_pages.Visibility} opacity={_pages.Opacity:0.##} clock={_shown} web asleep={_window.Web.Asleep} awake={Awake()} may={_window.MayRest} looking={_looking} after={After}";
 
     /// <summary>What this thread asks of Windows: 1 to stay awake, 2 to keep the screen on.</summary>
     private static string Awake()

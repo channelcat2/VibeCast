@@ -538,6 +538,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>All keys arrive in this window, and none in a page of a browser.</summary>
     internal void TakesKeysForSaver()
     {
+        if (!IsActive) return; // Another program has them.
         Keyboard.Focus(this);
         TakeKeys();
     }
