@@ -132,6 +132,9 @@ internal sealed class DiscoverScreen : Screen
     {
         try
         {
+#if DEBUG
+            if (MadeUp.On && Environment.GetEnvironmentVariable("VIBECAST_WATCHED") is { } made) { Taste.Take(made.Split(';').Select(n => Finds.Atlas.OfName(n, null, null))); if (!_inside) Preview(); return; }
+#endif
             if (_window.Server is not { } server) return;
             var watched = await server.GetLatelyWatchedAsync(150);
             if (_closed) return;
@@ -444,6 +447,30 @@ internal sealed class DiscoverScreen : Screen
         e.Handled = true;
     }
     private int _wheel;
+
+    // ---- For the menu, and for others ----
+
+    public IEnumerable<MenuItem> Items()
+    {
+        if (!_inside) yield break;
+        var title = Space.Selected;
+        if (title >= 0)
+        {
+            yield return new("Details", () => Open(title)) { Icon = MenuIcons.About, Value = () => Finds[title].Name, Help = "What it is about, and where to watch it." };
+            if (title < Finds.Atlas.Titles.Length) yield return new("More like this", () => { Touch(); More(title); }) { Icon = LikeIcon, Help = "Titles that have something in common with it." };
+        }
+        yield return new("All ways to discover", () => { Touch(); _before = null; Out(); }) { Icon = MenuIcons.Previous, Help = "Back to where Discover starts." };
+    }
+    private const string LikeIcon = "M12 9.5A2.5 2.5 0 1 0 12 14.5A2.5 2.5 0 1 0 12 9.5M10 10.5L6 6.5M14 10.5L18 6.5M10 13.5L6 17.5M14 13.5L18 17.5";
+
+    /// <summary>What is in focus, for those who follow the host of a party.</summary>
+    internal Browsing Looks() => _inside && Space is { Selected: >= 0 and var i }
+        ? new(Browsing.Home) { Name = "Discover", Title = Finds[i].Found?.Title ?? Finds[i].Name, Detail = Finds[i].Year > 0 ? Finds[i].Year.ToString() : null, Picture = Finds[i].Found?.BackdropUrl ?? Finds[i].Found?.PosterUrl }
+        : new(Browsing.Home) { Name = "VibeCast", Item = AppId, Title = "Discover", Detail = _way?.Name };
+
+#if DEBUG
+    public void Bare() { foreach (UIElement e in Children) if (e != _wide) e.Visibility = Visibility.Hidden; foreach (UIElement e in _wide.Children) if (e != _view) e.Visibility = Visibility.Hidden; }
+#endif
 
     public string Describe() => $"discover {(_inside ? "in" : "at")} {_way?.Id}, focus {(Space is { Selected: >= 0 } ? Finds[Space.Selected].Name : "none")}, {_view?.Describe() ?? "loading"}, watched {Taste?.Watched.Count}, lists {Rows.Count}";
 }

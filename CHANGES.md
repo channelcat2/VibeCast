@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Discover: a new card on the home page. 16,000 films and series fly through a space of posters, with seven ways to find one
+- Discover: a map where similar titles are neighbours, new and popular, this or that, mood, years, more like this, and surprise me
+- Discover: suggestions follow what you watched in Plex. That is worked out on your PC, and nothing about it is sent anywhere
+- Home: Trending, New films, New series, Coming soon and Most watchlisted moved into Discover. Edit home page shows them again
 
 ## 0.1.172
 - Parties: the small video never shows a streaming app's website. Until the video is there, you see the title's picture

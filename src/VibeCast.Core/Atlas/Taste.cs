@@ -1,11 +1,9 @@
-using VibeCast.Core;
-
-namespace VibeCast;
+namespace VibeCast.Core;
 
 /// <summary>
 /// What somebody likes, as far as this PC can tell from what was watched. Everything is worked out here and nothing about it leaves the PC.
 /// </summary>
-internal sealed class Taste(Atlas atlas)
+public sealed class Taste(Atlas atlas)
 {
     private readonly Dictionary<int, float> _known = [];
     private readonly float[] _likely = new float[atlas.Titles.Length];
