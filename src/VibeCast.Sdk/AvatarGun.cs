@@ -68,6 +68,7 @@ public sealed partial class Avatar
         _swingSpeed += (-_swing * 150 - _swingSpeed * 9) * dt;
         _swing = Math.Clamp(_swing + _swingSpeed * dt, -1.25f, 1.25f);
         HasGun = _drawn > 0.06f;
+        if (Whirls) HasGun = false;
         if (!HasGun) return;
         (HasPad, HasMorsel) = (false, false);
         var way = GunWay;

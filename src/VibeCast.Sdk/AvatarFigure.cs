@@ -82,20 +82,8 @@ public sealed class AvatarFigure
             var tone = Faces.Tone(who.Colour);
             Tone = AvatarPainter.Linear((uint)(tone.R << 16 | tone.G << 8 | tone.B));
             _pieces.Clear();
-            void Add(AvatarPart p, float glow = 0) => _pieces.Add((Known.GetValue(p, static q => new(q)), Math.Max(p.Glow, glow)));
-            foreach (var p in body.Parts) Add(p);
-            var props = AvatarCast.Props.Value;
-            if (chair && who.Seated) Add(props[0]);
-            if (who.HasCup) { Add(props[1]); Add(props[2]); }
-            if (who.HasMorsel) Add(props[3]);
-            if (who.Snores) for (var i = 4; i < 7; i++) Add(props[i]);
-            if (who.HasGun) foreach (var p in AvatarCast.Gun.Value) Add(p);
-            else if (who.Thing is { } thing) { foreach (var p in AvatarThings.Of(thing) ?? []) Add(p); }
-            else if (who.HasPad)
-            {
-                var pad = (who.Pad ?? AvatarPad.Plain).Parts;
-                for (var i = 0; i < pad.Length; i++) Add(pad[i], i > 0 ? who.Held(i - 1) : 0);
-            }
+            void Add(AvatarPart p, float glow) => _pieces.Add((Known.GetValue(p, static q => new(q)), Math.Max(p.Glow, glow)));
+            who.Pieces(body, chair, Add);
         }
         return true;
     }

@@ -19,7 +19,7 @@ public sealed class ProfileSetup : StepsScreen
     /// <summary>A character nobody here has yet.</summary>
     internal static Profile Fresh(IShell shell, string name)
     {
-        var used = (shell.Link.State?.People.Select(p => Avatar.IdOf(p.Avatar, p.Face)) ?? []).Concat(shell.Settings.Viewers.Select(v => v.Avatar)).ToHashSet();
+        var used = (shell.Link.State?.People.Select(p => Avatar.IdOf(p.Avatar, p.Face)) ?? []).Concat(shell.Settings.Viewers.Select(v => Avatar.IdOf(v.Avatar, ""))).ToHashSet();
         var free = Avatar.All.Select(a => a.Id).Where(a => !used.Contains(a)).ToList();
         var one = free.Count > 0 ? free[Random.Shared.Next(free.Count)] : Avatar.All[0].Id;
         return new(ServerText.Clean(name, ServerText.NameLength) ?? "", Faces.Near(one), Random.Shared.Next(Faces.Colours)) { Avatar = one };

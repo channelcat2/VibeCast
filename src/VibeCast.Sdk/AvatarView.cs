@@ -27,6 +27,7 @@ public sealed class AvatarView : Grid
     /// <summary>What moves. Touched by the drawing thread too, so what it is told goes through <see cref="Tell"/>.</summary>
     private readonly Avatar _who;
     public string Id => _who.Id;
+    internal string Clothed => _who.Whole;
     /// <summary>Whose it is, as the server knows them.</summary>
     public string? Whose { get; }
 
@@ -55,7 +56,7 @@ public sealed class AvatarView : Grid
         Unloaded += (_, _) => AvatarStudio.Leave(this);
     }
 
-    public AvatarView(Person p, double width, double height) : this(new Avatar(Avatar.IdOf(p.Avatar, p.Face), p.Colour), width, height, p.Id) { }
+    public AvatarView(Person p, double width, double height) : this(new Avatar(Avatar.LookOf(p), p.Colour), width, height, p.Id) { }
 
     /// <summary>Says what it does, what it holds, or what it feels.</summary>
     public void Tell(Action<Avatar> what) { lock (_who) what(_who); }
@@ -173,13 +174,14 @@ internal static class AvatarStudio
                 if (_bytes.Length != size.W * size.H * 4) _bytes = new byte[size.W * size.H * 4];
                 foreach (var (_, s) in job) Monitor.Enter(s.Who);
                 bool all;
-                try { all = painter.Draw([.. job.Select(j => j.Shot)], size.W, size.H, began / (double)Stopwatch.Frequency); }
+                List<bool> made; // Before it is drawn: what gets ready meanwhile is not in this picture yet.
+                try { made = [.. job.Select(j => AvatarPainter.Made(j.Shot.Who))]; all = painter.Draw([.. job.Select(j => j.Shot)], size.W, size.H, began / (double)Stopwatch.Frequency); }
                 finally { foreach (var (_, s) in job) Monitor.Exit(s.Who); }
                 if (!painter.Read(_bytes)) throw new COMException("The picture can't be read.");
                 (Pictures, Ticks) = (Pictures + 1, Ticks + Stopwatch.GetTimestamp() - began);
                 ui?.BeginInvoke(DispatcherPriority.Render, () =>
                 {
-                    foreach (var (v, s) in job) if (AvatarPainter.Made(s.Who)) v.Show(_bytes, size.W * 4, s);
+                    foreach (var (i, (v, s)) in job.Index()) if (made[i]) v.Show(_bytes, size.W * 4, s);
                     _busy = false;
                 });
             }

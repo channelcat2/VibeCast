@@ -35,6 +35,8 @@ public sealed partial class Avatar
         var id = avatar?.Split(':')[0];
         return id is not null && AvatarCast.Knows(id) ? id : AvatarCast.Knows(face) ? face : AvatarCast.All[0].Id;
     }
+    /// <summary>The same with all of its clothes that this VibeCast knows, such as "fox:wizard.robe". Since version 25.</summary>
+    public static string LookOf(string? avatar, string face) => VibeCast.Core.Wardrobe.Dress(IdOf(avatar, face), VibeCast.Core.Wardrobe.Clothes(avatar));
 
     public string Id { get; }
     /// <summary>The colour of its clothes, as for <see cref="Faces.Tone"/>.</summary>
@@ -47,14 +49,16 @@ public sealed partial class Avatar
     /// <summary>It sits in a chair.</summary>
     public bool Seated { get; set; } = true;
 
+    /// <param name="id">Which one, and since version 25 also what it wears, such as "fox:wizard.robe".</param>
     public Avatar(string id, int colour)
     {
-        (Id, Colour) = (AvatarCast.Knows(id) ? id : AvatarCast.All[0].Id, colour);
+        (Id, Colour) = (IdOf(id, ""), colour);
         _random = new Random(HashCode.Combine(Id, colour, Interlocked.Increment(ref _count)));
         _blink = 1 + _random.NextDouble() * 3;
         _bite = 1.5 + _random.NextDouble() * 5;
         _glance = 4 + _random.NextDouble() * 8;
         (_phase, _hands) = (_random.NextSingle() * 6, [Lap(1), Lap(-1)]);
+        Wear(id, true);
     }
     private static int _count;
 
@@ -63,7 +67,7 @@ public sealed partial class Avatar
     private static readonly List<(string Person, WeakReference<Avatar> One)> Known = [];
 
     /// <summary>It stands for this person of the server, so what they feel and write reaches it, wherever a plugin draws it.</summary>
-    public void StandFor(string person) { lock (Known) { Known.RemoveAll(k => !k.One.TryGetTarget(out _)); Known.Add((person, new(this))); } }
+    public void StandFor(string person) { lock (Known) { Known.RemoveAll(k => !k.One.TryGetTarget(out _)); Known.Add((person, new(this))); } lock (this) WearOwn(person); }
 
     internal static void TellAll(string person, Action<Avatar> what)
     {
@@ -93,10 +97,10 @@ public sealed partial class Avatar
     }
 
     /// <summary>It moves a lot right now, so it should be drawn often.</summary>
-    public bool Moved => _now < _moodEnd + 0.4 || HasGun || _now < _talkEnd || _now - _biteStart < 2 || Act == AvatarAct.Play;
+    public bool Moved => _changing || _now < _moodEnd + 0.4 || HasGun || _now < _talkEnd || _now - _biteStart < 2 || Act == AvatarAct.Play;
 
     /// <summary>It waves at whoever sits in front of the screen, so it should be turned to them.</summary>
-    internal bool Waves => _now < _moodEnd && _mood is (Mood.Wave or Mood.Wake or Mood.Hey);
+    internal bool Waves => _changing || _now < _moodEnd && _mood is (Mood.Wave or Mood.Wake or Mood.Hey);
 
     /// <summary>The mouse came to it: it looks up at whoever has it, with a small hop. Not while it feels something.</summary>
     public void Notice()
@@ -193,7 +197,7 @@ public sealed partial class Avatar
         var talking = _now < _talkEnd;
         var act = Act;
         // Somebody who sleeps wakes up for a moment.
-        if (act == AvatarAct.Away && (mood != Mood.None || talking)) act = AvatarAct.Idle;
+        if (act == AvatarAct.Away && (mood != Mood.None || talking || _changing)) act = AvatarAct.Idle;
         var awake = act == AvatarAct.Away ? 0f : 1f;
         _awake = To(_awake, awake, 3, dt);
         _hot *= MathF.Exp(-0.35f * dt);
@@ -551,6 +555,7 @@ public sealed partial class Avatar
         Thing = null;
         if (mood == Mood.Acts) Acts(dt, since, t, ref a, ref b, ref eyes, ref mouth, ref brows, ref size, ref jaw, ref hop, ref lean, ref tilt, ref roll, ref pitch, ref yaw, ref gaze, ref earTo, ref tears, ref blush);
         Armed(dt, ref a, ref b, ref eyes, ref mouth, ref brows, ref size, ref jaw, ref hop, ref lean, ref tilt, ref roll, ref pitch, ref yaw, ref gaze, ref earTo);
+        Dressing(dt, ref a, ref b, ref eyes, ref mouth, ref brows, ref size, ref jaw, ref hop, ref lean, ref tilt, ref roll, ref pitch, ref yaw, ref gaze, ref earTo, ref blush);
         if (talking)
         {
             var say = 0.5f + 0.5f * MathF.Sin(t * 17) * MathF.Sin(t * 7.3f + 1);
@@ -559,7 +564,7 @@ public sealed partial class Avatar
 
         // Both hands are at the controller, but for one that is needed elsewhere.
         var free = mood is Mood.Good or Mood.Fire or Mood.Wave ? 1 : mood is Mood.Clap or Mood.Party || mood == Mood.Wake && since < 0.95f ? 2 : mood is Mood.Wake or Mood.Yawn or Mood.Think or Mood.Salute or Mood.Boo or Mood.Palm ? 1 : mood >= Mood.Roll && mood is not (Mood.Doze or Mood.Roller or Mood.Peek or Mood.Melt) ? 2 : 0;
-        if (HasGun) (free, Thing) = (2, null);
+        if (HasGun || Whirls) (free, Thing) = (2, null);
         if (Thing is not null) (HasPad, HasMorsel) = (false, false);
         Pads(dt, act == AvatarAct.Play ? free : 2, ref a, ref b);
 
@@ -571,7 +576,7 @@ public sealed partial class Avatar
         _brows = To(_brows, brows with { W = 0 }, 12, dt); _mouth = To(_mouth, mouth, 17, dt);
         _tears = To(_tears, tears, 5, dt); _blush = To(_blush, blush, 5, dt); _jaw = To(_jaw, jaw, 20, dt); _size = To(_size, size, 13, dt);
         _ear = To(_ear, earTo + 0.05f * MathF.Sin(t * 1.9f), 9, dt); _thumbDown = To(_thumbDown, thumb, 12, dt);
-        var quick = HasGun || mood is Mood.Clap or Mood.Party or Mood.Wave or Mood.Fire or Mood.Angry or Mood.Flap or Mood.Rock or Mood.Dance or Mood.Blown or Mood.Acts || mood == Mood.Wake && since > 0.95f ? 26f : _padUp > 0.5f ? 20 : 9;
+        var quick = HasGun || Whirls || mood is Mood.Clap or Mood.Party or Mood.Wave or Mood.Fire or Mood.Angry or Mood.Flap or Mood.Rock or Mood.Dance or Mood.Blown or Mood.Acts || mood == Mood.Wake && since > 0.95f ? 26f : _padUp > 0.5f ? 20 : 9;
         for (var i = 0; i < 2; i++)
         {
             var to = i == 0 ? a : b;
@@ -625,7 +630,7 @@ public sealed partial class Avatar
         var on = Act == AvatarAct.Play && free < 2;
         _padUp = To(_padUp, on ? 1 : 0, 9, dt);
         _padAt = To(_padAt, on ? V(0, 0.70f, 0.62f) : V(0, 0.36f, 0.44f), 9, dt);
-        _thumbsOnPad = Act == AvatarAct.Play && !HasGun;
+        _thumbsOnPad = Act == AvatarAct.Play && !HasGun && !Whirls;
         if (Act != AvatarAct.Play) { _live = false; return; }
         if (!_live && _now > _tap)
         {
@@ -643,7 +648,7 @@ public sealed partial class Avatar
             var along = _padUp > 0.5f ? new Vector2(thumb.X - rest.X, thumb.Y - rest.Y) * 0.55f : default;
             return new() { At = Vector3.Transform(V(-s * (pad.Wide / 2 - 0.015f) + along.X, -0.15f + along.Y * 0.8f, -0.05f), m), Fingers = D(s * 0.12f, 1, -0.25f), Palm = D(s, 0, 0.12f) };
         }
-        if (!HasGun) a = Grip(1);
+        if (!HasGun && !Whirls) a = Grip(1);
         if (free == 0) b = Grip(-1);
         for (var i = 0; i < pad.Buttons.Count; i++) _down[i] = To(_down[i], (_held & 1 << pad.Buttons[i].Bit) != 0 ? 1 : 0, 45, dt);
 
@@ -717,6 +722,8 @@ public sealed partial class Avatar
             var up = (t * 0.33f + i / 3f) % 1;
             b[Bone.Snore + i] = Matrix4x4.CreateScale((0.7f + 0.9f * up) * Math.Min(1, Math.Min(up * 6, (1 - up) * 4)) * (1 - _awake)) * Matrix4x4.CreateRotationZ(MathF.Sin(t + i) * 0.2f) * Matrix4x4.CreateTranslation(HeadPlace(V(-0.55f - up * 0.35f + 0.08f * MathF.Sin(up * 9), 0.55f + up * 0.75f, 0.45f)));
         }
+
+        Dressed(body);
 
         Face.Eyes = new((float)_eyes.A, _open, (float)_eyes.B, _open);
         Face.Gaze = new(_gaze.X, _gaze.Y, _size, _tears);

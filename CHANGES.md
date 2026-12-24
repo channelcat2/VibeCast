@@ -7,6 +7,11 @@ The app shows this list when a new version is ready, after an update, and under 
 - Parties: the cash emoji makes your character throw dollar bills all over the screen
 - Parties: 12 new emojis, such as a beer can to drink, crush and throw away, pour one out, a tomato and a pie
 - Parties: the emojis you used last come first
+- Dress up your character with 27 hats, 23 outfits and 10 things for the face, from a tuxedo to a hot dog. Open Edit profile
+- Parties: change clothes without leaving the film. Open the reactions, then Hats and outfits
+- Parties: everybody sees it when someone changes clothes
+- Parties: the menu shows the queue with pictures, right above its first line. Choose a title to play, move or remove it
+- Parties: the menu shows who is in the party, with React and Messages beside it
 
 ## 0.1.169
 - Parties: the small picture and its border now grow and shrink as one when you go back to the party's video or leave it

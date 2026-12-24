@@ -188,8 +188,8 @@ public sealed class ServerLink : IServer
         var theirs = now.PersonOn == server && now.Person == state.Me;
         if (theirs && state.People.Find(p => p.Id == state.Me) is { } me)
         {
-            var look = Avatar.IdOf(me.Avatar, me.Face);
-            if ((me.Name, look, me.Colour) != (now.Name, now.Avatar, now.Colour))
+            var look = Avatar.LookOf(me.Avatar, me.Face);
+            if ((me.Name, look, me.Colour) != (now.Name, Avatar.LookOf(now.Avatar, me.Face), now.Colour))
             {
                 // Changed on another VibeCast of theirs, unless it was changed here.
                 if (now.Edited) { if (!_settling) Settled = Settle(PersonStep.None, now); }
