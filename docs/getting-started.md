@@ -31,7 +31,7 @@ Hold OK on an app or a title of a row. That is Menu or F1 on a keyboard, Y or â–
 | **Silk** | Folds of silk | The highlighted app |
 | **Northern lights** | Curtains of light over a still lake | |
 | **Paper valley** | A valley cut out of paper | Time of day, seasons and the moon |
-| **Holiday town** | A small town that decorates | Nine holidays, and the seasons in between |
+| **Holiday town** | A small town in the mountains that decorates, in 3D | Nine holidays, and the seasons in between |
 | **Lighthouse** | Open sea, in 3D | Time of day and the moon |
 | **Mountain lake** | A lake among hills, windmills and mountains, in 3D | Weather, time of day, seasons and the moon |
 | **Airplanes** | The aircraft around you right now, above clouds, mountains and sea in 3D | Flights, weather and time of day |

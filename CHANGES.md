@@ -3,6 +3,12 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.189
+- Holiday town: a new Christmas in 3D, with a decorated tree, a market, a frozen pond, lit windows and snowy mountains
+- Holiday town: snow falls near and far, lights twinkle, chimneys smoke, and the church clock shows the time
+
+## 0.1.188
 - Home and the menu stay smooth with the Airplanes theme and the other moving themes, which now wait for the page
 - Home shows the theme again at once when you come back to it, however long you were away
 

@@ -134,6 +134,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         }
         Release(ref _pixel, ref _thingVertex, ref _thingPixel);
         (_pixel, _thingVertex, _thingPixel) = (pixel, vertex, thing);
+        TakeTown(name);
     }
 
     /// <summary>A picture of another size. The one before is gone then.</summary>
@@ -187,8 +188,9 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         if (_steps is not null) DrawSteps(_steps, now, things);
         else
         {
+            var town = Dress(now);
             ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 11))(c, _vertex, 0, 0);
-            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, _pixel, 0, 0);
+            ((delegate* unmanaged<nint, nint, nint, uint, void>)At(c, 9))(c, town != 0 ? town : _pixel, 0, 0);
             ((delegate* unmanaged<nint, uint, uint, void>)At(c, 13))(c, 3, 0);
             if (_thingPixel != 0 && count > 0) DrawThings(count);
         }
@@ -272,6 +274,8 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     {
         _steps?.Free();
         _steps = null;
+        _town?.Free();
+        _town = null;
         FreePlanes();
         foreach (var p in new[] { _stage, _lent, _target, _texture, _blend, _query, _clamp, _wrap, _noiseView, _noise, _things, _moment, _thingPixel, _thingVertex, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
         if (_timer != 0) CloseHandle(_timer);
@@ -305,6 +309,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
                 {
                     Code(t.Id + ".hlsl", "Show", "ps_5_0");
                     if (t.Steps) foreach (var (entry, profile) in StepParts) Code(t.Id + ".hlsl", entry, profile);
+                    if (t.Id == "holidays") Code("town.hlsl", "Show", "ps_5_0");
                     if (!t.Things) continue;
                     Code(t.Id + ".hlsl", "Place", "vs_5_0");
                     Code(t.Id + ".hlsl", "Thing", "ps_5_0");

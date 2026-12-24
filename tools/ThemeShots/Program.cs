@@ -5,6 +5,7 @@
 // ThemeShots <folder> tile draws the aircraft on the tile of Airplanes.
 // ThemeShots src/VibeCast/Themes/made made makes the programs of Airplanes anew, after each change of planes.hlsl or themes.hlsli.
 // PACE=1 draws no faster than the home page does, so the card stays as slow as it is there.
+// QUICK=1 only draws, and measures nothing.
 // COSTS=1 says what each step of a theme that has them takes.
 // PAGE=1 lays the shade and the places of the home page over it. It says how long the graphics card takes for each.
 using System.Diagnostics;
@@ -26,6 +27,7 @@ var source = AppContext.BaseDirectory;
 while (!Directory.Exists(Path.Combine(source, "src", "VibeCast", "Themes"))) source = Path.GetDirectoryName(source)!;
 source = Path.Combine(source, "src", "VibeCast", "Themes");
 ThemePainter.Text = name => File.ReadAllText(Path.Combine(source, name));
+ThemePainter.Picture = name => File.OpenRead(Path.Combine(source, name));
 ThemePainter.Kept = Path.Combine(Path.GetTempPath(), "ThemeShots");
 using var painter = new ThemePainter();
 painter.Fit(size[0], size[1]);
@@ -103,7 +105,8 @@ foreach (var shot in args.Skip(1))
         for (var i = (int)Key("later", 0); i > 0; i--) { m.Time.X += 1 / 60f; m.Eye.X += Key("fly", 0); Draw(); }
         var bytes = painter.Read();
         var times = new List<double>();
-        for (var i = 0; i < 240; i++) { m.Time.X += 1 / 60f; if (pace) Thread.Sleep(12); clock.Restart(); Draw(); if (i >= 140) times.Add(clock.Elapsed.TotalMilliseconds); } // The card needs a moment to come up to speed.
+        var most = Environment.GetEnvironmentVariable("QUICK") == "1" ? 0 : 240;
+        for (var i = 0; i < most; i++) { m.Time.X += 1 / 60f; if (pace) Thread.Sleep(12); clock.Restart(); Draw(); if (i >= 140) times.Add(clock.Elapsed.TotalMilliseconds); } // The card needs a moment to come up to speed.
         times.Sort();
         var costs = "";
         if (theme.Steps && Environment.GetEnvironmentVariable("COSTS") == "1")
@@ -117,7 +120,7 @@ foreach (var shot in args.Skip(1))
         if (page) picture = Page(picture);
         var file = Path.Combine(folder, $"{++number:00}-{parts[0]}.png");
         using (var f = File.Create(file)) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(picture)); e.Save(f); }
-        Console.WriteLine($"{shot}: {times[50]:0.00} ms, the first {first:0} ms, made in {made} ms{costs}");
+        Console.WriteLine($"{shot}: {(times.Count > 50 ? times[50] : 0):0.00} ms, the first {first:0} ms, made in {made} ms{costs}");
     }
     catch (System.Runtime.InteropServices.COMException e) { Console.WriteLine($"{shot}: {e.Message}"); }
 }
