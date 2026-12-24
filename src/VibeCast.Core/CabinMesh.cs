@@ -141,7 +141,8 @@ public static class CabinMesh
 
         private void Lining()
         {
-            var (from, to) = (Math.Max(z.Front(z.Low - 0.25 * K) - 0.10, z.Hull.From + 0.02), z.Eye + (z.Small ? Math.Min(1.4, a.Length * 0.25) : 1.5));
+            if (z.Bubble) { var tip = (z.Hull.Top(0.004) + z.Hull.Bottom(0.004)) / 2; Box(V(0.005, tip, 0), 0.002, (z.Hull.Top(0.004) - z.Hull.Bottom(0.004)) * 0.52, z.Hull.Half(0.004) * 1.02, Inside.Padded); } // The hull is open at its very tip.
+            var (from, to) = (z.Bubble ? z.Hull.From + 0.002 : Math.Max(z.Front(z.Low - 0.25 * K) - 0.10, z.Hull.From + 0.02), z.Eye + (z.Small ? Math.Min(1.4, a.Length * 0.25) : 1.5));
             const int rows = 70, cols = 97;
             var first = _corners.Count;
             Sheet(rows, cols, (i, j) =>
@@ -159,7 +160,7 @@ public static class CabinMesh
 
         private void Floor(double y)
         {
-            var (from, to) = (z.Front(z.Low) - 0.1, z.Eye + 1.4); if (z.Bubble) from = z.Hull.From + 0.35;
+            var (from, to) = (z.Front(z.Low) - 0.1, z.Eye + 1.4); if (z.Bubble) from = z.Hull.From + 0.02;
             Sheet(20, 14, (i, j) => { var s = from + (to - from) * i; return V(s, Math.Max(y, z.Hull.Bottom(s) + 0.04), z.Wide(s, Math.Max(y, z.Hull.Bottom(s) + 0.06)) * (j * 2 - 1)); }, (i, j) => new((float)i, (float)j), Inside.Floor, 0, V(z.Eye, z.High, 0));
         }
 
