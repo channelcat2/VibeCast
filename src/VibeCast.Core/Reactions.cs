@@ -17,6 +17,7 @@ public sealed record Reaction(string From, string What)
         "\U0001F631", "\U0001F914", "\U0001F634", "\U0001F60E", "\U0001F971", "\U0001F621", "\U0001F92E", "\U0001F644", "\U0001F973", "\U0001F929", "\U0001F62D", "\U0001FAE1",
         "\U0001F37F", "\U0001F440", "\U0001F648", "\U0001F4A9", "\U0001F44E", "\U0001F921", "\U0001F47B", "\U0001F926", "\U0001F4AF", "\u2B50", "\U0001F918", "\U0001F64F",
         "\U0001F986", "\U0001F414", "\U0001F355", "\U0001F37A", "\U0001F680", "\U0001F308", "\U0001F4B8", "\U0001F3B8", "\U0001F451", "\U0001F9E8", "\U0001FAE0", "\U0001F483",
+        EmojiAct.Can, EmojiAct.Pour, EmojiAct.Champagne, EmojiAct.Coffee, EmojiAct.Tomato, EmojiAct.Pie, EmojiAct.Rose, EmojiAct.Mic, EmojiAct.Trumpet, EmojiAct.Drum, EmojiAct.Megaphone, EmojiAct.Extinguisher,
     ];
     /// <summary>The character pulls out a toy gun and fires it into the air. It has a button of its own and is not among the others.</summary>
     public const string Gun = "\U0001F52B";

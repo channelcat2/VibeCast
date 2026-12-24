@@ -78,6 +78,30 @@ switch (what)
         Save([.. VibeCast.Core.Reaction.All.Select(m => { var a = new Avatar(id, 6) { Act = AvatarAct.Watch }; a.Feel(m); return (a, 1.3, 0f, 0f, AvatarFrame.Whole); })], 12, w, w * 5 / 4);
         break;
     }
+    case "act":
+    {
+        // One after the other: every act of one character, each at some of its moments.
+        var (id, w) = (args[2], Size(3, 200));
+        var which = args.Length > 4 ? args[4].Split(',') : [.. VibeCast.Core.EmojiAct.All.Values.Select(a => a.Name)];
+        var all = new List<(Avatar, double, float, float, AvatarFrame)>();
+        foreach (var act in VibeCast.Core.EmojiAct.All.Values.Where(a => which.Contains(a.Name)))
+        {
+            var began = Stopwatch.GetTimestamp();
+            AvatarThings.Wait(act.Emoji);
+            Console.WriteLine($"{act.Name}: made in {Stopwatch.GetElapsedTime(began).TotalMilliseconds:0} ms");
+            for (var i = 0; i < 8; i++)
+            {
+                var a = new Avatar(id, 6) { Act = AvatarAct.Watch };
+                var now = 100.0 * i;
+                a.Step(now);
+                a.Feel(act.Emoji);
+                for (var t = 0.0; t < act.Seconds * (i + 0.6) / 8.2; t += 1 / 60.0) a.Step(now + t);
+                all.Add((a, 0, -0.36f, 0, AvatarFrame.Whole));
+            }
+        }
+        Save(all, 8, w, w * 5 / 4);
+        break;
+    }
     case "gun":
     {
         var (id, w) = (args[2], Size(3, 240));
