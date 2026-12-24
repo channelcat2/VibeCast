@@ -1,0 +1,511 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Numerics;
+using VibeCast.Core;
+
+namespace VibeCast;
+
+/// <summary>The words that lie over the picture.</summary>
+internal enum StoreText { Plate, Aside, Hints }
+
+/// <summary>
+/// Walks through the store and draws it, on a thread of its own. The page says which box is chosen, and this one goes there. It draws only while something
+/// moves: nothing in the store does by itself.
+/// </summary>
+internal sealed class StoreScene : IDisposable
+{
+    private const float EyeHigh = 1.58f, Lens = 0.4245f; // Half of what is seen at a distance of 1: 46 degrees from top to bottom.
+    private readonly nint _window;
+    private readonly StorePlan _plan;
+    private readonly StorePosterLoad _load;
+    private readonly Action<string> _log;
+    private readonly Thread _thread;
+    private readonly ConcurrentQueue<Action> _orders = [];
+    private readonly AutoResetEvent _wake = new(false);
+    private readonly StorePictures _pictures;
+    private readonly StoreCase[] _base;
+    private StorePainter? _painter;
+    private StoreBuilding _building = null!;
+    private StoreLight _light = null!;
+    private StorePainting[] _signs = [];
+    private readonly byte[]?[] _posters = new byte[]?[StoreBuilding.Posters];
+    private volatile bool _end, _visible;
+
+    /// <summary>The first picture is there. It can't go on.</summary>
+    public event Action? Opened, Broken;
+    /// <summary>What the right stick of a controller does just now, asked for each picture.</summary>
+    public Func<(float X, float Y)> Stick { get; init; } = () => default;
+
+    public StoreScene(nint window, StorePlan plan, StorePosterLoad load, Action<string> log)
+    {
+        (_window, _plan, _load, _log) = (window, plan, load, log);
+        _pictures = new(plan, load);
+        _pictures.Came += () => _wake.Set();
+        _base = [.. plan.Places.Select(Base)];
+        (_at, _yaw) = (plan.Door, MathF.PI);
+        _thread = new Thread(Run) { IsBackground = true, Name = "Store", Priority = ThreadPriority.AboveNormal };
+    }
+
+    public void Start() => _thread.Start();
+    private void Order(Action a) { _orders.Enqueue(a); _wake.Set(); }
+
+    // ---- What the page asks for ----
+
+    public bool Visible { set { _visible = value; _wake.Set(); } }
+    /// <summary>Goes to this box.</summary>
+    public void Go(int place) => Order(() => { _focus = place; Walk(); });
+    /// <summary>Takes the chosen box in the hand, or puts it back.</summary>
+    public void Take(bool on) => Order(() =>
+    {
+        if (on) { if (_held != _focus) { _back = 0; for (var i = 0; i < 3; i++) _painter?.Held(i, null); } _held = _focus; (_turn, _turned, _turnSpeed) = (0, 0, 0); }
+        _taken = on;
+    });
+    /// <summary>Turns the one in the hand by so many half turns.</summary>
+    public void Turn(int by) => Order(() => _turn += by * MathF.PI);
+    /// <summary>The large pictures of the box in the hand, when they are painted: its front, back and side.</summary>
+    public void Dress(int place, StorePainting? front, StorePainting? back, StorePainting? side) => Order(() =>
+    {
+        if (_held != place || _painter is null) return;
+        if (front is not null) { _painter.Held(0, _painter.Sheet(front.Pixels, front.Width, front.Height, true)); _front = true; }
+        if (back is not null) _painter.Held(1, _painter.Sheet(back.Pixels, back.Width, back.Height, true));
+        if (side is not null) _painter.Held(2, _painter.Sheet(side.Pixels, side.Width, side.Height, true));
+        _fresh = true;
+    });
+    public void Say(StoreText where, StorePainting? words) => Order(() => { _words[(int)where] = words; _sheets[(int)where]?.Dispose(); _sheets[(int)where] = null; _fresh = true; });
+
+    /// <summary>Which box is there on the picture. -1 for none, and -2 for the one in the hand.</summary>
+    public int Hit(float x, float y)
+    {
+        var (view, eye, hand) = _shown;
+        if (hand.W > 0.5f)
+        {
+            var c = Vector4.Transform(new Vector4(hand.X, hand.Y, hand.Z, 1), view);
+            var top = Vector4.Transform(new Vector4(hand.X, hand.Y + StorePlan.BoxHigh / 2, hand.Z, 1), view);
+            var h = Math.Abs(top.Y / top.W - c.Y / c.W);
+            return Math.Abs(y - c.Y / c.W) < h && Math.Abs(x - c.X / c.W) < h * StorePlan.BoxWide / StorePlan.BoxHigh / _aspect ? -2 : -1;
+        }
+        if (!Matrix4x4.Invert(view, out var back)) return -1;
+        var far = Vector4.Transform(new Vector4(x, y, 0.01f, 1), back);
+        var way = Vector3.Normalize(new Vector3(far.X, far.Y, far.Z) / far.W - eye);
+        var (best, at) = (float.MaxValue, -1);
+        for (var i = 0; i < _plan.Places.Count; i++)
+        {
+            var face = _plan.Faces[_plan.Places[i].Face];
+            var down = Vector3.Dot(way, face.Out);
+            if (down >= -0.02f) continue;
+            var middle = _plan.Middle(_plan.Places[i]);
+            var t = Vector3.Dot(middle - eye, face.Out) / down;
+            if (t <= 0 || t > best || t > 14) continue;
+            var p = eye + way * t - middle;
+            if (Math.Abs(p.Y) < StorePlan.Rise / 2 && Math.Abs(Vector3.Dot(p, face.Along)) < StorePlan.Pitch / 2) (best, at) = (t, i);
+        }
+        return at;
+    }
+    private (Matrix4x4 View, Vector3 Eye, Vector4 Hand) _shown;
+    private float _aspect = 16f / 9;
+
+    // ---- Walking ----
+
+    private Vector3 _at, _speed;
+    private float _yaw, _pitch, _yawSpeed, _pitchSpeed, _asideYaw, _asidePitch, _asideYawTo, _asidePitchTo;
+    private List<Vector3> _way = [];
+    private float _gone, _long, _pace;
+    private bool _near;
+    private int _focus = -1;
+    private readonly Dictionary<int, float> _lifts = [];
+
+    private void Walk()
+    {
+        var place = _plan.Places[_focus];
+        var to = _plan.Before(place);
+        // Along the same shelf, or a step away: straight there.
+        _near = Vector3.Distance(_at, to) < 0.6f || Math.Abs(Vector3.Dot(to - _at, _plan.Faces[place.Face].Out)) < 0.5f && Vector3.Distance(_at, to) < 12 && Math.Abs(Vector3.Dot(Ahead(), _plan.Faces[place.Face].Out)) > 0.5f && Same(place.Face);
+        _way = [_at, .. _near ? [to] : _plan.Way(_at with { Y = 0 }, to)];
+        (_gone, _long) = (0, 0);
+        for (var i = 1; i < _way.Count; i++) _long += Vector3.Distance(_way[i - 1], _way[i]);
+        (_asideYawTo, _asidePitchTo) = (0, 0);
+        _face = place.Face;
+    }
+    private int _face = -1;
+    private bool Same(int face) => _face == face;
+    private Vector3 Ahead() => new(MathF.Sin(_yaw) * MathF.Cos(_pitch), MathF.Sin(_pitch), MathF.Cos(_yaw) * MathF.Cos(_pitch));
+
+    private Vector3 Along(float s)
+    {
+        for (var i = 1; i < _way.Count; i++)
+        {
+            var d = Vector3.Distance(_way[i - 1], _way[i]);
+            if (s <= d) return d < 1e-4f ? _way[i] : Vector3.Lerp(_way[i - 1], _way[i], s / d);
+            s -= d;
+        }
+        return _way[^1];
+    }
+
+    /// <summary>Goes to a value without passing it, and says how far it still is.</summary>
+    private static float Spring(ref float x, ref float v, float to, float quick, float t)
+    {
+        var (d, e) = (x - to, MathF.Exp(-quick * t));
+        var k = (v + quick * d) * t;
+        (x, v) = (to + (d + k) * e, (v - quick * k) * e);
+        return Math.Abs(x - to) + Math.Abs(v) * 0.05f;
+    }
+    private static float Soft(float x, float from = 0, float to = 1) { x = Math.Clamp((x - from) / (to - from), 0, 1); return x * x * (3 - 2 * x); }
+    private static float Around(float a) => a - MathF.Tau * MathF.Round(a / MathF.Tau);
+
+    private float _hand, _handSpeed, _turn, _turned, _turnSpeed, _dark, _in, _back;
+    private bool _taken, _front, _fresh;
+    private int _held = -1;
+
+    /// <summary>True while something moves.</summary>
+    private bool Step(float t)
+    {
+        var moves = 0f;
+        if (_way.Count > 1)
+        {
+            var left = _long - _gone;
+            var most = Math.Clamp(_long / 1.25f, 2.0f, 9f);
+            var want = Math.Min(most, MathF.Sqrt(2 * most * 2.2f * Math.Max(0, left)));
+            _pace = want < _pace ? want : Math.Min(want, _pace + most * 3.2f * t);
+            _gone = Math.Min(_long, _gone + _pace * t);
+            if (left < 0.002f) (_gone, _pace) = (_long, 0); else moves += 1;
+            var to = Along(_gone);
+            moves += Spring(ref _at.X, ref _speed.X, to.X, 11, t) + Spring(ref _at.Z, ref _speed.Z, to.Z, 11, t);
+
+            var eye = _at + new Vector3(0, EyeHigh, 0);
+            var middle = _plan.Middle(_plan.Places[_focus]);
+            // High and low boards are looked at from a little up and down, so that as much of the shelf as possible is seen.
+            var face = _plan.Faces[_plan.Places[_focus].Face];
+            var aside = face.Along * (Vector3.Dot(middle - _plan.Before(_plan.Places[_focus]), face.Along) * -0.6f);
+            var aim = middle with { Y = middle.Y * 0.62f + 1.08f * 0.38f } + aside - eye;
+            var (yaw, pitch) = (MathF.Atan2(aim.X, aim.Z), MathF.Atan2(aim.Y, MathF.Sqrt(aim.X * aim.X + aim.Z * aim.Z)));
+            if (!_near)
+            {
+                var ahead = Along(Math.Min(_long, _gone + 2.4f)) - _at;
+                var k = Soft(left, 3.4f, 0.9f);
+                if (ahead.Length() > 0.3f && k < 1) (yaw, pitch) = (MathF.Atan2(ahead.X, ahead.Z) is var a ? a + Around(yaw - a) * k : 0, pitch * k - 0.07f * (1 - k));
+            }
+            var goal = _yaw + Around(yaw - _yaw);
+            moves += Spring(ref _yaw, ref _yawSpeed, goal, _near ? 9 : 5.5f, t) + Spring(ref _pitch, ref _pitchSpeed, pitch, _near ? 9 : 5.5f, t);
+        }
+        // Looking around with the right stick.
+        var (sx, sy) = Stick();
+        if (!_taken && (sx != 0 || sy != 0)) { _asideYawTo = Math.Clamp(_asideYawTo - sx * t * 1.9f, -2.6f, 2.6f); _asidePitchTo = Math.Clamp(_asidePitchTo + sy * t * 1.3f, -0.6f, 0.6f); moves++; }
+        else if (_taken && sx != 0) { _turned += sx * t * 4; _turn = _turned; moves++; }
+        var ease = 1 - MathF.Exp(-t * 11);
+        (_asideYaw, _asidePitch) = (_asideYaw + (_asideYawTo - _asideYaw) * ease, _asidePitch + (_asidePitchTo - _asidePitch) * ease);
+        moves += Math.Abs(_asideYawTo - _asideYaw) + Math.Abs(_asidePitchTo - _asidePitch);
+
+        moves += Spring(ref _hand, ref _handSpeed, _taken ? 1 : 0, 8.5f, t) + Spring(ref _turned, ref _turnSpeed, _taken ? _turn : MathF.Tau * MathF.Round(_turned / MathF.Tau), 9, t);
+        if (!_taken && _hand < 0.002f && _held >= 0) { (_hand, _handSpeed, _held, _front, _turned, _turnSpeed) = (0, 0, -1, false, 0, 0); for (var i = 0; i < 3; i++) _painter?.Held(i, null); }
+        if (_front && _back < 1) { _back = Math.Min(1, _back + t / 0.25f); moves++; }
+        _dark = Soft(_hand) * 0.72f;
+        if (_in < 1) { _in = Math.Min(1, _in + t / 0.7f); moves++; }
+
+        if (_focus >= 0) _lifts.TryAdd(_focus, 0);
+        foreach (var (place, lift) in _lifts.ToArray())
+        {
+            var to = place == _focus ? 1f : 0;
+            var now = lift + (to - lift) * (1 - MathF.Exp(-t * 14));
+            moves += Math.Abs(to - now);
+            if (to == 0 && now < 0.004f) _lifts.Remove(place); else _lifts[place] = now;
+        }
+        for (var i = 0; i < _seen.Length; i++)
+        {
+            var to = (StoreText)i switch { StoreText.Plate => _taken ? 0f : 1, StoreText.Aside => _taken ? 1 : 0, _ => 1 };
+            _seen[i] = Math.Clamp(_seen[i] + (to > _seen[i] ? t / 0.28f : -t / 0.16f), 0, 1);
+            moves += Math.Abs(to - _seen[i]);
+        }
+        return moves > 0.0008f;
+    }
+
+    // ---- Boxes ----
+
+    private StoreCase Base(StorePlace p)
+    {
+        var c = StoreWords.Sleeve(_plan.Sections[p.Section].Titles[p.Title].Id);
+        static float L(byte v) => MathF.Pow(v / 255f, 2.2f);
+        var box = new StoreCase { Slots = new(-1, -1, 0, 0), Tint = new(L(c.R), L(c.G), L(c.B), 0), More = new(_plan.Sections[p.Section].Titles[p.Title].Series ? 1.6f : 1, 1, 0, 0) };
+        box.Put(Stood(p, 0));
+        return box;
+    }
+
+    /// <summary>A box on its board, leaning back a little. The chosen one comes forward.</summary>
+    private Matrix4x4 Stood(StorePlace p, float lift)
+    {
+        var f = _plan.Faces[p.Face];
+        const float lean = 0.07f;
+        var (s, c) = MathF.SinCos(lean * (1 - lift));
+        var (up, @out) = (Vector3.UnitY * c - f.Out * s, f.Out * c + Vector3.UnitY * s);
+        var at = _plan.Middle(p) + f.Out * (-0.040f + 0.085f * lift) + new Vector3(0, 0.004f + 0.012f * lift, 0);
+        return Axes(f.Along, up, @out, at, 1 + 0.10f * lift);
+    }
+    private static Matrix4x4 Axes(Vector3 x, Vector3 y, Vector3 z, Vector3 at, float size) =>
+        new(x.X * size, x.Y * size, x.Z * size, 0, y.X * size, y.Y * size, y.Z * size, 0, z.X * size, z.Y * size, z.Z * size, 0, at.X, at.Y, at.Z, 1);
+
+    private readonly List<int> _wanted = [];
+    private readonly List<(float Far, int Place)> _order = [];
+    private StoreCase[] _cases = new StoreCase[StorePainter.Most];
+
+    private int Boxes(in Matrix4x4 view, Vector3 eye, Vector3 ahead)
+    {
+        var many = 0;
+        _order.Clear();
+        for (var i = 0; i < _plan.Places.Count && many < _cases.Length - 1; i++)
+        {
+            if (i == _held) continue;
+            var p = _plan.Places[i];
+            var middle = _plan.Middle(p);
+            var to = middle - eye;
+            if (Vector3.Dot(to, _plan.Faces[p.Face].Out) > 0.05f || Vector3.Dot(to, ahead) < -0.1f) continue;
+            var c = Vector4.Transform(new Vector4(middle, 1), view);
+            var room = c.W + 0.35f;
+            if (Math.Abs(c.X) > room || Math.Abs(c.Y) > room + 0.3f) continue;
+            ref var box = ref _cases[many++];
+            box = _base[i];
+            var (near, far, nearIn, farIn) = _pictures.Of(i);
+            box.Slots = new(near, far, nearIn, farIn);
+            _order.Add((to.LengthSquared(), i));
+            if (_lifts.TryGetValue(i, out var lift)) { box.Put(Stood(p, lift)); box.More.Y = 1 - 0.8f * lift; box.More.Z = lift; }
+        }
+        return many;
+    }
+
+    // ---- The thread ----
+
+    private readonly StorePainting?[] _words = new StorePainting?[3];
+    private readonly StoreSheet?[] _sheets = new StoreSheet?[3];
+    private readonly float[] _seen = new float[3];
+
+    private void Run()
+    {
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            // The light and the signs take a moment, so they are made beside each other.
+            _building = new(_plan);
+            var light = Task.Run(() => new StoreLight(_plan, _building));
+            var signs = Task.WhenAll(new[] { StoreWords.NameSign(), StoreWords.CounterSign() }.Concat(_plan.Sections.Select(s => StoreWords.Sign(s.Name, s.Kind))));
+            _painter = new(_window);
+            var made = clock.ElapsedMilliseconds;
+            (_light, _signs) = (light.GetAwaiter().GetResult(), signs.GetAwaiter().GetResult());
+            _log($"the store: {_plan.Places.Count} boxes, {_plan.Islands} shelves, {_light.Count.X * _light.Count.Y * _light.Count.Z} places of light, programs after {made} ms, all after {clock.ElapsedMilliseconds} ms");
+            Hang();
+            Fill();
+            Loop(clock);
+        }
+        catch (Exception e) when (!Debugger.IsAttached) { _log($"the store stopped: {e}"); if (!_end) Broken?.Invoke(); }
+        finally
+        {
+            _pictures.Dispose();
+            foreach (var s in _sheets) s?.Dispose();
+            try { _painter?.Dispose(); } catch (SharpGen.Runtime.SharpGenException) { }
+        }
+    }
+
+    /// <summary>All that stays the same goes onto the graphics card.</summary>
+    private void Fill()
+    {
+        _painter!.Take(_building, _light, _signs.Length);
+        for (var i = 0; i < _signs.Length; i++) _painter.Sign(i, StoreBlocks.Pack(_signs[i].Pixels, StorePainter.SignWide, StorePainter.SignHigh, StorePainter.SignLevels));
+        for (var i = 0; i < _posters.Length; i++) if (_posters[i] is { } p) Poster(i, p);
+    }
+    private void Poster(int slot, byte[] pixels) => _painter!.Poster(slot, StoreBlocks.Pack(pixels, StorePainter.PosterWide, StorePainter.PosterHigh, StorePainter.PosterLevels));
+
+    /// <summary>Posters of films that are recommended or new go onto the walls.</summary>
+    private void Hang()
+    {
+        var some = _plan.Sections.Where(s => s.Kind is StoreKind.Picks).Concat(_plan.Sections.Where(s => s.Kind == StoreKind.New)).Concat(_plan.Sections.Where(s => s.Kind == StoreKind.Aisle))
+            .SelectMany(s => s.Titles).Where(t => t.Poster is not null).DistinctBy(t => t.Id).Take(StoreBuilding.Posters).ToList();
+        for (var i = 0; i < StoreBuilding.Posters && some.Count > 0; i++)
+        {
+            var (slot, of) = (i, some[i % some.Count]);
+            _ = Task.Run(async () =>
+            {
+                if (await _pictures.Fetch(of.Poster!, StorePainter.PosterWide, StorePainter.PosterHigh).ConfigureAwait(false) is not { } p) return;
+                Order(() => { _posters[slot] = p; Poster(slot, p); _fresh = true; });
+            });
+        }
+    }
+
+    private float _scale = 1;
+    private int _slow, _quick, _patience = 90;
+
+    private void Loop(Stopwatch clock)
+    {
+        double Now() => clock.Elapsed.TotalSeconds;
+        var (last, looked, hz, wantedAt) = (Now(), -10.0, 60.0, -1.0);
+        var (still, opened, wanted) = (0, false, Vector3.One);
+        var began = Now();
+        var rests = false;
+        while (!_end)
+        {
+            while (_orders.TryDequeue(out var o)) { o(); still = 0; }
+            if (!_visible || _focus < 0)
+            {
+                if (!rests && opened) { _painter!.Rest(); rests = true; }
+                _wake.WaitOne(200);
+                last = Now();
+                still = 0;
+                continue;
+            }
+            // Nothing moves, so the picture stays as it is, and the graphics card rests. A controller is asked now and then, everything else wakes it.
+            if (still > 3 && !_fresh)
+            {
+                _wake.WaitOne(25);
+                last = Now();
+                if (_orders.IsEmpty && !_pictures.Waiting && Stick() == default) continue;
+                still = 0;
+                continue;
+            }
+            var painter = _painter!;
+            if (Now() - looked > 3) { looked = Now(); hz = Refresh(_window); }
+            painter.Wait();
+            var now = Now();
+            // Whole refreshes, so that small differences of the clock don't show.
+            var steps = Math.Max(1, Math.Round((now - last) * hz));
+            if (opened && still == 0) { Drawn++; if (steps > 1) { Late++; Worst = Math.Max(Worst, now - last); } }
+            last = now;
+            var t = (float)Math.Min(steps / hz, 0.05);
+
+            // The first shelves get their pictures while it is still dark.
+            var ready = opened || _pictures.Ready is var (there, all) && all > 0 && there >= Math.Min(all, 90) && now - began > 0.15 || now - began > 1.4;
+            var moves = false;
+            if (ready)
+            {
+                if (!opened) { opened = true; _in = 0; Walk(); _log($"the store is open after {clock.ElapsedMilliseconds} ms"); Opened?.Invoke(); }
+                moves = Step(t);
+            }
+            moves |= _pictures.Give(painter, t, opened ? 5 : 60);
+            for (var i = 0; i < _words.Length; i++) if (_sheets[i] is null && _words[i] is { } w) _sheets[i] = painter.Sheet(w.Pixels, w.Width, w.Height);
+
+            if (rests) { rests = false; _slow = _quick = 0; }
+            if (!painter.Fit(_scale)) { Lost(); continue; }
+            var (wide, high) = painter.Size;
+            _aspect = (float)wide / high;
+            var eye = _at + new Vector3(0, EyeHigh, 0);
+            var (yaw, pitch) = (_yaw + _asideYaw * (1 - _hand), _pitch + _asidePitch * (1 - _hand));
+            var ahead = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch));
+            var right = Vector3.Normalize(Vector3.Cross(ahead, Vector3.UnitY));
+            var up = Vector3.Cross(right, ahead);
+            var view = Matrix4x4.CreateLookAt(eye, eye + ahead, Vector3.UnitY) * new Matrix4x4(1 / (Lens * _aspect), 0, 0, 0, 0, 1 / Lens, 0, 0, 0, 0, 0, -1, 0, 0, 0.05f, 0);
+            var many = Boxes(view, eye, ahead);
+            // Which posters are needed changes only when one goes on.
+            if (Vector3.DistanceSquared(wanted, _at + ahead * 0.4f) > 0.01f || now - wantedAt > 0.5 && moves)
+            {
+                (wanted, wantedAt) = (_at + ahead * 0.4f, now);
+                _order.Sort((a, b) => a.Far.CompareTo(b.Far));
+                _wanted.Clear();
+                _wanted.AddRange(_order.Select(o => o.Place));
+                // Those where one is going come first, so that they are there on arrival.
+                if (opened && _long - _gone > 2) _wanted.InsertRange(0, Beside(_focus));
+                if (!opened && _focus >= 0) _wanted.InsertRange(0, Beside(_focus));
+                _pictures.Want(_wanted);
+            }
+            var hand = Vector4.Zero;
+            if (_held >= 0) { many = Hold(many, eye, ahead, right, up, out hand); }
+            _shown = (view, eye, hand);
+
+            var spot = _focus >= 0 ? _plan.Middle(_plan.Places[_focus]) : Vector3.Zero;
+            painter.Draw(view, eye, (float)now, new(_dark, 1.42f, Soft(_in), 0), new(spot, _lifts.GetValueOrDefault(_focus)), _cases.AsSpan(0, many), _building.Glows, Panels(wide, high));
+            if (_shoot) { _shoot = false; _photo?.TrySetResult(painter.Photo()); }
+            if (!painter.Present()) { Lost(); continue; }
+            _fresh = false;
+            still = moves || !ready || _in < 1 ? 0 : still + 1;
+            Fits(painter.Took * hz / 1000);
+        }
+        _log($"the store: {Drawn} pictures at {hz:0} Hz, {Late} late, the worst {Worst * 1000:0} ms, the last took {_painter?.Took:0.0} ms at {_scale:0.00} of the size");
+    }
+    public long Drawn { get; private set; }
+    public long Late { get; private set; }
+    public double Worst { get; private set; }
+    public string Describe() => $"store: at {_at.X:0.0},{_at.Z:0.0}, box {_focus}, hand {_hand:0.00}, {Drawn} pictures, {Late} late, worst {Worst * 1000:0} ms, {_painter?.Took:0.00} ms each at {_scale:0.00}, posters {_pictures.Ready}";
+
+    private IEnumerable<int> Beside(int place)
+    {
+        var p = _plan.Places[place];
+        return _plan.Places.Index().Where(o => o.Item.Face == p.Face && Math.Abs(o.Item.Column - p.Column) < 10).OrderBy(o => Math.Abs(o.Item.Column - p.Column)).Select(o => o.Index);
+    }
+
+    /// <summary>The box in the hand, on its way from the shelf or back to it.</summary>
+    private int Hold(int many, Vector3 eye, Vector3 ahead, Vector3 right, Vector3 up, out Vector4 hand)
+    {
+        var p = _plan.Places[_held];
+        var k = Soft(_hand);
+        const float far = 0.45f;
+        var narrow = Math.Min(_aspect, 16f / 9);
+        var (from, @out) = (Stood(p, 1), eye + ahead * far + right * (-Lens * far * narrow * 0.42f) + up * 0.008f);
+        Matrix4x4.Decompose(from, out _, out var r0, out var at0);
+        var spin = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -_turned);
+        var r1 = Quaternion.CreateFromRotationMatrix(Axes(right, up, -ahead, Vector3.Zero, 1));
+        // First out of the shelf, then up to the eyes.
+        var middle = at0 + _plan.Faces[p.Face].Out * 0.16f;
+        var at = Vector3.Lerp(Vector3.Lerp(at0, middle, k), Vector3.Lerp(middle, @out, k), k);
+        ref var box = ref _cases[many];
+        box = _base[_held];
+        var (near, small, nearIn, smallIn) = _pictures.Of(_held);
+        box.Slots = new(near, small, nearIn, smallIn);
+        box.Tint.W = _front ? _back : 0;
+        box.More = new(box.More.X, 0, 1 - k, k > 0.02f ? 1 : 0);
+        box.Put(Matrix4x4.CreateScale(1 + 0.10f * (1 - k)) * Matrix4x4.CreateFromQuaternion(spin) * Matrix4x4.CreateFromQuaternion(Quaternion.Slerp(r0, r1, k)) * Matrix4x4.CreateTranslation(at));
+        hand = new(at, k);
+        return many + 1;
+    }
+
+    private readonly List<StorePanel> _panels = [];
+    private List<StorePanel> Panels(int wide, int high)
+    {
+        _panels.Clear();
+        var unit = high / 1080f;
+        // On a very wide screen the words stay in the middle, as on the pages.
+        var page = Math.Min(wide, high * 16f / 9);
+        var left = (wide - page) / 2;
+        var seen = Soft(_in);
+        _panels.Add(new(null, new(0, high * 0.60f, wide, high * 0.40f), 0.93f * seen * (1 - 0.35f * _hand), 1, Colour: new(0.006f, 0.004f, 0.010f)));
+        void Put(StoreText which, float x, float y) { if (_sheets[(int)which] is { } s) _panels.Add(new(s, new(MathF.Round(x), MathF.Round(y), s.Width, s.Height), Soft(_seen[(int)which]) * seen)); }
+        Put(StoreText.Plate, left + 64 * unit, high - 236 * unit);
+        Put(StoreText.Aside, left + page * 0.545f, high * 0.46f - StoreWords.AsideHigh / 2f * unit);
+        if (_sheets[(int)StoreText.Hints] is { } hints) Put(StoreText.Hints, left + page - 64 * unit - hints.Width, high - 32 * unit - hints.Height);
+        return _panels;
+    }
+
+    /// <summary>Draws fewer dots when the graphics card can't keep up, and more again when it can.</summary>
+    /// <param name="took">In parts of the time that there is for a picture.</param>
+    private void Fits(double took)
+    {
+        _slow = took > 0.85 ? _slow + 1 : 0;
+        _quick = took < 0.45 ? _quick + 1 : 0;
+        if (_slow > 8 && _scale > 0.45f) { _scale = Math.Max(0.45f, _scale * 0.84f); _patience = Math.Min(_patience * 2, 20000); (_slow, _quick) = (-6, 0); }
+        else if (_quick > _patience && _scale < 1) { _scale = Math.Min(1, _scale / 0.84f); (_slow, _quick) = (-6, 0); }
+    }
+
+    private void Lost()
+    {
+        _log("the graphics card was lost, starting the store again");
+        for (var i = 0; i < _sheets.Length; i++) { _sheets[i]?.Dispose(); _sheets[i] = null; }
+        try { _painter?.Dispose(); } catch (SharpGen.Runtime.SharpGenException) { }
+        Thread.Sleep(300);
+        _painter = new(_window);
+        _pictures.Forget();
+        _front = false;
+        Fill();
+    }
+
+    private volatile bool _shoot;
+    private TaskCompletionSource<(byte[], int, int)>? _photo;
+    /// <summary>What is on the window now, for checks.</summary>
+    public Task<(byte[] Pixels, int Width, int Height)> Photo()
+    {
+        var p = new TaskCompletionSource<(byte[], int, int)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Order(() => { _photo = p; _shoot = true; _fresh = true; });
+        return p.Task;
+    }
+
+    private static double Refresh(nint window) => Displays.CurrentHz(Displays.Of(window).Device) is > 1 and var hz ? hz : 60;
+
+    public void Dispose()
+    {
+        _end = true;
+        _wake.Set();
+        if (_thread.IsAlive) _thread.Join(3000); // Its window goes next.
+    }
+}

@@ -113,7 +113,8 @@ public sealed class StorePlan
                 var here = many * (b + 1) / bays.Count - done;
                 for (var i = 0; i < here; i++)
                 {
-                    var p = new StorePlace(s, done + i, bays[b].Face, bays[b].Bay * Columns + i % Columns, i / Columns);
+                    // A single row stands in the middle, and as high as the eyes.
+                    var p = new StorePlace(s, done + i, bays[b].Face, bays[b].Bay * Columns + i % Columns + (here < Columns ? (Columns - here) / 2 : 0), i / Columns + (here <= Columns ? 1 : 0));
                     _at[(p.Face, p.Column, p.Level)] = places.Count;
                     places.Add(p);
                 }
@@ -151,6 +152,9 @@ public sealed class StorePlan
     /// <summary>The place of the first title of a section, among <see cref="Places"/>.</summary>
     public int First(int section) => _first[section];
 
+    /// <summary>The lowest board that is in use in a bay, or -1. Below it there is a cupboard.</summary>
+    public int LowestIn(int face, int bay) => Enumerable.Range(0, InBay).Where(i => _at.ContainsKey((face, bay * Columns + i % Columns, i / Columns))).Select(i => i / Columns).DefaultIfEmpty(-1).Max();
+
     /// <summary>The middle of a box that stands on its board.</summary>
     public Vector3 Middle(StorePlace p) => Faces[p.Face].At(p.Column) + new Vector3(0, BoardOf(p.Level) + BoxHigh / 2, 0);
     public static float BoardOf(int level) => Lowest + (Levels - 1 - level) * Rise;
@@ -178,7 +182,14 @@ public sealed class StorePlan
     }
 
     /// <summary>Where one stands to look at a box.</summary>
-    public Vector3 Before(StorePlace p) => Faces[p.Face].At(p.Column) + Faces[p.Face].Out * Stand;
+    public Vector3 Before(StorePlace p)
+    {
+        // Not beyond the ends of the shelf, where one would look at half a shelf and half a wall.
+        var f = Faces[p.Face];
+        var (at, all) = (Vector3.Dot(f.At(p.Column) - f.Start, f.Along), f.Bays * BayWide);
+        const float end = 1.15f;
+        return f.Start + f.Along * (all <= 2 * end ? all / 2 : Math.Clamp(at, end, all - end)) + f.Out * Stand;
+    }
 
     /// <summary>The way from where somebody stands to a place before a side of a shelf: the corners, and at last the place itself. Nobody walks through a shelf.</summary>
     /// <param name="to">What <see cref="Before"/> gave.</param>

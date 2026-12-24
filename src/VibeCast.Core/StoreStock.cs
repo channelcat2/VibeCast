@@ -17,9 +17,9 @@ public sealed record StoreTitle(string Id, string Name)
     /// <summary>Its poster, as the server calls it.</summary>
     public string? Poster { get; init; }
 
-    public static StoreTitle Of(PlexItem i) => new(i.RatingKey, i.Title)
+    public static StoreTitle Of(PlexItem i) => new(i.RatingKey, i.Type == "episode" ? $"{i.DisplayTitle}, S{i.ParentIndex} E{i.Index}" : i.DisplayTitle)
     {
-        Key = i.GuidUri, Series = i.Type == "show", Year = i.Year, Minutes = (int)Math.Round(i.Duration / 60_000.0), Episodes = i.LeafCount ?? 0, Rated = i.ContentRating, Score = i.Ratings.FirstOrDefault(), Poster = i.Thumb,
+        Key = i.GuidUri, Series = i.Type == "show", Year = i.Year, Minutes = (int)Math.Round(i.Duration / 60_000.0), Episodes = i.LeafCount ?? 0, Rated = i.ContentRating, Score = i.Ratings.FirstOrDefault(), Poster = i.PosterThumb,
     };
 }
 
