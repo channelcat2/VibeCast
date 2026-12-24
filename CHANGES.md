@@ -3,7 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
-- Going from a video in one app to a video in another no longer shows the home page. The last picture stays, and the next video fades in
+- Switching to a video in another app no longer shows the home page. The last picture stays until the next video fades in
 
 ## 0.1.169
 - Parties: the small picture and its border now grow and shrink as one when you go back to the party's video or leave it
