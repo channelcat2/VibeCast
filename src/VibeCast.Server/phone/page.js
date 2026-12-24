@@ -148,6 +148,7 @@
   function go(to) {
     tab = to;
     if (to === 'chat') unread = 0;
+    sort();
     bar.replaceChildren();
     tools();
     draw();
@@ -388,18 +389,30 @@
 
   // ---- Reactions and messages ----
 
-  let shown = '', flew = 0;
+  let shown = '', flew = 0, sent = [], last = [];
+  try { sent = JSON.parse(localStorage.getItem(kept + '-sent')) || []; } catch { }
+  if (!Array.isArray(sent)) sent = [];
+  // What was sent last has a line of its own. It keeps its order until the page is looked at anew, so nothing moves under a finger.
+  const sort = () => { last = [...sent]; };
+  sort();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { sort(); if (now && bar.querySelector('.emojis')) emojis(); } });
   function emojis() {
-    if (shown === now.reactions.join('') && bar.querySelector('.emojis')) return;
-    shown = now.reactions.join('');
-    bar.querySelector('.emojis')?.remove();
-    bar.prepend(el('div.emojis', { 'aria-label': 'Reactions' }, now.reactions.map(e => el('button', { 'aria-label': `React with ${e}`, onclick: b => {
+    const some = last.filter(e => now.reactions.includes(e)).slice(0, 8), is = some.join('') + '|' + now.reactions.join('');
+    if (shown === is && bar.querySelector('.emojis')) return;
+    shown = is;
+    for (const old of bar.querySelectorAll('.emojis')) old.remove();
+    bar.prepend(...some.length ? [line(some, 'Recent reactions', '.last')] : [], line(now.reactions, 'Reactions', ''));
+  }
+  function line(all, name, kind) {
+    return el('div.emojis' + kind, { 'aria-label': name }, all.map(e => el('button', { 'aria-label': `React with ${e}`, onclick: b => {
       flew = Date.now();
       const r = b.currentTarget.getBoundingClientRect();
       fly(e, { x: r.x + r.width / 2, y: r.y }, true);
       navigator.vibrate?.(12);
       ask('react', { text: e });
-    } }, e))));
+      sent = [e, ...sent.filter(o => o !== e)].slice(0, 12);
+      try { localStorage.setItem(kept + '-sent', JSON.stringify(sent)); } catch { }
+    } }, e)));
   }
   const head = id => { const h = top?.querySelector(`[data-id="${CSS.escape(id)}"] .face`)?.getBoundingClientRect(); return h ? { x: h.x + h.width / 2, y: h.bottom } : { x: innerWidth / 2, y: 90 }; };
   function jump(id) { const h = top?.querySelector(`[data-id="${CSS.escape(id)}"] .face`); if (h) { h.classList.remove('jump'); void h.offsetWidth; h.classList.add('jump'); } }

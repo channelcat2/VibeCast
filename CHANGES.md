@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Parties: your character starts an emoji like the mic drop right away, without growing first
+- Parties: recently used emojis have their own row, and all the others always stay in the same place
 
 ## 0.1.209
 - Parties: characters on the right side of the screen fire, throw and act out emojis to the left, into the picture

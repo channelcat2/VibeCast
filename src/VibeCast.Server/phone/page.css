@@ -111,6 +111,8 @@ h2 span { color: var(--dim); font-weight: 500 }
 .emojis { display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 8px; overscroll-behavior-x: contain }
 .emojis::-webkit-scrollbar { display: none }
 .emojis button { font-size: 32px; line-height: 1; width: 54px; height: 54px; flex: none; border-radius: 18px; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif }
+.emojis.last { border-bottom: 1px solid var(--panel); margin-bottom: 4px; padding-bottom: 4px }
+.emojis.last button { font-size: 25px; width: 44px; height: 44px; border-radius: 14px }
 .emojis button:active { background: var(--high); transform: scale(1.25) }
 form { display: flex; gap: 8px; align-items: center }
 .emojis + form { margin-top: 6px }
