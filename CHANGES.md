@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.207
 - Parties: after installing Retro games, you return to the party's game automatically
 - The same happens after signing in to an app or getting access to the host's Plex server
 - Party characters can hold a controller with a cable: Retro games 1.80 plugs it into the console of a shared game
