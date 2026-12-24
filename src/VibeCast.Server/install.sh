@@ -104,7 +104,8 @@ END
 #!/bin/sh
 # Asks the VibeCast server on this computer for something: sudo vibecast-server invite [guest|member|admin|owner]
 [ \$# -gt 0 ] || { echo "Use it like this: sudo vibecast-server invite"; exit 1; }
-exec env VIBECAST_SERVER_DATA="$data" "$home/dotnet/dotnet" "$home/app/VibeCast.Server.dll" "\$@"
+# As its own user, who may change these files. Root must not run them.
+cd "$data" && exec runuser -u "$user" -- env HOME="$home" VIBECAST_SERVER_DATA="$data" "$home/dotnet/dotnet" "$home/app/VibeCast.Server.dll" "\$@"
 END
   chmod 755 "$command"
   systemctl daemon-reload

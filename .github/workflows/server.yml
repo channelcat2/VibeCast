@@ -129,10 +129,10 @@ jobs:
       - name: Linux with install.sh
         run: |
           export VIBECAST_DOWNLOAD=http://127.0.0.1:8123/99/VibeCast.Server.zip
-          sudo -E sh src/VibeCast.Server/install.sh | tee said.txt
+          sudo env "VIBECAST_DOWNLOAD=$VIBECAST_DOWNLOAD" sh src/VibeCast.Server/install.sh | tee said.txt
           grep -E '^ +[0-9]{3} [0-9]{3}$' said.txt
           systemctl is-active vibecast-server
-          sudo vibecast-server invite | grep "$(sudo cat /var/lib/vibecast-server/setup-code.txt)"
+          sudo vibecast-server invite | tee /dev/stderr | grep "$(sudo cat /var/lib/vibecast-server/setup-code.txt)"
           test "$(stat -c %U /var/lib/vibecast-server)" = vibecast-server
           sudo -u nobody cat /var/lib/vibecast-server/setup-code.txt && exit 1
           echo "A new version takes its place"
@@ -142,7 +142,7 @@ jobs:
           sudo journalctl -u vibecast-server --no-pager | grep 'VibeCast server 100.0.0 is ready'
           curl -fsk https://127.0.0.1:30053/v1/hello
           echo "Again, and away"
-          sudo -E sh src/VibeCast.Server/install.sh
+          sudo env "VIBECAST_DOWNLOAD=$VIBECAST_DOWNLOAD" sh src/VibeCast.Server/install.sh
           sudo sh src/VibeCast.Server/install.sh remove
           test ! -e /opt/vibecast-server
           sudo test -f /var/lib/vibecast-server/server.json
