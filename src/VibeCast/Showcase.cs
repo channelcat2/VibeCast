@@ -272,6 +272,7 @@ public sealed class Preview(MainWindow window, VideoHost host)
     private Func<Rect?>? _place, _bar;
     private int _turn;
     private bool _playing, _waiting;
+    internal bool Playing => _playing;
 
     /// <param name="full">The title with its files, or a series.</param>
     /// <param name="from">Where the person stopped watching, or 0.</param>

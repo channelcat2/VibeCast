@@ -33,6 +33,9 @@ public sealed class ImageLoader(PlexServer? server, string serverId)
     private readonly Dictionary<string, LinkedListNode<(string Key, BitmapSource Image, long Bytes)>> _map = [];
     private readonly LinkedList<(string Key, BitmapSource Image, long Bytes)> _recent = [];
     private readonly SemaphoreSlim _gate = new(8);
+    private static long _loaded;
+    /// <summary>How many pictures were unpacked since the start.</summary>
+    internal static long Loaded => Interlocked.Read(ref _loaded);
     private long _bytes;
 
     public BitmapSource? TryGet(string key)
@@ -72,7 +75,7 @@ public sealed class ImageLoader(PlexServer? server, string serverId)
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the cache is optional */ }
                 }
-                try { var image = Decode(data, decodeWidth); return keep ? Store(key, image) : image; }
+                try { var image = Decode(data, decodeWidth); Interlocked.Increment(ref _loaded); return keep ? Store(key, image) : image; }
                 catch (Exception e) when (e is NotSupportedException or FileFormatException or ArgumentException)
                 {
                     try { File.Delete(file); } catch (IOException) { }
