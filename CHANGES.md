@@ -5,6 +5,7 @@ The app shows this list when a new version is ready, after an update, and under 
 ## Next
 - Parties: clicking your own character opens the emojis, and Party menu at the top of them opens the party menu
 - Parties: the party menu shows the same 12 emojis as the reactions, in the same order, and Aim
+- Parties: everyone's name is under their character. To turn it off: Party > Party settings > Name tags
 
 ## 0.1.200
 - Airplanes: Sikorsky S-92, Airbus H155 and Bo 105 have their real lines, windows, engines and tails
