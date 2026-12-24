@@ -398,6 +398,7 @@ internal static class Dev
                         Out($"party {arg}: {await w.Link.Ask(c => c.Party(new VibeCast.Core.PartyAsk(does, id))) ?? "done"}");
                         break;
                     }
+                    case "allow": Out($"allow {arg}: {await w.Link.Ask(c => c.Party(new VibeCast.Core.PartyAsk(arg.Split(',')[0], On: !arg.EndsWith(",off")))) ?? "done"}"); break; // allow:open, allow:adds,off or allow:switches, as the host.
                     case "follow": w.Together.Follow(arg != "off"); await Task.Delay(300); break;
                     case "lock": w.Together.Lock(arg != "off"); await Task.Delay(300); break; // As the host.
                     case "words": w.Together.Talk.OnText(arg); break; // Into the messages, when they are open.
@@ -575,7 +576,7 @@ internal static class Dev
                         title.ViewOffset = 0;
                         var begun = Stopwatch.StartNew();
                         w.Play(title, true);
-                        while (!w.Playback.Pictured && begun.ElapsedMilliseconds < 30_000) await Task.Delay(5);
+                        while (!w.Playback.Pictured && !w.Escape.Window.IsVisible && begun.ElapsedMilliseconds < 30_000) await Task.Delay(5); // Or a party asks first.
                         Out($"first picture after {begun.ElapsedMilliseconds} ms");
                         if (arg.Contains(','))
                         {

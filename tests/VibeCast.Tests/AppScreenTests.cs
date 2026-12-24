@@ -1346,6 +1346,107 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
     }
 }
 
+/// <summary>While only the host of a party may pause, nothing that a guest presses moves the film.</summary>
+public class YouTubeGuestTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    /// <summary>While only the host of a party may pause, YouTube stays as it is too, and goes where the party says.</summary>
+    [Fact]
+    public async Task AGuestWhoMayNotPauseCannotOnYouTube()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("youtube-film", "youtube", "https://www.youtube.com/watch?v=sample00001", "window.refused = 0; (window.chrome ??= {}).webview = { postMessage: m => { if (m.vibecast === 'barred') refused++; }, addEventListener() {} };", end.Token);
+        await page.Wait("window.__vibecastWatch && JSON.parse(window.__vibecastWatch.describe()).active");
+        await page.Evaluate("window.polls = setInterval(() => __vibecast.fixed(true), 200), __vibecast.fixed(true), 0");
+        var times = 0;
+        foreach (var (key, code) in new[] { ("Enter", 13), (" ", 32), ("ArrowRight", 39), ("PageUp", 33) })
+        {
+            await page.Press(key, code);
+            await page.Wait($"refused > {times++}");
+        }
+        Assert.Equal("\"20 false 4\"", await page.Evaluate("`${sample.now} ${sample.paused} ${refused}`"));
+        await page.Evaluate("__vibecastTv.put(true, 90000), 0");
+        Assert.Equal("\"90 true\"", await page.Evaluate("`${sample.now} ${sample.paused}`"));
+        await page.Evaluate("clearInterval(polls), __vibecast.fixed(false), 0");
+        await page.Press("Enter", 13);
+        await page.Wait("!sample.paused");
+        Assert.Empty(page.Errors);
+    }
+}
+
+/// <summary>The same in Crunchyroll.</summary>
+public class CrunchyrollGuestTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    /// <summary>While only the host may pause, nothing that a guest presses stops or moves the film, not even for a moment. The party itself still does.</summary>
+    [Fact]
+    public async Task AGuestWhoMayNotPauseCannot()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/watch/E22", end.Token);
+        await page.Wait("window.film = document.querySelector('video')?.currentTime > 0 && !document.querySelector('video').paused && document.querySelector('video')");
+        await page.Evaluate("window.stops = 0, window.jumps = 0, film.addEventListener('pause', () => stops++), film.addEventListener('seeking', () => jumps++), window.refused = () => (localStorage.told.match(/barred/g) || []).length, window.polls = setInterval(() => __vibecast.fixed(true), 200), __vibecast.fixed(true), 0");
+        var times = 0;
+        async Task Refused(Func<Task> does)
+        {
+            await does();
+            await page.Wait($"refused() > {times}");
+            times = int.Parse(await page.Evaluate("refused()"));
+        }
+        await Refused(() => page.Press(" ", 32));
+        await Refused(() => page.Press("ArrowRight", 39));
+        await Refused(() => page.Press("k", 75));
+        await Refused(() => page.Click(800, 300));
+        await Refused(() => page.Evaluate("__vibecast.toggle()"));
+        // The same with a film that has a length, which VibeCast's own timeline moves.
+        await page.Evaluate("Object.defineProperties(film, { duration: { get: () => 1200 }, currentTime: { get: () => 300, set: () => jumps++ } }), 0");
+        await Refused(() => page.Press("ArrowRight", 39));
+        await Refused(() => page.Evaluate("__vibecast.restart()"));
+        await Refused(() => page.Press("Enter", 13));
+        Assert.Equal("\"0 0 false\"", await page.Evaluate("`${stops} ${jumps} ${film.paused}`"));
+        await page.Evaluate("__vibecastTv.put(true, film.currentTime * 1000), 0");
+        await page.Wait("film.paused");
+        await page.Evaluate("__vibecastTv.put(false, film.currentTime * 1000), 0");
+        await page.Wait("!film.paused");
+
+        // The host allows it, which counts at once.
+        await page.Evaluate("clearInterval(polls), __vibecast.fixed(false), 0");
+        await page.Press(" ", 32);
+        await page.Wait("film.paused");
+        Assert.Equal($"{times}", await page.Evaluate("refused()"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>With a player's own controls it is the same: its buttons to pause and move do nothing, and all others work.</summary>
+    [Fact]
+    public async Task AGuestCannotPauseWithTheSitesOwnButtons()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("crunchyroll-film", end.Token);
+        await page.AddScript("window.told = []; (window.chrome ??= {}).webview = { postMessage: m => told.push(m.vibecast), addEventListener() {} };");
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com/watch/E22");
+        await page.Wait("window.film = document.querySelector('video')?.currentTime > 0 && document.querySelector('video')");
+        await page.Evaluate("""
+            window.did = [];
+            for (const [i, name] of ['Pause', 'Skip Intro', 'Subtitles', 'Skip Ad', 'Next Episode', 'Playback speed'].entries()) {
+                const b = document.createElement('button');
+                b.setAttribute('aria-label', name);
+                b.style = `position: fixed; z-index: 9; left: ${100 + i * 100}px; top: 700px; width: 80px; height: 80px`;
+                b.onclick = () => did.push(name);
+                film.parentElement.append(b);
+            }
+            window.polls = setInterval(() => __vibecast.fixed(true), 200);
+            __vibecast.fixed(true);
+            """);
+        for (var i = 0; i < 6; i++) await page.Click(140 + i * 100, 740);
+        await page.Wait("did.includes('Playback speed')");
+        Assert.Equal("\"Subtitles,Skip Ad,Next Episode,Playback speed 2\"", await page.Evaluate("did + ' ' + told.filter(t => t === 'barred').length"));
+        await page.Evaluate("clearInterval(polls), __vibecast.fixed(false), 0");
+        await page.Click(140, 740);
+        await page.Wait("did.at(-1) === 'Pause'");
+        Assert.Empty(page.Errors);
+    }
+}
+
 /// <summary>What a class of tests has of Edge. All classes share a few of them, because each takes seconds to start. Every page is as alone in it as in one of its own.</summary>
 public sealed class HeadlessEdge : IAsyncLifetime
 {
@@ -1484,6 +1585,10 @@ public sealed class SamplePage(ClientWebSocket socket, string id, CancellationTo
         foreach (var type in new[] { "rawKeyDown", "keyUp" }) await Call("Input.dispatchKeyEvent", new { type, key, code = key, windowsVirtualKeyCode = code });
     }
 
+    public async Task Click(int x, int y)
+    {
+        foreach (var type in new[] { "mousePressed", "mouseReleased" }) await Call("Input.dispatchMouseEvent", new { type, x, y, button = "left", clickCount = 1 });
+    }
     public Task Move(int x, int y) => Call("Input.dispatchMouseEvent", new { type = "mouseMoved", x, y });
 
     /// <summary>The value of an expression as JSON.</summary>

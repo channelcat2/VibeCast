@@ -550,7 +550,7 @@
     jumpButton.classList.toggle('high', spot.classList.contains('in') && (goal ?? j.from) / length > .7); // Not over the picture above the knob.
   }
   function jump(j = jumpHere()) {
-    if (!j) return;
+    if (!j || window.__vibecast?.refuses()) return;
     skipped = -Infinity;
     goal = null; // The film goes there at once, also in the middle of skipping.
     seekTo(j.to);
@@ -602,7 +602,7 @@
   /** The first press acts at once. While more follow, only the timeline moves, and the film goes there at the end. */
   function seekTo(to) {
     const p = player(), s = p.getProgressState();
-    if (!s.allowSeeking) return;
+    if (!s.allowSeeking || window.__vibecast?.refuses()) { goal = null; return; }
     const first = goal === null;
     goal = clamp(to, s.seekableStart || 0, Math.max(0, (s.seekableEnd || s.duration) - 1));
     if (first) p.seekTo(sent = goal, true);
@@ -623,11 +623,13 @@
   /** Back to the very beginning, playing. Live videos have none. */
   function restart() {
     if (isLive()) return false;
+    if (window.__vibecast?.refuses()) return true;
     seekTo(0);
     if (film()?.paused) player().playVideo();
     return true;
   }
   function togglePlay() {
+    if (window.__vibecast?.refuses()) return;
     if (film()?.paused) player().playVideo(); else player().pauseVideo();
   }
 
@@ -1023,7 +1025,7 @@
   }, { capture: true, passive: true });
   // Pressed, the timeline follows the mouse wherever it goes. The film follows when it is let go.
   line.onpointerdown = e => {
-    if (e.button || !active() || !player().getProgressState().allowSeeking) return;
+    if (e.button || !active() || !player().getProgressState().allowSeeking || window.__vibecast?.refuses()) return;
     e.preventDefault();
     line.setPointerCapture(e.pointerId);
     clearTimeout(settle);

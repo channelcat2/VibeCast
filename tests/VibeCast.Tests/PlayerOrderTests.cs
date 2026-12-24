@@ -127,6 +127,8 @@ public sealed class PlayerOrderTests : IDisposable
         Do("ann", PartyDo.Add, item: new("", "youtube", "f", "A film", null, ""));
         Do("ann", PartyDo.Invite, "dan");
         Do("ann", PartyDo.Lock, on: true);
+        Do("ann", PartyDo.Adds, on: false);
+        Do("ann", PartyDo.Switches, on: true);
         _parties.Say("ann", new(null, "a secret"), _ => true);
         var before = Party;
         _parties.Save();
@@ -135,6 +137,7 @@ public sealed class PlayerOrderTests : IDisposable
         _parties = new(_data);
         Assert.Equal("cat ann ben", Order());
         Assert.Equal((before.Id, before.Host, before.Now!.Item, before.Queue[0], true), (Party.Id, Party.Host, Party.Now!.Item, Party.Queue[0], Party.Locked));
+        Assert.Equal((false, true), (Party.Adds, Party.Switches));
         Assert.Equal(["g"], _parties.Games);
         Do("dan", PartyDo.Join, before.Id);
         // Whoever doesn't come back is out after a while.

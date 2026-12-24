@@ -230,7 +230,7 @@ public sealed class PartyPanel
         }
         _nextTitle.Visibility = party is null ? Visibility.Collapsed : Visibility.Visible;
         _nextTitle.Text = party is not { Queue.Count: > 0 } ? "Up next" : $"Up next: {party.Queue.Count}";
-        Part(_next, party is null ? "" : "#" + string.Join('|', party.Queue.Select(i => $"{i.Id} {_together.Name(i.By)}")), () => party is null ? [] : Queue(party));
+        Part(_next, party is null ? "" : $"#{party.Adds}" + string.Join('|', party.Queue.Select(i => $"{i.Id} {_together.Name(i.By)}")), () => party is null ? [] : Queue(party));
 
         _rows = [.. new Panel[] { _people, _react, _now, _big, _next, _do }.SelectMany(p => _built[p].Rows).Where(r => r.Count > 0)];
         // What had the focus keeps it, wherever it is now. Whoever was invited is still the same person.
@@ -492,7 +492,7 @@ public sealed class PartyPanel
 
     private List<List<Spot>> Queue(Party party)
     {
-        if (party.Queue.Count == 0) { _next.Children.Add(Ui.Label("Choose something to play, then Add to queue. Anyone in the party can.", 19, Ui.Dim, maxWidth: Inner).Margin(2, 0, 0, 0)); return []; }
+        if (party.Queue.Count == 0) { _next.Children.Add(Ui.Label(!_together.MayAdd ? $"Only {_together.Name(party.Host)} can add to the queue." : party.Adds == false ? "Choose something to play, then Add to queue. Only you can." : "Choose something to play, then Add to queue. Anyone in the party can.", 19, Ui.Dim, maxWidth: Inner).Margin(2, 0, 0, 0)); return []; }
         var strip = _strip = new StackPanel { Orientation = Orientation.Horizontal, RenderTransform = new TranslateTransform(-_along, 0) };
         var row = new List<Spot>();
         foreach (var (n, item) in party.Queue.Take(MostQueued).Index())

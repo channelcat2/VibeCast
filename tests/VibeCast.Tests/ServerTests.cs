@@ -621,6 +621,57 @@ public class ServerPartyTests : ServerTestsShared
         Assert.Equal(HttpStatusCode.BadRequest, await Refused(ann.Party(new(PartyDo.Play, Item: new("", "Bad App", "x", "x", null, "")))));
     }
 
+    /// <summary>What the others may do is for the host to say, holds for everybody at once, and is kept by the server, whatever version they have.</summary>
+    [Fact]
+    public async Task The_host_says_what_others_may_do()
+    {
+        using var ann = new ServerClient(_server.Address);
+        await ann.Join("One", null);
+        var a = (await ann.Add(new("Ann", "fox", 0))).Me!;
+        using var ben = new ServerClient(_server.Address);
+        await ben.Join("Two", (await ann.Invite()).Code);
+        var b = (await ben.Add(new("Ben", "bear", 1))).Me!;
+        static PartyItem Clip(string title) => new("", "youtube", "https://www.youtube.com/watch?v=" + title, title, null, "");
+        async Task<Party> Host(string what, bool on) => (await ann.Party(new(what, On: on))).Party!;
+        await ben.Party(new(PartyDo.Join, (await ann.Party(new(PartyDo.Invite, b))).Party!.Id));
+        var party = (await ann.Party(new(PartyDo.Play, Item: Clip("a")))).Party!;
+        Assert.Equal((false, true, false, a), (party.Open, party.Adds, party.Switches, party.Now!.By));
+        Assert.Equal((false, true, false), (party.MayPause(b), party.MayAdd(b), party.MaySwitch(b)));
+        foreach (var what in new[] { PartyDo.Open, PartyDo.Adds, PartyDo.Switches }) Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(what, On: true))));
+
+        // The queue.
+        await ben.Party(new(PartyDo.Add, Item: Clip("b")));
+        Assert.False((await Host(PartyDo.Adds, false)).MayAdd(b));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Add, Item: Clip("c")))));
+        party = (await ann.Party(new(PartyDo.Add, Item: Clip("c")))).Party!;
+        Assert.Equal("b c", string.Join(' ', party.Queue.Select(i => i.Title)));
+
+        // Another film, one that was chosen now or from the queue.
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Play, party.Queue[0].Id))));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Next, party.Now!.Item.Id))));
+        Assert.True((await Host(PartyDo.Switches, true)).MaySwitch(b));
+        party = (await ben.Party(new(PartyDo.Play, party.Queue[0].Id))).Party!;
+        Assert.Equal(("b", b), (party.Now!.Item.Title, party.Now.By));
+        party = (await ben.Party(new(PartyDo.Play, Item: Clip("d")))).Party!;
+        Assert.Equal(("d", b), (party.Now!.Item.Title, party.Now.By));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Stop))));
+
+        // It is known who paused. One permission doesn't bring another.
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Sync, party.Now.Item.Id, On: true))));
+        await Host(PartyDo.Open, true);
+        party = (await ben.Party(new(PartyDo.Sync, party.Now.Item.Id, At: 7, On: true))).Party!;
+        Assert.Equal((true, b), (party.Now!.Paused, party.Now.By));
+        Assert.Equal(a, (await ann.Party(new(PartyDo.Sync, party.Now.Item.Id, At: 7))).Party!.Now!.By);
+
+        // Games stay with the host.
+        var game = new PartyItem("", PartyItem.Game, "g", "A game", null, "");
+        Assert.False(party.MayPut(b, game));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Play, Item: game))));
+        party = (await ann.Party(new(PartyDo.Play, Item: game))).Party!;
+        Assert.False(party.MaySwitch(b));
+        Assert.Equal(HttpStatusCode.Forbidden, await Refused(ben.Party(new(PartyDo.Play, Item: Clip("e")))));
+    }
+
     [Fact]
     public async Task Others_follow_what_the_host_looks_at()
     {

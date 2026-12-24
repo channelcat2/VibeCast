@@ -69,6 +69,8 @@ public sealed class WebHost : Grid
     internal event Action<Film>? Chosen;
     /// <summary>A service refuses to play the film that is on: the service, the film, and the kind of reason.</summary>
     internal event Action<string, string, string>? Refused;
+    /// <summary>Somebody tried to pause or move the film while <see cref="Fixed"/>.</summary>
+    internal event Action? Barred;
 
     private readonly WebShelf _shelf;
     /// <summary>A title chosen on the home page is open, so Back from it leads there and not into the service.</summary>
@@ -1029,6 +1031,10 @@ public sealed class WebHost : Grid
         if (View is { CoreWebView2: not null } v && Window.GetWindow(this) is { IsActive: true }) v.Focus();
     }
 
+    private bool _fixed;
+    /// <summary>Somebody else decides when the film here pauses and where it goes, so its page lets nobody do that. To be said again and again: a page forgets it after a while.</summary>
+    internal bool Fixed { set { if (value || _fixed) Run($"window.__vibecast?.fixed({(value ? "true" : "false")})"); _fixed = value; } }
+
     public void SetPaused(bool paused) => Run(paused ? "window.__vibecast?.hold()" : "window.__vibecast?.release()");
 
     /// <param name="source">The address of the page itself. Null for a frame in it.</param>
@@ -1087,6 +1093,7 @@ public sealed class WebHost : Grid
                 if (doc.RootElement.TryGetProperty("label", out var m) && m.ValueKind == JsonValueKind.String && m.GetString() is { Length: > 4 and < 200 } email) EmailUsed?.Invoke(email);
                 break;
             case "back": GoBack(); break;
+            case "barred": Barred?.Invoke(); break;
             case "stay": EndDirect(); break; // From a title that was opened directly to a page of VibeCast's screen, which finds its own way back.
             case "start": EndDirect(); BackAtStart?.Invoke(); break; // The screen has nothing left to go back to.
             case "menu": MenuWanted?.Invoke(); break;

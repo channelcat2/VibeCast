@@ -111,7 +111,7 @@ public sealed class Playback
         (_hoverName.TextWrapping, _hoverName.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         _peekBox = new Border { CornerRadius = new CornerRadius(8), Background = Brushes.Black, Child = _peek, Margin = new Thickness(0, 4, 0, 6), Clip = new RectangleGeometry(new Rect(0, 0, _peek.Width, _peek.Height), 8, 8) };
         _hover = new Border { Background = Ui.PanelHigh, CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 5, 10, 7), Child = Ui.Stack(_peekBox, _hoverTime, _hoverName), Opacity = 0, RenderTransform = new TranslateTransform(), IsHitTestVisible = false };
-        _scrub.MouseLeftButtonDown += (_, e) => { if (_started && Length > 0 && _scrub.CaptureMouse()) { _dragging = true; Scrub(PointerFraction(e)); } };
+        _scrub.MouseLeftButtonDown += (_, e) => { if (_started && Length > 0 && !Refuses() && _scrub.CaptureMouse()) { _dragging = true; Scrub(PointerFraction(e)); } };
         _scrub.MouseMove += (_, e) =>
         {
             ShowHover(PointerFraction(e));
@@ -745,7 +745,7 @@ public sealed class Playback
 
     public void StartAgain()
     {
-        if (!_started) return;
+        if (!_started || Refuses()) return;
         _seekTarget = 0;
         _marker = _passed = null; // An intro at the start is offered again.
         ApplySeek();
@@ -757,8 +757,11 @@ public sealed class Playback
     {
         var run = _run;
         if (_item is null || await Neighbour(_item, by) is not { } next || run != _run) return;
+        if (Asks is { } asks && await asks(next, () => { if (run == _run) _ = GoOnWith(next); }) || run != _run) return;
         await GoOnWith(next);
     }
+    /// <summary>Whether a party has to be asked before another episode comes on. It then plays it here by the second, or not at all.</summary>
+    internal Func<PlexItem, Action, Task<bool>>? Asks { get; set; }
 
     private async Task GoOnWith(PlexItem next)
     {
@@ -973,8 +976,8 @@ public sealed class Playback
             _markerUntil = m == _tail ? long.MaxValue : now + 12_000;
             if (m is null) _passed = null;
         }
-        if (m is null || m == _passed || TracksOpen || now > _markerUntil) { _skip.Vanish(160); return; }
-        var intro = m.Type == "intro";
+        var intro = m?.Type == "intro";
+        if (m is null || m == _passed || TracksOpen || now > _markerUntil || intro && Fixed?.Invoke() == true) { _skip.Vanish(160); return; }
         _skipChip.Label = "Skip intro  ›";
         var other = intro != (_skipChip.Visibility == Visibility.Visible);
         (_skipChip.Visibility, _nextCard.Visibility) = intro ? (Visibility.Visible, Visibility.Collapsed) : (Visibility.Collapsed, Visibility.Visible);
@@ -1061,11 +1064,25 @@ public sealed class Playback
         return true;
     }
 
-    private void TogglePause()
+    /// <summary>Somebody else in a party decides when the film pauses and where it goes.</summary>
+    public Func<bool>? Fixed { get; set; }
+    /// <summary>The person here tried it all the same.</summary>
+    public Action? Refused { get; set; }
+    private bool Refuses()
     {
-        if (_started) SetPaused(!_paused);
-        else ShowBar();
+        if (Fixed?.Invoke() != true) return false;
+        Refused?.Invoke();
+        return true;
     }
+
+    internal void TogglePause()
+    {
+        if (!_started) ShowBar();
+        else if (!Refuses()) SetPaused(!_paused);
+    }
+
+    /// <summary>Goes on, where the person here decides about that.</summary>
+    public void Resume() { if (Fixed?.Invoke() != true) SetPaused(false); }
 
     public bool Paused => _paused;
 
@@ -1102,7 +1119,7 @@ public sealed class Playback
     /// </summary>
     private void Skip(int seconds)
     {
-        if (!_started) return;
+        if (!_started || Refuses()) return;
         var now = Environment.TickCount64;
         _skipRun = now - _lastSkip < 450 ? _skipRun + 1 : 0;
         _lastSkip = now;
@@ -1132,7 +1149,7 @@ public sealed class Playback
 
     private void GoTo(long ms)
     {
-        if (!_started) return;
+        if (!_started || Refuses()) return;
         _seekTarget = Math.Clamp(ms, 0, Math.Max(0, Length - 3000));
         _seek.Stop();
         _seek.Start();
@@ -1410,7 +1427,7 @@ public sealed class Playback
         _subtitled = SubtitleChoices().Count > 0;
         var chapters = _pictured && _item?.Chapter is { Count: > 1 } ? _item.Chapter : null;
         // In the same order as over the streaming services: play, subtitles, the rest of what is used most, and what is only looked up now and then.
-        List<PlayerButton> all = [new("play", _paused ? MenuIcons.Play : WidePause, () => _paused ? "Play" : "Pause", () => SetPaused(!_paused), Main: true)];
+        List<PlayerButton> all = [new("play", _paused ? MenuIcons.Play : WidePause, () => _paused ? "Play" : "Pause", TogglePause, Main: true)];
         if (_subtitled) all.Add(new("subtitles", MenuIcons.Subtitles, () => SubtitleLabel, ToggleSubtitles, () => SubtitlesOn));
         if (_pictured) all.Add(new("sound", MenuIcons.Sound, () => _subtitled ? "Audio and subtitles" : "Audio", OpenMenu));
         if (_next is { } next) all.Add(new("next", MenuIcons.Next, () => $"Next: {next.Title}", () => Jump(1)));

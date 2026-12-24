@@ -166,7 +166,7 @@ public sealed partial class MainWindow : Window, IShell
         _ui.LayoutTransform = _scale;
         _ui.Visibility = Visibility.Collapsed;
         Link = new ServerLink(Settings, PlexAddressesAsync);
-        _home = new Launcher(this, a => SwitchTo(a), _shelf, p => Choose(Together.Of(p), () => SwitchTo(WebApp.All.First(a => a.Id == p.App), p)), OpenPlugin) { LayoutTransform = _scale };
+        _home = new Launcher(this, a => SwitchTo(a), _shelf, p => Choose(Together.Of(p), () => SwitchTo(WebApp.All.First(a => a.Id == p.App), p), (long)(p.At * 1000)), OpenPlugin) { LayoutTransform = _scale };
         OwnPresets.Start(Settings.FilterPresets, all => { Settings.FilterPresets = all; Settings.Save(); });
         Plugins = new PluginManager(this);
         _keyLog = new InputLog(() => Handle, () => $"on the screen: {Taker}{(_web.App is null ? "" : ", web=yes")}{(WindowState == WindowState.Minimized ? ", minimised" : "")}");
@@ -218,6 +218,8 @@ public sealed partial class MainWindow : Window, IShell
         Together.Quick.Closed += () => { if (_web.Active && !_home.Covering && !_escape.IsOpen) _web.FocusPage(); };
         Together.Talk.Closed += () => { if (_web.Active && !_home.Covering) _web.FocusPage(); };
         _playback.MayGoOn = () => !Together.HasNext;
+        (_playback.Fixed, _playback.Refused, _playback.Asks) = (() => Together.Fixed, Together.Refused, Together.OfferNext);
+        _web.Barred += Together.Refused;
         _web.MayFocus = () => _web.Active && !_home.Covering && !_escape.IsOpen && !Typing && !Together.Quick.IsOpen;
         Speech = new Speech(_http);
         Receivers = new Receivers(Settings) { Resting = () => Aside };
@@ -653,8 +655,8 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>What there is to do with the film that plays, for both its menus.</summary>
     private IEnumerable<MenuItem> FilmItems(bool playing)
     {
-        yield return !playing ? new("Resume", () => _playback.SetPaused(false)) { Icon = MenuIcons.Play }
-            : new(_playback.Paused ? "Play" : "Pause", () => _playback.SetPaused(!_playback.Paused)) { Icon = _playback.Paused ? MenuIcons.Play : MenuIcons.Pause };
+        yield return !playing ? new("Resume", _playback.Resume) { Icon = MenuIcons.Play }
+            : new(_playback.Paused ? "Play" : "Pause", _playback.TogglePause) { Icon = _playback.Paused ? MenuIcons.Play : MenuIcons.Pause };
         foreach (var item in Together.Items().Concat(PluginLines)) yield return item;
         foreach (var item in VolumeItem) yield return item;
         if (_playback.Started)
@@ -699,7 +701,7 @@ public sealed partial class MainWindow : Window, IShell
 
     private IEnumerable<MenuItem> SoundItems()
     {
-        yield return new("Live preview", () => { _playback.SetPaused(false); _playback.OpenMenu(true); }) { Icon = MenuIcons.Play, Help = "Try sound modes during playback. Left and Right change the mode. It takes a second or two to apply." };
+        yield return new("Live preview", () => { _playback.Resume(); _playback.OpenMenu(true); }) { Icon = MenuIcons.Play, Help = "Try sound modes during playback. Left and Right change the mode. It takes a second or two to apply." };
         foreach (var item in SoundMenu.Build(() => Settings.FilmSound, c => { _playback.SetSound(c); SaveSoon(); }, "Plays the original sound. Dolby and DTS are sent unchanged.")) yield return item;
         if (Settings.Passthrough) yield return _playback.ModesForDolby;
     }
@@ -717,7 +719,7 @@ public sealed partial class MainWindow : Window, IShell
     private void TryFilters()
     {
         if (!_playback.Active) return;
-        _playback.SetPaused(false);
+        _playback.Resume();
         _playback.Bare = true;
         Trying.Open(new(Plugins.Filters, () => Settings.FilmFilter, SetFilter), () => _playback.Active, () => _playback.Bare = false, f => f is not null && f.Id == _filterFailed ? "This filter isn't supported on this PC." : null);
     }
@@ -1079,7 +1081,7 @@ public sealed partial class MainWindow : Window, IShell
         _keyboard.Close();
         if (app == _web.App && url is null && title is null && _plugin is null && (!_atHome || _playback.Active))
         {
-            if (_playback.Active) _playback.SetPaused(false);
+            if (_playback.Active) _playback.Resume();
             return;
         }
         var turn = ++_turn;
@@ -2046,10 +2048,10 @@ public sealed partial class MainWindow : Window, IShell
     internal bool Has(Screen page) => !_atHome && _stack.Contains(page);
     internal Screen? Page => _atHome || _stack.Count == 0 ? null : _stack.Peek();
 
-    public void Watch(WebPlace place) => Choose(Together.Of(place), () => OpenFilm(place));
+    public void Watch(WebPlace place) => Choose(Together.Of(place), () => OpenFilm(place), (long)(place.At * 1000));
 
     /// <summary>Opens something of a streaming app that was chosen here, or first asks a party about it.</summary>
-    private void Choose(PartyItem? item, Action open) { if (!Together.Offer(item, Chosen, open)) open(); }
+    private void Choose(PartyItem? item, Action open, long from = 0) { if (!Together.Offer(item, Chosen, open, from: from)) open(); }
 
     /// <summary>Where a small menu about what has the focus comes up: on the button, or on the picture of the card. Null without either.</summary>
     private Point? Chosen
@@ -2140,7 +2142,7 @@ public sealed partial class MainWindow : Window, IShell
         try { named = await Together.Named(item); }
         finally { _naming = false; }
         if (_closing || _playback.Active || _starting) return;
-        if (!Together.Offer(named, at, () => PlayNow(item, fromStart))) PlayNow(item, fromStart);
+        if (!Together.Offer(named, at, () => PlayNow(item, fromStart), from: fromStart ? 0 : item.ViewOffset)) PlayNow(item, fromStart);
     }
     private bool _naming;
 

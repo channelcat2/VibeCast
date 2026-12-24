@@ -339,6 +339,7 @@
     if (arrow || key === 'Enter') remote = true;
 
     const v = player();
+    if (v && !text && isFixed() && /^([jkl0-9,.]|Home|End|Media.*)$/i.test(key)) { stop(e); if (!e.repeat) api.refuses(); return; } // Keys of the players themselves.
     if (v && !controlsOpen()) {
       if (key === 'ArrowUp' || key === 'ArrowDown') {
         stop(e);
@@ -354,6 +355,7 @@
         return;
       }
       // Left and Right are the site's own skip keys. Keep them away from a slider or button that still has the focus.
+      if ((key === 'ArrowLeft' || key === 'ArrowRight') && api.refuses()) { stop(e); return; }
       if ((key === 'ArrowLeft' || key === 'ArrowRight') && active && active !== document.body && !active.contains(v)) active.blur();
       wake();
       return;
@@ -362,6 +364,7 @@
 
     if (arrow) {
       const slider = active?.getAttribute?.('role') === 'slider' || (active?.tagName === 'INPUT' && active.type === 'range');
+      if (slider && v && (key === 'ArrowLeft' || key === 'ArrowRight') && moves(active) && api.refuses()) { stop(e); return; }
       if ((slider || (text && (active.value || active.textContent))) && (key === 'ArrowLeft' || key === 'ArrowRight')) return;
       if (active?.tagName === 'SELECT' && active.matches(':open')) return;
       stop(e);
@@ -434,15 +437,37 @@
 
   // ---- What the app may call ----
 
+  // Somebody else decides about the party's film. VibeCast says so again and again while that is so, and a page that hears nothing any more is free.
+  let fixedUntil = 0;
+  const isFixed = () => Date.now() < fixedUntil;
+  // Media keys can reach the browser past every page. It asks the page's own handlers, or pauses the film without any.
+  const session = navigator.mediaSession, handlers = {}, setHandler = session?.setActionHandler?.bind(session);
+  const guarded = ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'seekto'];
+  let guards = false;
+  if (setHandler) session.setActionHandler = (what, how) => { if (guarded.includes(what)) { handlers[what] = how; if (guards) return; } setHandler(what, how); };
+  function guard(on) {
+    if (guards === on || !setHandler) return;
+    guards = on;
+    for (const what of guarded) setHandler(what, !on ? handlers[what] ?? null : more => {
+      if (api.refuses()) return;
+      if (handlers[what]) handlers[what](more); else if (what === 'play' || what === 'pause') api.toggle(what === 'play');
+    });
+  }
+
   let held = null, asked = '';
   /** Lets a screen that lies over the page, such as the one for YouTube, answer first. */
   const taken = (what, more) => !dispatchEvent(Object.assign(new CustomEvent('vibecast', { cancelable: true, detail: what }), more));
   const api = {
     still(on) { setStill(!!on); inFrames('still', on); },
     /** Presses the button to skip the opening or an advert, if one is offered. */
-    skip() { const b = [...document.querySelectorAll(skipButton)].find(b => area(b) > 0 && b.checkVisibility({ opacityProperty: true, visibilityProperty: true })); b?.click(); return !!b; },
-    toggle(play) {
-      if (taken('toggle', { play })) return;
+    skip() { const b = [...document.querySelectorAll(skipButton)].find(b => area(b) > 0 && b.checkVisibility({ opacityProperty: true, visibilityProperty: true })); if (b && !(moves(b) && api.refuses())) b.click(); return !!b; },
+    /** In somebody else's party only its host may be allowed to pause and to move in the film. */
+    fixed(on) { fixedUntil = on ? Date.now() + 5000 : 0; guard(!!on); inFrames('fixed', on); },
+    /** True when the person here may not do that now. VibeCast then says so. */
+    refuses() { if (!isFixed()) return false; send('barred'); return true; },
+    /** @param sure It is the party that does it, or it was allowed already. */
+    toggle(play, sure) {
+      if (sure !== true && (taken('toggle', { play }) || api.refuses())) return;
       const v = player() || mainVideo();
       if (v) { if (play ?? v.paused) v.play().catch(() => {}); else v.pause(); }
       else inFrames('toggle', play);
@@ -528,11 +553,32 @@
   Object.defineProperty(window, '__vibecast', { value: Object.freeze(api) });
 
   // Players in a frame of another site cannot be called directly.
-  const words = ['toggle', 'pause', 'hold', 'release', 'typed', 'still'];
+  const words = ['toggle', 'pause', 'hold', 'release', 'typed', 'still', 'fixed'];
   function inFrames(what, arg) { for (const f of document.querySelectorAll('iframe')) f.contentWindow?.postMessage({ vibecastCall: what, arg }, '*'); }
   if (!top) addEventListener('message', e => {
-    if (e.source === window.parent && words.includes(e.data?.vibecastCall)) api[e.data.vibecastCall](e.data.arg);
+    if (e.source === window.parent && words.includes(e.data?.vibecastCall)) api[e.data.vibecastCall](e.data.arg, true);
   });
+
+  // The site's own buttons and a click on its film do nothing either while somebody else decides. What does not move the film stays, such as
+  // subtitles and the button that ends an advert.
+  const controls = 'button, a[href], input, select, [role=button], [role=slider], [role=menuitem], [role=menuitemradio], [role=option], [role=tab], [role=switch]';
+  const labelOf = e => ['aria-label', 'title', 'data-uia', 'data-testid', 'id', 'class'].map(a => e.getAttribute(a) || '').join(' ');
+  function moves(e) {
+    const label = labelOf(e);
+    if (e.matches('[role=slider], input[type=range]')) return !/volume|sound|mute/i.test(label);
+    return /(^|[^a-z])(play|pause|playpause|resume|rewind|replay|restart|skip|seek|forward|backward)([^a-z]|$)/i.test(label.replace(/([a-z])([A-Z])/g, '$1 $2')) && !/(^|[^a-z])(ads?|advert\w*|next|episodes?|season|rate|speed|settings)([^a-z]|$)/i.test(label);
+  }
+  for (const what of ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click']) addEventListener(what, e => {
+    if (!isFixed() || !e.isTrusted || e.button || !player()) return;
+    const path = e.composedPath().filter(p => p instanceof Element);
+    if (path.some(p => p.localName.startsWith('vibecast-'))) return; // VibeCast's own buttons know it themselves.
+    const button = path.find(p => p.matches(controls)), film = player(), first = path[0];
+    // Players only listen for the end of a click on the film itself.
+    const onFilm = !button && /up$|end$|click/.test(what) && (first === film || getComputedStyle(first).cursor !== 'pointer' && document.elementsFromPoint(e.clientX, e.clientY).includes(film));
+    if (!(button ? moves(button) : onFilm)) return;
+    stop(e);
+    if (what === 'click') api.refuses();
+  }, true);
 
   // Opening a video fills the screen, once for each video, so leaving full screen on purpose is respected.
   if (top) addEventListener('playing', check, true);

@@ -1448,10 +1448,12 @@ function vibecastScreen(service) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toast.classList.remove('in'); lower(); }, 2200);
   }
-  function togglePlay() {
+  /** @param sure It is the party that does it. */
+  function togglePlay(sure) {
+    if (sure !== true && window.__vibecast?.refuses()) return;
     const l = ahead();
     if (l) { l.paused = !l.paused; if (mode) tell(); return; }
-    if (service.toggle) service.toggle(); else window.__vibecast?.toggle();
+    if (service.toggle) service.toggle(); else window.__vibecast?.toggle(undefined, true);
     setTimeout(() => { if (mode) tell(); }, 150);
   }
 
@@ -1624,7 +1626,7 @@ function vibecastScreen(service) {
   };
   function seekBy(sign) {
     const s = seeker, long = s.length(), now = performance.now(), gap = now - lastPress;
-    if (!(long > 0)) return;
+    if (!(long > 0) || window.__vibecast?.refuses()) return;
     seekSteps = gap < 450 ? seekSteps + 1 : 0;
     lastPress = now;
     seekTo((target ?? (s.at() || 0)) + sign * (seekSteps > 24 ? 60 : seekSteps > 8 ? 30 : 10));
@@ -1684,6 +1686,7 @@ function vibecastScreen(service) {
   }
   /** Back to the very beginning, playing. The timeline shows where that is. */
   function startOver() {
+    if (window.__vibecast?.refuses()) return;
     if (canSeek()) {
       seekTo(0);
       clearTimeout(seekSettle);
@@ -1708,7 +1711,7 @@ function vibecastScreen(service) {
       if (pointed) paintSpot(placeOf(e)); else if (target === null) spot.classList.remove('in');
     }, { capture: true, passive: true });
     line.onpointerdown = e => {
-      if (e.button || !canSeek()) return;
+      if (e.button || !canSeek() || window.__vibecast?.refuses()) return;
       e.preventDefault();
       line.setPointerCapture(e.pointerId);
       clearTimeout(seekSettle);
@@ -1833,7 +1836,7 @@ function vibecastScreen(service) {
     },
     put(paused, ms) {
       if (canSeek() && Math.abs(seeker.at() * 1000 - ms) > 250) seeker.to(ms / 1000);
-      if (!!isPaused() !== paused) togglePlay();
+      if (!!isPaused() !== paused) togglePlay(true);
     },
     goOn,
     get small() { return !!tiny; },

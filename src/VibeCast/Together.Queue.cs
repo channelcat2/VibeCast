@@ -9,20 +9,24 @@ public sealed partial class Together
     // ---- Play now, or later ----
 
     /// <summary>
-    /// In a party, asks what to do with something the person here chose. The host plays it for everybody. Whoever isn't the host can only play it for themselves,
-    /// for only the host decides what is on. False when there is nothing to ask, and then it plays as always: outside a party, for what the party has on already,
+    /// In a party, asks what to do with something the person here chose. The host plays it for everybody. The others can do that when the host lets them, and
+    /// otherwise only play it for themselves. False when there is nothing to ask, and then it plays as always: outside a party, for what the party has on already,
     /// and for what can't be shared.
     /// </summary>
     /// <param name="at">Where the small menu comes up, in the window. Null brings it up at the side.</param>
     /// <param name="play">Plays it here, as without a party.</param>
     /// <param name="closed">After everything else that was chosen, and after Back.</param>
-    internal bool Offer(PartyItem? item, Point? at, Action play, Action? closed = null)
+    /// <param name="from">Where it goes on, in milliseconds.</param>
+    internal bool Offer(PartyItem? item, Point? at, Action play, Action? closed = null, long from = 0)
     {
         if (item is null || !Asks || Party!.Now?.Item is { } on && Same(on, item)) return false;
         System.Windows.Input.Keyboard.Focus(_window); // The key that is still held must not reach the page of a service any more.
-        _window.Escape.Open(at, closed ?? (() => { }), () => Choices(item, play), item.Title);
+        _window.Escape.Open(at, closed ?? (() => { }), () => Choices(item, play, from), item.Title);
         return true;
     }
+
+    /// <summary>The same for the next or previous episode, from the one that the party watches. The host just goes on, and everybody with them.</summary>
+    internal async Task<bool> OfferNext(PlexItem next, Action play) => !Host && With && Offer(await Named(next), null, play);
 
     /// <summary>The person here is in a party, and it isn't the party itself that opens something now.</summary>
     internal bool Asks => Party is not null && !_opens && !_moving;
@@ -30,7 +34,7 @@ public sealed partial class Together
     private static bool Same(PartyItem a, PartyItem b) => a.App == b.App && a.Key == b.Key;
     private PartyItem? Queued(PartyItem item) => Party?.Queue.Find(i => Same(i, item));
 
-    private IEnumerable<MenuItem> Choices(PartyItem item, Action play)
+    private IEnumerable<MenuItem> Choices(PartyItem item, Action play, long from)
     {
         var queued = Queued(item);
         if (queued is not null) yield return MenuItem.Heading("Already in the queue");
@@ -41,8 +45,10 @@ public sealed partial class Together
             else if (Party!.Queue[0].Id != queued.Id) yield return new("Play next", () => Ask(new(PartyDo.First, queued.Id))) { Icon = MenuIcons.Next, Help = "Moves it to the top of the queue." };
             yield break;
         }
-        if (queued is null) yield return Later();
-        if (!Held) yield return new("Play only for me", play, Then.Leave) { Icon = MenuIcons.Person, Help = $"{Name(Party?.Host ?? "")} picks what plays for everyone." };
+        if (queued is null && MayAdd) yield return Later();
+        else if (queued is null && !MayPut(item)) yield return MenuItem.Heading($"Only {Name(Party?.Host ?? "")} can add to the queue");
+        if (MayPut(item)) yield return new("Play now", () => { PlayThis(item, from); if (Queued(item) is { } old && old.By == Me) Ask(new(PartyDo.Drop, old.Id)); }, Then.Leave) { Icon = MenuIcons.Play, Help = "Opens it for everyone in the party." };
+        if (!Held) yield return new("Play only for me", play, Then.Leave) { Icon = MenuIcons.Person, Help = MayPut(item) ? "The others continue with what is on." : $"{Name(Party?.Host ?? "")} picks what plays for everyone." };
         if (queued?.By == Me) yield return new("Remove from queue", () => Ask(new(PartyDo.Drop, queued.Id))) { Icon = MenuIcons.Minus };
         if (Held) yield return new("Cancel", () => { }) { Icon = MenuIcons.Previous };
 

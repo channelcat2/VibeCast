@@ -72,7 +72,7 @@ public sealed class PartyScreen : Screen
         _talk.Visibility = party is null ? Visibility.Collapsed : Visibility.Visible;
         _about.Text = !_together.There ? _shell.Link.Online ? "Choose a profile first, so others can find you." : "The VibeCast server isn't responding. The party resumes when it's back."
             : party is null ? "Watch films and play games together with others on your server. Invite someone, and whatever you play opens for them too."
-            : party.Host == _shell.Link.Me?.Id ? party.Open ? "You're the host. Everyone can pause." : "You're the host. You control playback for everyone." : $"{_together.Name(party.Host)} is the host.";
+            : party.Host == _shell.Link.Me?.Id ? "You're the host. " + (party.Open && party.Switches == true ? "Everyone can pause and change what's playing." : party.Open ? "Everyone can pause." : party.Switches == true ? "Everyone can change what's playing." : "You control playback for everyone.") : $"{_together.Name(party.Host)} is the host.";
         // Built again only when something is another, for faces should not blink and the focus has to stay.
         var seats = Seats().ToList();
         var now = string.Join('|', seats.Select(s => $"{s.Who} {s.In} {s.State} {_together.PlaceOf(s.Who.Id)}")) + $"#{party?.Host}#{party?.Now?.Item.Id} {string.Join(' ', party?.Queue.Select(i => i.Id) ?? [])}#{party?.Members.Contains(_shell.Link.Me?.Id ?? "")}";
@@ -138,7 +138,7 @@ public sealed class PartyScreen : Screen
         _nextTitle.Visibility = party is null ? Visibility.Collapsed : Visibility.Visible;
         _nextTitle.Text = party?.Now is null ? "Queue" : party.Queue.Count > 0 ? "Now playing and queue" : "Now playing";
         _empty.Visibility = party is not null && all.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        _empty.Text = party?.Host == _shell.Link.Me?.Id ? "Nothing playing. Choose a film, video or game to play it for everyone or add it to the queue." : "The queue is empty. Choose a film or video, then Add to queue.";
+        _empty.Text = party?.Host == _shell.Link.Me?.Id ? "Nothing playing. Choose a film, video or game to play it for everyone or add it to the queue." : party is not null && !_together.MayAdd ? $"The queue is empty. Only {_together.Name(party.Host)} can add to it." : "The queue is empty. Choose a film or video, then Add to queue.";
     }
 
     private void Now() => _shell.ShowMenu(null, () => _together.Rules(), "Now playing");
