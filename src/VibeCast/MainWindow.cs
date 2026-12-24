@@ -2013,6 +2013,11 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>Ratings come out of Plex's catalog, which only answers those who are signed in.</summary>
     private string? RatingsOn => Settings.Ratings && Token is not null ? RatingSource.Of(Settings.RatingSource) : null;
     internal TitleRatings TitleRatings { get; }
+#if DEBUG
+    internal bool ShowsRatings => RatingsOn is not null || Settings.Ratings && MadeUp.On;
+#else
+    internal bool ShowsRatings => RatingsOn is not null;
+#endif
 
     private async void WhoIsIt(CancellationToken ct)
     {

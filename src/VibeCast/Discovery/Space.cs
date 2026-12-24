@@ -102,6 +102,7 @@ internal sealed class Space
     /// <summary>Only one poster goes somewhere else.</summary>
     public void Send(int title, Pose to, float lasts = 0.7f, float wait = 0)
     {
+        _glides[title] = false;
         (_from[title], _to[title], _begin[title], _lasts[title]) = (_now[title], to, (float)_clock + wait, lasts);
     }
 
