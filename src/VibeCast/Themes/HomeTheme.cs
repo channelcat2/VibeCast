@@ -24,7 +24,7 @@ internal sealed record HomeTheme(string Id, string Name, string About, string Ki
         new("silk", "Silk", "Folds of silk in the colours of the highlighted app.", "2D") { Follows = "Highlighted app" },
         new("lights", "Northern lights", "Curtains of light over a still lake.", "2D"),
         new("valley", "Paper valley", "A valley cut out of paper, from cherry blossom to snow.", "2D") { Follows = "Time of day, seasons and moon" },
-        new("holidays", "Holiday town", "A small town that decorates for each holiday, and for the seasons in between.", "2D") { Follows = "Holidays and seasons" },
+        new("holidays", "Holiday town", "A small town in the mountains that decorates for each holiday, and for the seasons in between.", "3D") { Follows = "Holidays and seasons" },
         new("sea", "Lighthouse", "Open sea with a lighthouse, under the sky of this hour.", "3D") { Follows = "Time of day and moon" },
         new("weather", "Weather", "Hills and mountains under the weather outside: clouds, rain, snow, fog and thunderstorms.", "3D") { Follows = "Weather, time of day, seasons and moon", Outside = true },
         new("planes", "Airplanes", "The aircraft around you right now, above clouds, mountains and sea.", "3D") { Follows = "Flights, weather and time of day", Outside = true, Things = true, Steps = true },

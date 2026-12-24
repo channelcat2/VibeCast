@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\VibeCast\Themes\ThemePainter.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\ThemeSteps.cs" />
+    <Compile Include="..\..\src\VibeCast\Themes\ThemePictures.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\ThemePlanes.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\PlaneSkins.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\ThemeSky.cs" />
