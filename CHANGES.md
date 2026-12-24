@@ -12,6 +12,9 @@ The app shows this list when a new version is ready, after an update, and under 
 ## 0.1.213
 - Parties: the toy gun sounds like a real one, with recordings of real pistols
 
+## 0.1.213
+- Parties: the toy gun sounds like a real one, with recordings of real pistols
+
 ## 0.1.212
 - Parties: the host chooses a party mode for everyone: Separate, Shared or Lock to host
 - Separate: everyone does what they want, and only the queue is shared. Join what it plays with one press
