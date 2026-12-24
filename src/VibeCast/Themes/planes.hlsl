@@ -576,7 +576,7 @@ struct One { float4 where, way, look, more; };
 cbuffer All : register(b1) { One Ones[128]; };
 
 /// How an airline paints its aircraft. Liveries.cs has them all, and says what the numbers mean.
-struct Livery { float4 body, belly, tail, tail2, tail3, engine, tip, ink; };
+struct Livery { float4 body, belly, tail, tail2, tail3, engine, tip, ink, word, ink2; };
 cbuffer Paints : register(b3) { Livery Liveries[192]; };
 Texture2D<float> Names : register(t9); // The names of the airlines, one under the other.
 
@@ -780,10 +780,26 @@ float rule(float d, float w, float px) { return saturate((w + px * 0.5 - abs(d))
 void name(inout Paint1 k, Livery y, float s, float w, float3 p, float px, float half1, inout float word)
 {
     if (y.ink.w < 0 || abs(p.z) < F[0].y * 0.12) return;
-    float fat = F[0].z, big = min(y.tip.w, 1), aspect = y.engine.w; // 0 is over the windows, and 1 across them.
-    float high = fat * (big > 0.5 ? 0.98 * y.tip.w : 0.46), len = min(high * aspect, F[0].x * (big > 0.5 ? 0.36 : 0.33)); high = len / aspect;
-    float from = max(F[0].x * (big > 0.5 ? 0.185 : 0.165), F[3].z * 1.75 + 0.6), x = p.z < 0 ? (s - from) / len : (from + len - s) / len;
-    float v = 0.5 - (p.y - fat * lerp(F[2].w > 30 ? 0.30 : 0.60, 0.42 / max(y.tip.w, 1), big)) / high;
+    // Behind the first door, in halves of the height of the hull, see Lettering.
+    float fat = F[0].z, aspect = y.engine.w, high = fat * y.word.z, len = high * aspect, door = abs(F[4].x) + (fat > 2.5 ? 0.53 : 0.43), most = F[0].x * 0.47;
+    if (len > most) { high *= most / len; len = most; }
+    float unit = high / y.word.z, left1 = p.z < 0 ? 1 : 0, gap = y.word.x, mid = fat * y.word.y;
+    // The name of Delta begins with its triangle on both sides, so on the right the name itself is nearer to the door.
+    if (y.word.w == 1 && left1 < 0.5) gap = 0.27;
+    float from = door + gap * unit, x = left1 > 0.5 ? (s - from) / len : (from + len - s) / len, v = 0.5 - (p.y - mid) / high;
+    if (y.word.w == 1)
+    {
+        float size = unit * 0.52, base1 = mid - high * 0.31; float2 q = float2((left1 > 0.5 ? s - (from - 0.12 * unit) + size * 0.5 : (from + len + 0.12 * unit) - s + size * 0.5) / size, (p.y - base1) / size);
+        float r1 = q.x > 0 ? 1 : 0, u = -abs(q.x), d1 = quad(float2(u, q.y), float2(0, 0.72), float2(-0.30, 0.20), float2(0, 0.35), float2(0, 0.36)), d2 = quad(float2(u, q.y), float2(-0.34, 0.15), float2(0, 0.29), float2(0, 0.12), float2(-0.5, 0));
+        float3 bright = float3(0.62, 0.010, 0.030), deep = float3(0.27, 0.006, 0.025);
+        k.c = lerp(k.c, r1 > 0.5 ? deep : bright, inside(d1 * size, px)); k.c = lerp(k.c, r1 > 0.5 ? bright : deep, inside(d2 * size, px));
+    }
+    else if (y.word.w == 2)
+    {
+        float size = high * 0.63; float2 q = float2((s - (from - 1.12 * size)) / size, (p.y - (mid - high * 0.30)) / size);
+        float d1 = quad(q, float2(0, 0), float2(0.40, 0.60), float2(0.70, 0.58), float2(0.52, 0)), d2 = quad(q, float2(0.53, 0.72), float2(0.72, 1), float2(1, 1), float2(0.86, 0.72));
+        k.c = lerp(k.c, lerp(float3(0.42, 0.010, 0.020), float3(0.66, 0.035, 0.030), saturate(q.y * 1.6)), inside(d1 * size, px)); k.c = lerp(k.c, lerp(float3(0.010, 0.13, 0.42), float3(0.04, 0.36, 0.66), saturate(q.y * 3 - 2)), inside(d2 * size, px));
+    }
     if (x <= 0 || x >= 1 || v <= 0 || v >= 1) return;
     if (How.x > 0.5) word = Words.SampleBias(Clamp, float2(x, v * 0.75), -0.5).x;
     else
@@ -792,7 +808,7 @@ void name(inout Paint1 k, Livery y, float s, float w, float3 p, float px, float 
         float one = Names.SampleLevel(Clamp, float2(x * aspect * 48 / 1024, (y.ink.w + clamp(v, 0.02, 0.98)) / 192), lod);
         word = saturate((one - 0.5) * lerp(2.2, 1, saturate(lod)) + 0.5) * step(0.02, one);
     }
-    k.c = lerp(k.c, y.ink.rgb, word);
+    k.c = lerp(k.c, x < y.ink2.w ? y.ink.rgb : y.ink2.rgb, word);
 }
 
 /// The windows of the pilots, or of the cabin of a small one. x is how much of it is glass, and y how much is the frame around it.

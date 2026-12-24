@@ -4,6 +4,7 @@ The app shows this list when a new version is ready, after an update, and under 
 
 ## Next
 - Airplanes: Boeing 757, 767, 777, 787 and Airbus A330, A340, A350 have their real lines, cockpit windows, wings and engines
+- Airplanes: the names on the fuselages have the place, size and spacing of the real ones, and Delta and American their signs
 - Smoother: the picture no longer stands still for a moment when the menu opens a page, such as Theme
 - VibeCast gives back memory it no longer needs after you leave a page such as Retro games
 

@@ -221,10 +221,9 @@ internal static partial class PlaneSkins
             if (l.Title.Length > 0)
             {
                 // As on the small picture of all names, so that it stays where it was.
-                var text = Liveries.Text(l);
-                var (w, h) = (Liveries.Aspect(l) * Liveries.NameHeight, (double)Liveries.NameHeight);
+                var (w, h) = (Liveries.Write(null, l), (double)Liveries.NameHeight);
                 d.PushTransform(new MatrixTransform(width / w, 0, 0, height * 0.75 / h, 0, 0));
-                d.DrawText(text, new(4, (h - text.Height) / 2));
+                Liveries.Write(d, l);
                 d.Pop();
             }
             if (number is { Length: > 0 })

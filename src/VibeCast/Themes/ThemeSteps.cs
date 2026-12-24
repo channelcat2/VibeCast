@@ -286,7 +286,7 @@ internal sealed unsafe partial class ThemePainter
     /// <summary>What <see cref="Liveries"/> has, for the graphics card: the colours, and the names as one picture.</summary>
     private (nint Paints, Layer Names) TakePaints()
     {
-        nint paints = Buffer(Liveries.Most * 8 * 16);
+        nint paints = Buffer(Liveries.Most * Liveries.Each * 16);
         Layer? names = null;
         try
         {
