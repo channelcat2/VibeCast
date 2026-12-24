@@ -36,16 +36,22 @@ internal sealed class StoreScene : IDisposable
 
     /// <summary>The first picture is there. It can't go on.</summary>
     public event Action? Opened, Broken;
-    /// <summary>What the right stick of a controller does just now, asked for each picture.</summary>
-    public Func<(float X, float Y)> Stick { get; init; } = () => default;
+    /// <summary>Somebody begins to walk freely, or goes on with something else. The number says how often <see cref="Go"/> had been asked for by then.</summary>
+    public event Action<StoreBy, int>? Walked;
+    /// <summary>The box they look at while they walk, or -1, and the same number.</summary>
+    public event Action<int, int>? Aimed;
+    private readonly StoreLegs _legs;
+    private readonly StoreFloor _floor;
 
-    public StoreScene(nint window, StorePlan plan, StorePosterLoad load, Action<string> log)
+    public StoreScene(nint window, StorePlan plan, StorePosterLoad load, StoreLegs legs, Action<string> log)
     {
-        (_window, _plan, _load, _log) = (window, plan, load, log);
+        (_window, _plan, _load, _legs, _log) = (window, plan, load, legs, log);
+        _floor = new(plan);
+        legs.Woken += () => _wake.Set();
         _pictures = new(plan, load);
         _pictures.Came += () => _wake.Set();
         _base = [.. plan.Places.Select(Base)];
-        _people = new(plan);
+        _people = new(plan, _floor);
         (_at, _yaw) = (plan.Door, MathF.PI);
         _thread = new Thread(Run) { IsBackground = true, Name = "Store", Priority = ThreadPriority.AboveNormal };
     }
@@ -56,11 +62,26 @@ internal sealed class StoreScene : IDisposable
     // ---- What the page asks for ----
 
     public bool Visible { set { _visible = value; _wake.Set(); } }
-    /// <summary>Goes to this box.</summary>
-    public void Go(int place) => Order(() => { _focus = place; if (_in >= 0.75f) Walk(); });
-    /// <summary>Takes the chosen box in the hand, or puts it back.</summary>
-    public void Take(bool on) => Order(() =>
+    /// <summary>Goes to this box, and from now on from box to box.</summary>
+    public void Go(int place) => Order(() =>
     {
+        _goes++;
+        (_focus, _aimed, _lead) = (place, false, null);
+        if (_free) (_free, _loose) = (false, true);
+        if (_in >= 0.75f) Walk();
+    });
+    /// <summary>From now on one walks freely, from where one stands.</summary>
+    public void Stroll() => Order(Loosen);
+    /// <summary>Goes along with somebody else: to where they stand, and looks where they look.</summary>
+    public void Lead(StorePose to) => Order(() => { if (!_free) Loosen(); _lead = to; });
+    /// <summary>Where one stands and looks now. From any thread.</summary>
+    public StorePose Pose { get { lock (_poseLock) return _pose; } }
+    private StorePose _pose;
+    private readonly Lock _poseLock = new();
+    /// <summary>Takes this box in the hand, or puts it back. It has to be the chosen one, or one in reach.</summary>
+    public void Take(bool on, int place) => Order(() =>
+    {
+        if (on) { _focus = place; _aimed = _free; }
         if (on) { if (_held != _focus) { _back = 0; for (var i = 0; i < 3; i++) _painter?.Held(i, null); } _held = _focus; (_turn, _turned, _turnSpeed) = (0, 0, 0); }
         _taken = on;
     });
@@ -125,14 +146,107 @@ internal sealed class StoreScene : IDisposable
         var place = _plan.Places[_focus];
         var to = _plan.Before(place);
         // Along the same shelf, or a step away: straight there.
-        _near = Vector3.Distance(_at, to) < 0.6f || Math.Abs(Vector3.Dot(to - _at, _plan.Faces[place.Face].Out)) < 0.5f && Vector3.Distance(_at, to) < 12 && Math.Abs(Vector3.Dot(Ahead(), _plan.Faces[place.Face].Out)) > 0.5f && Same(place.Face);
-        _way = [_at, .. _near ? [to] : _plan.Way(_at with { Y = 0 }, to)];
+        _near = _loose ? Vector3.Distance(_at, to) < 3.2f && _floor.Clear(_at, to)
+            : Vector3.Distance(_at, to) < 0.6f || Math.Abs(Vector3.Dot(to - _at, _plan.Faces[place.Face].Out)) < 0.5f && Vector3.Distance(_at, to) < 12 && Math.Abs(Vector3.Dot(Ahead(), _plan.Faces[place.Face].Out)) > 0.5f && Same(place.Face);
+        _way = [_at, .. _near ? [to] : _loose ? _floor.Route(_at with { Y = 0 }, to) : _plan.Way(_at with { Y = 0 }, to)];
         (_gone, _long) = (0, 0);
         for (var i = 1; i < _way.Count; i++) _long += Vector3.Distance(_way[i - 1], _way[i]);
         (_asideYawTo, _asidePitchTo) = (0, 0);
         _face = place.Face;
     }
     private int _face = -1;
+
+    // ---- Walking freely ----
+
+    /// <summary>One walks freely. One has done so and is on the way back to a box. A box is in reach. Nobody has looked up or down since.</summary>
+    private bool _free, _loose, _aimed, _level;
+    private StorePose? _lead;
+    private Vector2 _dragged;
+    private int _goes, _sought = -1;
+    private float _seeks;
+    private StoreBy _by;
+    private const float Pace = 2.1f, Quick = 4.2f, Steep = 1.05f;
+
+    /// <summary>From going to boxes to walking freely, at the same speed and with the same view, so that nothing jumps.</summary>
+    private void Loosen()
+    {
+        if (_free) return;
+        (_free, _loose, _level, _by, _lead) = (true, false, true, StoreBy.None, null);
+        (_yaw, _pitch) = (_yaw + _asideYaw * (1 - _hand), _pitch + _asidePitch * (1 - _hand));
+        (_asideYaw, _asidePitch, _asideYawTo, _asidePitchTo) = (0, 0, 0, 0);
+        (_way, _gone, _long, _pace, _dragged) = ([], 0, 0, 0, default);
+        (_aimed, _sought) = (_focus >= 0 && _floor.Reach(_at + new Vector3(0, EyeHigh, 0), Ahead(), _focus) == _focus, _focus);
+        _seeks = 0;
+        Walked?.Invoke(StoreBy.None, _goes);
+        Aimed?.Invoke(_aimed ? _focus : -1, _goes);
+    }
+
+    /// <summary>One picture further. Gives how much moves.</summary>
+    private float Roam(in StoreStride s, float t)
+    {
+        if (s.Walks) { _lead = null; if (s.By != _by) { _by = s.By; Walked?.Invoke(_by, _goes); } }
+        var (sin, cos) = MathF.SinCos(_yaw);
+        var (wish, turn, tilt, quick) = (Vector3.Zero, 0f, 0f, 9f);
+        if (_lead is { } lead)
+        {
+            // Quick enough to stay with them, and around the shelves when they are somewhere else.
+            var way = _floor.Route(_at, lead.At with { Y = 0 });
+            var (left, last) = (0f, _at);
+            foreach (var p in way) { left += Vector3.Distance(last with { Y = 0 }, p); last = p; }
+            var to = way[0] - _at with { Y = 0 };
+            if (left > 0.004f && to.Length() > 1e-4f) wish = Vector3.Normalize(to) * Math.Min(8, left * 5);
+            quick = 14;
+        }
+        else if (!_taken)
+        {
+            wish = (new Vector3(-cos, 0, sin) * s.Go.X + new Vector3(sin, 0, cos) * s.Go.Y) * (Pace + (Quick - Pace) * s.Hurry);
+            (turn, tilt) = (-s.Look.X * 2.4f, s.Look.Y * 1.5f);
+            if (s.Look.Y != 0 || s.Drag.Y != 0) _level = false;
+            _dragged += s.Drag;
+        }
+        _speed += (wish - _speed) * (1 - MathF.Exp(-quick * t));
+        if (wish == Vector3.Zero && _speed.LengthSquared() < 4e-5f) _speed = Vector3.Zero;
+        if (_speed != Vector3.Zero)
+        {
+            var to = _floor.Slide(_at, _speed * t);
+            // What a shelf has stopped doesn't go on afterwards.
+            if (t > 0) _speed = (to - _at) / t;
+            _at = to;
+        }
+        var moves = _speed.Length();
+
+        if (_lead is { } eyes)
+            moves += Spring(ref _yaw, ref _yawSpeed, _yaw + Around(eyes.Yaw - _yaw), 7, t) + Spring(ref _pitch, ref _pitchSpeed, eyes.Pitch, 7, t);
+        else
+        {
+            var soft = 1 - MathF.Exp(-13 * t);
+            (_yawSpeed, _pitchSpeed) = (_yawSpeed + (turn - _yawSpeed) * soft, _pitchSpeed + (tilt - _pitchSpeed) * soft);
+            if (turn == 0 && Math.Abs(_yawSpeed) < 0.002f) _yawSpeed = 0;
+            if (tilt == 0 && Math.Abs(_pitchSpeed) < 0.002f) _pitchSpeed = 0;
+            // The mouse is followed almost at once, and still without steps.
+            var now = _dragged * (1 - MathF.Exp(-40 * t));
+            if (_dragged.LengthSquared() < 1e-8f) now = _dragged;
+            _dragged -= now;
+            (_yaw, _pitch) = (_yaw + _yawSpeed * t - now.X, _pitch + _pitchSpeed * t + now.Y);
+            // Whoever only walks doesn't go on looking at the board that was chosen last.
+            if (_level && s.Go.Y != 0) _pitch += (-0.10f - _pitch) * (1 - MathF.Exp(-2.4f * t));
+            _pitch = Math.Clamp(_pitch, -Steep, Steep);
+            moves += Math.Abs(_yawSpeed) + Math.Abs(_pitchSpeed) + _dragged.Length();
+        }
+        _yaw = Around(_yaw);
+
+        if (_taken || _hand > 0.3f) return moves;
+        // A box counts when one looks at it for a moment, and not each one that is passed.
+        var there = _floor.Reach(_at + new Vector3(0, EyeHigh, 0), Ahead(), _aimed ? _focus : -1);
+        if (there != _sought) (_sought, _seeks) = (there, 0);
+        if (there == (_aimed ? _focus : -1)) return moves;
+        _seeks += t;
+        if (_seeks < 0.08f) return moves + 1;
+        _aimed = there >= 0;
+        if (_aimed) _focus = there;
+        Aimed?.Invoke(there, _goes);
+        return moves + 1;
+    }
     private bool Same(int face) => _face == face;
     private Vector3 Ahead() => new(MathF.Sin(_yaw) * MathF.Cos(_pitch), MathF.Sin(_pitch), MathF.Cos(_yaw) * MathF.Cos(_pitch));
 
@@ -166,14 +280,17 @@ internal sealed class StoreScene : IDisposable
     private bool Step(float t)
     {
         var moves = 0f;
-        if (_way.Count > 1)
+        var stride = _legs.Take(Environment.TickCount64);
+        if (stride.Walks && !_taken && !_free) Loosen();
+        if (_free) moves += Roam(stride, t);
+        else if (_way.Count > 1)
         {
             var left = _long - _gone;
             var most = Math.Clamp(_long / 1.25f, 2.0f, 9f);
             var want = Math.Min(most, MathF.Sqrt(2 * most * 2.2f * Math.Max(0, left)));
             _pace = want < _pace ? want : Math.Min(want, _pace + most * 3.2f * t);
             _gone = Math.Min(_long, _gone + _pace * t);
-            if (left < 0.002f) (_gone, _pace) = (_long, 0); else moves += 1;
+            if (left < 0.002f) (_gone, _pace, _loose) = (_long, 0, false); else moves += 1;
             var to = Along(_gone);
             moves += Spring(ref _at.X, ref _speed.X, to.X, 11, t) + Spring(ref _at.Z, ref _speed.Z, to.Z, 11, t);
 
@@ -194,8 +311,8 @@ internal sealed class StoreScene : IDisposable
             moves += Spring(ref _yaw, ref _yawSpeed, goal, _near ? 9 : 5.5f, t) + Spring(ref _pitch, ref _pitchSpeed, pitch, _near ? 9 : 5.5f, t);
         }
         // Looking around with the right stick.
-        var (sx, sy) = Stick();
-        if (!_taken && (sx != 0 || sy != 0)) { _asideYawTo = Math.Clamp(_asideYawTo - sx * t * 1.9f, -2.6f, 2.6f); _asidePitchTo = Math.Clamp(_asidePitchTo + sy * t * 1.3f, -0.6f, 0.6f); moves++; }
+        var (sx, sy) = (stride.Look.X, stride.Look.Y);
+        if (!_taken && !_free && (sx != 0 || sy != 0)) { _asideYawTo = Math.Clamp(_asideYawTo - sx * t * 1.9f, -2.6f, 2.6f); _asidePitchTo = Math.Clamp(_asidePitchTo + sy * t * 1.3f, -0.6f, 0.6f); moves++; }
         else if (_taken && sx != 0) { _turned += sx * t * 4; _turn = _turned; moves++; }
         var ease = 1 - MathF.Exp(-t * 11);
         (_asideYaw, _asidePitch) = (_asideYaw + (_asideYawTo - _asideYaw) * ease, _asidePitch + (_asidePitchTo - _asidePitch) * ease);
@@ -210,24 +327,25 @@ internal sealed class StoreScene : IDisposable
             // One stands in the door for a moment before one goes in.
             var was = _in;
             _in = Math.Min(1, _in + t / 0.8f);
-            if (was < 0.75f && _in >= 0.75f && _way.Count < 2) Walk();
+            if (was < 0.75f && _in >= 0.75f && _way.Count < 2 && !_free) Walk();
             moves++;
         }
 
         if (_focus >= 0) _lifts.TryAdd(_focus, 0);
         foreach (var (place, lift) in _lifts.ToArray())
         {
-            var to = place == _focus ? 1f : 0;
+            var to = place == _focus && (!_free || _aimed) ? 1f : 0;
             var now = lift + (to - lift) * (1 - MathF.Exp(-t * 14));
             moves += Math.Abs(to - now);
             if (to == 0 && now < 0.004f) _lifts.Remove(place); else _lifts[place] = now;
         }
         for (var i = 0; i < _seen.Length; i++)
         {
-            var to = (StoreText)i switch { StoreText.Plate => _taken ? 0f : 1, StoreText.Aside => _taken ? 1 : 0, _ => 1 };
+            var to = (StoreText)i switch { StoreText.Plate => _taken || _free && !_aimed ? 0f : 1, StoreText.Aside => _taken ? 1 : 0, _ => 1 };
             _seen[i] = Math.Clamp(_seen[i] + (to > _seen[i] ? t / 0.28f : -t / 0.16f), 0, 1);
             moves += Math.Abs(to - _seen[i]);
         }
+        lock (_poseLock) _pose = new(_at, _yaw, _pitch);
         return moves > 0.0008f;
     }
 
@@ -369,7 +487,7 @@ internal sealed class StoreScene : IDisposable
                 last = Now();
                 // The others go on where they are not seen.
                 if (_people.Any) { Live(last); _crowd = Seen(); if (_crowd) { still = 0; continue; } }
-                if (_orders.IsEmpty && !_pictures.Waiting && Stick() == default) continue;
+                if (_orders.IsEmpty && !_pictures.Waiting && _legs.Idle(Environment.TickCount64)) continue;
                 still = 0;
                 continue;
             }
@@ -452,7 +570,7 @@ internal sealed class StoreScene : IDisposable
         }
         _log($"the store: {Drawn} pictures at {hz:0} Hz, {Late} late, the worst {Worst * 1000:0} ms, the last took {_painter?.Took:0.0} ms at {_scale:0.00} of the size");
     }
-    private void Live(double now) { _people.Step((float)Math.Clamp(now - _lived, 0, 0.1), _focus); _lived = now; }
+    private void Live(double now) { _people.Step((float)Math.Clamp(now - _lived, 0, 0.1), _free && !_aimed ? -1 : _focus); _lived = now; }
     /// <summary>One of the others is in the last picture, or has just come into it.</summary>
     private bool Seen()
     {
@@ -462,7 +580,7 @@ internal sealed class StoreScene : IDisposable
     public long Drawn { get; private set; }
     public long Late { get; private set; }
     public double Worst { get; private set; }
-    public string Describe() => $"store: at {_at.X:0.0},{_at.Z:0.0}, box {_focus}, hand {_hand:0.00}, {Drawn} pictures, {Late} late, worst {Worst * 1000:0} ms, {_painter?.Took:0.00} ms each at {_scale:0.00}, posters {_pictures.Ready}, others: {_people.Describe()}";
+    public string Describe() => $"store: at {_at.X:0.00},{_at.Z:0.00} looking {_yaw:0.00},{_pitch:0.00}, {(_free ? $"walking by {_by}{(_lead is null ? "" : " led")}, in reach {(_aimed ? _focus : -1)}" : "at the shelves")}, box {_focus}, hand {_hand:0.00}, {Drawn} pictures, {Late} late, worst {Worst * 1000:0} ms, {_painter?.Took:0.00} ms each at {_scale:0.00}, posters {_pictures.Ready}, others: {_people.Describe()}";
 
     private IEnumerable<int> Beside(int place)
     {

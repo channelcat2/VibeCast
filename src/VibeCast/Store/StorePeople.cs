@@ -8,13 +8,14 @@ namespace VibeCast;
 /// <param name="Place">The box they stand before.</param>
 /// <param name="Held">They have taken it.</param>
 /// <param name="Title">What it is called.</param>
-internal sealed record StorePerson(string Key, string Look, int Colour, string Name, int Place, bool Held, string Title);
+/// <param name="Pose">Where they walk freely, and null while they stand before that box.</param>
+internal sealed record StorePerson(string Key, string Look, int Colour, string Name, int Place, bool Held, string Title, StorePose? Pose);
 
 /// <summary>A character as it is in this picture, from its own world to the store.</summary>
 internal readonly record struct StoreShown(AvatarFigure Figure, Matrix4x4 At, float Seen);
 
 /// <summary>The characters of the others in the party. They walk to the box that their person looks at, and hold it when that was taken. Belongs to the thread that draws.</summary>
-internal sealed class StorePeople(StorePlan plan)
+internal sealed class StorePeople(StorePlan plan, StoreFloor floor)
 {
     /// <summary>One of their own units in metres. They are small, so that they hide little of the shelves. Before a shelf they stand on a step, where their faces and what they hold can be seen.</summary>
     public const float Size = 0.25f, StepHigh = 0.70f;
@@ -28,7 +29,7 @@ internal sealed class StorePeople(StorePlan plan)
         public List<Vector3> Way = [];
         public float High, Speed, Yaw = MathF.PI, Seen, Hand, Side = 1;
         public int Bound = -1;
-        public bool There, Leaves;
+        public bool There, Leaves, Roams;
         public StoreSheet? Name;
         public StorePainting? Words;
     }
@@ -104,6 +105,14 @@ internal sealed class StorePeople(StorePlan plan)
 
     private void Aim(Walker w, int mine)
     {
+        if (w.Of.Pose is { } pose)
+        {
+            var to = pose.At with { Y = 0 };
+            if (!w.There) (w.There, w.At) = (true, plan.Door);
+            else if (w.Roams && w.Goal == to) return;
+            (w.Way, w.Goal, w.Bound, w.Roams) = (Vector3.Distance(w.At, to) < 0.01f ? [] : floor.Route(w.At, to), to, -1, true);
+            return;
+        }
         if (w.Of.Place < 0 || w.Of.Place >= plan.Places.Count) return;
         var p = plan.Places[w.Of.Place];
         // Only when they go to another box, or when they are in the way. Nobody steps aside at each small step of others.
@@ -119,8 +128,8 @@ internal sealed class StorePeople(StorePlan plan)
         // Along the same shelf straight there, and else around the others.
         var f = plan.Faces[p.Face];
         var same = w.Bound >= 0 && plan.Places[w.Bound].Face == p.Face && Math.Abs(Vector3.Dot(w.At - f.Start, f.Out) - StorePlan.Near) < 0.1f;
-        w.Way = same ? [goal] : plan.Way(w.At, goal);
-        (w.Goal, w.Bound) = (goal, w.Of.Place);
+        w.Way = same ? [goal] : w.Roams ? floor.Route(w.At, goal) : plan.Way(w.At, goal);
+        (w.Goal, w.Bound, w.Roams) = (goal, w.Of.Place, false);
     }
 
     private static void Walk(Walker w, float t)
@@ -128,7 +137,8 @@ internal sealed class StorePeople(StorePlan plan)
         if (w.Way.Count == 0) { w.Speed = 0; return; }
         var left = Vector3.Distance(w.At, w.Way[0]);
         for (var i = 1; i < w.Way.Count; i++) left += Vector3.Distance(w.Way[i - 1], w.Way[i]);
-        var most = Math.Clamp(left / 1.6f, 1.1f, 6f);
+        // Whoever walks freely is seen where they are, and not some way behind.
+        var most = w.Roams ? Math.Clamp(left * 3.5f, 0.5f, 7f) : Math.Clamp(left / 1.6f, 1.1f, 6f);
         w.Speed += (Math.Min(most, 0.15f + left * 4) - w.Speed) * (1 - MathF.Exp(-7 * t));
         var (go, gone) = (w.Speed * t, 0f);
         while (go > 0 && w.Way.Count > 0)
@@ -145,6 +155,15 @@ internal sealed class StorePeople(StorePlan plan)
     /// <summary>To where it walks, or half to its box, so that its face is seen. Its head goes the rest of the way.</summary>
     private void Turn(Walker w, float t)
     {
+        if (w.Of.Pose is { } pose && w.Roams)
+        {
+            // They look where their person looks, unless they still come from far away.
+            var far = w.Way.Count > 0 && Vector3.Distance(w.At, w.Goal) > 2.5f;
+            var yaw = far ? MathF.Atan2(w.Way[0].X - w.At.X, w.Way[0].Z - w.At.Z) : pose.Yaw;
+            w.Yaw = Round(w.Yaw + Round(yaw - w.Yaw) * (1 - MathF.Exp(-9 * t)));
+            lock (w.Who) (w.Who.Act, w.Who.Screen) = (AvatarAct.Browse, new(0, far ? 0 : Math.Clamp(pose.Pitch / 0.6f, -1, 1)));
+            return;
+        }
         if (w.Bound < 0) return;
         var p = plan.Places[w.Bound];
         var f = plan.Faces[p.Face];
@@ -195,5 +214,5 @@ internal sealed class StorePeople(StorePlan plan)
         return any;
     }
 
-    public string Describe() => string.Join("; ", _all.Select(w => $"{w.Of.Name} at {w.At.X:0.0},{w.At.Z:0.0} box {w.Bound}{(w.Of.Held ? " held" : "")}{(w.Way.Count > 0 ? " walking" : "")} seen {w.Seen:0.0}"));
+    public string Describe() => string.Join("; ", _all.Select(w => $"{w.Of.Name} at {w.At.X:0.0},{w.At.Z:0.0} {(w.Roams ? "roams" : $"box {w.Bound}")}{(w.Of.Held ? " held" : "")}{(w.Way.Count > 0 ? " walking" : "")} seen {w.Seen:0.0}"));
 }

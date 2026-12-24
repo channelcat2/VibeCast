@@ -149,6 +149,9 @@ public sealed class StorePlan
         return faces;
     }
 
+    /// <summary>What stands there, among <see cref="Places"/>, or null.</summary>
+    public int? PlaceAt(int face, int column, int level) => _at.TryGetValue((face, column, level), out var i) ? i : null;
+
     /// <summary>The place of the first title of a section, among <see cref="Places"/>.</summary>
     public int First(int section) => _first[section];
 
