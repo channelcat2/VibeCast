@@ -35,7 +35,7 @@ JOBS = {
         {"Id": "a2", "Name": "Noah", "Avatar": "fox", "Colour": 0}]}, [], {}, "wait:4500;Right;wait:900;shot:profiles.png"),
     "browse": ({"Previews": False}, [], {}, "wait:3500;Select;wait:2500;Up;wait:400;Right;wait:200;Select;wait:3000;Right;Right;Right;Right;wait:2000;shot:films.png;Left;wait:1500;Select;wait:3000;shot:title.png;Back;wait:900;Up;Up;Right;Select;wait:2000;Select;wait:3000;shot:series.png"),
     "play": ({}, [], {}, FILM + "wait:1500;Down;wait:900;shot:playing.png;about;wait:900;shot:description.png"),
-    "cable": ({"CableChannel": "films/adventure"}, [], {}, "wait:3500;plugin:open,cable;wait:7000;shot:cable-guide.png;Select;wait:6500;Select;wait:900;shot:cable-channel.png"),
+    "cable": ({"CableChannel": "films/adventure"}, [], {}, "wait:3500;plugin:open,cable;wait:7000;shot:cable-guide.png;Select;wait:5000;shot:cable-channel.png"),
     "remotes": ({}, [], {}, "wait:3000;section:Remotes;wait:900;shot:remotes.png"),
     "welcome": (None, [], {"VIBECAST_WELCOME": "1"}, "wait:3800;shot:welcome.png"),  # No settings, as on a new PC.
     "plugins": ({}, [], {}, "wait:3000;section:Plugins;wait:4000;shot:plugins.png"),

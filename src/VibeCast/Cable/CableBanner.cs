@@ -13,13 +13,13 @@ internal sealed record CableWords(string Number, string Name, PlexItem? Item, Ai
 internal sealed class CableBanner
 {
     private const double High = 250, Side = 70, Below = 46;
-    private static readonly double Bar = Middle.Width - 2 * Side - 330 - 56 - 330;
 
     private readonly MainWindow _window;
     private readonly OverlayWindow _box, _typed;
     private readonly TextBlock _number = Ui.Label("", 76, bold: true), _name = Ui.Label("", 25, Showcase.Soft, maxWidth: 270), _heading = Ui.Label("", 18, Ui.Accent, true), _title = Line(38, true), _sub = Line(22, false),
         _times = Ui.Label("", 21, Showcase.Soft), _state = Ui.Label("", 21, Ui.Accent, true), _clock = Ui.Label("", 38, bold: true), _next = Ui.Label("", 20, Showcase.Soft, maxWidth: 290), _digits = Ui.Label("", 84, bold: true);
-    private readonly Border _fill = new() { Background = Ui.Accent, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Border _fill = new() { Background = Ui.Accent, CornerRadius = new CornerRadius(3) };
+    private readonly ColumnDefinition _done = new() { Width = new GridLength(0, GridUnitType.Star) }, _rest = new() { Width = new GridLength(1, GridUnitType.Star) };
     private readonly Border _track;
     private readonly TranslateTransform _move = new();
     private int _turn;
@@ -37,7 +37,7 @@ internal sealed class CableBanner
         _name.MaxHeight = 66;
         _next.MaxHeight = 82;
         System.Windows.Documents.Typography.SetNumeralAlignment(_clock, FontNumeralAlignment.Tabular);
-        _track = new Border { Background = Showcase.Glassy, CornerRadius = new CornerRadius(3), Height = 6, Child = _fill, HorizontalAlignment = HorizontalAlignment.Left, Width = Bar };
+        _track = new Border { Background = Showcase.Glassy, CornerRadius = new CornerRadius(3), Height = 6, Margin = new Thickness(0, 0, 40, 0), Child = new Grid { ColumnDefinitions = { _done, _rest }, Children = { _fill } } };
         var left = Ui.Stack(_number.Margin(0, -14, 0, 0), _name);
         var middle = Ui.Stack(_heading, _title, _sub.Margin(0, 2, 0, 16), _track, new StackPanel { Orientation = Orientation.Horizontal, Children = { _times, _state.Margin(22, 0, 0, 0) } }.Margin(0, 10, 0, 0));
         middle.VerticalAlignment = left.VerticalAlignment = VerticalAlignment.Center;
@@ -105,7 +105,8 @@ internal sealed class CableBanner
         _sub.Text = w.Item is { } i ? i.Type == "episode" ? i.DisplaySubtitle : Showcase.Meta(i) : "";
         _times.Text = w.On is { } on ? $"{Clock(on.Start)} – {Clock(on.End)}{(on.Start <= now && now < on.End ? $"   ·   {Cable.Left(on.End - now)}" : "")}" : "";
         _track.Visibility = w.On is null ? Visibility.Collapsed : Visibility.Visible;
-        _fill.Width = w.On is { } o ? Bar * Math.Clamp((now - o.Start) / (o.End - o.Start), 0, 1) : 0;
+        var part = w.On is { } o ? Math.Clamp((now - o.Start) / (o.End - o.Start), 0, 1) : 0;
+        (_done.Width, _rest.Width) = (new GridLength(part, GridUnitType.Star), new GridLength(1 - part, GridUnitType.Star));
         _state.Text = w.State.Length > 0 ? w.State : w.Paused ? "Paused" : "";
         _clock.Text = DateTime.Now.ToString("t");
         _next.Text = w.Next is { } n ? $"{Clock(n.Start)}   {n.Item.DisplayTitle}" : "";

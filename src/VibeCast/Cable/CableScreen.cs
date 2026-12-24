@@ -231,7 +231,10 @@ internal sealed class CableScreen : Screen
 internal sealed class CableGrid : FrameworkElement
 {
     public const int Rows = 7;
-    private const double Wide = Middle.Width - 140, Names = 290, Head = 48, High = 72, Gap = 5, Minutes = 120, PerMinute = (Wide - Names) / Minutes;
+    private const double Names = 290, Head = 48, High = 72, Gap = 5, Minutes = 120;
+    /// <summary>A screen that is not as wide as 16:9 has less room.</summary>
+    private double Wide => ActualWidth;
+    private double PerMinute => Math.Max(1, Wide - Names) / Minutes;
     private static readonly Typeface Plain = new(Ui.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), Bold = new(Ui.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
     private static readonly Brush Films = Fill(0xFF1C2838), Series = Fill(0xFF1D2C2C), Over = Fill(0x24FFFFFF), Ink = Fill(0xCC14110A);
 
@@ -243,7 +246,7 @@ internal sealed class CableGrid : FrameworkElement
     }
 
     private readonly DrawingVisual _head = new(), _lines = new();
-    private readonly ContainerVisual _clip = new() { Clip = new RectangleGeometry(new Rect(0, Head, Wide, Rows * High)) };
+    private readonly ContainerVisual _clip = new();
     private readonly TranslateTransform _shift = new();
     private readonly Dictionary<(string Channel, int Day), IReadOnlyList<Airing>> _days = [];
     private readonly HashSet<(string Channel, int Day)> _asked = [];
@@ -260,7 +263,8 @@ internal sealed class CableGrid : FrameworkElement
 
     public CableGrid()
     {
-        (Width, Height) = (Wide, Head + Rows * High);
+        Height = Head + Rows * High;
+        SizeChanged += (_, _) => { _clip.Clip = new RectangleGeometry(new Rect(0, Head, Wide, Rows * High)); Draw(); };
         _lines.Transform = _shift;
         _clip.Children.Add(_lines);
         AddVisualChild(_clip);

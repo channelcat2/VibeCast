@@ -15,7 +15,7 @@ VibeCast makes the channels from what you have. Nothing needs to be set up, and 
 | --- | --- |
 | 101 | All your films |
 | 102 to 118 | Films of one genre, such as Comedy or Science fiction |
-| 150 to 162 | Films of one decade, such as The 80s |
+| 150 to 160 | Films of one decade, such as The 80s |
 | 201 | Several of your series, one after the other |
 | 202 to 211 | Series of one genre |
 | 301 and up | One series all day |
