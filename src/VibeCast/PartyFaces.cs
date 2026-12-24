@@ -242,16 +242,17 @@ public sealed class PartyFaces
 
     /// <summary>The buttons of a film lie where they sit, and those of the apps too, which come with any button.</summary>
     private bool Covered => _window.Playback.Active ? _window.Playback.Controls
-        : _window.Web.Active && PartySeats.Covered(Environment.TickCount64, Math.Max(_window.Together.Tab.Moved, _window.LastInput - Written <= 50 ? 0 : _window.LastInput), _since, _window.Together.Seen.App is not null, InHand.With == Hand.Mouse);
-    /// <summary>When this app, or this film in it, came on.</summary>
+        : _window.Web.Active && PartySeats.Covered(Environment.TickCount64, Math.Max(_window.Together.Tab.Moved, _window.LastInput - Written <= 50 ? 0 : _window.LastInput), _since, _on.Runs, InHand.With == Hand.Mouse);
+    /// <summary>When this app came on, or this film in it began to run. While a film loads it has no buttons yet.</summary>
     private long _since;
-    private (string?, string?) _on;
+    private (string? App, string? Film, bool Runs) _on;
     /// <summary>When somebody last wrote to the party. Presses for that bring up no buttons of an app.</summary>
     private long Written => Math.Max(_window.Together.Quick.Used, _window.Together.Talk.Used);
 
     private void Look()
     {
-        var on = (_window.Web.App?.Id, _window.Together.Seen.Key);
+        var (app, seen) = (_window.Web.App?.Id, _window.Together.Seen);
+        var on = (app, seen.Key, seen.App is not null && (_on.Runs && _on.App == app && _on.Film == seen.Key || !seen.Player.Busy && Math.Max(seen.Length, seen.Player.At) > 0));
         if (on != _on) (_on, _since) = (on, Environment.TickCount64);
         if (_stage is { IsOpen: true } stage && !_leaving)
         {
