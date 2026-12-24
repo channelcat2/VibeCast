@@ -98,6 +98,7 @@ public sealed class QuickSay
         (_text, _mouse, _beside, _only, _dress) = ("", null, beside, wardrobe, wardrobe ? WearOn.Head : null);
         // It keeps its place while it is open, also when the buttons of a film come up.
         _head = _together.OwnHead ?? new(64, 1080 - 61);
+        Calm(true);
         Toys.Ready();
         _halo.Hide();
         Begin();
@@ -108,6 +109,9 @@ public sealed class QuickSay
         Stay(Rest);
         _window.PartyLog($"reactions open, {InHand.With}{(_window.InGame ? ", in a game" : "")}");
     }
+
+    /// <summary>The controls of a film or video are not in the way meanwhile.</summary>
+    private void Calm(bool on) { _window.Playback.Quiet = on; _window.Web.Quiet(on); }
 
     /// <summary>It grows out of one's own character, and the emojis pop up one just after the other.</summary>
     private void Come()
@@ -458,6 +462,7 @@ public sealed class QuickSay
         Volatile.Write(ref _closed, Environment.TickCount64);
         Volatile.Write(ref _takes, false);
         _leave.Stop();
+        Calm(false);
         foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) _grow.BeginAnimation(p, new DoubleAnimation(0.85, TimeSpan.FromMilliseconds(130)));
         _overlay.Vanish(130);
         _window.PartyLog("reactions closed");

@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Parties: the player controls are hidden while the emojis are open
+- Parties: the cash emoji throws fewer, smaller bills near your character, and other emojis cover less of the picture
 
 ## 0.1.202
 - Your character no longer flickers beside your profile in the server settings, or in the party panel

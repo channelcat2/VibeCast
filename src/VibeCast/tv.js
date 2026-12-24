@@ -1603,8 +1603,8 @@ function vibecastScreen(service) {
   const watchSheet = new CSSStyleSheet();
   watchSheet.replaceSync(base + `
     :host { background: transparent; pointer-events: none }
-    .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 170px 64px 56px; background: linear-gradient(0deg, #000000f2, #000d 45%, #0008 68%, #0002 86%, transparent); opacity: 0; transform: translateY(24px); transition: opacity .2s, transform .25s var(--ease) }
-    .bar.in { opacity: 1; transform: none }
+    .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 170px 64px 56px; background: linear-gradient(0deg, #000000f2, #000d 45%, #0008 68%, #0002 86%, transparent); opacity: 0; visibility: var(--vibecast-bar-seen, inherit); transform: translateY(24px); transition: opacity .2s, visibility .2s, transform .25s var(--ease) }
+    .bar.in { opacity: var(--vibecast-bar, 1); transform: none } /* Not while the emojis are up. */
     .bar.in .button { pointer-events: auto }
     .name { font-size: 30px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
     .by { font-size: 20px; color: #c3c8d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }

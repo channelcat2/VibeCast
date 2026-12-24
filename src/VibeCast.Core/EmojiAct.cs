@@ -27,12 +27,12 @@ public sealed record EmojiAct(string Emoji, string Name, double Seconds, IReadOn
         Make(Trumpet, "Sad trumpet", 3.8, [(0.4, "womp")], Every(0.45, 2.9, 0.5, "sigh")),
         Make(Drum, "Drums", 2.8, [(0.35, "rimshot"), (1.04, "ting")]),
         Make(Megaphone, "Megaphone", 3.0, [(0.5, "shout")], Every(0.55, 1.6, 0.17, "wave")),
-        Make(Cash, "Cash", 3.8, [(0.2, "kaching")], Every(0.45, 3.1, 0.085, "bill"), Every(0.45, 3.1, 0.255, "flick")),
+        Make(Cash, "Cash", 3.8, [(0.2, "kaching")], Every(0.45, 3.1, 0.172, "bill"), Every(0.45, 3.1, 0.344, "flick")),
         Make(Popper, "Party popper", 3.2, [(0.75, "bang"), (0.76, "confetti")]),
         Make(Pizza, "Pizza", 4.0, [(0.8, "munch"), (1.7, "munch"), (2.6, "munch"), (0.85, "crumbs"), (1.75, "crumbs"), (2.65, "crumbs")]),
         Make(Guitar, "Guitar", 3.8, [(0.35, "riff")], Every(0.5, 2.9, 0.4, "note")),
         Make(Crown, "Crown", 3.6, [(0.5, "ding"), (0.75, "fanfare")]),
         Make(Cracker, "Firecracker", 4.0, [(0.2, "fuse"), (1.9, "boom"), (1.9, "blast")], Every(0.3, 1.8, 0.09, "spark")),
-        Make(Extinguisher, "Fire extinguisher", 3.6, [(0.6, "spray")], Every(0.62, 2.6, 0.04, "cloud")),
+        Make(Extinguisher, "Fire extinguisher", 3.6, [(0.6, "spray")], Every(0.62, 2.6, 0.06, "cloud")),
     }.ToDictionary(a => a.Emoji);
 }

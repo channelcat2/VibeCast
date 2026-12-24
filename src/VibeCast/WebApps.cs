@@ -1317,6 +1317,11 @@ public sealed class WebHost : Grid
     /// <summary>Presses the player's own full screen button. Browsers only allow that for something a person did, as opening a video is.</summary>
     private void FillScreen() => _ = Call("Runtime.evaluate", new { expression = "window.__vibecast?.fullscreen()", userGesture = true });
 
+    /// <summary>VibeCast's bar over a video is not seen meanwhile, and nothing of it can be clicked. What it does goes on.</summary>
+    internal void Quiet(bool on) => Run(on
+        ? "for (const [k, v] of [['--vibecast-bar', '0'], ['--vibecast-bar-seen', 'hidden']]) document.documentElement.style.setProperty(k, v)"
+        : "for (const k of ['--vibecast-bar', '--vibecast-bar-seen']) document.documentElement.style.removeProperty(k)");
+
     /// <summary>The browser sets the pointer over its pages itself, so they have to hide it.</summary>
     private void TellPointer() => Run($"window.__vibecast?.still({(Pointer.Hidden ? "true" : "false")})");
 
