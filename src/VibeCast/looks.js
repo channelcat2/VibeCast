@@ -419,7 +419,7 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
   async function dress(it, mine) {
     paint(it.colours || base);
     facts.textContent = it.facts.join('  ·  ');
-    if (theme === 'manga' || theme === 'poster') facts.style.display = it.facts.length ? '' : 'none';
+    if (theme === 'manga' || theme === 'poster') facts.style.display = it.facts.length || facts.dataset.rated ? '' : 'none';
     const bg = el('img', 'bg'), box = scenery[lit ^= 1], old = scenery[lit ^ 1];
     let paints = null;
     if (it.words && !words) story.textContent = words = it.words;
@@ -445,6 +445,8 @@ function vibecastTitleThemes({ el, all, before, left, accent, runs }) {
     /** The layout of the theme that is on, or null while the page has none. */
     get layout() { return layout; },
     get theme() { return theme; },
+    /** Its line of facts, before which the ratings stand. */
+    facts,
     /** Which theme is wanted now, so that a page can see that it has another. */
     wanted: browse => chosen() ? browse ? 'browse' : chosen() : '',
     /**

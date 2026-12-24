@@ -17,6 +17,26 @@ cbuffer Piece : register(b1)
     float4 surface;             // Gloss, whether the face is on it, glow, how solid.
 };
 
+// What lies in front of the characters, and lets nothing of them through.
+cbuffer Front : register(b2)
+{
+    float4 shapes[64];          // The middle and half the size of each in pixels, and then the radius of its corners.
+    float4 how;                 // How many, how far they are there, how much darker the rest is, and how much of it is left.
+};
+float4 Across(uint n : SV_VertexID) : SV_Position { return float4(n == 2 ? 3 : -1, n == 1 ? 3 : -1, 0.5, 1); } // Clockwise, or it is taken for its own back.
+float4 Before(float4 at : SV_Position) : SV_Target
+{
+    float open = 0;
+    for (uint i = 0; i < (uint)how.x; i++)
+    {
+        float r = shapes[i * 2 + 1].x;
+        float2 q = abs(at.xy - shapes[i * 2].xy) - shapes[i * 2].zw + r;
+        open = max(open, saturate(0.5 - (length(max(q, 0)) + min(max(q.x, q.y), 0) - r)));
+    }
+    float left = (1 - open * how.y) * how.w;
+    return float4((1 - left * how.z).xxx, 1 - left);
+}
+
 struct Corner { float3 at : POSITION; float3 normal : NORMAL; uint4 bones : BONES; float4 paint : PAINT; };
 struct Spot { float4 at : SV_Position; float3 world : WORLD; float3 normal : NORMAL; float4 paint : PAINT; float3 own : OWN; float3 facing : FACING; float open : OPEN; };
 

@@ -309,6 +309,29 @@ public class TwitchScreenTests(HeadlessEdge edge) : IClassFixture<HeadlessEdge>
         return page;
     }
 
+    /// <summary>In a party the next channel opens within the page. What still plays from the one before does not count as the new one.</summary>
+    [Fact]
+    public async Task TheChannelBeforeIsNotTakenForTheNextOne()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("", end.Token);
+        await page.Wait("__vibecastTv.open");
+        await page.Evaluate("""
+            (() => {
+              const film = document.createElement('canvas'), pen = film.getContext('2d');
+              setInterval(() => { pen.fillStyle = '#123'; pen.fillRect(0, 0, 300, 150); }, 40);
+              document.querySelector('#root').innerHTML = '<div class="video-player"><video muted autoplay></video></div>';
+              (window.renew = () => document.querySelector('.video-player video').srcObject = film.captureStream(25))();
+            })(), __vibecastTv.goOn({ url: 'https://www.twitch.tv/sample1' })
+            """);
+        const string on = "__vibecastTv.now()?.url", runs = "!__vibecastTv.covering && document.querySelector('.video-player video').currentTime > 0";
+        await page.Wait($"location.pathname === '/sample1' && (window.renewed ??= !!renew()) && {runs} && {on} === 'https://www.twitch.tv/sample1'");
+        await page.Evaluate("__vibecastTv.goOn({ url: 'https://www.twitch.tv/sample2' })");
+        await page.Wait($"location.pathname === '/sample2' && {on} === 'https://www.twitch.tv/sample1' && __vibecastTv.covering");
+        await page.Evaluate("renew(), 0");
+        await page.Wait($"{on} === 'https://www.twitch.tv/sample2' && {runs}");
+    }
+
     /// <summary>A search stays on VibeCast's screen. Who is not live leads to its videos, and Back to what was found.</summary>
     [Fact]
     public async Task ASearchStaysOnTheScreen()
@@ -409,6 +432,44 @@ public abstract class AppProgressTestsShared(HeadlessEdge edge)
         """;
     protected static string? Theme(JsonElement d) => d.TryGetProperty("theme", out var t) ? t.GetString() : null;
     protected static bool Is(JsonElement d, string title) => d.TryGetProperty("title", out var t) && t.GetString() == title;
+}
+
+/// <summary>The round buttons over a YouTube film.</summary>
+public class YouTubeButtonTests(HeadlessEdge edge) : AppProgressTestsShared(edge), IClassFixture<HeadlessEdge>
+{
+    /// <summary>Start over and Up next are side by side, and so are Like and Dislike. Right goes through them as they stand on the screen, and Left back.</summary>
+    [Fact]
+    public async Task WhatBelongsTogetherIsSideBySide()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await using var page = await Open("youtube-film", "youtube", "https://www.youtube.com/watch?v=sample00001", "", end.Token);
+        const string say = "JSON.parse(window.__vibecastWatch.describe())";
+        // The chosen button as it is drawn: its name, and how many of the others are further left.
+        const string drawn = "(() => { const all = [...[...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.under')).shadowRoot.querySelectorAll('.under .button')].filter(e => e.offsetWidth), on = all.find(e => e.matches('.on')); return on ? all.filter(e => e.offsetLeft < on.offsetLeft).length : -1; })()";
+        await page.Wait($"window.__vibecastWatch && {say}.active");
+        await page.Evaluate("window.fronts = [], ((window.chrome ??= {}).webview ??= {}).postMessage = m => { if (m.vibecast === 'front') fronts.push(m); }, 0");
+        await page.Press("ArrowDown", 40);
+        string[] order = ["play", "comments", "subtitles", "settings", "restart", "next", "like", "dislike", "more", "details"];
+        for (var i = 0; i < order.Length; i++)
+        {
+            if (i > 0) await page.Press("ArrowRight", 39);
+            await page.Wait($"{say}.button === '{order[i]}' && {drawn} === {i}");
+        }
+        // The characters of a party let every one of them through, right where it is.
+        await page.Wait("""
+            (() => {
+                const all = [...[...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.under')).shadowRoot.querySelectorAll('.under .button')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
+                const told = fronts.at(-1)?.shapes || [], at = told.filter((_, i) => i % 5 === 0).map((x, i) => [x, told[i * 5 + 1]]);
+                return all.length === 10 && all.every(r => at.some(([x, y]) => Math.abs(x - r.left / innerWidth) < .001 && Math.abs(y - r.top / innerHeight) < .001));
+            })()
+            """);
+        for (var i = order.Length - 2; i >= 0; i--)
+        {
+            await page.Press("ArrowLeft", 37);
+            await page.Wait($"{say}.button === '{order[i]}' && {drawn} === {i}");
+        }
+        Assert.Empty(page.Errors);
+    }
 }
 
 /// <summary>The other half of <see cref="YouTubeJumpTests"/>, beside it.</summary>
@@ -775,6 +836,28 @@ public class NetflixOwnControlsTests(HeadlessEdge edge) : NetflixScreenTestsShar
         await page.Press("Enter", 13);
         await page.Wait("location.pathname === '/watch/522'");
         Assert.Contains("https://www.netflix.com/watch/522", await page.Evaluate("localStorage.told"));
+        Assert.Empty(page.Errors);
+    }
+
+    /// <summary>
+    /// Led by its own router from one film to another, Netflix changes the address and its player keeps the first. So a party opens the next one
+    /// with a page of its own, and is told what really plays.
+    /// </summary>
+    [Fact]
+    public async Task APartyReallyGoesOnToTheNextFilm()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        const string keeps = "const born = +location.pathname.split('/')[2] || 0;";
+        await using var page = await OpenNetflixFilm("/watch/1", end.Token, keeps + Player.Replace("+location.pathname.split('/')[2]", "born"));
+        const string runs = "document.querySelector('.watch-video video')?.currentTime > 0 && !__vibecastTv.covering", on = "__vibecastTv.now()?.url";
+        await page.Wait($"{runs} && {on} === 'https://www.netflix.com/watch/1'");
+        await page.Evaluate("netflix.appContext.state.history.pushState('/watch/2'), 0");
+        await page.Wait($"location.pathname === '/watch/2' && {on} === 'https://www.netflix.com/watch/1'");
+        await page.Evaluate("window.before = true, __vibecastTv.goOn({ url: 'https://www.netflix.com/watch/3?t=40', title: 'Sample Three' })");
+        await page.Wait($"!window.before && {runs} && {on} === 'https://www.netflix.com/watch/3'");
+        // The next episode is made ready while this one still plays.
+        await page.Evaluate("(() => { const all = netflix.appContext.state.playerApp.getAPI().videoPlayer, one = all.getVideoPlayerBySessionId(); netflix.appContext.state.playerApp = { getAPI: () => ({ videoPlayer: { getAllPlayerSessionIds: () => ['watch-1', 'watch-2'], getVideoPlayerBySessionId: i => i === 'watch-1' ? one : { ...one, getMovieId: () => 9 } } }) }; })(), 0");
+        Assert.Equal("\"https://www.netflix.com/watch/3\"", await page.Evaluate(on));
         Assert.Empty(page.Errors);
     }
 
@@ -1496,6 +1579,21 @@ public class YouTubeGuestTests(HeadlessEdge edge) : AppProgressTestsShared(edge)
 /// <summary>The same in Crunchyroll.</summary>
 public class CrunchyrollGuestTests(HeadlessEdge edge) : CrunchyrollScreenTestsShared(edge), IClassFixture<HeadlessEdge>
 {
+    /// <summary>The characters of a party let the buttons through, so those say where they are, and that they have gone again.</summary>
+    [Fact]
+    public async Task TheButtonsSayWhereTheyAre()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await Open("/watch/E22", end.Token);
+        await page.Wait("window.film = document.querySelector('video')?.currentTime > 0 && !document.querySelector('video').paused && document.querySelector('video')");
+        await page.Evaluate("Object.defineProperties(film, { duration: { get: () => 1200 }, currentTime: { get: () => 300, set() {} } }), window.fronts = [], chrome.webview.postMessage = m => { if (m.vibecast === 'front') fronts.push(m); }, 0");
+        await page.Press("ArrowDown", 40);
+        await page.Wait("fronts.at(-1)?.on && fronts.at(-1).shapes.length >= 15");
+        Assert.Equal("true", await page.Evaluate("fronts.at(-1).shapes.length % 5 === 0 && fronts.at(-1).shapes.every(n => n >= 0 && n <= 1) && fronts.at(-1).shapes[1] > 0.7"));
+        await page.Wait("fronts.at(-1).on === false && fronts.at(-1).shapes.length === 0");
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>While only the host may pause, nothing that a guest presses stops or moves the film, not even for a moment. The party itself still does.</summary>
     [Fact]
     public async Task AGuestWhoMayNotPauseCannot()
