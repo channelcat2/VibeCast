@@ -3,6 +3,7 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Netflix: hold OK on something you were watching for a menu with Resume and Go to series. It works on the home page too
 
 ## 0.1.172
 - Parties: the small video never shows a streaming app's website. Until the video is there, you see the title's picture

@@ -223,6 +223,8 @@ function vibecastScreen(service) {
     if (left && !sessionStorage.getItem(store) && Date.now() - left.when < 7200000 && left.who === window.__vibecastWatcher?.id) saved = left.saved;
     if (left) localStorage.removeItem(store + '-left');
   } catch { /* Starts at home. */ }
+  // VibeCast's home page asked for the page of a title. Back leads there again.
+  if (service.opensAt) { saved = { trail: [{ out: true }], now: { ...service.opensAt, arrived: true } }; send('stay'); }
   let rows = [], at = 0, top = 0, zone = 'rows', screen = '', arg = null, railAt = 0, trail = [];
   let arrived = false; // From a film to a card in the middle of its page, and not moved since. Back then leaves that page at once.
   let open = false, busy = false, covering = false, mouse = false;
@@ -579,7 +581,16 @@ function vibecastScreen(service) {
         keep();
       });
     };
-    if (zone !== 'input') service.rows(name, what, { add, addRows, addBanner: addBannerRow, startAt });
+    // What was found out about the title since. It may belong on another page than this one, such as that of its series.
+    const learn = (to, found) => {
+      if (arg !== what || screen !== name || !open || busy) return;
+      if (to !== name || String(found.id) !== String(what.id)) { show(to, found, { arrived }); return; }
+      Object.assign(what, found);
+      heroName.textContent = what.title || '';
+      heroWords.textContent = what.words || '';
+      keep();
+    };
+    if (zone !== 'input') service.rows(name, what, { add, addRows, addBanner: addBannerRow, startAt, learn });
     const kept = back?.kept;
     if (kept?.screen === name && kept.id === (what?.id ?? what?.query)) putBack(kept);
     // Rows that turned out empty were gone by then, so the name counts before the number.
@@ -617,7 +628,7 @@ function vibecastScreen(service) {
     send('title', { title: v.title || '', page: page.name, begun: !!v.seen, url: new URL(v.url, location.href).href, image: v.wide || v.image, x: x / innerWidth, y: y / innerHeight });
     return true;
   }
-  /** What was chosen in it: "play", or "page" for the page of its series. */
+  /** What was chosen in it: "play", or "page" for the page of its series or film. */
   async function chose(what) {
     const { v, there } = asked || {};
     asked = null;
@@ -625,10 +636,10 @@ function vibecastScreen(service) {
     if (what === 'play') { play(true); return; }
     try {
       const slow = setTimeout(say, 400, 'Loading…');
-      const { arg, place: to } = await there.finally(() => clearTimeout(slow));
+      const { screen = 'series', arg, place: to } = await there.finally(() => clearTimeout(slow));
       if (!open || busy || item() !== v) return;
       trail.push(place());
-      show('series', arg, { ...to, arrived: true });
+      show(screen, arg, { ...to, arrived: true });
     } catch (e) { console.warn('VibeCast', e); say('Couldn\'t load this.'); }
   }
   // Holding OK or the mouse button brings the menu. A title that has one therefore opens as the button is let go.

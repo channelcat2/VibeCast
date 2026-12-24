@@ -62,6 +62,8 @@ Netflix asks who is watching, then shows that profile's rows, My List, series, f
 
 Up or Down while it plays opens the timeline or the buttons. A mouse opens the same bar. **Go to series**, or **Go to film**, leaves the video for its page. A series opens at the episode you were watching, with the other episodes and seasons around it. Back goes to where you started it.
 
+Hold OK, A or the mouse button on something you were watching for a menu with **Resume** and **Go to series**, or **Go to film**. The Menu button and a right-click open it too. On the home page, titles from Netflix under **Continue watching** have the same menu: hold OK, or right-click.
+
 For 4K, Netflix wants a plan with Ultra HD and a 4K, 60 Hz screen with HDCP 2.2. See [picture and sound](picture-and-sound.md#netflix-and-the-others) for Atmos.
 
 ## Crunchyroll

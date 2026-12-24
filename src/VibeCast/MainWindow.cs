@@ -1133,7 +1133,7 @@ public sealed partial class MainWindow : Window, IShell
         }
         // From one video to another the old picture stays until that of the next one is there, and never the home page in between.
         var film = crosses && (title is not null || url is not null && PartyPlaces.Key(app.Id, url) is not null);
-        var cover = film || !_web.HasDrawn(app);
+        var cover = film || fromHome && url is not null || !_web.HasDrawn(app); // Another page than the one that is there has to load first.
         var steps = new WebSteps(app.Name);
         var moved = Task.CompletedTask;
         if (fromHome || cover)
@@ -2160,6 +2160,8 @@ public sealed partial class MainWindow : Window, IShell
     public void Watch(WebPlace place) => Choose(Together.Of(place), () => OpenFilm(place), (long)(place.At * 1000));
 
     /// <summary>Opens something of a streaming app that was chosen here, or first asks a party about it.</summary>
+    public void PlayNow(WebPlace place) => OpenFilm(place);
+    public void OpenPage(WebPlace place) => SwitchTo(WebApp.All.First(a => a.Id == place.App), null, place.Page);
     private void Choose(PartyItem? item, Action open, long from = 0) { if (!Together.Offer(item, Chosen, open, from: from)) open(); }
 
     /// <summary>Where a small menu about what has the focus comes up: on the button, or on the picture of the card. Null without either.</summary>

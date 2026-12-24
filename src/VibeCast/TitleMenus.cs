@@ -59,6 +59,8 @@ public static class TitleMenus
         }
     }
 
+    /// <summary>A title over a menu, which has room for more.</summary>
+    public static string Called(string title) => title.Length > 80 ? title[..79].TrimEnd() + "…" : title;
     public static string Short(string? label) => label is null ? "" : label.Length > 22 ? label[..21].TrimEnd() + "…" : label;
 
     public static void Audio(IShell shell, PlexItem full, Point? at, Action changed)
