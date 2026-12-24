@@ -1,0 +1,95 @@
+namespace VibeCast;
+
+/// <summary>
+/// How many pictures a theme draws and how large, so that they come evenly. A graphics card with little to do runs slowly to save power, and the same picture
+/// takes it several times as long then. So how long one takes says nothing by itself: only when pictures keep coming too late, there are fewer pixels, and
+/// more again when there is time for them.
+/// </summary>
+internal sealed class ThemePace
+{
+    /// <summary>What it is drawn at: how high, as a share of 1440 lines, and whether every picture of the screen gets a new one or sixty a second are enough.</summary>
+    private readonly record struct Level(double Size, bool All);
+    private static readonly Level[] Quick = [new(1.5, true), new(1.25, true), new(1, true), new(0.8, true), new(1, false), new(0.8, false), new(0.64, false), new(0.5, false), new(0.4, false)];
+    private static readonly Level[] Calm = [new(1.5, false), new(1.25, false), new(1, false), new(0.8, false), new(0.64, false), new(0.5, false), new(0.4, false)];
+    private const int Start = 2, Lines = 1440;
+
+    private Level[] _levels = Calm;
+    private int _at = Start, _top;
+    private double _beat = 1 / 60.0; // Seconds between two pictures of the screen.
+    private double _took, _late, _good, _since;
+    private readonly int[] _failed = new int[9]; // How often it was too much, for each level.
+
+    // For the log.
+    private int _shown, _slow, _changes;
+    private double _all, _longest, _worst, _high;
+
+    private Level Now => _levels[_at];
+    /// <summary>Few pixels were not enough, so shaders leave out what costs much.</summary>
+    public bool Low => Now.Size < 0.7;
+    /// <summary>What one picture may take, in seconds.</summary>
+    private double Room => Now.All ? _beat : Math.Max(_beat, 1 / 60.0);
+
+    /// <summary>Somebody looks again.</summary>
+    public void Begin() => (_late, _good, _since, _took) = (0, 0, 0, 0);
+
+    /// <summary>The page comes to the screen, so long after the time before.</summary>
+    public void Beat(double gone)
+    {
+        // Some are left out now and then, and none comes early.
+        if (gone is > 0.0035 and < 0.05) _beat += (gone - _beat) * (gone < _beat ? 0.2 : 0.01);
+    }
+
+    /// <summary>Whether it is time for the next one.</summary>
+    /// <param name="pause">Since the last one, in seconds.</param>
+    public bool Due(double pause, bool fluent)
+    {
+        var levels = fluent && _beat < 0.0125 ? Quick : Calm;
+        if (levels != _levels) (_levels, _at) = (levels, Math.Min(_at, Start));
+        return Now.All || pause > 0.0145;
+    }
+
+    /// <summary>How many lines it draws on a page that has so many.</summary>
+    /// <param name="fine">Whether more than 1440 are worth it.</param>
+    public double High(double page, bool fine)
+    {
+        _top = fine && page > Lines * 1.3 ? 0 : fine && page > Lines * 1.05 ? 1 : Start;
+        _at = Math.Max(_at, _top);
+        return _high = Math.Min(page, Math.Min(page, Lines) * Now.Size);
+    }
+
+    /// <summary>One is on the screen, so many seconds after the one before, and it took so many milliseconds to draw.</summary>
+    public void Shown(double pause, double took)
+    {
+        if (pause > 0.5) return; // Somebody was away.
+        var (room, late) = (Room, pause > Room * 1.5);
+        _took += (took / 1000 - _took) * (_took == 0 ? 1 : 0.05);
+        (_shown, _all, _longest, _worst) = (_shown + 1, _all + pause, Math.Max(_longest, pause), Math.Max(_worst, took));
+        if (late) _slow++;
+        _since += pause;
+        // It is the card only when drawing takes that long, and not when the page itself was busy.
+        _late = late && took / 1000 > room * 0.8 ? _late + pause : Math.Max(0, _late - pause * 0.25);
+        if (_late > 1.2 && _since > 2 && _at < _levels.Length - 1) { _failed[_at]++; Go(_at + 1); return; }
+        if (_at <= _top) return;
+        // Up again when that would leave a good deal of time.
+        var next = _levels[_at - 1];
+        var needs = _took * Math.Pow(next.Size / Now.Size, 2) / (next.All ? _beat : Math.Max(_beat, 1 / 60.0));
+        _good = needs < 0.6 && !late ? _good + pause : Math.Max(0, _good - pause * 3);
+        if (_good > 5 * (1 + 4 * _failed[_at - 1]) && _failed[_at - 1] < 3) Go(_at - 1);
+    }
+
+    private void Go(int to) { (_at, _late, _good, _since, _took) = (to, 0, 0, 0, 0); _changes++; }
+
+    /// <summary>There is enough for a line in the log: once a minute.</summary>
+    public bool Full => _all > 60;
+
+    /// <summary>What it was like since the last time, when there was enough of it.</summary>
+    public string? Said()
+    {
+        var said = _all > 3 ? Describe() : null;
+        (_shown, _slow, _changes, _all, _longest, _worst) = (0, 0, 0, 0, 0, 0);
+        return said;
+    }
+
+    public string Describe() => FormattableString.Invariant(
+        $"{_high:0} lines, {_shown / Math.Max(0.001, _all):0.0} pictures a second on a screen with {1 / _beat:0}, {_took * 1000:0.0} ms each, at most {_worst:0.0}, {_slow} of {_shown} late, longest {_longest * 1000:0} ms, {_changes} changes of size");
+}

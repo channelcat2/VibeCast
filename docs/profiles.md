@@ -8,7 +8,7 @@ description: Give everyone who uses your VibeCast a home page, a history and set
 ## Add a profile
 
 1. Open the menu on the home page and choose **Add profile**. The first time, VibeCast asks for your own name too, because everything that is on this PC now stays yours.
-2. Enter a name, and choose a character and a colour.
+2. Enter a name, and choose a character, what it wears and a colour.
 3. Choose how they sign in to apps:
 
 | Choice | What it means |

@@ -1406,6 +1406,43 @@ public class CrunchyrollScreenTests(HeadlessEdge edge) : CrunchyrollScreenTestsS
         Assert.Empty(page.Errors);
     }
 
+    /// <summary>
+    /// The page of the small picture of a party: the website is never seen, with its question about cookies or without a film, and also not after it has loaded anew.
+    /// The question stays unanswered.
+    /// </summary>
+    [Fact]
+    public async Task TheCornerShowsOnlyTheFilm()
+    {
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var page = await edge.Open("crunchyroll-film", end.Token);
+        await page.AddScript(AppScripts.OnlyFilm);
+        await page.AddScript("""
+            addEventListener('DOMContentLoaded', () => {
+              const ask = document.createElement('div');
+              ask.id = 'cookies';
+              ask.innerHTML = '<p>We use cookies</p><button style="visibility: visible">Accept all</button>';
+              ask.style.cssText = 'position: fixed; inset: 0; z-index: 2147483647; background: #fff; visibility: visible';
+              document.body.append(ask);
+              ask.querySelector('button').onclick = () => localStorage.accepted = 1;
+              if (localStorage.none) setTimeout(() => document.querySelectorAll('video').forEach(v => v.remove()), 50);
+            });
+            window.seen = () => [...document.querySelectorAll('html, html *')].filter(e => e !== document.documentElement && getComputedStyle(e).visibility !== 'hidden' && e.getClientRects().length).map(e => e.localName).join();
+            """);
+        await page.AddScript(AppScripts.Of("crunchyroll", AppScreenTests.Read));
+        await page.AddScript(AppScreenTests.Read("remote.js"));
+        await page.Go("https://www.crunchyroll.com/watch/E23EN");
+        await page.Wait("document.getElementById('cookies')");
+        await page.Wait("__vibecast.only()");
+        Assert.Equal("\"video\"", await page.Evaluate("seen()"));
+        // Its player ended and the website is all there is.
+        await page.Evaluate("localStorage.none = 1, location.reload()");
+        await page.Wait("localStorage.none && document.readyState === 'complete' && document.getElementById('cookies') && !document.querySelector('video')");
+        Assert.Equal("false", await page.Evaluate("__vibecast.only()"));
+        Assert.Equal("\"\"", await page.Evaluate("seen()"));
+        Assert.Equal("true", await page.Evaluate("!localStorage.accepted"));
+        Assert.Empty(page.Errors);
+    }
+
     /// <summary>Closing a film brings the screen back as it was, first on the page of the film and then on the site's first page.</summary>
     [Fact]
     public async Task AFilmShrinksIntoItsCard()

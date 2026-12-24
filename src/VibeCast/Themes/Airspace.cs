@@ -239,13 +239,18 @@ internal sealed class Airspace
     /// <summary>Flies them on to where they are now.</summary>
     public void Move(double gone)
     {
+        // Time goes on by as much as from picture to picture, or they would tremble: when somebody gets to ask for the time is a matter of chance.
+        _clock += TimeSpan.FromSeconds(gone);
+        var off = DateTime.UtcNow - _clock;
+        _clock = Math.Abs(off.TotalSeconds) > 0.4 ? DateTime.UtcNow : _clock + off * (1 - Math.Exp(-gone * 0.7));
         Settle((float)gone);
     }
+    private DateTime _clock;
 
     private void Settle(float ease)
     {
         var at = Place ?? Nowhere;
-        var now = DateTime.UtcNow;
+        var now = Math.Abs((DateTime.UtcNow - _clock).TotalSeconds) > 1 ? DateTime.UtcNow : _clock;
         _all.Clear();
         foreach (var (hex, s) in _planes.ToList())
         {

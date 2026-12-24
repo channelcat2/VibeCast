@@ -113,6 +113,10 @@ public sealed record ServerState(string Title, string Device, string? Me, List<P
     public List<PartyCall>? Calls { get; init; }
     /// <summary>The server's clock when it said this, in milliseconds. 0 from one that knows no parties.</summary>
     public long Clock { get; init; }
+    /// <summary>
+    /// An answer and what the server pushes come on two ways, so an old one can arrive after a newer one. It would bring back the film that was on before.
+    /// </summary>
+    public static bool IsOld(long clock, long known) => clock > 0 && clock < known && known - clock < 10_000; // More is a clock that was set back.
 }
 public sealed record UseAsk(string? Person);
 

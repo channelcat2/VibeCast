@@ -83,7 +83,8 @@ internal static class PartyLook
     {
         // Pages build this again at each change, and it goes on where it was.
         var id = Avatar.IdOf(who.Avatar, who.Face);
-        if (!Kept.TryGetValue(who.Id, out var a) || a.Id != id || a.Colour != who.Colour) Kept[who.Id] = a = new(id, who.Colour);
+        if (!Kept.TryGetValue(who.Id, out var a) || a.Id != id || a.Colour != who.Colour) Kept[who.Id] = a = new(Avatar.LookOf(who), who.Colour);
+        else lock (a) a.Wear(Avatar.LookOf(who)); // It is seen to change.
         var view = new AvatarView(a, size * 1.24, size * 1.34, who.Id);
         view.Tell(v => v.Act = Act(how, (Application.Current.MainWindow as MainWindow)?.Together.Party?.Now?.Item.App == PartyItem.Game));
         return view;

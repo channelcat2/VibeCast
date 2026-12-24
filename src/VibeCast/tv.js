@@ -1164,7 +1164,7 @@ function vibecastScreen(service) {
   function toCorner() {
     const v = service.film();
     if (tiny) return true;
-    if (busy || isOver() || !corner || Date.now() - corner.when > 4000 || !(v?.readyState > 1) || v.getRootNode() !== document || service.isHome(location.pathname)) return false;
+    if (busy || isOver() || !corner || Date.now() - corner.when > 4000 || !(v?.readyState > 1 || (v?.readyState > 0 && v.currentTime > 0)) || v.getRootNode() !== document || service.isHome(location.pathname)) return false;
     leaveFilm();
     rising?.();
     document.documentElement.removeAttribute('vibecast-side');
@@ -1821,6 +1821,8 @@ function vibecastScreen(service) {
   Object.defineProperty(window, '__vibecastTv', { value: Object.freeze({
     get open() { return open; },
     get covering() { return covering; },
+    /** The page shows something of its own that somebody has to see, and no film will come. */
+    get stuck() { return !!site || !!service.refused?.(); },
     /** A film is in front or on its way, and not this screen. */
     get atFilm() { return !returning && !leaving && !tiny && (covering || (busy && !!opened) || (!open && !!service.isFilm?.(location.pathname))); },
     /** False when the browser's own way back is right. */
@@ -1850,7 +1852,8 @@ function vibecastScreen(service) {
       if (inCorner && v && v !== tiny.v) { tiny.v.removeAttribute('vibecast-small'); (tiny.v = v).setAttribute('vibecast-small', ''); } // The next film can come with a player of its own.
       if (!v || open || service.isHome(location.pathname) || service.refused?.()) return null;
       const length = timeline?.length();
-      return { url: location.href, title: service.about?.()?.title || '', at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
+      const about = service.about?.();
+      return { url: location.href, title: about?.title || '', image: about?.image, at: Math.round((timeline?.at() || 0) * 1000), length: length > 0 ? Math.round(length * 1000) : 0,
         paused: !!isPaused(), busy: starting() || v.readyState < 3 || v.seeking || !!service.holding?.(), goes: v.seeking && !service.holding?.(), ended: v.ended, seek: canSeek() };
     },
     put(paused, ms) {

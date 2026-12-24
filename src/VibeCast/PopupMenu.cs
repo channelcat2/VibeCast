@@ -28,6 +28,8 @@ public sealed class PopupMenu
         public string Title => title;
         public Func<IEnumerable<MenuItem>> Items => items;
         public int? Index { get; set; }
+        /// <summary>It was left from the party above the lines, at this place there.</summary>
+        public string? Party { get; set; }
         /// <summary>It changes the film or game under it, which therefore stays bright, with a narrow menu beside it.</summary>
         public bool Clear { get; set; }
         /// <summary>It asks for a line of text and has no lines of its own.</summary>
@@ -44,7 +46,7 @@ public sealed class PopupMenu
     private readonly TranslateTransform _slide = new(), _lightMove = new();
     private readonly ScaleTransform _size = new(1, 1);
     private readonly Grid _top = new() { Height = 60 }, _lists = new() { ClipToBounds = true };
-    private readonly Border _cardBox = new(), _appsBox = new();
+    private readonly Border _cardBox = new(), _appsBox = new(), _partyBox = new();
     private readonly StackPanel _content;
     private readonly TextBlock _help = Ui.Label("", 19, Ui.Dim);
     private readonly TextBlock _clock = Ui.Label("", 28, bold: true);
@@ -53,6 +55,7 @@ public sealed class PopupMenu
     private MenuList _list = new(50, 20);
     private FrameworkElement _shown = new();
     private AppStrip? _apps;
+    private MenuParty? _party;
     private Action? _closed;
     private Point? _at;
     private int _turn;
@@ -90,7 +93,7 @@ public sealed class PopupMenu
         _lightBox.Children.Add(_lights);
         _help.VerticalAlignment = VerticalAlignment.Bottom;
         _help.MaxHeight = 54;
-        _content = Ui.Stack(_top, _cardBox, _appsBox, _lists);
+        _content = Ui.Stack(_top, _cardBox, _appsBox, _partyBox, _lists);
         _panel.Children.Add(_back);
         _panel.Children.Add(_lightBox);
         _panel.Children.Add(_content);
@@ -111,8 +114,9 @@ public sealed class PopupMenu
     /// unless the person picked an item that leaves. With <paramref name="over"/> it lies over the window of another program, which
     /// <see cref="OverGame"/> darkens. The items are asked for again whenever their list comes back.
     /// </summary>
+    /// <param name="party">The party and its queue, for the menu at the side.</param>
     /// <param name="news">Release notes that stand beside the lines. See <see cref="MenuItem.About"/>.</param>
-    public void Open(Point? at, Action closed, Func<IEnumerable<MenuItem>> items, string title = "VibeCast", MenuCard? card = null, IReadOnlyList<MenuApp>? apps = null, Color? light = null, bool over = false, IReadOnlyList<News>? news = null)
+    internal void Open(Point? at, Action closed, Func<IEnumerable<MenuItem>> items, string title = "VibeCast", MenuCard? card = null, IReadOnlyList<MenuApp>? apps = null, Color? light = null, bool over = false, IReadOnlyList<News>? news = null, Func<PartyLines?>? party = null)
     {
         var arriving = !IsOpen || _at != at;
         if (!IsOpen) _openedAt = Environment.TickCount64;
@@ -140,6 +144,14 @@ public sealed class PopupMenu
         _apps = !small && apps is { Count: > 0 } ? new AppStrip(apps, _width - 2 * Pad, Choose) : null;
         if (_apps is not null) _apps.Pointed += () => ToApps(true);
         _appsBox.Child = _apps;
+        _party?.End();
+        _party = !small && party is not null ? new MenuParty(_window, _width - 2 * Pad, party, Choose) : null;
+        if (_party is { } mine)
+        {
+            mine.Pointed += () => ToParty(true);
+            mine.Moved += SayHelp;
+        }
+        _partyBox.Child = _party;
         _tick.IsEnabled = !small;
         ShowLevel(0);
         Reposition();
@@ -156,7 +168,7 @@ public sealed class PopupMenu
         _content.Margin = slim ? new Thickness(SmallPad) : new Thickness(Pad, Pad - 8, Pad, 0);
         _help.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
         _help.Margin = _clear ? new Thickness(SmallPad + 16, 0, SmallPad + 16, 14) : new Thickness(Pad + 18, 0, Pad + 18, Pad);
-        _cardBox.Visibility = _appsBox.Visibility = _lightBox.Visibility = _clear || _pad is not null ? Visibility.Collapsed : Visibility.Visible;
+        _cardBox.Visibility = _appsBox.Visibility = _partyBox.Visibility = _lightBox.Visibility = _clear || _pad is not null ? Visibility.Collapsed : Visibility.Visible;
         _width = Math.Min(_pad is not null ? KeysWide : small ? Small : _clear ? Slim : Wide, _window.Frame.Width / _window.UiScale - 2 * Edge);
         // The notes stand to the right of everything else, which keeps its width.
         var beside = 0.0;
@@ -205,16 +217,15 @@ public sealed class PopupMenu
         _list = new MenuList(small ? 50 : 56, small ? 20 : 23) { VerticalAlignment = VerticalAlignment.Top };
         _list.Highlighted += i => { SayHelp(); ShowNotes(i.About); };
         _list.Chosen += Choose;
-        _list.Pointed += () => { ToApps(false); Read(false); };
+        _list.Pointed += () => { ToApps(false); ToParty(false); Read(false); };
         Header(level.Title, small);
-        var room = small ? High - 2 * SmallPad - _top.Height - help
-            : High - (Pad - 8) - _top.Height - (_cardBox.Child is null ? 0 : CardHigh + 16) - (_apps is null ? 0 : AppStrip.High) - 92;
+        var room = Room(small, help);
         _list.Fill(items, level.Index);
         _list.Height = small ? Math.Min(room, _list.ContentHeight) : room;
         _list.Focus(_list.Index, moving: false); // Now that it knows how much is in view.
         _reading = false;
         PaintNotes();
-        _list.Active = _apps is not { Active: true };
+        _list.Active = _apps is not { Active: true } && _party is not { Active: true };
         SayHelp();
         _shown = body ?? _list;
         if (body is not null) { body.Measure(new Size(_width, High)); _list.Height = body.DesiredSize.Height; }
@@ -239,6 +250,10 @@ public sealed class PopupMenu
         _lists.Children.Add(_shown);
         _panel.Height = _height;
     }
+
+    /// <summary>How much of the panel is left for the lines.</summary>
+    private double Room(bool small, double help) => small ? High - 2 * SmallPad - _top.Height - help
+        : High - (Pad - 8) - _top.Height - (_cardBox.Child is null ? 0 : CardHigh + 16) - (_apps is null ? 0 : AppStrip.High) - (_party?.High ?? 0) - 92;
 
     /// <summary>The keys to write on, with what is wrong or what it is for under them.</summary>
     private FrameworkElement Keys(MenuWriting w)
@@ -293,7 +308,8 @@ public sealed class PopupMenu
         if (!IsOpen) return; // It is on its way out.
         if (item.Sub is { } sub)
         {
-            _levels[^1].Index = _list.Index;
+            (_levels[^1].Index, _levels[^1].Party) = (_list.Index, _party?.Place);
+            ToParty(false);
             _levels.Add(new(item.Label, sub));
             ShowLevel(1);
             Reposition();
@@ -332,13 +348,26 @@ public sealed class PopupMenu
         if (_levels.Count <= lists) { Close(); return; }
         _levels.RemoveRange(_levels.Count - lists, lists);
         ShowLevel(-1);
+        if (_levels[^1].Party is { } place && _party is { High: > 0 }) { _party.Place = place; ToParty(true); }
+        _levels[^1].Party = null;
         Reposition();
     }
 
     private void ToApps(bool on)
     {
         if (_apps is null || _apps.Active == on || on && _clear) return;
+        if (on) ToParty(false);
         _apps.Active = on;
+        _list.Active = !on;
+        SayHelp();
+    }
+
+    /// <summary>The highlight goes to the party above the lines, or back to those.</summary>
+    private void ToParty(bool on)
+    {
+        if (_party is null || _party.Active == on || on && (_clear || _party.High == 0)) return;
+        if (on) { ToApps(false); Read(false); }
+        _party.Active = on;
         _list.Active = !on;
         SayHelp();
     }
@@ -371,7 +400,7 @@ public sealed class PopupMenu
         if (_notes is not null) _notes.Active = _reading;
     }
 
-    private void SayHelp() => _help.Text = _apps is { Active: true } ? "" : _reading ? "Up and Down scroll. Left returns to the menu." : InHand.Say((_list.Selected?.Help ?? "") + (_list.Selected?.About is not null && _list.Selected.Then == Then.Stay && _notes is { Scrolls: true } ? " Press OK to scroll through them." : ""));
+    private void SayHelp() => _help.Text = _apps is { Active: true } ? "" : _party is { Active: true } ? InHand.Say(_party.Selected?.Help ?? "") : _reading ? "Up and Down scroll. Left returns to the menu." : InHand.Say((_list.Selected?.Help ?? "") + (_list.Selected?.About is not null && _list.Selected.Then == Then.Stay && _notes is { Scrolls: true } ? " Press OK to scroll through them." : ""));
 
     // ---- Looks ----
 
@@ -461,6 +490,7 @@ public sealed class PopupMenu
         if (!_over) _dimmer.Fade(_clear ? 0 : Shade, 260);
         if (_cardBox.Child is not null) Launcher.Move(_cardBox, UIElement.OpacityProperty, 1, 320, 70, from: 0);
         _apps?.Arrive(110);
+        if (_party is { High: > 0 }) Launcher.Move(_partyBox, UIElement.OpacityProperty, 1, 320, 120, from: 0);
         _list.Arrive(-46, 130);
     }
 
@@ -557,7 +587,24 @@ public sealed class PopupMenu
     internal void Raise() { if (IsOpen) _overlay.Raise(); }
 
     /// <summary>Shows the switches as they are now.</summary>
-    public void Refresh() { if (IsOpen) _list.Refresh(); }
+    public void Refresh()
+    {
+        if (!IsOpen) return;
+        var had = _party?.High > 0;
+        if (_party?.Fill() == true)
+        {
+            var (has, on) = (_party.High > 0, _list.Selected?.Label);
+            if (!has) ToParty(false);
+            if (_pad is null && !_clear)
+            {
+                // Without a party there is a line for it instead.
+                if (has != had && _levels.Count == 1) { ShowLevel(0); _list.Focus(Math.Max(0, _list.IndexOf(on ?? "")), moving: false); }
+                else { _list.Height = Room(false, 0); _list.Focus(_list.Index, moving: false); }
+            }
+        }
+        _list.Refresh();
+        SayHelp();
+    }
 
     /// <summary>Off the screen at once, for when something else takes all of it.</summary>
     public void Vanish()
@@ -588,19 +635,28 @@ public sealed class PopupMenu
         else if (key is Nav.Menu or Nav.Play or Nav.PlayPause) Close();
         else if (_apps is { Active: true })
         {
-            if (key == Nav.Down) { ToApps(false); Sounds.Play(Cue.Move); }
-            else _apps.OnNav(key);
+            if (key != Nav.Down) { _apps.OnNav(key); return; }
+            ToApps(false);
+            if (_party is { High: > 0 }) { ToParty(true); _party.Enter(above: true); SayHelp(); }
+            Sounds.Play(Cue.Move);
+        }
+        else if (_party is { Active: true })
+        {
+            if (_party.OnNav(key)) return;
+            if (key == Nav.Down) ToParty(false); else if (_apps is not null) ToApps(true); else return;
+            Sounds.Play(Cue.Move);
         }
         else if (!_list.OnNav(key))
         {
-            if (key == Nav.Up && _apps is not null && !_clear) { ToApps(true); Sounds.Play(Cue.Move); }
+            if (key == Nav.Up && _party is { High: > 0 } && !_clear) { ToParty(true); _party.Enter(above: false); SayHelp(); Sounds.Play(Cue.Move); }
+            else if (key == Nav.Up && _apps is not null && !_clear) { ToApps(true); Sounds.Play(Cue.Move); }
             else if (key == Nav.Left && _levels.Count > 1) Back();
             else if (key == Nav.Right) Read(true);
         }
     }
 
     /// <summary>For checks: what is highlighted, and where.</summary>
-    internal string Describe() => $"menu open={IsOpen} visible={_overlay.IsVisible} level={_levels.Count} title={(_levels.Count > 0 ? _levels[^1].Title : "")} apps={_apps?.Describe() ?? "no"} "
+    internal string Describe() => $"menu open={IsOpen} visible={_overlay.IsVisible} level={_levels.Count} title={(_levels.Count > 0 ? _levels[^1].Title : "")} apps={_apps?.Describe() ?? "no"} party={_party?.Describe() ?? "no"} "
         + $"index={_list.Index}/{_list.Count} item={_list.Selected?.Label} value={_list.Selected?.Value?.Invoke()} on={_list.Selected?.On?.Invoke()} dim={Dim:0.00}"
         + (_notes is null ? "" : $" reading={_reading} at {_notes.At:0} notes [{_notes.Said}]")
         + (_pad is { } pad ? $" writing={pad.Text} real={pad.Real}" : "");

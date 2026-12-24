@@ -147,7 +147,7 @@ internal sealed unsafe class SpacePainter : IDisposable
             }
             ((delegate* unmanaged<nint, uint, uint, uint, uint, void>)At(c, 21))(c, 6, (uint)count, 0, 0);
         }
-        _base.Finish();
+        _base.Give();
     }
 
     public void Dispose()

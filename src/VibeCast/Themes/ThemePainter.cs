@@ -42,7 +42,7 @@ internal sealed unsafe partial class ThemePainter : IDisposable
 {
     private const uint Bgra = 87;
     private nint _device, _context, _vertex, _pixel, _thingVertex, _thingPixel, _moment, _things, _noise, _noiseView, _wrap, _clamp, _query, _blend;
-    private nint _texture, _target, _stage;
+    private nint _texture, _target, _stage, _lent;
     private int _width, _height;
 
     public nint Device => _device;
@@ -139,15 +139,25 @@ internal sealed unsafe partial class ThemePainter : IDisposable
     {
         if ((_width, _height) == (width, height) && _texture != 0) return;
         Release(ref _target, ref _texture, ref _stage);
+        Release(ref _lent, ref _lent, ref _lent);
         nint p;
-        var d = new TextureDesc { Width = (uint)width, Height = (uint)height, Mips = 1, Array = 1, Format = Bgra, Samples = 1, Bind = 0x28, Misc = 2 }; // Shared.
+        var d = new TextureDesc { Width = (uint)width, Height = (uint)height, Mips = 1, Array = 1, Format = Bgra, Samples = 1, Bind = 0x28 };
         Check(((delegate* unmanaged<nint, TextureDesc*, nint, nint*, int>)At(_device, 5))(_device, &d, 0, &p)); _texture = p;
+        d.Misc = 2; // Shared.
+        Check(((delegate* unmanaged<nint, TextureDesc*, nint, nint*, int>)At(_device, 5))(_device, &d, 0, &p)); _lent = p;
         Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 9))(_device, _texture, 0, &p)); _target = p;
         var resource = new Guid("035f3ab4-482e-4e50-b41f-8a7f8bd8960b"); // IDXGIResource
-        Check(Marshal.QueryInterface(_texture, in resource, out var shared));
+        Check(Marshal.QueryInterface(_lent, in resource, out var shared));
         try { Check(((delegate* unmanaged<nint, nint*, int>)At(shared, 8))(shared, &p)); Shared = p; }
         finally { Marshal.Release(shared); }
         (_width, _height) = (width, height);
+    }
+
+    /// <summary>Copies the finished picture to where another device reads it, and comes back when that is done. The next one can be drawn while this one is shown.</summary>
+    public void Give()
+    {
+        ((delegate* unmanaged<nint, nint, nint, void>)At(_context, 47))(_context, _lent, _texture);
+        Finish();
     }
 
     /// <summary>Draws the picture, and comes back when the graphics card has finished it.</summary>
@@ -251,15 +261,19 @@ internal sealed unsafe partial class ThemePainter : IDisposable
         _steps?.Free();
         _steps = null;
         FreePortrait();
-        foreach (var p in new[] { _stage, _target, _texture, _blend, _query, _clamp, _wrap, _noiseView, _noise, _things, _moment, _thingPixel, _thingVertex, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
+        foreach (var p in new[] { _stage, _lent, _target, _texture, _blend, _query, _clamp, _wrap, _noiseView, _noise, _things, _moment, _thingPixel, _thingVertex, _pixel, _vertex, _context, _device }) if (p != 0) Marshal.Release(p);
         if (_timer != 0) CloseHandle(_timer);
-        _stage = _target = _texture = _blend = _query = _clamp = _wrap = _noiseView = _noise = _things = _moment = _thingPixel = _thingVertex = _pixel = _vertex = _context = _device = 0;
+        _stage = _lent = _target = _texture = _blend = _query = _clamp = _wrap = _noiseView = _noise = _things = _moment = _thingPixel = _thingVertex = _pixel = _vertex = _context = _device = 0;
     }
 
     private static void Release(ref nint a, ref nint b, ref nint c)
     {
-        foreach (var p in new[] { a, b, c }) if (p != 0) Marshal.Release(p);
-        a = b = c = 0;
+        if (a != 0) Marshal.Release(a);
+        a = 0;
+        if (b != 0) Marshal.Release(b);
+        b = 0;
+        if (c != 0) Marshal.Release(c);
+        c = 0;
     }
 
     // ---- The programs of the themes ----
