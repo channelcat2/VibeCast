@@ -161,21 +161,21 @@
       "id": "retro",
       "versions": [
         {
-          "version": "1.80.0",
+          "version": "1.81.0",
           "api": 27,
-          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.80.0/retro-1.80.0.zip",
-          "sha256": "5e4584d2bd4b03f53afb5c494fa8fe9b227663c791f8e5b88fb3dd40cc5a2e72",
-          "size": 163790479,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.81.0/retro-1.81.0.zip",
+          "sha256": "fce90036cc40cf2785f5991753ac9615586c8e2503e34849ad751d86a8c785f9",
+          "size": 163793579,
           "requires": {
             "filters": "1.2.2"
           },
           "changes": [
-            "In shared games the console stands beside the host, with its cable plugged into their controller"
+            "The game room uses about 400 MB less memory, and gives more of it back while you play a game"
           ],
           "small": {
-            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.80.0/retro-1.80.0-update.zip",
-            "sha256": "eda4c09320ab187310d75e7dbb24c89236c2897483844bb9f405c7a4d0c57f05",
-            "size": 19619482,
+            "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.81.0/retro-1.81.0-update.zip",
+            "sha256": "a9d398b32864ef165b2c2d8093e89c1a537006e5f8fa8ee48cff76b45ed39e93",
+            "size": 19622582,
             "parts": [
               {
                 "path": "blastem_libretro.dll",
@@ -312,6 +312,19 @@
               }
             ]
           }
+        },
+        {
+          "version": "1.80.0",
+          "api": 27,
+          "url": "https://github.com/channelcat2/VibeCast-plugin-retro/releases/download/v1.80.0/retro-1.80.0.zip",
+          "sha256": "5e4584d2bd4b03f53afb5c494fa8fe9b227663c791f8e5b88fb3dd40cc5a2e72",
+          "size": 163790479,
+          "requires": {
+            "filters": "1.2.2"
+          },
+          "changes": [
+            "In shared games the console stands beside the host, with its cable plugged into their controller"
+          ]
         },
         {
           "version": "1.79.0",
