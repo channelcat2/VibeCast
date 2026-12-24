@@ -292,7 +292,7 @@ public sealed class PartyFaces
 
     private void Look()
     {
-        if (_window.Saver.On) { Close(); return; } // They come back with the page.
+        if (_window.Saver.On) { Close(); return; } // Together.FacesStay brings them back.
         var (app, seen) = (_window.Web.App?.Id, _window.Together.Seen);
         var on = (app, seen.Key, seen.App is not null && (_on.Runs && _on.App == app && _on.Film == seen.Key || !seen.Player.Busy && Math.Max(seen.Length, seen.Player.At) > 0));
         if (on != _on) (_on, _since) = (on, Environment.TickCount64);

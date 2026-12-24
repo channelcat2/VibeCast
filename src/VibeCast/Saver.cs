@@ -145,6 +145,7 @@ internal sealed class Saver
         _pages.Visibility = Visibility.Visible;
         _window.Web.Wakes();
         _window.GivesKeysBack();
+        _window.Together.FacesStay();
         InputLog.Note("The screensaver ends");
         // The page is drawn before it can be seen.
         await _window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);

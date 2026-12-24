@@ -606,6 +606,9 @@ public sealed partial class Together
         _window.Escape.Raise(); // They stay behind a menu.
     }
 
+    /// <summary>Whoever stays on the pages comes back after something had them away.</summary>
+    internal void FacesStay() { if (_window.Settings.PartyStays && CanReact && (!_window.Shows || _window.HomeShows) && !Faces.IsOpen && !_across.IsOpen) ShowFaces(); }
+
     internal void Gone() { Faces.Close(); _across.Close(); }
 
     private void React(Live live)
@@ -680,7 +683,7 @@ public sealed partial class Together
             var left = _left;
             var here = await Here();
             if (left != _left) { _again = true; return; } // It was still on when this look began.
-            if (_window.Settings.PartyStays && CanReact && (!_window.Shows || _window.HomeShows) && !Faces.IsOpen && !_across.IsOpen) ShowFaces();
+            FacesStay();
             if (Party is not { Now: null or { Item.App: not PartyItem.Game } } party) return;
             _here = here;
             if (AsksLate(here)) return;
