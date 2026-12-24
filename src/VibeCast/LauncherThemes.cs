@@ -28,7 +28,7 @@ public sealed partial class Launcher
         _outside = new OutsideView(Air);
         _theme = new ThemeView(_outside);
         _theme.Showing += on => { _themed = on; Uncover(); if (!on) { _artShown = null; Paint(0); } };
-        _theme.IsVisibleChanged += (_, _) => { if (_theme.IsVisible) { _theme.Wake(); RunTheme(); } else { _theme.Leave(); _outside.Look(HomeTheme.Of(Kept.Theme), false, false); } };
+        _theme.IsVisibleChanged += (_, _) => { if (_theme.IsVisible) { _theme.Wake(); RunTheme(); } else { _theme.Leave(); _outside.Look(_theme.Theme, false, false); } };
         _theme.SizeChanged += (_, _) => KeepCard();
         // Lighter than over artwork: a theme is there to be seen. The rows still lie on calm ground.
         var light = new LinearGradientBrush
@@ -90,7 +90,7 @@ public sealed partial class Launcher
     private void RunTheme()
     {
         _theme.Moves = _themeRuns = IsVisible && !Covering && !_leaving && _sheet is null or ThemePicker && DateTime.UtcNow - _touched < ThemeRests && Window.GetWindow(this)?.WindowState != WindowState.Minimized;
-        _outside.Look(HomeTheme.Of(Kept.Theme), _theme.IsVisible && _themeRuns, _sheet is null && !_topHidden);
+        _outside.Look(_theme.Theme, _theme.IsVisible && _themeRuns, _sheet is null && !_topHidden);
         if (DateTime.UtcNow - _themeDrawn < TimeSpan.FromMinutes(1)) return;
         _themeDrawn = DateTime.UtcNow;
         _theme.Refresh(); // The time of day goes on, also while it stands still.
@@ -104,7 +104,7 @@ public sealed partial class Launcher
         var over = _sheet is not null; // From the settings, with the page out of sight already.
         if (over) { _sheet!.Close(); _sheet = null; }
         _sheetPage.Children.Clear();
-        var picker = new ThemePicker(HomeTheme.Of(Kept.Theme), _theme.Take, theme =>
+        var picker = new ThemePicker(HomeTheme.Of(Kept.Theme), theme => { _theme.Take(theme); RunTheme(); }, theme =>
         {
             Kept.Theme = theme.Id;
             Kept.Save();
@@ -135,7 +135,15 @@ public sealed partial class Launcher
         AsOne(false);
     }
 
+    /// <summary>Pictures of the themes that were only looked at are some hundred megabytes, which .NET would keep for a long time. The page does not wait for this.</summary>
+    private static async Task TidyThemes()
+    {
+        await Task.Delay(3000); // The theme that stays is there by then.
+        await Task.Run(() => GC.Collect(2, GCCollectionMode.Forced, false));
+    }
+
 #if DEBUG
+    internal System.Windows.Media.Imaging.BitmapSource ThemeDrawn() => _theme.Drawn();
     internal string ThemeSays => _theme.Describe() + "\n" + _outside.Describe();
 #endif
 }

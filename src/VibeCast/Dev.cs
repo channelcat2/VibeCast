@@ -293,6 +293,9 @@ internal static class Dev
                     case "fromstart": w.Tv.FromStart(); break;
                     case "cable": Out($"{w.Tv.Describe()} | {(w.Page as CableScreen)?.Describe()}"); break;
                     case "planes": Out((w.Page as PlanesScreen)?.Describe() ?? "airplanes: not open"); break;
+                    case "theme" when arg.EndsWith(".png"): // theme:a.png is the picture that the graphics card made last, which a shot does not always have.
+                        using (var f = File.Create(Path.Combine(Settings.Folder, arg))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(w.Home.ThemeDrawn()) } }.Save(f);
+                        break;
                     case "theme": if (arg == "") Out(w.Home.ThemeSays); else w.ChooseTheme(); await Task.Delay(100); break; // theme says how it is drawn, theme:choose opens the strip.
                     case "settings": if (arg == "") w.ShowSettings(); else w.ShowSettings(arg); await Task.Delay(600); break;
                     case "native": // native:2000 opens a page that draws in a window of its own, as a game does, after so long.
