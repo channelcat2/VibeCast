@@ -20,6 +20,11 @@ internal static partial class PlaneSkins
             var r = foot / 950;
             d.PushTransform(new MatrixTransform(r, 0, -0.84 * (1 - r), 1, (1 - r) * (120 + 0.84 * 1100), 0)); draw(this); d.Pop(); return this;
         }
+        /// <summary>Letters measured on the right side, a little lower than there. On the left one they are turned round within the fin.</summary>
+        public Easel Turned(Action<Easel> draw)
+        {
+            d.PushTransform(right ? new MatrixTransform(0.86, 0, -0.08, 0.80, 128, 40) : new MatrixTransform(-0.86, 0, -0.72, 0.80, 2122, 40)); draw(this); d.Pop(); return this;
+        }
         /// <summary>On both sides of a hull behind this line, down to its lowest one.</summary>
         public Easel Behind(uint c, string line) => Way(c, line + " | 1900,1800 | 1900,1060");
     }
