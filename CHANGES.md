@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.218
 - Airplanes: planes fly at their real speed in smooth curves. Before, each new report made them race, slide or crawl
 - Airplanes: its button is now at the top of the home page while the Airplanes theme is on, and no longer among the apps
 - Airplanes: the live sky behind the home page itself becomes the full view, and the camera flies to a plane and back
