@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.164
 - Parties: the host can choose whether everyone can pause, add to the queue or change what's playing. Open Party, then More
 - Parties: a notification shows who paused, resumed or skipped
 - Parties: when only the host can pause, nothing happens to the video if someone else tries. It used to pause and resume
