@@ -138,6 +138,7 @@ public sealed partial class MainWindow : Window, IShell
     public MainWindow(Size? devSize = null)
     {
         _devSize = devSize;
+        WayHome.WatchStalls(Dispatcher);
         Title = "VibeCast";
         Background = Ui.Background;
         (MinWidth, MinHeight) = (640, 360);
@@ -151,8 +152,8 @@ public sealed partial class MainWindow : Window, IShell
         var ratings = new TitleRatings(Online, System.IO.Path.Combine(Settings.Folder, "ratings.json"));
         _web = new WebHost(_shelf) { Viewer = () => Settings.Now, Subtitles = Settings.Subtitles, TitleTheme = Settings.TitleTheme, Ratings = RatingsOn, RatingsOf = ratings.OfAsync };
         Pointer.Watch();
-        Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); });
-        Atmos = new HdrSwitch(SpatialSound.Read, (o, on) => SpatialSound.Write(o, on, Settings), () => Settings.AtmosToRestore, o => { Settings.AtmosToRestore = o; Settings.Save(); }) { SettleMs = 200 };
+        Hdr = new HdrSwitch(Displays.GetHdr, Displays.SetHdr, () => Settings.HdrToRestore, d => { Settings.HdrToRestore = d; Settings.Save(); }) { Changed = (on, ms) => InputLog.Note($"The screen went {(on ? "into" : "out of")} HDR in {ms} ms") };
+        Atmos = new HdrSwitch(SpatialSound.Read, (o, on) => SpatialSound.Write(o, on, Settings), () => Settings.AtmosToRestore, o => { Settings.AtmosToRestore = o; Settings.Save(); }) { SettleMs = 200, Changed = (on, ms) => InputLog.Note($"Atmos went {(on ? "on" : "off")} in {ms} ms") };
         SurroundOut = new SurroundSwitch(new HdrSwitch(SurroundOutput.Read, (o, on) => SurroundOutput.Write(o, on, Settings), () => SurroundOutput.Owed(Settings), o => { Settings.SurroundToRestore = o; Settings.Save(); }) { SettleMs = 300, GiveUpMs = 3500 },
             SurroundOutput.Default, () => Settings.AutoSurround);
 
@@ -314,6 +315,7 @@ public sealed partial class MainWindow : Window, IShell
         // Everything is laid out for a screen 1080 units high, then scaled. On wide screens it stays 16:9, in the middle.
         _root.SizeChanged += (_, e) =>
         {
+            ForgetHome();
             Uncover();
             _scale.ScaleX = _scale.ScaleY = Math.Max(0.2, e.NewSize.Height / 1080);
             var beside = Middle.Beside(e.NewSize.Width / UiScale);
@@ -1188,6 +1190,7 @@ public sealed partial class MainWindow : Window, IShell
         await StopFor(crosses, turn);
         if (_closing || turn != _turn) { LetGo(way); return; }
         if (!crosses) EndHomeward();
+        KeepHome();
         _atHome = false;
         LeavePlugin();
         Sounds.Play(Cue.Open);
@@ -1382,6 +1385,7 @@ public sealed partial class MainWindow : Window, IShell
         await StopFor(crosses, turn);
         if (_closing || turn != _turn) { LetGo(way); return; }
         if (!crosses) EndHomeward();
+        KeepHome();
         LeavePlugin();
         Screen page;
         try { page = app.Open(); }
@@ -1439,7 +1443,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>Closes every page of the plugin's app, so that Plex is as it was.</summary>
     /// <param name="id">Only if it belongs to this plugin, which also stops being on the screen.</param>
     /// <param name="screen">Takes the screen out of HDR too.</param>
-    internal void LeavePlugin(string? id = null, bool screen = true)
+    internal void LeavePlugin(string? id = null, bool screen = true, bool later = false)
     {
         if (_plugin is not { } app) return;
         if (id is not null && Plugins.Running.All(r => r.Manifest.Id != id || !r.Apps.Contains(app))) return;
@@ -1448,6 +1452,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             var gone = _stack.Pop();
             _pages.Children.Remove(gone);
+            if (later && Waits(gone)) { _toClose.Add(gone); continue; }
             try { gone.Close(); } catch (Exception e) { PluginManager.Log(app.Id, $"a page did not close well: {e}"); }
         }
         _homeDepth = 0;
@@ -1525,161 +1530,6 @@ public sealed partial class MainWindow : Window, IShell
         Together.Panel.Close();
         if (_atHome && !_playback.Active) _home.ToApps();
         GoHome();
-    }
-
-    /// <summary>Shows the home page. Whatever is playing stops or pauses.</summary>
-    internal async void GoHome()
-    {
-        Together.Aim.Stop();
-        _escape.Close();
-        Together.Panel.Close();
-        _keyboard.Close();
-        if (_atHome && !_playback.Active || !Together.MayLeave()) return;
-        var turn = ++_turn;
-        var small = Together.KeepsFilm;
-        if (!small) await Together.Browse();
-        if (_closing || turn != _turn) return;
-        if (small && !_atHome)
-        {
-            // The party's film shrinks into its corner, and the home page is under it from the first moment.
-            (_atHome, _homeSince, _homeDepth) = (true, Environment.TickCount64, 0);
-            Sounds.Play(Cue.Home);
-            _ui.Visibility = Visibility.Collapsed;
-            _home.Await(null, null);
-        }
-        // A film stands still until VLC has let go of it, and until the movement is over the screen stays as the film needs it.
-        var leaves = _playback.Active && !_atHome;
-        if (leaves) _early = LeaveBehind();
-        await StopFor(leaves, turn, leaves);
-        if (_closing || turn != _turn || _atHome) { DropEarly(); return; } // A film started from the home page has already gone back to it.
-        var (app, plugin) = (_web.App, _plugin);
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var way = _early ?? LeaveBehind();
-        _early = null;
-        (_atHome, _homeSince) = (true, Environment.TickCount64);
-        LeavePlugin(screen: false);
-        _homeDepth = 0;
-        Sounds.Play(Cue.Home);
-        _web.Leave();
-        Keyboard.Focus(this);
-        Preview.Stop();
-        _ui.Visibility = Visibility.Collapsed;
-        _zoom.Clear(); // A film's picture was about to fly to the page of Plex.
-        StandStill();
-        var card = _home.Await(app, plugin);
-        _root.UpdateLayout();
-        _ = FlyHome(way, card, clock);
-        PrepareWeb();
-    }
-
-    // ---- From an app to the home page ----
-
-    /// <summary>The app that was left, as a still picture on its way to its card. It lies over everything, so that whatever is under it can change unseen.</summary>
-    /// <param name="Shape">Of what is seen in it: a film has black bars, which are not to go along.</param>
-    private sealed record Homeward(Still Still, Glide Glide, Glide.Look Full, double Shape);
-    private Homeward? _homeward, _early;
-    private bool _owed; // The screen and the sound are still as the app wanted them.
-    private const int HomeMs = 520;
-
-    /// <summary>Null when there is no picture, or something else is moving over the window.</summary>
-    private Homeward? LeaveBehind()
-    {
-        EndHomeward();
-        _owed = true; // The screen goes black for a moment when it leaves HDR. That waits until the movement is over.
-        if (WindowState == WindowState.Minimized || !IsVisible || _smallFilm is not null || _cover is not null || _web.HasSmall) return null;
-        if (Still.Take(Handle) is not { } still) return null;
-        var all = new Rect(0, 0, still.Width, still.Height);
-        var full = new Glide.Look(all, all, 0, 1);
-        if (Glide.Of(Handle, still, full) is { } glide) return _homeward = new(still, glide, full, _playback.Active ? _playback.Shape : all.Width / all.Height);
-        still.Dispose();
-        return null;
-    }
-
-    /// <summary>The app shrinks into its card and melts into it, while the page behind comes nearer. Buttons work all the while.</summary>
-    private async Task FlyHome(Homeward? way, (Rect Area, double Corner)? card, System.Diagnostics.Stopwatch clock)
-    {
-        var ready = clock.ElapsedMilliseconds;
-        try
-        {
-            if (way is not null)
-            {
-                await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); // The page is drawn before it comes into view.
-                await Drawn();
-                if (_homeward != way) { _home.Arrive(0); return; }
-                var all = way.Full.Window;
-                if (card is { } c && !way.Still.Black && _home.Sheet is null && InSight(c.Area))
-                {
-                    IntoCard(way.Glide, way.Full, c, way.Shape);
-                }
-                else
-                {
-                    var small = all;
-                    small.Inflate(-small.Width * 0.05, -small.Height * 0.05);
-                    way.Glide.Move(way.Full, new(small, small, 22 * UiScale * Dpi, 0), HomeMs * 7 / 10);
-                }
-            }
-            VlcEngine.Log($"home: {(way is null ? "no picture" : card is null ? "no card" : "to its card")}, ready after {ready} ms and moving after {clock.ElapsedMilliseconds}");
-            _home.Arrive(HomeMs);
-            await Task.Delay(HomeMs + 30);
-        }
-        catch (System.Runtime.InteropServices.COMException e) { VlcEngine.Log("home: " + e.Message); }
-        if (way is not null ? _homeward == way : _atHome && _homeward is null) EndHomeward();
-    }
-
-    /// <summary>Shrinks into a card of the home page and melts into it.</summary>
-    private void IntoCard(Glide glide, Glide.Look full, (Rect Area, double Corner) card, double shape)
-    {
-        var to = card.Area;
-        to.Scale(Dpi, Dpi);
-        glide.Move(full, Glide.In(to, full.Window.Size, shape, card.Corner * UiScale * Dpi), HomeMs);
-        glide.Fade(1, 0, HomeMs * 6 / 10, HomeMs * 4 / 10);
-    }
-
-    /// <summary>What the page looks like now has reached the screen, and a browser that was moved aside is gone from it.</summary>
-    private static async Task Drawn()
-    {
-        var (left, done) = (2, new TaskCompletionSource());
-        void Next(object? s, EventArgs e) { if (--left == 0) done.TrySetResult(); }
-        CompositionTarget.Rendering += Next;
-        await Task.WhenAny(done.Task, Task.Delay(100));
-        CompositionTarget.Rendering -= Next;
-        await Task.WhenAny(Task.Run(DwmFlush), Task.Delay(100)); // Not for ever, should the screen be off.
-    }
-    [DllImport("dwmapi")] private static extern int DwmFlush();
-
-    private void DropEarly()
-    {
-        if (_early is null) return;
-        _early = null;
-        EndHomeward();
-    }
-
-    /// <summary>At once, because it is there or something else comes in front.</summary>
-    private void EndHomeward()
-    {
-        if (_homeward is { } way)
-        {
-            _homeward = _early = null;
-            way.Glide.Dispose();
-            way.Still.Dispose();
-        }
-        if (!_owed) return;
-        _owed = false;
-        if (_closing) return; // That takes care of both.
-        _playback.RateBack();
-        ScreenBack();
-        SoundBack();
-    }
-
-    /// <summary>Starts a browser ahead once the home page has settled, so that the next service opens sooner.</summary>
-    private async void PrepareWeb()
-    {
-        await Task.Delay(1200); // After the page has come into place, which it would hold up.
-        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-        if (!_atHome || _closing || _playback.Active || _home.Covering) return;
-        _ = Still.Prepare();
-        await _web.Prepare();
-        TakeKeys(); // They must go on moving through VibeCast, not into the empty browser.
     }
 
     /// <summary>
@@ -2203,7 +2053,7 @@ public sealed partial class MainWindow : Window, IShell
             Preview.Stop();
             var gone = _stack.Pop();
             _pages.Children.Remove(gone);
-            gone.Close();
+            if (_early is not null && Waits(gone)) _toClose.Add(gone); else gone.Close();
             _stack.Peek().Visibility = Visibility.Visible;
             if (_stack.Count == 1) _barBox.Visibility = Visibility.Visible;
             if (_stack.Count == _homeDepth)
@@ -2368,9 +2218,10 @@ public sealed partial class MainWindow : Window, IShell
         if (_smallFilm is not null) Together.Corner.Close(); // There is one player for whole films.
         if (air is null) Together.Picked(Together.Of(item), fromStart ? 0 : item.ViewOffset); // A channel says so itself, for it may have a break.
         _cut?.TrySetResult();
+        EndHomeward();
         while (_playback.Ending) await Task.Delay(15);
         if (_playback.Active || _closing) { _starting = false; return; }
-        EndHomeward();
+        KeepHome();
         Sounds.Stop();
         Toys.Stop();
         var picture = PictureInFocus;
@@ -2510,7 +2361,7 @@ public sealed partial class MainWindow : Window, IShell
     }
     private Task _grown = Task.CompletedTask;
 
-    private const int FlyMs = 460, RestMs = 70, PartMs = 650, MeltMs = 110;
+    private const int FlyMs = 400, RestMs = 0, PartMs = 320, MeltMs = 90;
 
     /// <summary>The page goes a little further away while a film opens over it, and comes back while one closes.</summary>
     private void Recede(bool back, int ms)
@@ -2710,11 +2561,18 @@ public sealed partial class MainWindow : Window, IShell
     private async Task FlyBack(Glide glide, Glide.Look full, double shape)
     {
         StandStill();
+        var note = _atHome ? new WayHome("a film of the home page") : null;
+        if (_atHome && _homePicture is not null) _home.Hold();
         if (_atHome) _home.Return(); else _ui.Visibility = Visibility.Visible;
         _root.UpdateLayout();
         TellLeft(); // Once it has its size again.
+        note?.Step("the place");
         var cut = _cut = new TaskCompletionSource();
-        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); // The page is drawn before it comes into view.
+        // A picture of the home page lies under the film until the page itself is there. Any other page is drawn before it comes into view.
+        var covered = _atHome && _homePicture is { } kept && _black is { } black && _home.Sheet is null && glide.Under(kept, full.Window.Size, 1.05, black, 0.45, FlyMs);
+        if (covered) UncoverHome(glide, cut); else { await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded); await Drawn(); }
+        if (_atHome && !covered) _ = _home.Landed();
+        note?.Moving();
         var landing = _atHome ? _home.Landing : _stack.Peek() is BoardScreen board ? board.Landing
             : _stack.Peek().Picture is { } p ? (p.Area, (_, _) => null) : null;
         Dissolve? lid = null;
@@ -2726,11 +2584,12 @@ public sealed partial class MainWindow : Window, IShell
             var there = Glide.In(to, full.Window.Size, shape, 10 * UiScale * Dpi);
             glide.Move(full, there, FlyMs);
             var flying = Task.Delay(FlyMs + RestMs);
-            Recede(true, FlyMs);
+            if (!covered) Recede(true, FlyMs);
             // Windows moves the film, so there is time to draw this meanwhile.
             await Task.Delay(120);
             if (!cut.Task.IsCompleted && place.Print((int)to.Width, (int)to.Height) is { } print) lid = await Dissolve.Ready(print, (int)to.Width, (int)to.Height, to.Size, false, new(1, 1));
             await Task.WhenAny(flying, cut.Task);
+            note?.Shrunk();
             if (!cut.Task.IsCompleted)
             {
                 if (lid is not null && glide.Lay(lid, to.TopLeft, false)) await Task.WhenAny(lid.Run(false, PartMs, _ => new(1, 1)), cut.Task);
@@ -2745,7 +2604,7 @@ public sealed partial class MainWindow : Window, IShell
         else if (_atHome && _home.PlexCard is { } card && InSight(card.Area))
         {
             IntoCard(glide, full, card, shape); // It has no place of its own here, so it goes where its app is.
-            Recede(true, HomeMs);
+            if (!covered) Recede(true, HomeMs);
             await Task.WhenAny(Task.Delay(HomeMs + 20), cut.Task);
         }
         else
@@ -2753,10 +2612,11 @@ public sealed partial class MainWindow : Window, IShell
             var small = full.Window;
             small.Inflate(-small.Width * 0.06, -small.Height * 0.06);
             glide.Move(full, new(small, small, 10 * UiScale * Dpi, 0), 360);
-            Recede(true, 360);
+            if (!covered) Recede(true, 360);
             await Task.WhenAny(Task.Delay(380), cut.Task);
         }
         if (_cut == cut) _cut = null;
+        note?.Over();
         StandStill();
         if (lid is not null) { glide.Unlay(); lid.Dispose(); }
     }
@@ -2781,6 +2641,13 @@ public sealed partial class MainWindow : Window, IShell
     private void OnFinished(string? error)
     {
         if (_closing) return;
+        if (_filmLeft)
+        {
+            // The home page is there already, and took the film's place.
+            (_filmLeft, _left) = (false, false);
+            HideVideo();
+            return;
+        }
         if (_crossing != 0 && _crossing == _turn)
         {
             // Another app comes, and a still picture lies over everything until then. So no page comes back.
@@ -3225,10 +3092,12 @@ public sealed partial class MainWindow : Window, IShell
             return;
         }
         if (key == Nav.Escape && RemoteActions.Trying) key = Nav.Back; // Ends the trying, and opens no menu.
+        _hurry?.TrySetResult();
+        if (_webLeaves) EndHomeward(); // Keys must not go to a website that is on its way out.
         if (_playback.Ending)
         {
             _cut?.TrySetResult();
-            if (!_left) return; // Nothing is on the screen that a key could be meant for.
+            if (!_left && !_filmLeft) return; // Nothing is on the screen that a key could be meant for.
         }
         else _cut?.TrySetResult();
         var inMenu = _escape.IsOpen || Typing || (!_web.Active && !_home.Covering);
@@ -3588,6 +3457,9 @@ public sealed partial class MainWindow : Window, IShell
     private nint Hook(nint hwnd, int msg, nint w, nint l, ref bool handled)
     {
         if (_opening.KeepStyle(msg, w, l)) { handled = true; return 0; }
+#if DEBUG
+        if (msg == 0x24 && FirstDesktop.Unseen) { Marshal.WriteInt32(l, 32, 8000); Marshal.WriteInt32(l, 36, 8000); handled = true; return 0; } // A check may use a larger window than this screen, such as 3840x2160.
+#endif
         if (msg == 0x7E) Dispatcher.BeginInvoke(() => { if (Fullscreen) ApplyMode(true); }); // The display changed size, for example after a refresh rate switch.
         // A device came or went, or the PC woke up: the CEC adapter may have too.
         if (msg == 0xFF) { _remotes.OnInput(l); return 0; }

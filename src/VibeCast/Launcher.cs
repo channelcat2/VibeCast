@@ -332,15 +332,39 @@ public sealed partial class Launcher : Grid
     /// Gets the page ready for an app that shrinks back into it, unseen: everything is in its place, and the app has the focus. Says where the app belongs,
     /// in units of the window, and how round that is. Null when it has no place in sight, such as an app that is hidden here.
     /// </summary>
-    public (Rect Area, double Corner)? Await(WebApp? web, PluginApp? plugin)
+    /// <param name="covered">A picture of the page lies over it until <see cref="Landed"/>. So it is in its place at once, and only has to be drawn.</param>
+    public (Rect Area, double Corner)? Await(WebApp? web, PluginApp? plugin, bool covered = false)
     {
+        if (covered) _theme.Held = true;
         var place = Ready(web, plugin);
-        if (_sheet is not null) return null;
+        if (_sheet is not null) { _theme.Held = false; return null; }
         _coming = true;
+        return place;
+    }
+
+    /// <summary>There is no picture over it after all.</summary>
+    public void Uncovered()
+    {
+        _theme.Held = false;
+        if (_sheet is not null) return;
         // As it looks when the movement begins, for it may be seen a moment before that.
         AsOne(true);
         (_depth.ScaleX, _depth.ScaleY, _sheetShade.Opacity) = (Far, Far, Dusk);
-        return place;
+    }
+
+    /// <summary>All of it can be seen as soon as it is drawn. A theme that has begun anew is missing at first.</summary>
+    public bool Whole => !_theme.Fresh;
+
+    /// <summary>Something is about to move over it.</summary>
+    public void Hold() => _theme.Held = true;
+
+    /// <summary>The movement over it has ended. Done when all of it can be seen, a theme too.</summary>
+    public Task Landed()
+    {
+        var shown = _theme.Held ? _theme.Release() : Task.CompletedTask;
+        if (_sheet is null) Settled();
+        RunTheme();
+        return shown;
     }
     private const double Dusk = 0.5;
     private bool _coming; // The page is still on its way, and its rows keep still.

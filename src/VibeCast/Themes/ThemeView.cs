@@ -98,11 +98,38 @@ internal sealed class ThemeView : FrameworkElement
         }
     }
 
+    /// <summary>
+    /// Something moves over the page. The graphics card has better things to do then, so this keeps the picture it has, or none, until <see cref="Release"/>.
+    /// </summary>
+    public bool Held
+    {
+        get;
+        set { field = value; if (value) Hear(false); else { Covered = false; if (IsVisible) Wake(); } }
+    }
+
+    /// <summary>It has no picture yet, though it should.</summary>
+    public bool Fresh => _theme != HomeTheme.Classic && !Broken && (_fresh || _worker is null);
+
+    /// <summary>A picture of the page lies over it, so what comes now need not fade in.</summary>
+    public bool Covered { get; private set; }
+
+    /// <summary>It may draw again. Done when there is something of it to see.</summary>
+    public Task Release()
+    {
+        Held = false;
+        if (_theme == HomeTheme.Classic || Broken || !Fresh || !IsVisible) return Task.CompletedTask;
+        Covered = true;
+        var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Told(bool _) { Showing -= Told; Covered = false; seen.TrySetResult(); }
+        Showing += Told;
+        return seen.Task;
+    }
+
     /// <summary>The page is there again.</summary>
     public void Wake()
     {
         _away.Stop();
-        if (_theme == HomeTheme.Classic || Broken) return;
+        if (_theme == HomeTheme.Classic || Broken || Held) return;
         if (_worker is null) { _worker = new(Trouble); _fresh = true; }
         Hear(true);
     }
@@ -119,7 +146,7 @@ internal sealed class ThemeView : FrameworkElement
 
     private void Hear(bool on)
     {
-        if (_hears == on) return;
+        if (_hears == on || on && Held) return;
         _hears = on;
         _before = _shown = TimeSpan.Zero;
         if (on) _pace.Begin(); else if (_pace.Said() is { } said) VlcEngine.Log($"theme {_theme.Id}: {said}");
@@ -154,8 +181,9 @@ internal sealed class ThemeView : FrameworkElement
             if (_fresh && worker.Turn == _turn)
             {
                 (_fresh, _failed) = (false, 0);
+                var at = Covered; // Whoever hears of it takes the cover away.
                 Showing?.Invoke(true);
-                Ui.Animate(this, OpacityProperty, 1, 700, 0);
+                Ui.Animate(this, OpacityProperty, 1, at ? 1 : 700, 0);
             }
             if (_pace.Full && _pace.Said() is { } said) VlcEngine.Log($"theme {_theme.Id}: {said}");
         }

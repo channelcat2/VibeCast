@@ -30,11 +30,12 @@ internal sealed unsafe class Still : IDisposable
     });
 
     /// <summary>Null when Windows or the graphics card cannot do it.</summary>
-    public static Still? Take(nint window)
+    /// <param name="half">Half as wide and as high, for one that is kept. It takes a quarter of the memory.</param>
+    public static Still? Take(nint window, bool half = false)
     {
         if (!GetClientRect(window, out var r) || r.R <= 0 || r.B <= 0) return null;
         var clock = Stopwatch.StartNew();
-        var still = new Still { Width = r.R, Height = r.B };
+        var still = half ? new Still { Width = r.R / 2, Height = r.B / 2 } : new Still { Width = r.R, Height = r.B };
         var dc = CreateCompatibleDC(0);
         nint bmp = 0, old = 0;
         try
@@ -46,6 +47,7 @@ internal sealed unsafe class Still : IDisposable
             if (!PrintWindow(window, dc, 3)) { still.Dispose(); return null; } // Only its inside, and also what the graphics card draws.
             GdiFlush();
             still.Black = IsBlack((byte*)bits, r.R, r.B);
+            if (half) Halve((uint*)bits, r.R, still.Width, still.Height);
             var seen = clock.ElapsedMilliseconds;
             lock (Card) still.Show(bits);
             VlcEngine.Log($"still: {r.R} x {r.B} in {clock.ElapsedMilliseconds} ms, {seen} of them for Windows");
@@ -63,6 +65,24 @@ internal sealed unsafe class Still : IDisposable
             if (bmp != 0) DeleteObject(bmp);
             DeleteDC(dc);
         }
+    }
+
+    /// <summary>Makes one dot of four, in place.</summary>
+    private static void Halve(uint* bits, int from, int width, int height)
+    {
+        const uint low = 0x3F3F3F3F;
+        for (var y = 0; y < height; y++)
+        {
+            uint* to = bits + (long)y * width, a = bits + (long)y * 2 * from, b = a + from;
+            for (var x = 0; x < width; x++, a += 2, b += 2) to[x] = (a[0] >> 2 & low) + (a[1] >> 2 & low) + (b[0] >> 2 & low) + (b[1] >> 2 & low);
+        }
+    }
+
+    /// <summary>One black dot, to darken something with.</summary>
+    public static Still? Dark()
+    {
+        var dot = System.Windows.Media.Imaging.BitmapSource.Create(1, 1, 96, 96, System.Windows.Media.PixelFormats.Pbgra32, null, new byte[] { 0, 0, 0, 255 }, 4);
+        return Of(dot);
     }
 
     /// <summary>A picture that was drawn, with what can be seen through it. Null when the graphics card cannot do it.</summary>

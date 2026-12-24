@@ -28,13 +28,12 @@ public partial class MainWindow
     }
 
     /// <summary>The film ends, if one is on.</summary>
-    /// <param name="crosses">Another app comes right after it, or the home page, and a still picture lies over everything until then.</param>
-    /// <param name="home">It is the home page. The screen changes only once that is there.</param>
-    private async Task StopFor(bool crosses, int turn, bool home = false)
+    /// <param name="crosses">Another app comes right after it, and a still picture lies over everything until then.</param>
+    private async Task StopFor(bool crosses, int turn)
     {
         if (!crosses) { await _playback.Stop(!_atHome); return; }
         _crossing = turn;
-        try { await _playback.Stop(true, true, home); }
+        try { await _playback.Stop(true, true); }
         finally { if (_crossing == turn) _crossing = 0; }
     }
 
