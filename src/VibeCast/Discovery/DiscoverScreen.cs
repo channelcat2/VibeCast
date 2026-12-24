@@ -298,8 +298,14 @@ internal sealed class DiscoverScreen : Screen
     public void Open(int title)
     {
         var f = Finds[title];
-        if (f.Found is { } found) { Discover.Open(_window, found.ToItem(), false); return; }
-        _window.Open(new FoundScreen(_window, f.Series ? "tv" : "movie", f.Atlas!.Tmdb, f.PlexId, null, false));
+        // With what the map knows, so that the page has a title before Plex answers, and without an internet connection too.
+        var genres = Finds.Atlas.Genres;
+        var found = f.Found ?? new FoundTitle
+        {
+            Type = f.Series ? "tv" : "movie", Id = f.Atlas!.Tmdb, PlexId = f.PlexId, Title = f.Name, Year = f.Year.ToString(), Minutes = f.Series ? 0 : f.Atlas.Minutes,
+            Genres = [.. Enumerable.Range(0, genres.Length).Where(g => (f.Atlas.Genres >> g & 1) != 0).Take(3).Select(g => genres[g])],
+        };
+        Discover.Open(_window, found.ToItem(), false);
     }
 
     /// <summary>What is like this title, as a way of its own. Back returns to where one was.</summary>
