@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+
+## 0.1.160
 - Parties: choosing something to play asks whether to play it now or add it to the queue
 - Parties: the host can move things up and down in the queue, and games in it start by themselves
 - Crunchyroll: the player controls show as soon as you open an episode. Skip, pause, change the language or go back while it loads
