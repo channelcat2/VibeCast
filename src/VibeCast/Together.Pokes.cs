@@ -120,7 +120,8 @@ public sealed partial class Together
             if (p.To == Me && now - _toldOf.GetValueOrDefault(p.From, -60_000) > 8000) { _toldOf[p.From] = now; Tell(p.From, $"{Name(p.From)} {kind.Did} you", "", new("Respond", () => OpenPerson(p.From), () => MayPoke(p.From))); }
             if (!shown) return;
         }
-        var side = Where(p.From) is { } a && Where(p.To) is { } b && a.X > b.X ? -1 : 1;
+        // Towards the other one, or into the picture while that one isn't seen.
+        var side = Where(p.From) is { } a && (Where(p.To) is { } b ? a.X > b.X : AtRight(a)) ? -1 : 1;
         var began = Stopwatch.GetTimestamp();
         async Task<bool> Until(double seconds)
         {

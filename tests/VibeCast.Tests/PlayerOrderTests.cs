@@ -96,6 +96,25 @@ public sealed class PlayerOrderTests : IDisposable
     }
 
     [Fact]
+    public void Whoever_has_the_game_tells_of_the_controllers_also_with_another_host()
+    {
+        Three();
+        Do("ann", PartyDo.Host, "ben");
+        Do("ann", PartyDo.Pad, "cat/1", on: true);
+        Assert.Equal("ann ben cat cat/1", Order());
+        Do("ann", PartyDo.Seat, "cat/1", 0);
+        Do("ben", PartyDo.Seat, "ben", 0);
+        Assert.Equal("ben cat/1 ann cat", Order());
+        Assert.Equal(403, _parties.Do("cat", new(PartyDo.Pad, "cat/1"), _ => true, true)!.Value.Status);
+        Assert.Equal(403, _parties.Do("cat", new(PartyDo.Seat, "cat", At: 0), _ => true, true)!.Value.Status);
+        Assert.Equal(404, _parties.Do("ann", new(PartyDo.Pad, "dan/1", On: true), _ => true, true)!.Value.Status);
+        // Only for as long as it is on, and only for that.
+        Assert.Equal(403, _parties.Do("ann", new(PartyDo.Lock, On: true), _ => true, true)!.Value.Status);
+        Film("ben");
+        Assert.Equal(403, _parties.Do("ann", new(PartyDo.Pad, "ann/1", On: true), _ => true, true)!.Value.Status);
+    }
+
+    [Fact]
     public void Another_controller_has_a_place_of_its_own_and_keeps_it_while_it_is_off()
     {
         Three();

@@ -214,13 +214,14 @@ internal sealed partial class Parties
                     if (!host) return (403, only);
                     room.Locked = ask.On;
                     return null;
+                // Whoever put the game on has it on their PC and sees the controllers, also when somebody else became the party's host.
                 case PartyDo.Seat:
-                    if (!host) return (403, only);
+                    if (!host && !Has(room, me)) return (403, only);
                     if (Seats.Read(ask.Id) is not { } seat || !room.Members.Contains(seat.Person)) return (404, "They are no longer in the party.");
                     room.Seats.Move(seat, (int)Math.Clamp(ask.At, -1, Seats.Most));
                     return null;
                 case PartyDo.Pad:
-                    if (!host) return (403, only);
+                    if (!host && !Has(room, me)) return (403, only);
                     if (Seats.Read(ask.Id) is not { } pad || !room.Members.Contains(pad.Person)) return (404, "They are no longer in the party.");
                     if (ask.On) room.Seats.Add(pad); else room.Seats.Rest(pad);
                     return null;
@@ -284,6 +285,9 @@ internal sealed partial class Parties
             }
         }
     }
+
+    /// <summary>The game that is on came from this person.</summary>
+    private static bool Has(Room room, string person) => room.Now?.Item is { App: PartyItem.Game } i && i.By == person;
 
     private static void Put(Room room, PartyItem item, long at, string? by)
     {

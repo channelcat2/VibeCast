@@ -74,8 +74,9 @@ public sealed partial class Together
     /// <summary>Somebody fires into the air.</summary>
     private void Wild(string who)
     {
-        var way = Avatar.IntoTheAir(Random.Shared); // The same wherever this character is seen.
-        AvatarView.TellAll(who, a => { a.Feel(Reaction.Gun); a.Toward(way); });
+        var way = Avatar.IntoTheAir(Random.Shared); // The same wherever this character is seen, but always into the picture.
+        var left = way with { X = -way.X };
+        TellEach(who, (a, right) => { a.Feel(Reaction.Gun); a.Toward(right ? left : way); });
         Panel.Fly(who, "\U0001F4A5");
         var side = Head(who) is { } from ? Side(from) : 0.5;
         Toys.Shot(side, who == Me);
@@ -85,6 +86,7 @@ public sealed partial class Together
         Faces.Stage?.Tell(who, a => a.Toward(way));
         _across.Fly(who, Reaction.Gun);
         if (Head(who) is not { } head) return;
+        if (AtRight(head)) way = left;
         var colour = Who(who)?.Colour ?? 0;
         Show(Shots, colour, Quick.IsOpen || Aim.IsOn);
         Shots.Air(Muzzle(who, head, way), colour);

@@ -633,7 +633,7 @@ public sealed partial class Together
     {
         if (r.What == Reaction.Gun) { if (r.From == Me || _window.Settings.PartyFaces) Wild(r.From); return; }
         var act = ActsOut(r);
-        AvatarView.TellAll(r.From, a => a.Feel(r.What));
+        TellEach(r.From, (a, right) => { a.Leftward = right; a.Feel(r.What); });
         Panel.Fly(r.From, r.What);
         if (PageShown) { Page!.Fly(r.From, r.What); if (act is not null) Cues(r.From, act); return; }
         ShowFaces(r.From);

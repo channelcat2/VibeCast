@@ -121,7 +121,7 @@ internal sealed unsafe partial class ShotStage
         Add(new() { Art = $"streak/{colour}", Layer = 1, X = at.X, Y = at.Y, Vx = Math.Cos(angle) * speed, Vy = Math.Sin(angle) * speed, Angle = turn, Life = life });
         for (var i = 0; i < 2; i++)
             Add(new() { Art = "puff", Layer = 1, X = at.X, Y = at.Y, Vx = Math.Cos(angle) * 60 + _random.Next(-40, 40), Vy = -40 - _random.Next(50), Life = 0.8, Look = t => (0.35 + t * 1.1, 0.7 * (1 - t / 0.8)) });
-        Add(new() { Art = "shell", Layer = 1, X = at.X, Y = at.Y + 24, Vx = -120 - _random.Next(160), Vy = -380 - _random.Next(160), Weight = 1700, Spin = _random.Next(-1400, 1400), Life = 0.9, Look = t => (1, Math.Min(1, (0.9 - t) * 6)) });
+        Add(new() { Art = "shell", Layer = 1, X = at.X, Y = at.Y + 24, Vx = (Math.Cos(angle) < 0 ? 1 : -1) * (120 + _random.Next(160)), Vy = -380 - _random.Next(160), Weight = 1700, Spin = _random.Next(-1400, 1400), Life = 0.9, Look = t => (1, Math.Min(1, (0.9 - t) * 6)) });
     }
 
     /// <summary>True while there is anything to show.</summary>

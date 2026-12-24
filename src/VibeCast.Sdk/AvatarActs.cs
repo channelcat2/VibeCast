@@ -11,6 +11,15 @@ public sealed partial class Avatar
     private Vector3 _thingAt, _thingUp = Vector3.UnitY;
     private float _thingSize;
     private readonly List<string> _happened = [];
+    private bool _leftward;
+
+    /// <summary>
+    /// It stands at the right edge, so what it acts out goes to the left, into the picture. Everything is thought of as going to the right, and then
+    /// mirrored. Counts from the next one on.
+    /// </summary>
+    internal bool Leftward;
+    /// <summary>The thing in its hands is the mirrored one.</summary>
+    internal bool ThingMirrored => _leftward && _mood == Mood.Acts;
 
     /// <summary>The thing it holds, or null.</summary>
     internal string? Thing { get; private set; }
@@ -31,11 +40,11 @@ public sealed partial class Avatar
     {
         // Sent again before it is over: it is already at it.
         if (_mood == Mood.Acts && _now < _moodEnd && _play == act) return;
-        (_play, _cue, _thingSize) = (act, 0, 0);
+        (_play, _cue, _thingSize, _leftward) = (act, 0, 0, Leftward);
         _happened.Clear();
         (_mood, _moodStart, _moodEnd) = (Mood.Acts, _now, _now + act.Seconds);
         (_thingAt, _thingUp) = (V(0.45f, 0.55f, 0.5f), Vector3.UnitY);
-        AvatarThings.Of(act.Emoji); // Made while its hands go there.
+        AvatarThings.Of(act.Emoji, _leftward); // Made while its hands go there.
     }
 
     private static Vector4 V4(float x, float y, float z, float w) => new(x, y, z, w);
@@ -43,7 +52,29 @@ public sealed partial class Avatar
     /// <summary>From one moment to another, from 0 to 1, softly.</summary>
     private static float Over(float s, float from, float to) => Ease((s - from) / (to - from));
 
+    private static readonly Matrix4x4 Mirror = Matrix4x4.CreateScale(-1, 1, 1);
+    private static Hand Mirrored(Hand h) => new() { At = h.At * V(-1, 1, 1), Fingers = h.Fingers * V(-1, 1, 1), Palm = h.Palm * V(-1, 1, 1) };
+
     private void Acts(float dt, float s, float t, ref Hand a, ref Hand b, ref (Eye, Eye) eyes, ref Vector4 mouth, ref Vector4 brows, ref float size, ref float jaw, ref float hop, ref float lean, ref float tilt, ref float roll, ref float pitch, ref float yaw, ref Vector2 gaze, ref float ears, ref float tears, ref float blush)
+    {
+        if (!_leftward) { ActsRight(dt, s, t, ref a, ref b, ref eyes, ref mouth, ref brows, ref size, ref jaw, ref hop, ref lean, ref tilt, ref roll, ref pitch, ref yaw, ref gaze, ref ears, ref tears, ref blush); return; }
+        // How it sits now goes in mirrored too, for the thing follows its mouth.
+        (_yaw, _roll, _lean) = (-_yaw, -_roll, -_lean);
+        Swap(ref a, ref b, ref eyes, ref lean, ref roll, ref yaw, ref gaze);
+        ActsRight(dt, s, t, ref a, ref b, ref eyes, ref mouth, ref brows, ref size, ref jaw, ref hop, ref lean, ref tilt, ref roll, ref pitch, ref yaw, ref gaze, ref ears, ref tears, ref blush);
+        Swap(ref a, ref b, ref eyes, ref lean, ref roll, ref yaw, ref gaze);
+        (_yaw, _roll, _lean) = (-_yaw, -_roll, -_lean);
+        for (var i = 0; i < _thing.Length; i++) _thing[i] = Mirror * _thing[i] * Mirror;
+        ThingEnd *= V(-1, 1, 1);
+
+        static void Swap(ref Hand a, ref Hand b, ref (Eye A, Eye B) eyes, ref float lean, ref float roll, ref float yaw, ref Vector2 gaze)
+        {
+            (a, b, eyes) = (Mirrored(b), Mirrored(a), (eyes.B, eyes.A));
+            (lean, roll, yaw, gaze.X) = (-lean, -roll, -yaw, -gaze.X);
+        }
+    }
+
+    private void ActsRight(float dt, float s, float t, ref Hand a, ref Hand b, ref (Eye, Eye) eyes, ref Vector4 mouth, ref Vector4 brows, ref float size, ref float jaw, ref float hop, ref float lean, ref float tilt, ref float roll, ref float pitch, ref float yaw, ref Vector2 gaze, ref float ears, ref float tears, ref float blush)
     {
         if (_play is not { } play) return;
         Thing = play.Emoji;

@@ -7,6 +7,9 @@ The app shows this list when a new version is ready, after an update, and under 
 - With a remote, choose Walk around in the store's menu, and the arrows walk
 - Video store: in a party you see the others walk around, and whoever follows the host sees through the host's eyes
 
+## 0.1.209
+- Parties: characters on the right side of the screen fire, throw and act out emojis to the left, into the picture
+
 ## 0.1.208
 - Parties: if someone can't open a film from your Plex server, you can add them right away, without choosing Plex first
 - Uses much less memory, most of all after the game room, Airplanes, films and streaming apps
