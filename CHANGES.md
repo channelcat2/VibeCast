@@ -3,6 +3,10 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Airplanes: 33 more airlines have tails drawn from photos, and many also the colors that run on over the fuselage
+- Airplanes: such as Jet2, Wizz Air, Eurowings, Vueling, Transavia, Pegasus, Aegean, Air Europa and Brussels Airlines
+- Airplanes: also EgyptAir, Ethiopian, Kenya, Saudia, Gulf Air, Kuwait, Royal Jordanian, MEA and South African
+- Airplanes: and Vietnam, Philippine, Garuda, IndiGo, Scoot, Jetstar, Virgin Australia, GOL, Azul and Aerolíneas Argentinas
 
 ## 0.1.198
 - Airplanes: 15 helicopters have their real lines, windows, fins and engines, from the Black Hawk and Chinook to the Robinson R44
