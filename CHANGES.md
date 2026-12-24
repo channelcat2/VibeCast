@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- Video store: a new card on the home page. Walk along the shelves of a 3D video store stocked with your Plex library
+- Video store: take a box in your hand, turn it around to read the back, and play it
 
 ## 0.1.169
 - Parties: the small picture and its border now grow and shrink as one when you go back to the party's video or leave it
