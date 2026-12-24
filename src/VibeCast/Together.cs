@@ -102,6 +102,7 @@ public sealed partial class Together
         var (old, now) = (_before, There ? _link.State : null);
         if (now is null) { _tick.Stop(); _gameTick.Stop(); _sent = null; Talk.Refresh(); Quick.Close(); Corner.Close(); Card.Close(); Tab.On = false; Panel.Close(); _see.Stop(); Follows(); _window.Web.InParty = false; (_window.Web.Fixed, _window.Web.Kept) = (false, false); Changed?.Invoke(); return; } // What was known stays, so that nothing is told twice when it comes back.
         _before = now;
+        if (old is null && now.Party?.Now is not null) _watch.Again();
         // First of all, so that they change their clothes where they are instead of being there anew in others.
         foreach (var one in now.People) if ((one.Id != Me || !_dressing) && Avatar.Dress(one.Id, one.Avatar)) Faces.Wear(one.Id, one.Avatar);
         var others = now.Party is { } with && old is not null && now.People.Any(n => with.Members.Contains(n.Id) && old.People.Find(o => o.Id == n.Id) is { } o && (o.Avatar, o.Face, o.Colour) != (n.Avatar, n.Face, n.Colour));

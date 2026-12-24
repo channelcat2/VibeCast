@@ -212,6 +212,23 @@ public sealed class PartyWatchTests
         Assert.Contains(PartyMove.Put, Do(With(now), "a", On(Two, 0), 20_000, back));
     }
 
+    /// <summary>VibeCast restarted for an update while the others watched on.</summary>
+    [Fact]
+    public void A_host_who_comes_back_does_not_take_the_others_back()
+    {
+        var now = new PartyPlay(One, false, 0, 1000);
+        var w = new PartyWatch();
+        w.Again();
+        Assert.Equal(new(PartyMove.Open, 60_000), w.Step(With(now), "a", Nowhere, 61_000));
+        w.Step(With(now), "a", On(One, 60_000), 66_000); // Its length is new.
+        Assert.Equal(PartyMove.Play, w.Step(With(now), "a", On(One, 60_700), 66_700).Do);
+        // The next one begins with them, as ever.
+        var next = new PartyPlay(Two, false, 0, 80_000);
+        w.Step(With(next), "a", Nowhere, 80_000);
+        w.Step(With(next), "a", On(Two, 0), 88_000);
+        Assert.Equal(new(PartyMove.Tell, 700), w.Step(With(next), "a", On(Two, 700), 88_700));
+    }
+
     [Fact]
     public void What_was_on_before_is_not_put_back()
     {

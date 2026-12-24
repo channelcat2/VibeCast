@@ -39,7 +39,7 @@ public sealed class PartyWatch
 
     private readonly PartySync _sync = new();
     private string? _item, _over, _mine, _not;
-    private bool _came, _fresh, _leads;
+    private bool _came, _fresh, _leads, _again;
     private long _at, _length, _here, _missing, _since, _without, _opens;
     /// <summary>What the host has just chosen, which is told to the party before it runs here, and when that was.</summary>
     private (string What, long When)? _chosen;
@@ -60,6 +60,8 @@ public sealed class PartyWatch
 
     /// <summary>Back to what the others watch.</summary>
     public void Return() => (Aside, Browsing, _item) = (false, false, null);
+    /// <summary>VibeCast was away, such as for an update, and the party went on. A host who loads the film again then goes to the others, not they to them.</summary>
+    public void Again() => _again = true;
     /// <summary>It can't be watched here.</summary>
     public void Skip() => (Aside, Browsing) = (true, false);
     /// <summary>They have not come along, but want to see it small.</summary>
@@ -80,6 +82,7 @@ public sealed class PartyWatch
         {
             // It is off for everybody, so what still runs here is each one's own.
             if (_item is not null) _not = what;
+            _again = false;
             (Aside, Browsing, _item, _came, _over) = (false, false, null, false, null);
             if (party is null) (_not, _mine) = (null, null);
             return party?.Host == me ? Mine(what, here, clock) : default;
@@ -89,6 +92,7 @@ public sealed class PartyWatch
         if (item.Id != _item)
         {
             // Somebody who went their own way is asked, not pulled along.
+            if (_item is not null) _again = false; // They were here when this one began.
             (_item, _came, _missing, _length, _at) = (item.Id, false, 0, 0, 0);
             _sync.Reset();
             (_fresh, _leads) = (!same, same && host); // They put on what they see, and may have moved on in it since.
@@ -128,7 +132,7 @@ public sealed class PartyWatch
             _at = here.Player.At;
             if (here.Ended && clock - _here > 5000) return Over(PartyMove.Next);
             var behind = now.Where(clock) - here.Player.At;
-            var tell = _leads ? Math.Abs(behind) > 700 || here.Player.Paused != now.Paused : _fresh && host && !now.Paused && behind is > 1000 and < Loading;
+            var tell = _leads ? Math.Abs(behind) > 700 || here.Player.Paused != now.Paused : _fresh && !_again && host && !now.Paused && behind is > 1000 and < Loading;
             _fresh = _leads = false;
             if (tell) { _sync.Tell(now, here.Player, clock); return new(PartyMove.Tell, here.Player.At, here.Player.Paused); }
         }

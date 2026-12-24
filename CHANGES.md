@@ -3,6 +3,8 @@
 The app shows this list when a new version is ready, after an update, and under Settings > VibeCast > What's new. Write what people will notice, one short line each, under Next. `tools/release.ps1` gives it the version number.
 
 ## Next
+- New in the home page's menu: Update VibeCast. One press looks for a new version, downloads it and restarts
+- Parties: when the host updates or restarts VibeCast, the video no longer jumps back for the others
 
 ## 0.1.174
 - Parties: the arm and the toy gun point where the shot goes, and follow your crosshair for everyone in the party

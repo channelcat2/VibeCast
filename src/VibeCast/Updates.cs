@@ -128,6 +128,21 @@ public sealed class Updates
         _ => Version,
     };
 
+    /// <summary>False when this copy was not installed, and so can't put in a new version.</summary>
+    public bool Possible => _manager is not null
+#if DEBUG
+        || _ready is not null || _finds is not null
+#endif
+        ;
+
+    /// <summary>For the line of the home page's menu: how far it is, the version that is known to be out, or nothing.</summary>
+    /// <param name="asked">The person pressed that line since the menu came up, and is told also when there is nothing new.</param>
+    public string Brief(bool asked) => _state is State.Downloading ? _now.Text
+        : _state is State.Checking && asked ? "Checking…"
+        : asked && _state is State.Failed ? _error
+        : Newest is { } n ? $"Version {n}"
+        : asked && _state is State.UpToDate ? "Up to date" : "";
+
     /// <summary>How much of fetching an update is done, from 0 to 1. Null while none is being fetched.</summary>
     public double? Share => _state is State.Downloading ? _now.Share : null;
 
@@ -140,6 +155,9 @@ public sealed class Updates
     /// <summary>Asks what is out, without fetching it. For the list of changes, in every copy of VibeCast.</summary>
     public async void LookUp()
     {
+#if DEBUG
+        if (_finds is not null) return;
+#endif
         // GitHub answers only so often in an hour.
         if (_looking || Busy || _looked is { } t && Environment.TickCount64 - t < 10 * 60_000) return;
         _looking = true;
@@ -164,6 +182,9 @@ public sealed class Updates
     /// <returns>Done when it is known that there is nothing, or when the update is here.</returns>
     public async Task Check(bool asked = false)
     {
+#if DEBUG
+        if (_finds is { } finds) { await Act(finds); return; }
+#endif
         if (_manager is null) return;
         if (Busy)
         {
@@ -212,12 +233,44 @@ public sealed class Updates
         catch (Exception) { /* The next start tries again. */ }
     }
 
+    /// <summary>The same for whoever waits for it: also when one is being fetched already, it is done when that is over.</summary>
+    public async Task CheckToEnd()
+    {
+        if (!Busy) { await Check(true); return; }
+        var over = new TaskCompletionSource();
+        void Look() { if (!Busy) over.TrySetResult(); }
+        Changed += Look;
+        try { await over.Task; }
+        finally { Changed -= Look; }
+    }
+
 #if DEBUG
     /// <summary>For checks: as if this version were here, waiting for the restart.</summary>
     internal void Pretend(string version)
     {
         _ready = new VelopackAsset { Version = SemanticVersion.Parse(version), NotesMarkdown = $"## {version}\n- Something new that this version brings\n- And something else, with a line that is long enough to need a second one on the card" };
         Set(State.Ready);
+    }
+
+    private string? _finds;
+    /// <summary>For checks: what looking for an update finds from now on. A version, which then arrives slowly, or "none", or "failed".</summary>
+    internal void Finds(string what) { _finds = what; Changed?.Invoke(); }
+
+    private async Task Act(string what)
+    {
+        if (Busy) return;
+        var waiting = Ready;
+        Set(State.Checking);
+        await Task.Delay(1500);
+        if (what == "none") { Set(waiting ? State.Ready : State.UpToDate); return; }
+        if (what == "failed") { _error = "Can't reach GitHub"; Set(waiting ? State.Ready : State.Failed); return; }
+        for (var i = 0; i <= 10; i++)
+        {
+            (_coming, _now) = (what, ($"Downloading {i * 1.2:0.0} of 12.0 MB", i / 10.0));
+            Set(State.Downloading);
+            await Task.Delay(300);
+        }
+        Pretend(what);
     }
 #endif
 
