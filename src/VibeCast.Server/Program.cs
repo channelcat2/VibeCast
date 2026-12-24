@@ -1,3 +1,4 @@
+using System.Net.Security;
 using System.Security.Cryptography;
 using VibeCast.Core;
 using VibeCast.Server;
@@ -24,14 +25,20 @@ if (args is ["invite", ..]) return await Desk.Invite(data, port, args.ElementAtO
 var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory, Args = ["--hostBuilder:reloadConfigOnChange=false"] });
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 var certificate = Certificate.Load(data);
+WebName? web = null;
 builder.WebHost.UseKestrelHttpsConfiguration().ConfigureKestrel(k =>
 {
     k.AddServerHeader = false;
     k.Limits.MaxRequestBodySize = 1 << 20;
     k.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(10);
     (k.Limits.MaxConcurrentConnections, k.Limits.MaxConcurrentUpgradedConnections) = (500, 200);
-    if (local) k.ListenLocalhost(port, l => l.UseHttps(certificate));
-    else k.ListenAnyIP(port, l => l.UseHttps(certificate));
+    // Phones that come by the name get the certificate they trust, and everybody else the one that VibeCasts know.
+    var own = SslStreamCertificateContext.Create(certificate, null, offline: true);
+    void Https(Microsoft.AspNetCore.Server.Kestrel.Core.ListenOptions l) => l.UseHttps(new Microsoft.AspNetCore.Server.Kestrel.Https.TlsHandshakeCallbackOptions
+    {
+        OnConnection = c => ValueTask.FromResult(new SslServerAuthenticationOptions { ServerCertificateContext = web?.For(c.ClientHelloInfo.ServerName) ?? own }),
+    });
+    if (local) k.ListenLocalhost(port, Https); else k.ListenAnyIP(port, Https);
 });
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull);
 var app = builder.Build();
@@ -40,6 +47,9 @@ var store = new Store(data);
 string Title() => store.Options.Title ?? named;
 Hub? hub = null;
 var outside = new Outside(Env("ADDRESS"), port, () => hub?.Tell());
+// The port as the internet sees it.
+int Outer() => outside.Text?.Split(':') is [_, var p] && int.TryParse(p, out var n) ? n : port;
+web = new WebName(data, () => outside.Now, (host, print, stop) => WebName.Meets(host, Outer(), print, stop));
 var door = new Door(store, Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)), data, anywhere, outside.Look);
 var parties = new Parties(data);
 var relay = new Relay(parties.Plays);
@@ -167,8 +177,21 @@ app.MapDelete("/v1/devices/{id}", (HttpContext c, string id) =>
     hub.Drop(id);
     return Done(c);
 });
-app.MapGet("/v1/admin", (HttpContext c) => store.May(Me(c)).Manage ? Results.Json(new ServerAdmin(new(Title(), store.Options.MembersInvite, store.Options.MembersAddGames),
-    [.. store.Devices.Select(d => new ServerDevice(d.Id, d.Name, d.Mine, hub.Here(d.Id)))], Updater.Now.ToString(3), games.Index.Files.Count, games.Index.Files.Sum(f => f.Size))) : No(403, "Only admins can see this."));
+ServerAdmin Admin() => new(new(Title(), store.Options.MembersInvite, store.Options.MembersAddGames),
+    [.. store.Devices.Select(d => new ServerDevice(d.Id, d.Name, d.Mine, hub.Here(d.Id)))], Updater.Now.ToString(3), games.Index.Files.Count, games.Index.Files.Sum(f => f.Size)) { MayWebName = anywhere, WebName = web.State };
+app.MapGet("/v1/admin", (HttpContext c) => store.May(Me(c)).Manage ? Results.Json(Admin()) : No(403, "Only admins can see this."));
+app.MapPut("/v1/web-name", async (HttpContext c, WebNameAsk ask) =>
+{
+    if (!store.May(Me(c)).Manage) return No(403, "Only admins can change the server settings.");
+    if (!anywhere) return No(409, "This needs a server that can be reached from the internet.");
+    return await web.Set(ask.Name, ask.Token, c.RequestAborted) is { } wrong ? No(400, wrong) : Results.Json(Admin());
+});
+app.MapDelete("/v1/web-name", (HttpContext c) =>
+{
+    if (!store.May(Me(c)).Manage) return No(403, "Only admins can change the server settings.");
+    web.Clear();
+    return Results.Json(Admin());
+});
 app.MapPut("/v1/admin", (HttpContext c, ServerOptions options) =>
 {
     if (!store.May(Me(c)).Manage) return No(403, "Only admins can change the server settings.");
@@ -329,7 +352,7 @@ app.MapPost("/v1/party/phone", (HttpContext c, PhoneAsk ask) =>
     if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
     if (parties.Code(me, ask.Guest, store.May(Me(c)).Host) is not { Code: { } code } made) return No(403, ask.Guest ? "Only members can bring guests to a party." : "Guests can join parties but can't start one.");
     if (made.New) hub.Tell();
-    return Results.Json(new PhonePass(code, null));
+    return Results.Json(new PhonePass(code, anywhere ? web.Link(HomeNetwork.IsHome(c.Connection.RemoteIpAddress!), Outer()) : null));
 });
 PhonePage.Map(app, parties, hub, store);
 // A game that the party has on: "show" from whoever runs it, "watch" from the others.
@@ -359,7 +382,11 @@ app.Map("/v1/live", async (HttpContext c) =>
 
 await app.StartAsync();
 Console.WriteLine($"{Title()} {Updater.Now.ToString(3)} is ready on port {port}{(store.Claimed || anywhere ? "" : ". The first VibeCast that connects needs no code")}.");
-if (anywhere) _ = outside.Run(app.Lifetime.ApplicationStopping);
+if (anywhere)
+{
+    _ = outside.Run(app.Lifetime.ApplicationStopping);
+    _ = web.Run(app.Lifetime.ApplicationStopping);
+}
 if (await door.First() is { } first) Console.WriteLine($"Nobody owns this server yet. The invitation of its owner, also in owner-invite.txt: {ServerInvite.Show(first)}");
 _ = games.Run(app.Lifetime.ApplicationStopping);
 _ = Task.Run(async () =>

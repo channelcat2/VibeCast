@@ -56,6 +56,9 @@ public sealed class ServerScreen : Screen
             (_invites, _asked, _admin) = (invites, asked, admin);
             if (_made is { } m && _invites.All(i => i.Id != m.Id)) _made = null;
             Fill(_list.Index);
+            if (admin?.WebName?.Is != WebNameState.Working) return;
+            await Task.Delay(5000); // The certificate takes a minute or two.
+            if (!_closed && turn == _turn) _ = Look();
         }
         catch (Exception e) when (ServerLink.IsNetwork(e)) { }
     }
@@ -122,6 +125,18 @@ public sealed class ServerScreen : Screen
             yield return new("Name", Rename, Then.Open) { Icon = SettingsScreen.ServerIcon, Value = () => o.Title, Help = "The name shown to everyone." };
             yield return new("Members can invite people", () => Set(o with { MembersInvite = !o.MembersInvite }), Then.Stay) { Icon = MenuIcons.People, On = () => o.MembersInvite, Help = "When on, members can invite new members and guests. When off, only admins can." };
             yield return new("Members can add games", () => Set(o with { MembersAddGames = !o.MembersAddGames }), Then.Stay) { Icon = MenuIcons.Pad, On = () => o.MembersAddGames, Help = "When on, members can copy their own retro games to the server. When off, only admins can." };
+            if (admin.MayWebName) yield return new("Web name for phones", WebName, Then.Open)
+            {
+                Icon = MenuIcons.Screen,
+                Value = () => admin.WebName is not { } n ? "Not set" : n.Is switch { WebNameState.Ready => n.Name, WebNameState.Working => "Setting up", _ => "Not working" },
+                Help = admin.WebName switch
+                {
+                    null => "Phones open the party page without a security warning. You need a free name from duckdns.org. It takes about two minutes.",
+                    { Is: WebNameState.Ready } n => $"Phones open the party page at {n.Name} without a security warning. The certificate renews automatically.",
+                    { Is: WebNameState.Working } n => $"Creating a certificate for {n.Name}. This takes a minute or two.",
+                    var n => $"{n.Name}\n\n{n.Why}",
+                },
+            };
             yield return new("About this server", () => { }, Then.Stay)
             {
                 Icon = MenuIcons.About, Value = () => admin.Version,
@@ -189,6 +204,57 @@ public sealed class ServerScreen : Screen
         });
         pad.Set(a.Options.Title);
         _shell.Open(new WriteScreen("Server name", status, pad));
+    }
+
+    private void WebName()
+    {
+        if (_admin?.WebName is not { } n) { AskWebName(null); return; }
+        _shell.ShowMenu(null, () =>
+        [
+            new("Change name or token", () => AskWebName(n.Name)) { Icon = SettingsScreen.ServerIcon },
+            new("Remove", async () => await Give(null)) { Icon = MenuIcons.Trash, Help = "Phones show a security warning again. The name stays yours on duckdns.org." },
+            new("Cancel", () => { }) { Icon = MenuIcons.Previous },
+        ], n.Name);
+    }
+
+    /// <summary>The name first and then the token, each on a page of its own.</summary>
+    private void AskWebName(string? now)
+    {
+        var pad = new WordPad("yourname.duckdns.org", "Next", 80, false, name =>
+        {
+            var status = Ui.Label("Copy the token from the top of duckdns.org and paste it with Ctrl+V. It's stored only on your server. By choosing Save, you accept the terms of Let's Encrypt, which issues the certificate.", 24, Ui.Dim, maxWidth: 1100);
+            var busy = false;
+            var token = new WordPad("Token", "Save", 60, false, async t =>
+            {
+                if (busy) return;
+                (busy, status.Text) = (true, "Checking…");
+                var wrong = await Give(new(name, t));
+                busy = false;
+                if (wrong is not null) { status.Text = wrong; return; }
+                if (!status.IsVisible) return; // Somebody went on already.
+                _shell.CloseScreen();
+                _shell.CloseScreen();
+            });
+            _shell.Open(new WriteScreen("DuckDNS token", status, token));
+        });
+        if (now is not null) pad.Set(now);
+        _shell.Open(new WriteScreen("DuckDNS name", Ui.Label("Sign in at duckdns.org on any device, type a name of your choice there and choose \"add domain\". Then enter the same name here.", 24, Ui.Dim, maxWidth: 1100), pad));
+    }
+
+    /// <summary>Says what is wrong. The token goes to the server and is kept nowhere here.</summary>
+    private async Task<string?> Give(WebNameAsk? ask)
+    {
+        string? wrong = null;
+        try
+        {
+            if (_link.Client is not { } c) return "The server isn't responding.";
+            _admin = await c.WebName(ask);
+            if (!_closed) { Fill(_list.Index); _ = Look(); }
+        }
+        catch (ServerRefused e) { wrong = e.Message; }
+        catch (Exception e) when (ServerLink.IsNetwork(e)) { wrong = "The server isn't responding. Check that it's on."; }
+        if (wrong is not null && ask is null && !_closed) { _problem = wrong; Explain(); }
+        return wrong;
     }
 
     private bool Over(Person p) => _link.State?.May is null ? _link.Me is { Owner: true } : _link.Me is { } me && Levels.Over(me.Level, p.Level);
