@@ -11,6 +11,7 @@
     <Compile Include="..\..\src\VibeCast.Sdk\Filters.cs" LinkBase="Sdk" />
     <Compile Include="..\..\tools\DemoReceivers\FakeReceivers.cs" LinkBase="Receivers" />
     <Compile Include="..\..\src\VibeCast\Themes\ThemePace.cs" LinkBase="Themes" />
+    <Compile Include="..\..\src\VibeCast\Themes\TrueLandCounts.cs" LinkBase="Themes" />
     <Compile Include="..\..\src\VibeCast\Discovery\Space.cs" LinkBase="Discovery" />
     <Compile Include="..\..\src\VibeCast\Discovery\SpaceCard.cs" LinkBase="Discovery" />
     <Compile Include="..\..\src\VibeCast\KeptProfiles.cs" LinkBase="App" />

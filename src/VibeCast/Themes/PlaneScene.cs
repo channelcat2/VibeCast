@@ -92,6 +92,8 @@ internal sealed class PlaneDirector
     }
     /// <summary>Kilometres in one measure of the picture.</summary>
     public float Unit = 1;
+    /// <summary>Over whose land it flies.</summary>
+    public Airspace? Over;
     public string? Said()
     {
         var said = _steps < 60 ? null : FormattableString.Invariant($"; the camera flew at {_min * 100:0} to {_max * 100:0} % of the reported speed, {_leaps} of {_steps} steps uneven");
@@ -115,6 +117,7 @@ internal sealed class PlaneDirector
             wide = 1 - 0.30f * MathF.Pow(MathF.Sin(MathF.PI * _rush), 2);
         }
         _around += g * Orbits;
+        _rises = 1 - MathF.Exp(-g * 1.4f);
         Near = Math.Clamp(Near + (Target is null ? -g : g) / 2.2f, 0, 1);
         var to = Target is { } s ? Along(s) : Pushed(Far(t, free));
         if (wide != 1) to = new(to.Eye, to.Ahead, to.Lean, to.Lens * wide);
@@ -168,11 +171,24 @@ internal sealed class PlaneDirector
         var grows = 0.0088f * MathF.Sqrt(s.Half / 0.05f);
         var far = s.Half * PlaneCamera.Usual / Math.Max(big - grows * PlaneCamera.Usual, 0.012f);
         var eye = s.P + PlaneCamera.Way(turn, up) * far;
-        eye.Y = Math.Max(eye.Y, Ground(eye));
+        eye.Y = Math.Max(eye.Y, Above(eye));
         return PlaneCamera.At(eye, s.P, Spot, View is PlaneView.Chase ? s.Bank * 0.45f : 0);
     }
 
-    /// <summary>Mountains begin away from the middle, see raised() in planes.hlsl.</summary>
+    private float _rises, _above;
+    /// <summary>
+    /// How low the camera may go there. Mountains of the land that is made up begin away from the middle, see raised() in planes.hlsl. Over the true land it
+    /// looks around itself, and goes up before a ridge comes instead of right at it.
+    /// </summary>
+    private float Above(Vector3 p)
+    {
+        if (Over is not { Land: not null } over) return _above = Ground(p);
+        var here = over.Ground(p.X, p.Z);
+        var most = here;
+        for (var i = 0; i < 8; i++) { var (s, c) = MathF.SinCos(i * MathF.PI / 4); most = Math.Max(most, over.Ground(p.X + s * 0.45f, p.Z + c * 0.45f)); }
+        _above += (Math.Max(0.30f, most + 0.10f) - _above) * _rises;
+        return Math.Max(_above, here + 0.05f);
+    }
     private static float Ground(Vector3 p)
     {
         var r = MathF.Sqrt(p.X * p.X + p.Z * p.Z);
@@ -223,7 +239,7 @@ internal static class PlaneScene
                 var tail = s.P - way * size * 0.75f - Vector3.UnitY * size * 0.06f;
                 Add(new(tail, Math.Min(size * 0.16f, 0.030f)), new(tail - way * (float)(s.Plane.Knots / 430) * (0.6f + 2.4f * high), 0), new(0.9f, 0.95f, 1, 0.62f * high), new(0, seen, s.Plane.Hex.Sum(c => c) % 17 * 0.13f, 1));
             }
-            if (how.Line) Add(new(s.P, 0.004f + far * 0.0006f), new(s.P.X, 0, s.P.Z, 0), new(0.55f, 0.85f, 1, 0.55f), new(0, s.Seen, 0, 2));
+            if (how.Line) Add(new(s.P, 0.004f + far * 0.0006f), new(s.P.X, air.Ground(s.P.X, s.P.Z), s.P.Z, 0), new(0.55f, 0.85f, 1, 0.55f), new(0, s.Seen, 0, 2));
             Add(new(s.P, size), new(s.Heading, climb, s.Bank, s.Frame.Number), new(s.Livery, s == director.Target ? 1 : 0, seat > 0 ? 1 : 0, 0), new(0, seen, s.Plane.Hex.Sum(c => c) % 17 * 0.13f, 0));
         }
         return count;

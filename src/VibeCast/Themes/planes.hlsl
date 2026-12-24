@@ -1,4 +1,4 @@
-// The aircraft around a place, over a land that nobody has a map of. One measure is a twelfth of how far it looks.
+// The aircraft around a place, over the land as it is there (see TrueLand.cs), or without a place over one that nobody has a map of. One measure is a twelfth of how far it looks.
 // Things are planes (More.w = 0), their trails (1) and the thin line from a plane down to the land (2).
 // It is drawn in steps, see ThemeSteps.cs: MakeMap, MakeShape and MakeLand once, then for each picture Sky, Clouds, Show with the things, Down and Up for the
 // glow, and Finish. Until Finish all colours are light as it is outside, without a limit.
@@ -6,18 +6,21 @@
 static const float Edge = 12, Base = 0.62, Reach = 62;
 
 Texture3D<float4> Shape : register(t1);  // Billows, and finer ones in three sizes.
-Texture2D<float4> Land : register(t2);   // How high it is, how that changes to the right and ahead, and how wet it is.
+Texture2D<float4> Land : register(t2);   // How high it is, how that changes to the right and ahead, and how wet it is. The true land has its lights at night there.
 Texture2D<float4> Map : register(t3);    // Where clouds are, where they tower, and two free noises.
 Texture2D<float4> AirAt : register(t4);  // The sky in each direction.
 Texture2D<float4> CloudAt : register(t5);// The light of the clouds, and how much of what is behind them comes through.
 Texture2D<float> CloudFar : register(t6);
 Texture2D<float4> Scene : register(t7);  // Everything. Its last number says what stays bright while the page lies over it.
 Texture2D<float4> Glow : register(t8);
+Texture2D<float4> Looks : register(t18); // The true land from above. Empty where water is.
+SamplerState Slanted : register(s2);     // Keeps it sharp where one looks along it.
 cbuffer Steps : register(b2)
 {
     float4 Past;     // Time in the picture before, free, a count, and how much a new picture counts.
     float4 Part;     // Sizes.
     float4 PastEye, PastAhead, PastDrift;
+    float4 True;     // How the measure of the picture fits to the true land, or 0 when it is made up. How much mist hides it. How high snow stays all year, and what one and a half kilometres are.
 };
 
 struct View { float3 o, f, r, u; float k; };
@@ -157,8 +160,8 @@ float round2(float2 p, int n) { return soft(float3(p, 0.37), n); }
 }
 
 /// The land is kept fine in the middle, where the planes are, and ever coarser away from it.
-static const float Middle = 7, Deep2 = 2.6490; // log(1 + 92 / 7)
-float2 landuv(float2 p) { return sign(p) * log(1 + abs(p) / Middle) / Deep2 * 0.5 + 0.5; }
+static const float Middle = 4, Deep2 = 3.1781; // log(1 + 92 / 4), as in TrueLand.cs
+float2 landuv(float2 p) { p *= True.x > 0 ? True.x : 1; return sign(p) * log(1 + abs(p) / Middle) / Deep2 * 0.5 + 0.5; }
 
 /// Noise and how it changes.
 float3 slope(float2 p)
@@ -246,7 +249,7 @@ float thickness(float3 p, float2 at, bool fine, float lod)
     return d;
 }
 
-float town(float2 p) { return max(exp(-dot(p, p) * 0.42) * (0.35 + 1.1 * Map.SampleLevel(Wrap, p / 6 + 0.1, 1).z), 0.9 * smoothstep(0.66, 0.84, Map.SampleLevel(Wrap, p / 11 + 0.4, 1).w)); }
+float town(float2 p) { if (True.x > 0) return Land.SampleLevel(Clamp, landuv(p), 2).w; return max(exp(-dot(p, p) * 0.42) * (0.35 + 1.1 * Map.SampleLevel(Wrap, p / 6 + 0.1, 1).z), 0.9 * smoothstep(0.66, 0.84, Map.SampleLevel(Wrap, p / 11 + 0.4, 1).w)); }
 
 struct Two { float4 c : SV_Target0; float far : SV_Target1; };
 Two Clouds(Point v)
@@ -378,14 +381,15 @@ float3 water(float2 p, float3 d, Lamp l, float deep, float light, float3 under, 
     float t = Time.x, wind = saturate(Wind.w * 1.2 + 0.12), much = Map.SampleLevel(Wrap, p / 7.3 + float2(t * 0.00022, 0), 0).z, way = atan2(Drift.w, Drift.z), streak = Map.SampleLevel(Wrap, float2(dot(p, Drift.zw) * 0.34, dot(p, float2(-Drift.w, Drift.z)) * 2.0) / 6 - float2(t * 0.0004, 0), 0).w;
     // Gusts darken it in patches, and draw lines along the wind.
     float gust = saturate(0.30 + 1.5 * (much - 0.35) + 0.7 * (streak - 0.5)), spread = 0.004 + 0.050 * wind * (0.35 + 0.9 * gust);
-    float2 slope = 0; float2 bent = (float2(noise(p * 3.1 + 5), noise(p * 3.1 + 25)) - 0.5) * 0.10 + (float2(noise(p * 13 + 5), noise(p * 13 + 25)) - 0.5) * 0.022;
-    float shore = saturate(1 + deep * 26), calm = 1 - 0.55 * shore * shore, reach1 = 0.052, lost = 0;
+    float2 slope = 0; // No crest is long: they bend, begin and end, or it would look like cloth.
+    float2 bent = (float2(noise(p * 3.1 + 5), noise(p * 3.1 + 25)) - 0.5) * 0.10 + (float2(noise(p * 13 + 5), noise(p * 13 + 25)) - 0.5) * 0.030 + (float2(noise(p * 47 + 5), noise(p * 47 + 25)) - 0.5) * 0.010;
+    float shore = saturate(1 + deep * 26), calm = 1 - 0.55 * shore * shore, reach1 = 0.0130, lost = 0;
     [unroll] for (int i = 0; i < 9; i++)
     {
-        float a = way + 2.1 * (frac(i * 0.618 + 0.21) - 0.5) * (0.7 + i * 0.05), k = 2 * PI / reach1; float2 w = float2(cos(a), sin(a));
-        float seen = saturate(1.35 - wideness * k * 0.55), group = 0.10 + 1.6 * noise((p - w * t * 0.0011) / (reach1 * 3.3) + i * 7.1), steep = (0.020 + 0.045 * wind) * (0.55 + 0.06 * i) * group * calm;
+        float a = way + 2.6 * (frac(i * 0.618 + 0.21) - 0.5) * (0.8 + i * 0.07), k = 2 * PI / reach1; float2 w = float2(cos(a), sin(a));
+        float seen = saturate(1.35 - wideness * k * 0.85), group = 0.05 + 1.9 * pow(noise((p - w * t * 0.0007) / (reach1 * 2.1) + i * 7.1), 1.5), steep = (0.020 + 0.045 * wind) * (0.55 + 0.06 * i) * group * calm;
         // Its crests are sharper than its valleys.
-        float h = dot(w, p + bent) * k - sqrt(k) * 0.105 * t + i * 1.7, s1 = sin(h), c1 = cos(h); slope += w * c1 * (1 + 0.55 * s1) * steep * seen; lost += steep * steep * 0.5 * (1 - seen * seen); reach1 *= 0.70;
+        float h = dot(w, p + bent) * k - sqrt(k) * 0.070 * t + i * 1.7, s1 = sin(h), c1 = cos(h); slope += w * c1 * (1 + 0.55 * s1) * steep * seen; lost += steep * steep * 0.5 * (1 - seen * seen); reach1 *= 0.70;
     }
     spread += lost; float3 m = normalize(float3(-slope.x, 1, -slope.y)); float rough1 = sqrt(spread), facing1 = saturate(dot(m, -d));
     // A rough sea mirrors less of the horizon than a flat one.
@@ -397,14 +401,30 @@ float3 water(float2 p, float3 d, Lamp l, float deep, float light, float3 under, 
     float3 c = body * (l.light * 0.10 * light * (0.6 + 0.4 * saturate(l.to.y * 2)) + under * 0.50) * (1 - f) + sky * f * 0.80;
     // The sun in all the small mirrors that stand right for it.
     float3 h3 = normalize(l.to - d); float2 off = -h3.xz / max(h3.y, 0.05) - slope; float r2 = max(spread * 0.75, 0.0020);
-    c += l.light * light * min(exp(-dot(off, off) / r2) / (4 * PI * r2) / pow(max(h3.y, 0.3), 4), 9) * f * 0.42;
+    float many = exp(-dot(off, off) / r2) / (4 * PI * r2) / pow(max(h3.y, 0.3), 4);
+    c += l.light * light * many / (1 + many * 0.45) * f * 0.30;
     // Waves that break where the wind is strong, which come and go.
     float foam = 0; float2 u = p * 95; u.x += noise(p * 40) * 0.9; float2 cell = floor(u), at = frac(u) - 0.5; float2 q = hash2(cell); float life = frac(t * 0.13 + q.x * 7.3), share = pow(saturate(wind * 1.25 - 0.18), 2) * (0.25 + gust) * 0.16;
-    float grain = saturate(1.6 - wideness * 95 * 1.2), one = step(hash(cell + 3.7), share) * smoothstep(0, 0.12, life) * smoothstep(1, 0.25, life); at -= (q - 0.5) * 0.5; at = float2(at.x * 1.3 + at.y * 0.4, at.y - at.x * 0.4);
+    float grain = saturate(1.6 - wideness * 95 * 7), one = step(hash(cell + 3.7), share) * smoothstep(0, 0.12, life) * smoothstep(1, 0.25, life); at -= (q - 0.5) * 0.5; at = float2(at.x * 1.3 + at.y * 0.4, at.y - at.x * 0.4);
     foam = lerp(share * 0.10, one * smoothstep(0.30, 0.08, length(at * float2(2.6, 1.0)) + 0.16 * noise(p * 420)), grain);
     // And at the beach, in lines that roll in.
     float roll = 0.5 + 0.5 * sin(deep * 5200 + t * 0.55 + noise(p * 9) * 9), beach = smoothstep(-0.0022, -0.0002, deep) * (0.30 + 0.70 * roll) * smoothstep(0.25, 0.65, noise(p * 62 + float2(0, t * 0.05)) + 0.25); foam = max(foam, beach * 0.75);
     return lerp(c, (l.light * 0.13 * light + under * 0.55) * 0.75, saturate(foam));
+}
+
+/// Lights at night: warm streets, white places, and the glow over them.
+/// <param name="grid">How bright it is there by day, which tells streets from gardens.</param>
+float3 lights(float2 p, Lamp l, float px, float built, float grid)
+{
+    float seen = saturate(l.night * 1.15 + smoothstep(6, -4, Sun.w) * 0.35); bool known = True.x > 0;
+    if (seen <= 0.01) return 0;
+    float2 way = known ? p : mul(turn(0.4), p), z = way * (known ? 34 : 20), j = floor(z), h = hash2(j), m = frac(z) - 0.5 - (h - 0.5) * (known ? 0.72 : 0.5);
+    float fine = known ? 34 : 20, size = max(0.10, px * fine * 0.55), dot1 = exp(-dot(m, m) / (size * size)) * min(1, 0.010 / (size * size));
+    float much = smoothstep(0.12, 0.9, built), one = step(known ? hash(j + 5.3) : h.x, known ? much * (0.10 + 0.30 * grid) : 0.018 + 0.95 * much);
+    float2 st = abs(frac(way * 3.2) - 0.5);
+    float street = exp(-min(st.x, st.y) * 60) * much * (0.35 + 0.65 * noise(p * 14));
+    float road = known ? grid * grid * built * 0.017 : exp(-abs(Map.SampleLevel(Wrap, p / 23 + 0.2, 0).w - 0.5) * 420) * 0.22 * (0.4 + 0.6 * noise(p * 22));
+    return (lerp(float3(1.0, 0.50, 0.17), float3(0.9, 0.95, 1.1), step(0.82, h.y)) * dot1 * one * (1.0 + 5 * much) * 1.4 * (known ? 0.20 + 0.35 * grid * hash(j + 9.1) : 1) + float3(1.0, 0.47, 0.15) * (street * (known ? 0.08 : 0.55) + road + much * much * (known ? 0.004 : 0.05))) * seen * 0.62;
 }
 
 float3 ground(View e, Lamp l, float3 d, float s, float3 p)
@@ -420,8 +440,45 @@ float3 ground(View e, Lamp l, float3 d, float s, float3 p)
     float3 under = air(normalize(float3(0.1, 1, 0.3))) * 1.5 + air(normalize(float3(-0.6, 0.2, 0.6))) * 0.7;
     float built = town(p.xz) * smoothstep(0.35, 0.15, length(g.yz)) * step(0.001, g.x);
     float light = shaded(p, l) * (1 - 0.9 * l.grey);
-    float3 c;
-    if (g.x < 0.0006 && g.x > -9)
+    float3 c, sea = 0;
+    if (True.x > 0)
+    {
+        // As it is there. What is too small for its pictures is added: rough ground, and roofs where lights shine at night.
+        float2 each = True.x * 0.5 / (Deep2 * (Middle + abs(p.xz) * True.x)), on = normalize(d.xz + 1e-5), across = float2(-on.y, on.x) * px * each, along1 = on * min(wideness, px * 16) * each;
+        float4 k = Looks.SampleGrad(Slanted, at, across, along1); g = Land.SampleGrad(Slanted, at, across, along1);
+        n = normalize(float3(-g.y, 1, -g.z));
+        float wet = smoothstep(0.62, 0.38, k.a);
+        built = saturate(g.w * 1.15) * (1 - wet);
+        c = k.rgb / max(k.a, 0.06);
+        float lum = dot(c, float3(0.25, 0.60, 0.15));
+        c = lerp(lum, c, 0.88) * 0.92 / (1 + 0.95 * lum);
+        float steep = length(g.yz), close = saturate(1 - px * 34);
+        float mottled = noise(p.xz * 90) * 0.55 + noise(p.xz * 230) * 0.45;
+        c *= 1 + (mottled - 0.5) * lerp(0.60, 0.25, built) * close;
+        // Gullies too small for the map of its heights.
+        float2 bumps = slope(p.xz * 17).yz * 0.20 * saturate(1.5 - px * 34) + slope(p.xz * 41 + 7).yz * 0.16 * close + slope(p.xz * 97 + 3).yz * 0.12 * saturate(1 - px * 97);
+        n = normalize(n + float3(bumps.x, 0, bumps.y) * (0.12 + 0.9 * saturate(steep * 1.4)) * (1 - built));
+        float2 u = p.xz * 95, cell = floor(u), q2 = hash2(cell);
+        float house = step(0.30, q2.x) * inside(box(frac(u) - 0.5, 0.20 + 0.18 * q2), 0.10 + px * 95), near = saturate(1.2 - sqrt(px * wideness) * 95 * 1.6);
+        c *= lerp(1, lerp(0.80, 0.85 + 0.75 * q2.y * q2.y, house), built * near * smoothstep(0.35, 0.15, steep));
+        // Snow high up, further down in winter and where the sun hardly comes, and where the weather says that some lies.
+        float cold = -g.z / (0.6 + steep), line1 = True.z - True.w * (winter + 0.25 * max(0, 1 - abs(sn - 2.8) * 1.5)) - 0.15 * True.w * cold + (noise(p.xz * 3 + 33) - 0.5) * 0.20 * True.w;
+        float white = smoothstep(-0.02, 0.12 * True.w + 0.02, g.x - line1 + (mottled - 0.5) * 0.10 * True.w) * lerp(1, 0.45, smoothstep(1.2, 2.4, steep));
+        white *= 1 - 0.45 * saturate(1 - lum * 11); // Dark woods show through it.
+        white = max(white, Holiday.y * 0.80 * (1 - 0.45 * built) * smoothstep(1.8, 0.9, steep));
+        c = lerp(c, float3(0.74, 0.79, 0.86), white);
+        float dark = 1, w = 0.02 + px;
+        for (int i = 0; i < 9; i++) { float3 o = p + l.to * w; dark = min(dark, 1 + (o.y - height(o.xz)) * 26 / (0.4 + w * 3)); w *= 1.6; }
+        if (wet > 0.002)
+        {
+            // How deep it is: shallow along the shore. The map of its heights is too rough for that.
+            float shoal = Looks.SampleLevel(Clamp, at, 4.4).a, deep = -0.0004 - 0.006 * smoothstep(0.40, 0.05, k.a) - 0.034 * smoothstep(0.50, 0.06, shoal);
+            sea = water(p.xz, d, l, deep, light, under, wideness) * wet;
+        }
+        c *= (l.light * saturate(dot(n, l.to)) * light * saturate(dark) * 0.55 + under * saturate(0.55 + 0.45 * n.y) * 0.50 + l.light * 0.012) * (1 - wet);
+        c += sea + lights(p.xz, l, px, built, clamp(lum / 0.17, 0.25, 2.6)); // Streets and large roofs are bright.
+    }
+    else if (g.x < 0.0006 && g.x > -9)
     {
         c = water(p.xz, d, l, g.x, light, under, wideness);
     }
@@ -465,18 +522,7 @@ float3 ground(View e, Lamp l, float3 d, float s, float3 p)
         light *= saturate(dark);
         float open = saturate(0.55 + 0.45 * n.y);
         c *= l.light * saturate(dot(n, l.to)) * light * 0.55 + under * open * 0.50 + l.light * 0.012;
-        // Lights at night: warm streets, white places, and the glow over them.
-        float seen = saturate(l.night * 1.15 + smoothstep(6, -4, Sun.w) * 0.35);
-        if (seen > 0.01)
-        {
-            float2 z = mul(turn(0.4), p.xz) * 20, j = floor(z), h = hash2(j), m = frac(z) - 0.5 - (h - 0.5) * 0.5;
-            float size = max(0.10, px * 20 * 0.55), dot1 = exp(-dot(m, m) / (size * size)) * min(1, 0.010 / (size * size));
-            float much = smoothstep(0.12, 0.9, built), one = step(h.x, 0.018 + 0.95 * much);
-            float2 st = abs(frac(mul(turn(0.4), p.xz) * 3.2) - 0.5);
-            float street = exp(-min(st.x, st.y) * 60) * much * (0.35 + 0.65 * noise(p.xz * 14));
-            float road = exp(-abs(Map.SampleLevel(Wrap, p.xz / 23 + 0.2, 0).w - 0.5) * 420) * 0.22 * (0.4 + 0.6 * noise(p.xz * 22));
-            c += (lerp(float3(1.0, 0.50, 0.17), float3(0.9, 0.95, 1.1), step(0.82, h.y)) * dot1 * one * (1.0 + 5 * much) * 1.4 + float3(1.0, 0.47, 0.15) * (street * 0.55 + road + much * much * 0.05)) * seen * 0.62;
-        }
+        c += lights(p.xz, l, px, built, 1);
     }
     // The rings of a radar, hardly there: how far it is, and which way is north.
     float lines = 0, rp = max(wideness * abs(p.z) / max(r, 0.1) + px * abs(p.x) / max(r, 0.1), 1e-4);
@@ -567,7 +613,7 @@ float4 Show(Point v) : SV_Target
         {
             s = min(s, 78);
             float3 fade = fading(s * (1 + 0.6 * max(Weather.y, Weather.z)));
-            fade = max(fade, smoothstep(44, 72, s));
+            fade = max(fade, max(smoothstep(44, 72, s), True.y));
             c = lerp(c, veil(l, d), fade);
         }
     }

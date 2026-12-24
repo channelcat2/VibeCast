@@ -19,6 +19,8 @@ internal interface IOutside
     int Fill(Vector4[] things, double t, double free);
     /// <summary>The one that the camera is with.</summary>
     Aircraft? Focus { get; }
+    /// <summary>The land as it is there, and how many kilometres one measure of the picture is.</summary>
+    (TrueLand? Land, float Unit) Below { get; }
     /// <summary>How evenly its camera moved, for the log.</summary>
     string? Said() => null;
 }
@@ -86,6 +88,7 @@ internal sealed class OutsideView : IOutside
     private float _fromBig, _back;
 
     public Aircraft? Focus => _director.Target;
+    public (TrueLand? Land, float Unit) Below => (Air.Land, Air.Unit);
     public string? Said() => _director.Said();
     private readonly PlaneDirector _director = new() { Far = PlaneCamera.Over };
 
@@ -104,7 +107,7 @@ internal sealed class OutsideView : IOutside
             var u = _back * _back * (3 - 2 * _back);
             (_director.Spot, _director.Big) = (Vector2.Lerp(_director.Spot, _fromSpot, u), float.Lerp(_director.Big, _fromBig, u));
         }
-        _director.Unit = Air.Unit;
+        (_director.Unit, _director.Over) = (Air.Unit, Air);
         _director.Step(m.Time.X, gone, f).Into(ref m);
         Air.Fill(ref m, gone, _director.Target, -Drift(_director, gone), _director.Near);
     }
@@ -290,7 +293,7 @@ internal sealed class OutsideView : IOutside
             return;
         }
         (_big.Text, _said.Text, _where.Text, _source.Text) = Air.Answered
-            ? (Air.Count.ToString(CultureInfo.CurrentCulture), "aircraft in the air", $"Within {Far(Air.Range)} of {City}", "Flights by adsb.lol, weather by Open-Meteo.com")
+            ? (Air.Count.ToString(CultureInfo.CurrentCulture), "aircraft in the air", $"Within {Far(Air.Range)} of {City}", "Flights by adsb.lol, weather by Open-Meteo.com" + (Air.Land is null ? "" : ", land by EOX, NASA"))
             : ("", "", Air.FlightsUnavailable ? "Flight data unavailable" : "", "");
     }
 

@@ -27,6 +27,10 @@ internal sealed unsafe partial class ThemePainter
     {
         public nint Sky, Clouds, Down, Up, Finish, Numbers, Mix;
         public Layer Shape = null!, Land = null!, Map = null!, Air = null!;
+        public Layer? Made; // The land that is made up, while the true one is there.
+        public nint Looks, LooksView, Slanted; // What the true one looks like, and how it is read.
+        public TrueLand? Truth;
+        public float Mist;
         public Layer? Scene;
         public readonly Layer[] Cloud = new Layer[2], Far = new Layer[2], Glow = new Layer[Glows];
         public int Turn, Frame;
@@ -46,8 +50,8 @@ internal sealed unsafe partial class ThemePainter
         public void Free()
         {
             FreePictures();
-            foreach (var l in new[] { Shape, Land, Map, Air, Names }) l?.Free();
-            foreach (var p in new[] { Sky, Clouds, Down, Up, Finish, Numbers, Mix, Paints }) if (p != 0) Marshal.Release(p);
+            foreach (var l in new[] { Shape, Land, Made, Map, Air, Names }) l?.Free();
+            foreach (var p in new[] { LooksView, Looks, Slanted, Sky, Clouds, Down, Up, Finish, Numbers, Mix, Paints }) if (p != 0) Marshal.Release(p);
         }
     }
     private Steps? _steps;
@@ -78,11 +82,13 @@ internal sealed unsafe partial class ThemePainter
                 return p;
             }
             (s.Sky, s.Clouds, s.Down, s.Up, s.Finish) = (Made("Sky"), Made("Clouds"), Made("Down"), Made("Up"), Made("Finish"));
-            s.Numbers = Buffer(80);
+            s.Numbers = Buffer(96);
             (s.Paints, s.Names) = TakePaints();
             nint blend;
             var b = new BlendDesc { Enable = 1, From = 2, To = 2, How = 1, FromAlpha = 2, ToAlpha = 2, HowAlpha = 1, Mask = 15 }; // One added to the other.
             Check(((delegate* unmanaged<nint, BlendDesc*, nint*, int>)At(_device, 20))(_device, &b, &blend)); s.Mix = blend;
+            var slanted = new SamplerDesc { Filter = 0x55, U = 3, V = 3, W = 3, Anisotropy = 8, Compare = 1, Max = float.MaxValue };
+            Check(((delegate* unmanaged<nint, SamplerDesc*, nint*, int>)At(_device, 23))(_device, &slanted, &blend)); s.Slanted = blend;
             s.Shape = Make(file, "MakeShape", ShapeSize, ShapeSize, ShapeSize, Bytes, 4);
             s.Map = Make(file, "MakeMap", MapSize, MapSize, 1, Bytes, 8);
             s.Land = Make(file, "MakeLand", LandSize, LandSize, 1, Wide, 8, s.Map);
@@ -200,11 +206,64 @@ internal sealed unsafe partial class ThemePainter
         _marking = 0;
     }
 
+    // ---- The true land ----
+
+    /// <summary>The land there is around the place, or null for one that is made up.</summary>
+    public TrueLand? Land { get; set; }
+    /// <summary>Kilometres in one measure of the picture.</summary>
+    public float Unit { get; set; } = 1;
+
+    /// <summary>When another land came, mist rises, hides how one becomes the other, and goes away again. Says how the picture fits to the land there is.</summary>
+    private Vector4 Turn(Steps s, ThemeMoment now)
+    {
+        var first = !s.Begun || Patient;
+        var gone = first ? 9 : Math.Clamp(now.Time.X - s.Before.Time.X, 0, 0.1f);
+        if (s.Truth != Land)
+        {
+            s.Mist = Math.Min(1, s.Mist + gone / 1.2f);
+            if (s.Mist >= 1) { Change(s, Land); if (first) s.Mist = 0; }
+        }
+        else s.Mist = Math.Max(0, s.Mist - gone / 1.8f);
+        if (s.Truth is not { } t) return new(0, s.Mist * s.Mist * (3 - 2 * s.Mist), 0, 0);
+        return new(Unit / t.Unit, s.Mist * s.Mist * (3 - 2 * s.Mist), (t.Snow - t.Floor) / 1000 * t.HighUp, 1.5f * t.HighUp);
+    }
+
+    private void Change(Steps s, TrueLand? to)
+    {
+        var cards = to?.Take();
+        s.Truth = to; // Also when its file is broken: then it stays with the one that is made up.
+        if (s.Made is not null) { s.Land.Free(); (s.Land, s.Made) = (s.Made, null); }
+        foreach (var p in new[] { s.LooksView, s.Looks }) if (p != 0) Marshal.Release(p);
+        s.Looks = s.LooksView = 0;
+        if (cards is null) { s.Truth = null; if (to is not null) Land = null; return; }
+        Layer? land = null;
+        try
+        {
+            land = Fresh(TrueLand.Highs, TrueLand.Highs, Wide, sizes: true);
+            fixed (Half* all = cards.Highs) ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(_context, 48))(_context, land.Texture, 0, 0, all, TrueLand.Highs * 8, 0);
+            ((delegate* unmanaged<nint, nint, void>)At(_context, 54))(_context, land.View);
+            var parts = stackalloc Filling[TrueLand.Levels];
+            nint p;
+            fixed (byte* all = cards.Looks)
+            {
+                nint at = 0;
+                for (int i = 0, w = TrueLand.Looks; i < TrueLand.Levels; i++, w /= 2) { parts[i] = new() { Data = (nint)all + at, Line = (uint)(w * 2) }; at += w * w / 2; }
+                var d = new TextureDesc { Width = TrueLand.Looks, Height = TrueLand.Looks, Mips = TrueLand.Levels, Array = 1, Format = 72, Samples = 1, Usage = 1, Bind = 8 }; // Blocks of colours as screens have them (BC1), never changed.
+                Check(((delegate* unmanaged<nint, TextureDesc*, Filling*, nint*, int>)At(_device, 5))(_device, &d, parts, &p));
+            }
+            s.Looks = p;
+            Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)At(_device, 7))(_device, s.Looks, 0, &p)); s.LooksView = p;
+        }
+        catch { land?.Free(); throw; }
+        (s.Made, s.Land) = (s.Land, land);
+    }
+
     /// <summary>All steps but the last, which draws into the picture itself.</summary>
     private void DrawSteps(Steps s, ThemeMoment now, ReadOnlySpan<Vector4> things)
     {
         var moment = now;
         FitSteps(s);
+        var truth = Turn(s, now);
         // After a jump nothing of the clouds before is where it was.
         static Vector3 Three(Vector4 v) => new(v.X, v.Y, v.Z);
         if (s.Gathered > 0 && (Math.Abs(now.Time.X - s.Before.Time.X) > 1.5f || Vector3.Distance(Three(now.Eye), Three(s.Before.Eye)) > 1.4f || Vector3.Dot(Three(now.Ahead), Three(s.Before.Ahead)) < 0.93f)) s.Gathered = 0;
@@ -223,7 +282,7 @@ internal sealed unsafe partial class ThemePainter
         }
         void Say(float a, float b, float c, float d, float e, float f)
         {
-            var n = stackalloc Vector4[] { new(a, b, c, d), new(e, f, 0, 0), s.Before.Eye, s.Before.Ahead, s.Before.Drift };
+            var n = stackalloc Vector4[] { new(a, b, c, d), new(e, f, 0, 0), s.Before.Eye, s.Before.Ahead, s.Before.Drift, truth };
             ((delegate* unmanaged<nint, nint, uint, nint, void*, uint, uint, void>)At(_context, 48))(_context, s.Numbers, 0, 0, n, 0, 0);
         }
         void Fill(nint program, nint blend = 0)
@@ -233,7 +292,9 @@ internal sealed unsafe partial class ThemePainter
             ((delegate* unmanaged<nint, nint, nint, uint, void>)At(_context, 9))(_context, program, 0, 0);
             ((delegate* unmanaged<nint, uint, uint, void>)At(_context, 13))(_context, 3, 0);
         }
-        var numbers = s.Numbers;
+        var numbers = s.Numbers; var (looks, slanted) = (s.LooksView, s.Slanted);
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(_context, 10))(_context, 2, 1, &slanted);
+        ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(_context, 8))(_context, 18, 1, &looks);
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)At(_context, 16))(_context, 2, 1, &numbers);
 
         Mark("");

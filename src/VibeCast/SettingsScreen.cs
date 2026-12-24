@@ -517,7 +517,7 @@ internal sealed class OptionsPage : Screen
                 { On = () => s.Ratings, Do = Saved(() => s.Ratings = !s.Ratings), Of = [Plex, DiscoverScreen.AppId, CableScreen.AppId, "netflix"] },
             Pick(apps, SettingsScreen.RatingsIcon, "Rating source", "The rating shown next to the name of a title. Titles without a rating from this source show none. The page of a title shows the ratings of all sources.",
                 RatingSource.Choices.Select(c => (c.Id, c.Name)).ToList(), () => RatingSource.Of(s.RatingSource), v => s.RatingSource = v) with { Of = [Plex, DiscoverScreen.AppId, CableScreen.AppId, "netflix"] },
-            new(apps, PlaceScreen.Icon, "Location", () => "Used by the Mountain lake and Airplanes themes for live weather and flights. Found automatically, or choose a city. Only the area, to about 10 km, is sent to Open-Meteo and adsb.lol.")
+            new(apps, PlaceScreen.Icon, "Location", () => "Used by the Mountain lake and Airplanes themes for live weather and flights. Found automatically, or choose a city. Only the area, to about 10 km, is sent to Open-Meteo, adsb.lol and map services.")
                 { Value = () => PlaceScreen.Says(s), Do = () => shell.Open(new PlaceScreen(shell)) },
             new(apps, MenuIcons.Person, "Accounts", () => "Manage sign-ins for all services.") { Page = "Accounts" },
 

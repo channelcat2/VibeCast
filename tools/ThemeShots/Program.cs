@@ -57,6 +57,18 @@ foreach (var shot in args.Skip(1))
     }
     if (parts[0] == "portraits") { Portraits(parts); continue; }
     if (parts[0] == "made") { Made(); continue; }
+    if (parts[0] == "land")
+    {
+        // The true land below the shots that follow: land:lat=34.1:lon=-118.2:miles=40. LAND is the folder it is kept in. What isn't there is asked for once.
+        var at1 = parts.Skip(1).Select(p => p.Split('=')).ToDictionary(p => p[0], p => double.Parse(p[1]));
+        var kept = Environment.GetEnvironmentVariable("LAND") ?? Path.Combine(Path.GetTempPath(), "ThemeShots", "land");
+        var (here, miles) = (new VibeCast.Core.RoughPlace("", at1["lat"], at1["lon"]), (int)at1.GetValueOrDefault("miles", 40));
+        var took = Stopwatch.StartNew();
+        painter.Land = TrueLand.Open(kept, here, miles) ?? await TrueLand.Make(kept, here, miles, keep: true);
+        painter.Unit = painter.Land!.Unit;
+        Console.WriteLine($"{shot}: {took.Elapsed.TotalSeconds:0.0} s, floor {painter.Land.Floor} m, here {painter.Land.Height(0, 0):0.000}, managed {GC.GetTotalMemory(false) >> 20} MB");
+        continue;
+    }
     var words = parts.Skip(1).Select(p => p.Split('=')).ToDictionary(p => p[0], p => p[1]);
     var (type, airline) = (words.GetValueOrDefault("type"), words.GetValueOrDefault("airline", ""));
     var keys = words.Where(p => p.Key is not ("type" or "airline")).ToDictionary(p => p.Key, p => float.Parse(p.Value));

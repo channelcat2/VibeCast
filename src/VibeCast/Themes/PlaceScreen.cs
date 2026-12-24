@@ -8,8 +8,8 @@ namespace VibeCast;
 internal sealed class PlaceScreen : StepsScreen
 {
     internal const string Icon = "M12 21.5C12 21.5 5 15.2 5 10A7 7 0 0 1 19 10C19 15.2 12 21.5 12 21.5M12 7.4A2.6 2.6 0 1 0 12 12.6A2.6 2.6 0 1 0 12 7.4";
-    private const string Why = "The Mountain lake theme shows the live weather there, and Airplanes the flights too. Only the area, to about 10 km, is sent to Open-Meteo and adsb.lol.";
-    private const string Credits = "Weather data by Open-Meteo.com (CC BY 4.0), places by GeoNames, flight data by adsb.lol (ODbL).";
+    private const string Why = "The Mountain lake theme shows the live weather there, and Airplanes the flights too. Only the area, to about 10 km, is sent to Open-Meteo, adsb.lol and the map services.";
+    private const string Credits = "Weather data by Open-Meteo.com (CC BY 4.0), places by GeoNames, flight data by adsb.lol (ODbL). Land: EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017), Terrain Tiles by Mapzen, night lights by NASA GIBS. All sources: channelcat2.github.io/VibeCast";
     private readonly IShell _shell;
     private readonly CancellationTokenSource _stop = new();
 

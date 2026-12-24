@@ -22,6 +22,8 @@
     <Compile Include="..\..\src\VibeCast\Themes\HomeTheme.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\Liveries.cs" />
     <Compile Include="..\..\src\VibeCast\Themes\PlaneCamera.cs" />
+    <Compile Include="..\..\src\VibeCast\Themes\TrueLand.cs" />
+    <Compile Include="..\..\src\VibeCast\Themes\TrueLandCounts.cs" />
     <Compile Include="..\..\src\VibeCast\Folded.cs" />
     <ProjectReference Include="..\..\src\VibeCast.Core\VibeCast.Core.csproj" />
   </ItemGroup>

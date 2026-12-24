@@ -114,6 +114,7 @@ internal sealed class Airspace
     public double Range => Ranges[_range] * Plane.KmPerNauticalMile;
     /// <summary>Kilometres in one measure of the picture.</summary>
     public float Unit => _unit > 0 ? _unit : (float)Range / Edge;
+    private float _floor;
     private float _unit; // Another range comes slowly, or all would leap.
     public bool Asks => _tick.IsEnabled;
 
@@ -130,6 +131,9 @@ internal sealed class Airspace
 
     public void Forget() { _planes.Clear(); _all.Clear(); }
 
+    /// <summary>How high the land is below this spot, in the measure of the picture.</summary>
+    public float Ground(float x, float z) => Land is { } l ? l.Height(x * Unit / l.Unit, z * Unit / l.Unit) : 0;
+
     private void Tick()
     {
         if (Finds) _ = Whereabouts.Look();
@@ -139,6 +143,7 @@ internal sealed class Airspace
             (Weather, _askWeather, _askFlights, _range, Answered, WeatherFailed, _flightsFailed) = (null, default, default, 0, false, 0, 0);
             Forget();
             (_with, _covered) = (null, false);
+            (_land, _landOf, _askLand, _landFailed, _placed) = (null, null, default, 0, DateTime.UtcNow);
             Moved?.Invoke();
         }
         if (_of is { } at)
@@ -149,6 +154,7 @@ internal sealed class Airspace
             if (Answered && now - FlightsAt > _pause + TimeSpan.FromMinutes(3)) Answered = false;
             if (now >= _askWeather && !_askingWeather) AskWeather(at);
             if (_flights && now >= _askFlights && !_askingFlights) AskFlights(at);
+            if (_flights && now >= _askLand && !_askingLand && _landOf != (at, Ranges[_range]) && TrueLand.Can(at)) AskLand(at, Ranges[_range]);
             if (_flights && _with is { Gone: false } s && now - _since > Stays && now >= _askThere && !_askingThere) AskThere(s);
         }
         else if (_flights && _planes.Count == 0 && !Searching) Invent();
@@ -171,6 +177,49 @@ internal sealed class Airspace
         }
         catch (Exception e) when (IsTrouble(e)) { _askWeather = DateTime.UtcNow + Wait(++WeatherFailed); }
         finally { _askingWeather = false; }
+    }
+
+    // ---- The land below ----
+
+    private TrueLand? _land;
+    private (RoughPlace, int)? _landOf;
+    private DateTime _askLand, _placed;
+    private int _landFailed;
+    private bool _askingLand;
+    /// <summary>The land as it is there, once it has come.</summary>
+    public TrueLand? Land => Place is null ? null : _land;
+
+    /// <summary>
+    /// What this PC has is there at once. Otherwise it is asked for, when it is clear how far around the place one looks, and once for each place.
+    /// </summary>
+    private async void AskLand(RoughPlace at, int miles)
+    {
+        var folder = Path.Combine(Settings.Folder, "land");
+        var now = DateTime.UtcNow;
+        var clear = now - _placed > TimeSpan.FromSeconds(10) && (Answered && _askFlights > now + TimeSpan.FromSeconds(5) || _flightsFailed > 0);
+#if DEBUG
+        clear &= Pretended is null;
+#endif
+        if (!clear && !TrueLand.Has(folder, at, miles)) return;
+        _askingLand = true;
+        try
+        {
+            var land = await Task.Run(() => TrueLand.Open(folder, at, miles));
+            if (land is null && clear)
+            {
+                PluginManager.Log("theme", $"asks for the land around the place, within {miles} nautical miles");
+                land = await TrueLand.Make(folder, at, miles);
+                PluginManager.Log("theme", $"the land came after {(DateTime.UtcNow - now).TotalSeconds:0} seconds");
+            }
+            if (land is null || at != Place) return;
+            (_land, _landOf, _landFailed) = (land, (at, miles), 0);
+        }
+        catch (Exception e) when (IsTrouble(e) || e is InvalidDataException or UnauthorizedAccessException)
+        {
+            _askLand = DateTime.UtcNow + Wait(++_landFailed);
+            PluginManager.Log("theme", "the land didn't come: " + e.Message);
+        }
+        finally { _askingLand = false; }
     }
 
 #if DEBUG
@@ -271,6 +320,9 @@ internal sealed class Airspace
     {
         var whole = (float)Range / Edge;
         _unit = anew || _unit == 0 || _planes.Count == 0 ? whole : _unit + (whole - _unit) * (1 - MathF.Exp(-ease * 0.8f));
+        // Where the ground is high up, planes are as high over it as they really are.
+        var floor = Land?.Floor / 1000 * HighUp ?? 0;
+        _floor = anew || _planes.Count == 0 ? floor : _floor + (floor - _floor) * (1 - MathF.Exp(-ease * 0.8f));
         var at = Place ?? Nowhere;
         var now = Math.Abs((DateTime.UtcNow - _clock).TotalSeconds) > 3.5 ? DateTime.UtcNow : _clock;
         _all.Clear();
@@ -289,7 +341,7 @@ internal sealed class Airspace
             else c.Fly(ease, east, north, feet, speed, heading, climb);
             (east, north) = (c.East, c.North);
             s.Over = (at.Latitude + north / 110.57, Math.IEEERemainder(at.Longitude + east / (111.32 * Math.Cos(at.Latitude * Math.PI / 180)), 360));
-            s.P = new((float)east / Unit, 0.15f + (float)c.Feet * 0.0003048f * HighUp, (float)north / Unit);
+            s.P = new((float)east / Unit, 0.15f + Math.Max(0, (float)c.Feet * 0.0003048f * HighUp - _floor), (float)north / Unit);
             if (Place is null && s.P.X * s.P.X + s.P.Z * s.P.Z > 200)
             {
                 // One that was made up turns around at the edge.
@@ -434,6 +486,6 @@ internal sealed class Airspace
     }
 
 #if DEBUG
-    internal string Describe() => $"outside: place {(Place is null ? "none" : Finds ? Whereabouts.Exact ? "found" : "time zone" : "chosen")}, weather {Weather?.Words ?? "unknown"}, {_planes.Count} planes of {Count}, range {Ranges[_range]}, asks {_tick.IsEnabled}";
+    internal string Describe() => $"outside: place {(Place is null ? "none" : Finds ? Whereabouts.Exact ? "found" : "time zone" : "chosen")}, weather {Weather?.Words ?? "unknown"}, {_planes.Count} planes of {Count}, range {Ranges[_range]}, land {(Land is { } l ? $"true, floor {l.Floor:0} m" : "made up")}, asks {_tick.IsEnabled}";
 #endif
 }

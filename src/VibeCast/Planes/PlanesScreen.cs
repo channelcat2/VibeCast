@@ -477,12 +477,13 @@ internal sealed class PlanesScreen : Screen, IOutside
         var near = (float)(1 - Math.Exp(-gone * 1.6));
         _director.Spot = Vector2.Lerp(_director.Spot, spot, near);
         _director.Big += (big - _director.Big) * near;
-        _director.Unit = _air.Unit;
+        (_director.Unit, _director.Over) = (_air.Unit, _air);
         _director.Step(m.Time.X, gone, (float)free).Into(ref m);
         _air.Fill(ref m, gone, _director.Target, -OutsideView.Drift(_director, gone), _director.Near);
     }
 
     Aircraft? IOutside.Focus => _director.Target;
+    (TrueLand? Land, float Unit) IOutside.Below => (_air.Land, _air.Unit);
     string? IOutside.Said() => _director.Said();
 
     int IOutside.Fill(Vector4[] things, double t, double free)
@@ -584,7 +585,8 @@ internal sealed class PlanesScreen : Screen, IOutside
 
     private readonly TextBlock _over = PlaneLook.Word("", 18, Ui.Accent, true), _head = PlaneLook.Word("", 42, bold: true), _under = PlaneLook.Word("", 22, PlaneLook.Soft),
         _fromCode = PlaneLook.Word("", 46, bold: true), _toCode = PlaneLook.Word("", 46, bold: true), _fromCity = PlaneLook.Word("", 19, PlaneLook.Soft), _toCity = PlaneLook.Word("", 19, PlaneLook.Soft), _left = PlaneLook.Word("", 19, PlaneLook.Soft),
-        _credits = PlaneLook.Word("Flights by adsb.lol, weather by Open-Meteo.com", 15, PlaneLook.Soft);
+        _credits = PlaneLook.Word(Credits, 15, PlaneLook.Soft);
+    private const string Credits = "Flights by adsb.lol, weather by Open-Meteo.com";
     private readonly RouteArc _arc = new() { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(18, 0, 18, 4) };
     private readonly Border _accent = new() { Width = 6, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Image _portrait = new() { Stretch = Stretch.Uniform, Height = 0, Opacity = 0 };
@@ -654,6 +656,7 @@ internal sealed class PlanesScreen : Screen, IOutside
         var colour = s is null ? ((SolidColorBrush)Ui.Accent).Color : Liveries.Accent(s.Livery);
         _accent.Background = _over.Foreground = PlaneLook.Of(colour);
         _route.Visibility = _left.Visibility = s?.Route is null ? Visibility.Collapsed : Visibility.Visible;
+        _credits.Text = Credits + (_air.Land is null ? "" : "\n" + TrueLand.Credits);
         _credits.Visibility = s is null && _air.Place is not null ? Visibility.Visible : Visibility.Collapsed;
         _portrait.Source = null;
         if (s is not null) _portraits.Get(s.Frame.Number, s.Livery, Math.Clamp((int)(480 * _host.Scale()), 320, 1100), p => { if (s == _filled) _portrait.Source = p; });
