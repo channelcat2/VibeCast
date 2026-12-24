@@ -121,7 +121,7 @@ How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 - **Who paused**: a notification shows everybody who paused, resumed or skipped. While only the host may do that, the buttons of the others leave the video alone, and a note says why.
 - **Starting one**: invite somebody, or play a film or video and choose **Party** and **Watch together** in the menu. In Plex, a title also offers **Watch together** before it plays.
 - **Play now or Add to queue**: choose something to play while you are in a party, and a small menu asks. For the host, **Play now** opens it for everybody. For the others, **Add to queue** comes first, and **Play only for me** leaves the party's film for something of their own. It asks in Plex, YouTube, Netflix, Crunchyroll, Twitch, Prime Video and Apple TV, for videos on the home page and for retro games. In Disney+, Hulu and HBO Max it asks once the video has started, and pauses it meanwhile.
-- **The queue**: everybody can add to it, unless the host turned that off. When something ends, the next one starts for all, also when that is a game of the host. When the next video is in the same app, the app stays open and goes straight to it. After a game the host is asked first. The host changes the order with **Move up** and **Move down**: open Party and choose something in the queue. While something is in it, **Queue** in the menu of a film, an app or the home page leads straight there. So does the notification when something was added.
+- **The queue**: everybody can add to it, unless the host turned that off. When something ends, the next one starts for all, also when that is a game of the host. When the next video is in the same app, the app stays open and goes straight to it. When it is in another app, the last picture melts into the artwork of the next one and then into the video, without the home page in between. After a game the host is asked first. The host changes the order with **Move up** and **Move down**: open Party and choose something in the queue. While something is in it, **Queue** in the menu of a film, an app or the home page leads straight there. So does the notification when something was added.
 - **Looking around**: go to the home page, another app or another video, and what the party watches shrinks into the corner without stopping and goes on there. It is silent while you play something yourself. Opening the app it runs in brings it back to the whole screen, and Back from there leads to the pages of that app.
 - **Return to party**: click the small picture, press F3 or the View button of a controller twice, or press Back on the home page. **Return to party** is also the first line of the menu. **Picture-in-picture** under **Party** takes the picture away.
 - **Follow host**: choose it in the party panel to see what the host selects while they browse, before anything plays. Retro games, from version 1.63, goes to the same game in your own list or game room, and for other apps you see the title and its picture. Press Back, or go anywhere yourself, to stop. It continues after a film or game ends.
@@ -129,6 +129,21 @@ How it goes for others needs VibeCast 0.1.129 for everybody and on the server.
 - **Leaving**: **Leave party** is on its page and in the menu. The host can also choose **End for everyone**.
 
 A button of a Bluetooth remote can lead to the party too: under **Settings > Devices > Remotes**, give it **The party**.
+
+### Take part with a phone
+
+Open the party panel, choose **Phones** and scan the code with the camera of a phone. A page opens in its browser, and nothing has to be installed. It works on your Wi-Fi and with mobile data, as long as the phone can reach your server.
+
+- **My phone** is for your own phone. It acts as you, with everything you may do in the party. That code works once, so nobody else can use it afterwards.
+- **Guests** is for people without VibeCast. They choose a name and a character, and show up in the party like everybody else. They see the messages from after they joined. The code works until the party ends.
+
+On the phone, you can send reactions and messages, search YouTube or paste a link to add a video, see what plays and what is next, and remove what you added. Pausing, skipping, playing something now and adding follow the same three switches of the host as everybody else. The host's own phone also sorts the queue by dragging, and has the three switches.
+
+A phone gets into that one party and to nothing else on the server. Everybody can disconnect their own phone under **Phones**. The host can also disconnect a guest there, or choose **Disconnect all and create a new code**. When the party ends, so does the connection of every phone.
+
+The browser of the phone shows a security warning the first time, because the server has made its certificate itself. Choose to continue to the site.
+
+This needs version 0.1.168 of the server and of the VibeCast that shows the code. In an older VibeCast, a guest is shown as **Someone**.
 
 ### Reactions
 
@@ -139,8 +154,8 @@ The characters of everybody in the party sit small in the lower left corner and 
 To react, hold **Back** on the remote, press the left stick of a controller in, or press F2. In a game, press both sticks in. With the mouse, click the emoji at the right edge. A small card opens at your own character, with the emoji you sent last already chosen:
 
 - **An emoji**: move to one and press OK. The card stays for a moment, so you can send more. There are four pages of them: press Right past the last one, turn the mouse wheel over the card, or click a dot. On a keyboard, 1 to 8 send the first eight.
-- **Fire**: your character pulls out a toy gun and fires wildly into the air. Press again to keep going. Now and then something falls down on its head. On a keyboard, press 9.
-- **Aim**: a crosshair appears over the film, app or game. Move it with the arrow buttons, the left stick or the mouse, and fire with OK, A, the right trigger or a click. Each shot makes a hole in the picture for a second, at the same place for everybody in the party. Press Back to stop, or click the right mouse button. The film goes on meanwhile, and Play/Pause and the volume work as always. On a keyboard, press 0.
+- **Fire**: your character pulls out a toy gun and fires wildly into the air, screaming. Press again to keep going. On a keyboard, press 9.
+- **Aim**: a crosshair appears over the film, app or game. Move it with the arrow buttons, the left stick or the mouse, and fire with OK, A, the right trigger or a click. Each shot makes a hole in the picture for a second, at the same place for everybody in the party. Press Back to stop, or click the right mouse button. Going to the home page stops it too. The film goes on meanwhile, and Play/Pause and the volume work as always. On a keyboard, press 0. The shots and screams can be turned off under **More > Reaction sounds** in the party menu, only on your own device. They are also silent while a film sends Dolby or DTS to a receiver undecoded.
 - **A ready message**, such as **Pause please** or **Be right back**: move down and press OK.
 - **A message of your own**: start typing on a keyboard, or choose **Write a message** for the keyboard on the screen. Or hold the microphone button of a remote and speak: with the reactions open, the message is sent when you let go. In the larger message window you can read it first.
 

@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="start.sh;compose.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The page for phones is inside the program, so nothing of it is looked for on the disk. -->
+    <EmbeddedResource Include="phone\**" LogicalName="phone/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="VibeCast.Tests" />
     <PackageReference Include="System.IO.Hashing" Version="10.0.0" />
     <ProjectReference Include="..\VibeCast.Core\VibeCast.Core.csproj" />

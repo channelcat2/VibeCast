@@ -42,6 +42,8 @@ public class HomeOrderTests
 
     [Theory]
     [InlineData("plex steam/steam netflix retro/retro", true, "plex netflix", "steam/steam retro/retro")]
+    [InlineData("plex steam/steam netflix vibecast/planes", true, "plex netflix", "steam/steam vibecast/planes")] // Airplanes stands beside the games,
+    [InlineData("plex netflix vibecast/planes", true, "plex netflix vibecast/planes", "")] // and beside the apps without any.
     [InlineData("plex steam/steam netflix", false, "plex steam/steam netflix", "")]
     [InlineData("plex netflix reelhound/reelhound", true, "plex netflix reelhound/reelhound", "")]
     [InlineData("xbox/xbox retro/retro", true, "xbox/xbox retro/retro", "")] // Everything else is hidden.

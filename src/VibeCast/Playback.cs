@@ -574,6 +574,8 @@ public sealed class Playback
     private PlexStream? _heard; // The sound track that was chosen during the film.
     private int _soundTurn;
 
+    /// <summary>The film goes to the receiver undecoded, which leaves no room for any other sound.</summary>
+    internal bool SendsSound => Active && _settings.Passthrough && !(_settings.FilmSound.Active && _settings.ModesForDolby) && (_heard ?? _choice?.CurrentAudio) is { IsBitstream: true };
     /// <summary>Whether Windows has to send surround for the film. What goes to the receiver undecoded doesn't pass through Windows' mixer.</summary>
     private bool NeedsSurround => (_heard ?? _choice?.CurrentAudio) is { } track && !(_settings.Passthrough && !(_settings.FilmSound.Active && _settings.ModesForDolby) && track.IsBitstream)
         && (_settings.FilmSound.Surround || track.Channels > 2);

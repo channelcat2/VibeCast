@@ -37,9 +37,6 @@ public sealed partial class Avatar
         (_aimEnd, _wildly) = (_now + 0.6, false);
     }
 
-    /// <summary>Something fell on its head. Since version 23.</summary>
-    public void Bonk() => (_mood, _moodStart, _moodEnd) = (Mood.Bonk, _now, _now + 1.5);
-
     private Vector3 GunWay
     {
         get
@@ -48,6 +45,9 @@ public sealed partial class Avatar
             return Vector3.Normalize(V(MathF.Cos(angle), MathF.Sin(angle), _wildly ? 0.18f : 0.30f));
         }
     }
+
+    /// <summary>A mouth as wide open as it goes, which trembles.</summary>
+    private Vector4 Screaming => new(-0.15f, 1.12f + 0.16f * MathF.Sin((float)_now * 41), 1.15f, 0.65f);
 
     private Matrix4x4 GunNow()
     {
@@ -74,12 +74,13 @@ public sealed partial class Avatar
         var since = (float)(_now - _shotAt);
         a = new() { At = (_wildly ? V(0.74f, 1.12f, 0.42f) : V(0.42f, 0.92f, 0.34f)) + way * ((_wildly ? 0.44f : 0.52f) - 0.26f * _back), Fingers = way, Palm = V(-way.Y, way.X, -0.2f) };
         if (_now >= _gunEnd && _now >= _aimEnd) return;
+        var screams = since < 1.15f;
         if (_wildly)
         {
-            // Each shot throws it back into its chair, and it can't believe it either. It enjoys it anyway.
+            // Each shot throws it back into its chair, and it screams all the while.
             var kicked = since < 0.28f && _wild < 0.75f;
             eyes = kicked ? (Eye.Tight, Eye.Tight) : _wild > 0.75f ? (Eye.Star, Eye.Star) : since < 0.9f ? (Eye.Open, Eye.Open) : (Eye.Happy, Eye.Happy);
-            (size, mouth, jaw) = (kicked ? 1 : 1.36f, kicked ? new(-0.2f, 0.5f, 1.1f, 0) : new(0.9f, 0.9f, 1.25f, 0.25f), 0.9f);
+            (size, mouth, jaw) = (kicked ? 1 : 1.36f, screams ? Screaming : new(0.9f, 0.9f, 1.25f, 0.25f), screams ? 1 : 0.9f);
             brows = new(kicked ? -0.2f : 0.9f, kicked ? 0.8f : -0.2f, 1, 0);
             (tilt, lean, roll) = (-0.34f * _back, lean - way.X * 0.30f * _back + 0.05f * MathF.Sin((float)_now * 17) * _wild, 0.32f * _swing);
             (pitch, yaw, gaze, ears) = (-0.10f - 0.24f * _back, 0.35f * way.X, new(way.X, 0.6f), kicked ? -1 : 1);
@@ -87,9 +88,10 @@ public sealed partial class Avatar
             b = new() { At = V(-0.86f, 1.10f + 0.34f * MathF.Sin((float)_now * 19), 0.36f), Fingers = V(-0.6f, 0.9f, 0.1f), Palm = V(0.2f, 0, 1) };
             return;
         }
-        // One eye closed, and the tongue nearly out.
+        // One eye closed, and the mouth wide open once it fires.
         eyes = since < 0.12f ? (Eye.Tight, Eye.Tight) : (Eye.Open, Eye.Tight);
-        (mouth, brows, size) = (since < 0.5f ? new(0.9f, 0.5f, 1, 0) : new(0.35f, 0.08f, 0.6f, 0), new(-0.2f, 0.7f, 1, 0), 1.08f);
+        (mouth, brows, size) = (screams ? Screaming : new(0.35f, 0.08f, 0.6f, 0), new(-0.2f, 0.7f, 1, 0), 1.08f);
+        if (screams) jaw = 1;
         (yaw, pitch, gaze) = (way.X * 0.5f, -way.Y * 0.30f - 0.10f * _back, new(way.X * 0.6f, way.Y * 0.6f));
         (tilt, hop, roll) = (tilt - 0.20f * _back, 0.06f * _back, 0.10f);
     }

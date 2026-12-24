@@ -54,7 +54,10 @@ app.UseWebSockets(new() { KeepAliveInterval = TimeSpan.FromSeconds(15), KeepAliv
 app.Use(async (c, next) =>
 {
     if (!anywhere && (c.Connection.RemoteIpAddress is not { } from || !HomeNetwork.IsHome(from))) { c.Abort(); return; }
-    if (c.Request.Path.Value is "/v1/hello" or "/v1/join") { await next(); return; }
+    // What anybody may send is small. It is read before the addresses below look at it, so the limit is set here.
+    if ((c.Request.Path.Value == "/v1/join" || c.Request.Path.StartsWithSegments(PhonePass.Path)) && c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = PhonePage.MostBody;
+    // Phones have codes of their own, which are good for nothing else here.
+    if (c.Request.Path.Value is "/v1/hello" or "/v1/join" || c.Request.Path.StartsWithSegments(PhonePass.Path)) { await next(); return; }
     var token = c.Request.Headers.Authorization.ToString() is ['B', 'e', 'a', 'r', 'e', 'r', ' ', .. var t] ? t : null;
     if (token is not null && c.Request.Path.Value == "/v1/invite" && Desk.Is(c, token, console)) { await next(); return; }
     if (token is null || store.Of(token) is not { } device)
@@ -318,8 +321,17 @@ app.MapPost("/v1/messages", (HttpContext c, MessageAsk ask) =>
     if (parties.Say(me, ask, Known) is not { } said) return No(400, "That message can't be sent.");
     var told = new Live("message") { Data = System.Text.Json.JsonSerializer.SerializeToElement(said.Message, ServerClient.Json) };
     foreach (var person in said.For) hub.To(person, told);
+    if (ask.To is null) parties.ToPhones(me, new { kind = "message", message = said.Message });
     return Results.Json(said.Message);
 });
+app.MapPost("/v1/party/phone", (HttpContext c, PhoneAsk ask) =>
+{
+    if (store.Device(Me(c))?.Person is not { } me) return No(403, nobody);
+    if (parties.Code(me, ask.Guest, store.May(Me(c)).Host) is not { Code: { } code } made) return No(403, ask.Guest ? "Only members can bring guests to a party." : "Guests can join parties but can't start one.");
+    if (made.New) hub.Tell();
+    return Results.Json(new PhonePass(code, null));
+});
+PhonePage.Map(app, parties, hub, store);
 // A game that the party has on: "show" from whoever runs it, "watch" from the others.
 app.Map("/v1/game", async (HttpContext c, string? show, string? watch) =>
 {

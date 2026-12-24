@@ -27,11 +27,13 @@ internal sealed class Aim
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(80) };
     private readonly Lock _lock = new();
     private readonly HashSet<Key> _keys = [];
+    private long _downAt;
     private AimPoint _point = new(1920, 1080);
     private Vector2 _held;
     private nint _touch;
     private double _scale = 1; // Pixels of the screen for each unit of the page.
     private bool _takes;
+    private (bool, bool, object?, object?, bool) _scene;
     private long _closed = -AfterMs, _opened;
     private double _kick;
     private int _colour;
@@ -59,6 +61,7 @@ internal sealed class Aim
         Volatile.Write(ref _takes, true);
         (_opened, _kick, _held) = (Environment.TickCount64, 0, default);
         _keys.Clear();
+        _scene = _window.Scene;
         _colour = _together.Who(_together.Me ?? "")?.Colour ?? 0;
         var (s, view) = (_window.UiScale, _window.ViewSize);
         lock (_lock) _point = new(view.Width / s, view.Height / s);
@@ -93,7 +96,7 @@ internal sealed class Aim
         lock (_lock)
         {
             var pads = _window.Pads;
-            if (seconds > 0) _point.Step(seconds, Environment.TickCount64, _held != default ? _held : pads.Cross, pads.Stick);
+            if (seconds > 0) _point.Step(seconds, Environment.TickCount64, _held != default ? _held : pads.Cross != default ? pads.Cross : _window.RemoteActions.Way, pads.Stick);
             _kick *= Math.Exp(-11 * seconds);
             return (_point.X, _point.Y, 0.85 + 0.45 * _kick, $"cross/{_colour}");
         }
@@ -101,7 +104,7 @@ internal sealed class Aim
 
     private void Look()
     {
-        if (!_window.MayAim) { Stop(); return; }
+        if (!_window.MayAim || _scene != _window.Scene) { Stop(); return; }
         if (_hint.IsVisible && Environment.TickCount64 - _opened > HintMs) _hint.Vanish(300);
         double x, y;
         lock (_lock) (x, y) = (_point.X, _point.Y);
@@ -135,7 +138,12 @@ internal sealed class Aim
         return true;
     }
 
-    private void Press(int x, int y) { lock (_lock) _point.Press(x, y, Environment.TickCount64); }
+    private void Press(int x, int y)
+    {
+        // What is held is followed all the time, and these are only its repeats.
+        if (_window.Pads.Cross != default || _window.Pads.Stick.Length() > 0.3f || _window.RemoteActions.Way != default) return;
+        lock (_lock) _point.Press(x, y, Environment.TickCount64);
+    }
 
     /// <summary>The stick and the cross are read all the time, so only what is left comes here.</summary>
     internal void OnPad(PadButton b)
@@ -149,10 +157,12 @@ internal sealed class Aim
     internal bool OnKey(Key key, bool down, bool repeat)
     {
         (int X, int Y)? way = key switch { Key.Up or Key.W => (0, -1), Key.Down or Key.S => (0, 1), Key.Left or Key.A => (-1, 0), Key.Right or Key.D => (1, 0), _ => null };
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) return false; // Such as Ctrl+0 for the home page.
         if (way is { } w)
         {
-            if (down && _keys.Add(key)) Press(w.X, w.Y); // A remote may say that it goes up at once.
-            else if (!down) _keys.Remove(key);
+            // Some remotes are keyboards that say at once that it goes up, and say it all again while it is held. Those count as presses.
+            if (down) { if (_keys.Add(key)) _downAt = Environment.TickCount64; }
+            else if (_keys.Remove(key) && Environment.TickCount64 - _downAt < 25) Press(w.X, w.Y);
             var held = Vector2.Zero;
             foreach (var k in _keys) held += k switch { Key.Up or Key.W => new(0, -1), Key.Down or Key.S => new(0, 1), Key.Left or Key.A => new(-1, 0), _ => new Vector2(1, 0) };
             lock (_lock) _held = held;

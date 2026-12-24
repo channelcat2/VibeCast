@@ -396,6 +396,13 @@ public sealed class WebHost : Grid
         {
             var (w, h) = (ActualWidth * VisualTreeHelper.GetDpi(this).DpiScaleX, ActualHeight * VisualTreeHelper.GetDpi(this).DpiScaleY);
             region = CreateRectRgn((int)Math.Round(r.X * w), (int)Math.Round(r.Y * h), (int)Math.Round(r.Right * w), (int)Math.Round(r.Bottom * h));
+            if (_bordered)
+            {
+                var round = (int)Math.Round(r.Width * w * 2 * PartyFrame.Round / PartyCorner.Wide);
+                var around = CreateRoundRectRgn((int)Math.Round(r.X * w), (int)Math.Round(r.Y * h), (int)Math.Round(r.Right * w) + 1, (int)Math.Round((r.Y + r.Height * PartyCorner.Taller) * h) + 1, round, round);
+                CombineRgn(region, region, around, 2);
+                DeleteObject(around);
+            }
         }
         SetWindowRgn(view.Handle, region, true);
         if (part is not null) RaiseSmall();
@@ -433,9 +440,44 @@ public sealed class WebHost : Grid
         _drawn.Remove(app.Id);
         _pictures.Remove(app.Id);
         _subtitled.Remove(app.Id);
+        _bordered = true;
         Cut(view, _spot);
+        Trim(view);
         On(view, "window.__vibecastTv?.alone()");
         Shown = false;
+    }
+
+    private bool _bordered; // The border that the page has drawn is seen too.
+    /// <summary>Only the film is left of it once VibeCast's own border has faded in.</summary>
+    private async void Trim(WebView2 view)
+    {
+        await Task.Delay(500);
+        _bordered = false;
+        if (_small?.View == view) Cut(view, _spot);
+    }
+
+    private bool _tells;
+    /// <summary>Gives the page the picture of the border around the film in the corner, unless it has it.</summary>
+    internal async Task TellBorder(Func<(string Key, BitmapSource Picture)> print)
+    {
+        if (_tells || (Small ?? View)?.CoreWebView2 is not { } core) return;
+        _tells = true;
+        try
+        {
+            var (key, picture) = print();
+            var name = JsonSerializer.Serialize(key);
+            if (await core.ExecuteScriptAsync($"window.__vibecastTv?.framed?.({name})") != "false") return;
+            var packed = await Task.Run(() =>
+            {
+                var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
+                using var all = new MemoryStream();
+                png.Save(all);
+                return Convert.ToBase64String(all.GetBuffer(), 0, (int)all.Length);
+            });
+            await core.ExecuteScriptAsync(FormattableString.Invariant($"window.__vibecastTv?.framed?.({name}, '{packed}', {PartyCorner.Taller}, {PartyCorner.Line})"));
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { }
+        finally { _tells = false; }
     }
 
     /// <summary>The film in the corner takes the whole window again. What is in front of it has to be gone, except for another service.</summary>
@@ -840,6 +882,9 @@ public sealed class WebHost : Grid
     }
 
     [System.Runtime.InteropServices.DllImport("user32")] private static extern int SetWindowRgn(nint window, nint region, bool redraw);
+    [System.Runtime.InteropServices.DllImport("gdi32")] private static extern nint CreateRoundRectRgn(int left, int top, int right, int bottom, int w, int h);
+    [System.Runtime.InteropServices.DllImport("gdi32")] private static extern int CombineRgn(nint into, nint a, nint b, int how);
+    [System.Runtime.InteropServices.DllImport("gdi32")] private static extern bool DeleteObject(nint o);
     [System.Runtime.InteropServices.DllImport("gdi32")] private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
     [System.Runtime.InteropServices.DllImport("user32")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int cx, int cy, uint how);
 
