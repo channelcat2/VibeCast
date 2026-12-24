@@ -792,7 +792,7 @@ public sealed class WebHost : Grid
         s.AreDevToolsEnabled = false;
 #endif
 #if DEBUG
-        core.IsMuted = Dev.Size is not null; // Scripted checks stay silent.
+        core.IsMuted = Dev.Size is not null && !OwnVolume.WithWeb; // Scripted checks stay silent.
 #endif
         Zoom(view);
         // Text from the on-screen keyboard must arrive while that keyboard, not the page, has the focus.
@@ -1115,6 +1115,12 @@ public sealed class WebHost : Grid
         on |= Dev.Size is not null; // Scripted checks stay silent.
 #endif
         if (View is { } v) Mute(v, on);
+    }
+    /// <summary>For the end, before the browser gets the volume back that it had before VibeCast. See <see cref="OwnVolume.Stop"/>.</summary>
+    internal void SilenceAll()
+    {
+        foreach (var v in _views.Values) Mute(v, true);
+        if (_small is { } s) Mute(s.View, true);
     }
     private static void Mute(WebView2 view, bool on)
     {

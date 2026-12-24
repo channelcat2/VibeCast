@@ -49,9 +49,12 @@ public sealed class OwnVolume
     }
 
 #if DEBUG
-    private static bool Pretended => Dev.Size is not null && Environment.GetEnvironmentVariable("VIBECAST_VOLUME") != "real";
+    private static bool Pretended => Dev.Size is not null && Environment.GetEnvironmentVariable("VIBECAST_VOLUME") is not ("real" or "web");
+    /// <summary>Websites may be heard in a check as well: only with a page that makes a sound nobody hears.</summary>
+    internal static bool WithWeb => Environment.GetEnvironmentVariable("VIBECAST_VOLUME") == "web";
 #else
     private const bool Pretended = false;
+    internal const bool WithWeb = false;
 #endif
 
     private Wanted Want() => new(_settings.AppVolume, _muted, _settings.ReceiverVolume && _settings.Receivers.Count > 0, _settings.ReceiverAlways);
@@ -220,11 +223,12 @@ public sealed class OwnVolume
 
     /// <summary>
     /// Before the browser is closed. Windows keeps the volume of a program for the next time, and other programs use the same browser, so theirs
-    /// would start as quiet as VibeCast was. One that still sounds is left alone, or it would be loud for a moment.
+    /// would start as quiet as VibeCast was. The pages have to be silent by then, or they would be loud for a moment.
     /// </summary>
     public async Task Stop()
     {
         if (Pretended) return;
+        if (_wanted.Percent is not null) await Task.Delay(80); // Until the browser has heard that its pages are silent.
         Do(() =>
         {
             _ended = true;
@@ -234,8 +238,7 @@ public sealed class OwnVolume
             var parents = Parents();
             Each((_, session) =>
             {
-                session.GetState(out var state);
-                if (IsOurs(session, parents, out var browser) && browser && state != 1) Set((ISound)session, 1, false);
+                if (IsOurs(session, parents, out var browser) && browser) Set((ISound)session, 1, false);
             });
         });
         await Task.WhenAny(_work, Task.Delay(500));

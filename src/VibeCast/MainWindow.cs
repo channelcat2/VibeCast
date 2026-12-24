@@ -408,6 +408,7 @@ public sealed partial class MainWindow : Window, IShell
             Plugins.Stop();
             if (!_restart || updated is not null) Hide(); // Without the update screen, this one stays up for as long as it can.
             await Together.Corner.Shutdown();
+            _web.SilenceAll();
             await OwnVolume.Stop();
             await _web.Shutdown();
             KeptProfiles.ReleaseAll();
