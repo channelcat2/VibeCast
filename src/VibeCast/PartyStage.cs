@@ -21,15 +21,24 @@ internal sealed unsafe class PartyStage : IDisposable
     private const double Larger = 1.75;
     /// <summary>So high are the buttons of a film.</summary>
     public const double Room = 330;
+    /// <summary>So much space is left around the buttons, and so much darker and thinner the characters are behind them.</summary>
+    private const double Margin = 5, Dark = 0.38, Thin = 0.72;
+    /// <summary>A little of them is left behind the buttons, as behind dark glass.</summary>
+    private const double Clear = 0.88;
     private const float Turn = -0.36f;
     private const string Wave = "\U0001F44B";
     private const double ByeFor = 1.5;
     private const int Calm = 30, Lively = 60; // Pictures each second.
 
-    /// <summary>The buttons of a film are there, so they go down out of the way until those are gone.</summary>
-    public bool Down { get; set; }
-    /// <summary>What they say stays over those buttons.</summary>
-    private double Raised => Down ? Room : 0;
+    /// <summary>The buttons of a film are there. They stay where they are and get darker, as behind a shade, with those in front of them.</summary>
+    public bool Behind { get; set; }
+    /// <summary>Nobody can say where the buttons are, so all of it shows through the characters instead.</summary>
+    public bool Faint { get; set; }
+    /// <summary>What is seen in front of them, on a page of 1920 by 1080.</summary>
+    public IReadOnlyList<InFront> Front { get => _before; set { if (_before.SequenceEqual(value)) return; _before = [.. value]; _moved = Environment.TickCount64; } }
+    private volatile InFront[] _before = [];
+    private long _moved;
+    private double _behind, _faint; // From 0 to 1.
 
     private sealed class Actor
     {
@@ -83,7 +92,7 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>The middle of somebody's head, from the lower left corner of a page of 1920 by 1080: to the right, and up.</summary>
     public Point? HeadOf(string id)
     {
-        lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves && !a.Bye) is { } a ? new(Left(a.Column) + Each / 2, Tall * 0.62 - Below + Raised) : null;
+        lock (_lock) return _actors.Find(a => a.Who.Id == id && !a.Leaves && !a.Bye) is { } a ? new(Left(a.Column) + Each / 2, Tall * 0.62 - Below) : null;
     }
 
     /// <summary>Where a shot leaves somebody's gun on a page of 1920 by 1080, and which way, once the gun points there. From any thread.</summary>
@@ -105,11 +114,11 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>Where they sit now, for the mouse, on a page of 1920 by 1080.</summary>
     public List<(string Id, Rect At)> Places()
     {
-        lock (_lock) return Down || !IsOpen ? [] : [.. _actors.Where(a => !a.Leaves && a.Up > 0.6).Select(a => (a.Who.Id, new Rect(a.X + 10, 1080 - Tall + Below + 4, Each - 20, Tall - Below - 4)))];
+        lock (_lock) return !IsOpen ? [] : [.. _actors.Where(a => !a.Leaves && a.Up > 0.6).Select(a => (a.Who.Id, new Rect(a.X + 10, 1080 - Tall + Below + 4, Each - 20, Tall - Below - 4)))];
     }
 
-    /// <summary>Where the highest of them ends.</summary>
-    public double Top => Raised + Tall - Below;
+    /// <summary>Where what they say begins. It stays over the buttons.</summary>
+    public double Top => (Behind ? Room : 0) + Tall - Below;
 
     /// <summary>These are in the party now. Whoever is new comes up from below, and whoever left waves if they are awake, and goes down again.</summary>
     public void Seat(IReadOnlyList<Person> people, Func<string, AvatarAct> act)
@@ -181,12 +190,10 @@ internal sealed unsafe class PartyStage : IDisposable
 
     // ---- Its window ----
 
-    /// <summary>Right behind that window, and in front of all that is behind it.</summary>
-    internal void Under(nint other) { if (_window != 0 && other != 0) SetWindowPos(_window, other, 0, 0, 0, 0, 0x1 | 0x2 | 0x10); }
-
     /// <param name="x">In pixels of the screen, as all here.</param>
     /// <param name="scale">Pixels for each one of a page of 1920 by 1080.</param>
-    public void ShowAt(nint owner, int x, int y, double scale, int hz)
+    /// <param name="over">A window of the owner that they stay in front of, or 0.</param>
+    public void ShowAt(nint owner, int x, int y, double scale, int hz, nint over = 0)
     {
         if (Broken) return;
         var (w, h) = ((int)Math.Round(Wide * scale), (int)Math.Round(High * scale));
@@ -203,10 +210,10 @@ internal sealed unsafe class PartyStage : IDisposable
             _thread = new Thread(() => Work(window)) { IsBackground = true, Name = "Characters", Priority = ThreadPriority.BelowNormal };
             _thread.Start();
         }
-        // Right above the film, and below everything that belongs to it.
-        var over = GetWindow(owner, 3);
-        while (over == _window && over != 0) over = GetWindow(over, 3);
-        SetWindowPos(_window, over, x, y, w, h, 0x10 | 0x40);
+        // Right above the film, or the shade behind its buttons, and below everything else that belongs to it.
+        var next = GetWindow(over == 0 ? owner : over, 3);
+        while (next == _window && next != 0) next = GetWindow(next, 3);
+        SetWindowPos(_window, next, x, y, w, h, 0x10 | 0x40);
     }
 
     public void Close()
@@ -276,7 +283,7 @@ internal sealed unsafe class PartyStage : IDisposable
                 lock (_lock)
                 {
                     // Nobody begins with a thing in their hands before they can be seen.
-                    foreach (var a in _actors) a.Is.Holds = a.Up < 0.75 && !Down && !a.Leaves;
+                    foreach (var a in _actors) a.Is.Holds = a.Up < 0.75 && !a.Leaves;
                     lively = Move(gone);
                     any = _actors.Count > 0;
                     shots.Clear();
@@ -301,6 +308,9 @@ internal sealed unsafe class PartyStage : IDisposable
                         if (front[i].Is.Happened() is { Count: > 0 } what) (did ??= []).Add((front[i].Who.Id, what, OnPage(AvatarPainter.Seen(shots[i], front[i].Is.ThingEnd)), OnPage(AvatarPainter.Seen(shots[i], front[i].Is.MouthEnd))));
                 }
                 if (did is not null) foreach (var (who, what, thing, mouth) in did) foreach (var one in what) Happens?.Invoke(who, one, thing, mouth);
+                if (_behind > 0.004 || _faint > 0.004)
+                    painter.Cut([.. _before.Select(b => ((float)((b.X - Margin) * _scale), (float)((b.Y - 1080 + High - Margin) * _scale), (float)((b.Wide + 2 * Margin) * _scale), (float)((b.High + 2 * Margin) * _scale), (float)((b.Round + Margin) * _scale)))],
+                        (float)(_behind * Clear), (float)(1 - Dark * _behind), (float)(1 - Thin * _faint));
                 var context = own.Context;
                 ((delegate* unmanaged<nint, nint, nint, void>)At(context, 47))(context, back, painter.Flat);
                 (Pictures, Ticks) = (Pictures + 1, Ticks + Stopwatch.GetTimestamp() - now);
@@ -333,7 +343,9 @@ internal sealed unsafe class PartyStage : IDisposable
     /// <summary>Everybody to their place. True when it should be smooth, because something moves far.</summary>
     private bool Move(double gone)
     {
-        var lively = false;
+        static double To(double now, bool on, double gone) => Math.Abs((on ? 1 : 0) - now) < 0.004 ? on ? 1 : 0 : (on ? 1 : 0) + (now - (on ? 1 : 0)) * Math.Exp(-14 * gone);
+        (_behind, _faint) = (To(_behind, Behind, gone), To(_faint, Faint, gone));
+        var lively = _behind is > 0 and < 1 || _faint is > 0 and < 1 || Environment.TickCount64 - _moved < 300;
         for (var i = _actors.Count - 1; i >= 0; i--)
         {
             var a = _actors[i];
@@ -351,7 +363,7 @@ internal sealed unsafe class PartyStage : IDisposable
             for (var left = gone; left > 0; left -= 0.008)
             {
                 var dt = Math.Min(left, 0.008);
-                a.Speed += (((a.Leaves || Down ? -0.1 : 1 - 0.13 * a.Sunk) - a.Up) * 130 - a.Speed * 17) * dt;
+                a.Speed += (((a.Leaves ? -0.1 : 1 - 0.13 * a.Sunk) - a.Up) * 130 - a.Speed * 17) * dt;
                 a.Up += a.Speed * dt;
             }
             var to = Left(a.Column);

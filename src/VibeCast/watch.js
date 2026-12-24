@@ -197,6 +197,7 @@
     dislike: 'M7 13V4H4v9zM7 13l4 8c2 0 2.500-1.500 2-3l-.5-3H19l1.500-2l-2-8l-1.500-1H7',
   };
   jumpButton.append(icon(icons.ahead), jumpName);
+  const front = vibecastFront(bar, '.button, .button.on .tip, .rest, .pick .thumb, .pick b, .heading', () => true);
   const names = { about: 'Description', comments: 'Comments', chapters: 'Chapters', next: 'Up next', settings: 'Settings', details: 'Details' };
 
   // ---- What YouTube knows about the film ----
@@ -387,16 +388,16 @@
     under.append(e);
     return b;
   }
-  // Most used first: play, the comments one press away, subtitles, settings, then the rest. Left and Right on the film already step back and ahead.
+  // Most used first: play, the comments one press away, subtitles, settings. Then what belongs together stays side by side: back and on, like and dislike.
   addButton('play', 'Pause', togglePlay, 'main solid');
   addButton('comments', 'Comments', () => openPanel('comments'));
   addButton('subtitles', 'Subtitles', toggleSubtitles);
   addButton('settings', 'Quality, speed and subtitles', () => openPanel('settings'));
-  addButton('like', 'Like', () => rate('like'), 'rate');
+  addButton('restart', 'Start over', () => restart(), 'gap');
   addButton('next', 'Up next', () => openPanel('next'));
-  addButton('dislike', 'Dislike', () => rate('dislike'), 'rate gap');
-  addButton('restart', 'Start over', () => restart());
-  addButton('more', 'Description and chapters', () => openPanel('about'), 'dots');
+  addButton('like', 'Like', () => rate('like'), 'rate gap');
+  addButton('dislike', 'Dislike', () => rate('dislike'), 'rate');
+  addButton('more', 'Description and chapters', () => openPanel('about'), 'dots gap');
   addButton('details', 'Details', () => openPanel('details'));
   under.append(time);
   const has = id => id === 'restart' ? !isLive() : id !== 'chapters' || !!current?.info?.chapters.length;
@@ -475,6 +476,7 @@
       set(strip, 'transform', `translateX(${-Math.max(0, pickNext - 1) * pickStep}px)`);
     }
     panel.classList.toggle('in', mode === 'panel');
+    front();
     paintJump();
     if (!mode) return;
     const data = player()?.getVideoData?.() || {}, i = current?.info, here = shown(), on = subtitled(), any = tracks().length > 0, button = id => buttons.find(b => b.id === id);
