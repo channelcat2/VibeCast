@@ -564,15 +564,71 @@ if (window === window.top && location.hostname === 'www.crunchyroll.com' && !win
     return { items: await markedList((a.data || []).filter(once)), more: a.data?.length === n ? () => list(query, start + n) : null };
   }
   /** Lists that hold where the person stopped, beside the episode itself. */
-  const mine = async (path, query) => ({
-    items: ((await ask(path, query)).data || []).map(d => {
-      if (d.panel) places.set(d.panel.id, startOf(d));
-      return any(d.panel, markOf(d.playhead, d.panel?.episode_metadata?.duration_ms / 1000, d.fully_watched));
-    }),
-  });
-  const going = () => mine('discover/{account}/history', { n: 20 }), watchlist = () => mine('discover/{account}/watchlist', { n: 100, order: 'desc' });
+  const mine = async (path, query, also) => {
+    const all = (await ask(path, query)).data || [];
+    also?.(all);
+    return {
+      items: all.map(d => {
+        if (d.panel) places.set(d.panel.id, startOf(d));
+        return any(d.panel, markOf(d.playhead, d.panel?.episode_metadata?.duration_ms / 1000, d.fully_watched));
+      }),
+    };
+  };
+  const going = () => mine('discover/{account}/history', { n: 20 }, tellAll), watchlist = () => mine('discover/{account}/watchlist', { n: 100, order: 'desc' });
 
   const genres = [['Action', 'action'], ['Fantasy', 'fantasy'], ['Comedy', 'comedy'], ['Romance', 'romance'], ['Adventure', 'adventure'], ['Drama', 'drama'], ['Sci-fi', 'sci-fi'], ['Slice of life', 'slice of life'], ['Sports', 'sports'], ['Supernatural', 'supernatural'], ['Thriller', 'thriller']];
+  // ---- What goes on, for the home page of VibeCast ----
+
+  const post = (vibecast, more) => window.chrome?.webview?.postMessage({ vibecast, ...more }), lastTold = 'vibecast-told';
+  /** An episode or film as that page keeps it. Begun, it is the very version that was begun, because each dub has a place of its own. */
+  const kept = (o, at) => {
+    const m = o.episode_metadata || o, e = episode(o, false);
+    return { id: at > 0 ? o.id : e.url.split('/').pop(), of: m.series_id, title: m.series_title || o.title, detail: isFilm(o) ? '' : [m.season_number && m.episode ? `S${m.season_number} · E${m.episode}` : e.about, o.title].filter(Boolean).join(' · '), image: e.wide || e.image, at: at || 0, length: m.duration_ms / 1000 || 0, series: !isFilm(o) };
+  };
+  /** The same, or the next episode when this one is over. Null when nothing comes after it. */
+  async function goingOn(o, at, whole) {
+    const m = o.episode_metadata;
+    if (!markOf(at, m.duration_ms / 1000, whole).done) return kept(o, at);
+    if (isFilm(o)) return null;
+    const next = await after(o.id, m);
+    return next && kept({ ...next, episode_metadata: { series_title: m.series_title, ...(next.episode_metadata || next) } }, 0);
+  }
+  /** Crunchyroll's own list, which also knows what was watched elsewhere. */
+  async function tellAll(all) {
+    try {
+      const found = await Promise.all(all.filter(d => d.panel?.episode_metadata).slice(0, 12).map(d => goingOn(d.panel, d.playhead || 0, d.fully_watched).catch(() => null)));
+      // It learns late of what was on just now, so that comes from here.
+      let last = null;
+      try { last = JSON.parse(sessionStorage.getItem(lastTold)); } catch { /* Nothing was on. */ }
+      const fresh = last?.of && last.account === pass?.profile && Date.now() - last.when < 120000 ? last : null, seen = new Set();
+      const list = [fresh?.place, ...found.filter(p => p?.of !== fresh?.of)].filter(p => p && !seen.has(p.of || p.id) && seen.add(p.of || p.id)).slice(0, 12);
+      post('places', { list });
+      post('note', { what: `continue watching: ${all.length} from Crunchyroll, ${list.length} for the home page` });
+    } catch (e) { console.warn('VibeCast', e); }
+  }
+  /** Where the film on this page is. */
+  async function tell() {
+    const v = film(), id = watched(), at = v?.currentTime, long = v?.duration;
+    if (!v || !id || held || changing || !(at > 20) || !(long > 0)) return;
+    const o = await now().catch(() => null), m = o?.episode_metadata;
+    if (!m || o.id !== id || watched() !== id) return;
+    const over = !!markOf(at, m.duration_ms / 1000 || long, v.ended).done, next = over ? await goingOn(o, at, true).catch(() => null) : null;
+    const place = over ? next : kept(o, at);
+    try { sessionStorage.setItem(lastTold, JSON.stringify({ of: m.series_id, account: pass?.profile, when: Date.now(), place })); } catch { /* The list tells it later. */ }
+    post('place', place || { ...kept(o, at), done: true });
+  }
+  setInterval(() => { if (film()?.paused === false) tell(); }, 15000);
+  for (const what of ['pause', 'ended']) document.addEventListener(what, e => { if (e.target.tagName === 'VIDEO') tell(); }, true);
+  // Whoever opens a film from the home page never comes by the list, so it is asked for here once the film plays.
+  let askedList = false;
+  document.addEventListener('playing', async e => {
+    if (askedList || e.target.tagName !== 'VIDEO' || !watched()) return;
+    askedList = true;
+    now().catch(() => {}); // So that a pause can be told at once.
+    await new Promise(r => setTimeout(r, 3000));
+    try { await ready(); if (pass.account) await going(); } catch (x) { console.warn('VibeCast', x); }
+  }, true);
+
   const film = () => { const all = [...document.querySelectorAll('video')]; return all.find(v => v.readyState > 0) || (held && all[0]) || null; };
   const watched = () => location.pathname.match(/\/watch\/(\w+)/)?.[1];
   let known = null; // The episode on screen.
